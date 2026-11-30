@@ -166,5 +166,13 @@ class Preview(unittest.TestCase):
         self.assertEqual(self.app("GET", "/app/app.js")[0], 200, "the app's own page and the command line are still let in")
 
 
+
+
+class Pinned(unittest.TestCase):
+    def test_films_may_load_only_the_gsap_the_compiler_pins(self):
+        import hf, preview
+        self.assertTrue(hf.GSAP.startswith(preview.CDN_SCRIPTS), "the preview allows exactly the pinned version's folder")
+        self.assertRegex(preview.CDN_SCRIPTS, r"/npm/gsap@\d+\.\d+\.\d+/$")
+
 if __name__ == "__main__":
     unittest.main()

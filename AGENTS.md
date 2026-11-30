@@ -19,6 +19,8 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/locate.py`, `paths.py` | Which folder is the project, and where everything in it is. The only place that knows |
 | `spliced/toolbox.py` | The server: `/app/` (the web app), `/project/<path>` (media only), `/api/` |
 | `spliced/toolbox_state.py`, `board.py` | Boards, reviews, moments: named operations on `library/state.json` |
+| `spliced/hf.py`, `hfmotion.py`, `hfguide.py`, `hfcli.py` | HyperFrames films from a plan: `film.json` compiled into one `index.html` (`film compile`, `edit`, `check`, `guide`, `specimen`), the film kit's motion as GSAP eases, the help an agent reads one section at a time, and the HyperFrames CLI pinned and kept quiet. The skill is `skills/make-film-hf` |
+| `spliced/preview.py`, `preview.js`, `web/live.js` | A HyperFrames film playing live in Build: a second, read-only server on its own port serving only film folders behind a token, every page sandboxed to scripts with no origin, and the player Build drives like a `<video>` |
 | `spliced/film.py`, `sound.py`, `soundkit.py`, `voice.py` | Films in production. `film.own_films` (`/api/own-films`) gives the Library each film with a whole render, its beats as scenes keyed `@<slug>/<beat>` |
 | `spliced/profiles.py`, `web/profiles.js` | Profiles: the looks a project's films are made in (`profiles/<slug>/`: profile.json and PROFILE.md), the default, the rules learned on films, saved motions (`profiles/motions.json`), and the files one is drafted from (`sources/`, read by the person's AI as an import job of type "profile"). A board, a brief or a film names one, or none (as the reference). `web/google-fonts.json` is the Google Fonts name list the typeface picker offers |
 | `spliced/digest.py` | A profile's sources digested once into `profiles/<slug>/digest/` (`spliced profile digest`; PyMuPDF and Pillow in its own uv environment): a PDF's text and contact sheet, every picture extracted and measured (kind, subject box, a device's screen, colours), clean SVG logos, and the colours, fonts, products and image URLs in JSON or HTML. `README.md` there is what an agent reads instead of the sources. Online only with `--fetch` |
@@ -45,6 +47,9 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   `SP.cmd("film", "status", slug)` (`spliced/web/core.js`). Never build either by hand.
 - **Nothing company-specific in the tool.** A brand, a motion profile, a voice, a default: those are the
   project's, in `spliced.json`. `tests/test_guard.py` fails if one creeps in (see "Nothing in the repo is one company's").
+- **A film's code never runs on the app's origin.** HyperFrames films are agent-written JavaScript: they play only from the
+  preview server (`preview.py`), in an `<iframe sandbox="allow-scripts">` without `allow-same-origin`, and the app's
+  `_guard` refuses anything from that origin. Path rules for it live in `paths.preview_file`.
 - **The server only answers its own page.** Every request passes `Handler._guard()`; a new endpoint needs no
   extra work, and must not weaken it. Only media is served from a project, never source, JSON or keys.
 - **The app explains itself.** Every control has a `title` (it is shown by the app's own tooltip, `web/tips.js`; the

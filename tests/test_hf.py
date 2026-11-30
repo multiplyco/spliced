@@ -286,6 +286,97 @@ class Compile(unittest.TestCase):
         self.assertRegex(idx, r'<audio id="music" src="assets/bed.mp3" data-start="0" data-duration="31" [^>]*data-volume="0.4">')
 
 
+class Edit(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="hf-edit-")
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+        os.makedirs(os.path.join(self.d, "assets"))
+        for name in ("shot.png", "logo.svg"):
+            shutil.copy(PLATE, os.path.join(self.d, "assets", name))
+        spec = copy(SPEC)
+        spec["scenes"] = [s for s in spec["scenes"] if s["type"] != "html"]
+        with open(os.path.join(self.d, "film.json"), "w") as f:
+            json.dump(spec, f)
+
+    def spec(self):
+        with open(os.path.join(self.d, "film.json")) as f:
+            return json.load(f)
+
+    def read(self, rel):
+        with open(os.path.join(self.d, rel)) as f:
+            return f.read()
+
+    def ids(self):
+        return [s["id"] for s in self.spec()["scenes"]]
+
+    def test_each_op(self):
+        done, r = hf.edit_film(self.d, {"op": "set", "scene": "fast", "set": {"value": 17, "prefix": "+", "accent": None}})
+        self.assertEqual(done, ["fast: value=17, prefix='+', accent=null"])
+        fast = self.spec()["scenes"][1]
+        self.assertEqual((fast["value"], fast["prefix"], "accent" in fast), (17, "+", False))
+        self.assertIn("innerText:17", self.read("index.html"), "the film is rebuilt")
+        hf.edit_film(self.d, {"op": "retime", "scene": "fast", "dur": 2.5})
+        self.assertEqual(self.spec()["scenes"][1]["dur"], 2.5)
+        hf.edit_film(self.d, {"op": "move", "scene": "end", "after": "open"})
+        self.assertEqual(self.ids()[:2], ["open", "end"])
+        hf.edit_film(self.d, {"op": "move", "scene": "end", "to": 99})
+        self.assertEqual(self.ids()[-1], "end")
+        hf.edit_film(self.d, {"op": "move", "scene": "end", "before": "open"})
+        self.assertEqual(self.ids()[0], "end")
+        hf.edit_film(self.d, {"op": "add", "scene": {"id": "extra", "type": "text", "dur": 2, "heading": "More"}, "after": "fast"})
+        self.assertEqual(self.ids()[self.ids().index("fast") + 1], "extra")
+        hf.edit_film(self.d, {"op": "remove", "scene": "extra"})
+        self.assertNotIn("extra", self.ids())
+        done, r = hf.edit_film(self.d, {"op": "film", "set": {"motion": {"base": "apple"}, "title": "New"}})
+        self.assertEqual((self.spec()["title"], r["motion"]), ("New", "apple"))
+
+    def test_the_same_edit_twice_gives_the_same_film(self):
+        op = [{"op": "set", "scene": "how", "set": {"heading": "Two taps"}}, {"op": "retime", "scene": "how", "dur": 3}]
+        hf.edit_film(self.d, op)
+        first = (self.read("film.json"), self.read("index.html"))
+        hf.edit_film(self.d, op)
+        self.assertEqual(first, (self.read("film.json"), self.read("index.html")))
+
+    def test_edits_are_all_or_none(self):
+        before = self.read("film.json")
+        for ops, want in [
+            ([{"op": "retime", "scene": "how", "dur": 3}, {"op": "set", "scene": "fast", "set": {"value": "lots"}}], "value must be a number"),
+            ({"op": "remove", "scene": "ghost"}, "no scene 'ghost'"),
+            ({"op": "add", "scene": {"id": "open", "type": "text", "dur": 1, "heading": "x"}}, "already a scene 'open'"),
+            ({"op": "move", "scene": "how"}, "move needs before, after or to"),
+            ({"op": "film", "set": {"scenes": []}}, "the film has no field 'scenes'"),
+            ({"op": "spin"}, "an edit is"),
+            ([], "give one edit or a list"),
+        ]:
+            with self.assertRaises(hf.SpecError) as e:
+                hf.edit_film(self.d, ops)
+            self.assertIn(want, str(e.exception))
+        self.assertEqual(self.read("film.json"), before, "a refused edit changes nothing")
+
+
+class CheckSummary(unittest.TestCase):
+    REPORT = {"ok": False, "lint": {"findings": [
+        {"code": "nested_structure_needs_subcomposition", "severity": "warning", "message": "A long note about structure.", "selector": "section"},
+        {"code": "gsap_css_transform_conflict", "severity": "error", "message": "Transform fights the tween. More detail here.",
+         "selector": '[data-scene="fast"] .stat', "fixHint": "Use fromTo. Longer advice."}]},
+        "craft": {"findings": [
+            {"code": "line_unread", "severity": "warning", "time": 7.2, "message": "A line is on screen too short; see references/review.md.", "selector": "h2"},
+            {"code": "film_silent", "severity": "warning", "time": 0, "message": "No sound.", "selector": "[data-composition-id]"}] + [
+            {"code": "text_below_floor", "severity": "info", "time": i, "message": "x " * 200, "selector": "p"} for i in range(20)]},
+        "saved": {"report": "/nowhere.json"}}
+
+    def test_a_report_becomes_a_few_lines_to_act_on(self):
+        out = hf.summarize_check(self.REPORT, SPEC)
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "NOT OK: 1 errors, 2 warnings, 20 notes (1 about how a compiled film is built, not shown)")
+        self.assertEqual(lines[1], "  error gsap_css_transform_conflict fast: Transform fights the tween. Fix: Use fromTo.")
+        self.assertIn("warning line_unread @7.2s how: A line is on screen too short.", out, "a time names its scene")
+        self.assertIn("  warning film_silent: No sound.", out, "a film-wide finding names no scene")
+        self.assertIn("... and 15 more (film check --all)", out)
+        self.assertLess(len(out), 1400)
+        self.assertIn("nested_structure", hf.summarize_check(self.REPORT, SPEC, everything=True))
+
+
 class Cli(unittest.TestCase):
     """`spliced film compile` / `specimen` and the film commands that read a film built from film.json."""
 
@@ -323,6 +414,21 @@ class Cli(unittest.TestCase):
         self.assertRegex(st, r"2\. \[todo +\] fast +0:03\.50-0:06\.50")
         self.assertIn("Built from film.json", self.run_cli("film", "context", "teaser").stdout)
         self.assertIn("teaser", self.run_cli("film", "list").stdout)
+
+    def test_edit_from_the_command_line(self):
+        r = self.run_cli("film", "edit", "teaser", "set", "fast", "value=17", "suffix=x")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("teaser: fast: value=17, suffix='x'", r.stdout)
+        self.assertIn("11 scenes", r.stdout)
+        self.assertEqual(self.run_cli("film", "edit", "teaser", "retime", "fast", "2").returncode, 0)
+        self.assertIn("moved fast to 1", self.run_cli("film", "edit", "teaser", "move", "fast", "to", "1").stdout)
+        self.assertIn("removed vs", self.run_cli("film", "edit", "teaser", '[{"op": "remove", "scene": "vs"}]').stdout)
+        r = self.run_cli("film", "edit", "teaser", "spin", "fast")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("edits: set:", r.stderr)
+        with open(os.path.join(self.film, "film.json")) as f:
+            spec = json.load(f)
+        self.assertEqual([s["id"] for s in spec["scenes"]][:2], ["fast", "open"])
 
     def test_a_profile_is_used_and_its_name_checked(self):
         self.assertEqual(self.run_cli("profile", "new", "Acme", "--motion", "material").returncode, 0)

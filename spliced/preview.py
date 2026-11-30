@@ -33,7 +33,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8"
          ".gif": "image/gif", ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
          ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg",
          ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".vtt": "text/vtt; charset=utf-8"}
-CDN_SCRIPTS = "https://cdn.jsdelivr.net/npm/"            # where films load GSAP (and its plugins) from
+CDN_SCRIPTS = "https://cdn.jsdelivr.net/npm/gsap@3.14.2/"   # GSAP at the version the compiler pins (hf.GSAP), and its plugins
 FONT_CSS, FONT_FILES = "https://fonts.googleapis.com", "https://fonts.gstatic.com"   # a profile's Google Fonts
 
 

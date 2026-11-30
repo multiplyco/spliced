@@ -28,6 +28,9 @@ usage:
   spliced film compile <slug>                      # a HyperFrames film from its film.json (hf.py): index.html + scenes
   spliced film scenes                              # the scene types and moves film.json can use
   spliced film specimen [<slug>] [--profile <p>]   # a film of every scene and move of the kit, in a profile
+  spliced film edit <slug> set fast value=17       # change film.json in small steps and compile (also retime, move,
+                                                   # remove, film; or JSON edits: '[{"op": "retime", ...}]')
+  spliced film check <slug>                        # HyperFrames' check, cut to what to fix, each with its scene
   spliced film move <slug> <folder>                # put a film in one of the project's folders (- for none), renders too
   spliced film mark <slug> <beat> <status> [--done "what changed"]
   spliced film render <slug> [--beat <id>] [--scale 0.5] [--note "..."]
@@ -1853,6 +1856,95 @@ def cmd_specimen(a):
     cmd_compile(a)
 
 
+def _compiled_dir(slug):
+    """A film.json film's folder, compiled if its plan is newer than its code."""
+    d = hf_dir(slug)
+    if not os.path.isfile(os.path.join(d, "film.json")):
+        sys.exit(f"no film.json for {slug}: {paths.CLI} film scenes says how to write one")
+    idx = os.path.join(d, "index.html")
+    if not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5:
+        try:
+            hf.compile_film(d, film_profile(hf.load(d), d))
+        except hf.SpecError as e:
+            sys.exit(f"{slug}: {e}")
+    return d
+
+
+def parse_ops(words):
+    """Edits from the command line: JSON (one edit or a list), or a short form:
+    set <scene> field=value ..., retime <scene> <seconds>, move <scene> before|after|to <x>, remove <scene>."""
+    text = " ".join(words).strip()
+    if text.startswith(("{", "[")):
+        try:
+            return json.loads(text)
+        except ValueError as e:
+            raise hf.SpecError(f"the edits aren't valid JSON: {e}")
+    if not words:
+        raise hf.SpecError("no edit given")
+    op, rest = words[0], words[1:]
+
+    def val(v):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    if op == "set" and len(rest) >= 2:
+        return {"op": "set", "scene": rest[0], "set": {k: (None if v == "" else val(v)) for k, _, v in (x.partition("=") for x in rest[1:])}}
+    if op == "film" and rest:
+        return {"op": "film", "set": {k: (None if v == "" else val(v)) for k, _, v in (x.partition("=") for x in rest)}}
+    if op == "retime" and len(rest) == 2:
+        return {"op": "retime", "scene": rest[0], "dur": val(rest[1])}
+    if op == "move" and len(rest) == 3 and rest[1] in ("before", "after", "to"):
+        return {"op": "move", "scene": rest[0], rest[1]: val(rest[2])}
+    if op == "remove" and len(rest) == 1:
+        return {"op": "remove", "scene": rest[0]}
+    raise hf.SpecError("edits: " + "; ".join(f"{k}: {v}" for k, v in hf.OPS.items()))
+
+
+def cmd_edit(a):
+    d = hf_dir(a.slug)
+    try:
+        if a.file:
+            with open(sys.stdin.fileno() if a.file == "-" else a.file, encoding="utf-8") as f:
+                ops = json.load(f)
+        else:
+            ops = parse_ops(a.edit)
+        done, r = hf.edit_film(d, ops, lambda spec: film_profile(spec, d))
+    except (hf.SpecError, ValueError, OSError) as e:
+        sys.exit(f"{a.slug}: {e}")
+    print(f"{a.slug}: " + "; ".join(done))
+    print(f"{r['scenes']} scenes, {r['duration']:g}s" + (f"; missing media: {', '.join(r['missing'])}" if r["missing"] else ""))
+
+
+def cmd_check(a):
+    import hfcli
+    d = _compiled_dir(a.slug) if os.path.isfile(os.path.join(hf_dir(a.slug), "film.json")) else hf_dir(a.slug)
+    if not os.path.isfile(os.path.join(d, "index.html")):
+        sys.exit(f"no HyperFrames film called {a.slug}")
+    if not hfcli.available():
+        sys.exit(f"HyperFrames can't run here: it needs Node 22 or newer ({paths.CLI} doctor)")
+    try:
+        r = subprocess.run(hfcli.argv("check", "--json"), cwd=d, capture_output=True, text=True, env=hfcli.env(), timeout=a.timeout)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"{a.slug}: the check took longer than {a.timeout}s and was stopped")
+    out = r.stdout
+    try:
+        report = json.loads(out[out.index("{"):])
+    except ValueError:
+        tail = [l for l in (r.stderr or out).splitlines() if l.strip()][-6:]
+        sys.exit(f"{a.slug}: HyperFrames' check didn't finish:\n" + "\n".join(tail))
+    try:
+        spec = hf.load(d)
+    except hf.SpecError:
+        spec = None
+    print(f"{a.slug}: " + hf.summarize_check(report, spec, a.limit, a.all))
+    saved = (report.get("saved") or {}).get("report")
+    if saved and os.path.isfile(saved):
+        print(f"  full report: {rel(saved)}")
+    if not report.get("ok"):
+        sys.exit(1)
+
+
 def cmd_mark(a):
     p = update_beat(a.slug, a.beat, {"status": a.status}, done=a.done)
     b = next(x for x in p["beats"] if x["id"] == a.beat)
@@ -2410,6 +2502,12 @@ def main():
     s = sub.add_parser("compile", help="write a HyperFrames film's index.html and scenes from its film.json")
     s.add_argument("slug"); s.set_defaults(fn=cmd_compile)
     s = sub.add_parser("scenes", help="the scene types and moves a film.json can use"); s.set_defaults(fn=lambda a: print(hf.describe()))
+    s = sub.add_parser("edit", help="change a film.json film in small steps, then compile it (JSON edits, or: set|retime|move|remove ...)")
+    s.add_argument("slug"); s.add_argument("edit", nargs="*", help="an edit: JSON, or e.g. set fast value=17 / retime fast 2.5 / move fast after open")
+    s.add_argument("--file", help="edits from a JSON file (- for stdin)"); s.set_defaults(fn=cmd_edit)
+    s = sub.add_parser("check", help="HyperFrames' check of a film (lint, layout, contrast, timing), in a few lines")
+    s.add_argument("slug"); s.add_argument("--limit", type=int, default=8); s.add_argument("--all", action="store_true", help="every finding, also the ones a compiled film always has")
+    s.add_argument("--timeout", type=int, default=600); s.set_defaults(fn=cmd_check)
     s = sub.add_parser("specimen", help="a HyperFrames film that shows every scene and move of the kit, in a profile")
     s.add_argument("slug", nargs="?", default="kit-specimen"); s.add_argument("--profile", help="the profile to show it in (default: the project's)")
     s.add_argument("--force", action="store_true"); s.set_defaults(fn=cmd_specimen)

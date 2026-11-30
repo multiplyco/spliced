@@ -18,9 +18,10 @@ and skill installer.
 
 What is counted, from the session's stream-json: input, output, cache-write and cache-read tokens (the final result's
 per-model totals when the session finished, which include side calls and subagents; else the sum over the stream's
-assistant messages), turns, tool calls, the cost the session reports, and the wall time. A run succeeds when out.mp4
-exists, is not empty, and ffprobe gives a length within 20% of the brief's. A run past --timeout (60 minutes) is
-stopped and kept with its tokens so far.
+assistant messages, whose output counts are low: each carries the usage as it stood at its first block), turns, tool
+calls, the cost the session reports, and the wall time. A run succeeds when out.mp4 exists, is not empty, and ffprobe
+gives a length within 20% of the brief's. A run past --timeout (60 minutes) is stopped and kept with its tokens so
+far. Anything the session left running in its folder (a preview server, a warm browser) is stopped after it.
 
 Writes <out>/results.json, each session's stream (<brief>.jsonl) and film (<brief>.mp4), and prints a Markdown table.
 Standard library only. Needs claude, node 22+ (npx) and ffprobe on PATH. It spends real tokens.
@@ -165,7 +166,7 @@ def parse_stream(lines):
         tokens=totals, tokens_source=source, stream_tokens=dict(stream, total=sum(stream.values())),
         api_calls=len(usage), turns=(res or {}).get("num_turns") or len(main_ids),
         tool_calls=sum(tools.values()), tools=tools, skills_used=skills, files_read=reads, tool_errors=errors,
-        bash_commands=len(bash),
+        bash_commands=len(bash), skill_doc_commands=sum(".claude/skills" in c for c in bash),
         hyperframes_unpinned=[c[:200] for c in bash if "hyperframes" in c and "npx" in c and HF not in c],
         telemetry_sent=[c[:200] for c in bash if "hyperframes" in c and (" events" in c or " feedback" in c)],
         models=sorted(models), finished=res is not None,
@@ -203,13 +204,44 @@ def check_render(path, target, probe=probe_seconds):
 
 
 def authored_bytes(root):
-    """What the agent wrote for the film: HTML, CSS, JS and JSON outside node_modules and .claude."""
+    """What the agent wrote for the film: HTML, CSS, JS, JSON and Markdown outside node_modules and dot folders
+    (the skills, the CLI's caches, snapshots and check reports)."""
     total = 0
     for d, dirs, names in os.walk(root):
-        dirs[:] = [x for x in dirs if x not in ("node_modules", ".claude", ".git", ".cache")]
+        dirs[:] = [x for x in dirs if x != "node_modules" and not x.startswith(".")]
         total += sum(os.path.getsize(os.path.join(d, n)) for n in names
                      if n.endswith((".html", ".css", ".js", ".mjs", ".ts", ".json", ".md")) and n != "package-lock.json")
     return total
+
+
+def stray_processes(root):
+    """Processes still running in root once the session is over (a preview server, a warm browser), by their
+    working folder, with their children."""
+    try:
+        out = subprocess.run(["lsof", "-w", "-d", "cwd", "-Fpn"], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    real, pids, pid = os.path.realpath(root), [], None
+    for line in out.splitlines():
+        if line.startswith("p"):
+            pid = int(line[1:])
+        elif line.startswith("n") and pid and pid != os.getpid() and os.path.realpath(line[1:]).startswith(real):
+            pids.append(pid)
+    for p in list(pids):
+        try:
+            kids = subprocess.run(["pgrep", "-P", str(p)], capture_output=True, text=True, timeout=10).stdout.split()
+        except (OSError, subprocess.SubprocessError):
+            kids = []
+        pids += [int(k) for k in kids if int(k) not in pids]
+    return pids
+
+
+def stop(pids):
+    for p in pids:
+        try:
+            os.kill(p, signal.SIGTERM)
+        except OSError:
+            pass
 
 
 def warm_cli(env):
@@ -245,6 +277,8 @@ def run_brief(name, brief, setup, skills_dir, model, out_dir, timeout, env):
                 except (ProcessLookupError, subprocess.TimeoutExpired):
                     rc = None
     wall = time.time() - start
+    strays = stray_processes(scratch)
+    stop(strays)
     with open(stream_path) as f:
         stats = parse_stream(f)
     real = os.path.realpath(scratch) + os.sep   # the session sees /private/var where mkdtemp said /var
@@ -257,7 +291,7 @@ def run_brief(name, brief, setup, skills_dir, model, out_dir, timeout, env):
     return dict(brief=name, title=brief["title"], format=brief["format"], target_seconds=brief["seconds"],
                 status=status, exit_code=rc, ok=render["rendered"], render=render, scratch=scratch,
                 skills_linked=linked, wall_seconds=round(wall, 1), minutes=round(wall / 60, 1),
-                authored_bytes=authored_bytes(scratch), **stats)
+                authored_bytes=authored_bytes(scratch), stray_processes_stopped=len(strays), **stats)
 
 
 def _n(v):

@@ -132,6 +132,19 @@ class Setup(unittest.TestCase):
         for var in ("HYPERFRAMES_NO_TELEMETRY", "DO_NOT_TRACK", "HYPERFRAMES_NO_UPDATE_CHECK"):
             self.assertEqual(bench.QUIET[var], "1")
 
+    def test_what_a_session_leaves_running_in_its_folder_is_stopped(self):
+        if not shutil.which("lsof"):
+            self.skipTest("lsof is not installed")
+        import subprocess
+        root = tempfile.mkdtemp(prefix="token-bench-test-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        p = subprocess.Popen(["sleep", "60"], cwd=root)
+        self.addCleanup(p.kill)
+        found = bench.stray_processes(root)
+        self.assertIn(p.pid, found)
+        bench.stop(found)
+        self.assertIsNotNone(p.wait(timeout=10))
+
     def test_our_own_setup_is_not_built_yet(self):
         with self.assertRaises(SystemExit) as e:
             bench.main(["--setup", "spliced"])

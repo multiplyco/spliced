@@ -19,7 +19,7 @@ If you would rather have your AI do it, the home page has [one message to paste]
 
 | Tool | What it is for | Needed for |
 | --- | --- | --- |
-| [Node.js](https://nodejs.org/en/download) 18 or newer | Runs the command above, and the render engines | Installing with npm, and making films |
+| [Node.js](https://nodejs.org/en/download) 18 or newer (22 or newer for HyperFrames films) | Runs the command above, and the render engines | Installing with npm, and making films |
 | [uv](https://docs.astral.sh/uv/getting-started/installation/) | Runs Spliced's tools, and fetches a Python if you have none | Everything |
 | `ffmpeg` | Frames and thumbnails | Adding films |
 | `yt-dlp` | Adding films from a link | Adding films from a link |

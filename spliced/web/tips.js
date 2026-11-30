@@ -26,6 +26,7 @@ const TERMS = {
   profile: ["Profile", "A look your films are made in: your company's own, or one to try. Its palette, typeface, motion and rules, which your AI reads before building."],
   storyboard: ["Storyboard", "A film's plan, beat by beat, once you start building it from a board."],
   render: ["Render", "A video file made from the film as it stands. Each new one gets a version number, so you can compare."],
+  "live preview": ["Live preview", "A film played straight from its code, before anything is rendered. It shows the film as it is right now; a render makes the video file to keep and share."],
   cue: ["Cue", "A time in the film where something happens, written down once so picture and sound agree."],
   take: ["Take", "One of several versions of a sound: a voice line read again, or another try at the music. You choose which one plays."],
   bed: ["Bed", "The music that runs under a film."],

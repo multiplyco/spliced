@@ -4,6 +4,16 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Change a HyperFrames film in small steps
+2026-11-30
+*Your AI changes a film one scene at a time and hears back in a line, instead of rewriting it.*
+
+`spliced film edit` changes a film's plan in small steps: a scene's words, picture or number, how long it lasts,
+where it sits, a scene added or taken out, or the film's profile and motion. Several edits go together, and either all
+of them are made or none is, and the film is rewritten from the plan each time. `spliced film check` runs HyperFrames'
+own check of the film and lists what to fix in a few lines, each with the scene it is in. Both answer in a sentence or
+two, so making a film costs your AI far fewer tokens.
+
 ## A kit of scenes for HyperFrames films, in your profile
 2026-11-30
 *A HyperFrames film made from a plan now looks and moves like your profile, and one film can be rendered for many people.*

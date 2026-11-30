@@ -1,0 +1,127 @@
+"""Rendering a HyperFrames film with `spliced film render` (film.py hf_render): the HyperFrames command line run in
+the film's folder, quiet, film.json compiled first when it changed, a beat as a window of the film, and the same
+sidecar a Remotion render has, so Build and `film status` read both alike. A stand-in for the CLI records what it was
+asked and writes the video; tests/test_hf.py's Lint (with HYPERFRAMES_CLI set) runs the real one."""
+import json, os, subprocess, sys, time, unittest
+
+import support
+
+STAND_IN = r"""#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["HF_LOG"], "a") as f:
+    f.write(json.dumps({"args": args, "cwd": os.getcwd(), "quiet": os.environ.get("HYPERFRAMES_NO_TELEMETRY")}) + "\n")
+out = args[args.index("-o") + 1]
+if "--batch" in args:
+    rows = json.load(open(args[args.index("--batch") + 1]))
+    for i, _ in enumerate(rows):
+        p = out.replace("{index}", str(i))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, "wb").write(b"\0" * 64)
+    json.dump({"rows": len(rows)}, open(os.path.join(os.path.dirname(out), "manifest.json"), "w"))
+else:
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    open(out, "wb").write(b"\0" * 64)
+print("Render complete")
+"""
+
+
+class HyperFramesRender(unittest.TestCase):
+    def setUp(self):
+        self.root = support.project(self)
+        self.bin = os.path.join(os.path.dirname(self.root), "hyperframes")
+        with open(self.bin, "w") as f:
+            f.write(STAND_IN)
+        os.chmod(self.bin, 0o755)
+        self.log = os.path.join(os.path.dirname(self.root), "hf.log")
+        self.film = os.path.join(self.root, "videos", "teaser")
+        r = self.cli("film", "specimen", "teaser")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def cli(self, *args):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_", "HYPERFRAMES_"))}
+        return subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, *args], capture_output=True, text=True,
+                              env={**env, "SPLICED_OFFLINE": "1", "HYPERFRAMES_CLI": self.bin, "HF_LOG": self.log}, timeout=120)
+
+    def asked(self):
+        with open(self.log) as f:
+            return [json.loads(l) for l in f if l.strip()]
+
+    def test_a_beat_renders_as_a_window_with_a_sidecar_build_reads(self):
+        r = self.cli("film", "render", "teaser", "--beat", "stat", "--pad", "0", "--note", "the count")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        call = self.asked()[-1]
+        out = os.path.join(self.film, "renders", "teaser-v1-stat.mp4")
+        self.assertEqual(call["args"], ["render", ".", "--quality", "draft", "-o", out, "--start", "6", "--end", "9"])
+        self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(self.film), "run in the film's folder")
+        self.assertEqual(call["quiet"], "1", "no telemetry")
+        with open(out[:-4] + ".json") as f:
+            side = json.load(f)
+        for k, v in (("slug", "teaser"), ("version", 1), ("file", "videos/teaser/renders/teaser-v1-stat.mp4"), ("beat", "stat"), ("span", [6, 9]),
+                     ("fps", 30), ("note", "the count"), ("quality", "draft")):
+            self.assertEqual(side[k], v, k)
+        self.assertEqual(side["beats"]["stat"], [6, 9])
+        self.assertTrue({"created", "git"} <= set(side))
+        st = self.cli("film", "status", "teaser").stdout
+        self.assertIn("teaser-v1-stat.mp4", st)
+        p = json.loads(subprocess.run([sys.executable, "-c", "import json, film; print(json.dumps(film.production('teaser')))"], cwd=support.TOOLS,
+                                      capture_output=True, text=True, env={**os.environ, "SPLICED_PROJECT": self.root}).stdout)
+        self.assertEqual((p["renders"][0]["span"], p["renders"][0]["offset"], p["renders"][0]["note"]), ([6, 9], 6, "the count"), "Build sees where the render sits in the film")
+
+    def test_a_changed_film_json_is_compiled_first_and_versions_count_up(self):
+        self.assertEqual(self.cli("film", "render", "teaser").returncode, 0)
+        spec_p, idx = os.path.join(self.film, "film.json"), os.path.join(self.film, "index.html")
+        with open(spec_p) as f:
+            spec = json.load(f)
+        spec["title"] = "Teaser, retitled"
+        with open(spec_p, "w") as f:
+            json.dump(spec, f)
+        later = time.time() + 5
+        os.utime(spec_p, (later, later))
+        r = self.cli("film", "render", "teaser", "--quality", "delivery", "--variables", '{"saving": 77}', "--fixes", "stat", "--done", "counted again")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("film.json changed, compiling first", r.stdout)
+        with open(idx) as f:
+            self.assertIn("<title>Teaser, retitled</title>", f.read())
+        args = self.asked()[-1]["args"]
+        self.assertEqual(args[:6], ["render", ".", "--quality", "delivery", "-o", os.path.join(self.film, "renders", "teaser-v2.mp4")])
+        self.assertEqual(args[6:], ["--variables", '{"saving": 77}'])
+        with open(os.path.join(self.film, "renders", "teaser-v2.json")) as f:
+            side = json.load(f)
+        self.assertEqual((side["version"], side["variables"], side["span"][0], side["beat"]), (2, {"saving": 77}, 0.0, None))
+        self.assertIn("Closed 1 note as done in teaser-v2: stat", r.stdout)
+        self.assertNotEqual(self.cli("film", "render", "teaser", "--variables", "[1]").returncode, 0, "variables are an object")
+
+    def test_a_batch_renders_one_video_per_row_into_its_own_folder(self):
+        rows = os.path.join(os.path.dirname(self.root), "rows.json")
+        with open(rows, "w") as f:
+            json.dump([{"merchant": "Acme"}, {"merchant": "Globex"}], f)
+        r = self.cli("film", "render", "teaser", "--batch", rows)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        args = self.asked()[-1]["args"]
+        self.assertEqual(args[args.index("-o") + 1], os.path.join(self.film, "renders", "teaser-batch-1", "{index}.mp4"))
+        self.assertEqual(sorted(os.listdir(os.path.join(self.film, "renders", "teaser-batch-1"))), ["0.mp4", "1.mp4", "manifest.json"])
+        self.assertIn("videos/teaser/renders/teaser-batch-1/  (2 videos", r.stdout)
+        self.cli("film", "render", "teaser", "--batch", rows)
+        self.assertTrue(os.path.isdir(os.path.join(self.film, "renders", "teaser-batch-2")), "the next batch gets the next folder")
+
+    def test_in_the_background_like_a_remotion_film(self):
+        r = self.cli("film", "render", "teaser", "--beat", "1", "--background")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("rendering in the background", r.stdout)
+        for _ in range(200):
+            st = self.cli("film", "render-status", "teaser")
+            if "still rendering" not in st.stdout:
+                break
+            time.sleep(0.2)
+        self.assertIn("finished", st.stdout, st.stdout + st.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(self.film, "renders", "teaser-v1-open.mp4")))
+
+    def test_a_film_that_isnt_there_is_said_plainly(self):
+        r = self.cli("film", "render", "nope")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no film called nope", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

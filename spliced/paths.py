@@ -239,7 +239,7 @@ UPLOADS_CACHE = os.path.join(CACHE, "uploads")
 JOBS = os.path.join(CACHE, "imports")
 LIBRARY_JSON = os.path.join(CACHE, "library.json")  # the library as the app reads it, written by build_library.py
 WATCH = os.path.join(CACHE, "watch")
-SERVER_FILE = os.path.join(CACHE, "server.json")    # where this project's app is served while it runs: {port, url, pid, root}
+SERVER_FILE = os.path.join(CACHE, "server.json")    # where this project's app is served while it runs: {port, url, pid, root, preview}
 
 ENV = _p(".env")
 
@@ -405,3 +405,45 @@ def media(relpath, hidden_ok=((".cache", "sound"),)):
     except ValueError:
         return None
     return p if os.path.isfile(p) else None
+
+
+# The film preview's own origin (preview.py): a HyperFrames film is a page an agent wrote, so it runs on a second
+# port that serves nothing but film folders, never beside the app's /api/.
+PREVIEW_EXT = MEDIA_EXT + (".html", ".htm", ".css", ".js", ".mjs", ".woff", ".woff2", ".ttf", ".otf", ".vtt")
+PREVIEW_SKIP = ("renders", "exports", "snapshots", "node_modules")   # a film's own output and packages: not the page
+
+
+def film_dir_of(path):
+    """The HyperFrames film folder a real path is in (videos/<slug>/ or <folder>/<slug>/ holding index.html or
+    film.json), or None."""
+    p = os.path.realpath(path)
+    for base in [VIDEOS] + [folder_path(f) for f in FOLDER_NAMES]:
+        b = os.path.realpath(base)
+        if not p.startswith(b + os.sep):
+            continue
+        slug = p[len(b) + 1:].split(os.sep)[0]
+        d = os.path.join(b, slug)
+        if not slug.startswith(".") and any(os.path.isfile(os.path.join(d, f)) for f in ("index.html", "film.json")):
+            return d
+    return None
+
+
+def preview_file(relpath):
+    """The real path of a file the film preview may serve, or None: inside one HyperFrames film's folder, a file a
+    page uses (markup, styles, scripts, fonts, pictures, sound), no dot name on the way, not in its renders. Nothing
+    else of the project: not spliced.json, .env, a film's JSON or notes, the library, another film's renders."""
+    relpath = str(relpath or "").replace("\\", "/")
+    segs = [s for s in relpath.split("/") if s]
+    if len(segs) < 3 or any(s.startswith(".") for s in segs) or not segs[-1].lower().endswith(PREVIEW_EXT):
+        return None
+    try:
+        p = resolve("/".join(segs))
+    except ValueError:
+        return None
+    d = film_dir_of(p) if os.path.isfile(p) and p.lower().endswith(PREVIEW_EXT) else None   # (a link is judged by what it reaches)
+    if not d:
+        return None
+    inner = os.path.relpath(p, d).split(os.sep)
+    if inner[0] in PREVIEW_SKIP or any(s.startswith(".") for s in inner):
+        return None
+    return p

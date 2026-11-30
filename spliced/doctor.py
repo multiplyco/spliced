@@ -14,7 +14,7 @@ Standard library only: the server imports this to answer /api/doctor.
 """
 import json, os, shutil, subprocess, sys, time
 
-import connect, paths, runners, skillset, updates
+import connect, hfcli, paths, runners, skillset, updates
 import kit as film_kit
 
 LEVELS = [("browse", "Browse", "Open the app on what is already in the project"),
@@ -80,6 +80,32 @@ def _mcp_registered():
             return "spliced" in (json.load(f).get("mcpServers") or {})
     except (OSError, ValueError, AttributeError):
         return False
+
+
+def _node_major():
+    """Node's major version (22 for v22.3.0), 0 when it doesn't say, None when there is no Node."""
+    if not shutil.which("node"):
+        return None
+    m = __import__("re").search(r"(\d+)\.\d+", _version(["node", "--version"]))
+    return int(m.group(1)) if m else 0
+
+
+def _hyperframes():
+    """Can HyperFrames films render here: Node 22 or newer, and the HyperFrames command line (its own binary, or npx
+    to fetch the pinned version on first use). Asked locally: the doctor never fetches it."""
+    major = _node_major()
+    own = hfcli.argv("--version")[0]
+    via = f"hyperframes {_version([own, '--version']) or '?'} ({own})" if own != "npx" else f"npx fetches hyperframes {hfcli.VERSION} on the first render"
+    if major is None:
+        state, detail, fix = "missing", "Needs Node.js 22 or newer, and Node isn't installed", _install("node", "Install Node.js 22 or newer from https://nodejs.org/en/download")
+    elif major < 22:
+        state, detail = "missing", f"Node {major or '(version unknown)'}: HyperFrames needs 22 or newer"
+        fix = "brew upgrade node" if BREW else "Install Node.js 22 or newer from https://nodejs.org/en/download"
+    elif not hfcli.available():
+        state, detail, fix = "missing", f"Node {major}, but npx isn't on the PATH", _install("node", "Reinstall Node.js from https://nodejs.org/en/download (it brings npx)")
+    else:
+        state, detail, fix = "ok", f"Node {major}; {via}", ""
+    return ("hyperframes", "make", "HyperFrames", state, detail, f"Render HyperFrames films ({paths.CLI} film render) and preview them live in Build", fix, True)
 
 
 def check(fresh=False):
@@ -154,6 +180,7 @@ def check(fresh=False):
 
     # ---- make films
     add("node", "make", "Node.js", "ok" if shutil.which("node") else "missing", _version(["node", "--version"]) or "Not found", "Remotion and HyperFrames both run on it", _install("node", "https://nodejs.org/en/download"))
+    add(*_hyperframes())
     pk = film_kit.packages()
     n_films = len([d for d in os.listdir(paths.FILMS) if os.path.isfile(os.path.join(paths.FILMS, d, "storyboard.json"))]) if os.path.isdir(paths.FILMS) else 0
     where = paths.rel(paths.REMOTION)

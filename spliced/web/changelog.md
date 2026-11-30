@@ -4,6 +4,20 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Watch HyperFrames films live, and render them
+2026-11-30
+*A HyperFrames film plays live in Build from its code, sealed off from the app, and `spliced film render` renders it.*
+
+Open a HyperFrames film in Build and it plays at once, straight from its code: no render needed. The transport, the
+beat bar, loops and notes work on it as on a render, and when your AI changes the film the live view picks the change
+up. **Live** in the render picker brings it back once the film has renders. The film's page is code your AI wrote, so
+it runs from an address of its own in a sealed frame: its scripts can't reach the app, read what it keeps in your
+browser, or connect anywhere. `spliced film render` now renders HyperFrames films too, beat by beat or whole, as a quick
+draft or the final, with values for the film's variables or one video per row (`--batch`), compiling `film.json`
+first when it changed. `spliced doctor` says whether this machine can: HyperFrames needs Node.js 22 or newer.
+
+![A HyperFrames film playing live in Build, with no render yet](changelog/live-preview.jpg)
+
 ## A kit of scenes for HyperFrames films, in your profile
 2026-11-30
 *A HyperFrames film made from a plan now looks and moves like your profile, and one film can be rendered for many people.*

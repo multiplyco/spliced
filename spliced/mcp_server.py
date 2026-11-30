@@ -252,6 +252,14 @@ def film_render(a):
         args += ["--note", str(a["note"])]
     if a.get("fixes"):
         args += ["--fixes", ",".join(map(str, a["fixes"]))]
+    if a.get("quality"):
+        args += ["--quality", str(a["quality"])]
+    if a.get("variables") is not None:
+        if not isinstance(a["variables"], dict):
+            raise Bad("`variables` is an object: {\"title\": \"Hello\"}")
+        args += ["--variables", json.dumps(a["variables"])]
+    if a.get("batch"):
+        args += ["--batch", str(a["batch"])]
     return text(*run(*args))
 
 
@@ -414,10 +422,16 @@ TOOLS = [
         "about": {"type": "string", "description": "new: one line about it"}, "from_film": {"type": "string", "description": "new: a reference film's slug to start from"}})),
     ("film_sheet", film_sheet, "See a film's newest render against its plan: storyboard, reference frames and render frames, beat by beat, as one picture. Ask for one beat to see it larger.",
      S({"film": FILM, "beat": {"type": "string", "description": "One beat's id"}}, ["film"])),
-    ("film_render", film_render, "Render a film, or one beat of it, in the background (a render takes minutes). start returns at once; ask again with action status until it has finished, then look at it with film_sheet. `fixes` closes the notes this render fixes.",
+    ("film_render", film_render, "Render a film, or one beat of it, in the background (a render takes minutes): a Remotion film with Remotion, a HyperFrames film "
+     "with the HyperFrames command line (its film.json compiled first when it changed). start returns at once; ask again with action status until it has "
+     "finished, then look at it with film_sheet. `fixes` closes the notes this render fixes. HyperFrames only: `quality`, `variables` for this render, "
+     "`batch` for one video per row.",
      S({"film": FILM, "action": {"type": "string", "enum": ["start", "status"]}, "beat": {"type": "string", "description": "One beat's id, or a run: first..last"},
         "scale": {"type": "number", "description": "0.5 (the default) for a draft, 1 for full size"}, "note": {"type": "string", "description": "What changed in this render"},
-        "fixes": {"type": "array", "items": STR, "description": "Ids of the notes this render fixes"}}, ["film"])),
+        "fixes": {"type": "array", "items": STR, "description": "Ids of the notes this render fixes"},
+        "quality": {"type": "string", "enum": ["draft", "looks", "delivery"], "description": "HyperFrames: draft (the default), looks, or delivery for the final"},
+        "variables": {"type": "object", "description": "HyperFrames: values for the film's variables in this render"},
+        "batch": {"type": "string", "description": "HyperFrames: a JSON file of variable rows in the project, one video per row (renders/<film>-batch-N/)"}}, ["film"])),
     ("film_voice", film_voice, "A film's voice-over, read with a voice service you are connected to (ElevenLabs or another; no key in the project needed). status: every line, script against what was recorded. "
      "lines: the changed lines (or the ones named) with the provider, the exact prompt and the voice to generate each with; read the prompt as written (for ElevenLabs it starts with the "
      "line before as a lead-in, and comes with voice_id and model_id). file: give it the reads you downloaded for one line, with the arguments the line's `then` names; each is levelled "

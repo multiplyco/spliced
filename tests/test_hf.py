@@ -377,6 +377,38 @@ class CheckSummary(unittest.TestCase):
         self.assertIn("nested_structure", hf.summarize_check(self.REPORT, SPEC, everything=True))
 
 
+class Guide(unittest.TestCase):
+    def test_every_topic_is_a_short_section(self):
+        import hfguide
+        listing = hfguide.guide()
+        for topic in ("scenes", "edits", "motion", "variables", "check", "craft", "sound"):
+            self.assertIn(topic, listing)
+            out = hfguide.guide(topic)
+            self.assertTrue(out.strip(), topic)
+            self.assertLess(len(out), 4000, topic)
+        for kind in hf.SCENES:
+            out = hfguide.guide("scene", kind)
+            self.assertIn("Example: {", out)
+            self.assertEqual(hf.validate({"scenes": [hfguide.EXAMPLES[kind]], "variables": [{"id": "merchant", "type": "text", "default": "Globex"}]}),
+                             [], f"{kind}'s example is a good scene")
+        self.assertIn("## 2. Copy", hfguide.guide("craft", "2"))
+        self.assertLess(len(hfguide.guide("craft", "copy")), 3000)
+        self.assertIn("apple:", hfguide.guide("motion", "apple"))
+        self.assertIn('"in": "none"', hfguide.guide("check", "first_frame_empty"))
+        self.assertIn("no topic 'nope'", hfguide.guide("nope"))
+
+    def test_the_skill_is_short_and_names_only_real_commands(self):
+        path = os.path.join(support.TOOLS, "skills", "make-film-hf", "SKILL.md")
+        with open(path) as f:
+            text = f.read()
+        self.assertLess(len(text), 12000, "the skill stays a few thousand tokens")
+        subs = set(re.findall(r"(?:spliced )?film ([a-z][a-z-]+)(?= <slug>| scenes| guide)", text)) | set(re.findall(r"spliced film ([a-z][a-z-]+)", text))
+        self.assertTrue({"compile", "edit", "check", "render", "guide", "notes"} <= subs, subs)
+        for sub in sorted(subs):
+            r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "film.py"), sub, "--help"], capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, 0, f"film {sub} is a command: {r.stderr[-200:]}")
+
+
 class Cli(unittest.TestCase):
     """`spliced film compile` / `specimen` and the film commands that read a film built from film.json."""
 

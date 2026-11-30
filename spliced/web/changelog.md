@@ -4,6 +4,16 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## A skill for films made from a plan
+2026-11-30
+*Your AI has a short skill for HyperFrames films, and reads help one section at a time instead of a manual.*
+
+A third skill, make-film-hf, comes with Spliced: how to make a film from a plan, in a profile, change it in small
+edits, check it and render it, and how to make one film for many people. When your AI needs more, `spliced film guide`
+gives it one short section (a kind of scene with an example, the edits, the motion, variables, what a check finding
+means and how to fix it, the kit's craft). It no longer needs HyperFrames' own skills, which ask an agent to read far
+more before it starts.
+
 ## Change a HyperFrames film in small steps
 2026-11-30
 *Your AI changes a film one scene at a time and hears back in a line, instead of rewriting it.*

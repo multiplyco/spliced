@@ -11,7 +11,8 @@ in Spliced's Build view (spliced open) and, for agents, in a pairing sheet.
   Remotion films   remotion/src/films/<slug>/storyboard.json (the plan) + cues.json (the times: beat id = key in
                    cues.scenes). Renders: remotion/out/<slug>-vN[-<beat>].mp4, each with a .json sidecar that
                    snapshots the beat times it was rendered with.
-  HyperFrames      videos/<slug>/STORYBOARD.md (## Frame N) + index.html (data-start of each frame's composition).
+  HyperFrames      videos/<slug>/STORYBOARD.md (## Frame N) + index.html (data-start of each frame's composition),
+                   or videos/<slug>/film.json, a scene spec that `film compile` turns into index.html (hf.py).
                    Renders: videos/<slug>/renders/*.mp4. Review notes go to videos/<slug>/review.json.
   Folders          a project can sort its films into folders (spliced.json "folders", see `spliced folders`). A
                    Remotion film names its folder in storyboard.json ("folder") and renders to <folder>/renders/;
@@ -22,6 +23,13 @@ usage:
   spliced film status <slug>                       # beat by beat: window, status, references, open notes
   spliced film context <slug>                      # a new session's brief: plan, notes, cues, file map (~3k tokens)
   spliced film new <slug> --board "<board name>" [--folder <folder>]   # start a Remotion film from a Spliced board
+  spliced film compile <slug>                      # a HyperFrames film from its film.json (hf.py): index.html + scenes
+  spliced film scenes                              # the scene types and moves film.json can use
+  spliced film specimen [<slug>] [--profile <p>]   # a film of every scene and move of the kit, in a profile
+  spliced film edit <slug> set fast value=17       # change film.json in small steps and compile (also retime, move,
+                                                   # remove, film; or JSON edits: '[{"op": "retime", ...}]')
+  spliced film check <slug>                        # HyperFrames' check, cut to what to fix, each with its scene
+  spliced film guide [<topic> [<arg>]]             # one short section: scenes, scene <type>, edits, motion, variables, check, craft, sound
   spliced film move <slug> <folder>                # put a film in one of the project's folders (- for none), renders too
   spliced film mark <slug> <beat> <status> [--done "what changed"]
   spliced film render <slug> [--beat <id>] [--scale 0.5] [--note "..."]
@@ -44,6 +52,7 @@ Statuses: todo -> wip (being built) -> review (rendered, waiting for the person)
 """
 import datetime as dt, hashlib, json, os, re, stat, subprocess, sys, time
 
+import hf
 import paths
 import profiles
 
@@ -293,29 +302,73 @@ def hf_dirs():
     out = {}
     for base in [VIDEOS_DIR] + [paths.folder_path(f["folder"]) for f in paths.FOLDERS]:
         for s in sorted(os.listdir(base)) if os.path.isdir(base) else []:
-            if s not in out and not s.startswith(".") and os.path.isfile(os.path.join(base, s, "index.html")):
+            if s not in out and not s.startswith(".") and any(os.path.isfile(os.path.join(base, s, f)) for f in ("index.html", "film.json")):
                 out[s] = os.path.join(base, s)
     return out
 
 
+SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+
+
 def hf_dir(slug):
-    return hf_dirs().get(slug) or os.path.join(VIDEOS_DIR, slug)
+    """A HyperFrames film's folder. A slug is a plain name: never a path, so nothing outside the project is reached."""
+    if not isinstance(slug, str) or not SLUG_RE.match(slug) or ".." in slug:
+        raise KeyError(f"{slug!r} is not a film name: letters, digits, dots, dashes and underscores")
+    known = hf_dirs()
+    if slug in known:
+        return known[slug]
+    base = os.path.realpath(VIDEOS_DIR)
+    d = os.path.realpath(os.path.join(base, slug))
+    if not d.startswith(base + os.sep) or os.path.dirname(d) != base:   # held inside videos/, whatever the name holds
+        raise KeyError(f"{slug!r} is not a film name")
+    return d
+
+
+def spec_frames(spec):
+    """A film.json's scenes as storyboard frames and compositions, so a film built from a spec reads like any other."""
+    comps, frames = [], []
+    for i, (s, start) in enumerate(hf.timeline(spec), 1):
+        src = s["src"] if s.get("type") == "html" else f"index.html#scene-{s['id']}"
+        comps.append({"id": s["id"], "src": src, "start": start, "dur": float(s["dur"])})
+        words = [s.get(k) for k in ("title", "heading", "quote", "label", "caption", "cta") if isinstance(s.get(k), str)]
+        if s.get("type") == "stat":
+            words.insert(0, f"{s.get('prefix', '')}{s.get('value')}{s.get('suffix', '')}")
+        if s.get("items"):
+            words.append(" / ".join(map(str, s["items"])))
+        frames.append({"n": i, "title": (words[0] if words else s["id"])[:60], "src": src, "prose": s.get("note", ""),
+                       "fields": {"scene": f"{s.get('type')}: " + " | ".join(words), "type": s.get("type", "")}})
+    return comps, frames
 
 
 def hf_film(slug):
-    d = hf_dir(slug)
+    try:
+        d = hf_dir(slug)
+    except KeyError:
+        return None
     idx = os.path.join(d, "index.html")
-    if not os.path.isfile(idx):
+    try:
+        spec = hf.load(d)
+    except hf.SpecError:
+        spec = None
+    if spec is not None and hf.validate(spec):
+        spec = None
+    if spec is None and not os.path.isfile(idx):
         return None
-    html = open(idx, encoding="utf-8").read()
-    comps = hf_compositions(html)
-    if not comps:
-        return None
+    html = open(idx, encoding="utf-8").read() if os.path.isfile(idx) else ""
     sbp = os.path.join(d, "STORYBOARD.md")
     md = open(sbp, encoding="utf-8").read() if os.path.isfile(sbp) else ""
     fm, frames = hf_frontmatter(md), hf_frames(md)
+    if spec is not None:   # built from film.json: the spec is the plan
+        comps, frames = spec_frames(spec)
+        fm = {**fm, "title": spec.get("title") or fm.get("title", ""), "format": spec.get("format", "1920x1080"),
+              "message": spec.get("message") or fm.get("message", "")}
+        md = md or "film.json"
+    else:
+        comps = hf_compositions(html)
+    if not comps:
+        return None
     root = re.search(r'data-composition-id="main"[^>]*data-duration="([\d.]+)"', html)
-    duration = float(root.group(1)) if root else max(c["start"] + c["dur"] for c in comps)
+    duration = max(c["start"] + c["dur"] for c in comps) if spec is not None else float(root.group(1)) if root else max(c["start"] + c["dur"] for c in comps)
     review = load_json(os.path.join(d, "review.json"), {}) or {}
     has_render = any(os.path.isdir(os.path.join(d, x)) and any(f.lower().endswith(VIDEO_EXT) for f in os.listdir(os.path.join(d, x))) for x in ("renders", "exports"))
     used, beats = set(), []
@@ -353,10 +406,11 @@ def hf_film(slug):
     acts(beats)
     return {
         "slug": slug, "engine": "hyperframes", "title": fm.get("title") or slug.replace("-", " ").capitalize(),
-        "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(sbp) if md else rel(idx), "message": fm.get("message", ""),
-        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "board": "", "composition": "main", "duration": duration,
+        "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
+        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else ""), "board": "", "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")),
         "warnings": ([] if md else ["no STORYBOARD.md: beats come from index.html only"])
+                    + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),
     }
 
@@ -1630,6 +1684,8 @@ def context(slug, limit=CONTEXT_LIMIT):
     if p.get("message"):
         L.append(f"Message: {_clip(p['message'], 300)}")
     L.append(f"Format: {p.get('format') or '?'}, {p.get('fps') or '?'} fps, {fmt_t(p['duration']).strip()}, {len(p['beats'])} beats ({p['engine']}, {p['dir']})")
+    if p.get("spec"):
+        L.append(f"Built from film.json: change it (scene types and moves: {cli} film scenes), then {cli} film compile {slug}. Never edit index.html or compositions/ it writes.")
     style = p.get("style")
     if style and style != "none":
         L.append(f"Profile: {style}  (read it before changing the look: {cli} profile show {style})")
@@ -1735,6 +1791,165 @@ def cmd_new(a):
     if p["folder"]:
         print(f"  in the folder {p['folder']}/: its renders go to {p['renders_dir']}/")
     print("Open it in Spliced: spliced open, then Build.")
+
+
+def film_profile(spec, film_dir):
+    """The look a film.json film is made in, for the compiler: its profile's palette, typefaces and motion, and its
+    logo copied into the film (assets/profile/logo.svg), so everything the film shows ships with it.
+    "profile": "<slug>" names one; none named is the project's default; "none" (or a kit motion: soft, material,
+    apple, splice) is the kit's own look."""
+    import hfmotion
+    slug = spec.get("profile") if isinstance(spec, dict) else None
+    if slug is None:
+        slug = profiles.default()
+    if not slug or slug == "none":
+        return {}
+    try:
+        p = profiles.get(slug)
+    except KeyError:
+        if slug in hfmotion.BASES:
+            return {"motion": {"base": slug}}
+        raise hf.SpecError(f"no profile called {slug!r} ({paths.CLI} profile lists them; \"none\" for the kit's own look)")
+    out = {"motion": {k: v for k, v in (p.get("motion") or {}).items() if k != "from"}, "palette": p.get("palette") or [],
+           "fonts": {role: {"family": fam, "source": src} for role, fam, src in
+                     (("headline", p["font"], p["font_source"]), ("text", p["text_font"], p["text_font_source"])) if fam}}
+    src = profiles.logo_source(p["slug"])
+    if src:
+        dst = os.path.join(film_dir, "assets", "profile", "logo.svg")
+        with open(src, "rb") as f:
+            data = f.read()
+        try:
+            with open(dst, "rb") as f:
+                same = f.read() == data
+        except OSError:
+            same = False
+        if not same:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(data)
+        out["logo"] = "assets/profile/logo.svg"
+    return out
+
+
+def cmd_compile(a):
+    d = hf_dir(a.slug)
+    if not os.path.isfile(os.path.join(d, "film.json")):
+        sys.exit(f"no film.json for {a.slug}: write {rel(os.path.join(d, 'film.json'))} first ({paths.CLI} film scenes lists what it takes)")
+    try:
+        spec = hf.load(d)
+        print(f"{a.slug}: " + hf.summary(hf.compile_film(d, film_profile(spec, d))))
+    except hf.SpecError as e:
+        sys.exit(f"{a.slug}: {e}")
+
+
+def cmd_specimen(a):
+    d = hf_dir(a.slug)
+    if os.path.isfile(os.path.join(d, "film.json")) and not a.force:
+        sys.exit(f"{a.slug} already has a film.json (--force writes the specimen over it)")
+    hf.write_specimen(d, a.profile)
+    print(f"Wrote the kit specimen to {rel(d)}/film.json: every scene type, every arrival, leaving and scene change.")
+    cmd_compile(a)
+
+
+def _compiled_dir(slug):
+    """A film.json film's folder, compiled if its plan is newer than its code."""
+    d = hf_dir(slug)
+    if not os.path.isfile(os.path.join(d, "film.json")):
+        sys.exit(f"no film.json for {slug}: {paths.CLI} film scenes says how to write one")
+    idx = os.path.join(d, "index.html")
+    if not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5:
+        try:
+            hf.compile_film(d, film_profile(hf.load(d), d))
+        except hf.SpecError as e:
+            sys.exit(f"{slug}: {e}")
+    return d
+
+
+def parse_ops(words):
+    """Edits from the command line: JSON (one edit or a list), or a short form:
+    set <scene> field=value ..., retime <scene> <seconds>, move <scene> before|after|to <x>, remove <scene>."""
+    text = " ".join(words).strip()
+    if text.startswith(("{", "[")):
+        try:
+            return json.loads(text)
+        except ValueError as e:
+            raise hf.SpecError(f"the edits aren't valid JSON: {e}")
+    if not words:
+        raise hf.SpecError("no edit given")
+    op, rest = words[0], words[1:]
+
+    def val(v):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    if op == "set" and len(rest) >= 2:
+        return {"op": "set", "scene": rest[0], "set": {k: (None if v == "" else val(v)) for k, _, v in (x.partition("=") for x in rest[1:])}}
+    if op == "film" and rest:
+        return {"op": "film", "set": {k: (None if v == "" else val(v)) for k, _, v in (x.partition("=") for x in rest)}}
+    if op == "retime" and len(rest) == 2:
+        return {"op": "retime", "scene": rest[0], "dur": val(rest[1])}
+    if op == "move" and len(rest) == 3 and rest[1] in ("before", "after", "to"):
+        return {"op": "move", "scene": rest[0], rest[1]: val(rest[2])}
+    if op == "remove" and len(rest) == 1:
+        return {"op": "remove", "scene": rest[0]}
+    raise hf.SpecError("edits: " + "; ".join(f"{k}: {v}" for k, v in hf.OPS.items()))
+
+
+def cmd_edit(a):
+    d = hf_dir(a.slug)
+    try:
+        if a.file:
+            with open(sys.stdin.fileno() if a.file == "-" else a.file, encoding="utf-8") as f:
+                ops = json.load(f)
+        else:
+            ops = parse_ops(a.edit)
+        done, r = hf.edit_film(d, ops, lambda spec: film_profile(spec, d))
+    except (hf.SpecError, ValueError, OSError) as e:
+        sys.exit(f"{a.slug}: {e}")
+    print(f"{a.slug}: " + "; ".join(done))
+    print(f"{r['scenes']} scenes, {r['duration']:g}s" + (f"; missing media: {', '.join(r['missing'])}" if r["missing"] else ""))
+
+
+def cmd_check(a):
+    import hfcli
+    d = _compiled_dir(a.slug) if os.path.isfile(os.path.join(hf_dir(a.slug), "film.json")) else hf_dir(a.slug)
+    if not os.path.isfile(os.path.join(d, "index.html")):
+        sys.exit(f"no HyperFrames film called {a.slug}")
+    if not hfcli.available():
+        sys.exit(f"HyperFrames can't run here: it needs Node 22 or newer ({paths.CLI} doctor)")
+    try:
+        r = subprocess.run(hfcli.argv("check", "--json"), cwd=d, capture_output=True, text=True, env=hfcli.env(), timeout=a.timeout)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"{a.slug}: the check took longer than {a.timeout}s and was stopped")
+    out = r.stdout
+    try:
+        report = json.loads(out[out.index("{"):])
+    except ValueError:
+        tail = [l for l in (r.stderr or out).splitlines() if l.strip()][-6:]
+        sys.exit(f"{a.slug}: HyperFrames' check didn't finish:\n" + "\n".join(tail))
+    try:
+        spec = hf.load(d)
+    except hf.SpecError:
+        spec = None
+    print(f"{a.slug}: " + hf.summarize_check(report, spec, a.limit, a.all))
+    saved = (report.get("saved") or {}).get("report")
+    if saved and os.path.isfile(saved):
+        print(f"  full report: {rel(saved)}")
+    if not report.get("ok"):
+        sys.exit(1)
+
+
+def cmd_guide(a):
+    import hfguide
+    prof = None
+    if a.film:
+        try:
+            spec = hf.load(hf_dir(a.film)) or {}
+            prof = {**(film_profile(spec, hf_dir(a.film)).get("motion") or {}), **(spec.get("motion") or {})}
+        except (hf.SpecError, KeyError):
+            prof = None
+    print(hfguide.guide(a.topic, a.arg, prof))
 
 
 def cmd_mark(a):
@@ -2171,6 +2386,21 @@ def main():
     s.set_defaults(fn=cmd_note_done)
     s = sub.add_parser("assets", help="every still and clip the film uses, where, and what made it"); s.add_argument("slug")
     s.add_argument("--frames", action="store_true", help="list every frame of a stack (a render's frames) instead of one line for the stack"); s.set_defaults(fn=cmd_assets)
+    s = sub.add_parser("compile", help="write a HyperFrames film's index.html and scenes from its film.json")
+    s.add_argument("slug"); s.set_defaults(fn=cmd_compile)
+    s = sub.add_parser("scenes", help="the scene types and moves a film.json can use"); s.set_defaults(fn=lambda a: print(hf.describe()))
+    s = sub.add_parser("edit", help="change a film.json film in small steps, then compile it (JSON edits, or: set|retime|move|remove ...)")
+    s.add_argument("slug"); s.add_argument("edit", nargs="*", help="an edit: JSON, or e.g. set fast value=17 / retime fast 2.5 / move fast after open")
+    s.add_argument("--file", help="edits from a JSON file (- for stdin)"); s.set_defaults(fn=cmd_edit)
+    s = sub.add_parser("check", help="HyperFrames' check of a film (lint, layout, contrast, timing), in a few lines")
+    s.add_argument("slug"); s.add_argument("--limit", type=int, default=8); s.add_argument("--all", action="store_true", help="every finding, also the ones a compiled film always has")
+    s.add_argument("--timeout", type=int, default=600); s.set_defaults(fn=cmd_check)
+    s = sub.add_parser("guide", help="one short section on making a HyperFrames film: scenes, scene <type>, edits, motion, variables, check, craft, sound")
+    s.add_argument("topic", nargs="?"); s.add_argument("arg", nargs="?"); s.add_argument("--film", help="motion: the film whose profile to describe")
+    s.set_defaults(fn=cmd_guide)
+    s = sub.add_parser("specimen", help="a HyperFrames film that shows every scene and move of the kit, in a profile")
+    s.add_argument("slug", nargs="?", default="kit-specimen"); s.add_argument("--profile", help="the profile to show it in (default: the project's)")
+    s.add_argument("--force", action="store_true"); s.set_defaults(fn=cmd_specimen)
     s = sub.add_parser("sheet"); s.add_argument("slug"); s.add_argument("--beat"); s.add_argument("--render"); s.add_argument("--out"); s.set_defaults(fn=cmd_sheet)
     a = ap.parse_args()
     try:

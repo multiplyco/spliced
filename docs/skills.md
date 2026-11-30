@@ -1,6 +1,6 @@
 ---
 title: Skills
-description: What your AI follows. Two skills, copied into your project, written for an agent that opens the folder and runs commands.
+description: What your AI follows. Three skills, copied into your project, written for an agent that opens the folder and runs commands.
 section: ai
 order: 2
 ---
@@ -38,6 +38,21 @@ What it covers:
 7. **Deliver.** The render, and what changed.
 
 It keeps sessions short: each one starts from `spliced film context <slug>`, a brief of the film, instead of its code, and a new round of notes gets a new session.
+
+## make-film-hf
+
+Makes a film from a short plan with Spliced's HyperFrames kit: a teaser, an explainer, a social cut, or one film made for many people, each video with its own name, numbers and colours. Your AI uses it when you ask for a HyperFrames film or a personalised video, or when a film has a `film.json`.
+
+What it covers:
+
+1. **The profile.** It reads the look the film is made in once.
+2. **The plan.** It writes `film.json`, the film's scenes with their words and lengths, and Spliced writes the film from it (see [Render and review](rendering.md)).
+3. **Edits.** Every change is a small edit to the plan, never a rewrite of the film's code.
+4. **Check.** HyperFrames' own check, cut to what to fix, before every render.
+5. **Render.** A draft in the background, then a look at it beside the plan.
+6. **Many people.** Variables in the plan, and one video per row of data.
+
+It stays cheap to run: it reads one short section of help at a time (`spliced film guide <topic>`) instead of a manual, and every command answers in a line or two.
 
 ## Your own house rules
 

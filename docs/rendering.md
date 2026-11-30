@@ -80,3 +80,22 @@ To keep renders with the branch instead, so they travel with it when you commit 
 ## Other render engines
 
 Build also reads HyperFrames films, kept in `videos/<slug>/`. Their storyboard is `STORYBOARD.md` and their renders go to `videos/<slug>/renders/`.
+
+A HyperFrames film can also start as `film.json`: a short plan of its scenes, each with its words, how long it lasts and how it comes in and goes out. Your AI writes the plan instead of the film's code, and Spliced writes the code from it. The kinds of scene: a title, a heading and paragraph, a number that counts up, a list, a quote, a picture, words beside a picture, a screenshot in a laptop, phone or browser window, a logo, two columns side by side, a bar chart, an end card, or a scene written by hand.
+
+The film is made in a profile (`"profile": "acme"`, or the project's default): its colours, typefaces and logo, and its motion, so a film moves the way the profile says. `"profile": "none"` uses the kit's own look.
+
+One film can be many. A variable such as `{{merchant}}` can sit in any text, or stand for a whole picture, colour or number; each render fills it in, and HyperFrames renders one video per row of a list (`hyperframes render --batch rows.json`).
+
+```
+spliced film scenes                        # the kinds of scene and the moves a plan can use
+spliced film compile <slug>                # write the film from videos/<slug>/film.json
+spliced film specimen [--profile <name>]   # a film of every scene and move, to see the kit in a profile
+spliced film edit <slug> set fast value=17 # change the plan in small steps; the film is rewritten
+spliced film check <slug>                  # HyperFrames' check, cut to what to fix, each with its scene
+spliced film guide [<topic>]               # one short section of help: scene <type>, edits, motion, variables, check, craft
+```
+
+`film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. `film check` runs HyperFrames' own check (text that overflows, colours too close to read, lines on screen too briefly) and lists what to fix, errors first.
+
+The plan is then the film's storyboard in Build. Spliced never writes over a scene file someone wrote by hand.

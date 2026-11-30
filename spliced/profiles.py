@@ -184,9 +184,19 @@ def _local_only(slug):
             and not os.path.isdir(os.path.join(store(), slug)))
 
 
+def _in(base, slug):
+    """base/<slug>, held directly inside base by its real path whatever the name holds. A slug is checked when it
+    arrives (_slug); this says it again where a path is made from one, so no name can lead out of the store."""
+    b = os.path.realpath(base)
+    p = os.path.realpath(os.path.join(b, slug))
+    if not p.startswith(b + os.sep) or os.path.dirname(p) != b:
+        raise KeyError(f"{slug!r} is not a profile name")
+    return p
+
+
 def _own_dir(slug):
     slug = _slug(slug)
-    return os.path.join(LOCAL, slug) if _local_only(slug) else os.path.join(store(), slug)
+    return _in(LOCAL, slug) if _local_only(slug) else _in(store(), slug)
 
 
 def _is_profile(d):
@@ -210,8 +220,8 @@ def _away(slug, where=None):
     or (None, None)."""
     only = paths.checkout(where) if where else None
     for c, d in _away_stores():
-        if (not only or c["path"] == only["path"]) and _is_profile(os.path.join(d, slug)):
-            return c, os.path.join(d, slug)
+        if (not only or c["path"] == only["path"]) and _is_profile(_in(d, slug)):
+            return c, _in(d, slug)
     return None, None
 
 
@@ -234,13 +244,13 @@ def bring(slug, where=None, replace=False):
     c, src = _away(slug, where)
     if not src:
         raise KeyError(f"no other workspace of this project keeps a profile called {slug!r}" + (f" ({where})" if where else ""))
-    dest = os.path.join(store(), slug)
+    dest = _in(store(), slug)
     if _is_profile(dest):
         if not replace:
             raise ValueError(f"this workspace has a profile called {slug!r} already: --replace takes {paths.checkout_label(c)}'s")
         keep = os.path.join(paths.ROOT, ".cache", "profiles-removed", dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
         os.makedirs(keep, exist_ok=True)
-        shutil.move(dest, os.path.join(keep, slug))
+        shutil.move(dest, _in(keep, slug))
     os.makedirs(store(), exist_ok=True)
     shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".*"))
     mine = [p for p in every() if p["default"] and not p.get("away") and p["slug"] != slug]
@@ -360,7 +370,7 @@ def _where_fields(slug, p):
         return {"away": {"name": c["name"], "branch": c["branch"], "main": c["main"], "path": c["path"], "label": paths.checkout_label(c)}} if c else {}
     for c, d in _away_stores():
         try:
-            with open(os.path.join(d, slug, "profile.json")) as f:
+            with open(os.path.join(_in(d, slug), "profile.json")) as f:
                 other = json.load(f)
         except (OSError, ValueError):
             continue
@@ -405,7 +415,7 @@ def move_home(slug):
         raise ValueError("this project keeps its profiles here: there is nowhere else to move one")
     if not SLUG.match(str(slug or "")) or not os.path.isfile(os.path.join(LOCAL, slug, "profile.json")):
         raise KeyError(f"this worktree keeps no profile called {slug!r} in its own profiles/")
-    home = os.path.join(store(), slug)
+    home = _in(store(), slug)
     if os.path.exists(home):
         raise ValueError(f"the main checkout already has a profile called {slug!r}, so both are kept as they are: rename this "
                          f"worktree's folder (profiles/{slug}) and move that, or copy what you need across by hand")
@@ -847,7 +857,7 @@ def remove(slug):
     home = paths.ROOT if p["local"] else paths.profile_home()   # kept beside the store it came from
     keep = os.path.join(home, ".cache", "profiles-removed", dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     os.makedirs(keep, exist_ok=True)
-    shutil.move(_dir(slug), os.path.join(keep, slug))
+    shutil.move(_dir(slug), _in(keep, slug))
     write_code()
     if p["default"]:
         rest = every()
@@ -903,8 +913,8 @@ def _colors(palette):
     return out
 
 
-def _logo(slug, copy=True):
-    """The first logo the profile's digest found, copied to remotion/public/profiles/<slug>/: its staticFile path, or ""."""
+def logo_source(slug):
+    """The first logo the profile's digest found: the SVG the digest cleaned into its own digest/logos/, or ""."""
     d = _dir(slug)
     try:
         with open(os.path.join(d, "digest", "index.json")) as f:
@@ -912,12 +922,18 @@ def _logo(slug, copy=True):
     except (OSError, ValueError):
         return ""
     src = os.path.join(d, logos[0]["path"]) if logos and isinstance(logos[0], dict) and isinstance(logos[0].get("path"), str) else ""
-    # index.json is a file an agent can write: only an SVG the digest cleaned into its own logos/ is ever copied into the
-    # film kit, never a path that leads elsewhere (the project's .env, the main checkout's, a file in the person's home)
+    # index.json is a file an agent can write: only an SVG the digest cleaned into its own logos/ is ever copied into a
+    # film, never a path that leads elsewhere (the project's .env, the main checkout's, a file in the person's home)
     home = os.path.realpath(os.path.join(d, "digest", "logos")) + os.sep
     if not src or not os.path.realpath(src).startswith(home) or os.path.islink(src) or not src.lower().endswith(".svg"):
         return ""
-    if not os.path.isfile(src) or not os.path.isdir(paths.PUBLIC):
+    return src if os.path.isfile(src) else ""
+
+
+def _logo(slug, copy=True):
+    """The first logo the profile's digest found, copied to remotion/public/profiles/<slug>/: its staticFile path, or ""."""
+    src = logo_source(slug)
+    if not src or not os.path.isdir(paths.PUBLIC):
         return ""
     rel = f"profiles/{slug}/logo{os.path.splitext(src)[1]}"
     dst = os.path.join(paths.PUBLIC, *rel.split("/"))

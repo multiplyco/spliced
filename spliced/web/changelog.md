@@ -4,6 +4,47 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## A skill for films made from a plan
+2026-11-30
+*Your AI has a short skill for HyperFrames films, and reads help one section at a time instead of a manual.*
+
+A third skill, make-film-hf, comes with Spliced: how to make a film from a plan, in a profile, change it in small
+edits, check it and render it, and how to make one film for many people. When your AI needs more, `spliced film guide`
+gives it one short section (a kind of scene with an example, the edits, the motion, variables, what a check finding
+means and how to fix it, the kit's craft). It no longer needs HyperFrames' own skills, which ask an agent to read far
+more before it starts.
+
+## Change a HyperFrames film in small steps
+2026-11-30
+*Your AI changes a film one scene at a time and hears back in a line, instead of rewriting it.*
+
+`spliced film edit` changes a film's plan in small steps: a scene's words, picture or number, how long it lasts,
+where it sits, a scene added or taken out, or the film's profile and motion. Several edits go together, and either all
+of them are made or none is, and the film is rewritten from the plan each time. `spliced film check` runs HyperFrames'
+own check of the film and lists what to fix in a few lines, each with the scene it is in. Both answer in a sentence or
+two, so making a film costs your AI far fewer tokens.
+
+## A kit of scenes for HyperFrames films, in your profile
+2026-11-30
+*A HyperFrames film made from a plan now looks and moves like your profile, and one film can be rendered for many people.*
+
+The plan in `film.json` has twelve kinds of scene: a title, a heading and paragraph, a number that counts up, a list,
+a quote, a picture, words beside a picture, a screenshot in a laptop, phone or browser window, a logo, two columns, a
+bar chart and an end card. The film takes its colours, typefaces, logo and motion from the profile it is made in, with
+the same moves as the film kit. A variable such as `{{merchant}}` can stand in any text, picture, colour or number,
+so one film renders as many videos, each with its own name, numbers and colours. `spliced film specimen` makes a film
+of every scene and move, to see the kit in a profile.
+
+## HyperFrames films from a short plan
+2026-11-30
+*Your AI can describe a HyperFrames film scene by scene in a few lines, and Spliced writes the film.*
+
+A HyperFrames film can now start as `film.json` in its folder: a list of scenes (a title, a number that counts up, a
+list, a quote, a picture, an end card), each with its words, its length and how it comes in and goes out. `spliced film
+compile` writes the whole film from it, ready to preview and render, and Build shows the plan as the film's
+storyboard. Your AI writes a few hundred words instead of thousands of lines of code, so a film costs far fewer tokens
+to make and change. A scene can still be written by hand when it needs to be, and Spliced never writes over it.
+
 ## Every workspace's boards and profiles, in one place
 2026-11-30
 *Spliced opened on any copy of your project shows what the others made, and anything you change stays with the branch you are on.*

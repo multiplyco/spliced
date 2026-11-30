@@ -22,6 +22,23 @@ spliced reference status                              # every film: analysed? br
 
 Links are downloaded with `yt-dlp` into `reference/`, at up to 1080p. A slug is the film's permanent ID once scenes are borrowed from it, so pick a good one. `spliced reference rename <old> <new>` changes it.
 
+### Links that need a sign-in
+
+Some sites, Reddit among them, only show a video to a signed-in account. By default Spliced doesn't sign in anywhere, and the import says the link needs a sign-in. Then you have two ways in:
+
+- Save the video yourself and bring it in from a folder (below).
+- Let Spliced use your browser's sign-in. In **Settings**, **Links**, pick the browser you are signed in with and confirm. From a terminal it explains what it does and asks you first; with no one at the keyboard to ask, as when your AI runs it, it refuses.
+
+```bash
+spliced reference cookies             # on or off?
+spliced reference cookies chrome      # turn it on (asks you first)
+spliced reference cookies off         # turn it off
+```
+
+What it does: a link is always tried without a sign-in first. Only when the site answers that it needs one does `yt-dlp` read that browser's cookies on this machine and download the video as you, so the site sees your account. Nothing is sent to Spliced, saved in the project or shown to your AI. The choice is kept for you on this machine, for every project, in `~/.config/spliced/settings.json`, never in `spliced.json`. Your computer may ask to let it read the browser's saved logins (Chrome and the like), and Safari needs Full Disk Access for the app that runs Spliced.
+
+Turn it off with **Off** in **Settings**, **Links**, or `spliced reference cookies off`.
+
 ## Pictures, GIFs and clips
 
 Drop files anywhere in the app, or paste an image. They become uploaded references, shown in the Library as `uploads/<id>`, and can be favourited, noted and put on boards like any scene.

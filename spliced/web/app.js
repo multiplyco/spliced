@@ -2008,6 +2008,9 @@ function renderSettings() {
       <div class="set-row"><div><b>View explainers</b><span>The few lines under a view's heading the first time you open it</span></div><button class="icon-btn sm" data-a="explainers">Show them again</button></div>
     </section>
     <section><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file. NASA and Openverse footage needs no key.</p><div class="set-apikeys"></div></section>
+    <section><h2>Links</h2><p class="set-lead set-signin-what"></p>
+      <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
+    </section>
     <section><h2>Appearance</h2>
       <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg" data-theme>${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([v, l]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
       <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${seg("grain", [["1", "On"], ["0", "Off"]])}</div>
@@ -2084,6 +2087,24 @@ function renderSettings() {
     }
   }
   paintKeys();
+  // a browser's sign-in for links that need one (signin.py): off until the person picks a browser and says yes
+  const sel = $(".set-signin", page), what = $(".set-signin-what", page);
+  fetch("/api/link-signin", { cache: "no-store" }).then((r) => r.json()).then((st) => {
+    what.textContent = st.notice;
+    sel.innerHTML = `<option value="off">Off</option>` + st.browsers.map((b) => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("");
+    sel.value = st.browser || "off"; sel.disabled = false;
+    let was = sel.value;
+    sel.onchange = async () => {
+      const b = sel.value, nm = st.browsers.find((x) => x.id === b)?.name;
+      if (b !== "off" && !confirm(`Use ${nm}'s sign-in for links that need one?\n\n${st.notice}\n\nTurn it off any time here, or with ${SP.cmd("reference", "cookies", "off")}.`)) { sel.value = was; return; }
+      try {
+        const r = await fetch("/api/link-signin", { method: "POST", body: JSON.stringify({ browser: b }) });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn't change it");
+        was = sel.value = j.browser || "off";
+        toast(j.browser ? `Links that need a sign-in use ${nm}'s` : "Spliced won't use a browser's sign-in");
+      } catch (e) { sel.value = was; toast(e.message); }
+    };
+  }).catch(() => { what.textContent = "Open Spliced with its server to change this."; });
   // service keys (apikeys.py): pasted here, saved in .env, never shown again
   const keyList = $(".set-apikeys", page);
   window.ApiKeys.list().then((keys) => {

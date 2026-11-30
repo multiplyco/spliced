@@ -9,6 +9,7 @@ usage:
   spliced reference add <url-or-file> [--slug <slug>] [--source "<where it is from>"] [--no-analyze]
   spliced reference rename <old-slug> <new-slug>    # e.g. once the brand of an unknown file is known
   spliced reference status                          # every film: analysed? broken down?
+  spliced reference cookies [<browser>|off]         # links that need a sign-in: use a browser's (off by default)
 
 add:
   - URL (YouTube, X, Vimeo, LinkedIn, ...): downloaded with yt-dlp to reference/ as "<title> [<id>].mp4",
@@ -16,10 +17,16 @@ add:
   - Local file: used where it is (copy it into reference/ first if it lives elsewhere).
   - --slug: kebab-case "brand-what" (acme-launch-2025). Without it a slug is suggested from uploader + title;
     pass --slug to choose your own. Slugs are permanent IDs once scenes are referenced, so pick a good one.
+
+cookies:
+  - Off by default. Some sites only show a video to a signed-in account; with a browser chosen, such a link is tried
+    again with that browser's sign-in (yt-dlp --cookies-from-browser), read on this machine. See signin.py.
+  - No argument: says whether it is on. <browser>: turns it on, asked at your own keyboard. off: turns it off.
 """
 import json, os, re, subprocess, sys, unicodedata
 
 import paths
+import signin
 
 ROOT = paths.ROOT
 REF = paths.REFERENCE
@@ -43,14 +50,64 @@ def kebab(s, words=5):
     return "-".join(w[:words]) or "ref"
 
 
+SIGNED_IN = r"authenticat|log ?in|sign ?in|cookies|private|members[- ]only|age[- ]restricted|confirm your age"
+CANT_READ = r"cookies? database|keychain|safe storage|operation not permitted|failed to decrypt|could not copy|cannot (?:open|read)"
+
+
+def last_error(stderr):
+    """yt-dlp's last ERROR line, without the label (or its last line of any kind)."""
+    err = [l for l in stderr.splitlines() if l.startswith("ERROR")]
+    return re.sub(r"^ERROR:\s*", "", err[-1] if err else (stderr.strip().splitlines() or ["no output"])[-1])
+
+
+def why(url, stderr, used=None):
+    """What went wrong with a link, in a sentence, and what to do instead. yt-dlp's own last error line follows.
+    used: the browser whose sign-in was tried (signin.py), if any."""
+    said = last_error(stderr)
+    low = said.lower()
+    site = re.sub(r"^www\.", "", re.sub(r"^https?://", "", url).split("/")[0])
+    instead = (f"Save the video to a folder yourself and bring it in with Add a folder in the Add references sheet "
+               f"({paths.CLI} import <folder> --go).")
+    if used and re.search(CANT_READ, low):
+        head = (f"Spliced couldn't read {signin.name(used)}'s sign-in. Your Mac may have said no: Safari needs Full Disk "
+                f"Access for the app that runs Spliced, and Chrome and the like ask to read their saved logins. Or: {instead}")
+    elif re.search(SIGNED_IN, low):
+        if used:
+            head = (f"{site} still wants a sign-in, even with {signin.name(used)}'s. Sign in to {site} in "
+                    f"{signin.name(used)} and try again, or: {instead}")
+        else:
+            head = (f"{site} only shows this video to a signed-in account, so Spliced can't download it. {instead} "
+                    f"Or let Spliced use your browser's sign-in for links like this: Settings, Links, in the app "
+                    f"({paths.CLI} reference cookies).")
+    elif re.search(r"unsupported url|no video formats|no video could be found|there'?s no video", low):
+        head = f"There is no video Spliced can download at this link. If the post links to a video elsewhere, add that link, or: {instead}"
+    elif re.search(r"\b(403|429)\b|forbidden|too many requests|blocked", low):
+        head = f"{site} turned the download away. Try again later, or: {instead}"
+    else:
+        head = (f"Spliced couldn't download this link. If the site changed, a newer yt-dlp may help "
+                f"(uv tool upgrade yt-dlp). Or: {instead}")
+    return f"{head}\nyt-dlp said: {said[:400]}"
+
+
 def download(url):
-    meta = json.loads(subprocess.run(["yt-dlp", "-j", "--no-playlist", url], capture_output=True, text=True, check=True).stdout)
+    # A link is asked for without a sign-in first. Only when the site says it needs one, and the person has turned
+    # a browser's sign-in on (signin.py), is it asked again with that browser's cookies.
+    extra, used = [], None
+    m = subprocess.run(["yt-dlp", "-j", "--no-playlist", url], capture_output=True, text=True)
+    b = signin.browser()
+    if m.returncode and b and re.search(SIGNED_IN, last_error(m.stderr).lower()):
+        print(f"{url.split('?')[0]} needs a sign-in: using {signin.name(b)}'s (turn this off in Settings, Links)", flush=True)
+        extra, used = ["--cookies-from-browser", b], b
+        m = subprocess.run(["yt-dlp", "-j", "--no-playlist", *extra, url], capture_output=True, text=True)
+    if m.returncode:
+        sys.exit(why(url, m.stderr, used))
+    meta = json.loads(m.stdout)
     os.makedirs(REF, exist_ok=True)
-    r = subprocess.run(["yt-dlp", "--no-playlist", "-f", FORMAT, "--merge-output-format", "mp4", "--remux-video", "mp4",
+    r = subprocess.run(["yt-dlp", "--no-playlist", *extra, "-f", FORMAT, "--merge-output-format", "mp4", "--remux-video", "mp4",
                         "-o", os.path.join(REF, "%(title)s [%(id)s].%(ext)s"), "--no-progress", url],
                        capture_output=True, text=True)
     if r.returncode:
-        sys.exit(f"yt-dlp failed for {url}:\n{r.stderr[-2000:]}")
+        sys.exit(why(url, r.stderr, used))
     hits = [f for f in os.listdir(REF) if f.endswith(f"[{meta['id']}].mp4")]
     if not hits:
         sys.exit(f"downloaded {url} but can't find reference/*[{meta['id']}].mp4")
@@ -115,6 +172,30 @@ def rename(old, new):
     print(f"renamed {old} -> {new}" + (f". Update references in: {', '.join(hits)}" if hits else ""))
 
 
+def cookies(a):
+    """spliced reference cookies [<browser>|off]: a person's choice, so turning it on asks at their keyboard."""
+    if not a:
+        b = signin.browser()
+        print(f"On: links that need a sign-in use {signin.name(b)}'s. Turn it off with {paths.CLI} reference cookies off."
+              if b else f"Off: Spliced never uses a browser's sign-in. Turn it on with {paths.CLI} reference cookies <browser>"
+              f" ({', '.join(signin.BROWSERS)}), or in the app: Settings, Links.")
+        return
+    if a[0] == "off":
+        signin.set_browser(None)
+        return print("Off: Spliced won't use a browser's sign-in for links.")
+    if a[0].lower() not in signin.BROWSERS:
+        sys.exit(f"Spliced: one of {', '.join(signin.BROWSERS)}, or off")
+    if not sys.stdin.isatty():
+        sys.exit("Spliced: using your browser's sign-in is your choice to make, not your AI's. Run this in your own "
+                 "terminal, or turn it on in the app: Settings, Links.")
+    print(signin.NOTICE + "\n")
+    if input(f"Use {signin.BROWSERS[a[0].lower()]}'s sign-in for links that need one? [y/N] ").strip().lower() not in ("y", "yes"):
+        return print("Left off.")
+    b = signin.set_browser(a[0])
+    print(f"On: links that need a sign-in use {signin.name(b)}'s. Turn it off with {paths.CLI} reference cookies off, "
+          f"or Off in Settings, Links.")
+
+
 def status():
     _, rows = read_tsv(); pending = []
     for slug, rel, *_ in rows:
@@ -128,9 +209,11 @@ def status():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a or a[0] not in ("add", "rename", "status"):
+    if not a or a[0] not in ("add", "rename", "status", "cookies"):
         sys.exit(__doc__)
-    if a[0] == "status":
+    if a[0] == "cookies":
+        cookies(a[1:])
+    elif a[0] == "status":
         status()
     elif a[0] == "rename":
         rename(a[1], a[2])

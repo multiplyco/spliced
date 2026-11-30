@@ -309,7 +309,14 @@ def hf_dir(slug):
     """A HyperFrames film's folder. A slug is a plain name: never a path, so nothing outside the project is reached."""
     if not isinstance(slug, str) or not SLUG_RE.match(slug) or ".." in slug:
         raise KeyError(f"{slug!r} is not a film name: letters, digits, dots, dashes and underscores")
-    return hf_dirs().get(slug) or os.path.join(VIDEOS_DIR, slug)
+    known = hf_dirs()
+    if slug in known:
+        return known[slug]
+    base = os.path.realpath(VIDEOS_DIR)
+    d = os.path.realpath(os.path.join(base, slug))
+    if os.path.dirname(d) != base:   # held inside videos/, whatever the name holds
+        raise KeyError(f"{slug!r} is not a film name")
+    return d
 
 
 def spec_frames(spec):

@@ -9,7 +9,9 @@ repo, so nothing in the repo, the person's projects or their global settings is 
 
   upstream   the HyperFrames skills as published (every skill in --skills-dir whose SKILL.md says "HyperFrames"),
              linked into the scratch folder's .claude/skills, driving the HyperFrames CLI pinned to HF below.
-  spliced    our own compact setup. Not built yet (BUS-1969).
+  spliced    Spliced's own setup: the scratch folder is a Spliced project (`spliced init`, `agents install`: the
+             make-film-hf skill and AGENTS.md), with this checkout's `spliced` on the PATH. The agent writes a plan
+             (film.json) and drives `spliced film` commands; HyperFrames runs pinned, as in upstream.
 
 The session loads only that folder's settings and skills (--setting-sources project), no MCP server
 (--strict-mcp-config), runs without permission prompts in that folder, and is told to ask nothing, render to out.mp4
@@ -68,7 +70,38 @@ def setup_upstream(scratch, skills_dir):
     return names
 
 
-def prompt(brief):
+def setup_spliced(scratch):
+    """Make the scratch folder a Spliced project with this checkout's skills, and put a `spliced` command for this
+    checkout in scratch/.bench-bin (added to the session's PATH by run_brief). Nothing global is touched."""
+    cli = os.path.join(REPO, "spliced", "cli.py")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
+    env["SPLICED_NO_UPDATE_CHECK"] = "1"
+    for args in (["init", scratch, "--name", "Bench"], ["--project", scratch, "agents", "install"]):
+        r = subprocess.run([sys.executable, cli, *args], capture_output=True, text=True, env=env, cwd=scratch, timeout=300)
+        if r.returncode:
+            raise SystemExit(f"spliced {' '.join(args[:3])} failed in {scratch}:\n{r.stdout[-800:]}{r.stderr[-800:]}")
+    bindir = os.path.join(scratch, ".bench-bin")
+    os.makedirs(bindir, exist_ok=True)
+    shim = os.path.join(bindir, "spliced")
+    with open(shim, "w") as f:
+        f.write(f'#!/bin/sh\nexec "{sys.executable}" "{cli}" "$@"\n')
+    os.chmod(shim, 0o755)
+    skills = os.path.join(scratch, ".claude", "skills")
+    return sorted(n for n in os.listdir(skills) if not n.startswith(".")) if os.path.isdir(skills) else []
+
+
+def prompt(brief, setup="upstream"):
+    if setup == "spliced":
+        return (
+            f"{brief['brief']}\n\n"
+            "How to work: nobody is here to answer, so ask no questions and do not stop for approval. Make every choice "
+            "yourself and keep going until the film is rendered. This folder is a Spliced project: make the film with "
+            "Spliced's HyperFrames kit, following the make-film-hf skill in this folder (.claude/skills/make-film-hf/"
+            "SKILL.md), as a plan in videos/<slug>/film.json. The project has no profile: set the look in the plan. "
+            f"Render the finished film at draft quality, {brief['width']}x{brief['height']}, {brief['seconds']} seconds, "
+            "and copy the render to `out.mp4` in this folder (the one you start in). Send HyperFrames no usage note, "
+            "feedback or telemetry. When out.mp4 is there, reply with one line saying so."
+        )
     return (
         f"{brief['brief']}\n\n"
         "How to work: nobody is here to answer, so ask no questions and do not stop for approval. Make every choice "
@@ -258,12 +291,14 @@ def warm_cli(env):
 
 def run_brief(name, brief, setup, skills_dir, model, out_dir, timeout, env):
     scratch = tempfile.mkdtemp(prefix=f"token-bench-{name}-")
-    linked = setup_upstream(scratch, skills_dir) if setup == "upstream" else []
+    linked = setup_upstream(scratch, skills_dir) if setup == "upstream" else setup_spliced(scratch)
+    if setup == "spliced":
+        env = dict(env, PATH=os.path.join(scratch, ".bench-bin") + os.pathsep + env.get("PATH", ""))
     stream_path = os.path.join(out_dir, f"{name}.jsonl")
     print(f"[{name}] {scratch}", flush=True)
     start, status = time.time(), "done"
     with open(stream_path, "w") as so, open(os.path.join(out_dir, f"{name}.stderr.txt"), "w") as se:
-        p = subprocess.Popen(command(prompt(brief), model), cwd=scratch, env=env, stdout=so, stderr=se,
+        p = subprocess.Popen(command(prompt(brief, setup), model), cwd=scratch, env=env, stdout=so, stderr=se,
                              stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             rc = p.wait(timeout=timeout)
@@ -329,8 +364,6 @@ def main(argv=None):
                 runs += json.load(f)["runs"]
         print(table(runs))
         return 0
-    if a.setup == "spliced":
-        raise SystemExit("--setup spliced: not built yet, see BUS-1969")
     briefs = load_briefs()
     names = list(briefs) if a.brief == "all" else [a.brief]
     for n in names:

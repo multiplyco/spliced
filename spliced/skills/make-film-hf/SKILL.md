@@ -115,7 +115,8 @@ spliced film edit <slug> '[{"op": "add", "scene": {"id": "quote", "type": "quote
 - **Check after a round of edits, before a render**: `spliced film check <slug>` (about a minute). Fix errors; fix
   warnings about the film (lines unread, text too small, contrast, empty first frame). Notes about how a compiled film
   is built are counted, not shown: leave them. `film guide check <code>` says what a finding means and the edit that
-  fixes it.
+  fixes it. Every fix is an edit to the plan (shorter words, a longer scene, another colour or move); never open
+  `index.html` or a check report to work one out.
 - **Render a draft in the background** and keep working: `spliced film render <slug> --background`, then
   `film render-status <slug>`. Look at the result with `film sheet <slug>` before telling the person it is ready.
 - **Mark the beats as you go**: `spliced film mark <slug> <scene> wip|review`; the person sets changes and approved

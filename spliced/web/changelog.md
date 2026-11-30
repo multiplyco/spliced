@@ -4,6 +4,18 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## An example of one film made for many people
+2026-11-30
+*A second example film shows a sales video made once and rendered for each merchant, with its own name, number and colour.*
+
+`spliced kit starter acme-pay-for-merchants` adds a 30 second sales film for a made-up payments company, made from a
+plan in HyperFrames: a title, the problem, a number that counts up, the product in a browser window, three steps, a
+before and after, a quote and an end card. Its `rows.json` holds three made-up merchants; `spliced film render
+acme-pay-for-merchants --batch videos/acme-pay-for-merchants/rows.json` renders one video for each. It needs no
+Remotion. A `--batch` file can now be named from the project's folder wherever you run the command.
+
+![Three merchants from one film](changelog/one-film-many-merchants.jpg)
+
 ## A skill for films made from a plan
 2026-11-30
 *Your AI has a short skill for HyperFrames films, and reads help one section at a time instead of a manual.*

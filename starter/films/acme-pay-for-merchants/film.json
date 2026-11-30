@@ -1,0 +1,115 @@
+{
+  "title": "Acme Pay for {{merchant}}",
+  "message": "A 30 second sales film, made for one merchant at a time: its name, its saving and its colour in each video.",
+  "format": "1920x1080",
+  "profile": "none",
+  "theme": {
+    "bg": "#0B0F14",
+    "fg": "#F4F4F0",
+    "accent": "#DFFF1A"
+  },
+  "motion": {
+    "base": "splice"
+  },
+  "variables": [
+    {
+      "id": "merchant",
+      "type": "text",
+      "default": "Globex Market",
+      "label": "Merchant"
+    },
+    {
+      "id": "saving",
+      "type": "number",
+      "default": 38,
+      "label": "Faster checkout, percent"
+    },
+    {
+      "id": "brand",
+      "type": "color",
+      "default": "#7DD3FC",
+      "label": "Merchant colour"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "open",
+      "type": "title",
+      "dur": 3.2,
+      "in": "none",
+      "kicker": "For {{merchant}}",
+      "title": "Checkout that keeps the line moving",
+      "subtitle": "Acme Pay, in thirty seconds"
+    },
+    {
+      "id": "problem",
+      "type": "text",
+      "dur": 3.9,
+      "heading": "Every minute in line costs a sale",
+      "body": "Shoppers walk out when the queue is longer than four people."
+    },
+    {
+      "id": "faster",
+      "type": "stat",
+      "dur": 3.2,
+      "value": "{{saving}}",
+      "suffix": "%",
+      "label": "faster checkout for {{merchant}}",
+      "accent": "{{brand}}"
+    },
+    {
+      "id": "dashboard",
+      "type": "device",
+      "dur": 4,
+      "src": "assets/dashboard.png",
+      "frame": "browser",
+      "url": "pay.acme.example",
+      "heading": "Every payment on one screen"
+    },
+    {
+      "id": "setup",
+      "type": "list",
+      "dur": 3.8,
+      "heading": "Live in an afternoon",
+      "items": [
+        "Plug in the reader",
+        "Scan your catalogue",
+        "Take the first payment"
+      ]
+    },
+    {
+      "id": "compare",
+      "type": "compare",
+      "dur": 3.8,
+      "heading": "Before and after",
+      "left_title": "Today",
+      "left": [
+        "Queues at lunch",
+        "Paper receipts",
+        "Fees in the small print"
+      ],
+      "right_title": "With Acme Pay",
+      "right": [
+        "No queue",
+        "Receipts by text",
+        "One flat fee"
+      ]
+    },
+    {
+      "id": "quote",
+      "type": "quote",
+      "dur": 3.6,
+      "quote": "Our lunchtime line was gone in a week.",
+      "by": "Store manager, Initech Coffee"
+    },
+    {
+      "id": "end",
+      "type": "endcard",
+      "dur": 3.4,
+      "logo": "assets/logo.svg",
+      "title": "Ready when {{merchant}} is",
+      "cta": "Book a 15 minute demo",
+      "url": "acme.example"
+    }
+  ]
+}

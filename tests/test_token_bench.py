@@ -1,6 +1,6 @@
 """The token benchmark (scripts/token_bench.py): what it counts from a session's stream, and when a film counts as made.
 A recorded stream stands in for a live session; nothing here runs an agent or spends a token."""
-import importlib.util, json, os, shutil, tempfile, unittest
+import importlib.util, json, os, shutil, subprocess, tempfile, unittest
 
 import support
 
@@ -145,10 +145,18 @@ class Setup(unittest.TestCase):
         bench.stop(found)
         self.assertIsNotNone(p.wait(timeout=10))
 
-    def test_our_own_setup_is_not_built_yet(self):
-        with self.assertRaises(SystemExit) as e:
-            bench.main(["--setup", "spliced"])
-        self.assertIn("BUS-1969", str(e.exception))
+    def test_our_own_setup_is_a_spliced_project_with_its_skill(self):
+        root = tempfile.mkdtemp(prefix="bench-spliced-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        skills = bench.setup_spliced(root)
+        self.assertIn("make-film-hf", skills)
+        for f in ("spliced.json", "AGENTS.md", ".claude/skills/make-film-hf/SKILL.md", ".bench-bin/spliced"):
+            self.assertTrue(os.path.exists(os.path.join(root, f)), f)
+        r = subprocess.run([os.path.join(root, ".bench-bin", "spliced"), "film", "guide", "edits"], cwd=root, capture_output=True, text=True, timeout=60)
+        self.assertIn("retime", r.stdout, "the shim runs this checkout's spliced")
+        p = bench.prompt(bench.load_briefs()["teaser"], "spliced")
+        for want in ("make-film-hf", "film.json", "out.mp4", "ask no questions", "draft quality"):
+            self.assertIn(want, p)
 
     def test_the_table_has_a_row_per_brief(self):
         s = parsed()

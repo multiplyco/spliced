@@ -157,6 +157,8 @@ def validate(spec):
     for k in ("bg", "fg", "accent", "muted"):
         if theme.get(k) is not None:
             colour("theme.", k, theme[k])
+    if theme.get("font_source") is not None and theme["font_source"] not in ("google", "local"):
+        out.append("theme.font_source is google (the default) or local (installed on this machine)")
     for k in ("font", "text_font"):
         if theme.get(k) and not (isinstance(theme[k], str) and FONT.match(theme[k])):
             out.append(f"theme.{k} must be a typeface name: letters, digits, spaces, dots and dashes")
@@ -342,6 +344,9 @@ class Look:
         self.head = t.get("font") or head.get("family") or ""
         self.body = t.get("text_font") or body.get("family") or self.head
         self.sources = {}
+        own = (spec.get("theme") or {}).get("font_source") or "google"   # a typeface the film names: Google's unless it says local
+        for name in {(spec.get("theme") or {}).get("font"), (spec.get("theme") or {}).get("text_font")} - {None, ""}:
+            self.sources[name] = own
         for name, d in ((self.head, head), (self.body, body), (self.body, head)):
             if name and name == d.get("family") and d.get("source"):
                 self.sources.setdefault(name, d["source"])
@@ -387,6 +392,23 @@ class Film:
 
     def px(self, f):
         return f"{round(self.unit * f)}px"
+
+    def stage_width(self):
+        """How wide the stage's content can be, inside its padding."""
+        if self.vertical and self.h / self.w > 1.6:
+            return self.w * (1 - 0.29 - 0.125)
+        if self.vertical:
+            return self.w * (1 - 2 * 0.09)
+        return self.w - 2 * self.unit * 0.09
+
+    def safe_padding(self):
+        """The stage's padding: a margin all round; on a vertical film also clear of what social players draw over it
+        (the caption and account name at the bottom, the buttons down the right, the top bar)."""
+        if self.vertical and self.h / self.w > 1.6:   # 9:16: the area TikTok, Reels and Shorts all leave clear
+            return f"{round(self.h * 0.16)}px {round(self.w * 0.29)}px {round(self.h * 0.36)}px {round(self.w * 0.125)}px"
+        if self.vertical:
+            return f"{round(self.h * 0.08)}px {round(self.w * 0.09)}px"
+        return self.px(0.09)
 
     def role(self, r):
         return hfmotion.ease(self.motion["roles"][r])
@@ -559,7 +581,8 @@ def draw_stat(sc):
            f'<span class="suf">{esc(s.get("suffix", ""))}</span></div>')
     t = sc.enter(".stat", "rise" if sc.enter_move == "words" else None)
     count(sc, ".num", s["value"], _decimals(f, s, s["value"]), t)
-    sc.tween(".stat", {"scale": 0.94}, {"scale": 1}, "emphasis", t + 0.05)
+    _, arrive = sc.f.role("enter")
+    sc.tween(".stat", {"scale": 0.94}, {"scale": 1}, "emphasis", t + arrive + 0.05)
     sc.add(f'<p class="label">{rich(f, s["label"], False)}</p>')
     sc.enter(".label", "rise" if sc.enter_move == "words" else None)
     sc.hero = ".stat"
@@ -706,32 +729,45 @@ DRAW = {"title": draw_title, "text": draw_text, "stat": draw_stat, "list": draw_
         "split": draw_split, "device": draw_device, "logo": draw_logo, "compare": draw_compare, "chart": draw_chart, "endcard": draw_endcard}
 
 
+def stat_size(f, s):
+    """A number's type size: big, but its whole line (prefix, number, suffix) fits the stage on one line."""
+    if s.get("type") != "stat":
+        return round(f.unit * 0.27)
+    v = s.get("value")
+    var = _whole_var(v)
+    shown = f"{s.get('prefix', '')}{f.default(var) if var else v}{s.get('suffix', '')}"
+    if var:
+        shown += "0"   # a filled number may be a digit longer than its default
+    base = f.unit * (0.27 if not f.vertical else 0.2)
+    return round(min(base, f.stage_width() / (0.62 * max(1, len(shown)))))
+
+
 def scene_css(sc):
     f, s, L = sc.f, sc.s, sc.f.look
     bg = s.get("bg") or L.bg
     fg, accent = color(s.get("fg") or L.fg), color(s.get("accent") or L.accent)
     muted = L.muted if not s.get("fg") else fg
-    left = s.get("align") == "left"
+    left = s.get("align") == "left" or (s.get("align") is None and f.vertical and f.h / f.w > 1.6)   # 9:16 sits left of centre
     px, w = f.px, f.w
     r = sc.rule
     r("&", f"position:absolute; inset:0; overflow:hidden; color:{fg}; font-family:{L.stack(L.body)}; display:flex; flex-direction:column; "
            f"justify-content:center; align-items:{'flex-start' if left else 'center'}; text-align:{'left' if left else 'center'}; "
-           f"padding:{px(0.09)}; box-sizing:border-box; gap:{px(0.026)};" + ("" if local_path(bg) and not COLOR.match(bg) else f" background:{color(bg)};"))
+           f"padding:{f.safe_padding()}; box-sizing:border-box; gap:{px(0.026)};" + ("" if local_path(bg) and not COLOR.match(bg) else f" background:{color(bg)};"))
     r(".bgimg", "position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;")
     r(".stage > *:not(.bgimg)", "position:relative; z-index:1;")
     r(".w", "display:inline-block;")
     r(".title, .heading, .name, .stat, .quote", f"font-family:{L.stack(L.head)};")
     r(".kicker", f"font-size:{px(0.032)}; letter-spacing:0.14em; text-transform:uppercase; color:{accent}; font-weight:600;")
-    r(".title", f"margin:0; font-size:{px(0.13 if not f.vertical else 0.15)}; line-height:1.02; font-weight:800; letter-spacing:-0.02em; max-width:{round(w * 0.86)}px; overflow-wrap:anywhere;")
-    r(".heading", f"margin:0; font-size:{px(0.088)}; line-height:1.06; font-weight:750; letter-spacing:-0.015em; max-width:{round(w * 0.84)}px; overflow-wrap:anywhere;")
+    r(".title", f"margin:0; font-size:{px(0.13 if not f.vertical else 0.12)}; line-height:1.02; font-weight:800; letter-spacing:-0.02em; max-width:min({round(w * 0.86)}px, 100%); overflow-wrap:anywhere;")
+    r(".heading", f"margin:0; font-size:{px(0.088 if not f.vertical else 0.08)}; line-height:1.06; font-weight:750; letter-spacing:-0.015em; max-width:min({round(w * 0.84)}px, 100%); overflow-wrap:anywhere;")
     r(".heading.small", f"font-size:{px(0.064)};")
-    r(".sub, .body, .label, .caption, .url, .by", f"margin:0; font-size:{px(0.038)}; line-height:1.35; color:{muted}; max-width:{round(w * 0.72)}px;")
+    r(".sub, .body, .label, .caption, .url, .by", f"margin:0; font-size:{px(0.038)}; line-height:1.35; color:{muted}; max-width:min({round(w * 0.72)}px, 100%);")
     r(".sub, .body", f"font-size:{px(0.044)};")
-    r(".stat", f"font-size:{px(0.27)}; font-weight:800; line-height:1; letter-spacing:-0.03em; color:{accent}; font-variant-numeric:tabular-nums;")
+    r(".stat", f"font-size:{stat_size(f, s)}px; max-width:100%; white-space:nowrap; font-weight:800; line-height:1; letter-spacing:-0.03em; color:{accent}; font-variant-numeric:tabular-nums;")
     r(".items", f"list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:{px(0.022)}; text-align:left;")
     r(".item", f"font-size:{px(0.058)}; font-weight:600; display:flex; align-items:center; gap:{px(0.024)};")
     r(".dot", f"width:{px(0.018)}; height:{px(0.018)}; border-radius:50%; background:{accent}; flex:none;")
-    r(".quote", f"margin:0; font-size:{px(0.072)}; line-height:1.15; font-weight:650; max-width:{round(w * 0.82)}px;")
+    r(".quote", f"margin:0; font-size:{px(0.072)}; line-height:1.15; font-weight:650; max-width:min({round(w * 0.82)}px, 100%);")
     r(".frame", "position:absolute; inset:0; overflow:hidden;")
     r(".frame.framed", f"position:relative; inset:auto; width:{round(w * 0.72)}px; height:{round(f.h * 0.62)}px; border-radius:{px(0.02)}; box-shadow:0 {px(0.02)} {px(0.06)} rgba(0,0,0,.45);")
     r(".frame.contain", f"position:relative; inset:auto; width:{round(w * 0.82)}px; height:{round(f.h * 0.7)}px;")
@@ -757,12 +793,12 @@ def scene_css(sc):
     r(".logoimg", "width:100%; height:100%; display:block;")
     r(".name", f"font-size:{px(0.1)}; font-weight:800; letter-spacing:-0.02em;")
     r(".cards", f"display:flex; gap:{px(0.03)}; width:100%; justify-content:center;" + (" flex-direction:column;" if f.vertical else ""))
-    r(".card", f"flex:1 1 0; max-width:{round(w * 0.4)}px; text-align:left; padding:{px(0.04)}; border-radius:{px(0.024)}; background:rgba(127,127,127,.12);")
+    r(".card", f"flex:1 1 0; max-width:min({round(w * 0.4)}px, 100%); text-align:left; padding:{px(0.04)}; border-radius:{px(0.024)}; background:rgba(127,127,127,.12);")
     r(".card.right", f"outline:{px(0.005)} solid {accent};")
     r(".ctitle", f"font-size:{px(0.03)}; letter-spacing:0.1em; text-transform:uppercase; font-weight:700; margin-bottom:{px(0.02)}; color:{muted};")
     r(".card.right .ctitle", f"color:{accent};")
     r(".card ul", f"margin:0; padding-left:1.1em; display:flex; flex-direction:column; gap:{px(0.014)}; font-size:{px(0.042)}; font-weight:600;")
-    r(".chart", f"width:100%; max-width:{round(w * 0.8)}px; display:flex; flex-direction:column; gap:{px(0.024)};")
+    r(".chart", f"width:100%; max-width:min({round(w * 0.8)}px, 100%); display:flex; flex-direction:column; gap:{px(0.024)};")
     r(".row", f"display:grid; grid-template-columns:{round(w * 0.16)}px 1fr {round(w * 0.12)}px; align-items:center; gap:{px(0.02)}; text-align:left;")
     r(".lab", f"font-size:{px(0.034)}; color:{muted};")
     r(".track", f"height:{px(0.05)}; border-radius:{px(0.01)}; background:rgba(127,127,127,.15); overflow:hidden;")
@@ -1109,7 +1145,7 @@ def apply_op(spec, op):
         at = _find(spec, op["after"]) + 1 if op.get("after") else len(spec["scenes"])
         spec["scenes"].insert(at, s)
         return f"added {s['id']} ({s.get('type')}) at {at + 1}"
-    sid = op.get("scene")
+    sid = op.get("scene") if op.get("scene") is not None else op.get("id")   # (an agent may write id)
     if not isinstance(sid, str):
         raise SpecError(f"{kind} needs scene: the scene's id")
     i = _find(spec, sid)
@@ -1180,7 +1216,8 @@ def edit_film(film_dir, ops, profile_for=None):
 
 # ---------- check: HyperFrames' report, cut down to what an agent should act on ----------
 # What a compiled film always draws: one root holding every scene (so variables reach them all). Not the agent's to fix.
-EXPECTED = {"nested_structure_needs_subcomposition", "timeline_track_too_dense", "composition_file_too_large"}
+EXPECTED = {"nested_structure_needs_subcomposition", "timeline_track_too_dense", "composition_file_too_large",
+            "gsap_repeated_fromto_without_baseline", "duplicate_media_discovery_risk"}
 SEVERITY = {"error": 0, "warning": 1, "info": 2}
 
 

@@ -239,6 +239,34 @@ class Compile(unittest.TestCase):
         end = idx.split('<section id="scene-end"')[1].split("</section>")[0]
         self.assertIn('src="assets/logo.svg"', end, "an end card with no logo takes the profile's")
 
+    def test_a_vertical_film_keeps_to_the_social_safe_area_and_numbers_fit(self):
+        spec = {"format": "1080x1920", "theme": {"font": "Archivo Black"}, "scenes": [
+            {"id": "a", "type": "title", "dur": 2, "title": "Your 3pm slump, solved."},
+            {"id": "b", "type": "stat", "dur": 2, "value": 18, "suffix": " hours", "label": "brewed slow"},
+            {"id": "c", "type": "stat", "dur": 2, "value": 7, "suffix": "%", "label": "short"}]}
+        self.write(spec)
+        hf.compile_film(self.d)
+        idx = self.read("index.html")
+        # TikTok, Reels and Shorts all leave 16%..64% of the height and 12.5%..71% of the width clear
+        self.assertIn("padding:307px 313px 691px 135px", idx)
+        self.assertIn("align-items:flex-start; text-align:left", idx, "9:16 sits left of centre")
+        sizes = [int(x) for x in re.findall(r'\[data-scene="[bc]"\] \.stat \{ font-size:(\d+)px; max-width:100%; white-space:nowrap', idx)]
+        self.assertEqual(len(sizes), 2)
+        self.assertLess(sizes[0], sizes[1], "a longer number is set smaller, on one line")
+        self.assertLessEqual(sizes[0] * 0.62 * len("18 hours"), 1080 * (1 - 0.29 - 0.125) + 1)
+        self.assertIn("fonts.googleapis.com/css2?family=Archivo+Black", idx, "a typeface the film names is a Google font")
+        self.assertNotIn("src: local(", idx)
+
+    def test_an_emphasis_waits_for_the_arrival(self):
+        spec = {"scenes": [{"id": "s", "type": "stat", "dur": 3, "value": 5, "label": "x", "in": "pop"}]}
+        self.write(spec)
+        hf.compile_film(self.d)
+        idx = self.read("index.html")
+        scales = re.findall(r'tl\.fromTo\("\[data-scene=\\"s\\"\] \.stat",\{"[^}]*scale[^}]*\},\{[^}]*\},([\d.]+)\)', idx)
+        self.assertEqual(len(scales), 2)
+        _, arrive = hf.Film({"scenes": []}, self.d).role("enter")
+        self.assertGreaterEqual(float(scales[1]) - float(scales[0]), arrive, "the two scale moves never overlap")
+
     def test_text_is_escaped(self):
         spec = copy(SPEC)
         spec["scenes"][0]["title"] = "<script>alert(1)</script>"
@@ -336,6 +364,10 @@ class Edit(unittest.TestCase):
         first = (self.read("film.json"), self.read("index.html"))
         hf.edit_film(self.d, op)
         self.assertEqual(first, (self.read("film.json"), self.read("index.html")))
+
+    def test_id_is_taken_for_scene(self):
+        done, _ = hf.edit_film(self.d, {"op": "remove", "id": "vs"})
+        self.assertEqual(done, ["removed vs"])
 
     def test_edits_are_all_or_none(self):
         before = self.read("film.json")

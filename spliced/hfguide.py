@@ -8,6 +8,7 @@ this is the rest, a few hundred words at a time, so a session's context stays sm
   edits                the edits `film edit` takes
   motion [<profile>]   how the film moves: the motion profiles, or one profile's moves role by role
   variables            one film, many videos: {{variables}} and batch renders
+  theme                the film's colours and typefaces
   check                what `film check` findings mean, and the edit that fixes each
   craft [<section>]    the film kit's craft (CRAFT.md), section by section
   sound [<section>]    the film kit's sound (SOUND.md), section by section
@@ -60,6 +61,13 @@ CHECK = {
     "container_overflow": "Usually the slow push-in on a picture; a note, nothing to fix.",
     "duplicate_media_discovery_risk": "The same picture used in two scenes; a note, nothing to fix.",
     "gsap_repeated_fromto_without_baseline": "Two moves on one element in a scene; a note from how scenes change, nothing to fix.",
+    "outside_safe_zone": "On a vertical film, words under the app's buttons or caption. Fix: shorter words (fewer, or a shorter title), or move the line into a heading with a kicker.",
+    "canvas_overflow": "Text runs off the frame. Fix: fewer characters in that field (a number with a short suffix: \"18h\" not \"18 hours\"), or the words in a text scene.",
+    "text_box_overflow": "Text runs out of its box. Fix: fewer words in that field.",
+    "contrast_aa_failure": "Words too close in colour to what is behind them. Fix: set the scene's fg, or a darker or lighter bg.",
+    "font_face_local_only": "The typeface would only work on this machine. Fix: a Google Fonts typeface in theme.font (the default source), or theme.font_source \"local\" only when it is installed everywhere the film renders.",
+    "overlapping_gsap_tweens": "Two moves on one element at once. Fix: a different \"in\" on that scene (rise or fade).",
+    "font_family_without_font_face": "A typeface with nothing to load it. Fix: name it in theme.font (Google Fonts) or leave it out.",
     "media_missing": "A picture or clip the plan names isn't in the film folder. Fix: put the file there, or point the field at one that is.",
 }
 
@@ -138,6 +146,15 @@ Defaults are what the preview and a plain render show. Render one video per row 
 Pictures a row names must be files in the film folder. Keep texts that hold a variable short: a long name must still fit."""
 
 
+THEME = """The film's look, in the plan's "theme" (a profile's palette and typefaces are the default; these change them):
+  "theme": {"bg": "#14100C", "fg": "#FFF4E6", "accent": "#FF8A1F", "muted": "#B8AFA4",
+            "font": "Archivo", "text_font": "Inter", "font_source": "google"}
+  bg, fg, accent, muted: colours (#hex or rgb()); accent is the kicker, numbers, bars, the call to action.
+  font: headings and numbers; text_font: everything else (default: font). A Google Fonts name loads by itself;
+  font_source "local" only for a typeface installed wherever the film renders.
+Per scene: "bg" (a colour, or a picture in the film folder), "fg", "accent". Keep to the theme unless a scene needs to stand out."""
+
+
 def guide(topic=None, arg=None, film_profile=None):
     t = (topic or "").lower()
     if not t:
@@ -152,6 +169,8 @@ def guide(topic=None, arg=None, film_profile=None):
         return motion(arg or film_profile)
     if t == "variables":
         return VARIABLES
+    if t in ("theme", "look", "colours", "colors", "fonts", "font"):
+        return THEME
     if t == "check":
         if arg:
             return CHECK.get(arg, f"no note on {arg!r}; the finding's own message says what is wrong")

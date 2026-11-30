@@ -2140,6 +2140,8 @@ def hf_render(a):
         if not isinstance(variables, dict):
             sys.exit('--variables is a JSON object: \'{"title": "Hello"}\'')
     if batch:
+        if not os.path.isfile(batch) and os.path.isfile(os.path.join(ROOT, batch)):   # a path from the project's folder
+            batch = os.path.join(ROOT, batch)
         if not os.path.isfile(batch):
             sys.exit(f"no file {batch}: --batch takes a JSON list of variable rows")
         n = 1 + max([int(m.group(1)) for f in os.listdir(out_dir) for m in [re.match(rf"^{re.escape(a.slug)}-batch-(\d+)$", f)] if m], default=0)

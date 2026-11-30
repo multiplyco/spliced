@@ -4,6 +4,14 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Full screen in Build works in the Mac app
+2026-11-30
+*The player's full screen button (or F) in Build now fills the screen with the film in the Mac app, instead of a black screen.*
+
+In the Mac app, putting Build's player in full screen showed nothing but black, while the same button worked in a
+browser. The film, the beat bar and the transport now fill the screen as they should, and leaving full screen puts
+everything back where it was.
+
 ## HyperFrames films from a short plan
 2026-11-30
 *Your AI can describe a HyperFrames film scene by scene in a few lines, and Spliced writes the film.*

@@ -16,6 +16,27 @@ enum Debug {
             guard let code = n.object as? String else { return }
             for w in NSApp.windows { if let c = w.windowController as? ProjectWindowController, w.isVisible { c.js(code) } }
         }
+        // the front project window itself: "fullscreen" toggles full screen (as the green button and ⌃⌘F do), "main"
+        // moves it to the screen with the menu bar (where `screencapture -D1` sees it)
+        DistributedNotificationCenter.default().addObserver(forName: .init("co.multiply.spliced.window"), object: nil, queue: .main) { n in
+            guard let w = NSApp.orderedWindows.first(where: { $0.windowController is ProjectWindowController }) else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            w.makeKeyAndOrderFront(nil)
+            switch n.object as? String {
+            case "fullscreen": w.toggleFullScreen(nil)
+            case "main": if let s = NSScreen.screens.first { w.setFrame(s.visibleFrame.insetBy(dx: 40, dy: 40), display: true) }
+            default: break
+            }
+        }
+        // "<out.txt>\n<code>": JavaScript in the front project's page, its result written to the file
+        DistributedNotificationCenter.default().addObserver(forName: .init("co.multiply.spliced.eval"), object: nil, queue: .main) { n in
+            guard let spec = n.object as? String, let nl = spec.firstIndex(of: "\n"),
+                  let c = NSApp.orderedWindows.lazy.compactMap({ $0.windowController as? ProjectWindowController }).first else { return }
+            let out = URL(fileURLWithPath: String(spec[..<nl]))
+            c.webView.evaluateJavaScript(String(spec[spec.index(after: nl)...])) { v, e in
+                try? String(describing: v ?? e ?? "nil").write(to: out, atomically: true, encoding: .utf8)
+            }
+        }
         // an item of the front project's menu of projects (the one under its name in the sidebar), by its title
         DistributedNotificationCenter.default().addObserver(forName: .init("co.multiply.spliced.menu"), object: nil, queue: .main) { n in
             guard let title = n.object as? String, let app = NSApp.delegate as? AppDelegate,
@@ -29,7 +50,13 @@ enum Debug {
     static func describe(to url: URL) {
         var lines: [String] = ["dock badge: \(NSApp.dockTile.badgeLabel ?? "none")"]
         func walk(_ v: NSView) {
-            if v.isHidden || v is WKWebView { return }
+            if v.isHidden { return }
+            if let web = v as? WKWebView {
+                // the page's picture is the first layer inside the web view: 0x0 there is a black window
+                let pic = web.layer?.sublayers?.first?.sublayers?.first?.frame.size ?? .zero
+                lines.append("web view \(Int(web.frame.width))x\(Int(web.frame.height)), its picture \(Int(pic.width))x\(Int(pic.height))")
+                return
+            }
             if let b = v as? NSButton, !b.title.isEmpty {
                 lines.append(b.allowsMixedState || b.bezelStyle == .regularSquare && b.image != nil ? "button \(b.title)" : (b.state == .on && (b.cell as? NSButtonCell)?.showsStateBy.contains(.contentsCellMask) == true ? "[x] " : "") + "button: \(b.title)\(b.isEnabled ? "" : " (off)")\(b.state == .on ? " (on)" : "")")
             } else if let t = v as? NSTextField, !t.stringValue.isEmpty {
@@ -67,6 +94,11 @@ enum Debug {
     }
 
     static func snapshot(to url: URL) {
+        // a page element in full screen: the page is in WebKit's own window
+        if let c = NSApp.windows.lazy.compactMap({ $0.windowController as? ProjectWindowController }).first(where: { $0.webView.window != $0.window }) {
+            c.webView.takeSnapshot(with: nil) { img, _ in if let img { write(img, url) } }
+            return
+        }
         let w = NSApp.orderedWindows.first { $0.isVisible && $0.level == .normal }
         guard let w, let content = w.contentView else { return }
         if let web = content.subviews.compactMap({ $0 as? WKWebView }).first, (w.windowController as? ProjectWindowController) != nil,

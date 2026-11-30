@@ -25,6 +25,7 @@ usage:
   spliced film new <slug> --board "<board name>" [--folder <folder>]   # start a Remotion film from a Spliced board
   spliced film compile <slug>                      # a HyperFrames film from its film.json (hf.py): index.html + scenes
   spliced film scenes                              # the scene types and moves film.json can use
+  spliced film specimen [<slug>] [--profile <p>]   # a film of every scene and move of the kit, in a profile
   spliced film move <slug> <folder>                # put a film in one of the project's folders (- for none), renders too
   spliced film mark <slug> <beat> <status> [--done "what changed"]
   spliced film render <slug> [--beat <id>] [--scale 0.5] [--note "..."]
@@ -323,7 +324,7 @@ def spec_frames(spec):
     """A film.json's scenes as storyboard frames and compositions, so a film built from a spec reads like any other."""
     comps, frames = [], []
     for i, (s, start) in enumerate(hf.timeline(spec), 1):
-        src = s["src"] if s.get("type") == "html" else f"compositions/{s['id']}.html"
+        src = s["src"] if s.get("type") == "html" else f"index.html#scene-{s['id']}"
         comps.append({"id": s["id"], "src": src, "start": start, "dur": float(s["dur"])})
         words = [s.get(k) for k in ("title", "heading", "quote", "label", "caption", "cta") if isinstance(s.get(k), str)]
         if s.get("type") == "stat":
@@ -402,7 +403,7 @@ def hf_film(slug):
     return {
         "slug": slug, "engine": "hyperframes", "title": fm.get("title") or slug.replace("-", " ").capitalize(),
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
-        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "board": "", "composition": "main", "duration": duration,
+        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else ""), "board": "", "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")),
         "warnings": ([] if md else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
@@ -1792,14 +1793,62 @@ def cmd_new(a):
     print("Open it in Spliced: spliced open, then Build.")
 
 
+def film_profile(spec, film_dir):
+    """The look a film.json film is made in, for the compiler: its profile's palette, typefaces and motion, and its
+    logo copied into the film (assets/profile/logo.svg), so everything the film shows ships with it.
+    "profile": "<slug>" names one; none named is the project's default; "none" (or a kit motion: soft, material,
+    apple, splice) is the kit's own look."""
+    import hfmotion
+    slug = spec.get("profile") if isinstance(spec, dict) else None
+    if slug is None:
+        slug = profiles.default()
+    if not slug or slug == "none":
+        return {}
+    try:
+        p = profiles.get(slug)
+    except KeyError:
+        if slug in hfmotion.BASES:
+            return {"motion": {"base": slug}}
+        raise hf.SpecError(f"no profile called {slug!r} ({paths.CLI} profile lists them; \"none\" for the kit's own look)")
+    out = {"motion": {k: v for k, v in (p.get("motion") or {}).items() if k != "from"}, "palette": p.get("palette") or [],
+           "fonts": {role: {"family": fam, "source": src} for role, fam, src in
+                     (("headline", p["font"], p["font_source"]), ("text", p["text_font"], p["text_font_source"])) if fam}}
+    src = profiles.logo_source(p["slug"])
+    if src:
+        dst = os.path.join(film_dir, "assets", "profile", "logo.svg")
+        with open(src, "rb") as f:
+            data = f.read()
+        try:
+            with open(dst, "rb") as f:
+                same = f.read() == data
+        except OSError:
+            same = False
+        if not same:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(data)
+        out["logo"] = "assets/profile/logo.svg"
+    return out
+
+
 def cmd_compile(a):
     d = hf_dir(a.slug)
     if not os.path.isfile(os.path.join(d, "film.json")):
         sys.exit(f"no film.json for {a.slug}: write {rel(os.path.join(d, 'film.json'))} first ({paths.CLI} film scenes lists what it takes)")
     try:
-        print(f"{a.slug}: " + hf.summary(hf.compile_film(d)))
+        spec = hf.load(d)
+        print(f"{a.slug}: " + hf.summary(hf.compile_film(d, film_profile(spec, d))))
     except hf.SpecError as e:
         sys.exit(f"{a.slug}: {e}")
+
+
+def cmd_specimen(a):
+    d = hf_dir(a.slug)
+    if os.path.isfile(os.path.join(d, "film.json")) and not a.force:
+        sys.exit(f"{a.slug} already has a film.json (--force writes the specimen over it)")
+    hf.write_specimen(d, a.profile)
+    print(f"Wrote the kit specimen to {rel(d)}/film.json: every scene type, every arrival, leaving and scene change.")
+    cmd_compile(a)
 
 
 def cmd_mark(a):
@@ -2239,6 +2288,9 @@ def main():
     s = sub.add_parser("compile", help="write a HyperFrames film's index.html and scenes from its film.json")
     s.add_argument("slug"); s.set_defaults(fn=cmd_compile)
     s = sub.add_parser("scenes", help="the scene types and moves a film.json can use"); s.set_defaults(fn=lambda a: print(hf.describe()))
+    s = sub.add_parser("specimen", help="a HyperFrames film that shows every scene and move of the kit, in a profile")
+    s.add_argument("slug", nargs="?", default="kit-specimen"); s.add_argument("--profile", help="the profile to show it in (default: the project's)")
+    s.add_argument("--force", action="store_true"); s.set_defaults(fn=cmd_specimen)
     s = sub.add_parser("sheet"); s.add_argument("slug"); s.add_argument("--beat"); s.add_argument("--render"); s.add_argument("--out"); s.set_defaults(fn=cmd_sheet)
     a = ap.parse_args()
     try:

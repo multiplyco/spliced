@@ -770,8 +770,8 @@ def _colors(palette):
     return out
 
 
-def _logo(slug, copy=True):
-    """The first logo the profile's digest found, copied to remotion/public/profiles/<slug>/: its staticFile path, or ""."""
+def logo_source(slug):
+    """The first logo the profile's digest found: the SVG the digest cleaned into its own digest/logos/, or ""."""
     d = _dir(slug)
     try:
         with open(os.path.join(d, "digest", "index.json")) as f:
@@ -779,12 +779,18 @@ def _logo(slug, copy=True):
     except (OSError, ValueError):
         return ""
     src = os.path.join(d, logos[0]["path"]) if logos and isinstance(logos[0], dict) and isinstance(logos[0].get("path"), str) else ""
-    # index.json is a file an agent can write: only an SVG the digest cleaned into its own logos/ is ever copied into the
-    # film kit, never a path that leads elsewhere (the project's .env, the main checkout's, a file in the person's home)
+    # index.json is a file an agent can write: only an SVG the digest cleaned into its own logos/ is ever copied into a
+    # film, never a path that leads elsewhere (the project's .env, the main checkout's, a file in the person's home)
     home = os.path.realpath(os.path.join(d, "digest", "logos")) + os.sep
     if not src or not os.path.realpath(src).startswith(home) or os.path.islink(src) or not src.lower().endswith(".svg"):
         return ""
-    if not os.path.isfile(src) or not os.path.isdir(paths.PUBLIC):
+    return src if os.path.isfile(src) else ""
+
+
+def _logo(slug, copy=True):
+    """The first logo the profile's digest found, copied to remotion/public/profiles/<slug>/: its staticFile path, or ""."""
+    src = logo_source(slug)
+    if not src or not os.path.isdir(paths.PUBLIC):
         return ""
     rel = f"profiles/{slug}/logo{os.path.splitext(src)[1]}"
     dst = os.path.join(paths.PUBLIC, *rel.split("/"))

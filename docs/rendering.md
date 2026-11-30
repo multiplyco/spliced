@@ -91,6 +91,7 @@ spliced film compile <slug>                # write the film from videos/<slug>/f
 spliced film specimen [--profile <name>]   # a film of every scene and move, to see the kit in a profile
 spliced film edit <slug> set fast value=17 # change the plan in small steps; the film is rewritten
 spliced film check <slug>                  # HyperFrames' check, cut to what to fix, each with its scene
+spliced film guide [<topic>]               # one short section of help: scene <type>, edits, motion, variables, check, craft
 ```
 
 `film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. `film check` runs HyperFrames' own check (text that overflows, colours too close to read, lines on screen too briefly) and lists what to fix, errors first.

@@ -140,6 +140,10 @@ def film_check(a):
     return text(*run("film", "check", need(a, "film", SLUG), *(["--all"] if a.get("all") else []), timeout=660))
 
 
+def film_guide(a):
+    return text(*run("film", "guide", *[str(a[k]) for k in ("topic", "arg") if a.get(k)], *(["--film", str(a["film"])] if a.get("film") else [])))
+
+
 def film_context(a):
     return text(*run("film", "context", need(a, "film", SLUG)))
 
@@ -386,6 +390,9 @@ TOOLS = [
      S({"film": FILM, "edits": {"type": "array", "items": {"type": "object"}, "description": "The edits, in order"}}, ["film", "edits"])),
     ("film_check", film_check, "HyperFrames' check of a film (lint, runtime, layout, contrast, timing), cut to what to fix: errors first, each with its scene. "
      "Takes a minute. Run it after edits and before a render.", S({"film": FILM, "all": BOOL}, ["film"])),
+    ("film_guide", film_guide, "One short section on making a HyperFrames film, instead of a manual: scenes, scene <type> (fields and an example), edits, "
+     "motion (with film: that film's moves), variables (one film, many videos), check (what a finding means and the fix), craft [section], sound [section]. "
+     "No topic lists them.", S({"topic": STR, "arg": {"type": "string", "description": "scene: the type; craft or sound: a section number or word; check: a finding's code"}, "film": FILM})),
     ("film_notes", film_notes, "The notes the person pinned to moments of a film, open ones first.", S({"film": FILM, "include_closed": BOOL}, ["film"])),
     ("film_note", film_note, "File, answer or close a note on a film. add: the person's feedback from the chat, pinned to its frame. reply: say what is done on a note that stays open. done: close the notes you fixed, with what you changed. Close every note you fix in the same step.",
      S({"film": FILM, "action": {"type": "string", "enum": ["add", "reply", "done"]}, "at": {"type": "string", "description": "add: a film time like 0:18.66, or a beat id"},

@@ -97,15 +97,17 @@ SCENES = {
     "quote": {"about": "a quote and who said it", "fields": {"quote*": ("para", 200), "by": ("text", 60)}},
     "media": {"about": "a picture or clip: full frame, contained or framed, with a caption", "fields": {"src*": ("media", None), "caption": ("text", 80), "fit": ("choice", ("cover", "contain", "framed"))}},
     "split": {"about": "words on one side, a picture on the other", "fields": {"heading*": ("text", 60), "body": ("para", 200), "src*": ("media", None), "side": ("choice", ("left", "right"))}},
-    "device": {"about": "a screenshot in a laptop, phone or browser window", "fields": {"src*": ("media", None), "frame": ("choice", ("laptop", "phone", "browser")), "heading": ("text", 60), "caption": ("text", 80), "url": ("text", 50)}},
+    "device": {"about": "a laptop, phone or browser window showing a screenshot, or a screen drawn from ui", "fields": {"src": ("media", None), "ui": ("ui", None), "frame": ("choice", ("laptop", "phone", "browser")), "heading": ("text", 60), "caption": ("text", 80), "url": ("text", 50)}},
     "logo": {"about": "a logo lockup: the logo, a name, a line", "fields": {"src": ("media", None), "name": ("text", 40), "tagline": ("text", 70)}},
     "compare": {"about": "two columns side by side, the right one the answer", "fields": {"heading": ("text", 60), "left_title*": ("text", 30), "left*": ("list", 4), "right_title*": ("text", 30), "right*": ("list", 4)}},
     "chart": {"about": "up to six bars that grow, each with its value", "fields": {"heading": ("text", 60), "bars*": ("bars", 6), "suffix": ("text", 6)}},
+    "illustration": {"about": "an SVG you drew (assets/*.svg), drawn on: strokes draw in, its parts arrive in order", "fields": {"src*": ("media", None), "heading": ("text", 60), "body": ("para", 180), "caption": ("text", 80), "side": ("choice", ("left", "right", "below"))}},
     "endcard": {"about": "logo, a line and a call to action", "fields": {"logo": ("media", None), "title": ("text", 60), "cta": ("text", 40), "url": ("text", 60)}},
     "html": {"about": "a sub-composition written by hand (the escape hatch)", "fields": {"src*": ("media", None)}},
 }
-COMMON = {"id", "type", "dur", "in", "out", "change", "bg", "fg", "accent", "align", "note"}
-DEFAULT_IN = {"title": "words", "text": "words", "quote": "words", "list": "rise", "stat": "rise", "media": "scale", "split": "rise",
+COMMON = {"id", "type", "dur", "in", "out", "change", "bg", "fg", "accent", "align", "note", "style", "backdrop"}
+STYLES = ("plain", "display", "stacked", "quiet")
+DEFAULT_IN = {"illustration": "rise", "title": "words", "text": "words", "quote": "words", "list": "rise", "stat": "rise", "media": "scale", "split": "rise",
               "device": "rise", "logo": "scale", "compare": "rise", "chart": "rise", "endcard": "rise"}
 
 
@@ -157,6 +159,14 @@ def validate(spec):
     for k in ("bg", "fg", "accent", "muted"):
         if theme.get(k) is not None:
             colour("theme.", k, theme[k])
+    if theme.get("type") is not None and theme["type"] not in STYLES:
+        out.append(f"theme.type is one of {', '.join(STYLES)}")
+
+    def backdrops_ok(v):
+        v = [v] if isinstance(v, str) else v
+        return isinstance(v, list) and all(x in BACKDROPS for x in v)
+    if theme.get("backdrop") is not None and not backdrops_ok(theme["backdrop"]):
+        out.append(f"theme.backdrop is one or a list of: {', '.join(BACKDROPS)}")
     if theme.get("font_source") is not None and theme["font_source"] not in ("google", "local"):
         out.append("theme.font_source is google (the default) or local (installed on this machine)")
     for k in ("font", "text_font"):
@@ -182,7 +192,7 @@ def validate(spec):
         for var in VAR.findall(v):
             if var not in variables:
                 out.append(f"{where}: {name} uses {{{{{var}}}}}, which isn't in variables")
-        if limit and len(VAR.sub("x" * 12, v)) > limit:
+        if limit and len(plain(v)) > limit:
             out.append(f"{where}: {name} is {len(v)} characters; keep it under {limit}")
 
     scenes = spec.get("scenes")
@@ -216,8 +226,14 @@ def validate(spec):
                 colour(f"{where}: ", k, s[k])
         if s.get("bg") is not None and not local_path(s["bg"]):
             colour(f"{where}: ", "bg", s["bg"])
+        if s.get("style") is not None and s["style"] not in STYLES:
+            out.append(f"{where}: style is one of {', '.join(STYLES)}")
+        if s.get("backdrop") is not None and not backdrops_ok(s["backdrop"]):
+            out.append(f"{where}: backdrop is one or a list of: {', '.join(BACKDROPS)}")
         if s.get("align") is not None and s["align"] not in ("left", "center"):
             out.append(f"{where}: align is left or center")
+        if kind == "device" and not s.get("src") and not s.get("ui"):
+            out.append(f"{where}: device needs src (a screenshot) or ui (a screen to draw)")
         fields = SCENES[kind]["fields"]
         names = {f.rstrip("*") for f in fields}
         for k in s:
@@ -256,6 +272,20 @@ def validate(spec):
                     out.append(f"{where}: {name} must be a path inside the film folder (put the file there; no URLs)")
             elif fk == "choice" and v not in limit:
                 out.append(f"{where}: {name} is one of {', '.join(limit)}")
+            elif fk == "ui":
+                if not isinstance(v, dict) or set(v) - {"title", "rows", "button", "note", "total"}:
+                    out.append(f"{where}: ui is {{title, rows: [[label, value], ...], total: [label, value], button, note}}")
+                else:
+                    for k in ("title", "button", "note"):
+                        if v.get(k) is not None:
+                            text(where, f"ui.{k}", v[k], 40)
+                    rows = v.get("rows") or []
+                    pairs = rows + ([v["total"]] if v.get("total") is not None else [])
+                    if not isinstance(rows, list) or len(rows) > 5 or not all(isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x) for x in pairs):
+                        out.append(f"{where}: ui.rows is up to 5 pairs of text, [label, value]; ui.total one pair")
+                    else:
+                        for a_, b_ in pairs:
+                            text(where, "a ui row", a_ + " " + b_, 40)
             elif fk == "bars":
                 if not isinstance(v, list) or not v or len(v) > limit or not all(isinstance(b, dict) and isinstance(b.get("label"), str) for b in v):
                     out.append(f"{where}: {name} is a list of up to {limit} bars, each {{\"label\": ..., \"value\": ...}}")
@@ -350,6 +380,9 @@ class Look:
         for name, d in ((self.head, head), (self.body, body), (self.body, head)):
             if name and name == d.get("family") and d.get("source"):
                 self.sources.setdefault(name, d["source"])
+        theme = spec.get("theme") or {}
+        self.type = theme.get("type") or "plain"
+        self.backdrop = theme.get("backdrop") or ["glow", "grain"]
         self.head = self.head if FONT.match(self.head or "") else ""
         self.body = self.body if FONT.match(self.body or "") else ""
 
@@ -495,7 +528,15 @@ class Scene:
             self.tl.append(f"tl.fromTo({json.dumps(self.q(sel + ' .w'))},{{\"opacity\":0}},{{\"opacity\":1,\"duration\":0.01,\"stagger\":{st * 1.5:g}}},{self.T(at)});")
         else:   # sharpen: blur to sharp, and rise
             self.tween(sel + " .w", {"opacity": 0, "filter": "blur(10px)", "y": ("h", 0.02)}, {"opacity": 1, "filter": "blur(0px)", "y": 0}, "textReveal", at, stagger=st)
+        self.boxes(sel, at)
         return at
+
+    def boxes(self, sel, at):
+        """[Boxed words] get their box drawn in behind them once the words are there."""
+        if not any("box" in m for m in self.markup):
+            return
+        _, d = self.f.role("textReveal")
+        self.tween(sel + " .box", {"backgroundSize": "0% 100%"}, {"backgroundSize": "100% 100%"}, "ui", round(at + d * 0.8, 3))
 
     def camera(self, sel, a, b):
         """A slow move over the whole scene on the camera's curve."""
@@ -504,18 +545,41 @@ class Scene:
 
 
 # text with {{variables}}: words in spans (for word-by-word arrivals), each variable a span HyperFrames fills per render
+MARK = re.compile(r"\*([^*\n]+)\*|\[([^\[\]\n]+)\]")
+
+
+def plain(text):
+    """The words as they read: emphasis marks taken out, each variable counted as a long name."""
+    return VAR.sub("x" * 12, MARK.sub(lambda m: m.group(1) or m.group(2), str(text)))
+
+
+def _word(film, chunk):
+    parts, pos = [], 0
+    for m in VAR.finditer(chunk):
+        parts.append(esc(chunk[pos:m.start()]))
+        var = m.group(1)
+        parts.append(f'<span data-var-text="{var}">{esc(film.default(var))}</span>')
+        pos = m.end()
+    parts.append(esc(chunk[pos:]))
+    return "".join(parts)
+
+
 def rich(film, text, words=True):
+    """Text as markup: each word a span (for word-by-word arrivals), each {{variable}} a span HyperFrames fills per
+    render, *these words* in the accent colour and [these words] on an accent box."""
+    runs, pos, text = [], 0, str(text)
+    for m in MARK.finditer(text):
+        runs.append((text[pos:m.start()], ""))
+        runs.append((m.group(1) or m.group(2), "hl" if m.group(1) else "box"))
+        pos = m.end()
+    runs.append((text[pos:], ""))
     out = []
-    for chunk in str(text).split():
-        parts, pos = [], 0
-        for m in VAR.finditer(chunk):
-            parts.append(esc(chunk[pos:m.start()]))
-            var = m.group(1)
-            parts.append(f'<span data-var-text="{var}">{esc(film.default(var))}</span>')
-            pos = m.end()
-        parts.append(esc(chunk[pos:]))
-        inner = "".join(parts)
-        out.append(f'<span class="w">{inner}</span>' if words else inner)
+    for chunk_text, mark in runs:
+        ws = [(f'<span class="w">{_word(film, c)}</span>' if words else _word(film, c)) for c in chunk_text.split()]
+        if not ws:
+            continue
+        joined = " ".join(ws)
+        out.append(f'<span class="{mark}">{joined}</span>' if mark else joined)
     return " ".join(out)
 
 
@@ -645,14 +709,187 @@ def draw_device(sc):
     bar = ""
     if frame == "browser":
         bar = '<div class="bar"><i></i><i></i><i></i>' + (f'<span class="addr">{rich(f, s["url"], False)}</span>' if s.get("url") else "") + "</div>"
-    sc.add(f'<div class="device {frame}"><div class="bezel">{bar}<div class="screen">{media_tag(f, s["src"], "pic")}</div></div>'
+    screen = media_tag(f, s["src"], "pic") if s.get("src") else ui_markup(f, s["ui"], frame)
+    sc.add(f'<div class="device {frame}"><div class="bezel">{bar}<div class="screen">{screen}</div></div>'
            + ('<div class="base"></div>' if frame == "laptop" else "") + "</div>")
-    sc.enter(".device", "rise" if sc.enter_move in ("words", "rise") else None, role="move")
-    sc.camera(".screen .pic", {"scale": 1}, {"scale": 1.04})
+    t = sc.enter(".device", "rise" if sc.enter_move in ("words", "rise") else None, role="move")
+    if s.get("src"):
+        sc.camera(".screen .pic", {"scale": 1}, {"scale": 1.04})
+    else:   # the screen comes alive once the device has landed
+        _, d = f.role("move")
+        at = t + d * 0.7
+        ui = s["ui"]
+        if ui.get("title"):
+            sc.tween(".ui .uit", {"opacity": 0, "y": ("h", 0.01)}, {"opacity": 1, "y": 0}, "ui", at)
+        n = len(ui.get("rows") or []) + (1 if ui.get("total") else 0)
+        if n:
+            sc.tween(".ui .row", {"opacity": 0, "x": ("w", 0.015)}, {"opacity": 1, "x": 0}, "ui", at + 0.15, stagger=f.motion["stagger"] * 1.5)
+        if frame in ("laptop", "browser"):
+            sc.tween(".ui .fill-chart i, .ui .fill-lines i", {"scaleY": 0, "opacity": 0}, {"scaleY": 1, "opacity": 1}, "move", at + 0.25, stagger=f.motion["stagger"] * 1.2)
+        if ui.get("button"):
+            sc.tween(".ui .btn", {"opacity": 0, "scale": 0.8}, {"opacity": 1, "scale": 1}, "emphasis", at + 0.3 + n * f.motion["stagger"] * 1.5)
+        if ui.get("note"):
+            sc.tween(".ui .toast", {"opacity": 0, "y": ("h", -0.04)}, {"opacity": 1, "y": 0}, "emphasis", at + 0.6 + n * f.motion["stagger"] * 1.5)
     if s.get("caption"):
         sc.add(f'<p class="caption">{rich(f, s["caption"], False)}</p>')
         sc.enter(".caption", "rise")
     sc.hero = ".device"
+
+
+# ---------- illustrations: an SVG the agent drew, made safe and inlined so its parts can move ----------
+SVG_NS = "http://www.w3.org/2000/svg"
+SVG_TAGS = {"svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "defs",
+            "linearGradient", "radialGradient", "stop", "clipPath", "mask", "title", "desc", "use", "symbol"}
+SVG_ATTRS = {"id", "class", "d", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height", "points",
+             "viewBox", "preserveAspectRatio", "transform", "fill", "fill-opacity", "fill-rule", "clip-rule", "stroke",
+             "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-opacity", "stroke-dasharray", "stroke-miterlimit",
+             "opacity", "offset", "stop-color", "stop-opacity", "gradientUnits", "gradientTransform", "fx", "fy",
+             "clip-path", "mask", "font-size", "font-weight", "font-family", "text-anchor", "dominant-baseline",
+             "letter-spacing", "data-part", "href", "style", "transform-origin"}
+THEME_PAINT = {"accent", "fg", "bg", "muted"}
+
+
+def svg_inline(film, sid, path):
+    """The SVG at path as markup for one scene, or None if it isn't a usable SVG. Only drawing survives: no
+    script, no event handlers, no links out, no foreign content. Its ids get the scene's prefix (so two scenes
+    never share one), and a fill or stroke named accent, fg, bg or muted takes the film's colour. A {{variable}}
+    in its text is filled per render. Strokes with no fill are marked to draw in; parts (data-part, or the
+    groups at its top level) arrive in order."""
+    import xml.etree.ElementTree as ET
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(400_000)
+        if b"<!ENTITY" in data or b"<!DOCTYPE" in data:
+            return None
+        root = ET.fromstring(data)
+    except (OSError, ET.ParseError):
+        return None
+    if root.tag not in ("svg", f"{{{SVG_NS}}}svg"):
+        return None
+    ids = {}
+
+    def local(tag):
+        return tag.split("}", 1)[1] if "}" in tag else tag
+
+    def clean(el):
+        for child in list(el):
+            if not isinstance(child.tag, str) or local(child.tag) not in SVG_TAGS:
+                el.remove(child)
+            else:
+                clean(child)
+        for k in list(el.attrib):
+            name = local(k) if "}" in k else k
+            v = el.attrib.pop(k)
+            if name not in SVG_ATTRS or name.lower().startswith("on"):
+                continue
+            if name == "href" and not v.startswith("#"):
+                continue
+            if name == "style" and ("url(" in v.replace(" ", "").lower() and "url(#" not in v.replace(" ", "")
+                                    or "expression" in v.lower() or "@import" in v.lower()):
+                continue
+            if name in ("fill", "stroke") and v in THEME_PAINT:
+                el.set("style", (el.get("style", "") + f";{name}:var(--{v})").lstrip(";"))
+                continue
+            if name == "id":
+                ids[v] = f"{sid}-{v}"
+                v = ids[v]
+            el.set(name, v)
+    clean(root)
+    for el in root.iter():   # references to renamed ids
+        for k, v in list(el.attrib.items()):
+            if k == "href" and v[1:] in ids:
+                el.set(k, "#" + ids[v[1:]])
+            elif "url(#" in v:
+                el.set(k, re.sub(r"url\(#([^)]+)\)", lambda m: f"url(#{ids.get(m.group(1), m.group(1))})", v))
+    for el in root.iter():
+        tag = local(el.tag) if isinstance(el.tag, str) else ""
+        stroke = el.get("stroke") or ("stroke:" in (el.get("style") or ""))
+        if tag in ("path", "line", "polyline", "polygon", "circle", "ellipse", "rect") and stroke and el.get("stroke") != "none" \
+                and (el.get("fill") == "none" or "fill:none" in (el.get("style") or "").replace(" ", "")):
+            el.set("class", (el.get("class", "") + " stroke").strip())
+    parts = [el for el in root.iter() if el.get("data-part") is not None]
+    if not parts:
+        parts = [el for el in list(root) if local(el.tag) in ("g", "path", "rect", "circle", "ellipse", "polygon", "text", "use")]
+    try:
+        parts.sort(key=lambda el: float(el.get("data-part") or 0))
+    except ValueError:
+        pass
+    for i, el in enumerate(parts[:24]):
+        el.set("class", (el.get("class", "") + f" part p{i}").strip())
+    text = ET.tostring(root, encoding="unicode").replace(f"ns0:", "").replace(f'xmlns:ns0="{SVG_NS}"', f'xmlns="{SVG_NS}"')
+    for var in sorted(set(VAR.findall(text)), key=len, reverse=True):
+        if var in film.vars:
+            text = text.replace("{{" + var + "}}", f'<tspan data-var-text="{var}">{esc(film.default(var))}</tspan>')
+    return text, min(len(parts), 24)
+
+
+def draw_illustration(sc):
+    f, s = sc.f, sc.s
+    side = s.get("side") or ("below" if f.vertical else "right")
+    made = svg_inline(f, s["id"], os.path.join(f.dir, s["src"])) if f.dir else None
+    words = ""
+    if s.get("heading") or s.get("body"):
+        words = ('<div class="col words">' + (f'<h2 class="heading">{rich(f, s["heading"])}</h2>' if s.get("heading") else "")
+                 + (f'<p class="body">{rich(f, s["body"], False)}</p>' if s.get("body") else "") + "</div>")
+    art = f'<div class="col illo">{made[0] if made else media_tag(f, s["src"], "pic", "contain")}</div>'
+    if words and side in ("left", "right"):
+        sc.rule("&", f"flex-direction:{'row-reverse' if side == 'left' else 'row'}; justify-content:space-between; align-items:center; text-align:left;")
+    sc.add(words + art if side != "left" or not words else words + art)
+    if s.get("caption"):
+        sc.add(f'<p class="caption">{rich(f, s["caption"], False)}</p>')
+    if s.get("heading"):
+        sc.enter(".heading", "words")
+    if s.get("body"):
+        sc.enter(".body", "rise")
+    t = sc.enter(".illo", "fade", role="move")
+    if made:
+        n = made[1]
+        st = max(0.08, f.motion["stagger"] * 2)
+        if n:
+            sc.tween(".illo .part", {"opacity": 0, "y": ("h", 0.012)}, {"opacity": 1, "y": 0}, "ui", t, stagger=st)
+        ease, d = f.role("move")
+        sel = json.dumps(sc.q(".illo .stroke"))
+        sc.tl.append(f"document.querySelectorAll({sel}).forEach((el, i) => {{ const L = el.getTotalLength ? el.getTotalLength() : 0; "
+                     f"if (!L) return; el.style.strokeDasharray = L; tl.fromTo(el, {{strokeDashoffset: L}}, "
+                     f"{{strokeDashoffset: 0, duration: {max(0.6, d * 1.4):g}, ease: {ease}}}, {sc.T(t)} + i * {st:g}); }});")
+        sc.settled = max(sc.settled, t + n * st + d * 1.4)
+    if s.get("caption"):
+        sc.enter(".caption", "fade")
+    sc.hero = ".illo"
+
+
+def _number(text):
+    m = re.search(r"-?\d[\d,]*\.?\d*", plain(text))
+    try:
+        return float(m.group(0).replace(",", "")) if m else None
+    except ValueError:
+        return None
+
+
+def ui_fill(f, ui):
+    """What fills a dashboard's lower half: the rows' numbers as bars, or quiet placeholder lines."""
+    nums = [_number(b) for _, b in ui.get("rows") or []]
+    nums = [n for n in nums if n is not None]
+    if nums:   # a trend that rises to the latest month, the same every render (no randomness)
+        import math
+        seed = sum(nums) % 7
+        hs = [round(28 + 60 * (i / 11) + 9 * math.sin(i * 1.9 + seed)) for i in range(12)]
+        bars = "".join(f'<i style="height:{max(8, min(100, h))}%"></i>' for h in hs)
+        return f'<div class="fill-chart">{bars}</div>'
+    return '<div class="fill-lines"><i></i><i></i><i></i></div>'
+
+
+def ui_markup(f, ui, frame="phone"):
+    """A screen drawn from data: a title, rows of label and value, a total, a button, a notification on top."""
+    rows = "".join(f'<div class="row"><span>{rich(f, a, False)}</span><b>{rich(f, b, False)}</b></div>' for a, b in ui.get("rows") or [])
+    rows = f'<div class="rows">{rows}</div>' if rows else ""
+    if ui.get("total"):
+        a, b = ui["total"]
+        rows += f'<div class="row total"><span>{rich(f, a, False)}</span><b>{rich(f, b, False)}</b></div>'
+    return (f'<div class="ui{" has-note" if ui.get("note") else ""}">' + (f'<div class="toast" data-layout-allow-overlap>{rich(f, ui["note"], False)}</div>' if ui.get("note") else "")
+            + (f'<div class="uit">{rich(f, ui["title"], False)}</div>' if ui.get("title") else "") + rows
+            + (ui_fill(f, ui) if frame in ("laptop", "browser") else "")
+            + (f'<div class="btn">{rich(f, ui["button"], False)}</div>' if ui.get("button") else "") + "</div>")
 
 
 def draw_logo(sc):
@@ -725,7 +962,7 @@ def draw_endcard(sc):
     sc.hero = ".logo" if src else ".heading"
 
 
-DRAW = {"title": draw_title, "text": draw_text, "stat": draw_stat, "list": draw_list, "quote": draw_quote, "media": draw_media,
+DRAW = {"illustration": draw_illustration, "title": draw_title, "text": draw_text, "stat": draw_stat, "list": draw_list, "quote": draw_quote, "media": draw_media,
         "split": draw_split, "device": draw_device, "logo": draw_logo, "compare": draw_compare, "chart": draw_chart, "endcard": draw_endcard}
 
 
@@ -742,6 +979,49 @@ def stat_size(f, s):
     return round(min(base, f.stage_width() / (0.62 * max(1, len(shown)))))
 
 
+BACKDROPS = ("glow", "grain", "grid", "shapes", "none")
+GRAIN = ("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'>"
+         "<feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter>"
+         "<rect width='100%25' height='100%25' filter='url(%23n)'/></svg>")
+
+
+def backdrop(sc, r, accent, fg):
+    """What sits behind a scene so it is never a flat colour: a soft glow of the accent, grain, a grid, drifting shapes
+    (the film's theme.backdrop, or a scene's own; "none" for flat). The glow and shapes drift on the camera's curve."""
+    f, s = sc.f, sc.s
+    if s.get("bg") and local_path(s["bg"]) and not COLOR.match(s["bg"]):
+        return   # a picture is its own backdrop
+    kinds = s.get("backdrop") or f.look.backdrop
+    kinds = [kinds] if isinstance(kinds, str) else list(kinds)
+    if "none" in kinds or not kinds:
+        return
+    layers = []
+    if "glow" in kinds:
+        layers.append('<i class="bd glow"></i>')
+        r(".bd.glow", f"position:absolute; inset:-20%; z-index:0; pointer-events:none; "
+                      f"background:radial-gradient(40% 45% at 72% 28%, color-mix(in srgb, {accent} 26%, transparent), transparent 70%), "
+                      f"radial-gradient(35% 40% at 18% 82%, color-mix(in srgb, {fg} 7%, transparent), transparent 70%);")
+        sc.camera(".bd.glow", {"xPercent": -3, "yPercent": 2}, {"xPercent": 3, "yPercent": -2})
+    if "shapes" in kinds:
+        layers.append('<i class="bd shape a"></i><i class="bd shape b"></i>')
+        r(".bd.shape", f"position:absolute; z-index:0; border-radius:50%; filter:blur({f.px(0.04)}); pointer-events:none;")
+        r(".bd.shape.a", f"width:{f.px(0.7)}; height:{f.px(0.7)}; right:-{f.px(0.18)}; top:-{f.px(0.2)}; background:color-mix(in srgb, {accent} 30%, transparent);")
+        r(".bd.shape.b", f"width:{f.px(0.45)}; height:{f.px(0.45)}; left:-{f.px(0.12)}; bottom:-{f.px(0.16)}; background:color-mix(in srgb, {fg} 10%, transparent);")
+        sc.camera(".bd.shape.a", {"x": 0, "y": 0}, {"x": ("w", -0.03), "y": ("h", 0.03)})
+        sc.camera(".bd.shape.b", {"x": 0, "y": 0}, {"x": ("w", 0.02), "y": ("h", -0.02)})
+    if "grid" in kinds:
+        layers.append('<i class="bd grid"></i>')
+        step = f.px(0.06)
+        r(".bd.grid", f"position:absolute; inset:0; z-index:0; pointer-events:none; "
+                      f"background-image:linear-gradient(color-mix(in srgb, {fg} 7%, transparent) 1px, transparent 1px), "
+                      f"linear-gradient(90deg, color-mix(in srgb, {fg} 7%, transparent) 1px, transparent 1px); background-size:{step} {step}; "
+                      f"-webkit-mask-image:radial-gradient(70% 70% at 50% 45%, #000 30%, transparent 100%); mask-image:radial-gradient(70% 70% at 50% 45%, #000 30%, transparent 100%);")
+    if "grain" in kinds:
+        layers.append('<i class="bd grain"></i>')
+        r(".bd.grain", f"position:absolute; inset:0; z-index:0; pointer-events:none; opacity:0.07; mix-blend-mode:overlay; background-image:url(\"{GRAIN}\");")
+    sc.markup[:0] = layers
+
+
 def scene_css(sc):
     f, s, L = sc.f, sc.s, sc.f.look
     bg = s.get("bg") or L.bg
@@ -754,8 +1034,23 @@ def scene_css(sc):
            f"justify-content:center; align-items:{'flex-start' if left else 'center'}; text-align:{'left' if left else 'center'}; "
            f"padding:{f.safe_padding()}; box-sizing:border-box; gap:{px(0.026)};" + ("" if local_path(bg) and not COLOR.match(bg) else f" background:{color(bg)};"))
     r(".bgimg", "position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;")
-    r(".stage > *:not(.bgimg)", "position:relative; z-index:1;")
+    r(".stage > *:not(.bgimg):not(.bd)", "position:relative; z-index:1;")
+    r("&", f"--accent:{accent}; --fg:{fg}; --bg:{color(bg) if COLOR.match(bg) or _whole_var(bg) else L.bg}; --muted:{muted};")
     r(".w", "display:inline-block;")
+    on_acc = (("#0B0B0B" if luminance(s["accent"]) > 0.4 else "#FFFFFF") if s.get("accent") and HEX6.match(s["accent"]) else f.look.on_accent)
+    r(".hl", f"color:{accent};")
+    r(".box", f"color:{on_acc}; background-image:linear-gradient({accent}, {accent}); background-repeat:no-repeat; background-size:100% 100%; "
+              f"background-position:0 0; padding:0 0.16em; margin:0 -0.04em; border-radius:0.08em; -webkit-box-decoration-break:clone; box-decoration-break:clone;")
+    style = s.get("style") or f.look.type
+    if style == "display":
+        r(".title, .heading, .stat, .name", "text-transform:uppercase; font-weight:900; letter-spacing:-0.01em; line-height:0.92;")
+    elif style == "stacked":
+        r(".title .w, .heading .w", "display:block;")
+        r(".title, .heading", "font-weight:900; line-height:0.95; letter-spacing:-0.02em;")
+        r(".title .w:nth-child(even), .heading .w:nth-child(even)", f"color:{accent};")
+    elif style == "quiet":
+        r(".title, .heading", "font-weight:500; letter-spacing:-0.01em;")
+    backdrop(sc, r, accent, fg)
     r(".title, .heading, .name, .stat, .quote", f"font-family:{L.stack(L.head)};")
     r(".kicker", f"font-size:{px(0.032)}; letter-spacing:0.14em; text-transform:uppercase; color:{accent}; font-weight:600;")
     r(".title", f"margin:0; font-size:{px(0.13 if not f.vertical else 0.12)}; line-height:1.02; font-weight:800; letter-spacing:-0.02em; max-width:min({round(w * 0.86)}px, 100%); overflow-wrap:anywhere;")
@@ -789,6 +1084,32 @@ def scene_css(sc):
     r(".bar i", f"width:{px(0.011)}; height:{px(0.011)}; border-radius:50%; background:#C5C7CB; display:block;")
     r(".addr", f"margin-left:{px(0.02)}; flex:1; text-align:left; font-size:{px(0.027)}; color:#55595F; background:#fff; border-radius:999px; padding:{px(0.006)} {px(0.016)};")
     r(".base", f"width:118%; height:{px(0.018)}; background:linear-gradient(#2A2D31,#16181B); border-radius:0 0 {px(0.03)} {px(0.03)};")
+    r(".ui", f"position:relative; width:100%; height:100%; box-sizing:border-box; padding:{px(0.03)}; background:#F7F7F5; color:#16181C; "
+             f"display:flex; flex-direction:column; gap:{px(0.012)}; text-align:left; font-family:{f.look.stack(f.look.body)};")
+    r(".phone .ui", f"padding:{px(0.05)} {px(0.025)} {px(0.025)};")
+    r(".phone .ui.has-note", f"padding-top:{px(0.13)};")
+    r(".ui .rows", "display:flex; flex-direction:column;")
+    # on a laptop or in a browser the rows are a dashboard: tiles with big values
+    r(".laptop .ui .rows, .browser .ui .rows", f"display:grid; grid-template-columns:repeat(3, 1fr); gap:{px(0.018)};")
+    r(".laptop .ui .rows .row, .browser .ui .rows .row", f"flex-direction:column; justify-content:flex-start; gap:{px(0.008)}; padding:{px(0.022)}; "
+      f"border:1px solid #E2E3E6; border-radius:{px(0.014)}; background:#FFFFFF;")
+    r(".laptop .ui .rows .row b, .browser .ui .rows .row b", f"font-size:{px(0.06)}; letter-spacing:-0.02em;")
+    r(".laptop .ui .btn, .browser .ui .btn", f"align-self:flex-end; padding:{px(0.014)} {px(0.04)};")
+    r(".ui .fill-chart", f"flex:1 1 auto; min-height:0; display:flex; align-items:flex-end; gap:{px(0.012)}; padding:{px(0.02)} {px(0.01)} 0; border-bottom:2px solid #E2E3E6;")
+    r(".ui .fill-chart i", f"flex:1; display:block; background:{accent}; border-radius:{px(0.008)} {px(0.008)} 0 0; transform-origin:50% 100%;")
+    r(".ui .fill-chart i:not(:last-child)", "background:#3A3F4A;")
+    r(".ui .fill-lines", f"flex:1 1 auto; display:flex; flex-direction:column; gap:{px(0.02)}; padding-top:{px(0.02)};")
+    r(".ui .fill-lines i", f"display:block; height:{px(0.016)}; border-radius:{px(0.01)}; background:#E6E7EA; transform-origin:0 50%;")
+    r(".ui .fill-lines i:nth-child(2)", "width:80%;")
+    r(".ui .fill-lines i:nth-child(3)", "width:60%;")
+    r(".uit", f"font-size:{px(0.042)}; font-weight:750; margin-bottom:{px(0.008)};")
+    r(".ui .row", f"display:flex; justify-content:space-between; gap:{px(0.02)}; font-size:{px(0.03)}; padding:{px(0.014)} 0; border-bottom:1px solid #E2E3E6;")
+    r(".ui .row b", "font-weight:700; font-variant-numeric:tabular-nums;")
+    r(".ui .row.total", f"border-bottom:0; font-size:{px(0.034)};")
+    r(".ui .btn", f"margin-top:auto; align-self:stretch; text-align:center; font-size:{px(0.03)}; font-weight:700; padding:{px(0.014)}; border-radius:{px(0.012)}; background:{accent}; color:{f.look.on_accent if not (s.get('accent') and HEX6.match(s['accent'])) else ('#0B0B0B' if luminance(s['accent']) > 0.4 else '#FFFFFF')};")
+    r(".ui .toast", f"position:absolute; left:{px(0.015)}; right:{px(0.015)}; top:{px(0.015)}; z-index:2; font-size:{px(0.027)}; font-weight:600; padding:{px(0.014)} {px(0.018)}; border-radius:{px(0.016)}; background:rgba(255,255,255,0.96); box-shadow:0 {px(0.008)} {px(0.03)} rgba(0,0,0,.18); border-left:{px(0.006)} solid {accent};")
+    r(".illo", f"flex:1 1 0; min-width:0; max-height:{round(f.h * (0.4 if f.vertical else 0.62))}px; display:flex; align-items:center; justify-content:center;")
+    r(".illo svg, .illo img", "width:100%; height:100%; max-height:inherit; display:block; overflow:visible;")
     r(".logo", f"width:{px(0.3)}; height:{px(0.16)};")
     r(".logoimg", "width:100%; height:100%; display:block;")
     r(".name", f"font-size:{px(0.1)}; font-weight:800; letter-spacing:-0.02em;")
@@ -843,7 +1164,7 @@ def build_scene(film, s, start, index, change_in, change_out):
     out = EXIT.get(s.get("out") or "none")
     if out:
         ease, od = film.role("exit")
-        sc.tl.append(f"tl.to({json.dumps(sc.q('.stage > *:not(.bgimg)'))},{_obj(out, film.w, film.h, duration=f'{od:g}', ease=ease)},{sc.T(max(0, s['dur'] - od - 0.05))});")
+        sc.tl.append(f"tl.to({json.dumps(sc.q('.stage > *:not(.bgimg):not(.bd)'))},{_obj(out, film.w, film.h, duration=f'{od:g}', ease=ease)},{sc.T(max(0, s['dur'] - od - 0.05))});")
     idle = film.motion["idle"]
     if idle and sc.hero:   # held things float, never quite still
         period = 1.8
@@ -1024,6 +1345,7 @@ def describe():
         lines.append(f"  {k}: {v['about']}. " + ", ".join(fs))
     lines.append("Every scene: id, type, dur (seconds); optional in, out, change, bg (#hex or a picture), fg, accent, align (left), note.")
     lines.append("in: " + ", ".join(ENTER) + ".  out: " + ", ".join(EXIT) + ".  change: " + ", ".join(CHANGES) + ".")
+    lines.append("Words: *accent* and [boxed] in any text; style (plain|display|stacked|quiet) and backdrop (glow|grain|grid|shapes|none) per scene or in theme.")
     lines.append('bars: [{"label": "Q1", "value": 12}].  Variables: "variables": [{"id": "merchant", "type": "text|number|color|image", '
                  '"default": ...}]; write {{merchant}} in any text, or a whole picture, colour or number.')
     lines.append("Film: format, profile (the look; `spliced profile` lists them), theme {bg, fg, accent, font}, "
@@ -1047,6 +1369,12 @@ SPECIMEN_ASSETS = {
     "assets/specimen/screen.png": lambda: _png(320, 200, lambda x, y: (28, 30, 34) if y < 22 else (44, 92, 230) if 40 < x < 120 and 50 < y < 70
                                                else (236, 238, 242) if (y // 26) % 2 else (248, 249, 251)),
     "assets/specimen/photo.png": lambda: _png(320, 180, lambda x, y: (30 + x // 3, 70 + y // 2, 150 - x // 6)),
+    "assets/specimen/lamp.svg": lambda: ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">'
+                                         '<g data-part="1"><line x1="40" y1="260" x2="360" y2="260" stroke="fg" stroke-width="5" fill="none" stroke-linecap="round"/></g>'
+                                         '<g data-part="2"><path d="M300 258 V120 Q300 70 250 70 H200" stroke="fg" stroke-width="7" fill="none" stroke-linecap="round"/></g>'
+                                         '<g data-part="3"><ellipse cx="200" cy="72" rx="46" ry="11" fill="none" stroke="accent" stroke-width="6"/></g>'
+                                         '<g data-part="4"><path d="M158 80 H242 L300 250 H100 Z" fill="accent" opacity="0.18"/></g>'
+                                         '<g data-part="5"><text x="40" y="44" font-size="24" fill="accent">Made for {{merchant}}</text></g></svg>').encode(),
     "assets/specimen/logo.svg": lambda: ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 60"><rect x="0" y="10" width="40" height="40" rx="9" '
                                          'fill="#DFFF1A"/><text x="54" y="44" font-family="Arial, sans-serif" font-size="34" font-weight="700" '
                                          'fill="#F4F4F0">Acme</text></svg>').encode(),
@@ -1069,6 +1397,12 @@ def specimen():
         {"id": "compare", "type": "compare", "dur": 3, "heading": "Two columns", "left_title": "Before", "left": ["Queues", "Paper"], "right_title": "After", "right": ["No queue", "Instant"]},
         {"id": "chart", "type": "chart", "dur": 3, "heading": "Bars that grow", "bars": [{"label": "Cash", "value": 40}, {"label": "Card", "value": 75}, {"label": "Acme", "value": 120}]},
         {"id": "logo", "type": "logo", "dur": 2.5, "src": "assets/specimen/logo.svg", "name": "Acme", "tagline": "A logo lockup"},
+        {"id": "illustration", "type": "illustration", "dur": 3.5, "src": "assets/specimen/lamp.svg", "heading": "A drawing, drawn on", "body": "Strokes draw in and parts arrive in turn."},
+        {"id": "ui-phone", "type": "device", "dur": 3.5, "frame": "phone", "heading": "A screen drawn from data",
+         "ui": {"title": "Invoice #042", "rows": [["Logo design", "$1,800"], ["Brand guide", "$600"]], "total": ["Total", "$2,400"], "button": "Send invoice", "note": "Paid by {{merchant}}"}},
+        {"id": "ui-dash", "type": "device", "dur": 3.5, "frame": "browser", "url": "app.acme.example", "ui": {"title": "This month", "rows": [["Sent", "12"], ["Paid", "11"], ["Late", "1"]], "button": "Remind"}},
+        {"id": "words", "type": "title", "dur": 2.5, "title": "*Accent* words and [boxed] words", "style": "display", "backdrop": ["grid", "grain"]},
+        {"id": "stacked", "type": "title", "dur": 2.5, "title": "Stacked big type", "style": "stacked", "backdrop": "shapes"},
     ]
     for m in moves:   # every arrival
         scenes.append({"id": f"in-{m}", "type": "title", "dur": 1.6, "kicker": "in", "title": m, "in": m, "change": "cut"})

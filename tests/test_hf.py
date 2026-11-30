@@ -314,6 +314,91 @@ class Compile(unittest.TestCase):
         self.assertRegex(idx, r'<audio id="music" src="assets/bed.mp3" data-start="0" data-duration="31" [^>]*data-volume="0.4">')
 
 
+class Craft(unittest.TestCase):
+    """What makes a film from a plan look designed: emphasis, type styles, backdrops, drawn screens, illustrations."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="hf-craft-")
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+        os.makedirs(os.path.join(self.d, "assets"))
+
+    def build(self, scenes, **film):
+        spec = {"variables": [{"id": "merchant", "type": "text", "default": "Globex"}], "scenes": scenes, **film}
+        self.assertEqual(hf.validate(spec), [])
+        with open(os.path.join(self.d, "film.json"), "w") as f:
+            json.dump(spec, f)
+        hf.compile_film(self.d)
+        with open(os.path.join(self.d, "index.html")) as f:
+            return f.read()
+
+    def test_accent_and_boxed_words(self):
+        film = hf.Film({"variables": [{"id": "merchant", "type": "text", "default": "Globex"}], "scenes": []}, self.d)
+        out = hf.rich(film, "Chasing takes [two hours] for *{{merchant}}* now")
+        self.assertIn('<span class="box"><span class="w">two</span> <span class="w">hours</span></span>', out)
+        self.assertIn('<span class="hl"><span class="w"><span data-var-text="merchant">Globex</span></span></span>', out)
+        self.assertEqual(hf.plain("Takes [two] *hours*"), "Takes two hours")
+        idx = self.build([{"id": "a", "type": "text", "dur": 3, "heading": "Chasing takes [hours] every *month*"}])
+        self.assertIn('[data-scene="a"] .box {', idx)
+        self.assertRegex(idx, r'tl\.fromTo\("\[data-scene=\\"a\\"\] \.heading \.box",\{"backgroundSize":"0% 100%"\}', "the box wipes in")
+        self.assertIn('[data-scene="a"] .hl {', idx)
+
+    def test_styles_and_backdrops(self):
+        idx = self.build([{"id": "a", "type": "title", "dur": 2, "title": "Big words", "style": "stacked"},
+                          {"id": "b", "type": "title", "dur": 2, "title": "Quiet", "backdrop": "none"},
+                          {"id": "c", "type": "title", "dur": 2, "title": "Grid", "backdrop": ["grid", "shapes"]}],
+                         theme={"type": "display"})
+        self.assertIn('[data-scene="a"] .title .w, [data-scene="a"] .heading .w { display:block; }', idx)
+        self.assertIn('[data-scene="b"] .title, [data-scene="b"] .heading, [data-scene="b"] .stat, [data-scene="b"] .name { text-transform:uppercase', idx, "the film's type style")
+        self.assertNotIn('data-scene="b"] .bd', idx, "no backdrop when a scene says none")
+        sec = idx.split('<section id="scene-c"')[1].split("</section>")[0]
+        self.assertIn('class="bd shape a"', sec)
+        self.assertIn('class="bd grid"', sec)
+        self.assertIn('class="bd glow"', idx.split('<section id="scene-a"')[1].split("</section>")[0], "glow and grain by default")
+        bad = {"scenes": [{"id": "a", "type": "title", "dur": 2, "title": "x", "style": "loud", "backdrop": "neon"}], "theme": {"type": "x", "backdrop": ["glow", "x"]}}
+        out = "\n".join(hf.validate(bad))
+        for want in ("style is one of", "backdrop is one or a list of", "theme.type is one of", "theme.backdrop is one or a list of"):
+            self.assertIn(want, out)
+
+    def test_a_screen_drawn_from_data(self):
+        idx = self.build([{"id": "p", "type": "device", "dur": 4, "frame": "phone", "ui": {"title": "Invoice", "rows": [["Design", "$1,800"]], "total": ["Total", "$1,800"], "button": "Send", "note": "Paid by {{merchant}}"}},
+                          {"id": "d", "type": "device", "dur": 4, "frame": "browser", "ui": {"title": "Month", "rows": [["Sent", "12"], ["Paid", "11"]]}}])
+        phone = idx.split('<section id="scene-p"')[1].split("</section>")[0]
+        for want in ('class="ui has-note"', 'class="toast" data-layout-allow-overlap', '<div class="uit">Invoice</div>', 'class="row total"', '<div class="btn">Send</div>',
+                     'data-var-text="merchant"'):
+            self.assertIn(want, phone)
+        self.assertNotIn("fill-chart", phone, "a phone screen has no dashboard chart")
+        self.assertEqual(idx.split('<section id="scene-d"')[1].split("</section>")[0].count("<i style=\"height:"), 12, "a dashboard gets a trend")
+        self.assertIn("device needs src (a screenshot) or ui", "\n".join(hf.validate({"scenes": [{"id": "x", "type": "device", "dur": 2}]})))
+        self.assertIn("ui.rows is up to 5 pairs", "\n".join(hf.validate({"scenes": [{"id": "x", "type": "device", "dur": 2, "ui": {"rows": [["a"]]}}]})))
+
+    def test_an_illustration_is_made_safe_and_drawn_on(self):
+        with open(os.path.join(self.d, "assets", "art.svg"), "w") as f:
+            f.write('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100" onload="alert(1)">'
+                    '<script>alert(2)</script><style>@import url(https://x.example/a.css)</style>'
+                    '<defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs>'
+                    '<g data-part="2"><rect id="box" x="1" y="1" width="9" height="9" fill="url(#g)" onclick="alert(3)"/></g>'
+                    '<g data-part="1"><path d="M0 0 L10 10" stroke="accent" fill="none"/></g>'
+                    '<a xlink:href="javascript:alert(4)"><circle r="3"/></a><image href="https://x.example/p.png"/>'
+                    '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>'
+                    '<use href="#box"/><use href="https://x.example/s.svg#a"/><rect style="fill:url(https://x.example/a)" width="1" height="1"/>'
+                    '<text x="1" y="9">For {{merchant}}</text></svg>')
+        idx = self.build([{"id": "art", "type": "illustration", "dur": 3, "src": "assets/art.svg", "heading": "Drawn"}])
+        sec = idx.split('<section id="scene-art"')[1].split("</section>")[0]
+        for gone in ("alert", "onload", "onclick", "<script", "@import", "javascript:", "x.example", "foreignObject", "<image", "<a "):
+            self.assertNotIn(gone, sec, gone)
+        self.assertIn('id="art-box"', sec, "ids take the scene's name")
+        self.assertIn('fill="url(#art-g)"', sec)
+        self.assertIn('href="#art-box"', sec)
+        self.assertIn('style="stroke:var(--accent)"', sec, "a paint named accent takes the film's accent")
+        self.assertRegex(sec, r'<g data-part="1" class="part p0"><path [^>]*class="stroke"', "a stroke with no fill draws in; data-part orders the parts")
+        self.assertIn('<g data-part="2" class="part p1">', sec)
+        self.assertIn('<tspan data-var-text="merchant">Globex</tspan>', sec)
+        self.assertIn("getTotalLength", idx)
+        with open(os.path.join(self.d, "assets", "bad.svg"), "w") as f:
+            f.write('<!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"><text>&x;</text></svg>')
+        self.assertIsNone(hf.svg_inline(hf.Film({"scenes": []}, self.d), "x", os.path.join(self.d, "assets", "bad.svg")), "no entities, ever")
+
+
 class Edit(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="hf-edit-")
@@ -512,7 +597,7 @@ class Cli(unittest.TestCase):
     def test_specimen_scenes_and_errors(self):
         r = self.run_cli("film", "specimen")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("kit-specimen: 32 scenes", r.stdout)
+        self.assertIn(f"kit-specimen: {len(hf.specimen()['scenes'])} scenes", r.stdout)
         self.assertTrue(os.path.isfile(os.path.join(self.root, "videos", "kit-specimen", "assets", "specimen", "screen.png")))
         self.assertIn("already has a film.json", self.run_cli("film", "specimen").stderr)
         self.assertIn("in: none, fade, rise", self.run_cli("film", "scenes").stdout)

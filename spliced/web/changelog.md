@@ -4,6 +4,17 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## A kit of scenes for HyperFrames films, in your profile
+2026-11-30
+*A HyperFrames film made from a plan now looks and moves like your profile, and one film can be rendered for many people.*
+
+The plan in `film.json` has twelve kinds of scene: a title, a heading and paragraph, a number that counts up, a list,
+a quote, a picture, words beside a picture, a screenshot in a laptop, phone or browser window, a logo, two columns, a
+bar chart and an end card. The film takes its colours, typefaces, logo and motion from the profile it is made in, with
+the same moves as the film kit. A variable such as `{{merchant}}` can stand in any text, picture, colour or number,
+so one film renders as many videos, each with its own name, numbers and colours. `spliced film specimen` makes a film
+of every scene and move, to see the kit in a profile.
+
 ## HyperFrames films from a short plan
 2026-11-30
 *Your AI can describe a HyperFrames film scene by scene in a few lines, and Spliced writes the film.*

@@ -39,6 +39,24 @@ class Spec(unittest.TestCase):
             self.assertIn(want, out)
         self.assertEqual(hf.validate({"scenes": []}), ["scenes: a list of at least one scene"])
 
+    def test_nothing_from_the_spec_reaches_css_js_or_a_url_unchecked(self):
+        attempts = [
+            ({"theme": {"bg": "#000; } </style><script>alert(1)</script>"}}, "theme.bg must be a colour"),
+            ({"theme": {"font": "Inter'; } body { background: url(https://x.example/a"}}, "theme.font must be a typeface name"),
+            ({"motion": {"ease": "power3.out\"});alert(1);//"}}, "motion.ease must be a GSAP ease"),
+            ({"motion": {"pace": "1; alert(1)"}}, "motion.pace must be a number"),
+            ({"scenes": [{"id": "a", "type": "title", "dur": 2, "title": "x", "accent": "red;}*{x:url(//e)"}]}, "accent must be a colour"),
+            ({"scenes": [{"id": "a", "type": "title", "dur": 2, "title": "x", "bg": "https://x.example/a.jpg"}]}, "bg must be a colour or a picture in the film folder"),
+            ({"scenes": [{"id": "a", "type": "media", "dur": 2, "src": "https://x.example/a.jpg"}]}, "inside the film folder"),
+            ({"scenes": [{"id": "a", "type": "media", "dur": 2, "src": "/etc/passwd"}]}, "inside the film folder"),
+            ({"scenes": [{"id": "a", "type": "html", "dur": 2, "src": "//x.example/evil.html"}]}, "inside the film folder"),
+            ({"audio": [{"id": "m", "src": "https://x.example/a.mp3"}]}, "a src inside the film folder"),
+            ({"audio": [{"id": "m", "src": "a.mp3", "volume": "1\"><script>"}]}, "start, dur and volume are numbers"),
+        ]
+        for patch, want in attempts:
+            spec = {**json.loads(json.dumps(SPEC)), **patch}
+            self.assertIn(want, "\n".join(hf.validate(spec)), patch)
+
     def test_scenes_follow_one_another(self):
         starts = [t for _, t in hf.timeline(SPEC)]
         self.assertEqual(starts, [0, 3.5, 6.5, 10.5, 14.0, 16.0, 18.0])
@@ -81,6 +99,7 @@ class Compile(unittest.TestCase):
         self.assertEqual(hosts[5][1], "compositions/own.html", "a hand-written scene is mounted from where it is")
         self.assertEqual((hosts[1][2], hosts[1][3]), ("3.5", "3"))
         self.assertIn('window.__timelines["main"]', idx)
+        self.assertIn(f'integrity="{hf.GSAP_SRI}" crossorigin="anonymous"', idx, "GSAP runs only as the exact file pinned")
         self.assertNotIn("<template>", idx.split("<body>")[1].split("</body>")[0], "the root is standalone, never templated")
 
     def test_each_composition_keeps_the_contract(self):

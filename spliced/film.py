@@ -314,7 +314,7 @@ def hf_dir(slug):
         return known[slug]
     base = os.path.realpath(VIDEOS_DIR)
     d = os.path.realpath(os.path.join(base, slug))
-    if os.path.dirname(d) != base:   # held inside videos/, whatever the name holds
+    if not d.startswith(base + os.sep) or os.path.dirname(d) != base:   # held inside videos/, whatever the name holds
         raise KeyError(f"{slug!r} is not a film name")
     return d
 

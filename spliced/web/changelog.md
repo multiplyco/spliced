@@ -4,6 +4,16 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## HyperFrames films from a short plan
+2026-11-30
+*Your AI can describe a HyperFrames film scene by scene in a few lines, and Spliced writes the film.*
+
+A HyperFrames film can now start as `film.json` in its folder: a list of scenes (a title, a number that counts up, a
+list, a quote, a picture, an end card), each with its words, its length and how it comes in and goes out. `spliced film
+compile` writes the whole film from it, ready to preview and render, and Build shows the plan as the film's
+storyboard. Your AI writes a few hundred words instead of thousands of lines of code, so a film costs far fewer tokens
+to make and change. A scene can still be written by hand when it needs to be, and Spliced never writes over it.
+
 <!-- release 1.5.0 2026-11-26 -->
 
 ## Safer with files from anywhere

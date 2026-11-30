@@ -74,9 +74,9 @@ def page(path, token):
     tag = f'<script src="/{token}/{PLAYER_URL}"></script>'
     m = re.search(r"<head\b[^>]*>", html, re.I)
     html = html[:m.end()] + tag + html[m.end():] if m else tag + html
-    if copies:   # JSON in a script element: "<" written as < so nothing in a copy can close the element
-        blob = json.dumps(copies, ensure_ascii=False).replace("<", "\\u003c")
-        tail = f'<script type="application/json" id="spliced-compositions">{blob}</script>'
+    if copies:   # a JavaScript value the player reads, never page text: "<" written as \u003c so nothing can close the script
+        blob = json.dumps(copies, ensure_ascii=True).replace("<", "\\u003c")
+        tail = f'<script>window.__splicedCompositions = {blob};</script>'
         i = html.lower().rfind("</body>")
         html = html[:i] + tail + html[i:] if i >= 0 else html + tail
     return html.encode("utf-8")

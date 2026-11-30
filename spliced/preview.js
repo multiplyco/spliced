@@ -100,7 +100,8 @@
     Object.assign(root.style, { width: `${w}px`, height: `${h}px` });
     Object.assign(document.body.style, { margin: "0", overflow: "hidden" });
     let copies = {};
-    try { copies = JSON.parse(document.getElementById("spliced-compositions")?.textContent || "{}"); } catch {}
+    const given = window.__splicedCompositions;   // set by the server as a script value, never read back from the page's text
+    if (given && typeof given === "object") copies = given;
     for (const host of [...root.querySelectorAll("[data-composition-src]")]) await mount(host, copies, 0);
     for (const el of root.querySelectorAll("[data-start]")) {
       if (el.hasAttribute("data-composition-id") && el === root) continue;

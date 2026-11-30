@@ -41,6 +41,8 @@ API:
                              (site: {profile, url}, a website Spliced reads into its sources, website.py)
   GET  /api/own-films        the project's own films with a whole render, their beats as scenes, for the Library
   GET  /api/fonts            the font families on this machine, and whether Google Fonts may be offered (spliced.json "google_fonts")
+Film previews: HyperFrames films are pages an agent wrote, so they are served by preview.py on a second port (its
+number in /api/boot.js and .cache/server.json, "preview"), sandboxed, and nothing from that origin is answered here.
 Data: .cache/library.json, built by `spliced library` (run it after changing breakdowns) and served as
 /api/library.js; the server builds it itself when it is missing or older than the breakdowns.
 
@@ -81,7 +83,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -100,6 +102,7 @@ import updates
 import projects
 import skillset
 import connect
+import preview
 import shlex
 import shutil
 import socket
@@ -141,6 +144,21 @@ def publish(payload):
 
 
 LOCAL_NAMES = ("localhost", "127.0.0.1", "[::1]")
+PREVIEW = [None]   # the film preview's server (preview.py), on its own port
+
+
+def from_preview(headers):
+    """Did this request come from a film's page? A HyperFrames film is a page an agent wrote: it is shown from the
+    preview's own port, sandboxed, and whatever it asks of the app is refused, even a picture. A sandboxed page has
+    no origin and says "null" (the app's own page never does); a page on the preview's address says that address."""
+    origin = (headers.get("Origin") or "").strip().lower()
+    if origin == "null":
+        return True
+    if not PREVIEW[0]:
+        return False
+    there = {f"http://{n}:{PREVIEW[0].server_port}" for n in LOCAL_NAMES}
+    ref = urlsplit(headers.get("Referer") or "")
+    return origin in there or f"{ref.scheme}://{ref.netloc}".lower() in there
 WEB_REAL = os.path.realpath(paths.WEB)
 NOTHING = os.path.join(WEB_REAL, ".nothing")  # a path that never exists: what a URL we don't serve translates to
 OLD_APP = "/library/toolbox"                  # where the app used to be served; bookmarks and open tabs are sent on
@@ -178,6 +196,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         why = ""
         if (self.headers.get("Host") or "").strip().lower() not in own:
             why = "Spliced only answers on localhost"
+        elif from_preview(self.headers):
+            why = "A film's page can't talk to Spliced"   # the film preview's origin (preview.py) gets nothing here, not even a picture
         elif self.command not in ("GET", "HEAD") or self.path.startswith("/api/"):
             origin, site = self.headers.get("Origin"), (self.headers.get("Sec-Fetch-Site") or "").lower()
             if (origin is not None and origin.lower() not in {f"http://{o}" for o in own}) or site not in ("", "same-origin", "none"):
@@ -250,6 +270,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path == "/api/boot.js":  # what the app needs to know about the project before anything else runs
             boot = {"project": paths.NAME, "brand": paths.BRAND, "profiles": paths.PROFILES, "default_profile": paths.DEFAULT_PROFILE, "google_fonts": paths.CONFIG.get("google_fonts", True) is not False, "cli": CLI, "ai": runners.called(), "version": paths.VERSION, "build": paths.BUILD,
+                    "preview": PREVIEW[0].url if PREVIEW[0] else None,   # where the film preview serves (preview.py, its secret in the address): Build frames HyperFrames films from there
                     "folders": paths.reload_folders()}   # how the project sorts its films, boards and assets (spliced folders)
             if os.path.isfile(os.path.join(WEB_REAL, "intro.mp4")):  # the introduction film, when the app ships one: the welcome plays it
                 boot["intro"] = "/app/intro.mp4"
@@ -998,7 +1019,7 @@ def announce(port, url):
     os.makedirs(paths.CACHE, exist_ok=True)
     tmp = paths.SERVER_FILE + ".tmp"
     with open(tmp, "w") as f:
-        json.dump({"port": port, "url": url, "pid": os.getpid(), "root": ROOT}, f)
+        json.dump({"port": port, "url": url, "pid": os.getpid(), "root": ROOT, "preview": PREVIEW[0].server_port if PREVIEW[0] else None}, f)
     os.replace(tmp, paths.SERVER_FILE)
 
     def gone():
@@ -1034,6 +1055,12 @@ def restart():
     os.environ["SPLICED_RESTARTED"] = "1"
     if HTTPD[0]:
         os.environ["SPLICED_PORT"] = str(HTTPD[0].server_address[1])   # come back on the port the tabs are on
+    if PREVIEW[0]:   # and the film previews where the tabs' frames are
+        os.environ["SPLICED_PREVIEW_PORT"], os.environ["SPLICED_PREVIEW_TOKEN"] = str(PREVIEW[0].server_port), PREVIEW[0].token
+        try:
+            PREVIEW[0].socket.close()
+        except OSError:
+            pass
     try:
         if HTTPD[0]:
             HTTPD[0].socket.close()
@@ -1250,6 +1277,9 @@ if __name__ == "__main__":
                      + (f"Leave out --port and Spliced picks a free one: {paths.CLI} open" if named else f"Name another: {paths.CLI} open --port <number>"))
     refresh_skills()
     HTTPD[0] = httpd
+    # the film preview's own origin: HyperFrames films run there, never beside /api/ (preview.py)
+    PREVIEW[0] = preview.start(port, int(paths.env("PREVIEW_PORT")) if restarted and str(paths.env("PREVIEW_PORT") or "").isdigit() else 0,
+                               paths.env("PREVIEW_TOKEN") if restarted else None)
     announce(port, url)
     projects.note(ROOT)   # so another project's app can offer this one (the sidebar's menu of projects)
     with httpd:

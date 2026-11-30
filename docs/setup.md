@@ -21,7 +21,7 @@ spliced doctor --json     # the same answer, for a script
 | Browse | The project, Spliced itself (and whether a newer version is out), uv, and whether the library has films in it |
 | Collect | `ffmpeg` and `yt-dlp` |
 | Analyse | An AI agent on this machine, Spliced's skills in the project, Spliced's tools offered to your agent, the AI apps connected to the project, and who reads imported films |
-| Make films | Node.js, a render engine in the project, Spliced's film kit, and where your app's real code is |
+| Make films | Node.js, whether HyperFrames films can render here (Node.js 22 or newer), a render engine in the project, Spliced's film kit, and where your app's real code is |
 | Generate | Free footage and photos, voice-over, music, and the generators in your AI. None of these is needed to make a film |
 
 ## Hand the job to your AI

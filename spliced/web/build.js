@@ -92,7 +92,7 @@ function actsOf() {
   return out.length > 1 ? out : [];
 }
 
-function stop() { stopListPreviews(); unwatch(); closeMenu(); closeComposer(); cancelAnimationFrame(raf); raf = 0; if (vid) vid.pause(); if (rvid) rvid.pause(); if (cvid) cvid.pause(); if (snd) { snd.destroy(); snd = null; } }
+function stop() { stopListPreviews(); unwatch(); closeMenu(); closeComposer(); cancelAnimationFrame(raf); raf = 0; if (vid) vid.pause(); if (vid?.live) { vid.destroy(); vid = null; } if (rvid) rvid.pause(); if (cvid) cvid.pause(); if (snd) { snd.destroy(); snd = null; } }
 
 /* ---------- beat windows in the render being shown ---------- */
 const win = (b) => (R && R.beats && R.beats[b.id]) || [b.start, b.end];
@@ -111,6 +111,11 @@ function beatStamp(t) {
   const id = b ? `${P.slug}/${b.id}` : P.slug;
   return stampAt(id, t, P.fps || 30, b ? win(b)[0] : null, "beat") + (R ? ` in ${R.name}` : "");
 }
+/* the live preview (live.js): a HyperFrames film from its code, on the preview's own origin, picked like a render */
+const LIVE_FILE = "@live";
+const canLive = () => !!(P && P.engine === "hyperframes" && window.SPLICED?.preview && window.LivePreview);
+const liveRender = () => ({ live: true, file: LIVE_FILE, name: "live preview", mtime: Date.now() / 1000, note: "", offset: 0, span: null, beats: null, beat: null });
+const stills = (b) => covered(b) && !R.live;   // frames cut from the render: a live preview has none
 const filmT = () => (vid && R ? vid.currentTime + (R.offset || 0) : 0);
 function seekFilm(t) { if (vid && R) try { vid.currentTime = Math.max(0, t - (R.offset || 0) + 0.001); } catch {} }
 const frameUrl = (t, w = 320) => `/api/frame?file=${encodeURIComponent(R.file)}&t=${(t - (R.offset || 0)).toFixed(3)}&w=${w}&v=${Math.round(R.mtime)}`;
@@ -259,7 +264,7 @@ async function renderFilm(main, slug) {
   catch (e) { if (my === gen) main.innerHTML = `<div class="empty">${esc(e.message)}. <a href="#/build"><b>All films</b></a></div>`; return; }
   if (my !== gen) return;
   const m = (memo[slug] ||= { sel: 0, render: P.renders[0]?.file, mode: "play" });
-  R = P.renders.find((r) => r.file === m.render) || P.renders[0] || null;
+  R = P.renders.find((r) => r.file === m.render) || (m.render === LIVE_FILE && canLive() ? liveRender() : null) || P.renders[0] || (canLive() ? liveRender() : null);
   C = (m.compare && P.renders.find((r) => r.file === m.compare && r !== R)) || null;
   sel = clamp(m.sel, 0, Math.max(0, P.beats.length - 1)); mode = m.mode; refKey = null; nowIdx = -1;
   TL = { z: m.z || 1, v0: m.v0 || 0 };
@@ -378,6 +383,7 @@ function watch(slug) {
     if (np.notes_mode !== P.notes_mode || JSON.stringify(np.watcher) !== JSON.stringify(P.watcher)) { P.notes_mode = np.notes_mode; P.watcher = np.watcher; paintMode(); }
     // the sound changed (soundkit, a new take, retimed effects): the Sound panel reads it again, so Stems play the new mix
     if (np.sound_stamp !== P.sound_stamp) { P.sound_stamp = np.sound_stamp; if (snd && snd.reload) snd.reload(); }
+    if (np.code_t && np.code_t !== P.code_t) { P.code_t = np.code_t; if (vid?.live) vid.reload(); }   // the film's code changed: the live preview shows it
     const fresh = np.renders.filter((r) => !(r.file in seen) || r.mtime > seen[r.file] + 0.5);
     const writing = [], ready = [];
     for (const r of fresh) {
@@ -466,8 +472,8 @@ function draw(main) {
   else if (R?.code_newer) warns.push(`The film's code changed after ${short(R)} was rendered`);
   const head = h(`<div class="view-head bx-head"><div class="bx-title">
       <h1><a href="#/build" class="crumb" title="All films">Build</a><span class="sep">/</span><span class="nm">${esc(P.title)}</span></h1>
-      <div class="bx-sub">${P.renders.length ? `<button class="bx-rpick" data-a="render" title="The render on screen: pick another">${esc(R ? short(R) : "no render")}<span>${R ? ` · ${esc(ago(R.mtime))}${R.note ? ` · ${esc(R.note)}` : ""}` : ""}</span>${icon("chevron-down")}</button>` : `<span class="dim">Not rendered yet</span>`}
-        ${R ? `<button class="icon-btn sm ghost bx-finder" data-a="finder" title="Show ${esc(R.file)} in Finder">${icon("folder-open")}Show in Finder</button>` : ""}
+      <div class="bx-sub">${P.renders.length || canLive() ? `<button class="bx-rpick" data-a="render" title="${R?.live ? "On screen: the film from its code, as it is now. Pick a render instead" : "The render on screen: pick another, or the live preview"}">${R?.live ? `${icon("radio")}Live` : esc(R ? short(R) : "no render")}<span>${R?.live ? " · from the film's code" : R ? ` · ${esc(ago(R.mtime))}${R.note ? ` · ${esc(R.note)}` : ""}` : ""}</span>${icon("chevron-down")}</button>` : `<span class="dim">Not rendered yet</span>`}
+        ${R && !R.live ? `<button class="icon-btn sm ghost bx-finder" data-a="finder" title="Show ${esc(R.file)} in Finder">${icon("folder-open")}Show in Finder</button>` : ""}
         <span class="bx-upd" id="bx-upd" hidden></span>
         ${warns.length ? `<span class="bx-stale" title="${esc(warns.join("\n"))}">${icon("triangle-alert")}${esc(warns[0])}${warns.length > 1 ? ` (+${warns.length - 1})` : ""}</span>` : ""}</div></div>
     <span class="spacer"></span>
@@ -494,7 +500,16 @@ function draw(main) {
   main.append(player);
   player.append(stage);
   const rs = $("#bx-rs", stage);
-  if (R) {
+  if (vid?.live) vid.destroy();
+  if (R?.live) {
+    const [w, hgt] = (P.format || "1920x1080").split("x").map(Number);
+    vid = window.LivePreview.mount(rs, { src: window.SPLICED.preview + P.dir.split("/").map(encodeURIComponent).join("/") + "/index.html", width: w || 1920, height: hgt || 1080, duration: P.duration });
+    const rl = $("#bx-rl", stage);
+    rl.textContent = "live, from the film's code";
+    rl.title = `${P.dir}/index.html, shown in a sandboxed frame from its own address, so its scripts can't reach Spliced. Pick a render in the header to see one.`;
+    vid.addEventListener("problem", () => { rl.textContent = `live · the film's script failed: ${vid.problem}`; rl.title = vid.problem; rl.classList.add("warn"); });
+    vid.addEventListener("loadedmetadata", () => { rl.textContent = "live, from the film's code"; rl.classList.remove("warn"); });
+  } else if (R) {
     vid = document.createElement("video");
     vid.muted = true; vid.playsInline = true; vid.preload = "auto"; vid.src = fileUrl(R.file);
     vid.onerror = () => { rs.innerHTML = `<div class="nofile">Can't play ${esc(R.file)}.</div>`; };
@@ -503,7 +518,7 @@ function draw(main) {
     $("#bx-rl", stage).title = R.name + (R.note ? ` · ${R.note}` : "");
   } else {
     vid = null;
-    rs.append(h(`<div class="nofile">Not rendered yet.<br>${P.engine === "remotion" ? `<code>${SP.cmd("film")} render ${esc(P.slug)}</code> (or <code>--beat &lt;id&gt;</code> for one beat)` : "Render it as the project's AGENTS.md says."}</div>`));
+    rs.append(h(`<div class="nofile">Not rendered yet.<br><code>${SP.cmd("film")} render ${esc(P.slug)}</code> (or <code>--beat &lt;id&gt;</code> for one beat)</div>`));
   }
 
   // transport: what you use every second on the left; the occasional controls in ⋯ (and ⌘K, and their keys)
@@ -597,7 +612,7 @@ function draw(main) {
   tlIn.append(bar, h(`<div class="bx-ruler tl-ticks" id="bx-ruler"></div>`));
   // when zoomed: where the window is in the whole film; drag it to move along
   const ov = h(`<div class="bx-tlov" id="bx-tlov" title="Where you are in the film: drag to move along it" hidden><i></i></div>`);
-  player.append(ov, h(`<div class="filmbar-l bx-bar-l"><span id="bx-tl-a">0:00</span><span>${R ? (R.span && R.beat ? `this render covers ${tsf(R.span[0])} to ${tsf(R.span[1])}` : "") : "no render"}</span><span class="r"><button class="bx-donepins" id="bx-donepins" hidden></button>
+  player.append(ov, h(`<div class="filmbar-l bx-bar-l"><span id="bx-tl-a">0:00</span><span>${R?.live ? `${SP.term("live preview")}: the film as its code is now` : R ? (R.span && R.beat ? `this render covers ${tsf(R.span[0])} to ${tsf(R.span[1])}` : "") : "no render"}</span><span class="r"><button class="bx-donepins" id="bx-donepins" hidden></button>
     <span class="bx-zoom" id="bx-zoom"><button class="icon-btn sm sq ghost" data-a="zout" title="Zoom out on the timeline (${esc(window.KB.get("tlOut").map(window.KB.label).join(" or "))})" aria-label="Zoom out on the timeline">${icon("zoom-out")}</button><button class="bx-zfit" data-a="zfit" title="How far the timeline is zoomed in. Click to show the whole film (${esc(window.KB.get("tlFit").map(window.KB.label).join(" or "))})">1×</button><button class="icon-btn sm sq ghost" data-a="zin" title="Zoom in on the timeline for finer times (${esc(window.KB.get("tlIn").map(window.KB.label).join(" or "))}). Pinch or ⌘-scroll on it zooms at the pointer; scroll sideways to move along" aria-label="Zoom in on the timeline">${icon("zoom-in")}</button></span>
     <span id="bx-tl-b">${tsf(D)}</span></span></div>`));
   $("#bx-donepins", player).onclick = () => toggleDonePins();
@@ -676,8 +691,9 @@ const TABS = [
 
 /* ---------- menus: the render picker, the film's ⋯, the transport's ⋯ ---------- */
 function pickRender(anchor) {
-  openMenu(anchor, P.renders.slice(0, 60).map((r) => ({ value: r.file, on: r === R, html: `<span class="lbl"><b>${esc(short(r))}</b> <span class="dim">${esc(ago(r.mtime))}${r.beat ? ` · ${/^\d+-\d+$/.test(r.beat) ? "beats" : "beat"} ${esc(r.beat)}` : ""}${r.stale ? " · times changed since" : ""}</span>${r.note ? ` · ${esc(r.note)}` : ""}</span>` })), (v) => {
-    const r = P.renders.find((x) => x.file === v); if (!r || r === R) return;
+  const live = canLive() ? [{ value: LIVE_FILE, on: !!R?.live, html: `${icon("radio")}<span class="lbl"><b>Live</b> <span class="dim">the film from its code, as it is now; no ${SP.term("render")} needed</span></span>` }] : [];
+  openMenu(anchor, [...live, ...P.renders.slice(0, 60).map((r) => ({ value: r.file, on: r === R, html: `<span class="lbl"><b>${esc(short(r))}</b> <span class="dim">${esc(ago(r.mtime))}${r.beat ? ` · ${/^\d+-\d+$/.test(r.beat) ? "beats" : "beat"} ${esc(r.beat)}` : ""}${r.stale ? " · times changed since" : ""}</span>${r.note ? ` · ${esc(r.note)}` : ""}</span>` }))], (v) => {
+    const r = v === LIVE_FILE ? (R?.live ? R : liveRender()) : P.renders.find((x) => x.file === v); if (!r || r === R) return;
     if (C === r) C = null;
     R = r;
     // A render of one beat (or a span) can't show the beat you're on: go to the first beat it covers, so picking it
@@ -702,7 +718,7 @@ function filmMenu(anchor) {
     { value: "reload", html: `${icon("rotate-cw")}<span class="lbl">Reload the plan and renders</span><kbd>R</kbd>` },
     { value: "script", html: `${icon("copy")}<span class="lbl">Copy the script as a table</span>` },
     ...(P.board ? [{ value: "board", html: `${icon("layout-list")}<span class="lbl">Open the board: ${esc(P.board)}</span>` }] : []),
-    ...(R ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show ${esc(short(R))} in Finder</span>` },
+    ...(R && !R.live ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show ${esc(short(R))} in Finder</span>` },
       { value: "play", html: `${icon("play")}<span class="lbl">Open ${esc(short(R))} in QuickTime</span>` }] : []),
     { value: "code", html: `${icon("folder-open")}<span class="lbl">Open the film's folder (${esc(P.dir)})</span>` },
     { value: "storyboard", html: `${icon("file-text")}<span class="lbl">Copy the plan's path</span>` },
@@ -798,8 +814,8 @@ function commands() {
   cmd("tl-fit", "Show the whole film on the timeline", () => setTl(1, 0, true), { keys: "0", when: () => on() && TL.z > 1 });
   cmd("tl-beat", "Zoom the timeline to the selected beat", () => { const b = P.beats[sel]; if (b && b.start != null) { const [a, e] = win(b), pad = (e - a) * 0.08; setTl((P.duration || 1) / (e - a + 2 * pad), a - pad, true); } });
   cmd("reload", "Reload the plan and renders", () => renderFilm($("#main"), P.slug), { keys: "R" });
-  cmd("finder", "Show the render in Finder", () => R && reveal(R.file));
-  cmd("quicktime", "Open the render in QuickTime", () => R && reveal(R.file, "open"));
+  cmd("finder", "Show the render in Finder", () => R && !R.live && reveal(R.file));
+  cmd("quicktime", "Open the render in QuickTime", () => R && !R.live && reveal(R.file, "open"));
   cmd("folder", "Open the film's folder", () => reveal(P.dir, "open"));
   cmd("script-copy", "Copy the script as a table", () => copy(scriptMarkdown(), "Script copied as a table"));
   for (const [v, l] of TABS) cmd(`tab-${v}`, `Show ${l.toLowerCase()}`, () => setTab(v));
@@ -823,7 +839,7 @@ function toolbar() {
     const card = h(`<button class="bx-tb-card st-${b.status}" data-i="${i}" title="${esc(`${b.n}. ${b.title}${a == null ? "" : ` · ${tsf(a)} to ${tsf(e)}`} · ${STATUS[b.status] || b.status}${b.review ? ` · note: ${b.review}` : ""}`)}">
       <div class="th"></div><div class="meta"><span class="n">${dot(b.status)}${b.n}</span><span class="t">${esc(b.title)}</span></div><i class="prog"></i>${b.review ? `<i class="note"></i>` : ""}</button>`);
     const th = $(".th", card);
-    if (covered(b)) th.append(h(`<img alt="" loading="lazy" src="${frameUrl(a + (e - a) * 0.5, 240)}">`));
+    if (stills(b)) th.append(h(`<img alt="" loading="lazy" src="${frameUrl(a + (e - a) * 0.5, 240)}">`));
     else { const s = BY_KEY[b.refs[0]]; if (s) { const t = thumb(s, { scrub: false }); th.append(t); th.classList.add("ref"); } else th.append(h(`<span>${a == null ? "no time" : "not rendered"}</span>`)); }
     // highlight the beat and play it in the render, but leave the page and the strip where they are
     card.addEventListener("mousedown", (e) => e.preventDefault()); // no focus, so no scroll-into-view
@@ -904,14 +920,14 @@ function row(b, i) {
     hd.onclick = (ev) => ev.stopPropagation();
     queueMicrotask(() => fr.after(hd));
   }
-  if (covered(b)) {
+  if (stills(b)) {
     for (const k of [0.12, 0.5, 0.88]) {
       const t = a + (e - a) * k;
       const im = h(`<img loading="lazy" alt="" src="${frameUrl(t)}" title="${tsf(t)}: click to go there">`);
       im.onclick = (ev) => { ev.stopPropagation(); select(i, { seek: false }); if (vid) { vid.pause(); seekFilm(t); } };
       fr.append(im);
     }
-  } else fr.append(h(`<div class="dim">${!R ? "Not rendered yet." : b.start == null ? "No window in cues.json." : `Not in ${esc(R.name)}.`}</div>`));
+  } else fr.append(h(`<div class="dim">${!R ? "Not rendered yet." : R.live ? "Stills come with a render: this is the live preview." : b.start == null ? "No window in cues.json." : `Not in ${esc(R.name)}.`}</div>`));
 
   $(".bx-more", el)?.addEventListener("click", (ev) => { ev.stopPropagation(); const o = $(".bx-sb", el).classList.toggle("open"); ev.currentTarget.textContent = o ? "less" : "more"; });
   el.onclick = (ev) => { if (ev.target.closest("textarea, button, a, details, .seg")) return; tbClick = performance.now(); select(i, { seek: true, play: true }); };
@@ -1194,7 +1210,7 @@ function renderScript(box, opts = {}) {
         ${voChanged(b) ? `<div class="diff">${icon("circle-help")}${sp.length ? "Recorded: " + esc(spokenText(b)) : "Not recorded yet"}</div>` : !b.vo && !sp.length && b.board?.vo ? `<div class="from">from the board, not recorded</div>` : ""}</div>
     </div>`);
     const fr = $(".fr", el);
-    if (covered(b)) fr.append(h(`<img loading="lazy" alt="" src="${frameUrl(a + (e - a) * 0.5)}">`));
+    if (stills(b)) fr.append(h(`<img loading="lazy" alt="" src="${frameUrl(a + (e - a) * 0.5)}">`));
     else { const s = BY_KEY[b.refs[0]]; if (s) { fr.append(thumb(s, { scrub: false })); fr.classList.add("ref"); } else fr.append(h(`<span>${a == null ? "no time" : "not rendered"}</span>`)); }
     const pins = pinsOf(b);
     if (pins.length) $(".pic", el).append(h(`<div class="pinc" title="${esc(pins.map((x) => `${tsf(x.t)} ${x.note}`).join("\n"))}">${icon("message-square")}${pins.length} note${pins.length > 1 ? "s" : ""}</div>`));

@@ -50,7 +50,7 @@ spliced mcp
 | `film_note` | File, answer or close a note |
 | `film_mark` | Set a beat's status as the agent works |
 | `film_sheet` | A film's newest render against its plan, beat by beat, as one picture |
-| `film_render` | Render a film, or one beat of it, in the background |
+| `film_render` | Render a film, or one beat of it, in the background: a Remotion film with Remotion, a HyperFrames film with HyperFrames (its quality, its variables, or one video per row) |
 | `film_voice` | A film's voice-over, read with the agent's own ElevenLabs connector |
 | `film_kit` | The film kit: is it installed and current |
 

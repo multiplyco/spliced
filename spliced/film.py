@@ -13,7 +13,9 @@ in Spliced's Build view (spliced open) and, for agents, in a pairing sheet.
                    snapshots the beat times it was rendered with.
   HyperFrames      videos/<slug>/STORYBOARD.md (## Frame N) + index.html (data-start of each frame's composition),
                    or videos/<slug>/film.json, a scene spec that `film compile` turns into index.html (hf.py).
-                   Renders: videos/<slug>/renders/*.mp4. Review notes go to videos/<slug>/review.json.
+                   Renders: videos/<slug>/renders/<slug>-vN[-<beat>].mp4 (`film render`, the HyperFrames command line,
+                   compiling film.json first when it changed), each with the same .json sidecar as a Remotion render.
+                   Review notes go to videos/<slug>/review.json.
   Folders          a project can sort its films into folders (spliced.json "folders", see `spliced folders`). A
                    Remotion film names its folder in storyboard.json ("folder") and renders to <folder>/renders/;
                    a HyperFrames film lives in its folder: <folder>/<slug>/ instead of videos/<slug>/.
@@ -34,6 +36,7 @@ usage:
   spliced film mark <slug> <beat> <status> [--done "what changed"]
   spliced film render <slug> [--beat <id>] [--scale 0.5] [--note "..."]
   spliced film render <slug> ... --background        # start it and return; then: spliced film render-status <slug>
+  spliced film render <slug> [--quality draft|looks|delivery] [--variables '{"k": "v"}'] [--batch rows.json]   # HyperFrames
   spliced film sheet <slug> [--beat <id>] [--render <file>] [--out <jpg>]
   spliced film sound-done <slug> <note-id> --done "what changed"   # sound notes (see sound.py)
   spliced film note <slug> <0:18.66 | beat> "note" [--by chat]    # pin a note to a moment (the Build view's N)
@@ -393,12 +396,11 @@ def hf_film(slug):
         })
     code_t = newest_code(d, skip=("review.json",))
     renders = []
-    for sub in ("renders", "exports"):
-        sd = os.path.join(d, sub)
+    for sd in hf_render_dirs(d):
         if os.path.isdir(sd):
             for f in os.listdir(sd):
                 if f.lower().endswith(VIDEO_EXT):
-                    r = render_entry(os.path.join(sd, f))
+                    r = render_entry(os.path.join(sd, f), side=load_json(os.path.join(sd, os.path.splitext(f)[0] + ".json")))
                     r["stale"] = False
                     r["code_newer"] = code_t > r["mtime"] + 1
                     renders.append(r)
@@ -408,7 +410,7 @@ def hf_film(slug):
         "slug": slug, "engine": "hyperframes", "title": fm.get("title") or slug.replace("-", " ").capitalize(),
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
         "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else ""), "board": "", "composition": "main", "duration": duration,
-        "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")),
+        "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
         "warnings": ([] if md else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),
@@ -1995,14 +1997,16 @@ def render_job(slug):
 
 
 def render_in_background(a):
-    """Start `film render` as its own process and return at once. One at a time per film."""
-    remotion_film(a.slug) or sys.exit(f"no Remotion film called {a.slug} (remotion/src/films/{a.slug}/storyboard.json)")
+    """Start `film render` as its own process and return at once. One at a time per film. Either engine."""
+    remotion_film(a.slug) or _hf_known(a.slug) or sys.exit(_no_film(a.slug))
     j = render_job(a.slug)
     if j and j["state"] == "running":
         sys.exit(f"a render of {a.slug} is already running (started {j['started']}): {paths.CLI} film render-status {a.slug}")
     os.makedirs(RENDER_JOBS, exist_ok=True)
     args = [a.slug, "--scale", str(a.scale), "--pad", str(a.pad)]
-    for flag, v in (("--beat", a.beat), ("--note", a.note), ("--fixes", a.fixes), ("--done", a.done)):
+    batch = getattr(a, "batch", None)
+    for flag, v in (("--beat", a.beat), ("--note", a.note), ("--fixes", a.fixes), ("--done", a.done), ("--quality", getattr(a, "quality", None)),
+                    ("--variables", getattr(a, "variables", None)), ("--batch", os.path.abspath(batch) if batch else None)):   # (the job runs from the project)
         if v:
             args += [flag, str(v)]
     jid = hashlib.sha1(f"{a.slug}{time.time()}".encode()).hexdigest()[:6]
@@ -2036,24 +2040,157 @@ def cmd_render_status(a):
         sys.exit(1)
 
 
+def _no_film(slug):
+    return (f"no film called {slug}: a Remotion film (remotion/src/films/{slug}/storyboard.json) or a HyperFrames film "
+            f"(videos/{slug}/ with index.html or film.json)")
+
+
+def _hf_known(slug):
+    try:
+        d = hf_dir(slug)
+    except KeyError:
+        return None
+    return d if any(os.path.isfile(os.path.join(d, f)) for f in ("index.html", "film.json")) else None
+
+
+def _render_span(p, beat, pad):
+    """The film time a render covers, and its label: the whole film, one beat (its id), or a run of beats as a growing
+    timeline: "first..last" by id or beat number ("1..2")."""
+    if not beat:
+        return [0.0, p["duration"]], None
+    def find(k):
+        return next((x for x in p["beats"] if x["id"] == k or str(x["n"]) == k), None) or sys.exit(f"no beat {k}")
+    ends = [find(k) for k in beat.split("..")] if ".." in beat else [find(beat)]
+    run = p["beats"][ends[0]["n"] - 1:ends[-1]["n"]]
+    if not run or any(b["start"] is None for b in run):
+        sys.exit(f"beats {beat}: missing or without a window" + (" in cues.json" if p["engine"] == "remotion" else ""))
+    span = [max(0.0, min(b["start"] for b in run) - pad), min(p["duration"], max(b["end"] for b in run) + pad)]
+    return span, (run[0]["id"] if len(run) == 1 else f"{run[0]['n']}-{run[-1]['n']}")
+
+
+def _render_file(slug, v, beat, label):
+    return f"{slug}-v{v}" + ((f"-beats-{label}" if "-" in label and label[0].isdigit() else f"-{label}") if beat else "")
+
+
+def _after_render(a, name, span):
+    """What every render ends with: close the notes it fixes, list the ones still open in its span."""
+    if a.fixes:
+        closed, missing = close_notes(a.slug, [x.strip() for x in a.fixes.split(",") if x.strip()], a.done or a.note or "fixed", name + ".mp4")
+        if closed:
+            print(f"Closed {len(closed)} note{'s' if len(closed) > 1 else ''} as done in {name}: {', '.join(closed)}")
+        if missing:
+            print(f"! no note called {', '.join(missing)} ({paths.CLI} film notes {a.slug})")
+    left = open_notes(production(a.slug), span)
+    if left:
+        print(f"\nStill open in this render's span ({len(left)}). Close each one this render fixes, or reply with what's left:")
+        for kind, i, t, txt in left:
+            print(f"  [{i}] {fmt_t(t)} {kind}: {txt[:110]}")
+        print(f"  {paths.CLI} film done {a.slug} <id> --done \"what you changed\"     (or next time: render --fixes <id>,<id>)")
+        print(f"  {paths.CLI} film note-reply {a.slug} <id> \"done so far, what's left\"")
+
+
+def _worktree_line():
+    main = paths.main_checkout()
+    if main and paths.render_home() == main:
+        print(f"This project is a git worktree: the render went to the main checkout ({main}), where Spliced lists it "
+              f"with this worktree's films, and where it stays when the worktree is removed.")
+    elif main:
+        print(f"This project is a git worktree and keeps its renders here (spliced.json worktree_renders: worktree): "
+              f"commit the render to share it; Spliced opened on {main} sees it once the branch is merged.")
+
+
+# ---------- HyperFrames renders: the HyperFrames command line (hfcli.py), pinned and quiet ----------
+HF_QUALITY = ("draft", "looks", "delivery")   # `hyperframes render --quality`: fast, the CLI's own default, the final
+
+
+def hf_render_dirs(d):
+    """Where a HyperFrames film's renders are: its renders/ (in the main checkout first, when this project is a
+    worktree whose renders go there), and the exports/ a HyperFrames project may keep."""
+    home = paths.render_home()
+    there = [os.path.join(home, os.path.relpath(d, ROOT), "renders")] if home != ROOT else []
+    return list(dict.fromkeys(there + [os.path.join(d, "renders"), os.path.join(d, "exports")]))
+
+
+def hf_render(a):
+    """Render a HyperFrames film: compile its film.json first when index.html is older, then `hyperframes render` in
+    its folder. A beat (or a run of beats) is the window --start/--end; --variables and --batch go to the CLI."""
+    import hfcli
+    d = hf_dir(a.slug)
+    spec_p, idx = os.path.join(d, "film.json"), os.path.join(d, "index.html")
+    if os.path.isfile(spec_p) and (not os.path.isfile(idx) or os.path.getmtime(spec_p) > os.path.getmtime(idx) + 0.5):
+        try:
+            spec = hf.load(d)
+            print(f"{a.slug}: film.json changed, compiling first: " + hf.summary(hf.compile_film(d, film_profile(spec, d))).splitlines()[0], flush=True)
+        except hf.SpecError as e:
+            sys.exit(f"{a.slug}: {e}")
+    p = hf_film(a.slug) or sys.exit(f"{a.slug}: index.html has no compositions to render ({rel(idx)})")
+    if not hfcli.available():
+        sys.exit(f"HyperFrames can't run here: it needs Node.js 22 or newer (npx fetches the HyperFrames command line). {paths.CLI} doctor says what to install")
+    quality, batch, given = getattr(a, "quality", None) or ("draft" if a.scale < 1 else "looks"), getattr(a, "batch", None), getattr(a, "variables", None)
+    span, label = _render_span(p, a.beat, a.pad)
+    out_dir = os.path.join(paths.render_home(), os.path.relpath(d, ROOT), "renders")
+    os.makedirs(out_dir, exist_ok=True)
+    v = max([r["version"] for r in p["renders"] if r["version"]], default=0) + 1
+    variables = None
+    if given:
+        try:
+            variables = json.loads(given)
+        except ValueError as e:
+            sys.exit(f"--variables is not JSON: {e}")
+        if not isinstance(variables, dict):
+            sys.exit('--variables is a JSON object: \'{"title": "Hello"}\'')
+    if batch:
+        if not os.path.isfile(batch):
+            sys.exit(f"no file {batch}: --batch takes a JSON list of variable rows")
+        n = 1 + max([int(m.group(1)) for f in os.listdir(out_dir) for m in [re.match(rf"^{re.escape(a.slug)}-batch-(\d+)$", f)] if m], default=0)
+        out = os.path.join(out_dir, f"{a.slug}-batch-{n}", "{index}.mp4")
+    else:
+        name = _render_file(a.slug, v, a.beat, label)
+        out = os.path.join(out_dir, name + ".mp4")
+    args = ["render", ".", "--quality", quality, "-o", out]
+    if a.beat:
+        args += ["--start", f"{span[0]:g}", "--end", f"{span[1]:g}"]
+    if variables is not None:
+        args += ["--variables", json.dumps(variables)]
+    if batch:
+        args += ["--batch", os.path.abspath(batch)]
+    cmd = hfcli.argv(*args)
+    print("$ (hyperframes) " + " ".join(cmd), flush=True)
+    r = subprocess.run(cmd, cwd=d, env=hfcli.env())
+    if batch:
+        folder = os.path.dirname(out)
+        if r.returncode or not os.path.isdir(folder):
+            sys.exit("render failed")
+        made = sorted(f for f in os.listdir(folder) if f.lower().endswith(VIDEO_EXT))
+        print(f"\n{rel(folder)}/  ({len(made)} video{'' if len(made) == 1 else 's'}, one per row; manifest.json says which row made which)")
+        return
+    if r.returncode or not os.path.exists(out):
+        sys.exit("render failed")
+    write_json(os.path.join(out_dir, name + ".json"), {
+        "slug": a.slug, "version": v, "file": rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"),
+        "engine": "hyperframes", "quality": quality, "beat": label, "span": span, "fps": p["fps"], "git": git_rev(),
+        "note": a.note or "", "beats": {b["id"]: [b["start"], b["end"]] for b in p["beats"] if b["start"] is not None},
+        **({"variables": variables} if variables is not None else {}),
+    })
+    print(f"\n{rel(out)}  (v{v}{', beat ' + label if a.beat else ''}, {quality})")
+    _after_render(a, name, span)
+    _worktree_line()
+    print(f"See it beside its plan in Spliced's Build view ({paths.CLI} open).")
+
+
 def cmd_render(a):
     if getattr(a, "background", False):
         return render_in_background(a)
-    p = remotion_film(a.slug) or sys.exit(f"no Remotion film called {a.slug} (remotion/src/films/{a.slug}/storyboard.json)")
+    p = remotion_film(a.slug)
+    if p is None:
+        if _hf_known(a.slug):
+            return hf_render(a)
+        sys.exit(_no_film(a.slug))
+    if getattr(a, "batch", None) or getattr(a, "variables", None):
+        sys.exit("--variables and --batch are for HyperFrames films; a Remotion film takes its values from its props")
     comp = p["composition"] or sys.exit("set \"composition\" in storyboard.json to the composition id registered in remotion/src/Root.tsx")
     fps = p["fps"]
-    span = [0.0, p["duration"]]
-    label = a.beat
-    if a.beat:
-        # One beat (its id), or a run of beats as a growing timeline: "first..last" by id or beat number ("1..2").
-        def find(k):
-            return next((x for x in p["beats"] if x["id"] == k or str(x["n"]) == k), None) or sys.exit(f"no beat {k}")
-        ends = [find(k) for k in a.beat.split("..")] if ".." in a.beat else [find(a.beat)]
-        run = p["beats"][ends[0]["n"] - 1:ends[-1]["n"]]
-        if not run or any(b["start"] is None for b in run):
-            sys.exit(f"beats {a.beat}: missing or without a window in cues.json")
-        span = [max(0.0, min(b["start"] for b in run) - a.pad), min(p["duration"], max(b["end"] for b in run) + a.pad)]
-        label = run[0]["id"] if len(run) == 1 else f"{run[0]['n']}-{run[-1]['n']}"
+    span, label = _render_span(p, a.beat, a.pad)
     import kit   # without its packages npx would fetch whatever Remotion is newest and fail far from the cause: put them in first
     if kit.packages()["state"] != "ok" and not kit.install_packages():
         sys.exit(f"Remotion's packages aren't installed in {rel(paths.REMOTION)}/, so nothing was rendered ({paths.CLI} kit packages)")
@@ -2062,7 +2199,7 @@ def cmd_render(a):
     os.makedirs(out_dir, exist_ok=True)
     vs = [r["version"] for r in p["renders"] if r["version"]]
     v = max(vs, default=0) + 1
-    name = f"{a.slug}-v{v}" + ((f"-beats-{label}" if "-" in label and label[0].isdigit() else f"-{label}") if a.beat else "")
+    name = _render_file(a.slug, v, a.beat, label)
     out = os.path.join(out_dir, name + ".mp4")
     cmd = ["npx", "remotion", "render", "src/index.ts", comp, os.path.relpath(out, paths.REMOTION), f"--scale={a.scale}"]
     if a.beat:
@@ -2078,26 +2215,8 @@ def cmd_render(a):
         "note": a.note or "", "beats": {b["id"]: [b["start"], b["end"]] for b in p["beats"] if b["start"] is not None},
     })
     print(f"\n{rel(out)}  (v{v}{', beat ' + label if a.beat else ''})")
-    if a.fixes:
-        closed, missing = close_notes(a.slug, [x.strip() for x in a.fixes.split(",") if x.strip()], a.done or a.note or "fixed", name + ".mp4")
-        if closed:
-            print(f"Closed {len(closed)} note{'s' if len(closed) > 1 else ''} as done in {name}: {', '.join(closed)}")
-        if missing:
-            print(f"! no note called {', '.join(missing)} ({paths.CLI} film notes {a.slug})")
-    left = open_notes(production(a.slug), span)
-    if left:
-        print(f"\nStill open in this render's span ({len(left)}). Close each one this render fixes, or reply with what's left:")
-        for kind, i, t, txt in left:
-            print(f"  [{i}] {fmt_t(t)} {kind}: {txt[:110]}")
-        print(f"  {paths.CLI} film done {a.slug} <id> --done \"what you changed\"     (or next time: render --fixes <id>,<id>)")
-        print(f"  {paths.CLI} film note-reply {a.slug} <id> \"done so far, what's left\"")
-    main = paths.main_checkout()
-    if main and paths.render_home() == main:
-        print(f"This project is a git worktree: the render went to the main checkout ({main}), where Spliced lists it "
-              f"with this worktree's films, and where it stays when the worktree is removed.")
-    elif main:
-        print(f"This project is a git worktree and keeps its renders here (spliced.json worktree_renders: worktree): "
-              f"commit the render to share it; Spliced opened on {main} sees it once the branch is merged.")
+    _after_render(a, name, span)
+    _worktree_line()
     print(f"Pair it with the storyboard: {paths.CLI} film sheet {a.slug}" + (f" --beat {a.beat}" if a.beat and ".." not in a.beat else "") + "   or Spliced's Build view.")
 
 
@@ -2351,7 +2470,10 @@ def main():
     s.add_argument("--pad", type=float, default=0.5, help="seconds of context either side of a beat"); s.add_argument("--note")
     s.add_argument("--fixes", help="the notes this render fixes (note, beat or sound note ids, comma-separated): closed as done in it")
     s.add_argument("--done", help="what changed, filed with the notes in --fixes (default: --note)")
-    s.add_argument("--background", action="store_true", help="start it and return at once (then: render-status)"); s.set_defaults(fn=cmd_render)
+    s.add_argument("--background", action="store_true", help="start it and return at once (then: render-status)")
+    s.add_argument("--quality", choices=HF_QUALITY, help="HyperFrames: draft (fast, the default), looks, or delivery (the final); --scale 1 means looks")
+    s.add_argument("--variables", help="HyperFrames: a JSON object of the film's variables for this render")
+    s.add_argument("--batch", help="HyperFrames: a JSON list of variable rows, one video per row, into renders/<slug>-batch-N/"); s.set_defaults(fn=cmd_render)
     s = sub.add_parser("render-status", help="how the film's background render is going: running, finished or failed, with the end of its log")
     s.add_argument("slug"); s.set_defaults(fn=cmd_render_status)
     s = sub.add_parser("mode", help="who picks up the person's notes: auto (chats fix them as they come) or manual (only notes handed over in a prompt)")

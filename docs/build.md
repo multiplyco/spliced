@@ -12,6 +12,8 @@ Each film in Build started from a board. Open one to see it next to what it borr
 
 On the left is your latest render. On the right is the scene the current beat borrows, playing alongside so you can compare. A render is a video file made from the film as it stands, and each new one gets a version number.
 
+A HyperFrames film plays live from its code until it has a render, and **Live** in the render picker under the film's name shows it that way again. See [Watch it live before it is rendered](rendering.md#watch-it-live-before-it-is-rendered).
+
 Under the film, the beat bar shows every beat in order. Below it are the film's tabs: Beats, Notes, Script, Sound and Assets.
 
 ## Play through, or loop a beat

@@ -217,7 +217,7 @@ class Mcp(unittest.TestCase):
         self.assertIn("Could not find composition", text)
         err, text, _ = self.tool("film_render", film="no-such-film")
         self.assertTrue(err)
-        self.assertIn("no Remotion film called no-such-film", text)
+        self.assertIn("no film called no-such-film", text)
 
     def test_a_render_installs_remotion_first_when_it_is_missing(self):
         shutil.rmtree(os.path.join(self.root, "remotion", "node_modules"))

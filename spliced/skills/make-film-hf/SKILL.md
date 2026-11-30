@@ -87,6 +87,9 @@ A film of plain type on colour looks like a template. Every film should have:
 - **Words with a voice.** `*accent*` and `[boxed]` words, and a `style` (display, stacked) where the line should hit
   hard (`film guide type`).
 - **A stage.** The default backdrop is a soft glow with grain; change it in the theme if the brief asks.
+- **Variety.** No two scenes in a row with the same layout: alternate full-frame type, words beside a picture
+  (`side`), a device, a list or a number; change a scene's `bg` or `backdrop` where the story turns (night to day,
+  problem to answer). Show the story in pictures, and let the words caption them.
 
 ## Writing a good film
 

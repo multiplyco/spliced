@@ -168,7 +168,10 @@ ILLUSTRATION = """Draw the moments words can't show (a product, an object, a dia
 - A {{variable}} in its text is filled per video.
 - 3 to 8 parts, thick strokes (4 to 8 at 400 wide), few colours, no tiny detail: it is seen for three seconds.
 - Only drawing is kept: scripts, links, events and embedded HTML are removed.
-- One illustration per idea; reuse it with another heading rather than drawing near-copies."""
+- Draw with filled shapes, not only thin lines: a desk with a surface, a lamp with a head and a lit pool of
+  colour, a phone with a screen. Fill most of the 400x300 box; it is shown big.
+- When the same object changes (morning to night), change what matters in the drawing (the light's colour and
+  size, the sky, the shadow), not only the caption; one SVG per state is fine."""
 
 
 TYPE = """Make words feel designed, without code:

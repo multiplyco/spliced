@@ -55,7 +55,7 @@ PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./ -]{0,199}$")
 GENERIC_FONTS = "system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
 DEFAULT_THEME = {"bg": "#0B0F14", "fg": "#F4F4F0", "accent": "#DFFF1A"}
 VAR_TYPES = {"text": "string", "number": "number", "color": "color", "image": "string"}
-FIRST_AT = 0.15
+FIRST_AT = 0.05   # a scene starts arriving at once: a still taken just after a cut is never empty
 
 # ---------- moves: the direction and look of an arrival or a leaving. Sizes are fractions of the canvas ----------
 ENTER = {
@@ -602,7 +602,7 @@ def number_js(film, v):
 def count(sc, sel, value, decimals, at, role="move"):
     """A number that counts up: innerText tweened with snap, no callbacks, so any frame renders on its own."""
     ease, d = sc.f.role(role)
-    d = max(1.2, d * 1.6)
+    d = max(0.8, min(1.1, d * 1.2))   # lands fast: a still caught mid-count reads as a wrong number
     snap = 1 if decimals == 0 else 10 ** -decimals
     sc.tl.append(f"tl.fromTo({json.dumps(sc.q(sel))},{{innerText:0}},{{innerText:{number_js(sc.f, value)},snap:{{innerText:{snap:g}}},"
                  f"duration:{d:g},ease:{ease}}},{sc.T(at)});")
@@ -996,17 +996,19 @@ def backdrop(sc, r, accent, fg):
     if "none" in kinds or not kinds:
         return
     layers = []
+    spot = [("72%", "28%", "18%", "82%"), ("24%", "30%", "80%", "78%"), ("62%", "78%", "22%", "20%")][sc.index % 3]   # moves from scene to scene
     if "glow" in kinds:
         layers.append('<i class="bd glow"></i>')
         r(".bd.glow", f"position:absolute; inset:-20%; z-index:0; pointer-events:none; "
-                      f"background:radial-gradient(40% 45% at 72% 28%, color-mix(in srgb, {accent} 26%, transparent), transparent 70%), "
-                      f"radial-gradient(35% 40% at 18% 82%, color-mix(in srgb, {fg} 7%, transparent), transparent 70%);")
+                      f"background:radial-gradient(40% 45% at {spot[0]} {spot[1]}, color-mix(in srgb, {accent} 26%, transparent), transparent 70%), "
+                      f"radial-gradient(35% 40% at {spot[2]} {spot[3]}, color-mix(in srgb, {fg} 7%, transparent), transparent 70%);")
         sc.camera(".bd.glow", {"xPercent": -3, "yPercent": 2}, {"xPercent": 3, "yPercent": -2})
     if "shapes" in kinds:
         layers.append('<i class="bd shape a"></i><i class="bd shape b"></i>')
         r(".bd.shape", f"position:absolute; z-index:0; border-radius:50%; filter:blur({f.px(0.04)}); pointer-events:none;")
-        r(".bd.shape.a", f"width:{f.px(0.7)}; height:{f.px(0.7)}; right:-{f.px(0.18)}; top:-{f.px(0.2)}; background:color-mix(in srgb, {accent} 30%, transparent);")
-        r(".bd.shape.b", f"width:{f.px(0.45)}; height:{f.px(0.45)}; left:-{f.px(0.12)}; bottom:-{f.px(0.16)}; background:color-mix(in srgb, {fg} 10%, transparent);")
+        corner = [("right", "top", "left", "bottom"), ("left", "top", "right", "bottom"), ("right", "bottom", "left", "top")][sc.index % 3]
+        r(".bd.shape.a", f"width:{f.px(0.7)}; height:{f.px(0.7)}; {corner[0]}:-{f.px(0.18)}; {corner[1]}:-{f.px(0.2)}; background:color-mix(in srgb, {accent} 30%, transparent);")
+        r(".bd.shape.b", f"width:{f.px(0.45)}; height:{f.px(0.45)}; {corner[2]}:-{f.px(0.12)}; {corner[3]}:-{f.px(0.16)}; background:color-mix(in srgb, {fg} 10%, transparent);")
         sc.camera(".bd.shape.a", {"x": 0, "y": 0}, {"x": ("w", -0.03), "y": ("h", 0.03)})
         sc.camera(".bd.shape.b", {"x": 0, "y": 0}, {"x": ("w", 0.02), "y": ("h", -0.02)})
     if "grid" in kinds:
@@ -1039,8 +1041,8 @@ def scene_css(sc):
     r(".w", "display:inline-block;")
     on_acc = (("#0B0B0B" if luminance(s["accent"]) > 0.4 else "#FFFFFF") if s.get("accent") and HEX6.match(s["accent"]) else f.look.on_accent)
     r(".hl", f"color:{accent};")
-    r(".box", f"color:{on_acc}; background-image:linear-gradient({accent}, {accent}); background-repeat:no-repeat; background-size:100% 100%; "
-              f"background-position:0 0; padding:0 0.16em; margin:0 -0.04em; border-radius:0.08em; -webkit-box-decoration-break:clone; box-decoration-break:clone;")
+    r(".box", f"color:{on_acc}; background-image:linear-gradient(transparent 6%, {accent} 6%, {accent} 94%, transparent 94%); background-repeat:no-repeat; "
+              f"background-size:100% 100%; background-position:0 0; padding:0 0.14em; border-radius:0.06em; -webkit-box-decoration-break:clone; box-decoration-break:clone;")
     style = s.get("style") or f.look.type
     if style == "display":
         r(".title, .heading, .stat, .name", "text-transform:uppercase; font-weight:900; letter-spacing:-0.01em; line-height:0.92;")
@@ -1052,12 +1054,13 @@ def scene_css(sc):
         r(".title, .heading", "font-weight:500; letter-spacing:-0.01em;")
     backdrop(sc, r, accent, fg)
     r(".title, .heading, .name, .stat, .quote", f"font-family:{L.stack(L.head)};")
-    r(".kicker", f"font-size:{px(0.032)}; letter-spacing:0.14em; text-transform:uppercase; color:{accent}; font-weight:600;")
-    r(".title", f"margin:0; font-size:{px(0.13 if not f.vertical else 0.12)}; line-height:1.02; font-weight:800; letter-spacing:-0.02em; max-width:min({round(w * 0.86)}px, 100%); overflow-wrap:anywhere;")
-    r(".heading", f"margin:0; font-size:{px(0.088 if not f.vertical else 0.08)}; line-height:1.06; font-weight:750; letter-spacing:-0.015em; max-width:min({round(w * 0.84)}px, 100%); overflow-wrap:anywhere;")
+    r(".title, .heading, .quote, .sub, .body, .label, .caption, .name", "text-wrap:balance;")
+    r(".kicker", f"font-size:{px(0.034 if not f.vertical else 0.042)}; letter-spacing:0.14em; text-transform:uppercase; color:{accent}; font-weight:600;")
+    r(".title", f"margin:0; font-size:{px(0.13 if not f.vertical else 0.15)}; line-height:1.02; font-weight:800; letter-spacing:-0.02em; max-width:min({round(w * 0.86)}px, 100%); overflow-wrap:anywhere;")
+    r(".heading", f"margin:0; font-size:{px(0.088 if not f.vertical else 0.105)}; line-height:1.06; font-weight:750; letter-spacing:-0.015em; max-width:min({round(w * 0.84)}px, 100%); overflow-wrap:anywhere;")
     r(".heading.small", f"font-size:{px(0.064)};")
-    r(".sub, .body, .label, .caption, .url, .by", f"margin:0; font-size:{px(0.038)}; line-height:1.35; color:{muted}; max-width:min({round(w * 0.72)}px, 100%);")
-    r(".sub, .body", f"font-size:{px(0.044)};")
+    r(".sub, .body, .label, .caption, .url, .by", f"margin:0; font-size:{px(0.042 if not f.vertical else 0.05)}; line-height:1.35; color:{muted}; max-width:min({round(w * 0.72)}px, 100%);")
+    r(".sub, .body", f"font-size:{px(0.046 if not f.vertical else 0.056)};")
     r(".stat", f"font-size:{stat_size(f, s)}px; max-width:100%; white-space:nowrap; font-weight:800; line-height:1; letter-spacing:-0.03em; color:{accent}; font-variant-numeric:tabular-nums;")
     r(".items", f"list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:{px(0.022)}; text-align:left;")
     r(".item", f"font-size:{px(0.058)}; font-weight:600; display:flex; align-items:center; gap:{px(0.024)};")

@@ -57,8 +57,10 @@ The app carries a copy of `spliced/` from the checkout it was built from. To run
 (working on Spliced itself), choose "The spliced command on this Mac" in Settings.
 
 For checks and pictures: start it with `open --env SPLICED_DEBUG=1 -a mac/build/Spliced.app`, then
-`swift mac/scripts/snap.swift out.png` writes the front window, `--menu "<item>"` runs an item of its menu of projects, and `swift mac/scripts/snap.swift --js "..."` runs
-JavaScript in its pages.
+`swift mac/scripts/snap.swift out.png` writes the front window (or the page, while part of it is in full screen),
+`out.txt` its words and buttons and the web view's size, `--menu "<item>"` runs an item of its menu of projects,
+`--window fullscreen` puts the window in or out of full screen, `--js "..."` runs JavaScript in its pages and
+`--eval out.txt "..."` writes what that JavaScript returns.
 
 ## Releases
 

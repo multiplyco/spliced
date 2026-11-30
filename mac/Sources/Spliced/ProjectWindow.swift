@@ -9,6 +9,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
     let project: URL
     let server: Server
     private var web: SplicedWebView!
+    var webView: WKWebView { web }
     private var overlay: NSHostingView<StatusView>!
     private let status = StatusModel()
     private var origin: URL?
@@ -82,16 +83,20 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
         status.showLog = { [weak self] in self?.showLog() }
         overlay = NSHostingView(rootView: StatusView(model: status, name: Projects.name(project)))
 
-        let root = NSView()
-        for v in [web!, drag, overlay!] as [NSView] {
+        let root = NSView(frame: NSRect(origin: .zero, size: window?.contentLayoutRect.size ?? .zero))
+        // The web view is sized by its autoresizing mask, never by constraints: a page element going full screen (the
+        // player in Build) moves the web view into WebKit's own window and back, which drops any constraints on it,
+        // and a web view left to Auto Layout there draws nothing (a black screen).
+        web.frame = root.bounds
+        web.autoresizingMask = [.width, .height]
+        root.addSubview(web)
+        for v in [drag, overlay!] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(v)
         }
         NSLayoutConstraint.activate([
-            web.leadingAnchor.constraint(equalTo: root.leadingAnchor), web.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            web.topAnchor.constraint(equalTo: root.topAnchor), web.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            drag.leadingAnchor.constraint(equalTo: web.leadingAnchor), drag.trailingAnchor.constraint(equalTo: web.trailingAnchor),
-            drag.topAnchor.constraint(equalTo: web.topAnchor), drag.bottomAnchor.constraint(equalTo: web.bottomAnchor),
+            drag.leadingAnchor.constraint(equalTo: root.leadingAnchor), drag.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            drag.topAnchor.constraint(equalTo: root.topAnchor), drag.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             overlay.leadingAnchor.constraint(equalTo: root.leadingAnchor), overlay.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             overlay.topAnchor.constraint(equalTo: root.topAnchor), overlay.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])

@@ -28,7 +28,6 @@ first when it changed. `spliced doctor` says whether this machine can: HyperFram
 
 ![A HyperFrames film playing live in Build, with no render yet](changelog/live-preview.jpg)
 
-
 ## Change a HyperFrames film in small steps
 2026-11-30
 *Your AI changes a film one scene at a time and hears back in a line, instead of rewriting it.*
@@ -49,6 +48,15 @@ bar chart and an end card. The film takes its colours, typefaces, logo and motio
 the same moves as the film kit. A variable such as `{{merchant}}` can stand in any text, picture, colour or number,
 so one film renders as many videos, each with its own name, numbers and colours. `spliced film specimen` makes a film
 of every scene and move, to see the kit in a profile.
+
+## Full screen in Build works in the Mac app
+2026-11-30
+*The player's full screen button (or F) in Build now fills the screen with the film in the Mac app, instead of a black screen.*
+
+In the Mac app, putting Build's player in full screen showed nothing but black, while the same button worked in a
+browser. The film, the beat bar and the transport now fill the screen as they should, and leaving full screen puts
+everything back where it was.
+
 
 ## HyperFrames films from a short plan
 2026-11-30

@@ -129,6 +129,17 @@ def film_compile(a):
     return text(*(run("film", "compile", need(a, "film", SLUG)) if a.get("film") else run("film", "scenes")))
 
 
+def film_edit(a):
+    edits = a.get("edits")
+    if not isinstance(edits, (list, dict)) or not edits:
+        return text(False, "edits: one edit or a list, each {\"op\": \"set\"|\"retime\"|\"move\"|\"add\"|\"remove\"|\"film\", ...}")
+    return text(*run("film", "edit", need(a, "film", SLUG), "--file", "-", stdin=json.dumps(edits)))
+
+
+def film_check(a):
+    return text(*run("film", "check", need(a, "film", SLUG), *(["--all"] if a.get("all") else []), timeout=660))
+
+
 def film_context(a):
     return text(*run("film", "context", need(a, "film", SLUG)))
 
@@ -369,6 +380,12 @@ TOOLS = [
      "cues, the latest render, a map of its files (what each holds and exports), assets, sound and the next commands. Then open only the files a note touches.", S({"film": FILM}, ["film"])),
     ("film_compile", film_compile, "Build a HyperFrames film from its film.json (videos/<slug>/film.json, a short scene spec) into index.html and one composition per scene. "
      "Write the spec instead of HyperFrames HTML; never edit what this writes. With no film: the scene types, their fields and the moves.", S({"film": FILM})),
+    ("film_edit", film_edit, "Change a film.json film in small steps, then rebuild it: one call, any number of edits, all or none. "
+     "set {scene, set: {field: value}} (null removes), retime {scene, dur}, move {scene, before|after: id | to: n}, add {scene: {id, type, dur, ...}, after}, "
+     "remove {scene}, film {set: {title|format|profile|theme|motion|variables|audio: value}}. Replies in a line or two; never read or write index.html.",
+     S({"film": FILM, "edits": {"type": "array", "items": {"type": "object"}, "description": "The edits, in order"}}, ["film", "edits"])),
+    ("film_check", film_check, "HyperFrames' check of a film (lint, runtime, layout, contrast, timing), cut to what to fix: errors first, each with its scene. "
+     "Takes a minute. Run it after edits and before a render.", S({"film": FILM, "all": BOOL}, ["film"])),
     ("film_notes", film_notes, "The notes the person pinned to moments of a film, open ones first.", S({"film": FILM, "include_closed": BOOL}, ["film"])),
     ("film_note", film_note, "File, answer or close a note on a film. add: the person's feedback from the chat, pinned to its frame. reply: say what is done on a note that stays open. done: close the notes you fixed, with what you changed. Close every note you fix in the same step.",
      S({"film": FILM, "action": {"type": "string", "enum": ["add", "reply", "done"]}, "at": {"type": "string", "description": "add: a film time like 0:18.66, or a beat id"},

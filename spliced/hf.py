@@ -1062,3 +1062,167 @@ def write_specimen(film_dir, profile_name=None):
             with open(p, "wb") as f:
                 f.write(make())
     return spec
+
+
+# ---------- edits: small changes to film.json, so an agent never rewrites the plan or reads the film's code ----------
+OPS = {
+    "set": "set fields of a scene: {op, scene, set: {field: value, ...}} (null removes a field)",
+    "retime": "change a scene's length: {op, scene, dur}",
+    "move": "move a scene: {op, scene, before: id} or {op, scene, after: id} or {op, scene, to: position (1 = first)}",
+    "add": "add a scene: {op, scene: {id, type, dur, ...}, after: id} (at the end without after)",
+    "remove": "remove a scene: {op, scene}",
+    "film": "set fields of the film: {op, set: {title|format|profile|theme|motion|variables|audio: value}} (null removes)",
+}
+FILM_FIELDS = {"title", "format", "profile", "theme", "motion", "variables", "audio", "message"}
+
+
+def _find(spec, sid):
+    for i, s in enumerate(spec["scenes"]):
+        if s.get("id") == sid:
+            return i
+    raise SpecError(f"no scene {sid!r} (scenes: {', '.join(s.get('id', '?') for s in spec['scenes'])})")
+
+
+def apply_op(spec, op):
+    """Apply one edit to the spec (in place). Returns what it did, in a few words. SpecError when it can't."""
+    if not isinstance(op, dict) or op.get("op") not in OPS:
+        raise SpecError("an edit is {\"op\": one of " + ", ".join(OPS) + ", ...}")
+    kind = op["op"]
+    if kind == "film":
+        changes = op.get("set")
+        if not isinstance(changes, dict) or not changes:
+            raise SpecError("film needs set: {field: value}")
+        for k, v in changes.items():
+            if k not in FILM_FIELDS:
+                raise SpecError(f"the film has no field {k!r} (it takes {', '.join(sorted(FILM_FIELDS))})")
+            if v is None:
+                spec.pop(k, None)
+            else:
+                spec[k] = v
+        return "film: " + ", ".join(f"{k}={_short(v)}" for k, v in changes.items())
+    if kind == "add":
+        s = op.get("scene")
+        if not isinstance(s, dict) or not s.get("id"):
+            raise SpecError("add needs scene: {id, type, dur, ...}")
+        if any(x.get("id") == s["id"] for x in spec["scenes"]):
+            raise SpecError(f"there is already a scene {s['id']!r}")
+        at = _find(spec, op["after"]) + 1 if op.get("after") else len(spec["scenes"])
+        spec["scenes"].insert(at, s)
+        return f"added {s['id']} ({s.get('type')}) at {at + 1}"
+    sid = op.get("scene")
+    if not isinstance(sid, str):
+        raise SpecError(f"{kind} needs scene: the scene's id")
+    i = _find(spec, sid)
+    s = spec["scenes"][i]
+    if kind == "remove":
+        if len(spec["scenes"]) == 1:
+            raise SpecError("a film keeps at least one scene")
+        spec["scenes"].pop(i)
+        return f"removed {sid}"
+    if kind == "retime":
+        if not _num(op.get("dur")):
+            raise SpecError("retime needs dur: seconds")
+        s["dur"] = op["dur"]
+        return f"{sid} lasts {op['dur']:g}s"
+    if kind == "set":
+        changes = op.get("set")
+        if not isinstance(changes, dict) or not changes:
+            raise SpecError("set needs set: {field: value}")
+        if "id" in changes and changes["id"] != sid and any(x.get("id") == changes["id"] for x in spec["scenes"]):
+            raise SpecError(f"there is already a scene {changes['id']!r}")
+        for k, v in changes.items():
+            if v is None:
+                s.pop(k, None)
+            else:
+                s[k] = v
+        return f"{sid}: " + ", ".join(f"{k}={_short(v)}" for k, v in changes.items())
+    # move
+    spec["scenes"].pop(i)
+    if op.get("before"):
+        at = _find(spec, op["before"])
+    elif op.get("after"):
+        at = _find(spec, op["after"]) + 1
+    elif isinstance(op.get("to"), int) and not isinstance(op.get("to"), bool):
+        at = max(0, min(len(spec["scenes"]), op["to"] - 1))
+    else:
+        spec["scenes"].insert(i, s)
+        raise SpecError("move needs before, after or to")
+    spec["scenes"].insert(at, s)
+    return f"moved {sid} to {at + 1}"
+
+
+def _short(v):
+    t = json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else repr(v)
+    return t if len(t) <= 40 else t[:37] + "..."
+
+
+def edit_film(film_dir, ops, profile_for=None):
+    """Apply edits to film_dir/film.json, all or none: the result must still be a good spec. Then compile.
+    profile_for(spec) gives the look to compile in. Returns (what each edit did, the compile result)."""
+    spec = load(film_dir)
+    if spec is None:
+        raise SpecError(f"no film.json in {film_dir}")
+    if isinstance(ops, dict):
+        ops = [ops]
+    if not isinstance(ops, list) or not ops:
+        raise SpecError("give one edit or a list of them")
+    done = [apply_op(spec, op) for op in ops]
+    problems = validate(spec)
+    if problems:
+        raise SpecError("nothing changed; after these edits film.json would have problems:\n" + "\n".join("  " + p for p in problems))
+    p = os.path.join(film_dir, "film.json")
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(spec, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(p + ".tmp", p)
+    return done, compile_film(film_dir, profile_for(spec) if profile_for else None)
+
+
+# ---------- check: HyperFrames' report, cut down to what an agent should act on ----------
+# What a compiled film always draws: one root holding every scene (so variables reach them all). Not the agent's to fix.
+EXPECTED = {"nested_structure_needs_subcomposition", "timeline_track_too_dense", "composition_file_too_large"}
+SEVERITY = {"error": 0, "warning": 1, "info": 2}
+
+
+def _scene_at(spec, t):
+    if spec is None or not _num(t):
+        return ""
+    for s, start in timeline(spec):
+        if start <= t < start + float(s["dur"]):
+            return s["id"]
+    return ""
+
+
+def _first_sentence(m, n=150):
+    m = re.sub(r";? see references/[\w./-]+\.md\.?", ".", str(m or "")).strip()
+    cut = re.split(r"(?<=[.!?])\s", m, maxsplit=1)[0]
+    return cut if len(cut) <= n else cut[: n - 3] + "..."
+
+
+def summarize_check(report, spec=None, limit=8, everything=False):
+    """A HyperFrames check report (check --json) as a few short lines: the verdict, then each finding as
+    severity code @time scene: what is wrong (fix). Errors first. Findings a compiled film always has are counted, not listed."""
+    found, hidden = [], 0
+    for section, v in report.items():
+        if not isinstance(v, dict):
+            continue
+        for f in v.get("findings") or []:
+            if not everything and spec is not None and f.get("code") in EXPECTED:
+                hidden += 1
+                continue
+            sel = str(f.get("selector") or "")
+            m = re.search(r'data-scene=\\?"?([a-z][a-z0-9-]*)', sel)
+            scene = m.group(1) if m else "" if sel == "[data-composition-id]" else _scene_at(spec, f.get("time"))
+            found.append((SEVERITY.get(f.get("severity"), 3), f.get("time") or 0, section, f, scene))
+    found.sort(key=lambda x: (x[0], x[1]))
+    counts = {k: sum(1 for x in found if x[3].get("severity") == k) for k in ("error", "warning", "info")}
+    head = ("ok" if report.get("ok") else "NOT OK") + f": {counts['error']} errors, {counts['warning']} warnings, {counts['info']} notes"
+    lines = [head + (f" ({hidden} about how a compiled film is built, not shown)" if hidden else "")]
+    for sev, t, section, f, scene in found[:limit]:
+        fix = f.get("fixHint") or ""
+        where = (f" @{t:g}s" if t else "") + (f" {scene}" if scene else "")
+        lines.append(f"  {f.get('severity', '?')} {f.get('code')}{where}: {_first_sentence(f.get('message'))}"
+                     + (f" Fix: {_first_sentence(fix, 110)}" if fix and sev == 0 else ""))
+    if len(found) > limit:
+        lines.append(f"  ... and {len(found) - limit} more (film check --all)")
+    return "\n".join(lines)

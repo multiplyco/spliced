@@ -78,3 +78,12 @@ To keep renders with the branch instead, so they travel with it when you commit 
 ## Other render engines
 
 Build also reads HyperFrames films, kept in `videos/<slug>/`. Their storyboard is `STORYBOARD.md` and their renders go to `videos/<slug>/renders/`.
+
+A HyperFrames film can also start as `film.json`: a short plan of its scenes (a title, a number that counts up, a list, a quote, a picture, an end card, or a scene written by hand), each with its words, how long it lasts and how it comes in and goes out. Your AI writes the plan instead of the film's code, and Spliced writes the code from it:
+
+```
+spliced film scenes            # the kinds of scene and the moves a plan can use
+spliced film compile <slug>    # write the film from videos/<slug>/film.json
+```
+
+The plan is then the film's storyboard in Build. Spliced never writes over a scene file someone wrote by hand.

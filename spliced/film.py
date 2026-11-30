@@ -11,7 +11,8 @@ in Spliced's Build view (spliced open) and, for agents, in a pairing sheet.
   Remotion films   remotion/src/films/<slug>/storyboard.json (the plan) + cues.json (the times: beat id = key in
                    cues.scenes). Renders: remotion/out/<slug>-vN[-<beat>].mp4, each with a .json sidecar that
                    snapshots the beat times it was rendered with.
-  HyperFrames      videos/<slug>/STORYBOARD.md (## Frame N) + index.html (data-start of each frame's composition).
+  HyperFrames      videos/<slug>/STORYBOARD.md (## Frame N) + index.html (data-start of each frame's composition),
+                   or videos/<slug>/film.json, a scene spec that `film compile` turns into index.html (hf.py).
                    Renders: videos/<slug>/renders/*.mp4. Review notes go to videos/<slug>/review.json.
   Folders          a project can sort its films into folders (spliced.json "folders", see `spliced folders`). A
                    Remotion film names its folder in storyboard.json ("folder") and renders to <folder>/renders/;
@@ -22,6 +23,8 @@ usage:
   spliced film status <slug>                       # beat by beat: window, status, references, open notes
   spliced film context <slug>                      # a new session's brief: plan, notes, cues, file map (~3k tokens)
   spliced film new <slug> --board "<board name>" [--folder <folder>]   # start a Remotion film from a Spliced board
+  spliced film compile <slug>                      # a HyperFrames film from its film.json (hf.py): index.html + scenes
+  spliced film scenes                              # the scene types and moves film.json can use
   spliced film move <slug> <folder>                # put a film in one of the project's folders (- for none), renders too
   spliced film mark <slug> <beat> <status> [--done "what changed"]
   spliced film render <slug> [--beat <id>] [--scale 0.5] [--note "..."]
@@ -44,6 +47,7 @@ Statuses: todo -> wip (being built) -> review (rendered, waiting for the person)
 """
 import datetime as dt, hashlib, json, os, re, stat, subprocess, sys, time
 
+import hf
 import paths
 import profiles
 
@@ -293,7 +297,7 @@ def hf_dirs():
     out = {}
     for base in [VIDEOS_DIR] + [paths.folder_path(f["folder"]) for f in paths.FOLDERS]:
         for s in sorted(os.listdir(base)) if os.path.isdir(base) else []:
-            if s not in out and not s.startswith(".") and os.path.isfile(os.path.join(base, s, "index.html")):
+            if s not in out and not s.startswith(".") and any(os.path.isfile(os.path.join(base, s, f)) for f in ("index.html", "film.json")):
                 out[s] = os.path.join(base, s)
     return out
 
@@ -302,20 +306,48 @@ def hf_dir(slug):
     return hf_dirs().get(slug) or os.path.join(VIDEOS_DIR, slug)
 
 
+def spec_frames(spec):
+    """A film.json's scenes as storyboard frames and compositions, so a film built from a spec reads like any other."""
+    comps, frames = [], []
+    for i, (s, start) in enumerate(hf.timeline(spec), 1):
+        src = s["src"] if s.get("type") == "html" else f"compositions/{s['id']}.html"
+        comps.append({"id": s["id"], "src": src, "start": start, "dur": float(s["dur"])})
+        words = [s.get(k) for k in ("title", "heading", "quote", "label", "caption", "cta") if isinstance(s.get(k), str)]
+        if s.get("type") == "stat":
+            words.insert(0, f"{s.get('prefix', '')}{s.get('value')}{s.get('suffix', '')}")
+        if s.get("items"):
+            words.append(" / ".join(map(str, s["items"])))
+        frames.append({"n": i, "title": (words[0] if words else s["id"])[:60], "src": src, "prose": s.get("note", ""),
+                       "fields": {"scene": f"{s.get('type')}: " + " | ".join(words), "type": s.get("type", "")}})
+    return comps, frames
+
+
 def hf_film(slug):
     d = hf_dir(slug)
     idx = os.path.join(d, "index.html")
-    if not os.path.isfile(idx):
+    try:
+        spec = hf.load(d)
+    except hf.SpecError:
+        spec = None
+    if spec is not None and hf.validate(spec):
+        spec = None
+    if spec is None and not os.path.isfile(idx):
         return None
-    html = open(idx, encoding="utf-8").read()
-    comps = hf_compositions(html)
-    if not comps:
-        return None
+    html = open(idx, encoding="utf-8").read() if os.path.isfile(idx) else ""
     sbp = os.path.join(d, "STORYBOARD.md")
     md = open(sbp, encoding="utf-8").read() if os.path.isfile(sbp) else ""
     fm, frames = hf_frontmatter(md), hf_frames(md)
+    if spec is not None:   # built from film.json: the spec is the plan
+        comps, frames = spec_frames(spec)
+        fm = {**fm, "title": spec.get("title") or fm.get("title", ""), "format": spec.get("format", "1920x1080"),
+              "message": spec.get("message") or fm.get("message", "")}
+        md = md or "film.json"
+    else:
+        comps = hf_compositions(html)
+    if not comps:
+        return None
     root = re.search(r'data-composition-id="main"[^>]*data-duration="([\d.]+)"', html)
-    duration = float(root.group(1)) if root else max(c["start"] + c["dur"] for c in comps)
+    duration = max(c["start"] + c["dur"] for c in comps) if spec is not None else float(root.group(1)) if root else max(c["start"] + c["dur"] for c in comps)
     review = load_json(os.path.join(d, "review.json"), {}) or {}
     has_render = any(os.path.isdir(os.path.join(d, x)) and any(f.lower().endswith(VIDEO_EXT) for f in os.listdir(os.path.join(d, x))) for x in ("renders", "exports"))
     used, beats = set(), []
@@ -353,10 +385,11 @@ def hf_film(slug):
     acts(beats)
     return {
         "slug": slug, "engine": "hyperframes", "title": fm.get("title") or slug.replace("-", " ").capitalize(),
-        "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(sbp) if md else rel(idx), "message": fm.get("message", ""),
+        "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
         "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "board": "", "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")),
         "warnings": ([] if md else ["no STORYBOARD.md: beats come from index.html only"])
+                    + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),
     }
 
@@ -1634,6 +1667,8 @@ def context(slug, limit=CONTEXT_LIMIT):
     if p.get("message"):
         L.append(f"Message: {_clip(p['message'], 300)}")
     L.append(f"Format: {p.get('format') or '?'}, {p.get('fps') or '?'} fps, {fmt_t(p['duration']).strip()}, {len(p['beats'])} beats ({p['engine']}, {p['dir']})")
+    if p.get("spec"):
+        L.append(f"Built from film.json: change it (scene types and moves: {cli} film scenes), then {cli} film compile {slug}. Never edit index.html or compositions/ it writes.")
     style = p.get("style")
     if style and style != "none":
         L.append(f"Profile: {style}  (read it before changing the look: {cli} profile show {style})")
@@ -1739,6 +1774,16 @@ def cmd_new(a):
     if p["folder"]:
         print(f"  in the folder {p['folder']}/: its renders go to {p['renders_dir']}/")
     print("Open it in Spliced: spliced open, then Build.")
+
+
+def cmd_compile(a):
+    d = hf_dir(a.slug)
+    if not os.path.isfile(os.path.join(d, "film.json")):
+        sys.exit(f"no film.json for {a.slug}: write {rel(os.path.join(d, 'film.json'))} first ({paths.CLI} film scenes lists what it takes)")
+    try:
+        print(f"{a.slug}: " + hf.summary(hf.compile_film(d)))
+    except hf.SpecError as e:
+        sys.exit(f"{a.slug}: {e}")
 
 
 def cmd_mark(a):
@@ -2175,6 +2220,9 @@ def main():
     s.set_defaults(fn=cmd_note_done)
     s = sub.add_parser("assets", help="every still and clip the film uses, where, and what made it"); s.add_argument("slug")
     s.add_argument("--frames", action="store_true", help="list every frame of a stack (a render's frames) instead of one line for the stack"); s.set_defaults(fn=cmd_assets)
+    s = sub.add_parser("compile", help="write a HyperFrames film's index.html and scenes from its film.json")
+    s.add_argument("slug"); s.set_defaults(fn=cmd_compile)
+    s = sub.add_parser("scenes", help="the scene types and moves a film.json can use"); s.set_defaults(fn=lambda a: print(hf.describe()))
     s = sub.add_parser("sheet"); s.add_argument("slug"); s.add_argument("--beat"); s.add_argument("--render"); s.add_argument("--out"); s.set_defaults(fn=cmd_sheet)
     a = ap.parse_args()
     try:

@@ -41,6 +41,7 @@ spliced mcp
 | --- | --- |
 | `film_new` | Start a film from a board |
 | `film_status` | A film beat by beat: each beat's window, status, references and open notes, and its renders |
+| `film_compile` | Build a HyperFrames film from its `film.json`; with no film, the scene types and moves it can use |
 | `film_context` | A short brief of a film for a new session: plan, open notes by beat, cues, file map, assets, sound, next commands |
 | `film_notes` | The notes you pinned to moments of a film, open ones first |
 | `film_note` | File, answer or close a note |

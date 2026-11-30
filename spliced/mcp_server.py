@@ -125,6 +125,10 @@ def film_status(a):
     return text(*(run("film", "status", need(a, "film", SLUG)) if a.get("film") else run("film", "list")))
 
 
+def film_compile(a):
+    return text(*(run("film", "compile", need(a, "film", SLUG)) if a.get("film") else run("film", "scenes")))
+
+
 def film_context(a):
     return text(*run("film", "context", need(a, "film", SLUG)))
 
@@ -363,6 +367,8 @@ TOOLS = [
     ("film_status", film_status, "A film in production, beat by beat: each beat's window, status, references and open notes, and its renders. With no film, the list of films.", S({"film": FILM})),
     ("film_context", film_context, "Start every new session on a film here, instead of reading its code: a short brief (about 3k tokens) of its plan, open notes by beat with their ids, "
      "cues, the latest render, a map of its files (what each holds and exports), assets, sound and the next commands. Then open only the files a note touches.", S({"film": FILM}, ["film"])),
+    ("film_compile", film_compile, "Build a HyperFrames film from its film.json (videos/<slug>/film.json, a short scene spec) into index.html and one composition per scene. "
+     "Write the spec instead of HyperFrames HTML; never edit what this writes. With no film: the scene types, their fields and the moves.", S({"film": FILM})),
     ("film_notes", film_notes, "The notes the person pinned to moments of a film, open ones first.", S({"film": FILM, "include_closed": BOOL}, ["film"])),
     ("film_note", film_note, "File, answer or close a note on a film. add: the person's feedback from the chat, pinned to its frame. reply: say what is done on a note that stays open. done: close the notes you fixed, with what you changed. Close every note you fix in the same step.",
      S({"film": FILM, "action": {"type": "string", "enum": ["add", "reply", "done"]}, "at": {"type": "string", "description": "add: a film time like 0:18.66, or a beat id"},

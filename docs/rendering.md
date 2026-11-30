@@ -77,13 +77,44 @@ To keep renders with the branch instead, so they travel with it when you commit 
 
 ## Other render engines
 
-Build also reads HyperFrames films, kept in `videos/<slug>/`. Their storyboard is `STORYBOARD.md` and their renders go to `videos/<slug>/renders/`.
+Build also reads HyperFrames films, kept in `videos/<slug>/` (or in one of the project's folders). Their storyboard is `STORYBOARD.md`, or the `film.json` they are written from, and their renders go to `videos/<slug>/renders/`.
 
-A HyperFrames film can also start as `film.json`: a short plan of its scenes (a title, a number that counts up, a list, a quote, a picture, an end card, or a scene written by hand), each with its words, how long it lasts and how it comes in and goes out. Your AI writes the plan instead of the film's code, and Spliced writes the code from it:
+A HyperFrames film can also start as `film.json`: a short plan of its scenes, each with its words, how long it lasts and how it comes in and goes out. Your AI writes the plan instead of the film's code, and Spliced writes the code from it. The kinds of scene: a title, a heading and paragraph, a number that counts up, a list, a quote, a picture, words beside a picture, a screenshot in a laptop, phone or browser window, a logo, two columns side by side, a bar chart, an end card, or a scene written by hand.
+
+The film is made in a profile (`"profile": "acme"`, or the project's default): its colours, typefaces and logo, and its motion, so a film moves the way the profile says. `"profile": "none"` uses the kit's own look.
+
+One film can be many. A variable such as `{{merchant}}` can sit in any text, or stand for a whole picture, colour or number; each render fills it in (`--variables`), and `spliced film render <slug> --batch rows.json` makes one video per row of a list.
 
 ```
-spliced film scenes            # the kinds of scene and the moves a plan can use
-spliced film compile <slug>    # write the film from videos/<slug>/film.json
+spliced film scenes                        # the kinds of scene and the moves a plan can use
+spliced film compile <slug>                # write the film from videos/<slug>/film.json
+spliced film specimen [--profile <name>]   # a film of every scene and move, to see the kit in a profile
+spliced film edit <slug> set fast value=17 # change the plan in small steps; the film is rewritten
+spliced film check <slug>                  # HyperFrames' check, cut to what to fix, each with its scene
+spliced film guide [<topic>]               # one short section of help: scene <type>, edits, motion, variables, check, craft
 ```
+
+`film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. `film check` runs HyperFrames' own check (text that overflows, colours too close to read, lines on screen too briefly) and lists what to fix, errors first.
 
 The plan is then the film's storyboard in Build. Spliced never writes over a scene file someone wrote by hand.
+
+## Render a HyperFrames film
+
+`spliced film render` renders a HyperFrames film the same way as any other, with the HyperFrames command line. It needs Node.js 22 or newer; the first render fetches HyperFrames itself (version 0.10.0), with its usage reports and update checks switched off. `spliced doctor` says whether this machine can.
+
+```bash
+spliced film render teaser                              # the whole film, as a quick draft
+spliced film render teaser --beat stat                  # one beat (or a run, 1..2)
+spliced film render teaser --quality delivery           # the final: draft (the default), looks or delivery
+spliced film render teaser --variables '{"merchant": "Acme"}'
+spliced film render teaser --batch rows.json            # one video per row of variables
+spliced film render teaser --background                 # then: spliced film render-status teaser
+```
+
+If the film's `film.json` changed since its code was written, Spliced writes the code first. A render is named and versioned like any other (`teaser-v3.mp4`, `teaser-v4-stat.mp4`) and keeps a note of what it covers, so Build lines it up with its beats and `--fixes` closes the notes it fixes. A batch goes into a folder of its own, `renders/teaser-batch-1/`, one video per row and a `manifest.json` that says which row made which.
+
+## Watch it live before it is rendered
+
+A HyperFrames film needs no render to be seen. In Build, a film with no render plays live from its code, and **Live** in the render picker at the top shows it again once it has renders. The transport, the beat bar, loops and notes work on it as on a render, and when your AI changes the film the live view picks the change up. Stills under each beat come with a render.
+
+A HyperFrames film is a web page your AI wrote, scripts and all, so Spliced keeps it away from the app: the live view is served from a second address of its own that holds only the films' folders, and played in a sealed frame. The film's scripts run, but they can't reach the app, read what it keeps in your browser, or connect anywhere.

@@ -149,6 +149,27 @@ class Doctor(unittest.TestCase):
         self.assertIn("✗ ffmpeg: Not found", text)
         self.assertIn("Next: uv", text)
 
+    def test_hyperframes_needs_node_22(self):
+        """HyperFrames films render with the HyperFrames command line, which needs Node 22 or newer: an extra beside Remotion."""
+        def node(version):
+            with open(os.path.join(self.bin, "node"), "w") as f:
+                f.write(f"#!/bin/sh\necho '{version}'\n")
+        hf = os.path.join(self.bin, "hyperframes-cli")
+        with open(hf, "w") as f:
+            f.write("#!/bin/sh\necho '0.10.0'\n")
+        os.chmod(hf, 0o755)
+        node("v22.4.1")
+        _, items = self.items(HYPERFRAMES_CLI=hf)
+        self.assertEqual((items["hyperframes"]["state"], items["hyperframes"]["level"], items["hyperframes"]["optional"]), ("ok", "make", True))
+        self.assertEqual(items["hyperframes"]["detail"], f"Node 22; hyperframes 0.10.0 ({hf})")
+        node("v20.11.0")
+        _, items = self.items(HYPERFRAMES_CLI=hf)
+        self.assertEqual((items["hyperframes"]["state"], items["hyperframes"]["detail"]), ("missing", "Node 20: HyperFrames needs 22 or newer"))
+        self.assertIn(items["hyperframes"]["fix"], ("brew upgrade node", "Install Node.js 22 or newer from https://nodejs.org/en/download"))
+        _, items = self.items(path="/nonexistent")
+        self.assertEqual((items["hyperframes"]["state"], items["node"]["state"]), ("missing", "missing"))
+        self.assertTrue(items["hyperframes"]["fix"])
+
     def test_a_runner_that_is_chosen_but_not_installed_is_a_fault(self):
         d, items = self.items(path="/nonexistent", SPLICED_RUNNER="claude")
         self.assertEqual(items["runner"]["state"], "missing")

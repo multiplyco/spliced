@@ -11,7 +11,7 @@ the page reaches the project's state, and another site's page can change nothing
 It starts its own server on a free port with a throwaway copy of tests/fixture, so the project you are working
 on (and the toolbox you have open) are never touched. Exit code 0 when everything passed.
 """
-import http.server, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
+import http.server, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 
 from playwright.sync_api import sync_playwright
 
@@ -25,6 +25,26 @@ VIEWS = ["#/scenes", "#/scene/demo-one/s01", "#/scenes?role=hook", "#/films", "#
          "#/boards", "#/boards/Fixture%20board", "#/build", "#/build/demo", "#/assets", "#/assets?view=sound", "#/profiles", "#/settings", "#/setup"]
 
 fails, checks = [], [0]
+TRIES_THINGS = """<!doctype html><html><head><meta charset="utf-8"><title>A film that tries things</title></head><body>
+<div id="root" data-composition-id="main" data-start="0" data-width="1280" data-height="720" data-duration="4" style="background:#123;color:#fff">
+  <section class="clip" data-start="0" data-duration="4"><h1 id="t">t=0.00</h1></section>
+  <div id="scene" data-composition-id="scene" data-composition-src="compositions/scene.html" data-start="0" data-duration="4" data-width="1280" data-height="720"></div></div>
+<script>
+  window.__timelines["main"] = { seek(t) { document.getElementById("t").textContent = "t=" + t.toFixed(2); }, duration() { return 4; } };
+  (async () => {
+    const r = {};
+    try { r.cookie = typeof document.cookie; } catch (e) { r.cookie = "blocked"; }
+    try { r.storage = typeof localStorage.length; } catch (e) { r.storage = "blocked"; }
+    try { r.parent = String(parent.location.href); } catch (e) { r.parent = "blocked"; }
+    for (const [k, u, o] of [["here", "/api/state", {}], ["app", "APP/api/state", {}],
+                             ["post", "APP/api/ops", { method: "POST", body: JSON.stringify({ ops: [{ op: "board.create", name: "Made by a film" }] }) }],
+                             ["blind", "APP/api/ops", { method: "POST", mode: "no-cors", body: JSON.stringify({ ops: [{ op: "board.create", name: "Made by a film" }] }) }]]) {
+      try { const x = await fetch(u, o); r[k] = x.type === "opaque" ? "sent blind" : "read " + (await x.text()).length; } catch (e) { r[k] = "blocked"; }
+    }
+    parent.postMessage({ tries: r }, "*");
+  })();
+</script></body></html>
+"""
 
 
 def check(name, ok, detail=""):
@@ -65,6 +85,13 @@ def main():
                    "title": "A film from before", "error": "", "pid": None, "scenes": 3}, f)
     port, evil_port = free_port(), free_port()
     base = f"http://localhost:{port}"
+    # a HyperFrames film whose page tries what a hostile one would: the app's /api/, its cookies and storage, the page around it
+    os.makedirs(os.path.join(root, "videos", "tries-things", "compositions"))
+    with open(os.path.join(root, "videos", "tries-things", "index.html"), "w") as f:
+        f.write(TRIES_THINGS.replace("APP", base))
+    with open(os.path.join(root, "videos", "tries-things", "compositions", "scene.html"), "w") as f:
+        f.write('<template><div data-composition-id="scene"><p id="sub">a scene written by hand</p></div>'
+                '<script>window.__timelines["scene"] = { seek(t) { document.getElementById("sub").dataset.t = t.toFixed(2); }, duration() { return 4; } };</script></template>')
     log = open(os.path.join(tmp, "server.log"), "w")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
     env["XDG_CONFIG_HOME"] = os.path.join(tmp, "config")   # the list of opened projects (projects.py): the test's own, not the person's
@@ -231,7 +258,7 @@ def main():
             for view, typed, cards, want_shown, want_all, says in (("#/films", "explainer", ".films .film", 1, 2, "1 of 2 films"), ("#/films", "sharpen", ".films .film", 1, 2, "1 of 2"),
                                                               ("#/moves", "whip", ".moves .move", 1, 2, "1 of 2 named"), ("#/boards", "here it is", ".bgrid .bcard", 1, None, "1 of"),
                                                               ("#/film/demo-two", "logo", ".grid > .card", 1, 3, "1 of 3 scenes"), ("#/styles", "dark", ".st-look, .st-move, .st-struct, .st-tier", 1, None, "1 of"),
-                                                              ("#/build", "end card", ".bx-films .bx-film", 1, 1, "1 of 1 films")):
+                                                              ("#/build", "end card", ".bx-films .bx-film", 1, 2, "1 of 2 films")):
                 r = bar(view, typed, cards)
                 check(f"{view}: searching “{typed}” leaves what matches", r["shown"] == want_shown and (want_all is None or r["all"] == want_all) and says in r["meta"] and not r["none"] and r["focused"] and r["hash"].startswith(view.split("?")[0]), str(r))
             r = bar("#/films", "bfkn zzz", ".films .film")   # letters that are single-key shortcuts elsewhere: here they are just typing
@@ -462,6 +489,31 @@ def main():
             boards = list(get(base + "/api/state")["boards"])
             check("another site's page can change nothing", not [b for b in boards if b.startswith("Made by")], str(boards))
             check("and can read nothing", leaked == 0, f"read {leaked} bytes of state")
+
+            # a HyperFrames film with no render plays live in Build, from the preview's own origin, sandboxed: what its
+            # page tries (the app's /api/, cookies, storage, the page around it) all fails
+            page.goto(base + "/app/#/build")
+            page.wait_for_selector("#main .bx-film", timeout=15000)
+            page.evaluate("() => { window.__tries = null; addEventListener('message', (e) => { if (e.data && e.data.tries) window.__tries = e.data.tries }) }")
+            page.evaluate("h => { location.hash = h }", "#/build/tries-things")
+            page.wait_for_selector(".bx-live iframe", timeout=15000)
+            frame = page.evaluate("() => { const f = document.querySelector('.bx-live iframe'); return { sandbox: f.getAttribute('sandbox'), src: f.src, title: f.title } }")
+            src = urllib.parse.urlsplit(frame["src"])
+            check("a HyperFrames film plays live in a frame sandboxed to scripts only, from another origin",
+                  frame["sandbox"] == "allow-scripts" and src.hostname == "127.0.0.1" and src.port not in (None, port) and frame["title"], str(frame))
+            page.wait_for_function("() => window.__tries", timeout=15000)
+            tries = page.evaluate("() => window.__tries")
+            check("the film's page can't read cookies or storage, or reach the page around it",
+                  tries["cookie"] == "blocked" and tries["storage"] == "blocked" and tries["parent"] == "blocked", str(tries))
+            check("and can't call the app, on its own origin or the app's", all(tries[k] == "blocked" for k in ("here", "app", "post", "blind")), str(tries))
+            check("and changed nothing", "Made by a film" not in get(base + "/api/state")["boards"], "")
+            film = next(f for f in page.frames if "/videos/tries-things/" in f.url)
+            page.wait_for_function("() => /live, from the film/.test(document.getElementById('bx-rl').textContent)", timeout=10000)
+            page.click('.bx-tr [data-a="play"]')
+            page.wait_for_timeout(900)
+            page.click('.bx-tr [data-a="play"]')
+            shown = film.evaluate("() => [document.getElementById('t').textContent, document.getElementById('sub')?.dataset.t]")
+            check("Build's transport plays the film in the frame, its hand-written scene too", shown[0] != "t=0.00" and float(shown[0][2:]) > 0.3 and float(shown[1] or 0) > 0.3, str(shown))
 
             # the app's other page: the hardware specimen drives its own controls
             page.goto(base + "/app/hardware.html?selftest")

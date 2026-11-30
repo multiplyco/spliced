@@ -61,9 +61,24 @@ class Mcp(unittest.TestCase):
         self.assertEqual(self.call("ping")["result"], {})
         self.assertEqual(self.call("initialize", {"protocolVersion": "1999-01-01"})["result"]["protocolVersion"], "2025-11-25", "an unknown version gets our newest")
 
+    def test_a_film_json_film_is_edited_in_one_call(self):
+        d = os.path.join(self.root, "videos", "teaser")
+        os.makedirs(d)
+        with open(os.path.join(d, "film.json"), "w") as f:
+            json.dump({"scenes": [{"id": "open", "type": "title", "dur": 2, "title": "Acme"}, {"id": "end", "type": "endcard", "dur": 2, "cta": "Go"}]}, f)
+        err, text, _ = self.tool("film_edit", film="teaser", edits=[{"op": "set", "scene": "open", "set": {"title": "Globex"}}, {"op": "retime", "scene": "end", "dur": 3}])
+        self.assertFalse(err, text)
+        self.assertIn("open: title='Globex'; end lasts 3s", text)
+        self.assertLess(len(text), 300, "an edit answers in a line or two")
+        with open(os.path.join(d, "index.html")) as f:
+            self.assertIn(">Globex<", f.read())
+        err, text, _ = self.tool("film_edit", film="teaser", edits=[{"op": "remove", "scene": "nope"}])
+        self.assertTrue(err)
+        self.assertIn("no scene 'nope'", text)
+
     def test_tools_are_described_well_enough_to_call(self):
         tools = self.call("tools/list")["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["project_info", "library_search", "library_scene", "board_read", "board_edit", "show_in_app", "film_status", "film_context", "film_compile", "film_notes",
+        self.assertEqual([t["name"] for t in tools], ["project_info", "library_search", "library_scene", "board_read", "board_edit", "show_in_app", "film_status", "film_context", "film_compile", "film_edit", "film_check", "film_guide", "film_notes",
                                                      "film_note", "film_mark", "film_new", "folders", "profile", "film_sheet", "film_render", "film_voice", "reference_add", "film_kit", "import_folder", "imports", "uploads", "agents_context", "library_build"])
         for t in tools:
             self.assertGreater(len(t["description"]), 40, t["name"])
@@ -202,7 +217,7 @@ class Mcp(unittest.TestCase):
         self.assertIn("Could not find composition", text)
         err, text, _ = self.tool("film_render", film="no-such-film")
         self.assertTrue(err)
-        self.assertIn("no Remotion film called no-such-film", text)
+        self.assertIn("no film called no-such-film", text)
 
     def test_a_render_installs_remotion_first_when_it_is_missing(self):
         shutil.rmtree(os.path.join(self.root, "remotion", "node_modules"))

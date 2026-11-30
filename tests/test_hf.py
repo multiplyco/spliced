@@ -198,6 +198,10 @@ class Cli(unittest.TestCase):
         self.assertIn("title needs title", r.stderr)
         r = self.run_cli("film", "compile", "nothing-here")
         self.assertIn("no film.json for nothing-here", r.stderr)
+        for bad in ("../../etc", "a/b", ".."):
+            r = self.run_cli("film", "compile", bad)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("is not a film name", r.stderr)
 
 
 HFCLI = os.environ.get("HYPERFRAMES_CLI") or shutil.which("hyperframes")

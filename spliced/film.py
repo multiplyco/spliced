@@ -302,7 +302,13 @@ def hf_dirs():
     return out
 
 
+SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+
+
 def hf_dir(slug):
+    """A HyperFrames film's folder. A slug is a plain name: never a path, so nothing outside the project is reached."""
+    if not isinstance(slug, str) or not SLUG_RE.match(slug) or ".." in slug:
+        raise KeyError(f"{slug!r} is not a film name: letters, digits, dots, dashes and underscores")
     return hf_dirs().get(slug) or os.path.join(VIDEOS_DIR, slug)
 
 
@@ -323,7 +329,10 @@ def spec_frames(spec):
 
 
 def hf_film(slug):
-    d = hf_dir(slug)
+    try:
+        d = hf_dir(slug)
+    except KeyError:
+        return None
     idx = os.path.join(d, "index.html")
     try:
         spec = hf.load(d)

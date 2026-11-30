@@ -257,6 +257,17 @@ class Compile(unittest.TestCase):
         self.assertIn("fonts.googleapis.com/css2?family=Archivo+Black", idx, "a typeface the film names is a Google font")
         self.assertNotIn("src: local(", idx)
 
+    def test_a_change_between_scenes_overlaps_so_the_screen_is_never_empty(self):
+        self.write({"motion": {"base": "splice"}, "scenes": [{"id": "a", "type": "title", "dur": 3, "title": "One"},
+                                                             {"id": "b", "type": "title", "dur": 3, "title": "Two"}]})
+        r = hf.compile_film(self.d)
+        idx = self.read("index.html")
+        secs = hfmotion.derive({"base": "splice"})["viewChange"]["seconds"]
+        self.assertIn(f'data-scene="a" data-start="0" data-duration="{3 + secs:g}"', idx, "the old scene stays for the change")
+        self.assertIn('data-scene="b" data-start="3" data-duration="3"', idx)
+        self.assertEqual(r["duration"], 6, "the film is no longer")
+        self.assertNotRegex(idx, r'tl\.to\("\[data-scene=\\"a\\"\] > \.stage"', "under a blur the old scene isn't faded too")
+
     def test_an_emphasis_waits_for_the_arrival(self):
         spec = {"scenes": [{"id": "s", "type": "stat", "dur": 3, "value": 5, "label": "x", "in": "pop"}]}
         self.write(spec)

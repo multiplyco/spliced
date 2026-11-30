@@ -1129,10 +1129,11 @@ def scene_css(sc):
 
 
 def view_change(sc, kind, secs, leaving):
-    """The scene's own half of a change between scenes: the old one leaves, the new one arrives."""
+    """The scene's own half of a change between scenes. The two overlap: the old scene stays on screen for the change
+    (its section runs `secs` past its own length) while the new one arrives over it, so the screen is never empty."""
     if kind == "cut" or not secs:
         return
-    half = round(secs / 2, 3)
+    half = round(secs, 3)
     w, h = sc.f.w, sc.f.h
     out_, in_ = {
         "fadeThrough": ({"opacity": 0}, {"opacity": 0}),
@@ -1142,9 +1143,11 @@ def view_change(sc, kind, secs, leaving):
     }[kind]
     rest = {"opacity": 1, "filter": "blur(0px)", "y": 0, "x": 0, "scale": 1}
     sel = json.dumps(f"{sc.P} > .stage")
+    if leaving and kind in ("fadeThrough", "blurThrough"):
+        return   # the new scene covers it as it arrives; fading both would dim the screen halfway
     if leaving:   # from wherever it rests: the arrival's end, or its CSS when it arrived on a cut
         ease, _ = hfmotion.ease(hfmotion.tw("emphasizedAccelerate", half, ""))
-        sc.tl.append(f"tl.to({sel},{_obj(out_, w, h, duration=f'{half:g}', ease=ease)},{sc.T(max(0, sc.s['dur'] - half))});")
+        sc.tl.append(f"tl.to({sel},{_obj(out_, w, h, duration=f'{half:g}', ease=ease)},{sc.T(sc.s['dur'])});")
     else:
         b = {k: rest[k] for k in in_}
         ease, _ = hfmotion.ease(hfmotion.tw("emphasizedDecelerate", half, ""))
@@ -1152,7 +1155,7 @@ def view_change(sc, kind, secs, leaving):
 
 
 def build_scene(film, s, start, index, change_in, change_out):
-    sc = Scene(film, s, start, index, change_in[1] / 2 if change_in else 0)
+    sc = Scene(film, s, start, index, change_in[1] * 0.35 if change_in else 0)
     bg = s.get("bg") or ""
     if bg and local_path(bg) and not COLOR.match(bg):
         sc.add(media_tag(film, bg, "bgimg"))
@@ -1211,7 +1214,7 @@ def index_file(film, slots):
         change_out = _change(film, nxt) if nxt is not None and nxt["type"] != "html" else None
         sc = build_scene(film, s, start, i, change_in, change_out)
         parts.append(f'      <section id="scene-{s["id"]}" class="clip scene" data-scene="{s["id"]}" data-start="{start:g}" '
-                     f'data-duration="{s["dur"]:g}" data-track-index="1">\n        <div class="stage">\n'
+                     f'data-duration="{s["dur"] + (change_out[1] if change_out else 0):g}" data-track-index="1">\n        <div class="stage">\n'
                      + "\n".join("          " + m for m in sc.markup) + "\n        </div>\n      </section>")
         css += sc.css
         tl.append(f"      // {s['id']} ({s['type']}), {start:g}s\n" + "\n".join("      " + x for x in sc.tl))

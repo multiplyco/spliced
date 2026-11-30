@@ -216,6 +216,8 @@ def profile_tool(a):
         return text(*run("profile", "code"))
     if action in ("drafted", "move-home"):
         return text(*run("profile", action, prof))
+    if action == "bring":
+        return text(*run("profile", "bring", prof, *(["--from", str(a["workspace"])] if a.get("workspace") else []), *(["--replace"] if a.get("replace") is True else [])))
     if action == "digest":
         return text(*run("profile", "digest", prof, *(["--fetch"] if a.get("fetch") is True else []), timeout=1800))
     if action == "motion":
@@ -226,7 +228,7 @@ def profile_tool(a):
             if a.get(k) is not None:
                 args += [f"--{flag}", str(a[k])]
         return text(*run(*args))
-    raise Bad("`action` is list, show, set, learn, pin, unpin, motion, drafted, new, draft, digest, code or move-home")
+    raise Bad("`action` is list, show, set, learn, pin, unpin, motion, drafted, new, draft, digest, code, move-home or bring")
 
 
 def folders_tool(a):
@@ -427,9 +429,13 @@ TOOLS = [
      "for you (imports next). digest: its sources taken apart once into digest/ (a PDF's text and pages on one sheet, every picture "
      "measured: size, kind, subject box, a device's screen; logos as clean SVG; colours, typefaces, products and image URLs from JSON): "
      "read digest/README.md instead of opening the sources; fetch: true also downloads the image URLs listed, once. code: write every "
-     "profile into remotion/src/profiles.generated.ts now (kept current anyway), so a film uses motion('<profile>') and profileTokens('<profile>'). move-home: a profile a git worktree kept in its own profiles/ goes to the main checkout's, which every "
-     "worktree shares. A build in no profile recreates its references as they are.",
-     S({"action": {"type": "string", "enum": ["list", "show", "set", "learn", "pin", "unpin", "motion", "drafted", "new", "draft", "digest", "code", "move-home"]},
+     "profile into remotion/src/profiles.generated.ts now (kept current anyway), so a film uses motion('<profile>') and profileTokens('<profile>'). list also shows the profiles the project's other workspaces (git worktrees) keep, marked "
+     "with where; a film here can be made in one, and changing one brings a copy here first. bring: copy one into this workspace now "
+     "(workspace: which one, replace: true to take its copy over this one's). move-home: with worktree_profiles \"main\", a profile a git "
+     "worktree kept in its own profiles/ goes to the main checkout's. A build in no profile recreates its references as they are.",
+     S({"action": {"type": "string", "enum": ["list", "show", "set", "learn", "pin", "unpin", "motion", "drafted", "new", "draft", "digest", "code", "move-home", "bring"]},
+        "workspace": {"type": "string", "description": "bring: the workspace (git worktree) to bring it from, by name or branch"},
+        "replace": {"type": "boolean", "description": "bring: replace this workspace's profile of the same name"},
         "fetch": {"type": "boolean", "description": "digest: also download the image URLs the sources list, once each (goes online)"},
         "sources": {"type": "array", "items": STR, "description": "draft: files in the project, or websites (acme.com, https://acme.com/about)"},
         "about": {"type": "string"}, "palette": {"type": "string", "description": "set: \"#hex name, #hex name\""},

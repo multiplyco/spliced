@@ -261,6 +261,15 @@ function rerender() {
   render(); renderTray(); paintNavCounts(); if (detailKey) { paintReview(); paintMomentPins(); }
 }
 document.addEventListener("focusout", () => setTimeout(() => { if (ui.pending && !/input|textarea/i.test(document.activeElement?.tagName || "")) rerender(); }, 50));
+/* ---------- the project's other checkouts: a git worktree (a Conductor workspace) or the main checkout ----------
+   Each keeps its own boards (its branch carries them home); what the others made is listed here, marked with where it
+   is (/api/elsewhere), and brought here with board.bring to be changed. The server says when one of them changes. */
+const ELSE = { checkouts: [], boards: [], newer: [] };
+async function loadElsewhere() {
+  if (!server) return;
+  try { const r = await fetch("/api/elsewhere", { cache: "no-store" }); if (r.ok) Object.assign(ELSE, await r.json()); } catch {}
+}
+const awayBoard = (name) => (state.boards[name] ? null : ELSE.boards.find((x) => x.name === name) || null);
 function connectLive() {
   if (!server || !window.EventSource) return;
   const es = new EventSource("/api/events");
@@ -282,6 +291,12 @@ function connectLive() {
     else if (m.type === "library") codeChanged("library");
     else if (m.type === "uploads") loadUploads().then(() => { if (!detailKey || !detailKey.startsWith("uploads/") || BY_KEY[detailKey]) rerender(); });
     else if (m.type === "state") { if (m.client !== CLIENT && m.rev !== state.rev) pull(m.by, m.summary); }
+    else if (m.type === "family") loadElsewhere().then(() => {   // another workspace changed: lists redraw, open pages stay put
+      const { view, parts } = route();
+      if (view === "boards" && (!parts[1] || awayBoard(decodeURIComponent(parts[1])))) rerender();
+      else if ((view === "build" || view === "profiles") && !parts[1]) rerender();
+      paintNavCounts();
+    });
     else if (m.type === "focus") {
       if (ui.follow) { location.hash = m.target; if (m.note) toast(`${SP.Ai}: ${m.note}`, 3600); }
       else toast(`${SP.Ai} points at ${decodeURIComponent(m.target.replace(/^#\//, ""))}${m.note ? ": " + m.note : ""}`, 3600);
@@ -635,7 +650,7 @@ function renderBase(hash) {
   else if (view === "styles") renderStyles();
   else if (view === "settings") renderSettings();
   else if (view === "setup") window.SetupView.render($("#main"));
-  else if (view === "boards") parts[1] ? renderBoards(decodeURIComponent(parts[1])) : renderBoardGrid();
+  else if (view === "boards") parts[1] ? (awayBoard(decodeURIComponent(parts[1])) ? renderAwayBoard(awayBoard(decodeURIComponent(parts[1]))) : renderBoards(decodeURIComponent(parts[1]))) : renderBoardGrid();
   else if (view === "profiles") window.Profiles.render($("#main"), parts[1] ? decodeURIComponent(parts[1]) : "");
   else if (view === "build") parts[1] ? build.renderFilm($("#main"), parts[1]) : build.renderList($("#main"));
   else if (view === "assets") { if (window.AssetsView) window.AssetsView.render($("#main")); else $("#main").innerHTML = `<div class="empty">Assets aren't available.</div>`; }
@@ -1612,7 +1627,7 @@ function renderBoardGrid() {
     const b = state.boards[n], br = b.brief || {}, items = b.items.filter((it) => BY_KEY[it.id]);
     const el = h(`<a class="bcard" href="#/boards/${encodeURIComponent(n)}" data-name="${esc(n)}" style="animation-delay:${Math.min(i, 20) * 30}ms" data-search="${esc([n, br.news, br.audience, br.notes, b.profile, ...b.items.map((it) => `${it.id} ${it.beat} ${it.copy} ${it.vo} ${it.note} ${BY_KEY[it.id]?.title || ""}`)].join(" "))}">
       <div class="bcover ${items.length ? "" : "empty"}">${items.length ? "" : `<span>${icon("layout-list")}Empty board</span>`}</div>
-      <div class="bbody"><div class="btitle"><b>${esc(n)}</b>${n === current ? `<span class="bcur" title="The board the tray adds to">current</span>` : ""}</div>
+      <div class="bbody"><div class="btitle"><b>${esc(n)}</b>${n === current ? `<span class="bcur" title="The board the tray adds to">current</span>` : ""}${newerBadge(n)}</div>
         ${br.news ? `<p>${esc(br.news)}</p>` : `<p class="dim">No brief yet</p>`}
         <div class="bmeta"><span>${b.items.length} beat${b.items.length === 1 ? "" : "s"}</span>${secs(b) ? `<span>${secs(b).toFixed(0)}s${br.length ? ` of ${br.length}s` : ""}</span>` : ""}<span>${esc(b.profile || SPLICED.default_profile)}</span><span class="bfilm"></span><span class="spacer"></span><span>${ago(b.updated)}</span></div></div></a>`);
     // the cover: the first beats' scenes as a mosaic (a film's poster once the board became a film)
@@ -1621,6 +1636,13 @@ function renderBoardGrid() {
     cov.classList.add(`n${Math.min(4, items.length)}`);
     grid.append(el);
   }));
+  // what the project's other workspaces made: shown here, brought here to be changed
+  if (ELSE.boards.length) {
+    main.append(h(`<h2 class="bx-group" title="${esc(`Boards made in another copy of this project (a git worktree, such as a Conductor workspace, or the main checkout). Each is kept where it was made and arrives when its branch is merged. Open one to read it; Edit here brings a copy into this workspace.`)}">In other workspaces<span>${ELSE.boards.length}</span></h2>`));
+    const ag = h(`<div class="bgrid"></div>`);
+    ELSE.boards.forEach((x, i) => ag.append(awayBoardCard(x, i)));
+    main.append(ag);
+  }
   ViewSearch.attach(head, "boards", { placeholder: "Search boards", cards: ".bgrid .bcard",
     count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} boards` : `${total} board${total === 1 ? "" : "s"}${server ? "" : " · saved in this browser"}`) });
   if (!names.length) main.append(h(`<div class="empty">No boards yet. A ${SP.term("board")} is your film's script: the ${SP.term("scene", "scenes")} you borrow, each with its words and its length. Press <b>New board</b>, or ask ${SP.ai} to put one together.</div>`));
@@ -1637,6 +1659,61 @@ function renderBoardGrid() {
   if (boardFilms) paintFilms(boardFilms);
   if (server) fetch("/api/productions").then((r) => r.json()).then((list) => { boardFilms = list; if (!onBoardPage() && $("#main").dataset.view === "boards") paintFilms(list); }).catch(() => {});
 }
+/** "Newer in kelowna": another workspace changed its copy of this board since this one's was saved. */
+function newerBadge(name) {
+  const x = ELSE.newer.find((y) => y.name === name);
+  return x ? `<span class="bcur bnewer" title="${esc(`${x.workspace.label} changed its copy of this board since (${String(x.updated).replace("T", " ")}). Open the board to compare or take that one.`)}">newer in ${esc(x.workspace.name)}</span>` : "";
+}
+/** A board another workspace keeps, as a card: its scenes as the cover where this library has them, and where it is. */
+function awayBoardCard(x, i) {
+  const b = x.board, br = b.brief || {}, items = (b.items || []).filter((it) => BY_KEY[it.id]), ws = x.workspace;
+  const el = h(`<a class="bcard baway" href="#/boards/${encodeURIComponent(x.name)}" data-name="${esc(x.name)}" style="animation-delay:${Math.min(i, 20) * 30}ms" data-search="${esc([x.name, br.news, br.notes, ws.name, ws.branch, ...(b.items || []).map((it) => `${it.beat} ${it.copy}`)].join(" "))}">
+      <div class="bcover ${items.length ? "" : "empty"}">${items.length ? "" : `<span>${icon("layout-list")}${(b.items || []).length ? "Its scenes are in that workspace's library" : "Empty board"}</span>`}</div>
+      <div class="bbody"><div class="btitle"><b>${esc(x.name)}</b><span class="bcur bws" title="${esc(`Kept in ${ws.label}${ws.main ? " (the main checkout)" : ""}`)}">${icon("git-branch")}${esc(ws.name)}</span></div>
+        ${br.news ? `<p>${esc(br.news)}</p>` : `<p class="dim">No brief yet</p>`}
+        <div class="bmeta"><span>${(b.items || []).length} beat${(b.items || []).length === 1 ? "" : "s"}</span>${secs(b) ? `<span>${secs(b).toFixed(0)}s</span>` : ""}<span class="spacer"></span><span>${esc(ws.branch)}</span></div></div></a>`);
+  const cov = $(".bcover", el);
+  items.slice(0, 4).forEach((it) => cov.append(thumb(BY_KEY[it.id], { scrub: false })));
+  cov.classList.add(`n${Math.min(4, items.length)}`);
+  return el;
+}
+/** Bring another workspace's board here (a copy this branch carries; theirs stays as it is), then open it. */
+async function bringBoard(x, replace = false) {
+  try {
+    const r = await fetch("/api/ops", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by: "browser", client: CLIENT, ops: [{ op: "board.bring", name: x.name, from: x.workspace.name, replace }] }) });
+    const j = await r.json();
+    if (!r.ok) return toast(j.error || "Couldn't bring it here", 6000);
+    await pull(); await loadElsewhere();
+    toast(`${x.name} is in this workspace now: changes here go with this branch`, 3600);
+    current = x.name; localStorage.setItem("cr.board", x.name); renderTray();
+    location.hash = `#/boards/${encodeURIComponent(x.name)}`; renderBoards(x.name);
+  } catch { toast("Couldn't reach the toolbox server"); }
+}
+/** A board another workspace keeps, read here: its brief and beats, with Edit here and Open in <workspace>. */
+function renderAwayBoard(x) {
+  const main = $("#main"); main.innerHTML = "";
+  const b = x.board, br = b.brief || {}, ws = x.workspace, items = b.items || [];
+  const head = h(`<div class="view-head"><h1><a class="crumb" href="#/boards" title="All boards">Boards</a><span class="sep">/</span><span>${esc(x.name)}</span></h1>
+    <span class="meta">${items.length} beats · ${secs(b).toFixed(1)}s${br.length ? ` of ${br.length}s` : ""} · in ${esc(ws.label)}</span><span class="spacer"></span>
+    <button class="icon-btn sm ghost" data-a="there" title="${esc(`Open ${ws.label} in Spliced${SP.native ? ", in its own window" : ""}, at this board`)}">${icon("external-link")}Open in ${esc(ws.name)}</button>
+    <button class="icon-btn sm primary" data-a="here" title="${esc(`Copy this board into this workspace to change it here: this branch carries your changes, and ${ws.name}'s board stays as it is`)}">${icon("pencil")}Edit here</button></div>`);
+  main.append(head);
+  $('[data-a="here"]', head).onclick = () => bringBoard(x);
+  $('[data-a="there"]', head).onclick = () => SP.openIn(ws, `#/boards/${encodeURIComponent(x.name)}`).catch((e) => toast(e.message, 6000));
+  main.append(h(`<div class="away-note">${icon("git-branch")}<span>This board is kept in <b>${esc(ws.label)}</b>${ws.main ? ", the main checkout" : ", another workspace of this project"}. You're reading it here; it arrives in this workspace when that branch is merged, or now with <b>Edit here</b>.</span></div>`));
+  if (br.news || br.audience || br.notes) main.append(h(`<div class="away-brief">${["news", "audience", "notes"].filter((k) => br[k]).map((k) => `<p><b>${k[0].toUpperCase() + k.slice(1)}:</b> ${esc(br[k])}</p>`).join("")}</div>`));
+  const list = h(`<div class="away-beats"></div>`);
+  let t = 0;
+  items.forEach((it, i) => {
+    const sc = BY_KEY[it.id], from = t; t += +it.seconds || 0;
+    const row = h(`<div class="away-beat"><span class="n">${i + 1}</span><div class="th"></div>
+      <div class="tx"><div class="k">${esc(it.beat || "")}<span>${tsf(from)}${it.seconds ? `–${tsf(t)}` : ""} · ${esc(it.id)}${sc ? "" : " (in that workspace's library)"}</span></div>
+      ${it.copy ? `<div class="cp">${esc(it.copy)}</div>` : ""}${it.vo ? `<div class="vo">${esc(it.vo)}</div>` : ""}${it.note ? `<div class="nt">${esc(it.note)}</div>` : ""}</div></div>`);
+    if (sc) $(".th", row).append(thumb(sc, { scrub: false }));
+    list.append(row);
+  });
+  main.append(items.length ? list : h(`<div class="empty">No beats yet.</div>`));
+}
 function renderBoards(name) {
   if (name && state.boards[name] && name !== current) { current = name; localStorage.setItem("cr.board", name); renderTray(); }
   const main = $("#main"); main.innerHTML = "";
@@ -1649,6 +1726,15 @@ function renderBoards(name) {
   main.append(head);
   $('[data-a="prompt"]', head).onclick = boardActs.prompt;
   $('[data-a="more"]', head).onclick = (e) => boardMenu(e.currentTarget);
+  const nw = ELSE.newer.find((y) => y.name === current);
+  if (nw) {   // another workspace changed its copy since: say so, with both ways to settle it
+    const note = h(`<div class="away-note">${icon("git-branch")}<span><b>${esc(nw.workspace.label)}</b> changed its copy of this board since this one was saved (${esc(String(nw.updated).replace("T", " "))}).</span><span class="spacer"></span>
+      <button class="icon-btn sm ghost" data-a="there" title="${esc(`Open ${nw.workspace.label} at this board`)}">Open in ${esc(nw.workspace.name)}</button>
+      <button class="icon-btn sm ghost" data-a="take" title="${esc(`Replace this workspace's board with ${nw.workspace.name}'s (this one is replaced, so its changes go)`)}">Take ${esc(nw.workspace.name)}'s</button></div>`);
+    $('[data-a="there"]', note).onclick = () => SP.openIn(nw.workspace, `#/boards/${encodeURIComponent(current)}`).catch((e) => toast(e.message, 6000));
+    $('[data-a="take"]', note).onclick = () => bringBoard({ name: current, workspace: nw.workspace }, true);
+    main.append(note);
+  }
   $(".board-switch", head).onclick = (e) => menu(e.currentTarget, [...Object.keys(state.boards).map((n) => ({ value: n, html: `<span class="lbl">${esc(n)}</span><span class="c">${state.boards[n].items.length}</span>`, on: n === current })), { value: "__new", sep: true, html: `${icon("plus")}<span class="lbl">New board</span>` }], (v) => (v === "__new" ? newBoard() : setCurrent(v)));
   if (server) fetch("/api/productions").then((r) => r.json()).then((list) => {
     const f = list.find((p) => p.engine === "remotion" && p.board === current);
@@ -2795,7 +2881,7 @@ $("#q").addEventListener("input", (e) => {
 });
 (async () => {
   await loadState();
-  if (server) await Promise.all([loadUploads(), loadOwn(true)]);
+  if (server) await Promise.all([loadUploads(), loadOwn(true), loadElsewhere()]);
   paintStatus();
   renderTray(); paintNavCounts();
   $("#board-pill").onclick = () => (document.body.classList.contains("no-tray") ? (location.hash = `#/boards/${encodeURIComponent(current)}`) : setTray(!ui.trayOpen));

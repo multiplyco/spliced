@@ -67,7 +67,9 @@ The sheet is how an agent that cannot watch video checks its own work.
 
 ## Git worktrees
 
-A film rendered in a git worktree lands in your main project folder, where Spliced shows it. Opened on your main project, Build lists the film under **In other workspaces**, with the workspace's name and branch, until the branch is merged.
+A film rendered in a git worktree lands in your main project folder, where Spliced shows it. Opened on your main project or any other workspace, Build lists the film under **In other workspaces**, with the workspace's name and branch, until the branch is merged. Its open button takes you to that workspace, to review it and leave notes there.
+
+While a film has no render of the whole film yet, its card in Build shows the newest render of one beat and says which.
 
 To keep renders with the branch instead, so they travel with it when you commit them:
 

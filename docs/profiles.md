@@ -88,16 +88,23 @@ A profile is a folder in the project, `profiles/<name>/`: `profile.json`, its wo
 
 ## Git worktrees
 
-A project has one set of profiles. In a git worktree (a Conductor workspace, say), Spliced reads and writes the main checkout's `profiles/`, so a profile drafted in one workspace is the one a film is built in in another, and the app opened anywhere shows the same ones. An edit made from a worktree lands in the main checkout: commit it there. `spliced profile` and `spliced profile show` say where they are.
+A project in git can have several checkouts: your main project folder and its git worktrees (each Conductor workspace is one). Each keeps its own profiles in its own `profiles/`, so a profile made or changed in a workspace travels with that workspace's branch and reaches your main project when the branch is merged, like code.
 
-A worktree that made a profile in its own `profiles/` before this still lists it, marked **Local**, and nothing in it is moved or written over. To share it:
+Every checkout also shows the profiles the others keep. **Profiles** lists them under **In other workspaces**, each marked with the workspace that keeps it, and `spliced profile` lists them the same way. A film here can be made in one of them.
+
+Change one (in the app, or with any `spliced profile` command) and a copy comes into this workspace first: the change goes with this branch, and the other workspace's copy stays as it is. When another workspace has changed its copy of a profile you have too, it is marked **newer in** that workspace, and you can take its copy:
 
 ```bash
-spliced profile move-home acme    # into the main checkout; refused if it already has an acme
+spliced profile bring acme                              # copy another workspace's profile here now
+spliced profile bring acme --from lisbon --replace      # take that workspace's copy over this one's
 ```
 
-To keep profiles with each branch instead, like code:
+A workspace that has no profiles of its own uses the default of the others.
+
+To have every worktree read and write the main checkout's `profiles/` instead, one store with its edits left uncommitted there:
 
 ```json
-{ "worktree_profiles": "worktree" }
+{ "worktree_profiles": "main" }
 ```
+
+With that setting, a profile a worktree made in its own `profiles/` is marked **Local**, and `spliced profile move-home acme` moves it to the main checkout.

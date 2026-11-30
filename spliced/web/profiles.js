@@ -31,6 +31,7 @@ async function post(body) {
   if (!r.ok) throw new Error(j.error || "Couldn't save it");
   list = j.profiles || list; def = j.default ?? def; starts = j.motions || starts;
   listeners.forEach((fn) => fn());
+  if (j.brought?.length) toast(`${j.brought[0]}: your change goes with this branch`, 4200);
   return j;
 }
 const get = (slug) => list.find((p) => p.slug === slug);
@@ -498,20 +499,22 @@ async function render(main, slug) {
     main.append(e, dz);
     return;
   }
-  const grid = h(`<div class="pf-grid"></div>`);
+  const grid = h(`<div class="pf-grid"></div>`), away = h(`<div class="pf-grid"></div>`);
   for (const p of list) {
     const c = h(`<a class="pf-card" href="#/profiles/${esc(p.slug)}" title="Open ${esc(p.name)}">
       <div class="pf-cover"></div>
-      <div class="pf-body"><div class="pf-t"><b>${esc(p.name)}</b>${p.slug === def ? `<span class="pf-badge on" title="Briefs start in this profile">${icon("check")}Default</span>` : ""}${p.local ? `<span class="pf-badge" title="Kept in this worktree's own profiles/ only, so other workspaces don't see it. ${esc(SP.cmd("profile", "move-home", p.slug))} moves it to the main checkout, where every workspace shares it">Local</span>` : ""}</div>
+      <div class="pf-body"><div class="pf-t"><b>${esc(p.name)}</b>${p.slug === def ? `<span class="pf-badge on" title="Briefs start in this profile">${icon("check")}Default</span>` : ""}${p.local ? `<span class="pf-badge" title="Kept in this worktree's own profiles/ only, so other workspaces don't see it. ${esc(SP.cmd("profile", "move-home", p.slug))} moves it to the main checkout, where every workspace shares it">Local</span>` : ""}${awayBadge(p)}</div>
       ${p.about ? `<p>${esc(p.about)}</p>` : ""}
       <div class="pf-meta"><span class="pf-dots">${dots(p.palette, 6)}</span>${p.font ? `<span style="font-family:${esc(faceCss(p.font))}">${esc(p.font)}</span>` : ""}<span>${p.scenes.length} scene${p.scenes.length === 1 ? "" : "s"}</span><span>${p.rules.length} rule${p.rules.length === 1 ? "" : "s"}</span></div></div></a>`);
     if (p.font_source === "google") googleFace(p.font);
     const cover = c.querySelector(".pf-cover");
     if (p.scenes.length >= 3) { cover.classList.add("scenes"); cover.innerHTML = thumbs(p.scenes, 3); }
     else cover.append(stage(p));
-    grid.append(c);
+    (p.away ? away : grid).append(c);
   }
-  main.append(grid, dz);
+  main.append(grid);
+  if (away.children.length) main.append(h(`<h2 class="bx-group" title="Profiles another copy of this project keeps (a git worktree, such as a Conductor workspace, or the main checkout). A film here can be made in one; changing one brings a copy into this workspace first, and this branch carries it">In other workspaces<span>${away.children.length}</span></h2>`), away);
+  main.append(dz);
   main.append(h(`<p class="pf-foot">Every brief you copy can choose a profile, or <b>No profile</b> to copy the reference as it is. Briefs start in the default.</p>`));
 }
 
@@ -566,6 +569,28 @@ function knobView(k) {
 }
 
 /* ---------- one profile ---------- */
+/** Where a profile is, as a badge: "in kelowna" when another workspace keeps it, "newer in kelowna" when that one changed it since. */
+function awayBadge(p) {
+  if (p.away) return `<span class="pf-badge" title="${esc(`Kept in ${p.away.label}${p.away.main ? " (the main checkout)" : ""}. A film here can be made in it; changing it brings a copy into this workspace first`)}">${icon("git-branch")}${esc(p.away.name)}</span>`;
+  if (p.newer_in) return `<span class="pf-badge" title="${esc(`${p.newer_in.label} changed its copy of this profile since this one was saved. Open the profile to take that one`)}">newer in ${esc(p.newer_in.name)}</span>`;
+  return "";
+}
+/** The note at the top of a profile another workspace keeps, or has changed since: where it is, and what to do. */
+function whereNote(p) {
+  const ws = p.away || p.newer_in;
+  if (!ws) return null;
+  const el = h(`<div class="away-note">${icon("git-branch")}<span>${p.away
+      ? `Kept in <b>${esc(ws.label)}</b>${ws.main ? ", the main checkout" : ", another workspace of this project"}. A film here can be made in it. Change anything and a copy comes into this workspace first: this branch carries your change, and ${esc(ws.name)}'s stays as it is.`
+      : `<b>${esc(ws.label)}</b> changed its copy of this profile since this one was saved.`}</span><span class="spacer"></span>
+    <button class="icon-btn sm ghost" data-a="there" title="${esc(`Open ${ws.label} at this profile`)}">Open in ${esc(ws.name)}</button>
+    <button class="icon-btn sm ghost" data-a="bring" title="${esc(p.away ? `Copy it into this workspace now` : `Replace this workspace's copy with ${ws.name}'s`)}">${p.away ? "Bring here" : `Take ${esc(ws.name)}'s`}</button></div>`);
+  el.querySelector('[data-a="there"]').onclick = () => SP.openIn(ws, `#/profiles/${p.slug}`).catch((e) => toast(e.message, 6000));
+  el.querySelector('[data-a="bring"]').onclick = async () => {
+    try { await post({ op: "bring", profile: p.slug, from: ws.name, replace: !p.away }); toast(`${p.name} is in this workspace now`); location.hash = `#/profiles/${p.slug}`; window.dispatchEvent(new HashChangeEvent("hashchange")); }
+    catch (e) { toast(e.message, 6000); }
+  };
+  return el;
+}
 function detail(main, slug) {
   let p = get(slug);
   main.innerHTML = "";
@@ -580,6 +605,8 @@ function detail(main, slug) {
     <button class="icon-btn sm" data-a="show" title="Copy the line that tells ${esc(SP.ai)} to read this profile">${icon("copy")}Copy for ${esc(SP.ai)}</button>
     <button class="icon-btn sm sq ghost" data-a="more" title="More: remove">${icon("ellipsis")}</button></div>`);
   main.append(head);
+  const note = whereNote(p);
+  if (note) main.append(note);
   const sw = head.querySelector('[role="switch"]');
   sw.onclick = async () => {
     const on = sw.getAttribute("aria-checked") !== "true";

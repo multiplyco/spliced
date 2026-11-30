@@ -1,11 +1,18 @@
 """Work on Spliced boards from the command line: how Claude builds and edits boards while you watch.
 
+A project in git can have several checkouts (its main checkout and git worktrees, which is what a Conductor
+workspace is). Each keeps its own boards in its own library/state.json and its branch carries them home; every
+checkout also lists the others' boards, marked with where they are.
+
 If the toolbox is running (spliced open), changes go through it and appear in every open tab at once;
 otherwise they're written to library/state.json and show up next time the app loads (a running toolbox also
 picks up the file within ~2s). SPLICED_OFFLINE=1 forces the file path.
 
-  spliced board boards                                  list boards
+  spliced board boards                                  list boards, and those the project's other workspaces made
   spliced board show "Areas launch v1" [--md]           the board as a script (brief, beats, copy, timecode)
+  spliced board bring "Areas launch v1" [--from <workspace>] [--replace]
+                                                        bring another workspace's board into this one (git carries it from here);
+                                                        changing a board kept in another workspace brings it first
   spliced board new "Areas launch v1" [--style acme] [--motion soft] [--folder branding-videos] [--news "..."] [--audience ..] [--aspect 16:9] [--length 40]
                                                         --style: the profile it is built in (spliced profile), none to recreate the
                                                         references as they are; without it, the project's default profile.
@@ -71,7 +78,24 @@ def server():
 
 
 def offline_note():
-    return f"the toolbox at {URL} serves another project, {OTHER[0]}" if OTHER[0] else "toolbox not running"
+    if not OTHER[0]:
+        return "toolbox not running"
+    c = paths.checkout(os.path.realpath(OTHER[0]))
+    if c:   # the app is open on another checkout of this project: it lists this workspace's boards too
+        return f"Spliced has {paths.checkout_label(c)} open, where this shows under In other workspaces"
+    return f"the toolbox at {URL} serves another project, {OTHER[0]}"
+
+
+def bring_first(name):
+    """Ops that bring board `name` here first when this checkout doesn't have it and another does (a change to a board
+    kept in another workspace is made on a copy here, so this branch carries it). Says so. [] when it is here."""
+    if not name or name in state()["boards"]:
+        return []
+    b, c = ts.find_elsewhere(name)
+    if not b:
+        return []
+    print(f"{name!r} is kept in {paths.checkout_label(c)}: brought into this workspace first")
+    return ts.bring_ops(name)
 
 
 def post(path, payload):
@@ -91,6 +115,10 @@ def state():
 
 
 def run(ops, quiet=False):
+    try:
+        ops = ts.expand_bring(ops, state())
+    except ts.OpError as e:
+        sys.exit(f"error: {e}")
     info = server()
     if info:
         res = post("/api/ops", {"by": BY, "client": "cli", "ops": ops})
@@ -154,12 +182,18 @@ def tcf(t):
 
 def show(name, md=False):
     st, lib = state(), library()
+    away = None
     if name not in st["boards"]:
-        sys.exit(f"no board {name!r}; boards: {', '.join(st['boards']) or 'none'}")
-    b = st["boards"][name]
+        b, c = ts.find_elsewhere(name)
+        if not b:
+            sys.exit(f"no board {name!r}; boards: {', '.join(st['boards']) or 'none'}")
+        away = c
+    else:
+        b = st["boards"][name]
     br = b.get("brief", {})
     total = sum((it.get("seconds") or 0) for it in b["items"])
     L = [f"# {name}", "",
+         *([f"In {paths.checkout_label(away)} (another workspace of this project): `{paths.CLI} board bring {json.dumps(name)}` brings it here", ""] if away else []),
          f"Profile: {style_of(b)[1]} · motion {b.get('profile', ts.DEFAULT_PROFILE)} · {len(b['items'])} beats · {total:.1f}s scripted" + (f" of {br['length']}s" if br.get("length") else "") + (f" · {br['aspect']}" if br.get("aspect") else ""),
          ""]
     for k in ("news", "audience", "notes"):
@@ -230,6 +264,9 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("boards")
     x = sub.add_parser("show"); x.add_argument("board"); x.add_argument("--md", action="store_true")
+    x = sub.add_parser("bring", help="bring another workspace's board into this one"); x.add_argument("board")
+    x.add_argument("--from", dest="where", help="the workspace (its name or branch), when more than one has it")
+    x.add_argument("--replace", action="store_true", help="replace this workspace's board of the same name")
     for name in ("new", "brief"):
         x = sub.add_parser(name); x.add_argument("board")
         for f in ("news", "audience", "aspect", "notes", "folder", "style"):
@@ -273,10 +310,25 @@ def main():
             tot = sum((it.get("seconds") or 0) for it in b["items"])
             print(f"{n:32} {b.get('profile', ts.DEFAULT_PROFILE):9} " + (f"{(b.get('folder') or '-'):20} " if paths.FOLDERS else "")
                   + f"{len(b['items']):3} beats  {tot:5.1f}s  updated {b.get('updated', '')}")
+        other = ts.elsewhere(st)
+        if other["boards"]:
+            print("\nIn other workspaces (`board bring` brings one here):")
+            for x in other["boards"]:
+                b = x["board"]
+                tot = sum((it.get("seconds") or 0) for it in b.get("items", []))
+                print(f"{x['name']:32} {len(b.get('items', [])):3} beats  {tot:5.1f}s  in {x['workspace']['label']}  updated {b.get('updated', '')}")
+        for x in other["newer"]:
+            print(f"{x['name']!r} is newer in {x['workspace']['label']} ({x['updated']}): `{paths.CLI} board bring {json.dumps(x['name'])} --from {x['workspace']['name']} --replace` takes that one")
         info = server()
         print(f"\nrev {st['rev']} · " + (f"toolbox live at {URL} ({info['live_tabs']} tabs open), serving {info['root']}" if info else offline_note()))
     elif a.cmd == "show":
         show(a.board, a.md)
+    elif a.cmd == "bring":
+        try:
+            ops = ts.bring_ops(a.board, a.where, a.replace, state())
+        except ts.OpError as e:
+            sys.exit(f"error: {e}")
+        run(ops)
     elif a.cmd in ("new", "brief"):
         brief = {k: getattr(a, k) for k in ("news", "audience", "aspect", "notes", "length") if getattr(a, k) is not None}
         items = []
@@ -294,6 +346,7 @@ def main():
             if folder and folder != "-":
                 op["folder"] = folder
         else:
+            pre = bring_first(a.board)
             op = {"op": "board.set", "name": a.board, "brief": brief}
             if a.profile:
                 op["profile"] = a.profile
@@ -301,7 +354,7 @@ def main():
                 op["style"] = "" if a.style == "default" else a.style
             if a.folder is not None:
                 op["folder"] = "" if a.folder == "-" else a.folder
-        run([op] + [{"op": "item.add", "board": a.board, **it} for it in items])
+        run((pre if a.cmd == "brief" else []) + [op] + [{"op": "item.add", "board": a.board, **it} for it in items])
     elif a.cmd == "add":
         op = {"op": "item.add", "board": a.board, "id": a.scene}
         for f in ("beat", "copy", "vo", "note", "seconds", "at"):
@@ -309,22 +362,22 @@ def main():
                 op[f] = getattr(a, f)
         if a.time is not None:
             op["t"] = a.time
-        run([op])
+        run(bring_first(a.board) + [op])
     elif a.cmd == "edit":
         patch = {f: getattr(a, f) for f in ("beat", "copy", "vo", "note", "seconds") if getattr(a, f) is not None}
         if a.scene:
             patch["id"] = a.scene
         if a.time is not None:
             patch["t"] = "" if a.time.lower() in ("none", "") else a.time
-        run([{"op": "item.update", "board": a.board, "n": a.n, "patch": patch}])
+        run(bring_first(a.board) + [{"op": "item.update", "board": a.board, "n": a.n, "patch": patch}])
     elif a.cmd == "rm":
-        run([{"op": "item.remove", "board": a.board, "n": a.n}])
+        run(bring_first(a.board) + [{"op": "item.remove", "board": a.board, "n": a.n}])
     elif a.cmd == "mv":
-        run([{"op": "item.move", "board": a.board, "n": a.n, "to": a.to}])
+        run(bring_first(a.board) + [{"op": "item.move", "board": a.board, "n": a.n, "to": a.to}])
     elif a.cmd == "folder":
-        run([{"op": "board.set", "name": a.board, "folder": "" if a.folder == "-" else a.folder}])
+        run(bring_first(a.board) + [{"op": "board.set", "name": a.board, "folder": "" if a.folder == "-" else a.folder}])
     elif a.cmd == "rename":
-        run([{"op": "board.rename", "name": a.board, "to": a.to}])
+        run(bring_first(a.board) + [{"op": "board.rename", "name": a.board, "to": a.to}])
     elif a.cmd == "delete":
         run([{"op": "board.delete", "name": a.board}])
     elif a.cmd == "review":

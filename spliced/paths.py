@@ -314,11 +314,11 @@ def render_home():
 
 
 # Profiles in a git worktree, spliced.json "worktree_profiles":
-#   "main"      (the default) every worktree reads and writes the main checkout's profiles/: one store, so a profile
-#               drafted in one workspace is the one a film is built in in another, and the app opened anywhere sees it.
-#               An edit made from a worktree lands in the main checkout (commit it there).
-#   "worktree"  each worktree keeps its own profiles/, carried by the branch like code
-WORKTREE_PROFILES = CONFIG.get("worktree_profiles") if CONFIG.get("worktree_profiles") in ("main", "worktree") else "main"
+#   "worktree"  (the default) each worktree keeps its own profiles/, carried by the branch like code and merged home
+#               with it. The profiles of the project's other checkouts are listed beside them, marked with where they
+#               are, and a film can be made in one; changing one brings a copy here first (profiles.every)
+#   "main"      every worktree reads and writes the main checkout's profiles/: one store, edits land there uncommitted
+WORKTREE_PROFILES = CONFIG.get("worktree_profiles") if CONFIG.get("worktree_profiles") in ("main", "worktree") else "worktree"
 
 
 def profile_home():
@@ -346,6 +346,57 @@ def _main_checkout():
     main = os.path.dirname(os.path.realpath(lines[1]))           # <main>/.git -> <main>
     prefix = lines[2].strip() if len(lines) > 2 else ""          # the project's place inside the repo
     return os.path.join(main, prefix).rstrip("/") if main else None
+
+
+# ---------- the project's other checkouts: its main checkout and every git worktree of it ----------
+# A Conductor workspace is a git worktree: one branch, its own boards, profiles and films. Each checkout keeps what it
+# makes (git carries it home in the merge), and every checkout shows what the others have made, marked with where
+# it is (toolbox_state.elsewhere, profiles.every, film.workspace_films). A change to one of those brings it here first.
+_CHECKOUTS = {"at": 0.0, "list": None}
+
+
+def checkouts():
+    """The project's other checkouts, this one left out: the main checkout (when this is a worktree of one) and every
+    other git worktree, each as {path (the project folder in it), branch, name (the worktree's folder), main}. Asked of
+    git at most every few seconds; [] when the project isn't in git."""
+    import time
+    if _CHECKOUTS["list"] is not None and time.time() - _CHECKOUTS["at"] < 5:
+        return _CHECKOUTS["list"]
+    found = []
+    try:
+        prefix = subprocess.run(["git", "rev-parse", "--show-prefix"], cwd=ROOT, capture_output=True, text=True, timeout=5).stdout.strip()
+        out = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=ROOT, capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        out = None
+    if out is not None and not out.returncode:
+        here = os.path.realpath(ROOT)
+        for i, block in enumerate(out.stdout.strip().split("\n\n")):
+            kv = dict((line.split(" ", 1) + [""])[:2] for line in block.splitlines() if line)
+            if "worktree" not in kv or "bare" in kv:
+                continue
+            proj = os.path.realpath(os.path.join(kv["worktree"], prefix))
+            if proj != here and os.path.isfile(os.path.join(proj, MARKER)):
+                found.append({"path": proj, "branch": kv.get("branch", "").replace("refs/heads/", "") or "(detached)",
+                              "name": os.path.basename(kv["worktree"].rstrip("/")), "main": i == 0})   # git lists the main checkout first
+    _CHECKOUTS.update(at=time.time(), list=found)
+    return found
+
+
+def checkout(name_or_path):
+    """One of checkouts() by its name, branch or path, or None."""
+    want = str(name_or_path or "")
+    real = os.path.realpath(want) if os.sep in want else ""
+    return next((c for c in checkouts() if want in (c["name"], c["branch"]) or (real and real == c["path"])), None)
+
+
+def in_checkout(c, path):
+    """The same place as `path` (a path in this project) in another checkout `c`."""
+    return os.path.join(c["path"], os.path.relpath(path, ROOT))
+
+
+def checkout_label(c):
+    """How a person is told where something is: the workspace's name and its branch."""
+    return f"{c['name']} · {c['branch']}" if c.get("branch") and c["branch"] != c["name"] else c["name"]
 
 
 MEDIA_EXT = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".svg",

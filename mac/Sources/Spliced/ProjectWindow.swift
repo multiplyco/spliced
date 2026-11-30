@@ -7,6 +7,8 @@ import WebKit
 /// downloads, Finder.
 final class ProjectWindowController: NSWindowController, NSWindowDelegate {
     let project: URL
+    /// Where the page opens first (a route such as "#/boards/Launch"), when another window sent this one here.
+    var startRoute: String?
     let server: Server
     private var web: SplicedWebView!
     var webView: WKWebView { web }
@@ -110,7 +112,14 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
             overlay.isHidden = false
         case .ready(let url):
             origin = url
-            if web.url == nil || web.url?.port != url.port { web.load(URLRequest(url: url)) }
+            if web.url == nil || web.url?.port != url.port {
+                var first = url
+                if let r = startRoute, r.hasPrefix("#/"), var c = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                    c.fragment = String(r.dropFirst()); first = c.url ?? url
+                }
+                startRoute = nil
+                web.load(URLRequest(url: first))
+            }
             status.phase = .starting   // the overlay goes when the page has drawn (didFinish)
         case .failed(let why):
             status.phase = .failed(why)
@@ -411,6 +420,10 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
                 menu.popUp(positioning: nil, at: at ?? pointer, in: self.drag)
                 answer(true)
             }
+        case "openProject":   // another checkout of this project (a git worktree): its own window, at a route
+            guard let app = NSApp.delegate as? AppDelegate, let path = body["path"] as? String, Projects.isProject(URL(fileURLWithPath: path)) else { return answer(false) }
+            app.open(URL(fileURLWithPath: path), route: body["route"] as? String)
+            answer(true)
         case "reveal":
             if let rel = body["path"] as? String {
                 let u = project.appendingPathComponent(rel).standardizedFileURL

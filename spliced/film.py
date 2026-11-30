@@ -1189,31 +1189,15 @@ def slugs():
 
 
 def worktrees():
-    """The project's other git worktrees (Conductor workspaces, `git worktree add`), for a main checkout:
-    [(the project's folder in it, its branch, the worktree's name)]. A worktree itself has none."""
-    if paths.main_checkout():
-        return []
-    try:
-        prefix = subprocess.run(["git", "rev-parse", "--show-prefix"], cwd=ROOT, capture_output=True, text=True, timeout=5).stdout.strip()
-        out = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=ROOT, capture_output=True, text=True, timeout=5)
-    except (OSError, subprocess.SubprocessError):
-        return []
-    if out.returncode:
-        return []
-    found, here = [], os.path.realpath(ROOT)
-    for block in out.stdout.strip().split("\n\n"):
-        kv = dict((line.split(" ", 1) + [""])[:2] for line in block.splitlines() if line)
-        if "worktree" not in kv or "bare" in kv:
-            continue
-        proj = os.path.realpath(os.path.join(kv["worktree"], prefix))
-        if proj != here and os.path.isfile(os.path.join(proj, paths.MARKER)):
-            found.append((proj, kv.get("branch", "").replace("refs/heads/", "") or "(detached)", os.path.basename(kv["worktree"].rstrip("/"))))
-    return found
+    """The project's other checkouts (its main checkout, every git worktree): [(the project's folder in it, its branch,
+    the worktree's name)]. See paths.checkouts."""
+    return [(c["path"], c["branch"], c["name"]) for c in paths.checkouts()]
 
 
 def workspace_films():
-    """Remotion films that so far exist only in another worktree of this project: what is being made in a Conductor
-    workspace before its branch is merged. Their renders came here (worktree_renders "main"), so they play here too."""
+    """Remotion films that exist only in another checkout of this project: what is being made in another Conductor
+    workspace before its branch is merged, or what the main checkout has that this branch doesn't yet. Their renders
+    are in the main checkout (worktree_renders "main"), so they play here too."""
     here, out = set(slugs()), []
     for proj, branch, name in worktrees():
         fd = os.path.join(proj, os.path.relpath(FILMS_DIR, ROOT))
@@ -1226,7 +1210,8 @@ def workspace_films():
                 continue
             if p:
                 here.add(slug)
-                p["workspace"] = {"branch": branch, "path": proj, "name": name}
+                c = paths.checkout(proj) or {}
+                p["workspace"] = {"branch": branch, "path": proj, "name": name, "main": bool(c.get("main"))}
                 out.append(p)
     return out
 
@@ -1242,9 +1227,11 @@ def summaries():
             "beats": [{"id": b["id"], "n": b["n"], "title": b["title"], "start": b["start"], "end": b["end"], "status": b["status"], "review": bool(b["review"]),
                        "ref": (b.get("refs") or [None])[0]} for b in p["beats"]],
             "renders": len(p["renders"]), "latest": r0 and {"name": r0["name"], "file": r0["file"], "mtime": r0["mtime"], "stale": r0["stale"], "code_newer": r0["code_newer"]},
-            # the newest render of the whole film (not one beat), for the Build list's poster and hover preview
-            "full": (lambda f: f and {"name": f["name"], "file": f["file"], "mtime": f["mtime"], "offset": f.get("offset", 0), "beats": f.get("beats")})(
-                next((r for r in p["renders"] if not r.get("beat")), None)),
+            # the newest render of the whole film, for the Build list's poster and hover preview; while there is none yet,
+            # the newest render of one beat, marked partial (the card says which beat it shows)
+            "full": (lambda f: f and {"name": f["name"], "file": f["file"], "mtime": f["mtime"], "offset": f.get("offset", 0), "beats": f.get("beats"),
+                                      **({"partial": True, "beat": f["beat"], "span": f.get("span")} if f.get("beat") else {})})(
+                next((r for r in p["renders"] if not r.get("beat")), None) or next((r for r in p["renders"] if r.get("beat")), None)),
             "pins": len([x for x in p.get("pins", []) if x.get("status") != "done"]),
             "updated": max([r0["mtime"] if r0 else 0, os.path.getmtime(os.path.join(ROOT, p["storyboard"]))]),
             **({"workspace": p["workspace"]} if p.get("workspace") else {}),
@@ -1352,9 +1339,18 @@ def new_from_board(slug, board_name, items=None, profile=None, folder=None, styl
     if os.path.exists(os.path.join(d, "storyboard.json")):
         raise FileExistsError(f"{rel(d)}/storyboard.json already exists")
     bd = (load_json(paths.state_file(), {}) or {}).get("boards", {}).get(board_name)
+    if bd is None and items is None:
+        # a board another workspace of this project made: brought here first, so the film and its board travel together
+        import toolbox_state as ts
+        away, c = ts.find_elsewhere(board_name)
+        if away:
+            import board as boards
+            boards.run(ts.bring_ops(board_name), quiet=True)
+            print(f"The board {board_name!r} is kept in {paths.checkout_label(c)}: brought into this workspace beside the film.")
+            bd = away
     if items is None:
         if bd is None:
-            raise KeyError(f"no board called {board_name!r} in library/state.json")
+            raise KeyError(f"no board called {board_name!r} in library/state.json, or in another workspace of this project")
         items, profile = bd.get("items", []), profile or bd.get("profile")
     # the profile it is made in, fixed now: a later change of the project's default doesn't move a film already started
     style = style or (bd or {}).get("style") or profiles.default() or profiles.NONE

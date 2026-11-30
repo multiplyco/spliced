@@ -452,8 +452,12 @@ def media(relpath, hidden_ok=((".cache", "sound"),)):
     if not segs or any(s.startswith(".") for s in rest) or not segs[-1].lower().endswith(MEDIA_EXT):
         return None
     try:
-        p = resolve(home + "/".join(segs), main_ok=bool(home))
+        p = os.path.realpath(resolve(home + "/".join(segs), main_ok=bool(home)))
     except ValueError:
+        return None
+    m = main_checkout() if home else None
+    roots = [os.path.realpath(ROOT)] + ([os.path.realpath(m)] if m else [])
+    if not any(p.startswith(r + os.sep) for r in roots):   # (resolve holds it inside already: said again where it is used)
         return None
     return p if os.path.isfile(p) else None
 

@@ -180,8 +180,8 @@ def motions_file():
 def _local_only(slug):
     """A profile this worktree made in its own profiles/ (before profiles went home) that the store has no namesake of."""
     slug = _slug(slug)
-    return (store() != LOCAL and os.path.isfile(os.path.join(LOCAL, slug, "profile.json"))
-            and not os.path.isdir(os.path.join(store(), slug)))
+    return (store() != LOCAL and os.path.isfile(os.path.join(_in(LOCAL, slug), "profile.json"))
+            and not os.path.isdir(_in(store(), slug)))
 
 
 def _in(base, slug):

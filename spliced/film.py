@@ -31,6 +31,7 @@ usage:
   spliced film edit <slug> set fast value=17       # change film.json in small steps and compile (also retime, move,
                                                    # remove, film; or JSON edits: '[{"op": "retime", ...}]')
   spliced film check <slug>                        # HyperFrames' check, cut to what to fix, each with its scene
+  spliced film guide [<topic> [<arg>]]             # one short section: scenes, scene <type>, edits, motion, variables, check, craft, sound
   spliced film move <slug> <folder>                # put a film in one of the project's folders (- for none), renders too
   spliced film mark <slug> <beat> <status> [--done "what changed"]
   spliced film render <slug> [--beat <id>] [--scale 0.5] [--note "..."]
@@ -1945,6 +1946,18 @@ def cmd_check(a):
         sys.exit(1)
 
 
+def cmd_guide(a):
+    import hfguide
+    prof = None
+    if a.film:
+        try:
+            spec = hf.load(hf_dir(a.film)) or {}
+            prof = {**(film_profile(spec, hf_dir(a.film)).get("motion") or {}), **(spec.get("motion") or {})}
+        except (hf.SpecError, KeyError):
+            prof = None
+    print(hfguide.guide(a.topic, a.arg, prof))
+
+
 def cmd_mark(a):
     p = update_beat(a.slug, a.beat, {"status": a.status}, done=a.done)
     b = next(x for x in p["beats"] if x["id"] == a.beat)
@@ -2508,6 +2521,9 @@ def main():
     s = sub.add_parser("check", help="HyperFrames' check of a film (lint, layout, contrast, timing), in a few lines")
     s.add_argument("slug"); s.add_argument("--limit", type=int, default=8); s.add_argument("--all", action="store_true", help="every finding, also the ones a compiled film always has")
     s.add_argument("--timeout", type=int, default=600); s.set_defaults(fn=cmd_check)
+    s = sub.add_parser("guide", help="one short section on making a HyperFrames film: scenes, scene <type>, edits, motion, variables, check, craft, sound")
+    s.add_argument("topic", nargs="?"); s.add_argument("arg", nargs="?"); s.add_argument("--film", help="motion: the film whose profile to describe")
+    s.set_defaults(fn=cmd_guide)
     s = sub.add_parser("specimen", help="a HyperFrames film that shows every scene and move of the kit, in a profile")
     s.add_argument("slug", nargs="?", default="kit-specimen"); s.add_argument("--profile", help="the profile to show it in (default: the project's)")
     s.add_argument("--force", action="store_true"); s.set_defaults(fn=cmd_specimen)

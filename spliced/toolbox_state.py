@@ -25,9 +25,12 @@ A moment is one exact frame the person pointed at: a scene key and a time in tha
 
 Operations (a list of dicts, applied in order, all or nothing):
   review.set   {key, patch: {fav, verdict, note}}           empty / false / null values clear a field
-  board.create {name, profile?, style?, folder?, brief?, items?}   folder: one of the project's folders (default: none)
+  board.create {name, profile?, style?, folder?, brief?, items?, from?}   folder: one of the project's folders (default: none)
                profile: its motion profile. style: the profile (profiles/<slug>) it is built in, "none" to recreate
                the references as they are; absent, the project's default profile
+               from: the checkout it is brought from (bring_ops): its scenes are taken as they are, since they may
+               be in that checkout's library and not yet in this one's
+  board.bring  {name, from?, replace?}   another checkout's board brought here (expand_bring turns it into the ops above)
   board.rename {name, to}
   board.delete {name}
   board.set    {name, profile?, style?, folder?, brief?: {...merged}}   folder "" takes it out of its folder, style "" back to the default
@@ -226,10 +229,13 @@ def apply(state, ops, by="someone", known=None):
                 b["style"] = _style(op)
             for it in op.get("items") or []:
                 _only(it, ["uid"] + ITEM_FIELDS, "items")
-                b["items"].append({"uid": it.get("uid") or uid(), "beat": "", "copy": "", "vo": "", "note": "", **_clean_item(it, known)})
+                b["items"].append({"uid": it.get("uid") or uid(), "beat": "", "copy": "", "vo": "", "note": "",
+                                   **_clean_item(it, None if op.get("from") else known)})
+            if op.get("from"):
+                b["created"] = str(op.get("created") or b["created"])[:10]
             s["boards"][name] = b
             results.append({"board": name})
-            notes.append(f"created board {name!r}")
+            notes.append(f"brought board {name!r} from {op['from']}" if op.get("from") else f"created board {name!r}")
         elif kind == "board.rename":
             b = _board(s, op["name"])
             to = str(op["to"]).strip()
@@ -345,6 +351,82 @@ def apply(state, ops, by="someone", known=None):
     else:
         summary = ""
     return s, results, summary
+
+
+# ---------- boards in the project's other checkouts (paths.checkouts): seen here, brought here to be changed ----------
+def _content(b):
+    """What a board says, without when it was saved: two copies with the same content are the same board."""
+    return json.dumps({k: v for k, v in b.items() if k not in ("updated", "created")}, sort_keys=True, ensure_ascii=False)
+
+
+def elsewhere(state=None):
+    """The boards of the project's other checkouts, as this one should show them:
+    "boards": each one this checkout has no board of that name for, with where it is (the main checkout first, so a
+    board in several places is shown once); "newer": boards this checkout has too that another checkout has changed
+    since (later `updated`, different content), with where. Read from their library/state.json, never written."""
+    state = state or load()
+    mine = state["boards"]
+    away, newer, seen = [], [], set()
+    for c in paths.checkouts():
+        other = load(paths.in_checkout(c, STATE))["boards"]
+        where = {"name": c["name"], "branch": c["branch"], "path": c["path"], "main": c["main"], "label": paths.checkout_label(c)}
+        for name, b in other.items():
+            if name in mine:
+                if str(b.get("updated") or "") > str(mine[name].get("updated") or "") and _content(b) != _content(mine[name]):
+                    newer.append({"name": name, "updated": b.get("updated") or "", "workspace": where})
+            elif name not in seen:
+                seen.add(name)
+                away.append({"name": name, "board": b, "workspace": where})
+    away.sort(key=lambda x: str(x["board"].get("updated") or ""), reverse=True)
+    return {"boards": away, "newer": newer}
+
+
+def find_elsewhere(name, where=None):
+    """A board of another checkout by name, optionally from one checkout (its name, branch or path): (board, checkout)
+    or (None, None). With no `where`, the newest copy of it."""
+    best, only = (None, None), paths.checkout(where) if where else None
+    if where and not only:
+        raise OpError(f"no workspace of this project called {where!r} (workspaces: {', '.join(c['name'] for c in paths.checkouts()) or 'none'})")
+    for c in paths.checkouts():
+        if only and c["path"] != only["path"]:
+            continue
+        b = load(paths.in_checkout(c, STATE))["boards"].get(name)
+        if b and (best[0] is None or str(b.get("updated") or "") > str(best[0].get("updated") or "")):
+            best = (b, c)
+    return best
+
+
+def bring_ops(name, where=None, replace=False, state=None):
+    """The ops that bring another checkout's board `name` here, as it is there: one board.create (after a
+    board.delete of this checkout's own copy with `replace`). Raises OpError when no other checkout has it, or this
+    one already has a board of that name and `replace` isn't given."""
+    b, c = find_elsewhere(name, where)
+    if not b:
+        raise OpError(f"no other workspace of this project has a board called {name!r}"
+                      + (f" ({where})" if where else ""))
+    mine = (state or load())["boards"]
+    if name in mine and not replace:
+        raise OpError(f"this workspace has a board called {name!r} already: bring {paths.checkout_label(c)}'s with replace")
+    op = {"op": "board.create", "name": name, "from": paths.checkout_label(c), "created": b.get("created") or "",
+          "profile": b.get("profile") if b.get("profile") in PROFILES else DEFAULT_PROFILE, "brief": {k: v for k, v in (b.get("brief") or {}).items() if k in BRIEF_FIELDS},
+          "items": [{k: v for k, v in it.items() if k in ["uid"] + ITEM_FIELDS and v not in (None, "")} for it in b.get("items") or []]}
+    if b.get("style"):
+        op["style"] = b["style"]
+    if b.get("folder") and paths.clean_folder(b["folder"]) in paths.FOLDER_NAMES:
+        op["folder"] = b["folder"]
+    return ([{"op": "board.delete", "name": name}] if name in mine and replace else []) + [op]
+
+
+def expand_bring(ops, state=None):
+    """Ops with every board.bring {name, from?, replace?} turned into the ops that bring that board (bring_ops).
+    Run before apply by everything that takes ops (the server, the command line, MCP)."""
+    out = []
+    for op in ops:
+        if isinstance(op, dict) and op.get("op") == "board.bring":
+            out += bring_ops(str(op.get("name") or ""), op.get("from") or None, bool(op.get("replace")), state)
+        else:
+            out.append(op)
+    return out
 
 
 def known_scenes():

@@ -71,4 +71,4 @@ Turning the sound on brings the volume knob back up if it was all the way down.
 
 ## Folders and workspaces
 
-Build groups films by [folder](assets-and-folders.md), and the filter above shows one folder or everything. A film rendered in a git worktree lands in your main project folder, and Build lists it under **In other workspaces** until its branch is merged. See [Render and review](rendering.md).
+Build groups films by [folder](assets-and-folders.md), and the filter above shows one folder or everything. A film being made in another git worktree (a Conductor workspace, say) or in your main project folder is listed under **In other workspaces** until its branch is merged; its open button takes you there. See [Render and review](rendering.md).

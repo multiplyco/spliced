@@ -24,10 +24,14 @@ project's remotion/src/profiles.generated.ts (write_code: on every change, `spli
 its motion as data plus its palette, typefaces and logo. The kit derives the full motion profile from them
 (lib/motion/derive.ts), so a film says motion('<profile>') and profileTokens('<profile>') with nothing written by hand.
 
-One store per project: in a git worktree (a Conductor workspace, `git worktree add`) the profiles are the main
-checkout's (paths.profile_dir, spliced.json "worktree_profiles"), so every worktree and the app see the same ones and
-an edit made from a worktree lands there. A profile a worktree made in its own profiles/ before that is still listed,
-marked local, and never written over; `spliced profile move-home <profile>` moves it to the main checkout.
+In git, each checkout keeps its own profiles/ (a Conductor workspace is a git worktree): its branch carries them and
+the merge brings them home (spliced.json "worktree_profiles", paths.profile_dir). The profiles of the project's other
+checkouts are listed after this one's, each marked with where it is (`away`), and a film here can be made in one.
+Changing one brings a copy here first (bring): the change is this branch's, and the other workspace's stays as it was.
+A profile this checkout has that another has changed since is marked `newer_in`; `spliced profile bring <profile>
+--replace` takes that one. With "worktree_profiles": "main", every worktree reads and writes the main checkout's
+profiles/ instead (edits land there, uncommitted); a profile a worktree made in its own profiles/ then is listed
+marked local, and `spliced profile move-home <profile>` moves it to the main checkout.
 
 A project from before profiles had one brand (spliced.json) and remotion/docs/HOUSE.md: `spliced setup` makes them
 its first profile, once, and leaves both files where they were.
@@ -58,7 +62,10 @@ its first profile, once, and leaves both files where they were.
   spliced profile digest <profile> [--fetch] [--force]   its sources digested into digest/ (only when they changed);
                                                     --fetch also downloads the image URLs its JSON lists, once each
   spliced profile code                              write remotion/src/profiles.generated.ts now (it is kept current anyway)
-  spliced profile move-home <profile>               a profile kept in this worktree's own profiles/ goes to the main checkout's
+  spliced profile bring <profile> [--from <workspace>] [--replace]   a profile another workspace of the project keeps
+                                                    is copied into this one (changing one does this first)
+  spliced profile move-home <profile>               ("worktree_profiles": "main") a profile kept in this worktree's own
+                                                    profiles/ goes to the main checkout's
 """
 import argparse, datetime as dt, json, os, re, shutil, sys
 
@@ -177,9 +184,86 @@ def _local_only(slug):
             and not os.path.isdir(os.path.join(store(), slug)))
 
 
-def _dir(slug):
+def _own_dir(slug):
     slug = _slug(slug)
     return os.path.join(LOCAL, slug) if _local_only(slug) else os.path.join(store(), slug)
+
+
+def _is_profile(d):
+    return os.path.isfile(os.path.join(d, "profile.json"))
+
+
+def _away_stores():
+    """[(checkout, its profiles folder)] of the project's other checkouts (paths.checkouts: the main checkout first),
+    leaving out the folders this checkout reads its own from."""
+    mine = {os.path.realpath(store()), os.path.realpath(LOCAL)}
+    out = []
+    for c in paths.checkouts():
+        d = os.path.realpath(paths.in_checkout(c, LOCAL))
+        if d not in mine and d not in {x[1] for x in out} and os.path.isdir(d):
+            out.append((c, d))
+    return out
+
+
+def _away(slug, where=None):
+    """(checkout, folder) of the other checkout that keeps profile `slug` (the given one, else the first that has it),
+    or (None, None)."""
+    only = paths.checkout(where) if where else None
+    for c, d in _away_stores():
+        if (not only or c["path"] == only["path"]) and _is_profile(os.path.join(d, slug)):
+            return c, os.path.join(d, slug)
+    return None, None
+
+
+def _dir(slug):
+    """Where profile `slug` is read from: this checkout's own, else the other checkout that keeps it."""
+    own = _own_dir(slug)
+    if _is_profile(own):
+        return own
+    c, d = _away(_slug(slug))
+    return d or own
+
+
+BROUGHT = []   # what bring_here did in this process, for the command line and the server to say
+
+
+def bring(slug, where=None, replace=False):
+    """Copy another checkout's profile `slug` into this one's store, as it is there. Refuses when this checkout has one
+    of that name, unless `replace` (this one's is kept in .cache/profiles-removed/ first). Returns the new folder."""
+    slug = _slug(slug)
+    c, src = _away(slug, where)
+    if not src:
+        raise KeyError(f"no other workspace of this project keeps a profile called {slug!r}" + (f" ({where})" if where else ""))
+    dest = os.path.join(store(), slug)
+    if _is_profile(dest):
+        if not replace:
+            raise ValueError(f"this workspace has a profile called {slug!r} already: --replace takes {paths.checkout_label(c)}'s")
+        keep = os.path.join(paths.ROOT, ".cache", "profiles-removed", dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
+        os.makedirs(keep, exist_ok=True)
+        shutil.move(dest, os.path.join(keep, slug))
+    os.makedirs(store(), exist_ok=True)
+    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".*"))
+    mine = [p for p in every() if p["default"] and not p.get("away") and p["slug"] != slug]
+    if mine:   # this checkout's default stays its default
+        with open(os.path.join(dest, "profile.json")) as f:
+            j = json.load(f)
+        if j.get("default"):
+            j["default"] = False
+            _write(os.path.join(dest, "profile.json"), json.dumps(j, indent=1, ensure_ascii=False) + "\n")
+    write_code()
+    return dest
+
+
+def _here(slug):
+    """Before a change: a profile kept in another checkout is brought into this one first, so the change is this
+    branch's and the other workspace's copy stays as it was."""
+    slug = _slug(slug)
+    if _is_profile(_own_dir(slug)):
+        return
+    c, d = _away(slug)
+    if d:
+        bring(slug)
+        BROUGHT.append(f"{slug} is kept in {paths.checkout_label(c)}: brought into this workspace first")
 
 
 def shown(path):
@@ -227,6 +311,7 @@ def _motion(v):
 
 
 def _save(slug, p, code=True):
+    _here(slug)
     keep = {k: p[k] for k in ("name", "about", "palette", "font", "font_source", "text_font", "text_font_source", "type", "motion", "scenes", "rules",
                               "from_film", "drafted", "created", "updated") if k in p}
     keep["default"] = bool(p.get("default"))
@@ -258,7 +343,30 @@ def _read(slug):
             "rules": [r for r in (p.get("rules") or []) if isinstance(r, dict) and r.get("text")], "from_film": p.get("from_film") or "",
             "created": p.get("created") or "", "updated": p.get("updated") or "", "md": md.replace(MD_INTRO, "", 1),
             "local": _local_only(slug),   # kept in this worktree's own profiles/, not the project's store
+            **_where_fields(slug, p),
             "found": {"palette": colours_in(md)}}   # what its words name, for the app to offer in one click
+
+
+def _same(a, b):
+    drop = ("updated", "created", "default")
+    return {k: v for k, v in a.items() if k not in drop} == {k: v for k, v in b.items() if k not in drop}
+
+
+def _where_fields(slug, p):
+    """Where a profile is, for the list: `away` (the other checkout that keeps it) when this one doesn't, and
+    `newer_in` when this one does and another checkout has changed its own copy since."""
+    if not _is_profile(_own_dir(slug)):
+        c, d = _away(slug)
+        return {"away": {"name": c["name"], "branch": c["branch"], "main": c["main"], "path": c["path"], "label": paths.checkout_label(c)}} if c else {}
+    for c, d in _away_stores():
+        try:
+            with open(os.path.join(d, slug, "profile.json")) as f:
+                other = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(other, dict) and str(other.get("updated") or "") > str(p.get("updated") or "") and not _same(other, p):
+            return {"newer_in": {"name": c["name"], "branch": c["branch"], "path": c["path"], "label": paths.checkout_label(c)}}
+    return {}
 
 
 def _slugs(d):
@@ -266,10 +374,21 @@ def _slugs(d):
 
 
 def every():
-    """Every profile, the default first, then by name: the store's, and any this worktree keeps in its own profiles/."""
+    """Every profile: this checkout's (the default first, then by name), then those only the project's other
+    checkouts keep, each marked `away` with where (the main checkout's first)."""
     names = _slugs(store()) + [x for x in _slugs(LOCAL) if store() != LOCAL and _local_only(x)]
+    seen = set(names)
+    for c, d in _away_stores():
+        for x in _slugs(d):
+            if x not in seen and _is_profile(os.path.join(d, x)):
+                seen.add(x)
+                names.append(x)
     out = [p for p in (_read(d) for d in names) if p]
-    return sorted(out, key=lambda p: (not p["default"], p["local"], p["name"].lower()))
+    if any(p["default"] and not p.get("away") for p in out):   # this checkout's default is the default
+        for p in out:
+            if p.get("away"):
+                p["default"] = False
+    return sorted(out, key=lambda p: (bool(p.get("away")), not p["default"], p["local"], p["name"].lower()))
 
 
 def shadowed():
@@ -310,8 +429,13 @@ def get(slug):
 
 
 def default():
-    """The default profile's slug, or "" when the project has none."""
+    """The default profile's slug, or "" when the project has none: this checkout's own, else (while it keeps none of
+    its own) the one the project's other checkouts use."""
     return next((p["slug"] for p in every() if p["default"]), "")
+
+
+def _own_default():
+    return next((p["slug"] for p in every() if p["default"] and not p.get("away")), "")
 
 
 def _palette(v):
@@ -363,13 +487,14 @@ def create(name, motion=None, about="", from_film=None, md=None, is_default=Fals
                     + (f"## Motion\n\n{sig['motion']}\n\n" if sig.get("motion") else "") + (f"## Moves\n\n{moves}\n" if moves else ""))
     _save(slug, p)
     _write(os.path.join(_dir(slug), "PROFILE.md"), MD_INTRO + body)
-    if is_default or not default():
+    if is_default or not _own_default():   # a workspace's first profile of its own is its default
         set_default(slug)
     return get(slug)
 
 
 def update(slug, patch):
     p = get(slug)
+    _here(slug)
     for k in ("name", "about", "font", "type", "text_font"):
         if k in patch and patch[k] is not None:
             p[k] = str(patch[k]).strip() or (p[k] if k == "name" else "")
@@ -568,6 +693,7 @@ def add_site(slug, url, progress=None):
     logo, icon, share picture and screenshots beside it. A site read again replaces its last read. Returns
     {site, url, files}; a ValueError in a sentence when the page can't be read."""
     get(slug)
+    _here(slug)
     import website
     r = website.read(url, progress)
     d = os.path.join(_dir(slug), "sources")
@@ -585,6 +711,7 @@ def add_site(slug, url, progress=None):
 def add_source(slug, name, data):
     """Keep one file a profile is drafted from in its sources/: a safe name, a kind Spliced knows, never over another."""
     get(slug)
+    _here(slug)
     base, ext = os.path.splitext(os.path.basename(str(name or "")))
     ext = ext.lower()
     if ext not in SOURCE_EXT:
@@ -606,6 +733,7 @@ def draft(slug, request=""):
     """Have the person's AI fill the profile in from its sources and its words, or make a change they asked for: an
     import job (importer.py), so it is worked like a film's breakdown (in the background, or by their own AI)."""
     p = get(slug)
+    _here(slug)
     request = " ".join(str(request or "").split())
     if not (p["sources"] or p["md"].strip() or request):
         raise ValueError(f"{slug} has nothing to draft from: drop a brand book, logo, screenshots, a film or a website on it, or say what it should be")
@@ -663,7 +791,10 @@ def set_default(slug):
     """Make one profile the default, or none ("" or "none")."""
     if slug and slug != NONE:
         get(slug)
+        _here(slug)
     for p in every():
+        if p.get("away"):   # another checkout's profiles are its own: never written from here
+            continue
         if p["default"] != (p["slug"] == slug):
             p["default"] = p["slug"] == slug
             _save(p["slug"], p, code=False)
@@ -711,6 +842,8 @@ def pin(slug, key, on=True):
 def remove(slug):
     """Take a profile out; its folder is kept in .cache/profiles-removed/<time>/ first."""
     p = get(slug)
+    if p.get("away"):
+        raise ValueError(f"{slug} is kept in {p['away']['label']}, another workspace of this project: remove it there")
     home = paths.ROOT if p["local"] else paths.profile_home()   # kept beside the store it came from
     keep = os.path.join(home, ".cache", "profiles-removed", dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     os.makedirs(keep, exist_ok=True)
@@ -821,11 +954,31 @@ def code_entry(p):
     return e
 
 
+def _used_here():
+    """The profiles this checkout's films and boards are made in (storyboard.json and board `style`), and the default:
+    another checkout's profile goes into the generated code only when something here uses it."""
+    used = {default()}
+    films = os.path.join(paths.REMOTION, "src", "films")
+    for slug in os.listdir(films) if os.path.isdir(films) else []:
+        try:
+            with open(os.path.join(films, slug, "storyboard.json")) as f:
+                used.add(str(json.load(f).get("style") or ""))
+        except (OSError, ValueError, AttributeError):
+            pass
+    try:
+        with open(paths.state_file()) as f:
+            used |= {str(b.get("style") or "") for b in (json.load(f).get("boards") or {}).values() if isinstance(b, dict)}
+    except (OSError, ValueError, AttributeError):
+        pass
+    return used - {"", NONE}
+
+
 def code_text():
     """The file: one profile per block, one field per line (a diff shows what changed)."""
     j = lambda v: json.dumps(v, ensure_ascii=False)
+    used = _used_here()
     blocks = ["  " + j(p["slug"]) + ": {\n" + "".join(f"    {j(k)}: {j(v)},\n" for k, v in code_entry(p).items()) + "  },\n"
-              for p in sorted(every(), key=lambda p: p["slug"])]
+              for p in sorted(every(), key=lambda p: p["slug"]) if not p.get("away") or p["slug"] in used]
     return CODE_HEAD + "export const GENERATED_PROFILES = {" + ("\n" + "".join(blocks) if blocks else "") + "};\n"
 
 
@@ -944,6 +1097,9 @@ def main():
         x = sub.add_parser(name); x.add_argument("profile"); x.add_argument("scene")
     x = sub.add_parser("remove"); x.add_argument("profile")
     x = sub.add_parser("move-home"); x.add_argument("profile")
+    x = sub.add_parser("bring", help="copy a profile another workspace of this project keeps into this one")
+    x.add_argument("profile"); x.add_argument("--from", dest="where", help="the workspace (its name or branch)")
+    x.add_argument("--replace", action="store_true", help="replace this workspace's profile of the same name")
     sub.add_parser("code", help="write remotion/src/profiles.generated.ts now: every profile's motion and tokens, as code")
     x = sub.add_parser("digest", help="its sources digested into digest/; --fetch also downloads the image URLs they list, once each")
     x.add_argument("profile"); x.add_argument("--fetch", action="store_true"); x.add_argument("--force", action="store_true")
@@ -955,9 +1111,12 @@ def main():
             if not ps:
                 print(f"No profiles yet. Make one: {paths.CLI} profile new \"<name>\" (or in the app: Profiles)")
                 return
-            for p in ps:
+            for i, p in enumerate(ps):
+                if p.get("away") and not any(q.get("away") for q in ps[:i]):
+                    print(f"\nIn other workspaces of this project (a film here can be made in one; changing one brings it here first):")
                 print(f"{'*' if p['default'] else ' '} {p['slug']:24} {p['name']:28} motion {p['motion']['base']:9} {len(p['rules'])} rules  {len(p['scenes'])} scenes"
-                      + ("  (local: this worktree only)" if p["local"] else ""))
+                      + ("  (local: this worktree only)" if p["local"] else "") + (f"  in {p['away']['label']}" if p.get("away") else "")
+                      + (f"  (newer in {p['newer_in']['label']}: `{paths.CLI} profile bring {p['slug']} --from {p['newer_in']['name']} --replace` takes it)" if p.get("newer_in") else ""))
             print(f"\n* the default: a brief starts in it. `{paths.CLI} profile show <profile>` before building in one.")
             if store() != LOCAL:
                 print(f"Profiles live in the main checkout ({store()}): every worktree shares them, and edits land there.")
@@ -1029,6 +1188,8 @@ def main():
                   "motion('<profile>') and profileTokens('<profile>') in a film")
         elif a.cmd == "digest":
             sys.exit(digest(a.profile, a.fetch, a.force))
+        elif a.cmd == "bring":
+            print(f"Brought {a.profile} into this workspace: {shown(bring(a.profile, a.where, a.replace))}. Commit it with this branch.")
         elif a.cmd == "move-home":
             print(f"Moved {a.profile} to the main checkout: {move_home(a.profile)}. Every worktree sees it now; commit it there.")
         elif a.cmd == "setup":
@@ -1039,6 +1200,9 @@ def main():
         sys.exit(str(e.args[0]) if e.args else str(e))
     except OSError as e:   # a file to draft from that isn't there, or can't be read
         sys.exit(f"Couldn't read {e.filename or 'it'}: {e.strerror or e}" + (" (for a website, give its address: acme.com)" if getattr(e, "filename", None) else ""))
+    finally:
+        for note in BROUGHT:
+            print(note, file=sys.stderr)
 
 
 if __name__ == "__main__":

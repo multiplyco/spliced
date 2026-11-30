@@ -746,6 +746,7 @@ def build(slug, do_fetch=False, force=False):
 
 
 def _build(slug, do_fetch, force):
+    profiles._here(slug)   # a profile kept in another workspace is brought here before anything is written into it
     folder = profiles._dir(slug)
     files = source_files(folder)
     final = os.path.join(folder, "digest")

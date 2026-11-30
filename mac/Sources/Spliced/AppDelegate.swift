@@ -90,15 +90,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Open a project in its own window. `replacing` a window switches that window to it: the new one takes its place
     /// and the old one closes (its server stops). A project already open in a window is brought to the front.
-    func open(_ project: URL, replacing old: ProjectWindowController? = nil) {
+    func open(_ project: URL, replacing old: ProjectWindowController? = nil, route: String? = nil) {
         let p = project.standardizedFileURL
         if old?.project == p { return }
         if let w = windows.first(where: { $0.project == p }) {
             w.showWindow(nil); w.window?.makeKeyAndOrderFront(nil)
+            if let r = route { w.go(r) }
             old?.window?.close()
             return
         }
         let w = ProjectWindowController(project: p)
+        w.startRoute = route
         if let frame = old?.window?.frame { w.window?.setFrame(frame, display: false) }
         w.onClose = { [weak self] c in
             guard let self, !self.quitting else { return }

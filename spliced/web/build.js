@@ -134,7 +134,13 @@ function filmCardMedia(p) {
     return box;
   }
   const wins = (b) => (f.beats && f.beats[b.id]) || (b.start != null ? [b.start, b.end] : null);
-  const timed = p.beats.filter((b) => wins(b));
+  // a render of one beat (no whole render yet): only what it covers, and the card says so
+  const inside = (b) => !f.partial || !f.span || (wins(b) && wins(b)[0] >= f.span[0] - 0.01 && wins(b)[1] <= f.span[1] + 0.01);
+  const timed = p.beats.filter((b) => wins(b) && inside(b));
+  if (f.partial) {
+    const b = p.beats.find((x) => x.id === f.beat);
+    box.append(h(`<span class="fm-part" title="${esc(`No render of the whole film yet: this is ${f.name}, one beat. ${SP.cmd("film", "render", p.slug)} renders all of it.`)}">${b ? `${SP.term("beat", "Beat")} ${b.n} only` : "One beat only"}</span>`));
+  }
   const built = timed.filter((b) => b.status !== "todo");
   const picks = [...new Set([timed[0], timed[Math.floor(timed.length / 2)], built[built.length - 1] || timed[timed.length - 1]].filter(Boolean))].sort((a, b) => wins(a)[0] - wins(b)[0]);
   const off = f.offset || 0;
@@ -220,20 +226,21 @@ async function renderList(main) {
   }
   const awayShown = away.filter((p) => !window.Folders?.any() || Folders.matches(p.folder)).sort((a, b) => b.updated - a.updated);
   if (awayShown.length) {
-    main.append(h(`<h2 class="bx-group" title="Films that are only in another copy of this project so far (a git worktree, such as a Conductor workspace). Their renders come here; the film itself arrives when its branch is merged.">In other workspaces<span>${awayShown.length}</span></h2>`));
+    main.append(h(`<h2 class="bx-group" title="Films that are only in another copy of this project so far (a git worktree, such as a Conductor workspace, or the main checkout). Their renders are shared; the film itself arrives when its branch is merged. Open one there to review it.">In other workspaces<span>${awayShown.length}</span></h2>`));
     const grid = h(`<div class="bx-films"></div>`);
     awayShown.forEach((p, i) => {
       const l = p.latest, ws = p.workspace;
       const el = h(`<div class="bx-film bx-away" role="button" tabindex="0" title="${esc(l ? `Play ${l.name} (it is in ${l.file.replace(/^@main\//, "")})` : "Not rendered yet")}" style="animation-delay:${Math.min(i, 20) * 22}ms" data-search="${esc([p.title, p.slug, p.message, ws.branch, ws.name].join(" "))}">
         <div class="top"><h3>${esc(p.title)}</h3><span class="bx-eng" title="Being made in the workspace ${esc(ws.name)}, on the branch ${esc(ws.branch)}">${esc(ws.name)}</span></div>
         ${strip(p)}
-        <div class="k foot"><span>${esc(ws.branch)}</span><span class="spacer"></span>${l ? `<span title="Latest render: ${esc(l.file)}">rendered ${ago(l.mtime)}</span><button class="bx-ffinder" title="Show ${esc(l.file)} in Finder">${icon("folder-open")}</button>` : "<span>not rendered yet</span>"}</div>
+        <div class="k foot"><span>${esc(ws.branch)}</span><span class="spacer"></span>${l ? `<span title="Latest render: ${esc(l.file)}">rendered ${ago(l.mtime)}</span><button class="bx-ffinder" title="Show ${esc(l.file)} in Finder">${icon("folder-open")}</button>` : "<span>not rendered yet</span>"}<button class="bx-ffinder bx-open" title="${esc(`Open ${ws.name}${ws.branch && ws.branch !== ws.name ? ` (${ws.branch})` : ""} in Spliced at this film, to review it and leave notes there`)}">${icon("external-link")}</button></div>
       </div>`);
       el.prepend(filmCardMedia(p));
       const play = () => (l ? reveal(l.file, "open") : toast(`${p.title} has no render yet`));
       el.addEventListener("click", (e) => { if (!e.target.closest(".bx-ffinder")) play(); });
+      $(".bx-open", el).addEventListener("click", (e) => { e.stopPropagation(); SP.openIn({ ...ws, label: ws.name }, `#/build/${p.slug}`).catch((er) => toast(er.message, 6000)); });
       el.addEventListener("keydown", (e) => { if (e.key === "Enter") play(); });
-      $(".bx-ffinder", el)?.addEventListener("click", (e) => { e.stopPropagation(); reveal(l.file); });
+      $(".bx-ffinder:not(.bx-open)", el)?.addEventListener("click", (e) => { e.stopPropagation(); reveal(l.file); });
       grid.append(el);
     });
     main.append(grid);

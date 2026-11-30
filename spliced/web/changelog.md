@@ -4,6 +4,27 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Every workspace's boards and profiles, in one place
+2026-11-30
+*Spliced opened on any copy of your project shows what the others made, and anything you change stays with the branch you are on.*
+
+With your project in git and several workspaces on it (git worktrees, which is what a Conductor workspace is), each
+one keeps the boards, profiles and films it makes, and its branch brings them home when it is merged. Until now you had
+to open the right workspace to see them. Now **Boards**, **Profiles** and **Build** list what the other workspaces made
+under **In other workspaces**, each marked with where it is. Open a board kept elsewhere to read its script; **Edit
+here** copies it into this workspace, and **Open in** takes you to the one that keeps it (in the Mac app, its own
+window). A profile from another workspace can be used for a film here as it is; change it and a copy comes here first,
+so the other workspace's stays untouched. Something you have that another workspace has changed since is marked
+**newer in** that workspace, with a way to take its copy. Your AI gets the same with `spliced board bring` and
+`spliced profile bring`, and `spliced film new --board` finds a board in another workspace and brings it beside the
+film. Profiles now live in each workspace by default, like boards: `"worktree_profiles": "main"` in `spliced.json` keeps
+the old single store.
+
+A film that has only had one beat rendered so far shows that beat on its Build card, marked as such, instead of
+"Not rendered yet".
+
+![A board another workspace keeps, read here, with Edit here and Open in](changelog/other-workspaces.jpg)
+
 <!-- release 1.5.0 2026-11-26 -->
 
 ## Safer with files from anywhere

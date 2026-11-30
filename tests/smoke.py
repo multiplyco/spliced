@@ -7,6 +7,7 @@ the page reaches the project's state, and another site's page can change nothing
 
   uv run tests/smoke.py                # headless; uses the installed Chrome, or Playwright's own Chromium
   uv run tests/smoke.py --show         # watch it
+  uv run tests/smoke.py --shots <dir>  # also keep screenshots of the views a project in git shows (In other workspaces)
 
 It starts its own server on a free port with a throwaway copy of tests/fixture, so the project you are working
 on (and the toolbox you have open) are never touched. Exit code 0 when everything passed.
@@ -43,6 +44,89 @@ def free_port():
 def get(url):
     with urllib.request.urlopen(url, timeout=5) as r:
         return json.load(r)
+
+
+def git(cwd, *a):
+    subprocess.run(["git", "-c", "user.email=t@example.com", "-c", "user.name=t", *a], cwd=cwd, check=True, capture_output=True, text=True)
+
+
+def family(browser, tmp, env):
+    """A project in git with a worktree (a Conductor workspace): the app opened on the worktree shows what the main
+    checkout made (a board, a profile) under In other workspaces, reads a board kept there, and brings it here. A film
+    with only a beat rendered says so on its card."""
+    if not shutil.which("git"):
+        return
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    main_, wt = os.path.join(tmp, "fam", "studio"), os.path.join(tmp, "fam", "lisbon")
+    shutil.copytree(os.path.join(HERE, "fixture"), main_)
+    git(main_, "init", "-q", "-b", "main"); git(main_, "add", "-A"); git(main_, "commit", "-q", "-m", "fixture")
+    git(main_, "worktree", "add", "-q", "-b", "spring-launch", wt)
+    cli = lambda root, *a: subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, *a], capture_output=True, text=True,
+                                          env={**env, "SPLICED_OFFLINE": "1"}, cwd=root, timeout=120)
+    cli(main_, "board", "new", "Spring launch", "--news", "The spring range, in six beats")
+    for sc, copy in (("demo-one/s01", "Spring is here"), ("demo-two/s02", "Lighter, warmer"), ("demo-one/s01", "Out now")):
+        cli(main_, "board", "add", "Spring launch", sc, "--copy", copy, "--seconds", "2")
+    cli(main_, "profile", "new", "Acme house", "--about", "Acme's own look: warm, calm")
+    cli(wt, "film", "new", "spring", "--board", "Fixture board")
+    with open(os.path.join(wt, "remotion", "src", "films", "spring", "storyboard.json")) as f:
+        b0 = json.load(f)["beats"][0]["id"]
+    out = os.path.join(main_, "remotion", "out")   # a render of the film's first beat only, where a worktree's renders go
+    shutil.copy(os.path.join(out, "demo-v1.mp4"), os.path.join(out, f"spring-v1-{b0}.mp4"))
+    with open(os.path.join(out, f"spring-v1-{b0}.json"), "w") as f:
+        json.dump({"beat": b0, "span": [0, 2]}, f)
+    port = free_port()
+    log = open(os.path.join(tmp, "family.log"), "w")
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": wt}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("localStorage.setItem('cr.welcomed', '1')")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    snap = lambda name: shots and (os.makedirs(shots, exist_ok=True), page.screenshot(path=os.path.join(shots, name + ".png")))
+    try:
+        for _ in range(900):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"http://localhost:{port}/app/#/boards")
+        page.wait_for_selector(".bgrid .bcard", timeout=30000)
+        page.wait_for_timeout(600)
+        away = page.evaluate("() => [...document.querySelectorAll('.bcard.baway')].map(c => c.dataset.name + ' | ' + c.querySelector('.bws').textContent.trim())")
+        check("Boards lists the main checkout's board under In other workspaces", away == ["Spring launch | studio"], str(away))
+        snap("boards")
+        page.click(".bcard.baway")
+        page.wait_for_selector(".away-beats", timeout=10000)
+        beats = page.evaluate("() => [...document.querySelectorAll('.away-beat .cp')].map(e => e.textContent)")
+        check("a board kept elsewhere reads here, beat by beat", beats == ["Spring is here", "Lighter, warmer", "Out now"], str(beats))
+        check("it offers Edit here and Open in studio", page.evaluate("() => ['here', 'there'].every(a => document.querySelector(`[data-a=${a}]`)?.title)"))
+        snap("board-elsewhere")
+        page.click('[data-a="here"]')
+        page.wait_for_timeout(1200)
+        st = json.loads(urllib.request.urlopen(f"http://localhost:{port}/api/state").read())
+        check("Edit here brings it into this workspace", "Spring launch" in st["boards"] and page.evaluate("() => !document.querySelector('.away-beats')"))
+        page.evaluate("() => { location.hash = '#/profiles' }")
+        page.wait_for_selector(".pf-card", timeout=10000)
+        page.wait_for_timeout(500)
+        check("Profiles lists the main checkout's profile under In other workspaces",
+              page.evaluate("() => [...document.querySelectorAll('.bx-group')].some(e => e.textContent.startsWith('In other workspaces'))"))
+        snap("profiles")
+        page.evaluate("() => { location.hash = '#/profiles/acme-house' }")
+        page.wait_for_selector(".away-note", timeout=10000)
+        check("a profile kept elsewhere says where, and that changing it brings a copy here", "a copy comes into this workspace first" in page.inner_text(".away-note"))
+        snap("profile-elsewhere")
+        page.evaluate("() => { location.hash = '#/build' }")
+        page.wait_for_selector(".bx-film", timeout=10000)
+        page.wait_for_timeout(600)
+        part = page.evaluate("() => [...document.querySelectorAll('.fm-part')].map(e => e.textContent)")
+        check("a film with only one beat rendered shows that beat, and says so", part == ["Beat 1 only"], str(part))
+        snap("build")
+        check("no errors with a worktree", not errs, "; ".join(errs[:3]))
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
 
 
 def main():
@@ -634,6 +718,7 @@ def main():
             finally:
                 server3.terminate()
                 log3.close()
+            family(browser, tmp, env)
             browser.close()
 
         # nothing private is reachable, by any address

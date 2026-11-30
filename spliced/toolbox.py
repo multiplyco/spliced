@@ -26,6 +26,8 @@ soon as nobody is typing or playing a video.
 
 API:
   GET  /api/state            the whole state (rev, reviews, boards, log)
+  GET  /api/elsewhere        the project's other checkouts (git worktrees) and the boards they made: {checkouts, boards, newer};
+                             an event {type: "family"} says one of them changed
   POST /api/ops              {by, client, ops: [...]}  see toolbox_state.py for the operations
   POST /api/focus            {by, target}  target = "#/boards/<name>" | "#/scene/<film>/<sNN>" | any app route
   GET  /api/events           server-sent events: {type: "state", rev, by, client, summary} | {type: "focus", target, by}
@@ -271,6 +273,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, updates.check(fresh="fresh=1" in url.query))
         if url.path in ("/api/library.js", "/api/library"):
             return self._library(url.path.endswith(".js"))
+        if url.path == "/api/elsewhere":   # what the project's other checkouts (git worktrees, the main checkout) have made
+            with LOCK:
+                st = STATE[0]
+            other = ts.elsewhere(st)
+            return self._json(200, {"checkouts": [{**c, "label": paths.checkout_label(c)} for c in paths.checkouts()], **other})
         if url.path == "/api/folders":
             return self._json(200, {"folders": paths.reload_folders()})
         if url.path == "/api/profiles":  # the looks the project's films are made in (profiles.py; spliced profile)
@@ -609,6 +616,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             by, client = str(body.get("by") or "browser"), body.get("client")
             with LOCK:
                 try:
+                    ops = ts.expand_bring(ops, STATE[0])   # (board.bring: another workspace's board, brought here)
                     new, results, summary = ts.apply(STATE[0], ops, by=by, known=KNOWN[0])
                 except (ts.OpError, KeyError, TypeError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
@@ -626,9 +634,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     return self._json(400, {"error": str(e.args[0]) if e.args else str(e)})
                 profiles.digest_later(slug)
                 return self._json(200, {"profile": slug, "site": site, "sources": profiles.sources(slug), "profiles": profiles.every(), "default": profiles.default()})
+            profiles.BROUGHT.clear()
             try:
                 with LOCK:
-                    if op == "new":
+                    if op == "bring":   # another workspace's profile, copied into this one (changing one does it first anyway)
+                        profiles.bring(slug, body.get("from") or None, bool(body.get("replace")))
+                    elif op == "new":
                         p = profiles.create(body.get("name", ""), body.get("motion"), body.get("about", ""), body.get("from_film"), is_default=bool(body.get("default")))
                         slug = p["slug"]
                     elif op == "house":
@@ -653,10 +664,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     elif op == "remove":
                         profiles.remove(slug)
                     else:
-                        return self._json(400, {"error": "op is new, set, default, learn, forget, pin, unpin, remove, house, motion-save, motion-remove, draft or site"})
+                        return self._json(400, {"error": "op is new, set, default, learn, forget, pin, unpin, remove, house, bring, motion-save, motion-remove, draft or site"})
             except (KeyError, ValueError, OSError) as e:
                 return self._json(400, {"error": str(e.args[0]) if e.args else str(e)})
-            return self._json(200, {"profile": slug, "profiles": profiles.every(), "default": profiles.default(), "motions": profiles.motions()})
+            return self._json(200, {"profile": slug, "profiles": profiles.every(), "default": profiles.default(), "motions": profiles.motions(),
+                                    "brought": list(profiles.BROUGHT)})
         if self.path == "/api/keys":
             # Save or remove a service key: {id: "elevenlabs", value} or {id, remove: true} -> .env (owner-only, git ignores it).
             # The answer says what changed and never carries the value back.
@@ -699,6 +711,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             # server is started if it isn't running (as `spliced open --background` does), and the page goes there.
             want = os.path.realpath(str(body.get("root") or ""))
             known = next((p for p in projects.recent() if os.path.realpath(p["root"]) == want), None)
+            fam = paths.checkout(want) if os.path.isabs(want) else None   # or another checkout of this project (a workspace git knows)
+            if not known and fam:
+                known = {"root": fam["path"], "name": paths.checkout_label(fam)}
             if not known:
                 return self._json(404, {"error": "that isn't a project that has been opened on this machine"})
             url_, why = start_project(known["root"])
@@ -901,6 +916,34 @@ def watch_file():
                 if disk.get("rev", 0) != STATE[0].get("rev", 0) or disk != STATE[0]:
                     STATE[0] = disk
                     publish({"type": "state", "rev": disk["rev"], "by": "file", "client": None, "summary": "state.json changed on disk"})
+
+
+def watch_family():
+    """Tell open tabs when another checkout of the project (a git worktree, the main checkout) changes its boards,
+    profiles or films, so what they list under In other workspaces stays current. Looks every few seconds."""
+    def stamp():
+        out = []
+        for c in paths.checkouts():
+            for p in (paths.in_checkout(c, ts.STATE), paths.in_checkout(c, paths.PROFILE_DIR), paths.in_checkout(c, os.path.join(paths.REMOTION, "src", "films"))):
+                try:
+                    st = os.stat(p)
+                    out.append((p, st.st_mtime))
+                    if os.path.isdir(p):   # a profile's or film's own folder changes without its parent's mtime moving
+                        out += [(e.path, e.stat().st_mtime) for e in os.scandir(p) if e.is_dir()]
+                except OSError:
+                    pass
+        return out
+    last = stamp()
+    while True:
+        time.sleep(3)
+        try:
+            m = stamp()
+        except Exception:   # never let the watcher die
+            continue
+        if m != last:
+            last = m
+            with LOCK:
+                publish({"type": "family"})
 
 
 # ---------- live code: the server restarts itself when its Python changes, tabs reload when the app changes ----------
@@ -1182,6 +1225,7 @@ if __name__ == "__main__":
         if kit.packages()["state"] == "missing":
             kit.install_packages(background=True)
     threading.Thread(target=watch_file, daemon=True).start()
+    threading.Thread(target=watch_family, daemon=True).start()
     threading.Thread(target=watch_uploads, daemon=True).start()
     threading.Thread(target=watch_code, daemon=True).start()
     live = running()

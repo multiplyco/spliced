@@ -45,10 +45,10 @@ Run commands from inside a project, or pass `--project <folder>`.
 
 | Command | What it does |
 | --- | --- |
-| `spliced board` | Find scenes, read and edit a board's script, point the open app at one |
+| `spliced board` | Find scenes, read and edit a board's script, bring one from another workspace, point the open app at one |
 | `spliced film` | Films in production: status, `context` (a short brief for a new AI session), notes, render, the storyboard beside the render |
 | `spliced folders` | The project's folders: list, `add`, `remove` |
-| `spliced profile` | [Profiles](profiles.md): the looks your films are made in, the default, the rules learned. `show`, `new`, `set`, `motion`, `draft`, `digest`, `code`, `learn`, `default`, `move-home` |
+| `spliced profile` | [Profiles](profiles.md): the looks your films are made in, the default, the rules learned. `show`, `new`, `set`, `motion`, `draft`, `digest`, `code`, `learn`, `default`, `bring`, `move-home` |
 
 ## Making films
 

@@ -35,6 +35,16 @@ window.SP = {
   /** A Spliced command as the person or their AI would type it: SP.cmd("film", "status", slug) -> "spliced film status <slug>".
       Every command the app shows or copies goes through here, so the day the tool is installed on its own they all change at once. */
   cmd: (...a) => [SPLICED.cli, ...a].join(" "),
+  /** Open another checkout of this project (a git worktree, a Conductor workspace, or the main checkout), at a route
+      such as "#/boards/Launch": its own window in the Mac app, this tab in a browser (its server is started if needed).
+      `ws` is {path, label} as /api/elsewhere and the lists marked "in <workspace>" give it. */
+  openIn: async (ws, route = "") => {
+    if (NATIVE) { if (await NATIVE.ask("openProject", { path: ws.path, route })) return; }
+    const r = await fetch("/api/projects/open", { method: "POST", body: JSON.stringify({ root: ws.path }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.url) throw new Error(j.error || `${ws.label || ws.name} didn't open`);
+    location.href = j.url.replace(/#.*$/, "") + route;
+  },
   /** A project file's URL: "reference/a b.mp4" -> "/project/reference/a%20b.mp4". */
   fileUrl: (f) => "/project/" + String(f || "").split("/").map(encodeURIComponent).join("/"),
   /** A scene's strip of frames (library/references/<film>/scenes/<id>.jpg, cut by the library build). */

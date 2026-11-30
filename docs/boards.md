@@ -48,3 +48,20 @@ spliced board show-in-app "Launch"                     # point the open app at i
 ```
 
 If the app is running, changes go through it and appear in every open tab at once. Otherwise they are written to `library/state.json` and show the next time the app loads.
+
+## Git worktrees
+
+A project in git can have several checkouts: your main project folder and its git worktrees (each Conductor workspace is one). Each keeps its own boards, and its branch carries them home when it is merged.
+
+Every checkout also shows what the others made. **Boards** lists their boards under **In other workspaces**, each marked with the workspace that keeps it. Open one to read its script; **Edit here** copies it into this workspace to change it (the other workspace's stays as it is), and **Open in** takes you to the workspace that keeps it. A board you have that another workspace has changed since is marked **newer in** that workspace, with a way to take its copy.
+
+Your AI does the same from the command line. Any change to a board another workspace keeps brings a copy here first, and says so:
+
+```bash
+spliced board boards                                    # this workspace's boards, then the others'
+spliced board show "Launch"                             # reads it wherever it is
+spliced board bring "Launch"                            # copy it here now
+spliced board bring "Launch" --from lisbon --replace    # take that workspace's copy over this one's
+```
+
+`spliced film new <film> --board "Launch"` finds a board in another workspace too, and brings it here beside the film.

@@ -437,8 +437,11 @@ def preview_file(relpath):
     if len(segs) < 3 or any(s.startswith(".") for s in segs) or not segs[-1].lower().endswith(PREVIEW_EXT):
         return None
     try:
-        p = resolve("/".join(segs))
+        p = os.path.realpath(resolve("/".join(segs)))
     except ValueError:
+        return None
+    root = os.path.realpath(ROOT)
+    if not p.startswith(root + os.sep):   # (resolve holds it inside already: said again where the path is used)
         return None
     d = film_dir_of(p) if os.path.isfile(p) and p.lower().endswith(PREVIEW_EXT) else None   # (a link is judged by what it reaches)
     if not d:

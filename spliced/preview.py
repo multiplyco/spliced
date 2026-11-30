@@ -53,6 +53,9 @@ SRC_ATTR = re.compile(r"""data-composition-src\s*=\s*["']([^"']+)["']""")
 def page(path, token):
     """A film's page as the preview serves it: the player first in <head>, and a copy of each sub-composition it
     names (and those name, a few levels down), held to the same file rule, so the page never has to fetch."""
+    path = os.path.realpath(path)
+    if not path.startswith(os.path.realpath(paths.ROOT) + os.sep):
+        raise FileNotFoundError(path)
     with open(path, encoding="utf-8", errors="replace") as f:
         html = f.read()
     film = paths.film_dir_of(path)
@@ -63,7 +66,8 @@ def page(path, token):
         for src in found:
             seen.add(src)
             p = paths.preview_file(paths.rel(os.path.join(film, src))) if film and not src.startswith(("/", "http:", "https:", "//")) else None
-            if p and p.endswith((".html", ".htm")) and paths.film_dir_of(p) == film:
+            p = os.path.realpath(p) if p else None
+            if p and p.startswith(os.path.realpath(paths.ROOT) + os.sep) and p.endswith((".html", ".htm")) and paths.film_dir_of(p) == film:
                 with open(p, encoding="utf-8", errors="replace") as f:
                     copies[src] = f.read()
                 todo.append(copies[src])
@@ -122,7 +126,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             kind = TYPES[".js"]
         else:
             f = paths.preview_file(path)
-            if not f:
+            f = os.path.realpath(f) if f else None
+            if not f or not f.startswith(os.path.realpath(paths.ROOT) + os.sep):
                 return self._refuse(404, "Not a file of a film")
             ext = os.path.splitext(f)[1].lower()
             kind = TYPES.get(ext, "application/octet-stream")
@@ -140,6 +145,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _file(self, f, kind):
         """A picture, clip, sound, font, style or script: with byte ranges, so a <video> can seek."""
+        f = os.path.realpath(f)
+        if not f.startswith(os.path.realpath(paths.ROOT) + os.sep):
+            return self._refuse(404, "Not a file of a film")
         size = os.path.getsize(f)
         a, b, code = 0, size - 1, 200
         m = re.fullmatch(r"bytes=(\d*)-(\d*)", (self.headers.get("Range") or "").strip())

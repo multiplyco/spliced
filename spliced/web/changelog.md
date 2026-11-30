@@ -4,6 +4,19 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Films from a plan look designed
+2026-11-30
+*A film your AI makes from a plan now has drawings, screens, bold type and a stage, not only words on a colour.*
+
+The plan has new parts. `*words*` set in the accent colour and `[words]` on an accent box make a line hit harder,
+and a scene's `style` sets its type in heavy capitals, stacked one word a line, or quiet. Every scene has a backdrop:
+a soft glow with grain by default, or a grid, drifting shapes or nothing, and it moves from scene to scene. A device
+can show a screen drawn from a few lines of the plan (an invoice on a phone with a notification on top, a dashboard
+in a browser with tiles and a chart), so a film can show a product without a screenshot. An illustration scene shows
+a drawing your AI makes: its lines draw in and its parts arrive one by one, in the film's colours. Scenes now
+dissolve into each other instead of passing through black, a scene starts arriving at once, numbers land fast, and
+vertical films keep their words where TikTok, Reels and Shorts leave the screen clear.
+
 ## An example of one film made for many people
 2026-11-30
 *A second example film shows a sales video made once and rendered for each merchant, with its own name, number and colour.*

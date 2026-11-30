@@ -429,7 +429,7 @@ class Film:
     def stage_width(self):
         """How wide the stage's content can be, inside its padding."""
         if self.vertical and self.h / self.w > 1.6:
-            return self.w * (1 - 0.29 - 0.125)
+            return self.w * (1 - 0.19 - 0.125)
         if self.vertical:
             return self.w * (1 - 2 * 0.09)
         return self.w - 2 * self.unit * 0.09
@@ -438,7 +438,8 @@ class Film:
         """The stage's padding: a margin all round; on a vertical film also clear of what social players draw over it
         (the caption and account name at the bottom, the buttons down the right, the top bar)."""
         if self.vertical and self.h / self.w > 1.6:   # 9:16: the area TikTok, Reels and Shorts all leave clear
-            return f"{round(self.h * 0.16)}px {round(self.w * 0.29)}px {round(self.h * 0.36)}px {round(self.w * 0.125)}px"
+            # words sit at the top of the clear area, where every app leaves 12.5%..82% of the width; pictures go below
+            return f"{round(self.h * 0.16)}px {round(self.w * 0.19)}px {round(self.h * 0.36)}px {round(self.w * 0.125)}px"
         if self.vertical:
             return f"{round(self.h * 0.08)}px {round(self.w * 0.09)}px"
         return self.px(0.09)
@@ -537,8 +538,9 @@ class Scene:
 
     def boxes(self, sel, at):
         """[Boxed words] get their box drawn in behind them once the words are there."""
-        if not any("box" in m for m in self.markup):
-            return
+        cls = sel.split()[-1].lstrip(".")
+        if not any(f'class="{cls}' in m and '<span class="box">' in m for m in self.markup):
+            return   # only an element that holds a [boxed] word
         _, d = self.f.role("textReveal")
         self.tween(sel + " .box", {"backgroundSize": "0% 100%"}, {"backgroundSize": "100% 100%"}, "ui", round(at + d * 0.8, 3))
 
@@ -1033,11 +1035,12 @@ def scene_css(sc):
     bg = s.get("bg") or L.bg
     fg, accent = color(s.get("fg") or L.fg), color(s.get("accent") or L.accent)
     muted = L.muted if not s.get("fg") else fg
-    left = s.get("align") == "left" or (s.get("align") is None and f.vertical and f.h / f.w > 1.6)   # 9:16 sits left of centre
+    tall = f.vertical and f.h / f.w > 1.6
+    left = s.get("align") == "left" or (s.get("align") is None and tall)   # 9:16 sits left of centre
     px, w = f.px, f.w
     r = sc.rule
     r("&", f"position:absolute; inset:0; overflow:hidden; color:{fg}; font-family:{L.stack(L.body)}; display:flex; flex-direction:column; "
-           f"justify-content:center; align-items:{'flex-start' if left else 'center'}; text-align:{'left' if left else 'center'}; "
+           f"justify-content:{'flex-start' if tall else 'center'}; align-items:{'flex-start' if left else 'center'}; text-align:{'left' if left else 'center'}; "
            f"padding:{f.safe_padding()}; box-sizing:border-box; gap:{px(0.026)};" + ("" if local_path(bg) and not COLOR.match(bg) else f" background:{color(bg)};"))
     r(".bgimg", "position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;")
     r(".stage > *:not(.bgimg):not(.bd)", "position:relative; z-index:1;")
@@ -1222,7 +1225,7 @@ def index_file(film, slots):
         change_out = _change(film, nxt) if nxt is not None and nxt["type"] != "html" else None
         sc = build_scene(film, s, start, i, change_in, change_out)
         parts.append(f'      <section id="scene-{s["id"]}" class="clip scene" data-scene="{s["id"]}" data-start="{start:g}" '
-                     f'data-duration="{s["dur"] + (change_out[1] if change_out else 0):g}" data-track-index="1">\n        <div class="stage">\n'
+                     f'data-duration="{s["dur"] + (change_out[1] if change_out else 0):g}" data-track-index="1">\n        <div class="stage" data-layout-allow-overlap>\n'
                      + "\n".join("          " + m for m in sc.markup) + "\n        </div>\n      </section>")
         css += sc.css
         tl.append(f"      // {s['id']} ({s['type']}), {start:g}s\n" + "\n".join("      " + x for x in sc.tl))

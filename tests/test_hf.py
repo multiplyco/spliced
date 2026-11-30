@@ -247,13 +247,13 @@ class Compile(unittest.TestCase):
         self.write(spec)
         hf.compile_film(self.d)
         idx = self.read("index.html")
-        # TikTok, Reels and Shorts all leave 16%..64% of the height and 12.5%..71% of the width clear
-        self.assertIn("padding:307px 313px 691px 135px", idx)
-        self.assertIn("align-items:flex-start; text-align:left", idx, "9:16 sits left of centre")
+        # TikTok, Reels and Shorts all leave 16%..64% of the height and, at the top of that, 12.5%..81% of the width
+        self.assertIn("padding:307px 205px 691px 135px", idx)
+        self.assertIn("justify-content:flex-start; align-items:flex-start; text-align:left", idx, "9:16 words sit high and left of centre")
         sizes = [int(x) for x in re.findall(r'\[data-scene="[bc]"\] \.stat \{ font-size:(\d+)px; max-width:100%; white-space:nowrap', idx)]
         self.assertEqual(len(sizes), 2)
         self.assertLess(sizes[0], sizes[1], "a longer number is set smaller, on one line")
-        self.assertLessEqual(sizes[0] * 0.62 * len("18 hours"), 1080 * (1 - 0.29 - 0.125) + 1)
+        self.assertLessEqual(sizes[0] * 0.62 * len("18 hours"), 1080 * (1 - 0.19 - 0.125) + 1)
         self.assertIn("fonts.googleapis.com/css2?family=Archivo+Black", idx, "a typeface the film names is a Google font")
         self.assertNotIn("src: local(", idx)
 

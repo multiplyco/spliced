@@ -283,7 +283,7 @@ class Server(unittest.TestCase):
                   {"Sec-Fetch-Site": "same-site"}, {"Origin": own, "Sec-Fetch-Site": "cross-site"}):
             self.assertEqual(self.req("POST", "/api/ops", body=op, headers=h)[0], 403, h)
             self.assertEqual(self.req("GET", "/api/state", headers=h)[0], 403, h)
-            for method, path in (("PATCH", "/api/uploads/f1x7u0"), ("DELETE", "/api/uploads/f1x7u0"), ("PUT", "/api/state"), ("POST", "/api/imports"), ("POST", "/api/stock/key"), ("POST", "/api/keys")):
+            for method, path in (("PATCH", "/api/uploads/f1x7u0"), ("DELETE", "/api/uploads/f1x7u0"), ("PUT", "/api/state"), ("POST", "/api/imports"), ("POST", "/api/stock/key"), ("POST", "/api/keys"), ("POST", "/api/link-signin")):
                 self.assertEqual(self.req(method, path, body={}, headers=h)[0], 403, f"{method} {path} {h}")
         self.assertNotIn("Made elsewhere", self.state()["boards"])
         self.assertIn("f1x7u0", self.req("GET", "/api/uploads")[2].decode())
@@ -310,6 +310,20 @@ class Server(unittest.TestCase):
         with open(env) as f:
             self.assertIn("UNSPLASH_ACCESS_KEY", f.read(), "the other keys stay")
         self.assertEqual(self.req("POST", "/api/keys", body={"id": "nope", "value": secret})[0], 400)
+
+    def test_a_browsers_sign_in_is_off_until_chosen_and_kept_out_of_the_project(self):
+        st = json.loads(self.req("GET", "/api/link-signin")[2])
+        self.assertIsNone(st["browser"])
+        self.assertIn("chrome", [b["id"] for b in st["browsers"]])
+        self.assertIn("signed-in account", st["notice"])
+        code, _, body = self.req("POST", "/api/link-signin", body={"browser": "firefox"})
+        self.assertEqual((code, json.loads(body)["browser"]), (200, "firefox"))
+        self.assertEqual(json.loads(self.req("GET", "/api/link-signin")[2])["browser"], "firefox")
+        self.assertEqual(self.req("POST", "/api/link-signin", body={"browser": "netscape"})[0], 400)
+        with open(os.path.join(self.root, "spliced.json")) as f:
+            self.assertNotIn("firefox", f.read(), "the person's choice, not the project's")
+        code, _, body = self.req("POST", "/api/link-signin", body={"browser": "off"})
+        self.assertEqual((code, json.loads(body)["browser"]), (200, None))
 
     def test_the_apps_own_page_and_the_command_line_are_let_in(self):
         own = f"http://localhost:{self.port}"

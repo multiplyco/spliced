@@ -83,6 +83,8 @@ Build also reads HyperFrames films, kept in `videos/<slug>/` (or in one of the p
 
 A HyperFrames film can also start as `film.json`: a short plan of its scenes, each with its words, how long it lasts and how it comes in and goes out. Your AI writes the plan instead of the film's code, and Spliced writes the code from it. The kinds of scene: a title, a heading and paragraph, a number that counts up, a list, a quote, a picture, words beside a picture, a screenshot in a laptop, phone or browser window, a logo, two columns side by side, a bar chart, an end card, or a scene written by hand.
 
+A plan can make words hit harder (`*accent*` and `[boxed]` words, and a `style`: heavy capitals, stacked or quiet), give every scene a backdrop (a soft glow with grain by default, or a grid or drifting shapes), show a screen drawn from a few lines (an invoice on a phone, a dashboard in a browser), and show a drawing your AI makes as an SVG, whose lines draw in and whose parts arrive one by one. `spliced film guide type` and `spliced film guide illustration` say how.
+
 The film is made in a profile (`"profile": "acme"`, or the project's default): its colours, typefaces and logo, and its motion, so a film moves the way the profile says. `"profile": "none"` uses the kit's own look.
 
 One film can be many. A variable such as `{{merchant}}` can sit in any text, or stand for a whole picture, colour or number; each render fills it in (`--variables`), and `spliced film render <slug> --batch rows.json` makes one video per row of a list.

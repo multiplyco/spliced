@@ -83,7 +83,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -98,6 +98,7 @@ import folders
 import profiles
 import doctor
 import apikeys
+import signin
 import updates
 import projects
 import skillset
@@ -284,6 +285,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
         if url.path == "/api/keys":  # which service keys the project has: names and state, never a value
             return self._json(200, {"keys": apikeys.status()})
+        if url.path == "/api/link-signin":  # whether links that need a sign-in may use a browser's (signin.py): off unless the person chose one
+            return self._json(200, signin.status())
         if url.path == "/api/doctor":  # what this machine and project can do now (the Setup view; spliced doctor)
             return self._json(200, doctor.check(fresh="fresh=1" in url.query))
         if url.path == "/api/projects":  # the projects this person has opened, for the sidebar's menu (projects.py)
@@ -699,6 +702,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
             return self._json(200, {**r, "keys": apikeys.status()})
+        if self.path == "/api/link-signin":
+            # Settings, Links: {browser: "chrome"} turns a browser's sign-in on for links that need one, {browser: "off"} turns it off.
+            # The person's own choice on this machine (~/.config/spliced/settings.json), never a project's.
+            try:
+                signin.set_browser(body.get("browser"))
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            return self._json(200, signin.status())
         if self.path == "/api/stock/key":
             # Save a library's API key: {source: "unsplash", value} -> .env (git ignores it)
             try:

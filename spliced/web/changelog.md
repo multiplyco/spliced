@@ -4,6 +4,19 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Links that need a sign-in
+2026-11-30
+*A link that won't download says why, and you can let Spliced use your browser's sign-in for sites like Reddit.*
+
+A link whose video can't be downloaded used to fail with a page of Python. Now the import says what happened: the
+site only shows the video to a signed-in account, there is no video at the link, or the site turned the download
+away. It then says what to do instead. What the downloader said comes on the line below.
+
+Some sites, Reddit among them, only show a video to a signed-in account. A new setting, **Settings**, **Links**, lets
+Spliced use the sign-in of a browser on this machine for those links. It is off until you pick a browser and confirm.
+A link is always tried without it first, and the browser's cookies are read here and never sent to Spliced. Pick
+**Off** to stop, or run `spliced reference cookies off`.
+
 ## A skill for films made from a plan
 2026-11-30
 *Your AI has a short skill for HyperFrames films, and reads help one section at a time instead of a manual.*

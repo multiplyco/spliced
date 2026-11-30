@@ -476,6 +476,7 @@ class Scene:
         self.enter_move = s.get("in") or DEFAULT_IN.get(s["type"], "rise")
         self.cursor = FIRST_AT + (prev_change or 0)
         self.hero = None
+        self.cut_in = index > 0 and not prev_change   # a hard cut into this scene
         self.settled = 0.0   # when the last arrival has landed (scene time)
 
     def q(self, sel):
@@ -497,6 +498,9 @@ class Scene:
         return round(t, 3)
 
     def tween(self, sel, a, b, role, at, extra=None, stagger=None, raw_sel=False):
+        if self.cut_in and "opacity" in a and a["opacity"] < 0.5:   # cut on action: the first thing is half there at the cut
+            a = {**a, "opacity": 0.5}
+            self.cut_in = False
         ease, dur = self.f.role(role)
         raw = {"duration": f"{dur:g}", "ease": ease}
         if stagger:
@@ -1046,6 +1050,7 @@ def scene_css(sc):
     style = s.get("style") or f.look.type
     if style == "display":
         r(".title, .heading, .stat, .name", "text-transform:uppercase; font-weight:900; letter-spacing:-0.01em; line-height:0.92;")
+        r(".box", f"background-image:linear-gradient(transparent 14%, {accent} 14%, {accent} 82%, transparent 82%);")
     elif style == "stacked":
         r(".title .w, .heading .w", "display:block;")
         r(".title, .heading", "font-weight:900; line-height:0.95; letter-spacing:-0.02em;")
@@ -1111,7 +1116,7 @@ def scene_css(sc):
     r(".ui .row.total", f"border-bottom:0; font-size:{px(0.034)};")
     r(".ui .btn", f"margin-top:auto; align-self:stretch; text-align:center; font-size:{px(0.03)}; font-weight:700; padding:{px(0.014)}; border-radius:{px(0.012)}; background:{accent}; color:{f.look.on_accent if not (s.get('accent') and HEX6.match(s['accent'])) else ('#0B0B0B' if luminance(s['accent']) > 0.4 else '#FFFFFF')};")
     r(".ui .toast", f"position:absolute; left:{px(0.015)}; right:{px(0.015)}; top:{px(0.015)}; z-index:2; font-size:{px(0.027)}; font-weight:600; padding:{px(0.014)} {px(0.018)}; border-radius:{px(0.016)}; background:rgba(255,255,255,0.96); box-shadow:0 {px(0.008)} {px(0.03)} rgba(0,0,0,.18); border-left:{px(0.006)} solid {accent};")
-    r(".illo", f"flex:1 1 0; min-width:0; max-height:{round(f.h * (0.4 if f.vertical else 0.62))}px; display:flex; align-items:center; justify-content:center;")
+    r(".illo", f"flex:1.4 1 0; min-width:0; width:100%; height:{round(f.h * (0.42 if f.vertical else 0.66))}px; max-height:{round(f.h * (0.42 if f.vertical else 0.66))}px; display:flex; align-items:center; justify-content:center;")
     r(".illo svg, .illo img", "width:100%; height:100%; max-height:inherit; display:block; overflow:visible;")
     r(".logo", f"width:{px(0.3)}; height:{px(0.16)};")
     r(".logoimg", "width:100%; height:100%; display:block;")

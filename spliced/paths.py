@@ -456,10 +456,13 @@ def media(relpath, hidden_ok=((".cache", "sound"),)):
     except ValueError:
         return None
     m = main_checkout() if home else None
-    roots = [os.path.realpath(ROOT)] + ([os.path.realpath(m)] if m else [])
-    if not any(p.startswith(r + os.sep) for r in roots):   # (resolve holds it inside already: said again where it is used)
-        return None
-    return p if os.path.isfile(p) else None
+    here, main = os.path.realpath(ROOT) + os.sep, (os.path.realpath(m) + os.sep) if m else None
+    # (resolve holds it inside already: said again where it is used, one root at a time)
+    if p.startswith(here):
+        return p if os.path.isfile(p) else None
+    if main and p.startswith(main):
+        return p if os.path.isfile(p) else None
+    return None
 
 
 # The film preview's own origin (preview.py): a HyperFrames film is a page an agent wrote, so it runs on a second

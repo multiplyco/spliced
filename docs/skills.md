@@ -41,7 +41,7 @@ It keeps sessions short: each one starts from `spliced film context <slug>`, a b
 
 ## make-film-hf
 
-Makes a film from a short plan with Spliced's HyperFrames kit: a teaser, an explainer, a social cut, or one film made for many people, each video with its own name, numbers and colours. Your AI uses it when you ask for a HyperFrames film or a personalised video, or when a film has a `film.json`.
+Makes a film from a short plan with Spliced's HyperFrames kit: a teaser, an explainer, a social cut. Your AI uses it when you ask for a HyperFrames film or a personalised video, or when a film has a `film.json`.
 
 What it covers:
 
@@ -50,7 +50,6 @@ What it covers:
 3. **Edits.** Every change is a small edit to the plan, never a rewrite of the film's code.
 4. **Check.** HyperFrames' own check, cut to what to fix, before every render.
 5. **Render.** A draft in the background, then a look at it beside the plan.
-6. **Many people.** Variables in the plan, and one video per row of data.
 
 It stays cheap to run: it reads one short section of help at a time (`spliced film guide <topic>`) instead of a manual, and every command answers in a line or two.
 

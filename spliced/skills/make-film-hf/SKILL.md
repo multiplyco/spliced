@@ -1,6 +1,6 @@
 ---
 name: make-film-hf
-description: Make a film from a short plan (film.json) with Spliced's HyperFrames kit: launch teasers, explainers, social cuts, sales videos, and one film made for many people (a merchant's name, numbers and colours in each). Use when the person asks for a video in a Spliced project that has no Remotion film kit, asks for a HyperFrames film, a personalised or batch video, or names a film with a film.json. Covers the plan, the profile, edits, checks, notes and renders. Not for Remotion films (/make-film) or adding reference films (/add-reference).
+description: Make a film from a short plan (film.json) with Spliced's HyperFrames kit: launch teasers, explainers, social cuts and product videos. Use when the person asks for a video in a Spliced project that has no Remotion film kit, asks for a HyperFrames film, or names a film with a film.json. Covers the plan, the profile, edits, checks, notes and renders. Not for Remotion films (/make-film) or adding reference films (/add-reference).
 ---
 
 # Make a film from a plan
@@ -135,18 +135,8 @@ spliced film edit <slug> '[{"op": "add", "scene": {"id": "quote", "type": "quote
 - **Mark the beats as you go**: `spliced film mark <slug> <scene> wip|review`; the person sets changes and approved
   in Spliced's Build view.
 
-## One film for many people
-
-Personalised videos (a sales video for each merchant, a recap for each customer) are one plan with variables, not
-many films. `film guide variables` has the details:
-
-1. Declare what changes per video in `"variables"` (text, number, color, image), each with a default.
-2. Use `{{id}}` in any text, or as a whole number, colour or picture field.
-3. Get the plan right on the defaults first: check, render, the person's notes.
-4. Try the longest name and the most extreme numbers in the data as the defaults, render, look: a name must still
-   fit. Shorten the text around it if not.
-5. Render one video per row: `spliced film render <slug> --batch rows.json` (a JSON list of rows, each the variables
-   for one video; pictures a row names must be in the film folder).
+A film can also have fill-in fields that each render fills differently (`film guide variables`); use them
+only when the person asks for that.
 
 ## Notes from the person
 

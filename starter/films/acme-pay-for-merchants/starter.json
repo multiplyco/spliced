@@ -1,5 +1,0 @@
-{
- "title": "Acme Pay for a merchant",
- "engine": "hyperframes",
- "about": "A 30 second sales film made from a plan (film.json), one video per merchant: render rows.json with --batch. Made-up company, made-up merchants."
-}

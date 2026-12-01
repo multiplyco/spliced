@@ -63,6 +63,16 @@ spliced mcp
 | `imports` | The import queue: list, pick up the next job, report it done |
 | `uploads` | Uploaded images, GIFs and clips: the ones not read yet, and storing a reading |
 
+### Your team
+
+| Tool | What it does |
+| --- | --- |
+| `cloud_status` | The team this project syncs with, and what is out of step |
+| `pull` | Bring the [team's changes](cloud.md) here, never over a change of yours |
+| `push` | Only what a push would send. Sending it is yours to do, with `spliced push` |
+
 ## What it will not do
+
+No MCP tool pushes to your team: a push changes what every teammate gets, so you run it yourself.
 
 No MCP tool sets or reads a service key. Keys are yours: you add them in Settings, or with `spliced keys set <service>` in your own terminal.

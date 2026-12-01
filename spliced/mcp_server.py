@@ -368,6 +368,18 @@ def film_voice(a):
     raise Bad("`action` is status, lines, file or fit")
 
 
+def template_tool(a):
+    action = a.get("action") or "list"
+    if action == "list":
+        return text(*run("template", "list"))
+    if action == "show":
+        return text(*run("template", "show", need(a, "kind", what="a kind of film, as list shows it")))
+    if action == "new":
+        return text(*run("film", "new", need(a, "film", r"[a-z0-9][a-z0-9-]*", "a short kebab-case name"), "--template", need(a, "kind", what="a kind of film, as list shows it"),
+                         *(["--folder", str(a["folder"])] if a.get("folder") else [])))
+    raise Bad("`action` is list, show or new")
+
+
 def S(props=None, required=()):
     return {"type": "object", "properties": props or {}, "required": list(required), "additionalProperties": False}
 
@@ -495,6 +507,12 @@ TOOLS = [
      "the instruction files read on every call) and the steps that slim it. Names and counts only; it changes nothing.", S()),
     ("library_build", library_build, "Rebuild the library after a breakdown changed (scene strips, pages, the app's index), or with check_only just validate: every tag in the taxonomy, no gaps between scenes, no broken references.",
      S({"check_only": BOOL})),
+    ("template", template_tool, "Film templates: the kinds of film the project makes again and again, each made like approved films of it (the pilot first). "
+     "list: the kinds. show: before making a film of a kind, its brief: the films, the files that hold their grammar (brief, storyboard, design spec), "
+     "what every brief shares, the shared files, how the music was cut, the profile and its rules. new: start a HyperFrames film of the kind "
+     "(its folder, a BRIEF.md in the pilot's shape to fill in, the shared files; never the pilot's content).",
+     S({"action": {"type": "string", "enum": ["list", "show", "new"]}, "kind": {"type": "string", "description": "show, new: the kind of film, e.g. feature video"},
+        "film": {"type": "string", "description": "new: the new film's kebab-case slug"}, "folder": {"type": "string", "description": "new: one of the project's folders (default: the pilot's)"}})),
 ]
 BY_NAME = {name: fn for name, fn, _, _ in TOOLS}
 

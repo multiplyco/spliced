@@ -24,6 +24,7 @@ const TERMS = {
   beat: ["Beat", "One step of your film, and one line on a board. It borrows a scene, says what is on screen, and lasts a few seconds."],
   "motion profile": ["Motion profile", "How everything in one film moves: how fast things arrive, whether they bounce. One per film, so it feels made by one hand."],
   profile: ["Profile", "A look your films are made in: your company's own, or one to try. Its palette, typeface, motion and rules, which your AI reads before building."],
+  template: ["Template", "A kind of film your project makes again and again, and the approved films each new one is made like."],
   storyboard: ["Storyboard", "A film's plan, beat by beat, once you start building it from a board."],
   render: ["Render", "A video file made from the film as it stands. Each new one gets a version number, so you can compare."],
   "live preview": ["Live preview", "A film played straight from its code, before anything is rendered. It shows the film as it is right now; a render makes the video file to keep and share."],

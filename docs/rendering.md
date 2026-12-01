@@ -13,6 +13,7 @@ Press **Start film** on a board, or:
 
 ```bash
 spliced film new launch --board "Launch"
+spliced film new launch-export --template "feature video"   # a HyperFrames film of a kind (film templates)
 spliced film list
 spliced film status launch        # beat by beat: window, status, references, open notes
 spliced film context launch       # a short brief for a new AI session: plan, open notes by beat, cues, file map

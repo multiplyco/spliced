@@ -25,6 +25,7 @@ usage:
   spliced film status <slug>                       # beat by beat: window, status, references, open notes
   spliced film context <slug>                      # a new session's brief: plan, notes, cues, file map (~3k tokens)
   spliced film new <slug> --board "<board name>" [--folder <folder>]   # start a Remotion film from a Spliced board
+  spliced film new <slug> --template "<kind>" [--folder <folder>]      # start a HyperFrames film of a kind (spliced template)
   spliced film compile <slug>                      # a HyperFrames film from its film.json (hf.py): index.html + scenes
   spliced film scenes                              # the scene types and moves film.json can use
   spliced film specimen [<slug>] [--profile <p>]   # a film of every scene and move of the kit, in a profile
@@ -368,10 +369,13 @@ def hf_film(slug):
         md = md or "film.json"
     else:
         comps = hf_compositions(html)
-    if not comps:
+    bp = os.path.join(d, "BRIEF.md")
+    brief = hf_frontmatter(open(bp, encoding="utf-8").read()) if os.path.isfile(bp) else None
+    if not comps and brief is None:
         return None
     root = re.search(r'data-composition-id="main"[^>]*data-duration="([\d.]+)"', html)
-    duration = max(c["start"] + c["dur"] for c in comps) if spec is not None else float(root.group(1)) if root else max(c["start"] + c["dur"] for c in comps)
+    ends = [c["start"] + c["dur"] for c in comps] or [0.0]   # (a film just started from its brief has no frames yet)
+    duration = max(ends) if spec is not None or not root else float(root.group(1)) if comps else 0.0
     review = load_json(os.path.join(d, "review.json"), {}) or {}
     has_render = any(os.path.isdir(os.path.join(d, x)) and any(f.lower().endswith(VIDEO_EXT) for f in os.listdir(os.path.join(d, x))) for x in ("renders", "exports"))
     used, beats = set(), []
@@ -411,7 +415,9 @@ def hf_film(slug):
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
         "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else ""), "board": "", "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
-        "warnings": ([] if md else ["no STORYBOARD.md: beats come from index.html only"])
+        "template": (brief or {}).get("template", ""),
+        "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md" + (f" (a {brief['template']}: {paths.CLI} template show \"{brief['template']}\")" if (brief or {}).get("template") else "")])
+                    + ([] if md or not comps else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),
     }
@@ -1472,6 +1478,8 @@ def cmd_status(a):
     print(f"Plan: {p['storyboard']}   {fmt_t(p['duration'])}   made in {('the profile ' + p['style']) if p.get('style') and p['style'] != 'none' else 'no profile (as the reference)' if p.get('style') else 'the project default'}   motion {p['profile'] or '-'}   board {p['board'] or '-'}")
     if p.get("style") and p["style"] != "none":
         print(f"  Read the profile before building: {paths.CLI} profile show {p['style']}")
+    if p.get("template"):
+        print(f"Template: {p['template']}  (made the way its films are: {paths.CLI} template show \"{p['template']}\")")
     for w in p["warnings"]:
         print(f"! {w}")
     print()
@@ -1693,6 +1701,8 @@ def context(slug, limit=CONTEXT_LIMIT):
         L.append(f"Profile: {style}  (read it before changing the look: {cli} profile show {style})")
     else:
         L.append("Profile: " + ("none, the references recreated as they are" if style == "none" else "the project default"))
+    if p.get("template"):
+        L.append(f"Template: {p['template']}  (made the way its films are: {cli} template show \"{p['template']}\")")
     if p["engine"] == "remotion":
         L.append(f"Motion profile: {p.get('profile') or '-'}  (moves come from motion('{p.get('profile')}'); {cli} motion checks it)")
     rs = p.get("renders") or []
@@ -1786,6 +1796,19 @@ def cmd_move(a):
 
 
 def cmd_new(a):
+    if bool(a.board) == bool(a.template):
+        sys.exit("film new needs --board \"<board>\" (a Remotion film from a board) or --template \"<kind>\" (a HyperFrames film of a kind)")
+    if a.template:
+        import film_templates
+        n = film_templates.new_film(a.slug, a.template, folder=a.folder)
+        print(f"Started {n['dir']}/: a {n['template']}, made the way {n['pilot']} was.")
+        print(f"  {n['dir']}/BRIEF.md   the brief to fill in: every <fill in>, in the pilot's shape")
+        if n["copied"]:
+            print(f"  shared files from {n['pilot']}: {', '.join(n['grouped'])}")
+        if n["page"]:
+            print(f"  {n['dir']}/index.html   the pilot's stage, no frames yet")
+        print(f"Next: {paths.CLI} template show \"{n['template']}\", then the pilot's brief, storyboard and design spec.")
+        return
     p = new_from_board(a.slug, a.board, folder=a.folder)
     print(f"Started {p['dir']}: {len(p['beats'])} beats from the board {a.board!r}.")
     print(f"  {p['storyboard']}  (the plan: fill in on_screen, copy, roles; set composition once it's registered in Root.tsx)")
@@ -2462,8 +2485,9 @@ def main():
     s = sub.add_parser("status"); s.add_argument("slug"); s.set_defaults(fn=cmd_status)
     s = sub.add_parser("context", help="a new session's brief of a film (about 3k tokens): plan, open notes by beat, cues, file map, assets, sound, next commands")
     s.add_argument("slug"); s.set_defaults(fn=cmd_context)
-    s = sub.add_parser("new"); s.add_argument("slug"); s.add_argument("--board", required=True)
-    s.add_argument("--folder", help="one of the project's folders (default: the board's, or the folder you are in)"); s.set_defaults(fn=cmd_new)
+    s = sub.add_parser("new", help="start a film: a Remotion film from a board, or a HyperFrames film of a kind the project has a template for")
+    s.add_argument("slug"); s.add_argument("--board", help="a Remotion film from this board"); s.add_argument("--template", help="a HyperFrames film of this kind (spliced template)")
+    s.add_argument("--folder", help="one of the project's folders (default: the board's or the template pilot's, or the folder you are in)"); s.set_defaults(fn=cmd_new)
     s = sub.add_parser("move", help="put a film in one of the project's folders (- for none); its renders move with it")
     s.add_argument("slug"); s.add_argument("folder"); s.set_defaults(fn=cmd_move)
     s = sub.add_parser("mark"); s.add_argument("slug"); s.add_argument("beat"); s.add_argument("status", choices=STATUSES)
@@ -2530,7 +2554,7 @@ def main():
     try:
         a.fn(a)
     except (KeyError, ValueError, FileExistsError) as e:
-        sys.exit(str(e).strip("'\""))
+        sys.exit(str(e.args[0] if isinstance(e, KeyError) and e.args else e).strip("'\""))
 
 
 if __name__ == "__main__":

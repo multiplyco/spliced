@@ -4,6 +4,18 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Film templates
+2026-12-01
+*An approved film can become how a kind of film is made, so anyone on the team can ask for the next one.*
+
+Some films are made again and again, like a feature video for every release. Make an approved one a template with
+`spliced template add <film> --as "feature video"`, and add more films of the same kind as they are approved. Then
+"Create a new feature video for search" gets a film made the way those were: your AI reads the template first (the
+films, their brief, storyboard and design spec, how the music was cut, the profile's rules) and starts the new film
+with `spliced film new <slug> --template "feature video"`, which writes a brief in the pilot's shape and copies the
+files every film of the kind shares, never another film's words or screens. Build shows the template a film was started
+from beside its profile.
+
 ## Films from a plan look designed
 2026-11-30
 *A film your AI makes from a plan now has drawings, screens, bold type and a stage, not only words on a colour.*

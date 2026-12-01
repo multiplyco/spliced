@@ -713,7 +713,7 @@ async function reveal(path, how = "reveal") {
 }
 function filmMenu(anchor) {
   const items = [
-    { value: "", html: `<span class="lbl dim">${esc([P.engine, P.dir, P.duration ? tsf(P.duration) : "", `${P.beats.length} beats`, P.style ? (P.style === "none" ? "no profile" : `profile ${window.Profiles?.get(P.style)?.name || P.style}`) : "", P.profile ? `motion ${P.profile}` : ""].filter(Boolean).join(" · "))}</span>` },
+    { value: "", html: `<span class="lbl dim">${esc([P.engine, P.dir, P.duration ? tsf(P.duration) : "", `${P.beats.length} beats`, P.style ? (P.style === "none" ? "no profile" : `profile ${window.Profiles?.get(P.style)?.name || P.style}`) : "", P.profile ? `motion ${P.profile}` : "", P.template ? `template ${P.template}` : ""].filter(Boolean).join(" · "))}</span>` },
     { value: "folder", html: `${icon("folder")}<span class="lbl">Move to folder…</span><span class="c">${esc(window.Folders ? Folders.name(P.folder) : "")}</span>` },
     { value: "reload", html: `${icon("rotate-cw")}<span class="lbl">Reload the plan and renders</span><kbd>R</kbd>` },
     { value: "script", html: `${icon("copy")}<span class="lbl">Copy the script as a table</span>` },
@@ -1523,11 +1523,13 @@ function loopLine(b, fixing) {
     ? `Work loop: \`${SP.cmd("film")} mark ${P.slug} ${b.id} wip\`, build it, \`${SP.cmd("film")} render ${P.slug} --beat ${b.id}\`, then \`${SP.cmd("film")} sheet ${P.slug} --beat ${b.id}\` and look at the sheet (storyboard, reference and render side by side). When the beat matches its plan: \`${mark}\`.`
     : `Render as the project's AGENTS.md says, check it with \`${SP.cmd("film")} sheet ${P.slug} --beat ${b.id}\` (storyboard and render side by side), then \`${mark}\`.`;
 }
-/* The profile the film is made in (storyboard.json "style"), as its prompts say it: read it first, and keep what lasts. */
+/* The profile the film is made in (storyboard.json "style"), and the template it was started from (BRIEF.md "template"), as its prompts
+   say them: read them first, and keep what lasts. */
 function styleLine() {
-  if (!P.style) return "";
-  if (P.style === "none") return "Made in no profile: each beat recreates its reference as it is (the make-film skill's \"A study of one film\").";
-  return `Made in the profile ${window.Profiles?.get(P.style)?.name || P.style}: read \`${SP.cmd("profile", "show", P.style)}\` first. If a note states a lasting preference rather than a fix for one frame, offer to keep it: \`${SP.cmd("profile", "learn", P.style, `"<the rule>"`)} --from "${P.slug} note <id>"\`.`;
+  const kind = P.template ? ` Made the way the films of the template "${P.template}" are: read \`${SP.cmd("template", "show", `"${P.template}"`)}\` first.` : "";
+  if (!P.style) return kind.trim();
+  if (P.style === "none") return "Made in no profile: each beat recreates its reference as it is (the make-film skill's \"A study of one film\")." + kind;
+  return kind.trim() + (kind ? " " : "") + `Made in the profile ${window.Profiles?.get(P.style)?.name || P.style}: read \`${SP.cmd("profile", "show", P.style)}\` first. If a note states a lasting preference rather than a fix for one frame, offer to keep it: \`${SP.cmd("profile", "learn", P.style, `"<the rule>"`)} --from "${P.slug} note <id>"\`.`;
 }
 function beatPrompt(b) {
   const prev = P.beats[b.n - 2], next = P.beats[b.n];

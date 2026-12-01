@@ -51,6 +51,8 @@ What it covers:
 4. **Check.** HyperFrames' own check, cut to what to fix, before every render.
 5. **Render.** A draft in the background, then a look at it beside the plan.
 
+When you ask for a kind of film the project has a [template](templates.md) for, it reads the template first, starts the film from it, and makes it the way the template's films were made, with its own content.
+
 It stays cheap to run: it reads one short section of help at a time (`spliced film guide <topic>`) instead of a manual, and every command answers in a line or two.
 
 ## Your own house rules

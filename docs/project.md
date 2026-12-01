@@ -29,6 +29,7 @@ Everything Spliced knows about your work is in one folder on your machine. There
 | `references/<slug>/analysis.json`, `sheets/` | The machine pass |
 | `INDEX.md`, `breakdown.md` | Generated. Run `spliced library` to rebuild them |
 | `state.json` | Your boards, reviews and saved moments |
+| `templates.json` | Your [film templates](templates.md): each kind of film and the films it is made like |
 | `uploads/` | Uploaded pictures, GIFs and clips |
 
 Breakdowns, boards and notes are JSON and Markdown, readable without Spliced.

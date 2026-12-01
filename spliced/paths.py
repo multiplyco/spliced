@@ -12,7 +12,7 @@ is found is exported as SPLICED_PROJECT, so the tools one tool starts work on th
 A project's layout (every name relative to ROOT; spliced.json may override a folder under "layout"):
   spliced.json                   marks the folder as a project: its name, brand, motion profiles, who reads imports
   library/                       TAXONOMY.md, STYLES.md, INDEX.md, references.tsv, references/<slug>/, uploads/,
-                                 state.json (reviews, boards, moments)
+                                 state.json (reviews, boards, moments), templates.json (film templates)
   reference/                     downloaded reference films
   remotion/                      films in production: src/films/<slug>/, public/films/<slug>/, out/ (renders)
   videos/, music/                HyperFrames films and music beds, when the project has them
@@ -207,6 +207,7 @@ STYLES = os.path.join(LIB, "STYLES.md")
 INDEX_MD = os.path.join(LIB, "INDEX.md")
 STATE = os.path.join(LIB, "state.json")                 # reviews, boards, moments (toolbox_state.py)
 STATE_OLD = os.path.join(LIB, "toolbox", "state.json")  # where it was while the app lived inside the library
+FILM_TEMPLATES = os.path.join(LIB, "templates.json")    # kinds of film and the films that show how one is made (film_templates.py)
 REFERENCE = _p(LAYOUT["reference"])
 
 # films in production

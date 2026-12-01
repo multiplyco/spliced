@@ -1,6 +1,6 @@
 ---
 name: make-film-hf
-description: Make a film from a short plan (film.json) with Spliced's HyperFrames kit: launch teasers, explainers, social cuts and product videos. Use when the person asks for a video in a Spliced project that has no Remotion film kit, asks for a HyperFrames film, or names a film with a film.json. Covers the plan, the profile, edits, checks, notes and renders. Not for Remotion films (/make-film) or adding reference films (/add-reference).
+description: Make a film from a short plan (film.json) with Spliced's HyperFrames kit: launch teasers, explainers, social cuts and product videos. Use when the person asks for a video in a Spliced project that has no Remotion film kit, asks for a HyperFrames film, names a film with a film.json, or asks for a kind of film the project has a template for (`spliced template`, e.g. "a new feature video for X"). Covers the plan, the profile, edits, checks, notes and renders. Not for Remotion films (/make-film) or adding reference films (/add-reference).
 ---
 
 # Make a film from a plan
@@ -30,6 +30,25 @@ close the notes the render fixes (`film render <slug> --fixes <ids> --note "what
 **Read only what you need, when you need it.** `spliced film guide` gives one short section at a time: `scene <type>`,
 `edits`, `motion`, `variables`, `check <code>`, `craft <section>`, `sound <section>`. Don't open the kit's docs or the
 film's code to find the same thing. Don't read `index.html`, `compositions/` files Spliced wrote, or a raw check report.
+
+## A film of a kind the project has a template for
+
+A project that makes the same kind of film again and again ("a feature video") keeps a template: the approved films
+every new one is made like, the pilot first. `spliced template` lists them. When the person asks for one:
+
+1. `spliced template show "<kind>"`: its films, the files that hold their grammar, what every brief shares, how the
+   music was cut, the profile and its rules.
+2. `spliced film new <slug> --template "<kind>"`: the folder, a BRIEF.md in the pilot's shape, and the shared files
+   (design spec, logo, fonts, UI kit, house sounds). Fill in every `<fill in>` of the brief.
+3. Read the pilot's BRIEF.md, STORYBOARD.md and design spec (frame.md), and a composition or two. That is the grammar:
+   the arc, the number and length of frames, the devices (titles, chapter labels, type beats, end card), the pacing,
+   type and stage. The other films show what may change from film to film.
+4. Make the new film in that grammar with its own content: a STORYBOARD.md (frames, the music map to the bar), then
+   index.html and compositions/ built the way the pilot's are. These films are hand-written HyperFrames, not a
+   film.json: the plan, edits and scene types below don't apply to them. Product screens and words come from the
+   product's code (spliced.json "app"), word for word; never the pilot's words, people or screens.
+5. Music cut the way the pilot's was: from the project's source tracks, with the script and plan its bed was cut with.
+6. Then check, render a draft and look at it (`film sheet`) beside the pilot before saying it is ready.
 
 ## The profile
 

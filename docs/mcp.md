@@ -53,6 +53,7 @@ spliced mcp
 | `film_render` | Render a film, or one beat of it, in the background: a Remotion film with Remotion, a HyperFrames film with HyperFrames (its quality, its variables, or one video per row) |
 | `film_voice` | A film's voice-over, read with the agent's own ElevenLabs connector |
 | `film_kit` | The film kit: is it installed and current |
+| `template` | The project's [film templates](templates.md): list them, read one before making a film of its kind, start a film of a kind |
 
 ### Bringing things in
 

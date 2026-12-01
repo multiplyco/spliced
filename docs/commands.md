@@ -47,6 +47,7 @@ Run commands from inside a project, or pass `--project <folder>`.
 | --- | --- |
 | `spliced board` | Find scenes, read and edit a board's script, bring one from another workspace, point the open app at one |
 | `spliced film` | Films in production: status, `context` (a short brief for a new AI session), notes, `render` (Remotion or HyperFrames films; for HyperFrames also `--quality`, `--variables`, `--batch`), the storyboard beside the render, `compile`, `edit` and `check` (a HyperFrames film from its `film.json`) |
+| `spliced template` | [Film templates](templates.md): an approved film becomes how a kind of film is made. `add`, `show`, `remove`; then `spliced film new <slug> --template "<kind>"` |
 | `spliced folders` | The project's folders: list, `add`, `remove` |
 | `spliced profile` | [Profiles](profiles.md): the looks your films are made in, the default, the rules learned. `show`, `new`, `set`, `motion`, `draft`, `digest`, `code`, `learn`, `default`, `bring`, `move-home` |
 

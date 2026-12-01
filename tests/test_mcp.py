@@ -79,7 +79,7 @@ class Mcp(unittest.TestCase):
     def test_tools_are_described_well_enough_to_call(self):
         tools = self.call("tools/list")["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], ["project_info", "library_search", "library_scene", "board_read", "board_edit", "show_in_app", "film_status", "film_context", "film_compile", "film_edit", "film_check", "film_guide", "film_notes",
-                                                     "film_note", "film_mark", "film_new", "folders", "profile", "film_sheet", "film_render", "film_voice", "reference_add", "film_kit", "import_folder", "imports", "uploads", "agents_context", "library_build"])
+                                                     "film_note", "film_mark", "film_new", "folders", "profile", "film_sheet", "film_render", "film_voice", "reference_add", "film_kit", "import_folder", "imports", "uploads", "agents_context", "library_build", "template"])
         for t in tools:
             self.assertGreater(len(t["description"]), 40, t["name"])
             self.assertEqual(t["inputSchema"]["type"], "object", t["name"])
@@ -175,6 +175,29 @@ class Mcp(unittest.TestCase):
         with open(os.path.join(self.root, "remotion", "src", "films", "second", "storyboard.json")) as f:
             sb = json.load(f)
         self.assertEqual((sb["board"], sb["profile"], len(sb["beats"])), ("Fixture board", "soft", 3))
+
+    def test_a_film_of_a_kind_from_its_template(self):
+        d = os.path.join(self.root, "videos", "acme-search")
+        os.makedirs(os.path.join(d, "compositions"))
+        with open(os.path.join(d, "index.html"), "w") as f:
+            f.write('<div id="root" data-composition-id="main" data-duration="2"><div data-composition-id="a" data-composition-src="compositions/a.html" data-start="0" data-duration="2"></div></div>')
+        with open(os.path.join(d, "BRIEF.md"), "w") as f:
+            f.write("---\naudience: Acme's customers\nmessage: Search, faster\n---\n\n## Intent\n\nAcme search.\n")
+        err, text, _ = self.tool("template", action="list")
+        self.assertFalse(err, text)
+        self.assertIn("No templates yet", text)
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "template", "add", "acme-search", "--as", "Feature video"],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        err, text, _ = self.tool("template", action="show", kind="feature video")
+        self.assertFalse(err, text)
+        self.assertIn("acme-search  (the pilot", text)
+        err, text, _ = self.tool("template", action="new", kind="feature video", film="acme-export")
+        self.assertFalse(err, text)
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "videos", "acme-export", "BRIEF.md")))
+        err, text, _ = self.tool("template", action="show")
+        self.assertTrue(err)
+        self.assertIn("`kind` is needed", text)
 
     def test_a_render_is_started_and_then_asked_about(self):
         err, text, _ = self.tool("film_render", film="demo", action="status")

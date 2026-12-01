@@ -101,6 +101,9 @@ Assets view shows it.
   film. Make the board and the film from the reference (`spliced board new "Study: <title>" --from-film <ref>`, then
   `spliced film new <slug> --board "Study: <title>"`), so each beat is one of its scenes and the Build view plays it
   beside that scene. Then the goal is the reference, not a profile: see "A study of one film" below.
+- **A kind of film the project has a template for** ("a new feature video for X"; `spliced template` lists the
+  kinds): it is made the way the template's films were, not from a board. Read `spliced template show "<kind>"`. Its
+  films are HyperFrames films: follow the make-film-hf skill's "A film of a kind the project has a template for".
 - **A beat prompt or notes prompt from the Build view:** the film exists. Run `spliced film status <slug>`, then do
   just that beat or those notes (step 4's loop).
 - **Only a brief or an idea:** ask for what's missing in one message: the feature or message, who it's for, where it

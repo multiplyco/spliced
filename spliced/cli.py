@@ -28,6 +28,7 @@ COMMANDS = {
     "update": ("updates.py", "Is a newer Spliced out, and the command that gets it; --json"),
     "board": ("board.py", "Boards: find scenes, read and edit a board's script, point the open app at one"),
     "film": ("film.py", "Films in production: status, context (a new session's brief), notes, render, the storyboard beside the render"),
+    "template": ("film_templates.py", "Film templates: an approved film becomes how a kind of film is made; add, list, show, remove (then film new --template)"),
     "folders": ("folders.py", "The project's folders (one per kind of video, or per client): list, add, remove"),
     "reference": ("add_reference.py", "Add a reference film from a link or a file, and run the machine pass"),
     "imports": ("importer.py", "The import queue: add, list, cancel; `next` and `done` for an agent picking a job up"),
@@ -53,7 +54,7 @@ BUILT_IN = {
     "projects": "The projects opened on this machine, and which are running now; --json",
     "agents": "`agents install`: Spliced's skills, a section in AGENTS.md and its MCP server (Claude Code, Codex, Cursor, Gemini CLI); `--lean` for lean film sessions; `agents context`",
 }
-ALIASES = {"serve": "open", "profiles": "profile", "toolbox": "open", "boards": "board", "films": "film", "importer": "imports", "folder": "folders",
+ALIASES = {"serve": "open", "profiles": "profile", "toolbox": "open", "boards": "board", "films": "film", "importer": "imports", "folder": "folders", "templates": "template",
            "build": "library", "build_library": "library", "add_reference": "reference", "analyze_reference": "analyze", "check_motion": "motion"}
 
 
@@ -264,6 +265,9 @@ built from those scenes, and films in production. `spliced.json` holds its setti
 - A HyperFrames film made from a plan (`videos/<slug>/film.json`): follow
   `.claude/skills/make-film-hf/SKILL.md`. Change the plan with `{cli} film edit`, never the film's code; `{cli} film guide`
   gives one short section of help at a time.
+- A kind of film the project makes again and again ("a feature video") may have a template: an approved film it is
+  made like. `{cli} template` lists them; for one, read `{cli} template show "<kind>"` and start with
+  `{cli} film new <slug> --template "<kind>"`, then follow make-film-hf's "A film of a kind" section.
 - Films in production: `{cli} film status <slug>`. File the person's feedback on its frame with `{cli} film note`, and
   close every note you fix with `{cli} film done`.
 - The project may sort its films, boards and assets into folders (`{cli} folders`), say one per kind of video or per

@@ -515,9 +515,11 @@ def main():
                 leads: l.querySelectorAll('.cl-lead').length, raw: l.innerText.includes('![') || l.innerText.includes('##'), imgs: [...l.querySelectorAll('img')].length } }""")
             check("What's new lists the changes, newest first, and scrolls inside the window", cl["n"] >= 5 and cl["leads"] == cl["n"] and all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in cl["dates"])
                   and cl["scrolls"] and cl["fits"] and not cl["raw"] and cl["imgs"] >= 1 and re.search(r"Spliced \d+\.\d+", cl["head"]), str(cl))
-            for part in range(1, 9):   # past every picture in turn: they load as they come near
-                page.evaluate("(p) => { const l = document.querySelector('.cl-list'); l.scrollTop = l.scrollHeight * p / 8 }", part)
-                page.wait_for_timeout(250)
+            for _ in range(200):   # a window at a time, past every picture in turn: they load as they come near
+                done = page.evaluate("() => { const l = document.querySelector('.cl-list'); l.scrollTop += l.clientHeight * 0.8; return l.scrollTop + l.clientHeight >= l.scrollHeight - 2 }")
+                page.wait_for_timeout(150)
+                if done:
+                    break
             page.wait_for_timeout(500)
             check("its pictures load", page.evaluate("() => [...document.querySelectorAll('.cl-list img')].every(i => i.complete && i.naturalWidth > 0)"), "")
             page.keyboard.press("Escape")

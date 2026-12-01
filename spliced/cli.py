@@ -44,6 +44,9 @@ COMMANDS = {
     "profile": ("profiles.py", "Profiles: the looks your films are made in (a house look, looks to explore); the default; rules learned"),
     "motion": ("check_motion.py", "Check that a film's motion comes from its motion profile"),
     "moves": ("build_system_moves.py", "Rebuild the library's film of the kit's own moves"),
+    "cloud": ("cloud.py", "Your team's shared library (Spliced Cloud): login, logout, status, teams, link <team>, resolve"),
+    "push": ("cloud.py", "Send this project's profiles, templates, skills, settings and assets to its team; --dry-run"),
+    "pull": ("cloud.py", "Bring the team's changes here, never over a change of yours (both are kept); --dry-run, --references"),
     "connect": ("connect.py", "Add this project's tools to an AI app: claude-desktop, cursor, codex; --remove, --dry-run"),
     "mcp": ("mcp_server.py", "Spliced's tools for an AI agent, over MCP (your agent starts this, not you)"),
 }
@@ -275,6 +278,9 @@ built from those scenes, and films in production. `spliced.json` holds its setti
 - Tags come only from `library/TAXONOMY.md`. `INDEX.md` and every `breakdown.md` are generated: edit `breakdown.json`,
   then run `{cli} library`.
 - Without a shell, the same is offered as MCP tools: the server is `spliced`, registered in `.mcp.json`.
+- A team may share this project's profiles, templates, skills and settings (Spliced Cloud): `{cli} cloud status` says
+  what is out of step, `{cli} pull` brings the team's changes and never writes over a change here (it keeps both
+  copies and says so). A push is the person's to run: tell them what `{cli} push --dry-run` would send.
 - Service keys (ElevenLabs, footage libraries) are the person's: they add them in Spliced's Settings, Service keys, or with
   `{cli} keys set <service>` in their own terminal. Never open, print, copy or ask for `.env` or a key; `{cli} keys`
   says which are set.
@@ -462,8 +468,9 @@ def main():
         sys.exit(locate.NO_PROJECT)
     os.environ["SPLICED_PROJECT"] = project
     script = os.path.join(HERE, COMMANDS[name][0])
+    rest = [name, *a[1:]] if name in ("push", "pull") else a[1:]   # one tool, several commands: it is told which
     # a tool with its own packages (its `# /// script` header) runs in its own uv environment; the rest run as they are
-    argv = ["uv", "run", "-q", script, *a[1:]] if is_uv_script(script) else [sys.executable, script, *a[1:]]
+    argv = ["uv", "run", "-q", script, *rest] if is_uv_script(script) else [sys.executable, script, *rest]
     sys.stdout.flush()
     try:
         os.execvp(argv[0], argv)

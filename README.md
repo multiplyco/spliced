@@ -190,6 +190,7 @@ makes them its first profile.
 | `spliced film status <slug>`, `render`, `note` | A film in production, beat by beat |
 | `spliced library --check` | Is every breakdown valid? |
 | `spliced keys`, `keys set <service>` | Which service keys the project has (ElevenLabs, footage libraries); paste one into `.env` without it showing |
+| `spliced cloud login <address>`, `push`, `pull` | Share the project's profiles, templates, skills and settings with your team through a Spliced Cloud ([docs](docs/cloud.md)) |
 
 ## Services are extras
 
@@ -214,6 +215,10 @@ and `spliced doctor` says so. `spliced update` asks now. To turn it off: `"updat
 `SPLICED_NO_UPDATE_CHECK=1`. Run through `npx`, Spliced is the newest each time it starts. After an update,
 `spliced setup` brings a project's copies of Spliced's files (the skills, the film kit) up to date. The Mac app
 checks for itself and installs the update.
+
+A Spliced Cloud is only asked when you run `spliced cloud`, `spliced push` or `spliced pull` (or your AI pulls):
+nothing syncs by itself. It is the address your team gives you, set per project in `spliced.json` (`"cloud"`), and
+it receives only what `spliced push` lists first, never keys, renders or caches. Without one, nothing is sent.
 
 The typeface picker's Google Fonts tab shows each family in its own face, so while it is open the page loads those
 previews from Google Fonts (the request names the font, nothing about you or your project); a profile that uses a

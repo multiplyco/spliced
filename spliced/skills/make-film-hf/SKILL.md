@@ -78,6 +78,19 @@ in the profile, then `spliced profile learn <profile> "<the rule>" --from "<film
   HyperFrames sub-composition you write (`film guide scene html` says how). Last resort: it costs far more tokens, and
   variables don't reach it.
 
+## Make it look designed
+
+A film of plain type on colour looks like a template. Every film should have:
+- **Pictures for what words can't show.** The product: a real screenshot in a `device` scene, or a screen drawn from
+  data (`ui`: an invoice, a notification, a dashboard). An object, a place or an idea: an SVG you draw into
+  `assets/` and show in an `illustration` scene (`film guide illustration`). At least one in every film over 15 s.
+- **Words with a voice.** `*accent*` and `[boxed]` words, and a `style` (display, stacked) where the line should hit
+  hard (`film guide type`).
+- **A stage.** The default backdrop is a soft glow with grain; change it in the theme if the brief asks.
+- **Variety.** No two scenes in a row with the same layout: alternate full-frame type, words beside a picture
+  (`side`), a device, a list or a number; change a scene's `bg` or `backdrop` where the story turns (night to day,
+  problem to answer). Show the story in pictures, and let the words caption them.
+
 ## Writing a good film
 
 - **One idea per scene, words the audience would say.** A headline is a few words; a body is one sentence. Read each

@@ -166,7 +166,7 @@ class Doctor(unittest.TestCase):
         _, items = self.items(HYPERFRAMES_CLI=hf)
         self.assertEqual((items["hyperframes"]["state"], items["hyperframes"]["detail"]), ("missing", "Node 20: HyperFrames needs 22 or newer"))
         fix = items["hyperframes"]["fix"]
-        self.assertTrue(fix == "brew upgrade node" or "runtime install" in fix or "nodejs.org" in fix, fix)
+        self.assertTrue(fix == "brew upgrade node" or "runtime install" in fix or fix.startswith("Install Node.js 22"), fix)
         _, items = self.items(path="/nonexistent")
         self.assertEqual((items["hyperframes"]["state"], items["node"]["state"]), ("missing", "missing"))
         self.assertTrue(items["hyperframes"]["fix"])

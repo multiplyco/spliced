@@ -261,7 +261,7 @@ built from those scenes, and films in production. `spliced.json` holds its setti
 - Making a film: follow `.claude/skills/make-film/SKILL.md`. Films are built on Spliced's film kit in `remotion/`
   (`{cli} kit` says whether it is in; its files are Spliced's, so don't edit them). A film is made in a profile (its
   look: `{cli} profile` lists them, `{cli} profile show <profile>` before building in one), or in none, as the reference.
-- A HyperFrames film made from a plan (`videos/<slug>/film.json`), or one film made for many people: follow
+- A HyperFrames film made from a plan (`videos/<slug>/film.json`): follow
   `.claude/skills/make-film-hf/SKILL.md`. Change the plan with `{cli} film edit`, never the film's code; `{cli} film guide`
   gives one short section of help at a time.
 - Films in production: `{cli} film status <slug>`. File the person's feedback on its frame with `{cli} film note`, and

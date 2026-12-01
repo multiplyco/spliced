@@ -17,18 +17,6 @@ a drawing your AI makes: its lines draw in and its parts arrive one by one, in t
 dissolve into each other instead of passing through black, a scene starts arriving at once, numbers land fast, and
 vertical films keep their words where TikTok, Reels and Shorts leave the screen clear.
 
-## An example of one film made for many people
-2026-11-30
-*A second example film shows a sales video made once and rendered for each merchant, with its own name, number and colour.*
-
-`spliced kit starter acme-pay-for-merchants` adds a 30 second sales film for a made-up payments company, made from a
-plan in HyperFrames: a title, the problem, a number that counts up, the product in a browser window, three steps, a
-before and after, a quote and an end card. Its `rows.json` holds three made-up merchants; `spliced film render
-acme-pay-for-merchants --batch videos/acme-pay-for-merchants/rows.json` renders one video for each. It needs no
-Remotion. A `--batch` file can now be named from the project's folder wherever you run the command.
-
-![Three merchants from one film](changelog/one-film-many-merchants.jpg)
-
 ## Links that need a sign-in
 2026-11-30
 *A link that won't download says why, and you can let Spliced use your browser's sign-in for sites like Reddit.*
@@ -48,7 +36,7 @@ A link is always tried without it first, and the browser's cookies are read here
 *Your AI has a short skill for HyperFrames films, and reads help one section at a time instead of a manual.*
 
 A third skill, make-film-hf, comes with Spliced: how to make a film from a plan, in a profile, change it in small
-edits, check it and render it, and how to make one film for many people. When your AI needs more, `spliced film guide`
+edits, check it and render it,. When your AI needs more, `spliced film guide`
 gives it one short section (a kind of scene with an example, the edits, the motion, variables, what a check finding
 means and how to fix it, the kit's craft). It no longer needs HyperFrames' own skills, which ask an agent to read far
 more before it starts.

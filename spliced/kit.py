@@ -255,21 +255,16 @@ def starter(only=None):
         sys.exit("Spliced: this copy of Spliced carries no example films (a checkout, the npm package and the Mac app do)")
     if only and only not in films:
         sys.exit(f"Spliced: no example film called {only!r}; there are: {', '.join(films)}")
-    wanted = {slug: src for slug, src in films.items() if not only or slug == only}
-    metas = {}
-    for slug, src in wanted.items():
-        with open(os.path.join(src, "starter.json")) as f:
-            metas[slug] = json.load(f)
-    if any(m.get("engine", "remotion") == "remotion" for m in metas.values()) and not manifest():
+    if not manifest():
         install(quiet=True, npm=False)
         print(f"The film kit is in {paths.rel(paths.REMOTION)}/ first, since the examples are built on it.")
         install_packages()
     root_tsx = os.path.join(paths.REMOTION, "src", "Root.tsx")
-    for slug, src in wanted.items():
-        meta = metas[slug]
-        if meta.get("engine") == "hyperframes":
-            _starter_hf(slug, src, meta)
+    for slug, src in films.items():
+        if only and slug != only:
             continue
+        with open(os.path.join(src, "starter.json")) as f:
+            meta = json.load(f)
         code, media = os.path.join(paths.FILMS, slug), os.path.join(paths.PUBLIC_FILMS, slug)
         if os.path.exists(code):
             print(f"  {slug}: already in the project, left as it is")
@@ -281,21 +276,6 @@ def starter(only=None):
         print(f"  {slug}: {meta['title']} (composition {meta['composition']})"
               + ("" if added else f"\n    add it to {paths.rel(root_tsx)} yourself:\n      {meta['import']}\n      {meta['composition_tsx']}"))
     print(f"\nSee it in Build (`{paths.CLI} film status <film>`), or render it: {paths.CLI} film render <film>")
-
-
-def _starter_hf(slug, src, meta):
-    """A HyperFrames example: its plan and pictures copied to videos/<slug>/ (the folder as it is, without
-    starter.json), then built from the plan."""
-    dest = os.path.join(paths.VIDEOS, slug)
-    if os.path.exists(dest):
-        print(f"  {slug}: already in the project, left as it is")
-        return
-    shutil.copytree(src, dest, ignore=shutil.ignore_patterns("starter.json", ".*"))
-    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cli.py"), "film", "compile", slug],
-                       capture_output=True, text=True, cwd=paths.ROOT, env={**os.environ, "SPLICED_PROJECT": paths.ROOT})
-    print(f"  {slug}: {meta['title']} (HyperFrames, {paths.rel(dest)}/film.json)" + ("" if not r.returncode else f"\n    {(r.stderr or r.stdout).strip()}"))
-    if os.path.isfile(os.path.join(dest, "rows.json")):
-        print(f"    one video per row of {paths.rel(dest)}/rows.json: {paths.CLI} film render {slug} --batch {paths.rel(dest)}/rows.json")
 
 
 def _register(root_tsx, meta):

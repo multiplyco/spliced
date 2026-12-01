@@ -115,25 +115,6 @@ class Kit(unittest.TestCase):
         self.assertEqual(self.cli("starter")[0], 0)
         self.assertEqual(self.read("src/Root.tsx").count('id="SpliceExplainer"'), 1, "a second run adds nothing")
 
-    def test_a_hyperframes_starter_comes_in_as_a_plan_and_is_built(self):
-        code, out = self.cli("starter", "acme-pay-for-merchants")
-        self.assertEqual(code, 0, out)
-        d = os.path.join(self.root, "videos", "acme-pay-for-merchants")
-        for f in ("film.json", "index.html", "rows.json", "assets/dashboard.png", "assets/logo.svg"):
-            self.assertTrue(os.path.isfile(os.path.join(d, f)), f)
-        self.assertFalse(os.path.exists(os.path.join(d, "starter.json")))
-        self.assertFalse(os.path.isdir(os.path.join(self.rem, "src", "films", "acme-pay-for-merchants")), "no Remotion code for it")
-        self.assertIn("--batch videos/acme-pay-for-merchants/rows.json", out)
-        self.assertIn("already in the project", self.cli("starter", "acme-pay-for-merchants")[1])
-        import hf
-        with open(os.path.join(d, "film.json")) as f:
-            spec = json.load(f)
-        self.assertEqual(hf.validate(spec), [])
-        with open(os.path.join(d, "rows.json")) as f:
-            rows = json.load(f)
-        declared = {v["id"] for v in spec["variables"]}
-        self.assertTrue(rows and all(set(r) == declared for r in rows), "every row fills every variable")
-
     def test_the_starter_shows_only_what_is_ours(self):
         # no citations of other companies' films, no review history, nothing private
         start = os.path.join(support.REPO, "starter")

@@ -11,17 +11,10 @@ Spliced's film kit lives in your project's `remotion/` folder. A film asks for a
 
 ```bash
 spliced kit install      # into remotion/, with its packages (Remotion, React) from npm
-spliced kit starter      # the example films, to read, render and borrow from (or: kit starter <film> for one)
+spliced kit starter      # the example film (Spliced's own introduction), to read, render and borrow from
 spliced kit update       # after updating Spliced: its files replaced with the new ones
 spliced kit packages     # a clone without the packages: install them
 spliced kit              # what is installed, and whether it is current
-```
-
-There are two examples. `splice-explainer` is Spliced's own introduction, built in Remotion on the kit. `acme-pay-for-merchants` is a HyperFrames film made from a plan (`film.json`, see [Render and review](rendering.md)): a 30 second sales film for a made-up payments company, made once and rendered for each merchant in `rows.json`, each video with that merchant's name, number and colour. It needs no Remotion:
-
-```bash
-spliced kit starter acme-pay-for-merchants
-spliced film render acme-pay-for-merchants --batch videos/acme-pay-for-merchants/rows.json
 ```
 
 > **Remotion is not part of Spliced.** `spliced kit install` fetches it from npm. Remotion is free for individuals and small teams and needs a paid licence of your own above that. Spliced says so each time it installs it.

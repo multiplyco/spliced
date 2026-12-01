@@ -171,5 +171,5 @@ async function render(main, again) {
   }
 }
 
-return { render };
+return { render, connect: connectSheet };
 })();

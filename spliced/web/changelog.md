@@ -4,6 +4,23 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Ask your AI from the app
+2026-12-01
+*Ask your own Claude or Codex for a film from inside Spliced, and follow each step it takes.*
+
+**Ask your AI**, at the foot of the sidebar (or <kbd>⌘J</kbd>), opens a drawer on the right. Say what the film is
+for and pick which AI does the work: Claude Code on your Claude plan, or Codex on your ChatGPT plan, whichever is
+signed in on this machine. Its work shows as plain steps (Reading the profile, Writing the plan, Rendering a draft),
+its messages to you show between them, and the film it starts is named with a way to it in Build. Ask again in the
+same session and it carries on where it was; in Build, **Send notes to your AI** sends the film's open notes to the
+session making it. If no AI is signed in, the drawer gives the command to sign in.
+
+A session is fenced in, since nobody is there to say yes to each step: it works in the project with Spliced's own
+commands, can't read your service keys, and a Codex session reaches no network. Everything it did is kept in the
+project's `.cache/agent/`, for you.
+
+![The drawer beside Build: a request, the steps it took and its answer](changelog/ask-your-ai.jpg)
+
 ## Films from a plan look designed
 2026-11-30
 *A film your AI makes from a plan now has drawings, screens, bold type and a stage, not only words on a colour.*

@@ -29,6 +29,8 @@ It also keeps your keys out of reach: Claude Code is set to refuse to read `.env
 | Cursor | Reads `AGENTS.md` and `.mcp.json` |
 | Gemini CLI | Reads `GEMINI.md`, which points at `AGENTS.md`, and `.gemini/settings.json`. The first time, it asks whether to trust the folder: say yes and the tools switch on |
 
+To ask your AI from inside Spliced instead of a terminal, and follow each step it takes, see [Ask your AI in the app](ask-your-ai.md).
+
 Several agents can work on one film in the same folder, each reading the same plan. Another agent that can run commands in your project can use the same `spliced` commands.
 
 ## Lighter Claude Code sessions for film work

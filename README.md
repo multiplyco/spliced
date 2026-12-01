@@ -123,6 +123,11 @@ sets your own name for it.
 nothing else. `bypass` removes the fence. A film's page is content from the internet, read by an agent, so
 choose that knowingly.
 
+You can also ask your AI from inside the app: **Ask your AI** (<kbd>⌘J</kbd>) opens a drawer where you ask your own
+Claude Code or Codex for a film, on your own plan, and follow each step it takes. Spliced starts it only when you
+send a request there, fenced in the same way (a Codex session also reaches no network unless `"agent": {"network": true}`),
+and keeps what it did in the project's `.cache/agent/`. See [Ask your AI in the app](docs/ask-your-ai.md).
+
 ## Making films
 
 Spliced's film kit is a Remotion setup for making product films from your boards: a motion library where a film asks

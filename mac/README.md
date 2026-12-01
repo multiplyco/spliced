@@ -152,3 +152,12 @@ The run puts them in a keychain of its own and deletes it at the end.
 
 - **ChatGPT.** It connects to tool servers by web address, not to one running on this Mac; Codex is OpenAI's way
   in for now.
+
+## The icon
+
+`Resources/AppIcon.icns` is made from the brand's app icon with `scripts/make-icon.sh` (Chrome draws it on Apple's
+icon grid, `sips` and `iconutil` pack it):
+
+```sh
+mac/scripts/make-icon.sh spliced/web/brand/splice-appicon-ink.svg mac/Resources/AppIcon.icns
+```

@@ -167,5 +167,128 @@ class Setup(unittest.TestCase):
         self.assertIn("| social (16:9) | no (timeout) | - / 30 s |", t)
 
 
+REVIEW = {"scores": {"hierarchy": 4, "beats": 5, "craft": 3, "motion": 3, "fit": 4}, "overall": 7,
+          "notes": "Clear and on brief. The middle beats look alike."}
+
+
+class Quality(unittest.TestCase):
+    """The quality score: the contact sheet a reviewer reads, its answer, and the table. No reviewer is called."""
+
+    def test_the_sheet_is_eight_frames_tiled_small_enough_to_read(self):
+        if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+            self.skipTest("ffmpeg is not installed")
+        d = tempfile.mkdtemp(prefix="token-bench-test-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        film, sheet = os.path.join(d, "film.mp4"), os.path.join(d, "sheet.jpg")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=4",
+                        "-pix_fmt", "yuv420p", "-y", film], check=True)
+        s = bench.contact_sheet(film, sheet)
+        self.assertEqual(len(s["times"]), 8)
+        self.assertAlmostEqual(s["times"][0], 0.12, delta=0.05)   # the first and last 3% are skipped
+        self.assertAlmostEqual(s["times"][-1], 3.88, delta=0.05)
+        self.assertLessEqual(s["bytes"], bench.SHEET_MAX_BYTES)
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "json", sheet],
+                           capture_output=True, text=True, check=True)
+        size = json.loads(r.stdout)["streams"][0]
+        self.assertEqual((size["width"], size["height"]), (4 * 480 + 3 * 6, 2 * 270 + 6))
+
+    def test_the_times_are_even_and_skip_the_ends(self):
+        self.assertEqual(bench.sheet_times(100, 8), [3.0, 16.43, 29.86, 43.29, 56.71, 70.14, 83.57, 97.0])
+        self.assertEqual(bench.sheet_times(10, 1), [5.0])
+
+    def test_a_bare_answer_is_read(self):
+        self.assertEqual(bench.parse_review(json.dumps(REVIEW)), REVIEW)
+
+    def test_an_answer_wrapped_in_prose_or_a_code_fence_is_read(self):
+        bare = json.dumps(REVIEW, indent=2)
+        for text in (f"Here is my review:\n{bare}\nHope that helps.", f"```json\n{bare}\n```",
+                     f"Looking at {{the frames}} first.\n```\n{bare}\n```"):
+            self.assertEqual(bench.parse_review(text), REVIEW, text)
+
+    def test_a_half_mark_overall_is_kept_and_a_score_is_rounded(self):
+        r = bench.parse_review(json.dumps(dict(REVIEW, overall=6.5, scores=dict(REVIEW["scores"], craft=3.0))))
+        self.assertEqual((r["overall"], r["scores"]["craft"]), (6.5, 3))
+
+    def test_a_broken_answer_is_an_error(self):
+        for text in ("", "I could not open sheet.jpg.", '{"overall": 7}',
+                     json.dumps(dict(REVIEW, scores={"hierarchy": 4})),
+                     json.dumps(dict(REVIEW, scores=dict(REVIEW["scores"], motion=6))),
+                     json.dumps(dict(REVIEW, overall=11)), json.dumps(dict(REVIEW, overall="good"))):
+            with self.assertRaises(ValueError, msg=text):
+                bench.parse_review(text)
+
+    def test_the_review_is_blind_and_asks_for_json_only(self):
+        p = bench.review_prompt("Make a teaser for Acme Halo.", {"times": [1.0, 2.5], "seconds": 30})
+        self.assertIn("Acme Halo", p)
+        self.assertIn("sheet.jpg", p)
+        self.assertIn("ONLY a JSON object", p)
+        for k, _ in bench.RUBRIC:
+            self.assertIn(f"- {k}:", p)
+        for word in ("upstream", "spliced", "Spliced", "setup", "skill"):
+            self.assertNotIn(word, p)
+        self.assertNotIn(chr(0x2014), p)
+        cmd = bench.review_command(p, "opus")
+        self.assertEqual(cmd[cmd.index("--output-format") + 1], "json")
+        self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "project")
+        self.assertEqual(cmd[cmd.index("--model") + 1], "opus")
+        self.assertIn("--strict-mcp-config", cmd)
+
+    def test_reviews_are_averaged_with_their_spread_and_cost(self):
+        reviews = [dict(REVIEW, cost_usd=0.10), dict(REVIEW, overall=8, scores=dict(REVIEW["scores"], craft=4),
+                                                     cost_usd=0.12), {"error": "timed out", "cost_usd": 0.05}]
+        q = bench.aggregate(reviews, "opus")
+        self.assertEqual((q["overall"], q["spread"], q["cost_usd"]), (7.5, 1, 0.27))
+        self.assertEqual(q["scores"]["craft"], 3.5)
+        self.assertEqual(q["reviewer"], "opus")
+        failed = bench.aggregate([{"error": "no film"}])
+        self.assertEqual((failed["overall"], failed["error"]), (None, "no film"))
+
+    def test_score_only_writes_the_quality_back_beside_the_film(self):
+        d = tempfile.mkdtemp(prefix="token-bench-test-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        path = os.path.join(d, "results.json")
+        with open(path, "w") as f:
+            json.dump({"setup": "spliced", "runs": [{"brief": "teaser"}, {"brief": "social"}]}, f)
+        open(os.path.join(d, "teaser.mp4"), "wb").close()
+        seen = []
+
+        def review(mp4, brief, model, keep):
+            seen.append((os.path.basename(mp4), brief, model, os.path.basename(keep)))
+            return dict(REVIEW, cost_usd=0.1)
+
+        briefs = {"teaser": {"brief": "Make a teaser."}, "social": {"brief": "Make a clip."}}
+        with open(os.devnull, "w") as quiet:
+            import contextlib
+            with contextlib.redirect_stdout(quiet):
+                bench.score_only([path], briefs, "opus", 2, review=review)
+        self.assertEqual(seen, [("teaser.mp4", "Make a teaser.", "opus", "teaser.sheet.jpg")] * 2)
+        with open(path) as f:
+            runs = json.load(f)["runs"]
+        self.assertEqual((runs[0]["quality"]["overall"], len(runs[0]["quality"]["reviews"])), (7, 2))
+        self.assertIsNone(runs[1]["quality"]["overall"])
+        self.assertIn("no social.mp4", runs[1]["quality"]["error"])
+
+    def test_the_quality_table_has_a_row_per_scored_film(self):
+        q = bench.aggregate([dict(REVIEW, cost_usd=0.1), dict(REVIEW, overall=8, cost_usd=0.12)], "opus")
+        runs = [{"brief": "teaser", "setup": "spliced", "quality": q}, {"brief": "social", "setup": "upstream"},
+                {"brief": "explainer", "setup": "upstream", "quality": bench.aggregate([{"error": "x", "cost_usd": 0.02}])}]
+        t = bench.quality_table(runs).splitlines()
+        self.assertEqual(t[0], "| Brief | Setup | Overall | Reviews | Spread | Hierarchy | Beats | Craft | Motion | Fit | Review cost |")
+        self.assertEqual(t[2], "| teaser | spliced | 7.5 | 7, 8 | 1 | 4 | 5 | 3 | 3 | 4 | $0.22 |")
+        self.assertEqual(t[3], "| explainer | upstream | - | failed | - | - | - | - | - | - | $0.02 |")
+        self.assertEqual(len(t), 4)
+
+    def test_the_report_gains_an_overall_column_once_a_film_is_scored(self):
+        run = dict(parsed(), brief="teaser", format="16:9", target_seconds=30, status="done", ok=True, minutes=1.0,
+                   render={"seconds": 29.5})
+        self.assertNotIn("Overall", bench.table([run]))
+        q = bench.aggregate([dict(REVIEW, overall=6.5)])
+        t = bench.table([dict(run, quality=q), run])
+        self.assertIn("| Cost | Overall |", t)
+        self.assertIn("| $0.43 | 6.5 |", t)
+        self.assertTrue(t.splitlines()[-1].endswith("| $0.43 | - |"))
+        self.assertIn("| teaser (16:9, spliced) |", bench.table([dict(run, setup="spliced")]))
+
+
 if __name__ == "__main__":
     unittest.main()

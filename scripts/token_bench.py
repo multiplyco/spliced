@@ -3,6 +3,15 @@
   python3 scripts/token_bench.py --setup upstream --brief all
   python3 scripts/token_bench.py --setup upstream --brief teaser --model sonnet
   python3 scripts/token_bench.py --report .cache/token-bench/*/results.json         one table of earlier runs
+  python3 scripts/token_bench.py --setup spliced --brief all --score                 cost and quality
+  python3 scripts/token_bench.py --score-only .cache/token-bench/*/results.json --reviews 2   score earlier films
+
+Quality, so a cheaper run can't hide a worse film: with --score (or --score-only on earlier runs) each rendered film
+is cut into a contact sheet (eight frames evenly spaced, tiled 4x2) and a separate headless session (--review-model,
+default opus) reads the sheet and the brief and scores it against RUBRIC: five criteria from 1 to 5 and an overall
+mark out of 10. The review is blind: it sees the brief and the frames, never which setup made the film. --reviews N
+asks N independent reviews and keeps their mean and spread, which says how much one review can be trusted. The
+review's own cost is kept beside the film's.
 
 Each brief (scripts/token_bench_briefs.json, all for made-up companies) is run in a fresh scratch folder outside the
 repo, so nothing in the repo, the person's projects or their global settings is read or changed:
@@ -26,9 +35,9 @@ gives a length within 20% of the brief's. A run past --timeout (60 minutes) is s
 far. Anything the session left running in its folder (a preview server, a warm browser) is stopped after it.
 
 Writes <out>/results.json, each session's stream (<brief>.jsonl) and film (<brief>.mp4), and prints a Markdown table.
-Standard library only. Needs claude, node 22+ (npx) and ffprobe on PATH. It spends real tokens.
+Standard library only. Needs claude, node 22+ (npx) and ffprobe on PATH (and ffmpeg to score). It spends real tokens.
 """
-import argparse, datetime, json, os, shutil, signal, subprocess, sys, tempfile, time
+import argparse, datetime, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BRIEFS = os.path.join(REPO, "scripts", "token_bench_briefs.json")
@@ -39,6 +48,20 @@ TOLERANCE = 0.2
 QUIET = {"HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1",
          "HYPERFRAMES_SKIP_SKILLS": "1", "npm_config_yes": "true"}
 TOKENS = ("input", "output", "cache_creation", "cache_read")
+# what a reviewer scores a film on, each from 1 (poor) to 5 (excellent), from a contact sheet of its frames
+RUBRIC = (
+    ("hierarchy", "Hierarchy and legibility: one clear focal point per frame, words large enough and on calm ground, "
+                  "readable at a glance at the delivered size."),
+    ("beats", "The brief's beats: every beat the brief asks for is on screen, in the order it asks, with its words."),
+    ("craft", "Visual craft: illustration, layout, type and colour look designed for this film, not like a template "
+              "or a default."),
+    ("motion", "Motion, as far as the sequence shows it: frames differ with purpose, variety across beats, "
+               "transitions that carry the story rather than repeat one move."),
+    ("fit", "Brand and tone: the look and the words fit what the brief says about the product, audience and mood."),
+)
+SHEET_FRAMES, SHEET_COLS, SHEET_WIDTH, SHEET_MAX_BYTES = 8, 4, 480, 400_000
+REVIEW_MODEL = "opus"
+REVIEW_TIMEOUT = 10 * 60
 
 
 def load_briefs(path=BRIEFS):
@@ -323,10 +346,197 @@ def run_brief(name, brief, setup, skills_dir, model, out_dir, timeout, env):
     render = check_render(os.path.join(scratch, "out.mp4"), brief["seconds"])
     if render["exists"] and render["bytes"]:
         shutil.copyfile(render["path"], os.path.join(out_dir, f"{name}.mp4"))
-    return dict(brief=name, title=brief["title"], format=brief["format"], target_seconds=brief["seconds"],
+    return dict(brief=name, setup=setup, title=brief["title"], format=brief["format"], target_seconds=brief["seconds"],
                 status=status, exit_code=rc, ok=render["rendered"], render=render, scratch=scratch,
                 skills_linked=linked, wall_seconds=round(wall, 1), minutes=round(wall / 60, 1),
                 authored_bytes=authored_bytes(scratch), stray_processes_stopped=len(strays), **stats)
+
+
+def has_drawtext():
+    """Can this ffmpeg write text on a frame? (Builds without libfreetype can't.)"""
+    try:
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return any(line.split()[1:2] == ["drawtext"] for line in r.stdout.splitlines())
+
+
+def sheet_times(seconds, frames=SHEET_FRAMES):
+    """When the sheet's frames are taken: evenly spaced, skipping the first and last 3% (a fade, a black frame)."""
+    start, span = seconds * 0.03, seconds * 0.94
+    if frames == 1:
+        return [round(seconds / 2, 2)]
+    return [round(start + span * i / (frames - 1), 2) for i in range(frames)]
+
+
+def contact_sheet(mp4, out_jpg, frames=SHEET_FRAMES, probe=probe_seconds):
+    """Tile `frames` frames of mp4, evenly spaced, into one JPEG (SHEET_COLS across, each SHEET_WIDTH wide), each
+    labelled with its time when ffmpeg has drawtext, kept under SHEET_MAX_BYTES. Returns the times and the size."""
+    seconds = probe(mp4)
+    if not seconds:
+        raise RuntimeError(f"ffprobe could not read {mp4}")
+    times = sheet_times(seconds, frames)
+    labels = has_drawtext()
+    work = tempfile.mkdtemp(prefix="sheet-")
+    try:
+        for i, t in enumerate(times):
+            png = os.path.join(work, f"f{i:02d}.png")
+            scale = f"scale={SHEET_WIDTH}:-2"
+            text = (f",drawtext=text='{t:.1f} s':x=12:y=12:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.6"
+                    ":boxborderw=6")
+            for vf in ([scale + text] if labels else []) + [scale]:
+                r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", mp4, "-frames:v", "1",
+                                    "-vf", vf, png], capture_output=True, text=True, timeout=120)
+                if r.returncode == 0 and os.path.isfile(png):
+                    break
+                labels = False   # drawtext is there but can't draw (no font): go on without labels
+            else:
+                raise RuntimeError(f"ffmpeg could not take the frame at {t:.1f} s of {mp4}: {r.stderr[-300:]}")
+        rows = -(-frames // SHEET_COLS)
+        for q in (3, 5, 8, 12, 18, 25, 31):
+            r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", "1", "-i", os.path.join(work, "f%02d.png"),
+                                "-vf", f"tile={SHEET_COLS}x{rows}:padding=6:color=0x202020", "-frames:v", "1",
+                                "-q:v", str(q), out_jpg], capture_output=True, text=True, timeout=120)
+            if r.returncode:
+                raise RuntimeError(f"ffmpeg could not tile the sheet: {r.stderr[-300:]}")
+            if os.path.getsize(out_jpg) <= SHEET_MAX_BYTES:
+                break
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return {"path": out_jpg, "seconds": round(seconds, 2), "times": times, "labels": labels,
+            "bytes": os.path.getsize(out_jpg)}
+
+
+def review_prompt(brief_text, sheet):
+    """What the reviewer is asked. Blind: the brief and the frames, never which setup made the film."""
+    rubric = "\n".join(f"- {k}: {line}" for k, line in RUBRIC)
+    shape = json.dumps({"scores": {k: 3 for k, _ in RUBRIC}, "overall": 6, "notes": "Two sentences."})
+    times = ", ".join(f"{t:.1f}" for t in sheet["times"])
+    return (
+        "You are reviewing a short film against the brief it was made from. Nobody is here to answer, so ask no "
+        f"questions. Read sheet.jpg in this folder: a contact sheet of the film, {len(sheet['times'])} frames read left "
+        f"to right, then top to bottom, taken at {times} seconds of a {sheet['seconds']:.0f} second film. It is the "
+        "only file you need.\n\n"
+        f"The brief:\n\"\"\"\n{brief_text}\n\"\"\"\n\n"
+        "Score the film on each criterion from 1 (poor) to 5 (excellent):\n"
+        f"{rubric}\n\n"
+        "Then give it an overall mark from 1 to 10 as a piece of work someone could ship. Judge only what the frames "
+        "show, and motion only as far as the sequence shows it. Be strict and consistent: 3 is competent, 5 is rare.\n\n"
+        "Answer with ONLY a JSON object in this shape, with your own numbers and notes, nothing before or after it:\n"
+        f"{shape}"
+    )
+
+
+def review_command(text, model=REVIEW_MODEL):
+    return ["claude", "-p", text, "--output-format", "json", "--setting-sources", "project", "--strict-mcp-config",
+            "--permission-mode", "bypassPermissions", "--disallowedTools", "AskUserQuestion",
+            "--no-session-persistence", "--model", model]
+
+
+def parse_review(text):
+    """The review in a reviewer's answer: the first JSON object with scores in it, even when it is wrapped in prose
+    or a code fence. Scores are checked against RUBRIC (whole numbers 1 to 5), overall from 1 to 10."""
+    dec = json.JSONDecoder()
+    for m in re.finditer(r"\{", text or ""):
+        try:
+            obj, _ = dec.raw_decode(text, m.start())
+        except ValueError:
+            continue
+        if not (isinstance(obj, dict) and isinstance(obj.get("scores"), dict)):
+            continue
+        scores = {}
+        for k, _ in RUBRIC:
+            try:
+                v = float(obj["scores"][k])
+            except (KeyError, TypeError, ValueError):
+                raise ValueError(f"the review has no score for {k}")
+            if not 1 <= v <= 5:
+                raise ValueError(f"{k} is {v}, not 1 to 5")
+            scores[k] = int(round(v))
+        try:
+            overall = float(obj["overall"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("the review has no overall mark")
+        if not 1 <= overall <= 10:
+            raise ValueError(f"overall is {overall}, not 1 to 10")
+        return {"scores": scores, "overall": int(overall) if overall.is_integer() else overall,
+                "notes": str(obj.get("notes") or "").strip()}
+    raise ValueError("no review JSON in the answer")
+
+
+def score(mp4, brief_text, model=REVIEW_MODEL, cwd=None, keep=None, timeout=REVIEW_TIMEOUT):
+    """One blind review of the film at mp4: its contact sheet in a folder of its own (cwd, else a new temp folder),
+    read by a headless session. Returns the scores, the overall mark, the notes and what the review cost; or
+    an error (and the cost, when the session got that far). keep: also copy the sheet there."""
+    tmp = cwd or tempfile.mkdtemp(prefix="film-review-")
+    out = {"model": model}
+    try:
+        sheet = contact_sheet(mp4, os.path.join(tmp, "sheet.jpg"))
+        out.update(sheet_bytes=sheet["bytes"], sheet_labels=sheet["labels"])
+        if keep:
+            shutil.copyfile(sheet["path"], keep)
+        start = time.time()
+        r = subprocess.run(review_command(review_prompt(brief_text, sheet), model), cwd=tmp, capture_output=True,
+                           text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        out["seconds"] = round(time.time() - start, 1)
+        try:
+            answer = json.loads(r.stdout)
+        except ValueError:
+            return dict(out, error=f"claude exited {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
+        out["cost_usd"] = answer.get("total_cost_usd")
+        if answer.get("is_error"):
+            return dict(out, error=str(answer.get("result"))[:300])
+        try:
+            return dict(out, **parse_review(answer.get("result")))
+        except ValueError as e:
+            return dict(out, error=f"{e}: {str(answer.get('result'))[:300]}")
+    except (OSError, subprocess.SubprocessError, RuntimeError) as e:
+        return dict(out, error=str(e)[:300])
+    finally:
+        if not cwd:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def aggregate(reviews, model=REVIEW_MODEL):
+    """Several reviews of one film as one quality: the mean of each score and of the overall mark, the overall's
+    spread (highest less lowest), and what all the reviews cost."""
+    good = [r for r in reviews if "error" not in r]
+    q = {"reviewer": model, "rubric": [k for k, _ in RUBRIC], "reviews": reviews,
+         "cost_usd": round(sum(r.get("cost_usd") or 0 for r in reviews), 4), "overall": None, "spread": None,
+         "scores": {}}
+    if not good:
+        return dict(q, error=reviews[-1]["error"] if reviews else "no review")
+    marks = [r["overall"] for r in good]
+    return dict(q, overall=round(sum(marks) / len(marks), 2), spread=max(marks) - min(marks),
+                scores={k: round(sum(r["scores"][k] for r in good) / len(good), 2) for k, _ in RUBRIC})
+
+
+def quality(mp4, brief_text, model=REVIEW_MODEL, reviews=1, keep=None, review=score):
+    """`reviews` independent blind reviews of one film, aggregated."""
+    return aggregate([review(mp4, brief_text, model=model, keep=keep) for _ in range(reviews)], model)
+
+
+def _num(v):
+    if v is None:
+        return "-"
+    return str(int(v)) if float(v).is_integer() else f"{v:.1f}"
+
+
+def quality_table(runs):
+    """One row per scored film: its brief, setup, mean overall, each review's overall, the spread, each criterion's
+    mean and what the reviews cost."""
+    keys = [k for k, _ in RUBRIC]
+    rows = ["| Brief | Setup | Overall | Reviews | Spread | " + " | ".join(k.capitalize() for k in keys) + " | Review cost |",
+            "| --- | --- | ---: | --- | ---: | " + " | ".join("---:" for _ in keys) + " | ---: |"]
+    for r in runs:
+        q = r.get("quality")
+        if not q:
+            continue
+        marks = ", ".join(_num(x["overall"]) if "error" not in x else "failed" for x in q.get("reviews", []))
+        cells = " | ".join(_num(q.get("scores", {}).get(k)) for k in keys)
+        rows.append(f"| {r['brief']} | {r.get('setup') or '-'} | {_num(q.get('overall'))} | {marks or '-'} | "
+                    f"{_num(q.get('spread'))} | {cells} | ${q.get('cost_usd') or 0:.2f} |")
+    return "\n".join(rows)
 
 
 def _n(v):
@@ -334,16 +544,20 @@ def _n(v):
 
 
 def table(runs):
-    rows = ["| Brief | Rendered | Length | Input | Output | Cache write | Cache read | Total | Turns | Tool calls | Minutes | Cost |",
-            "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    scored = any(r.get("quality") for r in runs)
+    rows = ["| Brief | Rendered | Length | Input | Output | Cache write | Cache read | Total | Turns | Tool calls | Minutes | Cost |"
+            + (" Overall |" if scored else ""),
+            "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |" + (" ---: |" if scored else "")]
     for r in runs:
         t, sec = r["tokens"], r["render"].get("seconds")
         done = "yes" if r["ok"] else ("no" + (f" ({r['status']})" if r["status"] != "done" else ""))
         length = f"{sec:.1f} / {r['target_seconds']} s" if sec else f"- / {r['target_seconds']} s"
         cost = f"${r['cost_usd']:.2f}" if r.get("cost_usd") is not None else "-"
-        rows.append(f"| {r['brief']} ({r['format']}) | {done} | {length} | {_n(t['input'])} | {_n(t['output'])} | "
+        kind = r["format"] + (f", {r['setup']}" if r.get("setup") else "")
+        rows.append(f"| {r['brief']} ({kind}) | {done} | {length} | {_n(t['input'])} | {_n(t['output'])} | "
                     f"{_n(t['cache_creation'])} | {_n(t['cache_read'])} | {_n(t['total'])} | {r['turns']} | "
-                    f"{r['tool_calls']} | {r['minutes']} | {cost} |")
+                    f"{r['tool_calls']} | {r['minutes']} | {cost} |"
+                    + (f" {_num((r.get('quality') or {}).get('overall'))} |" if scored else ""))
     return "\n".join(rows)
 
 
@@ -356,15 +570,30 @@ def main(argv=None):
     ap.add_argument("--skills-dir", default=os.path.expanduser("~/.agents/skills"))
     ap.add_argument("--timeout", type=int, default=TIMEOUT, help="seconds per brief before the run is stopped")
     ap.add_argument("--report", metavar="RESULTS_JSON", nargs="+", help="print one table of earlier runs and stop")
+    ap.add_argument("--score", action="store_true", help="score each rendered film after it is made (spends tokens)")
+    ap.add_argument("--score-only", metavar="RESULTS_JSON", nargs="+",
+                    help="score the films of earlier runs (<brief>.mp4 beside each results.json), write the quality "
+                         "back into that results.json, print a table and stop")
+    ap.add_argument("--reviews", type=int, default=1, help="independent reviews per film (default 1)")
+    ap.add_argument("--review-model", default=REVIEW_MODEL, help=f"the reviewer's model (default {REVIEW_MODEL})")
     a = ap.parse_args(argv)
     if a.report:
         runs = []
         for p in a.report:
             with open(p) as f:
-                runs += json.load(f)["runs"]
+                d = json.load(f)
+            runs += [dict(r, setup=r.get("setup") or d.get("setup")) for r in d["runs"]]
         print(table(runs))
+        if any(r.get("quality") for r in runs):
+            print("\n" + quality_table(runs))
         return 0
     briefs = load_briefs()
+    if a.score or a.score_only:
+        for tool in ("claude", "ffmpeg", "ffprobe"):
+            if not shutil.which(tool):
+                raise SystemExit(f"{tool} is not on PATH")
+    if a.score_only:
+        return score_only(a.score_only, briefs, a.review_model, a.reviews)
     names = list(briefs) if a.brief == "all" else [a.brief]
     for n in names:
         if n not in briefs:
@@ -385,7 +614,42 @@ def main(argv=None):
         r = results["runs"][-1]
         print(f"[{n}] {r['status']}, rendered: {r['ok']} ({r['render']['why'] or 'ok'}), "
               f"{r['tokens']['total']:,} tokens, {r['minutes']} min", flush=True)
+        film = os.path.join(out_dir, f"{n}.mp4")
+        if a.score and os.path.isfile(film):
+            r["quality"] = quality(film, briefs[n]["brief"], a.review_model, a.reviews,
+                                   keep=os.path.join(out_dir, f"{n}.sheet.jpg"))
+            with open(os.path.join(out_dir, "results.json"), "w") as f:
+                json.dump(results, f, indent=2)
+            print(f"[{n}] quality {_num(r['quality']['overall'])}/10 {r['quality'].get('error', '')}", flush=True)
     print(f"\n{out_dir}/results.json\n\n{table(results['runs'])}")
+    if a.score:
+        print("\n" + quality_table(results["runs"]))
+    return 0
+
+
+def score_only(paths, briefs, model=REVIEW_MODEL, reviews=1, review=score):
+    """Score the films of earlier runs without running them again: each run's <brief>.mp4 beside its results.json.
+    The quality is written back into that results.json after each film."""
+    rows = []
+    for p in paths:
+        with open(p) as f:
+            results = json.load(f)
+        folder = os.path.dirname(os.path.abspath(p))
+        for r in results["runs"]:
+            film = os.path.join(folder, f"{r['brief']}.mp4")
+            if not os.path.isfile(film):
+                r["quality"] = aggregate([{"error": f"no {r['brief']}.mp4 beside {p}"}], model)
+            elif r["brief"] not in briefs:
+                r["quality"] = aggregate([{"error": f"no brief {r['brief']!r} in {BRIEFS}"}], model)
+            else:
+                r["quality"] = quality(film, briefs[r["brief"]]["brief"], model, reviews,
+                                       keep=os.path.join(folder, f"{r['brief']}.sheet.jpg"), review=review)
+            with open(p, "w") as f:
+                json.dump(results, f, indent=2)
+            q = r["quality"]
+            print(f"[{r['brief']}] {p}: {_num(q['overall'])}/10 {q.get('error', '')}", flush=True)
+            rows.append(dict(r, setup=r.get("setup") or results.get("setup")))
+    print("\n" + quality_table(rows))
     return 0
 
 

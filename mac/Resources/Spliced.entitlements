@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  What Spliced.app asks of the hardened runtime when it is signed for other Macs (build.sh with an identity): nothing.
+  Each exception the runtime offers was checked, and none is needed:
+  - allow-jit, allow-unsigned-executable-memory: the app's own process runs no JavaScript and no Python. The page runs
+    in WebKit's own processes (signed by Apple, with their own entitlements); Python, Node, uv and Chrome each run as a
+    process of their own, under their own signature, so the app's restrictions don't reach them.
+  - disable-library-validation: the app loads only the system's frameworks. Python's and Node's native modules load
+    into Python and Node, not into the app.
+  - allow-dyld-environment-variables: nothing the app runs relies on DYLD_ variables reaching the app itself.
+  - automation.apple-events: the app sends no Apple Events (the folder picker's osascript is a separate process).
+  - no App Sandbox: the app runs the person's own tools on folders they choose, which a sandbox would forbid.
+  Add a key here only with the reason beside it.
+-->
+<plist version="1.0">
+<dict/>
+</plist>

@@ -18,8 +18,9 @@ Run commands from inside a project, or pass `--project <folder>`.
 
 | Command | What it does |
 | --- | --- |
-| `spliced setup [<folder>]` | Everything in one go: a project, your AI's skills, the film kit, the example film rendered, the app. Safe to run again, and what brings a project up to date after an update |
-| `spliced init [<folder>]` | Start a new project and nothing else: `spliced.json` and an empty library |
+| `spliced setup [<folder>]` | Everything in one go: a project, your AI's skills, what renders its films (HyperFrames, or with `--engine remotion` the film kit and its example film, rendered), the app. Safe to run again, and what brings a project up to date after an update |
+| `spliced init [<folder>]` | Start a new project and nothing else: `spliced.json` and an empty library. `--engine hyperframes` (the default) or `remotion` |
+| `spliced runtime` | Spliced's own Node.js 22, HyperFrames and its Chrome (and `ffmpeg` when there is none), kept in its own folder. `install` gets what is missing. Needs no project |
 | `spliced open` | Start the app in the browser. The server stays up until Ctrl+C. `--background` starts it and gives the terminal back, `--stop` stops it. `--port`, `--no-open` |
 | `spliced doctor` | What this machine and project can do now, and the step that unlocks the next thing. `--json` |
 | `spliced update` | Whether a newer Spliced is out, and the command that gets it. `--json` |
@@ -62,7 +63,7 @@ Run commands from inside a project, or pass `--project <folder>`.
 
 | Command | What it does |
 | --- | --- |
-| `spliced kit` | The film kit in `remotion/`: `install`, `update`, `starter`, `packages` |
+| `spliced kit` | For each engine, what works on this machine. `engine` says which one the project's films are made with, and switches it. The Remotion film kit in `remotion/`: `install`, `update`, `starter`, `packages` |
 | `spliced motion` | Check that a film's motion comes from its motion profile |
 | `spliced moves` | Rebuild the library's film of the kit's own moves |
 | `spliced voice` | Voice-over line by line |

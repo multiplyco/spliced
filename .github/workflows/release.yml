@@ -1,57 +1,73 @@
 name: mac app for a release
-# Build Spliced.app for both chips and attach the .dmg to an existing release of this repository.
-# Signed and notarised when the repository has these secrets; otherwise signed ad hoc, which runs only after the
-# person allows it in System Settings, Privacy & Security:
-#   MAC_CERT_P12           a Developer ID Application certificate with its key, exported as .p12, base64
+# Build Spliced.app for both chips as a .dmg: kept as this run's artifact, and attached to a release when a tag is given.
+# Signed with the hardened runtime and notarised when the repository has these secrets (mac/README.md, "Signing");
+# otherwise signed ad hoc, which runs only after the person allows it in System Settings, Privacy & Security:
+#   MAC_CERT_P12           the Developer ID Application certificate with its private key, exported as .p12, base64
 #   MAC_CERT_PASSWORD      the .p12's password
-#   MAC_SIGN_IDENTITY      "Developer ID Application: <Company> (<TEAMID>)"
-#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD   for notarytool (an app-specific password of that Apple ID)
+#   NOTARY_API_KEY         an App Store Connect API key (the .p8 file's text), for notarytool
+#   NOTARY_API_KEY_ID      that key's ID
+#   NOTARY_API_ISSUER      the issuer ID shown above the keys in App Store Connect
+# The secrets go into a keychain made for this run and deleted at its end; nothing prints them.
 # Started by hand only (Actions, "mac app for a release", Run workflow): nothing here runs on a merge or a release.
-# It attaches the dmg to a release of this repository, which is as private as the repository.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and attach to (vX.Y.Z)"
-        required: true
+        description: "Release tag to build and attach to (vX.Y.Z); empty builds the branch and keeps the dmg as an artifact only"
+        required: false
 permissions:
   contents: write
 jobs:
   dmg:
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       TAG: ${{ inputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ inputs.tag || github.ref }}
       - uses: astral-sh/setup-uv@v5
       - name: Signing keychain
         env:
           MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
           MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
-          MAC_SIGN_IDENTITY: ${{ secrets.MAC_SIGN_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          NOTARY_API_KEY: ${{ secrets.NOTARY_API_KEY }}
+          NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_API_ISSUER: ${{ secrets.NOTARY_API_ISSUER }}
         run: |
           if [ -z "$MAC_CERT_P12" ]; then echo "No signing secrets: the dmg is signed ad hoc"; exit 0; fi
           KC="$RUNNER_TEMP/sign.keychain-db"; PW="$(uuidgen)"
           security create-keychain -p "$PW" "$KC"
           security set-keychain-settings -lut 3600 "$KC"
           security unlock-keychain -p "$PW" "$KC"
-          echo "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$PW" "$KC" >/dev/null
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
-          echo "SPLICED_SIGN_IDENTITY=$MAC_SIGN_IDENTITY" >> "$GITHUB_ENV"
-          if [ -n "$APPLE_ID" ]; then
-            xcrun notarytool store-credentials spliced --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --keychain "$KC"
+          echo "KEYCHAIN=$KC" >> "$GITHUB_ENV"
+          if [ -n "$NOTARY_API_KEY" ]; then
+            printf '%s' "$NOTARY_API_KEY" > "$RUNNER_TEMP/notary.p8"
+            xcrun notarytool store-credentials spliced --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_API_KEY_ID" --issuer "$NOTARY_API_ISSUER" --keychain "$KC"
+            rm -f "$RUNNER_TEMP/notary.p8"
             echo "SPLICED_NOTARY_PROFILE=spliced" >> "$GITHUB_ENV"
+            echo "SPLICED_NOTARY_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+          else
+            echo "No NOTARY_API_KEY: signed, not notarised"
           fi
       - name: Build
-        run: mac/build.sh --universal --dmg
+        run: |
+          if [ -n "${KEYCHAIN:-}" ]; then mac/build.sh --universal --dmg --sign; else mac/build.sh --universal --dmg; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spliced-dmg
+          path: mac/build/Spliced-*.dmg
+          if-no-files-found: error
       - name: Attach to the release
+        if: ${{ inputs.tag != '' }}
         run: gh release upload "$TAG" mac/build/Spliced-*.dmg --clobber
+      - name: Remove the keychain
+        if: always()
+        run: if [ -n "${KEYCHAIN:-}" ]; then security delete-keychain "$KEYCHAIN"; fi

@@ -1,4 +1,9 @@
-"""The film kit: a Remotion setup for making films with Spliced, copied into the project's remotion/ folder.
+"""What renders the project's films, and the film kit: a Remotion setup for making films with Spliced, copied into
+the project's remotion/ folder.
+
+A project's films are made with one engine (spliced.json "engine", paths.ENGINE): HyperFrames, the default, which
+needs Node.js 22 and its own Chrome (`spliced runtime install` gets both into Spliced's own folder), or Remotion,
+which needs this kit and a licence of its own above small teams. `spliced kit` says, per engine, what works here.
 
 Two kinds of file. The kit's own (the motion library in src/lib, the specimens, docs/CRAFT.md, MOTION-SYSTEMS.md,
 SOUND.md, the UI sound kit) are Spliced's: `update` replaces them with this version's, the way `agents install`
@@ -8,7 +13,8 @@ written on every install and update and whenever a profile changes (profiles.wri
 kit file held, so a kit file changed by hand is noticed instead of overwritten.
 
 usage:
-  spliced kit                      what is installed, and whether it is current
+  spliced kit                      per engine, what works on this machine; the kit: installed, and current?
+  spliced kit engine [hyperframes|remotion]   which engine the project's films are made with; with a name, switch
   spliced kit install [--no-npm]   the kit into remotion/, and its packages (Remotion, React) with npm
   spliced kit packages [--background]   install remotion/'s packages if they are missing (`spliced open` does it too)
   spliced kit update [--force]     replace the kit's files with this version's (--force: also ones changed by hand)
@@ -295,9 +301,47 @@ def _register(root_tsx, meta):
     return True
 
 
+def set_engine(name):
+    """Say in spliced.json what the project's new films are made with."""
+    if name not in paths.ENGINES:
+        sys.exit(f"spliced kit engine: hyperframes or remotion, not {name!r}")
+    import folders
+    was = paths.ENGINE
+    folders._write_config(lambda c: c.update(engine=name))
+    paths.ENGINE = name
+    print(f"This project's films are made with {'HyperFrames' if name == 'hyperframes' else 'Remotion'}" + (" (it was already)" if was == name else f" now (it was {was})") + ".")
+    if name == "remotion" and not manifest():
+        print(f"Next: {paths.CLI} kit install   (the film kit in {paths.rel(paths.REMOTION)}/. {LICENCE})")
+    elif name == "hyperframes":
+        print(f"`{paths.CLI} kit` says whether HyperFrames films render on this machine.")
+
+
 def show():
+    """Per engine, what works on this machine (the project's own engine first), then the Remotion kit."""
+    import hfcli
+    hf = hfcli.readiness(paths.CLI, brew=sys.platform == "darwin" and bool(shutil.which("brew")))
+    chosen = paths.ENGINE
+    print(f"This project's films are made with {'HyperFrames' if chosen == 'hyperframes' else 'Remotion'} (spliced.json \"engine\"; "
+          f"`{paths.CLI} kit engine {'remotion' if chosen == 'hyperframes' else 'hyperframes'}` switches).\n")
+    hf_lines = [f"HyperFrames {hfcli.VERSION}, " + ("what this project's films render with" if chosen == "hyperframes" else "the other engine") + ":",
+                f"  {'✓' if hf['state'] == 'ok' else '✗'} {hf['detail']}"] + ([f"      fix: {hf['fix']}"] if hf["fix"] else [])
+    if chosen == "hyperframes":
+        print("\n".join(hf_lines) + "\n\nRemotion, the other engine. " + LICENCE)
+    else:
+        print("Remotion, what this project's films render with. " + LICENCE)
     st = status()
     where = paths.rel(paths.REMOTION)
+    if not st["installed"] and chosen == "hyperframes":
+        films = starters()
+        print(f"Its film kit isn't in {where}/, and this project doesn't need it; `{paths.CLI} kit engine remotion`, then `{paths.CLI} kit install`, puts it there."
+              + (f"\nExample films (Remotion): {', '.join(films)}" if films else ""))
+        return
+    _show_remotion(st, where)
+    if chosen == "remotion":
+        print("\n" + "\n".join(hf_lines))
+
+
+def _show_remotion(st, where):
     if not st["installed"]:
         print(f"No film kit in {where}/ yet. `{paths.CLI} kit install` puts it there: the motion library, its specimens, "
               "the craft and sound docs, and the UI sound kit.")
@@ -331,5 +375,10 @@ if __name__ == "__main__":
         sys.exit(0 if install_packages(background="--background" in a) else 1)
     elif cmd == "starter":
         starter(next((x for x in a[1:] if not x.startswith("-")), None))
+    elif cmd == "engine":
+        if len(a) > 1:
+            set_engine(a[1])
+        else:
+            print(paths.ENGINE)
     else:
         sys.exit(f"spliced kit: no subcommand {cmd!r}\n\n{__doc__}")

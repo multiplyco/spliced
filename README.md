@@ -41,14 +41,15 @@ Open your AI (Claude Code, Codex, Cursor or Gemini CLI) in a new, empty folder a
 > marks ✗, telling me what each fix installs before you run it, and leave the lines marked · alone. Finish by telling
 > me what to do next.
 
-About a minute later you have a project, your AI has Spliced's skills and tools, the example film is rendered, and
-the app is open in your browser. `setup` is safe to run again: it only does what is still missing, and after an
+About a minute later you have a project, your AI has Spliced's skills and tools, HyperFrames is ready to render its
+films, and the app is open in your browser. `setup` is safe to run again: it only does what is still missing, and after an
 update of Spliced it brings the project's skills and film kit up to date.
 
 By hand it is the same one command: `npx -y spliced-app setup my-films`.
 
 **What it needs.** macOS or Linux (Windows is not supported yet). [Node.js](https://nodejs.org/en/download) 18 or
-newer, for the command above and for rendering. [uv](https://docs.astral.sh/uv/getting-started/installation/), which
+newer for the command above, and 22 or newer to render films (`spliced runtime install` gets Node.js 22, HyperFrames
+and its Chrome into Spliced's own folder, changing nothing else on the machine). [uv](https://docs.astral.sh/uv/getting-started/installation/), which
 runs Spliced's tools and fetches Python for them. To add films from a link you also want `ffmpeg` and `yt-dlp`:
 `spliced doctor` gives the command for your machine (with no Homebrew, `uv tool install static-ffmpeg` needs no
 password). Nothing else is required: no account, no service key.
@@ -58,14 +59,15 @@ Other ways in:
 - **Installed once**: `npm install -g spliced-app` gives you a `spliced` command, then `spliced setup my-films`.
 - **Without npm**: `uv tool install git+https://github.com/multiplyco/spliced` gives the same `spliced` command.
 - **The Mac app**: download `Spliced-<version>.dmg` from the latest release (see [mac/README.md](mac/README.md)). It
-  opens each project in its own window and carries the engine inside it, so no terminal is needed.
+  opens each project in its own window, carries the engine inside it, and the first time it opens gets Node.js,
+  HyperFrames and its Chrome itself, so no terminal is needed.
 - **From a checkout**, to work on Spliced itself:
 
 ```bash
 git clone https://github.com/multiplyco/spliced && cd spliced
 uv tool install --editable .        # gives you the `spliced` command; edits to the checkout are live
 
-spliced setup ~/films/mine          # a project, your AI's skills, the film kit, the example film, the app
+spliced setup ~/films/mine          # a project, your AI's skills, what renders its films, the app
 cd ~/films/mine
 spliced doctor                      # what is set up on this machine, and the step that unlocks the next thing (in the app: Setup)
 spliced reference add "<link>"      # your first reference film: downloaded and analysed
@@ -129,6 +131,13 @@ send a request there, fenced in the same way (a Codex session also reaches no ne
 and keeps what it did in the project's `.cache/agent/`. See [Ask your AI in the app](docs/ask-your-ai.md).
 
 ## Making films
+
+A project's films are made with one of two engines, named by `"engine"` in `spliced.json`. **HyperFrames** (open
+source, Apache 2.0) is a new project's: your AI writes a short plan of the film's scenes, Spliced writes the film
+from it, and HyperFrames renders it with Node.js 22 and a Chrome of its own. **Remotion** is optional, for anyone who
+has its licence: it is free for individuals and small teams and needs a paid licence above that. `spliced setup
+--engine remotion` starts a project with it, `spliced kit engine remotion` switches one, and a project from before
+the choice with a `remotion/` folder keeps it. `spliced kit` says, for each engine, what works on this machine.
 
 Spliced's film kit is a Remotion setup for making product films from your boards: a motion library where a film asks
 for roles (enter, move, camera) and a **motion profile** decides the curves, every move as a specimen (the Systems
@@ -221,6 +230,11 @@ and `spliced doctor` says so. `spliced update` asks now. To turn it off: `"updat
 `spliced setup` brings a project's copies of Spliced's files (the skills, the film kit) up to date. The Mac app
 checks for itself and installs the update.
 
+`spliced runtime install` (which the Mac app runs the first time it opens, and when something it needs has gone
+missing) downloads Node.js from nodejs.org, HyperFrames and its Chrome from npm and Google's Chrome downloads, and,
+on a machine with no `ffmpeg`, a ready-built one from PyPI, into Spliced's own folder. It goes online only then, and
+never with `SPLICED_OFFLINE=1`; in the Mac app, **Not Now** skips it.
+
 A Spliced Cloud is only asked when you run `spliced cloud`, `spliced push` or `spliced pull` (or your AI pulls):
 nothing syncs by itself. It is the address your team gives you, set per project in `spliced.json` (`"cloud"`), and
 it receives only what `spliced push` lists first, never keys, renders or caches. Without one, nothing is sent.
@@ -271,5 +285,6 @@ tool is used.
 
 ## Licence
 
-Apache 2.0. See `LICENSE` and `NOTICE`. Making films with Remotion needs a Remotion licence of your own
-above a certain company size; Spliced does not include Remotion.
+Apache 2.0. See `LICENSE` and `NOTICE`. HyperFrames, which renders a new project's films, is Apache 2.0 too.
+Remotion is optional: making films with it needs a Remotion licence of your own above a certain company size, and
+Spliced does not include it.

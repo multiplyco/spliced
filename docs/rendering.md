@@ -104,7 +104,7 @@ The plan is then the film's storyboard in Build. Spliced never writes over a sce
 
 ## Render a HyperFrames film
 
-`spliced film render` renders a HyperFrames film the same way as any other, with the HyperFrames command line. It needs Node.js 22 or newer; the first render fetches HyperFrames itself (version 0.10.0), with its usage reports and update checks switched off. `spliced doctor` says whether this machine can.
+`spliced film render` renders a HyperFrames film the same way as any other, with the HyperFrames command line. It needs Node.js 22 or newer; the first render fetches HyperFrames itself (version 0.10.0) and the Chrome it renders with, with its usage reports and update checks switched off. `spliced setup` gets both ready before the first render, and `spliced runtime install` (which the Mac app runs on its own) gets Node.js 22 as well, into Spliced's own folder. `spliced doctor` says whether this machine can.
 
 ```bash
 spliced film render teaser                              # the whole film, as a quick draft

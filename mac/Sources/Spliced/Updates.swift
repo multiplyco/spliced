@@ -166,6 +166,12 @@ final class Updates {
     }
 
     private func installRelease(_ dmg: URL) {
+        // opened straight from the disk image, or from Downloads before it was moved (macOS then runs it from a
+        // read-only copy of its own): there is nowhere to put the new version
+        let here = Bundle.main.bundleURL.path
+        if here.contains("/AppTranslocation/") || here.hasPrefix("/Volumes/") || !FileManager.default.isWritableFile(atPath: (here as NSString).deletingLastPathComponent) {
+            return fail("Spliced can't update itself where it is now. Drag it to Applications, open it from there, then update")
+        }
         state = .updating("Downloading")
         URLSession.shared.downloadTask(with: dmg) { file, resp, err in
             guard let file, (resp as? HTTPURLResponse)?.statusCode ?? 200 < 400 else { return self.fail("The download failed: \(err?.localizedDescription ?? "no file")") }

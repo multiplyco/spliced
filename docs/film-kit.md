@@ -1,13 +1,32 @@
 ---
 title: The film kit
-description: A Remotion setup for making films from your boards. A motion library, every move as a specimen, and recipes for craft and sound.
+description: What renders your films, HyperFrames or Remotion, and the Remotion film kit. A motion library, every move as a specimen, and recipes for craft and sound.
 section: make
 order: 1
 ---
 
+## Two engines
+
+A project's films are made with one of two engines, named by `engine` in `spliced.json`:
+
+| Engine | What it is | What it needs |
+| --- | --- | --- |
+| `hyperframes` | A new project's. Open source (Apache 2.0). Your AI writes a short plan of the film's scenes and Spliced writes the film from it: see [Render and review](rendering.md) | Node.js 22, the HyperFrames command line and its Chrome. `spliced setup` gets the last two ready; `spliced runtime install` gets all three into Spliced's own folder |
+| `remotion` | The film kit on this page, in your project's `remotion/` folder | Node.js and the kit's packages, and a Remotion licence of your own above small teams |
+
+```bash
+spliced kit                       # for each engine, what works on this machine, and the fix for what doesn't
+spliced kit engine                # which engine this project uses
+spliced kit engine remotion       # switch to it; then spliced kit install
+```
+
+A project from before there was a choice, with a `remotion/` folder, keeps Remotion.
+
+## The Remotion film kit
+
 Spliced's film kit lives in your project's `remotion/` folder. A film asks for a role (an entrance, a move, the camera) and a motion profile decides how it moves.
 
-`spliced setup` installs the kit and adds the example film. On its own:
+In a Remotion project, `spliced setup` installs the kit and adds the example film. On its own:
 
 ```bash
 spliced kit install      # into remotion/, with its packages (Remotion, React) from npm
@@ -17,7 +36,7 @@ spliced kit packages     # a clone without the packages: install them
 spliced kit              # what is installed, and whether it is current
 ```
 
-> **Remotion is not part of Spliced.** `spliced kit install` fetches it from npm. Remotion is free for individuals and small teams and needs a paid licence of your own above that. Spliced says so each time it installs it.
+> **Remotion is not part of Spliced, and is optional.** `spliced kit install` fetches it from npm. Remotion is free for individuals and small teams and needs a paid licence of your own above that. Spliced says so each time it installs it.
 
 ## What is in it
 

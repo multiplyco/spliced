@@ -32,6 +32,8 @@ The closer you go, the finer the ruler: seconds, half seconds, then single frame
 
 Pause on a frame and press <kbd>N</kbd> to pin a note right there. Your AI picks the notes up, fixes them and renders again. Feedback you give your AI in the chat lands in the same place.
 
+**Send notes to your AI** sends every open note to your AI in the app's drawer, to the session that has been making the film (see [Ask your AI in the app](ask-your-ai.md)). **Copy notes prompt** copies them as one prompt to paste into a chat of your own.
+
 Notes on the sound (an effect, the music, the voice or the mix) are listed in the Notes tab too, with the frame notes, in film order, each marked SFX, Music, Voice or Mix.
 
 Every note shows when it was added, a reply shows when it came, and a done note shows when it was closed and what changed. **Hide done notes**, at the right under the beat bar, takes the done ones off the bar and leaves the open ones. Nothing is deleted: done notes stay in the Notes tab.

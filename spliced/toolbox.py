@@ -62,6 +62,10 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
                                          Add reference: paste a link, it's downloaded, analysed, broken down (importer.py)
   GET  /api/productions/<slug>/assets   every still and clip the film uses (spliced film assets)
   GET  /api/productions/<slug>/takes   PATCH /api/productions/<slug>/takes/<track> {take}   (sound takes: spliced film takes)
+Your own AI, from the app (agent.py; the AI panel, web/agent.js): a session on the person's Claude or Codex
+  GET  /api/agent             {engines: [{id, name, installed, signed_in, ...}], sessions: [...]}   (?fresh=1 asks the agents again)
+  POST /api/agent {engine, prompt, film?}   start one   POST /api/agent/<id> {prompt, film?}   its next turn   POST /api/agent/<id>/stop
+  GET  /api/agent/<id>        the session and its events   GET /api/agent/<id>/events?from=<i>   the same, as server-sent events
 """
 import atexit, gzip, http.server, json, os, re, signal, socketserver, subprocess, sys, threading, time, urllib.request, webbrowser
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -83,7 +87,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "agent.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -93,6 +97,7 @@ import importer
 import uploads
 import stock
 import runners
+import agent
 import folder
 import folders
 import profiles
@@ -335,6 +340,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if url.path == "/api/assets":
             paths.reload_folders()
             return self._json(200, film.library_assets())
+        if url.path == "/api/agent":   # the person's own agents, and the sessions they have had here (agent.py)
+            return self._json(200, {"engines": runners.engines(fresh="fresh=1" in url.query), "sessions": agent.sessions()})
+        am = re.fullmatch(r"/api/agent/([a-f0-9]{8})(/events)?", url.path)
+        if am:
+            if am.group(2):
+                since = (parse_qs(url.query).get("from") or ["0"])[0]
+                return self._agent_events(am.group(1), int(since) if since.isdigit() else 0)
+            try:
+                return self._json(200, agent.view(am.group(1)))
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
         if url.path == "/api/imports":
             return self._json(200, {"jobs": importer.jobs(), "worker": bool(importer.worker_pid()), "runner": runners.name(), "claude": runners.available()})
         m = re.fullmatch(r"/api/productions/([\w.-]+)/assets", url.path)
@@ -418,6 +434,39 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         finally:
             with LOCK:
                 LIVE[0] -= 1
+
+    def _agent_events(self, sid, since=0):
+        """A session's events as they happen (server-sent events): what it has done from `since` on, then each new
+        step, message and end as the turn's process writes it. {kind: session} carries its state whenever that changes."""
+        try:
+            rd = agent.Reader(sid)
+            s, evs = rd.next()
+        except KeyError as e:
+            return self._json(404, {"error": str(e).strip("'\"")})
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        last, quiet = None, 0.0
+        try:
+            while True:
+                head = {"kind": "session", **agent.summary(s), "film": rd.film or s.get("film")}
+                if head != last:
+                    self.wfile.write(f"data: {json.dumps(head, ensure_ascii=False)}\n\n".encode())
+                    last, quiet = head, 0.0
+                for ev in evs:
+                    if ev["i"] >= since:
+                        self.wfile.write(f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode())
+                        quiet = 0.0
+                if quiet >= 15:
+                    self.wfile.write(b": keep-alive\n\n")
+                    quiet = 0.0
+                self.wfile.flush()
+                time.sleep(0.4)
+                quiet += 0.4
+                s, evs = rd.next()
+        except (BrokenPipeError, ConnectionResetError, OSError, KeyError):
+            pass
 
     def _range(self, path, rng):
         """Byte ranges, so <video> can seek (SimpleHTTPRequestHandler doesn't support them)."""
@@ -569,6 +618,24 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         body = self._body()
         if body is None:
             return self._json(400, {"error": "expected JSON"})
+        am = re.fullmatch(r"/api/agent(?:/([a-f0-9]{8})(/stop)?)?", urlsplit(self.path).path)
+        if am:
+            # Your own AI (agent.py): {engine, prompt, film?} starts a session; /<id> {prompt, film?} its next turn; /<id>/stop
+            try:
+                sid, stopping = am.group(1), am.group(2)
+                if stopping:
+                    agent.stop(sid)
+                elif sid:
+                    agent.send(sid, body.get("prompt"), body.get("film"))
+                else:
+                    sid = agent.start(str(body.get("engine", "")), body.get("prompt"), body.get("film"))["id"]
+                return self._json(200, agent.view(sid))
+            except PermissionError as e:   # not signed in: the sentence says what the person does
+                return self._json(409, {"error": str(e), "sign_in": True, "engines": runners.engines(fresh=True)})
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
         if urlsplit(self.path).path == "/api/imports":
             # Add reference: {urls: [...], slug?, breakdown?} -> queued jobs (importer.py runs them)
             urls = [u for u in (body.get("urls") or []) if str(u).strip()]

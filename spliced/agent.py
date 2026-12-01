@@ -39,9 +39,14 @@ def now():
 
 
 def folder(sid):
+    """A session's folder in .cache/agent/: only for an id of ours (eight hex digits), and never anywhere else."""
     if not ID.fullmatch(str(sid)):
         raise KeyError(f"no session {sid}")
-    return os.path.join(DIR, sid)
+    base = os.path.normpath(DIR)
+    p = os.path.normpath(os.path.join(base, str(sid)))
+    if not p.startswith(base + os.sep):
+        raise KeyError(f"no session {sid}")
+    return p
 
 
 def load(sid):

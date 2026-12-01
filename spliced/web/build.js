@@ -459,6 +459,7 @@ function paintNotesBtn() {
   if (!P) return;
   const k = noteCount(), nb = document.querySelector('[data-a="notes"]');
   if (nb) { nb.disabled = !k; nb.classList.toggle("primary", !!k); nb.classList.toggle("ghost", !k); nb.innerHTML = `${icon("message-square")}Copy notes prompt${k ? ` (${k})` : ""}`; }
+  const sn = document.querySelector('[data-a="send-notes"]'); if (sn) sn.disabled = !k;
   const bd = document.getElementById("bx-nbadge"); if (bd) { bd.textContent = k || ""; bd.hidden = !k; }
 }
 function draw(main) {
@@ -479,11 +480,14 @@ function draw(main) {
     <span class="spacer"></span>
     <div class="bx-nmode" id="bx-nmode"></div>
     <button class="icon-btn sm sq ghost" data-a="more" title="More: film info, reload, the board">${icon("ellipsis")}</button>
+    ${window.Agent ? `<button class="icon-btn sm" data-a="send-notes" ${notes ? "" : "disabled"} title="Send every open note to ${SP.ai} in the app: to the session making this film, or a new one">${icon("sparkles")}Send notes to ${SP.ai}</button>` : ""}
     <button class="icon-btn sm ${notes ? "primary" : "ghost"}" data-a="notes" ${notes ? "" : "disabled"} title="Every open note as one prompt for ${SP.ai}">${icon("message-square")}Copy notes prompt${notes ? ` (${notes})` : ""}</button></div>`);
   main.append(head);
   if (P.message) main.append(h(`<p class="bx-msg">${esc(P.message)}</p>`));
   $('[data-a="render"]', head)?.addEventListener("click", (e) => pickRender(e.currentTarget));
   $('[data-a="notes"]', head).onclick = () => copy(notesPrompt(), `Notes prompt copied: paste it into ${SP.ai}`);
+  const sendNotes = $('[data-a="send-notes"]', head);
+  if (sendNotes) sendNotes.onclick = () => window.Agent.compose(notesPrompt(), { film: P.slug });
   $('[data-a="more"]', head).onclick = (e) => filmMenu(e.currentTarget);
   paintMode();
   $('[data-a="finder"]', head)?.addEventListener("click", () => reveal(R.file));
@@ -793,6 +797,7 @@ function commands() {
   const on = () => !!P && location.hash.startsWith(`#/build/${P.slug}`);
   const cmd = (id, title, run, extra = {}) => CR.command({ id: `build.${id}`, title, group: "Film", when: on, run, ...extra });
   cmd("notes", "Copy notes prompt", () => copy(notesPrompt(), `Notes prompt copied: paste it into ${SP.ai}`), { when: () => on() && noteCount() > 0 });
+  cmd("send-notes", `Send notes to ${SP.ai}`, () => window.Agent.compose(notesPrompt(), { film: P.slug }), { when: () => on() && noteCount() > 0 && !!window.Agent });
   cmd("nmode-auto", "Notes: Auto (a chat picks them up as you add them)", () => setNotesMode("auto"), { when: () => on() && P.notes_mode === "manual" });
   cmd("nmode-manual", "Notes: Manual (they wait for Copy notes prompt)", () => setNotesMode("manual"), { when: () => on() && (P.notes_mode || "auto") === "auto" });
   cmd("listen", "Copy a prompt that has a chat pick up notes as they come", () => copy(listenPrompt(), `Prompt copied: paste it into a chat with ${SP.ai}`), { when: () => on() });

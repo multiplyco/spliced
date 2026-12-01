@@ -180,6 +180,8 @@ def main():
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
     env["XDG_CONFIG_HOME"] = os.path.join(tmp, "config")   # the list of opened projects (projects.py): the test's own, not the person's
     env["SPLICED_PICKER"] = "false"   # the system's folder picker never opens on the screen of whoever runs this: it answers "cancelled"
+    import agents_standin   # stand-ins for claude and codex: the drawer's sessions run them, never a real agent
+    env["PATH"] = agents_standin.install(os.path.join(tmp, "bin"), os.path.join(tmp, "agents")) + os.pathsep + env.get("PATH", "")
     server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
                               env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
 
@@ -258,6 +260,34 @@ def main():
             page.hover('#views a[data-view="build"]')
             page.wait_for_timeout(120)
             check("moving to the next control shows its tooltip at once", "production" in page.evaluate("() => document.querySelector('.tip.on')?.innerText || ''"), "")
+
+            # your AI: the drawer opens from the sidebar, every control in it says what it does, and a request to the
+            # (stand-in) agent shows its work as plain steps and the film it is making
+            ag = browser.new_page(viewport={"width": 1440, "height": 900})
+            ag.add_init_script("localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1')")
+            ag_errs = []
+            ag.on("pageerror", lambda e: ag_errs.append(str(e)))
+            ag.goto(base + "/app/#/build")
+            ag.wait_for_selector("#agent-open", timeout=30000)
+            check("the drawer isn't in the page until it is opened", not ag.evaluate("() => !!document.querySelector('.ag')"), "")
+            ag.click("#agent-open")
+            ag.wait_for_selector(".ag .ag-intro", timeout=15000)
+            ag.wait_for_selector("#ag-eng button", timeout=15000)
+            mute = ag.evaluate("""() => [...document.querySelectorAll('.ag button, .ag a, .ag textarea')].filter(b => b.offsetParent && !b.getAttribute('title') && !b.dataset.tip).map(b => b.outerHTML.slice(0, 80))""")
+            check("every control in the drawer says what it does", not mute, str(mute[:3]))
+            names = ag.evaluate("() => [...document.querySelectorAll('#ag-eng button')].map(b => b.textContent + (b.disabled ? ' (off)' : ''))")
+            check("the drawer offers the agents signed in here", names == ["Claude", "Codex"], str(names))
+            ag.fill(".ag-in", "Make a feature video for the new search")
+            ag.click('.ag [data-a="send"]')
+            ag.wait_for_selector(".ag-end.s-done", timeout=30000)
+            steps = ag.evaluate("() => [...document.querySelectorAll('.ag-steps li')].map(l => l.innerText.trim())")
+            check("a session shows the agent's work as plain steps", steps[:2] == ["Reading the make-film-hf skill", "Reading the profile"] and "Rendering a draft" in steps, str(steps))
+            check("it shows the film being made, with a way to it in Build", "launch" in ag.evaluate("() => document.querySelector('#ag-film').innerText")
+                  and ag.evaluate("() => document.querySelector('#ag-film a').getAttribute('href')") == "#/build/launch", "")
+            ag.keyboard.press("Meta+j")
+            ag.wait_for_timeout(500)
+            check("the drawer closes, and nothing broke", not ag.evaluate("() => document.body.classList.contains('agent-open')") and not ag_errs, "; ".join(ag_errs[:3]))
+            ag.close()
             page.mouse.move(700, 500)
             page.wait_for_timeout(150)
             check("and it goes when the pointer leaves", page.evaluate("() => !document.querySelector('.tip.on')"), "")
@@ -485,9 +515,11 @@ def main():
                 leads: l.querySelectorAll('.cl-lead').length, raw: l.innerText.includes('![') || l.innerText.includes('##'), imgs: [...l.querySelectorAll('img')].length } }""")
             check("What's new lists the changes, newest first, and scrolls inside the window", cl["n"] >= 5 and cl["leads"] == cl["n"] and all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in cl["dates"])
                   and cl["scrolls"] and cl["fits"] and not cl["raw"] and cl["imgs"] >= 1 and re.search(r"Spliced \d+\.\d+", cl["head"]), str(cl))
-            for part in range(1, 9):   # past every picture in turn: they load as they come near
-                page.evaluate("(p) => { const l = document.querySelector('.cl-list'); l.scrollTop = l.scrollHeight * p / 8 }", part)
-                page.wait_for_timeout(250)
+            for _ in range(200):   # a window at a time, past every picture in turn: they load as they come near
+                done = page.evaluate("() => { const l = document.querySelector('.cl-list'); l.scrollTop += l.clientHeight * 0.8; return l.scrollTop + l.clientHeight >= l.scrollHeight - 2 }")
+                page.wait_for_timeout(150)
+                if done:
+                    break
             page.wait_for_timeout(500)
             check("its pictures load", page.evaluate("() => [...document.querySelectorAll('.cl-list img')].every(i => i.complete && i.naturalWidth > 0)"), "")
             page.keyboard.press("Escape")

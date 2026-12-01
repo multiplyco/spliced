@@ -51,6 +51,14 @@ Run commands from inside a project, or pass `--project <folder>`.
 | `spliced folders` | The project's folders: list, `add`, `remove` |
 | `spliced profile` | [Profiles](profiles.md): the looks your films are made in, the default, the rules learned. `show`, `new`, `set`, `motion`, `draft`, `digest`, `code`, `learn`, `default`, `bring`, `move-home` |
 
+## Your team
+
+| Command | What it does |
+| --- | --- |
+| `spliced cloud` | [Your team's shared library](cloud.md): `login [<server>]`, `logout`, `status`, `teams`, `link <team>`, `unlink`, `resolve <path> mine\|theirs` |
+| `spliced push` | Send this project's profiles, templates, skills, settings and assets to its team. Asks first. `--dry-run`, `--references` |
+| `spliced pull` | Bring the team's changes here, never over a change of yours (both copies are kept). `--dry-run`, `--references`, or name a path |
+
 ## Making films
 
 | Command | What it does |

@@ -125,6 +125,11 @@ sets your own name for it.
 nothing else. `bypass` removes the fence. A film's page is content from the internet, read by an agent, so
 choose that knowingly.
 
+You can also ask your AI from inside the app: **Ask your AI** (<kbd>⌘J</kbd>) opens a drawer where you ask your own
+Claude Code or Codex for a film, on your own plan, and follow each step it takes. Spliced starts it only when you
+send a request there, fenced in the same way (a Codex session also reaches no network unless `"agent": {"network": true}`),
+and keeps what it did in the project's `.cache/agent/`. See [Ask your AI in the app](docs/ask-your-ai.md).
+
 ## Making films
 
 A project's films are made with one of two engines, named by `"engine"` in `spliced.json`. **HyperFrames** (open
@@ -199,6 +204,7 @@ makes them its first profile.
 | `spliced film status <slug>`, `render`, `note` | A film in production, beat by beat |
 | `spliced library --check` | Is every breakdown valid? |
 | `spliced keys`, `keys set <service>` | Which service keys the project has (ElevenLabs, footage libraries); paste one into `.env` without it showing |
+| `spliced cloud login <address>`, `push`, `pull` | Share the project's profiles, templates, skills and settings with your team through a Spliced Cloud ([docs](docs/cloud.md)) |
 
 ## Services are extras
 
@@ -228,6 +234,10 @@ checks for itself and installs the update.
 missing) downloads Node.js from nodejs.org, HyperFrames and its Chrome from npm and Google's Chrome downloads, and,
 on a machine with no `ffmpeg`, a ready-built one from PyPI, into Spliced's own folder. It goes online only then, and
 never with `SPLICED_OFFLINE=1`; in the Mac app, **Not Now** skips it.
+
+A Spliced Cloud is only asked when you run `spliced cloud`, `spliced push` or `spliced pull` (or your AI pulls):
+nothing syncs by itself. It is the address your team gives you, set per project in `spliced.json` (`"cloud"`), and
+it receives only what `spliced push` lists first, never keys, renders or caches. Without one, nothing is sent.
 
 The typeface picker's Google Fonts tab shows each family in its own face, so while it is open the page loads those
 previews from Google Fonts (the request names the font, nothing about you or your project); a profile that uses a

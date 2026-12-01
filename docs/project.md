@@ -5,7 +5,8 @@ section: reference
 order: 2
 ---
 
-Everything Spliced knows about your work is in one folder on your machine. There is no account and no cloud of its own.
+Everything Spliced knows about your work is in one folder on your machine. You need no account. A team can keep a copy
+of what it shares (profiles, templates, skills, settings) on a [Spliced Cloud](cloud.md); the project stays here.
 
 ## What is in it
 
@@ -17,7 +18,8 @@ Everything Spliced knows about your work is in one folder on your machine. There
 | `profiles/` | Your [profiles](profiles.md): the looks your films are made in, one folder each |
 | `remotion/`, `videos/` | Films in production, if you make them here |
 | `.cache/` | Rebuilt on demand. Never served or committed |
-| `.env` | Your service keys. Never served or committed |
+| `.env` | Your service keys. Never served, committed or sent to a team |
+| `<file>.theirs` | A teammate's copy of a file you both changed, left by `spliced pull` until you pick one ([Share with your team](cloud.md)) |
 
 ### Inside `library/`
 

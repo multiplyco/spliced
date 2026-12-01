@@ -21,14 +21,14 @@ spliced doctor --json     # the same answer, for a script
 | Browse | The project, Spliced itself (and whether a newer version is out), uv, and whether the library has films in it |
 | Collect | `ffmpeg` and `yt-dlp` |
 | Analyse | An AI agent on this machine, Spliced's skills in the project, Spliced's tools offered to your agent, the AI apps connected to the project, and who reads imported films |
-| Make films | Node.js, whether HyperFrames films can render here (Node.js 22 or newer), a render engine in the project, Spliced's film kit, and where your app's real code is |
+| Make films | Node.js, whether HyperFrames films can render here (Node.js 22 or newer, its command line and its Chrome), Remotion and Spliced's film kit in the project, and where your app's real code is. The engine the project's films are made with (`engine` in `spliced.json`) is needed; the other one is an extra |
 | Generate | Free footage and photos, voice-over, music, and the generators in your AI. None of these is needed to make a film |
 
 ## Hand the job to your AI
 
 **Copy for your AI** in Setup hands the whole job to your own AI, one step at a time. **Connect your AI** opens one sheet for the agents that open the folder and the chat apps on your machine: see [Connect your AI](connect-your-ai.md).
 
-A missing tool comes with the command for your machine, and a copy key beside it. `spliced setup` does the first steps in one go: see [Install](install.md).
+A missing tool comes with the command for your machine, and a copy key beside it. `spliced setup` does the first steps in one go: see [Install](install.md). Where Node.js is missing or too old for HyperFrames, the fix is `spliced runtime install`, which gets Node.js 22, HyperFrames and its Chrome into Spliced's own folder and changes nothing else (or `brew install node` where Homebrew is).
 
 ## Service keys
 

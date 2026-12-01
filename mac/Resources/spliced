@@ -5,6 +5,8 @@ SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
 RES="$(cd "$(dirname "$SELF")/.." && pwd -P)"
 export PYTHONPATH="$RES/engine${PYTHONPATH:+:$PYTHONPATH}"
 export SPLICED_COMMAND="$RES/bin/spliced"
+# Python's compiled files go to Spliced's cache, never into the app: a signed app must stay as it was signed
+export PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-$HOME/Library/Caches/Spliced/pycache}"
 case ":$PATH:" in *":$RES/tools:"*) ;; *) PATH="$PATH:$RES/tools" ;; esac   # the bundled uv, after the person's own
 export PATH
 

@@ -36,11 +36,12 @@ enum Engine {
 
     /// The environment every engine process gets. An app opened from the Finder or the Dock inherits a bare PATH
     /// (/usr/bin:/bin:...), without Homebrew, uv, node, ffmpeg or claude, so take the PATH the person's login shell
-    /// sets, and add the usual places in case that fails.
+    /// sets, and add the usual places in case that fails. Spliced's own Node, HyperFrames and ffmpeg (Runtime.swift,
+    /// `spliced runtime install`) come first, whether or not they are there yet: the first run puts them there.
     static let environment: [String: String] = {
         var env = ProcessInfo.processInfo.environment
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        var dirs = loginPath().split(separator: ":").map(String.init)
+        var dirs = [Runtime.bin.path] + loginPath().split(separator: ":").map(String.init).filter { $0 != Runtime.bin.path }
         for d in ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.cargo/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
         where !dirs.contains(d) { dirs.append(d) }
         // the bundled uv (not bin/: a spliced on the PATH would read as installed, and agents would be told a bare `spliced`)

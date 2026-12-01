@@ -4,6 +4,25 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## HyperFrames by default, and a Mac app that brings it
+2026-12-01
+*A new project makes its films with HyperFrames, and the Mac app gets Node.js, HyperFrames and its Chrome itself.*
+
+A project now says what its films are made with: `"engine"` in `spliced.json`. New projects use HyperFrames, which is
+open source. Remotion is still there for anyone who has its licence (it needs one of its own above small teams):
+`spliced kit engine remotion` switches a project, and a project that already has a `remotion/` folder keeps Remotion.
+`spliced setup` on a HyperFrames project gets its command line and Chrome ready instead of installing Remotion, and
+`spliced kit` and Setup say, for each engine, what works on this machine and how to fix what doesn't.
+
+The Mac app no longer needs anything installed first. The first time it opens (and whenever something has gone
+missing) it shows **Getting Spliced ready** while it fetches Node.js 22 (checked against nodejs.org's checksums),
+HyperFrames and the Chrome it renders with, and a ready-built ffmpeg if the Mac has none, all into Spliced's own
+folder. Nothing else on the Mac changes. If a step fails it says why, with **Try Again**; **Spliced, Get Spliced
+Ready** runs it again later. On any machine, `spliced runtime install` does the same. A new project made in the app
+also gets your AI's skills and tools straight away.
+
+![Getting Spliced ready: Python, Node.js, HyperFrames, Chrome and ffmpeg, one at a time](changelog/getting-ready.jpg)
+
 ## Films from a plan look designed
 2026-11-30
 *A film your AI makes from a plan now has drawings, screens, bold type and a stage, not only words on a colour.*

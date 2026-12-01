@@ -65,7 +65,7 @@ class Cli(unittest.TestCase):
         code, out = self.run_cli("init", new, cwd=os.path.dirname(self.root))
         self.assertEqual(code, 0, out)
         with open(os.path.join(new, "spliced.json")) as f:
-            self.assertEqual(json.load(f), {"format": 1, "name": "my films", "brand": {"name": ""}})
+            self.assertEqual(json.load(f), {"format": 1, "name": "my films", "engine": "hyperframes", "brand": {"name": ""}})
         for rel in ("library/TAXONOMY.md", "library/STYLES.md", "library/README.md", "library/references.tsv", ".gitignore", "library/references", "reference"):
             self.assertTrue(os.path.exists(os.path.join(new, rel)), rel)
         code, out = self.run_cli("init", new)
@@ -150,6 +150,37 @@ class Cli(unittest.TestCase):
         with open(os.path.join(self.root, ".geminiignore")) as f:
             self.assertEqual(f.read().splitlines().count(".env"), 1, "a second run adds nothing")
 
+    def test_setup_makes_a_hyperframes_project_with_no_remotion_in_it(self):
+        """A new project renders with HyperFrames: setup readies its command line and Chrome, and puts no Remotion in."""
+        tmp = os.path.dirname(self.root)
+        bin_dir, new, log = os.path.join(tmp, "bin"), os.path.join(tmp, "my films"), os.path.join(tmp, "hf.log")
+        os.makedirs(bin_dir)
+        support.fake_npm(bin_dir)
+        for name, body in (("node", "echo v22.23.5"), ("hyperframes", f'echo "$@" >> "{log}"; echo 0.10.0')):
+            with open(os.path.join(bin_dir, name), "w") as f:
+                f.write(f"#!/bin/sh\n{body}\n")
+            os.chmod(os.path.join(bin_dir, name), 0o755)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_", "HYPERFRAMES_"))}
+        env.update(PATH=bin_dir + os.pathsep + env["PATH"], SPLICED_OFFLINE="1", SPLICED_SUPPORT_DIR=os.path.join(tmp, "support"))
+        setup = lambda *a, cwd=tmp: subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "setup", *a], env=env, capture_output=True, text=True, cwd=cwd)
+        r = setup(new, "--no-open")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(os.path.join(new, "spliced.json")) as f:
+            self.assertEqual(json.load(f)["engine"], "hyperframes")
+        self.assertFalse(os.path.exists(os.path.join(new, "remotion")), "no Remotion in a HyperFrames project")
+        with open(log) as f:
+            self.assertEqual(f.read().splitlines()[:2], ["--version", "browser ensure"], "the pinned command line and its Chrome are readied")
+        self.assertIn("film specimen", r.stdout, "with no example film, it says what to do instead")
+        with open(os.path.join(new, "AGENTS.md")) as f:
+            self.assertIn("New films here are made with HyperFrames", f.read())
+        # Node too old: it says how to get one that works here, and carries on
+        with open(os.path.join(bin_dir, "node"), "w") as f:
+            f.write("#!/bin/sh\necho v20.11.0\n")
+        r = setup("--no-open", cwd=new)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("runtime install", r.stdout)
+        self.assertIn("(already a project)", r.stdout)
+
     def test_setup_goes_from_an_empty_folder_to_a_project_with_everything_in(self):
         tmp = os.path.dirname(self.root)
         bin_dir, new = os.path.join(tmp, "bin"), os.path.join(tmp, "my films")
@@ -158,7 +189,7 @@ class Cli(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
         env.update(PATH=bin_dir + os.pathsep + env["PATH"], SPLICED_OFFLINE="1")
         setup = lambda *a, cwd=tmp: subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "setup", *a], env=env, capture_output=True, text=True, cwd=cwd)
-        r = setup(new, "--no-render", "--no-open")
+        r = setup(new, "--engine", "remotion", "--no-render", "--no-open")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         for made in ("spliced.json", "library/TAXONOMY.md", ".claude/skills/make-film/SKILL.md", ".mcp.json", "AGENTS.md",
                      "remotion/node_modules/remotion", "remotion/docs/SOUND.md", "remotion/src/films/splice-explainer/storyboard.json"):

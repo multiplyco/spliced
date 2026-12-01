@@ -6,8 +6,9 @@
 
   spliced <command> [arguments]                 with no command: this list
   spliced --project <folder> <command> ...      work on another project than the one you are in
-  spliced setup [<folder>]                      everything in one go: a project, your AI's skills, the film kit, a first film
+  spliced setup [<folder>]                      everything in one go: a project, your AI's skills, what renders films, the app
   spliced init [<folder>]                       start a new project
+  spliced runtime install                       Node.js 22, HyperFrames and its Chrome, in Spliced's own folder
   spliced --version                             which Spliced this is
 
 A project is a folder with a spliced.json in it: your library of reference films, your boards, your films in
@@ -40,7 +41,7 @@ COMMANDS = {
     "sound": ("sound.py", "A film's sound taken apart: music, voice and effects on the beat grid"),
     "soundkit": ("soundkit.py", "Make a film's sound: stems, score, UI sounds, loudness"),
     "voice": ("voice.py", "Voice-over line by line"),
-    "kit": ("kit.py", "The film kit in remotion/: install, update, starter (example films to read, render and borrow from)"),
+    "kit": ("kit.py", "What renders this project's films (HyperFrames or Remotion) and whether it works here; `engine` picks one; the Remotion kit: install, update, starter"),
     "profile": ("profiles.py", "Profiles: the looks your films are made in (a house look, looks to explore); the default; rules learned"),
     "motion": ("check_motion.py", "Check that a film's motion comes from its motion profile"),
     "moves": ("build_system_moves.py", "Rebuild the library's film of the kit's own moves"),
@@ -48,8 +49,9 @@ COMMANDS = {
     "mcp": ("mcp_server.py", "Spliced's tools for an AI agent, over MCP (your agent starts this, not you)"),
 }
 BUILT_IN = {
-    "setup": "Set everything up in one go, or bring a project up to date after an update: project, skills, film kit, a first film, the app",
+    "setup": "Set everything up in one go, or bring a project up to date after an update: project, skills, what renders films, the app",
     "init": "Start a new project in a folder (default: here): spliced.json and an empty library",
+    "runtime": "Spliced's own Node.js 22, HyperFrames and its Chrome (and ffmpeg when there is none), kept in its own folder: `install` gets them",
     "projects": "The projects opened on this machine, and which are running now; --json",
     "agents": "`agents install`: Spliced's skills, a section in AGENTS.md and its MCP server (Claude Code, Codex, Cursor, Gemini CLI); `--lean` for lean film sessions; `agents context`",
 }
@@ -89,24 +91,33 @@ def version():
     return number + (f" (build {build})" if build else "")
 
 
-INIT_HELP = """spliced init [<folder>] [--name "<name>"]
+INIT_HELP = """spliced init [<folder>] [--name "<name>"] [--engine hyperframes|remotion]
 
 Start a new project in a folder (default: here): spliced.json and an empty library. The folder is made if it isn't
-there; a folder that is already a project is left alone. --name sets the project's name (default: the folder's)."""
+there; a folder that is already a project is left alone. --name sets the project's name (default: the folder's).
+--engine sets what its films are made with: hyperframes (the default) or remotion (which needs a licence of its own
+above small teams)."""
+ENGINES = ("hyperframes", "remotion")
 
 
 def init(args, quiet=False):
     """A new project: the marker file, the taxonomy every breakdown is checked against, and empty places for the rest."""
-    folder, name, i = None, None, 0
+    folder, name, engine, i = None, None, "hyperframes", 0
     while i < len(args):   # an option is never taken for the folder: `init --help` must not make a project called --help
         a = args[i]
         if a in ("-h", "--help", "help"):
             return print(INIT_HELP)
-        if a == "--name" and i + 1 < len(args):
-            name, i = args[i + 1], i + 2
+        if a in ("--name", "--engine") and i + 1 < len(args):
+            if a == "--name":
+                name = args[i + 1]
+            else:
+                engine = args[i + 1]
+            i += 2
             continue
         if a.startswith("--name="):
             name = a.split("=", 1)[1]
+        elif a.startswith("--engine="):
+            engine = a.split("=", 1)[1]
         elif a.startswith("-"):
             sys.exit(f"spliced init: no option called {a!r}\n\n{INIT_HELP}")
         elif folder is None:
@@ -114,6 +125,8 @@ def init(args, quiet=False):
         else:
             sys.exit(f"spliced init: one folder only, not {folder!r} and {a!r}\n\n{INIT_HELP}")
         i += 1
+    if engine not in ENGINES:
+        sys.exit(f"spliced init: --engine is hyperframes or remotion, not {engine!r}")
     root = os.path.abspath(os.path.expanduser(folder or "."))
     marker = os.path.join(root, locate.MARKER)
     if os.path.exists(marker):
@@ -131,26 +144,34 @@ def init(args, quiet=False):
     for d in ("library/references", "library/uploads", "reference"):
         os.makedirs(os.path.join(root, d), exist_ok=True)
     with open(marker, "w") as f:
-        json.dump({"format": 1, "name": name, "brand": {"name": ""}}, f, indent=1)
+        json.dump({"format": 1, "name": name, "engine": engine, "brand": {"name": ""}}, f, indent=1)
         f.write("\n")
     if quiet:
         return
     print(f"A new project at {root}\n\n  cd {root}\n  spliced open                      the app, in your browser\n"
           "  spliced reference add <link>      your first reference film\n\n"
-          "spliced.json is where the project says whose films these are (brand), which motion profiles it adds,\n"
-          "and who reads imported films (agent). `spliced agents install` gives your AI Spliced's skills.")
+          f"spliced.json is where the project says whose films these are (brand), what they are made with (engine:\n"
+          f"{engine}), and who reads imported films (agent). `spliced setup` gives your AI Spliced's skills and gets\n"
+          "what renders films.")
 
 
 def setup(args):
-    """One command from nothing to a rendered film, safe to run again: each step does only what is still missing.
-    After an update of Spliced it is also what brings a project's skills and film kit up to date.
+    """One command from nothing to a project that renders films, safe to run again: each step does only what is still
+    missing. After an update of Spliced it is also what brings a project's skills and film kit up to date.
 
-      spliced setup [<folder>] [--name <name>] [--no-kit] [--no-render] [--no-open]
+      spliced setup [<folder>] [--name <name>] [--engine hyperframes|remotion] [--no-kit] [--no-render] [--no-open]
+
+    What renders the films is the project's engine (spliced.json "engine"): HyperFrames for a new project, unless
+    --engine remotion; a project from before the choice with a remotion/ folder keeps Remotion. --engine on a
+    project that has one already switches it.
     """
     import subprocess
     flags = {x for x in args if x.startswith("--")}
-    name = next((args[i + 1] for i, x in enumerate(args) if x == "--name" and i + 1 < len(args)), None)
-    rest = [x for i, x in enumerate(args) if not x.startswith("--") and not (i and args[i - 1] == "--name")]
+    opt = lambda o: next((args[i + 1] for i, x in enumerate(args) if x == o and i + 1 < len(args)), None)
+    name, engine = opt("--name"), opt("--engine")
+    if engine is not None and engine not in ENGINES:
+        sys.exit(f"spliced setup: --engine is hyperframes or remotion, not {engine!r}")
+    rest = [x for i, x in enumerate(args) if not x.startswith("--") and not (i and args[i - 1] in ("--name", "--engine"))]
     folder = rest[0] if rest else None
     step = lambda n, what: print(f"\n[{n}/5] {what}", flush=True)
 
@@ -168,12 +189,16 @@ def setup(args):
             if not folder and any(not n.startswith(".") for n in os.listdir(root)):
                 sys.exit(f"Spliced: {root} has files in it and isn't a project. Name a folder for the new project:\n"
                          f"  spliced setup my-films\n(or make this folder one with: spliced init .)")
-            init([root] + (["--name", name] if name else []), quiet=True)
+            init([root] + (["--name", name] if name else []) + (["--engine", engine] if engine else []), quiet=True)
             project = root
             print(f"A new project at {project}")
     project = os.path.realpath(project)
     os.environ["SPLICED_PROJECT"] = project
     run = lambda *x: subprocess.run([sys.executable, os.path.abspath(__file__), "--project", project, *x]).returncode
+    if engine:   # named for a project that was there already: switch it (kit.py says so in spliced.json, as `kit engine` does)
+        run("kit", "engine", engine)
+    import paths   # the project is known now: its engine and its places
+    cli = _cli_name()
 
     run("profile", "setup")   # a project from before profiles: its brand and HOUSE.md become its first profile, once
 
@@ -181,16 +206,55 @@ def setup(args):
     step(2, "Your AI: Spliced's skills, a section in AGENTS.md, its tools over MCP")
     agents(["install"], project, quiet=True)
 
-    # 3. the film kit (also what brings it up to date), and the example film in a project that has no film yet
+    rendered = False
+    if paths.ENGINE == "hyperframes":
+        # 3. HyperFrames: Node.js 22, the pinned command line and its Chrome, ready before the first render
+        import hfcli
+        step(3, f"What renders a film: HyperFrames {hfcli.VERSION} (Node.js 22, its command line, its Chrome)")
+        major = hfcli.node_major()
+        if "--no-kit" in flags:
+            print(f"Skipped (--no-kit). Later: {cli} setup")
+        elif major is None or major < 22:
+            print(("Node.js isn't on this machine" if major is None else f"This machine has Node.js {major or '(version unknown)'}")
+                  + ", and HyperFrames needs 22 or newer. Either:\n"
+                  f"  {cli} runtime install     Node.js 22, HyperFrames and its Chrome, into Spliced's own folder (nothing else changes)\n"
+                  "  or install Node.js 22 or newer from https://nodejs.org/en/download\n"
+                  "then run this again. Everything else works without it.")
+        elif not hfcli.warm():
+            print("HyperFrames isn't ready: the lines above say why. Run this again once that is sorted.")
+        # 4. no example HyperFrames film ships yet: what to do instead
+        step(4, "A first film")
+        print("Spliced has no example HyperFrames film yet. To see what a film here can do, ask your AI for one (below), or:\n"
+              f"  {cli} film specimen                 a film of every scene and move the kit has\n"
+              f"  {cli} film render kit-specimen      rendered, then open it in Build")
+    else:
+        rendered = _setup_remotion(project, flags, run, step, cli)
+
+    # 5. what is set up on this machine, then the app
+    step(5, "What is set up on this machine")
+    run("doctor")
+    if "--no-open" not in flags and shutil.which("uv"):
+        print()
+        run("open", "--background")
+    print("\nNext, say this to your AI in this folder (or do it yourself in the app):\n"
+          "  1. \"Add this film as a reference: <a link to a film whose motion you like>\"\n"
+          "  2. \"Break it down\" (your AI reads it scene by scene; the import waits for it)\n"
+          "  3. \"Make a film about <your product> that borrows from it\"" + (", then compare it with the example in Build" if rendered else "")
+          + f"\n{cli} with no arguments lists every command.")
+
+
+def _setup_remotion(project, flags, run, step, cli):
+    """setup's steps 3 and 4 for a Remotion project: the film kit (also what brings it up to date), and the example
+    film, rendered, in a project that has no film yet. True when it rendered."""
     films = os.path.join(project, _layout(project, "remotion"), "src", "films")
     had_film = os.path.isdir(films) and any(os.path.isfile(os.path.join(films, d, "storyboard.json")) for d in os.listdir(films))
     rendered = False
-    step(3, "The film kit: the motion library and the packages that render a film")
+    step(3, "The film kit: Remotion, the motion library and the packages that render a film")
     if "--no-kit" in flags:
-        print("Skipped (--no-kit). Later: spliced kit install")
+        print(f"Skipped (--no-kit). Later: {cli} kit install")
     elif not shutil.which("npm"):
         print("Skipped: Node.js isn't on this machine, and films are rendered with it. Install Node.js (https://nodejs.org/en/download),\n"
-              "then run this again. Everything else works without it.")
+              f"or get Spliced's own with {cli} runtime install, then run this again. Everything else works without it.")
     elif run("kit", "install"):
         print("The film kit didn't install: the lines above say why. Run this again once that is sorted.")
     else:
@@ -207,19 +271,7 @@ def setup(args):
         else:
             step(4, "A first film")
             print("This project has films already: nothing to add.")
-
-    # 5. what is set up on this machine, then the app
-    step(5, "What is set up on this machine")
-    run("doctor")
-    if "--no-open" not in flags and shutil.which("uv"):
-        print()
-        run("open", "--background")
-    cli = _cli_name()
-    print("\nNext, say this to your AI in this folder (or do it yourself in the app):\n"
-          "  1. \"Add this film as a reference: <a link to a film whose motion you like>\"\n"
-          "  2. \"Break it down\" (your AI reads it scene by scene; the import waits for it)\n"
-          "  3. \"Make a film about <your product> that borrows from it\"" + (", then compare it with the example in Build" if rendered else "")
-          + f"\n{cli} with no arguments lists every command.")
+    return rendered
 
 
 def _layout(project, key):
@@ -258,7 +310,7 @@ built from those scenes, and films in production. `spliced.json` holds its setti
 - Adding a reference film: follow `.claude/skills/add-reference/SKILL.md`. An import may be waiting for you: `{cli} imports next`.
 - A folder the person already has (pictures, clips, films): `{cli} import <folder>` says what is in it and what reading it
   will ask of you; tell them, and bring it in with `--go` once they agree.
-- Making a film: follow `.claude/skills/make-film/SKILL.md`. Films are built on Spliced's film kit in `remotion/`
+{engine}- Making a film: follow `.claude/skills/make-film/SKILL.md`. Films are built on Spliced's film kit in `remotion/`
   (`{cli} kit` says whether it is in; its files are Spliced's, so don't edit them). A film is made in a profile (its
   look: `{cli} profile` lists them, `{cli} profile show <profile>` before building in one), or in none, as the reference.
 - A HyperFrames film made from a plan (`videos/<slug>/film.json`): follow
@@ -322,7 +374,13 @@ def agents(args, project, quiet=False):
     code = [str(c) for c in (code if isinstance(code, list) else [code] if code else [])]
     line = (f"- The product's real code is at {', '.join('`' + c + '`' for c in code)}. Rebuild a film's UI from the components, styles and copy\n"
             "  that ship there, never from memory or a screenshot.\n") if code else ""
-    block = AGENTS_MD.format(begin=BLOCK[0], end=BLOCK[1], cli=cli, code=line)
+    os.environ["SPLICED_PROJECT"] = project
+    import paths   # the project's engine (spliced.json "engine"): which way a new film is made here
+    engine = ("- New films here are made with HyperFrames (spliced.json `engine`): from a plan, with the make-film-hf skill below.\n"
+              "  Remotion is the other engine, for a person who has its licence: only when they ask for it.\n"
+              if paths.ENGINE == "hyperframes" else
+              "- New films here are made with Remotion (spliced.json `engine`), in the film kit, with the make-film skill below.\n")
+    block = AGENTS_MD.format(begin=BLOCK[0], end=BLOCK[1], cli=cli, code=line, engine=engine)
     old = open(p).read() if os.path.exists(p) else ""
     if BLOCK[0] in old and BLOCK[1] in old:
         new = old[:old.index(BLOCK[0])] + block.rstrip("\n") + old[old.index(BLOCK[1]) + len(BLOCK[1]):]
@@ -439,8 +497,12 @@ def main():
     named = locate.flag(a)
     if named:
         os.environ["SPLICED_PROJECT"] = named
+    import runtime
+    runtime.activate()   # Spliced's own Node, HyperFrames and ffmpeg (when it has them) first, for every tool from here
     if a and a[0] in ("--version", "-V", "version"):
         return print("spliced " + version())
+    if a and a[0] == "runtime":   # about this machine, not a project: the Mac app asks before any project is open
+        return runtime.main(a[1:])
     if a and a[0] == "init":
         return init(a[1:])
     if a and a[0] == "setup":

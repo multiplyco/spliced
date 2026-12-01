@@ -211,7 +211,12 @@ REFERENCE = _p(LAYOUT["reference"])
 
 # films in production
 REMOTION = _p(LAYOUT["remotion"])
-FILMS = os.path.join(REMOTION, "src", "films")
+# What the project's new films are made with (spliced.json "engine"): "hyperframes", the default (open source, renders
+# with Node.js 22 and its own Chrome), or "remotion" (the film kit in remotion/; Remotion needs a licence of its own
+# above small teams). A project from before the choice that has a remotion/ folder keeps Remotion.
+ENGINES = ("hyperframes", "remotion")
+ENGINE = CONFIG["engine"] if CONFIG.get("engine") in ENGINES else "remotion" if os.path.isdir(REMOTION) else "hyperframes"
+FILMS =os.path.join(REMOTION, "src", "films")
 OUT = os.path.join(REMOTION, "out")                 # a Remotion film's renders when it is in no folder
 HOUSE_MD = os.path.join(REMOTION, "docs", "HOUSE.md")   # house rules from before profiles (profiles.py takes them in)
 

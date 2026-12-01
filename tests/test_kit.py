@@ -37,6 +37,23 @@ class Kit(unittest.TestCase):
         with open(os.path.join(self.rem, rel), encoding="utf-8") as f:
             return f.read()
 
+    def test_the_engine_is_said_switched_and_reported(self):
+        code, out = self.cli("engine")
+        self.assertEqual((code, out.strip()), (0, "remotion"), "a project from before the choice with a remotion/ folder keeps Remotion")
+        code, out = self.cli()
+        self.assertTrue(out.startswith("This project's films are made with Remotion"), out)
+        self.assertIn("HyperFrames 0.10.0, the other engine", out)
+        code, out = self.cli("engine", "hyperframes")
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(self.root, "spliced.json")) as f:
+            cfg = json.load(f)
+        self.assertEqual((cfg["engine"], cfg["name"]), ("hyperframes", "Fixture"), "spliced.json keeps everything else")
+        code, out = self.cli()
+        self.assertIn("HyperFrames 0.10.0, what this project's films render with", out)
+        self.assertLess(out.index("HyperFrames 0.10.0"), out.index("Remotion, the other engine"), "the project's own engine first")
+        code, out = self.cli("engine", "blender")
+        self.assertNotEqual(code, 0)
+
     def test_install_puts_the_packages_in_too(self):
         code, out = self.cli("install")
         self.assertEqual(code, 0, out)

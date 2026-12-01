@@ -161,14 +161,40 @@ class Doctor(unittest.TestCase):
         node("v22.4.1")
         _, items = self.items(HYPERFRAMES_CLI=hf)
         self.assertEqual((items["hyperframes"]["state"], items["hyperframes"]["level"], items["hyperframes"]["optional"]), ("ok", "make", True))
-        self.assertEqual(items["hyperframes"]["detail"], f"Node 22; hyperframes 0.10.0 ({hf})")
+        self.assertEqual(items["hyperframes"]["detail"], f"Node 22; hyperframes 0.10.0 ({hf}); its Chrome comes with the first render")
         node("v20.11.0")
         _, items = self.items(HYPERFRAMES_CLI=hf)
         self.assertEqual((items["hyperframes"]["state"], items["hyperframes"]["detail"]), ("missing", "Node 20: HyperFrames needs 22 or newer"))
-        self.assertIn(items["hyperframes"]["fix"], ("brew upgrade node", "Install Node.js 22 or newer from https://nodejs.org/en/download"))
+        fix = items["hyperframes"]["fix"]
+        self.assertTrue(fix == "brew upgrade node" or "runtime install" in fix or "nodejs.org" in fix, fix)
         _, items = self.items(path="/nonexistent")
         self.assertEqual((items["hyperframes"]["state"], items["node"]["state"]), ("missing", "missing"))
         self.assertTrue(items["hyperframes"]["fix"])
+
+    def test_a_hyperframes_project_needs_hyperframes_and_not_remotion(self):
+        """spliced.json "engine": the engine the project's films are made with is needed; the other is an extra."""
+        cfg_path = os.path.join(self.root, "spliced.json")
+        with open(cfg_path) as f:
+            cfg = json.load(f)
+        shutil.rmtree(os.path.join(self.root, "remotion"))   # a project with no Remotion in it, as `spliced init` makes
+        with open(os.path.join(self.bin, "node"), "w") as f:
+            f.write("#!/bin/sh\necho 'v22.23.5'\n")
+        with open(os.path.join(self.bin, "npx"), "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(self.bin, "npx"), 0o755)
+        d, items = self.items()
+        self.assertEqual((items["hyperframes"]["state"], items["hyperframes"]["optional"]), ("ok", False), "HyperFrames is what renders here")
+        self.assertEqual((items["engine"]["state"], items["engine"]["optional"]), ("off", True))
+        self.assertIn("kit engine remotion", items["engine"]["fix"])
+        self.assertIn("licence", items["engine"]["detail"])
+        _, items = self.items(path="/usr/bin:/bin")   # no Node at all: the HyperFrames line is a fault, with a way to fix it
+        self.assertEqual((items["hyperframes"]["state"], items["hyperframes"]["optional"]), ("missing", False))
+        self.assertTrue(items["hyperframes"]["fix"])
+        cfg["engine"] = "remotion"   # named in spliced.json: Remotion is the engine, and HyperFrames the extra
+        with open(cfg_path, "w") as f:
+            json.dump(cfg, f)
+        _, items = self.items()
+        self.assertEqual((items["hyperframes"]["optional"], items["engine"]["optional"], items["engine"]["label"]), (True, False, "A render engine in the project"))
 
     def test_a_runner_that_is_chosen_but_not_installed_is_a_fault(self):
         d, items = self.items(path="/nonexistent", SPLICED_RUNNER="claude")

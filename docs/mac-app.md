@@ -5,7 +5,7 @@ section: app
 order: 9
 ---
 
-Spliced for Mac is a window around the same Spliced you know from the browser. Everything Spliced needs to run is inside the app: the engine and uv. It runs with your own Python 3.10 or newer if there is one, and otherwise has uv fetch one, once.
+Spliced for Mac is a window around the same Spliced you know from the browser. Everything Spliced needs to run is inside the app or fetched by it: the engine and uv are inside, it runs with your own Python 3.10 or newer if there is one and otherwise has uv fetch one, and it gets what renders films itself the first time it opens.
 
 ![The Spliced start window: recent projects, New project and Open a project](images/mac-app.jpg)
 
@@ -13,11 +13,17 @@ Spliced for Mac is a window around the same Spliced you know from the browser. E
 
 Download `Spliced-<version>.dmg` from the [latest release](https://github.com/multiplyco/spliced/releases/latest) and drag Spliced to Applications. It runs on Apple silicon and Intel.
 
-The app is not signed yet, so macOS refuses it the first time: allow it under **System Settings, Privacy & Security**.
+A copy that is not signed and notarised (a release made before the signing certificate was added) is refused by macOS the first time: allow it under **System Settings, Privacy & Security**.
+
+## The first time it opens
+
+**Getting Spliced ready** shows what Spliced fetches, one step at a time: Python (only if the Mac has none), Node.js 22, HyperFrames, the Chrome it renders films with, and `ffmpeg` (only if the Mac has none). Node.js comes from nodejs.org and is checked against the checksums nodejs.org publishes. Everything goes into Spliced's own folder, `~/Library/Application Support/Spliced`, and nothing else on the Mac changes: no Homebrew, no change to your terminal's settings, no password. It takes a minute or two on a fast connection.
+
+If a step fails, the window says why. **Try Again** starts again from that step; **Not Now** opens Spliced without it, and films won't render until it is there. The app checks again each time it opens, and **Spliced, Get Spliced Ready** runs it whenever you like. It is the same as `spliced runtime install`: see [Install](install.md#spliceds-own-tools).
 
 ## Projects as windows
 
-- The start window lists your recent projects, opens a folder that is already a project, or makes a new one. A new project starts empty: run `spliced setup` in its folder (see The command line tool, below) for your AI's skills, the film kit and the example film.
+- The start window lists your recent projects, opens a folder that is already a project, or makes a new one. A new project gets the rest of `spliced setup` as it opens: your AI's skills and tools, and HyperFrames ready to render its films.
 - Each project opens in its own window, and the projects open when you quit open again at launch.
 - Drop a project folder on Spliced in the Dock to open it.
 - The project's name sits at the bottom of the sidebar, above the toolbar. Click it for the menu of projects: switch, open, make or close one. **File, Open Project** (<kbd>⌘O</kbd>) does the same, and <kbd>⇧⌘W</kbd> closes the project.

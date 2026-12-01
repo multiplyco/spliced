@@ -21,6 +21,21 @@ project's `.cache/agent/`, for you.
 
 ![The drawer beside Build: a request, the steps it took and its answer](changelog/ask-your-ai.jpg)
 
+## Share your house style with your team
+2026-12-01
+*`spliced push` and `spliced pull` keep a project's profiles, templates, skills and settings on a Spliced Cloud, so a teammate starts with them.*
+
+Sign in once with `spliced cloud login <address>`: Spliced shows a code, you approve it in your browser, and this
+machine is signed in (the sign-in stays in your own settings, never in the project). `spliced cloud link <team>`
+picks the team. Then `spliced push` sends your profiles with their rules, film templates, the skills you wrote,
+the team's settings, music, uploads and the reference library's breakdowns, and `spliced pull` brings a teammate's
+changes into your project. Reference films are only listed until someone asks for them, since they are big. Keys,
+renders and caches never leave your machine.
+
+A pull never writes over a change of yours: when you both changed a file, yours stays and the team's is put beside
+it as `<file>.theirs`, until you pick one with `spliced cloud resolve`. Your AI can pull and see what a push would
+send, but the push itself is yours.
+
 ## Films from a plan look designed
 2026-11-30
 *A film your AI makes from a plan now has drawings, screens, bold type and a stage, not only words on a colour.*

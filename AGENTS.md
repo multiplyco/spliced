@@ -16,6 +16,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/agent.py`, `web/agent.js` | Your AI from the app: a session on the person's own Claude Code or Codex (runners.py says which are signed in, and fences each in), started from the drawer (<kbd>⌘J</kbd>), its steps streamed (`/api/agent`), carried on with a follow-up or Build's notes. Each turn is its own process; the transcript stays in `.cache/agent/` |
 | `spliced/connect.py` | `spliced connect`: this project's MCP entry in a chat app's own settings (Claude desktop app, Cursor, Codex) |
 | `spliced/mcp_server.py` | The tools offered to an agent over MCP. Each one is a `spliced` command run as its own process |
+| `spliced/cloud.py` | A team's shared library on a Spliced Cloud (any server that speaks its API): `spliced cloud login\|status\|link\|resolve`, `spliced push`, `spliced pull`. What is shared is `SYNC` and `TEAM_SETTINGS`; a pull never writes over a local change (`<file>.theirs`). The device's token lives in `~/.config/spliced/cloud.json`, never in a project |
 | `spliced/projects.py` | The projects this person has opened (kept with their settings, `~/.config/spliced/`): `spliced projects`, and the browser sidebar's menu of projects (`/api/projects`) |
 | `spliced/locate.py`, `paths.py` | Which folder is the project, and where everything in it is. The only place that knows |
 | `spliced/toolbox.py` | The server: `/app/` (the web app), `/project/<path>` (media only), `/api/` |
@@ -145,6 +146,10 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   Service keys, or `spliced keys set` at a person's keyboard). No MCP tool sets or reads one, no endpoint or command
   output carries a value back, and `agents install` fences `.env` off from Claude Code. `spliced keys` is the one
   command with no MCP tool, on purpose.
+- **A push is the person's.** `spliced push` changes what every teammate gets: it lists what it sends and asks, and
+  over MCP an agent only ever sees `push --dry-run`. A pull may be an agent's, since it never writes over a change.
+  A pulled path is held to `cloud.kind_of`: a server can never write `.env`, `.git`, a setting that runs something
+  (`agent`), or outside the project.
 - **A new command for agents gets an MCP tool too**, as a thin wrapper in `mcp_server.py` that runs the command.
   No logic lives only in the server, and nothing but protocol messages may reach its stdout.
 - **An agent is the user's.** Spliced starts one only when the project asks (`runners.py`), fenced in unless

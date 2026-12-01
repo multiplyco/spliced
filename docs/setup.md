@@ -28,7 +28,7 @@ spliced doctor --json     # the same answer, for a script
 
 **Copy for your AI** in Setup hands the whole job to your own AI, one step at a time. **Connect your AI** opens one sheet for the agents that open the folder and the chat apps on your machine: see [Connect your AI](connect-your-ai.md).
 
-A missing tool comes with the command for your machine, and a copy key beside it. `spliced setup` does the first steps in one go: see [Install](install.md). Where Node.js is missing or too old for HyperFrames, the fix is `spliced runtime install`, which gets Node.js 22, HyperFrames and its Chrome into Spliced's own folder and changes nothing else (or `brew install node` where Homebrew is).
+A missing tool comes with the command for your machine, and a copy key beside it. `spliced setup` does the first steps in one go: see [Install](install.md). Where Node.js is missing or too old for HyperFrames, the fix is `brew install node` (or `brew upgrade node`) where Homebrew is, and otherwise Node.js 22 from nodejs.org.
 
 ## Service keys
 

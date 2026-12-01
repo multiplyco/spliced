@@ -2,7 +2,7 @@
 
 HyperFrames (npm `hyperframes`, Apache-2.0) checks, snapshots and renders HTML films. Spliced runs it:
   - from HYPERFRAMES_CLI when that names a binary (the hosted image, the tests),
-  - else a `hyperframes` on the PATH (Spliced's own runtime puts the pinned one first: runtime.py),
+  - else a `hyperframes` on the PATH,
   - else `npx --yes hyperframes@<VERSION>`, so every machine runs the same version without installing anything.
 Every run has its telemetry, update check and skill installs switched off.
 """
@@ -65,16 +65,14 @@ def readiness(cli="spliced", ask=None, brew=False):
     line (its own binary, or npx to fetch the pinned version on the first render); its Chrome is fetched on the first
     render when it isn't here yet. Asked locally: nothing is fetched. cli: how to write a Spliced command for this
     person; ask(cmd): the first line a program prints (the doctor's, cached); brew: Homebrew is on this machine."""
-    import runtime   # (it imports this module)
+    import plugins
     major = node_major(ask)
     own = argv("--version")[0]
     said = lambda cmd: (ask(cmd) if ask else subprocess.run(cmd, capture_output=True, text=True, timeout=8).stdout.strip()) or "?"
     via = f"hyperframes {said([own, '--version'])} ({own})" if own != "npx" else f"npx fetches hyperframes {VERSION} on the first render"
     found = chrome()
     via += f"; its Chrome is here ({found})" if found else "; its Chrome comes with the first render"
-    ours = runtime.machine() is not None   # Spliced's own Node can be fetched for this machine
-    get = (f"{cli} runtime install (Node.js 22, HyperFrames and its Chrome, into Spliced's own folder; nothing else changes)" if ours
-           else "Install Node.js 22 or newer from https://nodejs.org/en/download")
+    get = plugins.install_hint("node") or "Install Node.js 22 or newer from https://nodejs.org/en/download"   # (a plug-in may bring its own)
     if major is None:
         return {"state": "missing", "detail": "Needs Node.js 22 or newer, and Node isn't installed", "fix": "brew install node" if brew else get}
     if major < 22:

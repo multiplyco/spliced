@@ -11,17 +11,6 @@ what a browser can't do.
   Close Project (⇧⌘W) for the start window.
 - **No terminal needed.** The engine (the `spliced` package) and `uv` are inside the app. It runs with the
   person's own Python 3.10+ if there is one, and otherwise has uv fetch one, once.
-- **Brings what renders films.** At launch the app asks the engine what is missing (`spliced runtime --json`); on
-  the first run, or when something has gone, the "Getting Spliced ready" window (`Runtime.swift`) shows
-  `spliced runtime install --json` as it fetches Node.js 22 (nodejs.org's darwin tarball for the Mac's chip, its
-  SHA-256 checked against the pin in `spliced/runtime.py` and nodejs.org's SHASUMS256.txt), HyperFrames 0.10.0 and
-  its Chrome, and a ready-built ffmpeg when the Mac has none, into `~/Library/Application Support/Spliced/runtime`.
-  Its `bin/` is first on the engine's PATH (`Engine.swift`). A failed step says why, with Try Again; Not Now goes
-  on without it; Spliced, Get Spliced Ready runs it again. Nothing global changes: no Homebrew, no shell profile.
-  `SPLICED_SUPPORT_DIR` puts Spliced's folder elsewhere, for a check on a clean slate.
-- **New projects are set up.** New Project runs `spliced init`, opens the window, and runs the rest of
-  `spliced setup` (skills, AGENTS.md, MCP, HyperFrames warmed) in the background. Making an existing folder a project
-  runs `init` only.
 - **Folders.** "Add a folder…" in Add references is a real folder picker, and a folder dropped anywhere on the window
   opens Add references on it. Files dropped on the window still upload as before.
 - **Connect your AI** (Project menu, or Setup in the window): one sheet for `spliced agents install` (agents that
@@ -43,8 +32,7 @@ what a browser can't do.
 | `Sources/Spliced/AppDelegate.swift` | Launch, the menu bar, opening and making projects |
 | `Sources/Spliced/Server.swift` | One project's server: starts `spliced --project <folder> open --no-open --port <n>`, or uses the one already running (`.cache/server.json`), and stops it with the window |
 | `Sources/Spliced/ProjectWindow.swift` | The window: the web view, the bridge the page calls (`SP.native` in `web/core.js`), folder drops, downloads |
-| `Sources/Spliced/Engine.swift` | Which `spliced` runs (built in, or the one on this Mac) and the environment it gets (Spliced's own runtime first, then the login shell's PATH: an app opened from the Dock gets a bare one) |
-| `Sources/Spliced/Runtime.swift` | Getting ready: what Spliced needs to make films, fetched by `spliced runtime install`, shown in its own window |
+| `Sources/Spliced/Engine.swift` | Which `spliced` runs (built in, or the one on this Mac) and the environment it gets (the login shell's PATH: an app opened from the Dock gets a bare one) |
 | `Sources/Spliced/Projects.swift` | Recent projects, and each project's port, kept so the page's own memory (welcome seen, theme) survives |
 | `Sources/Spliced/StartWindow.swift`, `Settings.swift` | The start window; Settings (engine, reopen, command line tool) |
 | `Sources/Spliced/Debug.swift` | Screenshots and JavaScript for checks, only with `SPLICED_DEBUG=1` (`scripts/snap.swift`) |

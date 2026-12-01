@@ -32,7 +32,6 @@ const TERMS = {
   bed: ["Bed", "The music that runs under a film."],
   stem: ["Stem", "One part of the music on its own, such as the drums or the bass, so each can be heard and cut separately."],
   strip: ["Strip", "A scene's frames side by side, so you can see what happens in it without playing it."],
-  session: ["Session", "One piece of work with your AI: your request, each step it took, and what you asked next. It carries on from where it was when you send more, or the notes on a film."],
 };
 
 let tip = null, timer = 0, target = null, lastHide = 0;

@@ -14,7 +14,7 @@ Standard library only: the server imports this to answer /api/doctor.
 """
 import json, os, shutil, subprocess, sys, time
 
-import connect, hfcli, paths, runners, runtime, skillset, updates
+import connect, hfcli, paths, plugins, runners, skillset, updates
 import kit as film_kit
 
 LEVELS = [("browse", "Browse", "Open the app on what is already in the project"),
@@ -163,7 +163,7 @@ def check(fresh=False):
     # ---- make films
     # what renders the films is the project's engine (spliced.json "engine"): that one is needed, the other is an extra
     hf = paths.ENGINE == "hyperframes"
-    node_fix = _install("node", f"{paths.CLI} runtime install (Node.js 22 in Spliced's own folder; nothing else changes)" if runtime.machine() else "https://nodejs.org/en/download")
+    node_fix = _install("node", plugins.install_hint("node") or "https://nodejs.org/en/download")
     add("node", "make", "Node.js", "ok" if shutil.which("node") else "missing", _version(["node", "--version"]) or "Not found", "Remotion and HyperFrames both run on it", node_fix)
     add(*_hyperframes())
     pk = film_kit.packages()
@@ -227,6 +227,9 @@ def check(fresh=False):
     add("connectors", "generate", "Generators in your AI (music, voice, images, clips)", "off",
         "Spliced can't see what your agent is connected to: ask it. Nothing here is needed to make a film",
         "Generated clips, stills, voices and music, made by your agent and recorded in a film's assets", "Connect them in your AI app's connector or MCP settings", optional=True)
+
+    # what installed plug-ins check (plugins.py), and a plug-in that couldn't be loaded, in one sentence
+    items += plugins.checks()
 
     # each level stands on its own: making films doesn't wait for an agent, an agent doesn't wait for a render engine
     levels = [{"id": k, "label": l, "what": w, "ready": all(i["state"] == "ok" for i in items if i["level"] == k and not i["optional"])} for k, l, w in LEVELS]

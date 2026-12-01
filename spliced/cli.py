@@ -8,7 +8,6 @@
   spliced --project <folder> <command> ...      work on another project than the one you are in
   spliced setup [<folder>]                      everything in one go: a project, your AI's skills, what renders films, the app
   spliced init [<folder>]                       start a new project
-  spliced runtime install                       Node.js 22, HyperFrames and its Chrome, in Spliced's own folder
   spliced --version                             which Spliced this is
 
 A project is a folder with a spliced.json in it: your library of reference films, your boards, your films in
@@ -45,16 +44,12 @@ COMMANDS = {
     "profile": ("profiles.py", "Profiles: the looks your films are made in (a house look, looks to explore); the default; rules learned"),
     "motion": ("check_motion.py", "Check that a film's motion comes from its motion profile"),
     "moves": ("build_system_moves.py", "Rebuild the library's film of the kit's own moves"),
-    "cloud": ("cloud.py", "Your team's shared library (Spliced Cloud): login, logout, status, teams, link <team>, resolve"),
-    "push": ("cloud.py", "Send this project's profiles, templates, skills, settings and assets to its team; --dry-run"),
-    "pull": ("cloud.py", "Bring the team's changes here, never over a change of yours (both are kept); --dry-run, --references"),
     "connect": ("connect.py", "Add this project's tools to an AI app: claude-desktop, cursor, codex; --remove, --dry-run"),
     "mcp": ("mcp_server.py", "Spliced's tools for an AI agent, over MCP (your agent starts this, not you)"),
 }
 BUILT_IN = {
     "setup": "Set everything up in one go, or bring a project up to date after an update: project, skills, what renders films, the app",
     "init": "Start a new project in a folder (default: here): spliced.json and an empty library",
-    "runtime": "Spliced's own Node.js 22, HyperFrames and its Chrome (and ffmpeg when there is none), kept in its own folder: `install` gets them",
     "projects": "The projects opened on this machine, and which are running now; --json",
     "agents": "`agents install`: Spliced's skills, a section in AGENTS.md and its MCP server (Claude Code, Codex, Cursor, Gemini CLI); `--lean` for lean film sessions; `agents context`",
 }
@@ -63,7 +58,8 @@ ALIASES = {"serve": "open", "profiles": "profile", "toolbox": "open", "boards": 
 
 
 def usage(project):
-    w = max(map(len, list(COMMANDS) + list(BUILT_IN)))
+    added = {n: c["about"] for n, c in plugin_commands().items()}   # what installed plug-ins add (plugins.py)
+    w = max(map(len, list(COMMANDS) + list(BUILT_IN) + list(added)))
     where = "none here (go to your project's folder, pass --project, or run: spliced init <folder>)"
     if project:
         try:
@@ -74,7 +70,14 @@ def usage(project):
         where = project + (f"  ({name})" if name else "")
     return (__doc__.strip() + f"\n\nProject: {where}\n\nCommands:\n"
             + "\n".join(f"  {n:<{w}}  {what}" for n, (_, what) in COMMANDS.items())
-            + "\n" + "\n".join(f"  {n:<{w}}  {what}" for n, what in BUILT_IN.items()))
+            + "\n" + "\n".join(f"  {n:<{w}}  {what}" for n, what in BUILT_IN.items())
+            + ("\n\nFrom plug-ins:\n" + "\n".join(f"  {n:<{w}}  {what}" for n, what in added.items()) if added else ""))
+
+
+def plugin_commands():
+    """The commands installed plug-ins add (plugins.py): never one of Spliced's own names."""
+    import plugins
+    return plugins.commands(taken=set(COMMANDS) | set(BUILT_IN) | set(ALIASES) | {"init", "setup", "projects", "agents", "version", "help"})
 
 
 def version():
@@ -219,10 +222,8 @@ def setup(args):
             print(f"Skipped (--no-kit). Later: {cli} setup")
         elif major is None or major < 22:
             print(("Node.js isn't on this machine" if major is None else f"This machine has Node.js {major or '(version unknown)'}")
-                  + ", and HyperFrames needs 22 or newer. Either:\n"
-                  f"  {cli} runtime install     Node.js 22, HyperFrames and its Chrome, into Spliced's own folder (nothing else changes)\n"
-                  "  or install Node.js 22 or newer from https://nodejs.org/en/download\n"
-                  "then run this again. Everything else works without it.")
+                  + ", and HyperFrames needs 22 or newer. " + _node_fix(major is not None)
+                  + "\nthen run this again. Everything else works without it.")
         elif not hfcli.warm():
             print("HyperFrames isn't ready: the lines above say why. Run this again once that is sorted.")
         # 4. no example HyperFrames film ships yet: what to do instead
@@ -246,6 +247,14 @@ def setup(args):
           + f"\n{cli} with no arguments lists every command.")
 
 
+def _node_fix(upgrade):
+    """How to get Node.js 22 on this machine: Homebrew's when it is here, what a plug-in offers, and nodejs.org."""
+    import plugins
+    ways = (["brew upgrade node" if upgrade else "brew install node"] if sys.platform == "darwin" and shutil.which("brew") else []) \
+        + [w for w in [plugins.install_hint("node")] if w] + ["install Node.js 22 or newer from https://nodejs.org/en/download"]
+    return "Get it with:\n" + "\n".join(f"  {w}" for w in ways)
+
+
 def _setup_remotion(project, flags, run, step, cli):
     """setup's steps 3 and 4 for a Remotion project: the film kit (also what brings it up to date), and the example
     film, rendered, in a project that has no film yet. True when it rendered."""
@@ -256,8 +265,8 @@ def _setup_remotion(project, flags, run, step, cli):
     if "--no-kit" in flags:
         print(f"Skipped (--no-kit). Later: {cli} kit install")
     elif not shutil.which("npm"):
-        print("Skipped: Node.js isn't on this machine, and films are rendered with it. Install Node.js (https://nodejs.org/en/download),\n"
-              f"or get Spliced's own with {cli} runtime install, then run this again. Everything else works without it.")
+        print("Skipped: Node.js isn't on this machine, and films are rendered with it. " + _node_fix(False)
+              + "\nthen run this again. Everything else works without it.")
     elif run("kit", "install"):
         print("The film kit didn't install: the lines above say why. Run this again once that is sorted.")
     else:
@@ -330,10 +339,7 @@ built from those scenes, and films in production. `spliced.json` holds its setti
 - Tags come only from `library/TAXONOMY.md`. `INDEX.md` and every `breakdown.md` are generated: edit `breakdown.json`,
   then run `{cli} library`.
 - Without a shell, the same is offered as MCP tools: the server is `spliced`, registered in `.mcp.json`.
-- A team may share this project's profiles, templates, skills and settings (Spliced Cloud): `{cli} cloud status` says
-  what is out of step, `{cli} pull` brings the team's changes and never writes over a change here (it keeps both
-  copies and says so). A push is the person's to run: tell them what `{cli} push --dry-run` would send.
-- Service keys (ElevenLabs, footage libraries) are the person's: they add them in Spliced's Settings, Service keys, or with
+{plugins}- Service keys (ElevenLabs, footage libraries) are the person's: they add them in Spliced's Settings, Service keys, or with
   `{cli} keys set <service>` in their own terminal. Never open, print, copy or ask for `.env` or a key; `{cli} keys`
   says which are set.
 {code}{end}
@@ -386,7 +392,8 @@ def agents(args, project, quiet=False):
               "  Remotion is the other engine, for a person who has its licence: only when they ask for it.\n"
               if paths.ENGINE == "hyperframes" else
               "- New films here are made with Remotion (spliced.json `engine`), in the film kit, with the make-film skill below.\n")
-    block = AGENTS_MD.format(begin=BLOCK[0], end=BLOCK[1], cli=cli, code=line, engine=engine)
+    import plugins   # what installed plug-ins tell an agent (their AGENTS_MD)
+    block = AGENTS_MD.format(begin=BLOCK[0], end=BLOCK[1], cli=cli, code=line, engine=engine, plugins=plugins.agents_md(cli))
     old = open(p).read() if os.path.exists(p) else ""
     if BLOCK[0] in old and BLOCK[1] in old:
         new = old[:old.index(BLOCK[0])] + block.rstrip("\n") + old[old.index(BLOCK[1]) + len(BLOCK[1]):]
@@ -503,12 +510,12 @@ def main():
     named = locate.flag(a)
     if named:
         os.environ["SPLICED_PROJECT"] = named
-    import runtime
-    runtime.activate()   # Spliced's own Node, HyperFrames and ffmpeg (when it has them) first, for every tool from here
+    import plugins
+    plugins.prepare()   # what installed plug-ins bring (a folder of their own first on the PATH), for every tool from here
+    plugin_commands()   # (so a plug-in command that can't be used is among what is said next)
+    plugins.warn()      # a plug-in that couldn't be loaded, in one sentence
     if a and a[0] in ("--version", "-V", "version"):
         return print("spliced " + version())
-    if a and a[0] == "runtime":   # about this machine, not a project: the Mac app asks before any project is open
-        return runtime.main(a[1:])
     if a and a[0] == "init":
         return init(a[1:])
     if a and a[0] == "setup":
@@ -524,18 +531,21 @@ def main():
     if a[0] == "agents":
         return agents(a[1:], project)
     name = ALIASES.get(a[0], a[0])
-    if name not in COMMANDS:
+    added = plugin_commands() if name not in COMMANDS else {}
+    if name not in COMMANDS and name not in added:
         sys.exit(f"spliced: no command called {a[0]!r}\n\n" + usage(project))
-    if not project:
+    if not project and (name in COMMANDS or added[name]["project"]):
         sys.exit(locate.NO_PROJECT)
-    os.environ["SPLICED_PROJECT"] = project
-    script = os.path.join(HERE, COMMANDS[name][0])
-    rest = [name, *a[1:]] if name in ("push", "pull") else a[1:]   # one tool, several commands: it is told which
+    if project:
+        os.environ["SPLICED_PROJECT"] = project
+    # a plug-in's command runs as Spliced's own tools do, with Spliced's folder on its path (plugins.py)
+    script = os.path.join(HERE, COMMANDS[name][0]) if name in COMMANDS else added[name]["script"]
+    env = os.environ if name in COMMANDS else __import__("plugins").command_env()
     # a tool with its own packages (its `# /// script` header) runs in its own uv environment; the rest run as they are
-    argv = ["uv", "run", "-q", script, *rest] if is_uv_script(script) else [sys.executable, script, *rest]
+    argv = ["uv", "run", "-q", script, *a[1:]] if is_uv_script(script) else [sys.executable, script, *a[1:]]
     sys.stdout.flush()
     try:
-        os.execvp(argv[0], argv)
+        os.execvpe(argv[0], argv, env)
     except FileNotFoundError:
         sys.exit("Spliced needs uv to run its tools: https://docs.astral.sh/uv/getting-started/installation/")
 

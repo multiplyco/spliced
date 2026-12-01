@@ -59,46 +59,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         Notifier.onOpen = { [weak self] path in self?.open(URL(fileURLWithPath: path)) }
         _ = Engine.environment   // the login shell's PATH, once, before the first project needs it
-        // what Spliced needs to make films (Runtime.swift): the window shows only when something has to be fetched
-        Runtime.shared.check(needed: { [weak self] in self?.showReady() }, finished: { [weak self] in
-            // a moment on "Spliced is ready" when the window was showing, then on
-            DispatchQueue.main.asyncAfter(deadline: .now() + (self?.ready == nil ? 0 : 1.2)) { self?.launch() }
-        })
-    }
-
-    // MARK: getting ready
-
-    private var ready: ReadyWindowController?
-    private var launched = false
-
-    /// The start window, or the projects open at the last quit: once Spliced is ready, or the person goes on without.
-    private func launch() {
-        ready?.close()
-        ready = nil
-        if launched { return }
-        launched = true
-        if launchedWithFolders && !windows.isEmpty { return }
+        if launchedWithFolders { return }
         let again = Projects.reopen ? Projects.openAtQuit.filter(Projects.isProject) : []
         if again.isEmpty { showStart() } else { again.forEach { open($0) } }
-    }
-
-    private func showReady() {
-        if ready == nil {
-            ready = ReadyWindowController(onContinue: { [weak self] in self?.launch() },
-                                          onRetry: { Runtime.shared.retry(finished: { [weak self] in self?.readyAgain() }) })
-        }
-        ready?.showWindow(nil)
-        ready?.window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-
-    /// Ready after a retry: the window says so; Continue goes on (at launch) or closes it.
-    private func readyAgain() { if !launched { launch() } }
-
-    /// Spliced, Get Spliced Ready: check again and fetch what is missing, in the same window.
-    @objc func getReady(_ sender: Any?) {
-        showReady()
-        Runtime.shared.again(finished: {})
     }
 
     /// A folder dropped on the Dock icon, chosen in Open Recent, or `open -a Spliced <folder>`.
@@ -162,17 +125,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if a.runModal() == .alertFirstButtonReturn { initAndOpen(url, replacing: old) }
     }
 
-    /// Make a folder a project and open it. A new, empty folder (New Project) also gets the rest of `spliced setup`,
-    /// in the background while its window opens: the AI's skills and tools, and HyperFrames ready to render.
-    private func initAndOpen(_ url: URL, replacing old: ProjectWindowController? = nil, setup: Bool = false) {
+    private func initAndOpen(_ url: URL, replacing old: ProjectWindowController? = nil) {
         guard let cmd = Engine.command else { return fail("Spliced's engine is missing from this copy of the app.") }
         do {
             let r = try Engine.run(cmd, ["init", url.path])
             if r.status != 0 || !Projects.isProject(url) { return fail(r.output) }
             open(url, replacing: old)
-            if setup {
-                DispatchQueue.global(qos: .utility).async { _ = try? Engine.run(cmd, ["setup", url.path, "--no-open", "--no-render"]) }
-            }
         } catch { fail(error.localizedDescription) }
     }
 
@@ -212,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         p.canCreateDirectories = true
         guard p.runModal() == .OK, let url = p.url else { return }
         do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) } catch { return fail(error.localizedDescription) }
-        initAndOpen(url, replacing: old, setup: true)
+        initAndOpen(url, replacing: old)
     }
 
     @objc func openProject(_ sender: Any?) { chooseProject() }
@@ -327,7 +285,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item("About Spliced", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
             updateItem,
             item("Check for Updates…", #selector(checkForUpdates)),
-            item("Get Spliced Ready…", #selector(getReady)),
             sep(),
             item("Settings…", #selector(showSettings), ","),
             item("Install Command Line Tool…", #selector(installCLI)),

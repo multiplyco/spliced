@@ -21,7 +21,7 @@ If you would rather have your AI do it, the home page has [one message to paste]
 
 | Tool | What it is for | Needed for |
 | --- | --- | --- |
-| [Node.js](https://nodejs.org/en/download) 18 or newer (22 or newer for HyperFrames films) | Runs the command above, and the render engines | Installing with npm, and making films. `spliced runtime install` gets Node.js 22 into Spliced's own folder (below) |
+| [Node.js](https://nodejs.org/en/download) 18 or newer (22 or newer for HyperFrames films) | Runs the command above, and the render engines | Installing with npm, and making films |
 | [uv](https://docs.astral.sh/uv/getting-started/installation/) | Runs Spliced's tools, and fetches a Python if you have none | Everything |
 | `ffmpeg` | Frames and thumbnails | Adding films |
 | `yt-dlp` | Adding films from a link | Adding films from a link |
@@ -30,15 +30,6 @@ If you would rather have your AI do it, the home page has [one message to paste]
 Spliced runs on macOS and Linux. Windows is not supported yet. No account and no service key is required.
 
 [Setup](setup.md) shows what is ready on your machine and the single step that unlocks the next thing, with the command for your machine. On a Mac without Homebrew, `uv tool install static-ffmpeg` gets `ffmpeg` with no password asked.
-
-### Spliced's own tools
-
-```bash
-spliced runtime              # what is in Spliced's own folder, and what is missing
-spliced runtime install      # get what is missing
-```
-
-`runtime install` fetches what renders a film into a folder of Spliced's own (`~/Library/Application Support/Spliced/runtime` on a Mac, `~/.local/share/spliced/runtime` on Linux): Node.js 22 from nodejs.org, checked against the checksums nodejs.org publishes, HyperFrames 0.10.0 and the Chrome it renders with, and a ready-built `ffmpeg` if the machine has none. Nothing outside that folder changes: no Homebrew, no shell profile, no password. Spliced puts the folder first on the path of everything it runs. It goes online only when you run it, and never with `SPLICED_OFFLINE` set.
 
 ## The ways in
 
@@ -61,7 +52,7 @@ That gives the same `spliced` command.
 
 ### The Mac app
 
-Download `Spliced-<version>.dmg` from the [latest release](https://github.com/multiplyco/spliced/releases/latest). The app carries the engine and uv inside it, and the first time it opens it gets Node.js, HyperFrames and its Chrome itself, so no terminal is needed. See [The Mac app](mac-app.md).
+Download `Spliced-<version>.dmg` from the [latest release](https://github.com/multiplyco/spliced/releases/latest). The app carries the engine and uv inside it, so no terminal is needed. See [The Mac app](mac-app.md).
 
 ### From a checkout
 

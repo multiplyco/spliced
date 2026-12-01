@@ -1,0 +1,323 @@
+"""Plug-ins: what an installed package adds to Spliced, without Spliced knowing its name.
+
+A plug-in is a Python module named by an entry point in the group "spliced.plugins" of a package installed beside
+Spliced (in its pyproject.toml: [project.entry-points."spliced.plugins"] acme = "acme_spliced.plugin"). The module
+is imported when a command, the server or the MCP server needs it, and may define any of these (all optional):
+
+  COMMANDS = {"name": {"script": "acme.py", "about": "one line for spliced's list", "project": True}}
+      `spliced <name> ...` runs the script (a path beside the module) as Spliced runs its own tools: with Python, or
+      `uv run` when it has a `# /// script` header, the project in SPLICED_PROJECT, and Spliced's own folder on
+      PYTHONPATH, so `import paths` is the module Spliced's tools use. "project": False runs it with no project.
+      A built-in command's name is never taken.
+  ROUTES = [("GET", r"/api/acme(/\\w+)?", handler)]
+      GET and POST routes under /api/, matched after Spliced's own. handler(request, match, body) gets the request handler
+      (Handler._guard() has passed), the regex match and the JSON body (None for a GET), and returns (status, object)
+      to answer as JSON, or None when it answered itself (a stream of server-sent events).
+  WEB = ["web/acme.js", "web/acme.css"]
+      Files the page loads, beside the module: JavaScript and CSS only, served at /app/plugins/<plugin>/<file> with
+      the app's own headers and guard, and loaded before app.js (CSS in the head). /api/info lists them.
+  MCP_TOOLS = [{"name", "description", "schema", "command": fn(arguments) -> [command, args...], "timeout", "after"}]
+      Tools for an agent. Each runs the `spliced` command its function returns, as Spliced's own tools do; a
+      ValueError from the function is said back to the agent. "after" is a sentence added to what the command said.
+  AGENTS_MD = "- a line for agents about {cli} acme"
+      Lines added to the section `spliced agents install` writes in AGENTS.md ({cli} is how to write a command).
+  FILM_NEW = {"acme": {"metavar": "<what>", "help": "...", "start": fn(slug, value, folder)}}
+      Another way to start a film: `spliced film new <slug> --acme <what>` calls start, which prints what it made.
+  film_lines(film) -> [str]
+      Lines about a film added to `spliced film status` and `film context` (film is what film.production returns).
+  checks() -> [{"id", "level", "label", "state", "detail", "unlocks", "fix", "optional"}]
+      Rows for the doctor (and Setup), in its levels: browse, collect, analyse, make, generate.
+  environ(env)
+      Change the environment every command runs in (env is os.environ): a folder of the plug-in's own first on PATH.
+  install_hint(program) -> str or None
+      How to get a program this machine lacks ("node"), when Homebrew isn't here to do it.
+
+Spliced's tools that need packages of their own (film.py, toolbox.py: a `# /// script` header) run in an environment
+uv makes for them, where the plug-in isn't installed. prepare() names where the loaded plug-ins are in
+SPLICED_PLUGIN_PATH, and a tool there adds those folders at the end of its path, so it finds the same plug-ins and
+its own packages still come first. A plug-in's code is standard library only, as Spliced's core is, for that reason.
+
+Nothing breaks with no plug-in installed. A plug-in that can't be loaded is left out and said in one sentence (the
+doctor, and once on stderr from the command line); its error never stops Spliced. SPLICED_NO_PLUGINS=1 loads none.
+Standard library only, and no project needed: the command line asks before it knows one.
+"""
+import os, re, sys
+
+GROUP = "spliced.plugins"
+PATH_VAR = "SPLICED_PLUGIN_PATH"   # where the loaded plug-ins are, for a tool that runs in an environment of its own
+HERE = os.path.dirname(os.path.abspath(__file__))
+_LOADED = None   # [(name, module)], and the ones that failed: [(name, sentence)]
+_FAILED = []
+
+
+def _entry_points():
+    from importlib import metadata
+    try:
+        return list(metadata.entry_points(group=GROUP))
+    except TypeError:   # (an older importlib.metadata: entry_points() is a dict by group)
+        return list(metadata.entry_points().get(GROUP, []))
+
+
+def _say(e):
+    """An exception as one sentence, never a traceback."""
+    what = str(e).strip().splitlines()[0] if str(e).strip() else ""
+    return f"{type(e).__name__}{': ' + what if what else ''}"
+
+
+def loaded():
+    """The plug-ins that loaded: [(name, module)], in the order of their names."""
+    global _LOADED
+    if _LOADED is not None:
+        return _LOADED
+    _LOADED = []
+    if os.environ.get("SPLICED_NO_PLUGINS", "").strip() not in ("", "0"):
+        return _LOADED
+    if HERE not in sys.path:   # a plug-in's modules import Spliced's by their plain names, as its tools do
+        sys.path.insert(0, HERE)
+    for p in os.environ.get(PATH_VAR, "").split(os.pathsep):   # (named by the command that started this one: at the end)
+        if p and os.path.isdir(p) and p not in sys.path:
+            sys.path.append(p)
+    try:
+        eps = sorted(_entry_points(), key=lambda ep: ep.name)
+    except Exception as e:  # noqa: BLE001  (a broken install must not stop Spliced)
+        _FAILED.append(("plug-ins", f"the list of installed plug-ins couldn't be read ({_say(e)})"))
+        return _LOADED
+    seen, same = set(), set()
+    for ep in eps:
+        if (ep.name, ep.value) in same:   # the same plug-in found twice (installed here, and named by the command that started this)
+            continue
+        same.add((ep.name, ep.value))
+        if ep.name in seen or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", ep.name):
+            _FAILED.append((ep.name, "its name is taken or isn't a short lower-case name, so it was left out"))
+            continue
+        seen.add(ep.name)
+        try:
+            _LOADED.append((ep.name, ep.load()))
+        except BaseException as e:  # noqa: BLE001  (SystemExit too: a plug-in never stops Spliced)
+            _FAILED.append((ep.name, f"it couldn't be loaded ({_say(e)})"))
+    return _LOADED
+
+
+def failed():
+    """The plug-ins that are installed but couldn't be used: [(name, why)]."""
+    loaded()
+    return list(_FAILED)
+
+
+def problems():
+    """Each plug-in that couldn't be used, as one sentence."""
+    return [f"The Spliced plug-in {name!r} is installed but was left out: {why}." for name, why in failed()]
+
+
+def warn(out=None):
+    """Say on stderr, once per process, each plug-in that couldn't be used."""
+    global _WARNED
+    if _WARNED:
+        return
+    _WARNED = True
+    for line in problems():
+        print(line, file=out or sys.stderr)
+
+
+_WARNED = False
+
+
+def where():
+    """The folders the loaded plug-ins are found in: their installed metadata, and their code (an editable install
+    keeps it elsewhere). What prepare() names in SPLICED_PLUGIN_PATH."""
+    out = []
+    for _, mod in loaded():
+        top = sys.modules.get((getattr(mod, "__name__", "") or "").split(".")[0])
+        f = getattr(top, "__file__", None)
+        if f:
+            root = os.path.dirname(os.path.dirname(os.path.abspath(f))) if os.path.basename(f) == "__init__.py" else os.path.dirname(os.path.abspath(f))
+            out.append(root)
+    try:
+        for ep in _entry_points():
+            dist = getattr(ep, "dist", None)
+            if dist is not None and ep.name in dict(loaded()):
+                out.append(os.path.abspath(str(dist.locate_file(""))))
+    except Exception:  # noqa: BLE001
+        pass
+    return list(dict.fromkeys(p for p in out if p and p != HERE))
+
+
+def _folder(mod):
+    return os.path.dirname(os.path.abspath(getattr(mod, "__file__", "") or "."))
+
+
+def _call(name, fn, *args, default=None):
+    """A plug-in's function, run so that its failure is said and never stops Spliced."""
+    try:
+        return fn(*args)
+    except Exception as e:  # noqa: BLE001
+        _FAILED.append((name, f"{getattr(fn, '__name__', 'a hook')} failed ({_say(e)})"))
+        return default
+
+
+def hooks(attr):
+    """[(plug-in name, value)] for every loaded plug-in that defines attr."""
+    return [(n, getattr(m, attr)) for n, m in loaded() if getattr(m, attr, None) is not None]
+
+
+# ---------- commands ----------
+def commands(taken=()):
+    """{command: {script, about, project, plugin}}: a script that isn't there, or a name Spliced uses, is left out."""
+    out = {}
+    for name, mod in loaded():
+        cmds = getattr(mod, "COMMANDS", None) or {}
+        if not isinstance(cmds, dict):
+            _FAILED.append((name, "its COMMANDS isn't a table of commands"))
+            continue
+        for cmd, spec in cmds.items():
+            spec = spec if isinstance(spec, dict) else {}
+            script = os.path.join(_folder(mod), str(spec.get("script") or ""))
+            if cmd in taken or cmd in out or not re.fullmatch(r"[a-z][a-z0-9-]*", str(cmd)):
+                _FAILED.append((name, f"its command {cmd!r} has a name Spliced or another plug-in uses"))
+            elif not spec.get("script") or not os.path.isfile(script):
+                _FAILED.append((name, f"its command {cmd!r} has no script beside it"))
+            else:
+                out[cmd] = {"script": script, "about": str(spec.get("about") or ""), "project": spec.get("project", True) is not False, "plugin": name}
+    return out
+
+
+def command_env(env=None):
+    """The environment a plug-in's command runs in: Spliced's own folder first on PYTHONPATH."""
+    env = dict(os.environ if env is None else env)
+    env["PYTHONPATH"] = os.pathsep.join([HERE] + [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p and p != HERE])
+    return env
+
+
+def prepare(env=None):
+    """Let each plug-in change the environment every command runs in (environ(env))."""
+    env = os.environ if env is None else env
+    found = where()
+    if found:   # so a tool in an environment of its own finds the same plug-ins
+        env[PATH_VAR] = os.pathsep.join(found)
+    for name, fn in hooks("environ"):
+        _call(name, fn, env)
+    return env
+
+
+def install_hint(program):
+    """How a plug-in would get a program this machine lacks, or None."""
+    for name, fn in hooks("install_hint"):
+        said = _call(name, fn, program)
+        if said:
+            return str(said)
+    return None
+
+
+def agents_md(cli):
+    """The lines plug-ins add to the AGENTS.md section, with {cli} filled in."""
+    out = ""
+    for name, text in hooks("AGENTS_MD"):
+        try:
+            out += str(text).replace("{cli}", cli).rstrip("\n") + "\n"
+        except Exception as e:  # noqa: BLE001
+            _FAILED.append((name, f"its AGENTS_MD couldn't be used ({_say(e)})"))
+    return out
+
+
+# ---------- the server ----------
+def routes():
+    """[(method, compiled pattern, handler, plug-in)] for the server: only under /api/."""
+    out = []
+    for name, rs in hooks("ROUTES"):
+        for r in rs if isinstance(rs, (list, tuple)) else []:
+            try:
+                method, pattern, fn = r
+                if not str(pattern).startswith("/api/") or not callable(fn):
+                    raise ValueError(f"{pattern!r} isn't a handler under /api/")
+                out.append((str(method).upper(), re.compile(pattern), fn, name))
+            except (ValueError, TypeError, re.error) as e:
+                _FAILED.append((name, f"a route was left out ({_say(e)})"))
+    return out
+
+
+WEB_KINDS = (".js", ".css")
+
+
+def web():
+    """[{plugin, file, url, kind}] the page loads, in plug-in order."""
+    out = []
+    for name, files in hooks("WEB"):
+        for f in files if isinstance(files, (list, tuple)) else []:
+            f = str(f).replace("\\", "/").strip("/")
+            if web_file(name, f) is None:
+                _FAILED.append((name, f"its web file {f!r} isn't a .js or .css file beside it"))
+                continue
+            out.append({"plugin": name, "file": f, "url": f"/app/plugins/{name}/{f}", "kind": f.rsplit(".", 1)[-1]})
+    return out
+
+
+def web_file(plugin, rel):
+    """The real file behind /app/plugins/<plugin>/<rel>, or None: only a .js or .css file the plug-in lists in WEB,
+    inside its own folder, with no dot name on the way."""
+    mod = dict(loaded()).get(plugin)
+    listed = getattr(mod, "WEB", None) if mod else None
+    if not isinstance(listed, (list, tuple)) or rel not in [str(x).replace("\\", "/").strip("/") for x in listed]:
+        return None
+    segs = rel.split("/")
+    if not rel.lower().endswith(WEB_KINDS) or any(not s or s.startswith(".") for s in segs):
+        return None
+    root = os.path.realpath(_folder(mod))
+    p = os.path.realpath(os.path.join(root, *segs))
+    return p if p.startswith(root + os.sep) and os.path.isfile(p) else None
+
+
+# ---------- MCP ----------
+def mcp_tools(taken=()):
+    """[(name, description, schema, spec)] of the plug-ins' tools; a name Spliced uses is left out."""
+    out, seen = [], set(taken)
+    for name, tools in hooks("MCP_TOOLS"):
+        for t in tools if isinstance(tools, (list, tuple)) else []:
+            ok = isinstance(t, dict) and re.fullmatch(r"[a-z][a-z0-9_]*", str(t.get("name", ""))) and callable(t.get("command"))
+            if not ok or t["name"] in seen:
+                _FAILED.append((name, f"its tool {t.get('name') if isinstance(t, dict) else t!r} was left out (no name, a name taken, or no command)"))
+                continue
+            seen.add(t["name"])
+            schema = t.get("schema") or {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
+            out.append((t["name"], str(t.get("description") or ""), schema, t))
+    return out
+
+
+# ---------- films ----------
+def film_new():
+    """{option: {metavar, help, start, plugin}} for `film new`."""
+    out = {}
+    for name, opts in hooks("FILM_NEW"):
+        for opt, spec in (opts.items() if isinstance(opts, dict) else []):
+            if re.fullmatch(r"[a-z][a-z0-9-]*", str(opt)) and isinstance(spec, dict) and callable(spec.get("start")) and opt not in out:
+                out[opt] = {**spec, "plugin": name}
+            else:
+                _FAILED.append((name, f"its way to start a film {opt!r} was left out"))
+    return out
+
+
+def film_lines(film):
+    lines = []
+    for name, fn in hooks("film_lines"):
+        lines += [str(x) for x in (_call(name, fn, film, default=[]) or [])]
+    return lines
+
+
+# ---------- the doctor ----------
+CHECK_KEYS = ("id", "level", "label", "state", "detail", "unlocks", "fix", "optional")
+
+
+def checks():
+    """The plug-ins' rows for the doctor, then one row per plug-in that couldn't be used."""
+    rows = []
+    for name, fn in hooks("checks"):
+        for r in _call(name, fn, default=[]) or []:
+            if isinstance(r, dict) and r.get("id") and r.get("level") in ("browse", "collect", "analyse", "make", "generate"):
+                rows.append({"id": f"{name}:{r['id']}", "level": r["level"], "label": str(r.get("label") or r["id"]),
+                             "state": r.get("state") if r.get("state") in ("ok", "missing", "off") else "missing",
+                             "detail": str(r.get("detail") or ""), "unlocks": str(r.get("unlocks") or ""), "fix": str(r.get("fix") or ""),
+                             "optional": r.get("optional", True) is not False})
+    for name, why in failed():
+        rows.append({"id": f"plugin:{name}", "level": "browse", "label": f"Plug-in {name}", "state": "missing",
+                     "detail": f"Installed but left out: {why}", "unlocks": "What the plug-in adds to Spliced",
+                     "fix": "Reinstall the plug-in, or remove it", "optional": True})
+    return rows

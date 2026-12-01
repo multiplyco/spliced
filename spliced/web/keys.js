@@ -87,5 +87,7 @@ function clashes(id) {
   const g = def(id)[0], mine = get(id);
   return DEFS.filter((d) => d[1] !== id && (d[0] === g || d[0] === "Everywhere" || g === "Everywhere") && get(d[1]).some((b) => mine.includes(b))).map((d) => d[2]);
 }
-return { DEFS, of, is, get, set, reset, custom, label, keycaps, clashes };
+// a plug-in's shortcut (spliced/plugins.py): listed in the help and in Settings like the app's own, and rebindable
+function add(group, id, label, bindings) { if (!def(id)) DEFS.push([group, id, label, bindings]); }
+return { DEFS, of, is, get, set, reset, custom, label, keycaps, clashes, add };
 })();

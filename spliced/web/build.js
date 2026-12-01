@@ -459,7 +459,7 @@ function paintNotesBtn() {
   if (!P) return;
   const k = noteCount(), nb = document.querySelector('[data-a="notes"]');
   if (nb) { nb.disabled = !k; nb.classList.toggle("primary", !!k); nb.classList.toggle("ghost", !k); nb.innerHTML = `${icon("message-square")}Copy notes prompt${k ? ` (${k})` : ""}`; }
-  const sn = document.querySelector('[data-a="send-notes"]'); if (sn) sn.disabled = !k;
+  document.dispatchEvent(new CustomEvent("sp:build-notes", { detail: { film: P.slug, notes: k } }));   // (a plug-in's toolbar button: SP.slot)
   const bd = document.getElementById("bx-nbadge"); if (bd) { bd.textContent = k || ""; bd.hidden = !k; }
 }
 function draw(main) {
@@ -480,14 +480,15 @@ function draw(main) {
     <span class="spacer"></span>
     <div class="bx-nmode" id="bx-nmode"></div>
     <button class="icon-btn sm sq ghost" data-a="more" title="More: film info, reload, the board">${icon("ellipsis")}</button>
-    ${window.Agent ? `<button class="icon-btn sm" data-a="send-notes" ${notes ? "" : "disabled"} title="Send every open note to ${SP.ai} in the app: to the session making this film, or a new one">${icon("sparkles")}Send notes to ${SP.ai}</button>` : ""}
+    <span class="bx-plug" id="bx-plug"></span>
     <button class="icon-btn sm ${notes ? "primary" : "ghost"}" data-a="notes" ${notes ? "" : "disabled"} title="Every open note as one prompt for ${SP.ai}">${icon("message-square")}Copy notes prompt${notes ? ` (${notes})` : ""}</button></div>`);
   main.append(head);
   if (P.message) main.append(h(`<p class="bx-msg">${esc(P.message)}</p>`));
   $('[data-a="render"]', head)?.addEventListener("click", (e) => pickRender(e.currentTarget));
   $('[data-a="notes"]', head).onclick = () => copy(notesPrompt(), `Notes prompt copied: paste it into ${SP.ai}`);
-  const sendNotes = $('[data-a="send-notes"]', head);
-  if (sendNotes) sendNotes.onclick = () => window.Agent.compose(notesPrompt(), { film: P.slug });
+  for (const fn of SP.slots("build.toolbar")) {   // what installed plug-ins add here (core.js, SP.slot)
+    try { const el = fn({ film: P.slug, notes, notesPrompt }); if (el) $("#bx-plug", head).append(el); } catch (e) { console.error(e); }
+  }
   $('[data-a="more"]', head).onclick = (e) => filmMenu(e.currentTarget);
   paintMode();
   $('[data-a="finder"]', head)?.addEventListener("click", () => reveal(R.file));
@@ -717,7 +718,7 @@ async function reveal(path, how = "reveal") {
 }
 function filmMenu(anchor) {
   const items = [
-    { value: "", html: `<span class="lbl dim">${esc([P.engine, P.dir, P.duration ? tsf(P.duration) : "", `${P.beats.length} beats`, P.style ? (P.style === "none" ? "no profile" : `profile ${window.Profiles?.get(P.style)?.name || P.style}`) : "", P.profile ? `motion ${P.profile}` : ""].filter(Boolean).join(" · "))}</span>` },
+    { value: "", html: `<span class="lbl dim">${esc([P.engine, P.dir, P.duration ? tsf(P.duration) : "", `${P.beats.length} beats`, P.style ? (P.style === "none" ? "no profile" : `profile ${window.Profiles?.get(P.style)?.name || P.style}`) : "", P.profile ? `motion ${P.profile}` : "", ...plugged("build.about")].filter(Boolean).join(" · "))}</span>` },
     { value: "folder", html: `${icon("folder")}<span class="lbl">Move to folder…</span><span class="c">${esc(window.Folders ? Folders.name(P.folder) : "")}</span>` },
     { value: "reload", html: `${icon("rotate-cw")}<span class="lbl">Reload the plan and renders</span><kbd>R</kbd>` },
     { value: "script", html: `${icon("copy")}<span class="lbl">Copy the script as a table</span>` },
@@ -797,7 +798,6 @@ function commands() {
   const on = () => !!P && location.hash.startsWith(`#/build/${P.slug}`);
   const cmd = (id, title, run, extra = {}) => CR.command({ id: `build.${id}`, title, group: "Film", when: on, run, ...extra });
   cmd("notes", "Copy notes prompt", () => copy(notesPrompt(), `Notes prompt copied: paste it into ${SP.ai}`), { when: () => on() && noteCount() > 0 });
-  cmd("send-notes", `Send notes to ${SP.ai}`, () => window.Agent.compose(notesPrompt(), { film: P.slug }), { when: () => on() && noteCount() > 0 && !!window.Agent });
   cmd("nmode-auto", "Notes: Auto (a chat picks them up as you add them)", () => setNotesMode("auto"), { when: () => on() && P.notes_mode === "manual" });
   cmd("nmode-manual", "Notes: Manual (they wait for Copy notes prompt)", () => setNotesMode("manual"), { when: () => on() && (P.notes_mode || "auto") === "auto" });
   cmd("listen", "Copy a prompt that has a chat pick up notes as they come", () => copy(listenPrompt(), `Prompt copied: paste it into a chat with ${SP.ai}`), { when: () => on() });
@@ -1529,7 +1529,16 @@ function loopLine(b, fixing) {
     : `Render as the project's AGENTS.md says, check it with \`${SP.cmd("film")} sheet ${P.slug} --beat ${b.id}\` (storyboard and render side by side), then \`${mark}\`.`;
 }
 /* The profile the film is made in (storyboard.json "style"), as its prompts say it: read it first, and keep what lasts. */
+/* What installed plug-ins say about the film (core.js, SP.slot): words for its menu, a sentence for its prompts. */
+function plugged(slot) {
+  return SP.slots(slot).map((fn) => { try { return String(fn(P) || "").trim(); } catch (e) { console.error(e); return ""; } }).filter(Boolean);
+}
 function styleLine() {
+  const extra = plugged("build.prompt").join(" ");
+  const own = ownStyleLine();
+  return [extra, own].filter(Boolean).join(" ");
+}
+function ownStyleLine() {
   if (!P.style) return "";
   if (P.style === "none") return "Made in no profile: each beat recreates its reference as it is (the make-film skill's \"A study of one film\").";
   return `Made in the profile ${window.Profiles?.get(P.style)?.name || P.style}: read \`${SP.cmd("profile", "show", P.style)}\` first. If a note states a lasting preference rather than a fix for one frame, offer to keep it: \`${SP.cmd("profile", "learn", P.style, `"<the rule>"`)} --from "${P.slug} note <id>"\`.`;

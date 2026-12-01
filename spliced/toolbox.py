@@ -62,10 +62,8 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
                                          Add reference: paste a link, it's downloaded, analysed, broken down (importer.py)
   GET  /api/productions/<slug>/assets   every still and clip the film uses (spliced film assets)
   GET  /api/productions/<slug>/takes   PATCH /api/productions/<slug>/takes/<track> {take}   (sound takes: spliced film takes)
-Your own AI, from the app (agent.py; the AI panel, web/agent.js): a session on the person's Claude or Codex
-  GET  /api/agent             {engines: [{id, name, installed, signed_in, ...}], sessions: [...]}   (?fresh=1 asks the agents again)
-  POST /api/agent {engine, prompt, film?}   start one   POST /api/agent/<id> {prompt, film?}   its next turn   POST /api/agent/<id>/stop
-  GET  /api/agent/<id>        the session and its events   GET /api/agent/<id>/events?from=<i>   the same, as server-sent events
+What installed plug-ins add (plugins.py): their routes under /api/, matched after these and behind the same guard,
+and their web files at /app/plugins/<plugin>/<file> (JavaScript and CSS only), loaded by the page before app.js
 """
 import atexit, gzip, http.server, json, os, re, signal, socketserver, subprocess, sys, threading, time, urllib.request, webbrowser
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -87,7 +85,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "agent.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -97,7 +95,7 @@ import importer
 import uploads
 import stock
 import runners
-import agent
+import plugins
 import folder
 import folders
 import profiles
@@ -114,6 +112,7 @@ import shutil
 import socket
 
 ROOT = paths.ROOT
+ROUTES = plugins.routes()   # what installed plug-ins answer under /api/ (plugins.py), after Spliced's own routes
 CONFIG_FILE = os.path.join(ROOT, paths.MARKER)   # the project's settings: a change restarts the server like a code change does
 CONFIG_AT_START = _mtimes([CONFIG_FILE])
 # how the app writes a Spliced command in the prompts and hints it shows: short while the tool lives in the project
@@ -179,6 +178,9 @@ def served(upath):
     p = unquote(upath).replace("\\", "/")
     if p.startswith("/project/"):
         return paths.media(p[len("/project/"):])
+    if p.startswith("/app/plugins/"):   # an installed plug-in's own .js and .css, from its own folder (plugins.web_file)
+        plugin, _, rest = p[len("/app/plugins/"):].partition("/")
+        return plugins.web_file(plugin, rest) if plugin and rest else None
     if not p.startswith("/app/"):
         return None
     name = p[len("/app/"):] or "index.html"
@@ -270,7 +272,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(200, STATE[0])
         if self.path == "/api/info":
             with LOCK:
-                return self._json(200, {"root": ROOT, "rev": STATE[0]["rev"], "live_tabs": LIVE[0], "boards": list(STATE[0]["boards"])})
+                return self._json(200, {"root": ROOT, "rev": STATE[0]["rev"], "live_tabs": LIVE[0], "boards": list(STATE[0]["boards"]),
+                                        "plugins": {"loaded": [n for n, _ in plugins.loaded()], "web": plugins.web(), "problems": plugins.problems()}})
         if self.path.startswith("/api/events"):
             return self._events()
         url = urlsplit(self.path)
@@ -340,17 +343,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if url.path == "/api/assets":
             paths.reload_folders()
             return self._json(200, film.library_assets())
-        if url.path == "/api/agent":   # the person's own agents, and the sessions they have had here (agent.py)
-            return self._json(200, {"engines": runners.engines(fresh="fresh=1" in url.query), "sessions": agent.sessions()})
-        am = re.fullmatch(r"/api/agent/([a-f0-9]{8})(/events)?", url.path)
-        if am:
-            if am.group(2):
-                since = (parse_qs(url.query).get("from") or ["0"])[0]
-                return self._agent_events(am.group(1), int(since) if since.isdigit() else 0)
-            try:
-                return self._json(200, agent.view(am.group(1)))
-            except KeyError as e:
-                return self._json(404, {"error": str(e).strip("'\"")})
         if url.path == "/api/imports":
             return self._json(200, {"jobs": importer.jobs(), "worker": bool(importer.worker_pid()), "runner": runners.name(), "claude": runners.available()})
         m = re.fullmatch(r"/api/productions/([\w.-]+)/assets", url.path)
@@ -372,6 +364,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(200, sound_map(m.group(1), q.get("separate") == ["1"], q.get("force") == ["1"]))
             except Exception as e:
                 return self._json(500, {"error": str(e)})
+        if url.path.startswith("/api/") and self._plugin_route("GET", url.path, None):
+            return
+        if url.path in ("/app/", "/app/index.html") and plugins.web():
+            return self._index()
         rng = self.headers.get("Range")
         path = self.translate_path(self.path)
         if rng and os.path.isfile(path):
@@ -435,38 +431,36 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             with LOCK:
                 LIVE[0] -= 1
 
-    def _agent_events(self, sid, since=0):
-        """A session's events as they happen (server-sent events): what it has done from `since` on, then each new
-        step, message and end as the turn's process writes it. {kind: session} carries its state whenever that changes."""
-        try:
-            rd = agent.Reader(sid)
-            s, evs = rd.next()
-        except KeyError as e:
-            return self._json(404, {"error": str(e).strip("'\"")})
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Connection", "keep-alive")
-        self.end_headers()
-        last, quiet = None, 0.0
-        try:
-            while True:
-                head = {"kind": "session", **agent.summary(s), "film": rd.film or s.get("film")}
-                if head != last:
-                    self.wfile.write(f"data: {json.dumps(head, ensure_ascii=False)}\n\n".encode())
-                    last, quiet = head, 0.0
-                for ev in evs:
-                    if ev["i"] >= since:
-                        self.wfile.write(f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode())
-                        quiet = 0.0
-                if quiet >= 15:
-                    self.wfile.write(b": keep-alive\n\n")
-                    quiet = 0.0
-                self.wfile.flush()
-                time.sleep(0.4)
-                quiet += 0.4
-                s, evs = rd.next()
-        except (BrokenPipeError, ConnectionResetError, OSError, KeyError):
-            pass
+    def _plugin_route(self, method, path, body):
+        """An installed plug-in's route (plugins.routes), after Spliced's own and behind the same guard: True when one
+        answered. A handler returns (status, object) for a JSON answer, or None when it answered itself."""
+        for m, pattern, fn, name in ROUTES:
+            match = pattern.fullmatch(path) if m == method else None
+            if not match:
+                continue
+            try:
+                said = fn(self, match, body)
+            except Exception as e:  # noqa: BLE001  (a plug-in that breaks says so, in the server's log; the server stays up)
+                print(f"Spliced: the plug-in {name} failed on {method} {path}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+                said = (500, {"error": f"the plug-in {name} failed ({type(e).__name__}): the server's log says more"})
+            if said is not None:
+                code, obj = said
+                self._json(int(code), obj)
+            return True
+        return False
+
+    def _index(self):
+        """The app's page with the plug-ins' web files in it: their CSS at the end of the head, their scripts before
+        app.js, so a plug-in is in place before the app starts."""
+        with open(os.path.join(WEB_REAL, "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        q = lambda u: u.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+        css = "".join(f'<link rel="stylesheet" href="{q(w["url"])}">\n' for w in plugins.web() if w["kind"] == "css")
+        js = "".join(f'<script src="{q(w["url"])}"></script>\n' for w in plugins.web() if w["kind"] == "js")
+        page = page.replace("</head>", css + "</head>", 1).replace('<script src="app.js"></script>', js + '<script src="app.js"></script>', 1)
+        body = page.encode()
+        self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
 
     def _range(self, path, rng):
         """Byte ranges, so <video> can seek (SimpleHTTPRequestHandler doesn't support them)."""
@@ -618,24 +612,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         body = self._body()
         if body is None:
             return self._json(400, {"error": "expected JSON"})
-        am = re.fullmatch(r"/api/agent(?:/([a-f0-9]{8})(/stop)?)?", urlsplit(self.path).path)
-        if am:
-            # Your own AI (agent.py): {engine, prompt, film?} starts a session; /<id> {prompt, film?} its next turn; /<id>/stop
-            try:
-                sid, stopping = am.group(1), am.group(2)
-                if stopping:
-                    agent.stop(sid)
-                elif sid:
-                    agent.send(sid, body.get("prompt"), body.get("film"))
-                else:
-                    sid = agent.start(str(body.get("engine", "")), body.get("prompt"), body.get("film"))["id"]
-                return self._json(200, agent.view(sid))
-            except PermissionError as e:   # not signed in: the sentence says what the person does
-                return self._json(409, {"error": str(e), "sign_in": True, "engines": runners.engines(fresh=True)})
-            except KeyError as e:
-                return self._json(404, {"error": str(e).strip("'\"")})
-            except ValueError as e:
-                return self._json(400, {"error": str(e)})
         if urlsplit(self.path).path == "/api/imports":
             # Add reference: {urls: [...], slug?, breakdown?} -> queued jobs (importer.py runs them)
             urls = [u for u in (body.get("urls") or []) if str(u).strip()]
@@ -884,6 +860,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 KNOWN[0] = ts.known_scenes()
                 publish({"type": "library"})
             return self._json(200, {"scenes": len(KNOWN[0])})
+        if self._plugin_route("POST", urlsplit(self.path).path, body):
+            return
         return self._json(404, {"error": "not found"})
 
     def do_DELETE(self):
@@ -1314,6 +1292,8 @@ if __name__ == "__main__":
     if "--background" in a:
         sys.exit(background([x for x in a if x != "--background"]))
     restarted = paths.env("RESTARTED") == "1"
+    plugins.prepare()   # (started without the command line, as the tests do: what plug-ins bring, for what the server runs)
+    plugins.warn()      # a plug-in that couldn't be loaded, in one sentence
     if library_is_stale():  # a fresh clone, a pull that brought breakdowns, or a breakdown edited while we were down
         print("Spliced: building the library index...", flush=True)
         r = subprocess.run(["uv", "run", "-q", paths.tool("build_library"), "--index-only"], capture_output=True, text=True)

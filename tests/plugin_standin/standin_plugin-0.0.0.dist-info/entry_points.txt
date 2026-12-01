@@ -1,0 +1,2 @@
+[spliced.plugins]
+standin = standin_plugin.plugin

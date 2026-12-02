@@ -33,6 +33,12 @@ is imported when a command, the server or the MCP server needs it, and may defin
       What a new project's films are made with when `spliced init` or `setup` is given no --engine: "hyperframes" or
       "remotion" (Spliced's own default). Only a new project: one that names its engine in spliced.json keeps it.
       With two plug-ins that name one, the first by name decides.
+  CHANGELOG = {"name": "Acme", "file": "docs/changelog.md", "leaves_out": ["a-new-icon-for-the-mac-app"]}
+      The plug-in's own list of what changed, in What's new beside Spliced's: a Markdown file in the format of
+      Spliced's web/changelog.md (release marks too), beside the module or an absolute path, its pictures beside it.
+      Each of its entries is labelled with "name". "leaves_out" names Spliced's entries that aren't true with the
+      plug-in, by id (entry_id: the title in lower case, words joined by "-") or by title. The page reads it only
+      through /api/changelogs, never by a path.
   install_hint(program) -> str or None
       How to get a program this machine lacks: a command, or a sentence that starts with a capital. For "node" it is
       asked when Homebrew isn't here to do it; for "yt-dlp" and "ffmpeg" before Homebrew (paths.get_program), so a
@@ -341,3 +347,88 @@ def checks():
                      "detail": f"Installed but left out: {why}", "unlocks": "What the plug-in adds to Spliced",
                      "fix": "Reinstall the plug-in, or remove it", "optional": True})
     return rows
+
+
+# ---------- What's new ----------
+PICTURE = re.compile(r"^!\[([^\]]*)\]\(([^)\s]+)\)\s*$", re.M)   # a picture on a line of its own, as the changelog writes one
+PICTURE_KINDS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
+PICTURE_MAX = 1_000_000
+
+
+def entry_id(title):
+    """An entry's id: its title in lower case, words joined by "-" ("A new icon for the Mac app" -> "a-new-icon-for-the-mac-app").
+    web/changelog.js makes the same."""
+    return re.sub(r"[^a-z0-9]+", "-", str(title).lower()).strip("-")
+
+
+def _changelog(name, mod):
+    """(the file, its folder, the spec) of a plug-in's CHANGELOG, or None (and said) when it can't be used."""
+    spec = getattr(mod, "CHANGELOG", None)
+    if spec is None:
+        return None
+    f = spec.get("file") if isinstance(spec, dict) else None
+    p = os.path.realpath(os.path.join(_folder(mod), str(f))) if f else ""
+    if not p.lower().endswith(".md") or not os.path.isfile(p):
+        why = (name, "its CHANGELOG names no Markdown file that is there")
+        if why not in _FAILED:
+            _FAILED.append(why)
+        return None
+    return p, os.path.dirname(p), spec
+
+
+def _pictures(folder, text):
+    """[(line's match, real file)] of the pictures a changelog shows: only a picture file beside it (in its folder or
+    below), no dot name on the way, not too heavy. Anything else is left out of the page."""
+    out = []
+    for m in PICTURE.finditer(text):
+        rel = m.group(2).replace("\\", "/")
+        segs = rel.split("/")
+        p = os.path.realpath(os.path.join(folder, *segs))
+        ok = (not rel.startswith("/") and all(s and not s.startswith(".") for s in segs) and os.path.splitext(p)[1].lower() in PICTURE_KINDS
+              and p.startswith(folder + os.sep) and os.path.isfile(p) and os.path.getsize(p) <= PICTURE_MAX)
+        out.append((m, p if ok else None))
+    return out
+
+
+def changelogs():
+    """[{plugin, name, text, leaves_out}] for What's new: each plug-in's changelog, its pictures at
+    /api/changelogs/<plugin>/pictures/<n> (changelog_picture), and the ids of Spliced's entries it leaves out."""
+    out = []
+    for name, mod in loaded():
+        found = _changelog(name, mod)
+        if not found:
+            continue
+        p, folder, spec = found
+        try:
+            with open(p, encoding="utf-8") as fh:
+                text = fh.read()
+        except (OSError, UnicodeDecodeError) as e:
+            _FAILED.append((name, f"its changelog couldn't be read ({_say(e)})"))
+            continue
+        parts, at = [], 0
+        for n, (m, real) in enumerate(_pictures(folder, text)):
+            parts.append(text[at:m.start()])
+            if real:
+                parts.append(f"![{m.group(1)}](/api/changelogs/{name}/pictures/{n})")
+            at = m.end()
+        parts.append(text[at:])
+        leaves = spec.get("leaves_out") or []
+        out.append({"plugin": name, "name": str(spec.get("name") or name)[:24], "text": "".join(parts),
+                    "leaves_out": sorted({entry_id(x) for x in (leaves if isinstance(leaves, (list, tuple)) else []) if entry_id(x)})})
+    return out
+
+
+def changelog_picture(plugin, n):
+    """(the real file, its type) of the n-th picture in a plug-in's changelog, or None."""
+    mod = dict(loaded()).get(plugin)
+    found = _changelog(plugin, mod) if mod is not None else None
+    if not found:
+        return None
+    p, folder, _ = found
+    try:
+        with open(p, encoding="utf-8") as fh:
+            pics = _pictures(folder, fh.read())
+    except (OSError, UnicodeDecodeError):
+        return None
+    real = pics[n][1] if 0 <= n < len(pics) else None
+    return (real, PICTURE_KINDS[os.path.splitext(real)[1].lower()]) if real else None

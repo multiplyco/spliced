@@ -13,7 +13,7 @@ Spliced for Mac is a window around the same Spliced you know from the browser. E
 
 Download `Spliced-<version>.dmg` from the [latest release](https://github.com/multiplyco/spliced/releases/latest) and drag Spliced to Applications. It runs on Apple silicon and Intel.
 
-A copy that is not signed and notarised (a release made before the signing certificate was added) is refused by macOS the first time: allow it under **System Settings, Privacy & Security**.
+The app is not signed with a Developer ID or notarised, so macOS refuses it the first time you open it. Open it once, then in **System Settings, Privacy & Security** choose **Open Anyway** for Spliced. After that it opens like any app, and its updates don't ask again.
 
 ## Projects as windows
 

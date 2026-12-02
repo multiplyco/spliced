@@ -59,7 +59,8 @@ Other ways in:
 - **Installed once**: `npm install -g spliced-app` gives you a `spliced` command, then `spliced setup my-films`.
 - **Without npm**: `uv tool install git+https://github.com/multiplyco/spliced` gives the same `spliced` command.
 - **The Mac app**: download `Spliced-<version>.dmg` from the latest release (see [mac/README.md](mac/README.md)). It
-  opens each project in its own window and carries the engine inside it, so no terminal is needed.
+  opens each project in its own window and carries the engine inside it, so no terminal is needed. It isn't
+  notarised, so macOS asks you to allow it once, in System Settings, Privacy & Security.
 - **From a checkout**, to work on Spliced itself:
 
 ```bash

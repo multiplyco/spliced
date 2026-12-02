@@ -44,6 +44,7 @@ MCP_TOOLS = [{"name": "standin_echo", "description": "The stand-in's tool: runs 
               "command": _echo, "after": "Said by the stand-in."},
              {"name": "film_status", "description": "A name Spliced uses: left out", "command": _echo}]
 AGENTS_MD = "- The stand-in plug-in is here: `{cli} hello` says hello."
+CHANGELOG = {"name": "Stand-in", "file": "docs/changelog.md", "leaves_out": ["A new icon for the Mac app", "no-such-entry"]}
 
 
 def _start(slug, value, folder):

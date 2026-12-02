@@ -2,7 +2,7 @@
 rows, a way to start a film and lines for agents, through the same doors as Spliced's own. The stand-in plug-ins are
 in tests/plugin_standin (one of everything) and tests/plugin_broken (one that can't be loaded): each folder is a
 place on the path with a package and its .dist-info, which is how importlib.metadata finds an installed entry point."""
-import http.client, json, os, socket, subprocess, sys, time, unittest
+import http.client, json, os, re, socket, subprocess, sys, time, unittest
 from unittest import mock
 
 import support
@@ -271,6 +271,61 @@ class Server(unittest.TestCase):
         self.assertLess(page.index('<link rel="stylesheet" href="/app/plugins/standin/web/standin.css">'), page.index("</head>"))
 
 
+    def test_whats_new_reads_the_plugins_changelog_through_the_api(self):
+        code, _, body = self.req("GET", "/api/changelogs")
+        self.assertEqual(code, 200)
+        logs = json.loads(body)["changelogs"]
+        self.assertEqual([(c["plugin"], c["name"]) for c in logs], [("standin", "Stand-in")])
+        c = logs[0]
+        self.assertEqual(c["leaves_out"], ["a-new-icon-for-the-mac-app", "no-such-entry"], "a title or an id, as an id")
+        self.assertIn("## The stand-in says hello", c["text"])
+        self.assertIn("<!-- release 0.2.0 2026-12-01 -->", c["text"], "release marks are kept")
+        pics = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", c["text"])
+        self.assertEqual(pics, ["/api/changelogs/standin/pictures/0"], "only a picture beside the list, at an address of the API, never a path")
+        code, h, body = self.req("GET", pics[0])
+        self.assertEqual((code, h.get("content-type")), (200, "image/jpeg"))
+        with open(os.path.join(GOOD, "standin_plugin", "docs", "pictures", "standin.jpg"), "rb") as f:
+            self.assertEqual(body, f.read())
+        for path in ("/api/changelogs/standin/pictures/1", "/api/changelogs/standin/pictures/2", "/api/changelogs/standin/pictures/9",
+                     "/api/changelogs/nobody/pictures/0", "/api/changelogs/broken/pictures/0", "/api/changelogs/standin/pictures/-1",
+                     "/api/changelogs/standin/docs/changelog.md", "/api/changelogs/standin/pictures/..%2fchangelog.md"):
+            self.assertEqual(self.req("GET", path)[0], 404, path)
+        self.assertEqual(self.req("GET", "/api/changelogs", headers={"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.req("GET", pics[0], headers={"Origin": "null"})[0], 403, "a film's page gets nothing")
+
+
+class Changelogs(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, support.TOOLS)
+        import plugins
+        self.plugins = plugins
+
+    def test_an_entrys_id_is_its_title_in_lower_case(self):
+        for title, want in (("A new icon for the Mac app", "a-new-icon-for-the-mac-app"), ("HyperFrames by default", "hyperframes-by-default"),
+                            ("  What's new: Spliced & Pro!  ", "what-s-new-spliced-pro"), ("a-new-icon-for-the-mac-app", "a-new-icon-for-the-mac-app")):
+            self.assertEqual(self.plugins.entry_id(title), want)
+        with open(os.path.join(support.TOOLS, "web", "changelog.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn('const entryId = (title) => String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");', js,
+                      "the page makes ids the same way")
+
+    def test_a_changelog_that_isnt_there_is_said_once(self):
+        class Mod:
+            __file__ = os.path.join(GOOD, "standin_plugin", "plugin.py")
+            CHANGELOG = {"name": "X", "file": "docs/missing.md"}
+        was, failed = self.plugins._LOADED, list(self.plugins._FAILED)
+        self.plugins._LOADED = [("x", Mod)]
+        try:
+            self.assertEqual(self.plugins.changelogs(), [])
+            self.assertEqual(self.plugins.changelogs(), [])
+            self.assertEqual(self.plugins.changelog_picture("x", 0), None)
+            said = [w for n, w in self.plugins._FAILED if n == "x"]
+            self.assertEqual(said, ["its CHANGELOG names no Markdown file that is there"])
+        finally:
+            self.plugins._LOADED = was
+            self.plugins._FAILED[:] = failed
+
+
 class NoPlugins(unittest.TestCase):
     def test_the_page_is_the_same_with_none(self):
         """With no plug-in, /app/ is index.html as it is, and /api/info says there are none."""
@@ -281,6 +336,7 @@ class NoPlugins(unittest.TestCase):
         try:
             self.assertEqual((plugins.web(), plugins.commands(), plugins.mcp_tools(), plugins.routes(), plugins.film_new()), ([], {}, [], [], {}))
             self.assertEqual(plugins.agents_md("spliced"), "")
+            self.assertEqual(plugins.changelogs(), [], "What's new is Spliced's list alone")
         finally:
             plugins._LOADED = was
 

@@ -40,7 +40,7 @@ COMMANDS = {
     "sound": ("sound.py", "A film's sound taken apart: music, voice and effects on the beat grid"),
     "soundkit": ("soundkit.py", "Make a film's sound: stems, score, UI sounds, loudness"),
     "voice": ("voice.py", "Voice-over line by line"),
-    "kit": ("kit.py", "What renders this project's films (HyperFrames or Remotion) and whether it works here; `engine` picks one; the Remotion kit: install, update, starter"),
+    "kit": ("kit.py", "What renders this project's films (Remotion or HyperFrames) and whether it works here; `engine` picks one; the Remotion kit: install, update, starter"),
     "profile": ("profiles.py", "Profiles: the looks your films are made in (a house look, looks to explore); the default; rules learned"),
     "motion": ("check_motion.py", "Check that a film's motion comes from its motion profile"),
     "moves": ("build_system_moves.py", "Rebuild the library's film of the kit's own moves"),
@@ -97,22 +97,34 @@ def version():
     return number + (f" (build {build})" if build else "")
 
 
-INIT_HELP = """spliced init [<folder>] [--name "<name>"] [--engine hyperframes|remotion]
+INIT_HELP = """spliced init [<folder>] [--name "<name>"] [--engine remotion|hyperframes]
 
 Start a new project in a folder (default: here): spliced.json and an empty library. The folder is made if it isn't
 there; a folder that is already a project is left alone. --name sets the project's name (default: the folder's).
---engine sets what its films are made with: hyperframes (the default) or remotion (which needs a licence of its own
-above small teams)."""
-ENGINES = ("hyperframes", "remotion")
+--engine sets what its films are made with (default here: {default}): remotion, free for individuals and small
+teams and a company licence above that ({licence}), or hyperframes, the open-source alternative."""
+ENGINES = ("remotion", "hyperframes")
+DEFAULT_ENGINE = "remotion"   # a new project's, unless a plug-in names another (plugins.default_engine)
+REMOTION_LICENCE = "https://www.remotion.dev/license"
+
+
+def default_engine():
+    """What a new project's films are made with when no --engine is given: Spliced's default, or a plug-in's."""
+    import plugins
+    return plugins.default_engine() or DEFAULT_ENGINE
+
+
+def _init_help():
+    return INIT_HELP.format(default=default_engine(), licence=REMOTION_LICENCE)
 
 
 def init(args, quiet=False):
     """A new project: the marker file, the taxonomy every breakdown is checked against, and empty places for the rest."""
-    folder, name, engine, i = None, None, "hyperframes", 0
+    folder, name, engine, i = None, None, None, 0
     while i < len(args):   # an option is never taken for the folder: `init --help` must not make a project called --help
         a = args[i]
         if a in ("-h", "--help", "help"):
-            return print(INIT_HELP)
+            return print(_init_help())
         if a in ("--name", "--engine") and i + 1 < len(args):
             if a == "--name":
                 name = args[i + 1]
@@ -125,14 +137,15 @@ def init(args, quiet=False):
         elif a.startswith("--engine="):
             engine = a.split("=", 1)[1]
         elif a.startswith("-"):
-            sys.exit(f"spliced init: no option called {a!r}\n\n{INIT_HELP}")
+            sys.exit(f"spliced init: no option called {a!r}\n\n{_init_help()}")
         elif folder is None:
             folder = a
         else:
-            sys.exit(f"spliced init: one folder only, not {folder!r} and {a!r}\n\n{INIT_HELP}")
+            sys.exit(f"spliced init: one folder only, not {folder!r} and {a!r}\n\n{_init_help()}")
         i += 1
+    engine = engine or default_engine()
     if engine not in ENGINES:
-        sys.exit(f"spliced init: --engine is hyperframes or remotion, not {engine!r}")
+        sys.exit(f"spliced init: --engine is remotion or hyperframes, not {engine!r}")
     root = os.path.abspath(os.path.expanduser(folder or "."))
     marker = os.path.join(root, locate.MARKER)
     if os.path.exists(marker):
@@ -165,18 +178,18 @@ def setup(args):
     """One command from nothing to a project that renders films, safe to run again: each step does only what is still
     missing. After an update of Spliced it is also what brings a project's skills and film kit up to date.
 
-      spliced setup [<folder>] [--name <name>] [--engine hyperframes|remotion] [--no-kit] [--no-render] [--no-open]
+      spliced setup [<folder>] [--name <name>] [--engine remotion|hyperframes] [--no-kit] [--no-render] [--no-open]
 
-    What renders the films is the project's engine (spliced.json "engine"): HyperFrames for a new project, unless
-    --engine remotion; a project from before the choice with a remotion/ folder keeps Remotion. --engine on a
-    project that has one already switches it.
+    What renders the films is the project's engine (spliced.json "engine"): for a new project, Remotion (the film
+    kit, and its example film rendered) unless --engine hyperframes or a plug-in names another default; a project that
+    names none uses Remotion, unless all it has is HyperFrames films. --engine on a project that has one switches it.
     """
     import subprocess
     flags = {x for x in args if x.startswith("--")}
     opt = lambda o: next((args[i + 1] for i, x in enumerate(args) if x == o and i + 1 < len(args)), None)
     name, engine = opt("--name"), opt("--engine")
     if engine is not None and engine not in ENGINES:
-        sys.exit(f"spliced setup: --engine is hyperframes or remotion, not {engine!r}")
+        sys.exit(f"spliced setup: --engine is remotion or hyperframes, not {engine!r}")
     rest = [x for i, x in enumerate(args) if not x.startswith("--") and not (i and args[i - 1] in ("--name", "--engine"))]
     folder = rest[0] if rest else None
     step = lambda n, what: print(f"\n[{n}/5] {what}", flush=True)
@@ -262,6 +275,8 @@ def _setup_remotion(project, flags, run, step, cli):
     had_film = os.path.isdir(films) and any(os.path.isfile(os.path.join(films, d, "storyboard.json")) for d in os.listdir(films))
     rendered = False
     step(3, "The film kit: Remotion, the motion library and the packages that render a film")
+    print(f"Remotion is free for individuals and small teams and needs a company licence above that: {REMOTION_LICENCE}\n"
+          f"HyperFrames is the open-source alternative: {cli} kit engine hyperframes, then {cli} setup", flush=True)
     if "--no-kit" in flags:
         print(f"Skipped (--no-kit). Later: {cli} kit install")
     elif not shutil.which("npm"):

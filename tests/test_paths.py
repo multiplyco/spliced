@@ -82,6 +82,26 @@ class Discovery(unittest.TestCase):
         code, out = tool("board.py", "--project", self.root, "new", "Kit", "--profile", "apple")
         self.assertEqual(code, 0, "the kit's profiles stay available: " + out)
 
+    def test_a_project_that_names_no_engine(self):
+        """No "engine" in spliced.json: Remotion, as before there was a choice, unless all it has is HyperFrames films."""
+        ask = lambda: subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import paths; print(paths.ENGINE)", support.TOOLS],
+                                     env={**os.environ, "SPLICED_PROJECT": self.root}, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(ask(), "remotion", "the fixture has a remotion/ folder")
+        import shutil
+        shutil.rmtree(os.path.join(self.root, "remotion"))
+        self.assertEqual(ask(), "remotion", "an empty project")
+        os.makedirs(os.path.join(self.root, "videos", "teaser"))
+        with open(os.path.join(self.root, "videos", "teaser", "film.json"), "w") as f:
+            f.write("{}")
+        self.assertEqual(ask(), "hyperframes", "HyperFrames films only")
+        os.makedirs(os.path.join(self.root, "remotion"))
+        self.assertEqual(ask(), "remotion", "both: Remotion")
+        with open(os.path.join(self.root, "spliced.json")) as f:
+            cfg = json.load(f)
+        with open(os.path.join(self.root, "spliced.json"), "w") as f:
+            json.dump({**cfg, "engine": "hyperframes"}, f)
+        self.assertEqual(ask(), "hyperframes", "what spliced.json says comes first")
+
     def test_children_inherit_the_project(self):
         code, out = tool("board.py", "--project", self.root, "scene", "demo-two/s02")
         self.assertEqual(code, 0, out)

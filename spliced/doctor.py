@@ -86,7 +86,8 @@ def _hyperframes():
     """Can HyperFrames films render here (hfcli.readiness). What a HyperFrames project needs; an extra beside Remotion."""
     r = hfcli.readiness(paths.CLI, ask=_version, brew=BREW)
     return ("hyperframes", "make", "HyperFrames", r["state"], r["detail"],
-            f"Render HyperFrames films ({paths.CLI} film render) and preview them live in Build" + ("" if paths.ENGINE == "hyperframes" else ". This project makes its films with Remotion"),
+            f"Render HyperFrames films ({paths.CLI} film render) and preview them live in Build" + ("" if paths.ENGINE == "hyperframes" else
+            f". This project makes its films with Remotion; HyperFrames is the open-source alternative (`{paths.CLI} kit engine hyperframes` switches)"),
             r["fix"], paths.ENGINE != "hyperframes")
 
 
@@ -175,10 +176,12 @@ def check(fresh=False):
         "failed": ("missing", f"Remotion in {where}/: installing its packages failed" + (f" ({pk['tail'][-1].strip()[:120]})" if pk.get("tail") else "") + f". The whole log: {pk.get('log')}", f"{paths.CLI} kit packages"),
         "missing": ("missing", f"{where}/ is there but its packages are not installed. Opening the project in Spliced installs them", f"{paths.CLI} kit packages"),
         "no-npm": ("missing", f"{where}/ is there but its packages are not installed, and npm comes with Node.js", f"Install Node.js, then {paths.CLI} kit packages"),
-        "none": ("off", f"None yet. `kit install` brings Spliced's film kit and its packages; {film_kit.LICENCE}", f"{paths.CLI} kit install"),
+        "none": ("off", "None yet. `kit install` brings Spliced's film kit and its packages (Remotion, React)", f"{paths.CLI} kit install"),
     }[pk["state"]]
     if hf and pk["state"] == "none":
         engine = ("off", f"Not used: this project's films are made with HyperFrames. {film_kit.LICENCE}", f"{paths.CLI} kit engine remotion, then {paths.CLI} kit install")
+    elif not hf:   # the engine this project's films are made with: its licence, said plainly on the row, whatever its state
+        engine = (engine[0], f"{engine[1]}. {film_kit.LICENCE}. HyperFrames is the open-source alternative", engine[2])
     add("engine", "make", "Remotion, the other engine" if hf else "A render engine in the project", engine[0], engine[1],
         "The Build view: your film beside its references, rendered beat by beat" + (", for films made in Remotion" if hf else ""), engine[2], optional=hf)
     ks = film_kit.status()

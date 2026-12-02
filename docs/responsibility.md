@@ -32,4 +32,4 @@ Spliced is for studying how films are made, not for copying them. What you downl
 
 Spliced is open-source software under the [Apache 2.0 licence](https://github.com/multiplyco/spliced/blob/main/LICENSE), provided as is and without warranty of any kind. You use it at your own risk. Multiply does not condone copyright infringement or the use of anyone's work or likeness without permission and, to the extent the law allows, accepts no liability for how the tool is used.
 
-Making films with Remotion needs a Remotion licence of your own above a certain company size. Spliced does not include Remotion.
+A new project makes its films with Remotion, which Spliced does not include: it is free for individuals and small teams and needs a company licence of your own above that (see [Remotion's licence](https://www.remotion.dev/license)). HyperFrames, the open-source alternative, is Apache 2.0.

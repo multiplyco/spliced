@@ -29,6 +29,10 @@ is imported when a command, the server or the MCP server needs it, and may defin
       Rows for the doctor (and Setup), in its levels: browse, collect, analyse, make, generate.
   environ(env)
       Change the environment every command runs in (env is os.environ): a folder of the plug-in's own first on PATH.
+  DEFAULT_ENGINE = "hyperframes"
+      What a new project's films are made with when `spliced init` or `setup` is given no --engine: "hyperframes" or
+      "remotion" (Spliced's own default). Only a new project: one that names its engine in spliced.json keeps it.
+      With two plug-ins that name one, the first by name decides.
   CHANGELOG = {"name": "Acme", "file": "docs/changelog.md", "leaves_out": ["a-new-icon-for-the-mac-app"]}
       The plug-in's own list of what changed, in What's new beside Spliced's: a Markdown file in the format of
       Spliced's web/changelog.md (release marks too), beside the module or an absolute path, its pictures beside it.
@@ -213,6 +217,20 @@ def install_hint(program):
         said = _call(name, fn, program)
         if said:
             return str(said)
+    return None
+
+
+ENGINES = ("remotion", "hyperframes")   # paths.ENGINES, without needing a project
+
+
+def default_engine():
+    """The engine a plug-in names for a new project (DEFAULT_ENGINE), or None: Spliced's own default then holds."""
+    for name, value in hooks("DEFAULT_ENGINE"):
+        if value in ENGINES:
+            return value
+        why = f"its DEFAULT_ENGINE is {value!r}, not one of {', '.join(ENGINES)}, so it was left out"
+        if (name, why) not in _FAILED:
+            _FAILED.append((name, why))
     return None
 
 

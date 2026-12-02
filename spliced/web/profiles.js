@@ -314,7 +314,7 @@ async function fontPicker({ title, current, source, sample, allowSame, onPick })
   scrim.querySelector('[data-a="same"]')?.addEventListener("click", () => { onPick("", ""); close(); });
   sm.oninput = () => box.querySelectorAll(".pf-font-s").forEach((el) => (el.textContent = sm.value || el.closest(".pf-font").dataset.f));
   const close = () => { io.disconnect(); scrim.remove(); document.removeEventListener("keydown", onKey); };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
   document.addEventListener("keydown", onKey);
   scrim.addEventListener("mousedown", (e) => { if (e.target === scrim) close(); });
   scrim.querySelector('[data-a="close"]').onclick = close;
@@ -595,6 +595,7 @@ function detail(main, slug) {
   let p = get(slug);
   main.innerHTML = "";
   if (!p) { main.append(h(`<div class="empty">No profile called ${esc(slug)}. <a href="#/profiles">All profiles</a></div>`)); return; }
+  SP.context.set("profile", () => { const x = get(slug); return x && { slug, name: x.name, default: x.slug === def }; });
   const timers = {};
   const later = (k, fn, ms = 450) => { clearTimeout(timers[k]); timers[k] = setTimeout(fn, ms); };
   const save = (patch, msg) => post({ op: "set", profile: slug, ...patch }).then(() => { p = get(slug); msg && toast(msg); }).catch((e) => toast(e.message));
@@ -913,7 +914,7 @@ function scenePicker(p, toggle) {
     grid.querySelectorAll(".pf-pick").forEach((b) => (b.onclick = async () => { const on = !b.classList.contains("on"); b.classList.toggle("on", on); try { p = await toggle(b.dataset.k, on); } catch (e) { b.classList.toggle("on", !on); toast(e.message); } }));
   };
   const close = () => { scrim.remove(); document.removeEventListener("keydown", esc_); };
-  const esc_ = (e) => { if (e.key === "Escape") close(); };
+  const esc_ = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
   document.addEventListener("keydown", esc_);
   scrim.addEventListener("mousedown", (e) => { if (e.target === scrim) close(); });
   scrim.querySelector('[data-a="done"]').onclick = close;

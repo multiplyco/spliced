@@ -642,6 +642,7 @@ function renderBase(hash) {
   $("#main").dataset.view = view;
   build.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
   filmHero = null;
+  SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
   if (view === "scenes") { renderScenes(); loadOwn().then((changed) => { if (changed && route().view === "scenes") renderScenes(); }); }   // a new render shows up the next time the Library is opened
   else if (view === "moments") renderMoments();
   else if (view === "moves") renderMoves();
@@ -971,6 +972,7 @@ function renderScenes() {
   }
   if (!list.length) { main.append(h(`<div class="empty">No scene matches. <b>Clear a filter</b> or search for something broader.</div>`)); return; }
   viewOrder = list.map((x) => x.key);
+  if (nf || ui.q) SP.context.set("library", { query: filtersToQuery(), shown: list.length });
   const grid = h(`<div class="grid lib ${libView === "list" ? "list" : ""}"></div>`);
   grid._cards = list.map((s) => { const c = { s, ar: aspectOf(s), el: null, real: false }; c.el = place(c); return c; });
   main.append(grid);
@@ -1079,8 +1081,17 @@ addEventListener("resize", () => { const w = +localStorage.getItem(DETAIL_W); if
   });
   grip.addEventListener("dblclick", () => { localStorage.removeItem(DETAIL_W); document.documentElement.style.removeProperty("--detail"); });
 })();
+/** A scene as SP.context() gives it: where it is in its film, and its still (a project-relative path). */
+function sceneHere(s) {
+  const f = FILMS[s.film] || {};
+  const still = s.upload ? s.upload.file || null : s.own ? null : `library/references/${s.film}/scenes/${s.id}.jpg`;
+  const at = video && !s.upload && videoFile === f.file && document.getElementById("detail")?.contains(video) ? +video.currentTime.toFixed(2) : null;
+  return { key: s.key, film: s.film, film_title: f.title || s.film, n: (s.idx ?? 0) + 1, title: s.title || "", start: s.start, end: s.end,
+    ...(at != null ? { at } : {}), ...(still ? { still } : {}), ...(s.own ? { yours: s.own.slug } : {}), ...(s.upload ? { upload: true } : {}) };
+}
 function openDetail(s) {
   detailKey = s.key;
+  SP.context.set("scene", () => (detailKey === s.key ? sceneHere(s) : null), "detail");
   document.body.classList.add("detail-open");
   $("#detail").setAttribute("aria-hidden", "false");
   document.querySelectorAll(".card.sel, .card-ph.sel").forEach((c) => c.classList.remove("sel"));
@@ -1092,6 +1103,7 @@ function openDetail(s) {
 function closeDetail(nav = true) {
   if (!detailKey) return;
   detailKey = null;
+  SP.context.set("scene", null);
   document.body.classList.remove("detail-open");
   $("#detail").setAttribute("aria-hidden", "true");
   document.querySelectorAll(".card.sel, .card-ph.sel").forEach((c) => c.classList.remove("sel"));
@@ -1750,6 +1762,8 @@ function renderBoards(name) {
     <button class="icon-btn sm primary" data-a="prompt" title="A prompt that builds this board in Remotion">${icon("copy")}Copy build prompt</button>
     <button class="icon-btn sm sq ghost" data-a="more" title="More: plan, film, rename, export…">${icon("ellipsis")}</button></div>`);
   main.append(head);
+  const here = current;
+  SP.context.set("board", () => { const x = state.boards[here]; return x && { name: here, beats: x.items.length, seconds: +secs(x).toFixed(1), profile: x.style || "", motion: x.profile || "" }; });   // (a board's style is its profile, "" the default)
   $('[data-a="prompt"]', head).onclick = boardActs.prompt;
   $('[data-a="more"]', head).onclick = (e) => boardMenu(e.currentTarget);
   const nw = ELSE.newer.find((y) => y.name === current);
@@ -1982,6 +1996,8 @@ function renderFilm(slug) {
   const bph = h(`<div class="ph"></div>`); bar.append(bph);
   bar.dataset.film = f.slug;
   filmHero = { f, video: hero };
+  SP.context.set("reference", () => ({ film: f.slug, title: f.title, brand: f.brand || "", duration: f.duration, scenes: f.scenes.length,
+    ...(hero.isConnected && hero.currentTime ? { at: +hero.currentTime.toFixed(2) } : {}) }));
   $('[data-a="moment"]', page).onclick = (e) => saveMoment(f, hero.currentTime || 0, e.currentTarget);
   paintMomentPins();
   const fps = f.fps || 30;
@@ -2351,9 +2367,17 @@ function hwKey(e) {
     t = setTimeout(up, 700); addEventListener("keyup", up, true);
   } else if (KB.is(e, "loop") && document.querySelector(".bx-tr #bx-mode")) HW.sound.play("clack");
 }
+// Esc with nothing of the app's own open to close: said once every listener has had it (a sheet that closes on Esc says so
+// with preventDefault), so a plug-in's panel can close on it ("sp:escape", core.js)
+let escNothing = null;
+window.addEventListener("keydown", (e) => {
+  if (escNothing !== e) return;
+  escNothing = null;
+  if (!e.defaultPrevented) document.dispatchEvent(new CustomEvent("sp:escape"));
+});
 document.addEventListener("keydown", (e) => {
   const typing = /input|textarea|select/i.test(e.target.tagName);
-  if (e.key === "Escape") { if (typing) e.target.blur(); else if (menuEl) closeMenu(); else if (fpop) closeFpop(); else if ($(".help")) $(".help").remove(); else if (detailKey) closeDetail(); else if (ui.trayOpen) setTray(false); return; }
+  if (e.key === "Escape") { if (typing) e.target.blur(); else if (menuEl) closeMenu(); else if (fpop) closeFpop(); else if ($(".help")) $(".help").remove(); else if (detailKey) closeDetail(); else if (ui.trayOpen) setTray(false); else escNothing = e; return; }
   if (typing || KB.recording) return;
   if (KB.is(e, "search")) { e.preventDefault(); CR.openPalette?.(); return; }
   if (KB.is(e, "help")) { e.preventDefault(); toggleHelp(); return; }
@@ -2525,8 +2549,18 @@ function paintTabs() {
   add.onclick = () => openTab("#/scenes");
   bar.append(add);
   const up = updatePill(); if (up) bar.append(up);
+  topEnd(bar);
   bar.querySelector(".tab.on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
 }
+// a plug-in's buttons in the top row (SP.topItem), at its right end, the same elements each time the tabs are drawn
+function topEnd(bar = $("#tabs")) {
+  const items = SP.topItems(); if (!bar || !items.length) return;
+  let end = $(".tabs-end", bar);
+  if (!end) { end = h(`<span class="tabs-end"></span>`); bar.append(end); }
+  const up = $(".upd-pill", bar); if (up) end.prepend(up);   // (Update stays first, beside them)
+  end.append(...items);
+}
+document.addEventListener("sp:top-items", () => topEnd());
 function initTabs() {
   if (!tabs) tabs = { list: [{ id: tabId(), hash: location.hash || "#/scenes", base: null, scroll: 0 }] };
   if (!tabs.list.some((t) => t.id === tabs.active)) tabs.active = tabs.list[0].id;
@@ -2682,7 +2716,7 @@ window.SPUpdate = {
   changed(s) {
     UPD = s;
     const bar = $("#tabs"); $(".upd-pill", bar || document)?.remove();
-    const p = updatePill(); if (p && bar) bar.append(p);
+    const p = updatePill(); if (p && bar) { bar.append(p); topEnd(bar); }
     updListeners.forEach((f) => { try { f(); } catch {} });
   },
 };
@@ -2703,7 +2737,7 @@ async function checkWebUpdate(fresh) {
   if (!u) return null;
   WEBUPD = u;
   const bar = $("#tabs"); $(".upd-pill", bar || document)?.remove();
-  const p = webUpdatePill(); if (p && bar) bar.append(p);
+  const p = webUpdatePill(); if (p && bar) { bar.append(p); topEnd(bar); }
   return u;
 }
 if (!SP.native) setTimeout(() => checkWebUpdate(false), 4000);
@@ -2729,12 +2763,21 @@ if (SP.native) {
     const tabsH = bar ? bar.getBoundingClientRect().height : 40;
     if (side) { const s = side.getBoundingClientRect(); if (s.right > 0) drag.push([s.left, 0, s.width, tabsH]); }
     document.querySelectorAll(".sb-unfold").forEach((x) => holes.push(box(x.getBoundingClientRect())));
+    // anything drawn over the top row (a sheet, a menu, a plug-in's panel) is the page's: a click there reaches it
+    for (const el of document.body.children) {
+      if (el === bar || el === side || el.contains(bar)) continue;
+      const cs = getComputedStyle(el);
+      if (cs.position !== "fixed" || cs.pointerEvents === "none" || cs.visibility === "hidden" || cs.display === "none") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && r.top < tabsH) holes.push([r.left, r.top, r.width, Math.min(r.bottom, tabsH) - r.top]);
+    }
     SP.native.ask("dragRegions", { drag, holes });
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(report); } };
   window.addEventListener("resize", queue);
   window.addEventListener("load", queue);
   new MutationObserver(queue).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+  new MutationObserver(queue).observe(document.body, { childList: true, attributes: true, attributeFilter: ["class", "style"] });
   document.addEventListener("transitionend", queue);
   const watch = () => { const bar = $("#tabs"); if (!bar) return setTimeout(watch, 200); new MutationObserver(queue).observe(bar, { childList: true, subtree: true }); bar.addEventListener("scroll", queue); queue(); };
   watch();

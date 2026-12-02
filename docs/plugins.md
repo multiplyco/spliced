@@ -45,9 +45,32 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.slot("build.about", fn)` | A few words about the film for its menu in Build |
 | `SP.slot("build.prompt", fn)` | A sentence every prompt Build copies for the film carries |
 | `SP.sidebarItem({...})` | A button at the foot of the sidebar's views |
+| `SP.topItem({id, icon, label, title, onclick})` | A button at the right end of the top row (the tab strip), there in every view. With no `label` it is an icon alone, and its `title` is its name |
 | `KB.add(group, id, label, keys)` | A keyboard shortcut, listed with the app's own and changeable in Settings |
+| `SP.context()` | Where the person is, for anything that acts on "this" (below) |
+| `SP.context.set(part, value)` | Add a part to it while a plug-in's own view is on screen. A `value` may be a function, read each time `SP.context()` is |
+| `sp:context` event | `SP.context()` changed: the person moved, or a view said something new. Its `detail` is the new one |
+| `sp:escape` event | <kbd>Esc</kbd> was pressed and nothing of the app's own was open to close (a menu, a scene, a sheet). A plug-in's panel closes on it |
 
 Every control a plug-in draws needs a `title`, like the app's own.
+
+### Where the person is
+
+`SP.context()` returns what the views already show, as a plain object: nothing is fetched for it. A plug-in that
+hands work to an AI sends it along, so "this" means what the person is looking at. Always there: `view` (the
+address's view: `scenes`, `scene`, `film`, `boards`, `build`, `assets`, `profiles` and the rest), `hash`, `project`,
+`default_profile` (the profile a new film is made in, or `""` when the project has none) and `default_motion`. Each
+view adds its parts while it is on screen:
+
+| Part | When | What it holds |
+| --- | --- | --- |
+| `scene` | A scene is open beside the view | `key` (`demo-one/s02`), `film`, `film_title`, `n`, `title`, `start`, `end`, `at` (where its video is), `still` (the scene's strip, a project path) |
+| `reference` | A reference film's page | `film`, `title`, `brand`, `duration`, `scenes`, `at` |
+| `library` | The Library with a filter or a search | `query` (as the address writes it), `shown` |
+| `board` | A board's page | `name`, `beats`, `seconds`, `profile` (`""` for the default), `motion` |
+| `film` | A film in Build | `slug`, `title`, `engine`, `dir`, `profile`, `motion`, `board`, `beat` (`n`, `id`, `title`, `start`, `end`, `refs`), `playhead`, `render`, `notes` (how many are open) |
+| `asset` | An asset open or playing in Assets | `file`, `name`, `kind`, `film`, `at` |
+| `profile` | A profile's page | `slug`, `name`, `default` |
 
 ## When a plug-in breaks
 

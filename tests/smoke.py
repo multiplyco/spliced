@@ -602,6 +602,60 @@ def main():
             shown = film.evaluate("() => [document.getElementById('t').textContent, document.getElementById('sub')?.dataset.t]")
             check("Build's transport plays the film in the frame, its hand-written scene too", shown[0] != "t=0.00" and float(shown[0][2:]) > 0.3 and float(shown[1] or 0) > 0.3, str(shown))
 
+            # what a plug-in can rely on (docs/plugins.md): where the person is, a button in the top row, Esc with nothing open
+            def here(view, wait="() => true"):
+                page.evaluate("h => { location.hash = h }", view)
+                page.wait_for_function(wait, timeout=15000)
+                page.wait_for_timeout(300)
+                return page.evaluate("() => SP.context()")
+            cx = here("#/film/demo-two", "() => SP.context().reference")
+            check("on a reference film's page, SP.context() names the film", cx["view"] == "film" and cx["reference"]["film"] == "demo-two" and cx["reference"]["scenes"] == 3
+                  and "default_profile" in cx and "scene" not in cx, str(cx))
+            cx = here("#/scene/demo-two/s02", "() => SP.context().scene")
+            check("a scene opened from it adds the scene: its key, place in the film, time and still",
+                  cx["reference"]["film"] == "demo-two" and {k: cx["scene"].get(k) for k in ("key", "film_title", "n", "still")}
+                  == {"key": "demo-two/s02", "film_title": "Demo two", "n": 2, "still": "library/references/demo-two/scenes/s02.jpg"}
+                  and cx["scene"]["end"] > cx["scene"]["start"], str(cx))
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(300)
+            check("closing the scene takes it out again", "scene" not in page.evaluate("() => SP.context()"), "")
+            cx = here("#/build/demo", "() => SP.context().film?.beat")
+            check("in Build it names the film, the beat and where the playhead is",
+                  cx["film"]["slug"] == "demo" and cx["film"]["beat"]["id"] == "hook" and isinstance(cx["film"]["playhead"], (int, float)) and cx["film"]["notes"] >= 0
+                  and "reference" not in cx, str(cx))
+            cx = here("#/boards/Fixture%20board", "() => SP.context().board")
+            check("on a board, the board", cx["board"]["name"] == "Fixture board" and cx["board"]["beats"] == 3 and "film" not in cx, str(cx))
+            told = page.evaluate("""() => new Promise((ok) => { document.addEventListener('sp:context', (e) => ok(e.detail.view), { once: true }); location.hash = '#/films'; setTimeout(() => ok(null), 3000) })""")
+            check("sp:context says when the person moves", told == "films", str(told))
+            top = page.evaluate("""() => { SP.topItem({ id: 'smoke-top', icon: 'sparkles', title: 'A plug-in button for the test', onclick: () => { window.__topped = (window.__topped || 0) + 1 } });
+                const b = document.querySelector('#tabs .tabs-end #smoke-top'); return { there: !!b, right: b && Math.round(innerWidth - b.getBoundingClientRect().right), named: b?.getAttribute('aria-label') } }""")
+            page.evaluate("h => { location.hash = h }", "#/boards")
+            page.wait_for_timeout(400)
+            page.click("#smoke-top")
+            check("SP.topItem puts a button at the right end of the top row, kept when the tabs are drawn again",
+                  top["there"] and top["right"] < 24 and top["named"] and page.evaluate("() => window.__topped") == 1 and page.evaluate("() => !!document.querySelector('#tabs #smoke-top')"), str(top))
+            page.evaluate("() => { window.__esc = 0; document.addEventListener('sp:escape', () => window.__esc++) }")
+            page.evaluate("() => document.activeElement?.blur()")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(100)
+            page.evaluate("h => { location.hash = h }", "#/scene/demo-one/s01")
+            page.wait_for_selector("body.detail-open")
+            page.evaluate("() => document.activeElement?.blur()")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(300)
+            check("sp:escape says Esc had nothing of the app's own to close, and not when it closed the scene", page.evaluate("() => window.__esc") == 1, str(page.evaluate("() => window.__esc")))
+            # the Mac app's window moves when its empty top row is dragged: anything drawn over that row is a hole in it
+            mac = browser.new_page(viewport={"width": 1280, "height": 800})
+            mac.add_init_script("""localStorage.setItem('cr.welcomed', '1'); window.__native = [];
+                window.webkit = { messageHandlers: { spliced: { postMessage: (m) => window.__native.push(m) } } };""")
+            mac.goto(base + "/app/#/films")
+            mac.wait_for_selector("#tabs .tab")
+            mac.evaluate("""() => { const p = document.createElement('aside'); p.id = 'smoke-panel'; p.style.cssText = 'position:fixed;top:0;right:0;bottom:0;width:300px;z-index:19;background:#222'; document.body.append(p) }""")
+            mac.wait_for_timeout(500)
+            last = mac.evaluate("() => window.__native.filter(m => m.type === 'dragRegions').pop()")
+            hole = [r for r in (last or {}).get("holes", []) if abs(r[0] - 980) < 1 and r[1] == 0 and abs(r[2] - 300) < 1]
+            check("in the Mac app, a panel drawn over the top row is not a place that drags the window", bool(hole), str(last)[:300])
+            mac.close()
             # a reference film removed from the Films view: a sheet says what goes and where it is used, then its scenes
             # leave the Library where they stand, places and cards alike, with no reload; Undo puts it back
             page.goto(base + "/app/#/scenes")

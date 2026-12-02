@@ -286,6 +286,7 @@ function playAt(i) {
   const a = queue[i]; if (!a) return;
   if (audio) { audio.onended = null; audio.pause(); }
   cur = i; now = a; audio = new Audio(fileUrl(a.file));
+  SP.context.set("asset", () => (now ? { ...here(now), ...(audio ? { at: +audio.currentTime.toFixed(2) } : {}) } : null));
   audio.loop = smode === "loop";
   audio.onended = () => { if (smode === "through" && cur >= 0 && cur < queue.length - 1) playAt(cur + 1); else { paintRows(); paintPlayer(); drawWave(); } };
   audio.onloadedmetadata = () => { durs.set(a.file, audio.duration); paintPlayer(); };
@@ -369,6 +370,8 @@ function onKey(e) {
   else return false;
   return true;
 }
+/** An asset as SP.context() gives it. */
+const here = (a) => ({ file: a.file, name: a.label || a.name, kind: role(a), ...(a.film ? { film: a.film } : {}), ...(a.stack ? { stack: a.stack } : {}) });
 function preview(a, among) {
   const at = among ? among.indexOf(a) : -1, st = a.stack && stackOf(a.stack);
   const box = h(`<div class="imp-scrim as-lb"><div class="as-lb-in">
@@ -384,7 +387,8 @@ function preview(a, among) {
       ${a.prompt ? `<h5>Prompt</h5><p class="as-prompt tc-copy" data-copy="${esc(a.prompt)}" title="Copy the prompt">${esc(a.prompt)}</p>` : `<p class="dim">No prompt recorded for this file.</p>`}
       ${a.engine === "remotion" ? `<a class="icon-btn sm" href="#/build/${esc(a.film)}/assets">${icon("list-video")}Open in Build</a>` : ""}</div></div></div>`);
   document.body.append(box); requestAnimationFrame(() => box.classList.add("in"));
-  const close = () => { box.classList.remove("in"); setTimeout(() => box.remove(), 180); document.removeEventListener("keydown", key, true); };
+  SP.context.set("asset", () => (box.isConnected ? here(a) : null));
+  const close = () => { box.classList.remove("in"); setTimeout(() => box.remove(), 180); document.removeEventListener("keydown", key, true); SP.context.set("asset", null); };
   const step = (d) => { if (at < 0 || !among[at + d]) return; box.remove(); document.removeEventListener("keydown", key, true); preview(among[at + d], among); document.querySelector(".as-lb")?.classList.add("in"); };
   const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } else if (e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); step(-1); } else if (e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); step(1); } };
   $('[data-a="prev"]', box)?.addEventListener("click", () => step(-1)); $('[data-a="next"]', box)?.addEventListener("click", () => step(1));

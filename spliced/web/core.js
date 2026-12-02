@@ -59,22 +59,82 @@ window.SP = {
                       (Build says when the count of open notes changes: the "sp:build-notes" event, {film, notes})
      "build.about"    fn(film) -> a few words for the film's menu ("template feature video"), or ""
      "build.prompt"   fn(film) -> a sentence every prompt Build copies for the film carries, or ""
-   SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button at the foot of the sidebar's views, and
-   KB.add(group, id, label, bindings) a keyboard shortcut the person sees in the help and can rebind in Settings. */
+   (SP.context(), below, says where the person is: the view, and the scene, film, board or beat on screen.)
+   SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button at the foot of the sidebar's views,
+   SP.topItem({id, icon, label, title, onclick}) one at the right end of the top row (the tab strip), in every view,
+   and KB.add(group, id, label, bindings) a keyboard shortcut the person sees in the help and can rebind in Settings.
+   The "sp:escape" event says Esc was pressed with nothing of the app's own open to close (a menu, the scene). */
 const SLOTS = {};
 SP.slot = (name, fn) => { (SLOTS[name] ||= []).push(fn); };
 SP.slots = (name) => (SLOTS[name] || []).slice();
+const escHtml = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
   const nav = document.getElementById("views");
   if (!nav || (id && document.getElementById(id))) return null;
-  const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const b = document.createElement("button");
   b.type = "button"; b.className = "nav-act"; if (id) b.id = id; b.title = title || label;
-  b.innerHTML = `${icon && window.icon ? window.icon(icon) : ""}<span>${esc(label)}</span>${kbd ? `<kbd>${esc(kbd)}</kbd>` : ""}`;
+  b.innerHTML = `${icon && window.icon ? window.icon(icon) : ""}<span>${escHtml(label)}</span>${kbd ? `<kbd>${escHtml(kbd)}</kbd>` : ""}`;
   if (onclick) b.onclick = onclick;
   nav.append(b);
   return b;
 };
+// The top row's own buttons: made once, and put back each time the app draws its tabs (SP.topItems(), app.js)
+const TOP = [];
+SP.topItem = ({ id, icon = "", label = "", title, onclick }) => {
+  if (id && TOP.some((b) => b.id === id)) return null;
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "top-act" + (label ? "" : " sq"); if (id) b.id = id; b.title = title || label;
+  b.innerHTML = `${icon && window.icon ? window.icon(icon) : ""}${label ? `<span>${escHtml(label)}</span>` : ""}`;
+  if (!label) b.setAttribute("aria-label", title || id || "");
+  if (onclick) b.onclick = onclick;
+  TOP.push(b);
+  document.dispatchEvent(new CustomEvent("sp:top-items"));   // (the app puts it in the tab strip it has drawn)
+  return b;
+};
+SP.topItems = () => TOP.slice();
+
+/* Where the person is, for anything that acts on "this": SP.context() is a plain object the views fill with what they
+   already show. Nothing is fetched for it. Always there:
+     view             the view's name, as the address has it: scenes (the Library), scene (a scene open beside the
+                      view under it), films, film (a reference film's page), boards, build, assets, profiles, ...
+     hash             the address in the app, "#/build/launch?beat=b2"
+     project          the project's name
+     default_profile  the profile a new film is made in unless it names another ("" when the project has none, so a
+                      film copies its references as they are); default_motion  the motion profile a new board gets
+   And each view adds its own parts while it is on screen (SP.context.set(part, value, scope)):
+     scene            the scene open beside the view: {key, film, film_title, n, title, start, end, at, still}
+     reference        the reference film on its page: {film, title, brand, duration, scenes, at}
+     library          the Library's filters and search, when there are any: {query, shown}
+     board            the board on its page: {name, beats, seconds, profile ("" for the default, none), motion}
+     film             the film open in Build: {slug, title, engine, dir, profile, motion, board, beat: {n, id, title,
+                      start, end, refs}, playhead, render, notes (how many are open)}
+     asset            the asset open or playing in Assets: {file, name, kind, film}
+     profile          the profile open in Profiles: {slug, name, default}
+   A value may be a function, read each time SP.context() is: the time a video is at, without an event for every frame.
+   A part belongs to a scope: "view" (the default) is dropped when the main view changes, "detail" when the scene beside
+   it closes. "sp:context" (on document) says the parts or the address changed; it carries SP.context() as detail. */
+const HERE = {};
+let hereT = 0;
+const hereChanged = () => { clearTimeout(hereT); hereT = setTimeout(() => document.dispatchEvent(new CustomEvent("sp:context", { detail: SP.context() })), 60); };
+SP.context = () => {
+  const path = location.hash.replace(/^#\/?/, "").split("?")[0];
+  const out = { view: path.split("/")[0] || "scenes", hash: location.hash || "#/scenes", project: SPLICED.project || "",
+    default_profile: window.Profiles?.default?.() || "", default_motion: SPLICED.default_profile || "" };
+  for (const [k, [v]] of Object.entries(HERE)) {
+    try { const x = typeof v === "function" ? v() : v; if (x != null) out[k] = x; } catch { /* a view that has gone: left out */ }
+  }
+  return out;
+};
+SP.context.set = (part, value, scope = "view") => {
+  if (value == null) { if (!(part in HERE)) return; delete HERE[part]; } else HERE[part] = [value, scope];
+  hereChanged();
+};
+SP.context.reset = (scope = "view") => {
+  let n = 0;
+  for (const k of Object.keys(HERE)) if (HERE[k][1] === scope) { delete HERE[k]; n++; }
+  if (n) hereChanged();
+};
+window.addEventListener("hashchange", hereChanged);
 
 // Spliced runs through its server. Opened as a file there is no library, no boards and no media to show: say so.
 if (location.protocol === "file:") {

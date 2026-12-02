@@ -2449,6 +2449,13 @@ html:not(.dark) .su-row.s-missing .su-state { color: #9A5B00; }
 /* the Mac app: Update app, at the end of the tab strip */
 .upd-pill { position: sticky; right: 0; margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--splice-accent, #d4ff3f); color: #0b0b0b; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .upd-pill .i { width: 13px; height: 13px; }
+/* a plug-in's buttons in the top row (SP.topItem), kept at its right end when the tabs scroll */
+.tabs-end { position: sticky; right: -8px; z-index: 1; flex: none; display: flex; align-items: center; gap: 4px; height: 100%; margin: 0 -8px 0 auto; padding: 0 8px 0 6px; background: var(--splice-bg-surface); }
+.tabs-end .upd-pill { position: static; margin: 0; }
+.top-act { flex: none; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: var(--splice-radius-sm); color: var(--splice-text-secondary); font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: background var(--splice-dur-ui) var(--splice-ease-ui), color var(--splice-dur-ui) var(--splice-ease-ui); }
+.top-act.sq { width: 28px; padding: 0; justify-content: center; }
+.top-act:hover, .top-act.on { background: var(--splice-bg-hover); color: var(--splice-text); }
+.top-act .i { width: 15px; height: 15px; vertical-align: 0; }
 .upd-pill.busy { background: var(--splice-bg-hover); color: var(--splice-text-secondary); }
 .upd-pill.fail { background: var(--splice-bg-hover); color: var(--splice-text); }
 

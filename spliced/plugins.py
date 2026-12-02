@@ -29,6 +29,10 @@ is imported when a command, the server or the MCP server needs it, and may defin
       Rows for the doctor (and Setup), in its levels: browse, collect, analyse, make, generate.
   environ(env)
       Change the environment every command runs in (env is os.environ): a folder of the plug-in's own first on PATH.
+  DEFAULT_ENGINE = "hyperframes"
+      What a new project's films are made with when `spliced init` or `setup` is given no --engine: "hyperframes" or
+      "remotion" (Spliced's own default). Only a new project: one that names its engine in spliced.json keeps it.
+      With two plug-ins that name one, the first by name decides.
   install_hint(program) -> str or None
       How to get a program this machine lacks: a command, or a sentence that starts with a capital. For "node" it is
       asked when Homebrew isn't here to do it; for "yt-dlp" and "ffmpeg" before Homebrew (paths.get_program), so a
@@ -207,6 +211,20 @@ def install_hint(program):
         said = _call(name, fn, program)
         if said:
             return str(said)
+    return None
+
+
+ENGINES = ("remotion", "hyperframes")   # paths.ENGINES, without needing a project
+
+
+def default_engine():
+    """The engine a plug-in names for a new project (DEFAULT_ENGINE), or None: Spliced's own default then holds."""
+    for name, value in hooks("DEFAULT_ENGINE"):
+        if value in ENGINES:
+            return value
+        why = f"its DEFAULT_ENGINE is {value!r}, not one of {', '.join(ENGINES)}, so it was left out"
+        if (name, why) not in _FAILED:
+            _FAILED.append((name, why))
     return None
 
 

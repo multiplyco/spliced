@@ -176,7 +176,10 @@ class Doctor(unittest.TestCase):
         cfg_path = os.path.join(self.root, "spliced.json")
         with open(cfg_path) as f:
             cfg = json.load(f)
-        shutil.rmtree(os.path.join(self.root, "remotion"))   # a project with no Remotion in it, as `spliced init` makes
+        shutil.rmtree(os.path.join(self.root, "remotion"))   # a project with no Remotion in it, as `spliced init --engine hyperframes` makes
+        cfg["engine"] = "hyperframes"
+        with open(cfg_path, "w") as f:
+            json.dump(cfg, f)
         with open(os.path.join(self.bin, "node"), "w") as f:
             f.write("#!/bin/sh\necho 'v22.23.5'\n")
         with open(os.path.join(self.bin, "npx"), "w") as f:
@@ -195,6 +198,13 @@ class Doctor(unittest.TestCase):
             json.dump(cfg, f)
         _, items = self.items()
         self.assertEqual((items["hyperframes"]["optional"], items["engine"]["optional"], items["engine"]["label"]), (True, False, "A render engine in the project"))
+        self.assertIn("https://www.remotion.dev/license", items["engine"]["detail"], "Remotion's licence, said plainly")
+        self.assertIn("open-source alternative", items["hyperframes"]["unlocks"])
+        del cfg["engine"]   # named nowhere, with no remotion/ and no films: Remotion, as before there was a choice
+        with open(cfg_path, "w") as f:
+            json.dump(cfg, f)
+        _, items = self.items()
+        self.assertEqual((items["hyperframes"]["optional"], items["engine"]["optional"]), (True, False))
 
     def test_a_runner_that_is_chosen_but_not_installed_is_a_fault(self):
         d, items = self.items(path="/nonexistent", SPLICED_RUNNER="claude")
@@ -235,7 +245,8 @@ class Doctor(unittest.TestCase):
         self.assertIn("kit install", self.items()[1]["kit"]["fix"])
         os.makedirs(os.path.join(self.root, "remotion", "node_modules", "remotion"))
         d, items = self.items()
-        self.assertEqual((items["engine"]["state"], items["engine"]["detail"]), ("ok", "Remotion in remotion/, 1 film"))
+        self.assertEqual((items["engine"]["state"], items["engine"]["detail"].split(". ")[0]), ("ok", "Remotion in remotion/, 1 film"))
+        self.assertIn("remotion.dev/license", items["engine"]["detail"])
 
 
 if __name__ == "__main__":

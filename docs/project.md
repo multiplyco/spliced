@@ -41,7 +41,7 @@ Breakdowns, boards and notes are JSON and Markdown, readable without Spliced.
 {
   "format": 1,
   "name": "Mine",
-  "engine": "hyperframes",
+  "engine": "remotion",
   "brand": { "name": "Acme" },
   "default_profile": "soft",
   "profiles": { "acme": "Quick arrivals, a hard stop, no bounce" },
@@ -56,7 +56,7 @@ Breakdowns, boards and notes are JSON and Markdown, readable without Spliced.
 | Key | What it says |
 | --- | --- |
 | `name` | The project's name |
-| `engine` | What its films are made with: `hyperframes` (a new project's) or `remotion`, which needs a licence of its own above small teams. A project with no `engine` and a `remotion/` folder uses Remotion. `spliced kit engine` switches it |
+| `engine` | What its films are made with: `remotion` (a new project's; free for individuals and small teams, a company licence above that: see [its licence](https://www.remotion.dev/license)) or `hyperframes`, the open-source alternative. A project with no `engine` uses Remotion, unless all it has is HyperFrames films. `spliced kit engine` switches it |
 | `brand.name` | Whose films these are |
 | `default_profile`, `profiles` | The motion profile films start with, and the ones this project adds. See [The film kit](film-kit.md) |
 | `agent.runner` | Who reads imports: `none` (the default, your own AI session) or `claude` (a background session) |

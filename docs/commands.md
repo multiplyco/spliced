@@ -20,8 +20,8 @@ A [plug-in](plugins.md) you have installed beside Spliced can add commands of it
 
 | Command | What it does |
 | --- | --- |
-| `spliced setup [<folder>]` | Everything in one go: a project, your AI's skills, what renders its films (HyperFrames, or with `--engine remotion` the film kit and its example film, rendered), the app. Safe to run again, and what brings a project up to date after an update |
-| `spliced init [<folder>]` | Start a new project and nothing else: `spliced.json` and an empty library. `--engine hyperframes` (the default) or `remotion` |
+| `spliced setup [<folder>]` | Everything in one go: a project, your AI's skills, what renders its films (the film kit and its example film, rendered, or with `--engine hyperframes` HyperFrames' command line and Chrome), the app. Safe to run again, and what brings a project up to date after an update |
+| `spliced init [<folder>]` | Start a new project and nothing else: `spliced.json` and an empty library. `--engine remotion` (the default) or `hyperframes` |
 | `spliced open` | Start the app in the browser. The server stays up until Ctrl+C. `--background` starts it and gives the terminal back, `--stop` stops it. `--port`, `--no-open` |
 | `spliced doctor` | What this machine and project can do now, and the step that unlocks the next thing. `--json` |
 | `spliced update` | Whether a newer Spliced is out, and the command that gets it. `--json` |

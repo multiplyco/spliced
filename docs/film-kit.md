@@ -1,6 +1,6 @@
 ---
 title: The film kit
-description: What renders your films, HyperFrames or Remotion, and the Remotion film kit. A motion library, every move as a specimen, and recipes for craft and sound.
+description: What renders your films, Remotion or HyperFrames, and the Remotion film kit. A motion library, every move as a specimen, and recipes for craft and sound.
 section: make
 order: 1
 ---
@@ -11,22 +11,22 @@ A project's films are made with one of two engines, named by `engine` in `splice
 
 | Engine | What it is | What it needs |
 | --- | --- | --- |
-| `hyperframes` | A new project's. Open source (Apache 2.0). Your AI writes a short plan of the film's scenes and Spliced writes the film from it: see [Render and review](rendering.md) | Node.js 22, the HyperFrames command line and its Chrome. `spliced setup` gets the last two ready; `spliced doctor` gives the command for Node.js on your machine |
-| `remotion` | The film kit on this page, in your project's `remotion/` folder | Node.js and the kit's packages, and a Remotion licence of your own above small teams |
+| `remotion` | A new project's. The film kit on this page, in your project's `remotion/` folder | Node.js and the kit's packages. Remotion is free for individuals and small teams and needs a company licence above that: see [its licence](https://www.remotion.dev/license) |
+| `hyperframes` | The open-source alternative (Apache 2.0). Your AI writes a short plan of the film's scenes and Spliced writes the film from it: see [Render and review](rendering.md) | Node.js 22, the HyperFrames command line and its Chrome. `spliced setup` gets the last two ready; `spliced doctor` gives the command for Node.js on your machine |
 
 ```bash
 spliced kit                       # for each engine, what works on this machine, and the fix for what doesn't
 spliced kit engine                # which engine this project uses
-spliced kit engine remotion       # switch to it; then spliced kit install
+spliced kit engine hyperframes    # switch to HyperFrames; spliced kit engine remotion, then spliced kit install, switches back
 ```
 
-A project from before there was a choice, with a `remotion/` folder, keeps Remotion.
+`spliced setup my-films --engine hyperframes` starts a project with HyperFrames. A project whose `spliced.json` names no engine uses Remotion, unless all it has is HyperFrames films.
 
 ## The Remotion film kit
 
 Spliced's film kit lives in your project's `remotion/` folder. A film asks for a role (an entrance, a move, the camera) and a motion profile decides how it moves.
 
-In a Remotion project, `spliced setup` installs the kit and adds the example film. On its own:
+`spliced setup` installs the kit and adds the example film. On its own:
 
 ```bash
 spliced kit install      # into remotion/, with its packages (Remotion, React) from npm

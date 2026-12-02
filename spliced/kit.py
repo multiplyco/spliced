@@ -1,9 +1,10 @@
 """What renders the project's films, and the film kit: a Remotion setup for making films with Spliced, copied into
 the project's remotion/ folder.
 
-A project's films are made with one engine (spliced.json "engine", paths.ENGINE): HyperFrames, the default, which
-needs Node.js 22 and its own Chrome (`spliced setup` gets the Chrome ready), or Remotion,
-which needs this kit and a licence of its own above small teams. `spliced kit` says, per engine, what works here.
+A project's films are made with one engine (spliced.json "engine", paths.ENGINE): Remotion, a new project's, which
+needs this kit and is free for individuals and small teams with a company licence above that, or HyperFrames, the
+open-source alternative, which needs Node.js 22 and its own Chrome (`spliced setup` gets the Chrome ready).
+`spliced kit` says, per engine, what works here.
 
 Two kinds of file. The kit's own (the motion library in src/lib, the specimens, docs/CRAFT.md, MOTION-SYSTEMS.md,
 SOUND.md, the UI sound kit) are Spliced's: `update` replaces them with this version's, the way `agents install`
@@ -14,7 +15,7 @@ kit file held, so a kit file changed by hand is noticed instead of overwritten.
 
 usage:
   spliced kit                      per engine, what works on this machine; the kit: installed, and current?
-  spliced kit engine [hyperframes|remotion]   which engine the project's films are made with; with a name, switch
+  spliced kit engine [remotion|hyperframes]   which engine the project's films are made with; with a name, switch
   spliced kit install [--no-npm]   the kit into remotion/, and its packages (Remotion, React) with npm
   spliced kit packages [--background]   install remotion/'s packages if they are missing (`spliced open` does it too)
   spliced kit update [--force]     replace the kit's files with this version's (--force: also ones changed by hand)
@@ -90,7 +91,7 @@ def _write_manifest(files):
 # teammate's machine). Spliced installs them itself: after `kit install`, and when the app opens a project without them.
 NPM_JOB = os.path.join(paths.CACHE, "npm-install.json")
 NPM_LOG = os.path.join(paths.CACHE, "npm-install.log")
-LICENCE = "Remotion is free for individuals and small teams and needs a company licence above that: remotion.dev/license"
+LICENCE = "Remotion is free for individuals and small teams and needs a company licence above that: https://www.remotion.dev/license"
 _WRAP = ("import json, subprocess, sys, datetime\n"
          "log, job, cwd, cmd = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]\n"
          "with open(log, 'w') as f:\n    code = subprocess.call(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT)\n"
@@ -304,7 +305,7 @@ def _register(root_tsx, meta):
 def set_engine(name):
     """Say in spliced.json what the project's new films are made with."""
     if name not in paths.ENGINES:
-        sys.exit(f"spliced kit engine: hyperframes or remotion, not {name!r}")
+        sys.exit(f"spliced kit engine: remotion or hyperframes, not {name!r}")
     import folders
     was = paths.ENGINE
     folders._write_config(lambda c: c.update(engine=name))
@@ -328,7 +329,7 @@ def show():
     if chosen == "hyperframes":
         print("\n".join(hf_lines) + "\n\nRemotion, the other engine. " + LICENCE)
     else:
-        print("Remotion, what this project's films render with. " + LICENCE)
+        print("Remotion, what this project's films render with (HyperFrames is the open-source alternative). " + LICENCE)
     st = status()
     where = paths.rel(paths.REMOTION)
     if not st["installed"] and chosen == "hyperframes":

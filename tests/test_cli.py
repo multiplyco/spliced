@@ -65,7 +65,7 @@ class Cli(unittest.TestCase):
         code, out = self.run_cli("init", new, cwd=os.path.dirname(self.root))
         self.assertEqual(code, 0, out)
         with open(os.path.join(new, "spliced.json")) as f:
-            self.assertEqual(json.load(f), {"format": 1, "name": "my films", "engine": "hyperframes", "brand": {"name": ""}})
+            self.assertEqual(json.load(f), {"format": 1, "name": "my films", "engine": "remotion", "brand": {"name": ""}})
         for rel in ("library/TAXONOMY.md", "library/STYLES.md", "library/README.md", "library/references.tsv", ".gitignore", "library/references", "reference"):
             self.assertTrue(os.path.exists(os.path.join(new, rel)), rel)
         code, out = self.run_cli("init", new)
@@ -150,8 +150,21 @@ class Cli(unittest.TestCase):
         with open(os.path.join(self.root, ".geminiignore")) as f:
             self.assertEqual(f.read().splitlines().count(".env"), 1, "a second run adds nothing")
 
+    def test_init_takes_the_engine_named_and_says_the_default(self):
+        tmp = os.path.dirname(self.root)
+        code, out = self.run_cli("init", os.path.join(tmp, "hf"), "--engine", "hyperframes", cwd=tmp)
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(tmp, "hf", "spliced.json")) as f:
+            self.assertEqual(json.load(f)["engine"], "hyperframes")
+        code, out = self.run_cli("init", os.path.join(tmp, "x"), "--engine", "blender", cwd=tmp)
+        self.assertNotEqual(code, 0)
+        self.assertFalse(os.path.exists(os.path.join(tmp, "x")), "nothing is made for an engine that isn't one")
+        code, out = self.run_cli("init", "--help", cwd=tmp)
+        self.assertIn("(default here: remotion)", out)
+        self.assertIn("https://www.remotion.dev/license", out)
+
     def test_setup_makes_a_hyperframes_project_with_no_remotion_in_it(self):
-        """A new project renders with HyperFrames: setup readies its command line and Chrome, and puts no Remotion in."""
+        """A project that chose HyperFrames: setup readies its command line and Chrome, and puts no Remotion in."""
         tmp = os.path.dirname(self.root)
         bin_dir, new, log = os.path.join(tmp, "bin"), os.path.join(tmp, "my films"), os.path.join(tmp, "hf.log")
         os.makedirs(bin_dir)
@@ -163,7 +176,7 @@ class Cli(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_", "HYPERFRAMES_"))}
         env.update(PATH=bin_dir + os.pathsep + env["PATH"], SPLICED_OFFLINE="1")
         setup = lambda *a, cwd=tmp: subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "setup", *a], env=env, capture_output=True, text=True, cwd=cwd)
-        r = setup(new, "--no-open")
+        r = setup(new, "--engine", "hyperframes", "--no-open")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         with open(os.path.join(new, "spliced.json")) as f:
             self.assertEqual(json.load(f)["engine"], "hyperframes")
@@ -189,8 +202,12 @@ class Cli(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
         env.update(PATH=bin_dir + os.pathsep + env["PATH"], SPLICED_OFFLINE="1")
         setup = lambda *a, cwd=tmp: subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "setup", *a], env=env, capture_output=True, text=True, cwd=cwd)
-        r = setup(new, "--engine", "remotion", "--no-render", "--no-open")
+        r = setup(new, "--no-render", "--no-open")   # no --engine: a new project makes its films with Remotion
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(os.path.join(new, "spliced.json")) as f:
+            self.assertEqual(json.load(f)["engine"], "remotion")
+        self.assertIn("https://www.remotion.dev/license", r.stdout, "the licence is said plainly")
+        self.assertIn("kit engine hyperframes", r.stdout, "and the open-source alternative named")
         for made in ("spliced.json", "library/TAXONOMY.md", ".claude/skills/make-film/SKILL.md", ".mcp.json", "AGENTS.md",
                      "remotion/node_modules/remotion", "remotion/docs/SOUND.md", "remotion/src/films/splice-explainer/storyboard.json"):
             self.assertTrue(os.path.exists(os.path.join(new, made)), f"{made}\n{r.stdout}")

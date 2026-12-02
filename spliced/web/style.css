@@ -2285,6 +2285,7 @@ body.dropping[data-drop-film]::after { content: "Drop to add to " attr(data-drop
 .su-row { align-items: flex-start; }
 .su-row .su-why { color: var(--splice-text-tertiary, var(--muted-foreground)); }
 .su-row.s-ok .su-why { display: none; }
+.su-row span a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }   /* an address in the doctor's words */
 .su-state { display: inline-flex; align-items: center; gap: 6px; flex: none; padding-top: 2px; font-size: 12.5px; color: var(--muted-foreground); }
 .su-state .i { width: 14px; height: 14px; }
 .su-row.s-ok .su-state { color: var(--splice-success); }

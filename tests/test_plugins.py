@@ -3,6 +3,7 @@ rows, a way to start a film and lines for agents, through the same doors as Spli
 in tests/plugin_standin (one of everything) and tests/plugin_broken (one that can't be loaded): each folder is a
 place on the path with a package and its .dist-info, which is how importlib.metadata finds an installed entry point."""
 import http.client, json, os, socket, subprocess, sys, time, unittest
+from unittest import mock
 
 import support
 
@@ -100,6 +101,37 @@ class Commands(unittest.TestCase):
             plugins._LOADED, plugins._FAILED[:] = None, []
             self.assertEqual(plugins.install_hint("node"), "the stand-in's way to get node")
             self.assertIsNone(plugins.install_hint("ffmpeg"))
+        finally:
+            sys.path.remove(GOOD)
+            plugins._LOADED, plugins._FAILED[:] = None, []
+
+    def test_a_plugin_names_the_engine_of_a_new_project(self):
+        """DEFAULT_ENGINE: with the stand-in, a new project's films are made with HyperFrames; without it, with Remotion.
+        An --engine named, and a project that already says its engine, are never changed by it."""
+        tmp = os.path.dirname(self.root)
+
+        def engine(d):
+            with open(os.path.join(tmp, d, "spliced.json")) as f:
+                return json.load(f)["engine"]
+        for folder, args, where, want in (("with", (), (GOOD,), "hyperframes"), ("without", (), (), "remotion"),
+                                          ("named", ("--engine", "remotion"), (GOOD,), "remotion")):
+            code, out, err = cli("init", os.path.join(tmp, folder), *args, where=where, cwd=tmp)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(engine(folder), want, folder)
+        code, out, err = cli("init", "--help", cwd=tmp)
+        self.assertIn("(default here: hyperframes)", out)
+        code, out, err = cli("--project", self.root, "kit", "engine")
+        self.assertEqual(out.strip(), "remotion", "an existing project keeps what it has")
+        sys.path.insert(0, GOOD)
+        try:
+            import plugins
+            plugins._LOADED, plugins._FAILED[:] = None, []
+            self.assertEqual(plugins.default_engine(), "hyperframes")
+            mod = dict(plugins.loaded())["standin"]
+            with mock.patch.object(mod, "DEFAULT_ENGINE", "blender"):
+                self.assertIsNone(plugins.default_engine(), "an engine that isn't one is left out")
+                self.assertIsNone(plugins.default_engine())
+                self.assertEqual(len([w for w in plugins.problems() if "DEFAULT_ENGINE" in w]), 1, "and said once")
         finally:
             sys.path.remove(GOOD)
             plugins._LOADED, plugins._FAILED[:] = None, []

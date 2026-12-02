@@ -29,7 +29,7 @@ If you would rather have your AI do it, the home page has [one message to paste]
 
 Spliced runs on macOS and Linux. Windows is not supported yet. No account and no service key is required.
 
-[Setup](setup.md) shows what is ready on your machine and the single step that unlocks the next thing, with the command for your machine. On a Mac without Homebrew, `uv tool install static-ffmpeg` gets `ffmpeg` with no password asked.
+[Setup](setup.md) shows what is ready on your machine and the single step that unlocks the next thing, with the command for your machine. On a Mac without Homebrew, `uv tool install static-ffmpeg` gets `ffmpeg` and `uv tool install yt-dlp` gets `yt-dlp`, with no password asked.
 
 ## The ways in
 

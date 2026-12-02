@@ -37,7 +37,8 @@ class Jobs(unittest.TestCase):
 
     def env(self, **kw):
         e = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
-        e.update(SPLICED_PROJECT=self.root, PATH=self.bin + os.pathsep + e["PATH"], FAKE_CLAUDE_LOG=self.log, FAKE_BREAKDOWN=self.work, **kw)
+        e.update(SPLICED_PROJECT=self.root, PATH=self.bin + os.pathsep + e["PATH"], FAKE_CLAUDE_LOG=self.log, FAKE_BREAKDOWN=self.work)
+        e.update(kw)
         return e
 
     def py(self, code, **kw):
@@ -154,6 +155,20 @@ class Jobs(unittest.TestCase):
         self.assertEqual((j["status"], j["steps"]["breakdown"]["status"]), ("failed", "failed"))
         self.assertIn("exit 3", j["error"])
         self.assertIn("I could not read the sheets.", j["error"])
+
+    def test_a_link_on_a_mac_without_ytdlp_fails_in_one_sentence(self):
+        """A fresh Mac: no yt-dlp anywhere. What the sheet shows is the sentence and the command, not a traceback."""
+        for name, real in (("uv", shutil.which("uv")), ("python3", sys.executable)):
+            os.symlink(real, os.path.join(self.bin, name))
+        path = os.pathsep.join([self.bin, "/usr/bin", "/bin"])
+        jid = self.py("j = importer.new_job('https://x.com/someone/status/1234567890123456789/video/1'); importer.work(j); print(j['id'])", PATH=path)
+        j = self.job(jid)
+        self.assertEqual((j["status"], j["steps"]["download"]["status"]), ("failed", "failed"))
+        self.assertNotIn("Traceback", j["error"])
+        self.assertNotIn("Errno", j["error"])
+        self.assertTrue(j["error"].startswith("Adding a film from a link needs yt-dlp, which isn't on this"), j["error"])
+        self.assertIn("uv tool install yt-dlp", j["error"])
+        self.assertTrue(j["error"].endswith("then Retry."), j["error"])
 
 
 if __name__ == "__main__":

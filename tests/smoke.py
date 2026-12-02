@@ -149,6 +149,71 @@ def family(browser, tmp, env):
         log.close()
 
 
+def whats_new_with_a_plugin(browser, tmp, env):
+    """With a plug-in that brings a list of its own (the stand-in's CHANGELOG): one list, newest first, each entry
+    labelled with where it comes from, releases as headings, a filter, the entry it leaves out gone, and news from both."""
+    root = os.path.join(tmp, "with-plugin")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    port = free_port()
+    log = open(os.path.join(tmp, "plugin.log"), "w")
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": root, "PYTHONPATH": os.path.join(HERE, "plugin_standin")}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1')")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    try:
+        for _ in range(900):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        with open(os.path.join(REPO, "spliced", "web", "changelog.md"), encoding="utf-8") as f:
+            ours = re.findall(r"(?m)^## (.+)$", f.read())
+        page.goto(f"http://localhost:{port}/app/#/settings")
+        page.wait_for_selector('.set [data-a="whatsnew"]', timeout=30000)
+        # someone who saw Spliced's newest entry before the plug-in came: what is news is the stand-in's list
+        first = page.evaluate("() => fetch('changelog.md').then(r => r.text()).then(t => Changelog.parse(t)[0].key)")
+        page.evaluate("k => localStorage.setItem('cr.changelogSeen', k)", first)
+        page.reload()
+        page.wait_for_selector('.set [data-a="whatsnew"]', timeout=30000)
+        page.wait_for_function("() => !document.querySelector('.set-new').hidden", timeout=5000)
+        news = page.inner_text(".set-new")
+        check("with a plug-in, news counts its entries too", news == "3 new", news)
+        page.click('.set [data-a="whatsnew"]')
+        page.wait_for_selector(".cl-sheet .cl-rel", timeout=5000)
+        page.wait_for_timeout(500)
+        cl = page.evaluate("""() => { const l = document.querySelector('.cl-list'); const items = [...l.children].map(x => x.matches('.cl-rel') ? 'H ' + x.querySelector('h4').textContent : x.querySelector('.cl-src').textContent + ': ' + x.querySelector('h3').firstChild.textContent);
+            return { items, dates: [...l.querySelectorAll('.cl-entry > header time')].map(t => t.dateTime), only: [...document.querySelectorAll('.cl-only button')].map(b => b.textContent + '|' + (b.title ? 'y' : 'n')),
+                     fresh: [...l.querySelectorAll('.cl-entry')].filter(e => e.querySelector('.cl-new')).map(e => e.querySelector('h3').firstChild.textContent) } }""")
+        items = cl["items"]
+        check("both lists are one, newest first, each entry labelled with where it comes from",
+              cl["dates"] == sorted(cl["dates"], reverse=True) and "Stand-in: The stand-in says hello" in items and f"Spliced: {ours[0]}" in items
+              and sum(1 for i in items if not i.startswith("H ")) == len(ours) - 1 + 3, str(items[:8]))
+        check("the entry the plug-in leaves out is not there", not any(i.endswith(": A new icon for the Mac app") for i in items), "")
+        heads = [i[2:] for i in items if i.startswith("H ")]
+        check("each release is a heading, from both lists", "Stand-in 0.2.0" in heads and "Stand-in 0.1.0" in heads and any(re.fullmatch(r"Spliced \d+\.\d+\.\d+", h) for h in heads)
+              and items[items.index("H Stand-in 0.2.0") + 1] == "Stand-in: A picture from the stand-in", str(heads))
+        check("a filter: All, Spliced, the plug-in, each with a title", cl["only"] == ["All|y", "Spliced|y", "Stand-in|y"], str(cl["only"]))
+        check("what arrived since Spliced's last entry seen is marked New: the plug-in's three", sorted(cl["fresh"]) == ["A picture from the stand-in", "The stand-in arrives", "The stand-in says hello"], str(cl["fresh"]))
+        page.click('.cl-only button[data-v="standin"]')
+        shown = page.evaluate("() => [...document.querySelectorAll('.cl-list > *')].filter(x => !x.hidden).map(x => x.querySelector('h3, h4').firstChild.textContent)")
+        check("the filter shows one list alone, with its headings", shown == ["The stand-in says hello", "Stand-in 0.2.0", "A picture from the stand-in", "Stand-in 0.1.0", "The stand-in arrives"], str(shown))
+        page.wait_for_function("() => [...document.querySelectorAll('.cl-list img')].some(i => i.complete && i.naturalWidth > 0 && i.src.includes('/api/changelogs/standin/pictures/0'))", timeout=5000)
+        check("the plug-in's picture comes through the API", True)
+        page.click('.cl-only button[data-v=""]')
+        spl = page.evaluate("() => [...document.querySelectorAll('.cl-list > *')].filter(x => !x.hidden).map(x => x.querySelector('.cl-src, h4').textContent)")
+        check("and Spliced's alone", spl and all(x == "Spliced" or x.startswith("Spliced ") for x in spl), str(spl[:5]))
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+        check("once opened, neither list is news", page.evaluate("() => document.querySelector('.set-new').hidden") and page.evaluate("() => Changelog.unseen()") == 0, "")
+        check("no errors with a plug-in's list", not errs, "; ".join(errs[:3]))
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 def main():
     show = "--show" in sys.argv
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="spliced-smoke-"))
@@ -484,6 +549,8 @@ def main():
             cl = page.evaluate("""() => { const l = document.querySelector('.cl-list'); return { n: l.querySelectorAll('.cl-entry').length, dates: [...l.querySelectorAll('time')].map(t => t.dateTime),
                 scrolls: l.scrollHeight > l.clientHeight + 40, fits: document.querySelector('.cl-sheet').getBoundingClientRect().bottom <= innerHeight, head: document.querySelector('.cl-head').innerText,
                 leads: l.querySelectorAll('.cl-lead').length, raw: l.innerText.includes('![') || l.innerText.includes('##'), imgs: [...l.querySelectorAll('img')].length } }""")
+            check("with no plug-in, What's new is Spliced's list alone: no labels, release headings or filter",
+                  page.evaluate("() => document.querySelectorAll('.cl-src, .cl-rel, .cl-only, .cl-list [data-src]').length") == 0, "")
             check("What's new lists the changes, newest first, and scrolls inside the window", cl["n"] >= 5 and cl["leads"] == cl["n"] and all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in cl["dates"])
                   and cl["scrolls"] and cl["fits"] and not cl["raw"] and cl["imgs"] >= 1 and re.search(r"Spliced \d+\.\d+", cl["head"]), str(cl))
             for _ in range(200):   # a window at a time, past every picture in turn: they load as they come near
@@ -877,6 +944,7 @@ def main():
                 server3.terminate()
                 log3.close()
             family(browser, tmp, env)
+            whats_new_with_a_plugin(browser, tmp, env)
             browser.close()
 
         # nothing private is reachable, by any address

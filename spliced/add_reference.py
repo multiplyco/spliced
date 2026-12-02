@@ -9,6 +9,8 @@ usage:
   spliced reference add <url-or-file> [--slug <slug>] [--source "<where it is from>"] [--no-analyze]
   spliced reference rename <old-slug> <new-slug>    # e.g. once the brand of an unknown file is known
   spliced reference status                          # every film: analysed? broken down?
+  spliced reference remove <slug> [--yes] [--dry-run]   # take a film out of the library, with all its scenes
+  spliced reference restore <slug>                  # put a removed film back (kept in .cache/removed/)
   spliced reference cookies [<browser>|off]         # links that need a sign-in: use a browser's (off by default)
 
 add:
@@ -17,6 +19,11 @@ add:
   - Local file: used where it is (copy it into reference/ first if it lives elsewhere).
   - --slug: kebab-case "brand-what" (acme-launch-2025). Without it a slug is suggested from uploader + title;
     pass --slug to choose your own. Slugs are permanent IDs once scenes are referenced, so pick a good one.
+
+remove:
+  - Says what goes (the film's file in reference/, its scenes, stills and notes, its row, its imports) and where its
+    scenes are still used (boards, films in production, moments, profiles), then asks. Those are left as they are and
+    show the scenes as missing. Everything removed is kept in .cache/removed/ until you delete it: restore puts it back.
 
 cookies:
   - Off by default. Some sites only show a video to a signed-in account; with a browser chosen, such a link is tried
@@ -225,9 +232,12 @@ def status():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a or a[0] not in ("add", "rename", "status", "cookies"):
+    if not a or a[0] not in ("add", "rename", "status", "cookies", "remove", "restore"):
         sys.exit(__doc__)
-    if a[0] == "cookies":
+    if a[0] in ("remove", "restore"):
+        import remove_reference
+        remove_reference.main(a)
+    elif a[0] == "cookies":
         cookies(a[1:])
     elif a[0] == "status":
         status()

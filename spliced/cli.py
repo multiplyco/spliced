@@ -29,7 +29,7 @@ COMMANDS = {
     "board": ("board.py", "Boards: find scenes, read and edit a board's script, point the open app at one"),
     "film": ("film.py", "Films in production: status, context (a new session's brief), notes, render, the storyboard beside the render"),
     "folders": ("folders.py", "The project's folders (one per kind of video, or per client): list, add, remove"),
-    "reference": ("add_reference.py", "Add a reference film from a link or a file, and run the machine pass"),
+    "reference": ("add_reference.py", "Add a reference film from a link or a file, and run the machine pass; remove one, with all its scenes"),
     "imports": ("importer.py", "The import queue: add, list, cancel; `next` and `done` for an agent picking a job up"),
     "import": ("folder.py", "Bring in a folder of pictures, clips and films you already have; --go to do it"),
     "library": ("build_library.py", "Rebuild the library from the breakdowns; --check, --links, --index-only, --moves"),

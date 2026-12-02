@@ -117,10 +117,10 @@ def check(fresh=False):
     ff = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))   # ffprobe ships with ffmpeg: one thing to a person
     # with no Homebrew there is still a way that needs no password: a ready-built ffmpeg that uv installs (paths.py links it in)
     add("ffmpeg", "collect", "ffmpeg", "ok" if ff else "missing",
-        (_version(["ffmpeg", "-version"]).replace(" Copyright", "").split(" the ")[0] if ff else "Not found" + ("" if BREW else ". A ready-built ffmpeg installs with uv, with no password asked")),
-        "Frames, thumbnails and the machine pass (cuts, tempo, palette)", _install("ffmpeg", paths.STATIC_FFMPEG))
+        (_version(["ffmpeg", "-version"]).replace(" Copyright", "").split(" the ")[0] if ff else "Not found" + (". A ready-built ffmpeg installs with uv, with no password asked" if paths.get_program("ffmpeg") == paths.STATIC_FFMPEG else "")),
+        "Frames, thumbnails and the machine pass (cuts, tempo, palette)", paths.get_program("ffmpeg"))
     add("yt-dlp", "collect", "yt-dlp", "ok" if shutil.which("yt-dlp") else "missing", _version(["yt-dlp", "--version"]) or "Not found",
-        "Adding a film from a link (YouTube, Vimeo, X, LinkedIn)", _install("yt-dlp", "uv tool install yt-dlp"))
+        "Adding a film from a link (YouTube, Vimeo, X, LinkedIn)", paths.get_program("yt-dlp"))
 
     # ---- analyse: an agent, and how it reaches Spliced
     # any of the agents `agents install` and `connect` set up: the command line ones by their command, the apps by being installed

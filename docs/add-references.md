@@ -23,6 +23,8 @@ spliced reference remove <slug>                       # take one out again (see 
 
 Links are downloaded with `yt-dlp` into `reference/`, at up to 1080p. A slug is the film's permanent ID once scenes are borrowed from it, so pick a good one. `spliced reference rename <old> <new>` changes it, and [Remove a film](library.md#remove-a-film) takes one out.
 
+A link needs `yt-dlp` and `ffmpeg` on this machine. When one is missing, the import stops before it starts and says so in a sentence, with the command that gets it here (`brew install yt-dlp` on a Mac with Homebrew, `uv tool install yt-dlp` without); run it, then press **Retry**. [Setup](setup.md) shows the same command.
+
 ### Links that need a sign-in
 
 Some sites, Reddit among them, only show a video to a signed-in account. By default Spliced doesn't sign in anywhere, and the import says the link needs a sign-in. Then you have two ways in:

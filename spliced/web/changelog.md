@@ -4,6 +4,15 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## A link on a Mac without yt-dlp says what to do
+2026-12-02
+*Adding a film from a link on a Mac that lacks yt-dlp or ffmpeg now says so in one sentence, with the command to run.*
+
+Adding a film from a link needs two programs on your Mac, yt-dlp (it downloads the film) and ffmpeg (it joins picture
+and sound). On a Mac that had neither, the Add references sheet showed a page of Python error instead. Now the import
+stops before it starts and says which one is missing and the command that gets it on this Mac (`brew install yt-dlp`
+with Homebrew, `uv tool install yt-dlp` without). Run it, then press Retry. Setup offers the same command.
+
 ## Clicks over the Mac app's top row reach what is there
 2026-12-02
 *In the Mac app, a panel, sheet or menu drawn over the tab strip gets your click instead of moving the window.*

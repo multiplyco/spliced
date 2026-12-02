@@ -96,23 +96,39 @@ def why(url, stderr, used=None):
     return f"{head}\nyt-dlp said: {said[:400]}"
 
 
+FROM_A_LINK = "Adding a film from a link"
+
+
+def ytdlp(*args):
+    """yt-dlp, run. A machine without it (or without the ffmpeg it joins picture and sound with) is told so in one
+    sentence, with the command that gets it here, before anything is asked of the link."""
+    for program in ("yt-dlp", "ffmpeg", "ffprobe"):
+        said = paths.missing(program, FROM_A_LINK)
+        if said:
+            sys.exit(said)
+    try:
+        return subprocess.run(["yt-dlp", *args], capture_output=True, text=True)
+    except OSError as e:   # there, but it won't start (made for another machine, not executable)
+        sys.exit(f"{FROM_A_LINK} needs yt-dlp, and the one on this machine won't start ({e.strerror or e}). "
+                 f"{paths.how_to_get('yt-dlp')}, then Retry.")
+
+
 def download(url):
     # A link is asked for without a sign-in first. Only when the site says it needs one, and the person has turned
     # a browser's sign-in on (signin.py), is it asked again with that browser's cookies.
     extra, used = [], None
-    m = subprocess.run(["yt-dlp", "-j", "--no-playlist", url], capture_output=True, text=True)
+    m = ytdlp("-j", "--no-playlist", url)
     b = signin.browser()
     if m.returncode and b and re.search(SIGNED_IN, last_error(m.stderr).lower()):
         print(f"{url.split('?')[0]} needs a sign-in: using {signin.name(b)}'s (turn this off in Settings, Links)", flush=True)
         extra, used = ["--cookies-from-browser", b], b
-        m = subprocess.run(["yt-dlp", "-j", "--no-playlist", *extra, url], capture_output=True, text=True)
+        m = ytdlp("-j", "--no-playlist", *extra, url)
     if m.returncode:
         sys.exit(why(url, m.stderr, used))
     meta = json.loads(m.stdout)
     os.makedirs(REF, exist_ok=True)
-    r = subprocess.run(["yt-dlp", "--no-playlist", *extra, "-f", FORMAT, "--merge-output-format", "mp4", "--remux-video", "mp4",
-                        "-o", os.path.join(REF, "%(title)s [%(id)s].%(ext)s"), "--no-progress", url],
-                       capture_output=True, text=True)
+    r = ytdlp("--no-playlist", *extra, "-f", FORMAT, "--merge-output-format", "mp4", "--remux-video", "mp4",
+              "-o", os.path.join(REF, "%(title)s [%(id)s].%(ext)s"), "--no-progress", url)
     if r.returncode:
         sys.exit(why(url, r.stderr, used))
     hits = [f for f in os.listdir(REF) if f.endswith(f"[{meta['id']}].mp4")]

@@ -30,7 +30,9 @@ is imported when a command, the server or the MCP server needs it, and may defin
   environ(env)
       Change the environment every command runs in (env is os.environ): a folder of the plug-in's own first on PATH.
   install_hint(program) -> str or None
-      How to get a program this machine lacks ("node"), when Homebrew isn't here to do it.
+      How to get a program this machine lacks: a command, or a sentence that starts with a capital. For "node" it is
+      asked when Homebrew isn't here to do it; for "yt-dlp" and "ffmpeg" before Homebrew (paths.get_program), so a
+      plug-in that keeps its own copy first on the PATH names its own way.
 
 Spliced's tools that need packages of their own (film.py, toolbox.py: a `# /// script` header) run in an environment
 uv makes for them, where the plug-in isn't installed. prepare() names where the loaded plug-ins are in

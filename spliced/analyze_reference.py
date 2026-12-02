@@ -190,6 +190,10 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] not in ("analyze", "strip"):
         sys.exit(__doc__)
+    for program in ("ffmpeg", "ffprobe"):   # every step reads the film with them: say so in a sentence, not a traceback
+        said = paths.missing(program, "Finding a film's shots, tempo and palette")
+        if said:
+            sys.exit(said)
     if a[0] == "strip":
         strip(*a[1:6])
     else:

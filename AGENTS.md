@@ -135,7 +135,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   test that could reach the picker sets `SPLICED_PICKER` to a stand-in, so no dialog opens on anyone's screen.
 - **A missing program gets a command that works here.** The doctor's fix for a tool is the command for this machine
   (Homebrew when it is there; for ffmpeg otherwise `uv tool install static-ffmpeg`, which `paths.py` links in as
-  `ffmpeg` and `ffprobe`). A hint that names a Spliced command writes it `paths.CLI`, never a bare `spliced`.
+  `ffmpeg` and `ffprobe`). A tool that runs a program the machine lacks says so in one sentence with that command (`paths.missing`, with a plug-in's `install_hint` first for yt-dlp and ffmpeg), never a traceback. A hint that names a Spliced command writes it `paths.CLI`, never a bare `spliced`.
 - **The film kit is the source of the motion library.** Change motion, specimens, the craft or sound docs in
   `spliced/kit/managed/`, never in a project's copy: `spliced kit update` brings it there. A company's own profile
   belongs in that project's `remotion/src/profiles.ts`, not in the kit; its Spliced profiles reach the kit as data

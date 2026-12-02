@@ -33,7 +33,7 @@ Every name below is optional. Spliced's own modules are importable by their plai
 | `film_lines(film)` | Lines about a film for `spliced film status` and `spliced film context` |
 | `checks()` | Rows for `spliced doctor` and Setup: `{"id", "level", "label", "state", "detail", "unlocks", "fix", "optional"}` |
 | `environ(env)` | A change to the environment every command runs in, such as a folder of the plug-in's own first on `PATH` |
-| `install_hint(program)` | How to get a program the machine lacks (`"node"`), offered where Homebrew isn't there to do it |
+| `install_hint(program)` | How to get a program the machine lacks (`"node"`, `"yt-dlp"`, `"ffmpeg"`): a command, or a sentence that starts with a capital. For `node` it is offered where Homebrew isn't there to do it; for `yt-dlp` and `ffmpeg` it comes first, so a plug-in that keeps its own copy first on `PATH` names its own way, in Setup and when an import stops for want of one |
 
 ## In the app
 

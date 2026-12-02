@@ -113,6 +113,65 @@ class Links(unittest.TestCase):
         out = self.failed(self.add(FAKE_YTDLP_ERROR="could not find safari cookies database: Operation not permitted"))
         self.assertIn("couldn't read Safari's sign-in", out)
 
+    # a machine without yt-dlp (a fresh Mac): one sentence with the command that gets it here, never a traceback
+
+    def bare(self, *have):
+        """A PATH with only stand-ins for the programs named (no system folders: a CI machine has ffmpeg there)."""
+        d = tempfile.mkdtemp(prefix="bare-", dir=self.tmp)
+        for name in have:
+            p = os.path.join(d, name)
+            if name == "yt-dlp":
+                shutil.copy(os.path.join(self.tmp, "bin", "yt-dlp"), p)
+            else:
+                with open(p, "w") as f:
+                    f.write("#!/bin/sh\nexit 0\n")
+            os.chmod(p, 0o755)
+        return d
+
+    def no_program(self, r, program):
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertNotIn("Errno", r.stderr)
+        lines = [l for l in r.stderr.splitlines() if l.strip()]
+        self.assertEqual(len(lines), 1, r.stderr)
+        self.assertIn(f"Adding a film from a link needs {program}, which isn't on this", lines[0])
+        self.assertTrue(lines[0].endswith(", then Retry."), lines[0])
+        self.assertEqual(self.calls(), [], "nothing is asked of the link")
+        return lines[0]
+
+    def test_no_ytdlp_says_the_command_that_gets_it(self):
+        said = self.no_program(self.add(PATH=self.bare("ffmpeg", "ffprobe")), "yt-dlp")
+        self.assertIn("Run uv tool install yt-dlp in a terminal", said, "no Homebrew on this PATH: the way that needs no password")
+
+    def test_no_ytdlp_with_homebrew_says_brew(self):
+        path = self.bare("ffmpeg", "ffprobe", "brew")
+        said = self.no_program(self.add(PATH=path), "yt-dlp")
+        self.assertIn("brew install yt-dlp" if sys.platform == "darwin" else "uv tool install yt-dlp", said)
+
+    def test_no_ytdlp_with_a_plugin_that_brings_its_own(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        said = self.no_program(self.add(PATH=self.bare("ffmpeg", "ffprobe", "brew"), PYTHONPATH=os.path.join(here, "plugin_standin")), "yt-dlp")
+        self.assertIn("isn't on this", said)
+        self.assertIn(". Open the stand-in and let it get ready, then Retry.", said, "the plug-in's way comes first")
+
+    def test_no_ffmpeg_is_said_the_same_way(self):
+        said = self.no_program(self.add(PATH=self.bare("yt-dlp", "ffprobe")), "ffmpeg")
+        self.assertIn("uv tool install static-ffmpeg", said)
+        said = self.no_program(self.add(PATH=self.bare("yt-dlp", "ffmpeg")), "ffmpeg")   # ffprobe comes with ffmpeg
+        self.assertIn("static-ffmpeg", said)
+
+    def test_a_ytdlp_that_wont_start(self):
+        path = self.bare("ffmpeg", "ffprobe")
+        p = os.path.join(path, "yt-dlp")
+        with open(p, "wb") as f:
+            f.write(b"\xcf\xfa\xed\xfe not a program for this machine")
+        os.chmod(p, 0o755)
+        r = self.add(PATH=path)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("won't start", r.stderr)
+        self.assertIn("then Retry.", r.stderr)
+
     # the command
 
     def test_the_command_turns_it_off_and_never_on_without_a_person(self):

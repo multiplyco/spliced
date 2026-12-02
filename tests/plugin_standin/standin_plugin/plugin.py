@@ -74,4 +74,4 @@ def environ(env):
 
 
 def install_hint(program):
-    return "the stand-in's way to get node" if program == "node" else None
+    return {"node": "the stand-in's way to get node", "yt-dlp": "Open the stand-in and let it get ready"}.get(program)

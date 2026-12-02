@@ -286,6 +286,39 @@ def _ffmpeg_fallback():
 
 _ffmpeg_fallback()
 
+# A program a tool runs that this machine lacks is said in one sentence where it is needed, with the command that gets
+# it here: a plug-in's own way when one offers it (it may keep a copy of its own first on the PATH), else Homebrew when
+# the Mac has it, else a way that needs no password. The doctor's fix for the same program says the same.
+BREW = sys.platform == "darwin" and bool(shutil.which("brew"))
+WITHOUT_BREW = {"ffmpeg": STATIC_FFMPEG, "ffprobe": STATIC_FFMPEG, "yt-dlp": "uv tool install yt-dlp"}
+COMES_WITH = {"ffprobe": "ffmpeg"}   # what a person installs to get it
+
+
+def get_program(program):
+    """The command (or, from a plug-in, the sentence) that gets a program this machine lacks."""
+    import plugins
+    said = plugins.install_hint(program)
+    if said:
+        return said
+    name = COMES_WITH.get(program, program)
+    return f"brew install {name}" if BREW else WITHOUT_BREW.get(program) or f"Install {name} and make sure it is on your PATH"
+
+
+def how_to_get(program):
+    """get_program as the start of a sentence: "Run brew install yt-dlp in a terminal", or a plug-in's own words."""
+    how = get_program(program).rstrip(".")
+    return how if how[:1].isupper() else f"Run {how} in a terminal"
+
+
+def missing(program, needed_for):
+    """None when the program is on the PATH, else one sentence: what needs it, and how to get it here, then Retry.
+    needed_for: what the person was doing ("Adding a film from a link")."""
+    if shutil.which(program):
+        return None
+    here = "this Mac" if sys.platform == "darwin" else "this computer"
+    return f"{needed_for} needs {COMES_WITH.get(program, program)}, which isn't on {here}. {how_to_get(program)}, then Retry."
+
+
 def state_file():
     """Where the boards and reviews are read from: STATE, or the old place in a project that hasn't been saved since the move."""
     return STATE_OLD if not os.path.exists(STATE) and os.path.exists(STATE_OLD) else STATE

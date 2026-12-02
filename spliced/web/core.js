@@ -53,6 +53,29 @@ window.SP = {
   frameUrl: (file, t, w = 320, v) => `/api/frame?file=${encodeURIComponent(file)}&t=${(+t || 0).toFixed(3)}&w=${w}${v ? `&v=${Math.round(v)}` : ""}`,
 };
 
+/* Plug-ins (spliced/plugins.py): an installed plug-in's web files are loaded before app.js, and reach the app only
+   through these. SP.slot(name, fn) adds to a place the app leaves open; SP.slots(name) is what the app reads:
+     "build.toolbar"  fn({film, notes, notesPrompt}) -> an element for Build's toolbar, before Copy notes prompt
+                      (Build says when the count of open notes changes: the "sp:build-notes" event, {film, notes})
+     "build.about"    fn(film) -> a few words for the film's menu ("template feature video"), or ""
+     "build.prompt"   fn(film) -> a sentence every prompt Build copies for the film carries, or ""
+   SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button at the foot of the sidebar's views, and
+   KB.add(group, id, label, bindings) a keyboard shortcut the person sees in the help and can rebind in Settings. */
+const SLOTS = {};
+SP.slot = (name, fn) => { (SLOTS[name] ||= []).push(fn); };
+SP.slots = (name) => (SLOTS[name] || []).slice();
+SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
+  const nav = document.getElementById("views");
+  if (!nav || (id && document.getElementById(id))) return null;
+  const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "nav-act"; if (id) b.id = id; b.title = title || label;
+  b.innerHTML = `${icon && window.icon ? window.icon(icon) : ""}<span>${esc(label)}</span>${kbd ? `<kbd>${esc(kbd)}</kbd>` : ""}`;
+  if (onclick) b.onclick = onclick;
+  nav.append(b);
+  return b;
+};
+
 // Spliced runs through its server. Opened as a file there is no library, no boards and no media to show: say so.
 if (location.protocol === "file:") {
   document.addEventListener("DOMContentLoaded", () => {

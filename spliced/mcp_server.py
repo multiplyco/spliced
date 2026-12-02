@@ -368,22 +368,6 @@ def film_voice(a):
     raise Bad("`action` is status, lines, file or fit")
 
 
-def cloud_status(a):
-    return text(*run("cloud", "status", timeout=120))
-
-
-def pull(a):
-    args = ["pull", *(["--dry-run"] if a.get("dry_run") else []), *(["--references"] if a.get("references") else []),
-            *[str(p) for p in (a.get("paths") or [])]]
-    return text(*run(*args, timeout=900))
-
-
-def push(a):
-    # a push changes what every teammate gets: an agent only ever sees what it would send, the person runs it
-    ok, out = run("push", "--dry-run", timeout=300)
-    return text(ok, out + "\n\nThis was only a look: sending it is the person's to do, with `spliced push` in their own terminal.")
-
-
 def S(props=None, required=()):
     return {"type": "object", "properties": props or {}, "required": list(required), "additionalProperties": False}
 
@@ -509,18 +493,31 @@ TOOLS = [
      S({"action": {"type": "string", "enum": ["pending", "list", "set"]}, "id": STR, "analysis": {"type": "object"}}, ["action"])),
     ("agents_context", agents_context, "What a Claude Code session opened in this project loads (MCP servers by where they come from, claude.ai connectors, plugins, skills, "
      "the instruction files read on every call) and the steps that slim it. Names and counts only; it changes nothing.", S()),
-    ("cloud_status", cloud_status, "The team's shared library (Spliced Cloud): who this machine is signed in as, the team this project syncs with, "
-     "and what is out of step (changes to push, the team's changes to pull, files where both copies were kept).", S()),
-    ("pull", pull, "Bring the team's changes to profiles, templates, skills, settings and assets into this project. Never writes over a file "
-     "changed here: it keeps both (the team's beside it as <file>.theirs) and says so; the person picks with `spliced cloud resolve`. "
-     "Reference films come only with references: true. dry_run: only say what would change.",
-     S({"dry_run": BOOL, "references": {"type": "boolean", "description": "Also download the reference films (big)"},
-        "paths": {"type": "array", "items": STR, "description": "Only these paths or folders, e.g. profiles/acme"}})),
-    ("push", push, "What a push would send to the team (only a look: nothing is sent). Pushing changes what every teammate gets, so the "
-     "person does it with `spliced push` in their own terminal.", S()),
     ("library_build", library_build, "Rebuild the library after a breakdown changed (scene strips, pages, the app's index), or with check_only just validate: every tag in the taxonomy, no gaps between scenes, no broken references.",
      S({"check_only": BOOL})),
 ]
+
+
+def _plugin_tool(spec):
+    """An installed plug-in's tool (plugins.mcp_tools): the `spliced` command its function names, run like every other."""
+    def call(a):
+        try:
+            argv = [str(x) for x in spec["command"](a)]
+        except ValueError as e:
+            raise Bad(str(e)) from None
+        if not argv:
+            raise Bad("that call names no command")
+        ok, out = run(*argv, timeout=int(spec.get("timeout") or 180))
+        return text(ok, out + ("\n\n" + spec["after"] if spec.get("after") else ""))
+    return call
+
+
+def _with_plugins(tools):
+    import plugins
+    return tools + [(n, _plugin_tool(spec), d, s) for n, d, s, spec in plugins.mcp_tools(taken={t[0] for t in tools})]
+
+
+TOOLS = _with_plugins(TOOLS)
 BY_NAME = {name: fn for name, fn, _, _ in TOOLS}
 
 

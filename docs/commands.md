@@ -14,13 +14,14 @@ spliced --version
 
 Run commands from inside a project, or pass `--project <folder>`.
 
+A [plug-in](plugins.md) you have installed beside Spliced can add commands of its own: `spliced` lists them last, under From plug-ins.
+
 ## Start and set up
 
 | Command | What it does |
 | --- | --- |
 | `spliced setup [<folder>]` | Everything in one go: a project, your AI's skills, what renders its films (HyperFrames, or with `--engine remotion` the film kit and its example film, rendered), the app. Safe to run again, and what brings a project up to date after an update |
 | `spliced init [<folder>]` | Start a new project and nothing else: `spliced.json` and an empty library. `--engine hyperframes` (the default) or `remotion` |
-| `spliced runtime` | Spliced's own Node.js 22, HyperFrames and its Chrome (and `ffmpeg` when there is none), kept in its own folder. `install` gets what is missing. Needs no project |
 | `spliced open` | Start the app in the browser. The server stays up until Ctrl+C. `--background` starts it and gives the terminal back, `--stop` stops it. `--port`, `--no-open` |
 | `spliced doctor` | What this machine and project can do now, and the step that unlocks the next thing. `--json` |
 | `spliced update` | Whether a newer Spliced is out, and the command that gets it. `--json` |
@@ -50,14 +51,6 @@ Run commands from inside a project, or pass `--project <folder>`.
 | `spliced film` | Films in production: status, `context` (a short brief for a new AI session), notes, `render` (Remotion or HyperFrames films; for HyperFrames also `--quality`, `--variables`, `--batch`), the storyboard beside the render, `compile`, `edit` and `check` (a HyperFrames film from its `film.json`) |
 | `spliced folders` | The project's folders: list, `add`, `remove` |
 | `spliced profile` | [Profiles](profiles.md): the looks your films are made in, the default, the rules learned. `show`, `new`, `set`, `motion`, `draft`, `digest`, `code`, `learn`, `default`, `bring`, `move-home` |
-
-## Your team
-
-| Command | What it does |
-| --- | --- |
-| `spliced cloud` | [Your team's shared library](cloud.md): `login [<server>]`, `logout`, `status`, `teams`, `link <team>`, `unlink`, `resolve <path> mine\|theirs` |
-| `spliced push` | Send this project's profiles, templates, skills, settings and assets to its team. Asks first. `--dry-run`, `--references` |
-| `spliced pull` | Bring the team's changes here, never over a change of yours (both copies are kept). `--dry-run`, `--references`, or name a path |
 
 ## Making films
 

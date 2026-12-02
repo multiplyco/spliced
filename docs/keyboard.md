@@ -14,7 +14,6 @@ order: 8
 | <kbd>⌘K</kbd> or <kbd>/</kbd> | Search, and every action |
 | <kbd>?</kbd> | Keyboard shortcuts |
 | <kbd>⌘</kbd> <kbd>\</kbd> | Hide or show the sidebar |
-| <kbd>⌘J</kbd> | Open or close the drawer where you ask your AI |
 | <kbd>Esc</kbd> | Close what is open |
 
 ## Tabs

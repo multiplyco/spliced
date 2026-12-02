@@ -1,0 +1,77 @@
+"""A stand-in Spliced plug-in for the tests: one of everything plugins.py offers."""
+import json, os
+
+COMMANDS = {
+    "hello": {"script": "hello.py", "about": "The stand-in's command"},
+    "hello-anywhere": {"script": "hello.py", "about": "The stand-in's command, with no project", "project": False},
+    "film": {"script": "hello.py", "about": "A name Spliced uses: left out"},
+}
+
+
+def _get(request, match, body):
+    return 200, {"standin": True, "what": match.group(1) or ""}
+
+
+def _post(request, match, body):
+    return 200, {"echo": body}
+
+
+def _stream(request, match, body):
+    request.send_response(200)
+    request.send_header("Content-Type", "text/event-stream")
+    request.end_headers()
+    request.wfile.write(b"data: {\"n\": 1}\n\n")
+    return None
+
+
+def _boom(request, match, body):
+    raise RuntimeError("the stand-in's route broke")
+
+
+ROUTES = [("GET", r"/api/standin(?:/(\w+))?", _get), ("POST", r"/api/standin", _post), ("GET", r"/api/standin-stream", _stream),
+          ("GET", r"/api/standin-boom", _boom), ("GET", r"/app/standin", _get)]
+WEB = ["web/standin.js", "web/standin.css", "plugin.py"]
+
+
+def _echo(a):
+    if not a.get("words"):
+        raise ValueError("`words` is needed: what to say")
+    return ["hello", str(a["words"])]
+
+
+MCP_TOOLS = [{"name": "standin_echo", "description": "The stand-in's tool: runs its command with the words given, and says what it printed.",
+              "schema": {"type": "object", "properties": {"words": {"type": "string"}}, "required": [], "additionalProperties": False},
+              "command": _echo, "after": "Said by the stand-in."},
+             {"name": "film_status", "description": "A name Spliced uses: left out", "command": _echo}]
+AGENTS_MD = "- The stand-in plug-in is here: `{cli} hello` says hello."
+
+
+def _start(slug, value, folder):
+    import paths
+    d = os.path.join(paths.ROOT, "videos", slug)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "BRIEF.md"), "w") as f:
+        f.write(f"---\nstandin: {value}\nmessage: <fill in>\n---\n\n## Intent\n\n<fill in>\n")
+    with open(os.path.join(d, "index.html"), "w") as f:   # the stage, with no frames yet
+        f.write('<div id="root" data-composition-id="main" data-duration="0"></div>\n')
+    print(f"Started videos/{slug}/ from the stand-in ({value}).")
+
+
+FILM_NEW = {"standin": {"metavar": "<kind>", "help": "a film from the stand-in", "start": _start}}
+
+
+def film_lines(film):
+    kind = (film.get("brief") or {}).get("standin")
+    return [f"Stand-in: {kind}"] if kind else []
+
+
+def checks():
+    return [{"id": "ready", "level": "make", "label": "The stand-in", "state": "ok", "detail": "Here", "unlocks": "Nothing real", "optional": True}]
+
+
+def environ(env):
+    env["STANDIN_ENVIRON"] = "set"
+
+
+def install_hint(program):
+    return "the stand-in's way to get node" if program == "node" else None

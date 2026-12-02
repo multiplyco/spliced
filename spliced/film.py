@@ -57,6 +57,7 @@ import datetime as dt, hashlib, json, os, re, stat, subprocess, sys, time
 
 import hf
 import paths
+import plugins
 import profiles
 
 ROOT = paths.ROOT
@@ -368,10 +369,13 @@ def hf_film(slug):
         md = md or "film.json"
     else:
         comps = hf_compositions(html)
-    if not comps:
+    bp = os.path.join(d, "BRIEF.md")   # a film started from its brief (a plug-in's way to start one) has no frames yet
+    brief = hf_frontmatter(open(bp, encoding="utf-8").read()) if os.path.isfile(bp) else None
+    if not comps and brief is None:
         return None
     root = re.search(r'data-composition-id="main"[^>]*data-duration="([\d.]+)"', html)
-    duration = max(c["start"] + c["dur"] for c in comps) if spec is not None else float(root.group(1)) if root else max(c["start"] + c["dur"] for c in comps)
+    ends = [c["start"] + c["dur"] for c in comps] or [0.0]
+    duration = max(ends) if spec is not None or not root else float(root.group(1)) if comps else 0.0
     review = load_json(os.path.join(d, "review.json"), {}) or {}
     has_render = any(os.path.isdir(os.path.join(d, x)) and any(f.lower().endswith(VIDEO_EXT) for f in os.listdir(os.path.join(d, x))) for x in ("renders", "exports"))
     used, beats = set(), []
@@ -411,7 +415,9 @@ def hf_film(slug):
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
         "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else ""), "board": "", "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
-        "warnings": ([] if md else ["no STORYBOARD.md: beats come from index.html only"])
+        "brief": brief or {},   # BRIEF.md's front matter, when the film has one
+        "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md"])
+                    + ([] if md or not comps else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),
     }
@@ -1472,6 +1478,8 @@ def cmd_status(a):
     print(f"Plan: {p['storyboard']}   {fmt_t(p['duration'])}   made in {('the profile ' + p['style']) if p.get('style') and p['style'] != 'none' else 'no profile (as the reference)' if p.get('style') else 'the project default'}   motion {p['profile'] or '-'}   board {p['board'] or '-'}")
     if p.get("style") and p["style"] != "none":
         print(f"  Read the profile before building: {paths.CLI} profile show {p['style']}")
+    for line in plugins.film_lines(p):   # what installed plug-ins say about the film
+        print(line)
     for w in p["warnings"]:
         print(f"! {w}")
     print()
@@ -1693,6 +1701,7 @@ def context(slug, limit=CONTEXT_LIMIT):
         L.append(f"Profile: {style}  (read it before changing the look: {cli} profile show {style})")
     else:
         L.append("Profile: " + ("none, the references recreated as they are" if style == "none" else "the project default"))
+    L += plugins.film_lines(p)   # what installed plug-ins say about the film
     if p["engine"] == "remotion":
         L.append(f"Motion profile: {p.get('profile') or '-'}  (moves come from motion('{p.get('profile')}'); {cli} motion checks it)")
     rs = p.get("renders") or []
@@ -1786,6 +1795,14 @@ def cmd_move(a):
 
 
 def cmd_new(a):
+    ways = plugins.film_new()   # other ways to start a film, from installed plug-ins (FILM_NEW)
+    given = [o for o in ways if getattr(a, "with_" + o.replace("-", "_"), None)]
+    if bool(a.board) + len(given) != 1:
+        sys.exit("film new needs --board \"<board>\" (a Remotion film from a board)"
+                 + "".join(f", or --{o} {w.get('metavar') or '<value>'} ({w.get('help') or 'from the plug-in ' + w['plugin']})" for o, w in ways.items()))
+    if given:
+        o = given[0]
+        return ways[o]["start"](a.slug, getattr(a, "with_" + o.replace("-", "_")), a.folder)
     p = new_from_board(a.slug, a.board, folder=a.folder)
     print(f"Started {p['dir']}: {len(p['beats'])} beats from the board {a.board!r}.")
     print(f"  {p['storyboard']}  (the plan: fill in on_screen, copy, roles; set composition once it's registered in Root.tsx)")
@@ -2462,7 +2479,10 @@ def main():
     s = sub.add_parser("status"); s.add_argument("slug"); s.set_defaults(fn=cmd_status)
     s = sub.add_parser("context", help="a new session's brief of a film (about 3k tokens): plan, open notes by beat, cues, file map, assets, sound, next commands")
     s.add_argument("slug"); s.set_defaults(fn=cmd_context)
-    s = sub.add_parser("new"); s.add_argument("slug"); s.add_argument("--board", required=True)
+    s = sub.add_parser("new", help="start a film: a Remotion film from a board" + "".join(f", or {w.get('help') or o}" for o, w in plugins.film_new().items()))
+    s.add_argument("slug"); s.add_argument("--board", help="a Remotion film from this board")
+    for o, w in plugins.film_new().items():
+        s.add_argument("--" + o, dest="with_" + o.replace("-", "_"), metavar=w.get("metavar") or None, help=w.get("help"))
     s.add_argument("--folder", help="one of the project's folders (default: the board's, or the folder you are in)"); s.set_defaults(fn=cmd_new)
     s = sub.add_parser("move", help="put a film in one of the project's folders (- for none); its renders move with it")
     s.add_argument("slug"); s.add_argument("folder"); s.set_defaults(fn=cmd_move)
@@ -2530,7 +2550,7 @@ def main():
     try:
         a.fn(a)
     except (KeyError, ValueError, FileExistsError) as e:
-        sys.exit(str(e).strip("'\""))
+        sys.exit(str(e.args[0] if isinstance(e, KeyError) and e.args else e).strip("'\""))
 
 
 if __name__ == "__main__":

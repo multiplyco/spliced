@@ -1,0 +1,2 @@
+[spliced.plugins]
+broken = standin_broken.plugin

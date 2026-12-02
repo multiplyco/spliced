@@ -20,7 +20,6 @@ In the app, a word with a dotted underline shows its meaning when you point at i
 | Move | A named piece of motion a film is known for, like a whip between scenes or words sharpening into focus |
 | Moment | One exact frame you saved, so you can point at it later or put it on a board |
 | Strip | A scene's frames side by side, so you can see what happens in it without playing it |
-| Session | One piece of work with your AI: your request, each step it took, and what you asked next. It carries on from where it was when you send more, or the notes on a film |
 
 ## In a film of your own
 

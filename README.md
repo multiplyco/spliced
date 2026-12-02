@@ -48,8 +48,7 @@ update of Spliced it brings the project's skills and film kit up to date.
 By hand it is the same one command: `npx -y spliced-app setup my-films`.
 
 **What it needs.** macOS or Linux (Windows is not supported yet). [Node.js](https://nodejs.org/en/download) 18 or
-newer for the command above, and 22 or newer to render films (`spliced runtime install` gets Node.js 22, HyperFrames
-and its Chrome into Spliced's own folder, changing nothing else on the machine). [uv](https://docs.astral.sh/uv/getting-started/installation/), which
+newer for the command above, and 22 or newer to render films (`spliced doctor` gives the command for your machine). [uv](https://docs.astral.sh/uv/getting-started/installation/), which
 runs Spliced's tools and fetches Python for them. To add films from a link you also want `ffmpeg` and `yt-dlp`:
 `spliced doctor` gives the command for your machine (with no Homebrew, `uv tool install static-ffmpeg` needs no
 password). Nothing else is required: no account, no service key.
@@ -59,8 +58,7 @@ Other ways in:
 - **Installed once**: `npm install -g spliced-app` gives you a `spliced` command, then `spliced setup my-films`.
 - **Without npm**: `uv tool install git+https://github.com/multiplyco/spliced` gives the same `spliced` command.
 - **The Mac app**: download `Spliced-<version>.dmg` from the latest release (see [mac/README.md](mac/README.md)). It
-  opens each project in its own window, carries the engine inside it, and the first time it opens gets Node.js,
-  HyperFrames and its Chrome itself, so no terminal is needed.
+  opens each project in its own window and carries the engine inside it, so no terminal is needed.
 - **From a checkout**, to work on Spliced itself:
 
 ```bash
@@ -124,11 +122,6 @@ sets your own name for it.
 `ask` fences the background session in: it may read, edit files in the project and run Spliced's own commands,
 nothing else. `bypass` removes the fence. A film's page is content from the internet, read by an agent, so
 choose that knowingly.
-
-You can also ask your AI from inside the app: **Ask your AI** (<kbd>⌘J</kbd>) opens a drawer where you ask your own
-Claude Code or Codex for a film, on your own plan, and follow each step it takes. Spliced starts it only when you
-send a request there, fenced in the same way (a Codex session also reaches no network unless `"agent": {"network": true}`),
-and keeps what it did in the project's `.cache/agent/`. See [Ask your AI in the app](docs/ask-your-ai.md).
 
 ## Making films
 
@@ -204,7 +197,6 @@ makes them its first profile.
 | `spliced film status <slug>`, `render`, `note` | A film in production, beat by beat |
 | `spliced library --check` | Is every breakdown valid? |
 | `spliced keys`, `keys set <service>` | Which service keys the project has (ElevenLabs, footage libraries); paste one into `.env` without it showing |
-| `spliced cloud login <address>`, `push`, `pull` | Share the project's profiles, templates, skills and settings with your team through a Spliced Cloud ([docs](docs/cloud.md)) |
 
 ## Services are extras
 
@@ -230,14 +222,8 @@ and `spliced doctor` says so. `spliced update` asks now. To turn it off: `"updat
 `spliced setup` brings a project's copies of Spliced's files (the skills, the film kit) up to date. The Mac app
 checks for itself and installs the update.
 
-`spliced runtime install` (which the Mac app runs the first time it opens, and when something it needs has gone
-missing) downloads Node.js from nodejs.org, HyperFrames and its Chrome from npm and Google's Chrome downloads, and,
-on a machine with no `ffmpeg`, a ready-built one from PyPI, into Spliced's own folder. It goes online only then, and
-never with `SPLICED_OFFLINE=1`; in the Mac app, **Not Now** skips it.
-
-A Spliced Cloud is only asked when you run `spliced cloud`, `spliced push` or `spliced pull` (or your AI pulls):
-nothing syncs by itself. It is the address your team gives you, set per project in `spliced.json` (`"cloud"`), and
-it receives only what `spliced push` lists first, never keys, renders or caches. Without one, nothing is sent.
+`spliced setup` on a HyperFrames project fetches the HyperFrames command line from npm and the Chrome it renders with
+from Google's Chrome downloads, as the first render would otherwise. It goes online for them only then.
 
 The typeface picker's Google Fonts tab shows each family in its own face, so while it is open the page loads those
 previews from Google Fonts (the request names the font, nothing about you or your project); a profile that uses a
@@ -253,6 +239,9 @@ uv run tests/smoke.py                  # the app in a real browser, on the fixtu
 
 `AGENTS.md` has the rules for changing the tool. The tests run on `tests/fixture`, a tiny project made by
 `tests/make_fixture.py`; they never touch a project of yours.
+
+A package installed beside Spliced can add to it without changing it: commands, routes, files the app loads, tools
+for an agent, and rows in Setup. See [Plug-ins](docs/plugins.md).
 
 The pictures at the top of this file are taken by `uv run scripts/readme_shots.py`, on a project it makes up in a
 temporary folder. Run it again after a change to how the app looks.

@@ -161,7 +161,7 @@ class Cli(unittest.TestCase):
                 f.write(f"#!/bin/sh\n{body}\n")
             os.chmod(os.path.join(bin_dir, name), 0o755)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_", "HYPERFRAMES_"))}
-        env.update(PATH=bin_dir + os.pathsep + env["PATH"], SPLICED_OFFLINE="1", SPLICED_SUPPORT_DIR=os.path.join(tmp, "support"))
+        env.update(PATH=bin_dir + os.pathsep + env["PATH"], SPLICED_OFFLINE="1")
         setup = lambda *a, cwd=tmp: subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "setup", *a], env=env, capture_output=True, text=True, cwd=cwd)
         r = setup(new, "--no-open")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -178,7 +178,7 @@ class Cli(unittest.TestCase):
             f.write("#!/bin/sh\necho v20.11.0\n")
         r = setup("--no-open", cwd=new)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("runtime install", r.stdout)
+        self.assertIn("nodejs.org", r.stdout)
         self.assertIn("(already a project)", r.stdout)
 
     def test_setup_goes_from_an_empty_folder_to_a_project_with_everything_in(self):

@@ -11,56 +11,15 @@ Written for the person using Spliced, not the person building it. The app shows 
 The app's icon in the Dock and in Applications is the Spliced mark in white on near-black. Nothing else about the
 app changes.
 
-## HyperFrames by default, and a Mac app that brings it
+## HyperFrames by default
 2026-12-01
-*A new project makes its films with HyperFrames, and the Mac app gets Node.js, HyperFrames and its Chrome itself.*
+*A new project makes its films with HyperFrames, and Setup says, for each engine, what works on this machine.*
 
 A project now says what its films are made with: `"engine"` in `spliced.json`. New projects use HyperFrames, which is
 open source. Remotion is still there for anyone who has its licence (it needs one of its own above small teams):
 `spliced kit engine remotion` switches a project, and a project that already has a `remotion/` folder keeps Remotion.
 `spliced setup` on a HyperFrames project gets its command line and Chrome ready instead of installing Remotion, and
 `spliced kit` and Setup say, for each engine, what works on this machine and how to fix what doesn't.
-
-The Mac app no longer needs anything installed first. The first time it opens (and whenever something has gone
-missing) it shows **Getting Spliced ready** while it fetches Node.js 22 (checked against nodejs.org's checksums),
-HyperFrames and the Chrome it renders with, and a ready-built ffmpeg if the Mac has none, all into Spliced's own
-folder. Nothing else on the Mac changes. If a step fails it says why, with **Try Again**; **Spliced, Get Spliced
-Ready** runs it again later. On any machine, `spliced runtime install` does the same. A new project made in the app
-also gets your AI's skills and tools straight away.
-
-![Getting Spliced ready: Python, Node.js, HyperFrames, Chrome and ffmpeg, one at a time](changelog/getting-ready.jpg)
-
-## Ask your AI from the app
-2026-12-01
-*Ask your own Claude or Codex for a film from inside Spliced, and follow each step it takes.*
-
-**Ask your AI**, at the foot of the sidebar (or <kbd>⌘J</kbd>), opens a drawer on the right. Say what the film is
-for and pick which AI does the work: Claude Code on your Claude plan, or Codex on your ChatGPT plan, whichever is
-signed in on this machine. Its work shows as plain steps (Reading the profile, Writing the plan, Rendering a draft),
-its messages to you show between them, and the film it starts is named with a way to it in Build. Ask again in the
-same session and it carries on where it was; in Build, **Send notes to your AI** sends the film's open notes to the
-session making it. If no AI is signed in, the drawer gives the command to sign in.
-
-A session is fenced in, since nobody is there to say yes to each step: it works in the project with Spliced's own
-commands, can't read your service keys, and a Codex session reaches no network. Everything it did is kept in the
-project's `.cache/agent/`, for you.
-
-![The drawer beside Build: a request, the steps it took and its answer](changelog/ask-your-ai.jpg)
-
-## Share your house style with your team
-2026-12-01
-*`spliced push` and `spliced pull` keep a project's profiles, templates, skills and settings on a Spliced Cloud, so a teammate starts with them.*
-
-Sign in once with `spliced cloud login <address>`: Spliced shows a code, you approve it in your browser, and this
-machine is signed in (the sign-in stays in your own settings, never in the project). `spliced cloud link <team>`
-picks the team. Then `spliced push` sends your profiles with their rules, film templates, the skills you wrote,
-the team's settings, music, uploads and the reference library's breakdowns, and `spliced pull` brings a teammate's
-changes into your project. Reference films are only listed until someone asks for them, since they are big. Keys,
-renders and caches never leave your machine.
-
-A pull never writes over a change of yours: when you both changed a file, yours stays and the team's is put beside
-it as `<file>.theirs`, until you pick one with `spliced cloud resolve`. Your AI can pull and see what a push would
-send, but the push itself is yours.
 
 ## Films from a plan look designed
 2026-11-30

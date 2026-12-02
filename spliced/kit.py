@@ -2,7 +2,7 @@
 the project's remotion/ folder.
 
 A project's films are made with one engine (spliced.json "engine", paths.ENGINE): HyperFrames, the default, which
-needs Node.js 22 and its own Chrome (`spliced runtime install` gets both into Spliced's own folder), or Remotion,
+needs Node.js 22 and its own Chrome (`spliced setup` gets the Chrome ready), or Remotion,
 which needs this kit and a licence of its own above small teams. `spliced kit` says, per engine, what works here.
 
 Two kinds of file. The kit's own (the motion library in src/lib, the specimens, docs/CRAFT.md, MOTION-SYSTEMS.md,

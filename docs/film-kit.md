@@ -11,7 +11,7 @@ A project's films are made with one of two engines, named by `engine` in `splice
 
 | Engine | What it is | What it needs |
 | --- | --- | --- |
-| `hyperframes` | A new project's. Open source (Apache 2.0). Your AI writes a short plan of the film's scenes and Spliced writes the film from it: see [Render and review](rendering.md) | Node.js 22, the HyperFrames command line and its Chrome. `spliced setup` gets the last two ready; `spliced runtime install` gets all three into Spliced's own folder |
+| `hyperframes` | A new project's. Open source (Apache 2.0). Your AI writes a short plan of the film's scenes and Spliced writes the film from it: see [Render and review](rendering.md) | Node.js 22, the HyperFrames command line and its Chrome. `spliced setup` gets the last two ready; `spliced doctor` gives the command for Node.js on your machine |
 | `remotion` | The film kit on this page, in your project's `remotion/` folder | Node.js and the kit's packages, and a Remotion licence of your own above small teams |
 
 ```bash

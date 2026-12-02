@@ -4,6 +4,13 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## A new icon for the Mac app
+2026-12-01
+*Spliced's Mac app now has the white mark on black.*
+
+The app's icon in the Dock and in Applications is the Spliced mark in white on near-black. Nothing else about the
+app changes.
+
 ## HyperFrames by default
 2026-12-01
 *A new project makes its films with HyperFrames, and Setup says, for each engine, what works on this machine.*

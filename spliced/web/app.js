@@ -288,7 +288,7 @@ function connectLive() {
     else if (m.type === "restart") toast("The toolbox's code changed: restarting it", 2400);
     else if (m.type === "code-error") codeError(m.error);
     else if (m.type === "code") codeChanged("code");
-    else if (m.type === "library") codeChanged("library");
+    else if (m.type === "library") { if (m.removed) { dropFilms(m.removed); if (m.data) booted.data = m.data; } else codeChanged("library"); }   // a film taken out: its scenes go where they stand
     else if (m.type === "uploads") loadUploads().then(() => { if (!detailKey || !detailKey.startsWith("uploads/") || BY_KEY[detailKey]) rerender(); });
     else if (m.type === "state") { if (m.client !== CLIENT && m.rev !== state.rev) pull(m.by, m.summary); }
     else if (m.type === "family") loadElsewhere().then(() => {   // another workspace changed: lists redraw, open pages stay put
@@ -830,6 +830,32 @@ function masonry(grid, n) {
    the scrollbar tells the truth. A place becomes its card when it comes within NEAR of the window and goes back
    to an empty box, at the height the card had, when it leaves. A library of thousands of scenes then costs what
    a screenful costs. Anything that looks for a scene's card by its key finds its place too ([data-key]). */
+/* ---------- a reference film taken out of the library (remove_reference.py, from the Films view or the command line):
+   its scenes leave every list where they stand, with no reload. The Library is windowed, so a scene there is a card
+   or its place (.card-ph), and both go. Boards, films and moments keep their references and show them as missing. */
+function dropFilms(slugs) {
+  const gone = new Set((slugs || []).filter((x) => FILMS[x] && !FILMS[x].own && x !== "uploads"));
+  if (!gone.size) return false;
+  for (const x of gone) delete FILMS[x];
+  for (let i = L.films.length - 1; i >= 0; i--) if (gone.has(L.films[i].slug)) L.films.splice(i, 1);
+  for (let i = SCENES.length - 1; i >= 0; i--) if (gone.has(SCENES[i].film)) { delete BY_KEY[SCENES[i].key]; SCENES.splice(i, 1); }
+  const ff = ui.filters.film;
+  if (ff) { for (const x of gone) ff.delete(x); if (!ff.size) delete ui.filters.film; }
+  if (fpop) paintFpop();
+  const r = route(), [bpath] = ui.base.replace(/^#\/?/, "").split("?"), base = bpath.split("/");
+  if (base[0] === "film" && gone.has(base[1])) ui.base = "#/films";
+  if (r.view === "scene" && gone.has(r.parts[1])) { location.hash = ui.base; return true; }   // (the view behind it is drawn again)
+  if (r.view === "film" && gone.has(r.parts[1])) { location.hash = "#/films"; return true; }
+  const grid = $(".grid.lib");
+  if ($("#main").dataset.view === "scenes" && grid?._cards) {
+    const keep = [];
+    for (const c of grid._cards) { if (gone.has(c.s.film)) { libIO?.unobserve(c.el); c.el.remove(); } else keep.push(c); }
+    grid._cards = keep; viewOrder = keep.map((c) => c.s.key);
+    if (!keep.length) render(); else { grid._n = null; masonry(grid, colsFor(grid)); }
+    renderTray(); paintNavCounts();
+  } else rerender();
+  return true;
+}
 const NEAR = 1400;
 let libIO = null;
 // A place is as tall as its card will be: the picture's shape, plus what a card adds around it (the caption when
@@ -1923,11 +1949,12 @@ function renderFilms() {
   const grid = h(`<div class="films"></div>`);
   list.forEach((f, i) => {
     const pal = (f.style_signature?.palette || []).slice(0, 6);
-    const el = h(`<div class="film" style="animation-delay:${Math.min(i, 20) * 20}ms" title="${esc(f.summary)}" data-search="${esc([f.title, f.brand, f.slug, f.category, f.voice, (f.music_feel || []).join(" "), f.summary, (f.signature_moves || []).map((m) => m.name).join(" ")].join(" "))}">
-      <h3>${esc(f.title)}</h3><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
+    const el = h(`<div class="film" style="animation-delay:${Math.min(i, 20) * 20}ms" title="${esc(f.summary)}" data-slug="${esc(f.slug)}" data-search="${esc([f.title, f.brand, f.slug, f.category, f.voice, (f.music_feel || []).join(" "), f.summary, (f.signature_moves || []).map((m) => m.name).join(" ")].join(" "))}">
+      <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: its scenes in Library, remove it from the library">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
       <div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div></div>`);
     el.prepend(filmPreview(f));
     el.onclick = () => (location.hash = `#/film/${f.slug}`);
+    $('[data-a="more"]', el)?.addEventListener("click", (e) => { e.stopPropagation(); filmMenu(e.currentTarget, f); });
     grid.append(el);
   });
   main.append(grid);
@@ -1948,7 +1975,7 @@ function renderFilm(slug) {
       <button class="icon-btn sm sq ghost" data-a="moment" title="Save the frame the film is on as a moment (K)">${icon("bookmark-plus")}</button>
       <button class="icon-btn sm ghost" data-a="filter">${icon("library-big")}Its scenes in Library</button>
       <button class="icon-btn sm ghost" data-a="new-profile" title="Start a profile from this film: its palette, type and moves become a look to explore in your own films">${icon("palette")}Start a profile</button>
-      <span class="brief-slot"></span></div>
+      <span class="brief-slot"></span>${server && slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: remove it from the library">${icon("ellipsis")}</button>` : ""}</div>
     <div class="hero"><video controls preload="metadata" src="${fileUrl(f.file)}"></video>
       <div><p class="summary">${esc(f.summary)}</p>
       ${sig.palette ? `<div class="swatches">${sig.palette.map((p) => `<span class="sw" data-c="${esc(p.hex)}" title="Copy ${esc(p.hex)}"><i style="background:${esc(p.hex)}"></i>${esc(p.name || p.hex)}</span>`).join("")}</div>` : ""}
@@ -1962,6 +1989,7 @@ function renderFilm(slug) {
     title: `Copy a prompt for ${SP.ai} to rebuild this whole film, scene by scene: as it is, or in one of your profiles`,
     make: (v) => filmBrief(slug, v), msg: `Copied: paste it to ${SP.ai} to rebuild ${f.title}` }));
   $('[data-a="new-profile"]', page).onclick = () => window.Profiles.create(f);
+  $('[data-a="more"]', page)?.addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
   $('[data-a="filter"]', page).onclick = () => { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); };
   const bar = $(".bigbar", page), hero = $(".hero video", page);
   for (const s of f.scenes) bar.append(h(`<div class="seg-s" style="left:${(s.start / f.duration) * 100}%;width:${((s.end - s.start) / f.duration) * 100}%;background:${ROLE_COL[s.role] || "#777"}">${s.end - s.start > f.duration / 30 ? s.id : ""}</div>`));
@@ -1998,6 +2026,83 @@ function renderFilm(slug) {
   ViewSearch.attach($(".view-head", page), `film.${slug}`, { placeholder: slug === "system-moves" ? "Search the moves" : "Search this film's scenes", root: page, cards: ".grid > .card",
     text: (el) => { const s = BY_KEY[el.dataset.key]; return s ? `${s.key} ${s.text} ${[s.role, s.world, ...(s.motion || []), ...(s.camera || []), ...(s.subject || [])].join(" ")}` : ""; },
     count: (n, total, q) => (fmeta.textContent = q ? `${n} of ${total} scenes` : fwas) });
+}
+
+/* ---------- removing a reference film: its menu, and a sheet that says what goes and where it is still used ---------- */
+function filmMenu(anchor, f, onPage = false) {
+  const items = [...(onPage ? [] : [{ value: "scenes", html: `${icon("library-big")}<span class="lbl">Its scenes in Library</span>` }]),
+    { value: "remove", sep: !onPage, danger: true, html: `${icon("trash-2")}<span class="lbl">Remove from library…</span>` }];
+  menu(anchor, items, (v) => {
+    if (v === "scenes") { ui.filters = { film: new Set([f.slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); }
+    else if (v === "remove") removeFilmSheet(f);
+  });
+}
+const rmUse = (u) => {
+  const what = esc(u.what || "");
+  if (u.kind === "board") return `Board <a href="#/boards/${encodeURIComponent(u.name)}" title="Open the board">${esc(u.name)}</a>: ${what}`;
+  if (u.kind === "film") return `Film <a href="#/build/${encodeURIComponent(u.name)}" title="Open the film in Build">${esc(u.title || u.name)}</a>: ${what}`;
+  if (u.kind === "profile") return `Profile <a href="#/profiles" title="Open Profiles">${esc(u.name)}</a>: ${what}`;
+  if (u.kind === "doc") return `<code>${esc(u.name)}</code> ${what}`;
+  return `${esc(u.name[0].toUpperCase() + u.name.slice(1))}: ${what}`;
+};
+const mb = (n) => (n >= 1e5 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+let rmSheet = null;
+async function removeFilmSheet(f) {
+  if (rmSheet) return;
+  let p;
+  try {
+    const r = await fetch(`/api/references/${encodeURIComponent(f.slug)}`, { cache: "no-store" });
+    p = await r.json();
+    if (!r.ok) throw new Error(p.error || "Spliced couldn't read the film");
+  } catch (e) { toast(String(e.message || e), 4200); return; }
+  const n = p.scenes, scenesW = SP.term("scene", n === 1 ? "scene" : "scenes"), used = p.used || [];
+  const goes = [
+    p.file ? `The film, <code>${esc(p.file)}</code> (${mb(p.file_size)})` : "",
+    p.breakdown ? `Its ${n} ${scenesW}, their ${p.stills} still${p.stills === 1 ? "" : "s"}, and the ${SP.term("breakdown")}${p.notes.length ? " with its notes" : ""}` : "",
+    p.row ? "Its line in <code>library/references.tsv</code>" : "",
+    p.jobs.length ? `The import${p.jobs.length === 1 ? "" : "s"} that brought it in` : "",
+    p.file_kept ? `Not the film's file: ${esc(p.file_kept)}` : "",
+  ].filter(Boolean);
+  rmSheet = h(`<div class="imp-scrim rm"><div class="imp-sheet rm-sheet" role="dialog" aria-label="Remove a film from the library">
+    <div class="imp-head"><h2>Remove ${esc(p.title)} from the library?</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
+    <p class="imp-lead">Its ${n} ${scenesW} leave the Library. Nothing is deleted for good: Spliced keeps it in <code>.cache/removed/</code>, and Undo, or <code>${esc(SP.cmd("reference", "restore", p.slug))}</code>, puts it back.</p>
+    <h3 class="rm-h">What goes</h3><ul class="rm-list">${goes.map((x) => `<li>${x}</li>`).join("")}</ul>
+    <h3 class="rm-h">Still used</h3>${used.length ? `<p class="rm-note">These stay as they are, and show its scenes as missing until it is back.</p><ul class="rm-list used">${used.map((u) => `<li>${rmUse(u)}</li>`).join("")}</ul>`
+      : `<p class="rm-note">No ${SP.term("board")}, film, ${SP.term("moment")} or ${SP.term("profile")} uses its scenes.</p>`}
+    ${p.busy.length ? `<p class="rm-warn">${icon("triangle-alert")}It is still being imported. Cancel the import first, under Add reference.</p>` : ""}
+    <div class="imp-foot"><span class="imp-hint"></span><button class="icon-btn" data-a="no" title="Keep the film (Esc)">Cancel</button>
+      <button class="icon-btn rm-go" data-a="go" title="Take the film and its scenes out of the library" ${p.busy.length ? "disabled" : ""}>${icon("trash-2")}Remove film</button></div></div></div>`);
+  document.body.append(rmSheet);
+  const sheet = rmSheet;
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const close = () => { if (rmSheet !== sheet) return; rmSheet = null; sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  $('[data-a="x"]', sheet).onclick = close; $('[data-a="no"]', sheet).onclick = close;
+  sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
+  sheet.addEventListener("click", (e) => { if (e.target.closest(".rm-list a")) close(); });
+  sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+  $('[data-a="no"]', sheet).focus();
+  const go = $('[data-a="go"]', sheet);
+  go.onclick = async () => {
+    go.disabled = true; go.lastChild.textContent = "Removing…";
+    let j = {};
+    try {
+      const r = await fetch(`/api/references/${encodeURIComponent(p.slug)}`, { method: "DELETE" });
+      j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Spliced couldn't remove it");
+    } catch (e) { toast(String(e.message || e), 5200); go.disabled = false; go.lastChild.textContent = "Remove film"; return; }
+    close();
+    dropFilms([p.slug]);
+    toast(`Removed ${p.title}: its ${n} scene${n === 1 ? "" : "s"} left the Library`, 8000, [{ label: "Undo", run: () => restoreFilm(p.slug, p.title) }]);
+  };
+}
+async function restoreFilm(slug, title) {
+  try {
+    const r = await fetch(`/api/references/${encodeURIComponent(slug)}/restore`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Spliced couldn't put it back");
+    toast(`${title} is back in the library`, 2400);
+    codeChanged("library");   // (a film coming back is a new library: the tab reloads with it as soon as nobody is busy)
+  } catch (e) { toast(String(e.message || e), 5200); }
 }
 
 /* ---------- moments: the exact frames the person points at ("acme-launch/s12 @ 0:42.51") ---------- */

@@ -453,6 +453,11 @@ select, .bx-select {
 .film .film-media { border-radius: var(--radius); box-shadow: 0 0 0 1px var(--border); transition: box-shadow 0.15s; }
 .film:hover .film-media { box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-md); }
 .film h3 { margin: 12px 0 2px; font-size: 14.5px; font-weight: 500; letter-spacing: -0.012em; }
+.film .film-t { display: flex; align-items: flex-start; gap: 6px; }
+.film .film-t h3 { flex: 1; min-width: 0; }
+.film .film-t .icon-btn { margin-top: 8px; opacity: 0; transition: opacity 0.15s; }
+.film:hover .film-t .icon-btn, .film .film-t .icon-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .film .film-t .icon-btn { opacity: 1; } }
 .film .k { font-size: 12.5px; color: var(--muted-foreground); display: flex; gap: 0; flex-wrap: wrap; }
 .film .k span + span::before { content: "·"; margin: 0 6px; color: var(--subtle-foreground); }
 .film .fpal { display: flex; height: 3px; margin-top: 10px; border-radius: 2px; overflow: hidden; opacity: 0.85; }
@@ -2776,3 +2781,16 @@ body.dropping[data-drop-profile][data-drop-link]::after { content: "Drop to draf
 .nav-act.on .i { color: var(--foreground); }
 /* a plug-in's buttons in Build's toolbar (SP.slot "build.toolbar") sit with the others */
 .bx-plug { display: contents; }
+
+/* ---------- removing a reference film (app.js removeFilmSheet): what goes, where it is still used ---------- */
+.rm-sheet { width: min(560px, 92vw); }
+.rm-sheet .imp-lead code, .rm-list code { font: 12px var(--mono); }
+.rm-h { margin: 16px 0 6px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+.rm-list { margin: 0; padding: 0; list-style: none; }
+.rm-list li { padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.rm-list a { color: var(--foreground); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
+.rm-note { margin: 0 0 6px; font-size: 12.5px; color: var(--muted-foreground); line-height: 1.5; }
+.rm-warn { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 13px; color: var(--red); }
+.rm-sheet .icon-btn.rm-go, .rm-sheet .icon-btn.rm-go:hover { background: var(--splice-danger); border-color: var(--splice-danger); color: var(--splice-ink); font-weight: 600; }
+.rm-sheet .icon-btn.rm-go:hover { filter: brightness(1.08); }
+.rm-sheet .icon-btn.rm-go .i { color: var(--splice-ink); }

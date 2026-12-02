@@ -36,7 +36,9 @@ A [plug-in](plugins.md) you have installed beside Spliced can add commands of it
 
 | Command | What it does |
 | --- | --- |
-| `spliced reference` | Add a reference film from a link or a file, and run the machine pass |
+| `spliced reference` | Add a reference film from a link or a file, and run the machine pass. `status`, `rename`, `cookies` |
+| `spliced reference remove <film>` | Take a film out of the library, with all its scenes. Says what goes and where it is still used, then asks. `--dry-run`, `--yes` |
+| `spliced reference restore <film>` | Put a removed film back, from `.cache/removed/` |
 | `spliced import <folder>` | Bring in a folder of pictures, clips and films you already have. `--go` to do it |
 | `spliced imports` | The import queue: `add`, `list`, `cancel`, and `next` and `done` for an agent picking a job up |
 | `spliced uploads` | Uploaded images, GIFs and clips: `list`, `add`, `edit`, `pending`, `set` |

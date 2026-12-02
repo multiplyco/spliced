@@ -290,6 +290,21 @@ def reference_add(a):
     return text(*run(*args, *(["--no-breakdown"] if a.get("breakdown") is False else [])))
 
 
+def reference_remove(a):
+    film = need(a, "film", r"[a-z0-9]+(-[a-z0-9]+)*", "a reference film's slug, like acme-launch")
+    if not isinstance(a.get("confirm"), bool):
+        raise Bad("`confirm` is needed: false to see what would go and where it is still used, true once the person has said yes")
+    if a["confirm"] is not True:   # without the person's yes, only what would go and where it is still used
+        ok, out = run("reference", "remove", film, "--dry-run")
+        return text(ok, out + ("\n\nNothing was removed. Tell the person what goes and where it is still used; call again with "
+                               "confirm: true only once they have said yes." if ok else ""))
+    return text(*run("reference", "remove", film, "--yes"))
+
+
+def reference_restore(a):
+    return text(*run("reference", "restore", need(a, "film", r"[a-z0-9]+(-[a-z0-9]+)*", "a removed film's slug")))
+
+
 def film_kit(a):
     action = a.get("action") or "status"
     if action not in ("status", "install", "update", "starter"):
@@ -477,6 +492,13 @@ TOOLS = [
     ("reference_add", reference_add, "Queue reference films to add to the library from links (YouTube, Vimeo, X, LinkedIn) or file paths. Spliced downloads and analyses them; follow with imports to see progress.",
      S({"links": {"type": "array", "items": STR}, "name": {"type": "string", "description": "For one link: its slug, kebab-case brand-what"},
         "breakdown": {"type": "boolean", "description": "false: download and analyse only"}}, ["links"])),
+    ("reference_remove", reference_remove, "Take a reference film out of the library, with all its scenes: its file, breakdown, stills and notes. "
+     "With confirm false it changes nothing and says what would go and where its scenes are still used (boards, films, moments, profiles): tell the "
+     "person, and call again with confirm true only once they have said yes. Nothing that uses it is changed, and the film is kept to put back (reference_restore).",
+     S({"film": {"type": "string", "description": "The reference film's slug, as library_search shows it before the /"},
+        "confirm": {"type": "boolean", "description": "true removes it, once the person has agreed. false only says what would go"}}, ["film", "confirm"])),
+    ("reference_restore", reference_restore, "Put back a reference film removed from the library (the newest removal of it), with its scenes.",
+     S({"film": {"type": "string", "description": "The removed film's slug"}}, ["film"])),
     ("film_kit", film_kit, "The film kit in the project's remotion/ folder (the motion library, specimens, craft and sound docs, UI sounds). status: installed and current? "
      "install / update: put this Spliced's kit in (files changed by hand are left alone and listed) and start installing its packages "
      "(Remotion, React) in the background; status says when they are in. starter: add the example films, to read, render and borrow from.",

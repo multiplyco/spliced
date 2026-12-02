@@ -60,6 +60,9 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
   GET  /api/assets                      the asset library: every still, clip and sound across films (film.py)
   GET  /api/imports   POST /api/imports {urls, slug?, breakdown?}   POST .../<id>/cancel|retry   DELETE .../<id>
                                          Add reference: paste a link, it's downloaded, analysed, broken down (importer.py)
+  GET  /api/references/<film>   what removing it would take out, and where its scenes are still used
+  DELETE /api/references/<film>   take it out of the library (kept in .cache/removed/)   POST .../<film>/restore   put it back
+                                         (remove_reference.py; the event {type: "library", removed: [film]} lets tabs drop its scenes)
   GET  /api/productions/<slug>/assets   every still and clip the film uses (spliced film assets)
   GET  /api/productions/<slug>/takes   PATCH /api/productions/<slug>/takes/<track> {take}   (sound takes: spliced film takes)
 What installed plug-ins add (plugins.py): their routes under /api/, matched after these and behind the same guard,
@@ -85,7 +88,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "remove_reference.py", "build_library.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -107,6 +110,7 @@ import projects
 import skillset
 import connect
 import preview
+import remove_reference
 import shlex
 import shutil
 import socket
@@ -323,6 +327,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, film.summaries())
         if url.path == "/api/own-films":  # the project's own films, beat by beat, for the Library (film.own_films)
             return self._json(200, {"films": film.own_films()})
+        rm = re.fullmatch(r"/api/references/([a-z0-9-]+)", url.path)
+        if rm:   # what removing a reference film would take out, and where its scenes are still used (remove_reference.plan)
+            try:
+                return self._json(200, remove_reference.plan(rm.group(1)))
+            except remove_reference.Refused as e:
+                return self._json(404, {"error": str(e)})
         m = re.fullmatch(r"/api/productions/([\w.-]+)", url.path)
         if m:
             p = film.production(m.group(1))
@@ -855,6 +865,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             with LOCK:
                 publish({"type": "focus", "target": target, "by": str(body.get("by") or "claude"), "note": body.get("note", "")})
             return self._json(200, {"ok": True})
+        rm = re.fullmatch(r"/api/references/([a-z0-9-]+)/restore", urlsplit(self.path).path)
+        if rm:   # put back a film removed from the library (remove_reference.restore): open tabs reload with it
+            try:
+                r = remove_reference.restore(rm.group(1))
+                with LOCK:
+                    library_changed()
+                return self._json(200, r)
+            except (remove_reference.Refused, OSError) as e:
+                return self._json(400, {"error": str(e)})
         if self.path == "/api/reload-library":
             with LOCK:
                 KNOWN[0] = ts.known_scenes()
@@ -873,6 +892,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._uploaded(uploads.remove(um.group(1)))
             except KeyError as e:
                 return self._json(404, {"error": str(e).strip("'\"")})
+        rm = re.fullmatch(r"/api/references/([a-z0-9-]+)", urlsplit(self.path).path)
+        if rm:   # take a reference film out of the library, with all its scenes (remove_reference.remove; kept to restore)
+            try:
+                r = remove_reference.remove(rm.group(1), by="browser")
+                with LOCK:
+                    library_changed()
+                return self._json(200, r)
+            except remove_reference.Refused as e:
+                return self._json(400, {"error": str(e)})
+            except OSError as e:
+                return self._json(500, {"error": f"the film couldn't be removed: {e}"})
         im = re.fullmatch(r"/api/imports/(\w+)", urlsplit(self.path).path)
         if im:
             try:
@@ -1042,6 +1072,30 @@ def _stamp(paths):
 
 DATA_JS = paths.LIBRARY_JSON  # the library index: when it changes, open tabs reload
 CODE = {"web": _stamp(_web_files()), "data": _stamp([DATA_JS]), "error": ""}
+
+
+def _library_films():
+    """The films' slugs in the library index as it is on disk (None when it can't be read)."""
+    try:
+        with open(DATA_JS) as f:
+            return {x.get("slug") for x in json.load(f).get("films", []) if isinstance(x, dict)}
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+LIB_FILMS = [_library_films()]
+
+
+def library_changed():
+    """The library index changed: tell open tabs. When films only went (a film removed from the library), they take
+    those films' scenes out where they stand, with no reload; anything else and they reload. Call with LOCK held."""
+    data, now = _stamp([DATA_JS]), _library_films()
+    was, LIB_FILMS[0] = LIB_FILMS[0], now
+    KNOWN[0] = ts.known_scenes()
+    film._LIB = None   # (film.library() keeps the scenes it read: missing references are judged on the new library)
+    CODE["data"] = data
+    gone = sorted(was - now) if was is not None and now is not None and now < was else []
+    publish({"type": "library", "data": data, **({"removed": gone} if gone else {})})
 
 
 def library_is_stale():
@@ -1278,8 +1332,7 @@ def _watch_code():
             web, data = _stamp(_web_files()), _stamp([DATA_JS])
             with LOCK:
                 if data != CODE["data"]:
-                    KNOWN[0] = ts.known_scenes()
-                    publish({"type": "library", "data": data})
+                    library_changed()
                 if web != CODE["web"]:
                     publish({"type": "code", "web": web})
                 CODE["web"], CODE["data"] = web, data
@@ -1303,6 +1356,7 @@ if __name__ == "__main__":
             print(f"Spliced: some films have problems and are left out until fixed ({paths.CLI} library --check):\n  "
                   + "\n  ".join((r.stdout + r.stderr).strip().splitlines()[:12]), flush=True)
         CODE["data"] = _stamp([DATA_JS])
+        LIB_FILMS[0] = _library_films()
     if not os.path.exists(ts.STATE):
         ts.save(STATE[0])
     if not restarted and not running():   # a fresh clone or worktree: its films can't render until remotion/ has its packages

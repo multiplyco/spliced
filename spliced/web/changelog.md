@@ -4,7 +4,7 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
-## A change to the project's settings no longer cuts what the app was doing
+## A settings change no longer cuts what the app was doing
 2026-12-02
 *When Spliced restarts for new settings, it finishes what it was working on first, so nothing in the app fails.*
 

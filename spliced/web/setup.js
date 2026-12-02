@@ -67,7 +67,8 @@ const CONNECT = [
   ["Figma", "Your designs, for what the code doesn't show yet"],
 ];
 const STATE = { ok: ["check", "Ready"], missing: ["x", "Missing"], off: ["circle", "Not added"] };
-const rich = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");   // `spliced voice` in the doctor's words reads as code here
+const rich = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>")   // `spliced voice` in the doctor's words reads as code here
+  .replace(/https:\/\/[^\s<`]*[^\s<`.,;:)]/g, (u) => `<a href="${u}" target="_blank" rel="noopener" title="Open ${u} in your browser">${u.replace(/^https:\/\//, "")}</a>`);   // and an address is a link
 // a fix that is a command gets a copy button: Spliced's own command however it is installed here (spliced, npx …), or a known tool's
 const isCommand = (fix) => fix.startsWith(SP.cmd() + " ") || /^(spliced|npx|uv|brew|cd|npm|git|codex|claude) /.test(fix);
 

@@ -11,9 +11,9 @@ order: 2
 npx -y spliced-app setup my-films
 ```
 
-That makes a project in `my-films`, gives your AI Spliced's skills and tools, gets HyperFrames ready to render its films, and opens the app. It takes about a minute. `setup` is safe to run again: it only does what is still missing.
+That makes a project in `my-films`, gives your AI Spliced's skills and tools, installs the [film kit](film-kit.md), renders the example film and opens the app. It takes about a minute. `setup` is safe to run again: it only does what is still missing.
 
-A project's films are made with HyperFrames, which is open source, unless you choose Remotion: `spliced setup my-films --engine remotion` installs the [film kit](film-kit.md) and renders its example film. Remotion needs a licence of its own above small teams.
+A project's films are made with Remotion unless you choose HyperFrames. Remotion is free for individuals and small teams and needs a company licence above that: see [its licence](https://www.remotion.dev/license). HyperFrames is the open-source alternative: `spliced setup my-films --engine hyperframes` gets its command line and Chrome ready instead of the film kit. See [Two engines](film-kit.md#two-engines).
 
 If you would rather have your AI do it, the home page has [one message to paste](https://spliced.video/#works).
 

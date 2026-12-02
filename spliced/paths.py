@@ -211,12 +211,26 @@ REFERENCE = _p(LAYOUT["reference"])
 
 # films in production
 REMOTION = _p(LAYOUT["remotion"])
-# What the project's new films are made with (spliced.json "engine"): "hyperframes", the default (open source, renders
-# with Node.js 22 and its own Chrome), or "remotion" (the film kit in remotion/; Remotion needs a licence of its own
-# above small teams). A project from before the choice that has a remotion/ folder keeps Remotion.
-ENGINES = ("hyperframes", "remotion")
-ENGINE = CONFIG["engine"] if CONFIG.get("engine") in ENGINES else "remotion" if os.path.isdir(REMOTION) else "hyperframes"
-FILMS =os.path.join(REMOTION, "src", "films")
+# What the project's new films are made with (spliced.json "engine", which `spliced init` writes): "remotion" (the film
+# kit in remotion/; free for individuals and small teams, a company licence above that) or "hyperframes" (open source,
+# renders with Node.js 22 and its own Chrome). A project that names neither uses Remotion, as every project did before
+# there was a choice, unless all it has is HyperFrames films (videos/<slug>/ or a folder's, and no remotion/).
+ENGINES = ("remotion", "hyperframes")
+
+
+def _hyperframes_only():
+    """No remotion/ folder, and at least one HyperFrames film (a folder with index.html or film.json)."""
+    if os.path.isdir(REMOTION):
+        return False
+    for base in [_p(LAYOUT["videos"])] + [folder_path(f["folder"]) for f in FOLDERS]:
+        for s in os.listdir(base) if os.path.isdir(base) else []:
+            if not s.startswith(".") and any(os.path.isfile(os.path.join(base, s, f)) for f in ("index.html", "film.json")):
+                return True
+    return False
+
+
+ENGINE = CONFIG["engine"] if CONFIG.get("engine") in ENGINES else "hyperframes" if _hyperframes_only() else "remotion"
+FILMS = os.path.join(REMOTION, "src", "films")
 OUT = os.path.join(REMOTION, "out")                 # a Remotion film's renders when it is in no folder
 HOUSE_MD = os.path.join(REMOTION, "docs", "HOUSE.md")   # house rules from before profiles (profiles.py takes them in)
 

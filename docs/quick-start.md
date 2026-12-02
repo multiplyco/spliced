@@ -14,7 +14,7 @@ spliced setup ~/films/mine
 cd ~/films/mine
 ```
 
-One command does the first four things: it makes the project (a folder with a `spliced.json` in it), gives your AI Spliced's skills and tools, gets HyperFrames ready to render its films, and opens the app. Run it again any time: it only does what is still missing. See [The project folder](project.md). With `--engine remotion` the project makes its films with Remotion instead, and `setup` installs the [film kit](film-kit.md) with an example film already rendered.
+One command does the first four things: it makes the project (a folder with a `spliced.json` in it), gives your AI Spliced's skills and tools, installs the [film kit](film-kit.md) with an example film already rendered, and opens the app. Run it again any time: it only does what is still missing. See [The project folder](project.md). The film kit is built on Remotion, which is free for individuals and small teams and needs a company licence above that; with `--engine hyperframes` the project makes its films with HyperFrames, the open-source alternative, instead.
 
 `spliced init` makes only the project, if you want the steps one at a time.
 

@@ -45,15 +45,18 @@ says the same and asks first; your AI's tool for it only looks until the person 
 The app's icon in the Dock and in Applications is the Spliced mark in white on near-black. Nothing else about the
 app changes.
 
-## HyperFrames by default
+## A project names its engine: Remotion or HyperFrames
 2026-12-01
-*A new project makes its films with HyperFrames, and Setup says, for each engine, what works on this machine.*
+*A project says what its films are made with, Remotion or HyperFrames, and Setup says, for each, what works on this machine.*
 
-A project now says what its films are made with: `"engine"` in `spliced.json`. New projects use HyperFrames, which is
-open source. Remotion is still there for anyone who has its licence (it needs one of its own above small teams):
-`spliced kit engine remotion` switches a project, and a project that already has a `remotion/` folder keeps Remotion.
-`spliced setup` on a HyperFrames project gets its command line and Chrome ready instead of installing Remotion, and
-`spliced kit` and Setup say, for each engine, what works on this machine and how to fix what doesn't.
+A project now says what its films are made with: `"engine"` in `spliced.json`, written when the project is made.
+A new project uses Remotion, with the film kit and its example film, as before. Remotion is free for individuals and
+small teams and needs a company licence above that (remotion.dev/license), and Setup and `spliced setup` say so.
+HyperFrames is the open-source alternative: `spliced setup my-films --engine hyperframes` starts a project with it,
+and `spliced kit engine hyperframes` switches one. On a HyperFrames project, `spliced setup` gets its command line
+and Chrome ready instead of installing Remotion. A project that names no engine uses Remotion, unless all it has is
+HyperFrames films. `spliced kit` and Setup say, for each engine, what works on this machine and how to fix what
+doesn't. For plug-in developers, a plug-in can name the engine a new project starts with (the docs' Plug-ins page).
 
 ## Films from a plan look designed
 2026-11-30

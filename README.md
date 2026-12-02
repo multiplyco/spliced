@@ -41,14 +41,15 @@ Open your AI (Claude Code, Codex, Cursor or Gemini CLI) in a new, empty folder a
 > marks ✗, telling me what each fix installs before you run it, and leave the lines marked · alone. Finish by telling
 > me what to do next.
 
-About a minute later you have a project, your AI has Spliced's skills and tools, HyperFrames is ready to render its
-films, and the app is open in your browser. `setup` is safe to run again: it only does what is still missing, and after an
-update of Spliced it brings the project's skills and film kit up to date.
+About a minute later you have a project, your AI has Spliced's skills and tools, the film kit is in and its example
+film rendered, and the app is open in your browser. `setup` is safe to run again: it only does what is still missing,
+and after an update of Spliced it brings the project's skills and film kit up to date.
 
 By hand it is the same one command: `npx -y spliced-app setup my-films`.
 
 **What it needs.** macOS or Linux (Windows is not supported yet). [Node.js](https://nodejs.org/en/download) 18 or
-newer for the command above, and 22 or newer to render films (`spliced doctor` gives the command for your machine). [uv](https://docs.astral.sh/uv/getting-started/installation/), which
+newer, for the command above and for rendering (22 or newer for HyperFrames films; `spliced doctor` gives the command
+for your machine). [uv](https://docs.astral.sh/uv/getting-started/installation/), which
 runs Spliced's tools and fetches Python for them. To add films from a link you also want `ffmpeg` and `yt-dlp`:
 `spliced doctor` gives the command for your machine (with no Homebrew, `uv tool install static-ffmpeg` needs no
 password). Nothing else is required: no account, no service key.
@@ -66,7 +67,7 @@ Other ways in:
 git clone https://github.com/multiplyco/spliced && cd spliced
 uv tool install --editable .        # gives you the `spliced` command; edits to the checkout are live
 
-spliced setup ~/films/mine          # a project, your AI's skills, what renders its films, the app
+spliced setup ~/films/mine          # a project, your AI's skills, the film kit, the example film, the app
 cd ~/films/mine
 spliced doctor                      # what is set up on this machine, and the step that unlocks the next thing (in the app: Setup)
 spliced reference add "<link>"      # your first reference film: downloaded and analysed
@@ -126,12 +127,13 @@ choose that knowingly.
 
 ## Making films
 
-A project's films are made with one of two engines, named by `"engine"` in `spliced.json`. **HyperFrames** (open
-source, Apache 2.0) is a new project's: your AI writes a short plan of the film's scenes, Spliced writes the film
-from it, and HyperFrames renders it with Node.js 22 and a Chrome of its own. **Remotion** is optional, for anyone who
-has its licence: it is free for individuals and small teams and needs a paid licence above that. `spliced setup
---engine remotion` starts a project with it, `spliced kit engine remotion` switches one, and a project from before
-the choice with a `remotion/` folder keeps it. `spliced kit` says, for each engine, what works on this machine.
+A project's films are made with one of two engines, named by `"engine"` in `spliced.json`. **Remotion** is a new
+project's, with Spliced's film kit (below). Remotion is free for individuals and small teams and needs a company
+licence above that: see [its licence](https://www.remotion.dev/license). **HyperFrames** is the open-source alternative
+(Apache 2.0): your AI writes a short plan of the film's scenes, Spliced writes the film from it, and HyperFrames
+renders it with Node.js 22 and a Chrome of its own. `spliced setup --engine hyperframes` starts a project with it,
+`spliced kit engine hyperframes` switches one, and a project that names no engine uses Remotion unless all it has is
+HyperFrames films. `spliced kit` says, for each engine, what works on this machine.
 
 Spliced's film kit is a Remotion setup for making product films from your boards: a motion library where a film asks
 for roles (enter, move, camera) and a **motion profile** decides the curves, every move as a specimen (the Systems
@@ -150,7 +152,7 @@ are Spliced's, and `update` replaces them; a file you changed by hand is listed 
 kit as code in `remotion/src/profiles.generated.ts`, written by Spliced, so a film says `motion('acme')` and
 `profileTokens('acme')` and writes no profile by hand. Ask your AI to make
 a film and it follows the `make-film` skill (`spliced agents install` puts it in the project). Remotion is free for
-individuals and small teams and needs a paid licence above that.
+individuals and small teams and needs a company licence above that.
 
 ### Profiles
 
@@ -223,8 +225,9 @@ and `spliced doctor` says so. `spliced update` asks now. To turn it off: `"updat
 `spliced setup` brings a project's copies of Spliced's files (the skills, the film kit) up to date. The Mac app
 checks for itself and installs the update.
 
-`spliced setup` on a HyperFrames project fetches the HyperFrames command line from npm and the Chrome it renders with
-from Google's Chrome downloads, as the first render would otherwise. It goes online for them only then.
+`spliced setup` on a Remotion project installs the film kit's packages (Remotion, React) from npm. On a HyperFrames
+project it fetches the HyperFrames command line from npm and the Chrome it renders with from Google's Chrome
+downloads, as the first render would otherwise. It goes online for them only then.
 
 The typeface picker's Google Fonts tab shows each family in its own face, so while it is open the page loads those
 previews from Google Fonts (the request names the font, nothing about you or your project); a profile that uses a
@@ -275,6 +278,7 @@ tool is used.
 
 ## Licence
 
-Apache 2.0. See `LICENSE` and `NOTICE`. HyperFrames, which renders a new project's films, is Apache 2.0 too.
-Remotion is optional: making films with it needs a Remotion licence of your own above a certain company size, and
-Spliced does not include it.
+Apache 2.0. See `LICENSE` and `NOTICE`. Remotion, which renders a new project's films, is not part of Spliced:
+`spliced kit install` fetches it from npm, and it is free for individuals and small teams and needs a company licence
+of your own above that ([remotion.dev/license](https://www.remotion.dev/license)). HyperFrames, the open-source
+alternative, is Apache 2.0.

@@ -160,7 +160,7 @@ class Jobs(unittest.TestCase):
         """A fresh Mac: no yt-dlp anywhere. What the sheet shows is the sentence and the command, not a traceback."""
         for name, real in (("uv", shutil.which("uv")), ("python3", sys.executable)):
             os.symlink(real, os.path.join(self.bin, name))
-        path = os.pathsep.join([self.bin, "/usr/bin", "/bin"])
+        path = self.bin   # (only uv and Python: a machine running the tests may have yt-dlp or ffmpeg in its system folders)
         jid = self.py("j = importer.new_job('https://x.com/someone/status/1234567890123456789/video/1'); importer.work(j); print(j['id'])", PATH=path)
         j = self.job(jid)
         self.assertEqual((j["status"], j["steps"]["download"]["status"]), ("failed", "failed"))

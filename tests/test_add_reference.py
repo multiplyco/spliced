@@ -116,7 +116,7 @@ class Links(unittest.TestCase):
     # a machine without yt-dlp (a fresh Mac): one sentence with the command that gets it here, never a traceback
 
     def bare(self, *have):
-        """A PATH with only the system's folders, and stand-ins for the programs named."""
+        """A PATH with only stand-ins for the programs named (no system folders: a CI machine has ffmpeg there)."""
         d = tempfile.mkdtemp(prefix="bare-", dir=self.tmp)
         for name in have:
             p = os.path.join(d, name)
@@ -126,7 +126,7 @@ class Links(unittest.TestCase):
                 with open(p, "w") as f:
                     f.write("#!/bin/sh\nexit 0\n")
             os.chmod(p, 0o755)
-        return os.pathsep.join([d, "/usr/bin", "/bin"])
+        return d
 
     def no_program(self, r, program):
         self.assertNotEqual(r.returncode, 0)
@@ -162,7 +162,7 @@ class Links(unittest.TestCase):
 
     def test_a_ytdlp_that_wont_start(self):
         path = self.bare("ffmpeg", "ffprobe")
-        p = os.path.join(path.split(os.pathsep)[0], "yt-dlp")
+        p = os.path.join(path, "yt-dlp")
         with open(p, "wb") as f:
             f.write(b"\xcf\xfa\xed\xfe not a program for this machine")
         os.chmod(p, 0o755)

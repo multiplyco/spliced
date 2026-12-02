@@ -172,13 +172,13 @@ def _films_using(slug, key):
 
 def plan(slug):
     """What removing the film takes out, and where it is still used. Changes nothing."""
-    slug = _check(slug)
+    asked, have = _check(slug), films()
+    slug = next((x for x in have if x == asked), None)   # (the library's own name for it, never the one asked with, is a path)
+    if slug is None:
+        raise Refused(f"no film called {asked} in the library" + (f" (films: {', '.join(have[:12])}{' ...' if len(have) > 12 else ''})" if have else ""))
     head, rows = _tsv()
     row = next((r for r in rows if r and r[0] == slug), None)
     d = os.path.join(paths.REFS, slug)
-    if not row and not os.path.isdir(d):
-        have = films()
-        raise Refused(f"no film called {slug} in the library" + (f" (films: {', '.join(have[:12])}{' ...' if len(have) > 12 else ''})" if have else ""))
     b = _load(os.path.join(d, "breakdown.json"), {}) or {}
     a = _load(os.path.join(d, "analysis.json"), {}) or {}
     scenes = [s for s in b.get("scenes") or [] if isinstance(s, dict) and s.get("id")]
@@ -235,6 +235,7 @@ def remove(slug, by="someone"):
     """Take the film out of the library (see the module's help). Returns the plan, with `kept` (where it all went) and
     `restore` (the command that puts it back)."""
     p = plan(slug)
+    slug = p["slug"]
     if p["busy"]:
         raise Refused(f"{slug} is still being imported (import {', '.join(p['busy'])}): cancel it first "
                       f"({paths.CLI} imports cancel {p['busy'][0]}), then remove it")
@@ -275,7 +276,7 @@ def removals(slug=None):
     out = []
     for name in sorted(os.listdir(REMOVED)) if os.path.isdir(REMOVED) else []:
         note = _load(os.path.join(REMOVED, name, "removed.json"))
-        if isinstance(note, dict) and note.get("slug") and (slug is None or note["slug"] == slug):
+        if isinstance(note, dict) and SLUG.match(str(note.get("slug") or "")) and (slug is None or note["slug"] == slug):
             out.append({"slug": note["slug"], "title": note.get("title") or note["slug"], "at": note.get("at") or "",
                         "scenes": note.get("scenes") or 0, "kept": paths.rel(os.path.join(REMOVED, name)), "home": os.path.join(REMOVED, name)})
     return sorted(out, key=lambda x: (x["at"], x["kept"]), reverse=True)
@@ -289,7 +290,7 @@ def restore(slug):
     if not gone:
         raise Refused(f"nothing removed called {slug} to put back (.cache/removed/ has "
                       + (", ".join(sorted({x['slug'] for x in removals()})) or "nothing") + ")")
-    home = gone[0]["home"]
+    home, slug = gone[0]["home"], gone[0]["slug"]   # (the name it was kept under: what is put back is what was taken)
     note = _load(os.path.join(home, "removed.json"), {})
     head, rows = _tsv()
     if any(r and r[0] == slug for r in rows) or os.path.isdir(os.path.join(paths.REFS, slug)):

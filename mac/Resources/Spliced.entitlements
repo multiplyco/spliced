@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  What Spliced.app asks of the hardened runtime when it is signed for other Macs (build.sh with an identity): nothing.
+  What Spliced.app asks of the hardened runtime when someone signs a build with a Developer ID (mac/README.md, "Signing
+  your own build"; build.sh itself signs ad hoc and uses no hardened runtime): nothing.
   Each exception the runtime offers was checked, and none is needed:
   - allow-jit, allow-unsigned-executable-memory: the app's own process runs no JavaScript and no Python. The page runs
     in WebKit's own processes (signed by Apple, with their own entitlements); Python, Node, uv and Chrome each run as a

@@ -37,8 +37,8 @@ what a browser can't do.
 | `Sources/Spliced/StartWindow.swift`, `Settings.swift` | The start window; Settings (engine, reopen, command line tool) |
 | `Sources/Spliced/Debug.swift` | Screenshots and JavaScript for checks, only with `SPLICED_DEBUG=1` (`scripts/snap.swift`) |
 | `Resources/spliced` | The command inside the app: finds a Python and runs the bundled engine (its compiled files go to `~/Library/Caches/Spliced`, so the signed app is never written to) |
-| `Resources/Spliced.entitlements` | What the app asks of the hardened runtime: nothing, and why each exception isn't needed |
-| `build.sh` | Builds `build/Spliced.app` (`--dmg` for a disk image, `--universal` for Intel too, `--sign` to sign and notarise) |
+| `Resources/Spliced.entitlements` | What the app asks of the hardened runtime when someone signs a build with a Developer ID: nothing, and why each exception isn't needed |
+| `build.sh` | Builds `build/Spliced.app` (`--dmg` for a disk image, `--universal` for Intel too), signed ad hoc |
 
 Each project keeps its own port (8766 and up; 8765 is the terminal's). The server writes `.cache/server.json`, so
 `spliced board` and other commands find the window's server, and a `spliced open` in a terminal opens the running
@@ -79,62 +79,34 @@ and opens it. Either way the project windows come back. The page shows Update ap
 Settings; the log is `~/Library/Logs/Spliced/update.log`. While the release repo is private or has no release, a
 release copy says nothing. `SPLICED_RELEASES_URL` points a copy at a stand-in for checks.
 
-**Updates and signing.** A signed, notarised release updates the same way: the new app comes off the release's
-.dmg (downloaded by the app, so macOS doesn't quarantine it) with its signature and stapled ticket, and replaces this
-one. A copy running from the disk image, or from Downloads before it was moved (macOS runs that from a read-only
-place of its own), can't replace itself: Update app says to move it to Applications first. Sparkle isn't needed for
-this.
+**Updates of an app that isn't notarised.** The new app comes off the release's .dmg, downloaded by the app itself,
+so macOS doesn't quarantine it and it opens without asking again. A copy running from the disk image, or from
+Downloads before it was moved (macOS runs that from a read-only place of its own), can't replace itself: Update app
+says to move it to Applications first. Sparkle isn't needed for this.
 
-## Signing
+## Opening it the first time
 
-Without a signature from a Developer ID, the app runs only on the Mac that built it, and elsewhere only after the
-person allows it under System Settings, Privacy & Security. Signing needs the company's Apple Developer account.
+`build.sh` signs the app ad hoc, not with a Developer ID, and it isn't notarised. It runs on the Mac that built it. On
+another Mac, macOS refuses it the first time it is opened from a downloaded .dmg: open it once, then in **System
+Settings, Privacy & Security** choose **Open Anyway** for Spliced and confirm. After that it opens like any app, and
+its updates (above) don't ask again.
 
-**On a Mac, once:**
+## Signing your own build
 
-1. In the Apple Developer account (Certificates, Identifiers & Profiles), make a **Developer ID Application**
-   certificate, download it and double-click it, so it and its private key are in the login keychain.
-   `security find-identity -v -p codesigning` lists it as `Developer ID Application: <Company> (<TEAMID>)`.
-2. Store notarisation credentials in the keychain, under a profile name of your choosing. With an App Store Connect
-   API key (App Store Connect, Users and Access, Integrations, a key with the Developer role; download the .p8 once):
-
-   ```sh
-   xcrun notarytool store-credentials spliced --key ~/Downloads/AuthKey_<KEYID>.p8 --key-id <KEYID> --issuer <ISSUER-ID>
-   ```
-
-   Or with an Apple ID and an app-specific password (appleid.apple.com, Sign-In and Security, App-Specific
-   Passwords): `xcrun notarytool store-credentials spliced --apple-id <you@company> --team-id <TEAMID>`, which asks
-   for the password. Either way the secret stays in your keychain; build.sh only names the profile.
-
-**Each build:**
+Someone with an Apple Developer account can sign a build with their own Developer ID Application identity after
+`build.sh` has made it: every binary inside first (uv), then the app, with the hardened runtime and
+`Resources/Spliced.entitlements`. Notarising it (`xcrun notarytool submit`, then `xcrun stapler staple`) is up to
+them too.
 
 ```sh
-SPLICED_NOTARY_PROFILE=spliced mac/build.sh --universal --dmg --sign
+ID="Developer ID Application: <Name> (<TEAMID>)"
+codesign --force --options runtime --timestamp --sign "$ID" mac/build/Spliced.app/Contents/Resources/tools/uv
+codesign --force --options runtime --timestamp --entitlements mac/Resources/Spliced.entitlements --sign "$ID" mac/build/Spliced.app
 ```
-
-`--sign` finds the Developer ID Application identity in the keychain (`SPLICED_SIGN_IDENTITY` picks one when there
-are several), signs every binary inside the app (uv) and then the app, with the hardened runtime and
-`Resources/Spliced.entitlements`, notarises the app and staples it, then signs, notarises and staples the dmg. With
-no identity it says so and signs ad hoc. `SPLICED_SIGN_IDENTITY=-` signs ad hoc with the hardened runtime, to check
-on this Mac that the app still runs under it.
 
 The hardened runtime needs no exceptions here (the entitlements file says why for each): the page runs in WebKit's
 own processes, and Python, Node, uv and Chrome are processes of their own with their own signatures, so the app's
 restrictions don't reach them.
-
-**In CI** (`.github/workflows/release.yml`, run by hand with a tag or without one): add these repository secrets,
-and the dmg it builds is signed and notarised. It is kept as the run's artifact, and attached to the release when a
-tag is given.
-
-| Secret | What |
-| --- | --- |
-| `MAC_CERT_P12` | The Developer ID Application certificate and its private key, exported from Keychain Access as .p12, then `base64 -i cert.p12 \| pbcopy` |
-| `MAC_CERT_PASSWORD` | The password the .p12 was exported with |
-| `NOTARY_API_KEY` | The App Store Connect API key: the text of the .p8 file |
-| `NOTARY_API_KEY_ID` | Its key ID |
-| `NOTARY_API_ISSUER` | The issuer ID shown above the keys in App Store Connect |
-
-The run puts them in a keychain of its own and deletes it at the end.
 
 ## Not done yet
 

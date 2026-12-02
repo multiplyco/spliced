@@ -90,7 +90,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "remove_reference.py", "build_library.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "remove_reference.py", "build_library.py", "handoff.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -112,6 +112,7 @@ import projects
 import skillset
 import connect
 import preview
+import handoff
 import remove_reference
 import shlex
 import shutil
@@ -197,7 +198,7 @@ def served(upath):
     return f if f.startswith(WEB_REAL + os.sep) and os.path.isfile(f) else None
 
 
-class Handler(http.server.SimpleHTTPRequestHandler):
+class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (handoff: a restart answers what it took)
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".webmanifest": "application/manifest+json",
                       ".md": "text/markdown; charset=utf-8", ".avif": "image/avif", ".webp": "image/webp", ".m4a": "audio/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime"}
 
@@ -993,7 +994,7 @@ def connect_status():
             "worktree": bool(paths.main_checkout())}
 
 
-class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+class Server(handoff.Server, socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
     # A page asks for some twenty files at once, each on its own connection. The default queue holds five: on a busy
@@ -1173,22 +1174,18 @@ def announce(port, url):
 
 
 def restart():
-    """Replace this process with a fresh one on the same port and arguments (the open tabs reconnect on their own)."""
+    """Replace this process with a fresh one on the same port and arguments. The requests in hand are answered first,
+    and the ports stay open across it, so a tab's request waits for the new process instead of being refused
+    (handoff.py); the open tabs' event streams reconnect on their own."""
     print("Spliced: code changed, restarting", flush=True)
+    handoff.settle(say=lambda s: print(s, flush=True))
     os.environ["SPLICED_RESTARTED"] = "1"
     if HTTPD[0]:
         os.environ["SPLICED_PORT"] = str(HTTPD[0].server_address[1])   # come back on the port the tabs are on
+        handoff.pass_on(HTTPD[0], "SPLICED_LISTEN_FD")
     if PREVIEW[0]:   # and the film previews where the tabs' frames are
         os.environ["SPLICED_PREVIEW_PORT"], os.environ["SPLICED_PREVIEW_TOKEN"] = str(PREVIEW[0].server_port), PREVIEW[0].token
-        try:
-            PREVIEW[0].socket.close()
-        except OSError:
-            pass
-    try:
-        if HTTPD[0]:
-            HTTPD[0].socket.close()
-    except OSError:
-        pass
+        handoff.pass_on(PREVIEW[0], "SPLICED_PREVIEW_FD")
     sys.stdout.flush(); sys.stderr.flush()
     # A SIGTERM while the new process starts would kill it before it can tidy up, leaving .cache/server.json behind
     # under its (unchanged) pid. Held back across the exec instead, and let in by announce() once the handler is set.
@@ -1392,7 +1389,7 @@ if __name__ == "__main__":
     url = f"http://localhost:{port}/app/"
     for tries in range(40):  # after a self-restart the old socket can take a moment to let go
         try:
-            httpd = Server(("127.0.0.1", port), Handler)
+            httpd = handoff.adopt(Server, ("127.0.0.1", port), Handler, "SPLICED_LISTEN_FD")   # (after a restart: the same socket)
             break
         except OSError:
             if restarted and tries < 39:

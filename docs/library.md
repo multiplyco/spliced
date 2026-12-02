@@ -60,6 +60,27 @@ The sidebar has more ways into the same library:
 
 A reference film's page has **Copy build brief**: one prompt for your AI to rebuild the whole film as closely as it can. It holds the whole breakdown, every scene with its timing, what is on screen, how it moves and how to recreate it, and the film's palette, type, tempo and signature moves. It asks for a study, not a restyle: the same scenes in the same order and length, in the film's own look. Your AI starts it as a board of every scene and a film from that board, so [Build](build.md) plays each beat beside the scene it recreates.
 
+## Remove a film
+
+A reference film you no longer want can go, with all its scenes. In **Films**, hover the film and press **⋯** beside its title (or the same button on the film's page), then **Remove from library…**.
+
+A sheet says what goes and where the film is still used, before anything happens:
+
+- **What goes**: the film's file in `reference/`, its scenes with their stills, its breakdown and notes, its line in `library/references.tsv`, and the import that brought it in. A file kept anywhere else in the project stays where it is.
+- **Still used**: the boards whose beats borrow its scenes, the films in [Build](build.md) whose plan names them, your moments, favourites and notes on them, the profiles started from it, and `library/STYLES.md` when it names the film.
+
+Press **Remove film** and its scenes leave the Library at once, in every open tab. Boards, films and moments are not changed: a board shows a borrowed scene as missing, and a moment says it is not in the library. `library/STYLES.md` is yours to edit by hand.
+
+Nothing is deleted for good. Spliced moves everything it took to `.cache/removed/<film>-<time>/`, and **Undo** on the message that follows, or `spliced reference restore <film>`, puts it all back where it was, so the boards and films that used it find their scenes again. Delete that folder to free the space.
+
+```bash
+spliced reference remove launch-film --dry-run    # what would go, and where it is still used
+spliced reference remove launch-film              # the same, then asks
+spliced reference restore launch-film             # put it back
+```
+
+Your AI can do it too, with the person's yes: `spliced reference remove <film> --yes`, or the `reference_remove` tool, which only looks until it is called with `confirm`.
+
 ## From the command line
 
 ```bash

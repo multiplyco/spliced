@@ -29,6 +29,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/folders.py`, `web/folders.js` | The project's folders (spliced.json "folders"): films, boards and assets sorted by kind of video or by client. Build, Boards and Assets group and filter by them; the Library never |
 | `spliced/signin.py` | A browser's sign-in for links that need one (Reddit and the like): off unless the person picks a browser in Settings, Links, or `spliced reference cookies <browser>` at their own keyboard. Kept per person in `~/.config/spliced/settings.json`, never in a project, and tried only after a site refuses a link without it |
 | `spliced/add_reference.py`, `analyze_reference.py`, `build_library.py`, `importer.py`, `runners.py`, `uploads.py`, `stock.py` | The library and what feeds it |
+| `spliced/remove_reference.py` | A reference film out of the library with all its scenes (`reference remove`, the Films view's Remove, `/api/references/<film>`), kept in `.cache/removed/` to put back (`reference restore`). What uses its scenes is left as it is and shows them as missing |
 | `spliced/web/` | The app: plain HTML, CSS and JavaScript, no build step |
 | `spliced/web/welcome.js` | The first-run welcome (three steps; plays `web/intro.mp4` when the app ships one) |
 | `spliced/skills/`, `skillset.py` | What an agent follows; `spliced agents install` copies them into a project. `skillset.py` remembers what it put there, so a file the person changed is kept |

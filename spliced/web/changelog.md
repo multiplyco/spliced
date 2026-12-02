@@ -4,6 +4,22 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Remove a film from the library
+2026-12-02
+*A reference film you no longer want can go, with all its scenes, and come back if that was a slip.*
+
+In **Films**, the **⋯** beside a film's title has **Remove from library…**. Before anything happens, a sheet says
+what goes (the film's file, its scenes with their stills, its breakdown and notes) and where its scenes are still used:
+boards, films in Build, your moments and notes, profiles. Press **Remove film** and its scenes leave the Library at
+once, in every open tab, with no reload. Boards and films that borrowed them are not changed: they show the scenes as
+missing.
+
+Nothing is deleted for good. Spliced keeps the film in `.cache/removed/`, and **Undo**, or
+`spliced reference restore <film>`, puts it back where it was. From a terminal, `spliced reference remove <film>`
+says the same and asks first; your AI's tool for it only looks until the person says yes.
+
+![The sheet that says what goes and where the film is still used](changelog/remove-film.jpg)
+
 ## A new icon for the Mac app
 2026-12-01
 *Spliced's Mac app now has the white mark on black.*

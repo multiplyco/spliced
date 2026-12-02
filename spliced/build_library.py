@@ -150,16 +150,21 @@ def styles_data(slugs=()):
     return {"intro": _inline(intro), "sections": sections}
 
 
+KEEP = ["slug", "title", "brand", "source", "file", "duration", "format", "category", "voice", "music_feel",
+        "summary", "tempo", "structure", "style_signature", "signature_moves", "takeaways", "scenes"]
+
+
+def film_entry(b):
+    """One film as the app's index holds it: its breakdown's fields, and its picture's rate and size."""
+    f = {k: b[k] for k in KEEP if k in b}
+    ap = os.path.join(LIB, "references", b["slug"], "analysis.json")
+    if os.path.exists(ap):
+        a = json.load(open(ap)); f.update(fps=a.get("fps"), width=a.get("width"), height=a.get("height"))
+    return f
+
+
 def write_toolbox_data(films):
-    keep = ["slug", "title", "brand", "source", "file", "duration", "format", "category", "voice", "music_feel",
-            "summary", "tempo", "structure", "style_signature", "signature_moves", "takeaways", "scenes"]
-    out = []
-    for b in sorted(films, key=lambda b: b["slug"]):
-        f = {k: b[k] for k in keep if k in b}
-        ap = os.path.join(LIB, "references", b["slug"], "analysis.json")
-        if os.path.exists(ap):
-            a = json.load(open(ap)); f.update(fps=a.get("fps"), width=a.get("width"), height=a.get("height"))
-        out.append(f)
+    out = [film_entry(b) for b in sorted(films, key=lambda b: b["slug"])]
     data = {"films": out,
             "fields": {"film": FILM_ONE + FILM_MANY, "scene": SCENE_ONE + SCENE_MANY},
             "tags": tag_definitions(), "styles_html": styles_html(), "styles": styles_data([b["slug"] for b in films])}
@@ -349,6 +354,53 @@ def moves(slugs):
             if s["steal"] >= 3:
                 print(f"  ★★★ {s['id']} {s['title']} · {s['role']} · {s['world']} · {', '.join(s['motion'])}")
         print()
+
+
+def read_films(tax=None, only=None, report=None):
+    """Every breakdown that passes validation, as the build reads them (slug set, the old takeaways field read).
+    report(slug, problems) hears about the ones left out."""
+    tax = tax or taxonomy()
+    films = []
+    for p in sorted(glob.glob(os.path.join(LIB, "references", "*", "breakdown.json"))):
+        slug = os.path.basename(os.path.dirname(p))
+        if only and slug not in only:
+            continue
+        try:
+            b = json.load(open(p))
+        except json.JSONDecodeError as e:
+            report and report(slug, [f"invalid JSON: {e}"]); continue
+        b["slug"] = slug
+        old = next((k for k in b if k.startswith("takeaways_for_")), None)   # the field once carried a brand's name: still read
+        if old:
+            b.setdefault("takeaways", b[old])
+            del b[old]
+        errs = validate(b, tax)
+        if errs:
+            report and report(slug, errs); continue
+        films.append(b)
+    return films
+
+
+def write_indexes():
+    """INDEX.md and the films in the app's index (.cache/library.json), from the breakdowns as they are now: no strips,
+    no pages, nothing that needs a package. What a film taken out of the library, or put back, needs at once. The rest
+    of the app's index (tags, styles) is kept as it was; with no index yet, the server builds it when it starts.
+    Returns the number of films."""
+    films = read_films()
+    if os.path.exists(os.path.join(LIB, "INDEX.md")):
+        with open(os.path.join(LIB, "INDEX.md"), "w") as f:
+            f.write(index_md(films))
+    try:
+        with open(paths.LIBRARY_JSON) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return len(films)
+    data["films"] = [film_entry(b) for b in sorted(films, key=lambda b: b["slug"])]
+    tmp = paths.LIBRARY_JSON + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp, paths.LIBRARY_JSON)
+    return len(films)
 
 
 def main():

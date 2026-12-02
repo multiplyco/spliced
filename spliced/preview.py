@@ -23,6 +23,7 @@ import http.server, json, os, re, secrets, socketserver, threading
 from urllib.parse import unquote, urlsplit
 
 import paths
+import handoff
 
 PLAYER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview.js")
 PLAYER_URL = "__spliced/player.js"   # under the token, like everything served
@@ -82,7 +83,7 @@ def page(path, token):
     return html.encode("utf-8")
 
 
-class Handler(http.server.BaseHTTPRequestHandler):
+class Handler(handoff.Handler, http.server.BaseHTTPRequestHandler):
     server_version = "SplicedPreview"
     sys_version = ""
 
@@ -184,7 +185,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = _no
 
 
-class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+class Server(handoff.Server, socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
     request_queue_size = 64
@@ -196,7 +197,7 @@ def start(app_port, port=0, token=None):
     can't bind (the app works on, without live previews)."""
     for p in dict.fromkeys([port, 0]):
         try:
-            srv = Server(("127.0.0.1", p), Handler)
+            srv = handoff.adopt(Server, ("127.0.0.1", p), Handler, "SPLICED_PREVIEW_FD")   # (after a restart: the same socket)
             break
         except OSError:
             continue

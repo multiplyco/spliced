@@ -19,6 +19,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/projects.py` | The projects this person has opened (kept with their settings, `~/.config/spliced/`): `spliced projects`, and the browser sidebar's menu of projects (`/api/projects`) |
 | `spliced/locate.py`, `paths.py` | Which folder is the project, and where everything in it is. The only place that knows |
 | `spliced/toolbox.py` | The server: `/app/` (the web app), `/project/<path>` (media only), `/api/` |
+| `spliced/handoff.py` | The server restarting in place (new code, or `spliced.json` changed): the requests it took are answered first, and its ports stay open across it, so none is cut or refused |
 | `spliced/toolbox_state.py`, `board.py` | Boards, reviews, moments: named operations on `library/state.json` |
 | `spliced/hf.py`, `hfmotion.py`, `hfguide.py`, `hfcli.py` | HyperFrames films from a plan: `film.json` compiled into one `index.html` (`film compile`, `edit`, `check`, `guide`, `specimen`), the film kit's motion as GSAP eases, the help an agent reads one section at a time, and the HyperFrames CLI pinned and kept quiet. The skill is `skills/make-film-hf` |
 | `spliced/preview.py`, `preview.js`, `web/live.js` | A HyperFrames film playing live in Build: a second, read-only server on its own port serving only film folders behind a token, every page sandboxed to scripts with no origin, and the player Build drives like a `<video>` |

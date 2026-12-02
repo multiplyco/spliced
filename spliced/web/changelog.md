@@ -4,6 +4,16 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## A change to the project's settings no longer cuts what the app was doing
+2026-12-02
+*When Spliced restarts for new settings, it finishes what it was working on first, so nothing in the app fails.*
+
+Spliced restarts itself when the project's settings in `spliced.json` change: when you make a folder, for one, or edit
+the file by hand. Anything it was working on at that moment used to be cut off: most often the Sound panel in Build,
+which takes a few seconds to read a film's tracks, then said it couldn't analyse the sound, and for a moment after,
+the app's requests were refused. Now Spliced answers what it has in hand before it restarts, and what you ask for
+while it restarts waits for it instead of failing.
+
 ## A link on a Mac without yt-dlp says what to do
 2026-12-02
 *Adding a film from a link on a Mac that lacks yt-dlp or ffmpeg now says so in one sentence, with the command to run.*

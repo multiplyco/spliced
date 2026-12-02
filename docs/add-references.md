@@ -18,9 +18,10 @@ Press **Add reference** in the app and paste a link. Pasting a link anywhere in 
 spliced reference add "<link>"
 spliced reference add "<link>" --slug brand-what     # choose its name yourself
 spliced reference status                              # every film: analysed? broken down?
+spliced reference remove <slug>                       # take one out again (see The Library)
 ```
 
-Links are downloaded with `yt-dlp` into `reference/`, at up to 1080p. A slug is the film's permanent ID once scenes are borrowed from it, so pick a good one. `spliced reference rename <old> <new>` changes it.
+Links are downloaded with `yt-dlp` into `reference/`, at up to 1080p. A slug is the film's permanent ID once scenes are borrowed from it, so pick a good one. `spliced reference rename <old> <new>` changes it, and [Remove a film](library.md#remove-a-film) takes one out.
 
 ### Links that need a sign-in
 

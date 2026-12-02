@@ -59,6 +59,8 @@ spliced mcp
 | Tool | What it does |
 | --- | --- |
 | `reference_add` | Queue reference films from links or file paths |
+| `reference_remove` | Take a reference film out of the library, with its scenes. With `confirm` false it only says what would go and where it is still used; `confirm` true removes it, once the person has said yes |
+| `reference_restore` | Put a removed reference film back |
 | `import_folder` | Look inside a folder you already have, and bring it in |
 | `imports` | The import queue: list, pick up the next job, report it done |
 | `uploads` | Uploaded images, GIFs and clips: the ones not read yet, and storing a reading |

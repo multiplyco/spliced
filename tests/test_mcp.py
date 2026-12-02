@@ -79,7 +79,7 @@ class Mcp(unittest.TestCase):
     def test_tools_are_described_well_enough_to_call(self):
         tools = self.call("tools/list")["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], ["project_info", "library_search", "library_scene", "board_read", "board_edit", "show_in_app", "film_status", "film_context", "film_compile", "film_edit", "film_check", "film_guide", "film_notes",
-                                                     "film_note", "film_mark", "film_new", "folders", "profile", "film_sheet", "film_render", "film_voice", "reference_add", "film_kit", "import_folder", "imports", "uploads", "agents_context", "library_build"])
+                                                     "film_note", "film_mark", "film_new", "folders", "profile", "film_sheet", "film_render", "film_voice", "reference_add", "reference_remove", "reference_restore", "film_kit", "import_folder", "imports", "uploads", "agents_context", "library_build"])
         for t in tools:
             self.assertGreater(len(t["description"]), 40, t["name"])
             self.assertEqual(t["inputSchema"]["type"], "object", t["name"])
@@ -269,6 +269,22 @@ class Mcp(unittest.TestCase):
         self.assertFalse(err, text)
         for part in ("on this machine, for Fixture", "Fixture board", "Films in production", "demo"):
             self.assertIn(part, text)
+
+    def test_a_film_is_removed_only_with_confirm_and_comes_back(self):
+        err, text, _ = self.tool("reference_remove", film="demo-two", confirm=False)
+        self.assertFalse(err, text)
+        for part in ("3 scenes", "Fixture board", "Nothing was removed", "confirm: true"):
+            self.assertIn(part, text)
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "library", "references", "demo-two")), "a look changes nothing")
+        err, text, _ = self.tool("reference_remove", film="demo-two")
+        self.assertTrue(err, "confirm is required: " + text)
+        err, text, _ = self.tool("reference_remove", film="demo-two", confirm=True)
+        self.assertFalse(err, text)
+        self.assertIn("Removed demo-two", text)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "library", "references", "demo-two")))
+        err, text, _ = self.tool("reference_restore", film="demo-two")
+        self.assertFalse(err, text)
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "library", "references", "demo-two")))
 
     def test_nothing_but_protocol_reaches_stdout(self):
         self.tool("library_build", check_only=True)   # the build prints as it goes

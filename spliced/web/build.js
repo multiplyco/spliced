@@ -462,7 +462,16 @@ function paintNotesBtn() {
   document.dispatchEvent(new CustomEvent("sp:build-notes", { detail: { film: P.slug, notes: k } }));   // (a plug-in's toolbar button: SP.slot)
   const bd = document.getElementById("bx-nbadge"); if (bd) { bd.textContent = k || ""; bd.hidden = !k; }
 }
+/** The film on screen as SP.context() gives it: the beat selected, where the playhead is, the open notes. */
+function here() {
+  if (!P || document.getElementById("main")?.dataset.view !== "build") return null;
+  const b = P.beats[sel];
+  return { slug: P.slug, title: P.title, engine: P.engine, dir: P.dir, profile: P.style || "", motion: P.profile || "", ...(P.board ? { board: P.board } : {}),
+    ...(b ? { beat: { n: b.n, id: b.id, title: b.title || "", ...(b.start != null ? { start: b.start, end: b.end } : {}), ...(b.refs?.length ? { refs: b.refs.slice(0, 6) } : {}) } } : {}),
+    playhead: +filmT().toFixed(2), ...(R ? { render: R.name } : {}), notes: noteCount() };
+}
 function draw(main) {
+  SP.context.set("film", here);
   if (snd) { snd.destroy(); snd = null; }
   loopRange = null;
   main.innerHTML = "";
@@ -978,6 +987,7 @@ function select(i, { seek = true, play = false, scroll = false, center = false, 
   if (!P || !P.beats[i]) return;
   const b = P.beats[i], changed = i !== sel || !rvid;
   sel = i; remember();
+  SP.context.set("film", here);   // (says the beat changed)
   document.querySelectorAll(".bx-row, .bx-srow").forEach((r) => r.classList.toggle("sel", +r.dataset.i === i));
   document.querySelectorAll(".bx-seg, .bx-tb-card").forEach((r) => r.classList.toggle("sel", +r.dataset.i === i));
   // the page follows the selection to its row, except while playing through (then only the toolbar follows, so the render stays in view)

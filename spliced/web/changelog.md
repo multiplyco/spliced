@@ -4,6 +4,15 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Clicks over the Mac app's top row reach what is there
+2026-12-02
+*In the Mac app, a panel, sheet or menu drawn over the tab strip gets your click instead of moving the window.*
+
+The empty part of the Mac app's top row moves the window when you drag it. Anything the page draws over that row,
+like a panel that opens on the right, used to count as empty too, so its buttons there moved the window instead of
+working. Now only the row itself does that. For plug-in developers, the app also says where you are (the view, and
+the scene, film, board or beat on screen) and takes a button at the right end of the top row (the docs' Plug-ins page).
+
 ## A new icon for the Mac app
 2026-12-01
 *Spliced's Mac app now has the white mark on black.*

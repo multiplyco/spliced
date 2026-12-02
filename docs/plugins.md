@@ -33,7 +33,16 @@ Every name below is optional. Spliced's own modules are importable by their plai
 | `film_lines(film)` | Lines about a film for `spliced film status` and `spliced film context` |
 | `checks()` | Rows for `spliced doctor` and Setup: `{"id", "level", "label", "state", "detail", "unlocks", "fix", "optional"}` |
 | `environ(env)` | A change to the environment every command runs in, such as a folder of the plug-in's own first on `PATH` |
+| `CHANGELOG` | The plug-in's own list of what changed, shown in What's new beside Spliced's: `{"name": "Acme", "file": "docs/changelog.md", "leaves_out": ["a-new-icon-for-the-mac-app"]}`. Below |
 | `install_hint(program)` | How to get a program the machine lacks (`"node"`, `"yt-dlp"`, `"ffmpeg"`): a command, or a sentence that starts with a capital. For `node` it is offered where Homebrew isn't there to do it; for `yt-dlp` and `ffmpeg` it comes first, so a plug-in that keeps its own copy first on `PATH` names its own way, in Setup and when an import stops for want of one |
+
+## What's new
+
+`CHANGELOG` adds the plug-in's list of changes to Settings, What's new. The file is Markdown in the format of Spliced's own (`spliced/web/changelog.md`): a `## ` title, the date on the next line, one line in italics, then paragraphs and at most a picture, newest first, with a `<!-- release 0.2.0 2026-12-01 -->` line above the entries each release contains. `file` is beside the module (or an absolute path), and its pictures are beside the file, in its folder or below. The page never reads the file itself: it gets the text from `/api/changelogs` and each picture from `/api/changelogs/<plugin>/pictures/<n>`, behind the server's guard.
+
+With a list from a plug-in, What's new shows both as one, newest first. Each entry says where it comes from (Spliced, or the plug-in's `name`), each release is a heading (`Spliced 1.6.0`, `Acme 0.2.0`), and a filter at the top shows all, Spliced's or the plug-in's. The dot on the Settings icon counts what is new in both. With no plug-in, What's new is Spliced's list alone, as it always was.
+
+`leaves_out` names entries of Spliced's that aren't true with the plug-in installed, such as one about an app the plug-in replaces. Each is an entry's title or its id: the title in lower case, its words joined by `-` (`A new icon for the Mac app` is `a-new-icon-for-the-mac-app`). Those entries aren't shown and aren't counted as news.
 
 ## In the app
 

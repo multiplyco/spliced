@@ -39,4 +39,4 @@ Several places can be open at once, each keeping its own route and scroll. <kbd>
 | Keyboard shortcuts | Click a shortcut, then press the key you want. Stored in this browser. **Reset all shortcuts** puts them back |
 | Service keys | Paste a key for voice-over or a footage library. See [Setup](setup.md) |
 | Version | Which Spliced is running, and the exact build when it runs from a checkout |
-| What's new | The list of changes, newest first. A dot on the Settings icon says there is something you have not seen |
+| What's new | The list of changes, newest first. A dot on the Settings icon says there is something you have not seen. With a plug-in that has a list of its own, its changes are in the same list, each entry says where it comes from, and a filter at the top shows one or both |

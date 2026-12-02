@@ -2366,6 +2366,15 @@ html:not(.dark) .su-row.s-missing .su-state { color: #9A5B00; }
 .cl-entry p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.6; color: var(--muted-foreground); max-width: 64ch; }
 .cl-entry p.cl-lead { color: var(--foreground); font-style: italic; }
 .cl-entry code { padding: 1px 5px; border-radius: 4px; background: var(--splice-bg-hover); font: 12px var(--mono); color: var(--foreground); }
+/* with a plug-in's list beside Spliced's: where each entry comes from, each release a heading, and a filter */
+.cl-only { flex: none; }
+.cl-only button { padding: 3px 10px; font-size: 12px; }
+.cl-src { flex: none; font-size: 11.5px; font-weight: 500; color: var(--muted-foreground); }
+.cl-rel { display: flex; align-items: baseline; gap: 12px; padding: 26px 0 0; }
+.cl-rel[hidden] { display: none; }
+.cl-rel h4 { margin: 0; font-size: 12.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.cl-rel time { font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.cl-rel + .cl-entry { padding-top: 10px; }
 .cl-entry figure { margin: 14px 0 0; padding: 10px; border-radius: var(--splice-radius-md); background: var(--splice-bg-hover); }
 .cl-entry img { display: block; width: 100%; height: auto; border-radius: calc(var(--splice-radius-md) - 4px); }
 .set-new { font-size: 12.5px; color: var(--muted-foreground); }

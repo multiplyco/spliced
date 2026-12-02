@@ -40,6 +40,8 @@ API:
                              motion-save|motion-remove|draft|site, ...}   POST /api/profiles/<slug>/sources (raw file, X-Filename)  what one is drafted from
                              (site: {profile, url}, a website Spliced reads into its sources, website.py)
   GET  /api/own-films        the project's own films with a whole render, their beats as scenes, for the Library
+  GET  /api/changelogs       What's new from installed plug-ins: [{plugin, name, text, leaves_out}] (plugins.changelogs);
+                             their pictures at /api/changelogs/<plugin>/pictures/<n>
   GET  /api/fonts            the font families on this machine, and whether Google Fonts may be offered (spliced.json "google_fonts")
 Film previews: HyperFrames films are pages an agent wrote, so they are served by preview.py on a second port (its
 number in /api/boot.js and .cache/server.json, "preview"), sandboxed, and nothing from that origin is answered here.
@@ -295,6 +297,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             body = ("window.SPLICED = " + json.dumps(boot, ensure_ascii=False) + ";\n").encode()
             self.send_response(200); self.send_header("Content-Type", "text/javascript; charset=utf-8")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if url.path == "/api/changelogs":  # What's new from installed plug-ins (plugins.changelogs): their text, never a path
+            return self._json(200, {"changelogs": plugins.changelogs()})
+        m = re.fullmatch(r"/api/changelogs/([a-z0-9_-]+)/pictures/(\d{1,4})", url.path)
+        if m:  # a picture in a plug-in's changelog, by its place in the file: only one the plug-in's changelog shows
+            pic = plugins.changelog_picture(m.group(1), int(m.group(2)))
+            if not pic:
+                return self._json(404, {"error": "no such picture"})
+            with open(pic[0], "rb") as f:
+                data = f.read()
+            self.send_response(200); self.send_header("Content-Type", pic[1]); self.send_header("Content-Length", str(len(data)))
+            self.end_headers(); self.wfile.write(data); return
         if url.path == "/api/keys":  # which service keys the project has: names and state, never a value
             return self._json(200, {"keys": apikeys.status()})
         if url.path == "/api/link-signin":  # whether links that need a sign-in may use a browser's (signin.py): off unless the person chose one

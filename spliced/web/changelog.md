@@ -4,6 +4,15 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Choose whether to share how you use Spliced
+2026-12-03
+*Spliced asks once whether you want to share anonymous usage, and nothing is shared unless you say yes.*
+
+To learn which parts of Spliced people use, the app now asks once, after the welcome, whether you want to share
+anonymous usage: which views you open and which commands you and your AI run, with the version and your system. Never
+your films, files, boards, words, links or keys. **No thanks** shares nothing. Change your answer any time in
+Settings, Usage analytics, or with `spliced analytics on` or `off`. `DO_NOT_TRACK=1` keeps it off.
+
 ## A HyperFrames render never keeps a picture that didn't load
 2026-12-03
 *If a picture or sound hasn't loaded when HyperFrames captures a frame, the render stops and runs once more instead of keeping a broken frame.*

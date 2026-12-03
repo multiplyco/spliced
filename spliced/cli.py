@@ -51,6 +51,7 @@ BUILT_IN = {
     "setup": "Set everything up in one go, or bring a project up to date after an update: project, skills, what renders films, the app",
     "init": "Start a new project in a folder (default: here): spliced.json and an empty library",
     "projects": "The projects opened on this machine, and which are running now; --json",
+    "analytics": "Whether anonymous usage (views and commands used) is shared with Spliced's makers; `on` or `off`. Off until you choose",
     "agents": "`agents install`: Spliced's skills, a section in AGENTS.md and its MCP server (Claude Code, Codex, Cursor, Gemini CLI); `--lean` for lean film sessions; `agents context`",
 }
 ALIASES = {"serve": "open", "profiles": "profile", "toolbox": "open", "boards": "board", "films": "film", "importer": "imports", "folder": "folders",
@@ -520,6 +521,21 @@ def is_uv_script(path):
         return f.readline().startswith("# /// script")
 
 
+def note_command(name, project):
+    """The command's name (never its arguments) in the usage queue, when the person shares usage (analytics.py)."""
+    try:
+        import analytics
+        cfg = None
+        if project:
+            with open(os.path.join(project, locate.MARKER)) as f:
+                cfg = json.load(f)
+        mcp = bool(os.environ.get("SPLICED_BY"))   # set by the MCP server for the commands it runs
+        agent = mcp or any(os.environ.get(v) for v in ("CLAUDECODE", "CODEX_SANDBOX", "CURSOR_AGENT", "GEMINI_CLI"))
+        analytics.note("command", {"command": name, "agent": agent, "mcp": mcp}, project_config=cfg)
+    except Exception:   # noqa: BLE001  (never in the way of the command)
+        pass
+
+
 def main():
     a = sys.argv[1:]
     named = locate.flag(a)
@@ -539,6 +555,10 @@ def main():
         import projects
         sys.argv = [sys.argv[0], *a[1:]]
         return projects.main()
+    if a and a[0] == "analytics":   # the person's own choice, for every project (analytics.py)
+        import analytics
+        sys.argv = [sys.argv[0], *a[1:]]
+        return analytics.main()
     project = locate.find()
     if not a or a[0] in ("-h", "--help", "help"):
         print(usage(project))
@@ -553,6 +573,7 @@ def main():
         sys.exit(locate.NO_PROJECT)
     if project:
         os.environ["SPLICED_PROJECT"] = project
+    note_command(name if name in COMMANDS else "plugin", project)
     # a plug-in's command runs as Spliced's own tools do, with Spliced's folder on its path (plugins.py)
     script = os.path.join(HERE, COMMANDS[name][0]) if name in COMMANDS else added[name]["script"]
     env = os.environ if name in COMMANDS else __import__("plugins").command_env()

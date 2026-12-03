@@ -2804,3 +2804,11 @@ body.dropping[data-drop-profile][data-drop-link]::after { content: "Drop to draf
 .rm-sheet .icon-btn.rm-go, .rm-sheet .icon-btn.rm-go:hover { background: var(--splice-danger); border-color: var(--splice-danger); color: var(--splice-ink); font-weight: 600; }
 .rm-sheet .icon-btn.rm-go:hover { filter: brightness(1.08); }
 .rm-sheet .icon-btn.rm-go .i { color: var(--splice-ink); }
+
+/* ---------- usage analytics: the one-time ask (web/analytics.js) ---------- */
+.usage-ask { position: fixed; left: calc(var(--sidebar-w, 232px) + 18px); bottom: calc(var(--tray, 0px) + 18px); z-index: 61; width: min(400px, calc(100vw - 36px)); padding: 14px 16px 12px; border-radius: 12px; background: var(--popover); border: 1px solid var(--border); box-shadow: var(--shadow-lg); opacity: 0; transform: translateY(8px); transition: opacity 0.18s var(--ease), transform 0.18s var(--ease); }
+.usage-ask.in { opacity: 1; transform: none; }
+.usage-ask b { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.usage-ask p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--muted-foreground); }
+.usage-btns { display: flex; justify-content: flex-end; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .usage-ask { transition: none; transform: none; } }

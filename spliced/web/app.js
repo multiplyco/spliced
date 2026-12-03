@@ -615,8 +615,13 @@ function route() {
   const view = parts[0] || "scenes";
   return { view, parts, qs: qs || "" };
 }
+let trackedView = null;
 function onHash() {
   const r = route();
+  if (r.view !== trackedView) {   // the view's name only: never a film, a board or a search (SP.track, analytics.py)
+    trackedView = r.view;
+    if (/^[a-z-]{1,24}$/.test(r.view)) SP.track("$pageview", { view: r.view, $current_url: `app://spliced/${r.view}`, $pathname: `/${r.view}` });
+  }
   if (r.view === "scene") {
     const s = BY_KEY[`${r.parts[1]}/${r.parts[2]}`];
     if (!s) { location.hash = ui.base; return; }
@@ -2222,6 +2227,7 @@ function renderSettings() {
     <section><h2>Links</h2><p class="set-lead set-signin-what"></p>
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </section>
+    <section><h2>Usage analytics</h2><div class="set-usage"></div></section>
     <section><h2>Appearance</h2>
       <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg" data-theme>${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([v, l]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
       <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${seg("grain", [["1", "On"], ["0", "Off"]])}</div>
@@ -2316,6 +2322,8 @@ function renderSettings() {
       } catch (e) { sel.value = was; toast(e.message); }
     };
   }).catch(() => { what.textContent = "Open Spliced with its server to change this."; });
+  // usage analytics (analytics.py): off until the person chooses, theirs on this machine for every project
+  if (window.Usage) $(".set-usage", page).append(window.Usage.row());
   // service keys (apikeys.py): pasted here, saved in .env, never shown again
   const keyList = $(".set-apikeys", page);
   window.ApiKeys.list().then((keys) => {
@@ -3065,5 +3073,6 @@ $("#q").addEventListener("input", (e) => {
   connectLive();
   window.Imports && window.Imports.mount();
   window.Welcome?.maybe({ boards: () => state.boards });
+  if (server) { SP.track("app opened", { mac_app: !!SP.native }); window.Usage?.maybe(); }   // asks once whether to share usage (web/analytics.js)
 })();
 })();

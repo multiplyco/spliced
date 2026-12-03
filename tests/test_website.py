@@ -69,6 +69,13 @@ class WhatAPageSays(unittest.TestCase):
         self.assertEqual(website.family('"Space Grotesk", ui-sans-serif'), "Space Grotesk")
         self.assertIsNone(website.family("-apple-system, BlinkMacSystemFont, sans-serif"))
 
+    def test_google_fonts_is_told_by_its_host(self):
+        for yes in ("https://fonts.googleapis.com/css2?family=Inter", "//fonts.googleapis.com/css?family=Lato", "HTTPS://Fonts.GoogleApis.com/css2"):
+            self.assertTrue(website.google_css(yes), yes)
+        for no in ("https://acme.example/fonts.googleapis.com/css", "https://acme.example/?u=https://fonts.googleapis.com/css2",
+                   "https://fonts.googleapis.com.acme.example/css2", "/css/fonts.googleapis.com.css", "http://[::1"):
+            self.assertFalse(website.google_css(no), no)
+
     def test_addresses_are_web_pages_only(self):
         self.assertEqual(website.address("acme.com"), "https://acme.com/")
         self.assertEqual(website.address("HTTP://Acme.com/about?x=1#top"), "http://acme.com/about?x=1")

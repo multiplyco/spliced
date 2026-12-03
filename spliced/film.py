@@ -558,7 +558,7 @@ def add_pin(slug, t, note, by="person", render=None, beat=None):
     t = round(max(0.0, min(float(t), p["duration"] or float(t))), 3)
     render = render or (p["renders"][0]["name"] if p["renders"] else "")
     beat = beat or _beat_at(p, t, render)
-    pin = {"id": secrets_hex(), "t": t, "beat": beat, "render": render, "note": str(note).strip(), "by": by,
+    pin = {"id": note_id(), "t": t, "beat": beat, "render": render, "note": str(note).strip(), "by": by,
            "at": dt.datetime.now().isoformat(timespec="seconds"), "status": "open"}
     doc.setdefault("pins", []).append(pin)
     doc["pins"].sort(key=lambda x: x["t"])
@@ -688,9 +688,10 @@ def _note_keys(p):
     return out
 
 
-def secrets_hex():
-    import secrets
-    return secrets.token_hex(3)
+def note_id():
+    """A note's short id: a name to point at it by, not a secret."""
+    import uuid
+    return uuid.uuid4().hex[:6]
 
 
 # ---------- assets: every still and clip a film uses ----------
@@ -868,8 +869,11 @@ def stack_assets(items):
 
 def _seq_prefix(pub_rel):
     """The prefix a frame sequence is referenced by ("films/x/shots/sunrise/s_" for …/s_0012.png), or None."""
-    m = re.match(r"(.*?)\d{3,5}\.(png|jpe?g|webp)$", pub_rel, re.I)
-    return m.group(1) if m else None
+    stem, ext = os.path.splitext(pub_rel)
+    if ext.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+        return None
+    run = len(stem) - len(stem.rstrip("0123456789"))   # the digits at the end of the name (no regex: names come from the disk)
+    return stem[:len(stem) - min(run, 5)] if run >= 3 else None
 
 
 def _asset_roots():

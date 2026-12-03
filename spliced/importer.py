@@ -42,7 +42,7 @@ def now():
 
 
 def path(jid):
-    return os.path.join(JOBS, f"{jid}.json")
+    return paths.inside(JOBS, f"{jid}.json")
 
 
 def load(jid):
@@ -325,7 +325,7 @@ REQUESTS = os.path.join(paths.CACHE, "profile-requests")
 
 def profile_requests(slug):
     try:
-        with open(os.path.join(REQUESTS, f"{slug}.json")) as f:
+        with open(paths.inside(REQUESTS, f"{slug}.json")) as f:
             v = json.load(f)
         return [str(x) for x in v] if isinstance(v, list) else []
     except (OSError, ValueError):
@@ -334,10 +334,10 @@ def profile_requests(slug):
 
 def _set_requests(slug, reqs):
     os.makedirs(REQUESTS, exist_ok=True)
-    tmp = os.path.join(REQUESTS, f"{slug}.json.tmp")
-    with open(tmp, "w") as f:
+    out = paths.inside(REQUESTS, f"{slug}.json")
+    with open(out + ".tmp", "w") as f:
         json.dump(reqs, f, ensure_ascii=False)
-    os.replace(tmp, os.path.join(REQUESTS, f"{slug}.json"))
+    os.replace(out + ".tmp", out)
 
 
 def take_requests(slug, n):

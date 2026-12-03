@@ -1260,7 +1260,7 @@ function renderDetail(s) {
     video = document.createElement("video");
     video.muted = true; video.playsInline = true; video.preload = "auto";
     video.src = fileUrl(f.file); videoFile = f.file;
-    video.onerror = () => { player.innerHTML = `<div class="nofile">Can't play ${esc(f.file)}.<br>Open the toolbox with <b>${SP.cmd("open")}</b> so videos can stream.</div>`; };
+    video.onerror = () => SP.unplayable(player, f.file, { what: "The video of this film", ready: () => { if (player.isConnected) { videoFile = null; renderDetail(s); } } });
   }
   player.append(video);
   d.append(player);
@@ -2031,6 +2031,12 @@ function renderFilm(slug) {
   $('[data-a="more"]', page)?.addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
   $('[data-a="filter"]', page).onclick = () => { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); };
   const bar = $(".bigbar", page), hero = $(".hero video", page);
+  hero.onerror = () => {   // not on this Mac (a teammate's film whose video hasn't come yet): said, and brought when it can be
+    if (!hero.isConnected) return;
+    const box = h(`<div class="hero-missing"></div>`);
+    hero.hidden = true; hero.after(box);
+    SP.unplayable(box, f.file, { what: "The video of this film", ready: () => { box.remove(); hero.hidden = false; hero.src = fileUrl(f.file); } });
+  };
   for (const s of f.scenes) bar.append(h(`<div class="seg-s" style="left:${(s.start / f.duration) * 100}%;width:${((s.end - s.start) / f.duration) * 100}%;background:${ROLE_COL[s.role] || "#777"}">${s.end - s.start > f.duration / 30 ? s.id : ""}</div>`));
   const bph = h(`<div class="ph"></div>`); bar.append(bph);
   bar.dataset.film = f.slug;

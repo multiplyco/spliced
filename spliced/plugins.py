@@ -48,6 +48,15 @@ is imported when a command, the server or the MCP server needs it, and may defin
       How to get a program this machine lacks: a command, or a sentence that starts with a capital. For "node" it is
       asked when Homebrew isn't here to do it; for "yt-dlp" and "ffmpeg" before Homebrew (paths.get_program), so a
       plug-in that keeps its own copy first on the PATH names its own way.
+  missing_media(path) -> dict or None
+      A picture, clip or sound the project names (a reference film's video, by its project path) that isn't on this
+      machine: None when the plug-in knows nothing of it, else {"said": "a sentence or two: who added it, and what to
+      do", "can_bring": bool, "size": bytes or None, "from": "where it would come from, in a few words"}. Asked when
+      the app can't play a file, never on a list of them.
+  bring_media(path, progress)
+      Bring that file into the project, at that path: progress(done, total) in bytes as it comes (total may be None).
+      Raises with a sentence when it can't. Run by the server in a thread of its own, one per file (bring.py), only
+      after missing_media said can_bring. With no plug-in that answers, the app says the file isn't on this machine.
 
 Spliced's tools that need packages of their own (film.py, toolbox.py: a `# /// script` header) run in an environment
 uv makes for them, where the plug-in isn't installed. prepare() names where the loaded plug-ins are in
@@ -223,6 +232,29 @@ def install_hint(program):
         if said:
             return str(said)
     return None
+
+
+def missing_media(path):
+    """{"said", "can_bring", "size", "from", "plugin"} from the first plug-in that knows a missing media file, or None."""
+    for name, fn in hooks("missing_media"):
+        said = _call(name, fn, path)
+        if isinstance(said, dict):
+            size = said.get("size")
+            return {"said": str(said.get("said") or "")[:600], "can_bring": bool(said.get("can_bring")) and callable(getattr(dict(loaded()).get(name), "bring_media", None)),
+                    "size": int(size) if isinstance(size, (int, float)) and size >= 0 else None, "from": str(said.get("from") or "")[:80], "plugin": name}
+    return None
+
+
+def bring_media(plugin, path, progress):
+    """Run a plug-in's bring_media(path, progress). Its failure is raised as a ValueError with its sentence (bring.py
+    says it in the app), and never stops the server."""
+    fn = getattr(dict(loaded()).get(plugin), "bring_media", None)
+    if not callable(fn):
+        raise ValueError("Nothing here can bring that file")
+    try:
+        fn(path, progress)
+    except Exception as e:  # noqa: BLE001
+        raise ValueError(str(e).strip().splitlines()[0] if str(e).strip() else _say(e)) from None
 
 
 ENGINES = ("remotion", "hyperframes")   # paths.ENGINES, without needing a project

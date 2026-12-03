@@ -5,6 +5,17 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A film whose video isn't here says so
+2026-12-03
+*When a film's video isn't on this Mac, the player says that, where the file belongs and what to do, instead of asking you to start the app.*
+
+A film in the library is its notes, its stills and its video, and the video can be missing: moved, deleted, or never
+copied to this Mac. The player used to say it couldn't play the film and that you should open Spliced, which was
+already open. Now it asks the app whether the file is there. When it isn't, it says **The video of this film isn't on
+this Mac** and where it belongs, so you can put it back. When the file is there but the browser can't read it, it
+says that. A plug-in that keeps the video elsewhere can bring it while you wait, with how far it has come in the
+player.
+
 <!-- release 1.7.0 2026-12-03 -->
 
 ## Workspaces, in Settings

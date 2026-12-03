@@ -36,6 +36,7 @@ Every name below is optional. Spliced's own modules are importable by their plai
 | `environ(env)` | A change to the environment every command runs in, such as a folder of the plug-in's own first on `PATH` |
 | `CHANGELOG` | The plug-in's own list of what changed, shown in What's new beside Spliced's: `{"name": "Acme", "file": "docs/changelog.md", "leaves_out": ["a-new-icon-for-the-mac-app"]}`. Below |
 | `ANALYTICS` | Usage analytics in the plug-in's words: `{"notice": "Help make Acme Films better by sharing anonymous usage: ...", "properties": {"edition": "acme"}}`. The notice is what the app's one-time ask and `spliced analytics` say. The properties are short fixed names added to every event and to the count of copies, so the plug-in's users can be told apart. Sharing stays off until the person chooses: a plug-in can never turn it on |
+| `feedback()` | What a report from Share feedback says about who sent it: `{"details": {"Account": "...", "Edition": "..."}, "from": "an email address"}`. The details go with every report and the sheet shows them first; `from` is where an answer goes, in place of the email field |
 | `install_hint(program)` | How to get a program the machine lacks (`"node"`, `"yt-dlp"`, `"ffmpeg"`): a command, or a sentence that starts with a capital. For `node` it is offered where Homebrew isn't there to do it; for `yt-dlp` and `ffmpeg` it comes first, so a plug-in that keeps its own copy first on `PATH` names its own way, in Setup and when an import stops for want of one |
 
 ## What's new
@@ -55,7 +56,6 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.slot("build.toolbar", fn)` | `fn({film, notes, notesPrompt})` returns a button for Build's toolbar. The `sp:build-notes` event says when the number of open notes changes |
 | `SP.slot("build.about", fn)` | A few words about the film for its menu in Build |
 | `SP.slot("build.prompt", fn)` | A sentence every prompt Build copies for the film carries |
-| `SP.slot("feedback.send", {label, note, send})` | Where Share feedback sends a report, in place of a new GitHub issue. `label` is the button's word, `note` the line beside it, and `send(report)` resolves to `{ok, message}`. The report is what the sheet showed: `{text, title, where, details, errors, logs, screenshot, body}`, with `screenshot` a JPEG data URL or `null` |
 | `SP.sidebarItem({...})` | A button in the sidebar's bottom section, after What's new and above the settings: for a status or a panel, not a view |
 | `SP.topItem({id, icon, label, title, onclick})` | A button at the right end of the top row (the tab strip), there in every view. With no `label` it is an icon alone, and its `title` is its name |
 | `KB.add(group, id, label, keys)` | A keyboard shortcut, listed with the app's own and changeable in Settings |

@@ -7,14 +7,13 @@ foot of the sidebar.
 
 ## Share feedback
 2026-12-03
-*Tell us what went wrong from the app itself: Spliced fills in where you were, the versions and the end of the logs.*
+*Tell us what went wrong from the app itself: Spliced fills in where you were, the versions and the end of the logs, and sends it.*
 
-**Share feedback** is at the foot of the sidebar, in ⌘K and in the Mac app's Help menu. Write what happened, and
-Spliced adds where you were, its version and the page's recent errors. The Mac app also adds macOS, where the app
-is, the end of its logs and a picture of the window. **What's included** shows every line before anything goes:
-home folders are written `~` and anything that looks like a key is blanked. **Continue on GitHub** opens a new issue
-with it all filled in, for you to read and post. In the Mac app the picture is on the clipboard to paste into it.
-When an update fails, its message offers **Share feedback** beside **Try again**.
+**Share feedback** is at the foot of the sidebar, in ⌘K and in the Mac app's Help menu. Write what happened, add your
+email if you'd like an answer, and press **Send**. Spliced adds where you were, its version and the page's recent
+errors. The Mac app also adds macOS, where the app is, the end of its logs and a picture of the window. **What's
+included** shows every line before anything goes: home folders are written `~` and anything that looks like a key is
+blanked. When an update fails, its message offers **Share feedback** beside **Try again**.
 
 <!-- release 1.7.0 2026-12-03 -->
 

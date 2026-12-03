@@ -48,7 +48,7 @@ When a newer Spliced is out, the app shows **Update app** at the end of the tab 
 
 ## Share feedback
 
-**Help, Share Feedback…** (or **Share feedback** at the foot of the sidebar) opens a short form. Spliced adds the app's version, macOS, where the app is, the end of its logs and a picture of the window, and shows you all of it first. **Continue on GitHub** opens a new issue with it filled in and puts the picture on the clipboard to paste. When an update fails, its message offers **Share feedback** too. [Search and settings](search-and-settings.md) has what goes and what never does.
+**Help, Share Feedback…** (or **Share feedback** at the foot of the sidebar) opens a short form. Spliced adds the app's version, macOS, where the app is, the end of its logs and a picture of the window, shows you all of it first, and **Send** sends it to the people who make Spliced. When an update fails, its message offers **Share feedback** too. [Search and settings](search-and-settings.md) has what goes and what never does.
 
 ## Build it yourself
 

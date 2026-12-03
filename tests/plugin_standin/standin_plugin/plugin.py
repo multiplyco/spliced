@@ -77,5 +77,9 @@ def environ(env):
 DEFAULT_ENGINE = "hyperframes"   # a new project's films are made with HyperFrames where this plug-in is installed
 
 
+def feedback():
+    return {"details": {"Edition": "stand-in"}, "from": "someone@example.com"}
+
+
 def install_hint(program):
     return {"node": "the stand-in's way to get node", "yt-dlp": "Open the stand-in and let it get ready"}.get(program)

@@ -252,6 +252,18 @@ def main():
     env["XDG_CONFIG_HOME"] = os.path.join(tmp, "config")   # the list of opened projects (projects.py): the test's own, not the person's
     env["DO_NOT_TRACK"] = "1"   # usage analytics (analytics.py) never leave a test: the one-time ask stays away too
     env["SPLICED_PICKER"] = "false"   # the system's folder picker never opens on the screen of whoever runs this: it answers "cancelled"
+    # Share feedback goes to a stand-in that keeps what it was sent (feedback.py), never to the real place
+    class Feedback(http.server.BaseHTTPRequestHandler):
+        got = []
+        def do_POST(self):
+            Feedback.got.append(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}"))
+            out = json.dumps({"ok": True, "message": "Sent. Thank you"}).encode()
+            self.send_response(201); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+        def log_message(self, *a):
+            pass
+    fb_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Feedback)
+    threading.Thread(target=fb_srv.serve_forever, daemon=True).start()
+    env["SPLICED_FEEDBACK_URL"] = f"http://127.0.0.1:{fb_srv.server_address[1]}/api/feedback"
     server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
                               env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
 
@@ -740,10 +752,10 @@ def main():
             hole = [r for r in (last or {}).get("holes", []) if abs(r[0] - 980) < 1 and r[1] == 0 and abs(r[2] - 300) < 1]
             check("in the Mac app, a panel drawn over the top row is not a place that drags the window", bool(hole), str(last)[:300])
             mac.close()
-            # Share feedback: the sheet shows what goes, with home folders and keys blanked, and with no plug-in it opens a
-            # new GitHub issue filled in (window.open is caught here)
+            # Share feedback: the sheet shows what goes, with home folders and keys blanked; Send sends it through the
+            # server (POST /api/feedback) to where reports go (a stand-in here), with what the server adds
             fb = browser.new_page(viewport={"width": 1280, "height": 800})
-            fb.add_init_script("""localStorage.setItem('cr.welcomed', '1'); window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; };
+            fb.add_init_script("""localStorage.setItem('cr.welcomed', '1');
                 window.webkit = { messageHandlers: { spliced: { postMessage: (m) => setTimeout(() => SP.native.answer(m.id, m.type === 'feedback'
                   ? { app: '9.9.9', kind: 'release', server_log: 'serving /Users/someone/x\\nAPI_KEY=sk_abcdefghijklmnop1234' } : null), 0) } } };""")
             fb.goto(base + "/app/#/films")
@@ -751,14 +763,17 @@ def main():
             fb.click("#nav-feedback")
             fb.wait_for_selector(".fb-sheet textarea", timeout=5000)
             shown = fb.evaluate("() => document.querySelector('.fb-more pre').textContent")
-            check("Share feedback shows what goes, with the home folder written ~ and a key blanked",
-                  "Mac app: 9.9.9" in shown and "~/x" in shown and "API_KEY=[hidden]" in shown and "/Users/someone" not in shown and "sk_abc" not in shown, shown[:300])
+            check("Share feedback shows what goes, with the home folder written ~ and a key blanked, and how this copy was installed",
+                  "Mac app: 9.9.9" in shown and "~/x" in shown and "API_KEY=[hidden]" in shown and "/Users/someone" not in shown and "sk_abc" not in shown
+                  and "Installed: " in shown, shown[:300])
             fb.fill(".fb-sheet textarea", "Smoke: something broke")
+            fb.fill(".fb-sheet .fb-email", "someone@example.com")
             fb.click('.fb-sheet [data-a="go"]')
-            fb.wait_for_timeout(300)
-            opened = fb.evaluate("() => window.__opened[0] || ''")
-            check("with no plug-in, Share feedback opens a new GitHub issue with the words and where they were",
-                  re.match(r"https://github\.com/[^/]+/spliced/issues/new\?title=Smoke", opened) is not None and "films" in urllib.parse.unquote(opened) and len(opened) <= 7000, opened[:200])
+            fb.wait_for_function("() => !document.querySelector('.fb-scrim')", timeout=10000)
+            sent = Feedback.got[-1] if Feedback.got else {}
+            check("Send sends it on through the server: the words, the address, where they were, the details and the logs, scrubbed",
+                  sent.get("text") == "Smoke: something broke" and sent.get("email") == "someone@example.com" and sent.get("where") == "#/films"
+                  and sent.get("details", {}).get("Mac app", "").startswith("9.9.9") and "API_KEY=[hidden]" in sent.get("logs", {}).get("Server log", ""), str(sent)[:300])
             fb.close()
             # a reference film removed from the Films view: a sheet says what goes and where it is used, then its scenes
             # leave the Library where they stand, places and cards alike, with no reload; Undo puts it back

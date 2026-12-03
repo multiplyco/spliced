@@ -17,10 +17,10 @@ The app is not signed with a Developer ID or notarised, so macOS refuses it the 
 
 ## Projects as windows
 
-- The start window lists your recent projects, opens a folder that is already a project, or makes a new one. A new project starts empty: run `spliced setup` in its folder (see The command line tool, below) for your AI's skills and tools, the film kit and the example film.
+- The start window lists your recent workspaces, makes a new one, or opens a folder that is already one. A new workspace starts empty: run `spliced setup` in its folder (see The command line tool, below) for your AI's skills and tools, the film kit and the example film.
 - Each project opens in its own window, and the projects open when you quit open again at launch.
 - Drop a project folder on Spliced in the Dock to open it.
-- The project's name sits at the bottom of the sidebar, above the toolbar. Click it for the menu of projects: switch, open, make or close one. **File, Open Project** (<kbd>⌘O</kbd>) does the same, and <kbd>⇧⌘W</kbd> closes the project.
+- **Settings, Workspace, Switch workspace** opens the menu of workspaces: switch this window to another, make a new one (you give it a name; Spliced keeps its folder in `~/Spliced`) or close this one. **File, Open Folder** (<kbd>⌘O</kbd>) opens a workspace made elsewhere, and <kbd>⇧⌘W</kbd> closes the workspace.
 
 ## What the window adds
 

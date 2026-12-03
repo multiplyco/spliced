@@ -118,9 +118,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func openOrOffer(_ url: URL, replacing old: ProjectWindowController? = nil) {
         if let p = Projects.project(containing: url) { return open(p, replacing: old) }
         let a = NSAlert()
-        a.messageText = "“\(url.lastPathComponent)” isn't a Spliced project yet"
+        a.messageText = "“\(url.lastPathComponent)” isn't a Spliced workspace yet"
         a.informativeText = "Make it one? Spliced adds a spliced.json and a few empty folders for your library, and changes nothing that is already there."
-        a.addButton(withTitle: "Make It a Project")
+        a.addButton(withTitle: "Make It a Workspace")
         a.addButton(withTitle: "Cancel")
         if a.runModal() == .alertFirstButtonReturn { initAndOpen(url, replacing: old) }
     }
@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func fail(_ why: String) {
         let a = NSAlert()
-        a.messageText = "Spliced couldn't make the project"
+        a.messageText = "Spliced couldn't make the workspace"
         a.informativeText = why.trimmingCharacters(in: .whitespacesAndNewlines)
         a.runModal()
     }
@@ -160,15 +160,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func newProject(_ sender: Any?) { makeProject() }
 
+    /// A new workspace: a name, and nothing more. Its folder is Spliced's to keep, in ~/Spliced (a taken name gets a
+    /// number, as the engine's projects.place_for does for the page), made a project with `spliced init`.
     private func makeProject(replacing old: ProjectWindowController? = nil) {
-        let p = NSSavePanel()
-        p.title = "New Project"
-        p.message = "A folder for your library, your boards and your films."
-        p.nameFieldLabel = "Project:"
-        p.nameFieldStringValue = "My films"
-        p.prompt = "Create"
-        p.canCreateDirectories = true
-        guard p.runModal() == .OK, let url = p.url else { return }
+        let a = NSAlert()
+        a.messageText = "New workspace"
+        a.informativeText = "A workspace of its own: its library, boards and films, kept apart from the others."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = "Name, like Acme or Client films"
+        a.accessoryView = field
+        a.addButton(withTitle: "Create")
+        a.addButton(withTitle: "Cancel")
+        a.window.initialFirstResponder = field
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let clean = field.stringValue.replacingOccurrences(of: "/", with: " ").replacingOccurrences(of: ":", with: " ")
+            .split(separator: " ").joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        guard !clean.isEmpty else { return }
+        let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Spliced", isDirectory: true)
+        guard let url = (1..<100).lazy.map({ n in home.appendingPathComponent(n == 1 ? String(clean.prefix(60)) : "\(clean.prefix(60)) \(n)", isDirectory: true) })
+            .first(where: { !FileManager.default.fileExists(atPath: $0.path) }) else { return fail("There are too many workspaces called \(clean).") }
         do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) } catch { return fail(error.localizedDescription) }
         initAndOpen(url, replacing: old)
     }
@@ -179,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let p = NSOpenPanel()
         p.canChooseDirectories = true
         p.canChooseFiles = false
-        p.message = "Choose a project folder (one with a spliced.json), or any folder to make it one."
+        p.message = "Choose a workspace's folder (one with a spliced.json), or any folder to make it one."
         p.prompt = "Open"
         guard p.runModal() == .OK, let url = p.url else { return }
         openOrOffer(url, replacing: old)
@@ -191,30 +201,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         showStart()
     }
 
-    /// The menu under the project's name at the top of the page's sidebar: the recent projects (choosing one switches
-    /// this window to it), open or make another in its place, or close this one and go back to the start window.
+    /// The menu of workspaces (the page's Settings, Workspace, Switch workspace): the workspaces (choosing one switches this window to
+    /// it), a new one by its name, or close this one and go back to the start window.
     func projectMenu(for w: ProjectWindowController) -> NSMenu {
-        let m = NSMenu(title: "Projects")
+        let m = NSMenu(title: "Workspaces")
         m.autoenablesItems = false
-        let head = NSMenuItem(title: "Projects", action: nil, keyEquivalent: "")
+        let head = NSMenuItem(title: "Workspaces", action: nil, keyEquivalent: "")
         head.isEnabled = false
         m.addItem(head)
         let here = NSMenuItem(title: Projects.name(w.project), action: nil, keyEquivalent: "")
         here.state = .on
-        here.toolTip = (w.project.path as NSString).abbreviatingWithTildeInPath
         m.addItem(here)
         for url in Projects.recents.filter({ $0.standardizedFileURL != w.project && Projects.isProject($0) }).prefix(9) {
-            let i = ActionItem(Projects.name(url)) { [weak self, weak w] in self?.open(url, replacing: w) }
-            i.toolTip = (url.path as NSString).abbreviatingWithTildeInPath
-            m.addItem(i)
+            m.addItem(ActionItem(Projects.name(url)) { [weak self, weak w] in self?.open(url, replacing: w) })
         }
         m.addItem(.separator())
-        m.addItem(ActionItem("Open Another Project…") { [weak self, weak w] in self?.chooseProject(replacing: w) })
-        m.addItem(ActionItem("New Project…") { [weak self, weak w] in self?.makeProject(replacing: w) })
+        m.addItem(ActionItem("New Workspace…") { [weak self, weak w] in self?.makeProject(replacing: w) })
         m.addItem(.separator())
-        m.addItem(ActionItem("Show in Finder") { [weak w] in w?.revealProject() })
-        m.addItem(ActionItem("All Projects…") { [weak self] in self?.showStart() })
-        m.addItem(ActionItem("Close Project") { [weak self, weak w] in if let w { self?.closeProject(w) } })
+        m.addItem(ActionItem("Close Workspace") { [weak self, weak w] in if let w { self?.closeProject(w) } })
         return m
     }
 
@@ -302,18 +306,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         recentItem.submenu = recent
         recent.perform(NSSelectorFromString("_setMenuName:"), with: "NSRecentDocumentsMenu")   // AppKit fills it with recent folders
         menu("File", [
-            item("New Project…", #selector(newProject), "n", [.command, .shift]),
-            item("Open Project…", #selector(openProject), "o"),
+            item("New Workspace…", #selector(newProject), "n", [.command, .shift]),
+            item("Open Folder…", #selector(openProject), "o"),
             recentItem,
-            item("Projects", #selector(showStartWindow), "0", [.command, .shift]),
+            item("Workspaces", #selector(showStartWindow), "0", [.command, .shift]),
             sep(),
             item("Add References…", #selector(addReferences), "i", [.command, .shift]),
             item("Add a Folder…", #selector(addFolder), "i", [.command, .option]),
             sep(),
-            item("Show Project in Finder", #selector(revealProject), "r", [.command, .shift]),
-            item("Open Project in Terminal", #selector(openInTerminal)),
+            item("Show Workspace in Finder", #selector(revealProject), "r", [.command, .shift]),
+            item("Open Workspace in Terminal", #selector(openInTerminal)),
             sep(),
-            item("Close Project", #selector(closeCurrentProject), "w", [.command, .shift]),
+            item("Close Workspace", #selector(closeCurrentProject), "w", [.command, .shift]),
             item("Close Window", #selector(NSWindow.performClose(_:)), "w"),
         ])
 

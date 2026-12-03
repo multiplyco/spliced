@@ -16,7 +16,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/connect.py` | `spliced connect`: this project's MCP entry in a chat app's own settings (Claude desktop app, Cursor, Codex) |
 | `spliced/mcp_server.py` | The tools offered to an agent over MCP. Each one is a `spliced` command run as its own process |
 | `spliced/plugins.py` | What an installed package adds (entry points in the group `spliced.plugins`): commands, `/api/` routes, web files the page loads (`SP.slot`, `SP.sidebarItem`, `KB.add` in `web/core.js` and `keys.js`), MCP tools, doctor rows, lines in AGENTS.md, a way to start a film, the environment commands run in, and its own list in What's new (`web/changelog.js`). `docs/plugins.md` is the developer's page |
-| `spliced/projects.py` | The projects this person has opened (kept with their settings, `~/.config/spliced/`): `spliced projects`, and the browser sidebar's menu of projects (`/api/projects`) |
+| `spliced/projects.py` | The projects this person has opened (kept with their settings, `~/.config/spliced/`): `spliced projects`, and the app's Settings, Workspace (`/api/projects`; the app calls a project a workspace, and New workspace makes one by name in `~/Spliced`, `projects.place_for`) |
 | `spliced/locate.py`, `paths.py` | Which folder is the project, and where everything in it is. The only place that knows |
 | `spliced/toolbox.py` | The server: `/app/` (the web app), `/project/<path>` (media only), `/api/` |
 | `spliced/handoff.py` | The server restarting in place (new code, or `spliced.json` changed): the requests it took are answered first, and its ports stay open across it, so none is cut or refused |
@@ -63,7 +63,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 - **A change someone using Spliced would notice gets an entry in `spliced/web/changelog.md`**, at the top, written
   for them: a title, the date, one line in italics, a paragraph, a picture if it helps (under `web/changelog/`, a
   JPEG below 250 KB, taken on the fixture project or an empty one, never on a real library: a real library's
-  thumbnails are frames of other people's films). The app shows it under Settings, What's new. Never edit the version by hand.
+  thumbnails are frames of other people's films). The app shows it under What's new, at the foot of the sidebar. Never edit the version by hand.
 - **The docs change with the tool.** `docs/` is how to use Spliced, and spliced.video/docs is that folder rendered
   at the version npm serves. A change someone using Spliced would notice updates every page it touches in the same
   pull request: a new control, key or command gets its line, and one that is renamed, moved or removed is changed

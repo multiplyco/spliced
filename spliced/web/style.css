@@ -138,14 +138,12 @@ body.tray-open .tray { transform: none; visibility: visible; transition: transfo
 /* ---------- sidebar ---------- */
 .sb-head { padding: 14px 14px 8px; display: flex; align-items: center; gap: 6px; }
 .sb-head .brand { flex: 1; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 8px; font-weight: 600; font-size: 14px; letter-spacing: -0.015em; }
 .sb-add { display: flex; align-items: center; gap: 10px; margin: 0 10px 8px; height: 32px; padding: 0 10px; border-radius: 7px; color: var(--muted-foreground); font-size: 13.5px; font-weight: 500; transition: background 0.12s, color 0.12s; }
 .sb-add .i { color: var(--subtle-foreground); }
 .sb-add:hover { background: var(--accent); color: var(--foreground); }
 .sb-add:hover .i { color: var(--foreground); }
 .sb-add .lbl { flex: 1; text-align: left; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 8px; font-weight: 600; font-size: 14px; letter-spacing: -0.015em; }
-.brand-mark { width: 24px; height: 24px; border-radius: 7px; background: var(--primary); color: var(--primary-foreground); display: grid; place-items: center; }
-.brand-mark .i { width: 14px; height: 14px; vertical-align: 0; }
 .search {
   margin: 0 14px 10px; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 10px;
   border-radius: 8px; border: 1px solid var(--border); background: var(--background); color: var(--muted-foreground);
@@ -174,8 +172,8 @@ body.tray-open .tray { transform: none; visibility: visible; transition: transfo
 .board-pill .i { width: 14px; height: 14px; color: var(--muted-foreground); }
 .board-pill .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-pill .c { font: 11px var(--mono); color: var(--muted-foreground); }
-.sb-foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px 12px 18px; font-size: 12px; color: var(--muted-foreground); }
-.sb-foot .state { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding-left: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* padding: room for the dot's halo, which overflow would clip */
+.sb-foot { display: flex; align-items: center; gap: 2px; padding: 8px 12px 12px 14px; font-size: 12px; color: var(--muted-foreground); }
+.sb-foot .state { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 0; margin-left: 8px; padding-left: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* padding: room for the dot's halo, which overflow would clip */
 .sb-foot .state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 18%, transparent); flex: none; }
 .sb-foot .state.local::before { background: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 18%, transparent); }
 
@@ -2071,12 +2069,14 @@ html.in-app .sb-head { padding-top: 4px; }
 html.in-app.sb-off .tabs { padding-left: 116px; }
 html.in-app .sb-unfold { left: 78px; }
 /* the project this window holds, quietly, above the toolbar at the bottom: click for the app's menu of projects */
-.sb-proj { display: flex; align-items: center; gap: 7px; margin: 0 10px -2px; height: 26px; padding: 0 8px; border-radius: var(--splice-radius-sm); color: var(--splice-text-tertiary); font-size: 12px; font-weight: 500; text-align: left; transition: background 0.12s, color 0.12s; }
-.sb-proj:hover, .sb-proj.on { background: var(--splice-bg-hover); color: var(--splice-text-secondary); }
-.sb-proj .i { width: 13px; height: 13px; flex: none; vertical-align: 0; color: var(--splice-text-tertiary); }
-.sb-proj .i:last-child { opacity: 0; transition: opacity 0.12s; }
-.sb-proj:hover .i:last-child, .sb-proj.on .i:last-child, .sb-proj:focus-visible .i:last-child { opacity: 1; }
-.sb-proj-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ---------- Settings, Workspace (app.js workspaceSection): the workspaces, switch to one, make one by its name ---------- */
+.ws-list { display: flex; flex-direction: column; }
+.set-row .ws-av { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 6px; background: var(--splice-bg-hover); box-shadow: inset 0 0 0 1px var(--splice-border-subtle); font-size: 11.5px; font-weight: 600; color: var(--splice-text-secondary); }
+.set-row .ws-av + div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.set-row .ws-here { font-size: 12.5px; color: var(--splice-text-tertiary); }
+.ws-new { display: flex; gap: 8px; padding: 14px 0; width: min(460px, 100%); }
+.ws-new input { flex: 1; min-width: 0; height: 30px; padding: 0 9px; border-radius: var(--splice-radius-sm); border: 1px solid var(--splice-border-subtle); background: var(--background); color: var(--foreground); font-size: 13px; outline: 0; }
+.ws-new input:focus { border-color: var(--cue); box-shadow: 0 0 0 3px var(--ring); }
 
 /* ---------- @ references in notes ---------- */
 .mn-pop { position: fixed; z-index: 95; width: 360px; max-height: 340px; overflow-y: auto; padding: 4px; background: var(--splice-bg-overlay); border-radius: var(--splice-radius-md); box-shadow: var(--splice-shadow-pop), 0 0 0 1px var(--splice-border-subtle); }
@@ -2378,9 +2378,6 @@ html:not(.dark) .su-row.s-missing .su-state { color: #9A5B00; }
 .cl-rel + .cl-entry { padding-top: 10px; }
 .cl-entry figure { margin: 14px 0 0; padding: 10px; border-radius: var(--splice-radius-md); background: var(--splice-bg-hover); }
 .cl-entry img { display: block; width: 100%; height: auto; border-radius: calc(var(--splice-radius-md) - 4px); }
-.set-new { font-size: 12.5px; color: var(--muted-foreground); }
-#status [data-a="settings"] { position: relative; }
-#status [data-a="settings"].has-news::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--foreground); box-shadow: 0 0 0 2px var(--sidebar, var(--background)); }
 
 /* ---------- a view's search bar (search.js) ---------- */
 .vsearch { display: inline-flex; align-items: center; gap: 7px; height: 30px; width: 232px; padding: 0 6px 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--muted-foreground); }
@@ -2777,9 +2774,10 @@ body.dropping[data-drop-profile][data-drop-link]::after { content: "Drop to draf
 .thumb.own img, .thumb.own video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: none !important; }
 .own-tag { position: absolute; left: 6px; top: 6px; z-index: 2; height: 20px; padding: 0 7px; border-radius: 5px; font: 500 11px/20px var(--sans); color: #fff; background: rgb(9 9 11 / 0.6); backdrop-filter: blur(6px); }
 
-/* ---------- a plug-in's button at the foot of the sidebar's views (SP.sidebarItem, core.js) ---------- */
+/* ---------- the sidebar's bottom section: What's new, and a plug-in's buttons (SP.sidebarItem, core.js) ---------- */
+.sb-end { display: flex; flex-direction: column; gap: 1px; padding: 0 10px 6px; }
 .nav-act {
-  display: flex; align-items: center; gap: 10px; height: 32px; margin-top: 6px; padding: 0 10px; border-radius: 7px; width: 100%;
+  display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 7px; width: 100%;
   color: var(--muted-foreground); font-size: 13.5px; font-weight: 500; text-align: left; transition: background 0.12s, color 0.12s;
 }
 .nav-act .i { color: var(--subtle-foreground); }
@@ -2789,6 +2787,8 @@ body.dropping[data-drop-profile][data-drop-link]::after { content: "Drop to draf
 .nav-act:hover kbd { opacity: 1; }
 .nav-act.on { background: var(--accent); color: var(--foreground); }
 .nav-act.on .i { color: var(--foreground); }
+.nav-new { flex: none; font: 500 11px var(--sans); font-style: normal; color: var(--foreground); padding: 1px 7px; border-radius: 999px; background: var(--accent); }
+.nav-act.has-news .i { color: var(--foreground); }
 /* a plug-in's buttons in Build's toolbar (SP.slot "build.toolbar") sit with the others */
 .bx-plug { display: contents; }
 

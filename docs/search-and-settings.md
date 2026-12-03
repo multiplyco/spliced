@@ -13,6 +13,10 @@ The same box runs every action in the app: Go to Boards, Filter scenes, Copy the
 
 Each view that lists things also has its own search bar, top right. It looks further than titles: boards are found by a line of their script, and films in production by a beat or by a note you left. Leaving the view empties its bar.
 
+## Workspaces
+
+A workspace has its own library, boards and films: one per client, for instance, keeps their work apart. **Settings, Workspace** lists the one you are in and the others you have opened: **Switch** takes you to one. To make a new one, type its name and press **New workspace**: Spliced makes it and opens it. Its folder is Spliced's to keep, in `~/Spliced`; there is no folder to choose. Under the hood a workspace is a project folder, so `spliced projects` lists them and `spliced open` in a workspace's folder opens it. <kbd>⌘K</kbd>, **Switch workspace** goes to the same place.
+
 ## Tabs
 
 Several places can be open at once, each keeping its own route and scroll. <kbd>⌘</kbd>-click or middle-click a card or a link to open it in a new tab.
@@ -30,6 +34,7 @@ Several places can be open at once, each keeping its own route and scroll. <kbd>
 - **Film words.** A word with a dotted underline shows its meaning when you point at it. The whole list is the [Glossary](glossary.md), which opens from Settings or <kbd>⌘K</kbd>.
 - **View explainers.** The first time you open Library, Boards, Build, Sound or Assets, a few lines say what the view is for. **Got it** puts that one away. **Hide all of these** puts every one away. Settings brings them back, and <kbd>⌘K</kbd>, **About this view** shows the one for the view you are in.
 - **The welcome.** <kbd>⌘K</kbd>, **Welcome** opens it again.
+- **What's new.** At the foot of the sidebar: the list of changes, newest first. While there is something you have not seen, it says how much is new. With a plug-in that has a list of its own, its changes are in the same list, each entry says where it comes from, and a filter at the top shows one or both. A plug-in's own buttons, such as a status, sit beside it.
 
 ## Settings
 
@@ -38,5 +43,4 @@ Several places can be open at once, each keeping its own route and scroll. <kbd>
 | Theme | System, light or dark |
 | Keyboard shortcuts | Click a shortcut, then press the key you want. Stored in this browser. **Reset all shortcuts** puts them back |
 | Service keys | Paste a key for voice-over or a footage library. See [Setup](setup.md) |
-| Version | Which Spliced is running, and the exact build when it runs from a checkout |
-| What's new | The list of changes, newest first. A dot on the Settings icon says there is something you have not seen. With a plug-in that has a list of its own, its changes are in the same list, each entry says where it comes from, and a filter at the top shows one or both |
+| Version | Which Spliced is running, and the exact build when it runs from a checkout. **Check for updates** asks whether a newer one is out |

@@ -198,7 +198,7 @@ const ui = {
   filters: {}, q: "", fav: false, verdicts: new Set(), minSteal: 0, notes: false, mine: false, sort: "best",
   closed: new Set(JSON.parse(localStorage.getItem("cr.closed") || "null") || FACETS.map((f) => f[0]).filter((f) => !OPEN_DEFAULT.has(f))),
   base: "#/scenes", trayOpen: false, briefOpen: false,
-  follow: localStorage.getItem("cr.follow") !== "0", flash: new Set(), pending: false,
+  flash: new Set(), pending: false,
 };
 const uid = () => Math.random().toString(16).slice(2, 8);
 function normalise(st) {
@@ -298,8 +298,7 @@ function connectLive() {
       paintNavCounts();
     });
     else if (m.type === "focus") {
-      if (ui.follow) { location.hash = m.target; if (m.note) toast(`${SP.Ai}: ${m.note}`, 3600); }
-      else toast(`${SP.Ai} points at ${decodeURIComponent(m.target.replace(/^#\//, ""))}${m.note ? ": " + m.note : ""}`, 3600);
+      location.hash = m.target; if (m.note) toast(`${SP.Ai}: ${m.note}`, 3600);   // your AI points at a board or a scene: the app goes there
     }
   };
 }
@@ -340,17 +339,14 @@ function codeError(msg) {
 }
 function paintStatus() {
   const st = $("#status"); if (!st) return;
-  const label = server ? (live ? "Live" : "Reconnecting") : "Browser only";
-  const tip = server ? `Changes save to library/state.json and appear at once in every open tab, and for ${SP.ai}` : `The server isn't answering: reviews and boards save in this browser only. Run ${SP.cmd("open")} to work live.`;
-  st.innerHTML = `<span class="state ${server && live ? "" : "local"}" title="${tip}">${label}</span>
-    ${server ? `<button class="icon-btn ghost sq ${ui.follow ? "on" : ""}" data-a="follow" title="${ui.follow ? `Following ${SP.ai}: when it points at a board or scene, go there. Click to stop.` : `Not following ${SP.ai}. Click to go where it points.`}">${icon(ui.follow ? "locate-fixed" : "locate-off")}</button>` : ""}
-    <a class="icon-btn ghost sq" href="#/settings" data-a="settings" title="Settings">${icon("settings")}</a><button class="icon-btn ghost sq" data-a="help" title="Keyboard shortcuts (?)">${icon("circle-help")}</button><button class="icon-btn ghost sq" data-a="theme"></button>`;
+  // the connection is said only when it is lost: working live is how the app is meant to be, and needs no word
+  const down = !(server && live);
+  const label = server ? "Reconnecting" : "Browser only";
+  const tip = server ? `The app lost its server for a moment and is reconnecting on its own` : `The server isn't answering: reviews and boards save in this browser only. Run ${SP.cmd("open")} to work live.`;
+  st.innerHTML = `<a class="icon-btn ghost sq" href="#/settings" data-a="settings" title="Settings">${icon("settings")}</a><button class="icon-btn ghost sq" data-a="help" title="Keyboard shortcuts (?)">${icon("circle-help")}</button><button class="icon-btn ghost sq" data-a="theme"></button>
+    ${down ? `<span class="state local" title="${esc(tip)}">${label}</span>` : ""}`;
   $('#status [data-a="help"]').onclick = () => toggleHelp();
-  // a dot on Settings while there is news in "What's new" this browser hasn't opened
-  const gear = $('#status [data-a="settings"]'), dot = () => window.Changelog?.unseen().then((n) => { gear.classList.toggle("has-news", n > 0); gear.title = n > 0 ? "Settings · something is new in Spliced" : "Settings"; });
-  dot(); document.addEventListener("spliced:changelog-seen", dot, { once: true });
   $('#status [data-a="theme"]').onclick = cycleTheme;
-  const f = $('#status [data-a="follow"]'); if (f) f.onclick = () => { ui.follow = !ui.follow; localStorage.setItem("cr.follow", ui.follow ? "1" : "0"); paintStatus(); };
   applyTheme();
 }
 const rev = (key) => state.reviews[key] || {};
@@ -2205,8 +2201,9 @@ function renderSettings() {
   const seg = (k, opts) => `<div class="seg" data-pref="${k}">${opts.map(([v, l]) => `<button data-v="${v}" class="${pref(k) === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const theme = themeMode();
   const page = h(`<div class="set">
+    <section class="set-ws"><h2>Workspace</h2><p class="set-lead">Each workspace has its own library, boards and films: one per client, for instance, keeps their work apart.</p></section>
     <section><h2>Spliced</h2>
-      <div class="set-row"><div><b>Version ${esc(window.Changelog?.version() || "")}</b><span>What changed, newest first</span></div><span class="set-new" hidden></span><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button><button class="icon-btn sm" data-a="whatsnew">What's new</button></div>
+      <div class="set-row"><div><b>Version ${esc(window.Changelog?.version() || "")}</b><span>What changed is under What's new, at the foot of the sidebar</span></div><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button></div>
     </section>
     <section><h2>This machine</h2>
       <div class="set-row"><div><b>Setup</b><span>What Spliced can do here now, and the step that unlocks the next thing</span></div><a class="icon-btn sm" href="#/setup">Open Setup</a></div>
@@ -2234,8 +2231,8 @@ function renderSettings() {
       <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></section>
   </div>`);
   main.append(page);
+  workspaceSection(page);
   $('[data-a="welcome"]', page).onclick = () => window.Welcome?.open();
-  $('[data-a="whatsnew"]', page).onclick = () => window.Changelog?.open();
   const upd = $('[data-a="upd"]', page);
   if (upd && !SP.native) {   // a browser: the server asks, and says how this copy is updated
     upd.onclick = async () => {
@@ -2258,8 +2255,6 @@ function renderSettings() {
       toast(s.state === "available" ? `${s.version}: ready to update` : s.state === "failed" ? s.error : "Spliced is up to date");
     };
   }
-  const news = () => window.Changelog?.unseen().then((n) => { const m = $(".set-new", page); if (m) { m.hidden = !n; m.textContent = !n ? "" : window.Changelog.first() ? "New" : `${n} new`; } });
-  news(); document.addEventListener("spliced:changelog-seen", news, { once: true });
   $('[data-a="glossary"]', page).onclick = () => window.Tips?.glossary();
   $('[data-a="explainers"]', page).onclick = () => { window.Explain?.reset(); toast("Each view explains itself again, once"); };
   page.querySelectorAll("[data-pref]").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => { setPref(g.dataset.pref, b.dataset.v); g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); if (g.dataset.pref === "sounds" && b.dataset.v === "1") window.HW?.sound.play("clack"); })));   // turning the sounds on lets you hear one
@@ -2328,6 +2323,17 @@ CR.command?.({ id: "app.sounds", title: "Control sounds on / off", hint: "The cl
   if (on) window.HW?.sound.play("clack");
   toast(on ? "Control sounds on" : "Control sounds off");
 } });
+// What's new, in the sidebar's bottom section: the list of changes, marked while there is news this browser hasn't opened
+(() => {
+  const b = $("#nav-whatsnew"); if (!b) return;
+  b.onclick = () => window.Changelog?.open();
+  const mark = () => window.Changelog?.unseen().then((n) => {
+    const m = $(".nav-new", b); m.hidden = !n; m.textContent = !n ? "" : window.Changelog.first() ? "New" : `${n} new`;
+    b.classList.toggle("has-news", n > 0);
+    b.title = n > 0 ? `Something is new in Spliced: what changed, newest first` : "What changed in Spliced, newest first";
+  });
+  mark(); document.addEventListener("spliced:changelog-seen", mark);
+})();
 CR.command?.({ id: "app.whatsnew", title: "What's new in Spliced", hint: "The version that is running, and what changed", group: "App", run: () => window.Changelog?.open() });
 CR.command?.({ id: "app.explain", title: "About this view", hint: "What it is for, and what to try", group: "App", when: () => !!window.Explain?.has(), run: () => window.Explain?.show() });
 CR.command?.({ id: "app.glossary", title: "Glossary: the words Spliced uses", hint: "Beat, board, take, bed, stem and the rest, in plain terms", group: "App", run: () => window.Tips?.glossary() });
@@ -2452,7 +2458,6 @@ for (const c of [
   { id: "lib.import", title: "Import boards from an export", group: "Board", run: () => boardActs.imp() },
   { id: "lib.theme", title: "Change theme (system, light, dark)", group: "App", run: () => cycleTheme() },
   { id: "lib.help", title: "Keyboard shortcuts", group: "App", keys: "?", run: () => toggleHelp() },
-  { id: "lib.follow", title: `Follow ${SP.ai} on or off`, group: "App", when: () => server, run: () => $('#status [data-a="follow"]')?.click() },
 ]) CR.command(c);
 // what the global search finds, each with a picture (palette.js draws scenes, films, boards and moments as tiles)
 const frameThumb = (file, t, w = 360) => `/api/frame?file=${encodeURIComponent(file)}&t=${(+t || 0).toFixed(2)}&w=${w}`;
@@ -2783,78 +2788,55 @@ if (SP.native) {
   watch();
 }
 
-// The app's window holds one project, so the sidebar names it, quietly, at the bottom above the toolbar: most people
-// have one project, and sort their work into folders inside it. Clicking it opens the app's menu of projects: switch
-// this window to a recent one, open or make another in its place, or close it (a browser tab is one project's server,
-// so only the app draws this).
-if (SP.native) {
-  const name = SPLICED.project || "This project";
-  const btn = h(`<button class="sb-proj" id="sb-proj" aria-haspopup="menu" title="${esc(name)}: switch to another project, open one or make a new one">
-    ${icon("folder-open")}<span class="sb-proj-n">${esc(name)}</span>${icon("chevrons-up-down")}</button>`);
-  $("#status")?.before(btn);
-  const menu = async () => {
-    const r = btn.getBoundingClientRect();
-    btn.classList.add("on");
-    await SP.native.ask("projects", r.width ? { at: [r.left, r.bottom + 4], above: r.top - 4 } : {});
-    btn.classList.remove("on");
-  };
-  btn.onclick = menu;
-  CR.command?.({ id: "app.projects", title: "Switch project", hint: "Open another project in this window, or make a new one", group: "App", run: menu });
-}
-// In a browser the page draws the same name and its own menu: the projects this person has opened (the server keeps
-// the list, /api/projects), newest first. Choosing one starts its app if it isn't running and takes this tab there.
-// Each project has its own address, so its tabs and what the page remembers stay with it.
-if (!SP.native) {
-  const name = SPLICED.project || "This project";
-  const btn = h(`<button class="sb-proj" id="sb-proj" aria-haspopup="menu" title="${esc(name)}: switch to another project you have opened">
-    ${icon("folder-open")}<span class="sb-proj-n">${esc(name)}</span>${icon("chevrons-up-down")}</button>`);
-  $("#status")?.before(btn);
-  const close = () => { $(".pj-pop")?.remove(); btn.classList.remove("on"); };
-  const go = async (row, p) => {
-    row.disabled = true; $(".rv-k", row).textContent = "Opening…";
+// Workspaces, in Settings: the workspace this window is in, the others this person has opened, and New workspace,
+// which asks for a name and nothing more. A workspace is a project, and its folder is Spliced's to keep
+// (~/Spliced/<name>, projects.place_for): nobody chooses a folder here. The Mac app owns its windows, so there the
+// list is its own menu (SP.native "projects"); a browser lists them from the server (/api/projects), and choosing one
+// starts its app if it isn't running and takes this tab there.
+CR.command?.({ id: "app.projects", title: "Switch workspace", hint: "Go to another workspace, or make a new one", group: "App", run: () => (location.hash = "#/settings") });
+function workspaceSection(page) {
+  const sec = $(".set-ws", page); if (!sec) return;
+  const name = SPLICED.project || "This workspace";
+  const initial = (n) => esc((String(n || "?").trim()[0] || "?").toUpperCase());
+  const here = `<div class="set-row"><span class="ws-av">${initial(name)}</span><div><b>${esc(name)}</b><span>The workspace you are in</span></div>`;
+  if (SP.native) {
+    sec.insertAdjacentHTML("beforeend", `${here}<button class="icon-btn sm" data-a="ws-switch" title="Switch this window to another workspace, make a new one, or close this one">Switch workspace…</button></div>`);
+    const b = $('[data-a="ws-switch"]', sec);
+    b.onclick = async () => { const r = b.getBoundingClientRect(); await SP.native.ask("projects", r.width ? { at: [r.left, r.bottom + 4] } : {}); };
+    return;
+  }
+  sec.insertAdjacentHTML("beforeend", `<div class="ws-list">${here}<span class="ws-here">Current</span></div></div>
+    <form class="ws-new"><input type="text" placeholder="A new workspace's name, like Acme" aria-label="The new workspace's name" maxlength="60" autocomplete="off" spellcheck="false"><button class="icon-btn sm" type="submit" title="Make a new workspace with this name and open it. Spliced keeps its folder, in ~/Spliced">New workspace</button></form>`);
+  const list = $(".ws-list", sec);
+  fetch("/api/projects", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => j?.projects || []).catch(() => []).then((all) => {
+    for (const p of all.filter((x) => !x.here)) {
+      const row = h(`<div class="set-row"><span class="ws-av">${initial(p.name)}</span><div><b>${esc(p.name)}</b><span>${p.url ? "Open in another tab or window" : "Opened before on this machine"}</span></div><button class="icon-btn sm" title="${esc(`Switch to ${p.name}`)}">Switch</button></div>`);
+      const b = $("button", row);
+      b.onclick = async () => {
+        b.disabled = true; b.textContent = "Opening…";
+        try {
+          const r = await fetch("/api/projects/open", { method: "POST", body: JSON.stringify({ root: p.root }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.url) throw new Error(j.error || "it didn't start");
+          location.href = j.url;
+        } catch (e) { b.disabled = false; b.textContent = "Switch"; toast(`Couldn't open ${p.name}: ${e.message}`, 6000); }
+      };
+      list.append(row);
+    }
+  });
+  const form = $(".ws-new", sec);
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const input = $("input", form), b = $("button", form), wanted = input.value.trim();
+    if (!wanted) return input.focus();
+    input.disabled = b.disabled = true; b.textContent = "Making…";
     try {
-      const r = await fetch("/api/projects/open", { method: "POST", body: JSON.stringify({ root: p.root }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.url) throw new Error(j.error || "it didn't start");
+      const res = await fetch("/api/projects/new", { method: "POST", body: JSON.stringify({ name: wanted }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.url) throw new Error(j.error || "it wasn't made");
       location.href = j.url;
-    } catch (e) { close(); toast(`Couldn't open ${p.name}: ${e.message}`, 6000); }
+    } catch (err) { input.disabled = b.disabled = false; b.textContent = "New workspace"; toast(`Couldn't make the workspace: ${err.message}`, 7000); input.focus(); }
   };
-  const menu = async () => {
-    if ($(".pj-pop")) return close();
-    const list = await fetch("/api/projects", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => j?.projects || []).catch(() => []);
-    const others = list.filter((p) => !p.here), make = SP.cmd("setup", "<folder>");
-    const pop = h(`<div class="rv-pop pj-pop" role="menu" aria-label="Projects"><div class="rv-h">Projects you have opened</div>
-      <button class="rv-row" role="menuitem" disabled><span class="rv-k">This one</span>${icon("check")}<span class="rv-t">${esc(name)}</span></button>
-      ${others.map((p, i) => `<button class="rv-row" role="menuitem" data-i="${i}" title="${esc(p.root)}"><span class="rv-k">${p.url ? "Running" : "Open"}</span>${icon("folder-open")}<span class="rv-t">${esc(p.name)}</span></button>`).join("")}
-      ${others.length ? "" : `<div class="rv-empty">No other project has been opened on this machine yet.</div>`}
-      <button class="rv-row" role="menuitem" data-a="new" title="${esc(`Choose a new or empty folder: Spliced makes it a project and opens it. From a terminal: ${make}`)}"><span class="rv-k">New</span>${icon("plus")}<span class="rv-t">New project…</span></button></div>`);
-    document.body.append(pop);
-    const r = btn.getBoundingClientRect();
-    pop.style.width = "min(420px, calc(100vw - 24px))";
-    pop.style.left = `${Math.max(8, r.left)}px`; pop.style.top = `${Math.max(8, r.top - pop.offsetHeight - 6)}px`;
-    btn.classList.add("on");
-    pop.querySelectorAll("[data-i]").forEach((row) => (row.onclick = () => go(row, others[+row.dataset.i])));
-    $('[data-a="new"]', pop).onclick = async (e) => {
-      const row = e.currentTarget, say = $(".rv-k", row);
-      row.disabled = true; say.textContent = "Choose…";
-      // the system's folder picker (the server opens it); where there is none, the path in words
-      const picked = await fetch("/api/pick-folder", { method: "POST", body: JSON.stringify({ for: "project" }) }).then((x) => (x.ok ? x.json() : { none: true })).catch(() => ({ none: true }));
-      const folder = picked.none ? prompt("A new or empty folder for the project, with its whole path:", "~/films/") : picked.path;
-      if (!folder) { row.disabled = false; say.textContent = "New"; return; }
-      say.textContent = "Making…";
-      try {
-        const res = await fetch("/api/projects/new", { method: "POST", body: JSON.stringify({ folder }) });
-        const j = await res.json().catch(() => ({}));
-        if (!res.ok || !j.url) throw new Error(j.error || "it wasn't made");
-        location.href = j.url;
-      } catch (err) { close(); toast(`Couldn't make the project: ${err.message}`, 7000); }
-    };
-    (pop.querySelector("[data-i]") || pop).focus?.();
-    pop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); } });
-    setTimeout(() => document.addEventListener("mousedown", function off(e) { if (!e.target.closest(".pj-pop, #sb-proj")) { close(); document.removeEventListener("mousedown", off); } }), 0);
-  };
-  btn.onclick = menu;
-  CR.command?.({ id: "app.projects", title: "Switch project", hint: "Go to another project you have opened", group: "App", run: menu });
 }
 
 /* ---------- @ references in notes: type @ in any note to pick scenes or uploads to draw from ----------

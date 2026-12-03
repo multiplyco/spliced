@@ -1,4 +1,5 @@
-"""The projects this person has opened, newest first: what lets one project's app offer the others.
+"""The projects this person has opened, newest first: what lets one project's app offer the others. The app calls them
+workspaces: Settings, Workspace lists these, and New workspace makes one in ~/Spliced (home(), place_for()).
 
   spliced projects          the projects opened on this machine, and which are running now
 
@@ -37,6 +38,25 @@ def name_of(root):
             return str(json.load(f).get("name") or "") or os.path.basename(root)
     except (OSError, ValueError, AttributeError):
         return os.path.basename(root)
+
+
+# Where a new workspace's folder goes when the person names it and nothing more (the switcher's New workspace): a
+# workspace is a project, and its folder is Spliced's to keep, in ~/Spliced unless SPLICED_WORKSPACES says otherwise.
+def home():
+    return os.path.realpath(os.path.expanduser(os.environ.get("SPLICED_WORKSPACES") or os.path.join("~", "Spliced")))
+
+
+def place_for(name):
+    """A folder for a new workspace called `name`: ~/Spliced/<name>, or "<name> 2" and on when that is taken. ValueError
+    for a name that can't be a folder's."""
+    clean = " ".join(str(name or "").replace("/", " ").replace(":", " ").split()).lstrip(".").strip()[:60]
+    if not clean:
+        raise ValueError("give the workspace a name")
+    for n in range(1, 100):
+        root = os.path.join(home(), clean if n == 1 else f"{clean} {n}")
+        if not os.path.exists(root):
+            return root
+    raise ValueError(f"there are too many workspaces called {clean}")
 
 
 def note(root):

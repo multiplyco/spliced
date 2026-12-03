@@ -2539,7 +2539,7 @@ function paintTabs() {
   bar.append(navCluster());
   for (const t of tabs.list) {
     const [title, ic] = tabInfo(t.hash);
-    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${t.id}">${icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
+    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${esc(t.id)}">${icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
     el.onclick = (e) => { if (!e.target.closest(".tab-x")) switchTab(t.id); };
     el.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); closeTab(t.id); } };
     $(".tab-x", el).onclick = (e) => { e.stopPropagation(); closeTab(t.id); };

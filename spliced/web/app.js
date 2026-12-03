@@ -652,6 +652,7 @@ function renderBase(hash) {
   if (path !== lastPath) { $("#main").scrollTop = 0; lastPath = path; }
   $("#main").dataset.view = view;
   build.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
+  for (const v of SP.views()) { try { v.stop?.(); } catch (e) { console.error(e); } }   // (a plug-in's view: SP.view)
   filmHero = null;
   SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
   if (view === "scenes") { renderScenes(); loadOwn().then((changed) => { if (changed && route().view === "scenes") renderScenes(); }); }   // a new render shows up the next time the Library is opened
@@ -666,11 +667,19 @@ function renderBase(hash) {
   else if (view === "profiles") window.Profiles.render($("#main"), parts[1] ? decodeURIComponent(parts[1]) : "");
   else if (view === "build") parts[1] ? build.renderFilm($("#main"), parts[1]) : build.renderList($("#main"));
   else if (view === "assets") { if (window.AssetsView) window.AssetsView.render($("#main")); else $("#main").innerHTML = `<div class="empty">Assets aren't available.</div>`; }
+  else if (SP.viewOf(view)) plugView(SP.viewOf(view), parts.slice(1));
   else renderScenes();
   movesSwitch(view, parts);
   paintCollections();
 }
 function render() { renderBase(ui.base); }
+// a plug-in's view (SP.view): drawn into the main area; one that fails says so in a sentence and leaves the app as it is
+function plugView(v, parts) {
+  const main = $("#main");
+  main.innerHTML = "";
+  try { v.render(main, parts.map((p) => { try { return decodeURIComponent(p); } catch { return p; } })); }
+  catch (e) { console.error(e); main.innerHTML = `<div class="view-head"><h1>${esc(v.label)}</h1></div><div class="empty">${esc(v.label)} couldn't be shown: ${esc(e.message || e)}</div>`; }
+}
 
 /* ---------- filters: a Linear-style Filter popover instead of a rail of tags ---------- */
 const STEAL = [[0, "Any"], [2, "★★ and up"], [3, "★★★ only"]];

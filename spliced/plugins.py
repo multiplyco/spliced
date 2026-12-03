@@ -15,7 +15,9 @@ is imported when a command, the server or the MCP server needs it, and may defin
       to answer as JSON, or None when it answered itself (a stream of server-sent events).
   WEB = ["web/acme.js", "web/acme.css"]
       Files the page loads, beside the module: JavaScript and CSS only, served at /app/plugins/<plugin>/<file> with
-      the app's own headers and guard, and loaded before app.js (CSS in the head). /api/info lists them.
+      the app's own headers and guard, and loaded before app.js (CSS in the head). /api/info lists them. They reach the
+      app through web/core.js: SP.slot (places in Build, "build.new" among them), SP.view (a view of its own, with a
+      link in the sidebar), SP.sidebarItem, SP.topItem, SP.context, and KB.add in keys.js (docs/plugins.md, In the app).
   MCP_TOOLS = [{"name", "description", "schema", "command": fn(arguments) -> [command, args...], "timeout", "after"}]
       Tools for an agent. Each runs the `spliced` command its function returns, as Spliced's own tools do; a
       ValueError from the function is said back to the agent. "after" is a sentence added to what the command said.

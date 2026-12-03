@@ -16,7 +16,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/sessions.py` | What a Claude Code session in a project loads (`agents context`, names and counts from `~/.claude.json`, never a value) and lean film sessions (`agents install --lean`, written to `.claude/settings.local.json`, undone with `--lean off`) |
 | `spliced/connect.py` | `spliced connect`: this project's MCP entry in a chat app's own settings (Claude desktop app, Cursor, Codex) |
 | `spliced/mcp_server.py` | The tools offered to an agent over MCP. Each one is a `spliced` command run as its own process |
-| `spliced/plugins.py` | What an installed package adds (entry points in the group `spliced.plugins`): commands, `/api/` routes, web files the page loads (`SP.slot`, `SP.sidebarItem`, `KB.add` in `web/core.js` and `keys.js`), MCP tools, doctor rows, lines in AGENTS.md, a way to start a film, the environment commands run in, and its own list in What's new (`web/changelog.js`). `docs/plugins.md` is the developer's page |
+| `spliced/plugins.py` | What an installed package adds (entry points in the group `spliced.plugins`): commands, `/api/` routes, web files the page loads (`SP.slot`, `SP.view`, `SP.sidebarItem`, `KB.add` in `web/core.js` and `keys.js`), MCP tools, doctor rows, lines in AGENTS.md, a way to start a film, the environment commands run in, and its own list in What's new (`web/changelog.js`). `docs/plugins.md` is the developer's page |
 | `spliced/projects.py` | The projects this person has opened (kept with their settings, `~/.config/spliced/`): `spliced projects`, and the app's Settings, Workspace (`/api/projects`; the app calls a project a workspace, and New workspace makes one by name in `~/Spliced`, `projects.place_for`) |
 | `spliced/locate.py`, `paths.py` | Which folder is the project, and where everything in it is. The only place that knows |
 | `spliced/toolbox.py` | The server: `/app/` (the web app), `/project/<path>` (media only), `/api/` |
@@ -91,7 +91,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   `spliced profile show`. "none" recreates the references as they are. A board's `style` is its profile and its
   `profile` its motion profile; a film keeps the profile it was started in (storyboard.json `style`).
 - **A new main view gets an explainer**: an entry in `VIEWS` in `web/explain.js` (a title and two or three lines, for
-  someone who has never edited a film). Views don't call it; it places itself under the view's heading. A loop can
+  someone who has never edited a film; a plug-in's view brings its own, `SP.view`'s `explain`). Views don't call it; it places itself under the view's heading. A loop can
   sit beside the words when `web/explainers/<key>.mp4` exists.
 - **The introduction film ships with the app**: `spliced/web/intro.mp4`, with `intro.jpg` as its first frame. The welcome
   plays it beside the three steps. It is the example film (`starter/films/splice-explainer`) rendered and scaled to

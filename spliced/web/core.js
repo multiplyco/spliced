@@ -65,9 +65,16 @@ window.SP = {
                       (Build says when the count of open notes changes: the "sp:build-notes" event, {film, notes})
      "build.about"    fn(film) -> a few words for the film's menu ("template feature video"), or ""
      "build.prompt"   fn(film) -> a sentence every prompt Build copies for the film carries, or ""
+     "build.new"      fn() -> {label, title, icon, onclick} for a button at the top of Build's list of films: another
+                      way to start a film (beside starting one from a board), or null
    (SP.context(), below, says where the person is: the view, and the scene, film, board or beat on screen.)
    SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button in the sidebar's bottom section, after What's
    new and above the settings (a status, a panel: not a view),
+   SP.view({id, label, icon, title, render(main, parts), stop(), explain: [title, [lines]]}) a view of the plug-in's
+   own: a link at the end of the sidebar's Make group, its address #/<id> (and #/<id>/<more>, given to render as
+   parts), a Go to command and a place in ⌘K. render(main, parts) draws it into the main area, as the app's views draw
+   theirs (a .view-head first, so its explainer, `explain`, sits under the heading); stop() is called when another
+   view takes its place. Its id is lower case letters and dashes, and never one of the app's own views,
    SP.topItem({id, icon, label, title, onclick}) one at the right end of the top row (the tab strip), in every view,
    and KB.add(group, id, label, bindings) a keyboard shortcut the person sees in the help and can rebind in Settings.
    The "sp:escape" event says Esc was pressed with nothing of the app's own open to close (a menu, the scene). */
@@ -85,6 +92,31 @@ SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
   nav.append(b);
   return b;
 };
+// A plug-in's views: each a link in the sidebar's Make group and an address of its own (app.js draws them, explain.js
+// places their explainers, palette.js lists them)
+const OWN_VIEWS = new Set(["scenes", "scene", "moments", "moves", "films", "film", "styles", "collection", "settings", "setup", "boards", "board",
+  "build", "assets", "profiles", "sound", "recent"]);
+const PLUG_VIEWS = {};
+SP.view = ({ id, label, icon = "", title, render, stop, explain } = {}) => {
+  if (!/^[a-z][a-z-]{0,23}$/.test(String(id || "")) || OWN_VIEWS.has(id) || PLUG_VIEWS[id] || typeof render !== "function" || !label) {
+    console.error(`SP.view: ${JSON.stringify(id)} can't be a view (lower case letters and dashes, a label, a render, and not one of the app's own)`);
+    return null;
+  }
+  PLUG_VIEWS[id] = { id, label: String(label), icon, title: title || label, render, stop, explain };
+  const link = () => {
+    const nav = document.getElementById("views");
+    if (!nav || nav.querySelector(`a[data-view="${id}"]`)) return;
+    const a = document.createElement("a");
+    a.dataset.view = id; a.href = `#/${id}`; a.title = title || label;
+    a.innerHTML = `${icon && window.icon ? window.icon(icon) : ""}${escHtml(label)}`;
+    nav.append(a);
+  };
+  if (document.getElementById("views")) link(); else document.addEventListener("DOMContentLoaded", link);
+  window.CR?.command?.({ id: `plugin.go.${id}`, title: `Go to ${label}`, group: "Go to", run: () => (location.hash = `#/${id}`) });
+  return PLUG_VIEWS[id];
+};
+SP.viewOf = (id) => PLUG_VIEWS[id] || null;
+SP.views = () => Object.values(PLUG_VIEWS);
 // The top row's own buttons: made once, and put back each time the app draws its tabs (SP.topItems(), app.js)
 const TOP = [];
 SP.topItem = ({ id, icon = "", label = "", title, onclick }) => {

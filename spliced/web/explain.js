@@ -55,12 +55,17 @@ const VIEWS = {
     `A ${T("take")} is another version of a sound. Hear one under the picture, then use it. A ${T("stem")} is one part of the music on its own.`]],
 };
 
+// a view's entry: the app's own, or a plug-in view's `explain` (SP.view): [title, [lines]], its lines as written
+const entry = (key) => VIEWS[key] || (() => {
+  const x = window.SP?.viewOf?.(key)?.explain;
+  return Array.isArray(x) && x[0] && Array.isArray(x[1]) ? [String(x[0]), () => x[1].map(String)] : null;
+})();
 const read = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN) || "[]")); } catch { return new Set(); } };
 const off = () => localStorage.getItem(OFF) === "1";
-const wanted = (key) => !!VIEWS[key] && !off() && !read().has(key);
+const wanted = (key) => !!entry(key) && !off() && !read().has(key);
 
 function build(key) {
-  const [title, lines] = VIEWS[key], loop = window.SPLICED?.explainers?.[key];
+  const [title, lines] = entry(key), loop = window.SPLICED?.explainers?.[key];
   const el = h(`<aside class="explain ${loop ? "with-loop" : ""}" data-key="${esc(key)}" aria-label="About this view">
     ${loop ? `<video class="ex-loop" autoplay muted loop playsinline preload="metadata" src="${esc(loop)}"></video>` : ""}
     <div class="ex-text"><b>${esc(title)}</b>${lines().map((l) => `<p>${l}</p>`).join("")}</div>
@@ -82,6 +87,7 @@ function keyOf() {
   if (v === "boards") return parts[1] ? "board" : "boards";
   if (v === "build") return parts[1] ? "build-film" : "build";
   if (v === "profiles") return parts[1] ? null : "profiles";
+  if (window.SP?.viewOf?.(v)) return parts[1] ? null : v;   // a plug-in's view: its explainer on its first page
   return v;
 }
 
@@ -90,7 +96,7 @@ function place() {
   const main = document.getElementById("main"), key = keyOf();
   if (!main || key === null) return;
   const have = main.querySelector(":scope > .explain, .film-page > .explain");
-  const want = VIEWS[key] && (forced === key || wanted(key));
+  const want = entry(key) && (forced === key || wanted(key));
   if (have && (!want || have.dataset.key !== key)) have.remove();
   if (!want || (have && have.dataset.key === key)) return;
   const head = main.querySelector(".view-head");
@@ -107,9 +113,9 @@ function start() {
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 
 /** Show this view's explainer again (⌘K, "About this view"). */
-function show() { const key = keyOf(); if (!VIEWS[key]) return false; forced = key; document.querySelector("#main .explain")?.remove(); place(); document.querySelector("#main .explain")?.scrollIntoView({ block: "nearest" }); return true; }
+function show() { const key = keyOf(); if (!entry(key)) return false; forced = key; document.querySelector("#main .explain")?.remove(); place(); document.querySelector("#main .explain")?.scrollIntoView({ block: "nearest" }); return true; }
 /** Bring every explainer back (Settings). */
 function reset() { localStorage.removeItem(SEEN); localStorage.removeItem(OFF); forced = null; place(); }
 
-return { inline, show, reset, has: () => !!VIEWS[keyOf()], hidden: () => off() || read().size > 0, VIEWS };
+return { inline, show, reset, has: () => !!entry(keyOf()), hidden: () => off() || read().size > 0, VIEWS };
 })();

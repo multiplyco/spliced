@@ -1988,6 +1988,8 @@ function renderFilms() {
       <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: its scenes in Library, remove it from the library">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
       <div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div></div>`);
     el.prepend(filmPreview(f));
+    const who = f.slug !== "system-moves" && SP.who({ kind: "film", id: f.slug, where: "card" });   // (a plug-in's, core.js)
+    if (who) $(".film-t h3", el).after(who);
     el.onclick = () => (location.hash = `#/film/${f.slug}`);
     $('[data-a="more"]', el)?.addEventListener("click", (e) => { e.stopPropagation(); filmMenu(e.currentTarget, f); });
     grid.append(el);
@@ -2019,6 +2021,8 @@ function renderFilm(slug) {
       ${f.structure ? `<p class="structure">${esc(f.structure)}</p>` : ""}</details></div></div>
     <div class="bigbar"></div><div class="grid"></div></div>`);
   main.append(page);
+  const who = slug !== "system-moves" && SP.who({ kind: "film", id: slug, where: "page" });
+  if (who) $(".view-head .spacer", page).before(who);
   page.querySelectorAll(".sw").forEach((sw) => (sw.onclick = () => copy(sw.dataset.c, `Copied ${sw.dataset.c}`)));
   $(".brief-slot", page).replaceWith(window.Profiles.splitCopy({ ctx: "film", fallback: window.Profiles.NONE, text: "Copy build brief",
     title: `Copy a prompt for ${SP.ai} to rebuild this whole film, scene by scene: as it is, or in one of your profiles`,

@@ -65,6 +65,10 @@ window.SP = {
                       (Build says when the count of open notes changes: the "sp:build-notes" event, {film, notes})
      "build.about"    fn(film) -> a few words for the film's menu ("template feature video"), or ""
      "build.prompt"   fn(film) -> a sentence every prompt Build copies for the film carries, or ""
+     "who"            fn({kind, id, where}) -> an element saying who added a thing and who changed it last, or null.
+                      kind is "film" (a reference film, id its slug), "profile" (id its slug) or "styles" (the
+                      library's STYLES.md, id ""); where is "card" (a film's card in Films, a profile's in Profiles)
+                      or "page" (its page's heading, and the Styles view's). SP.who(...) is what the app calls
    (SP.context(), below, says where the person is: the view, and the scene, film, board or beat on screen.)
    SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button in the sidebar's bottom section, after What's
    new and above the settings (a status, a panel: not a view),
@@ -74,6 +78,17 @@ window.SP = {
 const SLOTS = {};
 SP.slot = (name, fn) => { (SLOTS[name] ||= []).push(fn); };
 SP.slots = (name) => (SLOTS[name] || []).slice();
+/* SP.who({kind, id, where}): what the "who" slot fills in for a thing, in one <span class="sp-who">, or null when
+   nothing does (with no plug-in, the app shows nothing there). */
+SP.who = (spec) => {
+  const els = [];
+  for (const fn of SP.slots("who")) { try { const el = fn(spec); if (el) els.push(el); } catch (e) { console.error(e); } }
+  if (!els.length) return null;
+  const w = document.createElement("span");
+  w.className = `sp-who sp-who-${spec.where || "card"}`;
+  w.append(...els);
+  return w;
+};
 const escHtml = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
   const nav = document.getElementById("sb-end") || document.getElementById("views");

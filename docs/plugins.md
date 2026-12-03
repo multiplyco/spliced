@@ -55,6 +55,7 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.slot("build.toolbar", fn)` | `fn({film, notes, notesPrompt})` returns a button for Build's toolbar. The `sp:build-notes` event says when the number of open notes changes |
 | `SP.slot("build.about", fn)` | A few words about the film for its menu in Build |
 | `SP.slot("build.prompt", fn)` | A sentence every prompt Build copies for the film carries |
+| `SP.slot("who", fn)` | `fn({kind, id, where})` returns an element saying who added a thing and who changed it last, or nothing. `kind` is `film` (a reference film; `id` its slug), `profile` (its slug) or `styles` (the library's STYLES.md; `id` is empty). `where` is `card` (a film's card in Films, a profile's card in Profiles) or `page` (the heading of its page, and of Styles). With no plug-in that fills it, nothing is shown |
 | `SP.sidebarItem({...})` | A button in the sidebar's bottom section, after What's new and above the settings: for a status or a panel, not a view |
 | `SP.topItem({id, icon, label, title, onclick})` | A button at the right end of the top row (the tab strip), there in every view. With no `label` it is an icon alone, and its `title` is its name |
 | `KB.add(group, id, label, keys)` | A keyboard shortcut, listed with the app's own and changeable in Settings |

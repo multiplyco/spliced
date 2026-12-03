@@ -218,8 +218,11 @@ optional:
 
 ## Updates
 
-Once a day, a running Spliced asks the npm registry for the newest version number. The request carries nothing about
-you or your project. When a newer one is out, the app shows Update in the tab strip with the command that gets it,
+Once a day, a running Spliced asks spliced.video for the newest version number (the version npm has). The request
+carries nothing about you or your project: spliced.video counts it, with this version, how it was installed, your
+system and whether this machine has asked before, so Spliced's makers know how many copies are in use. No id. With
+`DO_NOT_TRACK=1`, `SPLICED_NO_ANALYTICS=1` or `spliced analytics off --all`, it asks the npm registry instead and
+nothing is counted. When a newer one is out, the app shows Update in the tab strip with the command that gets it,
 and `spliced doctor` says so. `spliced update` asks now. To turn it off: `"updates": false` in `spliced.json`, or
 `SPLICED_NO_UPDATE_CHECK=1`. Run through `npx`, Spliced is the newest each time it starts. After an update,
 `spliced setup` brings a project's copies of Spliced's files (the skills, the film kit) up to date. The Mac app
@@ -242,6 +245,10 @@ your project. It is off until you choose: the app asks once, and Settings, Usage
 `spliced analytics on` / `off` changes it. It goes to PostHog's EU servers from the running app, under a random id
 that is forgotten when you stop. `DO_NOT_TRACK=1`, `SPLICED_NO_ANALYTICS=1` or `"analytics": false` in `spliced.json`
 keeps it off whatever was chosen. See [Settings](docs/search-and-settings.md).
+
+No analytics at all: `npx -y spliced-app setup my-films --no-analytics` (or `spliced setup --no-analytics`). Usage is
+never shared, the app doesn't ask, and the daily check for a newer version isn't counted. `spliced analytics off --all`
+does the same later, and `DO_NOT_TRACK=1` turns both off wherever it is set.
 
 ## Working on Spliced
 

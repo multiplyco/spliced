@@ -72,6 +72,10 @@ anonymous usage: which views you open and which commands you and your AI run, wi
 your films, files, boards, words, links or keys. **No thanks** shares nothing. Change your answer any time in
 Settings, Usage analytics, or with `spliced analytics on` or `off`. `DO_NOT_TRACK=1` keeps it off.
 
+Apart from that, the daily check for a newer version now asks spliced.video, which counts how many copies are in use:
+the version, how it was installed and your system, with no id. `spliced analytics off --all` leaves your machine out
+of that too, and `spliced setup --no-analytics` sets Spliced up with no analytics at all.
+
 ## A HyperFrames render never keeps a picture that didn't load
 2026-12-03
 *If a picture or sound hasn't loaded when HyperFrames captures a frame, the render stops and runs once more instead of keeping a broken frame.*

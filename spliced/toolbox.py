@@ -44,7 +44,7 @@ API:
                              their pictures at /api/changelogs/<plugin>/pictures/<n>
   GET  /api/analytics        whether usage is shared from this machine, and what it holds (analytics.py)
   POST /api/analytics {event, props}   one usage event, kept only when the person shares usage
-  POST /api/analytics/choice {on: bool} | {seen: true}   the person's choice (Settings, or the one-time ask)
+  POST /api/analytics/choice {on: bool}   the person's choice (Settings, or the one-time ask)
   GET  /api/fonts            the font families on this machine, and whether Google Fonts may be offered (spliced.json "google_fonts")
 Film previews: HyperFrames films are pages an agent wrote, so they are served by preview.py on a second port (its
 number in /api/boot.js and .cache/server.json, "preview"), sandboxed, and nothing from that origin is answered here.
@@ -783,12 +783,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 analytics.note(body.get("event"), body.get("props"), project_config=paths.CONFIG)
             return self._json(200, {"ok": True})
         if self.path == "/api/analytics/choice":
-            # the person's choice, from Settings or the one-time ask: {on: true|false}, or {seen: true} once they have
-            # read that a plug-in makes it on by default. Theirs on this machine (~/.config/spliced/settings.json)
+            # the person's choice, from Settings or the one-time ask: {on: true|false}. Theirs on this machine
+            # (~/.config/spliced/settings.json)
             if isinstance(body, dict) and isinstance(body.get("on"), bool):
                 analytics.choose(body["on"])
-            elif isinstance(body, dict) and body.get("seen"):
-                analytics.seen()
             return self._json(200, analytics.status(paths.CONFIG))
         if self.path == "/api/link-signin":
             # Settings, Links: {browser: "chrome"} turns a browser's sign-in on for links that need one, {browser: "off"} turns it off.

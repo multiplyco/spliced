@@ -4,8 +4,12 @@
   spliced update --json     the same, for the app
   spliced update --known    only what was learned last time: never goes online
 
-Asked at most once a day, of the npm registry (and only while Spliced is published there, PUBLISHED below): one request for the newest version number, which carries nothing
-about you or your project. The answer is kept in the project's .cache. Turn it off with spliced.json
+Asked at most once a day (and only while Spliced is published, PUBLISHED below): one request for the newest version
+number, which carries nothing about you or your project. It goes to spliced.video, which answers with the version npm
+has and counts the request, so Spliced's makers know how many copies are in use: this version, how it was installed,
+the system, and whether this machine has asked before. No id. With DO_NOT_TRACK, SPLICED_NO_ANALYTICS, `spliced
+analytics off --all` or `spliced setup --no-analytics` it asks the npm registry instead, and nothing is counted
+(analytics.count_on). When spliced.video can't be reached, the npm registry is asked. The answer is kept in the project's .cache. Turn it off with spliced.json
 `"updates": false` or SPLICED_NO_UPDATE_CHECK=1. A git checkout is never asked about (git knows), and the Mac app
 has its own check (mac/Sources/Spliced/Updates.swift).
 
@@ -13,7 +17,7 @@ After an update, `spliced setup` brings the project's copies of Spliced's files 
 
 Standard library only: the server imports this to answer /api/update.
 """
-import json, os, re, sys, time, urllib.request
+import json, os, platform, re, sys, time, urllib.parse, urllib.request
 
 import paths
 
@@ -24,6 +28,7 @@ PACKAGE = "spliced-app"                      # the name Spliced will be publishe
 # "private": a copy that is made private again stops asking.
 PUBLISHED = True
 URL = paths.env("UPDATE_URL") or f"https://registry.npmjs.org/{PACKAGE}/latest"   # SPLICED_UPDATE_URL: a stand-in, for checks of this code
+COUNT_URL = paths.env("COUNT_URL") or "https://spliced.video/api/latest"   # answers {"version"} and counts the asking (SPLICED_COUNT_URL: a stand-in)
 FILE = os.path.join(paths.CACHE, "update.json")
 DAY, HOUR = 24 * 3600, 3600
 
@@ -81,15 +86,39 @@ def _read():
         return {}
 
 
-def _ask():
-    """The newest version's number, or None when the registry can't be reached or says nothing useful."""
-    try:
-        req = urllib.request.Request(URL, headers={"Accept": "application/json", "User-Agent": f"spliced/{paths.VERSION}"})
-        with urllib.request.urlopen(req, timeout=4) as r:
-            v = json.load(r).get("version")
-        return v if _number(v) else None
-    except Exception:   # offline, not published yet, a proxy's own page: all the same answer, "don't know"
+def _get(url):
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": f"spliced/{paths.VERSION}"})
+    with urllib.request.urlopen(req, timeout=4) as r:
+        v = json.load(r).get("version")
+    return v if _number(v) else None
+
+
+def _counted_url():
+    """Where to ask when the asking may be counted: spliced.video, with the few names it counts. None when it may not."""
+    import analytics
+    if (paths.env("UPDATE_URL") and not paths.env("COUNT_URL")) or not analytics.count_on(paths.CONFIG):
         return None
+    q = {"v": paths.VERSION, "install": kind(), "os": platform.system().lower() or "other",
+         "first": "1" if analytics.first_count() else "0", **analytics.edition()}
+    return COUNT_URL + "?" + urllib.parse.urlencode(q)
+
+
+def _ask():
+    """The newest version's number, or None when nothing can be reached or says something useful."""
+    try:
+        url = _counted_url()
+    except Exception:   # noqa: BLE001  (the count never stands in the way of the answer)
+        url = None
+    for u in ([url] if url else []) + [URL]:
+        try:
+            v = _get(u)
+            if v:
+                if u == url:
+                    __import__("analytics").counted()
+                return v
+        except Exception:   # offline, not published yet, a proxy's own page: all the same answer, "don't know"
+            pass
+    return None
 
 
 def check(fresh=False, online=True):

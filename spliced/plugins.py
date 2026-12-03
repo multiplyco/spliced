@@ -39,10 +39,11 @@ is imported when a command, the server or the MCP server needs it, and may defin
       Each of its entries is labelled with "name". "leaves_out" names Spliced's entries that aren't true with the
       plug-in, by id (entry_id: the title in lower case, words joined by "-") or by title. The page reads it only
       through /api/changelogs, never by a path.
-  ANALYTICS = {"default": True, "notice": "We collect usage analytics to improve and develop the product. ..."}
-      Usage analytics (analytics.py) on by default, with a switch in Settings, instead of off until the person chooses;
-      "notice" is what the app and `spliced analytics` say about it. Only True is read from "default": a plug-in can
-      make it on by default, never stop the person from turning it off. DO_NOT_TRACK and the rest still switch it off.
+  ANALYTICS = {"notice": "Help make Acme Films better by sharing anonymous usage: ...", "properties": {"edition": "acme"}}
+      Usage analytics (analytics.py) in the plug-in's words: "notice" is what the app's one-time ask and `spliced
+      analytics` say. "properties" are fixed names added to every event and to the count of copies, so the plug-in's
+      users can be told apart (short names only: analytics.clean keeps the rest out). Sharing stays off until the
+      person chooses: a plug-in can never turn it on.
   install_hint(program) -> str or None
       How to get a program this machine lacks: a command, or a sentence that starts with a capital. For "node" it is
       asked when Homebrew isn't here to do it; for "yt-dlp" and "ffmpeg" before Homebrew (paths.get_program), so a
@@ -239,10 +240,11 @@ def default_engine():
 
 
 def analytics():
-    """{"default": True, "notice": str} when a plug-in makes usage analytics on by default (ANALYTICS), else {}."""
+    """{"notice": str, "properties": {name: value}} when a plug-in words usage analytics its own way (ANALYTICS), else {}."""
     for name, value in hooks("ANALYTICS"):
         if isinstance(value, dict):
-            return {"default": value.get("default") is True, "notice": str(value.get("notice") or "")[:600]}
+            props = value.get("properties")
+            return {"notice": str(value.get("notice") or "")[:600], "properties": props if isinstance(props, dict) else {}}
         why = "its ANALYTICS isn't a table, so it was left out"
         if (name, why) not in _FAILED:
             _FAILED.append((name, why))

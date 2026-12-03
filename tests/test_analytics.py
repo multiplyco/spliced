@@ -94,17 +94,35 @@ class Analytics(unittest.TestCase):
         self.assertFalse(analytics.status({"analytics": False})["on"], "a project can turn it off for everyone who opens it")
         self.assertEqual(analytics.flush(project_config={"analytics": False}), 0)
 
-    def test_a_plugin_can_make_it_on_by_default_never_impossible_to_turn_off(self):
-        with mock.patch.object(plugins, "analytics", lambda: {"default": True, "notice": "We collect usage analytics."}):
+    def test_a_plugin_words_the_ask_and_names_its_edition_never_turns_it_on(self):
+        hook = {"notice": "Help make Acme Films better.", "properties": {"edition": "acme", "path": "/a/secret"}}
+        with mock.patch.object(plugins, "analytics", lambda: {**hook, "default": True}):
             s = analytics.status()
-            self.assertEqual((s["on"], s["ask"], s["told"], s["notice"]), (True, False, True, "We collect usage analytics."))
-            analytics.seen()
-            self.assertEqual((analytics.status()["on"], analytics.status()["told"]), (True, False))
-            analytics.choose(False)
-            self.assertFalse(analytics.status()["on"], "the person's no holds")
-            with mock.patch.dict(os.environ, {"DO_NOT_TRACK": "1"}):
-                analytics.choose(True)
-                self.assertFalse(analytics.status()["on"])
+            self.assertEqual((s["on"], s["ask"], s["notice"]), (False, True, "Help make Acme Films better."), "off until the person chooses, whatever a plug-in says")
+            self.assertEqual(analytics.edition(), {"edition": "acme"}, "only short names get through")
+            analytics.choose(True)
+            analytics.note("command", {"command": "push"})
+            self.assertEqual(analytics.flush(), 1)
+            self.assertEqual(self.sent()[0]["properties"]["edition"], "acme")
+            self.assertEqual(self.sent()[0]["properties"]["command"], "push", "a plug-in's command by its name")
+
+    def test_the_count_of_copies_and_how_to_leave_it(self):
+        self.assertTrue(analytics.count_on(), "counted unless a switch says no, whatever was chosen about usage")
+        analytics.choose(False)
+        self.assertTrue(analytics.count_on(), "No thanks to usage keeps the count, which carries no id")
+        self.assertTrue(analytics.first_count())
+        analytics.counted()
+        self.assertFalse(analytics.first_count())
+        self.assertNotIn("analytics_id", analytics._read(), "no id is kept for the count")
+        analytics.choose(False, everything=True)
+        self.assertFalse(analytics.count_on())
+        self.assertFalse(analytics.status()["counted"])
+        analytics.choose(True)
+        self.assertTrue(analytics.count_on(), "sharing again counts again")
+        for env in ({"DO_NOT_TRACK": "1"}, {"SPLICED_NO_ANALYTICS": "1"}, {"SPLICED_OFFLINE": "1"}):
+            with mock.patch.dict(os.environ, env):
+                self.assertFalse(analytics.count_on(), env)
+        self.assertFalse(analytics.count_on({"analytics": False}))
 
     def test_the_command_line_notes_commands_and_only_a_person_turns_it_on(self):
         env = {**os.environ, "SPLICED_PROJECT": support.FIXTURE}
@@ -120,7 +138,12 @@ class Analytics(unittest.TestCase):
         r = subprocess.run(cli + ["analytics", "off"], capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("off", r.stdout)
+        self.assertIn("is counted, with no id", r.stdout)
         self.assertFalse(os.path.exists(analytics._queue()), "stopping drops what was queued")
+        r = subprocess.run(cli + ["analytics", "off", "--all"], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("isn't counted", r.stdout)
+        self.assertFalse(analytics.count_on())
 
 
 if __name__ == "__main__":

@@ -1,20 +1,28 @@
 """Usage analytics: which views and commands are used, sent to the makers of Spliced, only as the person chooses.
+And the count of copies in use: how many copies of Spliced asked for the newest version today, with no id.
 
-  spliced analytics          whether usage is shared from this machine, and what it holds
-  spliced analytics on|off   share it, or stop (on: only at your own keyboard)
-  spliced analytics --json   the same, for the app
+  spliced analytics              whether usage is shared from this machine, and what it holds
+  spliced analytics on|off       share it, or stop (on: only at your own keyboard)
+  spliced analytics off --all    stop, and leave this machine out of the count of copies too
+  spliced analytics --json       the same, for the app
 
 What is sent: the name of a view the app shows (Library, Build, Settings), the name of a command run (`film`,
-`reference`) and whether an agent ran it, the name of a command picked from ⌘K, and with each the version of
-Spliced, how it was installed, the system it runs on and the project's engine. Never a film, a file, a board, a
-word typed, a link, a key, or anything that names the person or the project. Each machine is one random id, made
-when sharing starts and thrown away when it stops. Events go to PostHog (EU), a few at a time, from the running
+`reference`, or a plug-in's) and whether an agent ran it, the name of a command picked from ⌘K, and with each the
+version of Spliced, how it was installed, the system it runs on and the project's engine. Never a film, a file, a
+board, a word typed, a link, a key, or anything that names the person or the project. Each machine is one random id,
+made when sharing starts and thrown away when it stops. Events go to PostHog (EU), a few at a time, from the running
 server; a command only adds a line to a small queue beside the setting.
 
-Who decides: off until the person chooses. The app asks once (Share usage, or No thanks), and Settings changes it.
-An installed plug-in may make it on by default with a switch in Settings instead (plugins.analytics(), ANALYTICS),
-and say so in its own words. Always off, whatever was chosen: DO_NOT_TRACK=1, SPLICED_NO_ANALYTICS=1,
-SPLICED_OFFLINE=1, or "analytics": false in a project's spliced.json (for everyone who opens that project).
+Who decides: off until the person chooses, in Spliced and with any plug-in. The app asks once (Share usage, or No
+thanks), and Settings changes it. A plug-in may word the ask its own way and add a fixed name to each event (its
+edition: plugins.analytics(), ANALYTICS), never turn sharing on. Always off, whatever was chosen: DO_NOT_TRACK=1,
+SPLICED_NO_ANALYTICS=1, SPLICED_OFFLINE=1, or "analytics": false in a project's spliced.json (for everyone who opens
+that project).
+
+The count of copies (count_on, updates.py): the once-a-day check for a newer Spliced asks spliced.video, which answers
+with the newest version and counts the request: this version, how it was installed, the system, and whether this
+machine has asked before. No id, nothing kept on the machine but that it has asked. It goes on whether or not usage
+is shared, and stops with the same switches, with `spliced analytics off --all` or `spliced setup --no-analytics`.
 
 The choice is the person's on this machine, for every project (~/.config/spliced/settings.json, or under
 XDG_CONFIG_HOME), never in a project, and only a person turns it on: the app, or `spliced analytics on` in their
@@ -33,13 +41,12 @@ ASK = ("Help make Spliced better by sharing anonymous usage: which views you ope
        "and which version of Spliced runs on which system. Never your films, files, boards, words, links or keys, and "
        "nothing that names you or your project. It goes to PostHog (EU), the analytics service Spliced's makers use. "
        "Your choice on this machine, for every project, and you can change it any time in Settings.")
-TOLD = ("Spliced collects usage analytics to improve and develop the product: which views you open, which commands you "
-        "and your AI run, and which version of Spliced runs on which system. Never your films, files, boards, words, "
-        "links or keys. You can turn it off any time in Settings.")
 
 ABOUT = ("Which views you open and which commands you and your AI run, with the version of Spliced and your system, sent to "
          "PostHog (EU). Never your films, files, boards, words, links or keys, and nothing that names you or your project. "
          "Your choice on this machine, for every project.")   # what Settings says beside the switch
+COUNTED = ("Apart from this, the daily check for a newer version is counted, with no id, so its makers know how many copies "
+           "are in use.")   # what Settings and `spliced analytics` say about the count of copies
 NAME = re.compile(r"^(\$pageview|[a-z][a-z0-9 _:.-]{0,47})$")
 PROP = re.compile(r"^([a-z][a-z0-9_]{0,31}|\$current_url|\$pathname)$")   # (the two PostHog reads a view's name from)
 WORD = re.compile(r"^[A-Za-z0-9_.:+-]{0,40}$")   # a value is a name from the tool (a view, a command's id), never free text or a path
@@ -78,12 +85,18 @@ def _write(d):
 
 
 def _plugin():
-    """What an installed plug-in says ({"default": bool, "notice": str}), or {} with none."""
+    """What an installed plug-in says ({"notice": str, "properties": {name: value}}), or {} with none."""
     try:
         import plugins
         return plugins.analytics() or {}
     except Exception:   # noqa: BLE001  (analytics never stops anything)
         return {}
+
+
+def edition():
+    """The fixed names a plug-in adds to every event and to the count (its edition), cleaned like any property."""
+    c = clean("edition", _plugin().get("properties"))
+    return c[1] if c else {}
 
 
 def blocked(project_config=None):
@@ -100,29 +113,53 @@ def blocked(project_config=None):
     return ""
 
 
+def count_on(project_config=None):
+    """Whether the daily check for a newer version may be counted (updates.py): yes, unless a switch says no."""
+    return not blocked(project_config) and _read().get("count") is not False
+
+
+def first_count():
+    """Whether this machine has never been counted: the count's "first" (mark it with counted() once it went through)."""
+    return not _read().get("counted")
+
+
+def counted():
+    """This machine has been counted once: from now on it isn't "first". Only that is kept, never an id."""
+    d = _read()
+    if not d.get("counted"):
+        d["counted"] = True
+        try:
+            _write(d)
+        except OSError:
+            pass
+
+
 def status(project_config=None):
-    """{on, chosen, ask, default, notice, blocked}: what the app's Settings shows and whether it asks.
-    chosen: True/False as the person chose, None before they have. ask: the app should ask now."""
+    """{on, chosen, ask, notice, blocked, about, counted}: what the app's Settings shows and whether it asks.
+    chosen: True/False as the person chose, None before they have. ask: the app should ask now. counted: whether the
+    daily check for a newer version is counted (count_on)."""
     p = _plugin()
-    default = p.get("default") is True
     chosen = _read().get("analytics")
     chosen = chosen if isinstance(chosen, bool) else None
     why = blocked(project_config)
-    on = (chosen if chosen is not None else default) and not why
-    notice = str(p.get("notice") or "").strip() or (TOLD if default else ASK)
-    return {"on": bool(on), "chosen": chosen, "default": default, "ask": chosen is None and not default and not why,
-            "told": chosen is None and default and not why, "notice": notice, "blocked": why,
-            "about": ("Spliced collects usage analytics to improve and develop the product. " if default else "") + ABOUT}
+    counted = count_on(project_config)
+    return {"on": bool(chosen and not why), "chosen": chosen, "ask": chosen is None and not why,
+            "notice": str(p.get("notice") or "").strip() or ASK, "blocked": why, "counted": counted,
+            "about": ABOUT + (" " + COUNTED if counted else "")}
 
 
-def choose(on):
-    """The person's choice: True shares usage from now on, False stops it and forgets this machine's id and queue."""
+def choose(on, everything=False):
+    """The person's choice: True shares usage from now on (and lets the daily check be counted again), False stops it
+    and forgets this machine's id and queue. everything: also leave this machine out of the count of copies."""
     d = _read()
     d["analytics"] = bool(on)
     if on:
         d.setdefault("analytics_id", str(uuid.uuid4()))
+        d.pop("count", None)
     else:
         d.pop("analytics_id", None)
+        if everything:
+            d["count"] = False
         for f in (_queue(), _queue() + ".sending"):
             try:
                 os.remove(f)
@@ -130,14 +167,6 @@ def choose(on):
                 pass
     _write(d)
     return on
-
-
-def seen():
-    """The person has read that it is on by default (a plug-in's choice): don't tell them again. Keeps it on."""
-    d = _read()
-    if not isinstance(d.get("analytics"), bool):
-        d["analytics"] = True
-        _write(d)
 
 
 def _id():
@@ -207,7 +236,7 @@ def flush(common=None, project_config=None, send=None):
         except OSError:
             pass
         return 0
-    base = {"$lib": "spliced", "os": platform.system().lower() or "other", **(common or {})}
+    base = {"$lib": "spliced", "os": platform.system().lower() or "other", **edition(), **(common or {})}
     who = _id()
     batch = []
     for r in rows:
@@ -271,13 +300,15 @@ def _project_config():
 
 
 def report(s):
+    counted = ("\n  The daily check for a newer version is counted, with no id. Leave it out too: "
+               f"{_cli()} analytics off --all") if s["counted"] else "\n  The daily check for a newer version isn't counted."
     if s["blocked"]:
-        return f"Usage analytics: off ({s['blocked']})."
+        return f"Usage analytics: off ({s['blocked']}). Nothing is counted either."
     if s["on"]:
-        return (f"Usage analytics: on. {s['notice']}\n  Stop: {_cli()} analytics off")
+        return f"Usage analytics: on. {s['notice']}\n  Stop: {_cli()} analytics off" + counted
     if s["chosen"] is None:
-        return f"Usage analytics: off until you choose.\n  {ASK}\n  Share it: {_cli()} analytics on"
-    return f"Usage analytics: off. Share it: {_cli()} analytics on"
+        return f"Usage analytics: off until you choose.\n  {s['notice']}\n  Share it: {_cli()} analytics on" + counted
+    return f"Usage analytics: off. Share it: {_cli()} analytics on" + counted
 
 
 def _cli():
@@ -293,9 +324,9 @@ def main():
                 sys.exit("Only you can turn usage analytics on: run this in your own terminal, or use Settings in the app.")
             choose(True)
         else:
-            choose(False)
+            choose(False, everything="--all" in a)
     elif a and a[0] not in ("--json",):
-        sys.exit(f"{_cli()} analytics [on|off] [--json]")
+        sys.exit(f"{_cli()} analytics [on|off [--all]] [--json]")
     s = status(cfg)
     print(json.dumps(s, indent=1) if "--json" in a else report(s))
 

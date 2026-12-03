@@ -1,9 +1,9 @@
 /* Usage analytics (analytics.py): the one-time ask, and the row in Settings.
 
    Off until the person chooses. Once, after the welcome, a small card asks: Share usage, or No thanks. Both are an
-   answer and the card doesn't come back; Settings changes it any time. When an installed plug-in makes it on by
-   default, the card only says so once, with the way to Settings. The choice is the person's on this machine, for
-   every project, kept by the server (~/.config/spliced/settings.json), never in this browser.
+   answer and the card doesn't come back; Settings changes it any time. A plug-in may word the ask its own way, never
+   turn sharing on. The choice is the person's on this machine, for every project, kept by the server
+   (~/.config/spliced/settings.json), never in this browser.
 
    What the page sends goes through SP.track (core.js): a view's name, a command's id. The server keeps an event only
    while sharing is on, and only names from the tool get through. */
@@ -32,27 +32,22 @@ function close() {
 
 function show(st) {
   if (card) return;
-  const told = st.told;
-  card = h(`<div class="usage-ask" role="dialog" aria-label="${told ? "Usage analytics" : "Help improve Spliced"}">
-    <b>${told ? "Usage analytics" : "Help improve Spliced?"}</b>
+  card = h(`<div class="usage-ask" role="dialog" aria-label="Help improve Spliced">
+    <b>Help improve Spliced?</b>
     <p>${esc(st.notice)}</p>
-    <div class="usage-btns">${told
-      ? `<a class="icon-btn sm ghost" href="#/settings" data-a="settings" title="Open Settings, where usage analytics can be turned off">Settings</a><button class="icon-btn sm primary" data-a="ok" title="Close this note">OK</button>`
-      : `<button class="icon-btn sm ghost" data-a="no" title="Don't share usage. You can change this in Settings">No thanks</button><button class="icon-btn sm primary" data-a="yes" title="Share anonymous usage with Spliced's makers. You can stop in Settings">Share usage</button>`}</div>
+    <div class="usage-btns"><button class="icon-btn sm ghost" data-a="no" title="Don't share usage. You can change this in Settings">No thanks</button><button class="icon-btn sm primary" data-a="yes" title="Share anonymous usage with Spliced's makers. You can stop in Settings">Share usage</button></div>
   </div>`);
   document.body.append(card);
   requestAnimationFrame(() => card?.classList.add("in"));
   const on = (a, fn) => card.querySelector(`[data-a="${a}"]`)?.addEventListener("click", fn);
   on("yes", async () => { close(); await choose({ on: true }); window.crToast?.("Thank you. Usage is shared from now on", 2200); SP.track("analytics on"); });
   on("no", () => { close(); choose({ on: false }); window.crToast?.("Nothing is shared. Change it any time in Settings", 2600); });
-  on("ok", () => { close(); choose({ seen: true }); });
-  on("settings", () => { close(); choose({ seen: true }); });
 }
 
-/** Called once the app has loaded: asks (or tells) once, after the welcome has been closed. */
+/** Called once the app has loaded: asks once, after the welcome has been closed. */
 async function maybe() {
   const st = await status();
-  if (!st || !(st.ask || st.told)) return;
+  if (!st || !st.ask) return;
   const wait = () => (document.querySelector(".wl") ? setTimeout(wait, 1500) : setTimeout(() => show(st), 1200));
   wait();
 }

@@ -4,6 +4,15 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## A HyperFrames render never keeps a picture that didn't load
+2026-12-03
+*If a picture or sound hasn't loaded when HyperFrames captures a frame, the render stops and runs once more instead of keeping a broken frame.*
+
+HyperFrames renders a film on several workers at once, each its own browser. Now and then one of them couldn't load a
+picture (a logo, say) and rendered without it, so a third of the frames showed a broken-image icon where the logo
+belonged: a flicker you only noticed watching the render. `spliced film render` now has HyperFrames stop when that
+happens, and runs the render once more; if it stops again, it says the render failed rather than hand you a broken one.
+
 <!-- release 1.6.0 2026-12-02 -->
 
 ## A settings change no longer cuts what the app was doing

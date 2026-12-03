@@ -280,20 +280,33 @@ def slugify(s, n=40):
     return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:n].strip("-")
 
 
+def _film(where, film):
+    """A Remotion film's folder under remotion/<where>/films/, held directly inside it whatever the name holds."""
+    base = os.path.join(ROOT, "remotion", where, "films")
+    try:
+        d = paths.inside(base, film)
+    except ValueError:
+        raise ValueError(f"no Remotion film called {film!r}") from None
+    if os.path.dirname(d) != os.path.realpath(base):
+        raise ValueError(f"no Remotion film called {film!r}")
+    return d
+
+
 def get(sid, film, name=None):
     """Download one result into the film's stock/ folder and record where it came from in assets.json."""
     if not re.fullmatch(r"[\w.-]+", film or ""):
         raise ValueError("give the film's slug, e.g. companion")
-    src_dir = os.path.join(ROOT, "remotion", "src", "films", film)
+    src_dir = _film("src", film)
     if not os.path.isdir(src_dir):
         raise ValueError(f"no Remotion film called {film}")
     it = resolve(sid)
     if not it.get("download"):
         raise ValueError("this result has no downloadable file")
-    out_dir = os.path.join(ROOT, "remotion", "public", "films", film, "stock")
+    out_dir = os.path.join(_film("public", film), "stock")
     os.makedirs(out_dir, exist_ok=True)
-    fname = f"{it['source']}-{slugify(name or it['title']) or it['kind']}-{slugify(sid.split(':', 2)[-1], 12) or 'x'}.{it['ext']}"
-    path = os.path.join(out_dir, fname)
+    ext = re.sub(r"[^a-z0-9]", "", str(it.get("ext") or "").lower())[:5] or ("mp4" if it.get("kind") == "video" else "jpg")   # (a provider's own word for it)
+    fname = f"{it['source']}-{slugify(name or it['title']) or it['kind']}-{slugify(sid.split(':', 2)[-1], 12) or 'x'}.{ext}"
+    path = paths.inside(out_dir, fname)
     if not os.path.exists(path):
         req = urllib.request.Request(safe_url(it["download"]), headers=UA)
         with urllib.request.urlopen(req, timeout=120) as r, open(path + ".part", "wb") as f:
@@ -334,7 +347,7 @@ MAX_FILE = 95e6  # GitHub refuses files over 100 MB
 
 
 def _record(film, path, entry):
-    src_dir = os.path.join(ROOT, "remotion", "src", "films", film)
+    src_dir = _film("src", film)
     under = os.path.relpath(path, os.path.join(ROOT, "remotion", "public"))
     mp = os.path.join(src_dir, "assets.json")
     meta = json.load(open(mp)) if os.path.exists(mp) else {}
@@ -347,7 +360,7 @@ def _record(film, path, entry):
 
 def add_file(film, data, filename, page="", label=""):
     """Put a file of the person's own (a design export, a clip, a sound) into the film's uploads/ folder and record it."""
-    if not re.fullmatch(r"[\w.-]+", film or "") or not os.path.isdir(os.path.join(ROOT, "remotion", "src", "films", film)):
+    if not re.fullmatch(r"[\w.-]+", film or "") or not os.path.isdir(_film("src", film)):
         raise ValueError(f"no Remotion film called {film!r}")
     base, ext = os.path.splitext(os.path.basename(filename or "file"))
     ext = ext.lower()
@@ -355,12 +368,12 @@ def add_file(film, data, filename, page="", label=""):
         raise ValueError(f"{filename} isn't an image, clip or sound ({', '.join(MEDIA_EXT)})")
     if len(data) > MAX_FILE:
         raise ValueError(f"{len(data) / 1e6:.0f} MB is too big for the repo (under 95 MB, please)")
-    out_dir = os.path.join(ROOT, "remotion", "public", "films", film, "uploads")
+    out_dir = os.path.join(_film("public", film), "uploads")
     os.makedirs(out_dir, exist_ok=True)
     name = (slugify(base, 60) or "upload") + (".jpg" if ext == ".jpeg" else ext)
-    path, i = os.path.join(out_dir, name), 2
+    path, i = paths.inside(out_dir, name), 2
     while os.path.exists(path):
-        path = os.path.join(out_dir, f"{os.path.splitext(name)[0]}-{i}{os.path.splitext(name)[1]}"); i += 1
+        path = paths.inside(out_dir, f"{os.path.splitext(name)[0]}-{i}{os.path.splitext(name)[1]}"); i += 1
     with open(path, "wb") as f:
         f.write(data)
     shrink(path)

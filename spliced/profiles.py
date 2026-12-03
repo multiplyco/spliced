@@ -463,7 +463,7 @@ def _palette(v):
 
 def _film(slug):
     try:
-        with open(os.path.join(paths.REFS, slug, "breakdown.json")) as f:
+        with open(os.path.join(paths.inside(paths.REFS, slug), "breakdown.json")) as f:
             return json.load(f)
     except (OSError, ValueError):
         raise KeyError(f"no film called {slug!r} in the library")
@@ -675,7 +675,7 @@ def digest_later(slug):
         return
     try:
         import fcntl
-        with open(os.path.join(paths.profile_home(), ".cache", f"digest-{slug}.lock"), "a") as fh:
+        with open(paths.inside(paths.profile_home(), ".cache", f"digest-{slug}.lock"), "a") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)   # the lock digest.build holds while it works
     except BlockingIOError:
         return
@@ -731,9 +731,9 @@ def add_source(slug, name, data):
     stem = re.sub(r"[^A-Za-z0-9._ -]+", "", base).strip(" .")[:80] or "source"
     d = os.path.join(_dir(slug), "sources")
     os.makedirs(d, exist_ok=True)
-    out, n = os.path.join(d, stem + ext), 2
+    out, n = paths.inside(d, stem + ext), 2
     while os.path.exists(out):
-        out, n = os.path.join(d, f"{stem} {n}{ext}"), n + 1
+        out, n = paths.inside(d, f"{stem} {n}{ext}"), n + 1
     with open(out, "wb") as f:
         f.write(data)
     return paths.rel(out)

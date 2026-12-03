@@ -2943,6 +2943,49 @@ window.SPNav = {
   recent: () => ($(".rv-pop") ? closeRecent() : openRecent()),
 };
 CR.command?.({ id: "nav.recent", title: "Recently viewed", group: "Tabs", ...(SP.native ? { keys: "⌘Y" } : {}), run: () => openRecent() });
+/* A two-finger swipe sideways steps back or forward in the tab, in a Mac app that leaves the swipe to the page
+   (html.page-swipe; WebKit's own swipe flashed white). It is a swipe only when it starts sideways over nothing that
+   scrolls that way or takes the wheel itself (the timeline does). An arrow comes in from that edge as the fingers move;
+   past FAR the step is taken, and the rest of that gesture (its momentum too) is ignored. */
+if (SP.native && document.documentElement.classList.contains("page-swipe")) {
+  const FAR = 160, IDLE = 180;
+  let acc = 0, mode = null, arrow = null, idle = 0;   // mode, for one gesture: null (undecided), "swipe", "scroll", "done"
+  const scrollsSideways = (el, dx) => {
+    for (; el && el.nodeType === 1 && el !== document.documentElement; el = el.parentElement) {
+      if (el.scrollWidth <= el.clientWidth + 1) continue;
+      const ox = getComputedStyle(el).overflowX;
+      if (ox !== "auto" && ox !== "scroll") continue;
+      if (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true;
+    }
+    return false;
+  };
+  const hide = () => {
+    const a = arrow; arrow = null;
+    if (a) { a.classList.add("out"); setTimeout(() => a.remove(), 200); }
+  };
+  const show = (way, p) => {
+    if (arrow && !arrow.classList.contains(way)) hide();
+    if (!arrow) { arrow = h(`<div class="nav-swipe ${way}" aria-hidden="true">${icon(way === "back" ? "chevron-left" : "chevron-right")}</div>`); document.body.append(arrow); }
+    arrow.style.setProperty("--p", Math.min(1, p).toFixed(3));
+    arrow.classList.toggle("go", p >= 1);
+  };
+  window.addEventListener("wheel", (e) => {
+    clearTimeout(idle);
+    idle = setTimeout(() => { acc = 0; mode = null; hide(); }, IDLE);   // the gesture, momentum and all, is over
+    if (mode === "scroll" || mode === "done") return;
+    if (mode === null) {
+      if (!e.deltaX && !e.deltaY) return;
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.5;
+      if (!sideways || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented || scrollsSideways(e.target, e.deltaX)) { mode = "scroll"; return; }
+      mode = "swipe";
+    }
+    acc += e.deltaX;
+    const way = acc < 0 ? "back" : "fwd";
+    if (!navCan()[way]) return hide();
+    show(way, Math.abs(acc) / FAR);
+    if (Math.abs(acc) >= FAR) { mode = "done"; navStep(way); setTimeout(hide, 140); }
+  }, { passive: true });
+}
 
 // The app's window has no title bar: the top row (the tab strip, and the sidebar's strip above its header) moves
 // the window when dragged where it is empty. The page says where that is; the app does the dragging.

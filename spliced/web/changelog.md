@@ -5,6 +5,20 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Updates on any account, and swiping without a white flash
+2026-12-03
+*In the Mac app a two-finger swipe no longer slides a blank white page across, and Update app works for accounts that aren't administrators.*
+
+**Swiping.** A two-finger swipe sideways still takes the tab back or forward, but the page now does it itself: a
+small arrow comes in from the edge as your fingers move, and the place changes once it is far enough. It used to slide
+in a picture of the page it was going to, and where it had none, a plain white one. A swipe over something that
+scrolls sideways (a strip of beats, the timeline when zoomed in) scrolls it, as before.
+
+**Updates.** On a Mac where your account isn't an administrator, Update app used to stop with "Spliced can't update
+itself where it is now", even from Applications. It now asks for an administrator's name and password, the way an
+installer does, and goes on. A copy opened straight from the disk image, or from Downloads before it was moved, still
+asks you to drag it to Applications first, and now says which of the two it is.
+
 ## A film whose video isn't here says so
 2026-12-03
 *When a film's video isn't on this Mac, the player says that, where the file belongs and what to do, instead of asking you to start the app.*

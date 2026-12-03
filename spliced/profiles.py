@@ -812,11 +812,21 @@ def digest_state(slug):
             **{k: len(idx.get(k) or []) for k in ("images", "logos", "colours", "fonts", "products")}}
 
 
+def _on_disk(slug):
+    """A profile's name as its folder has it on disk, or None: what goes into a command is a name read from the
+    store, never the words a request carried (those are checked by _slug, and must name a profile that is there)."""
+    d = _dir(_slug(slug))
+    parent, name = os.path.split(d)
+    return next((x for x in os.listdir(parent) if x == name), None) if os.path.isdir(d) else None
+
+
 def _digest_cmd(slug, fetch=False, force=False):
-    slug = _slug(slug)
+    name = _on_disk(slug)
+    if not name:
+        raise ValueError(f"there's no profile called {slug}")
     if not shutil.which("uv"):
         raise ValueError("digesting a profile's sources needs uv: https://docs.astral.sh/uv/getting-started/installation/")
-    return ["uv", "run", "-q", paths.tool("digest"), slug, *(["--fetch"] if fetch else []), *(["--force"] if force else [])]
+    return ["uv", "run", "-q", paths.tool("digest"), name, *(["--fetch"] if fetch else []), *(["--force"] if force else [])]
 
 
 def digest(slug, fetch=False, force=False, quiet=False):

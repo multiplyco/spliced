@@ -58,7 +58,7 @@ let sync = true;       // stretch the reference so it starts and ends with the b
 let speed = 1;
 let refKey = null;     // reference scene in the right pane
 let vid = null, rvid = null, raf = 0, nowIdx = -1, gen = 0, scrubbing = false;
-const memo = {};       // per film: selected beat, render, mode
+const memo = Object.create(null);   // per film: selected beat, render, mode (no prototype: a slug is a key, never __proto__)
 let C = null;          // a second render to compare with (shown in the right pane instead of the reference)
 let cvid = null;       // its video
 let tab = "beats";     // what's under the player: beats · script · assets

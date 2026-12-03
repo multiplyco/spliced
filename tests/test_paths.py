@@ -147,6 +147,37 @@ class Media(unittest.TestCase):
         self.assertEqual(paths.rel(os.path.join(self.root, "library", "uploads", "a b.png")), "library/uploads/a b.png")
 
 
+class Inside(unittest.TestCase):
+    """paths.inside: a path made from a name that came from outside is held inside the folder it belongs in."""
+    def test_a_name_stays_in_its_folder(self):
+        base = os.path.join(paths.ROOT, "library")
+        self.assertEqual(paths.inside(base, "uploads", "a b.png"), os.path.join(paths.ROOT, "library", "uploads", "a b.png"))
+        for no in ("..", "../x", "/etc/hosts", "a/../../x", "", "."):
+            with self.assertRaises(ValueError, msg=no):
+                paths.inside(base, no)
+
+    def test_a_name_from_a_request_or_an_agent_never_leads_out(self):
+        import tempfile, film, importer, profiles
+        away = os.path.realpath(tempfile.mkdtemp(prefix="spliced-away-"))
+        self.addCleanup(__import__("shutil").rmtree, away, ignore_errors=True)
+        for name, doc in (("storyboard.json", {"title": "Away", "beats": []}), ("breakdown.json", {"title": "Away", "style_signature": {}})):
+            with open(os.path.join(away, name), "w") as f:
+                json.dump(doc, f)
+        self.assertIsNone(film.remotion_film(away), "a film's name that is a path is no film")
+        self.assertIsNone(film.remotion_film("../../" + os.path.relpath(away, film.FILMS_DIR)))
+        with self.assertRaises(KeyError):
+            film._sb_path(away)   # (where `film mark` would have written a storyboard)
+        with self.assertRaises(KeyError):
+            profiles._film(away)   # (a profile started "from" a film reads its breakdown)
+        with self.assertRaises(ValueError):
+            importer.path("../../x")
+        self.assertTrue(film.remotion_film("demo"), "a film's own name still finds it")
+        import stock
+        for no in ("..", ".", away):
+            with self.assertRaises(ValueError, msg=no):
+                stock.add_file(no, b"x", "a.png")   # (".." passed the name check and wrote remotion/src/assets.json)
+
+
 class Layout(unittest.TestCase):
     def test_every_place_is_inside_the_project(self):
         for name in ("LIB", "REFS", "REFS_TSV", "UPLOADS", "UPLOADS_INDEX", "TAXONOMY", "STYLES", "INDEX_MD", "STATE", "REFERENCE", "REMOTION",

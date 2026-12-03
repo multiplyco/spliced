@@ -192,7 +192,9 @@ const ROLE_COL = {
 // over /api/events and re-render the app. Opened from disk (no server), state stays in this browser.
 let state = { rev: 0, reviews: {}, boards: {}, log: [] };
 let server = false, live = false;
-const CLIENT = Math.random().toString(36).slice(2, 10);
+// random hex from the browser's own generator: ids for this tab's changes, board items and tabs
+const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+const CLIENT = randomHex(4);
 let current = localStorage.getItem("cr.board") || "";
 const ui = {
   filters: {}, q: "", fav: false, verdicts: new Set(), minSteal: 0, notes: false, mine: false, sort: "best", coll: "",
@@ -200,7 +202,9 @@ const ui = {
   base: "#/scenes", trayOpen: false, briefOpen: false,
   follow: localStorage.getItem("cr.follow") !== "0", flash: new Set(), pending: false,
 };
-const uid = () => Math.random().toString(16).slice(2, 8);
+const uid = () => randomHex(3);
+// a board by name, only one of the boards themselves (a name from a link like #/boards/__proto__ is no board)
+const isBoard = (name) => typeof name === "string" && Object.hasOwn(state.boards, name);
 function normalise(st) {
   st = st || {};
   st.rev ||= 0; st.reviews ||= {}; st.boards ||= {}; st.log ||= []; st.moments ||= []; st.collections ||= {};
@@ -223,7 +227,7 @@ async function loadState() {
     if (server) await send([{ op: "board.create", name: "First board" }]);
     else state.boards["First board"] = normalise({ boards: { x: {} } }).boards.x;
   }
-  if (!state.boards[current]) current = latestBoard();
+  if (!isBoard(current)) current = latestBoard();
 }
 /** The board touched last: the default when this browser hasn't picked one (or picked one that's gone). */
 const latestBoard = () => Object.entries(state.boards).sort((a, b) => String(b[1].updated || b[1].created || "").localeCompare(String(a[1].updated || a[1].created || "")))[0]?.[0] || "";
@@ -248,7 +252,7 @@ async function pull(by, summary) {
   for (const m of next.moments || []) if (before.get(m.uid) !== JSON.stringify(m)) ui.flash.add(m.uid);
   const curItems = state.boards[current]?.items.length;
   state = next;
-  if (!state.boards[current]) current = latestBoard();
+  if (!isBoard(current)) current = latestBoard();
   if (by && by !== "browser" && summary) toast(`${SP.who(by)}: ${summary}`, 3200);
   rerender();
   setTimeout(() => { ui.flash.clear(); document.querySelectorAll(".flash").forEach((e) => e.classList.remove("flash")); }, 2200);
@@ -615,8 +619,13 @@ function route() {
   const view = parts[0] || "scenes";
   return { view, parts, qs: qs || "" };
 }
+let trackedView = null;
 function onHash() {
   const r = route();
+  if (r.view !== trackedView) {   // the view's name only: never a film, a board or a search (SP.track, analytics.py)
+    trackedView = r.view;
+    if (/^[a-z-]{1,24}$/.test(r.view)) SP.track("$pageview", { view: r.view, $current_url: `app://spliced/${r.view}`, $pathname: `/${r.view}` });
+  }
   if (r.view === "scene") {
     const s = BY_KEY[`${r.parts[1]}/${r.parts[2]}`];
     if (!s) { location.hash = ui.base; return; }
@@ -1783,7 +1792,7 @@ function renderAwayBoard(x) {
   main.append(items.length ? list : h(`<div class="empty">No beats yet.</div>`));
 }
 function renderBoards(name) {
-  if (name && state.boards[name] && name !== current) { current = name; localStorage.setItem("cr.board", name); renderTray(); }
+  if (name && isBoard(name) && name !== current) { current = name; localStorage.setItem("cr.board", name); renderTray(); }
   const main = $("#main"); main.innerHTML = "";
   const b = board(), br = b.brief || {};
   const total = secs(b), target = +br.length || 0;
@@ -2382,6 +2391,7 @@ function renderSettings() {
     <section><h2>Links</h2><p class="set-lead set-signin-what"></p>
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </section>
+    <section><h2>Usage analytics</h2><div class="set-usage"></div></section>
     <section><h2>Appearance</h2>
       <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg" data-theme>${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([v, l]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
       <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${seg("grain", [["1", "On"], ["0", "Off"]])}</div>
@@ -2476,6 +2486,8 @@ function renderSettings() {
       } catch (e) { sel.value = was; toast(e.message); }
     };
   }).catch(() => { what.textContent = "Open Spliced with its server to change this."; });
+  // usage analytics (analytics.py): off until the person chooses, theirs on this machine for every project
+  if (window.Usage) $(".set-usage", page).append(window.Usage.row());
   // service keys (apikeys.py): pasted here, saved in .env, never shown again
   const keyList = $(".set-apikeys", page);
   window.ApiKeys.list().then((keys) => {
@@ -2581,7 +2593,7 @@ function toggleHelp() {
 
 /* ---------- build view (build.js) ---------- */
 // setBoard(name): the Build view makes the film's board the current one (no navigation), so Scenes adds to the right board
-const setBoard = (name) => { if (name && state.boards[name] && name !== current) setCurrent(name); };
+const setBoard = (name) => { if (name && isBoard(name) && name !== current) setCurrent(name); };
 const build = window.BuildView({ h, esc, $, ts, tsf, toast, copy: (t, m) => copy(t, m), thumb, BY_KEY, FILMS, fileUrl, scrubber, stampAt, stampRange, tcCopy, setBoard });
 
 /* ---------- the command palette (palette.js): every action and every place ---------- */
@@ -2666,7 +2678,7 @@ function tabInfo(hash) {
   if (v === "scenes" && hash.includes("?")) { const q = new URLSearchParams(hash.split("?")[1]); const bits = [q.get("q"), ...[...q.keys()].filter((k) => !["q", "sort"].includes(k)).map((k) => q.get(k))].filter(Boolean); if (bits.length) return [`Library: ${bits.join(", ")}`.slice(0, 60), "library-big"]; }
   return VIEW_TAB[v] || ["Spliced", "library-big"];
 }
-function tabId() { return Math.random().toString(36).slice(2, 8); }
+function tabId() { return randomHex(3); }
 function openTab(hash, { background = false } = {}) {
   const t = { id: tabId(), hash, base: hash.startsWith("#/scene/") ? (curTab()?.base || ui.base || "#/scenes") : null, scroll: 0 };
   // like a browser: a background tab goes after the ones already opened from this tab, a new tab right after this one
@@ -2701,7 +2713,7 @@ function paintTabs() {
   bar.append(navCluster());
   for (const t of tabs.list) {
     const [title, ic] = tabInfo(t.hash);
-    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${t.id}">${icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
+    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${esc(t.id)}">${icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
     el.onclick = (e) => { if (!e.target.closest(".tab-x")) switchTab(t.id); };
     el.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); closeTab(t.id); } };
     $(".tab-x", el).onclick = (e) => { e.stopPropagation(); closeTab(t.id); };
@@ -3227,5 +3239,6 @@ $("#q").addEventListener("input", (e) => {
   connectLive();
   window.Imports && window.Imports.mount();
   window.Welcome?.maybe({ boards: () => state.boards });
+  if (server) { SP.track("app opened", { mac_app: !!SP.native }); window.Usage?.maybe(); }   // asks once whether to share usage (web/analytics.js)
 })();
 })();

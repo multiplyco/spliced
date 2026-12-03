@@ -170,6 +170,7 @@ function mark(scroll = true) {
 function run(x) {
   if (!x) return;
   if (x.id) { const rec = JSON.parse(localStorage.getItem(RECENT) || "[]").filter((id) => id !== x.id); localStorage.setItem(RECENT, JSON.stringify([x.id, ...rec].slice(0, 8))); }
+  if (x.kind === "cmd" && x.id && CR.commands.has(x.id)) SP.track("command picked", { id: x.id });   // a command's id, never what was typed
   close();
   setTimeout(() => { if (x.kind === "place" && x.hash) location.hash = x.hash; else x.run?.(); }, 0);
 }

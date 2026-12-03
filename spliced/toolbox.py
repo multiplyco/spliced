@@ -42,6 +42,9 @@ API:
   GET  /api/own-films        the project's own films with a whole render, their beats as scenes, for the Library
   GET  /api/changelogs       What's new from installed plug-ins: [{plugin, name, text, leaves_out}] (plugins.changelogs);
                              their pictures at /api/changelogs/<plugin>/pictures/<n>
+  GET  /api/analytics        whether usage is shared from this machine, and what it holds (analytics.py)
+  POST /api/analytics {event, props}   one usage event, kept only when the person shares usage
+  POST /api/analytics/choice {on: bool} | {seen: true}   the person's choice (Settings, or the one-time ask)
   GET  /api/fonts            the font families on this machine, and whether Google Fonts may be offered (spliced.json "google_fonts")
 Film previews: HyperFrames films are pages an agent wrote, so they are served by preview.py on a second port (its
 number in /api/boot.js and .cache/server.json, "preview"), sandboxed, and nothing from that origin is answered here.
@@ -90,7 +93,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "remove_reference.py", "build_library.py", "handoff.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -107,6 +110,7 @@ import profiles
 import doctor
 import apikeys
 import signin
+import analytics
 import updates
 import projects
 import skillset
@@ -238,7 +242,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         to = "/app/" if u.path in ("/", "/app") else "/app" + (u.path[len(OLD_APP):] or "/") if (u.path + "/").startswith(OLD_APP + "/") else ""
         if not to:
             return False
-        self.send_response(302); self.send_header("Location", to + ("?" + u.query if u.query else "")); self.send_header("Content-Length", "0"); self.end_headers()
+        to = (to + ("?" + u.query if u.query else "")).replace("\r", "").replace("\n", "")   # (a request line holds no line break: said again where a header is made)
+        self.send_response(302); self.send_header("Location", to); self.send_header("Content-Length", "0"); self.end_headers()
         return True
 
     def do_HEAD(self):
@@ -285,7 +290,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._events()
         url = urlsplit(self.path)
         if url.path == "/api/boot.js":  # what the app needs to know about the project before anything else runs
-            boot = {"project": paths.NAME, "brand": paths.BRAND, "profiles": paths.PROFILES, "default_profile": paths.DEFAULT_PROFILE, "google_fonts": paths.CONFIG.get("google_fonts", True) is not False, "cli": CLI, "ai": runners.called(), "version": paths.VERSION, "build": paths.BUILD,
+            boot = {"project": paths.NAME, "brand": paths.BRAND, "profiles": paths.PROFILES, "default_profile": paths.DEFAULT_PROFILE, "google_fonts": paths.CONFIG.get("google_fonts", True) is not False, "analytics": analytics.status(paths.CONFIG)["on"], "cli": CLI, "ai": runners.called(), "version": paths.VERSION, "build": paths.BUILD,
                     "preview": PREVIEW[0].url if PREVIEW[0] else None,   # where the film preview serves (preview.py, its secret in the address): Build frames HyperFrames films from there
                     "folders": paths.reload_folders()}   # how the project sorts its films, boards and assets (spliced folders)
             if os.path.isfile(os.path.join(WEB_REAL, "intro.mp4")):  # the introduction film, when the app ships one: the welcome plays it
@@ -313,6 +318,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, {"keys": apikeys.status()})
         if url.path == "/api/link-signin":  # whether links that need a sign-in may use a browser's (signin.py): off unless the person chose one
             return self._json(200, signin.status())
+        if url.path == "/api/analytics":  # whether usage is shared from here (analytics.py): off until the person chooses
+            return self._json(200, analytics.status(paths.CONFIG))
         if url.path == "/api/doctor":  # what this machine and project can do now (the Setup view; spliced doctor)
             return self._json(200, doctor.check(fresh="fresh=1" in url.query))
         if url.path == "/api/projects":  # the projects this person has opened, for the sidebar's menu (projects.py)
@@ -769,6 +776,20 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
             return self._json(200, {**r, "keys": apikeys.status()})
+        if self.path == "/api/analytics":
+            # one usage event from the page: a view's or a command's name. Kept only when the person shares usage, and
+            # only names from the tool get through (analytics.clean); the server sends them now and then (send_usage)
+            if isinstance(body, dict):
+                analytics.note(body.get("event"), body.get("props"), project_config=paths.CONFIG)
+            return self._json(200, {"ok": True})
+        if self.path == "/api/analytics/choice":
+            # the person's choice, from Settings or the one-time ask: {on: true|false}, or {seen: true} once they have
+            # read that a plug-in makes it on by default. Theirs on this machine (~/.config/spliced/settings.json)
+            if isinstance(body, dict) and isinstance(body.get("on"), bool):
+                analytics.choose(body["on"])
+            elif isinstance(body, dict) and body.get("seen"):
+                analytics.seen()
+            return self._json(200, analytics.status(paths.CONFIG))
         if self.path == "/api/link-signin":
             # Settings, Links: {browser: "chrome"} turns a browser's sign-in on for links that need one, {browser: "off"} turns it off.
             # The person's own choice on this machine (~/.config/spliced/settings.json), never a project's.
@@ -1019,6 +1040,18 @@ def watch_uploads():
                 KNOWN[0] = ts.known_scenes()
                 publish({"type": "uploads"})
         last = m
+
+
+def send_usage():
+    """Send the usage queue now and then, when the person shares usage (analytics.py). Offline, it waits."""
+    common = {"version": paths.VERSION, "install": updates.kind(), "engine": paths.ENGINE}
+    while True:
+        time.sleep(45)
+        try:
+            analytics.flush(common, project_config=paths.CONFIG)
+            analytics.trim()
+        except Exception:   # noqa: BLE001  (never a reason for the server to stop)
+            pass
 
 
 def watch_file():
@@ -1377,6 +1410,7 @@ if __name__ == "__main__":
     threading.Thread(target=watch_family, daemon=True).start()
     threading.Thread(target=watch_uploads, daemon=True).start()
     threading.Thread(target=watch_code, daemon=True).start()
+    threading.Thread(target=send_usage, daemon=True).start()
     live = running()
     if live and not restarted:   # this project is already served (the Mac app, another terminal): use that one
         print(f"Spliced: already running for this project at {live['url']}", flush=True)

@@ -95,7 +95,8 @@ def derive(motion=None, base=None):
     pace scales every move, bounce makes UI and emphasis overshoot (a tween there becomes a spring of the same length),
     stagger and idle as given, the first scene change and word style the kit draws."""
     m = dict(motion or {})
-    b = BASES.get(base or m.get("base") or "soft") or BASES["soft"]
+    asked = base or m.get("base") or "soft"
+    b = BASES.get(asked) or BASES["soft"]
     pace = float(m["pace"]) if _num(m.get("pace"), 0.2, 5) else 1.0
     bounce = float(m["bounce"]) if _num(m.get("bounce"), 0, 0.9) else None
     roles = {}
@@ -112,7 +113,18 @@ def derive(motion=None, base=None):
     return {"name": b["name"], "feel": b["feel"], "roles": roles,
             "stagger": float(m["stagger"]) if _num(m.get("stagger"), 0, 1) else b["stagger"],
             "viewChange": {"kind": kind, "seconds": 0 if kind == "cut" else round((b["viewChange"]["seconds"] or 0.6) * pace, 3)},
-            "idle": float(m["idle"]) if _num(m.get("idle"), 0, 3) else b["idle"], "text": text}
+            "idle": float(m["idle"]) if _num(m.get("idle"), 0, 3) else b["idle"], "text": text,
+            **({"unknown_base": asked} if asked not in BASES else {})}
+
+
+def unknown_note(p):
+    """What to say when a profile's motion names a base HyperFrames films don't have (a project's own motion profile,
+    written as Remotion code in remotion/src/profiles.ts): it moves as soft, and the person should know."""
+    if not p.get("unknown_base"):
+        return ""
+    return (f"motion base {p['unknown_base']!r} isn't one HyperFrames films have ({', '.join(BASES)}), so it moves as soft. "
+            "A project's own motion profile is Remotion code (remotion/src/profiles.ts) that a HyperFrames film can't read: "
+            "give the film the nearest base in film.json (\"motion\": {\"base\": ...}) and what it changes.")
 
 
 def spring_step(s, omega, zeta):
@@ -130,7 +142,8 @@ def spring_step(s, omega, zeta):
 
 
 def settle(omega, zeta, eps=0.002):
-    """Seconds until the spring stays within eps of its target: how long the tween that plays it lasts."""
+    """Seconds until the spring stays within eps of its target: how long the tween that plays it lasts. The ease scales
+    the spring by what it reached by then (E.sp), so the tween ends on its target without a step on its last frame."""
     last, s = 0.0, 0.0
     while s < 8:
         if abs(1 - spring_step(s, omega, zeta)) > eps:
@@ -157,7 +170,9 @@ def ease(spec):
     return f"E.bz({x1:g},{y1:g},{x2:g},{y2:g})", spec["seconds"]
 
 
-# The eases as plain functions of progress (0..1), so GSAP plays exactly the curve or spring the profile names.
+# The eases as plain functions of progress (0..1), so GSAP plays exactly the curve or spring the profile names. A spring
+# never quite arrives, and its tween stops where it is within 0.2% (settle): sp divides by where it is then, so the last
+# frame of the tween lands on the target instead of stepping onto it (within 0.2% of the kit's spring throughout).
 RUNTIME_JS = """const E = (() => {
   const cub = (a, b, c, d, s) => { const u = 1 - s; return u * u * u * a + 3 * u * u * s * b + 3 * u * s * s * c + s * s * s * d; };
   const solve = (x0, x1, x2, x3, y0, y1, y2, y3, x) => { let lo = 0, hi = 1; for (let i = 0; i < 32; i++) { const m = (lo + hi) / 2; if (cub(x0, x1, x2, x3, m) < x) lo = m; else hi = m; } return cub(y0, y1, y2, y3, (lo + hi) / 2); };
@@ -165,7 +180,7 @@ RUNTIME_JS = """const E = (() => {
   const path = (segs) => (x) => { if (x <= 0) return 0; if (x >= 1) return 1; const g = segs.find((s) => x <= s[6]) || segs[segs.length - 1]; return solve(g[0], g[2], g[4], g[6], g[1], g[3], g[5], g[7], x); };
   const land = (rate) => (x) => x <= 0 ? 0 : x >= 1 ? 1 : (1 - Math.pow(1 - rate, x * 30)) / (1 - Math.pow(1 - rate, 30));
   const step = (s, w, z) => { if (s <= 0) return 0; if (z < 1) { const wd = w * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w * s) * (Math.cos(wd * s) + (z * w / wd) * Math.sin(wd * s)); } if (z === 1) return 1 - Math.exp(-w * s) * (1 + w * s); const r = Math.sqrt(z * z - 1), r1 = -w * (z - r), r2 = -w * (z + r); return 1 + (r2 * Math.exp(r1 * s) - r1 * Math.exp(r2 * s)) / (r1 - r2); };
-  const sp = (w, z, d) => (x) => x >= 1 ? 1 : step(x * d, w, z);
+  const sp = (w, z, d) => { const end = step(d, w, z); return (x) => x >= 1 ? 1 : step(x * d, w, z) / end; };
   return { bz, path, land, sp };
 })();"""
 
@@ -178,4 +193,6 @@ def describe(p):
         out.append(f"  {r}: {seconds(s):g}s, {s['source']}")
     out.append(f"  stagger {p['stagger']:g}s, scene change {p['viewChange']['kind']} {p['viewChange']['seconds']:g}s, "
                f"words {p['text']}, idle {p['idle']:g}")
+    if p.get("unknown_base"):
+        out.append("  " + unknown_note(p))
     return "\n".join(out)

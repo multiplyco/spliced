@@ -248,12 +248,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func showLog(_ sender: Any?) { current?.showLog() }
     @objc func closeCurrentProject(_ sender: Any?) { if let w = current { closeProject(w) } }
     @objc func restartServer(_ sender: Any?) { current?.restartServer() }
+    @objc func shareFeedback(_ sender: Any?) { current?.js("window.Feedback && Feedback.open()") }
     @objc func openHelp(_ sender: Any?) { NSWorkspace.shared.open(URL(string: "https://github.com/multiplyco/spliced#readme")!) }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         let needsProject: Set<Selector> = [#selector(addReferences), #selector(addFolder), #selector(connectAI), #selector(goRoute),
                                            #selector(reloadPage), #selector(goBack), #selector(goForward), #selector(showRecent), #selector(zoomIn), #selector(zoomOut), #selector(actualSize),
-                                           #selector(revealProject), #selector(openInTerminal), #selector(showLog), #selector(restartServer),
+                                           #selector(revealProject), #selector(openInTerminal), #selector(showLog), #selector(restartServer), #selector(shareFeedback),
                                            #selector(closeCurrentProject)]
         if item.action == #selector(installUpdate) { if case .updating = Updates.shared.state { return false }; return Updates.shared.available != nil }
         if item.action == #selector(checkForUpdates) { if case .updating = Updates.shared.state { return false }; return true }
@@ -365,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ])
         NSApp.windowsMenu = win
 
-        let help = menu("Help", [item("Spliced Help", #selector(openHelp))])
+        let help = menu("Help", [item("Spliced Help", #selector(openHelp)), item("Share Feedback…", #selector(shareFeedback))])
         NSApp.helpMenu = help
         return bar
     }

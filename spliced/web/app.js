@@ -2529,6 +2529,9 @@ CR.command?.({ id: "app.sounds", title: "Control sounds on / off", hint: "The cl
   });
   mark(); document.addEventListener("spliced:changelog-seen", mark);
 })();
+// Share feedback, in the sidebar's bottom section and the palette (web/feedback.js)
+$("#nav-feedback")?.addEventListener("click", () => window.Feedback?.open());
+CR.command?.({ id: "app.feedback", title: "Share feedback", hint: "Tell us what went wrong, or what would make Spliced better", group: "App", run: () => window.Feedback?.open() });
 CR.command?.({ id: "app.whatsnew", title: "What's new in Spliced", hint: "The version that is running, and what changed", group: "App", run: () => window.Changelog?.open() });
 CR.command?.({ id: "app.explain", title: "About this view", hint: "What it is for, and what to try", group: "App", when: () => !!window.Explain?.has(), run: () => window.Explain?.show() });
 CR.command?.({ id: "app.glossary", title: "Glossary: the words Spliced uses", hint: "Beat, board, take, bed, stem and the rest, in plain terms", group: "App", run: () => window.Tips?.glossary() });
@@ -2910,7 +2913,8 @@ function updatePill() {
   if (!b) return null;
   b.onclick = () => {
     if (UPD.state === "available") SP.native.ask("update", { action: "install" });
-    else if (UPD.state === "failed") toast(UPD.error || "The update didn't finish", 8000, [{ label: "Try again", run: () => SP.native.ask("update", { action: "check" }) }]);
+    else if (UPD.state === "failed") toast(UPD.error || "The update didn't finish", 8000, [{ label: "Try again", run: () => SP.native.ask("update", { action: "check" }) },
+      { label: "Share feedback", run: () => window.Feedback?.open({ about: `Update app failed: ${UPD.error || ""}` }) }]);
   };
   return b;
 }

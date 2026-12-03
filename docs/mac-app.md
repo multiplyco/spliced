@@ -48,6 +48,10 @@ When a newer Spliced is out, the app shows **Update app** at the end of the tab 
 
 If your account on the Mac isn't an administrator, Applications is a folder it can't change: macOS asks for an administrator's name and password, and the update goes on once they are entered. Spliced can't update a copy opened straight from the disk image, or from Downloads before it was moved: drag it to Applications, open it from there, then update.
 
+## Share feedback
+
+**Help, Share Feedback…** (or **Share feedback** at the foot of the sidebar) opens a short form. Spliced adds the app's version, macOS, where the app is, the end of its logs and a picture of the window, and shows you all of it first. **Continue on GitHub** opens a new issue with it filled in and puts the picture on the clipboard to paste. When an update fails, its message offers **Share feedback** too. [Search and settings](search-and-settings.md) has what goes and what never does.
+
 ## Build it yourself
 
 ```bash

@@ -2866,3 +2866,19 @@ body.dropping[data-drop-profile][data-drop-link]::after { content: "Drop to draf
 .nav-coll-empty:hover { background: var(--accent); color: var(--muted-foreground); }
 .quick button[data-a="coll"].on .i { fill: none; }
 .d-top .review .coll-on { color: var(--sel); }
+
+/* Share feedback (web/feedback.js): the words, the picture of the window, and what goes with them */
+.fb-scrim { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 0.5); display: grid; place-items: center; padding: 40px; }
+.fb-sheet { width: min(520px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 14px; background: var(--splice-bg-surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--splice-shadow-pop); animation: pop var(--splice-dur-ui) var(--splice-ease-out); }
+.fb-head { display: flex; align-items: center; gap: 8px; }
+.fb-head b { font-size: 15px; }
+.fb-sheet textarea { min-height: 110px; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; line-height: 1.45; }
+.fb-sheet textarea:focus { outline: none; border-color: var(--splice-accent); }
+.fb-shot { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; font-size: 12.5px; color: var(--muted-foreground); cursor: pointer; }
+.fb-shot img { grid-column: 1 / -1; width: 100%; max-height: 180px; object-fit: contain; object-position: left top; border-radius: 8px; border: 1px solid var(--splice-border-subtle); background: var(--background); transition: opacity var(--splice-dur-ui) var(--splice-ease-ui); }
+.fb-shot.off img { opacity: 0.25; }
+.fb-more summary { font-size: 12.5px; color: var(--muted-foreground); cursor: pointer; }
+.fb-more pre { margin: 8px 0 0; max-height: 220px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--background); border: 1px solid var(--splice-border-subtle); font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.fb-foot { display: flex; align-items: center; gap: 8px; }
+.fb-note { flex: 1; font-size: 12px; line-height: 1.4; color: var(--muted-foreground); }
+.fb-note.bad { color: var(--splice-danger, #e5484d); }

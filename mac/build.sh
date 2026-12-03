@@ -41,6 +41,8 @@ cp Resources/spliced "$APP/Contents/Resources/bin/spliced"
 # the engine: the package as it is in this checkout, without caches
 rsync -a --exclude '__pycache__' --exclude '*.pyc' --exclude '.DS_Store' "$REPO/spliced" "$APP/Contents/Resources/engine/"
 printf '%s\n' "$BUILD" > "$APP/Contents/Resources/engine/spliced/BUILD"
+# package.json beside the package: where Share feedback files an issue ("bugs", paths.ISSUES)
+cp "$REPO/package.json" "$APP/Contents/Resources/engine/"
 # the example films `spliced kit starter` adds (looked up beside the package)
 rsync -a --exclude '__pycache__' --exclude '.DS_Store' "$REPO/starter" "$APP/Contents/Resources/engine/"
 # uv (in tools/, which goes on the engine's PATH; bin/ holds only the spliced command, which must not): runs the

@@ -71,6 +71,10 @@ window.SP = {
                       kind is "film" (a reference film, id its slug), "profile" (id its slug) or "styles" (the
                       library's STYLES.md, id ""); where is "card" (a film's card in Films, a profile's in Profiles)
                       or "page" (its page's heading, and the Styles view's). SP.who(...) is what the app calls
+     "feedback.send"  {label, note, send(report)}: where Share feedback sends a report (web/feedback.js) in place of
+                      a new GitHub issue. label is the button's word ("Send"), note the line beside it; send resolves
+                      to {ok, message}. report is what the sheet showed: {text, title, where, details, errors, logs,
+                      screenshot (a JPEG data URL, or null), body (all of it as Markdown, without the picture)}
    (SP.context(), below, says where the person is: the view, and the scene, film, board or beat on screen.)
    SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button in the sidebar's bottom section, after What's
    new and above the settings (a status, a panel: not a view),
@@ -104,7 +108,8 @@ SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
   b.type = "button"; b.className = "nav-act"; if (id) b.id = id; b.title = title || label;
   b.innerHTML = `${icon && window.icon ? window.icon(icon) : ""}<span>${escHtml(label)}</span>${kbd ? `<kbd>${escHtml(kbd)}</kbd>` : ""}`;
   if (onclick) b.onclick = onclick;
-  nav.append(b);
+  const last = document.getElementById("nav-feedback");   // Share feedback stays the last of them
+  if (last && last.parentElement === nav) nav.insertBefore(b, last); else nav.append(b);
   return b;
 };
 // A plug-in's views: each a link in the sidebar's Make group and an address of its own (app.js draws them, explain.js
@@ -189,6 +194,22 @@ SP.context.reset = (scope = "view") => {
   if (n) hereChanged();
 };
 window.addEventListener("hashchange", hereChanged);
+
+/* The page's recent errors (an uncaught one, a promise nobody caught, console.error), newest last: Share feedback
+   (web/feedback.js) shows them with what it sends, so a report says what went wrong without anyone opening the
+   inspector. Only the message and where, never what the page holds. */
+const ERRORS = [];
+const noteError = (msg) => {
+  msg = String(msg || "").trim().slice(0, 400);
+  if (!msg) return;
+  ERRORS.push(`${new Date().toISOString().slice(11, 19)} ${msg}`);
+  if (ERRORS.length > 20) ERRORS.shift();
+};
+window.addEventListener("error", (e) => noteError(`${e.message || e.error || "error"}${e.filename ? ` (${e.filename.split("/").pop()}:${e.lineno})` : ""}`));
+window.addEventListener("unhandledrejection", (e) => noteError(`unhandled: ${e.reason?.message || e.reason}`));
+{ const err = console.error.bind(console);
+  console.error = (...a) => { noteError(a.map((x) => (x instanceof Error ? x.message : typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch { return String(x); } })())).join(" ")); err(...a); }; }
+SP.errors = () => ERRORS.slice();
 
 // Spliced runs through its server. Opened as a file there is no library, no boards and no media to show: say so.
 if (location.protocol === "file:") {

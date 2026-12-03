@@ -5,6 +5,17 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Share feedback
+2026-12-03
+*Tell us what went wrong from the app itself: Spliced fills in where you were, the versions and the end of the logs.*
+
+**Share feedback** is at the foot of the sidebar, in ⌘K and in the Mac app's Help menu. Write what happened, and
+Spliced adds where you were, its version and the page's recent errors. The Mac app also adds macOS, where the app
+is, the end of its logs and a picture of the window. **What's included** shows every line before anything goes:
+home folders are written `~` and anything that looks like a key is blanked. **Continue on GitHub** opens a new issue
+with it all filled in, for you to read and post. In the Mac app the picture is on the clipboard to paste into it.
+When an update fails, its message offers **Share feedback** beside **Try again**.
+
 ## Updates on any account, and swiping without a white flash
 2026-12-03
 *In the Mac app a two-finger swipe no longer slides a blank white page across, and Update app works for accounts that aren't administrators.*

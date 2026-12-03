@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.7.0 2026-12-03 -->
+
 ## Workspaces, in Settings
 2026-12-03
 *The project switcher left the bottom of the sidebar: Settings, Workspace switches between workspaces, and a new one needs only a name.*

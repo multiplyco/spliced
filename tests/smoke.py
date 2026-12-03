@@ -48,6 +48,10 @@ TRIES_THINGS = """<!doctype html><html><head><meta charset="utf-8"><title>A film
 """
 
 
+def localStorage_board(page):
+    return page.evaluate("() => localStorage.getItem('cr.board')")
+
+
 def check(name, ok, detail=""):
     checks[0] += 1
     print(f"{'ok  ' if ok else 'FAIL'}  {name}" + (f"   {detail}" if detail and not ok else ""))
@@ -313,6 +317,15 @@ def main():
 
             follow = page.evaluate("() => { const b = document.querySelector('#status [data-a=\"follow\"]'); return b?.getAttribute('title') || b?.dataset.tip || '' }")
             check("the app calls it your AI when the project names none", "your AI" in follow, follow)
+
+            # a name in a link is only a name: #/boards/__proto__ is no board and #/build/__proto__ no film
+            problems.clear()
+            for h in ("#/boards/__proto__", "#/build/__proto__", "#/boards"):
+                page.evaluate("h => { location.hash = h }", h)
+                page.wait_for_timeout(600)
+            reached = page.evaluate("() => ['items', 'style', 'brief', 'profile', 'folder', 'sel', 'mode', 'render'].filter(k => k in {})")
+            check("a name in a link never becomes the page's own objects", not reached and localStorage_board(page) != "__proto__" and not [p for p in problems if "page error" in p],
+                  str(reached) + " " + "; ".join(problems[:3]))
 
             # tooltips are the app's own: a title is taken over on hover and shown at once after the first
             page.evaluate("h => { location.hash = h }", "#/scenes")

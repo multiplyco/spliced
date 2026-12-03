@@ -477,9 +477,22 @@ def resolve(relpath, main_ok=False):
             raise ValueError(f"{relpath!r} is outside the project")
         base, relpath = os.path.realpath(m), relpath[len(MAIN_PREFIX):]
     p = os.path.realpath(os.path.join(base, relpath))
-    if p != base and not p.startswith(base + os.sep):
-        raise ValueError(f"{relpath!r} is outside the project")
-    return p
+    if p.startswith(base + os.sep):
+        return p
+    if p == base:
+        return base
+    raise ValueError(f"{relpath!r} is outside the project")
+
+
+def inside(base, *names):
+    """The real path of base/<names...>, held inside base whatever the names hold (.., an absolute path, a link out):
+    ValueError if it would leave. For a path made from a name that came from outside (a request, a file, a provider),
+    checked right where the path is made, so nothing made from one can lead out of the folder it belongs in."""
+    b = os.path.realpath(base)
+    p = os.path.realpath(os.path.join(b, *[str(n) for n in names]))
+    if p.startswith(b + os.sep):
+        return p
+    raise ValueError(f"{'/'.join(map(str, names))!r} is outside {b}")
 
 
 def abspath(relpath):

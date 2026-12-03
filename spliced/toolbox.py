@@ -242,7 +242,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         to = "/app/" if u.path in ("/", "/app") else "/app" + (u.path[len(OLD_APP):] or "/") if (u.path + "/").startswith(OLD_APP + "/") else ""
         if not to:
             return False
-        self.send_response(302); self.send_header("Location", to + ("?" + u.query if u.query else "")); self.send_header("Content-Length", "0"); self.end_headers()
+        to = (to + ("?" + u.query if u.query else "")).replace("\r", "").replace("\n", "")   # (a request line holds no line break: said again where a header is made)
+        self.send_response(302); self.send_header("Location", to); self.send_header("Content-Length", "0"); self.end_headers()
         return True
 
     def do_HEAD(self):

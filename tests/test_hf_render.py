@@ -130,7 +130,7 @@ class HyperFramesRender(unittest.TestCase):
         self.assertIn("rendering in the background", r.stdout)
         for _ in range(200):
             st = self.cli("film", "render-status", "teaser")
-            if "still rendering" not in st.stdout:
+            if "still rendering" not in st.stdout and "no background render has been started" not in st.stdout:   # (the render writes its status once it starts)
                 break
             time.sleep(0.2)
         self.assertIn("finished", st.stdout, st.stdout + st.stderr)

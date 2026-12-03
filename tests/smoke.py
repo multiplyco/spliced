@@ -740,6 +740,26 @@ def main():
             hole = [r for r in (last or {}).get("holes", []) if abs(r[0] - 980) < 1 and r[1] == 0 and abs(r[2] - 300) < 1]
             check("in the Mac app, a panel drawn over the top row is not a place that drags the window", bool(hole), str(last)[:300])
             mac.close()
+            # Share feedback: the sheet shows what goes, with home folders and keys blanked, and with no plug-in it opens a
+            # new GitHub issue filled in (window.open is caught here)
+            fb = browser.new_page(viewport={"width": 1280, "height": 800})
+            fb.add_init_script("""localStorage.setItem('cr.welcomed', '1'); window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; };
+                window.webkit = { messageHandlers: { spliced: { postMessage: (m) => setTimeout(() => SP.native.answer(m.id, m.type === 'feedback'
+                  ? { app: '9.9.9', kind: 'release', server_log: 'serving /Users/someone/x\\nAPI_KEY=sk_abcdefghijklmnop1234' } : null), 0) } } };""")
+            fb.goto(base + "/app/#/films")
+            fb.wait_for_selector("#nav-feedback", timeout=10000)
+            fb.click("#nav-feedback")
+            fb.wait_for_selector(".fb-sheet textarea", timeout=5000)
+            shown = fb.evaluate("() => document.querySelector('.fb-more pre').textContent")
+            check("Share feedback shows what goes, with the home folder written ~ and a key blanked",
+                  "Mac app: 9.9.9" in shown and "~/x" in shown and "API_KEY=[hidden]" in shown and "/Users/someone" not in shown and "sk_abc" not in shown, shown[:300])
+            fb.fill(".fb-sheet textarea", "Smoke: something broke")
+            fb.click('.fb-sheet [data-a="go"]')
+            fb.wait_for_timeout(300)
+            opened = fb.evaluate("() => window.__opened[0] || ''")
+            check("with no plug-in, Share feedback opens a new GitHub issue with the words and where they were",
+                  re.match(r"https://github\.com/[^/]+/spliced/issues/new\?title=Smoke", opened) is not None and "films" in urllib.parse.unquote(opened) and len(opened) <= 7000, opened[:200])
+            fb.close()
             # a reference film removed from the Films view: a sheet says what goes and where it is used, then its scenes
             # leave the Library where they stand, places and cards alike, with no reload; Undo puts it back
             page.goto(base + "/app/#/scenes")

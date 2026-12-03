@@ -290,7 +290,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._events()
         url = urlsplit(self.path)
         if url.path == "/api/boot.js":  # what the app needs to know about the project before anything else runs
-            boot = {"project": paths.NAME, "brand": paths.BRAND, "profiles": paths.PROFILES, "default_profile": paths.DEFAULT_PROFILE, "google_fonts": paths.CONFIG.get("google_fonts", True) is not False, "analytics": analytics.status(paths.CONFIG)["on"], "cli": CLI, "ai": runners.called(), "version": paths.VERSION, "build": paths.BUILD,
+            boot = {"project": paths.NAME, "brand": paths.BRAND, "profiles": paths.PROFILES, "default_profile": paths.DEFAULT_PROFILE, "google_fonts": paths.CONFIG.get("google_fonts", True) is not False, "analytics": analytics.status(paths.CONFIG)["on"], "cli": CLI, "ai": runners.called(), "version": paths.VERSION, "build": paths.BUILD, "issues": paths.ISSUES,
                     "preview": PREVIEW[0].url if PREVIEW[0] else None,   # where the film preview serves (preview.py, its secret in the address): Build frames HyperFrames films from there
                     "folders": paths.reload_folders()}   # how the project sorts its films, boards and assets (spliced folders)
             if os.path.isfile(os.path.join(WEB_REAL, "intro.mp4")):  # the introduction film, when the app ships one: the welcome plays it

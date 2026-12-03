@@ -432,6 +432,14 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
             guard let app = NSApp.delegate as? AppDelegate, let path = body["path"] as? String, Projects.isProject(URL(fileURLWithPath: path)) else { return answer(false) }
             app.open(URL(fileURLWithPath: path), route: body["route"] as? String)
             answer(true)
+        case "feedback":   // Share feedback (web/feedback.js): the app's side of a report, and a picture of the window now
+            feedbackDetails { answer($0) }
+        case "copyImage":   // Share feedback's picture, to paste into the GitHub issue it opens: {data: a data URL}
+            let s = body["data"] as? String ?? ""
+            guard let comma = s.firstIndex(of: ","), let data = Data(base64Encoded: String(s[s.index(after: comma)...])),
+                  let image = NSImage(data: data) else { return answer(false) }
+            NSPasteboard.general.clearContents()
+            answer(NSPasteboard.general.writeObjects([image]))
         case "reveal":
             if let rel = body["path"] as? String {
                 let u = project.appendingPathComponent(rel).standardizedFileURL
@@ -451,6 +459,45 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     weak var target: WKScriptMessageHandler?
     init(_ t: WKScriptMessageHandler) { target = t }
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { target?.userContentController(c, didReceive: m) }
+}
+
+extension ProjectWindowController {
+    /// What the Mac app adds to a report (Share feedback): its version and build, macOS, how it updates, where it is
+    /// and whether that folder can be written (what a failed update turns on), the end of this project's server log
+    /// and of update.log, and a picture of the window as a JPEG data URL. The page blanks keys and home folders in all
+    /// of it and shows every line before anything is sent.
+    func feedbackDetails(_ done: @escaping ([String: Any]) -> Void) {
+        let app = Bundle.main.bundleURL.path, folder = (app as NSString).deletingLastPathComponent
+        let writable = FileManager.default.isWritableFile(atPath: folder)
+        var d: [String: Any] = [
+            "app": Bundle.main.shortVersion,
+            "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+            "kind": Updates.shared.kind,
+            "macos": ProcessInfo.processInfo.operatingSystemVersionString,
+            "where": app + (writable ? "" : " (its folder isn't writable by this account)")
+                + (app.contains("/AppTranslocation/") ? " (a read-only copy macOS made)" : "") + (app.hasPrefix("/Volumes/") ? " (on a disk image)" : ""),
+            "server_log": String(server.logText.suffix(24_000)),
+        ]
+        let updateLog = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Spliced/update.log")
+        if let data = try? Data(contentsOf: updateLog) { d["update_log"] = String(String(decoding: data, as: UTF8.self).suffix(12_000)) }
+        web.takeSnapshot(with: nil) { image, _ in
+            if let image, let jpeg = Self.jpeg(image, maxWidth: 1600) { d["screenshot"] = "data:image/jpeg;base64," + jpeg.base64EncodedString() }
+            done(d)
+        }
+    }
+
+    /// An image as a JPEG no wider than maxWidth pixels: small enough to send, sharp enough to read.
+    static func jpeg(_ image: NSImage, maxWidth: CGFloat) -> Data? {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let scale = min(1, maxWidth / CGFloat(cg.width))
+        let w = max(1, Int(CGFloat(cg.width) * scale)), h = max(1, Int(CGFloat(cg.height) * scale))
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let out = ctx.makeImage() else { return nil }
+        return NSBitmapImageRep(cgImage: out).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+    }
 }
 
 func jsString(_ s: String) -> String {

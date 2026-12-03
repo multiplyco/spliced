@@ -55,6 +55,7 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.slot("build.toolbar", fn)` | `fn({film, notes, notesPrompt})` returns a button for Build's toolbar. The `sp:build-notes` event says when the number of open notes changes |
 | `SP.slot("build.about", fn)` | A few words about the film for its menu in Build |
 | `SP.slot("build.prompt", fn)` | A sentence every prompt Build copies for the film carries |
+| `SP.slot("feedback.send", {label, note, send})` | Where Share feedback sends a report, in place of a new GitHub issue. `label` is the button's word, `note` the line beside it, and `send(report)` resolves to `{ok, message}`. The report is what the sheet showed: `{text, title, where, details, errors, logs, screenshot, body}`, with `screenshot` a JPEG data URL or `null` |
 | `SP.sidebarItem({...})` | A button in the sidebar's bottom section, after What's new and above the settings: for a status or a panel, not a view |
 | `SP.topItem({id, icon, label, title, onclick})` | A button at the right end of the top row (the tab strip), there in every view. With no `label` it is an icon alone, and its `title` is its name |
 | `KB.add(group, id, label, keys)` | A keyboard shortcut, listed with the app's own and changeable in Settings |

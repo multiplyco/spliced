@@ -66,6 +66,24 @@ def _version():
 VERSION, BUILD = _version()
 
 
+def _issues():
+    """Where a new issue about Spliced is filed (Share feedback in the app): package.json's "bugs" beside the package
+    (a checkout, the npm package, and the Mac app's engine, which build.sh gives a copy), or SPLICED_ISSUES_URL.
+    "" when neither says: the app then offers to copy the report instead."""
+    url = os.environ.get("SPLICED_ISSUES_URL", "")
+    if not url:
+        try:
+            with open(os.path.join(os.path.dirname(TOOLS), "package.json")) as f:
+                bugs = json.load(f).get("bugs") or {}
+            url = bugs.get("url", "") if isinstance(bugs, dict) else str(bugs)
+        except (OSError, ValueError, AttributeError):
+            url = ""
+    return url.rstrip("/") if url.startswith("https://") else ""
+
+
+ISSUES = _issues()
+
+
 def env(name, default=None):
     """A setting from the environment: SPLICED_<NAME>, or CUTTING_ROOM_<NAME>, the app's name before it was Spliced."""
     return os.environ.get("SPLICED_" + name) or os.environ.get("CUTTING_ROOM_" + name) or default

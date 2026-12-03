@@ -1242,6 +1242,14 @@ def workspace_films():
     return out
 
 
+def _mtime(relpath):
+    """When a file the project wrote down last changed: one in the main checkout too (@main/...), 0 if it is gone."""
+    try:
+        return os.path.getmtime(paths.abspath(relpath))
+    except OSError:
+        return 0
+
+
 def summaries():
     out = []
     films = [production(s) for s in slugs()] + workspace_films()
@@ -1259,7 +1267,7 @@ def summaries():
                                       **({"partial": True, "beat": f["beat"], "span": f.get("span")} if f.get("beat") else {})})(
                 next((r for r in p["renders"] if not r.get("beat")), None) or next((r for r in p["renders"] if r.get("beat")), None)),
             "pins": len([x for x in p.get("pins", []) if x.get("status") != "done"]),
-            "updated": max([r0["mtime"] if r0 else 0, os.path.getmtime(os.path.join(ROOT, p["storyboard"]))]),
+            "updated": max([r0["mtime"] if r0 else 0, _mtime(p["storyboard"])]),
             **({"workspace": p["workspace"]} if p.get("workspace") else {}),
         })
     return out

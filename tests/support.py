@@ -11,6 +11,9 @@ SENTINEL = "SENTINEL_DO_NOT_SERVE"
 # throwaway projects they open never show up in the menu of the person running them.
 os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="spliced-cfg-")
 atexit.register(shutil.rmtree, os.environ["XDG_CONFIG_HOME"], ignore_errors=True)
+# Usage analytics (analytics.py) never leave a test, whatever the person running them chose: test_analytics.py lifts
+# this for itself and sends to a stand-in.
+os.environ["DO_NOT_TRACK"] = "1"
 
 # Tests that import a tool in this process need a project to exist: the fixture, which they only read.
 os.environ.setdefault("SPLICED_PROJECT", FIXTURE)

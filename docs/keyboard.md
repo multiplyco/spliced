@@ -48,6 +48,7 @@ order: 8
 | <kbd>F</kbd> | Favourite |
 | <kbd>K</kbd> | Save the frame as a moment |
 | <kbd>B</kbd> | Add to the current board |
+| <kbd>S</kbd> | Save to a collection |
 | <kbd>N</kbd> | Write a note on the scene |
 | <kbd>C</kbd> | Copy the brief |
 | <kbd>T</kbd> | Copy the time with the ID |

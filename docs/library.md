@@ -12,7 +12,7 @@ The Library holds every scene from your reference films, next to the images, GIF
 
 - Move the pointer across a card to run through the scene.
 - Click a card to open it. It plays just that scene, and says what is on screen, how it moves and how to recreate it.
-- Press **+** on a card to borrow it for your board, and the heart to keep it as a favourite.
+- Press **+** on a card to borrow it for your board, the heart to keep it as a favourite, and the pictures button to save it to a [collection](#collections).
 - <kbd>-</kbd> and <kbd>=</kbd> make the cards smaller and bigger.
 
 The Library makes only the cards near the window, so thousands of scenes open as quickly as a few hundred.
@@ -21,7 +21,7 @@ The Library makes only the cards near the window, so thousands of scenes open as
 
 **Filter**, or <kbd>F</kbd>, narrows the Library by any tag. Tags come from the project's own fixed list in `library/TAXONOMY.md`, so scenes from different films can be found together: every `mask-reveal`, every `typewriter`.
 
-Sort by **Best first**, **Film order**, **Shortest** or **Longest**. **All**, **Favourites** and **With notes** show everything, only your favourites, or only the scenes you left a note on.
+Sort by **Best first**, **Newest first** or **Oldest first** (when the film or the upload came into the library), **Film order**, **Shortest** or **Longest**. **All**, **Favourites** and **With notes** show everything, only your favourites, or only the scenes you left a note on.
 
 ## A scene, open
 
@@ -40,21 +40,32 @@ With a scene open:
 | <kbd>F</kbd> | Favourite |
 | <kbd>K</kbd> | Save the frame as a moment |
 | <kbd>B</kbd> | Add the scene to the current board |
+| <kbd>S</kbd> | Save the scene to a collection |
 | <kbd>N</kbd> | Write a note on the scene |
 | <kbd>C</kbd> | Copy the brief, to paste into your AI |
 | <kbd>T</kbd> | Copy the time with the scene's ID |
 
 ## Films, Moves, Styles and Moments
 
-The sidebar has more ways into the same library:
+Library in the sidebar folds out into more ways into the same library (the arrow beside it folds them away again):
 
 | View | What it shows |
 | --- | --- |
 | Films | Each reference film as a whole: its video, its look and its signature moves |
-| Moves | The named pieces of motion the films are known for, with the scenes that show them |
-| Systems | The film kit's own moves, each as a scene you can borrow like any other |
-| Styles | What the films do, grouped into looks, pace and moves |
+| Moves | The named pieces of motion the films are known for, with the scenes that show them. **From the film kit** shows the kit's own moves, each as a scene you can borrow like any other |
+| Styles | What the films do, grouped into looks, pace and moves, from `library/STYLES.md` |
 | Moments | The exact frames you saved with <kbd>K</kbd> |
+
+## Collections
+
+A collection is a set of scenes you gather because they share a look, a client or a mood, like a mood board. **Collections** sits under Library in the sidebar and folds out into your collections; a scene can be in as many as you like.
+
+- **+** beside **Collections** starts one.
+- On a card, the pictures button saves the scene to a collection, or makes a new one. You can also drag the card onto a collection in the sidebar, or press <kbd>S</kbd> with the scene open.
+- A moment's card has the same button, to save that exact frame.
+- A collection opens as the Library with only its scenes, newest first, so filters and sorting work the same. **⋯** beside its name copies it for your AI, renames it or deletes it. Deleting a collection leaves its scenes in the Library.
+
+**Copy for your AI** hands the collection over as the look to aim for: your AI reads it with `spliced board collection "<name>"`.
 
 ## Recreate a whole film
 
@@ -89,5 +100,8 @@ spliced board find "headline" --tag motion=typewriter --film launch
 spliced board scene launch-film/s05               # one scene's breakdown
 spliced board review launch-film/s05 --fav        # favourite it
 spliced board moment launch-film/s12 0:42.51 "the whip"   # save a moment
+spliced board collections                         # the collections, and how many scenes each holds
+spliced board collection "Soft product shots"     # one collection's scenes, each with what it shows
+spliced board collect "Soft product shots" launch-film/s05   # save a scene to one (made if there is none)
 spliced board new "Study: launch" --from-film launch-film # a board of every scene of one film, in order
 ```

@@ -1,7 +1,7 @@
 /* Styles (#/styles): library/STYLES.md shown, not just told. Each look gets a mood board (its scenes playing on
    hover, the palette, the motion and type tags, the pace); each move, transition and ending a card that plays the
    scene that shows it; structures as their shape; pace tiers as the films in them. STYLES.md stays the source:
-   build_library.py parses it into LIBRARY.styles; "Text" shows it as written (LIBRARY.styles_html). */
+   build_library.py parses it into LIBRARY.styles; a STYLES.md it can't parse is shown as written (LIBRARY.styles_html). */
 window.StylesView = (() => {
 "use strict";
 const L = window.LIBRARY;
@@ -214,14 +214,11 @@ function section(sec) {
 let io = null, unscroll = null;
 function render(main) {
   stop();
-  const mode = localStorage.getItem("cr.stylesMode") || "visual";
   const st = L.styles;
   main.innerHTML = "";
-  const head = h(`<div class="view-head"><h1>Styles</h1><span class="meta">The looks, moves and structures across the library, with the scenes that show them</span><span class="spacer"></span>
-    <div class="seg" id="st-mode"><button data-v="visual">Visual</button><button data-v="text">Text</button></div></div>`);
+  const head = h(`<div class="view-head"><h1>Styles</h1><span class="meta">The looks, moves and structures across the library, with the scenes that show them</span><span class="spacer"></span></div>`);
   main.append(head);
-  head.querySelectorAll("#st-mode button").forEach((b) => { b.classList.toggle("on", b.dataset.v === mode); b.onclick = () => { localStorage.setItem("cr.stylesMode", b.dataset.v); render(main); }; });
-  if (mode === "text" || !st) { main.append(h(`<div class="prose">${L.styles_html}</div>`)); return; }
+  if (!st || !st.sections?.length) { main.append(h(`<div class="prose">${L.styles_html}</div>`)); return; }
   const nav = h(`<nav class="st-index">${st.sections.map((s) => `<button data-id="${esc(s.id)}">${esc(s.title)}</button>`).join("")}</nav>`);
   main.append(nav);
   nav.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.id)));

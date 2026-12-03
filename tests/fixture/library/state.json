@@ -25,6 +25,25 @@
    "by": "fixture"
   }
  ],
+ "collections": {
+  "Fixture looks": {
+   "created": "2026-01-01",
+   "updated": "2026-01-01T00:00:00",
+   "items": [
+    {
+     "uid": "c0l1e1",
+     "key": "demo-one/s02",
+     "at": "2026-01-01T00:00:00"
+    },
+    {
+     "uid": "c0l1e2",
+     "key": "demo-two/s02",
+     "t": 1.5,
+     "at": "2026-01-01T00:00:01"
+    }
+   ]
+  }
+ },
  "boards": {
   "Fixture board": {
    "profile": "soft",

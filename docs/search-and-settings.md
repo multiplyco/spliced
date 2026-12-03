@@ -38,5 +38,23 @@ Several places can be open at once, each keeping its own route and scroll. <kbd>
 | Theme | System, light or dark |
 | Keyboard shortcuts | Click a shortcut, then press the key you want. Stored in this browser. **Reset all shortcuts** puts them back |
 | Service keys | Paste a key for voice-over or a footage library. See [Setup](setup.md) |
+| Usage analytics | Whether anonymous usage is shared with Spliced's makers. Off until you choose. Below |
 | Version | Which Spliced is running, and the exact build when it runs from a checkout |
 | What's new | The list of changes, newest first. A dot on the Settings icon says there is something you have not seen. With a plug-in that has a list of its own, its changes are in the same list, each entry says where it comes from, and a filter at the top shows one or both |
+
+## Usage analytics
+
+Spliced can tell its makers which parts of it are used, so they know what to improve. It is off until you choose:
+once, after the welcome, a small card asks, and **Share usage** or **No thanks** is your answer. Settings, Usage
+analytics, changes it any time, and so does `spliced analytics on` or `off` in your terminal. The choice is yours on
+this machine, for every project.
+
+What is shared: the name of each view you open (Library, Build, Settings), the name of each command you or your AI run
+(`film`, `reference`) and whether an agent ran it, the commands you pick from ⌘K, and with each the version of
+Spliced, how it was installed, your system and the project's engine. Never your films, files, boards, words, links or
+keys, and nothing that names you or your project. Your machine is one random id, made when you start sharing and
+forgotten when you stop. It goes to PostHog, on its servers in the EU, a few events at a time.
+
+It stays off, whatever was chosen, with `DO_NOT_TRACK=1`, `SPLICED_NO_ANALYTICS=1` or `SPLICED_OFFLINE=1`, and for
+everyone who opens a project whose `spliced.json` says `"analytics": false`. A plug-in can make it on by default
+instead, and then says so once, with the way to turn it off in Settings.

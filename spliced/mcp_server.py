@@ -109,6 +109,10 @@ def board_read(a):
     return text(*(run("board", "show", a["board"], "--md") if a.get("board") else run("board", "boards")))
 
 
+def collection_read(a):
+    return text(*(run("board", "collection", a["collection"]) if a.get("collection") else run("board", "collections")))
+
+
 def board_edit(a):
     ops = a.get("ops")
     if not isinstance(ops, list) or not ops:
@@ -404,7 +408,10 @@ TOOLS = [
      S({"scene": {"type": "string", "description": "A scene id like acme-launch/s05, or uploads/<id>"}}, ["scene"])),
     ("board_read", board_read, "A board as a script: its brief, motion profile and beats with copy, voice-over, seconds and notes. With no board, the list of boards. Read a board back before discussing it.",
      S({"board": {"type": "string", "description": "The board's exact name"}})),
-    ("board_edit", board_edit, "Change boards, reviews and saved moments with named operations, applied in order, all or nothing. With the app open the person sees each change at once.\n\n" + OPS,
+    ("collection_read", collection_read, "A collection: a set of scenes the person gathered as inspiration (a look, a client, a mood), each with what it shows and how it moves. "
+     "With no collection, the list of them. When the person names one as the look to aim for, read it before planning.",
+     S({"collection": {"type": "string", "description": "The collection's exact name"}})),
+    ("board_edit", board_edit, "Change boards, reviews, collections and saved moments with named operations, applied in order, all or nothing. With the app open the person sees each change at once.\n\n" + OPS,
      S({"ops": {"type": "array", "items": {"type": "object"}, "description": "e.g. [{\"op\": \"item.add\", \"board\": \"Launch\", \"id\": \"acme-launch/s05\", \"beat\": \"hook\", \"copy\": \"On-screen words\", \"seconds\": 3}]"}}, ["ops"])),
     ("show_in_app", show_in_app, "Point the person's open Spliced tab at a board or a scene (they see it change). Needs the app running.",
      S({"target": {"type": "string", "description": "A board's name, or a scene id"}, "note": {"type": "string", "description": "One line shown with it"}}, ["target"])),

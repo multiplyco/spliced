@@ -1242,6 +1242,14 @@ def workspace_films():
     return out
 
 
+def _mtime(relpath):
+    """When a file the project wrote down last changed: one in the main checkout too (@main/...), 0 if it is gone."""
+    try:
+        return os.path.getmtime(paths.abspath(relpath))
+    except OSError:
+        return 0
+
+
 def summaries():
     out = []
     films = [production(s) for s in slugs()] + workspace_films()
@@ -1259,7 +1267,7 @@ def summaries():
                                       **({"partial": True, "beat": f["beat"], "span": f.get("span")} if f.get("beat") else {})})(
                 next((r for r in p["renders"] if not r.get("beat")), None) or next((r for r in p["renders"] if r.get("beat")), None)),
             "pins": len([x for x in p.get("pins", []) if x.get("status") != "done"]),
-            "updated": max([r0["mtime"] if r0 else 0, os.path.getmtime(os.path.join(ROOT, p["storyboard"]))]),
+            "updated": max([r0["mtime"] if r0 else 0, _mtime(p["storyboard"])]),
             **({"workspace": p["workspace"]} if p.get("workspace") else {}),
         })
     return out
@@ -2187,7 +2195,9 @@ def hf_render(a):
     else:
         name = _render_file(a.slug, v, a.beat, label)
         out = os.path.join(out_dir, name + ".mp4")
-    args = ["render", ".", "--quality", quality, "-o", out]
+    # --no-best-effort: a picture or sound that hasn't loaded when a frame is captured fails the render, rather than sit in
+    # it broken on that worker's frames (HyperFrames' file server can drop a request while its workers start up)
+    args = ["render", ".", "--quality", quality, "--no-best-effort", "-o", out]
     if a.beat:
         args += ["--start", f"{span[0]:g}", "--end", f"{span[1]:g}"]
     if variables is not None:
@@ -2197,6 +2207,9 @@ def hf_render(a):
     cmd = hfcli.argv(*args)
     print("$ (hyperframes) " + " ".join(cmd), flush=True)
     r = subprocess.run(cmd, cwd=d, env=hfcli.env())
+    if r.returncode:   # most often a request that dropped, which the next run doesn't meet: once more before giving up
+        print("$ (hyperframes) the render stopped; trying once more", flush=True)
+        r = subprocess.run(cmd, cwd=d, env=hfcli.env())
     if batch:
         folder = os.path.dirname(out)
         if r.returncode or not os.path.isdir(folder):

@@ -32,7 +32,8 @@ spliced mcp
 | Tool | What it does |
 | --- | --- |
 | `board_read` | A board as a script: its brief, motion profile and beats. With no board, the list of boards |
-| `board_edit` | Change boards, reviews and saved moments with named operations, applied in order, all or nothing |
+| `collection_read` | A collection: the scenes you gathered as inspiration, each with what it shows and how it moves. With no collection, the list of them |
+| `board_edit` | Change boards, reviews, collections and saved moments with named operations, applied in order, all or nothing |
 | `show_in_app` | Point your open Spliced tab at a board or a scene |
 
 ### Films in production

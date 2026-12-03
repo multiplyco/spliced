@@ -19,7 +19,7 @@ writes library/references/<slug>/:
   sheets/shot-NN.jpg    per detected shot: 3 frames (10/50/90%), or 5 for shots longer than 4s
 Shots are machine-detected cut-to-cut spans. Scenes are decided by a person/agent in breakdown.json.
 """
-import json, os, re, subprocess, sys
+import datetime, json, os, re, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -167,7 +167,11 @@ def analyze(video, slug, threshold=0.22, min_scene=0.25):
               for i in range(w, len(d) - w) if d[i] == d[i - w:i + w + 1].max() and d[i] > 3]
 
     shot = [s["dur"] for s in scenes]
-    res = {"slug": slug, "file": os.path.relpath(video, ROOT), **info,
+    try:   # when the film came into the library: kept through a second analysis
+        added = json.load(open(os.path.join(out, "analysis.json"))).get("added")
+    except (OSError, ValueError):
+        added = None
+    res = {"slug": slug, "file": os.path.relpath(video, ROOT), "added": added or datetime.datetime.now().isoformat(timespec="seconds"), **info,
            "cut_threshold": threshold, "shot_count": len(scenes),
            "avg_shot_s": round(float(np.mean(shot)), 2), "median_shot_s": round(float(np.median(shot)), 2),
            "cuts_per_min": round(len(merged) / dur * 60, 1),

@@ -248,6 +248,7 @@ def main():
     log = open(os.path.join(tmp, "server.log"), "w")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
     env["XDG_CONFIG_HOME"] = os.path.join(tmp, "config")   # the list of opened projects (projects.py): the test's own, not the person's
+    env["DO_NOT_TRACK"] = "1"   # usage analytics (analytics.py) never leave a test: the one-time ask stays away too
     env["SPLICED_PICKER"] = "false"   # the system's folder picker never opens on the screen of whoever runs this: it answers "cancelled"
     server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
                               env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)

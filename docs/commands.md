@@ -26,6 +26,7 @@ A [plug-in](plugins.md) you have installed beside Spliced can add commands of it
 | `spliced doctor` | What this machine and project can do now, and the step that unlocks the next thing. `--json` |
 | `spliced update` | Whether a newer Spliced is out, and the command that gets it. `--json` |
 | `spliced projects` | The projects you have opened on this machine, and which are running now |
+| `spliced analytics` | Whether anonymous usage is shared with Spliced's makers, and what it holds. `on` (only in your own terminal) or `off`. Off until you choose. See [Settings](search-and-settings.md) |
 | `spliced agents install` | Spliced's skills, a section in `AGENTS.md` and its MCP server. A skill file you changed is kept; `--force` replaces it. `--lean` for [lighter Claude Code sessions](connect-your-ai.md) (`--keep <server>`, `--keep-connectors`, `--lean off`) |
 | `spliced agents context` | What a Claude Code session in this project loads, and how to slim it. Changes nothing |
 | `spliced connect` | Add this project's tools to an AI app: `claude-desktop`, `cursor`, `codex`. `--remove`, `--dry-run` |
@@ -49,7 +50,7 @@ A [plug-in](plugins.md) you have installed beside Spliced can add commands of it
 
 | Command | What it does |
 | --- | --- |
-| `spliced board` | Find scenes, read and edit a board's script, bring one from another workspace, point the open app at one |
+| `spliced board` | Find scenes, read and edit a board's script, bring one from another workspace, read and fill collections, point the open app at one |
 | `spliced film` | Films in production: status, `context` (a short brief for a new AI session), notes, `render` (Remotion or HyperFrames films; for HyperFrames also `--quality`, `--variables`, `--batch`), the storyboard beside the render, `compile`, `edit` and `check` (a HyperFrames film from its `film.json`) |
 | `spliced folders` | The project's folders: list, `add`, `remove` |
 | `spliced profile` | [Profiles](profiles.md): the looks your films are made in, the default, the rules learned. `show`, `new`, `set`, `motion` (and `motion import`, a motion tuned as Remotion code brought across as data), `draft`, `digest`, `code`, `learn`, `default`, `bring`, `move-home` |

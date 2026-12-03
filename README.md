@@ -234,6 +234,15 @@ previews from Google Fonts (the request names the font, nothing about you or you
 Google font loads it the same way to show it. Spliced ships the list of names, not the fonts. To turn it off:
 `"google_fonts": false` in `spliced.json`.
 
+## Usage analytics
+
+Spliced can share anonymous usage with its makers: which views you open, which commands you and your AI run, and which
+version runs on which system. Never your films, files, boards, words, links or keys, and nothing that names you or
+your project. It is off until you choose: the app asks once, and Settings, Usage analytics, or
+`spliced analytics on` / `off` changes it. It goes to PostHog's EU servers from the running app, under a random id
+that is forgotten when you stop. `DO_NOT_TRACK=1`, `SPLICED_NO_ANALYTICS=1` or `"analytics": false` in `spliced.json`
+keeps it off whatever was chosen. See [Settings](docs/search-and-settings.md).
+
 ## Working on Spliced
 
 ```bash

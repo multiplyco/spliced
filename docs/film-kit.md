@@ -41,7 +41,7 @@ spliced kit              # what is installed, and whether it is current
 ## What is in it
 
 - **A motion library.** Entrances, moves and camera, each asked for by role.
-- **Specimens.** Every move as a scene you can browse in the Systems view and borrow like any other.
+- **Specimens.** Every move as a scene you can browse in the Library (Moves, **From the film kit**) and borrow like any other.
 - **Recipes.** `docs/CRAFT.md`, `MOTION-SYSTEMS.md` and `SOUND.md`.
 - **UI sounds.** One shared set, so every film starts from the same sounds.
 

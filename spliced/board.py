@@ -32,6 +32,11 @@ picks up the file within ~2s). SPLICED_OFFLINE=1 forces the file path.
   spliced board moments                                 the moments the person saved (exact frames: film/sNN @ time)
   spliced board moment acme-launch/s12 0:42.51 ["note"] save a moment
   spliced board moment-rm <uid>                         remove one
+  spliced board collections                             the person's collections: sets of scenes gathered as inspiration
+  spliced board collection "Soft product shots"         one collection's scenes, each with its breakdown in a line
+  spliced board collect "Soft product shots" film/s05 [--time 0:21.40]
+                                                        save a scene to a collection (made if there is none)
+  spliced board uncollect "Soft product shots" film/s05 take it out
   spliced board find "slot reel" [--tag motion=slot-reel] [--tag world=white-stage] [--steal 2] [--film globex] [--limit 15]
   spliced board scene film/s05                          one scene's breakdown, for writing a beat
   spliced board show-in-app "Areas launch v1" | film/s05 [--note "..."]   point the open app at it
@@ -180,6 +185,24 @@ def tcf(t):
     return f"{int(t // 60)}:{t % 60:05.2f}"
 
 
+def show_collection(name):
+    """A collection as an agent reads it: what the person gathered, each scene with what it shows and how it moves."""
+    cs = state().get("collections", {})
+    if name not in cs:
+        sys.exit(f"no collection called {name!r} (collections: {', '.join(cs) or 'none yet'})")
+    lib, items = library(), cs[name]["items"]
+    print(f"# {name}\n\n{len(items)} scene{'s' if len(items) != 1 else ''} the person gathered as inspiration. "
+          f"Read the look they share; a scene's full breakdown is `{paths.CLI} board scene <id>`.\n")
+    for it in items:
+        s = lib.get(it["key"])
+        at = f" @ {tcf(it['t'])}" if it.get("t") is not None else ""
+        if not s:
+            print(f"- {it['key']}{at}: an upload or a scene no longer in the library"); continue
+        words = lambda v: ", ".join(x for x in (v if isinstance(v, list) else [v]) if x and x != "none")
+        bits = [s.get("title", ""), words(s.get("world")), words(s.get("motion")), words(s.get("type_treatment"))]
+        print(f"- {it['key']}{at} ({s['film_title']}): " + " · ".join(b for b in bits if b))
+
+
 def show(name, md=False):
     st, lib = state(), library()
     away = None
@@ -294,6 +317,11 @@ def main():
     sub.add_parser("moments")
     x = sub.add_parser("moment"); x.add_argument("scene"); x.add_argument("time"); x.add_argument("note", nargs="?", default="")
     x = sub.add_parser("moment-rm"); x.add_argument("uid")
+    sub.add_parser("collections")
+    x = sub.add_parser("collection"); x.add_argument("name")
+    x = sub.add_parser("collect"); x.add_argument("name"); x.add_argument("scene")
+    x.add_argument("--time", help="a frame inside the scene: seconds or m:ss.xx in the reference film")
+    x = sub.add_parser("uncollect"); x.add_argument("name"); x.add_argument("scene")
     x = sub.add_parser("find"); x.add_argument("query", nargs="?", default=""); x.add_argument("--tag", action="append", default=[])
     x.add_argument("--steal", type=int, default=0); x.add_argument("--film"); x.add_argument("--limit", type=int, default=15)
     x = sub.add_parser("scene"); x.add_argument("scene")
@@ -396,6 +424,20 @@ def main():
         run([{"op": "moment.add", "key": a.scene, "t": a.time, "note": a.note}])
     elif a.cmd == "moment-rm":
         run([{"op": "moment.remove", "uid": a.uid}])
+    elif a.cmd == "collections":
+        cs = state().get("collections", {})
+        for name, c in sorted(cs.items(), key=lambda kv: kv[1].get("updated", ""), reverse=True):
+            n = len(c["items"])
+            print(f"{name}  ({n} scene{'s' if n != 1 else ''}, updated {c.get('updated', '')[:10]})")
+        if not cs:
+            print("no collections yet: the person makes them in the Library, or save a scene with "
+                  f"{paths.CLI} board collect \"<name>\" <film/sNN>")
+    elif a.cmd == "collection":
+        show_collection(a.name)
+    elif a.cmd == "collect":
+        run([{"op": "collection.add", "name": a.name, "key": a.scene, **({"t": a.time} if a.time else {})}])
+    elif a.cmd == "uncollect":
+        run([{"op": "collection.remove", "name": a.name, "key": a.scene}])
     elif a.cmd == "find":
         find(a.query, a.tag, a.steal, a.film, a.limit)
     elif a.cmd == "scene":

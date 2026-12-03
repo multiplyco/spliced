@@ -99,6 +99,11 @@ class TheLogoInTheFilmKit(unittest.TestCase):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 profiles._digest_cmd(bad)
 
+    def test_a_command_is_made_only_for_a_profile_that_is_there(self):
+        import profiles
+        with self.assertRaises(ValueError):
+            profiles._digest_cmd("no-such-profile")   # a well-formed name is not enough: the folder must be there
+
     def test_only_a_logo_the_digest_cleaned_is_copied(self):
         root = support.project(self)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}

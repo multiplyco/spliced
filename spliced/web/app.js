@@ -192,7 +192,9 @@ const ROLE_COL = {
 // over /api/events and re-render the app. Opened from disk (no server), state stays in this browser.
 let state = { rev: 0, reviews: {}, boards: {}, log: [] };
 let server = false, live = false;
-const CLIENT = Math.random().toString(36).slice(2, 10);
+// random hex from the browser's own generator: ids for this tab's changes, board items and tabs
+const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+const CLIENT = randomHex(4);
 let current = localStorage.getItem("cr.board") || "";
 const ui = {
   filters: {}, q: "", fav: false, verdicts: new Set(), minSteal: 0, notes: false, mine: false, sort: "best",
@@ -200,7 +202,9 @@ const ui = {
   base: "#/scenes", trayOpen: false, briefOpen: false,
   follow: localStorage.getItem("cr.follow") !== "0", flash: new Set(), pending: false,
 };
-const uid = () => Math.random().toString(16).slice(2, 8);
+const uid = () => randomHex(3);
+// a board by name, only one of the boards themselves (a name from a link like #/boards/__proto__ is no board)
+const isBoard = (name) => typeof name === "string" && Object.hasOwn(state.boards, name);
 function normalise(st) {
   st = st || {};
   st.rev ||= 0; st.reviews ||= {}; st.boards ||= {}; st.log ||= []; st.moments ||= [];
@@ -222,7 +226,7 @@ async function loadState() {
     if (server) await send([{ op: "board.create", name: "First board" }]);
     else state.boards["First board"] = normalise({ boards: { x: {} } }).boards.x;
   }
-  if (!state.boards[current]) current = latestBoard();
+  if (!isBoard(current)) current = latestBoard();
 }
 /** The board touched last: the default when this browser hasn't picked one (or picked one that's gone). */
 const latestBoard = () => Object.entries(state.boards).sort((a, b) => String(b[1].updated || b[1].created || "").localeCompare(String(a[1].updated || a[1].created || "")))[0]?.[0] || "";
@@ -247,7 +251,7 @@ async function pull(by, summary) {
   for (const m of next.moments || []) if (before.get(m.uid) !== JSON.stringify(m)) ui.flash.add(m.uid);
   const curItems = state.boards[current]?.items.length;
   state = next;
-  if (!state.boards[current]) current = latestBoard();
+  if (!isBoard(current)) current = latestBoard();
   if (by && by !== "browser" && summary) toast(`${SP.who(by)}: ${summary}`, 3200);
   rerender();
   setTimeout(() => { ui.flash.clear(); document.querySelectorAll(".flash").forEach((e) => e.classList.remove("flash")); }, 2200);
@@ -1753,7 +1757,7 @@ function renderAwayBoard(x) {
   main.append(items.length ? list : h(`<div class="empty">No beats yet.</div>`));
 }
 function renderBoards(name) {
-  if (name && state.boards[name] && name !== current) { current = name; localStorage.setItem("cr.board", name); renderTray(); }
+  if (name && isBoard(name) && name !== current) { current = name; localStorage.setItem("cr.board", name); renderTray(); }
   const main = $("#main"); main.innerHTML = "";
   const b = board(), br = b.brief || {};
   const total = secs(b), target = +br.length || 0;
@@ -2416,7 +2420,7 @@ function toggleHelp() {
 
 /* ---------- build view (build.js) ---------- */
 // setBoard(name): the Build view makes the film's board the current one (no navigation), so Scenes adds to the right board
-const setBoard = (name) => { if (name && state.boards[name] && name !== current) setCurrent(name); };
+const setBoard = (name) => { if (name && isBoard(name) && name !== current) setCurrent(name); };
 const build = window.BuildView({ h, esc, $, ts, tsf, toast, copy: (t, m) => copy(t, m), thumb, BY_KEY, FILMS, fileUrl, scrubber, stampAt, stampRange, tcCopy, setBoard });
 
 /* ---------- the command palette (palette.js): every action and every place ---------- */
@@ -2500,7 +2504,7 @@ function tabInfo(hash) {
   if (v === "scenes" && hash.includes("?")) { const q = new URLSearchParams(hash.split("?")[1]); const bits = [q.get("q"), ...[...q.keys()].filter((k) => !["q", "sort"].includes(k)).map((k) => q.get(k))].filter(Boolean); if (bits.length) return [`Library: ${bits.join(", ")}`.slice(0, 60), "library-big"]; }
   return VIEW_TAB[v] || ["Spliced", "library-big"];
 }
-function tabId() { return Math.random().toString(36).slice(2, 8); }
+function tabId() { return randomHex(3); }
 function openTab(hash, { background = false } = {}) {
   const t = { id: tabId(), hash, base: hash.startsWith("#/scene/") ? (curTab()?.base || ui.base || "#/scenes") : null, scroll: 0 };
   // like a browser: a background tab goes after the ones already opened from this tab, a new tab right after this one
@@ -2535,7 +2539,7 @@ function paintTabs() {
   bar.append(navCluster());
   for (const t of tabs.list) {
     const [title, ic] = tabInfo(t.hash);
-    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${t.id}">${icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
+    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${esc(t.id)}">${icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
     el.onclick = (e) => { if (!e.target.closest(".tab-x")) switchTab(t.id); };
     el.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); closeTab(t.id); } };
     $(".tab-x", el).onclick = (e) => { e.stopPropagation(); closeTab(t.id); };

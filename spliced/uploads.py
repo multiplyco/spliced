@@ -89,7 +89,7 @@ def _store(data, filename, title="", note="", tags=None, source="", by="person")
     base = os.path.splitext(os.path.basename(filename))[0]
     ext = os.path.splitext(filename)[1].lower().replace(".jpeg", ".jpg")
     fname = f"{slug(base) or kind}-{uid}{ext}"
-    path = os.path.join(DIR, fname)
+    path = paths.inside(DIR, fname)
     open(path, "wb").write(data)
     w, h, dur = probe(path) if kind != "image" or ext != ".svg" else (None, None, None)
     it = {"id": uid, "file": os.path.relpath(path, ROOT), "kind": kind, "title": title.strip() or re.sub(r"[-_]+", " ", base).strip().capitalize(),

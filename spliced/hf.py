@@ -1325,7 +1325,7 @@ def compile_film(film_dir, profile=None):
             missing.append(a["src"])
     return {"scenes": len(slots), "duration": round(total, 3), "format": f"{film.w}x{film.h}", "written": ["index.html"],
             "removed": removed, "missing": sorted(set(missing)), "variables": [v["id"] for v in spec.get("variables") or []],
-            "motion": film.motion["name"], "look": {"bg": film.look.bg, "fg": film.look.fg, "accent": film.look.accent,
+            "motion": film.motion["name"], "motion_note": hfmotion.unknown_note(film.motion), "look": {"bg": film.look.bg, "fg": film.look.fg, "accent": film.look.accent,
                                                      "font": film.look.head}}
 
 
@@ -1340,6 +1340,8 @@ def summary(r):
     look = r.get("look") or {}
     line = f"{r['scenes']} scenes, {r['duration']:g}s, {r['format']}: wrote index.html"
     line += f"\nlook: {look.get('bg')} / {look.get('fg')} / accent {look.get('accent')}" + (f", {look['font']}" if look.get("font") else "") + f"; motion {r.get('motion')}"
+    if r.get("motion_note"):
+        line += "\n" + r["motion_note"]
     if r.get("variables"):
         line += f"\nvariables: {', '.join(r['variables'])} (render one per row: hyperframes render --batch rows.json)"
     if r.get("removed"):

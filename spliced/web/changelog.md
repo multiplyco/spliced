@@ -32,6 +32,20 @@ The list of what changed in Spliced used to sit inside Settings, with a small do
 something you hadn't read. It is now its own item at the bottom of the sidebar, above the settings, and shows "New"
 or how many entries are new until you open it. Settings still says which version is running and checks for updates.
 
+## Your own motion profile moves HyperFrames films too
+2026-12-03
+*A motion profile of your own is now data both engines read, so a Remotion film and a HyperFrames film made in it move the same.*
+
+A profile can have a motion of its own, every role's curve or spring written out in `profiles/<name>/motion.json`.
+Remotion films and HyperFrames films read that one file with the same formulas, so the arrivals, the springs and the
+scene changes are the same whichever engine draws the film, and there is nothing to translate by hand. The built-in
+motions (soft, material, apple, splice) are data in the same shape.
+
+If you tuned a motion as Remotion code in `remotion/src/profiles.ts`, bring it across once with
+`spliced profile motion import <profile>`. It reads the file without running it, says exactly what it couldn't carry
+over (a curve written as a function, say), and writes nothing when a role can't be read. From then on you change the
+motion in `motion.json`, and Profiles, Motion as data in the docs has its shape.
+
 ## Collections: gather scenes into mood boards
 2026-12-03
 *Save the scenes that share a look into collections of your own, and hand one to your AI as the look to aim for.*

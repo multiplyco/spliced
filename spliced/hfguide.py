@@ -132,8 +132,8 @@ def motion(profile=None):
         return hfmotion.describe(hfmotion.derive(profile if isinstance(profile, dict) else {"base": profile}))
     lines = ["A film moves as its profile says: a base motion and what the look changes. The film asks for roles, never curves.",
              "Bases:"]
-    for k, b in hfmotion.BASES.items():
-        lines.append(f"  {k}: {b['feel']}")
+    for k, b in hfmotion.bases().items():
+        lines.append(f"  {k}: {b['feel']}" + ("" if k in hfmotion.BASES else " (the project's own, profiles/" + k + "/motion.json)"))
     lines += ["Change it for one film with \"motion\": {\"base\": \"apple\", \"pace\": 1.2, \"bounce\": 0.15, \"stagger\": 0.08, "
               "\"transition\": [\"blur\"], \"text\": [\"grey-to-ink\"], \"idle\": 0.5}.",
               "A scene's \"in\" picks the direction things come from (rise, slide-left, scale, words ...); the profile sets speed and curve.",

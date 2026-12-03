@@ -1,6 +1,8 @@
-// This project's own motion profiles, beside the built-in soft, material, apple and splice (src/lib/motion,
+// This project's own motion profiles as code, beside the built-in soft, material, apple and splice (src/lib/motion,
 // docs/MOTION-SYSTEMS.md). A film picks one with motion('<name>'). This file is the project's: `spliced kit update`
-// never touches it. Name each one in spliced.json ("profiles") too, so boards and the app offer it.
+// never touches it. Only Remotion films read it: a motion written as data in a profile's profiles/<slug>/motion.json
+// moves Remotion and HyperFrames films alike, and `spliced profile motion import <profile>` brings an entry from here
+// across once. Name each one in spliced.json ("profiles") too, so boards and the app offer it.
 import {appleSpec} from './lib/motion/apple';
 import {sp, tw, type Profile} from './lib/motion/spec';
 

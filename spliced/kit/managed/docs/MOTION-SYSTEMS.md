@@ -46,13 +46,22 @@ Spliced writes them into `src/profiles.generated.ts` (on every change to a profi
 as given, the view change from the first scene change the kit draws (cut, blur, fade, slide, push-in), and the word
 style from the first one `m.word` draws (sharpen, grey-to-ink). So a film says `motion('<profile>')` and
 `profileTokens('<profile>')` (palette, `colors` by name, fonts, logo as a staticFile path) and writes no profile code.
-One with the same name in `src/profiles.ts` wins, for hand-tuning.
+One with the same name in `src/profiles.ts` wins, for hand-tuning, unless that profile has motion data of its own.
 
-**Your own profile.** A project adds its own in `src/profiles.ts` (the project's file: `spliced kit update` never
-touches it), written with the same `tw()` and `sp()` helpers as the built-in ones, for example a house profile tuned
-to the brand's own film. `Specimen-Profiles` shows the first of them beside `soft`, `material` and `apple`, so you can
-tune it by eye, and every film using it follows. Add its name and one line on how it feels to `spliced.json`
-(`"profiles"`), so boards and the app offer it.
+**Your own profile, as data.** The built-in profiles are data (`kit-profiles.json`, read by `data.ts`), and so is a
+project's own: a Spliced profile's `profiles/<slug>/motion.json`, every role's curve (a name, or four cubic-bezier
+numbers) or spring (`{duration, bounce}`, `{stiffness, damping, mass}`, `{stiffness, dampingRatio}`, `{m3, scheme}` or
+`{omega, zeta}`), the stagger, view change, idle and words. Spliced writes it into `src/profiles.generated.ts` as
+`GENERATED_MOTION`, where it is a base like `soft` (named by the profile's slug), and Spliced's HyperFrames films read
+the same file with the same formulas, so a house profile moves the same in either engine. Edit the data, not code.
+
+**Your own profile, as code.** A project could also add one in `src/profiles.ts` (the project's file: `spliced kit
+update` never touches it), written with the same `tw()` and `sp()` helpers, for example a house profile tuned to the
+brand's own film. Only Remotion films can read it: `spliced profile motion import <profile>` brings it across once as
+data (it reads the file without running it and says what it couldn't carry over, such as a curve written as a
+function), and from then on the data wins over the entry. `Specimen-Profiles` shows the first entry in `profiles.ts`
+beside `soft`, `material` and `apple`, so you can tune it by eye. Add its name and one line on how it feels to
+`spliced.json` (`"profiles"`), so boards and the app offer it.
 
 **Words in the profile's style:** `m.word(t, cue, i, ink)` returns a style for the i-th word: blur-and-rise, or
 grey-to-ink for a profile with `text: {style: 'greyToInk'}` (words land light grey and darken to ink). Spread it on a `<span>`; unsaid words keep their space, so lines never shift.

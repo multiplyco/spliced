@@ -5,7 +5,7 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
-## Swiping back and forward without the white flash, and updates on any account
+## Updates on any account, and swiping without a white flash
 2026-12-03
 *In the Mac app a two-finger swipe no longer slides a blank white page across, and Update app works for accounts that aren't administrators.*
 

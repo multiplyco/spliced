@@ -36,6 +36,8 @@ Every name below is optional. Spliced's own modules are importable by their plai
 | `environ(env)` | A change to the environment every command runs in, such as a folder of the plug-in's own first on `PATH` |
 | `CHANGELOG` | The plug-in's own list of what changed, shown in What's new beside Spliced's: `{"name": "Acme", "file": "docs/changelog.md", "leaves_out": ["a-new-icon-for-the-mac-app"]}`. Below |
 | `ANALYTICS` | Usage analytics in the plug-in's words: `{"notice": "Help make Acme Films better by sharing anonymous usage: ...", "properties": {"edition": "acme"}}`. The notice is what the app's one-time ask and `spliced analytics` say. The properties are short fixed names added to every event and to the count of copies, so the plug-in's users can be told apart. Sharing stays off until the person chooses: a plug-in can never turn it on |
+| `missing_media(path)` | What the plug-in knows of a picture, clip or sound the project names that isn't on this machine, such as a reference film's video kept somewhere else (`path` is the project path, `reference/Film.mp4`). `None` when it knows nothing of it; else `{"said": "who added it and what to do", "can_bring": True, "size": 24000000, "from": "Acme's library"}`. Asked only when the app can't play a file. Below |
+| `bring_media(path, progress)` | Bring that file into the project at `path`, calling `progress(done, total)` in bytes as it comes. Raise with a sentence when it can't. Run by Spliced in a thread of its own, one per file, only after `missing_media` said `can_bring` |
 | `install_hint(program)` | How to get a program the machine lacks (`"node"`, `"yt-dlp"`, `"ffmpeg"`): a command, or a sentence that starts with a capital. For `node` it is offered where Homebrew isn't there to do it; for `yt-dlp` and `ffmpeg` it comes first, so a plug-in that keeps its own copy first on `PATH` names its own way, in Setup and when an import stops for want of one |
 
 ## What's new
@@ -45,6 +47,10 @@ Every name below is optional. Spliced's own modules are importable by their plai
 With a list from a plug-in, What's new shows both as one, newest first. Each entry says where it comes from (Spliced, or the plug-in's `name`), each release is a heading (`Spliced 1.6.0`, `Acme 0.2.0`), and a filter at the top shows all, Spliced's or the plug-in's. The mark beside What's new counts what is new in both. With no plug-in, What's new is Spliced's list alone, as it always was.
 
 `leaves_out` names entries of Spliced's that aren't true with the plug-in installed, such as one about an app the plug-in replaces. Each is an entry's title or its id: the title in lower case, its words joined by `-` (`A new icon for the Mac app` is `a-new-icon-for-the-mac-app`). Those entries aren't shown and aren't counted as news.
+
+## A file that isn't here
+
+When a video won't play (a reference film's page, a scene, Build), the app asks the server whether the file is there (`GET /api/media?file=<path>`). With no plug-in, a missing file is said in a sentence: the video isn't on this Mac, and where it belongs. A plug-in with `missing_media` adds what it knows (who added the film, where its video is kept) and, with `can_bring`, the app asks for it at once (`POST /api/media`): Spliced runs `bring_media` in the background and the player shows how far it has come, then plays it. A failure is said with the plug-in's sentence, and the player offers to try again. Nothing is brought unless someone opens that file.
 
 ## In the app
 

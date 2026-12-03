@@ -526,7 +526,7 @@ function draw(main) {
   } else if (R) {
     vid = document.createElement("video");
     vid.muted = true; vid.playsInline = true; vid.preload = "auto"; vid.src = fileUrl(R.file);
-    vid.onerror = () => { rs.innerHTML = `<div class="nofile">Can't play ${esc(R.file)}.</div>`; };
+    vid.onerror = () => SP.unplayable(rs, R.file, { what: "This render", ready: () => rs.isConnected && draw($("#main")) });
     rs.append(vid);
     $("#bx-rl", stage).textContent = short(R);
     $("#bx-rl", stage).title = R.name + (R.note ? ` · ${R.note}` : "");
@@ -1013,7 +1013,7 @@ function paneFor(b, ref, force) {
       box.innerHTML = "";
       cvid = document.createElement("video");
       cvid.muted = true; cvid.playsInline = true; cvid.preload = "auto"; cvid.src = fileUrl(C.file); cvid.dataset.file = C.file;
-      cvid.onerror = () => { box.innerHTML = `<div class="nofile">Can't play ${esc(C.file)}.</div>`; };
+      cvid.onerror = () => SP.unplayable(box, C.file, { what: "This render", ready: () => box.isConnected && paneFor(b, ref) });
       box.append(cvid);
     }
     if (b && b.start != null && !C.beats?.[b.id]) $("#bx-sl").insertAdjacentHTML("beforeend", ` <span class="warn">this beat isn't in ${esc(short(C))}: same film time</span>`);
@@ -1047,7 +1047,7 @@ function paneFor(b, ref, force) {
     box.innerHTML = "";
     rvid = document.createElement("video");
     rvid.muted = true; rvid.playsInline = true; rvid.preload = "auto"; rvid.src = fileUrl(file); rvid.dataset.file = file;
-    rvid.onerror = () => { box.innerHTML = `<div class="nofile">Can't play ${esc(file)}.</div>`; };
+    rvid.onerror = () => SP.unplayable(box, file, { what: "The video of this film", ready: () => box.isConnected && refKey === s.key && paneFor(b, s.key) });
     box.append(rvid);
   }
   const go = () => { try { rvid.currentTime = s.start + 0.01; } catch {} };

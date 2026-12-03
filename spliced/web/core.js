@@ -35,6 +35,12 @@ window.SP = {
   /** A Spliced command as the person or their AI would type it: SP.cmd("film", "status", slug) -> "spliced film status <slug>".
       Every command the app shows or copies goes through here, so the day the tool is installed on its own they all change at once. */
   cmd: (...a) => [SPLICED.cli, ...a].join(" "),
+  /** One usage event: SP.track("command picked", { id: "app.settings" }). Only names from the app (a view, a command's
+      id), never what the person typed or made. Sent only while they share usage (analytics.py, web/analytics.js). */
+  track: (event, props = {}) => {
+    if (!window.SPLICED.analytics) return;
+    fetch("/api/analytics", { method: "POST", body: JSON.stringify({ event, props }), keepalive: true }).catch(() => {});
+  },
   /** Open another checkout of this project (a git worktree, a Conductor workspace, or the main checkout), at a route
       such as "#/boards/Launch": its own window in the Mac app, this tab in a browser (its server is started if needed).
       `ws` is {path, label} as /api/elsewhere and the lists marked "in <workspace>" give it. */

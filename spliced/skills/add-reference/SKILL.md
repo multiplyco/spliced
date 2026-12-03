@@ -101,6 +101,9 @@ This prints each new film's structure, signature moves and ★★★ scenes. Fol
 Keep the existing format: scene links as `[film/sNN](references/<film>/breakdown.md#sNN)`, numbers kept, no
 em dashes. Then run `spliced library --links` and fix anything it reports.
 
+`STYLES.md` describes what the films do, for anyone. What one company should take from them belongs in that
+company's profile (`profiles/<slug>/PROFILE.md`, see `spliced profile show`), not in a section of `STYLES.md`.
+
 ## 7. Report to the user
 
 Keep it short:

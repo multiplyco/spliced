@@ -53,6 +53,8 @@ class Server(unittest.TestCase):
         for path, to in (("/", "/app/"), ("/app", "/app/"), ("/library/toolbox/", "/app/"), ("/library/toolbox/hardware.html?both", "/app/hardware.html?both")):
             code, h, _ = self.req("GET", path)
             self.assertEqual((code, h.get("location")), (302, to), path)
+        code, h, _ = self.req("GET", "/app?a=1%0d%0aSet-Cookie:%20x=1")
+        self.assertEqual((code, h.get("location"), h.get("set-cookie")), (302, "/app/?a=1%0d%0aSet-Cookie:%20x=1", None), "a redirect keeps a query as it came, and makes no header of it")
         code, h, body = self.req("GET", "/app/")
         self.assertEqual(code, 200)
         self.assertIn(b"<title>Spliced</title>", body)

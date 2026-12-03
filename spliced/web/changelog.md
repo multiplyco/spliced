@@ -32,6 +32,59 @@ The list of what changed in Spliced used to sit inside Settings, with a small do
 something you hadn't read. It is now its own item at the bottom of the sidebar, above the settings, and shows "New"
 or how many entries are new until you open it. Settings still says which version is running and checks for updates.
 
+## Collections: gather scenes into mood boards
+2026-12-03
+*Save the scenes that share a look into collections of your own, and hand one to your AI as the look to aim for.*
+
+A collection is a set of scenes you gather because they share a look, a client or a mood, like a board on a mood-board
+site. Collections fold out under Library in the sidebar. Save a scene to one with the pictures button on its card, by
+dragging the card onto a collection in the sidebar, or with S in an open scene; a moment can be saved too, at its exact
+frame. A collection opens as the Library with only its scenes, newest first, and its menu copies it for your AI, which
+reads it with `spliced board collection`.
+
+Library in the sidebar is now a foldout: Films, Moves, Styles, Moments and Collections sit under it. The film kit's own
+moves, once their own view called Systems, are under Moves, **From the film kit**. Styles shows the looks only as pictures
+now, with no Visual and Text switch, and the Library sorts by **Newest first** and **Oldest first**, by when a film or
+an upload came in.
+
+![A collection, with the menu that saves a scene to one](changelog/collections.jpg)
+
+## Choose whether to share how you use Spliced
+2026-12-03
+*Spliced asks once whether you want to share anonymous usage, and nothing is shared unless you say yes.*
+
+To learn which parts of Spliced people use, the app now asks once, after the welcome, whether you want to share
+anonymous usage: which views you open and which commands you and your AI run, with the version and your system. Never
+your films, files, boards, words, links or keys. **No thanks** shares nothing. Change your answer any time in
+Settings, Usage analytics, or with `spliced analytics on` or `off`. `DO_NOT_TRACK=1` keeps it off.
+
+## A HyperFrames render never keeps a picture that didn't load
+2026-12-03
+*If a picture or sound hasn't loaded when HyperFrames captures a frame, the render stops and runs once more instead of keeping a broken frame.*
+
+HyperFrames renders a film on several workers at once, each its own browser. Now and then one of them couldn't load a
+picture (a logo, say) and rendered without it, so a third of the frames showed a broken-image icon where the logo
+belonged: a flicker you only noticed watching the render. `spliced film render` now has HyperFrames stop when that
+happens, and runs the render once more; if it stops again, it says the render failed rather than hand you a broken one.
+
+## Build works in a workspace beside the main checkout's films
+2026-12-03
+*Build, and `spliced film list`, now work in a Conductor workspace while the project's main checkout has a film the workspace doesn't.*
+
+A workspace lists the films being made in the project's main checkout beside its own. When the main checkout had a
+film the workspace's branch didn't yet (one started there and not committed, say), Build in the workspace showed no
+films at all and `spliced film list` stopped with an error. Now that film is listed like the others, marked with the
+checkout it is in.
+
+## A HyperFrames film says when it can't move like its profile
+2026-12-03
+*A HyperFrames film made in a profile whose motion is the project's own now says it moves as soft, instead of doing so silently.*
+
+A project can hand-tune a motion profile of its own in its Remotion code (`remotion/src/profiles.ts`), and a profile
+in Spliced can name it as its motion base. A HyperFrames film can't read Remotion code, so a film made in that profile
+quietly moved on the soft base. Now compiling the film, and the motion guide your AI reads, say which base it asked for,
+that it moves as soft, and to give the film the nearest base it has (soft, material, apple or splice) in its film.json.
+
 <!-- release 1.6.0 2026-12-02 -->
 
 ## A settings change no longer cuts what the app was doing

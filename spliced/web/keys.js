@@ -27,6 +27,7 @@ const DEFS = [
   ["Viewer", "sceneNote", "Write a note on the scene", ["n"]],
   ["Viewer", "moment", "Save the frame as a moment", ["k"]],
   ["Viewer", "board", "Add to the current board", ["b"]],
+  ["Viewer", "collect", "Save to a collection", ["s"]],
   ["Viewer", "brief", "Copy the brief", ["c"]],
   ["Viewer", "time", "Copy the time with the ID", ["t"]],
   ["Build", "beatNext", "Next beat", ["ArrowDown", "]"]],

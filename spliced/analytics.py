@@ -1,0 +1,304 @@
+"""Usage analytics: which views and commands are used, sent to the makers of Spliced, only as the person chooses.
+
+  spliced analytics          whether usage is shared from this machine, and what it holds
+  spliced analytics on|off   share it, or stop (on: only at your own keyboard)
+  spliced analytics --json   the same, for the app
+
+What is sent: the name of a view the app shows (Library, Build, Settings), the name of a command run (`film`,
+`reference`) and whether an agent ran it, the name of a command picked from ⌘K, and with each the version of
+Spliced, how it was installed, the system it runs on and the project's engine. Never a film, a file, a board, a
+word typed, a link, a key, or anything that names the person or the project. Each machine is one random id, made
+when sharing starts and thrown away when it stops. Events go to PostHog (EU), a few at a time, from the running
+server; a command only adds a line to a small queue beside the setting.
+
+Who decides: off until the person chooses. The app asks once (Share usage, or No thanks), and Settings changes it.
+An installed plug-in may make it on by default with a switch in Settings instead (plugins.analytics(), ANALYTICS),
+and say so in its own words. Always off, whatever was chosen: DO_NOT_TRACK=1, SPLICED_NO_ANALYTICS=1,
+SPLICED_OFFLINE=1, or "analytics": false in a project's spliced.json (for everyone who opens that project).
+
+The choice is the person's on this machine, for every project (~/.config/spliced/settings.json, or under
+XDG_CONFIG_HOME), never in a project, and only a person turns it on: the app, or `spliced analytics on` in their
+own terminal, never an agent.
+
+Standard library only, and no project needed: the command line notes a command before it knows one.
+"""
+import json, os, platform, re, sys, time, urllib.request, uuid
+
+KEY = os.environ.get("SPLICED_ANALYTICS_KEY") or "phc_u66YBN6BJunZRKMsdvhyaNGhCmBeCCXoGgKtpdjrxDei"   # a project's write-only key: it can send events, not read them
+HOST = (os.environ.get("SPLICED_ANALYTICS_URL") or "https://eu.i.posthog.com").rstrip("/")   # SPLICED_ANALYTICS_URL: a stand-in, for checks of this code
+QUEUE_MAX = 400          # lines kept while nothing sends them (the app hasn't been opened): the oldest are dropped
+BATCH = 100
+
+ASK = ("Help make Spliced better by sharing anonymous usage: which views you open, which commands you and your AI run, "
+       "and which version of Spliced runs on which system. Never your films, files, boards, words, links or keys, and "
+       "nothing that names you or your project. It goes to PostHog (EU), the analytics service Spliced's makers use. "
+       "Your choice on this machine, for every project, and you can change it any time in Settings.")
+TOLD = ("Spliced collects usage analytics to improve and develop the product: which views you open, which commands you "
+        "and your AI run, and which version of Spliced runs on which system. Never your films, files, boards, words, "
+        "links or keys. You can turn it off any time in Settings.")
+
+ABOUT = ("Which views you open and which commands you and your AI run, with the version of Spliced and your system, sent to "
+         "PostHog (EU). Never your films, files, boards, words, links or keys, and nothing that names you or your project. "
+         "Your choice on this machine, for every project.")   # what Settings says beside the switch
+NAME = re.compile(r"^(\$pageview|[a-z][a-z0-9 _:.-]{0,47})$")
+PROP = re.compile(r"^([a-z][a-z0-9_]{0,31}|\$current_url|\$pathname)$")   # (the two PostHog reads a view's name from)
+WORD = re.compile(r"^[A-Za-z0-9_.:+-]{0,40}$")   # a value is a name from the tool (a view, a command's id), never free text or a path
+PLACE = {"$current_url": re.compile(r"^app://spliced/[a-z-]{1,24}$"), "$pathname": re.compile(r"^/[a-z-]{1,24}$")}
+
+
+def _dir():
+    home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(home, "spliced")
+
+
+def _file():
+    return os.path.join(_dir(), "settings.json")
+
+
+def _queue():
+    return os.path.join(_dir(), "analytics-queue.jsonl")
+
+
+def _read():
+    try:
+        with open(_file()) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(d):
+    os.makedirs(_dir(), exist_ok=True)
+    tmp = _file() + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(d, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, _file())
+
+
+def _plugin():
+    """What an installed plug-in says ({"default": bool, "notice": str}), or {} with none."""
+    try:
+        import plugins
+        return plugins.analytics() or {}
+    except Exception:   # noqa: BLE001  (analytics never stops anything)
+        return {}
+
+
+def blocked(project_config=None):
+    """Why sharing is off whatever was chosen, in a few words, or "" when the choice holds."""
+    on = lambda v: (os.environ.get(v) or "").strip() not in ("", "0", "false")
+    if on("DO_NOT_TRACK"):
+        return "DO_NOT_TRACK is set"
+    if on("SPLICED_NO_ANALYTICS"):
+        return "SPLICED_NO_ANALYTICS is set"
+    if on("SPLICED_OFFLINE"):
+        return "Spliced is offline (SPLICED_OFFLINE)"
+    if isinstance(project_config, dict) and project_config.get("analytics") is False:
+        return "this project turns it off (spliced.json)"
+    return ""
+
+
+def status(project_config=None):
+    """{on, chosen, ask, default, notice, blocked}: what the app's Settings shows and whether it asks.
+    chosen: True/False as the person chose, None before they have. ask: the app should ask now."""
+    p = _plugin()
+    default = p.get("default") is True
+    chosen = _read().get("analytics")
+    chosen = chosen if isinstance(chosen, bool) else None
+    why = blocked(project_config)
+    on = (chosen if chosen is not None else default) and not why
+    notice = str(p.get("notice") or "").strip() or (TOLD if default else ASK)
+    return {"on": bool(on), "chosen": chosen, "default": default, "ask": chosen is None and not default and not why,
+            "told": chosen is None and default and not why, "notice": notice, "blocked": why,
+            "about": ("Spliced collects usage analytics to improve and develop the product. " if default else "") + ABOUT}
+
+
+def choose(on):
+    """The person's choice: True shares usage from now on, False stops it and forgets this machine's id and queue."""
+    d = _read()
+    d["analytics"] = bool(on)
+    if on:
+        d.setdefault("analytics_id", str(uuid.uuid4()))
+    else:
+        d.pop("analytics_id", None)
+        for f in (_queue(), _queue() + ".sending"):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+    _write(d)
+    return on
+
+
+def seen():
+    """The person has read that it is on by default (a plug-in's choice): don't tell them again. Keeps it on."""
+    d = _read()
+    if not isinstance(d.get("analytics"), bool):
+        d["analytics"] = True
+        _write(d)
+
+
+def _id():
+    d = _read()
+    if not d.get("analytics_id"):
+        d["analytics_id"] = str(uuid.uuid4())
+        _write(d)
+    return d["analytics_id"]
+
+
+def clean(event, props=None):
+    """(event, props) as they may leave the machine, or None. Only short names from the tool get through."""
+    event = str(event or "").strip()
+    if not NAME.match(event):
+        return None
+    out = {}
+    for k, v in (props or {}).items() if isinstance(props, dict) else ():
+        if len(out) >= 12 or not PROP.match(str(k)):
+            continue
+        if isinstance(v, bool) or (isinstance(v, (int, float)) and abs(v) < 1e9):
+            out[k] = v
+        elif isinstance(v, str) and (PLACE[k].match(v) if k in PLACE else WORD.match(v)):
+            out[k] = v
+    return event, out
+
+
+def note(event, props=None, project_config=None):
+    """Add one event to the queue, when sharing is on. Cheap and silent: never an error, never online."""
+    try:
+        if not status(project_config)["on"]:
+            return False
+        c = clean(event, props)
+        if not c:
+            return False
+        line = json.dumps({"event": c[0], "properties": c[1], "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}) + "\n"
+        os.makedirs(_dir(), exist_ok=True)
+        with open(_queue(), "a") as f:
+            f.write(line)
+        return True
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def _lines(path):
+    try:
+        with open(path) as f:
+            return [x for x in f.read().splitlines() if x.strip()]
+    except OSError:
+        return []
+
+
+def flush(common=None, project_config=None, send=None):
+    """Send what the queue holds (the server calls this now and then). common: properties added to every event (the
+    version, how Spliced was installed, the engine). Returns how many were sent; what couldn't be is kept for next time."""
+    q, sending = _queue(), _queue() + ".sending"
+    if not status(project_config)["on"]:
+        return 0
+    try:
+        if os.path.exists(q) and not os.path.exists(sending):
+            os.replace(q, sending)
+    except OSError:
+        return 0
+    rows = _lines(sending)[-QUEUE_MAX:]
+    if not rows:
+        try:
+            os.remove(sending)
+        except OSError:
+            pass
+        return 0
+    base = {"$lib": "spliced", "os": platform.system().lower() or "other", **(common or {})}
+    who = _id()
+    batch = []
+    for r in rows:
+        try:
+            e = json.loads(r)
+        except ValueError:
+            continue
+        c = clean(e.get("event"), e.get("properties"))
+        if c:
+            batch.append({"event": c[0], "timestamp": e.get("timestamp"), "properties": {**base, **c[1], "distinct_id": who}})
+    sent = 0
+    for i in range(0, len(batch), BATCH):
+        if not (send or _post)(batch[i:i + BATCH]):
+            # keep what is left for next time, ahead of anything queued since
+            left = [json.dumps({"event": b["event"], "properties": {k: v for k, v in b["properties"].items() if k not in base and k != "distinct_id"},
+                                "timestamp": b["timestamp"]}) for b in batch[i:]]
+            try:
+                with open(sending, "w") as f:
+                    f.write("\n".join(left[-QUEUE_MAX:]) + "\n")
+            except OSError:
+                pass
+            return sent
+        sent += len(batch[i:i + BATCH])
+    try:
+        os.remove(sending)
+    except OSError:
+        pass
+    return sent
+
+
+def _post(batch):
+    try:
+        body = json.dumps({"api_key": KEY, "batch": batch}).encode()
+        req = urllib.request.Request(HOST + "/batch/", data=body, method="POST",
+                                     headers={"Content-Type": "application/json", "User-Agent": "spliced"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            return 200 <= r.status < 300
+    except Exception:   # noqa: BLE001  (offline: the queue keeps them)
+        return False
+
+
+def trim():
+    """Keep the queue short while nothing sends it."""
+    rows = _lines(_queue())
+    if len(rows) > QUEUE_MAX:
+        try:
+            with open(_queue(), "w") as f:
+                f.write("\n".join(rows[-QUEUE_MAX:]) + "\n")
+        except OSError:
+            pass
+
+
+def _project_config():
+    root = os.environ.get("SPLICED_PROJECT")
+    try:
+        with open(os.path.join(root, "spliced.json")) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def report(s):
+    if s["blocked"]:
+        return f"Usage analytics: off ({s['blocked']})."
+    if s["on"]:
+        return (f"Usage analytics: on. {s['notice']}\n  Stop: {_cli()} analytics off")
+    if s["chosen"] is None:
+        return f"Usage analytics: off until you choose.\n  {ASK}\n  Share it: {_cli()} analytics on"
+    return f"Usage analytics: off. Share it: {_cli()} analytics on"
+
+
+def _cli():
+    return (os.environ.get("SPLICED_VIA") or "spliced").strip()
+
+
+def main():
+    a = sys.argv[1:]
+    cfg = _project_config()
+    if a and a[0] in ("on", "off"):
+        if a[0] == "on":
+            if os.environ.get("SPLICED_BY") or not sys.stdin.isatty():
+                sys.exit("Only you can turn usage analytics on: run this in your own terminal, or use Settings in the app.")
+            choose(True)
+        else:
+            choose(False)
+    elif a and a[0] not in ("--json",):
+        sys.exit(f"{_cli()} analytics [on|off] [--json]")
+    s = status(cfg)
+    print(json.dumps(s, indent=1) if "--json" in a else report(s))
+
+
+if __name__ == "__main__":
+    main()

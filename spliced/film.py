@@ -200,8 +200,24 @@ def film_folder(sb):
     return paths.clean_folder((sb or {}).get("folder", ""))
 
 
+def _film_dir(slug, films_dir=None):
+    """A Remotion film's folder (remotion/src/films/<slug>), held directly inside the films folder whatever the name
+    holds. KeyError for a name that can't be one."""
+    base = films_dir or FILMS_DIR
+    try:
+        d = paths.inside(base, slug)
+    except ValueError:
+        d = ""
+    if not d or os.path.dirname(d) != os.path.realpath(base):
+        raise KeyError(f"no film called {slug}")
+    return d
+
+
 def remotion_film(slug, films_dir=None):
-    d = os.path.join(films_dir or FILMS_DIR, slug)
+    try:
+        d = _film_dir(slug, films_dir)
+    except KeyError:
+        return None
     sb = load_json(os.path.join(d, "storyboard.json"))
     if sb is None:
         return None
@@ -558,7 +574,7 @@ def add_pin(slug, t, note, by="person", render=None, beat=None):
     t = round(max(0.0, min(float(t), p["duration"] or float(t))), 3)
     render = render or (p["renders"][0]["name"] if p["renders"] else "")
     beat = beat or _beat_at(p, t, render)
-    pin = {"id": secrets_hex(), "t": t, "beat": beat, "render": render, "note": str(note).strip(), "by": by,
+    pin = {"id": note_id(), "t": t, "beat": beat, "render": render, "note": str(note).strip(), "by": by,
            "at": dt.datetime.now().isoformat(timespec="seconds"), "status": "open"}
     doc.setdefault("pins", []).append(pin)
     doc["pins"].sort(key=lambda x: x["t"])
@@ -662,7 +678,7 @@ def set_notes_mode(slug, mode):
 
 
 def _watch_file(slug):
-    return os.path.join(WATCH_DIR, f"{slug}.json")
+    return paths.inside(WATCH_DIR, f"{slug}.json")
 
 
 def watcher(slug):
@@ -688,9 +704,10 @@ def _note_keys(p):
     return out
 
 
-def secrets_hex():
-    import secrets
-    return secrets.token_hex(3)
+def note_id():
+    """A note's short id: a name to point at it by, not a secret."""
+    import uuid
+    return uuid.uuid4().hex[:6]
 
 
 # ---------- assets: every still and clip a film uses ----------
@@ -725,8 +742,8 @@ def assets(slug):
     if p["engine"] != "remotion":
         return {"slug": slug, "assets": [], "note": "Assets are listed for Remotion films (remotion/public/films/<slug>/)."}
     pub = paths.PUBLIC
-    base = os.path.join(pub, "films", slug)
-    src_dir = os.path.join(FILMS_DIR, slug)
+    base = paths.inside(os.path.join(pub, "films"), slug)
+    src_dir = _film_dir(slug)
     meta = load_json(os.path.join(src_dir, "assets.json"), {}) or {}
     code = {}
     for f in sorted(os.listdir(src_dir)) if os.path.isdir(src_dir) else []:
@@ -868,8 +885,11 @@ def stack_assets(items):
 
 def _seq_prefix(pub_rel):
     """The prefix a frame sequence is referenced by ("films/x/shots/sunrise/s_" for …/s_0012.png), or None."""
-    m = re.match(r"(.*?)\d{3,5}\.(png|jpe?g|webp)$", pub_rel, re.I)
-    return m.group(1) if m else None
+    stem, ext = os.path.splitext(pub_rel)
+    if ext.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+        return None
+    run = len(stem) - len(stem.rstrip("0123456789"))   # the digits at the end of the name (no regex: names come from the disk)
+    return stem[:len(stem) - min(run, 5)] if run >= 3 else None
 
 
 def _asset_roots():
@@ -1091,7 +1111,7 @@ TAKES_NOTE = ("Alternatives for the film's sound tracks, keyed by sound.json tra
 def _takes_path(slug, p=None):
     """takes.json's path and a light description of the film (engine, dir, duration): no render scan."""
     if p is None:
-        rd, hd = os.path.join(FILMS_DIR, slug), hf_dir(slug)
+        rd, hd = _film_dir(slug), hf_dir(slug)
         if os.path.isfile(os.path.join(rd, "storyboard.json")):
             sb = load_json(os.path.join(rd, "storyboard.json"), {}) or {}
             cues = load_json(os.path.normpath(os.path.join(rd, sb.get("cues", "cues.json"))), {}) or {}
@@ -1222,6 +1242,14 @@ def workspace_films():
     return out
 
 
+def _mtime(relpath):
+    """When a file the project wrote down last changed: one in the main checkout too (@main/...), 0 if it is gone."""
+    try:
+        return os.path.getmtime(paths.abspath(relpath))
+    except OSError:
+        return 0
+
+
 def summaries():
     out = []
     films = [production(s) for s in slugs()] + workspace_films()
@@ -1239,7 +1267,7 @@ def summaries():
                                       **({"partial": True, "beat": f["beat"], "span": f.get("span")} if f.get("beat") else {})})(
                 next((r for r in p["renders"] if not r.get("beat")), None) or next((r for r in p["renders"] if r.get("beat")), None)),
             "pins": len([x for x in p.get("pins", []) if x.get("status") != "done"]),
-            "updated": max([r0["mtime"] if r0 else 0, os.path.getmtime(os.path.join(ROOT, p["storyboard"]))]),
+            "updated": max([r0["mtime"] if r0 else 0, _mtime(p["storyboard"])]),
             **({"workspace": p["workspace"]} if p.get("workspace") else {}),
         })
     return out
@@ -1300,7 +1328,7 @@ def own_films():
 
 
 def _sb_path(slug):
-    return os.path.join(FILMS_DIR, slug, "storyboard.json")
+    return os.path.join(_film_dir(slug), "storyboard.json")
 
 
 def update_beat(slug, beat_id, patch, done=None):
@@ -1341,7 +1369,7 @@ def new_from_board(slug, board_name, items=None, profile=None, folder=None, styl
         raise ValueError("give the film a slug, e.g. search-launch")
     if folder not in (None, "") and paths.clean_folder(folder) not in paths.FOLDER_NAMES:
         raise ValueError(f"no folder called {folder!r} ({', '.join(sorted(paths.FOLDER_NAMES)) or f'the project has none: {paths.CLI} folders add <folder>'})")
-    d = os.path.join(FILMS_DIR, slug)
+    d = _film_dir(slug)
     if os.path.exists(os.path.join(d, "storyboard.json")):
         raise FileExistsError(f"{rel(d)}/storyboard.json already exists")
     bd = (load_json(paths.state_file(), {}) or {}).get("boards", {}).get(board_name)
@@ -1398,6 +1426,7 @@ def move_film(slug, folder):
     folder = "" if folder in (None, "", "-") else paths.clean_folder(folder)
     if folder not in paths.FOLDER_NAMES and folder != "":
         raise ValueError(f"no folder called {folder!r} ({', '.join(sorted(paths.FOLDER_NAMES)) or f'the project has none: {paths.CLI} folders add <folder>'})")
+    folder = next((f for f in paths.FOLDER_NAMES if f == folder), "")   # the project's own name for it, not the request's
     p = production(slug)
     if not p:
         raise KeyError(f"no film called {slug}")
@@ -1424,7 +1453,7 @@ def move_film(slug, folder):
         write_json(path, sb)
     else:
         src = os.path.join(ROOT, p["dir"])
-        dst = os.path.join(paths.folder_path(folder) if folder else VIDEOS_DIR, slug)
+        dst = paths.inside(paths.folder_path(folder) if folder else VIDEOS_DIR, slug)
         if os.path.realpath(src) != os.path.realpath(dst):
             if os.path.exists(dst):
                 raise FileExistsError(f"{rel(dst)} already exists")
@@ -2166,7 +2195,9 @@ def hf_render(a):
     else:
         name = _render_file(a.slug, v, a.beat, label)
         out = os.path.join(out_dir, name + ".mp4")
-    args = ["render", ".", "--quality", quality, "-o", out]
+    # --no-best-effort: a picture or sound that hasn't loaded when a frame is captured fails the render, rather than sit in
+    # it broken on that worker's frames (HyperFrames' file server can drop a request while its workers start up)
+    args = ["render", ".", "--quality", quality, "--no-best-effort", "-o", out]
     if a.beat:
         args += ["--start", f"{span[0]:g}", "--end", f"{span[1]:g}"]
     if variables is not None:
@@ -2176,6 +2207,9 @@ def hf_render(a):
     cmd = hfcli.argv(*args)
     print("$ (hyperframes) " + " ".join(cmd), flush=True)
     r = subprocess.run(cmd, cwd=d, env=hfcli.env())
+    if r.returncode:   # most often a request that dropped, which the next run doesn't meet: once more before giving up
+        print("$ (hyperframes) the render stopped; trying once more", flush=True)
+        r = subprocess.run(cmd, cwd=d, env=hfcli.env())
     if batch:
         folder = os.path.dirname(out)
         if r.returncode or not os.path.isdir(folder):

@@ -172,6 +172,9 @@ STATE = {
     "rev": 3, "log": [{"rev": 3, "by": "fixture", "at": "2026-01-01T00:00:00", "summary": "made the fixture"}],
     "reviews": {"demo-one/s01": {"fav": True, "verdict": "use", "note": "the opening we want"}},
     "moments": [{"uid": "m0m3n7", "key": "demo-two/s02", "t": 1.5, "note": "mid-whip", "at": "2026-01-01T00:00:00", "by": "fixture"}],
+    "collections": {"Fixture looks": {"created": "2026-01-01", "updated": "2026-01-01T00:00:00",
+                                      "items": [{"uid": "c0l1e1", "key": "demo-one/s02", "at": "2026-01-01T00:00:00"},
+                                                {"uid": "c0l1e2", "key": "demo-two/s02", "t": 1.5, "at": "2026-01-01T00:00:01"}]}},
     "boards": {"Fixture board": {
         "profile": "soft", "created": "2026-01-01", "updated": "2026-01-01T00:00:00",
         "brief": {"news": "The fixture exists.", "audience": "tests", "aspect": "16:9", "length": 6},

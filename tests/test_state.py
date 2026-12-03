@@ -117,6 +117,30 @@ class Ops(unittest.TestCase):
         new, _, _ = ts.apply(new, [{"op": "moment.remove", "uid": uid}], known=KNOWN)
         self.assertEqual([x["uid"] for x in new["moments"]], ["m0m3n7"])
 
+    # ---- collections
+    def test_collections(self):
+        new, results, _ = self.run_ops({"op": "collection.add", "name": "Warm", "key": "demo-one/s01"},
+                                       {"op": "collection.add", "name": "Warm", "key": "demo-two/s02", "t": "0:01.50"},
+                                       {"op": "collection.add", "name": "Warm", "key": "demo-one/s01"})
+        warm = new["collections"]["Warm"]
+        self.assertEqual([(x["key"], x.get("t")) for x in warm["items"]], [("demo-one/s01", None), ("demo-two/s02", 1.5)])
+        self.assertEqual(results[2]["uid"], results[0]["uid"], "a scene already there stays once")
+        new, _, _ = ts.apply(new, [{"op": "collection.rename", "name": "Warm", "to": "Warm light"},
+                                   {"op": "collection.remove", "name": "Warm light", "key": "demo-one/s01"}], known=KNOWN)
+        self.assertEqual(list(new["collections"]), ["Fixture looks", "Warm light"])
+        self.assertEqual([x["key"] for x in new["collections"]["Warm light"]["items"]], ["demo-two/s02"])
+        new, _, _ = ts.apply(new, [{"op": "collection.delete", "name": "Warm light"}], known=KNOWN)
+        self.assertEqual(list(new["collections"]), ["Fixture looks"])
+
+    def test_collections_refuse(self):
+        self.refuses({"op": "collection.create", "name": " "})
+        self.refuses({"op": "collection.create", "name": "Fixture looks"})
+        self.refuses({"op": "collection.add", "name": "Warm", "key": "nope/s01"})
+        self.refuses({"op": "collection.add", "name": "Warm", "key": "demo-one/s01", "note": "x"})
+        self.refuses({"op": "collection.rename", "name": "Nope", "to": "Other"})
+        self.refuses({"op": "collection.remove", "name": "Fixture looks", "key": "demo-one/s01"})
+        self.refuses({"op": "collection.delete", "name": "Nope"})
+
     def test_moments_refuse(self):
         self.refuses({"op": "moment.add", "key": "demo-one/s02"})
         self.refuses({"op": "moment.add", "key": "nope/s01", "t": 1})

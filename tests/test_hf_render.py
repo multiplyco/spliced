@@ -11,6 +11,12 @@ import json, os, sys
 args = sys.argv[1:]
 with open(os.environ["HF_LOG"], "a") as f:
     f.write(json.dumps({"args": args, "cwd": os.getcwd(), "quiet": os.environ.get("HYPERFRAMES_NO_TELEMETRY")}) + "\n")
+fails = os.environ.get("HF_FAILS")   # a file holding how many runs fail before one works (media that didn't load)
+if fails and int(open(fails).read() or 0) > 0:
+    n = int(open(fails).read())
+    open(fails, "w").write(str(n - 1))
+    print("[FrameCapture:media_load_failed] image media failed to load before capture", file=sys.stderr)
+    sys.exit(1)
 out = args[args.index("-o") + 1]
 if "--batch" in args:
     rows = json.load(open(args[args.index("--batch") + 1]))
@@ -38,10 +44,23 @@ class HyperFramesRender(unittest.TestCase):
         r = self.cli("film", "specimen", "teaser")
         self.assertEqual(r.returncode, 0, r.stderr)
 
-    def cli(self, *args):
+    def cli(self, *args, fails=0):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_", "HYPERFRAMES_"))}
+        counter = os.path.join(os.path.dirname(self.root), "fails")
+        with open(counter, "w") as f:
+            f.write(str(fails))
         return subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, *args], capture_output=True, text=True,
-                              env={**env, "SPLICED_OFFLINE": "1", "HYPERFRAMES_CLI": self.bin, "HF_LOG": self.log}, timeout=120)
+                              env={**env, "SPLICED_OFFLINE": "1", "HYPERFRAMES_CLI": self.bin, "HF_LOG": self.log, "HF_FAILS": counter}, timeout=120)
+
+    def test_a_render_whose_media_didnt_load_runs_once_more_and_never_ships_broken(self):
+        r = self.cli("film", "render", "teaser", fails=1)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(len(self.asked()), 2, "the stopped render ran once more")
+        self.assertTrue(all("--no-best-effort" in c["args"] for c in self.asked()), "a frame with a picture missing fails the render")
+        self.assertIn("trying once more", r.stdout)
+        r = self.cli("film", "render", "teaser", fails=2)
+        self.assertNotEqual(r.returncode, 0, "twice is a real problem: said, not hidden")
+        self.assertIn("render failed", r.stdout + r.stderr)
 
     def asked(self):
         with open(self.log) as f:
@@ -52,7 +71,7 @@ class HyperFramesRender(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         call = self.asked()[-1]
         out = os.path.join(self.film, "renders", "teaser-v1-stat.mp4")
-        self.assertEqual(call["args"], ["render", ".", "--quality", "draft", "-o", out, "--start", "6", "--end", "9"])
+        self.assertEqual(call["args"], ["render", ".", "--quality", "draft", "--no-best-effort", "-o", out, "--start", "6", "--end", "9"])
         self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(self.film), "run in the film's folder")
         self.assertEqual(call["quiet"], "1", "no telemetry")
         with open(out[:-4] + ".json") as f:
@@ -84,8 +103,8 @@ class HyperFramesRender(unittest.TestCase):
         with open(idx) as f:
             self.assertIn("<title>Teaser, retitled</title>", f.read())
         args = self.asked()[-1]["args"]
-        self.assertEqual(args[:6], ["render", ".", "--quality", "delivery", "-o", os.path.join(self.film, "renders", "teaser-v2.mp4")])
-        self.assertEqual(args[6:], ["--variables", '{"saving": 77}'])
+        self.assertEqual(args[:7], ["render", ".", "--quality", "delivery", "--no-best-effort", "-o", os.path.join(self.film, "renders", "teaser-v2.mp4")])
+        self.assertEqual(args[7:], ["--variables", '{"saving": 77}'])
         with open(os.path.join(self.film, "renders", "teaser-v2.json")) as f:
             side = json.load(f)
         self.assertEqual((side["version"], side["variables"], side["span"][0], side["beat"]), (2, {"saving": 77}, 0.0, None))
@@ -111,7 +130,7 @@ class HyperFramesRender(unittest.TestCase):
         self.assertIn("rendering in the background", r.stdout)
         for _ in range(200):
             st = self.cli("film", "render-status", "teaser")
-            if "still rendering" not in st.stdout:
+            if "still rendering" not in st.stdout and "no background render has been started" not in st.stdout:   # (the render writes its status once it starts)
                 break
             time.sleep(0.2)
         self.assertIn("finished", st.stdout, st.stdout + st.stderr)

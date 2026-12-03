@@ -44,12 +44,15 @@
   </label>
   <nav class="views" id="views">
     <div class="nav-group">Reference</div>
-    <a data-view="scenes" href="#/scenes" data-icon="library-big" title="Every scene from the reference films, and the images, GIFs and clips you uploaded">Library</a>
-    <a data-view="films" href="#/films" data-icon="film" title="Each reference film as a whole: its video, its look and its signature moves">Films</a>
-    <a data-view="moves" href="#/moves" data-icon="sparkles" title="The named pieces of motion the films are known for, with the scenes that show them">Moves</a>
-    <a data-view="systems" href="#/film/system-moves" data-icon="cpu" title="A film kit's own moves, each as a scene you can borrow like any other">Systems</a>
-    <a data-view="styles" href="#/styles" data-icon="swatch-book" title="What the films do, grouped into looks, pace and moves">Styles</a>
-    <a data-view="moments" href="#/moments" data-icon="bookmark" title="The exact frames you saved (K in a scene or a film)">Moments<span class="n" id="nav-moments"></span></a>
+    <div class="nav-line"><a data-view="scenes" href="#/scenes" data-icon="library-big" title="Every scene from the reference films, and the images, GIFs and clips you uploaded">Library</a><button class="nav-caret" data-fold="lib" title="Fold the Library's views away, or show them" aria-label="Fold the Library" data-icon="chevron-down"></button></div>
+    <div class="nav-sub" data-sub="lib">
+      <a data-view="films" href="#/films" data-icon="film" title="Each reference film as a whole: its video, its look and its signature moves">Films</a>
+      <a data-view="moves" href="#/moves" data-icon="sparkles" title="The named pieces of motion the films are known for, and the film kit's own moves">Moves</a>
+      <a data-view="styles" href="#/styles" data-icon="swatch-book" title="What the films do, grouped into looks, pace and moves">Styles</a>
+      <a data-view="moments" href="#/moments" data-icon="bookmark" title="The exact frames you saved (K in a scene or a film)">Moments<span class="n" id="nav-moments"></span></a>
+      <div class="nav-line"><button class="nav-fold" data-fold="colls" title="Your collections: sets of scenes you gather as inspiration, like mood boards. Click to fold them away, or show them" data-icon="images">Collections<span class="nav-chev" data-icon="chevron-down"></span></button><button class="nav-add" id="new-coll" title="New collection: a set of scenes you gather as inspiration, like a mood board" aria-label="New collection" data-icon="plus"></button></div>
+      <div class="nav-sub nav-colls" data-sub="colls" id="nav-colls"></div>
+    </div>
     <div class="nav-group">Make</div>
     <a data-view="boards" href="#/boards" data-icon="layout-list" title="Your films' scripts: the scenes you borrow, in order, each with its words and its length">Boards</a>
     <a data-view="build" href="#/build" data-icon="list-video" title="Films in production: your render on one side, the scene each beat borrows from on the other">Build</a>
@@ -87,6 +90,7 @@
 <script src="setup.js"></script>
 <script src="profiles.js"></script>
 <script src="welcome.js"></script>
+<script src="analytics.js"></script>
 <script src="changelog.js"></script>
 <script src="explain.js"></script>
 <script src="/api/library.js"></script>

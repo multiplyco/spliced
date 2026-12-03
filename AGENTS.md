@@ -11,6 +11,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | --- | --- |
 | `spliced/cli.py` | The `spliced` command: lists and dispatches to the tools; `setup` (everything in one go), `init`, `agents install` |
 | `spliced/updates.py` | Whether a newer Spliced is out (`spliced update`, `/api/update`, the doctor's first lines), and how this copy is updated |
+| `spliced/analytics.py`, `web/analytics.js` | Usage analytics: off until the person chooses (the app asks once; Settings; `spliced analytics on`/`off`), names of views and commands only, queued beside the person's settings and sent to PostHog by the running server. A plug-in's `ANALYTICS` can make it on by default, with the switch kept |
 | `spliced/doctor.py` | What this machine and project can do, and the next step. Also `/api/doctor`, which the app's Setup view (`web/setup.js`) shows |
 | `spliced/sessions.py` | What a Claude Code session in a project loads (`agents context`, names and counts from `~/.claude.json`, never a value) and lean film sessions (`agents install --lean`, written to `.claude/settings.local.json`, undone with `--lean off`) |
 | `spliced/connect.py` | `spliced connect`: this project's MCP entry in a chat app's own settings (Claude desktop app, Cursor, Codex) |
@@ -125,7 +126,8 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   never offered to a person to install. One request for the newest version number
   (`updates.py`), nothing about the person or the project, switched off by `"updates": false` in spliced.json or
   `SPLICED_NO_UPDATE_CHECK`. The doctor only reports what that learned. Anything else that would phone home needs the
-  same: said in the README, and a switch.
+  same: said in the README, and a switch. Usage analytics (`analytics.py`) are the one other: off until the person
+  chooses, only names from the tool (a view, a command) through `SP.track`, never a value someone made or typed.
 - **A person's change to a skill is theirs.** `skillset.py` records what each skill file held when Spliced put it in
   a project (`.claude/skills/.spliced.json`). A file unchanged since then is replaced by a newer version; one changed
   by hand is left and named, unless `--force`, and then the old one is kept in `.cache/skills-kept/`. Never copy a

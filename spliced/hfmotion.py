@@ -130,7 +130,8 @@ def spring_step(s, omega, zeta):
 
 
 def settle(omega, zeta, eps=0.002):
-    """Seconds until the spring stays within eps of its target: how long the tween that plays it lasts."""
+    """Seconds until the spring stays within eps of its target: how long the tween that plays it lasts. The ease scales
+    the spring by what it reached by then (E.sp), so the tween ends on its target without a step on its last frame."""
     last, s = 0.0, 0.0
     while s < 8:
         if abs(1 - spring_step(s, omega, zeta)) > eps:
@@ -157,7 +158,9 @@ def ease(spec):
     return f"E.bz({x1:g},{y1:g},{x2:g},{y2:g})", spec["seconds"]
 
 
-# The eases as plain functions of progress (0..1), so GSAP plays exactly the curve or spring the profile names.
+# The eases as plain functions of progress (0..1), so GSAP plays exactly the curve or spring the profile names. A spring
+# never quite arrives, and its tween stops where it is within 0.2% (settle): sp divides by where it is then, so the last
+# frame of the tween lands on the target instead of stepping onto it (within 0.2% of the kit's spring throughout).
 RUNTIME_JS = """const E = (() => {
   const cub = (a, b, c, d, s) => { const u = 1 - s; return u * u * u * a + 3 * u * u * s * b + 3 * u * s * s * c + s * s * s * d; };
   const solve = (x0, x1, x2, x3, y0, y1, y2, y3, x) => { let lo = 0, hi = 1; for (let i = 0; i < 32; i++) { const m = (lo + hi) / 2; if (cub(x0, x1, x2, x3, m) < x) lo = m; else hi = m; } return cub(y0, y1, y2, y3, (lo + hi) / 2); };
@@ -165,7 +168,7 @@ RUNTIME_JS = """const E = (() => {
   const path = (segs) => (x) => { if (x <= 0) return 0; if (x >= 1) return 1; const g = segs.find((s) => x <= s[6]) || segs[segs.length - 1]; return solve(g[0], g[2], g[4], g[6], g[1], g[3], g[5], g[7], x); };
   const land = (rate) => (x) => x <= 0 ? 0 : x >= 1 ? 1 : (1 - Math.pow(1 - rate, x * 30)) / (1 - Math.pow(1 - rate, 30));
   const step = (s, w, z) => { if (s <= 0) return 0; if (z < 1) { const wd = w * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w * s) * (Math.cos(wd * s) + (z * w / wd) * Math.sin(wd * s)); } if (z === 1) return 1 - Math.exp(-w * s) * (1 + w * s); const r = Math.sqrt(z * z - 1), r1 = -w * (z - r), r2 = -w * (z + r); return 1 + (r2 * Math.exp(r1 * s) - r1 * Math.exp(r2 * s)) / (r1 - r2); };
-  const sp = (w, z, d) => (x) => x >= 1 ? 1 : step(x * d, w, z);
+  const sp = (w, z, d) => { const end = step(d, w, z); return (x) => x >= 1 ? 1 : step(x * d, w, z) / end; };
   return { bz, path, land, sp };
 })();"""
 

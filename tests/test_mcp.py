@@ -142,6 +142,25 @@ class Mcp(unittest.TestCase):
             self.assertTrue(err, name)
             self.assertIn(says, text, name)
 
+    def test_a_motion_profile_written_as_code_is_brought_across_as_data(self):
+        os.makedirs(os.path.join(self.root, "remotion", "src"), exist_ok=True)
+        with open(os.path.join(self.root, "remotion", "src", "profiles.ts"), "w") as f:
+            f.write("import {appleSpec} from './lib/motion/apple';\nimport {sp, tw} from './lib/motion/spec';\nexport const PROJECT_PROFILES = {\n"
+                    "  acme: {name: 'acme', feel: 'Calm.', roles: {enter: tw('emphasizedDecelerate', 0.7, ''), exit: tw('emphasizedAccelerate', 0.35, ''),\n"
+                    "    move: tw('emphasized', 0.9, ''), ui: sp(appleSpec({duration: 0.55, bounce: 0}), ''), emphasis: sp(appleSpec({duration: 0.6, bounce: 0}), ''),\n"
+                    "    camera: tw('glide', 1, ''), textReveal: tw('emphasizedDecelerate', 0.45, '')}, stagger: 0.11, viewChange: {kind: 'blurThrough', seconds: 0.7}, idle: 0.4},\n};\n")
+        self.call("tools/call", {"name": "profile", "arguments": {"action": "new", "name": "Acme"}})
+        err, text, _ = self.tool("profile", action="motion-import", profile="acme", dry_run=True)
+        self.assertFalse(err, text)
+        self.assertIn("nothing written: --dry-run", text)
+        err, text, _ = self.tool("profile", action="motion-import", profile="acme")
+        self.assertFalse(err, text)
+        self.assertIn("Couldn't carry over: nothing", text)
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "profiles", "acme", "motion.json")))
+        err, text, _ = self.tool("profile", action="motion-import", profile="acme")
+        self.assertTrue(err)
+        self.assertIn("--force replaces it", text)
+
     # ---- films
     def test_a_films_plan_and_notes(self):
         err, text, _ = self.tool("film_status")

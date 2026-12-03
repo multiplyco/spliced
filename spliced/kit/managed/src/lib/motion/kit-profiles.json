@@ -1,0 +1,66 @@
+{
+ "soft": {
+  "name": "soft",
+  "feel": "Calm and precise: arrive fast, land soft, slow camera, never a bounce.",
+  "roles": {
+   "enter": {"curve": "land", "seconds": 0.6, "source": "kit land (arrive 20%/frame)"},
+   "exit": {"curve": "emphasizedAccelerate", "seconds": 0.3, "source": "M3 emphasized accelerate"},
+   "move": {"curve": "land", "seconds": 0.75, "source": "kit land"},
+   "ui": {"curve": "land", "seconds": 0.45, "source": "kit land"},
+   "emphasis": {"curve": "land", "seconds": 0.5, "source": "kit land"},
+   "camera": {"curve": "glide", "seconds": 1.0, "source": "kit glide (0.32, 0, 0.12, 1)"},
+   "textReveal": {"curve": "land", "seconds": 0.5, "source": "kit land, word sharpen"}
+  },
+  "stagger": 0.1,
+  "viewChange": {"kind": "cut", "seconds": 0},
+  "idle": 1
+ },
+ "material": {
+  "name": "material",
+  "feel": "Precise and editorial: emphasized curves, view changes along an axis.",
+  "roles": {
+   "enter": {"curve": "emphasizedDecelerate", "seconds": 0.8, "source": "M3 emphasized decelerate · medium4 x2"},
+   "exit": {"curve": "emphasizedAccelerate", "seconds": 0.4, "source": "M3 emphasized accelerate · short4 x2"},
+   "move": {"curve": "emphasized", "seconds": 1.0, "source": "M3 emphasized · long2 x2"},
+   "ui": {"spring": {"m3": "defaultSpatial", "scheme": "expressive"}, "source": "M3 expressive default spatial (film-slowed)"},
+   "emphasis": {"spring": {"m3": "fastSpatial", "scheme": "expressive"}, "source": "M3 expressive fast spatial (film-slowed)"},
+   "camera": {"curve": "emphasized", "seconds": 1.4, "source": "M3 emphasized · extraLong1 x2"},
+   "textReveal": {"curve": "emphasizedDecelerate", "seconds": 0.6, "source": "M3 emphasized decelerate · medium2 x2"}
+  },
+  "stagger": 0.05,
+  "viewChange": {"kind": "sharedAxisZ", "seconds": 0.6},
+  "idle": 0
+ },
+ "apple": {
+  "name": "apple",
+  "feel": "Physical and friendly: springs everywhere, a small bounce on UI.",
+  "roles": {
+   "enter": {"spring": {"duration": 0.6, "bounce": 0}, "source": "Apple smooth 0.6s"},
+   "exit": {"curve": "standardAccelerate", "seconds": 0.3, "source": "accelerate 0.3s"},
+   "move": {"spring": {"duration": 0.7, "bounce": 0}, "source": "Apple smooth 0.7s"},
+   "ui": {"spring": {"duration": 0.5, "bounce": 0.15}, "source": "Apple snappy"},
+   "emphasis": {"spring": {"duration": 0.6, "bounce": 0.3}, "source": "Apple bouncy 0.6s"},
+   "camera": {"spring": {"duration": 1.1, "bounce": 0}, "source": "Apple smooth 1.1s"},
+   "textReveal": {"spring": {"duration": 0.5, "bounce": 0}, "source": "Apple smooth 0.5s"}
+  },
+  "stagger": 0.06,
+  "viewChange": {"kind": "sharedAxisX", "seconds": 0.6},
+  "idle": 0.6
+ },
+ "splice": {
+  "name": "splice",
+  "feel": "Spliced brand: crisp ease-out arrivals, ease-sink camera and blocks, sharpened words, no bounce.",
+  "roles": {
+   "enter": {"curve": "spliceOut", "seconds": 0.75, "source": "Spliced ease-out (0.16, 1, 0.3, 1) 0.75s"},
+   "exit": {"curve": "emphasizedAccelerate", "seconds": 0.3, "source": "M3 emphasized accelerate 0.3s"},
+   "move": {"curve": "spliceOut", "seconds": 0.85, "source": "Spliced ease-out 0.85s"},
+   "ui": {"curve": "spliceUi", "seconds": 0.4, "source": "Spliced ease-ui (0.3, 0, 0.2, 1) 0.4s (dur-panel 240ms, film-slowed)"},
+   "emphasis": {"curve": "spliceSink", "seconds": 0.9, "source": "Spliced ease-sink (0.7, 0, 0.2, 1) 0.9s"},
+   "camera": {"curve": "spliceSink", "seconds": 1.0, "source": "Spliced ease-sink 1.0s"},
+   "textReveal": {"curve": "spliceOut", "seconds": 0.55, "source": "Spliced ease-out 0.55s, word sharpen"}
+  },
+  "stagger": 0.07,
+  "viewChange": {"kind": "blurThrough", "seconds": 0.5},
+  "idle": 0.3
+ }
+}

@@ -19,8 +19,12 @@ const SPLICE_CURVES = {
 };
 export const KIT_CURVES = {glide, land: land(0.2), ...SPLICE_CURVES};
 
+/** A curve by name, or any cubic-bezier as its four control values (x1, y1, x2, y2), as CSS writes them. */
+export type CurveName = M3Easing | keyof typeof KIT_CURVES;
+export type Bezier = readonly [number, number, number, number];
+
 export type MotionSpec =
-  | {kind: 'tween'; curve: M3Easing | keyof typeof KIT_CURVES; seconds: number; source: string}
+  | {kind: 'tween'; curve: CurveName | Bezier; seconds: number; source: string}
   | {kind: 'spring'; spring: SpringSpec; source: string};
 
 export type Profile = {
@@ -36,7 +40,6 @@ export type Profile = {
   text?: {style: 'sharpen' | 'greyToInk'; grey?: string};
 };
 
-export type CurveName = M3Easing | keyof typeof KIT_CURVES;
-export const tw = (curve: CurveName, seconds: number, source: string): MotionSpec => ({kind: 'tween', curve, seconds, source});
+export const tw = (curve: CurveName | Bezier, seconds: number, source: string): MotionSpec => ({kind: 'tween', curve, seconds, source});
 export const sp = (spring: SpringSpec, source: string): MotionSpec => ({kind: 'spring', spring, source});
 

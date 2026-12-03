@@ -61,6 +61,213 @@ A motion's settings each have a small picture of what they do, hovering a style 
 
 Your AI builds nothing by hand to use a profile in a film: Spliced keeps every profile as code in `remotion/src/profiles.generated.ts`, so a film made in `acme` moves with `motion('acme')` and takes its colours, typefaces and logo from `profileTokens('acme')`. Change the profile and the film follows on its next render. See [The film kit](film-kit.md#motion-profiles).
 
+## Motion as data
+
+A profile can have a motion of its own, written out role by role: `profiles/acme/motion.json`. It is then a motion profile like the built-in ones, named `acme`, and any profile can start from it. Remotion films and HyperFrames films both read this one file with the same formulas, so a film made in `acme` moves on the same curves and springs whichever [engine](film-kit.md#two-engines) draws it. Spliced writes it into the film kit for Remotion; a HyperFrames film reads it when it is compiled.
+
+A motion you tuned as Remotion code in `remotion/src/profiles.ts` comes across once:
+
+```bash
+spliced profile motion import acme --dry-run     # what it would bring, and what it can't
+spliced profile motion import acme               # writes profiles/acme/motion.json
+spliced profile motion import acme --entry house --from remotion/src/profiles.ts
+```
+
+It reads the file without running it, takes the entry with the profile's motion name (or `--entry`), and writes every role, the stagger, the scene change, the float and how words arrive. It says exactly what it couldn't carry over, such as a curve written as a function or a spread of another profile, and writes nothing when a role can't be read. It never replaces a profile's motion data unless you add `--force`. The profile then moves on its own data, the name is added to `spliced.json`, and the entry in `profiles.ts` is no longer used: delete it when you're ready.
+
+Each role is a tween (a curve and its seconds) or a spring. A curve is one of the kit's by name, or any cubic-bezier as four numbers. A spring is written in whichever form it was tuned in: Apple's duration and bounce, Remotion's stiffness, damping and mass, a Material 3 token, or its natural frequency and damping ratio. The roles are `enter`, `exit`, `move`, `ui`, `emphasis`, `camera` and `textReveal`.
+
+```json
+{
+  "name": "acme",
+  "feel": "Calm: blur-ins, slow pushes, no bounce.",
+  "roles": {
+    "enter": {"curve": "emphasizedDecelerate", "seconds": 0.7},
+    "exit": {"curve": [0.3, 0, 0.8, 0.15], "seconds": 0.35},
+    "move": {"curve": "emphasized", "seconds": 0.9},
+    "ui": {"spring": {"duration": 0.55, "bounce": 0}},
+    "emphasis": {"spring": {"stiffness": 200, "damping": 20}},
+    "camera": {"curve": "glide", "seconds": 1},
+    "textReveal": {"curve": "emphasizedDecelerate", "seconds": 0.45}
+  },
+  "stagger": 0.11,
+  "viewChange": {"kind": "blurThrough", "seconds": 0.7},
+  "idle": 0.4,
+  "text": {"style": "greyToInk", "grey": "#C9C9CE"}
+}
+```
+
+The whole shape, as a JSON Schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A motion profile, as data (profiles/<name>/motion.json)",
+  "type": "object",
+  "required": ["roles", "stagger", "viewChange", "idle"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {"type": "string"},
+    "feel": {"type": "string", "description": "How it feels, in a line"},
+    "roles": {
+      "type": "object",
+      "required": ["enter", "exit", "move", "ui", "emphasis", "camera", "textReveal"],
+      "additionalProperties": false,
+      "properties": {
+        "enter": {"$ref": "#/$defs/role"},
+        "exit": {"$ref": "#/$defs/role"},
+        "move": {"$ref": "#/$defs/role"},
+        "ui": {"$ref": "#/$defs/role"},
+        "emphasis": {"$ref": "#/$defs/role"},
+        "camera": {"$ref": "#/$defs/role"},
+        "textReveal": {"$ref": "#/$defs/role"}
+      }
+    },
+    "stagger": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "Seconds between grouped items: words, cards, rows"
+    },
+    "viewChange": {
+      "type": "object",
+      "required": ["kind", "seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["cut", "sharedAxisX", "sharedAxisY", "sharedAxisZ", "fadeThrough", "blurThrough"]},
+        "seconds": {"type": "number", "minimum": 0}
+      }
+    },
+    "idle": {"type": "number", "minimum": 0, "description": "How much held things float (0 = still)"},
+    "text": {
+      "type": "object",
+      "required": ["style"],
+      "additionalProperties": false,
+      "properties": {
+        "style": {"enum": ["sharpen", "greyToInk"]},
+        "grey": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}
+      }
+    },
+    "imported": {"type": "object", "description": "Where `spliced profile motion import` brought it from, and when"}
+  },
+  "$defs": {
+    "role": {"oneOf": [{"$ref": "#/$defs/tween"}, {"$ref": "#/$defs/spring"}]},
+    "tween": {
+      "type": "object",
+      "required": ["curve", "seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "curve": {
+          "oneOf": [
+            {
+              "enum": [
+                "standard",
+                "standardAccelerate",
+                "standardDecelerate",
+                "emphasizedAccelerate",
+                "emphasizedDecelerate",
+                "legacy",
+                "legacyAccelerate",
+                "legacyDecelerate",
+                "linear",
+                "glide",
+                "spliceOut",
+                "spliceInOut",
+                "spliceUi",
+                "spliceSink",
+                "emphasized",
+                "land"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {"type": "number"},
+              "minItems": 4,
+              "maxItems": 4,
+              "description": "A cubic-bezier: x1, y1, x2, y2"
+            }
+          ]
+        },
+        "seconds": {"type": "number", "exclusiveMinimum": 0},
+        "source": {"type": "string"}
+      }
+    },
+    "spring": {
+      "type": "object",
+      "required": ["spring"],
+      "additionalProperties": false,
+      "properties": {
+        "spring": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["duration"],
+              "additionalProperties": false,
+              "description": "Apple's: damping ratio 1 - bounce",
+              "properties": {
+                "duration": {"type": "number", "exclusiveMinimum": 0},
+                "bounce": {"type": "number", "minimum": -0.9, "maximum": 0.9}
+              }
+            },
+            {
+              "type": "object",
+              "required": ["stiffness", "damping"],
+              "additionalProperties": false,
+              "description": "Remotion's spring config",
+              "properties": {
+                "stiffness": {"type": "number", "exclusiveMinimum": 0},
+                "damping": {"type": "number", "exclusiveMinimum": 0},
+                "mass": {"type": "number", "exclusiveMinimum": 0}
+              }
+            },
+            {
+              "type": "object",
+              "required": ["stiffness", "dampingRatio"],
+              "additionalProperties": false,
+              "description": "A Material 3 token as published, mass 1",
+              "properties": {
+                "stiffness": {"type": "number", "exclusiveMinimum": 0},
+                "dampingRatio": {"type": "number", "exclusiveMinimum": 0}
+              }
+            },
+            {
+              "type": "object",
+              "required": ["m3"],
+              "additionalProperties": false,
+              "description": "A Material 3 token by name, slowed for film",
+              "properties": {
+                "m3": {
+                  "enum": [
+                    "fastSpatial",
+                    "defaultSpatial",
+                    "slowSpatial",
+                    "fastEffects",
+                    "defaultEffects",
+                    "slowEffects"
+                  ]
+                },
+                "scheme": {"enum": ["expressive", "standard"]}
+              }
+            },
+            {
+              "type": "object",
+              "required": ["omega", "zeta"],
+              "additionalProperties": false,
+              "description": "Natural frequency (radians a second) and damping ratio",
+              "properties": {
+                "omega": {"type": "number", "exclusiveMinimum": 0},
+                "zeta": {"type": "number", "exclusiveMinimum": 0}
+              }
+            }
+          ]
+        },
+        "source": {"type": "string"}
+      }
+    }
+  }
+}
+```
+
 ## Choosing one for a brief
 
 One profile can be the default (the switch at the top of its page): a brief starts in it. A board, a scene's brief and a whole film's brief each have a profile beside the copy button: pick another, or **No profile** to recreate the reference as it is, in its own look.
@@ -76,6 +283,7 @@ spliced profile new "Acme" --motion soft --default
 spliced profile new "Study" --from-film launch-film   # from a film's look
 spliced profile set acme --palette "#0B0B0C ink, #F4F4F1 chalk"
 spliced profile motion acme --pace 1.2 --bounce 0 --transition "blur, whip"
+spliced profile motion import acme               # a motion tuned as Remotion code, as data both engines read
 spliced profile draft acme brand-book.pdf logo.svg    # your AI fills it in
 spliced profile draft "Acme" acme.com               # from a website: its colours, type, motion and screenshots
 spliced profile digest acme                      # its sources taken apart for your AI (digest/README.md)
@@ -84,7 +292,7 @@ spliced profile learn acme "never bounce the logo"
 spliced profile default none                     # briefs start in no profile
 ```
 
-A profile is a folder in the project, `profiles/<name>/`: `profile.json`, its words in `PROFILE.md`, what it was drafted from in `sources/`, and those sources digested in `digest/`. Commit them like the rest of the project. Your AI reaches the same through the `profile` tool over [MCP](mcp.md).
+A profile is a folder in the project, `profiles/<name>/`: `profile.json`, its own motion in `motion.json` if it has one, its words in `PROFILE.md`, what it was drafted from in `sources/`, and those sources digested in `digest/`. Commit them like the rest of the project. Your AI reaches the same through the `profile` tool over [MCP](mcp.md).
 
 ## Git worktrees
 

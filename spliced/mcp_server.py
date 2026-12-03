@@ -232,7 +232,11 @@ def profile_tool(a):
             if a.get(k) is not None:
                 args += [f"--{flag}", str(a[k])]
         return text(*run(*args))
-    raise Bad("`action` is list, show, set, learn, pin, unpin, motion, drafted, new, draft, digest, code, move-home or bring")
+    if action == "motion-import":   # a motion profile written as Remotion code, brought across once as data both engines read
+        return text(*run("profile", "motion", "import", prof, *([f"--from={a['file']}"] if a.get("file") else []),
+                         *([f"--entry={a['entry']}"] if a.get("entry") else []), *(["--force"] if a.get("force") is True else []),
+                         *(["--dry-run"] if a.get("dry_run") is True else [])))
+    raise Bad("`action` is list, show, set, learn, pin, unpin, motion, motion-import, drafted, new, draft, digest, code, move-home or bring")
 
 
 def folders_tool(a):
@@ -445,7 +449,9 @@ TOOLS = [
      "prompt names a profile). learn: keep a lasting preference the person stated (\"never bounce the logo\") in the profile, with where it came from. pin / unpin: a scene "
      "that shows the look. set: its about line, palette (\"#hex name, #hex name\"), typefaces (font and text_font, each with a source: local or google) "
      "and how type is set. motion: change its motion (a base motion profile, and pace, bounce, stagger, transition, words, idle; \"base\" resets one; "
-     "`from` starts again from a kit or saved motion). drafted: say a profile you filled in from its sources is done. "
+     "`from` starts again from a kit or saved motion). motion-import: a motion profile written as Remotion code (remotion/src/profiles.ts, or `file`; "
+     "`entry`: its name there) brought across once as the profile's own motion data, which Remotion and HyperFrames films both read; it says what it "
+     "couldn't carry over (functions, spreads), writes nothing when a role can't be read, and never replaces existing data without force (dry_run: only say). drafted: say a profile you filled in from its sources is done. "
      "new: a profile (from_film starts it from a reference film's look). draft: start or redo a profile from files (a brand book, logo, screenshots, "
      "a film) or a website: Spliced reads a site's colours, typefaces, motion and screenshots into the profile's sources, then queues the drafting "
      "for you (imports next). digest: its sources taken apart once into digest/ (a PDF's text and pages on one sheet, every picture "
@@ -455,7 +461,11 @@ TOOLS = [
      "with where; a film here can be made in one, and changing one brings a copy here first. bring: copy one into this workspace now "
      "(workspace: which one, replace: true to take its copy over this one's). move-home: with worktree_profiles \"main\", a profile a git "
      "worktree kept in its own profiles/ goes to the main checkout's. A build in no profile recreates its references as they are.",
-     S({"action": {"type": "string", "enum": ["list", "show", "set", "learn", "pin", "unpin", "motion", "drafted", "new", "draft", "digest", "code", "move-home", "bring"]},
+     S({"action": {"type": "string", "enum": ["list", "show", "set", "learn", "pin", "unpin", "motion", "motion-import", "drafted", "new", "draft", "digest", "code", "move-home", "bring"]},
+        "file": {"type": "string", "description": "motion-import: the file in the project to read (default remotion/src/profiles.ts)"},
+        "entry": {"type": "string", "description": "motion-import: the motion profile's name in that file (default: the profile's motion base, or its own name)"},
+        "force": {"type": "boolean", "description": "motion-import: replace the profile's motion data if it has some"},
+        "dry_run": {"type": "boolean", "description": "motion-import: say what it would bring, write nothing"},
         "workspace": {"type": "string", "description": "bring: the workspace (git worktree) to bring it from, by name or branch"},
         "replace": {"type": "boolean", "description": "bring: replace this workspace's profile of the same name"},
         "fetch": {"type": "boolean", "description": "digest: also download the image URLs the sources list, once each (goes online)"},

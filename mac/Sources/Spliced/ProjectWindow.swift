@@ -366,9 +366,17 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
         if let dest = downloads.removeValue(forKey: ObjectIdentifier(download)) { NSWorkspace.shared.activateFileViewerSelecting([dest]) }
     }
 
+    /// Whether a message comes from the app's own page: its top frame, on this project's server. A frame inside it (a
+    /// film playing from the preview's port, an embedded player) sees the same message handler, but its code is not the
+    /// app's, so nothing it sends reaches this machine.
+    private func fromOurPage(_ frame: WKFrameInfo) -> Bool {
+        let o = frame.securityOrigin
+        return frame.isMainFrame && o.protocol == "http" && ["127.0.0.1", "localhost"].contains(o.host) && o.port == origin?.port
+    }
+
     // SP.native.ask(type, body) from the page
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+        guard fromOurPage(message.frameInfo), let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         let id = body["id"] as? Int ?? 0
         let answer: (Any?) -> Void = { [weak self] v in
             let json = (try? JSONSerialization.data(withJSONObject: [v ?? NSNull()], options: [.fragmentsAllowed]))
@@ -427,7 +435,7 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
         case "reveal":
             if let rel = body["path"] as? String {
                 let u = project.appendingPathComponent(rel).standardizedFileURL
-                if u.path.hasPrefix(project.standardizedFileURL.path) { NSWorkspace.shared.activateFileViewerSelecting([u]) }
+                if u.path.hasPrefix(project.standardizedFileURL.path + "/") { NSWorkspace.shared.activateFileViewerSelecting([u]) }   // (not a sibling folder whose name starts the same)
             }
             answer(true)
         default:

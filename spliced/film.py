@@ -200,8 +200,24 @@ def film_folder(sb):
     return paths.clean_folder((sb or {}).get("folder", ""))
 
 
+def _film_dir(slug, films_dir=None):
+    """A Remotion film's folder (remotion/src/films/<slug>), held directly inside the films folder whatever the name
+    holds. KeyError for a name that can't be one."""
+    base = films_dir or FILMS_DIR
+    try:
+        d = paths.inside(base, slug)
+    except ValueError:
+        d = ""
+    if not d or os.path.dirname(d) != os.path.realpath(base):
+        raise KeyError(f"no film called {slug}")
+    return d
+
+
 def remotion_film(slug, films_dir=None):
-    d = os.path.join(films_dir or FILMS_DIR, slug)
+    try:
+        d = _film_dir(slug, films_dir)
+    except KeyError:
+        return None
     sb = load_json(os.path.join(d, "storyboard.json"))
     if sb is None:
         return None
@@ -662,7 +678,7 @@ def set_notes_mode(slug, mode):
 
 
 def _watch_file(slug):
-    return os.path.join(WATCH_DIR, f"{slug}.json")
+    return paths.inside(WATCH_DIR, f"{slug}.json")
 
 
 def watcher(slug):
@@ -726,8 +742,8 @@ def assets(slug):
     if p["engine"] != "remotion":
         return {"slug": slug, "assets": [], "note": "Assets are listed for Remotion films (remotion/public/films/<slug>/)."}
     pub = paths.PUBLIC
-    base = os.path.join(pub, "films", slug)
-    src_dir = os.path.join(FILMS_DIR, slug)
+    base = paths.inside(os.path.join(pub, "films"), slug)
+    src_dir = _film_dir(slug)
     meta = load_json(os.path.join(src_dir, "assets.json"), {}) or {}
     code = {}
     for f in sorted(os.listdir(src_dir)) if os.path.isdir(src_dir) else []:
@@ -1095,7 +1111,7 @@ TAKES_NOTE = ("Alternatives for the film's sound tracks, keyed by sound.json tra
 def _takes_path(slug, p=None):
     """takes.json's path and a light description of the film (engine, dir, duration): no render scan."""
     if p is None:
-        rd, hd = os.path.join(FILMS_DIR, slug), hf_dir(slug)
+        rd, hd = _film_dir(slug), hf_dir(slug)
         if os.path.isfile(os.path.join(rd, "storyboard.json")):
             sb = load_json(os.path.join(rd, "storyboard.json"), {}) or {}
             cues = load_json(os.path.normpath(os.path.join(rd, sb.get("cues", "cues.json"))), {}) or {}
@@ -1304,7 +1320,7 @@ def own_films():
 
 
 def _sb_path(slug):
-    return os.path.join(FILMS_DIR, slug, "storyboard.json")
+    return os.path.join(_film_dir(slug), "storyboard.json")
 
 
 def update_beat(slug, beat_id, patch, done=None):
@@ -1345,7 +1361,7 @@ def new_from_board(slug, board_name, items=None, profile=None, folder=None, styl
         raise ValueError("give the film a slug, e.g. search-launch")
     if folder not in (None, "") and paths.clean_folder(folder) not in paths.FOLDER_NAMES:
         raise ValueError(f"no folder called {folder!r} ({', '.join(sorted(paths.FOLDER_NAMES)) or f'the project has none: {paths.CLI} folders add <folder>'})")
-    d = os.path.join(FILMS_DIR, slug)
+    d = _film_dir(slug)
     if os.path.exists(os.path.join(d, "storyboard.json")):
         raise FileExistsError(f"{rel(d)}/storyboard.json already exists")
     bd = (load_json(paths.state_file(), {}) or {}).get("boards", {}).get(board_name)
@@ -1402,6 +1418,7 @@ def move_film(slug, folder):
     folder = "" if folder in (None, "", "-") else paths.clean_folder(folder)
     if folder not in paths.FOLDER_NAMES and folder != "":
         raise ValueError(f"no folder called {folder!r} ({', '.join(sorted(paths.FOLDER_NAMES)) or f'the project has none: {paths.CLI} folders add <folder>'})")
+    folder = next((f for f in paths.FOLDER_NAMES if f == folder), "")   # the project's own name for it, not the request's
     p = production(slug)
     if not p:
         raise KeyError(f"no film called {slug}")
@@ -1428,7 +1445,7 @@ def move_film(slug, folder):
         write_json(path, sb)
     else:
         src = os.path.join(ROOT, p["dir"])
-        dst = os.path.join(paths.folder_path(folder) if folder else VIDEOS_DIR, slug)
+        dst = paths.inside(paths.folder_path(folder) if folder else VIDEOS_DIR, slug)
         if os.path.realpath(src) != os.path.realpath(dst):
             if os.path.exists(dst):
                 raise FileExistsError(f"{rel(dst)} already exists")

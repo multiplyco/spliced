@@ -507,6 +507,8 @@ async function render(main, slug) {
       ${p.about ? `<p>${esc(p.about)}</p>` : ""}
       <div class="pf-meta"><span class="pf-dots">${dots(p.palette, 6)}</span>${p.font ? `<span style="font-family:${esc(faceCss(p.font))}">${esc(p.font)}</span>` : ""}<span>${p.scenes.length} scene${p.scenes.length === 1 ? "" : "s"}</span><span>${p.rules.length} rule${p.rules.length === 1 ? "" : "s"}</span></div></div></a>`);
     if (p.font_source === "google") googleFace(p.font);
+    const who = SP.who({ kind: "profile", id: p.slug, where: "card" });   // (a plug-in's, core.js)
+    if (who) c.querySelector(".pf-t").append(who);
     const cover = c.querySelector(".pf-cover");
     if (p.scenes.length >= 3) { cover.classList.add("scenes"); cover.innerHTML = thumbs(p.scenes, 3); }
     else cover.append(stage(p));
@@ -606,6 +608,8 @@ function detail(main, slug) {
     <button class="icon-btn sm" data-a="show" title="Copy the line that tells ${esc(SP.ai)} to read this profile">${icon("copy")}Copy for ${esc(SP.ai)}</button>
     <button class="icon-btn sm sq ghost" data-a="more" title="More: remove">${icon("ellipsis")}</button></div>`);
   main.append(head);
+  const who = SP.who({ kind: "profile", id: slug, where: "page" });
+  if (who) head.querySelector(".spacer").before(who);
   const note = whereNote(p);
   if (note) main.append(note);
   const sw = head.querySelector('[role="switch"]');

@@ -1,5 +1,5 @@
 """Profiles (spliced/profiles.py): the looks a project's films are made in, kept in profiles/<slug>/ and built up over time."""
-import json, os, shutil, subprocess, sys, unittest
+import json, os, shutil, subprocess, sys, time, unittest
 
 import support
 
@@ -57,7 +57,11 @@ class Profiles(unittest.TestCase):
         self.cli("profile", "drafted", "calm")
         code, out = self.cli("imports", "done", jid)
         self.assertEqual(code, 0, out)
-        code, out = self.cli("imports", "next")
+        for _ in range(50):   # the new round is queued; the worker, in the background, hands it to the agent
+            code, out = self.cli("imports", "next")
+            if "Nothing is waiting" not in out:
+                break
+            time.sleep(0.2)
         self.assertIn("and bolder", out, "a request that came in later gets a round of its own")
         self.assertNotIn("make it warmer", out, "and the ones already dealt with don't come back")
 

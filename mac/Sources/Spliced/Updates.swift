@@ -156,21 +156,21 @@ final class Updates {
             let built = repo.appendingPathComponent("mac/build/Spliced.app").standardizedFileURL
             if here == built { return DispatchQueue.main.async { self.relaunch(here) } }
             // a copy moved out of the clone (to Applications): the new build goes where this copy is
-            DispatchQueue.main.async { self.state = .updating("Putting it in") }
-            let staged = here.deletingLastPathComponent().appendingPathComponent(".Spliced-update.app")
-            try? FileManager.default.removeItem(at: staged)
-            let copy = Updates.run("/usr/bin/ditto", [built.path, staged.path], log: self.log)
-            guard copy.ok else { return self.fail("Couldn't write next to \(here.deletingLastPathComponent().path): is it writable?") }
-            DispatchQueue.main.async { self.relaunch(here, replacingWith: staged) }
+            self.putIn(built, at: here)
         }
     }
 
     private func installRelease(_ dmg: URL) {
         // opened straight from the disk image, or from Downloads before it was moved (macOS then runs it from a
-        // read-only copy of its own): there is nowhere to put the new version
+        // read-only copy of its own): there is nowhere to put the new version. A folder this account can't write to
+        // (Applications, for an account that isn't an administrator) is fine: putIn asks for an administrator.
         let here = Bundle.main.bundleURL.path
-        if here.contains("/AppTranslocation/") || here.hasPrefix("/Volumes/") || !FileManager.default.isWritableFile(atPath: (here as NSString).deletingLastPathComponent) {
-            return fail("Spliced can't update itself where it is now. Drag it to Applications, open it from there, then update")
+        note("update \(Date()) of \(here) to \(dmg.absoluteString): " + Updates.describe(here))
+        if here.contains("/AppTranslocation/") {
+            return fail("Spliced is running from a read-only copy macOS made, because it was opened before it was moved. Drag Spliced to Applications, open it from there, then update")
+        }
+        if here.hasPrefix("/Volumes/") {
+            return fail("Spliced is running from the disk image, which can't be changed. Drag Spliced to Applications, open it from there, then update")
         }
         state = .updating("Downloading")
         URLSession.shared.downloadTask(with: dmg) { file, resp, err in
@@ -188,23 +188,46 @@ final class Updates {
             guard let app = (try? fm.contentsOfDirectory(at: mount, includingPropertiesForKeys: nil))?.first(where: { $0.pathExtension == "app" }) else {
                 return self.fail("The disk image has no app in it")
             }
-            // next to this app, so the swap is a rename on the same disk
-            let here = Bundle.main.bundleURL
-            let staged = here.deletingLastPathComponent().appendingPathComponent(".Spliced-update.app")
-            try? fm.removeItem(at: staged)
-            let copy = Updates.run("/usr/bin/ditto", [app.path, staged.path], log: self.log)
-            guard copy.ok else { return self.fail("Couldn't write next to \(here.deletingLastPathComponent().path): is it writable?") }
-            DispatchQueue.main.async { self.relaunch(here, replacingWith: staged) }
+            self.putIn(app, at: Bundle.main.bundleURL)
         }.resume()
+    }
+
+    /// The new app (`new`, built or off the disk image) goes where this one is (`here`), then Spliced opens again.
+    /// It is copied next to this app first, so the swap is a rename on the same disk, done once this process has
+    /// gone. A folder this account can't write to (Applications, when the account isn't an administrator) needs an
+    /// administrator: macOS asks for one, and the swap is done at once, before quitting.
+    private func putIn(_ new: URL, at here: URL) {
+        DispatchQueue.main.async { self.state = .updating("Putting it in") }
+        let folder = here.deletingLastPathComponent()
+        let staged = folder.appendingPathComponent(".Spliced-update.app")
+        // the folder for the new copy, the app itself to move it aside (one put there by another account may not be)
+        if FileManager.default.isWritableFile(atPath: folder.path), FileManager.default.isWritableFile(atPath: here.path) {
+            try? FileManager.default.removeItem(at: staged)
+            let copy = Updates.run("/usr/bin/ditto", [new.path, staged.path], log: log)
+            if copy.ok { return DispatchQueue.main.async { self.relaunch(here, replacingWith: staged) } }
+            note("couldn't copy next to it as this account; asking for an administrator")
+        } else {
+            note("\(here.path) or its folder isn't writable by this account; asking for an administrator")
+        }
+        DispatchQueue.main.async { self.state = .updating("Waiting for an administrator") }
+        let swap = "/bin/rm -rf \(Updates.shellQuote(staged.path)) && /usr/bin/ditto \(Updates.shellQuote(new.path)) \(Updates.shellQuote(staged.path)) && (" + Updates.swap(here, with: staged, strict: true) + ")"
+        let prompt = "Spliced needs an administrator to put its new version in \(folder.path)."
+        let script = "do shell script \(Updates.appleScriptString(swap)) with prompt \(Updates.appleScriptString(prompt)) with administrator privileges"
+        let r = Updates.run("/usr/bin/osascript", ["-e", script], log: log)
+        if r.ok { return DispatchQueue.main.async { self.relaunch(here) } }
+        if r.out.contains("-128") {   // the person pressed Cancel
+            return fail("Spliced needs an administrator's name and password to replace itself in \(folder.path). Try again and enter them, or ask whoever looks after this Mac")
+        }
+        fail("Couldn't put the new version in \(folder.path): " + Updates.last(r.out))
     }
 
     /// Quit, and once this process has gone (projects' servers stopped, the open ones remembered), open the new app.
     private func relaunch(_ app: URL, replacingWith staged: URL? = nil) {
         state = .updating("Opening the new version")
         let pid = ProcessInfo.processInfo.processIdentifier
-        let q = { (u: URL) in "'" + u.path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let q = { (u: URL) in Updates.shellQuote(u.path) }
         var script = "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done\n"
-        if let staged { script += "rm -rf \(q(app)) && mv \(q(staged)) \(q(app))\n" }
+        if let staged { script += Updates.swap(app, with: staged) + "\n" }
         script += "open -n \(q(app))\n"
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -242,6 +265,31 @@ final class Updates {
         let out = String(decoding: data, as: UTF8.self)
         if let log, let h = try? FileHandle(forWritingTo: log) { h.seekToEndOfFile(); h.write(data); try? h.close() }
         return (p.terminationStatus == 0, out)
+    }
+
+    /// Shell lines that put `staged` where `app` is: the old app is moved aside first and put back if the new one
+    /// can't go in, so a swap that fails halfway never leaves no app at all. `strict` fails when it didn't happen.
+    static func swap(_ app: URL, with staged: URL, strict: Bool = false) -> String {
+        let a = shellQuote(app.path), s = shellQuote(staged.path)
+        let old = shellQuote(app.deletingLastPathComponent().appendingPathComponent(".Spliced-old.app").path)
+        return "/bin/rm -rf \(old); if /bin/mv \(a) \(old); then if /bin/mv \(s) \(a); then /bin/rm -rf \(old); else /bin/mv \(old) \(a); \(strict ? "exit 1; " : "")fi; \(strict ? "else exit 1; " : "")fi"
+    }
+
+    static func shellQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+
+    /// A string as AppleScript writes one: in double quotes, with backslashes and quotes escaped.
+    static func appleScriptString(_ s: String) -> String {
+        "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
+    /// For the log: where the app is and whether this account can write there, so a failed update says why.
+    static func describe(_ app: String) -> String {
+        let folder = (app as NSString).deletingLastPathComponent
+        let a = try? FileManager.default.attributesOfItem(atPath: folder)
+        let owner = (a?[.ownerAccountName] as? String) ?? "?", group = (a?[.groupOwnerAccountName] as? String) ?? "?"
+        let mode = (a?[.posixPermissions] as? Int).map { String($0, radix: 8) } ?? "?"
+        return "folder \(folder) (\(owner):\(group) \(mode)), writable by \(NSUserName()): \(FileManager.default.isWritableFile(atPath: folder))"
+            + (app.contains("/AppTranslocation/") ? ", translocated" : "") + (app.hasPrefix("/Volumes/") ? ", on a volume" : "")
     }
 
     static func last(_ out: String) -> String {

@@ -4,6 +4,15 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## A HyperFrames film says when it can't move like its profile
+2026-12-03
+*A HyperFrames film made in a profile whose motion is the project's own now says it moves as soft, instead of doing so silently.*
+
+A project can hand-tune a motion profile of its own in its Remotion code (`remotion/src/profiles.ts`), and a profile
+in Spliced can name it as its motion base. A HyperFrames film can't read Remotion code, so a film made in that profile
+quietly moved on the soft base. Now compiling the film, and the motion guide your AI reads, say which base it asked for,
+that it moves as soft, and to give the film the nearest base it has (soft, material, apple or splice) in its film.json.
+
 <!-- release 1.6.0 2026-12-02 -->
 
 ## A settings change no longer cuts what the app was doing

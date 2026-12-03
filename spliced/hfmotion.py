@@ -95,7 +95,8 @@ def derive(motion=None, base=None):
     pace scales every move, bounce makes UI and emphasis overshoot (a tween there becomes a spring of the same length),
     stagger and idle as given, the first scene change and word style the kit draws."""
     m = dict(motion or {})
-    b = BASES.get(base or m.get("base") or "soft") or BASES["soft"]
+    asked = base or m.get("base") or "soft"
+    b = BASES.get(asked) or BASES["soft"]
     pace = float(m["pace"]) if _num(m.get("pace"), 0.2, 5) else 1.0
     bounce = float(m["bounce"]) if _num(m.get("bounce"), 0, 0.9) else None
     roles = {}
@@ -112,7 +113,18 @@ def derive(motion=None, base=None):
     return {"name": b["name"], "feel": b["feel"], "roles": roles,
             "stagger": float(m["stagger"]) if _num(m.get("stagger"), 0, 1) else b["stagger"],
             "viewChange": {"kind": kind, "seconds": 0 if kind == "cut" else round((b["viewChange"]["seconds"] or 0.6) * pace, 3)},
-            "idle": float(m["idle"]) if _num(m.get("idle"), 0, 3) else b["idle"], "text": text}
+            "idle": float(m["idle"]) if _num(m.get("idle"), 0, 3) else b["idle"], "text": text,
+            **({"unknown_base": asked} if asked not in BASES else {})}
+
+
+def unknown_note(p):
+    """What to say when a profile's motion names a base HyperFrames films don't have (a project's own motion profile,
+    written as Remotion code in remotion/src/profiles.ts): it moves as soft, and the person should know."""
+    if not p.get("unknown_base"):
+        return ""
+    return (f"motion base {p['unknown_base']!r} isn't one HyperFrames films have ({', '.join(BASES)}), so it moves as soft. "
+            "A project's own motion profile is Remotion code (remotion/src/profiles.ts) that a HyperFrames film can't read: "
+            "give the film the nearest base in film.json (\"motion\": {\"base\": ...}) and what it changes.")
 
 
 def spring_step(s, omega, zeta):
@@ -181,4 +193,6 @@ def describe(p):
         out.append(f"  {r}: {seconds(s):g}s, {s['source']}")
     out.append(f"  stagger {p['stagger']:g}s, scene change {p['viewChange']['kind']} {p['viewChange']['seconds']:g}s, "
                f"words {p['text']}, idle {p['idle']:g}")
+    if p.get("unknown_base"):
+        out.append("  " + unknown_note(p))
     return "\n".join(out)

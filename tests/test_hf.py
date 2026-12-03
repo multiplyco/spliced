@@ -154,13 +154,26 @@ class Motion(unittest.TestCase):
                 self.assertGreater(secs, 0)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_spring_ends_on_its_target_without_a_step(self):
+        w, z = hfmotion.apple(0.55, 0)   # a smooth UI spring: it is still 0.2% short when its tween ends
+        d = hfmotion.settle(w, z)
+        xs = [i / 1000 for i in range(1001)]
+        js = hfmotion.RUNTIME_JS + f"\nconst f = E.sp({w},{z},{d}); console.log(JSON.stringify({xs}.map(f)));"
+        got = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30).stdout)
+        self.assertEqual(got[-1], 1)
+        self.assertLess(1 - got[-2], 0.0005, "the frame before the end is already at the target, not 0.2% short of it")
+        self.assertTrue(all(b >= a for a, b in zip(got, got[1:])), "it never turns back")
+        kit = [hfmotion.spring_step(x * d, w, z) for x in xs]
+        self.assertLess(max(abs(a - b) for a, b in zip(got, kit)), 0.0021, "and it stays within 0.2% of the kit's spring")
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_javascript_eases_match_the_kit(self):
         ts = (0, 0.1, 0.3, 0.5, 0.8, 1)
         exprs = ["E.bz(0.05,0.7,0.1,1)", "E.land(0.2)", f"E.path({hfmotion.PATHS['emphasized']})".replace(" ", ""), "E.sp(10.47,0.7,1.2)"]
         js = hfmotion.RUNTIME_JS + "\nconsole.log(JSON.stringify([" + ",".join(f"({e})({t})" for e in exprs for t in ts) + "]));"
         got = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30).stdout)
         land = [0 if t <= 0 else 1 if t >= 1 else (1 - 0.8 ** (t * 30)) / (1 - 0.8 ** 30) for t in ts]
-        spring = [hfmotion.spring_step(t * 1.2, 10.47, 0.7) if t < 1 else 1 for t in ts]
+        spring = [hfmotion.spring_step(t * 1.2, 10.47, 0.7) / hfmotion.spring_step(1.2, 10.47, 0.7) if t < 1 else 1 for t in ts]
         for a, b in zip(got[6:12] + got[18:], land + spring):
             self.assertAlmostEqual(a, b, 4)
         self.assertEqual((got[0], got[5], got[12], got[17]), (0, 1, 0, 1))

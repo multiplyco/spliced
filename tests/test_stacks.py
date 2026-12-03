@@ -37,6 +37,18 @@ class Grouping(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("uv"), "needs uv")
+class FrameSequences(unittest.TestCase):
+    def test_a_sequence_is_told_by_its_digits_without_a_pattern_that_backtracks(self):
+        import re, time
+        was = lambda p: (lambda m: m.group(1) if m else None)(re.match(r"(.*?)\d{3,5}\.(png|jpe?g|webp)$", p, re.I))   # what it did before
+        for p in ("films/x/shots/sunrise/s_0012.png", "s_000012.png", "a/b12.png", "a/b123.JPG", "a/b1234567.webp", "a/b_0001.gif",
+                  "0001.png", "a/b001.jpeg", "a/b001.jpg.txt", "a/b.001.png", "a/12345", ".png", "a/b0001.PNG"):
+            self.assertEqual(film._seq_prefix(p), was(p), p)
+        t = time.time()
+        film._seq_prefix("films/" + "1" * 200_000 + ".gif")
+        self.assertLess(time.time() - t, 1)
+
+
 class OnAProject(unittest.TestCase):
     def setUp(self):
         self.root = support.project(self)

@@ -13,6 +13,24 @@ picture (a logo, say) and rendered without it, so a third of the frames showed a
 belonged: a flicker you only noticed watching the render. `spliced film render` now has HyperFrames stop when that
 happens, and runs the render once more; if it stops again, it says the render failed rather than hand you a broken one.
 
+## Build works in a workspace beside the main checkout's films
+2026-12-03
+*Build, and `spliced film list`, now work in a Conductor workspace while the project's main checkout has a film the workspace doesn't.*
+
+A workspace lists the films being made in the project's main checkout beside its own. When the main checkout had a
+film the workspace's branch didn't yet (one started there and not committed, say), Build in the workspace showed no
+films at all and `spliced film list` stopped with an error. Now that film is listed like the others, marked with the
+checkout it is in.
+
+## A HyperFrames film says when it can't move like its profile
+2026-12-03
+*A HyperFrames film made in a profile whose motion is the project's own now says it moves as soft, instead of doing so silently.*
+
+A project can hand-tune a motion profile of its own in its Remotion code (`remotion/src/profiles.ts`), and a profile
+in Spliced can name it as its motion base. A HyperFrames film can't read Remotion code, so a film made in that profile
+quietly moved on the soft base. Now compiling the film, and the motion guide your AI reads, say which base it asked for,
+that it moves as soft, and to give the film the nearest base it has (soft, material, apple or splice) in its film.json.
+
 <!-- release 1.6.0 2026-12-02 -->
 
 ## A settings change no longer cuts what the app was doing

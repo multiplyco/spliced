@@ -72,6 +72,14 @@ def label(url):
     return host + (f"-{path}" if path else "")
 
 
+def google_css(href):
+    """Whether a stylesheet's address is Google Fonts' (its host, not the words anywhere in it)."""
+    try:
+        return (urllib.parse.urlsplit(href).hostname or "") == "fonts.googleapis.com"
+    except ValueError:
+        return False
+
+
 def fetch(url, limit, accept="*/*"):
     """(final address, content type, text or bytes) of one request, or an OSError/ValueError in a sentence."""
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept, "Accept-Language": "en;q=0.9, *;q=0.5"})
@@ -120,7 +128,7 @@ class Page(html.parser.HTMLParser):
             rel, href = a.get("rel", "").lower().split(), a.get("href", "")
             if not href:
                 return
-            if "fonts.googleapis.com" in href:
+            if google_css(href):
                 self.google.append(href)
             if "stylesheet" in rel:
                 self.css.append(href)
@@ -655,12 +663,12 @@ def read(url, progress=None):
                 css_texts.append(got[2])
                 total += len(got[2])
                 queue += [urllib.parse.urljoin(got[0], i) for i in re.findall(r"@import\s+(?:url\()?['\"]?([^'\")\s;]+)", got[2])]
-                if "fonts.googleapis.com" in h:
+                if google_css(h):
                     page.google.append(h)
     facts = read_css(css_texts, page.inline)
     blob = (page_html[:400000] + " " + " ".join(page.scripts)).lower()
     facts["libraries"] = [n for n, pat in LIBRARIES if re.search(pat, blob)]
-    facts["adobe"] = "use.typekit.net" in blob or "use.typekit.com" in blob
+    facts["adobe"] = bool(re.search(r"\buse\.typekit\.(?:net|com)\b", blob))
     facts["google"] = google_families(page.google)
     facts.update(url=url, final=final, label=label(url), title=page.title, meta=page.meta, heads=page.heads,
                  read=dt.date.today().isoformat(), browser=bool(exe), stylesheets=len(css_texts), probe=seen_by["probe"])

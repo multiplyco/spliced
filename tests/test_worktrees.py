@@ -71,6 +71,12 @@ class Worktrees(WorktreeCase):
         # the worktree itself lists its own films, not other worktrees'
         self.assertEqual([f[0] for f in self.py(self.wt, "import film; print(json.dumps([(p['slug'],) for p in film.summaries()]))")], ["demo", "second"])
 
+    def test_a_worktree_lists_a_film_the_main_checkout_has_and_it_doesnt(self):
+        self.cli(self.main, "film", "new", "third", "--board", "Fixture board")   # made in main, not yet on this branch
+        films = self.py(self.wt, "import film; print(json.dumps([(p['slug'], p['dir'], p['updated'] > 0) for p in film.summaries()]))")
+        self.assertIn(["third", "@main/remotion/src/films/third", True], films)
+        self.assertIn("third", self.cli(self.wt, "film", "list"))
+
     def test_a_project_can_keep_renders_with_the_branch(self):
         p = os.path.join(self.wt, "spliced.json")
         with open(p) as f:

@@ -4,6 +4,15 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Build opens in a workspace when the main checkout has its own film
+2026-12-03
+*Build, and `spliced film list`, now work in a Conductor workspace while the project's main checkout has a film the workspace doesn't.*
+
+A workspace lists the films being made in the project's main checkout beside its own. When the main checkout had a
+film the workspace's branch didn't yet (one started there and not committed, say), Build in the workspace showed no
+films at all and `spliced film list` stopped with an error. Now that film is listed like the others, marked with the
+checkout it is in.
+
 <!-- release 1.6.0 2026-12-02 -->
 
 ## A settings change no longer cuts what the app was doing

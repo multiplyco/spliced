@@ -138,6 +138,8 @@ class Motion(unittest.TestCase):
         self.assertEqual(slow["roles"]["enter"]["kind"], "tween", "bounce only touches ui and emphasis")
         self.assertEqual((slow["stagger"], slow["viewChange"]["kind"], slow["text"]), (0.2, "blurThrough", "greyToInk"))
         self.assertEqual(hfmotion.derive({"base": "nope"})["name"], "soft")
+        self.assertEqual(hfmotion.derive({"base": "nope"})["unknown_base"], "nope")
+        self.assertNotIn("unknown_base", hfmotion.derive({"base": "apple"}))
         apple = hfmotion.derive({"base": "apple", "pace": 2})
         self.assertAlmostEqual(apple["roles"]["enter"]["omega"], hfmotion.BASES["apple"]["roles"]["enter"]["omega"] / 2, 3)
 
@@ -238,6 +240,15 @@ class Compile(unittest.TestCase):
         self.assertIn('"filter":"blur(16px)"', idx, "the profile's scene change")
         end = idx.split('<section id="scene-end"')[1].split("</section>")[0]
         self.assertIn('src="assets/logo.svg"', end, "an end card with no logo takes the profile's")
+        self.assertEqual(r["motion_note"], "", "a kit base moves as itself, with nothing to say")
+
+    def test_a_profile_whose_motion_is_the_projects_own_says_it_moves_as_soft(self):
+        self.write(SPEC)
+        r = hf.compile_film(self.d, {"motion": {"base": "acme"}})   # a hand-tuned profile in the project's profiles.ts
+        self.assertEqual(r["motion"], "soft")
+        self.assertIn("'acme' isn't one HyperFrames films have", r["motion_note"])
+        self.assertIn(r["motion_note"], hf.summary(r))
+        self.assertIn("moves as soft", hfmotion.describe(hfmotion.derive({"base": "acme"})))
 
     def test_a_vertical_film_keeps_to_the_social_safe_area_and_numbers_fit(self):
         spec = {"format": "1080x1920", "theme": {"font": "Archivo Black"}, "scenes": [

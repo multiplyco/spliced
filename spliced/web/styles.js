@@ -217,6 +217,8 @@ function render(main) {
   const st = L.styles;
   main.innerHTML = "";
   const head = h(`<div class="view-head"><h1>Styles</h1><span class="meta">The looks, moves and structures across the library, with the scenes that show them</span><span class="spacer"></span></div>`);
+  const who = SP.who({ kind: "styles", id: "", where: "page" });   // (a plug-in's, core.js)
+  if (who) head.querySelector(".spacer").before(who);
   main.append(head);
   if (!st || !st.sections?.length) { main.append(h(`<div class="prose">${L.styles_html}</div>`)); return; }
   const nav = h(`<nav class="st-index">${st.sections.map((s) => `<button data-id="${esc(s.id)}">${esc(s.title)}</button>`).join("")}</nav>`);

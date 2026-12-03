@@ -15,6 +15,31 @@ errors. The Mac app also adds macOS, where the app is, the end of its logs and a
 included** shows every line before anything goes: home folders are written `~` and anything that looks like a key is
 blanked. When an update fails, its message offers **Share feedback** beside **Try again**.
 
+## Updates on any account, and swiping without a white flash
+2026-12-03
+*In the Mac app a two-finger swipe no longer slides a blank white page across, and Update app works for accounts that aren't administrators.*
+
+**Swiping.** A two-finger swipe sideways still takes the tab back or forward, but the page now does it itself: a
+small arrow comes in from the edge as your fingers move, and the place changes once it is far enough. It used to slide
+in a picture of the page it was going to, and where it had none, a plain white one. A swipe over something that
+scrolls sideways (a strip of beats, the timeline when zoomed in) scrolls it, as before.
+
+**Updates.** On a Mac where your account isn't an administrator, Update app used to stop with "Spliced can't update
+itself where it is now", even from Applications. It now asks for an administrator's name and password, the way an
+installer does, and goes on. A copy opened straight from the disk image, or from Downloads before it was moved, still
+asks you to drag it to Applications first, and now says which of the two it is.
+
+## A film whose video isn't here says so
+2026-12-03
+*When a film's video isn't on this Mac, the player says that, where the file belongs and what to do, instead of asking you to start the app.*
+
+A film in the library is its notes, its stills and its video, and the video can be missing: moved, deleted, or never
+copied to this Mac. The player used to say it couldn't play the film and that you should open Spliced, which was
+already open. Now it asks the app whether the file is there. When it isn't, it says **The video of this film isn't on
+this Mac** and where it belongs, so you can put it back. When the file is there but the browser can't read it, it
+says that. A plug-in that keeps the video elsewhere can bring it while you wait, with how far it has come in the
+player.
+
 <!-- release 1.7.0 2026-12-03 -->
 
 ## Workspaces, in Settings

@@ -52,8 +52,11 @@ def place_for(name):
     clean = " ".join(str(name or "").replace("/", " ").replace(":", " ").split()).lstrip(".").strip()[:60]
     if not clean:
         raise ValueError("give the workspace a name")
+    base = home()
     for n in range(1, 100):
-        root = os.path.join(home(), clean if n == 1 else f"{clean} {n}")
+        root = os.path.realpath(os.path.join(base, clean if n == 1 else f"{clean} {n}"))
+        if not root.startswith(base + os.sep):   # a cleaned name can't leave ~/Spliced; held there all the same
+            raise ValueError("give the workspace a plain name")
         if not os.path.exists(root):
             return root
     raise ValueError(f"there are too many workspaces called {clean}")

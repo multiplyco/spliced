@@ -652,6 +652,7 @@ function renderBase(hash) {
   if (path !== lastPath) { $("#main").scrollTop = 0; lastPath = path; }
   $("#main").dataset.view = view;
   build.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
+  for (const v of SP.views()) { try { v.stop?.(); } catch (e) { console.error(e); } }   // (a plug-in's view: SP.view)
   filmHero = null;
   SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
   if (view === "scenes") { renderScenes(); loadOwn().then((changed) => { if (changed && route().view === "scenes") renderScenes(); }); }   // a new render shows up the next time the Library is opened
@@ -666,11 +667,19 @@ function renderBase(hash) {
   else if (view === "profiles") window.Profiles.render($("#main"), parts[1] ? decodeURIComponent(parts[1]) : "");
   else if (view === "build") parts[1] ? build.renderFilm($("#main"), parts[1]) : build.renderList($("#main"));
   else if (view === "assets") { if (window.AssetsView) window.AssetsView.render($("#main")); else $("#main").innerHTML = `<div class="empty">Assets aren't available.</div>`; }
+  else if (SP.viewOf(view)) plugView(SP.viewOf(view), parts.slice(1));
   else renderScenes();
   movesSwitch(view, parts);
   paintCollections();
 }
 function render() { renderBase(ui.base); }
+// a plug-in's view (SP.view): drawn into the main area; one that fails says so in a sentence and leaves the app as it is
+function plugView(v, parts) {
+  const main = $("#main");
+  main.innerHTML = "";
+  try { v.render(main, parts.map((p) => { try { return decodeURIComponent(p); } catch { return p; } })); }
+  catch (e) { console.error(e); main.innerHTML = `<div class="view-head"><h1>${esc(v.label)}</h1></div><div class="empty">${esc(v.label)} couldn't be shown: ${esc(e.message || e)}</div>`; }
+}
 
 /* ---------- filters: a Linear-style Filter popover instead of a rail of tags ---------- */
 const STEAL = [[0, "Any"], [2, "★★ and up"], [3, "★★★ only"]];
@@ -1260,7 +1269,7 @@ function renderDetail(s) {
     video = document.createElement("video");
     video.muted = true; video.playsInline = true; video.preload = "auto";
     video.src = fileUrl(f.file); videoFile = f.file;
-    video.onerror = () => { player.innerHTML = `<div class="nofile">Can't play ${esc(f.file)}.<br>Open the toolbox with <b>${SP.cmd("open")}</b> so videos can stream.</div>`; };
+    video.onerror = () => SP.unplayable(player, f.file, { what: "The video of this film", ready: () => { if (player.isConnected) { videoFile = null; renderDetail(s); } } });
   }
   player.append(video);
   d.append(player);
@@ -1988,6 +1997,8 @@ function renderFilms() {
       <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: its scenes in Library, remove it from the library">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
       <div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div></div>`);
     el.prepend(filmPreview(f));
+    const who = f.slug !== "system-moves" && SP.who({ kind: "film", id: f.slug, where: "card" });   // (a plug-in's, core.js)
+    if (who) $(".film-t h3", el).after(who);
     el.onclick = () => (location.hash = `#/film/${f.slug}`);
     $('[data-a="more"]', el)?.addEventListener("click", (e) => { e.stopPropagation(); filmMenu(e.currentTarget, f); });
     grid.append(el);
@@ -2019,6 +2030,8 @@ function renderFilm(slug) {
       ${f.structure ? `<p class="structure">${esc(f.structure)}</p>` : ""}</details></div></div>
     <div class="bigbar"></div><div class="grid"></div></div>`);
   main.append(page);
+  const who = slug !== "system-moves" && SP.who({ kind: "film", id: slug, where: "page" });
+  if (who) $(".view-head .spacer", page).before(who);
   page.querySelectorAll(".sw").forEach((sw) => (sw.onclick = () => copy(sw.dataset.c, `Copied ${sw.dataset.c}`)));
   $(".brief-slot", page).replaceWith(window.Profiles.splitCopy({ ctx: "film", fallback: window.Profiles.NONE, text: "Copy build brief",
     title: `Copy a prompt for ${SP.ai} to rebuild this whole film, scene by scene: as it is, or in one of your profiles`,
@@ -2027,6 +2040,12 @@ function renderFilm(slug) {
   $('[data-a="more"]', page)?.addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
   $('[data-a="filter"]', page).onclick = () => { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); };
   const bar = $(".bigbar", page), hero = $(".hero video", page);
+  hero.onerror = () => {   // not on this Mac (a teammate's film whose video hasn't come yet): said, and brought when it can be
+    if (!hero.isConnected) return;
+    const box = h(`<div class="hero-missing"></div>`);
+    hero.hidden = true; hero.after(box);
+    SP.unplayable(box, f.file, { what: "The video of this film", ready: () => { box.remove(); hero.hidden = false; hero.src = fileUrl(f.file); } });
+  };
   for (const s of f.scenes) bar.append(h(`<div class="seg-s" style="left:${(s.start / f.duration) * 100}%;width:${((s.end - s.start) / f.duration) * 100}%;background:${ROLE_COL[s.role] || "#777"}">${s.end - s.start > f.duration / 30 ? s.id : ""}</div>`));
   const bph = h(`<div class="ph"></div>`); bar.append(bph);
   bar.dataset.film = f.slug;
@@ -2937,6 +2956,49 @@ window.SPNav = {
   recent: () => ($(".rv-pop") ? closeRecent() : openRecent()),
 };
 CR.command?.({ id: "nav.recent", title: "Recently viewed", group: "Tabs", ...(SP.native ? { keys: "⌘Y" } : {}), run: () => openRecent() });
+/* A two-finger swipe sideways steps back or forward in the tab, in a Mac app that leaves the swipe to the page
+   (html.page-swipe; WebKit's own swipe flashed white). It is a swipe only when it starts sideways over nothing that
+   scrolls that way or takes the wheel itself (the timeline does). An arrow comes in from that edge as the fingers move;
+   past FAR the step is taken, and the rest of that gesture (its momentum too) is ignored. */
+if (SP.native && document.documentElement.classList.contains("page-swipe")) {
+  const FAR = 160, IDLE = 180;
+  let acc = 0, mode = null, arrow = null, idle = 0;   // mode, for one gesture: null (undecided), "swipe", "scroll", "done"
+  const scrollsSideways = (el, dx) => {
+    for (; el && el.nodeType === 1 && el !== document.documentElement; el = el.parentElement) {
+      if (el.scrollWidth <= el.clientWidth + 1) continue;
+      const ox = getComputedStyle(el).overflowX;
+      if (ox !== "auto" && ox !== "scroll") continue;
+      if (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true;
+    }
+    return false;
+  };
+  const hide = () => {
+    const a = arrow; arrow = null;
+    if (a) { a.classList.add("out"); setTimeout(() => a.remove(), 200); }
+  };
+  const show = (way, p) => {
+    if (arrow && !arrow.classList.contains(way)) hide();
+    if (!arrow) { arrow = h(`<div class="nav-swipe ${way}" aria-hidden="true">${icon(way === "back" ? "chevron-left" : "chevron-right")}</div>`); document.body.append(arrow); }
+    arrow.style.setProperty("--p", Math.min(1, p).toFixed(3));
+    arrow.classList.toggle("go", p >= 1);
+  };
+  window.addEventListener("wheel", (e) => {
+    clearTimeout(idle);
+    idle = setTimeout(() => { acc = 0; mode = null; hide(); }, IDLE);   // the gesture, momentum and all, is over
+    if (mode === "scroll" || mode === "done") return;
+    if (mode === null) {
+      if (!e.deltaX && !e.deltaY) return;
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.5;
+      if (!sideways || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented || scrollsSideways(e.target, e.deltaX)) { mode = "scroll"; return; }
+      mode = "swipe";
+    }
+    acc += e.deltaX;
+    const way = acc < 0 ? "back" : "fwd";
+    if (!navCan()[way]) return hide();
+    show(way, Math.abs(acc) / FAR);
+    if (Math.abs(acc) >= FAR) { mode = "done"; navStep(way); setTimeout(hide, 140); }
+  }, { passive: true });
+}
 
 // The app's window has no title bar: the top row (the tab strip, and the sidebar's strip above its header) moves
 // the window when dragged where it is empty. The page says where that is; the app does the dragging.

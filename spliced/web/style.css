@@ -385,6 +385,19 @@ select, .bx-select {
 .player { position: relative; background: #000; }
 .player video { display: block; width: 100%; max-height: 340px; background: #000; }
 .player .nofile, .nofile { padding: 40px 20px; text-align: center; color: var(--muted-foreground); font-size: 13px; line-height: 1.7; }
+.nofile.unplayable { display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1.5; }
+.nofile.unplayable b { color: var(--foreground); font-weight: 600; font-size: 13.5px; }
+.nofile.unplayable span { max-width: 46ch; overflow-wrap: anywhere; }
+.nofile.unplayable .icon-btn { margin-top: 8px; }
+.unplayable-bar { width: min(260px, 80%); height: 4px; margin-top: 10px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.unplayable-bar i { display: block; height: 100%; background: var(--primary); transition: width 0.4s linear; }
+.unplayable-bar.busy i { width: 30% !important; animation: unplayable-busy 1.2s ease-in-out infinite; }
+.player .unplayable, .bx-screen .unplayable { color: #a1a1aa; }
+.player .unplayable b, .bx-screen .unplayable b { color: #fafafa; }
+.player .unplayable-bar, .bx-screen .unplayable-bar { background: rgb(255 255 255 / 0.18); }
+.player .unplayable-bar i, .bx-screen .unplayable-bar i { background: #fafafa; }
+.film-page .hero-missing { aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: 12px; background: var(--muted); box-shadow: 0 0 0 1px var(--border); }
+@keyframes unplayable-busy { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .transport { display: flex; align-items: center; gap: 6px; padding: 12px 20px; flex-wrap: wrap; }
 .transport .tc { font: 12.5px var(--mono); color: var(--foreground); min-width: 118px; padding: 0 6px; font-variant-numeric: tabular-nums; }
 .transport .gap { flex: 1; }
@@ -451,6 +464,10 @@ select, .bx-select {
 .film .film-media { border-radius: var(--radius); box-shadow: 0 0 0 1px var(--border); transition: box-shadow 0.15s; }
 .film:hover .film-media { box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-md); }
 .film h3 { margin: 12px 0 2px; font-size: 14.5px; font-weight: 500; letter-spacing: -0.012em; }
+/* what a plug-in's "who" slot puts on a thing (core.js, SP.who): its place only, the look is the plug-in's */
+.sp-who { display: inline-flex; align-items: center; gap: 6px; flex: none; min-width: 0; }
+.film .film-t .sp-who { margin-top: 8px; }
+.view-head .sp-who { margin-left: 4px; }
 .film .film-t { display: flex; align-items: flex-start; gap: 6px; }
 .film .film-t h3 { flex: 1; min-width: 0; }
 .film .film-t .icon-btn { margin-top: 8px; opacity: 0; transition: opacity 0.15s; }
@@ -2056,6 +2073,13 @@ html.sb-off .tabs { left: 0; padding-left: 52px; }
 .tab-nav button:disabled { opacity: 0.35; cursor: default; }
 .tab-nav .i { width: 15px; height: 15px; vertical-align: 0; }
 .rv-pop { position: fixed; z-index: 95; width: min(560px, calc(100vw - 24px)); max-height: min(560px, 75vh); overflow-y: auto; padding: 6px; background: var(--splice-bg-overlay); border-radius: var(--splice-radius-md); box-shadow: var(--splice-shadow-pop), 0 0 0 1px var(--splice-border-subtle); }
+/* the arrow a two-finger swipe brings in from the edge, in the Mac app (html.page-swipe in app.js): --p is how far, 0 to 1 */
+.nav-swipe { --p: 0; position: fixed; top: 50%; z-index: 200; width: 40px; height: 40px; margin-top: -20px; display: grid; place-items: center; border-radius: 50%; pointer-events: none; background: var(--splice-bg-overlay); color: var(--splice-text-secondary); box-shadow: var(--splice-shadow-pop), 0 0 0 1px var(--splice-border-subtle); opacity: calc(0.4 + var(--p) * 0.6); transition: background-color var(--splice-dur-ui) var(--splice-ease-ui), color var(--splice-dur-ui) var(--splice-ease-ui), opacity 160ms var(--splice-ease-out); }
+.nav-swipe.back { left: 0; transform: translateX(calc(-44px + var(--p) * 60px)); }
+.nav-swipe.fwd { right: 0; transform: translateX(calc(44px - var(--p) * 60px)); }
+.nav-swipe.go { background: var(--splice-accent); color: var(--splice-on-accent); }
+.nav-swipe.out { opacity: 0; }
+.nav-swipe svg { width: 18px; height: 18px; }
 .rv-h { padding: 8px 10px 6px; font-size: 12px; color: var(--splice-text-tertiary); }
 .rv-row { width: 100%; display: grid; grid-template-columns: 104px 16px minmax(0, 1fr); align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: var(--splice-radius-sm); text-align: left; color: var(--splice-text); font-size: 13px; }
 .rv-row:hover, .rv-row:focus-visible { background: var(--splice-bg-hover); outline: none; }

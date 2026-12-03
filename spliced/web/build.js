@@ -190,6 +190,7 @@ async function renderList(main) {
   main.innerHTML = "";
   const head = h(`<div class="view-head"><h1>Build</h1><span class="meta">Films in production</span></div>`);
   main.append(head);
+  starters(head);
   let list;
   try { list = await call("/api/productions"); }
   catch { main.append(h(`<div class="empty">Spliced's server isn't answering. Start it with <b>${SP.cmd("open")}</b>.</div>`)); return; }
@@ -254,6 +255,21 @@ async function renderList(main) {
     count: (n, total, q) => (head.querySelector(".meta").textContent = q ? `${n} of ${total} films in production` : "Films in production"),
     // a group whose films are all filtered out goes with them (its heading is the grid's own neighbour)
     after: (root, q) => root.querySelectorAll(".bx-films").forEach((g) => g.previousElementSibling?.classList.toggle("vs-hide", !!q && !g.querySelector(".bx-film:not(.vs-hide)"))) });
+}
+
+/* Other ways to start a film, from installed plug-ins (core.js, SP.slot "build.new"): a button each in the list's
+   heading. One whose function fails is left out. */
+function starters(head) {
+  const made = SP.slots("build.new").map((fn) => { try { return fn(); } catch (e) { console.error(e); return null; } })
+    .filter((x) => x && x.label && typeof x.onclick === "function");
+  if (!made.length) return;
+  head.append(h(`<span class="spacer"></span>`));
+  made.forEach((x, i) => {
+    const b = h(`<button class="icon-btn sm${i === made.length - 1 ? " primary" : ""}" data-a="start-${i}">${x.icon ? icon(x.icon) : ""}${esc(x.label)}</button>`);
+    b.title = x.title || x.label;
+    b.onclick = (e) => { try { x.onclick(e); } catch (er) { console.error(er); toast(er.message || String(er)); } };
+    head.append(b);
+  });
 }
 
 /* ---------- one film ---------- */
@@ -526,7 +542,7 @@ function draw(main) {
   } else if (R) {
     vid = document.createElement("video");
     vid.muted = true; vid.playsInline = true; vid.preload = "auto"; vid.src = fileUrl(R.file);
-    vid.onerror = () => { rs.innerHTML = `<div class="nofile">Can't play ${esc(R.file)}.</div>`; };
+    vid.onerror = () => SP.unplayable(rs, R.file, { what: "This render", ready: () => rs.isConnected && draw($("#main")) });
     rs.append(vid);
     $("#bx-rl", stage).textContent = short(R);
     $("#bx-rl", stage).title = R.name + (R.note ? ` · ${R.note}` : "");
@@ -1013,7 +1029,7 @@ function paneFor(b, ref, force) {
       box.innerHTML = "";
       cvid = document.createElement("video");
       cvid.muted = true; cvid.playsInline = true; cvid.preload = "auto"; cvid.src = fileUrl(C.file); cvid.dataset.file = C.file;
-      cvid.onerror = () => { box.innerHTML = `<div class="nofile">Can't play ${esc(C.file)}.</div>`; };
+      cvid.onerror = () => SP.unplayable(box, C.file, { what: "This render", ready: () => box.isConnected && paneFor(b, ref) });
       box.append(cvid);
     }
     if (b && b.start != null && !C.beats?.[b.id]) $("#bx-sl").insertAdjacentHTML("beforeend", ` <span class="warn">this beat isn't in ${esc(short(C))}: same film time</span>`);
@@ -1047,7 +1063,7 @@ function paneFor(b, ref, force) {
     box.innerHTML = "";
     rvid = document.createElement("video");
     rvid.muted = true; rvid.playsInline = true; rvid.preload = "auto"; rvid.src = fileUrl(file); rvid.dataset.file = file;
-    rvid.onerror = () => { box.innerHTML = `<div class="nofile">Can't play ${esc(file)}.</div>`; };
+    rvid.onerror = () => SP.unplayable(box, file, { what: "The video of this film", ready: () => box.isConnected && refKey === s.key && paneFor(b, s.key) });
     box.append(rvid);
   }
   const go = () => { try { rvid.currentTime = s.start + 0.01; } catch {} };

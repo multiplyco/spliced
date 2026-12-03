@@ -83,3 +83,27 @@ def feedback():
 
 def install_hint(program):
     return {"node": "the stand-in's way to get node", "yt-dlp": "Open the stand-in and let it get ready"}.get(program)
+
+
+def missing_media(path):
+    """A film's video the stand-in keeps elsewhere: reference/away.mp4 it brings, reference/never.mp4 it only knows,
+    reference/fails.mp4 it tries and fails to bring. Anything else isn't its."""
+    if path == "reference/never.mp4":
+        return {"said": "Ada added it, but never sent the video.", "can_bring": False}
+    if path in ("reference/away.mp4", "reference/fails.mp4"):
+        return {"said": "The stand-in keeps it.", "can_bring": True, "size": 3000, "from": "the stand-in"}
+    return None
+
+
+def bring_media(path, progress):
+    import paths, time
+    if path == "reference/fails.mp4":
+        raise RuntimeError("The stand-in's store is offline")
+    dest = paths.resolve(path)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest + ".part", "wb") as f:
+        for n in range(3):
+            f.write(b"\0" * 1000)
+            progress((n + 1) * 1000, 3000)
+            time.sleep(0.05)
+    os.replace(dest + ".part", dest)

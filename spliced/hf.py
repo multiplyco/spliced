@@ -177,7 +177,9 @@ def validate(spec):
         out.append("motion must be an object")
         motion = {}
     if motion.get("base") is not None and motion["base"] not in hfmotion.BASES:
-        out.append(f"motion.base is one of {', '.join(hfmotion.BASES)}")
+        known = hfmotion.bases()   # the kit's, and the project's profiles with a motion of their own
+        if motion["base"] not in known:
+            out.append(f"motion.base is one of {', '.join(known)}")
     for k, lo, hi in (("pace", 0.2, 5), ("bounce", 0, 0.9), ("stagger", 0, 1), ("idle", 0, 3)):
         if motion.get(k) is not None and not (_num(motion[k]) and lo <= motion[k] <= hi):
             out.append(f"motion.{k} must be a number from {lo:g} to {hi:g}")

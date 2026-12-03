@@ -52,7 +52,7 @@ A [plug-in](plugins.md) you have installed beside Spliced can add commands of it
 | `spliced board` | Find scenes, read and edit a board's script, bring one from another workspace, point the open app at one |
 | `spliced film` | Films in production: status, `context` (a short brief for a new AI session), notes, `render` (Remotion or HyperFrames films; for HyperFrames also `--quality`, `--variables`, `--batch`), the storyboard beside the render, `compile`, `edit` and `check` (a HyperFrames film from its `film.json`) |
 | `spliced folders` | The project's folders: list, `add`, `remove` |
-| `spliced profile` | [Profiles](profiles.md): the looks your films are made in, the default, the rules learned. `show`, `new`, `set`, `motion`, `draft`, `digest`, `code`, `learn`, `default`, `bring`, `move-home` |
+| `spliced profile` | [Profiles](profiles.md): the looks your films are made in, the default, the rules learned. `show`, `new`, `set`, `motion` (and `motion import`, a motion tuned as Remotion code brought across as data), `draft`, `digest`, `code`, `learn`, `default`, `bring`, `move-home` |
 
 ## Making films
 

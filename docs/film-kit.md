@@ -64,13 +64,15 @@ A motion profile is how everything in one film moves: how fast things arrive, wh
 | `apple` | Apple-style: springs everywhere, a small bounce on UI |
 | `splice` | Spliced's brand: crisp ease-out arrivals, no bounce |
 
-Add your own in `remotion/src/profiles.ts`, name it in `spliced.json`, and pick the project's default:
+The four are data (`src/lib/motion/kit-profiles.json`), and so is a motion of your own: give a [profile](profiles.md) its own `motion.json`, every role's curve or spring written out (the shape is in [Motion as data](profiles.md#motion-as-data)), and it becomes a motion profile like these four. Both engines read the same file, so a Remotion film and a [HyperFrames](#two-engines) film made in it move on the same curves and springs. Pick the project's default in `spliced.json`:
 
 ```json
 { "profiles": { "acme": "Quick arrivals, a hard stop, no bounce" }, "default_profile": "acme" }
 ```
 
-Every [profile](profiles.md) is a motion profile too, with no code to write. Spliced keeps your profiles in `remotion/src/profiles.generated.ts`: each one's motion (the motion it starts from and what it changes: pace, bounce, stagger, scene changes, how words arrive, float) and its palette, typefaces and logo. The kit works out the rest, so a film made in the profile `acme` uses `motion('acme')` for its moves and `profileTokens('acme')` for its colours, typefaces and logo, and follows the profile when you change it. The file is written whenever a profile changes, on `spliced kit update`, before a render, and with `spliced profile code`; don't edit it. To fine-tune one by hand, add a motion profile with the same name to `remotion/src/profiles.ts`: yours wins.
+A motion you tuned as code in `remotion/src/profiles.ts`, as projects did before, comes across once with `spliced profile motion import acme`: it reads the file without running it, writes `profiles/acme/motion.json`, and says what it couldn't carry over (a function, a spread). From then on the data is the one source, and the entry in `profiles.ts` is no longer used.
+
+Every [profile](profiles.md) is a motion profile too, with no code to write. Spliced keeps your profiles in `remotion/src/profiles.generated.ts`: each one's motion (the motion it starts from and what it changes: pace, bounce, stagger, scene changes, how words arrive, float), its own motion data if it has some, and its palette, typefaces and logo. The kit works out the rest, so a film made in the profile `acme` uses `motion('acme')` for its moves and `profileTokens('acme')` for its colours, typefaces and logo, and follows the profile when you change it. The file is written whenever a profile changes, on `spliced kit update`, before a render, and with `spliced profile code`; don't edit it. To fine-tune a profile by hand that has no motion data of its own, add a motion profile with the same name to `remotion/src/profiles.ts`: yours wins, in Remotion films only.
 
 `spliced motion` checks that a film's motion comes from its profile.
 

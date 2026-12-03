@@ -28,8 +28,9 @@ it is in and current, and whether its packages (Remotion, React) are installed. 
 installs the packages too (say that Remotion is free for individuals and small teams and needs a paid licence above
 that). A clone or new worktree without them gets them from `spliced kit packages`, from opening the project in Spliced,
 or from the first `spliced film render`. The kit's files are Spliced's and are replaced
-by `spliced kit update`: never edit them. A film's own code goes in its folder; a project's own motion profile goes in
-`remotion/src/profiles.ts`. `spliced kit starter` adds the example film `splice-explainer`, the smallest complete film
+by `spliced kit update`: never edit them. A film's own code goes in its folder; a project's own motion profile is data in
+its profile's `profiles/<slug>/motion.json`, which HyperFrames films read too (one only this film needs can go in
+`remotion/src/profiles.ts`). `spliced kit starter` adds the example film `splice-explainer`, the smallest complete film
 to read before building one.
 
 **The red thread is `remotion/src/films/<slug>/storyboard.json`.** Every beat in it has an id (= its key in the film's

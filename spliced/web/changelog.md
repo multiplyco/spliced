@@ -4,6 +4,20 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Your own motion profile moves HyperFrames films too
+2026-12-03
+*A motion profile of your own is now data both engines read, so a Remotion film and a HyperFrames film made in it move the same.*
+
+A profile can have a motion of its own, every role's curve or spring written out in `profiles/<name>/motion.json`.
+Remotion films and HyperFrames films read that one file with the same formulas, so the arrivals, the springs and the
+scene changes are the same whichever engine draws the film, and there is nothing to translate by hand. The built-in
+motions (soft, material, apple, splice) are data in the same shape.
+
+If you tuned a motion as Remotion code in `remotion/src/profiles.ts`, bring it across once with
+`spliced profile motion import <profile>`. It reads the file without running it, says exactly what it couldn't carry
+over (a curve written as a function, say), and writes nothing when a role can't be read. From then on you change the
+motion in `motion.json`, and Profiles, Motion as data in the docs has its shape.
+
 ## A HyperFrames film says when it can't move like its profile
 2026-12-03
 *A HyperFrames film made in a profile whose motion is the project's own now says it moves as soft, instead of doing so silently.*

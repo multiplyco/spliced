@@ -19,7 +19,13 @@ recreate what the reference shows, in its own look).
 Motion is a base (one of the project's motion profiles: the kit's soft, material, apple, splice, or its own) and
 what this look changes about it: pace (how long every move takes, against the base), bounce, stagger, how scenes
 change, how words arrive, and whether things float while held. Each is optional: unset follows the base. They are
-the fields of the film kit's Profile (remotion/src/lib/motion/spec.ts). Spliced writes every profile as code into the
+the fields of the film kit's Profile (remotion/src/lib/motion/spec.ts).
+
+A profile can have a motion of its own, as data: profiles/<slug>/motion.json, every role's curve or spring, the
+stagger, scene change, idle and words (the shape hfmotion.check holds it to; docs/profiles.md, "Motion as data").
+It is then a base like the kit's, named by its slug, and both engines read it: HyperFrames films through hfmotion,
+Remotion films through GENERATED_MOTION in profiles.generated.ts (the kit's data.ts). `motion import` brings one
+across from Remotion code once (tsprofile.py reads remotion/src/profiles.ts without running it). Spliced writes every profile as code into the
 project's remotion/src/profiles.generated.ts (write_code: on every change, `spliced kit update` and `spliced profile code`):
 its motion as data plus its palette, typefaces and logo. The kit derives the full motion profile from them
 (lib/motion/derive.ts), so a film says motion('<profile>') and profileTokens('<profile>') with nothing written by hand.
@@ -47,6 +53,10 @@ its first profile, once, and leaves both files where they were.
                                                     scene changes and word styles: as many as fit, the first leading
                                                     "base" for any of them goes back to the base's own
   spliced profile motion <profile> --from <motion>  start again from a kit motion profile or a saved motion (spliced profile motions)
+  spliced profile motion import <profile> [--from remotion/src/profiles.ts] [--entry <name>] [--force] [--dry-run]
+                                                    a motion profile written as Remotion code, brought across once as the
+                                                    profile's own motion data (motion.json), which both engines read; says
+                                                    what it couldn't carry over, and never replaces motion.json without --force
   spliced profile motions                           the motions to start from: the kit's, the project's, and the ones saved here
   spliced profile save-motion <profile> "<name>"    keep this profile's motion as a starting point for others
   spliced profile draft <profile | "New name"> <file | website>...   copy a brand book, logo, screenshots or a film into
@@ -302,7 +312,7 @@ def _write(path, text):
 def _motion(v):
     """A stored motion as {base, and only the fields it changes}. An old profile's motion was just a base's name."""
     v = {"base": v} if isinstance(v, str) else v if isinstance(v, dict) else {}
-    out = {"base": v.get("base") if v.get("base") in paths.PROFILES else paths.DEFAULT_PROFILE}
+    out = {"base": v.get("base") if v.get("base") in paths.PROFILES or has_own_motion(v.get("base")) else paths.DEFAULT_PROFILE}
     if isinstance(v.get("from"), str) and SLUG.match(v["from"]):
         out["from"] = v["from"]   # the motion it started from (a kit one or a saved one), so the app can say "edited" and reset
     for k, (allowed, _) in MOTION.items():
@@ -478,8 +488,8 @@ def create(name, motion=None, about="", from_film=None, md=None, is_default=Fals
         raise ValueError(f"{name!r} can't be a profile's name")
     if os.path.exists(_dir(slug)):
         raise ValueError(f"there is already a profile called {slug!r}")
-    if motion and motion not in paths.PROFILES:
-        raise ValueError(f"motion is one of {', '.join(paths.PROFILES)}")
+    if motion and motion not in paths.PROFILES and not has_own_motion(motion):
+        raise ValueError(f"motion is one of {', '.join(base_names())}")
     p = {"name": name, "motion": {"base": motion or paths.DEFAULT_PROFILE}, "about": str(about or ""), "palette": [], "font": "", "type": "",
          "scenes": [], "rules": [], "created": now(), "updated": now()}
     body = md or ""
@@ -535,8 +545,8 @@ def set_motion(slug, changes, p=None):
         changes = {k: v for k, v in changes.items() if k != "from"}
     for k, v in changes.items():
         if k == "base":
-            if v not in paths.PROFILES:
-                raise ValueError(f"the base is one of {', '.join(paths.PROFILES)}")
+            if v not in paths.PROFILES and not has_own_motion(v):
+                raise ValueError(f"the base is one of {', '.join(base_names())}")
             m["base"] = v
             m.pop("from", None)
         elif k in MOTION:
@@ -580,11 +590,12 @@ def saved_motions():
 def motions():
     """Every motion a profile can start from: the kit's and the project's motion profiles, then the ones saved here."""
     out = [{"slug": k, "name": k, "about": v, "kind": "kit" if k in KIT_MOTION else "project", "base": k} for k, v in paths.PROFILES.items()]
+    out += [{"slug": k, "name": k, "about": b["feel"], "kind": "project", "base": k} for k, b in motion_bases().items() if k not in paths.PROFILES]
     return out + [{"slug": k, "kind": "saved", "about": "", **v} for k, v in saved_motions().items()]
 
 
 def motion_start(name):
-    if name in paths.PROFILES:
+    if name in paths.PROFILES or has_own_motion(name):
         return {"base": name}
     m = saved_motions().get(name)
     if not m:
@@ -611,6 +622,158 @@ def remove_motion(key):
         raise ValueError(f"no saved motion called {key!r}")
     del d[key]
     _write(motions_file(), json.dumps(d, indent=1, ensure_ascii=False) + "\n")
+
+
+# ---------- a profile's own motion, as data: profiles/<slug>/motion.json ----------
+MOTION_JSON = "motion.json"
+TS_PROFILES = os.path.join(paths.REMOTION, "src", "profiles.ts")
+
+
+def has_own_motion(slug):
+    """Does profile `slug` have a motion of its own (motion.json), so other profiles (and itself) can name it as a base?"""
+    if not isinstance(slug, str) or not SLUG.match(slug):
+        return False
+    try:
+        return os.path.isfile(os.path.join(_dir(slug), MOTION_JSON))
+    except KeyError:
+        return False
+
+
+def motion_data(slug):
+    """(profile `slug`'s own motion as data, what is wrong with it): (None, []) when it has none."""
+    try:
+        with open(os.path.join(_dir(slug), MOTION_JSON), encoding="utf-8") as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return None, []
+    except (OSError, ValueError) as e:
+        return None, [f"{MOTION_JSON} isn't JSON this can read ({e})"]
+    import hfmotion
+    bad = hfmotion.check(d)
+    return (None if bad else d), bad
+
+
+def motion_bases():
+    """{slug: the full motion profile} of every profile with a motion of its own, as hfmotion reads them (HyperFrames
+    films); the Remotion kit gets the same data in profiles.generated.ts (GENERATED_MOTION). One that can't be read is
+    left out, and `profile show` says why."""
+    import hfmotion
+    out = {}
+    for p in every():
+        d, _ = motion_data(p["slug"])
+        if d:
+            out[p["slug"]] = hfmotion.from_data(d, p["slug"])
+    return out
+
+
+def base_names():
+    return list(dict.fromkeys([*paths.PROFILES, *(p["slug"] for p in every() if has_own_motion(p["slug"]))]))
+
+
+def _register(slug, about):
+    """Name a profile's own motion in spliced.json ("profiles"), so boards and the app offer it as a motion profile."""
+    if slug in paths.PROFILES:
+        return False
+    import folders
+    one = str(about or slug).strip().split("\n")[0][:160]
+
+    def add(c):
+        if not isinstance(c.get("profiles"), dict):
+            c["profiles"] = {}
+        c["profiles"][slug] = one
+    folders._write_config(add)
+    paths.PROFILES[slug] = one
+    return True
+
+
+def motion_rows():
+    """KIT_MOTION, and a row in the same shape for every profile with a motion of its own, read from its data, so the
+    app previews it moving as it does (its entrance's curve and seconds, stagger, scene change, words and float)."""
+    import hfmotion
+    out = dict(KIT_MOTION)
+    for slug, b in motion_bases().items():
+        enter = b["roles"]["enter"]
+        curve = enter.get("curve")
+        bz = list(curve) if isinstance(curve, list) else list(hfmotion.CURVES[curve]) if curve in hfmotion.CURVES else KIT_MOTION["soft"]["curve"]
+        out[slug] = {"pace": 1, "bounce": round(max(0.0, 1 - b["roles"]["ui"]["zeta"]), 3) if b["roles"]["ui"]["kind"] == "spring" else 0,
+                     "stagger": b["stagger"], "transition": [OLD.get(b["viewChange"]["kind"], "cut")],
+                     "text": ["grey-to-ink" if b["text"] == "greyToInk" else "sharpen"], "idle": b["idle"], "curve": bz,
+                     "enter": hfmotion.seconds(enter)}
+    return out
+
+
+def import_motion(slug, src=None, entry=None, force=False, dry=False):
+    """Bring a motion profile written as Remotion code (remotion/src/profiles.ts, or `src` in the project) across once,
+    as profile `slug`'s own motion data, which both engines read. Never writes over motion.json without `force`.
+    Returns {"data", "lost", "file", "entry", "written", "base_was", "registered"}; raises ValueError when something
+    the data needs couldn't be read (nothing is written then)."""
+    import tsprofile
+    p = get(slug)
+    path = paths.resolve(src) if src else TS_PROFILES
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        raise ValueError(f"no {paths.rel(path)} to bring a motion profile from" + ("" if src else f" (give the file with --from)"))
+    have = tsprofile.names(text)
+    if not entry:
+        base = p["motion"]["base"]
+        entry = next((x for x in (base, slug) if x in have and x not in KIT_MOTION), have[0] if len(have) == 1 else "")
+        if not entry:
+            raise ValueError(f"which of {paths.rel(path)}'s motion profiles? It has {', '.join(have) or 'none'}: give one with --entry")
+    data, lost, missing = tsprofile.entry(text, entry, slug)
+    if missing:
+        raise ValueError(f"couldn't bring {entry!r} across, so nothing was written. What the data needs and couldn't read:\n  "
+                         + "\n  ".join(missing + lost))
+    dest = os.path.join(_own_dir(slug), MOTION_JSON)
+    if has_own_motion(slug) and not force and not dry:
+        raise ValueError(f"{slug} has a motion of its own already ({shown(dest)}): --force replaces it")
+    data["imported"] = {"from": paths.rel(path), "entry": entry, "at": now()}
+    out = {"data": data, "lost": lost, "file": paths.rel(path), "entry": entry, "written": None, "base_was": p["motion"]["base"], "registered": False}
+    if dry:
+        return out
+    _here(slug)
+    dest = os.path.join(_own_dir(slug), MOTION_JSON)
+    _write(dest, json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    out["written"] = shown(dest)
+    out["registered"] = _register(slug, data.get("feel"))
+    if p["motion"]["base"] != slug:
+        p = get(slug)
+        p["motion"] = {**{k: v for k, v in p["motion"].items() if k != "from"}, "base": slug}
+        p["updated"] = now()
+        _save(slug, p, code=False)
+    write_code()
+    return out
+
+
+def import_lines(r):
+    """What `profile motion import` says: the roles it brought, what it couldn't, and what to do with the old code."""
+    import hfmotion
+    d, slug = r["data"], r["data"]["name"]
+    prof = hfmotion.from_data(d, slug)
+    head = (f"Brought {r['entry']!r} across from {r['file']} into {r['written']}" if r["written"]
+            else f"Would bring {r['entry']!r} across from {r['file']} (nothing written: --dry-run)") + ":"
+    out = [head]
+    for role in hfmotion.ROLES:
+        v, spec = d["roles"][role], prof["roles"][role]
+        what = (f"{v['curve'] if isinstance(v['curve'], str) else 'bezier ' + ', '.join(f'{x:g}' for x in v['curve'])} {v['seconds']:g}s" if "curve" in v
+                else "spring " + ", ".join(f"{k} {x:g}" if not isinstance(x, str) else f"{k} {x}" for k, x in v["spring"].items())
+                + f" (settles in {hfmotion.seconds(spec):g}s)")
+        out.append(f"  {role:11} {what}")
+    t = d.get("text") or {}
+    out.append(f"  stagger {d['stagger']:g}s, scene change {d['viewChange']['kind']} {d['viewChange']['seconds']:g}s, idle {d['idle']:g}"
+               + (f", words {t['style']}" + (f" (grey {t['grey']})" if t.get("grey") else "") if t else ""))
+    out.append("Couldn't carry over:" + ("" if r["lost"] else " nothing, it is all data now."))
+    out += [f"  - {x}" for x in r["lost"]]
+    if r["written"]:
+        out.append(f"Both engines read it now: a Remotion film's motion('{slug}') and a HyperFrames film made in {slug} move on the same curves and springs."
+                   + (f" Its motion base was {r['base_was']}; it is its own now, with what it changes on top." if r["base_was"] not in (slug, r["entry"]) else "")
+                   + (f" Named in spliced.json (\"profiles\"), so boards and the app offer it." if r["registered"] else ""))
+        if r["entry"] == slug:
+            out.append(f"{r['file']} still has {slug!r}: the data wins over it now, so delete that entry when you're ready, and change the motion in {r['written']}.")
+        else:
+            out.append(f"{r['file']}'s {r['entry']!r} is still Remotion code: a profile whose base is {r['entry']} still moves on it in Remotion films.")
+    return out
 
 
 SITE = ".site.md"   # a website Spliced read for a profile: <site>.site.md, its pictures beside it as "<site> logo.svg" ...
@@ -891,8 +1054,9 @@ CODE = os.path.join(paths.REMOTION, "src", "profiles.generated.ts")
 CODE_HEAD = ("// Generated by Spliced from the project's profiles (profiles/<slug>/profile.json and its digest): `spliced profile code`\n"
              "// writes it, and so does every change to a profile and `spliced kit update`. Don't edit it: it is written over.\n"
              "// Each entry is a profile's motion as data (its base and what it changes) and its tokens; the kit derives the motion\n"
-             "// profile (src/lib/motion/derive.ts), so a film says motion('<profile>') and profileTokens('<profile>'). To hand-tune\n"
-             "// one, add an entry with the same name to src/profiles.ts: that one wins.\n")
+             "// profile (src/lib/motion/derive.ts), so a film says motion('<profile>') and profileTokens('<profile>').\n"
+             "// GENERATED_MOTION is each profile's own motion (profiles/<slug>/motion.json), as data: a base like the kit's, read\n"
+             "// with the same formulas by Spliced's HyperFrames films (src/lib/motion/data.ts). Change it there, not here.\n")
 
 
 def _camel(name):
@@ -993,9 +1157,18 @@ def code_text():
     """The file: one profile per block, one field per line (a diff shows what changed)."""
     j = lambda v: json.dumps(v, ensure_ascii=False)
     used = _used_here()
-    blocks = ["  " + j(p["slug"]) + ": {\n" + "".join(f"    {j(k)}: {j(v)},\n" for k, v in code_entry(p).items()) + "  },\n"
-              for p in sorted(every(), key=lambda p: p["slug"]) if not p.get("away") or p["slug"] in used]
-    return CODE_HEAD + "export const GENERATED_PROFILES = {" + ("\n" + "".join(blocks) if blocks else "") + "};\n"
+    ps = [p for p in sorted(every(), key=lambda p: p["slug"]) if not p.get("away") or p["slug"] in used]
+    blocks = ["  " + j(p["slug"]) + ": {\n" + "".join(f"    {j(k)}: {j(v)},\n" for k, v in code_entry(p).items()) + "  },\n" for p in ps]
+    motion = []
+    for p in ps:
+        d, _ = motion_data(p["slug"])
+        if d:
+            d = {k: v for k, v in d.items() if k in ("name", "feel", "roles", "stagger", "viewChange", "idle", "text")}
+            body = "".join(f"      {j(r)}: {j(v)},\n" for r, v in d["roles"].items())
+            motion.append("  " + j(p["slug"]) + ": {\n" + "".join(
+                f"    {j(k)}: {{\n{body}    }},\n" if k == "roles" else f"    {j(k)}: {j(v)},\n" for k, v in d.items()) + "  },\n")
+    return (CODE_HEAD + "export const GENERATED_PROFILES = {" + ("\n" + "".join(blocks) if blocks else "") + "};\n"
+            + "export const GENERATED_MOTION = {" + ("\n" + "".join(motion) if motion else "") + "};\n")
 
 
 def write_code(always=False):
@@ -1020,10 +1193,30 @@ def write_code(always=False):
 def motion_lines(m, slug=""):
     """A profile's motion as an agent builds with it: the base, then each thing the look changes."""
     base = m["base"]
-    out = [f"Base: `{base}` ({paths.PROFILES.get(base, '')})."]
+    own, bad = motion_data(base) if has_own_motion(base) else (None, [])
+    if own:
+        where_ = f"{where(base)}/{MOTION_JSON}"
+        out = [f"Base: `{base}`, " + ("this profile's own motion" if base == slug else "the profile's own motion") + f", as data ({where_}): "
+               "both engines read it, so a Remotion film and a HyperFrames film move on the same curves and springs. "
+               f"{own.get('feel') or ''}".rstrip()]
+        for r, v in own["roles"].items():
+            out.append(f"  - {r}: " + (f"{v['curve'] if isinstance(v['curve'], str) else 'bezier ' + str(v['curve'])} {v['seconds']:g}s" if "curve" in v
+                                       else "spring " + json.dumps(v["spring"])) + (f" ({v['source']})" if v.get("source") else ""))
+        out.append(f"  - stagger {own['stagger']:g}s, view change {own['viewChange']['kind']} {own['viewChange']['seconds']:g}s, idle {own['idle']:g}"
+                   + (f", words {own['text']['style']}" if own.get("text") else ""))
+        out.append(f"  To change it, edit {where_} (the shape is in the docs: Profiles, Motion as data); Spliced writes it into the film kit.")
+    elif bad:
+        out = [f"Base: `{base}`, but its {MOTION_JSON} can't be used, so films move as {paths.DEFAULT_PROFILE}: " + "; ".join(bad)]
+    else:
+        out = [f"Base: `{base}` ({paths.PROFILES.get(base, '')})."]
+        if base not in KIT_MOTION and os.path.isfile(TS_PROFILES):
+            out.append(f"`{base}` is Remotion code in remotion/src/profiles.ts, which a HyperFrames film can't read: "
+                       f"`{paths.CLI} profile motion import {slug or '<profile>'}` brings it across once, as data both engines read.")
     changed = [k for k in MOTION if k in m]
     name = slug or "<profile>"
     if not changed:
+        if own and base == name:
+            return out + [f"Nothing changed on top: `const m = motion('{name}')` from lib/motion moves exactly as its {MOTION_JSON} says, and so does a HyperFrames film made in it."]
         return out + [f"Nothing changed from the base: motion('{name}') moves like motion('{base}')."]
     for k in changed:
         v = m[k]
@@ -1039,8 +1232,9 @@ def motion_lines(m, slug=""):
                "remotion/src/profiles.generated.ts whenever it changes, and the kit derives it from "
                f"`{base}`: every move's seconds times pace, the bounce on UI and emphasis, stagger and idle as above, and the "
                "view change and word style from the first ones the kit has a helper for. Use the other scene changes and word "
-               "styles where a beat calls for them, so the film varies inside the look. To hand-tune it, add an entry named "
-               f"'{name}' to remotion/src/profiles.ts: it wins.")
+               "styles where a beat calls for them, so the film varies inside the look. "
+               + ("A HyperFrames film made in it derives the same from the same data." if own else
+                  f"To hand-tune it, add an entry named '{name}' to remotion/src/profiles.ts: it wins (a profile with motion data of its own moves on that instead)."))
     return out
 
 
@@ -1098,7 +1292,10 @@ def main():
     x = sub.add_parser("set"); x.add_argument("profile")
     for f in ("name", "about", "font", "font-source", "text-font", "text-font-source", "type", "palette"):
         x.add_argument(f"--{f}")
-    x = sub.add_parser("motion"); x.add_argument("profile"); x.add_argument("--base"); x.add_argument("--from", dest="start")
+    x = sub.add_parser("motion"); x.add_argument("profile"); x.add_argument("rest", nargs="?", help="motion import <profile>: the profile")
+    x.add_argument("--base"); x.add_argument("--from", dest="start", help="a motion to start again from; with import, the file to read")
+    x.add_argument("--entry", help="import: the motion profile's name in the file"); x.add_argument("--force", action="store_true")
+    x.add_argument("--dry-run", action="store_true", help="import: say what it would bring, write nothing")
     for f in MOTION:
         x.add_argument(f"--{f}")
     sub.add_parser("motions")
@@ -1148,7 +1345,12 @@ def main():
         elif a.cmd == "set":
             p = update(a.profile, {k: getattr(a, k) for k in ("name", "about", "font", "font_source", "text_font", "text_font_source", "type", "palette")})
             print(f"{p['slug']}: saved")
+        elif a.cmd == "motion" and a.profile == "import" and a.rest:
+            print("\n".join(import_lines(import_motion(a.rest, a.start, a.entry, a.force, a.dry_run))))
         elif a.cmd == "motion":
+            if a.rest:
+                sys.exit(f"`{paths.CLI} profile motion <profile>` changes a profile's motion; "
+                         f"`{paths.CLI} profile motion import <profile>` brings one across from remotion/src/profiles.ts")
             ch = {k: getattr(a, k) for k in ("base", *MOTION) if getattr(a, k) is not None}
             if a.start:
                 ch["from"] = a.start

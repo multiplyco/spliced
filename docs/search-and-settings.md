@@ -60,5 +60,10 @@ keys, and nothing that names you or your project. Your machine is one random id,
 forgotten when you stop. It goes to PostHog, on its servers in the EU, a few events at a time.
 
 It stays off, whatever was chosen, with `DO_NOT_TRACK=1`, `SPLICED_NO_ANALYTICS=1` or `SPLICED_OFFLINE=1`, and for
-everyone who opens a project whose `spliced.json` says `"analytics": false`. A plug-in can make it on by default
-instead, and then says so once, with the way to turn it off in Settings.
+everyone who opens a project whose `spliced.json` says `"analytics": false`. A plug-in can word the question its own
+way, never turn sharing on.
+
+Apart from usage, the daily check for a newer version asks spliced.video, which counts how many copies of Spliced are
+in use: the version, how it was installed, your system and whether this machine has asked before. No id, and nothing
+about you or your project. `spliced analytics off --all` leaves your machine out of the count too, and
+`spliced setup --no-analytics` sets Spliced up with no analytics at all. The same switches as above turn it off.

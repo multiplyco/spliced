@@ -20,13 +20,13 @@ A [plug-in](plugins.md) you have installed beside Spliced can add commands of it
 
 | Command | What it does |
 | --- | --- |
-| `spliced setup [<folder>]` | Everything in one go: a project, your AI's skills, what renders its films (the film kit and its example film, rendered, or with `--engine hyperframes` HyperFrames' command line and Chrome), the app. Safe to run again, and what brings a project up to date after an update |
+| `spliced setup [<folder>]` | Everything in one go: a project, your AI's skills, what renders its films (the film kit and its example film, rendered, or with `--engine hyperframes` HyperFrames' command line and Chrome), the app. Safe to run again, and what brings a project up to date after an update. `--no-analytics`: no analytics at all on this machine |
 | `spliced init [<folder>]` | Start a new project and nothing else: `spliced.json` and an empty library. `--engine remotion` (the default) or `hyperframes` |
 | `spliced open` | Start the app in the browser. The server stays up until Ctrl+C. `--background` starts it and gives the terminal back, `--stop` stops it. `--port`, `--no-open` |
 | `spliced doctor` | What this machine and project can do now, and the step that unlocks the next thing. `--json` |
 | `spliced update` | Whether a newer Spliced is out, and the command that gets it. `--json` |
 | `spliced projects` | The projects you have opened on this machine, and which are running now |
-| `spliced analytics` | Whether anonymous usage is shared with Spliced's makers, and what it holds. `on` (only in your own terminal) or `off`. Off until you choose. See [Settings](search-and-settings.md) |
+| `spliced analytics` | Whether anonymous usage is shared with Spliced's makers, and what it holds. `on` (only in your own terminal) or `off`; `off --all` also leaves this machine out of the count of copies in use. Off until you choose. See [Settings](search-and-settings.md) |
 | `spliced agents install` | Spliced's skills, a section in `AGENTS.md` and its MCP server. A skill file you changed is kept; `--force` replaces it. `--lean` for [lighter Claude Code sessions](connect-your-ai.md) (`--keep <server>`, `--keep-connectors`, `--lean off`) |
 | `spliced agents context` | What a Claude Code session in this project loads, and how to slim it. Changes nothing |
 | `spliced connect` | Add this project's tools to an AI app: `claude-desktop`, `cursor`, `codex`. `--remove`, `--dry-run` |

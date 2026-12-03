@@ -1,10 +1,11 @@
 """spliced update: whether a newer Spliced is out, asked rarely, of a stand-in here, and never when told not to."""
-import json, os, shutil, subprocess, sys, unittest
+import http.server, json, os, shutil, subprocess, sys, tempfile, threading, unittest
+from urllib.parse import parse_qs, urlsplit
 
 import support
 
 
-class Update(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         self.root = support.project(self)
         self.latest = os.path.join(os.path.dirname(self.root), "latest.json")   # what the registry would answer
@@ -21,6 +22,8 @@ class Update(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout
 
+
+class Update(Base):
     def test_a_newer_one_is_said_with_the_command_that_gets_it(self):
         u = json.loads(self.update("--json"))
         self.assertEqual((u["latest"], u["newer"], u["off"]), ("99.1.0", True, False))
@@ -75,6 +78,59 @@ class Update(unittest.TestCase):
         with open(cfg, "w") as f:
             json.dump(c, f)
         self.assertTrue(json.loads(self.update("--json"))["off"], 'spliced.json "updates": false')
+
+
+class Counted(http.server.BaseHTTPRequestHandler):
+    """spliced.video's /api/latest, stood in: what it was asked, and the newest version."""
+    asked = []
+
+    def do_GET(self):
+        Counted.asked.append(parse_qs(urlsplit(self.path).query))
+        body = json.dumps({"version": "99.3.0"}).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+class Count(Base):
+    """The daily check is counted by spliced.video (no id), unless a switch says no; npm answers when it can't."""
+    def setUp(self):
+        super().setUp()
+        self.srv = http.server.HTTPServer(("127.0.0.1", 0), Counted)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+        Counted.asked = []
+        self.cfg = tempfile.mkdtemp(prefix="spliced-count-")
+        self.addCleanup(shutil.rmtree, self.cfg, ignore_errors=True)
+
+    def counted(self, *args, **env):
+        e = {"SPLICED_COUNT_URL": f"http://127.0.0.1:{self.srv.server_port}/api/latest", "XDG_CONFIG_HOME": self.cfg, "DO_NOT_TRACK": "", **env}
+        return json.loads(self.update("--json", *args, **e))
+
+    def test_counted_with_no_id_and_first_only_once(self):
+        self.assertEqual(self.counted()["latest"], "99.3.0", "spliced.video answers")
+        self.counted()
+        first, second = Counted.asked
+        self.assertEqual(sorted(first), ["first", "install", "os", "v"], "only these names, never an id")
+        self.assertEqual((first["first"], second["first"]), (["1"], ["0"]))
+        with open(os.path.join(self.cfg, "spliced", "settings.json")) as f:
+            self.assertEqual(json.load(f), {"counted": True}, "all that is kept: that this machine was counted")
+
+    def test_every_switch_leaves_it_out_and_npm_answers(self):
+        for env in ({"DO_NOT_TRACK": "1"}, {"SPLICED_NO_ANALYTICS": "1"}):
+            self.assertEqual(self.counted(**env)["latest"], "99.1.0", env)
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "analytics", "off", "--all"],
+                           env={**os.environ, "XDG_CONFIG_HOME": self.cfg}, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.counted()["latest"], "99.1.0")
+        self.assertEqual(Counted.asked, [], "nothing was counted")
+
+    def test_when_spliced_video_cant_be_reached_npm_answers(self):
+        self.srv.shutdown(); self.srv.server_close()
+        self.srv.shutdown = self.srv.server_close = lambda: None
+        self.assertEqual(self.counted()["latest"], "99.1.0")
 
 
 if __name__ == "__main__":

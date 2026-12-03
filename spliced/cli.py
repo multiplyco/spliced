@@ -180,13 +180,22 @@ def setup(args):
     missing. After an update of Spliced it is also what brings a project's skills and film kit up to date.
 
       spliced setup [<folder>] [--name <name>] [--engine remotion|hyperframes] [--no-kit] [--no-render] [--no-open]
+                    [--no-analytics]
 
     What renders the films is the project's engine (spliced.json "engine"): for a new project, Remotion (the film
     kit, and its example film rendered) unless --engine hyperframes or a plug-in names another default; a project that
     names none uses Remotion, unless all it has is HyperFrames films. --engine on a project that has one switches it.
+
+    --no-analytics: Spliced with no analytics at all on this machine. Usage is never shared (the app doesn't ask) and
+    the daily check for a newer version isn't counted (analytics.py); `spliced analytics on` changes it later.
     """
     import subprocess
     flags = {x for x in args if x.startswith("--")}
+    if "--no-analytics" in flags:
+        import analytics
+        analytics.choose(False, everything=True)
+        print("No analytics on this machine: usage is never shared and nothing is counted. Change it: "
+              f"{analytics._cli()} analytics on")
     opt = lambda o: next((args[i + 1] for i, x in enumerate(args) if x == o and i + 1 < len(args)), None)
     name, engine = opt("--name"), opt("--engine")
     if engine is not None and engine not in ENGINES:
@@ -573,7 +582,7 @@ def main():
         sys.exit(locate.NO_PROJECT)
     if project:
         os.environ["SPLICED_PROJECT"] = project
-    note_command(name if name in COMMANDS else "plugin", project)
+    note_command(name, project)   # Spliced's or a plug-in's, by its name (never its arguments)
     # a plug-in's command runs as Spliced's own tools do, with Spliced's folder on its path (plugins.py)
     script = os.path.join(HERE, COMMANDS[name][0]) if name in COMMANDS else added[name]["script"]
     env = os.environ if name in COMMANDS else __import__("plugins").command_env()

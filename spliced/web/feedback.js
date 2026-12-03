@@ -1,10 +1,11 @@
 /* Share feedback: what the person writes, where they are, and what tells us what happened (the versions, the page's
    recent errors and, in the Mac app, the end of its logs), with a picture of the window in the Mac app. The sheet shows
-   every line that goes before anything is sent, and nothing goes until the person presses the button.
+   every line that goes before anything is sent, and nothing goes until the person presses Send.
 
-   Where it goes: a plug-in's SP.slot("feedback.send", {label, note, send}) (core.js) sends it on. Otherwise a new issue
-   on Spliced's GitHub (SPLICED.issues, from package.json's "bugs") opens filled in, for the person to read and post
-   from their own account, with the picture on the clipboard to paste there. With neither, the report is copied.
+   Every copy sends it the same way: to this server (POST /api/feedback, feedback.py), which sends it on to the people
+   who make Spliced, who file it in their issue tracker. GET /api/feedback says what the server adds (how this copy was
+   installed, and who sends it when a plug-in knows: an account) and where it goes, so the sheet shows that too. An
+   email address is optional, for an answer. When it can't be sent (offline), the report can be copied instead.
    Home folders are written ~ and anything that looks like a key is blanked here, before the sheet shows it. */
 window.Feedback = (() => {
 "use strict";
@@ -13,7 +14,6 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const ico = (n) => (window.icon ? window.icon(n) : "");
 const say = (m, ms = 4000) => window.crToast?.(m, ms);
-const URL_MAX = 7000;   // a new GitHub issue's address, body and all: the logs are cut from the top until it fits
 
 /** A line as it may leave this Mac: no home folder, nothing that looks like a key, a token or a password. */
 function scrub(s) {
@@ -33,6 +33,7 @@ async function gather(about) {
   // the sheet is drawn over it). An app older than this answers null.
   const app = SP.native ? await wait(SP.native.ask("feedback"), 3000) : null;
   const info = await wait(fetch("/api/info").then((r) => (r.ok ? r.json() : null)), 2000);
+  const ours = (await wait(fetch("/api/feedback").then((r) => (r.ok ? r.json() : null)), 2000)) || {};   // feedback.py: what the server adds
   const details = [
     ["Spliced", `${SPLICED.version || "?"}${SPLICED.build ? ` (${SPLICED.build})` : ""}`],
     app?.app && ["Mac app", `${app.app}${app.build ? ` (${app.build})` : ""}${app.kind ? `, ${app.kind}` : ""}`],
@@ -43,12 +44,13 @@ async function gather(about) {
     info?.plugins?.loaded?.length && ["Plug-ins", info.plugins.loaded.join(", ")],
     info?.plugins?.problems?.length && ["Plug-in problems", info.plugins.problems.join(" ")],
     app?.where && ["The app's folder", app.where],
+    ...Object.entries(ours.details || {}),
     about && ["About", about],
   ].filter(Boolean).map(([k, v]) => [k, scrub(v)]);
   const logs = {};
   if (app?.server_log) logs["Server log"] = scrub(tail(app.server_log, 80));
   if (app?.update_log) logs["update.log"] = scrub(tail(app.update_log, 40));
-  return { details, errors: SP.errors().map(scrub), logs, screenshot: app?.screenshot || null };
+  return { details, errors: SP.errors().map(scrub), logs, screenshot: app?.screenshot || null, from: ours.from || "", to: ours.to || "" };
 }
 
 /** Everything but the words and the picture, as Markdown; `lines` cuts each log to its last lines (0: no logs). */
@@ -74,37 +76,24 @@ const titleOf = (text, about) => {
   return first.length > 80 ? first.slice(0, 77).trimEnd() + "…" : first;
 };
 
-/** A new issue on GitHub, filled in, in an address short enough to open: the logs shrink until it fits. */
-function githubUrl(r, g) {
-  const url = (body) => `${SPLICED.issues}/new?title=${encodeURIComponent(r.title)}&body=${encodeURIComponent(body)}`;
-  for (const lines of [80, 40, 20, 10, 0]) {
-    const u = url(`${r.text}\n\n${detailsMd(g, lines)}`);
-    if (u.length <= URL_MAX) return u;
-  }
-  return url(`${r.text}\n\n${g.details.map(([k, v]) => `- **${k}:** ${v}`).join("\n")}`).slice(0, URL_MAX);
-}
-
 let opening = false;
 async function open({ about = "" } = {}) {
   if (opening || $(".fb-scrim")) return;
   opening = true;
   let g;
   try { g = await gather(about); } finally { opening = false; }
-  const dest = SP.slots("feedback.send").find((x) => x && typeof x.send === "function");
-  const github = !dest && /^https:\/\//.test(SPLICED.issues || "");
-  const verb = dest ? dest.label || "Send" : github ? "Continue on GitHub" : "Copy the report";
-  const note = dest ? dest.note || "" : github
-    ? `Opens a new issue on GitHub with all of this filled in, for you to read and post from your GitHub account. Issues there are public.${g.screenshot ? " The picture is copied: paste it into the issue with ⌘V." : ""}`
-    : "Copies all of this, to paste wherever you report problems.";
+  const note = `Goes to the people who make Spliced${g.to ? ` (through ${g.to})` : ""}, with what is shown here and nothing else from your project.`;
   let withShot = !!g.screenshot;
   const scrim = h(`<div class="fb-scrim"><form class="fb-sheet" role="dialog" aria-label="Share feedback">
     <div class="fb-head"><b>Share feedback</b><span class="spacer"></span><button type="button" class="icon-btn sm ghost sq" data-a="close" title="Close without sending (Esc)" aria-label="Close">${ico("x")}</button></div>
     <textarea rows="5" placeholder="What happened, or what would make Spliced better?" aria-label="Your feedback" title="What happened, or what would make Spliced better"></textarea>
+    ${g.from ? `<p class="fb-from" title="Who it comes from, so an answer can reach you">From ${esc(g.from)}</p>`
+      : `<input class="fb-email" type="email" autocomplete="email" spellcheck="false" placeholder="Your email, if you'd like an answer (optional)" aria-label="Your email" title="Where an answer goes. Leave it empty to send it without one">`}
     ${g.screenshot ? `<label class="fb-shot" title="A picture of this window as it was when you opened this. Untick to leave it out"><input type="checkbox" checked><span>Include a picture of the window</span><img src="${esc(g.screenshot)}" alt="This window"></label>` : ""}
     <details class="fb-more"><summary title="Everything that goes with what you write, exactly as it will be sent">What's included</summary><pre></pre></details>
-    <div class="fb-foot"><span class="fb-note">${esc(note)}</span><button type="button" class="icon-btn sm ghost" data-a="close" title="Close without sending (Esc)">Cancel</button><button class="icon-btn sm primary" data-a="go" title="${esc(note || verb)}" disabled>${esc(verb)}</button></div>
+    <div class="fb-foot"><span class="fb-note">${esc(note)}</span><button type="button" class="icon-btn sm ghost" data-a="copy" title="Copy all of it, to paste wherever you report problems" hidden>Copy the report</button><button type="button" class="icon-btn sm ghost" data-a="close" title="Close without sending (Esc)">Cancel</button><button class="icon-btn sm primary" data-a="go" title="${esc(note)}" disabled>Send</button></div>
   </form></div>`);
-  const ta = $("textarea", scrim), go = $('[data-a="go"]', scrim), noteEl = $(".fb-note", scrim), form = $("form", scrim);
+  const ta = $("textarea", scrim), go = $('[data-a="go"]', scrim), copyB = $('[data-a="copy"]', scrim), noteEl = $(".fb-note", scrim), form = $("form", scrim), mail = $(".fb-email", scrim);
   $("pre", scrim).textContent = detailsText(g);
   const close = () => { scrim.remove(); document.removeEventListener("keydown", key, true); };
   const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } };
@@ -113,30 +102,28 @@ async function open({ about = "" } = {}) {
   scrim.addEventListener("mousedown", (e) => { if (e.target === scrim) close(); });
   ta.oninput = () => (go.disabled = !ta.value.trim());
   $(".fb-shot input", scrim)?.addEventListener("change", (e) => { withShot = e.target.checked; $(".fb-shot", scrim).classList.toggle("off", !withShot); });
+  const make = () => {
+    const text = ta.value.trim();
+    const r = { text, title: titleOf(text, about), email: mail ? mail.value.trim() : "", where: SP.context().hash, details: Object.fromEntries(g.details),
+      errors: g.errors, logs: g.logs, screenshot: withShot ? g.screenshot : null };
+    return r;
+  };
+  copyB.onclick = () => {
+    const r = make();
+    navigator.clipboard?.writeText(`# ${r.title}\n\n${r.text}\n\n${detailsMd(g)}`).then(() => { close(); say("Copied. Paste it wherever you report problems"); },
+      () => { noteEl.textContent = "Couldn't copy: select the text under What's included and copy it."; noteEl.classList.add("bad"); });
+  };
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const text = ta.value.trim();
-    if (!text) return ta.focus();
-    const report = { text, title: titleOf(text, about), where: SP.context().hash, details: Object.fromEntries(g.details), errors: g.errors,
-      logs: g.logs, screenshot: withShot ? g.screenshot : null };
-    report.body = `${text}\n\n${detailsMd(g)}`;
-    if (dest) {
-      go.disabled = true; go.textContent = "Sending…"; noteEl.classList.remove("bad");
-      const r = await Promise.resolve().then(() => dest.send(report)).catch((err) => ({ ok: false, message: String(err?.message || err || "") }));
-      if (r?.ok) { close(); say(r.message || "Sent. Thank you"); return; }
-      go.disabled = false; go.textContent = verb;
-      noteEl.textContent = r?.message || "It didn't go through. Try again in a moment."; noteEl.classList.add("bad");
-      return;
-    }
-    if (github) {
-      window.open(githubUrl(report, g), "_blank", "noopener");   // first, while the click still counts as one
-      if (withShot) SP.native?.ask("copyImage", { data: g.screenshot });
-      close();
-      say(withShot ? "The issue is open on GitHub. Paste the picture into it with ⌘V" : "The issue is open on GitHub", 6000);
-      return;
-    }
-    navigator.clipboard?.writeText(`# ${report.title}\n\n${report.body}`).then(() => { close(); say("Copied. Paste it wherever you report problems"); },
-      () => { noteEl.textContent = "Couldn't copy: select the text under What's included and copy it."; noteEl.classList.add("bad"); });
+    if (!ta.value.trim()) return ta.focus();
+    if (mail && mail.value.trim() && !mail.checkValidity()) { noteEl.textContent = "That email address doesn't look right. Fix it, or leave it empty."; noteEl.classList.add("bad"); return mail.focus(); }
+    go.disabled = true; go.textContent = "Sending…"; noteEl.classList.remove("bad");
+    const res = await fetch("/api/feedback", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(make()) }).catch(() => null);
+    const a = res ? await res.json().catch(() => ({})) : {};
+    if (res?.ok && a.ok) { close(); say(a.message || "Sent. Thank you"); return; }
+    go.disabled = false; go.textContent = "Send again";
+    noteEl.textContent = a.error || "It couldn't be sent just now. Send it again, or copy it."; noteEl.classList.add("bad");
+    copyB.hidden = false;
   };
   document.body.append(scrim);
   ta.focus();

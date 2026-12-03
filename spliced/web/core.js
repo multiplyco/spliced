@@ -71,10 +71,6 @@ window.SP = {
                       kind is "film" (a reference film, id its slug), "profile" (id its slug) or "styles" (the
                       library's STYLES.md, id ""); where is "card" (a film's card in Films, a profile's in Profiles)
                       or "page" (its page's heading, and the Styles view's). SP.who(...) is what the app calls
-     "feedback.send"  {label, note, send(report)}: where Share feedback sends a report (web/feedback.js) in place of
-                      a new GitHub issue. label is the button's word ("Send"), note the line beside it; send resolves
-                      to {ok, message}. report is what the sheet showed: {text, title, where, details, errors, logs,
-                      screenshot (a JPEG data URL, or null), body (all of it as Markdown, without the picture)}
    (SP.context(), below, says where the person is: the view, and the scene, film, board or beat on screen.)
    SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button in the sidebar's bottom section, after What's
    new and above the settings (a status, a panel: not a view),

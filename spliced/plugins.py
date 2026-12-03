@@ -46,6 +46,9 @@ is imported when a command, the server or the MCP server needs it, and may defin
       analytics` say. "properties" are fixed names added to every event and to the count of copies, so the plug-in's
       users can be told apart (short names only: analytics.clean keeps the rest out). Sharing stays off until the
       person chooses: a plug-in can never turn it on.
+  feedback() -> {"details": {label: value}, "from": "an email address"}
+      What a report from Share feedback (feedback.py) says about who sent it: lines such as the account or the edition,
+      and the address an answer goes to. The sheet shows them before anything is sent.
   install_hint(program) -> str or None
       How to get a program this machine lacks: a command, or a sentence that starts with a capital. For "node" it is
       asked when Homebrew isn't here to do it; for "yt-dlp" and "ffmpeg" before Homebrew (paths.get_program), so a
@@ -225,6 +228,19 @@ def prepare(env=None):
     for name, fn in hooks("environ"):
         _call(name, fn, env)
     return env
+
+
+def feedback():
+    """What the plug-ins say a Share feedback report carries about who sent it: {"details": {...}, "from": ""}."""
+    out = {"details": {}, "from": ""}
+    for name, fn in hooks("feedback"):
+        got = _call(name, fn, default=None)
+        if isinstance(got, dict):
+            if isinstance(got.get("details"), dict):
+                out["details"].update({str(k): str(v) for k, v in got["details"].items() if v})
+            if isinstance(got.get("from"), str) and got["from"] and not out["from"]:
+                out["from"] = got["from"]
+    return out
 
 
 def install_hint(program):

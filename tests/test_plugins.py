@@ -101,6 +101,8 @@ class Commands(unittest.TestCase):
             plugins._LOADED, plugins._FAILED[:] = None, []
             self.assertEqual(plugins.install_hint("node"), "the stand-in's way to get node")
             self.assertIsNone(plugins.install_hint("ffmpeg"))
+            self.assertEqual(plugins.feedback(), {"details": {"Edition": "stand-in"}, "from": "someone@example.com"},
+                             "what a Share feedback report says about who sent it")
         finally:
             sys.path.remove(GOOD)
             plugins._LOADED, plugins._FAILED[:] = None, []

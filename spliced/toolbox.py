@@ -47,6 +47,7 @@ API:
   GET  /api/analytics        whether usage is shared from this machine, and what it holds (analytics.py)
   POST /api/analytics {event, props}   one usage event, kept only when the person shares usage
   POST /api/analytics/choice {on: bool}   the person's choice (Settings, or the one-time ask)
+  GET  /api/feedback   what goes with a report from this copy   POST /api/feedback {text, email?, ...}   Share feedback, sent on (feedback.py)
   GET  /api/fonts            the font families on this machine, and whether Google Fonts may be offered (spliced.json "google_fonts")
 Film previews: HyperFrames films are pages an agent wrote, so they are served by preview.py on a second port (its
 number in /api/boot.js and .cache/server.json, "preview"), sandboxed, and nothing from that origin is answered here.
@@ -294,11 +295,14 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             with LOCK:
                 return self._json(200, {"root": ROOT, "rev": STATE[0]["rev"], "live_tabs": LIVE[0], "boards": list(STATE[0]["boards"]),
                                         "plugins": {"loaded": [n for n, _ in plugins.loaded()], "web": plugins.web(), "problems": plugins.problems()}})
+        if self.path == "/api/feedback":   # what goes with a report from this copy, shown before it is sent (feedback.py)
+            import feedback
+            return self._json(200, feedback.about())
         if self.path.startswith("/api/events"):
             return self._events()
         url = urlsplit(self.path)
         if url.path == "/api/boot.js":  # what the app needs to know about the project before anything else runs
-            boot = {"project": paths.NAME, "brand": paths.BRAND, "profiles": paths.PROFILES, "default_profile": paths.DEFAULT_PROFILE, "google_fonts": paths.CONFIG.get("google_fonts", True) is not False, "analytics": analytics.status(paths.CONFIG)["on"], "cli": CLI, "ai": runners.called(), "version": paths.VERSION, "build": paths.BUILD, "issues": paths.ISSUES,
+            boot = {"project": paths.NAME, "brand": paths.BRAND, "profiles": paths.PROFILES, "default_profile": paths.DEFAULT_PROFILE, "google_fonts": paths.CONFIG.get("google_fonts", True) is not False, "analytics": analytics.status(paths.CONFIG)["on"], "cli": CLI, "ai": runners.called(), "version": paths.VERSION, "build": paths.BUILD,
                     "preview": PREVIEW[0].url if PREVIEW[0] else None,   # where the film preview serves (preview.py, its secret in the address): Build frames HyperFrames films from there
                     "folders": paths.reload_folders()}   # how the project sorts its films, boards and assets (spliced folders)
             if os.path.isfile(os.path.join(WEB_REAL, "intro.mp4")):  # the introduction film, when the app ships one: the welcome plays it
@@ -654,6 +658,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         body = self._body()
         if body is None:
             return self._json(400, {"error": "expected JSON"})
+        if urlsplit(self.path).path == "/api/feedback":
+            # Share feedback: {text, title, email?, where, details, errors, logs, screenshot?}, sent on (feedback.py)
+            import feedback
+            return self._json(*feedback.send(body))
         if urlsplit(self.path).path == "/api/media":
             # bring a missing media file, when a plug-in can (bring.py): {file}; GET /api/media says how far it has come
             st, _ = bring.start(str(body.get("file") or ""))

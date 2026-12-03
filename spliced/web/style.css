@@ -2882,3 +2882,6 @@ body.dropping[data-drop-profile][data-drop-link]::after { content: "Drop to draf
 .fb-foot { display: flex; align-items: center; gap: 8px; }
 .fb-note { flex: 1; font-size: 12px; line-height: 1.4; color: var(--muted-foreground); }
 .fb-note.bad { color: var(--splice-danger, #e5484d); }
+.fb-email { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font: inherit; font-size: 13px; }
+.fb-email:focus { outline: none; border-color: var(--splice-accent); }
+.fb-from { margin: 0; font-size: 12.5px; color: var(--muted-foreground); }

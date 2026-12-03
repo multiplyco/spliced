@@ -437,12 +437,6 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
             answer(true)
         case "feedback":   // Share feedback (web/feedback.js): the app's side of a report, and a picture of the window now
             feedbackDetails { answer($0) }
-        case "copyImage":   // Share feedback's picture, to paste into the GitHub issue it opens: {data: a data URL}
-            let s = body["data"] as? String ?? ""
-            guard let comma = s.firstIndex(of: ","), let data = Data(base64Encoded: String(s[s.index(after: comma)...])),
-                  let image = NSImage(data: data) else { return answer(false) }
-            NSPasteboard.general.clearContents()
-            answer(NSPasteboard.general.writeObjects([image]))
         case "reveal":
             if let rel = body["path"] as? String {
                 let u = project.appendingPathComponent(rel).standardizedFileURL

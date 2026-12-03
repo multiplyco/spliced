@@ -82,7 +82,10 @@ release copy says nothing. `SPLICED_RELEASES_URL` points a copy at a stand-in fo
 **Updates of an app that isn't notarised.** The new app comes off the release's .dmg, downloaded by the app itself,
 so macOS doesn't quarantine it and it opens without asking again. A copy running from the disk image, or from
 Downloads before it was moved (macOS runs that from a read-only place of its own), can't replace itself: Update app
-says to move it to Applications first. Sparkle isn't needed for this.
+says to move it to Applications first. A copy in a folder this account can't write to (Applications, for an account that
+isn't an administrator) asks for an administrator with macOS's own password prompt and swaps the app with their rights
+before quitting. Every swap moves the old app aside first and puts it back if the new one can't go in. The log says
+where the app was and whether the account could write there. Sparkle isn't needed for this.
 
 ## Opening it the first time
 

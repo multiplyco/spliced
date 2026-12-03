@@ -214,6 +214,42 @@ def whats_new_with_a_plugin(browser, tmp, env):
         page.wait_for_timeout(400)
         check("once opened, neither list is news", page.evaluate("() => document.querySelector('#nav-whatsnew .nav-new').hidden") and page.evaluate("() => Changelog.unseen()") == 0, "")
         check("no errors with a plug-in's list", not errs, "; ".join(errs[:3]))
+
+        # a view of the plug-in's own (SP.view): a link at the end of Make, its address, its explainer, Go to and ⌘K
+        link = page.evaluate("""() => { const a = document.querySelector('#views a[data-view="standin"]');
+            return a && { last: a === document.querySelector('#views').lastElementChild, after: a.previousElementSibling?.dataset.view, href: a.getAttribute('href'), title: a.title, text: a.textContent } }""")
+        check("a plug-in's view is a link at the end of the sidebar's Make group, with a title",
+              link and link["last"] and link["after"] == "profiles" and link["href"] == "#/standin" and link["title"] and link["text"] == "Stand-in", str(link))
+        check("a plug-in can't take one of the app's own views", page.evaluate("() => window.Standin.refused") is True, "")
+        page.evaluate("() => localStorage.removeItem('cr.explainOff')")
+        page.click('#views a[data-view="standin"]')
+        page.wait_for_selector("#main .view-head h1:has-text('Stand-in')", timeout=5000)
+        got = page.evaluate("""() => ({ on: document.querySelector('#views a[data-view="standin"]').classList.contains('on'), view: document.querySelector('#main').dataset.view,
+            meta: document.querySelector('#main .view-head .meta').textContent, ex: document.querySelector('#main .view-head + .explain b')?.textContent, ctx: SP.context().view })""")
+        check("it draws in the main area, lit in the sidebar, with its explainer under its heading",
+              got["on"] and got["view"] == "standin" and got["meta"] == "its first page" and got["ex"] == "The stand-in's view" and got["ctx"] == "standin", str(got))
+        page.evaluate("() => { location.hash = '#/standin/a%20b/c' }")
+        page.wait_for_function("() => document.querySelector('#main .view-head .meta')?.textContent === 'at a b / c'", timeout=5000)
+        check("the rest of its address comes to it as parts, decoded", True)
+        page.evaluate("() => { location.hash = '#/boards' }")
+        page.wait_for_selector("#main .view-head h1:has-text('Boards')", timeout=5000)
+        check("leaving it stops it", page.evaluate("() => window.Standin.stopped >= 1"), "")
+        page.keyboard.press("Meta+k")
+        page.wait_for_selector(".pal-scrim .pal-in input", timeout=5000)
+        page.keyboard.type("Stand")
+        page.wait_for_timeout(300)
+        listed = page.evaluate("() => (document.querySelector('.pal-scrim .cmdk')?.innerText || '')")
+        check("⌘K finds it", "Stand-in" in listed and "Go to Stand-in" in listed, listed[:200])
+        page.keyboard.press("Escape")
+
+        # another way to start a film (SP.slot "build.new"): a button in Build's list heading; one that fails is left out
+        page.evaluate("() => { location.hash = '#/build' }")
+        page.wait_for_selector("#main .view-head h1:has-text('Build')", timeout=5000)
+        btns = page.evaluate("() => [...document.querySelectorAll('#main .view-head button[data-a^=start-]')].map(b => b.textContent + '|' + b.title)")
+        check("a plug-in's way to start a film is a button in Build's list, with its title", btns == ["From the stand-in|Start a film the stand-in's way"], str(btns))
+        page.click('#main .view-head button[data-a="start-0"]')
+        check("it runs the plug-in's own action", page.evaluate("() => window.Standin.started") is True, "")
+        check("no errors with a plug-in's view", not errs, "; ".join(errs[:3]))
     finally:
         page.close()
         server.terminate()
@@ -718,6 +754,18 @@ def main():
             page.click("#smoke-top")
             check("SP.topItem puts a button at the right end of the top row, kept when the tabs are drawn again",
                   top["there"] and top["right"] < 24 and top["named"] and page.evaluate("() => window.__topped") == 1 and page.evaluate("() => !!document.querySelector('#tabs #smoke-top')"), str(top))
+            # the "who" slot (core.js, SP.who): nothing with no plug-in; a plug-in's element on a film's card and page, and Styles
+            here("#/films", "() => document.querySelector('.films .film')")
+            check("with no plug-in, no thing says who added it", page.evaluate("() => !document.querySelector('.sp-who')"), "")
+            page.evaluate("""() => SP.slot('who', ({ kind, id, where }) => { const b = document.createElement('b'); b.className = 'smoke-who';
+                b.textContent = `${kind}:${id}:${where}`; b.title = 'Who, for the test'; return b })""")
+            here("#/boards", "() => true")
+            whos = []
+            for view, sel in (("#/films", ".films .film .sp-who"), ("#/film/demo-two", ".film-page .view-head .sp-who"), ("#/styles", ".view-head .sp-who")):
+                here(view, f"() => document.querySelector('{sel}')")
+                whos.append(page.evaluate("() => [...document.querySelectorAll('.sp-who .smoke-who')].map(b => b.textContent)"))
+            check("a plug-in's \"who\" goes on each film's card, a film's page and the Styles view",
+                  "film:demo-one:card" in whos[0] and "film:demo-two:card" in whos[0] and whos[1] == ["film:demo-two:page"] and whos[2] == ["styles::page"], str(whos))
             page.evaluate("() => { window.__esc = 0; document.addEventListener('sp:escape', () => window.__esc++) }")
             page.evaluate("() => document.activeElement?.blur()")
             page.keyboard.press("Escape")

@@ -245,6 +245,42 @@ class Server(unittest.TestCase):
         self.assertIn("the plug-in standin failed", json.loads(body)["error"])
         self.assertEqual(self.req("GET", "/api/info")[0], 200, "the server is still up")
 
+    def test_a_missing_video_is_said_and_brought_by_the_plugin(self):
+        """GET /api/media says whether a film's video is here and, when not, what the plug-in knows; POST brings it,
+        with how far it has come, until it is served like any other file. A failure is a sentence, and can be tried again."""
+        st = lambda f: json.loads(self.req("GET", "/api/media?file=" + f)[2])
+        self.assertEqual(self.req("GET", "/api/media?file=.env")[0], 404, "only a media file of the project is asked about")
+        self.assertEqual(self.req("GET", "/api/media?file=..%2Fx.mp4")[0], 404)
+        self.assertEqual(st("reference/nobody.mp4"), {"file": "reference/nobody.mp4", "here": False, "can_bring": False, "size": None, "from": "",
+                                                       "said": "It belongs at reference/nobody.mp4. Put the file there and open it again."})
+        never = st("reference/never.mp4")
+        self.assertEqual((never["said"], never["can_bring"]), ("Ada added it, but never sent the video.", False))
+        self.assertEqual(json.loads(self.req("POST", "/api/media", {"file": "reference/never.mp4"})[2])["can_bring"], False, "nothing to bring")
+        self.assertEqual(self.req("GET", "/project/reference/away.mp4")[1].get("cache-control"), "no-store", "a file not here yet: never kept")
+        away = st("reference/away.mp4")
+        self.assertEqual((away["can_bring"], away["size"], away["from"]), (True, 3000, "the stand-in"))
+        started = json.loads(self.req("POST", "/api/media", {"file": "reference/away.mp4"})[2])
+        self.assertTrue(started.get("bringing") or started["here"], started)
+        seen = []
+        for _ in range(100):
+            now = st("reference/away.mp4")
+            if now["here"]:
+                break
+            seen.append(now["bringing"]["done"])
+            time.sleep(0.02)
+        self.assertEqual(now, {"file": "reference/away.mp4", "here": True})
+        self.assertTrue(all(0 <= n <= 3000 for n in seen))
+        code, h, body = self.req("GET", "/project/reference/away.mp4")
+        self.assertEqual((code, len(body)), (200, 3000), "served once it is here")
+        self.req("POST", "/api/media", {"file": "reference/fails.mp4"})
+        for _ in range(100):
+            failed = st("reference/fails.mp4")
+            if not failed.get("bringing"):
+                break
+            time.sleep(0.02)
+        self.assertEqual((failed["here"], failed["problem"], failed["can_bring"]), (False, "The stand-in's store is offline.", True))
+        self.assertEqual(self.req("GET", "/api/info")[0], 200, "the server is still up")
+
     def test_spliceds_own_routes_come_first(self):
         code, _, body = self.req("GET", "/api/state")
         self.assertEqual(code, 200)
@@ -337,6 +373,7 @@ class NoPlugins(unittest.TestCase):
             self.assertEqual((plugins.web(), plugins.commands(), plugins.mcp_tools(), plugins.routes(), plugins.film_new()), ([], {}, [], [], {}))
             self.assertEqual(plugins.agents_md("spliced"), "")
             self.assertEqual(plugins.changelogs(), [], "What's new is Spliced's list alone")
+            self.assertIsNone(plugins.missing_media("reference/away.mp4"), "nothing knows a missing file: the app says it isn't here")
         finally:
             plugins._LOADED = was
 

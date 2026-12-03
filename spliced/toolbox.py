@@ -32,6 +32,8 @@ API:
   POST /api/focus            {by, target}  target = "#/boards/<name>" | "#/scene/<film>/<sNN>" | any app route
   GET  /api/events           server-sent events: {type: "state", rev, by, client, summary} | {type: "focus", target, by}
   GET  /api/info             root folder, rev, live tabs
+  GET  /api/media?file=<path>   a media file the app can't play: here or not, what to do, how far it has come
+  POST /api/media {file}     bring it, when a plug-in can (bring.py, plugins.missing_media and bring_media)
   GET  /api/projects         the projects opened on this machine   POST /api/projects/open {root}   start one, answer its address
   POST /api/projects/new {folder} or {name}   a new project in a new or empty folder (or ~/Spliced/<name>), started   POST /api/pick-folder {for}   the system's folder picker
   GET  /api/connect          the agents and chat apps this project is connected to   POST /api/connect {agents, apps: {id: bool}}
@@ -104,6 +106,7 @@ import uploads
 import stock
 import runners
 import plugins
+import bring
 import folder
 import folders
 import profiles
@@ -255,9 +258,14 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if args and str(args[1])[:1] in "45":
             super().log_message(fmt, *args)
 
+    def send_response(self, code, message=None):
+        self._code = code   # (end_headers: a file that isn't here now may be soon, so that answer is never kept)
+        super().send_response(code, message)
+
     def end_headers(self):
         if not self.path.startswith(("/api/frame", "/api/library")):  # these set their own (a frame's URL carries the render's mtime; the library has an ETag)
-            self.send_header("Cache-Control", "no-store" if self.path.startswith(("/api/", "/app")) else "max-age=3600")
+            gone = getattr(self, "_code", 200) >= 400   # (a film's video a plug-in is bringing: bring.py)
+            self.send_header("Cache-Control", "no-store" if gone or self.path.startswith(("/api/", "/app")) else "max-age=3600")
         self.send_header("X-Content-Type-Options", "nosniff")
         if self.path.startswith("/project/") and (served(urlsplit(self.path).path) or "").lower().endswith(".svg"):
             # an uploaded SVG is a picture, never a page that runs: judged by the file served, not by how its URL is
@@ -360,6 +368,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, p) if p else self._json(404, {"error": f"no film called {m.group(1)}"})
         if url.path == "/api/frame":
             return self._frame(parse_qs(url.query))
+        if url.path == "/api/media":  # a video the app can't play: is it here, and if not, why and what to do (bring.py)
+            st = bring.status(parse_qs(url.query).get("file", [""])[0])
+            return self._json(200, st) if st else self._json(404, {"error": "not a media file of this project"})
         if url.path in ("/api/stock/search", "/api/stock/sources"):
             q = parse_qs(url.query)
             try:
@@ -643,6 +654,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         body = self._body()
         if body is None:
             return self._json(400, {"error": "expected JSON"})
+        if urlsplit(self.path).path == "/api/media":
+            # bring a missing media file, when a plug-in can (bring.py): {file}; GET /api/media says how far it has come
+            st, _ = bring.start(str(body.get("file") or ""))
+            return self._json(200, st) if st else self._json(404, {"error": "not a media file of this project"})
         if urlsplit(self.path).path == "/api/imports":
             # Add reference: {urls: [...], slug?, breakdown?} -> queued jobs (importer.py runs them)
             urls = [u for u in (body.get("urls") or []) if str(u).strip()]

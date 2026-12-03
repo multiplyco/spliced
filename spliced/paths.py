@@ -503,10 +503,11 @@ def abspath(relpath):
     return os.path.join(m, relpath[len(MAIN_PREFIX):]) if m else os.path.join(ROOT, relpath)
 
 
-def media(relpath, hidden_ok=((".cache", "sound"),)):
+def media(relpath, hidden_ok=((".cache", "sound"),), here=True):
     """The real path of a picture, clip or sound the app may be given, or None: inside the project, a media file,
     and no dot name anywhere on the way (.env, .git, .cache/imports). The one dot folder allowed is the Sound
-    panel's separated stems."""
+    panel's separated stems. here=False: where such a file would be, whether or not it is on this machine (a film
+    whose video a plug-in may bring, bring.py)."""
     relpath = str(relpath or "").replace("\\", "/")
     home = MAIN_PREFIX if relpath.startswith(MAIN_PREFIX) else ""   # a render the worktree sent to the main checkout
     segs = tuple(s for s in relpath[len(home):].split("/") if s)
@@ -521,12 +522,10 @@ def media(relpath, hidden_ok=((".cache", "sound"),)):
     except ValueError:
         return None
     m = main_checkout() if home else None
-    here, main = os.path.realpath(ROOT) + os.sep, (os.path.realpath(m) + os.sep) if m else None
+    inside, main = os.path.realpath(ROOT) + os.sep, (os.path.realpath(m) + os.sep) if m else None
     # (resolve holds it inside already: said again where it is used, one root at a time)
-    if p.startswith(here):
-        return p if os.path.isfile(p) else None
-    if main and p.startswith(main):
-        return p if os.path.isfile(p) else None
+    if p.startswith(inside) or (main and p.startswith(main)):
+        return p if os.path.isfile(p) or (not here and not os.path.isdir(p)) else None
     return None
 
 

@@ -1260,7 +1260,7 @@ function renderDetail(s) {
     video = document.createElement("video");
     video.muted = true; video.playsInline = true; video.preload = "auto";
     video.src = fileUrl(f.file); videoFile = f.file;
-    video.onerror = () => { player.innerHTML = `<div class="nofile">Can't play ${esc(f.file)}.<br>Open the toolbox with <b>${SP.cmd("open")}</b> so videos can stream.</div>`; };
+    video.onerror = () => SP.unplayable(player, f.file, { what: "The video of this film", ready: () => { if (player.isConnected) { videoFile = null; renderDetail(s); } } });
   }
   player.append(video);
   d.append(player);
@@ -1988,6 +1988,8 @@ function renderFilms() {
       <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: its scenes in Library, remove it from the library">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
       <div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div></div>`);
     el.prepend(filmPreview(f));
+    const who = f.slug !== "system-moves" && SP.who({ kind: "film", id: f.slug, where: "card" });   // (a plug-in's, core.js)
+    if (who) $(".film-t h3", el).after(who);
     el.onclick = () => (location.hash = `#/film/${f.slug}`);
     $('[data-a="more"]', el)?.addEventListener("click", (e) => { e.stopPropagation(); filmMenu(e.currentTarget, f); });
     grid.append(el);
@@ -2019,6 +2021,8 @@ function renderFilm(slug) {
       ${f.structure ? `<p class="structure">${esc(f.structure)}</p>` : ""}</details></div></div>
     <div class="bigbar"></div><div class="grid"></div></div>`);
   main.append(page);
+  const who = slug !== "system-moves" && SP.who({ kind: "film", id: slug, where: "page" });
+  if (who) $(".view-head .spacer", page).before(who);
   page.querySelectorAll(".sw").forEach((sw) => (sw.onclick = () => copy(sw.dataset.c, `Copied ${sw.dataset.c}`)));
   $(".brief-slot", page).replaceWith(window.Profiles.splitCopy({ ctx: "film", fallback: window.Profiles.NONE, text: "Copy build brief",
     title: `Copy a prompt for ${SP.ai} to rebuild this whole film, scene by scene: as it is, or in one of your profiles`,
@@ -2027,6 +2031,12 @@ function renderFilm(slug) {
   $('[data-a="more"]', page)?.addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
   $('[data-a="filter"]', page).onclick = () => { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); };
   const bar = $(".bigbar", page), hero = $(".hero video", page);
+  hero.onerror = () => {   // not on this Mac (a teammate's film whose video hasn't come yet): said, and brought when it can be
+    if (!hero.isConnected) return;
+    const box = h(`<div class="hero-missing"></div>`);
+    hero.hidden = true; hero.after(box);
+    SP.unplayable(box, f.file, { what: "The video of this film", ready: () => { box.remove(); hero.hidden = false; hero.src = fileUrl(f.file); } });
+  };
   for (const s of f.scenes) bar.append(h(`<div class="seg-s" style="left:${(s.start / f.duration) * 100}%;width:${((s.end - s.start) / f.duration) * 100}%;background:${ROLE_COL[s.role] || "#777"}">${s.end - s.start > f.duration / 30 ? s.id : ""}</div>`));
   const bph = h(`<div class="ph"></div>`); bar.append(bph);
   bar.dataset.film = f.slug;

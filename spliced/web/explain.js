@@ -23,7 +23,12 @@ const VIEWS = {
   scenes: ["This is your library", () => [
     `Every ${T("scene")} from the films you have added, and the pictures and clips you uploaded.`,
     `Move the pointer across a card to run through it. Click one to open it: it plays just that scene, and says what is on screen, how it moves and how to recreate it.`,
-    `Press <b>+</b> on a card to borrow it for your ${T("board")}, the heart to keep it as a favourite, and <b>Filter</b> to narrow by any ${T("tag")}. In an open scene, ${K("N")} writes your own note on it, and the note goes into the brief you copy.`]],
+    `Press <b>+</b> on a card to borrow it for your ${T("board")}, the heart to keep it as a favourite, the pictures button to save it to a collection, and <b>Filter</b> to narrow by any ${T("tag")}. In an open scene, ${K("N")} writes your own note on it, and the note goes into the brief you copy.`,
+    `Under Library in the sidebar are the films the scenes come from, their moves and styles, the frames you saved, and your collections.`]],
+  collection: ["A collection is a mood board", () => [
+    `A ${T("collection")} gathers the ${T("scene", "scenes")} that share a look, a client or a mood, like pinning pictures to a board. A scene can be in as many collections as you like.`,
+    `Save one with the pictures button on its card, by dragging the card onto a collection in the sidebar, or with ${K("S")} in an open scene.`,
+    `<b>Copy for ${esc(SP.ai)}</b> in the menu hands the collection over as the look to aim for in your next film.`]],
   boards: ["Boards are your films' scripts", () => [
     `A ${T("board")} is one film, written down: the scenes it borrows, in order, each with its words and its length.`,
     `Start one with <b>New board</b>, or ask ${esc(SP.ai)} to put one together from a sentence about what the film should say.`]],
@@ -73,6 +78,7 @@ const inline = (key, after) => (wanted(key) && !(after && wanted(after)) ? build
 function keyOf() {
   const parts = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean), v = parts[0] || "scenes";
   if (v === "scene") return null;
+  if (v === "scenes" && new URLSearchParams(location.hash.split("?")[1] || "").get("collection")) return "collection";
   if (v === "boards") return parts[1] ? "board" : "boards";
   if (v === "build") return parts[1] ? "build-film" : "build";
   if (v === "profiles") return parts[1] ? null : "profiles";

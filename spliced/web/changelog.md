@@ -4,6 +4,23 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
+## Collections: gather scenes into mood boards
+2026-12-03
+*Save the scenes that share a look into collections of your own, and hand one to your AI as the look to aim for.*
+
+A collection is a set of scenes you gather because they share a look, a client or a mood, like a board on a mood-board
+site. Collections fold out under Library in the sidebar. Save a scene to one with the pictures button on its card, by
+dragging the card onto a collection in the sidebar, or with S in an open scene; a moment can be saved too, at its exact
+frame. A collection opens as the Library with only its scenes, newest first, and its menu copies it for your AI, which
+reads it with `spliced board collection`.
+
+Library in the sidebar is now a foldout: Films, Moves, Styles, Moments and Collections sit under it. The film kit's own
+moves, once their own view called Systems, are under Moves, **From the film kit**. Styles shows the looks only as pictures
+now, with no Visual and Text switch, and the Library sorts by **Newest first** and **Oldest first**, by when a film or
+an upload came in.
+
+![A collection, with the menu that saves a scene to one](changelog/collections.jpg)
+
 <!-- release 1.6.0 2026-12-02 -->
 
 ## A settings change no longer cuts what the app was doing

@@ -23,7 +23,7 @@ const SCENES = [];
 for (const f of L.films) {
   FILMS[f.slug] = f;
   f.scenes.forEach((s, i) => {
-    s.film = f.slug; s.key = `${f.slug}/${s.id}`; s.idx = i;
+    s.film = f.slug; s.key = `${f.slug}/${s.id}`; s.idx = i; s.added = f.added || "";
     s.text = [s.title, s.on_screen, s.how_it_moves, s.recreate, f.title, f.brand].join(" ").toLowerCase();
     SCENES.push(s);
   });
@@ -42,7 +42,7 @@ const UP_EXT = /\.(png|jpe?g|webp|avif|svg|gif|mp4|mov|webm|m4v)(\?|$)/i;
 // an analysed upload carries the same fields as a film scene (uploads.py set), so it filters and briefs like one
 function uploadScene(x) {
   const a = x.analysis || {};
-  return { film: "uploads", id: x.id, key: `uploads/${x.id}`, upload: x, idx: 0, title: x.title || "Untitled", start: 0, end: x.duration || 0, steal: a.steal || 2,
+  return { film: "uploads", id: x.id, key: `uploads/${x.id}`, upload: x, idx: 0, title: x.title || "Untitled", start: 0, end: x.duration || 0, steal: a.steal || 2, added: x.added || "",
     role: a.role || "", world: a.world || "", subject: a.subject || [], camera: a.camera || [], motion: a.motion || [], type_treatment: a.type_treatment || [],
     pace: a.pace || "", energy: a.energy || "", production: a.production || [], transition_in: "", sound_sync: [],
     on_screen: a.on_screen || x.note || "", how_it_moves: a.how_it_moves || "", recreate: a.recreate || "", palette: x.palette || [],
@@ -195,7 +195,7 @@ let server = false, live = false;
 const CLIENT = Math.random().toString(36).slice(2, 10);
 let current = localStorage.getItem("cr.board") || "";
 const ui = {
-  filters: {}, q: "", fav: false, verdicts: new Set(), minSteal: 0, notes: false, mine: false, sort: "best",
+  filters: {}, q: "", fav: false, verdicts: new Set(), minSteal: 0, notes: false, mine: false, sort: "best", coll: "",
   closed: new Set(JSON.parse(localStorage.getItem("cr.closed") || "null") || FACETS.map((f) => f[0]).filter((f) => !OPEN_DEFAULT.has(f))),
   base: "#/scenes", trayOpen: false, briefOpen: false,
   follow: localStorage.getItem("cr.follow") !== "0", flash: new Set(), pending: false,
@@ -203,7 +203,8 @@ const ui = {
 const uid = () => Math.random().toString(16).slice(2, 8);
 function normalise(st) {
   st = st || {};
-  st.rev ||= 0; st.reviews ||= {}; st.boards ||= {}; st.log ||= []; st.moments ||= [];
+  st.rev ||= 0; st.reviews ||= {}; st.boards ||= {}; st.log ||= []; st.moments ||= []; st.collections ||= {};
+  for (const c of Object.values(st.collections)) { c.items ||= []; for (const it of c.items) it.uid ||= uid(); }
   for (const b of Object.values(st.boards)) {
     b.items ||= []; b.profile ||= SPLICED.default_profile; b.brief ||= {};
     for (const it of b.items) { it.uid ||= uid(); it.beat ??= ""; it.copy ??= ""; it.vo ??= ""; it.note ??= ""; }
@@ -558,7 +559,8 @@ function matches(s, except) {
   if (ui.fav && !r.fav) return false;
   if (ui.verdicts.size && !ui.verdicts.has(r.verdict || "none")) return false;
   if (ui.notes && !r.note) return false;
-  if (ui.mine !== !!s.own) return false;   // your own films have their own place: All is the inspiration, Your films is what you made
+  if (ui.coll) { if (!collKeys().has(s.key)) return false; }
+  else if (ui.mine !== !!s.own) return false;   // your own films have their own place: All is the inspiration, Your films is what you made
   if (s.steal < ui.minSteal) return false;
   for (const [f, set] of Object.entries(ui.filters)) {
     if (f === except || !set.size) continue;
@@ -579,6 +581,7 @@ function clearFilters() {
 }
 function filtersToQuery() {
   const p = new URLSearchParams();
+  if (ui.coll) p.set("collection", ui.coll);
   for (const [f, set] of Object.entries(ui.filters)) if (set.size) p.set(f, [...set].join(","));
   if (ui.q) p.set("q", ui.q);
   if (ui.fav) p.set("fav", "1");
@@ -586,7 +589,7 @@ function filtersToQuery() {
   if (ui.minSteal) p.set("steal", ui.minSteal);
   if (ui.notes) p.set("notes", "1");
   if (ui.mine) p.set("mine", "1");
-  if (ui.sort !== "best") p.set("sort", ui.sort);
+  if (ui.sort !== defaultSort()) p.set("sort", ui.sort);
   return p.toString();
 }
 function queryToFilters(qs) {
@@ -597,7 +600,8 @@ function queryToFilters(qs) {
   if (document.activeElement !== $("#q")) $("#q").value = ui.q;
   ui.fav = p.get("fav") === "1"; ui.notes = p.get("notes") === "1"; ui.mine = p.get("mine") === "1";
   ui.verdicts = new Set((p.get("verdict") || "").split(",").filter(Boolean));
-  ui.minSteal = +p.get("steal") || 0; ui.sort = p.get("sort") || "best";
+  ui.coll = p.get("collection") || "";
+  ui.minSteal = +p.get("steal") || 0; ui.sort = p.get("sort") || defaultSort();
 }
 function syncHash() {
   const r = route();
@@ -633,8 +637,10 @@ function renderBase(hash) {
   const [path] = hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
   const view = parts[0] || "scenes";
-  const sys = view === "film" && parts[1] === "system-moves";
-  document.querySelectorAll("#views a").forEach((a) => a.classList.toggle("on", sys ? a.dataset.view === "systems" : a.dataset.view === view || (view === "film" && a.dataset.view === "films")));
+  const kit = view === "film" && parts[1] === "system-moves";
+  const navOn = view === "scenes" && ui.coll ? "" : view === "film" ? (kit ? "moves" : "films") : view;
+  document.querySelectorAll("#views a[data-view]").forEach((a) => a.classList.toggle("on", a.dataset.view === navOn));
+  paintFolds({ lib: ["films", "moves", "styles", "moments"].includes(navOn) || !!(view === "scenes" && ui.coll), colls: !!(view === "scenes" && ui.coll) });
   document.body.classList.toggle("no-tray", view === "build");
   if (view === "build" && ui.trayOpen) setTray(false);
   if (view !== "scenes") closeFpop();
@@ -656,6 +662,8 @@ function renderBase(hash) {
   else if (view === "build") parts[1] ? build.renderFilm($("#main"), parts[1]) : build.renderList($("#main"));
   else if (view === "assets") { if (window.AssetsView) window.AssetsView.render($("#main")); else $("#main").innerHTML = `<div class="empty">Assets aren't available.</div>`; }
   else renderScenes();
+  movesSwitch(view, parts);
+  paintCollections();
 }
 function render() { renderBase(ui.base); }
 
@@ -715,18 +723,25 @@ function paintFpop() {
 }
 
 /* ---------- scenes view ---------- */
+// newest / oldest: when a scene came into the library (its film's analysis, an upload's date); in a collection, when it was saved there
+const addedAt = (s) => (ui.coll ? collAt(s.key) : s.added) || "";
+const filmOrder = (a, b) => a.film.localeCompare(b.film) || a.idx - b.idx;
 function sortScenes(list) {
+  if (ui.sort === "new") return list.sort((a, b) => addedAt(b).localeCompare(addedAt(a)) || filmOrder(a, b));
+  if (ui.sort === "old") return list.sort((a, b) => addedAt(a).localeCompare(addedAt(b)) || filmOrder(a, b));
   if (ui.sort === "best") return list.sort((a, b) => b.steal - a.steal || (rev(b.key).fav ? 1 : 0) - (rev(a.key).fav ? 1 : 0) || a.key.localeCompare(b.key, undefined, { numeric: true }));
   if (ui.sort === "film") return list.sort((a, b) => a.film.localeCompare(b.film) || a.idx - b.idx);
   if (ui.sort === "short") return list.sort((a, b) => (a.end - a.start) - (b.end - b.start));
   if (ui.sort === "long") return list.sort((a, b) => (b.end - b.start) - (a.end - a.start));
   return list;
 }
-const SORTS = [["best", "Best first"], ["film", "Film order"], ["short", "Shortest"], ["long", "Longest"]];
+const SORTS = [["best", "Best first"], ["new", "Newest first"], ["old", "Oldest first"], ["film", "Film order"], ["short", "Shortest"], ["long", "Longest"]];
+// a collection opens with what was saved last first; the whole Library with the best scenes first
+const defaultSort = () => (ui.coll ? "new" : "best");
 function card(s) {
   const f = FILMS[s.film];
   const el = h(`<article class="card" data-key="${esc(s.key)}">
-    <div class="quick"><button data-a="fav" title="Favourite (F)" aria-label="Favourite">${icon("heart")}</button><button data-a="board" title="Add to ${esc(current)} (B)" aria-label="Add to board">${icon("plus")}</button></div>
+    <div class="quick"><button data-a="fav" title="Favourite (F)" aria-label="Favourite">${icon("heart")}</button><button data-a="coll" title="Save to a collection, or drag the card onto one in the sidebar" aria-label="Save to a collection">${icon("images")}</button><button data-a="board" title="Add to ${esc(current)} (B)" aria-label="Add to board">${icon("plus")}</button></div>
     <div class="cap">
       <div class="title">${esc(s.title)}</div>
       ${s.upload ? `<div class="id"><span>Uploaded <span class="k">${esc(s.key)}</span></span><span>${s.upload.analysis ? "" : `<span class="up-ing" title="Being analysed">${icon("loader")}</span>`}${esc(s.upload.kind === "gif" ? "GIF" : s.upload.kind)}${s.upload.duration ? ` · ${s.upload.duration.toFixed(1)}s` : ""}</span></div>`
@@ -749,6 +764,10 @@ function card(s) {
   th.onclick = open; $(".title", el).onclick = open;
   $('[data-a="fav"]', el).onclick = (e) => { e.stopPropagation(); setRev(s.key, { fav: !rev(s.key).fav }); };
   $('[data-a="board"]', el).onclick = (e) => { e.stopPropagation(); addToBoard(s.key); };
+  $('[data-a="coll"]', el).onclick = (e) => { e.stopPropagation(); collectMenu(e.currentTarget, s.key); };
+  el.draggable = true;
+  el.ondragstart = (e) => { e.dataTransfer.setData(SCENE_DRAG, s.key); e.dataTransfer.effectAllowed = "copy"; document.body.classList.add("dragging-scene"); };
+  el.ondragend = () => document.body.classList.remove("dragging-scene");
   paintBadges(el, s.key);
   if (location.hash === `#/scene/${s.key}`) el.classList.add("sel");
   return el;
@@ -759,6 +778,9 @@ function paintBadges(el, key) {
   b.innerHTML = (r.fav ? `<span class="badge fav" title="Favourite">${icon("heart")}</span>` : "") + (r.note ? `<span class="badge" title="${esc(r.note)}">${icon("message-square")}</span>` : "") +
     (board().items.some((i) => i.id === key) ? `<span class="badge board" title="On ${esc(current)}">${icon("check")}</span>` : "");
   $('.quick [data-a="fav"]', el)?.classList.toggle("on", !!r.fav);
+  const cs = collectionsWith(key);
+  const cb = $('.quick [data-a="coll"]', el);
+  if (cb) { cb.classList.toggle("on", cs.length > 0); cb.title = cs.length ? `In ${cs.join(", ")}: click to change` : "Save to a collection, or drag the card onto one in the sidebar"; }
 }
 function refreshBadges(key) {
   document.querySelectorAll(`.card[data-key="${CSS.escape(key)}"]`).forEach((el) => paintBadges(el, key));
@@ -942,17 +964,21 @@ function renderScenes() {
   const list = sortScenes(SCENES.filter((s) => matches(s)));
   main.innerHTML = "";
   const nf = Object.values(ui.filters).reduce((a, x) => a + x.size, 0) + (ui.minSteal ? 1 : 0);
-  const head = h(`<div class="view-head"><h1>Library</h1><span class="spacer"></span>
+  const coll = ui.coll ? state.collections[ui.coll] : null;
+  const head = h(`<div class="view-head">${ui.coll
+      ? `<h1><a class="crumb" href="#/scenes">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="icon-btn sm sq ghost" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
+      : `<h1>Library</h1>`}<span class="spacer"></span>
     <div class="seg quiet" id="media-seg" title="Video, images or GIFs"></div>
-    <div class="seg quiet" id="collect"></div>
+    ${ui.coll ? "" : `<div class="seg quiet" id="collect"></div>`}
     <button class="icon-btn sm ${nf ? "on" : "ghost"}" id="filter-btn" title="Filter scenes (F)">${icon("sliders")}Filter${nf ? `<span class="cnt">${nf}</span>` : ""}</button>
     <div class="lib-view" id="lib-view"></div>
     <button class="icon-btn sm sq ghost" id="sort-btn" title="Sort: ${esc((SORTS.find((x) => x[0] === ui.sort) || SORTS[0])[1].toLowerCase())}" aria-label="Sort">${icon("arrow-up-down")}</button>
-    <button class="icon-btn sm primary" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button></div>`);
+    ${ui.coll ? "" : `<button class="icon-btn sm primary" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`}</div>`);
   main.append(head);
   paintCollect(); paintMedia();
   $("#filter-btn", head).onclick = openFpop;
-  $("#add-ref", head).onclick = () => (window.Imports ? window.Imports.open() : pickFiles());
+  if (!ui.coll) $("#add-ref", head).onclick = () => (window.Imports ? window.Imports.open() : pickFiles());
+  if (coll) $("#coll-more", head).onclick = (e) => collectionMenu(e.currentTarget, ui.coll);
   window.Imports?.refresh?.();  // its running-jobs badge
   $("#sort-btn", head).onclick = (e) => menu(e.currentTarget, SORTS.map(([v, l]) => ({ value: v, html: `<span class="lbl">${l}</span>`, on: ui.sort === v })), (v) => { ui.sort = v; syncHash(); render(); });
   const act = h(`<div class="active-filters"></div>`);
@@ -970,6 +996,8 @@ function renderScenes() {
     $('[data-a="how"]', e).onclick = () => window.Welcome?.open();
     main.append(e); return;
   }
+  if (ui.coll && !coll) { main.append(h(`<div class="empty">There is no collection called ${esc(ui.coll)} now. <a href="#/scenes"><b>Back to the Library</b></a></div>`)); return; }
+  if (ui.coll && !coll.items.length) { main.append(h(`<div class="empty start"><b>Nothing in ${esc(ui.coll)} yet</b><p>In the Library, press ${icon("images")} on a scene, or drag it onto ${esc(ui.coll)} in the sidebar. In a scene, press <b>S</b>. Gather the scenes that share a look, then ask ${SP.ai} to make a film in it.</p></div>`)); return; }
   if (!list.length) { main.append(h(`<div class="empty">No scene matches. <b>Clear a filter</b> or search for something broader.</div>`)); return; }
   viewOrder = list.map((x) => x.key);
   if (nf || ui.q) SP.context.set("library", { query: filtersToQuery(), shown: list.length });
@@ -1359,8 +1387,10 @@ function paintReview() {
   box.innerHTML = `<button class="icon-btn sm sq ghost ${r.fav ? "fav-on" : ""}" data-a="fav" title="${r.fav ? "Favourite: click to remove" : "Favourite"} (F)">${icon("heart")}</button>
     ${s.upload ? "" : `<button class="icon-btn sm sq ghost ${r.note ? "note-on" : ""}" data-a="note" title="${r.note ? "Your note: click to edit" : "Write a note on this scene"} (${esc(KB.get("sceneNote").map(KB.label).join(" or "))})">${icon(r.note ? "message-square" : "message-square-plus")}</button>
     <button class="icon-btn sm sq ghost" data-a="moment" title="Save the frame you're on as a moment (K)">${icon("bookmark-plus")}</button>`}
+    <button class="icon-btn sm sq ghost ${collectionsWith(key).length ? "coll-on" : ""}" data-a="coll" title="${collectionsWith(key).length ? `In ${esc(collectionsWith(key).join(", "))}: click to change` : "Save to a collection"} (S)">${icon("images")}</button>
     <button class="icon-btn sm sq ghost ${onBoard ? "board-on" : ""}" data-a="board" title="${onBoard ? `On ${esc(current)}: click to remove` : `Add to ${esc(current)}`} (B)">${icon(onBoard ? "check" : "plus")}</button>`;
   $('[data-a="fav"]', box).onclick = () => setRev(key, { fav: !r.fav });
+  $('[data-a="coll"]', box).onclick = (e) => collectMenu(e.currentTarget, key);
   if (!s.upload) $('[data-a="moment"]', box).onclick = (e) => saveMoment(f, video ? video.currentTime : s.start, e.currentTarget);
   if (!s.upload) $('[data-a="note"]', box).onclick = focusNote;
 }
@@ -1794,7 +1824,7 @@ function renderBoards(name) {
       <div class="brief-grid">${BRIEF.map(([k, ph]) => `<label class="${k}"><span>${k}</span>${k === "news" || k === "notes" ? `<textarea rows="2" data-k="${k}" placeholder="${esc(ph)}">${esc(br[k] ?? "")}</textarea>` : `<input data-k="${k}" ${k === "length" ? 'type="number" min="0" step="1"' : ""} placeholder="${esc(ph)}" value="${esc(br[k] ?? "")}">`}</label>`).join("")}</div>
       <div class="brief-side"><span class="meta">Motion profile</span>
         <div class="seg" id="profile">${Object.keys(PROFILES).map((p) => `<button data-v="${p}" class="${prof === p ? "on" : ""}" title="${esc(PROFILES[p])}">${p}</button>`).join("")}</div>
-        <span class="meta">${esc(PROFILES[prof])}. Compare in <a href="#/film/system-moves">Systems</a> and remotion/docs/media/motion-profiles.mp4</span>
+        <span class="meta">${esc(PROFILES[prof])}. Compare in <a href="#/film/system-moves">the film kit's moves</a> and remotion/docs/media/motion-profiles.mp4</span>
       </div></div></div>`);
   $('[data-a="edit"]', bp).onclick = () => { ui.briefOpen = !open; renderBoards(); };
   // the profile it is built in: a choice of the project's profiles, or none (each beat recreated as its scene is)
@@ -1818,7 +1848,7 @@ function renderBoards(name) {
   bp.querySelectorAll("#profile button").forEach((btn) => (btn.onclick = () => { b.profile = btn.dataset.v; send([{ op: "board.set", name: current, profile: btn.dataset.v }]); renderBoards(); }));
   main.append(bp);
 
-  if (!b.items.length) { main.append(h(`<div class="empty">No beats yet. Browse <a href="#/scenes"><b>Library</b></a> or <a href="#/film/system-moves"><b>Systems</b></a> and press <b>+</b> on a scene to borrow it as a ${SP.term("beat")}, or ask ${SP.ai} to put the board together.</div>`)); }
+  if (!b.items.length) { main.append(h(`<div class="empty">No beats yet. Browse the <a href="#/scenes"><b>Library</b></a> or <a href="#/film/system-moves"><b>the film kit's moves</b></a> and press <b>+</b> on a scene to borrow it as a ${SP.term("beat")}, or ask ${SP.ai} to put the board together.</div>`)); }
   const sb = h(`<div class="sb"></div>`);
   let t = 0;
   b.items.forEach((it, i) => {
@@ -1965,13 +1995,13 @@ function renderFilm(slug) {
   const f = FILMS[slug], main = $("#main"); main.innerHTML = "";
   if (!f) {
     main.append(h(slug === "system-moves"
-      ? `<div class="empty"><b>No film kit in this project yet</b><p>Systems shows a film kit's own moves, each as a scene you can borrow like any other. It appears once the project has a kit (<a href="#/setup">Setup</a>, Make films).</p></div>`
+      ? `<div class="empty"><b>No film kit in this project yet</b><p>Here are a film kit's own moves, each as a scene you can borrow like any other. It appears once the project has a kit (<a href="#/setup">Setup</a>, Make films).</p></div>`
       : `<div class="empty">No film called ${esc(slug)}. <a href="#/films"><b>All films</b></a></div>`));
     return;
   }
   const sig = f.style_signature || {};
   const page = h(`<div class="film-page">
-    <div class="view-head"><h1><a class="crumb" href="#/films">Films</a><span class="sep">/</span><span class="nm">${esc(f.title)}</span></h1><span class="meta">${esc(f.brand)} · ${ts(f.duration)} · ${f.scenes.length} scenes</span><span class="spacer"></span>
+    <div class="view-head"><h1>${slug === "system-moves" ? `<a class="crumb" href="#/moves">Moves</a>` : `<a class="crumb" href="#/films">Films</a>`}<span class="sep">/</span><span class="nm">${esc(f.title)}</span></h1><span class="meta">${esc(f.brand)} · ${ts(f.duration)} · ${f.scenes.length} scenes</span><span class="spacer"></span>
       <button class="icon-btn sm sq ghost" data-a="moment" title="Save the frame the film is on as a moment (K)">${icon("bookmark-plus")}</button>
       <button class="icon-btn sm ghost" data-a="filter">${icon("library-big")}Its scenes in Library</button>
       <button class="icon-btn sm ghost" data-a="new-profile" title="Start a profile from this film: its palette, type and moves become a look to explore in your own films">${icon("palette")}Start a profile</button>
@@ -2170,6 +2200,7 @@ function renderMoments() {
         <textarea class="inl" rows="1" placeholder="Add a note: what to take from this frame">${esc(m.note || "")}</textarea>
         <div class="btns"><a class="icon-btn sm ghost" href="#/scene/${esc(m.key)}?t=${m.t}" title="Open the scene at this frame">${icon("play")}Open</a>
           <button class="icon-btn sm ghost" data-a="board" title="Add it to ${esc(current)}, at this moment">${icon("plus")}Add to board</button>
+          <button class="icon-btn sm sq ghost" data-a="coll" title="Save this frame to a collection">${icon("images")}</button>
           <span class="gap"></span><button class="icon-btn sm sq ghost" data-a="rm" title="Delete the moment">${icon("trash-2")}</button></div></div></div>`);
     const img = $(".mo-frame img", el);
     if (img) img.onerror = () => { img.remove(); if (s) $(".mo-frame", el).prepend(thumb(s, { scrub: false })); };
@@ -2178,11 +2209,144 @@ function renderMoments() {
     const ta = $("textarea", el);
     ta.oninput = () => { m.note = ta.value; debounced(`moment:${m.uid}`, () => send([{ op: "moment.update", uid: m.uid, patch: { note: ta.value.trim() } }])); };
     $('[data-a="board"]', el).onclick = () => addMomentToBoard(m);
+    $('[data-a="coll"]', el).onclick = (e) => collectMenu(e.currentTarget, m.key, m.t);
     $('[data-a="rm"]', el).onclick = () => { state.moments = state.moments.filter((x) => x !== m); send([{ op: "moment.remove", uid: m.uid }]); renderMoments(); paintNavCounts(); };
     grid.append(el);
   });
   main.append(grid);
 }
+
+/* ---------- the Library in the sidebar: a foldout with its views (Films, Moves, Styles, Moments) and, folded inside it,
+   the collections. Each fold is remembered; the one holding the view you are on opens by itself. ---------- */
+const NAV_FOLD = "cr.navFold";
+const navFolds = () => { try { return JSON.parse(localStorage.getItem(NAV_FOLD) || "{}"); } catch { return {}; } };
+function paintFolds(open = {}) {
+  const shut = navFolds();
+  document.querySelectorAll("#views [data-sub]").forEach((sub) => {
+    const k = sub.dataset.sub, closed = !!shut[k] && !open[k];
+    sub.hidden = closed;
+    document.querySelectorAll(`#views [data-fold="${k}"]`).forEach((b) => { b.classList.toggle("shut", closed); b.setAttribute("aria-expanded", String(!closed)); });
+  });
+}
+document.querySelectorAll("#views [data-fold]").forEach((b) => (b.onclick = (e) => {
+  e.preventDefault();
+  const shut = navFolds(), k = b.dataset.fold;
+  shut[k] = !$(`#views [data-sub="${k}"]`).hidden;
+  localStorage.setItem(NAV_FOLD, JSON.stringify(shut)); paintFolds();
+}));
+// the film kit's moves sit beside the references' own: one switch on both pages
+function movesSwitch(view, parts) {
+  const kit = view === "film" && parts[1] === "system-moves";
+  if (!kit && !(view === "moves" && FILMS["system-moves"])) return;
+  const h1 = $("#main .view-head h1"); if (!h1) return;
+  const seg = h(`<div class="seg quiet" id="moves-src"><button data-h="#/moves" class="${kit ? "" : "on"}" title="The named moves of your reference films">From your references</button><button data-h="#/film/system-moves" class="${kit ? "on" : ""}" title="The film kit's own moves, each a scene you can borrow like any other">From the film kit</button></div>`);
+  seg.querySelectorAll("button").forEach((b) => (b.onclick = () => (location.hash = b.dataset.h)));
+  h1.after(seg);
+}
+
+/* ---------- collections: the person's own sets of inspiration (state.collections), like boards on a mood-board site.
+   Each one is a Library view of only its scenes (#/scenes?collection=<name>); a scene can be in many. ---------- */
+const SCENE_DRAG = "text/x-spliced-scene";
+const collHash = (name) => `#/scenes?collection=${encodeURIComponent(name)}`;
+const collectionsWith = (key) => Object.entries(state.collections || {}).filter(([, c]) => c.items.some((x) => x.key === key)).map(([n]) => n);
+let collCache = { items: null, n: -1, set: new Set(), at: new Map() };
+function collCached() {
+  const c = state.collections[ui.coll];
+  if (!c) return { set: new Set(), at: new Map() };
+  if (collCache.items !== c.items || collCache.n !== c.items.length) {
+    const at = new Map(); for (const x of c.items) if (!at.has(x.key) || x.at > at.get(x.key)) at.set(x.key, x.at || "");
+    collCache = { items: c.items, n: c.items.length, set: new Set(c.items.map((x) => x.key)), at };
+  }
+  return collCache;
+}
+const collKeys = () => collCached().set;
+const collAt = (key) => collCached().at.get(key) || "";
+const nowIso = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19); };
+function afterCollect(key) {
+  paintCollections(); if (key) refreshBadges(key);
+  if (route().view === "scenes" && ui.coll && !detailKey) render();
+}
+function collect(name, key, t) {
+  const c = (state.collections[name] ||= { items: [], created: nowIso().slice(0, 10), updated: nowIso() });
+  if (c.items.some((x) => x.key === key && (x.t ?? null) === (t ?? null))) { toast(`Already in ${name}`); return; }
+  const it = { uid: uid(), key, at: nowIso(), ...(t != null ? { t } : {}) };
+  c.items.push(it); c.updated = it.at;
+  send([{ op: "collection.add", name, key, uid: it.uid, ...(t != null ? { t } : {}) }]);
+  localStorage.setItem("cr.coll", name);
+  toast(`Saved to ${name}`, 2400, [{ label: "Open", run: () => (location.hash = collHash(name)) }]);
+  afterCollect(key);
+}
+function uncollect(name, key) {
+  const c = state.collections[name]; if (!c) return;
+  c.items = c.items.filter((x) => x.key !== key); c.updated = nowIso();
+  send([{ op: "collection.remove", name, key }]);
+  toast(`Taken out of ${name}`);
+  afterCollect(key);
+}
+function askCollectionName(was = "") {
+  const n = (prompt(was ? "Rename the collection" : "Name the collection (a look, a client, a mood: e.g. 'Soft product shots')", was) || "").trim();
+  if (!n || n === was) return "";
+  if (state.collections[n]) { toast(`There is a collection called ${n}`); return ""; }
+  return n.slice(0, 80);
+}
+/* the menu that saves a scene (or a frame of it, t) to collections: a check on the ones it is in; click one to take it out */
+function collectMenu(anchor, key, t) {
+  const names = Object.keys(state.collections);
+  const isIn = (n) => state.collections[n].items.some((x) => x.key === key && (t == null || x.t === t));
+  const items = names.map((n) => ({ value: n, html: `<span class="lbl">${esc(n)}</span>`, on: isIn(n) }));
+  items.push({ value: "", html: `<span class="lbl">New collection…</span>`, sep: names.length > 0 });   // (no collection is called "")
+  menu(anchor, items, (v) => {
+    if (!v) { const n = askCollectionName(); if (n) collect(n, key, t); return; }
+    if (!state.collections[v]) return;
+    isIn(v) ? uncollect(v, key) : collect(v, key, t);
+  });
+}
+function newCollection() {
+  const n = askCollectionName(); if (!n) return;
+  state.collections[n] = { items: [], created: nowIso().slice(0, 10), updated: nowIso() };
+  send([{ op: "collection.create", name: n }]);
+  location.hash = collHash(n);
+}
+function collectionPrompt(name) {
+  const c = state.collections[name];
+  return [`Use my Spliced collection "${name}" as the look to aim for: ${c.items.length} scene${c.items.length === 1 ? "" : "s"} I gathered as inspiration.`,
+    `Read it with ${SP.cmd("board", "collection", name)} (each scene, what it shows and how it moves), and open a scene's breakdown with ${SP.cmd("board", "scene")} <id>.`,
+    `Its scenes: ${c.items.map((x) => x.t != null ? `${x.key} @ ${tsf(x.t)}` : x.key).join(", ")}.`].join("\n");
+}
+function collectionMenu(anchor, name) {
+  menu(anchor, [{ value: "ai", html: `<span class="lbl">Copy for ${esc(SP.ai)}</span>` }, { value: "rename", html: `<span class="lbl">Rename</span>` },
+    { value: "delete", html: `<span class="lbl">Delete the collection</span>`, danger: true, sep: true }], (v) => {
+    const c = state.collections[name]; if (!c) return;
+    if (v === "ai") copy(collectionPrompt(name), `Copied: paste it into ${SP.ai}`);
+    else if (v === "rename") {
+      const to = askCollectionName(name); if (!to) return;
+      state.collections = Object.fromEntries(Object.entries(state.collections).map(([k, x]) => [k === name ? to : k, x]));
+      send([{ op: "collection.rename", name, to }]);
+      if (localStorage.getItem("cr.coll") === name) localStorage.setItem("cr.coll", to);
+      location.hash = collHash(to);
+    } else if (v === "delete") {
+      if (!confirm(`Delete the collection ${name}? Its scenes stay in the Library.`)) return;
+      delete state.collections[name];
+      send([{ op: "collection.delete", name }]);
+      location.hash = "#/scenes";
+    }
+  });
+}
+/* the sidebar's list: each collection with how many it holds; a scene's card dropped on one is saved to it */
+function paintCollections() {
+  const box = $("#nav-colls"); if (!box) return;
+  const r = route(), cur = r.view === "scenes" ? ui.coll : "";
+  const names = Object.keys(state.collections || {});
+  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(collHash(n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${icon("images")}<span class="nm">${esc(n)}</span><span class="n">${state.collections[n].items.length || ""}</span></a>`).join("")
+    : `<button class="nav-coll-empty" title="New collection: a set of scenes you gather as inspiration">New collection</button>`;
+  $(".nav-coll-empty", box)?.addEventListener("click", newCollection);
+  box.querySelectorAll("a[data-coll]").forEach((a) => {
+    a.ondragover = (e) => { if (e.dataTransfer.types.includes(SCENE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; a.classList.add("drop"); } };
+    a.ondragleave = () => a.classList.remove("drop");
+    a.ondrop = (e) => { const key = e.dataTransfer.getData(SCENE_DRAG); a.classList.remove("drop"); if (!key) return; e.preventDefault(); e.stopPropagation(); collect(a.dataset.coll, key); };
+  });
+}
+$("#new-coll")?.addEventListener("click", newCollection);
 
 /* ---------- settings (#/settings): this browser's preferences and keyboard shortcuts ---------- */
 const PREFS = {
@@ -2396,6 +2560,7 @@ document.addEventListener("keydown", (e) => {
   else if (KB.is(e, "prev")) { e.preventDefault(); goScene(neighbour(s.key, -1)); }
   else if (KB.is(e, "fav")) setRev(s.key, { fav: !rev(s.key).fav });
   else if (KB.is(e, "board")) addToBoard(s.key);
+  else if (KB.is(e, "collect")) { e.preventDefault(); collectMenu($('#review [data-a="coll"]') || $("#detail"), s.key); }
   else if (KB.is(e, "brief")) copy(window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), `Brief copied: paste it into ${SP.ai}`);
   else if (KB.is(e, "sceneNote")) { e.preventDefault(); focusNote(); }
   else if (s.upload) { if (KB.is(e, "play")) { const v = $("#detail video"); if (v) { e.preventDefault(); v.paused ? v.play() : v.pause(); } } }
@@ -2420,10 +2585,10 @@ const setBoard = (name) => { if (name && state.boards[name] && name !== current)
 const build = window.BuildView({ h, esc, $, ts, tsf, toast, copy: (t, m) => copy(t, m), thumb, BY_KEY, FILMS, fileUrl, scrubber, stampAt, stampRange, tcCopy, setBoard });
 
 /* ---------- the command palette (palette.js): every action and every place ---------- */
-function paintNavCounts() { const n = $("#nav-moments"); if (n) n.textContent = state.moments.length || ""; }
+function paintNavCounts() { const n = $("#nav-moments"); if (n) n.textContent = state.moments.length || ""; paintCollections(); }
 const view = () => route().view;
 const inDetail = () => !!detailKey;
-const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["systems", "Systems", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["boards", "Boards", "#/boards"], ["setup", "Setup", "#/setup"], ["build", "Build", "#/build"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
+const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["boards", "Boards", "#/boards"], ["setup", "Setup", "#/setup"], ["build", "Build", "#/build"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
 for (const [id, title, hash] of GO) CR.command({ id: `lib.go.${id}`, title: `Go to ${title}`, group: "Go to", run: () => (location.hash = hash) });
 const scenesOnly = () => view() === "scenes";
 for (const c of [
@@ -2493,10 +2658,11 @@ function tabInfo(hash) {
   const [path] = (hash || "#/scenes").replace(/^#\/?/, "").split("?");
   const p = path.split("/").filter(Boolean).map(decodeURIComponent), v = p[0] || "scenes";
   if (v === "scene") { const x = BY_KEY[`${p[1]}/${p[2]}`]; return [x ? x.title : `${p[1]}/${p[2]}`, x?.upload ? "image" : "film"]; }
-  if (v === "film") return p[1] === "system-moves" ? ["Systems", "cpu"] : [FILMS[p[1]]?.title || p[1], "film"];
+  if (v === "film") return p[1] === "system-moves" ? ["Kit moves", "sparkles"] : [FILMS[p[1]]?.title || p[1], "film"];
   if (v === "boards" && p[1]) return [p[1], "layout-list"];
   if (v === "profiles" && p[1]) return [window.Profiles.get(p[1])?.name || p[1], "palette"];
   if (v === "build" && p[1]) return [prodTitles[p[1]] || p[1], "list-video"];
+  if (v === "scenes" && hash.includes("?") && new URLSearchParams(hash.split("?")[1]).get("collection")) return [new URLSearchParams(hash.split("?")[1]).get("collection"), "images"];
   if (v === "scenes" && hash.includes("?")) { const q = new URLSearchParams(hash.split("?")[1]); const bits = [q.get("q"), ...[...q.keys()].filter((k) => !["q", "sort"].includes(k)).map((k) => q.get(k))].filter(Boolean); if (bits.length) return [`Library: ${bits.join(", ")}`.slice(0, 60), "library-big"]; }
   return VIEW_TAB[v] || ["Spliced", "library-big"];
 }

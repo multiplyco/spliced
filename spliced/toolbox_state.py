@@ -18,10 +18,16 @@ State (library/state.json):
       }
     },
     "moments": [{"uid": "d4e5f6", "key": "film/s12", "t": 42.51, "note": "layers gather into the UI", "at": "...", "by": "browser"}],
+    "collections": {                            # the person's own sets of inspiration, like a mood board
+      "Soft product shots": {"items": [{"uid": "c7d8e9", "key": "film/s05", "t": 21.4, "at": "..."}],
+                             "created": "2026-12-03", "updated": "2026-12-03T11:02:11"}
+    },
     "log": [{"rev": 12, "by": "claude", "at": "...", "summary": "..."}]   # last 50 changes
   }
 An item's optional `t` is the moment inside the scene it borrows (film seconds of the reference, like a moment's t).
 A moment is one exact frame the person pointed at: a scene key and a time in that reference film.
+A collection is a named set of scenes the person gathered as inspiration (a look, a client, a mood); an item's
+optional `t` is a frame inside the scene, as on a moment. Newest last.
 
 Operations (a list of dicts, applied in order, all or nothing):
   review.set   {key, patch: {fav, verdict, note}}           empty / false / null values clear a field
@@ -41,6 +47,11 @@ Operations (a list of dicts, applied in order, all or nothing):
   moment.add   {key, t, note?, uid?}                         t: seconds in the reference film, inside the scene
   moment.update {uid, patch: {note?, t?}}
   moment.remove {uid}
+  collection.create {name}
+  collection.rename {name, to}
+  collection.delete {name}
+  collection.add    {name, key, t?, uid?}                    makes the collection if there is none; a scene (at that t) already in it stays once
+  collection.remove {name, uid | key}                        key: every item of that scene
 Unknown fields on items, briefs and moments are refused (an OpError), never silently dropped.
 Items are addressed by their stable uid, or by n (1-based position at the time the op runs).
 """
@@ -66,7 +77,7 @@ def uid():
 
 
 def empty():
-    return {"rev": 0, "reviews": {}, "boards": {}, "moments": [], "log": []}
+    return {"rev": 0, "reviews": {}, "boards": {}, "moments": [], "collections": {}, "log": []}
 
 
 def normalise(state):
@@ -85,6 +96,10 @@ def normalise(state):
     for m in state["moments"]:
         m.setdefault("uid", uid())
         m.setdefault("note", "")
+    for c in state["collections"].values():
+        c.setdefault("items", [])
+        for it in c["items"]:
+            it.setdefault("uid", uid())
     return state
 
 
@@ -122,6 +137,21 @@ def _board(state, name):
     if name not in state["boards"]:
         raise OpError(f"no board called {name!r} (boards: {', '.join(state['boards']) or 'none'})")
     return state["boards"][name]
+
+
+def _collection_name(v):
+    name = str(v or "").strip()
+    if not name:
+        raise OpError("a collection needs a name")
+    if len(name) > 80:
+        raise OpError("a collection's name is 80 characters or fewer")
+    return name
+
+
+def _collection(state, name):
+    if name not in state["collections"]:
+        raise OpError(f"no collection called {name!r} (collections: {', '.join(state['collections']) or 'none yet'})")
+    return state["collections"][name]
 
 
 def _index(b, op):
@@ -342,6 +372,61 @@ def apply(state, ops, by="someone", known=None):
                 if patch.get("t") not in (None, ""):
                     s["moments"][i]["t"] = _secs(patch["t"], "t")
                 notes.append(f"edited a moment in {s['moments'][i]['key']}")
+        elif kind == "collection.create":
+            name = _collection_name(op.get("name"))
+            if name in s["collections"]:
+                raise OpError(f"a collection called {name!r} exists")
+            s["collections"][name] = {"items": [], "created": now()[:10], "updated": now()}
+            results.append({"collection": name})
+            notes.append(f"created collection {name!r}")
+        elif kind == "collection.rename":
+            _collection(s, op.get("name"))
+            to = _collection_name(op.get("to"))
+            if to in s["collections"]:
+                raise OpError(f"a collection called {to!r} exists")
+            s["collections"] = {(to if k == op["name"] else k): v for k, v in s["collections"].items()}
+            s["collections"][to]["updated"] = now()
+            notes.append(f"renamed collection {op['name']!r} to {to!r}")
+        elif kind == "collection.delete":
+            _collection(s, op.get("name"))
+            del s["collections"][op["name"]]
+            notes.append(f"deleted collection {op['name']!r}")
+        elif kind == "collection.add":
+            _only(op, ["op", "name", "key", "t", "uid"], "collections")
+            name = _collection_name(op.get("name"))
+            key = str(op.get("key") or "")
+            if not key or (known is not None and key not in known):
+                raise OpError(f"unknown scene {key!r}")
+            c = s["collections"].setdefault(name, {"items": [], "created": now()[:10], "updated": now()})
+            t = None if op.get("t") in (None, "") else _secs(op["t"], "t")
+            had = next((x for x in c["items"] if x["key"] == key and x.get("t") == t), None)
+            if had:
+                results.append({"uid": had["uid"], "collection": name})
+                notes.append(f"{key} is already in {name!r}")
+                continue
+            given = op.get("uid")
+            if given and any(x["uid"] == given for x in c["items"]):
+                raise OpError(f"item uid {given} already in this collection")
+            it = {"uid": str(given or uid()), "key": key, "at": now()}
+            if t is not None:
+                it["t"] = t
+            c["items"].append(it)
+            c["updated"] = now()
+            results.append({"uid": it["uid"], "collection": name})
+            notes.append(f"saved {key} to {name!r}")
+        elif kind == "collection.remove":
+            c = _collection(s, op.get("name"))
+            if op.get("uid"):
+                keep = [x for x in c["items"] if x["uid"] != op["uid"]]
+            elif op.get("key"):
+                keep = [x for x in c["items"] if x["key"] != op["key"]]
+            else:
+                raise OpError("collection.remove needs a uid or a key")
+            if len(keep) == len(c["items"]):
+                raise OpError(f"no such item in {op['name']!r}")
+            c["items"] = keep
+            c["updated"] = now()
+            notes.append(f"took {op.get('key') or 'an item'} out of {op['name']!r}")
         else:
             raise OpError(f"unknown op {kind!r}")
     if ops:

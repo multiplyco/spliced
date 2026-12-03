@@ -20,6 +20,7 @@ const TERMS = {
   tag: ["Tag", "A word from the project's own fixed list that describes a scene, so scenes from different films can be found together."],
   move: ["Move", "A named piece of motion a film is known for, like a whip between scenes or words sharpening into focus."],
   moment: ["Moment", "One exact frame you saved, so you can point at it later or put it on a board."],
+  collection: ["Collection", "Scenes you gathered because they share a look, a client or a mood, like a mood board. Your AI can read one as the look to aim for."],
   board: ["Board", "Your film's script: the scenes you borrow, in order, each with its words and its length."],
   beat: ["Beat", "One step of your film, and one line on a board. It borrows a scene, says what is on screen, and lasts a few seconds."],
   "motion profile": ["Motion profile", "How everything in one film moves: how fast things arrive, whether they bounce. One per film, so it feels made by one hand."],

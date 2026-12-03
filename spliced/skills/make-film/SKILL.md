@@ -18,6 +18,10 @@ the kit's defaults in `remotion/docs/CRAFT.md`. **No profile** ("none", or "as t
 references show, in their own look: see "A study of one film". A project with no profiles but a
 `remotion/docs/HOUSE.md` keeps its rules there.
 
+**A collection named in the prompt** ("in the look of my Soft product shots collection") is a set of scenes the
+person gathered as inspiration. Read it with `spliced board collection "<name>"` and borrow from its scenes first;
+the profile still sets the palette, type and rules.
+
 **A profile grows.** When the person states a lasting preference ("never bounce the logo", "our type is always
 left-aligned"), not a fix for one frame, ask whether to keep it in the profile, then `spliced profile learn <profile>
 "<the rule>" --from "<film> note <id>"`. Don't learn a rule into a profile the film isn't made in.

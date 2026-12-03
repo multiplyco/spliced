@@ -16,6 +16,7 @@ MCP the same commands are tools: film_compile, film_edit, film_check, film_guide
 
 ```bash
 spliced profile show <profile>             # 1. the look: palette, typefaces, logo, motion, rules. Read it once
+#                                            (a collection named in the prompt: spliced board collection "<name>")
 spliced film guide scenes                  # 2. what a plan can hold (or: film guide scene <type> for one, with an example)
 #                                            3. write videos/<slug>/film.json (below)
 spliced film compile <slug>                # 4. Spliced writes the film; it prints the look and motion it used

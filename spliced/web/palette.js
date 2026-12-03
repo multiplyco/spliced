@@ -178,7 +178,7 @@ document.addEventListener("keydown", (e) => {
 }, true);
 CR.openPalette = open;
 // the views every app has
-CR.sources.push(() => [["Library", "#/scenes"], ["Moments", "#/moments"], ["Films", "#/films"], ["Moves", "#/moves"], ["Systems", "#/film/system-moves"], ["Styles", "#/styles"], ["Boards", "#/boards"], ["Build", "#/build"], ["Assets", "#/assets"], ["Setup", "#/setup"], ["Settings", "#/settings"]]
+CR.sources.push(() => [["Library", "#/scenes"], ["Moments", "#/moments"], ["Films", "#/films"], ["Moves", "#/moves"], ["The film kit's moves", "#/film/system-moves"], ["Styles", "#/styles"], ["Boards", "#/boards"], ["Build", "#/build"], ["Assets", "#/assets"], ["Setup", "#/setup"], ["Settings", "#/settings"]]
   .map(([t, hash]) => ({ id: `view.${t}`, title: t, group: "Views", hash })));
 CR.command({ id: "app.theme", title: "Change theme (system, light, dark)", group: "App", run: () => document.querySelector('#status [data-a="theme"]')?.click() });
 CR.command({ id: "app.help", title: "Keyboard shortcuts", group: "App", keys: "?", run: () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })) });

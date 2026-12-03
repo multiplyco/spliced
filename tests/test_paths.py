@@ -135,6 +135,15 @@ class Media(unittest.TestCase):
                    ".hidden.png", "library/.secret.jpg", ".cache/sound/../imports/job.mp4", "library\\..\\.env"):
             self.assertIsNone(paths.media(no), no)
         self.assertTrue(paths.media(".cache/sound/k/vocals.wav"), "the separated stems are the one dot folder the app may read")
+        for no in (".env", "spliced.json", "reference", "../outside.mp4", "reference/../../outside.mp4", "reference/link-out.mp4",
+                   ".cache/imports/job.mp4", "library/.secret.jpg", "library\\..\\.env"):
+            self.assertIsNone(paths.media(no, here=False), f"{no}: where a missing file would be, by the same rule")
+
+    def test_where_a_missing_media_file_would_be(self):
+        """here=False: a film's video that isn't on this machine (yet), for bring.py to say so or bring it."""
+        self.assertEqual(paths.media("reference/missing.mp4", here=False), os.path.join(os.path.realpath(self.root), "reference", "missing.mp4"))
+        self.assertEqual(paths.media("reference/demo-one.mp4", here=False), os.path.join(os.path.realpath(self.root), "reference", "demo-one.mp4"))
+        self.assertIsNone(paths.media("reference/missing.mp4"))
 
     def test_resolve_stays_inside(self):
         self.assertEqual(paths.resolve("library"), os.path.join(self.root, "library"))

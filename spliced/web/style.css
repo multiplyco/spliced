@@ -385,6 +385,19 @@ select, .bx-select {
 .player { position: relative; background: #000; }
 .player video { display: block; width: 100%; max-height: 340px; background: #000; }
 .player .nofile, .nofile { padding: 40px 20px; text-align: center; color: var(--muted-foreground); font-size: 13px; line-height: 1.7; }
+.nofile.unplayable { display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1.5; }
+.nofile.unplayable b { color: var(--foreground); font-weight: 600; font-size: 13.5px; }
+.nofile.unplayable span { max-width: 46ch; overflow-wrap: anywhere; }
+.nofile.unplayable .icon-btn { margin-top: 8px; }
+.unplayable-bar { width: min(260px, 80%); height: 4px; margin-top: 10px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.unplayable-bar i { display: block; height: 100%; background: var(--primary); transition: width 0.4s linear; }
+.unplayable-bar.busy i { width: 30% !important; animation: unplayable-busy 1.2s ease-in-out infinite; }
+.player .unplayable, .bx-screen .unplayable { color: #a1a1aa; }
+.player .unplayable b, .bx-screen .unplayable b { color: #fafafa; }
+.player .unplayable-bar, .bx-screen .unplayable-bar { background: rgb(255 255 255 / 0.18); }
+.player .unplayable-bar i, .bx-screen .unplayable-bar i { background: #fafafa; }
+.film-page .hero-missing { aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: 12px; background: var(--muted); box-shadow: 0 0 0 1px var(--border); }
+@keyframes unplayable-busy { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .transport { display: flex; align-items: center; gap: 6px; padding: 12px 20px; flex-wrap: wrap; }
 .transport .tc { font: 12.5px var(--mono); color: var(--foreground); min-width: 118px; padding: 0 6px; font-variant-numeric: tabular-nums; }
 .transport .gap { flex: 1; }

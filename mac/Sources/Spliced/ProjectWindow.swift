@@ -414,7 +414,7 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
         case "connect":
             connectAI()
             answer(true)
-        case "projects":   // the project's name in the sidebar: the menu of projects, above it (or at the pointer)
+        case "projects":   // Settings, Workspace, Switch workspace: the menu of workspaces, below the button (or at the pointer)
             guard let app = NSApp.delegate as? AppDelegate else { return answer(false) }
             let menu = app.projectMenu(for: self)
             // "above": the top of the name; the menu ends there, opening upward (the name sits at the window's bottom).

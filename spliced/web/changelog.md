@@ -2,7 +2,35 @@
 
 The newest change first. Each entry: a `## ` title, the date on the next line, one line in *italics* that says
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
-Written for the person using Spliced, not the person building it. The app shows this file under Settings.
+Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
+foot of the sidebar.
+
+## Workspaces, in Settings
+2026-12-03
+*The project switcher left the bottom of the sidebar: Settings, Workspace switches between workspaces, and a new one needs only a name.*
+
+Each project is now called a workspace: one per client, say, keeps their libraries, boards and films apart. The
+project's name and its menu at the bottom of the sidebar are gone. **Settings, Workspace** lists the one you are in
+and the others you have opened, with **Switch** beside each. To make a new one, type its name and press **New
+workspace**: Spliced keeps its folder for you, in `~/Spliced`, with no folder to choose. In the Mac app, **File, Open
+Folder** still opens a workspace made somewhere else.
+
+## A quieter foot of the sidebar
+2026-12-03
+*The Live label and the follow button are gone from the bottom of the sidebar; the connection is said only when it drops.*
+
+The bottom of the sidebar used to say **Live** all the time, beside a button that turned following your AI on and
+off. Now it holds just Settings, the keyboard shortcuts and the theme, lined up on the left. It says **Reconnecting**
+or **Browser only** there only when the app loses its server, which is the one time you need to know. And the app
+always follows your AI: when it shows you a board or a scene, the app opens it, as it did before by default.
+
+## What's new moves to the sidebar
+2026-12-03
+*What's new is at the foot of the sidebar now, and says there how much is new, instead of a dot on Settings.*
+
+The list of what changed in Spliced used to sit inside Settings, with a small dot on the Settings icon when there was
+something you hadn't read. It is now its own item at the bottom of the sidebar, above the settings, and shows "New"
+or how many entries are new until you open it. Settings still says which version is running and checks for updates.
 
 ## Your own motion profile moves HyperFrames films too
 2026-12-03

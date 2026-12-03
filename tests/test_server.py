@@ -185,7 +185,8 @@ class Server(unittest.TestCase):
         root, tmp = support.project(self), os.path.dirname(support.project(self))
         chosen = os.path.join(tmp, "picked films")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
-        env.update(SPLICED_PROJECT=root, SPLICED_NO_UPDATE_CHECK="1", SPLICED_PICKER=f"echo '{chosen}/'")   # the picker: a stand-in that answers a path
+        home = os.path.join(tmp, "workspaces")   # where a workspace named and nothing more goes (never the real ~/Spliced)
+        env.update(SPLICED_PROJECT=root, SPLICED_NO_UPDATE_CHECK="1", SPLICED_PICKER=f"echo '{chosen}/'", SPLICED_WORKSPACES=home)   # the picker: a stand-in that answers a path
         run = lambda *a, **e: subprocess.run([sys.executable, os.path.join(support.TOOLS, "toolbox.py"), *a], env={**env, **e}, capture_output=True, text=True, timeout=120)
         self.addCleanup(run, "--stop")
         self.assertEqual(run("--background", "--no-open").returncode, 0)
@@ -226,6 +227,20 @@ class Server(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(chosen, made)), made)
         self.assertNotIn(f":{port}/", j["url"])
         self.assertIn(os.path.realpath(chosen), [p["root"] for p in ask("GET", "/api/projects")[1]["projects"]], "and it is in the menu from now on")
+        # a new workspace by its name alone: the folder is Spliced's, in the workspaces' home, and a taken name gets a number
+        self.assertEqual(ask("POST", "/api/projects/new", {"name": " / "})[0], 400, "a name that can't be a folder's")
+        status, j = ask("POST", "/api/projects/new", {"name": "picked films"})
+        self.assertEqual(status, 200, j)
+        self.addCleanup(run, "--stop", SPLICED_PROJECT=j["root"])
+        self.assertEqual(j["root"], os.path.join(os.path.realpath(home), "picked films"))
+        self.assertTrue(os.path.isfile(os.path.join(j["root"], "spliced.json")))
+        os.makedirs(os.path.join(home, "Acme"))
+        with open(os.path.join(home, "Acme", "notes.txt"), "w") as f:
+            f.write("mine")
+        status, j = ask("POST", "/api/projects/new", {"name": "Acme"})
+        self.assertEqual((status, j.get("name")), (200, "Acme 2"), j)
+        self.addCleanup(run, "--stop", SPLICED_PROJECT=j["root"])
+        self.assertEqual(os.listdir(os.path.join(home, "Acme")), ["notes.txt"], "a folder already there is left as it is")
 
     def test_a_taken_port_is_said_plainly(self):
         root = support.project(self)   # another project, asked to use a port something else holds

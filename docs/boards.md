@@ -18,7 +18,7 @@ Press **New board**, or ask your AI to put one together from a sentence about wh
 - Drag a row to reorder.
 - Type straight into any field.
 
-Your AI can edit the same board while you watch. With the app open, a change it makes appears at once. The follow button at the bottom of the sidebar goes where your AI points: when it shows you a board or a scene, the app opens it. Click it to stop.
+Your AI can edit the same board while you watch. With the app open, a change it makes appears at once. When it shows you a board or a scene, the app opens it.
 
 ## Hand it over
 

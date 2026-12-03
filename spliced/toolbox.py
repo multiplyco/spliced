@@ -33,7 +33,7 @@ API:
   GET  /api/events           server-sent events: {type: "state", rev, by, client, summary} | {type: "focus", target, by}
   GET  /api/info             root folder, rev, live tabs
   GET  /api/projects         the projects opened on this machine   POST /api/projects/open {root}   start one, answer its address
-  POST /api/projects/new {folder}   a new project in a new or empty folder, started   POST /api/pick-folder {for}   the system's folder picker
+  POST /api/projects/new {folder} or {name}   a new project in a new or empty folder (or ~/Spliced/<name>), started   POST /api/pick-folder {for}   the system's folder picker
   GET  /api/connect          the agents and chat apps this project is connected to   POST /api/connect {agents, apps: {id: bool}}
   GET  /api/update           is a newer Spliced out (updates.py)
   GET  /api/profiles         the project's profiles (profiles.py)   POST /api/profiles {op: new|set|default|learn|forget|pin|unpin|remove|house|
@@ -844,7 +844,13 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if self.path == "/api/projects/new":
             # A new project in a folder the person chose: a new or empty folder (never one that holds their files), or a
             # folder that is a project already. `spliced setup` makes it and gives its AI the skills; then its app starts.
+            # Or, from the workspace switcher, {name} alone: the folder is Spliced's, in ~/Spliced (projects.place_for).
             where = str(body.get("folder") or "").strip()   # (not `folder`: that is a module here)
+            if not where and "name" in body:
+                try:
+                    where = projects.place_for(body.get("name"))
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
             root = os.path.realpath(os.path.expanduser(where)) if where else ""
             if not root or not os.path.isabs(os.path.expanduser(where)):
                 return self._json(400, {"error": "name the folder with its whole path, like ~/films/mine"})

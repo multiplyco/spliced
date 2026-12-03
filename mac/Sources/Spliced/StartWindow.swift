@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The window with no project open yet: recent projects, open one, make a new one.
+/// The window with no workspace open yet: recent workspaces, make a new one, open a folder.
 final class StartWindowController: NSWindowController {
     convenience init(open: @escaping (URL) -> Void, newProject: @escaping () -> Void, openPanel: @escaping () -> Void) {
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 440),
@@ -44,8 +44,8 @@ struct StartView: View {
                     .font(.system(size: 13)).foregroundColor(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
                 Spacer()
                 VStack(alignment: .leading, spacing: 8) {
-                    StartButton(title: "New project…", detail: "A folder for your library and films", primary: true, action: newProject)
-                    StartButton(title: "Open a project…", detail: "A folder with a spliced.json", primary: false, action: openPanel)
+                    StartButton(title: "New workspace…", detail: "Its own library, boards and films", primary: true, action: newProject)
+                    StartButton(title: "Open a folder…", detail: "A workspace made elsewhere (a spliced.json)", primary: false, action: openPanel)
                 }
             }
             .padding(32)
@@ -58,8 +58,8 @@ struct StartView: View {
                     .padding(.horizontal, 20).padding(.top, 40).padding(.bottom, 8)
                 if recents.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("No projects yet.").font(.system(size: 13)).foregroundColor(.white)
-                        Text("Make a new one, or open a folder that already is one. You can also drop a project folder on Spliced in the Dock.")
+                        Text("No workspaces yet.").font(.system(size: 13)).foregroundColor(.white)
+                        Text("Make a new one, or open a folder that already is one. You can also drop a workspace's folder on Spliced in the Dock.")
                             .font(.system(size: 12)).foregroundColor(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 20)

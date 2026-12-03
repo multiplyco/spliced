@@ -6,9 +6,9 @@ what a browser can't do.
 
 - **Projects as windows.** A start window lists recent projects, opens one (a folder with a `spliced.json`) or makes
   a new one. Drop a project folder on Spliced in the Dock to open it. Projects open at quit open again at launch.
-  The project's name sits at the top of the page's sidebar (`html.in-app`); clicking it opens a native menu of
-  projects (`AppDelegate.projectMenu`): a recent one replaces this window, or open or make another in its place, or
-  Close Project (⇧⌘W) for the start window.
+  The app calls a project a workspace. Settings, Workspace, Switch workspace in the page opens a native menu of
+  workspaces (`AppDelegate.projectMenu`): a recent one replaces this window, New
+  Workspace asks for a name and makes `~/Spliced/<name>`, or Close Workspace (⇧⌘W) for the start window.
 - **No terminal needed.** The engine (the `spliced` package) and `uv` are inside the app. It runs with the
   person's own Python 3.10+ if there is one, and otherwise has uv fetch one, once.
 - **Folders.** "Add a folder…" in Add references is a real folder picker, and a folder dropped anywhere on the window

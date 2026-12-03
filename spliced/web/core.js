@@ -66,7 +66,8 @@ window.SP = {
      "build.about"    fn(film) -> a few words for the film's menu ("template feature video"), or ""
      "build.prompt"   fn(film) -> a sentence every prompt Build copies for the film carries, or ""
    (SP.context(), below, says where the person is: the view, and the scene, film, board or beat on screen.)
-   SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button at the foot of the sidebar's views,
+   SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button in the sidebar's bottom section, after What's
+   new and above the settings (a status, a panel: not a view),
    SP.topItem({id, icon, label, title, onclick}) one at the right end of the top row (the tab strip), in every view,
    and KB.add(group, id, label, bindings) a keyboard shortcut the person sees in the help and can rebind in Settings.
    The "sp:escape" event says Esc was pressed with nothing of the app's own open to close (a menu, the scene). */
@@ -75,7 +76,7 @@ SP.slot = (name, fn) => { (SLOTS[name] ||= []).push(fn); };
 SP.slots = (name) => (SLOTS[name] || []).slice();
 const escHtml = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
-  const nav = document.getElementById("views");
+  const nav = document.getElementById("sb-end") || document.getElementById("views");
   if (!nav || (id && document.getElementById(id))) return null;
   const b = document.createElement("button");
   b.type = "button"; b.className = "nav-act"; if (id) b.id = id; b.title = title || label;

@@ -175,16 +175,18 @@ def whats_new_with_a_plugin(browser, tmp, env):
         with open(os.path.join(REPO, "spliced", "web", "changelog.md"), encoding="utf-8") as f:
             ours = re.findall(r"(?m)^## (.+)$", f.read())
         page.goto(f"http://localhost:{port}/app/#/settings")
-        page.wait_for_selector('.set [data-a="whatsnew"]', timeout=30000)
+        page.wait_for_selector('#nav-whatsnew', timeout=30000)
         # someone who saw Spliced's newest entry before the plug-in came: what is news is the stand-in's list
         first = page.evaluate("() => fetch('changelog.md').then(r => r.text()).then(t => Changelog.parse(t)[0].key)")
         page.evaluate("k => localStorage.setItem('cr.changelogSeen', k)", first)
         page.reload()
-        page.wait_for_selector('.set [data-a="whatsnew"]', timeout=30000)
-        page.wait_for_function("() => !document.querySelector('.set-new').hidden", timeout=5000)
-        news = page.inner_text(".set-new")
+        page.wait_for_selector('#nav-whatsnew', timeout=30000)
+        check("a plug-in's sidebar button sits in the sidebar's bottom section, after What's new",
+              page.evaluate("() => { const b = document.querySelector('#standin-open'); return !!b && b.parentElement.id === 'sb-end' && b.previousElementSibling?.id === 'nav-whatsnew' }"), "")
+        page.wait_for_function("() => !document.querySelector('#nav-whatsnew .nav-new').hidden", timeout=5000)
+        news = page.inner_text("#nav-whatsnew .nav-new")
         check("with a plug-in, news counts its entries too", news == "3 new", news)
-        page.click('.set [data-a="whatsnew"]')
+        page.click('#nav-whatsnew')
         page.wait_for_selector(".cl-sheet .cl-rel", timeout=5000)
         page.wait_for_timeout(500)
         cl = page.evaluate("""() => { const l = document.querySelector('.cl-list'); const items = [...l.children].map(x => x.matches('.cl-rel') ? 'H ' + x.querySelector('h4').textContent : x.querySelector('.cl-src').textContent + ': ' + x.querySelector('h3').firstChild.textContent);
@@ -210,7 +212,7 @@ def whats_new_with_a_plugin(browser, tmp, env):
         check("and Spliced's alone", spl and all(x == "Spliced" or x.startswith("Spliced ") for x in spl), str(spl[:5]))
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
-        check("once opened, neither list is news", page.evaluate("() => document.querySelector('.set-new').hidden") and page.evaluate("() => Changelog.unseen()") == 0, "")
+        check("once opened, neither list is news", page.evaluate("() => document.querySelector('#nav-whatsnew .nav-new').hidden") and page.evaluate("() => Changelog.unseen()") == 0, "")
         check("no errors with a plug-in's list", not errs, "; ".join(errs[:3]))
     finally:
         page.close()
@@ -315,8 +317,8 @@ def main():
                     problems.append("controls with no label or tooltip: " + ", ".join(mute))
                 check(f"{view} loads clean", not problems and not broken and text > 0, "; ".join(problems[:4] + [f"broken image {b}" for b in broken[:3]] + ([] if text else ["nothing rendered"])))
 
-            follow = page.evaluate("() => { const b = document.querySelector('#status [data-a=\"follow\"]'); return b?.getAttribute('title') || b?.dataset.tip || '' }")
-            check("the app calls it your AI when the project names none", "your AI" in follow, follow)
+            ai = page.evaluate("() => SP.ai")
+            check("the app calls it your AI when the project names none", ai == "your AI", ai)
 
             # a name in a link is only a name: #/boards/__proto__ is no board and #/build/__proto__ no film
             problems.clear()
@@ -551,13 +553,14 @@ def main():
             page.evaluate("() => fetch('/api/productions/demo/sound/sfx-swoosh', { method: 'PATCH', body: JSON.stringify({ note: '' }) })")
             page.evaluate("() => fetch('/api/productions/demo').then((r) => r.json()).then((p) => Promise.all((p.pins || []).map((x) => fetch('/api/productions/demo/pins/' + x.id, { method: 'DELETE' }))))")
 
-            # Settings says which Spliced this is, and What's new lists what changed in a sheet that scrolls
+            # Settings says which Spliced this is, and What's new, at the foot of the sidebar, lists what changed in a sheet that scrolls
             page.evaluate("h => { location.hash = h }", "#/settings")
-            page.wait_for_selector('.set [data-a="whatsnew"]', timeout=5000)
-            page.wait_for_function("() => !document.querySelector('.set-new').hidden", timeout=5000)
-            about = page.evaluate("() => ({ row: document.querySelector('.set [data-a=\"whatsnew\"]').closest('.set-row').innerText, dot: document.querySelector('#status [data-a=\"settings\"]').classList.contains('has-news') })")
-            check("Settings names the version that is running, and says there is news", re.search(r"Version \d+\.\d+\.\d+", about["row"]) and "new" in about["row"] and about["dot"], str(about))
-            page.click('.set [data-a="whatsnew"]')
+            page.wait_for_selector('.set [data-a="upd"]', timeout=5000)
+            page.wait_for_function("() => !document.querySelector('#nav-whatsnew .nav-new').hidden", timeout=5000)
+            about = page.evaluate("() => ({ row: document.querySelector('.set [data-a=\"upd\"]').closest('.set-row').innerText, news: document.querySelector('#nav-whatsnew').innerText, end: !!document.querySelector('#nav-whatsnew').closest('.sidebar .sb-end') })")
+            check("Settings names the version that is running; What's new sits at the foot of the sidebar and says there is news",
+                  re.search(r"Version \d+\.\d+\.\d+", about["row"]) and "New" in about["news"] and about["end"], str(about))
+            page.click('#nav-whatsnew')
             page.wait_for_selector(".cl-sheet .cl-entry", timeout=5000)
             page.wait_for_timeout(600)
             cl = page.evaluate("""() => { const l = document.querySelector('.cl-list'); return { n: l.querySelectorAll('.cl-entry').length, dates: [...l.querySelectorAll('time')].map(t => t.dateTime),
@@ -576,7 +579,7 @@ def main():
             check("its pictures load", page.evaluate("() => [...document.querySelectorAll('.cl-list img')].every(i => i.complete && i.naturalWidth > 0)"), "")
             page.keyboard.press("Escape")
             page.wait_for_timeout(400)
-            after = page.evaluate("() => ({ marker: document.querySelector('.set-new').hidden, dot: document.querySelector('#status [data-a=\"settings\"]').classList.contains('has-news'), open: !!document.querySelector('.cl-sheet') })")
+            after = page.evaluate("() => ({ marker: document.querySelector('#nav-whatsnew .nav-new').hidden, dot: document.querySelector('#nav-whatsnew').classList.contains('has-news'), open: !!document.querySelector('.cl-sheet') })")
             check("once opened, it is no longer news", after == {"marker": True, "dot": False, "open": False}, str(after))
 
             # commands the app shows are written through the one entry point
@@ -877,12 +880,13 @@ def main():
                 empty.evaluate("h => { location.hash = h }", "#/settings")
                 empty.wait_for_timeout(400)
                 check("Settings leads to Setup", empty.evaluate("() => !!document.querySelector('.set a[href=\"#/setup\"]')"), "")
-                # the browser names the project and offers the others this person has opened (the fixture's, opened first)
-                empty.click("#sb-proj")
-                empty.wait_for_selector(".pj-pop [data-i]", timeout=5000)
-                menu = empty.evaluate("() => ({name: document.querySelector('#sb-proj .sb-proj-n').textContent, rows: [...document.querySelectorAll('.pj-pop [data-i] .rv-t')].map(x => x.textContent), "
-                                      "make: document.querySelector('.pj-pop [data-a=\"new\"]').title})")
-                check("the sidebar names the project and its menu offers the other one", menu["name"] == "my films" and "Fixture" in menu["rows"] and "setup <folder>" in menu["make"], str(menu))
+                # Settings, Workspace: this one, the others this person has opened (the fixture's, opened first), and a new one by
+                # its name alone: no folder to choose. The logo stays at the top left
+                empty.wait_for_function("() => document.querySelectorAll('.set-ws .ws-list .set-row').length >= 2", timeout=5000)
+                ws = empty.evaluate("() => ({rows: [...document.querySelectorAll('.set-ws .ws-list .set-row b')].map(x => x.textContent), here: document.querySelector('.set-ws .ws-here')?.closest('.set-row').querySelector('b').textContent, "
+                                    "make: !!document.querySelector('.set-ws .ws-new input'), logo: !!document.querySelector('.sb-head .brand .lockup'), old: !!document.querySelector('#sb-proj, #ws')})")
+                check("Settings lists the workspaces, this one marked, offers a new one by name, and the logo stays", ws["rows"][0] == "my films" and ws["here"] == "my films" and "Fixture" in ws["rows"]
+                      and ws["make"] and ws["logo"] and not ws["old"], str(ws))
                 empty.keyboard.press("Escape")
                 empty.click('.set [data-a="welcome"]')
                 empty.wait_for_selector(".wl-sheet .wl-step", timeout=5000)

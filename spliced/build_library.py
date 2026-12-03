@@ -13,7 +13,7 @@ usage:
   spliced library --links               # check film/scene references in STYLES.md and README.md
   spliced library --moves <slug>...     # digest of films' signature moves, for updating STYLES.md
 """
-import glob, json, os, re, sys
+import datetime, glob, json, os, re, sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -154,12 +154,29 @@ KEEP = ["slug", "title", "brand", "source", "file", "duration", "format", "categ
         "summary", "tempo", "structure", "style_signature", "signature_moves", "takeaways", "scenes"]
 
 
+def added(b, a=None):
+    """When a film came into the library (the Library sorts by it): what its analysis wrote down, or, for a film
+    analysed before that was kept, when its video (else its analysis) was put in the project."""
+    if (a or {}).get("added"):
+        return a["added"]
+    for p in (b.get("file") and paths.abspath(b["file"]), os.path.join(LIB, "references", b["slug"], "analysis.json")):
+        try:
+            st = os.stat(p)
+        except (OSError, TypeError):
+            continue
+        t = getattr(st, "st_birthtime", 0) or st.st_mtime
+        return datetime.datetime.fromtimestamp(t).isoformat(timespec="seconds")
+    return ""
+
+
 def film_entry(b):
-    """One film as the app's index holds it: its breakdown's fields, and its picture's rate and size."""
+    """One film as the app's index holds it: its breakdown's fields, its picture's rate and size, and when it came in."""
     f = {k: b[k] for k in KEEP if k in b}
     ap = os.path.join(LIB, "references", b["slug"], "analysis.json")
+    a = {}
     if os.path.exists(ap):
         a = json.load(open(ap)); f.update(fps=a.get("fps"), width=a.get("width"), height=a.get("height"))
+    f["added"] = added(b, a)
     return f
 
 

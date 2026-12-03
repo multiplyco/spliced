@@ -4,7 +4,7 @@ The newest change first. Each entry: a `## ` title, the date on the next line, o
 it in a sentence, then a paragraph or two, and a picture if it helps (`![what it shows](changelog/name.jpg)`).
 Written for the person using Spliced, not the person building it. The app shows this file under Settings.
 
-## Build opens in a workspace when the main checkout has its own film
+## Build works in a workspace beside the main checkout's films
 2026-12-03
 *Build, and `spliced film list`, now work in a Conductor workspace while the project's main checkout has a film the workspace doesn't.*
 

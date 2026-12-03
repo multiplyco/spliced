@@ -190,6 +190,7 @@ async function renderList(main) {
   main.innerHTML = "";
   const head = h(`<div class="view-head"><h1>Build</h1><span class="meta">Films in production</span></div>`);
   main.append(head);
+  starters(head);
   let list;
   try { list = await call("/api/productions"); }
   catch { main.append(h(`<div class="empty">Spliced's server isn't answering. Start it with <b>${SP.cmd("open")}</b>.</div>`)); return; }
@@ -254,6 +255,21 @@ async function renderList(main) {
     count: (n, total, q) => (head.querySelector(".meta").textContent = q ? `${n} of ${total} films in production` : "Films in production"),
     // a group whose films are all filtered out goes with them (its heading is the grid's own neighbour)
     after: (root, q) => root.querySelectorAll(".bx-films").forEach((g) => g.previousElementSibling?.classList.toggle("vs-hide", !!q && !g.querySelector(".bx-film:not(.vs-hide)"))) });
+}
+
+/* Other ways to start a film, from installed plug-ins (core.js, SP.slot "build.new"): a button each in the list's
+   heading. One whose function fails is left out. */
+function starters(head) {
+  const made = SP.slots("build.new").map((fn) => { try { return fn(); } catch (e) { console.error(e); return null; } })
+    .filter((x) => x && x.label && typeof x.onclick === "function");
+  if (!made.length) return;
+  head.append(h(`<span class="spacer"></span>`));
+  made.forEach((x, i) => {
+    const b = h(`<button class="icon-btn sm${i === made.length - 1 ? " primary" : ""}" data-a="start-${i}">${x.icon ? icon(x.icon) : ""}${esc(x.label)}</button>`);
+    b.title = x.title || x.label;
+    b.onclick = (e) => { try { x.onclick(e); } catch (er) { console.error(er); toast(er.message || String(er)); } };
+    head.append(b);
+  });
 }
 
 /* ---------- one film ---------- */

@@ -62,13 +62,16 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
         cfg.preferences.setValue(true, forKey: "developerExtrasEnabled")
         cfg.userContentController.add(WeakHandler(self), name: "spliced")
         cfg.applicationNameForUserAgent = "Spliced/\(Bundle.main.shortVersion)"
-        cfg.userContentController.addUserScript(WKUserScript(source: "document.documentElement.classList.add('in-app')",
+        // in-app: the page leaves room for the traffic lights. page-swipe: a two-finger swipe is the page's to handle
+        cfg.userContentController.addUserScript(WKUserScript(source: "document.documentElement.classList.add('in-app', 'page-swipe')",
                                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = SplicedWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsMagnification = true
-        web.allowsBackForwardNavigationGestures = true
+        // Off: WebKit's own swipe slides in a picture of the page it goes to, and where it has none (most moves
+        // inside this one page) a plain white one, which flashes against the dark app. The page does the swipe.
+        web.allowsBackForwardNavigationGestures = false
         if #available(macOS 13.3, *) { web.isInspectable = true }
         web.setValue(false, forKey: "drawsBackground")
         web.onFolders = { [weak self] urls in self?.folderDropped(urls) }
@@ -78,8 +81,8 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
             self?.js("window.SPUpdate && SPUpdate.changed(\(String(decoding: data, as: UTF8.self)))")
         }
         // Back and forward are each tab's own, kept by the page (SPNav): it reports what is possible ("navState") and
-        // the View menu asks it to step. A two-finger swipe still moves through the web view's history; the page
-        // recognises those moves and fits them into the tab's.
+        // the View menu asks it to step. A two-finger swipe sideways is the page's too (html.page-swipe in app.js), so it
+        // steps through the tab's history rather than the web view's.
 
         status.retry = { [weak self] in self?.server.restart() }
         status.showLog = { [weak self] in self?.showLog() }

@@ -26,6 +26,37 @@ class FilmKit(unittest.TestCase):
         with open(self.path(*p), encoding="utf-8") as f:
             return f.read()
 
+    def test_a_film_from_a_board_pairs_every_beat_with_the_scene_it_borrows(self):
+        """`film kit --board`, as a reference's build brief starts a HyperFrames film: one frame per beat, each naming
+        its composition, the first beat built, and Build pairing each beat with its scene (review.json refs)."""
+        code, out = self.cli("board", "new", "Study: Demo one", "--from-film", "demo-one")
+        self.assertEqual(code, 0, out)
+        code, out = self.cli("film", "kit", "teaser", "--board", "Study: Demo one", "--profile", "none")
+        self.assertEqual(code, 0, out)
+        self.assertIn("beats from the board 'Study: Demo one'", out)
+        with open(os.path.join(self.root, "library", "state.json")) as f:
+            items = json.load(f)["boards"]["Study: Demo one"]["items"]
+        sb = self.read("STORYBOARD.md")
+        self.assertIn("board: Study: Demo one", sb)
+        ids = re.findall(r"^## Frame \d+: .* \(compositions/([\w-]+)\.html\)$", sb, re.M)
+        self.assertEqual(len(ids), len(items))
+        self.assertIn(f"Borrows {items[0]['id']}", sb)
+        self.assertTrue(os.path.isfile(self.path("compositions", ids[0] + ".html")), "the first beat is built, under its own id")
+        self.assertIn(f'data-composition-id="{ids[0]}"', self.read("index.html"))
+        with open(self.path("review.json")) as f:
+            self.assertEqual(json.load(f)["beats"][ids[0]]["refs"], [items[0]["id"]])
+        r = subprocess.run([sys.executable, "-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import film; p = film.production('teaser'); "
+                            "print(json.dumps([p['board'], [(b['id'], b['refs']) for b in p['beats']]]))", support.TOOLS],
+                           capture_output=True, text=True, env={**os.environ, "SPLICED_PROJECT": self.root})
+        board, beats = json.loads(r.stdout or "null") or [None, None]
+        self.assertEqual((board, beats), ("Study: Demo one", [[ids[0], [items[0]["id"]]]]), r.stderr[-300:])
+        code, out = self.cli("film", "kit", "teaser", "--board", "Study: Demo one")
+        self.assertNotEqual(code, 0)
+        self.assertIn("already started", out)
+        code, out = self.cli("film", "kit", "other", "--board", "No such board")
+        self.assertNotEqual(code, 0)
+        self.assertIn("no board called", out)
+
     def test_a_film_starts_with_the_kit_a_beat_and_a_storyboard_that_build_reads(self):
         code, out = self.cli("film", "kit", "teaser", "--profile", "none", "--format", "1080x1920")
         self.assertEqual(code, 0, out)

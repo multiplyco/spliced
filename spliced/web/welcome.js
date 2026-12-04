@@ -92,7 +92,7 @@ function close() {
 /** Called once the app has loaded: shows the welcome to someone who has not seen it in this browser. */
 function maybe(opts = {}) {
   if (opts.boards) boards = opts.boards;
-  if (!localStorage.getItem(SEEN)) open();
+  if (!localStorage.getItem(SEEN) && window.SP?.welcome?.() !== false) open();   // (a plug-in may turn it off: SP.welcome(false))
 }
 
 return { open, close, maybe, seen: () => !!localStorage.getItem(SEEN) };

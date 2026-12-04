@@ -71,6 +71,14 @@ just that beat, read its sheet: does it do what the storyboard says, in the prof
 - **Pictures, clips, models, music** are files in the film's folder (`assets/...`). No URLs: put the file there first
   (stock: `spliced stock`; the person's own: ask them to drop it in, or `spliced uploads`).
 
+## A film from a reference
+
+A reference's build brief starts it with `spliced film kit <slug> --board "<board>"`: one STORYBOARD.md frame per
+scene, naming its composition and the scene it borrows, and Build plays each beat beside that scene. Keep the ids and
+lengths. In a profile, keep the structure, cuts and pacing in the profile's look. A study (`--profile none`) matches
+the reference: its colours and type from the breakdown and frames, as CSS variables on each beat's root. Compare with
+`spliced film sheet <slug> --beat <id>` and fix what differs before marking review.
+
 ## A film as a plan
 
 ```bash

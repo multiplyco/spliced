@@ -26,7 +26,7 @@ usage:
   spliced film context <slug>                      # a new session's brief: plan, notes, cues, file map (~3k tokens)
   spliced film new <slug> --board "<board name>" [--folder <folder>]   # start a Remotion film from a Spliced board
   spliced film compile <slug>                      # a HyperFrames film from its film.json (hf.py): index.html + scenes
-  spliced film kit <slug> [--profile p] [--format WxH]   # a HyperFrames film written as code: the film kit in its kit/
+  spliced film kit <slug> [--profile p] [--format WxH] [--board "<board>"]   # a HyperFrames film written as code: the film kit in its kit/
                                                    # (motion, 3D, its profile), a starting page, beat and STORYBOARD.md
   spliced film scenes                              # the scene types and moves film.json can use
   spliced film specimen [<slug>] [--profile <p>]   # a film of every scene and move of the kit, in a profile
@@ -431,7 +431,7 @@ def hf_film(slug):
     return {
         "slug": slug, "engine": "hyperframes", "title": fm.get("title") or slug.replace("-", " ").capitalize(),
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
-        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": "", "composition": "main", "duration": duration,
+        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": fm.get("board", ""), "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
         "brief": brief or {},   # BRIEF.md's front matter, when the film has one
         "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md"])
@@ -1364,6 +1364,37 @@ def update_beat(slug, beat_id, patch, done=None):
     return production(slug)
 
 
+def find_board(board_name):
+    """A board by its name: this checkout's, or one another workspace of this project made (brought here first, so the
+    film and its board travel together). None when there is none."""
+    bd = (load_json(paths.state_file(), {}) or {}).get("boards", {}).get(board_name)
+    if bd is None:
+        import toolbox_state as ts
+        away, c = ts.find_elsewhere(board_name)
+        if away:
+            import board as boards
+            boards.run(ts.bring_ops(board_name), quiet=True)
+            print(f"The board {board_name!r} is kept in {paths.checkout_label(c)}: brought into this workspace beside the film.")
+            bd = away
+    return bd
+
+
+def board_beats(items):
+    """A board's items as a film's beats: a unique id each (its beat's name, else b01...), its title, the scene it
+    borrows and that scene's length (3 s with none)."""
+    lib = library()
+    out, seen = [], set()
+    for i, it in enumerate(items):
+        s = lib.get(it.get("id"))
+        bid = slugify(it.get("beat") or "") or f"b{i + 1:02d}"
+        while bid in seen:
+            bid = f"{bid}-{i + 1}"
+        seen.add(bid)
+        out.append({"id": bid, "title": it.get("beat") or (s["title"] if s else bid), "ref": it.get("id") or "", "ref_title": s["title"] if s else "",
+                    "length": round(max(1.0, (s["end"] - s["start"]) if s else 3.0), 1), "note": it.get("note", "")})
+    return out
+
+
 def new_from_board(slug, board_name, items=None, profile=None, folder=None, style=None):
     """Start a Remotion film from a board. Its folder: the one given, else the board's, else the one work here belongs in."""
     slug = slugify(slug, 48)
@@ -1374,16 +1405,7 @@ def new_from_board(slug, board_name, items=None, profile=None, folder=None, styl
     d = _film_dir(slug)
     if os.path.exists(os.path.join(d, "storyboard.json")):
         raise FileExistsError(f"{rel(d)}/storyboard.json already exists")
-    bd = (load_json(paths.state_file(), {}) or {}).get("boards", {}).get(board_name)
-    if bd is None and items is None:
-        # a board another workspace of this project made: brought here first, so the film and its board travel together
-        import toolbox_state as ts
-        away, c = ts.find_elsewhere(board_name)
-        if away:
-            import board as boards
-            boards.run(ts.bring_ops(board_name), quiet=True)
-            print(f"The board {board_name!r} is kept in {paths.checkout_label(c)}: brought into this workspace beside the film.")
-            bd = away
+    bd = find_board(board_name) if items is None else (load_json(paths.state_file(), {}) or {}).get("boards", {}).get(board_name)
     if items is None:
         if bd is None:
             raise KeyError(f"no board called {board_name!r} in library/state.json, or in another workspace of this project")
@@ -1909,6 +1931,19 @@ def cmd_kit(a):
     except KeyError as e:
         sys.exit(str(e))
     fm = hfkit.front_matter(d)
+    board = getattr(a, "board", None)
+    beats = None
+    if board:   # a new film, one beat per beat of the board, each paired with the scene it borrows (Build shows them side by side)
+        if any(os.path.isfile(os.path.join(d, f)) for f in ("index.html", "film.json")):
+            sys.exit(f"{a.slug} is already started: --board starts a new film from a board")
+        bd = find_board(board)
+        if bd is None:
+            sys.exit(f"no board called {board!r} ({paths.CLI} board list)")
+        beats = board_beats(bd.get("items", []))
+        if not beats:
+            sys.exit(f"the board {board!r} has no beats yet")
+        if not a.profile and bd.get("style"):
+            a.profile = bd["style"]
     name = a.profile or fm.get("profile") or (profiles.default() or "none")
     fmt = a.format or fm.get("format") or "1920x1080"
     if not re.fullmatch(r"\d{3,4}x\d{3,4}", fmt):
@@ -1916,9 +1951,13 @@ def cmd_kit(a):
     if a.profile and fm and fm.get("profile") != a.profile:
         _set_front(d, "profile", a.profile)
     try:
-        r = hfkit.write(d, film_profile({"profile": name}, d), name, fmt, force=a.force)
+        r = hfkit.write(d, film_profile({"profile": name}, d), name, fmt, force=a.force, **({"title": board, "first": beats[0]["id"]} if beats else {}))
     except (hf.SpecError, ValueError) as e:
         sys.exit(f"{a.slug}: {e}")
+    if beats and r["started"]:
+        hf._write(os.path.join(d, "STORYBOARD.md"), hfkit.board_storyboard(board, fmt, name, board, beats))
+        write_json(os.path.join(d, "review.json"), {"beats": {b["id"]: {"refs": [b["ref"]]} for b in beats if b["ref"]}})
+        print(f"{len(beats)} beats from the board {board!r}, each named in STORYBOARD.md with the scene it borrows:")
     where = rel(d)
     if r["started"]:
         print(f"Started {where}/, a HyperFrames film written as code, in the profile {name} ({fmt}):")
@@ -2116,6 +2155,37 @@ def render_job(slug):
     return j
 
 
+_MADE = re.compile(r"^(\S.*\.(?:mp4|mov|webm|m4v))  \(v\d+", re.M)   # the line a render ends with: "<file>  (v3, looks)"
+_DONE_OF = [re.compile(r"(\d{1,3}(?:\.\d+)?)\s*%"), re.compile(r"\b(\d+)\s*/\s*(\d+)\b")]
+
+
+def render_progress(slug):
+    """The film's last background render as the app follows it: render_job plus `progress` (0 to 1, or None when
+    its log doesn't say), `said` (its last line) and, once it has finished, `file` (the video it made)."""
+    j = render_job(slug)
+    if not j:
+        return None
+    try:
+        with open(os.path.join(ROOT, j["log"]), errors="replace") as f:
+            text = f.read()[-20000:]
+    except (OSError, KeyError):
+        text = ""
+    lines = [l.strip() for l in text.replace("\r", "\n").splitlines() if l.strip()]
+    prog = None
+    for l in reversed(lines[-30:]):   # the newest line that says how far it is: "45%", or "135/300" frames
+        m = _DONE_OF[0].search(l)
+        if m:
+            prog = float(m.group(1)) / 100
+            break
+        m = _DONE_OF[1].search(l)
+        if m and int(m.group(2)) > 0 and int(m.group(1)) <= int(m.group(2)):
+            prog = int(m.group(1)) / int(m.group(2))
+            break
+    made = _MADE.findall(text)
+    return {**j, "progress": None if prog is None else round(min(1.0, max(0.0, prog)), 3), "said": lines[-1][:200] if lines else "",
+            **({"file": made[-1].strip()} if made and j["state"] == "done" else {})}
+
+
 def render_in_background(a):
     """Start `film render` as its own process and return at once. One at a time per film. Either engine."""
     remotion_film(a.slug) or _hf_known(a.slug) or sys.exit(_no_film(a.slug))
@@ -2209,6 +2279,14 @@ def _after_render(a, name, span):
         print(f"  {paths.CLI} film note-reply {a.slug} <id> \"done so far, what's left\"")
 
 
+def _rendered(out, slug, engine, v, label, span, sidecar, batch=None, row=None):
+    """A render is finished: the plug-ins that finish renders get it (plugins.rendered), once, in the process that
+    rendered it (a --background render runs this file again in a process of its own, and only that one calls it)."""
+    plugins.rendered(os.path.abspath(out), {
+        "slug": slug, "engine": engine, "version": v, "beat": label, "span": list(span) if span else None, "file": rel(out),
+        "sidecar": rel(sidecar) if sidecar else None, "project": ROOT, "batch": batch, "row": row})
+
+
 def _worktree_line():
     main = paths.main_checkout()
     if main and paths.render_home() == main:
@@ -2291,6 +2369,10 @@ def hf_render(a):
         if r.returncode or not os.path.isdir(folder):
             sys.exit("render failed")
         made = sorted(f for f in os.listdir(folder) if f.lower().endswith(VIDEO_EXT))
+        for f in made:   # each video of the batch, for the plug-ins that finish a render (plugins.rendered)
+            stem = os.path.splitext(f)[0]
+            _rendered(os.path.join(folder, f), a.slug, "hyperframes", v=None, label=None, span=span, sidecar=None,
+                      batch=rel(folder), row=int(stem) if stem.isdigit() else None)
         print(f"\n{rel(folder)}/  ({len(made)} video{'' if len(made) == 1 else 's'}, one per row; manifest.json says which row made which)")
         return
     if r.returncode or not os.path.exists(out):
@@ -2301,6 +2383,7 @@ def hf_render(a):
         "note": a.note or "", "beats": {b["id"]: [b["start"], b["end"]] for b in p["beats"] if b["start"] is not None},
         **({"variables": variables} if variables is not None else {}),
     })
+    _rendered(out, a.slug, "hyperframes", v=v, label=label, span=span, sidecar=os.path.join(out_dir, name + ".json"))
     print(f"\n{rel(out)}  (v{v}{', beat ' + label if a.beat else ''}, {quality})")
     _after_render(a, name, span)
     _worktree_line()
@@ -2343,6 +2426,7 @@ def cmd_render(a):
         "scale": a.scale, "beat": label, "span": span, "fps": fps, "cues_hash": cues_hash(cues), "git": git_rev(),
         "note": a.note or "", "beats": {b["id"]: [b["start"], b["end"]] for b in p["beats"] if b["start"] is not None},
     })
+    _rendered(out, a.slug, "remotion", v=v, label=label, span=span, sidecar=os.path.join(out_dir, name + ".json"))
     print(f"\n{rel(out)}  (v{v}{', beat ' + label if a.beat else ''})")
     _after_render(a, name, span)
     _worktree_line()
@@ -2646,6 +2730,7 @@ def main():
     s = sub.add_parser("kit", help="a HyperFrames film written as code: start one with the film kit (motion, 3D, its profile), or bring its kit up to date")
     s.add_argument("slug", nargs="?"); s.add_argument("--profile", help="the profile it is made in (default: its STORYBOARD.md's, else the project's)")
     s.add_argument("--format", help="WIDTHxHEIGHT for a new film (default 1920x1080)"); s.add_argument("--force", action="store_true", help="replace kit files changed by hand")
+    s.add_argument("--board", help="start the film from a board: one beat per beat of it, each paired with the scene it borrows")
     s.add_argument("--all", action="store_true", help="bring every code film's kit up to date"); s.set_defaults(fn=cmd_kit)
     s = sub.add_parser("edit", help="change a film.json film in small steps, then compile it (JSON edits, or: set|retime|move|remove ...)")
     s.add_argument("slug"); s.add_argument("edit", nargs="*", help="an edit: JSON, or e.g. set fast value=17 / retime fast 2.5 / move fast after open")

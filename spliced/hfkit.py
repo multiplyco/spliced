@@ -89,7 +89,7 @@ def head_block(profile):
     return "".join(f"    {x}\n" for x in lines)
 
 
-def starter_index(fmt, title, block):
+def starter_index(fmt, title, block, first="open"):
     w, h = fmt.split("x")
     return f"""<!doctype html>
 <html lang="en">
@@ -106,7 +106,7 @@ def starter_index(fmt, title, block):
     <!-- The film: one clip per beat, each a composition in compositions/ (STORYBOARD.md names them). Add a beat with
          its own host below: data-start (seconds into the film), data-duration, and the same id in its file. -->
     <div id="main" data-composition-id="main" data-start="0" data-width="{w}" data-height="{h}" data-duration="4">
-      <div id="open" data-composition-id="open" data-composition-src="compositions/open.html"
+      <div id="{first}" data-composition-id="{first}" data-composition-src="compositions/{first}.html"
            data-start="0" data-duration="4" data-track-index="1" data-width="{w}" data-height="{h}"></div>
     </div>
     <script>
@@ -119,7 +119,7 @@ def starter_index(fmt, title, block):
 """
 
 
-def starter_beat(fmt):
+def starter_beat(fmt, first="open"):
     w, h = fmt.split("x")
     return f"""<!doctype html>
 <html>
@@ -131,18 +131,18 @@ def starter_beat(fmt):
         #root h1 {{ font-size: {round(int(min(w, h, key=int)) * 0.1)}px; line-height: 1; margin: 0; letter-spacing: -0.03em; }}
         #root p {{ font-size: {round(int(min(w, h, key=int)) * 0.035)}px; color: var(--muted); margin: 0.6em 0 0; }}
       </style>
-      <div id="root" data-composition-id="open" data-width="{w}" data-height="{h}">
+      <div id="root" data-composition-id="{first}" data-width="{w}" data-height="{h}">
         <h1 id="title">A first beat</h1>
         <p id="line">Words arrive in the profile's own style.</p>
       </div>
       <script>
         (() => {{
-          const L = Spliced.look, M = Spliced.motion, root = document.querySelector('[data-composition-id="open"]');
+          const L = Spliced.look, M = Spliced.motion, root = document.querySelector('[data-composition-id="{first}"]');
           for (const [k, v] of Object.entries({{ bg: L.bg, fg: L.fg, muted: L.muted, accent: L.accent, font: L.font }})) root.style.setProperty("--" + k, v);
           const tl = gsap.timeline({{ paused: true }});
           M.words(tl, root.querySelector("#title"), 0.05);
           M.enter(tl, root.querySelector("#line"), 0.6, {{ move: "rise" }});
-          window.__timelines["open"] = tl;
+          window.__timelines["{first}"] = tl;
         }})();
       </script>
     </template>
@@ -169,6 +169,32 @@ index.html); Build reads this as the film's plan and shows each beat beside its 
 - scene: what is on screen, and how it moves
 - voiceover: ""
 """
+
+
+def board_storyboard(title, fmt, profile_name, board, beats):
+    """STORYBOARD.md for a film started from a board (film kit --board): one frame per beat, each naming its
+    composition by the beat's id, and what it borrows. beats: [{id, title, note, ref, ref_title, length}]."""
+    frames = []
+    for n, b in enumerate(beats, 1):
+        borrow = f"Borrows {b['ref']}" + (f" ({b['ref_title']}, {b['length']:g} s): read its breakdown and frames first, "
+                                          f"and keep its length" if b.get("ref_title") else "") if b.get("ref") else ""
+        frames.append(f"## Frame {n}: {b['title']} (compositions/{b['id']}.html)\n- status: todo\n- scene: {b.get('note') or 'what is on screen, and how it moves'}\n"
+                      f"- voiceover: \"\"\n" + (f"\n{borrow}.\n" if borrow else ""))
+    return f"""---
+title: {title}
+format: {fmt}
+profile: {profile_name or "none"}
+board: {board}
+message: One sentence: what the film says, and to whom
+---
+
+# {title}
+
+One frame per beat of the board {board!r}, in order. Each names its composition (compositions/<beat>.html, the same id
+as its host in index.html); Build shows each beat beside its part of the render and the scene it borrows. Keep each
+beat's id: Build pairs a beat with its scene by it.
+
+""" + "\n".join(frames)
 
 
 def front_matter(film_dir):
@@ -230,7 +256,7 @@ def write_files(film_dir, profile, name="", force=False):
     return wrote, kept
 
 
-def write(film_dir, profile, name="", fmt="1920x1080", title="", force=False):
+def write(film_dir, profile, name="", fmt="1920x1080", title="", force=False, first="open"):
     """The kit in a film written as code: kit/, the <head> block, and for a new film a starting index.html, beat and
     STORYBOARD.md. A film built from film.json gets kit/ only (film compile puts the block in its page).
     Returns {written, kept, started}."""
@@ -242,15 +268,15 @@ def write(film_dir, profile, name="", fmt="1920x1080", title="", force=False):
     if os.path.isfile(os.path.join(film_dir, "film.json")):
         pass   # the plan's compiler writes index.html, with the block when kit/ is there
     elif not os.path.isfile(idx):
-        hf._write(idx, starter_index(fmt, title, head_block(profile)))
+        hf._write(idx, starter_index(fmt, title, head_block(profile), first))
         os.makedirs(os.path.join(film_dir, "compositions"), exist_ok=True)
-        beat = os.path.join(film_dir, "compositions", "open.html")
+        beat = os.path.join(film_dir, "compositions", f"{first}.html")
         if not os.path.isfile(beat):
-            hf._write(beat, starter_beat(fmt))
+            hf._write(beat, starter_beat(fmt, first))
         sb = os.path.join(film_dir, "STORYBOARD.md")
         if not os.path.isfile(sb):
             hf._write(sb, starter_storyboard(title, fmt, name))
-        wrote += ["index.html", "compositions/open.html", "STORYBOARD.md"]
+        wrote += ["index.html", f"compositions/{first}.html", "STORYBOARD.md"]
         started = True
     else:
         with open(idx, encoding="utf-8") as f:

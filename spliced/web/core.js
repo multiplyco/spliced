@@ -53,6 +53,11 @@ window.SP = {
   },
   /** A project file's URL: "reference/a b.mp4" -> "/project/reference/a%20b.mp4". */
   fileUrl: (f) => "/project/" + String(f || "").split("/").map(encodeURIComponent).join("/"),
+  /** The same file, saved rather than played: the server sends it as an attachment under its own name (Export). */
+  downloadUrl: (f) => SP.fileUrl(f) + "?download=1",
+  /** Whether something Spliced offers may be used here: "stock" or "voice" (a voice made by a service). A plug-in can
+      turn one off (plugins.py allows); with none, everything is allowed. */
+  allows: (capability) => window.SPLICED.allows?.[capability] !== false,
   /** A scene's strip of frames (library/references/<film>/scenes/<id>.jpg, cut by the library build). */
   stripUrl: (film, id) => SP.fileUrl(`library/references/${film}/scenes/${id}.jpg`),
   /** One frame of a video, cut by the server and cached: v is anything that changes when the file does (its mtime). */
@@ -74,11 +79,16 @@ window.SP = {
    (SP.context(), below, says where the person is: the view, and the scene, film, board or beat on screen.)
    SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button in the sidebar's bottom section, after What's
    new and above the settings (a status, a panel: not a view),
-   SP.view({id, label, icon, title, render(main, parts), stop(), explain: [title, [lines]]}) a view of the plug-in's
-   own: a link at the end of the sidebar's Make group, its address #/<id> (and #/<id>/<more>, given to render as
-   parts), a Go to command and a place in ⌘K. render(main, parts) draws it into the main area, as the app's views draw
-   theirs (a .view-head first, so its explainer, `explain`, sits under the heading); stop() is called when another
-   view takes its place. Its id is lower case letters and dashes, and never one of the app's own views,
+   SP.view({id, label, icon, title, render(main, parts), stop(), explain: [title, [lines]], home, top}) a view of the
+   plug-in's own: a link at the end of the sidebar's Make group (top: true puts it at the top of the sidebar, above
+   the Library), its address #/<id> (and #/<id>/<more>, given to render as parts), a Go to command and a place in ⌘K,
+   and its own name and icon on its tab. home: true makes it the view the app opens on (SP.home()): with no address,
+   in a new tab and when the last tab is closed; the first plug-in to ask has it. render(main, parts) draws it into
+   the main area, as the app's views draw theirs (a .view-head first, so its explainer, `explain`, sits under the
+   heading); stop() is called when another view takes its place. Its id is lower case letters and dashes, and never
+   one of the app's own views,
+   SP.welcome(false) keeps the first-run Welcome sheet from opening by itself (Settings and ⌘K still open it),
+   SP.toast(message, {kind: "done" | "error", ms, actions}) a toast like the app's own (an error looks like one),
    SP.topItem({id, icon, label, title, onclick}) one at the right end of the top row (the tab strip), in every view,
    and KB.add(group, id, label, bindings) a keyboard shortcut the person sees in the help and can rebind in Settings.
    The "sp:escape" event says Esc was pressed with nothing of the app's own open to close (a menu, the scene). */
@@ -113,19 +123,23 @@ SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
 const OWN_VIEWS = new Set(["scenes", "scene", "moments", "moves", "films", "film", "styles", "collection", "settings", "setup", "boards", "board",
   "build", "assets", "profiles", "sound", "recent"]);
 const PLUG_VIEWS = {};
-SP.view = ({ id, label, icon = "", title, render, stop, explain } = {}) => {
+let HOME = null;   // the plug-in view the app opens on (SP.view's home), or null: the Library
+SP.view = ({ id, label, icon = "", title, render, stop, explain, home = false, top = false } = {}) => {
   if (!/^[a-z][a-z-]{0,23}$/.test(String(id || "")) || OWN_VIEWS.has(id) || PLUG_VIEWS[id] || typeof render !== "function" || !label) {
     console.error(`SP.view: ${JSON.stringify(id)} can't be a view (lower case letters and dashes, a label, a render, and not one of the app's own)`);
     return null;
   }
-  PLUG_VIEWS[id] = { id, label: String(label), icon, title: title || label, render, stop, explain };
+  PLUG_VIEWS[id] = { id, label: String(label), icon, title: title || label, render, stop, explain, home: !!home, top: !!top };
+  if (home && !HOME) HOME = id;
+  else if (home) console.error(`SP.view: ${id} asked to be the view the app opens on, but ${HOME} already is`);
   const link = () => {
     const nav = document.getElementById("views");
     if (!nav || nav.querySelector(`a[data-view="${id}"]`)) return;
     const a = document.createElement("a");
     a.dataset.view = id; a.href = `#/${id}`; a.title = title || label;
     a.innerHTML = `${icon && window.icon ? window.icon(icon) : ""}${escHtml(label)}`;
-    nav.append(a);
+    if (top) { a.dataset.top = "1"; nav.insertBefore(a, [...nav.children].find((x) => x.dataset.top !== "1") || null); }   // (after the tops before it)
+    else nav.append(a);
   };
   if (document.getElementById("views")) link(); else document.addEventListener("DOMContentLoaded", link);
   window.CR?.command?.({ id: `plugin.go.${id}`, title: `Go to ${label}`, group: "Go to", run: () => (location.hash = `#/${id}`) });
@@ -133,6 +147,15 @@ SP.view = ({ id, label, icon = "", title, render, stop, explain } = {}) => {
 };
 SP.viewOf = (id) => PLUG_VIEWS[id] || null;
 SP.views = () => Object.values(PLUG_VIEWS);
+/** The view the app opens on: a plug-in's view that asked for it (SP.view's home), or the Library. */
+SP.home = () => HOME || "scenes";
+SP.homeHash = () => `#/${SP.home()}`;
+/** SP.welcome(false): the first-run Welcome sheet never opens by itself. SP.welcome() says whether it may. */
+let WELCOME = true;
+SP.welcome = (on) => { if (on !== undefined) WELCOME = !!on; return WELCOME; };
+/** A toast like the app's own: {kind: "error"} for something that went wrong, "done" for something finished (the
+    app tells most apart by their words when no kind is given), ms how long, actions [{label, run}]. */
+SP.toast = (msg, { kind, ms, actions } = {}) => window.crToast?.(msg, ms, actions, kind);
 // The top row's own buttons: made once, and put back each time the app draws its tabs (SP.topItems(), app.js)
 const TOP = [];
 SP.topItem = ({ id, icon = "", label = "", title, onclick }) => {
@@ -173,7 +196,7 @@ let hereT = 0;
 const hereChanged = () => { clearTimeout(hereT); hereT = setTimeout(() => document.dispatchEvent(new CustomEvent("sp:context", { detail: SP.context() })), 60); };
 SP.context = () => {
   const path = location.hash.replace(/^#\/?/, "").split("?")[0];
-  const out = { view: path.split("/")[0] || "scenes", hash: location.hash || "#/scenes", project: SPLICED.project || "",
+  const out = { view: path.split("/")[0] || SP.home(), hash: location.hash || SP.homeHash(), project: SPLICED.project || "",
     default_profile: window.Profiles?.default?.() || "", default_motion: SPLICED.default_profile || "" };
   for (const [k, [v]] of Object.entries(HERE)) {
     try { const x = typeof v === "function" ? v() : v; if (x != null) out[k] = x; } catch { /* a view that has gone: left out */ }

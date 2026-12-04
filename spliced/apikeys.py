@@ -17,13 +17,13 @@ import paths
 
 # What Spliced reads, by the name it reads it under. `what` is what the key unlocks, in the person's terms.
 KEYS = [
-    {"id": "elevenlabs", "name": "ElevenLabs", "env": "ELEVENLABS_API_KEY", "url": "https://elevenlabs.io/app/settings/api-keys",
+    {"id": "elevenlabs", "name": "ElevenLabs", "env": "ELEVENLABS_API_KEY", "for": "voice", "url": "https://elevenlabs.io/app/settings/api-keys",
      "what": "Voice-over recorded by Spliced itself. Optional: without a key, your AI can use a voice service it is connected to, or you can record the lines"},
-    {"id": "pexels", "name": "Pexels", "env": "PEXELS_API_KEY", "url": "https://www.pexels.com/api/",
+    {"id": "pexels", "for": "stock", "name": "Pexels", "env": "PEXELS_API_KEY", "url": "https://www.pexels.com/api/",
      "what": "Free photos and video in the Assets search"},
-    {"id": "pixabay", "name": "Pixabay", "env": "PIXABAY_API_KEY", "url": "https://pixabay.com/api/docs/",
+    {"id": "pixabay", "for": "stock", "name": "Pixabay", "env": "PIXABAY_API_KEY", "url": "https://pixabay.com/api/docs/",
      "what": "Free photos and video in the Assets search"},
-    {"id": "unsplash", "name": "Unsplash", "env": "UNSPLASH_ACCESS_KEY", "url": "https://unsplash.com/developers",
+    {"id": "unsplash", "for": "stock", "name": "Unsplash", "env": "UNSPLASH_ACCESS_KEY", "url": "https://unsplash.com/developers",
      "what": "Free photos in the Assets search (the Access Key)"},
 ]
 BY_ID = {k["id"]: k for k in KEYS}
@@ -42,15 +42,24 @@ def _names():
     return {l.split("=", 1)[0].strip().removeprefix("export ").strip() for l in _lines() if "=" in l and not l.lstrip().startswith("#")}
 
 
+def _allowed(x):
+    """Whether what a key is for may be used here: a plug-in can turn stock or a generated voice off (plugins.allows)."""
+    import plugins
+    return plugins.allows(x["for"]) if x.get("for") else True
+
+
 def status():
-    """Every key Spliced knows, and whether this project has it: names and state only."""
+    """Every key Spliced knows and may use here, and whether this project has it: names and state only."""
     have = _names()
-    return [{**x, "set": x["env"] in have or bool(os.environ.get(x["env"]))} for x in KEYS]
+    return [{**x, "set": x["env"] in have or bool(os.environ.get(x["env"]))} for x in KEYS if _allowed(x)]
 
 
-def _key(service):
+def _key(service, use=True):
     if service not in BY_ID:
         raise ValueError(f"Spliced has no key called {service!r}; one of: {', '.join(BY_ID)}")
+    if use and not _allowed(BY_ID[service]):
+        import plugins
+        raise ValueError(plugins.refused(BY_ID[service]["for"]))
     return BY_ID[service]
 
 
@@ -79,7 +88,7 @@ def set_key(service, value):
 
 
 def remove_key(service):
-    k = _key(service)
+    k = _key(service, use=False)   # (a key for something turned off can still be taken out)
     lines = _lines()
     left = _drop(lines, k["env"])
     if left != lines:

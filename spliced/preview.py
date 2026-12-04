@@ -11,8 +11,9 @@ server does, on another port of 127.0.0.1, and it serves nothing else.
   - Only files paths.preview_file allows: inside one film's folder, a file a page uses, no dot name, not its renders.
     No /api/, no spliced.json, no .env, no film.json or review notes, nothing of the library.
   - Every answer is sandboxed by its Content-Security-Policy (no origin of its own, so no cookies or storage), may
-    only be framed by the app, may connect nowhere, and loads scripts only from itself and the CDN the compiled
-    films pin GSAP on. Build frames it with sandbox="allow-scripts" as well.
+    only be framed by the app, may connect only to this server (a 3D scene's model and pictures, read with
+    Access-Control-Allow-Origin: null since the page has no origin) and loads scripts only from itself and the exact
+    GSAP and three.js folders the compiled films pin on the CDN. Build frames it with sandbox="allow-scripts" as well.
   - A film's index.html gets Spliced's small player (preview.js) first in its <head>, and copies of its
     hand-written sub-compositions, so the page can be seeked without fetching anything.
 
@@ -33,8 +34,13 @@ TYPES = {".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8"
          ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif",
          ".gif": "image/gif", ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
          ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg",
-         ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".vtt": "text/vtt; charset=utf-8"}
+         ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".vtt": "text/vtt; charset=utf-8",
+         ".glb": "model/gltf-binary"}
 CDN_SCRIPTS = "https://cdn.jsdelivr.net/npm/gsap@3.14.2/"   # GSAP at the version the compiler pins (hf.GSAP), and its plugins
+CDN_THREE = "https://cdn.jsdelivr.net/npm/three@0.187.0/"   # three.js for 3D scenes, the version the compiler pins (hf.THREE_CDN)
+# What a 3D scene reads with fetch or a CORS <img> (a model, an SVG made solid, a picture on a screen). The page has no
+# origin of its own, so its own files are cross-origin to it; these are answered to it (Origin: null), behind the secret.
+READ_3D = (".glb", ".svg", ".png", ".jpg", ".jpeg", ".webp")
 FONT_CSS, FONT_FILES = "https://fonts.googleapis.com", "https://fonts.gstatic.com"   # a profile's Google Fonts
 
 
@@ -42,9 +48,11 @@ def policy(app_port):
     """The Content-Security-Policy every answer carries."""
     app = " ".join(f"http://{n}:{app_port}" for n in NAMES) if app_port else "'none'"
     return "; ".join([
-        "sandbox allow-scripts", "default-src 'none'", f"script-src 'self' 'unsafe-inline' {CDN_SCRIPTS}",
+        "sandbox allow-scripts", "default-src 'none'", f"script-src 'self' 'unsafe-inline' {CDN_SCRIPTS} {CDN_THREE}",
         f"style-src 'self' 'unsafe-inline' {FONT_CSS}", f"font-src 'self' data: {FONT_FILES}", "img-src 'self' data: blob:",
-        "media-src 'self' data: blob:", "connect-src 'none'", "frame-src 'none'", "worker-src 'none'", "object-src 'none'",
+        # connect: only this preview server (a 3D scene's model and pictures) and blob: (textures inside a model): never
+        # the app (another port), never off this machine
+        "media-src 'self' data: blob:", "connect-src 'self' blob:", "frame-src 'none'", "worker-src 'none'", "object-src 'none'",
         "base-uri 'none'", "form-action 'none'", f"frame-ancestors {app}"])
 
 
@@ -161,6 +169,9 @@ class Handler(handoff.Handler, http.server.BaseHTTPRequestHandler):
         self.send_response(code)
         self._headers(kind, b - a + 1)
         self.send_header("Accept-Ranges", "bytes")
+        if f.lower().endswith(READ_3D) and self.headers.get("Origin") == "null":   # the film's own sandboxed page reading it
+            self.send_header("Access-Control-Allow-Origin", "null")
+            self.send_header("Vary", "Origin")
         if code == 206:
             self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
         self.end_headers()

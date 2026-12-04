@@ -650,6 +650,84 @@ class Cli(unittest.TestCase):
 HFCLI = os.environ.get("HYPERFRAMES_CLI") or shutil.which("hyperframes")
 
 
+KIT_3D = os.path.join(support.TOOLS, "kit", "managed", "public", "3d", "kit")
+
+
+class ThreeD(unittest.TestCase):
+    """A "model" scene: a .glb from Blender or an SVG made solid, drawn by three.js on the film's clock."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="hf-3d-")
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+        os.makedirs(os.path.join(self.d, "assets"))
+        for name in ("device.glb", "screen.png", "mark.svg"):
+            shutil.copy(os.path.join(KIT_3D, name), os.path.join(self.d, "assets", name))
+        self.spec = {"format": "1920x1080", "theme": {"bg": "#0B0F14", "fg": "#F4F4F0", "accent": "#DFFF1A"}, "scenes": [
+            {"id": "phone", "type": "model", "dur": 4, "src": "assets/device.glb", "clip": "Turn", "screen": {"part": "Screen", "src": "assets/screen.png"},
+             "heading": "Your inbox, anywhere", "side": "right"},
+            {"id": "mark", "type": "model", "dur": 3, "src": "assets/mark.svg", "shot": "turntable", "finish": "glass"}]}
+
+    def compile(self, spec=None):
+        with open(os.path.join(self.d, "film.json"), "w") as f:
+            json.dump(spec or self.spec, f)
+        hf.compile_film(self.d)
+        with open(os.path.join(self.d, "index.html")) as f:
+            return f.read()
+
+    def test_the_page_loads_only_the_pinned_three_each_file_by_its_hash(self):
+        page = self.compile()
+        imap = json.loads(re.search(r'<script type="importmap">(.*?)</script>', page).group(1))
+        self.assertEqual(imap["imports"]["three"], hf.THREE_CDN + "build/three.module.js")
+        self.assertEqual(set(imap["integrity"]), {hf.THREE_CDN + f for f in hf.THREE_FILES}, "every module three.js loads is checked")
+        self.assertTrue(all(h.startswith("sha384-") for h in imap["integrity"].values()))
+        self.assertLess(page.index('type="importmap"'), page.index('type="module"'), "the map comes before the module")
+        self.assertIn("import * as THREE from \"three\"", page, "the runtime is in the page, nothing else is fetched for it")
+        self.assertNotIn("querySelector(`", page, "HyperFrames' lint refuses a selector built from a template")
+        self.assertIn('<canvas class="gl3d" id="gl3d-phone"></canvas>', page)
+        state = json.loads(re.search(r"window.__spliced3d = \{ scenes: (\{.*?\}), ease:", page).group(1))
+        self.assertEqual(state["phone"]["screen"], {"part": "Screen", "src": "assets/screen.png"})
+        self.assertEqual((state["phone"]["offset"], state["phone"]["start"]), ([0.23, 0], 0), "the model sits right of the words")
+        self.assertEqual((state["mark"]["kind"], state["mark"]["shot"], state["mark"]["start"]), ("svg", "turntable", 4))
+        self.assertEqual(state["mark"]["background"], "#0B0F14", "glass needs something on the stage to bend")
+        self.assertIsNone(state["phone"]["color"], "a model keeps its own materials unless a finish dresses it")
+        self.assertIn('window.addEventListener("hf-seek"', page, "a render seeks with callbacks off, so the 3D listens for the seek")
+        self.assertIn('window.__hf.buildReady["spliced-3d"]', page, "a render waits for the models")
+
+    def test_a_film_without_3d_loads_no_three(self):
+        page = self.compile({"scenes": [{"id": "open", "type": "title", "dur": 2, "title": "Hello"}]})
+        self.assertNotIn("importmap", page)
+        self.assertNotIn("three", page.lower().replace("three taps", ""))
+
+    def test_what_a_model_scene_takes(self):
+        bad = {"scenes": [
+            {"id": "a", "type": "model", "dur": 2, "src": "assets/x.obj"},
+            {"id": "b", "type": "model", "dur": 2, "src": "assets/mark.svg", "screen": {"part": "Screen", "src": "assets/s.png"}, "clip": "Spin"},
+            {"id": "c", "type": "model", "dur": 2, "src": "assets/d.glb", "finish": "chrome", "color": "red", "shot": "dolly",
+             "screen": {"part": "Screen", "src": "https://example.com/s.png"}}]}
+        out = "\n".join(hf.validate(bad))
+        for want in ["src must be a .glb (a model) or an .svg", "screen goes on a part of a .glb model", "an SVG has none",
+                     "finish is one of clay", "color must be a colour", "shot is one of orbit", "screen is {"]:
+            self.assertIn(want, out)
+        many = {"scenes": [{"id": f"m{i}", "type": "model", "dur": 1, "src": "assets/mark.svg"} for i in range(hf.MAX_3D + 1)]}
+        self.assertIn("a film holds at most", "\n".join(hf.validate(many)))
+
+    def test_compile_refuses_what_the_model_does_not_have(self):
+        spec = copy(self.spec)
+        spec["scenes"][0].update(clip="Open", screen={"part": "Display", "src": "assets/screen.png"})
+        with self.assertRaises(hf.SpecError) as e:
+            self.compile(spec)
+        self.assertIn("has no clip 'Open'; its clips are Turn, Lift", str(e.exception))
+        self.assertIn("has no part 'Display'; its parts are Body, Screen", str(e.exception))
+        spec["scenes"][0].update(clip="all", screen={"part": "Screen", "src": "assets/screen.png"})
+        self.compile(spec)
+
+    def test_the_guide_says_how(self):
+        import hfguide
+        self.assertIn("film guide 3d", hfguide.scene("model"))
+        self.assertIn("Compression off", hfguide.guide("3d"))
+        self.assertIn('"type": "model"', hfguide.scene("model"))
+
+
 @unittest.skipUnless(HFCLI, "set HYPERFRAMES_CLI to a hyperframes binary (npm i hyperframes@0.10.0) to lint the output")
 class Lint(unittest.TestCase):
     """What the compiler writes passes HyperFrames' own lint: the specimen holds every scene type and move."""

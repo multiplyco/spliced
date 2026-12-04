@@ -29,7 +29,7 @@ Spliced's film kit lives in your project's `remotion/` folder. A film asks for a
 `spliced setup` installs the kit and adds the example film. On its own:
 
 ```bash
-spliced kit install      # into remotion/, with its packages (Remotion, React) from npm
+spliced kit install      # into remotion/, with its packages (Remotion, React, three.js) from npm
 spliced kit starter      # the example film (Spliced's own introduction), to read, render and borrow from
 spliced kit update       # after updating Spliced: its files replaced with the new ones
 spliced kit packages     # a clone without the packages: install them
@@ -42,7 +42,8 @@ spliced kit              # what is installed, and whether it is current
 
 - **A motion library.** Entrances, moves and camera, each asked for by role.
 - **Specimens.** Every move as a scene you can browse in the Library (Moves, **From the film kit**) and borrow like any other.
-- **Recipes.** `docs/CRAFT.md`, `MOTION-SYSTEMS.md` and `SOUND.md`.
+- **3D.** three.js on the film's clock: models from Blender, logos made solid, finishes and camera moves. See [3D in your films](3d.md).
+- **Recipes.** `docs/CRAFT.md`, `MOTION-SYSTEMS.md`, `THREE.md` and `SOUND.md`.
 - **UI sounds.** One shared set, so every film starts from the same sounds.
 
 ## The kit's files and yours

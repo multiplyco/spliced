@@ -531,7 +531,7 @@ def media(relpath, hidden_ok=((".cache", "sound"),), here=True):
 
 # The film preview's own origin (preview.py): a HyperFrames film is a page an agent wrote, so it runs on a second
 # port that serves nothing but film folders, never beside the app's /api/.
-PREVIEW_EXT = MEDIA_EXT + (".html", ".htm", ".css", ".js", ".mjs", ".woff", ".woff2", ".ttf", ".otf", ".vtt")
+PREVIEW_EXT = MEDIA_EXT + (".html", ".htm", ".css", ".js", ".mjs", ".woff", ".woff2", ".ttf", ".otf", ".vtt", ".glb")   # .glb: a 3D scene's model
 PREVIEW_SKIP = ("renders", "exports", "snapshots", "node_modules")   # a film's own output and packages: not the page
 
 

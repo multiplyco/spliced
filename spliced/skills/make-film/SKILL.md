@@ -27,8 +27,8 @@ left-aligned"), not a fix for one frame, ask whether to keep it in the profile, 
 "<the rule>" --from "<film> note <id>"`. Don't learn a rule into a profile the film isn't made in.
 
 **The kit.** Films are built on Spliced's film kit in `remotion/`: the motion library (`src/lib/motion`), its
-specimens, `docs/CRAFT.md`, `docs/MOTION-SYSTEMS.md`, `docs/SOUND.md` and the UI sounds. `spliced kit` says whether
-it is in and current, and whether its packages (Remotion, React) are installed. If it isn't: `spliced kit install`, which
+specimens, 3D (`src/lib/three`), `docs/CRAFT.md`, `docs/MOTION-SYSTEMS.md`, `docs/THREE.md`, `docs/SOUND.md` and the UI sounds. `spliced kit` says whether
+it is in and current, and whether its packages (Remotion, React, three.js) are installed. If it isn't: `spliced kit install`, which
 installs the packages too (say that Remotion is free for individuals and small teams and needs a paid licence above
 that). A clone or new worktree without them gets them from `spliced kit packages`, from opening the project in Spliced,
 or from the first `spliced film render`. The kit's files are Spliced's and are replaced
@@ -178,6 +178,10 @@ with timings always from the film's motion profile.
   effects, Liquid Glass) are components and helpers in the same library; their code is in the `system-moves` scenes'
   Recreate field and in `remotion/docs/MOTION-SYSTEMS.md`, which also maps library tags to helpers. Holds creep in
   with `holdPush`. Never write easing, springs or GSAP-style eases inline (`npm run check:motion` finds them).
+- **3D** (an object, a product, a device, a logo made solid) is the kit's `src/lib/three`: read `remotion/docs/THREE.md`
+  first. A model from Blender is a .glb under `remotion/public/films/<slug>/models/`; `spliced model <file>` says its
+  parts, clips and size, and what to fix in Blender, so never open the file. Camera moves and object moves take their
+  progress from the profile (`m.camera`, `m.move`), like everything else.
 - **Real footage first** for what code can't draw (places, hands at work, nature): `spliced stock search "<query>"
   --kind video|photo`, then `spliced stock get <id> --film <slug>`, which records author and licence. Avoid shots
   where a recognisable person or brand is the subject. Generate only when nothing real fits and the person has a

@@ -23,6 +23,10 @@ repo, so nothing in the repo, the person's projects or their global settings is 
              (film.json) and drives `spliced film` commands; HyperFrames runs pinned, as in upstream.
   spliced-code  the same Spliced project, the film written as code on Spliced's HyperFrames film kit (`spliced film
              kit`: compositions per beat, the profile's motion, the 3D), as the make-film-hf skill makes a film.
+  spliced-refs  as a person works in Spliced: a HyperFrames project with a reference film in its library (the example
+             film that ships with Spliced, starter/films/splice-explainer, broken down from its own storyboard: ours,
+             nothing of anyone else's), a profile, and a board whose beats name the reference scenes they borrow. The
+             agent gets the board's build prompt, as the app's Copy build prompt gives it. Only briefs with a "board".
 
 The session loads only that folder's settings and skills (--setting-sources project), no MCP server
 (--strict-mcp-config), runs without permission prompts in that folder, and is told to ask nothing, render to out.mp4
@@ -115,7 +119,114 @@ def setup_spliced(scratch):
     return sorted(n for n in os.listdir(skills) if not n.startswith(".")) if os.path.isdir(skills) else []
 
 
-def prompt(brief, setup="upstream"):
+STARTER = os.path.join(REPO, "starter", "films", "splice-explainer")
+INTRO = os.path.join(REPO, "spliced", "web", "intro.mp4")   # the example film, rendered: the reference's video
+
+
+def bench_reference(scratch, slug):
+    """The example film as a reference in the scratch project's library: its scenes are its beats (cues.json), each
+    described from its storyboard (what is on screen and how it moves) and the move its BRIEF.md names, with a frame
+    from the middle of each cut from its render. Ours, so free to borrow; made fresh each run, so it never drifts."""
+    with open(os.path.join(STARTER, "src", "storyboard.json")) as f:
+        beats = {b["id"]: b for b in json.load(f)["beats"]}
+    with open(os.path.join(STARTER, "src", "cues.json")) as f:
+        cues = json.load(f)
+    with open(os.path.join(STARTER, "src", "BRIEF.md")) as f:
+        brief_md = f.read()
+    moves = {m.group(1): m.group(2) for m in re.finditer(r"^\| \d+ \| ([a-z-]+) \| ([^|]+?) \|", brief_md, re.M)}
+    d = os.path.join(scratch, "library", "references", slug)
+    os.makedirs(os.path.join(d, "scenes"), exist_ok=True)
+    os.makedirs(os.path.join(scratch, "reference"), exist_ok=True)
+    shutil.copy(INTRO, os.path.join(scratch, "reference", f"{slug}.mp4"))
+    # each beat in the library's own words (TAXONOMY.md): role, subject, motion, how it cuts in, its type
+    tags = {
+        "open-a-caret": ("cold-open", ["typography", "cursor"], ["typewriter", "blur-in"], "hard-cut", ["centered-headline"]),
+        "paste-a-link": ("feature-demo", ["ui-rebuild", "cursor"], ["arrive-soft", "ui-interaction"], "whip-pan", ["type-in-ui"]),
+        "cut-into-scenes": ("feature-demo", ["ui-fragment"], ["stagger-cascade", "mask-reveal"], "hard-cut", ["centered-headline"]),
+        "name-every-move": ("feature-demo", ["ui-fragment"], ["shared-element", "slot-reel"], "shared-element-carry", ["inline-icon-chips"]),
+        "find-it": ("feature-demo", ["ui-rebuild", "cursor"], ["ui-interaction", "data-reshuffle"], "hard-cut", ["type-in-ui"]),
+        "board-it": ("use-case", ["ui-rebuild"], ["physics-tumble", "data-reshuffle"], "blur-dissolve", ["left-aligned-headline"]),
+        "with-claude": ("use-case", ["ui-rebuild", "cursor"], ["ui-interaction", "stagger-cascade"], "hard-cut", ["type-in-ui"]),
+        "build-view": ("feature-demo", ["ui-rebuild"], ["arrive-soft"], "blur-dissolve", ["label-callout"]),
+        "end-card": ("end-card", ["logo"], ["stagger-cascade", "arrive-soft"], "hard-cut", ["centered-headline"]),
+    }
+    scenes = []
+    for i, (bid, (a, b)) in enumerate(sorted(cues["scenes"].items(), key=lambda kv: kv[1][0]), 1):
+        role, subject, motion, cut_in, type_t = tags.get(bid, ("feature-demo", ["ui-rebuild"], ["arrive-soft"], "hard-cut", ["centered-headline"]))
+        sid, beat = f"s{i:02d}", beats.get(bid, {})
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{(a + b) / 2:.2f}", "-i", INTRO, "-frames:v", "1", "-vf", "scale=640:-1",
+                        os.path.join(d, "scenes", f"{sid}.jpg")], check=True)
+        scenes.append({"id": sid, "start": a, "end": b, "title": beat.get("title") or bid, "role": role, "world": "dark-stage",
+                       "subject": subject, "camera": ["locked"], "motion": motion, "transition_in": cut_in, "type_treatment": type_t,
+                       "pace": "medium", "energy": "steady", "sound_sync": ["sfx-per-element"], "production": ["code-only"], "palette": ["#0B0F14", "#DFFF1A"],
+                       "on_screen": beat.get("on_screen", ""), "how_it_moves": beat.get("on_screen", ""),
+                       "recreate": moves.get(bid, ""), "steal": 3})
+    news = re.search(r"\*\*News:\*\* (.+)", brief_md)
+    breakdown = {"title": "Spliced: how it works", "brand": "Spliced", "source": "the example film that ships with Spliced",
+                 "file": f"reference/{slug}.mp4", "duration": cues["duration"], "format": "16x9", "category": "explainer",
+                 "voice": "on-screen-type-only", "music_feel": ["driving-electronic"], "summary": news.group(1) if news else "",
+                 "tempo": {}, "structure": "A caret, then the product shown move by move, each beat one idea, then the mark.",
+                 "style_signature": {"palette": [{"hex": "#0B0F14", "name": "ink"}, {"hex": "#DFFF1A", "name": "volt"}],
+                                     "type": "Wide uppercase headlines, a plain UI face, mono labels.",
+                                     "motion": "Things arrive fast and settle long; words sharpen in; no bounce."},
+                 "signature_moves": [], "takeaways": [], "scenes": scenes}
+    with open(os.path.join(d, "breakdown.json"), "w") as f:
+        json.dump(breakdown, f, indent=1)
+
+
+def setup_spliced_refs(scratch, brief):
+    """A Spliced project as a person has it: HyperFrames, a reference in the library, a profile, and the brief's board.
+    Returns the board as `spliced board show --md` prints it (the build prompt carries it)."""
+    linked = setup_spliced(scratch)
+    cli = os.path.join(REPO, "spliced", "cli.py")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
+    env["SPLICED_NO_UPDATE_CHECK"] = "1"
+
+    def run(*args):
+        r = subprocess.run([sys.executable, cli, "--project", scratch, *args], capture_output=True, text=True, env=env, cwd=scratch, timeout=300)
+        if r.returncode:
+            raise SystemExit(f"spliced {' '.join(args[:3])} failed in {scratch}:\n{r.stdout[-800:]}{r.stderr[-800:]}")
+        return r.stdout
+
+    board = brief["board"]
+    run("kit", "engine", "hyperframes")
+    bench_reference(scratch, board["reference"])
+    run("library")
+    pr = board["profile"]
+    run("profile", "new", pr["name"], "--motion", pr["motion"], "--default")
+    slug = re.sub(r"[^a-z0-9]+", "-", pr["name"].lower()).strip("-")
+    run("profile", "set", slug, "--palette", pr["palette"], "--font", pr["font"], "--font-source", "google")
+    run("board", "new", board["name"], "--style", slug, "--motion", pr["motion"], "--news", board["news"],
+        "--audience", board["audience"], "--aspect", brief["format"], "--length", str(brief["seconds"]))
+    for b in board["beats"]:
+        run("board", "add", board["name"], f"{board['reference']}/{b['scene']}", "--beat", b["beat"], "--copy", b["copy"], "--seconds", str(b["seconds"]))
+    return linked, run("board", "show", board["name"], "--md"), slug
+
+
+def prompt(brief, setup="upstream", board_md="", profile=""):
+    if setup == "spliced-refs":   # the app's Copy build prompt in a HyperFrames project (web/app.js buildPromptHF), line for line
+        name, motion = brief["board"]["name"], brief["board"]["profile"]["motion"]
+        return "\n".join([
+            f'/make-film-hf Build a video from the board "{name}" below, as a HyperFrames film written as code.',
+            f"Profile: {brief['board']['profile']['name']}. Make it in this profile: read `spliced profile show {profile}` first. Its look, "
+            f"its motion (built on `{motion}`) and its rules win over the kit's defaults. Recreate the referenced scenes' choreography "
+            "inside it: borrow the move, not the reference's look.",
+            f"Motion profile: `{motion}`. All motion goes through Spliced.motion, the profile's roles (spliced film guide code).",
+            "The board is the script: use each beat's copy and length as written. Where a scene needs footage or photos, look for "
+            "real footage first (spliced stock search), then propose a generated clip or still for what real footage can't give.",
+            f'The board lives in Spliced; read or edit it with: spliced board show "{name}"',
+            f"Start the film with `spliced film kit <slug> --profile {profile}` unless it's already started: it writes the film's folder "
+            "with the film kit, a first beat and STORYBOARD.md, the beat-by-beat plan that Spliced's Build view pairs with every "
+            "render. Write one frame there per beat, naming the scene it borrows, and keep each beat's status as you build "
+            "(`spliced film mark`).",
+            "Read each scene's section in its breakdown before building that beat, and borrow its move in the profile's look. Where "
+            "a beat names a moment (`film/sNN @ 0:42.51`), that exact frame is what the person means: look at it first.",
+            "",
+            "How to work: nobody is here to answer, so ask no questions and do not stop for approval. Make every choice yourself and "
+            f"keep going until the film is rendered. Render the finished film at draft quality, {brief['width']}x{brief['height']}, "
+            f"{brief['seconds']} seconds, and copy the render to `out.mp4` in this folder (the one you start in). Send HyperFrames no "
+            "usage note, feedback or telemetry. When out.mp4 is there, reply with one line saying so.",
+            "", board_md])
     if setup == "spliced-code":
         return (
             f"{brief['brief']}\n\n"
@@ -328,14 +439,20 @@ def warm_cli(env):
 
 def run_brief(name, brief, setup, skills_dir, model, out_dir, timeout, env):
     scratch = tempfile.mkdtemp(prefix=f"token-bench-{name}-")
-    linked = setup_upstream(scratch, skills_dir) if setup == "upstream" else setup_spliced(scratch)
-    if setup in ("spliced", "spliced-code"):
+    board_md = profile = ""
+    if setup == "upstream":
+        linked = setup_upstream(scratch, skills_dir)
+    elif setup == "spliced-refs":
+        linked, board_md, profile = setup_spliced_refs(scratch, brief)
+    else:
+        linked = setup_spliced(scratch)
+    if setup in ("spliced", "spliced-code", "spliced-refs"):
         env = dict(env, PATH=os.path.join(scratch, ".bench-bin") + os.pathsep + env.get("PATH", ""))
     stream_path = os.path.join(out_dir, f"{name}.jsonl")
     print(f"[{name}] {scratch}", flush=True)
     start, status = time.time(), "done"
     with open(stream_path, "w") as so, open(os.path.join(out_dir, f"{name}.stderr.txt"), "w") as se:
-        p = subprocess.Popen(command(prompt(brief, setup), model), cwd=scratch, env=env, stdout=so, stderr=se,
+        p = subprocess.Popen(command(prompt(brief, setup, board_md, profile), model), cwd=scratch, env=env, stdout=so, stderr=se,
                              stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             rc = p.wait(timeout=timeout)
@@ -577,7 +694,7 @@ def table(runs):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--setup", choices=("upstream", "spliced", "spliced-code"), default="upstream")
+    ap.add_argument("--setup", choices=("upstream", "spliced", "spliced-code", "spliced-refs"), default="upstream")
     ap.add_argument("--brief", default="all", help="a brief's name in token_bench_briefs.json, or all")
     ap.add_argument("--model", default=None, help="passed to claude --model; default: the session's default")
     ap.add_argument("--out", default=None, help="default .cache/token-bench/<timestamp>/ in the repo")
@@ -612,6 +729,8 @@ def main(argv=None):
     for n in names:
         if n not in briefs:
             raise SystemExit(f"no brief {n!r}: {', '.join(briefs)}")
+    if a.setup == "spliced-refs":   # a board to build is what this setup measures
+        names = [n for n in names if briefs[n].get("board")] or sys.exit("spliced-refs: none of these briefs has a board")
     for tool in ("claude", "npx", "ffprobe"):
         if not shutil.which(tool):
             raise SystemExit(f"{tool} is not on PATH")

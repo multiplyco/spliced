@@ -1,26 +1,88 @@
 {
-  "teaser": {
-    "title": "30 s product teaser, 16:9",
-    "seconds": 30,
-    "format": "16:9",
-    "width": 1920,
-    "height": 1080,
-    "brief": "Make a 30 second teaser for Acme Halo, a desk lamp that slowly shifts from cool morning light to warm evening light so your eyes know what time it is. It launches next month at 149 dollars. Open on a dark desk, let the lamp wake up, show the light changing across a day in a few quick beats, then land on the name, the price and \"Coming in March\". Calm and premium, lots of black, one warm accent colour. No voiceover; on-screen words only, short ones. Landscape, 1920 by 1080."
-  },
-  "explainer": {
-    "title": "45 s explainer, 16:9",
-    "seconds": 45,
-    "format": "16:9",
-    "width": 1920,
-    "height": 1080,
-    "brief": "Make a 45 second explainer for Globex Ledger, an invoicing app for freelancers. The problem: chasing late payments takes hours every month. How it works, in three steps: you send an invoice from your phone, Ledger reminds the client politely on its own, and the money lands in your account with the paperwork already filed. End with \"Get paid on time. Globex Ledger.\" and the address globex.example. Friendly and clear, flat illustration style, a simple diagram for each step. No voiceover; on-screen text carries the story. Landscape, 1920 by 1080."
-  },
-  "social": {
-    "title": "20 s social cut, 9:16",
-    "seconds": 20,
-    "format": "9:16",
-    "width": 1080,
-    "height": 1920,
-    "brief": "Make a 20 second vertical clip for Initech Brew, a cold brew coffee subscription, for Reels and TikTok. Hook in the first two seconds with \"Your 3pm slump, solved.\" Then three fast beats: brewed for 18 hours, delivered every Monday, cancel any time. Finish on \"First box free\" and the name. Bold type, punchy cuts, big captions that stay clear of the top and bottom of the screen. No voiceover. Vertical, 1080 by 1920."
+ "teaser": {
+  "title": "30 s product teaser, 16:9",
+  "seconds": 30,
+  "format": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "brief": "Make a 30 second teaser for Acme Halo, a desk lamp that slowly shifts from cool morning light to warm evening light so your eyes know what time it is. It launches next month at 149 dollars. Open on a dark desk, let the lamp wake up, show the light changing across a day in a few quick beats, then land on the name, the price and \"Coming in March\". Calm and premium, lots of black, one warm accent colour. No voiceover; on-screen words only, short ones. Landscape, 1920 by 1080."
+ },
+ "explainer": {
+  "title": "45 s explainer, 16:9",
+  "seconds": 45,
+  "format": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "brief": "Make a 45 second explainer for Globex Ledger, an invoicing app for freelancers. The problem: chasing late payments takes hours every month. How it works, in three steps: you send an invoice from your phone, Ledger reminds the client politely on its own, and the money lands in your account with the paperwork already filed. End with \"Get paid on time. Globex Ledger.\" and the address globex.example. Friendly and clear, flat illustration style, a simple diagram for each step. No voiceover; on-screen text carries the story. Landscape, 1920 by 1080.",
+  "board": {
+   "name": "Globex Ledger explainer",
+   "reference": "splice-explainer",
+   "profile": {
+    "name": "Globex",
+    "motion": "soft",
+    "font": "Plus Jakarta Sans",
+    "palette": "#FFF8EE paper, #1B2A41 ink, #2BB673 green, #FFB020 sun, #E8505B coral"
+   },
+   "news": "Globex Ledger gets freelancers paid on time: it sends, reminds and files for them.",
+   "audience": "freelancers who invoice their own clients",
+   "beats": [
+    {
+     "scene": "s01",
+     "beat": "hook",
+     "seconds": 4,
+     "copy": "You did the work. Now you wait to get paid."
+    },
+    {
+     "scene": "s04",
+     "beat": "problem",
+     "seconds": 5,
+     "copy": "Chasing late payments takes hours every month."
+    },
+    {
+     "scene": "s09",
+     "beat": "meet",
+     "seconds": 4,
+     "copy": "Meet Globex Ledger."
+    },
+    {
+     "scene": "s02",
+     "beat": "step 1",
+     "seconds": 7,
+     "copy": "1. Send an invoice from your phone."
+    },
+    {
+     "scene": "s07",
+     "beat": "step 2",
+     "seconds": 7,
+     "copy": "2. Ledger reminds the client politely, on its own."
+    },
+    {
+     "scene": "s06",
+     "beat": "step 3",
+     "seconds": 7,
+     "copy": "3. The money lands, with the paperwork already filed."
+    },
+    {
+     "scene": "s03",
+     "beat": "recap",
+     "seconds": 5,
+     "copy": "No more chasing."
+    },
+    {
+     "scene": "s09",
+     "beat": "end",
+     "seconds": 6,
+     "copy": "Get paid on time. Globex Ledger. globex.example"
+    }
+   ]
   }
+ },
+ "social": {
+  "title": "20 s social cut, 9:16",
+  "seconds": 20,
+  "format": "9:16",
+  "width": 1080,
+  "height": 1920,
+  "brief": "Make a 20 second vertical clip for Initech Brew, a cold brew coffee subscription, for Reels and TikTok. Hook in the first two seconds with \"Your 3pm slump, solved.\" Then three fast beats: brewed for 18 hours, delivered every Monday, cancel any time. Finish on \"First box free\" and the name. Bold type, punchy cuts, big captions that stay clear of the top and bottom of the screen. No voiceover. Vertical, 1080 by 1920."
+ }
 }

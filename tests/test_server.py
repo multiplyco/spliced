@@ -74,6 +74,7 @@ class Server(unittest.TestCase):
         self.assertEqual((boot["project"], boot["brand"], boot["default_profile"]), ("Fixture", "Fixture", "soft"))
         self.assertEqual(boot["ai"], "", "this project names no AI, so the app says 'your AI'")
         self.assertRegex(boot["version"], r"^\d+\.\d+\.\d+", "the app is told which Spliced is running")
+        self.assertEqual(boot["engine"], "remotion", "the app knows what the project's films are made with (its build prompt asks for that engine)")
         code, h, body = self.req("GET", "/app/changelog.md")
         self.assertEqual((code, h.get("content-type")), (200, "text/markdown; charset=utf-8"))
         self.assertIn(b"## ", body)

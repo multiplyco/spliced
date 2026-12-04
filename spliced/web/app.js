@@ -1492,6 +1492,7 @@ function buildPrompt(name) {
   const b = state.boards[name];
   const profile = b.profile || SPLICED.default_profile;
   const style = b.style || "", asIs = window.Profiles.resolve(style) === window.Profiles.NONE;
+  if (SPLICED.engine === "hyperframes") return buildPromptHF(name, b, profile, style, asIs);
   return [
     `/make-film Build a video from the board "${name}" below, in remotion/.`,
     window.Profiles.line(style, { many: true }),
@@ -1501,6 +1502,21 @@ function buildPrompt(name) {
     `The board lives in Spliced; read or edit it with: ${SP.cmd("board")} show "${name}"`,
     `Start the film with \`${SP.cmd("film")} new <slug> --board "${name}"\` unless it's already started (the Boards view's "start film" does the same): it writes remotion/src/films/<slug>/storyboard.json, the beat-by-beat plan that Spliced's Build view pairs with every render, and a cues.json seeded from these scenes. Keep each beat's status and notes there as you build (\`${SP.cmd("film")} mark\`).`,
     "Read each scene's section in its breakdown before building that beat. Where a beat names a moment (`film/sNN @ 0:42.51`), that exact frame is what the person means: look at it first.", "", boardMarkdown(name),
+  ].join("\n");
+}
+/* The same, for a project whose films are made with HyperFrames: the film written as code on Spliced's film kit
+   (make-film-hf), started with film kit, its STORYBOARD.md the plan Build pairs with every render. */
+function buildPromptHF(name, b, profile, style, asIs) {
+  const prof = asIs ? "none" : window.Profiles.resolve(style) || style || "none";
+  return [
+    `/make-film-hf Build a video from the board "${name}" below, as a HyperFrames film written as code.`,
+    window.Profiles.line(style, { many: true }),
+    asIs ? "Motion: each beat moves as its scene does: build it from the scene's \"How it moves\", with Spliced.motion's roles where they match."
+      : `Motion profile: \`${profile}\` (${PROFILES[profile]}). All motion goes through Spliced.motion, the profile's roles (${SP.cmd("film", "guide", "code")}).`,
+    `The board is the script: use each beat's copy and length as written. Where a scene needs footage or photos, look for real footage first (${SP.cmd("stock")} search), then propose a generated clip or still for what real footage can't give.`,
+    `The board lives in Spliced; read or edit it with: ${SP.cmd("board")} show "${name}"`,
+    `Start the film with \`${SP.cmd("film", "kit")} <slug> --profile ${prof}\` unless it's already started: it writes the film's folder with the film kit, a first beat and STORYBOARD.md, the beat-by-beat plan that Spliced's Build view pairs with every render. Write one frame there per beat, naming the scene it borrows, and keep each beat's status as you build (\`${SP.cmd("film")} mark\`).`,
+    "Read each scene's section in its breakdown before building that beat, and borrow its move in the profile's look. Where a beat names a moment (`film/sNN @ 0:42.51`), that exact frame is what the person means: look at it first.", "", boardMarkdown(name),
   ].join("\n");
 }
 /* A whole reference film as one prompt: recreate it as closely as possible, scene by scene, in its own look rather
@@ -1803,7 +1819,7 @@ function renderBoards(name) {
   const total = secs(b), target = +br.length || 0;
   boardFilm = null;
   const head = h(`<div class="view-head"><h1><a class="crumb" href="#/boards" title="All boards">Boards</a><span class="sep">/</span><button class="board-switch" title="Switch board">${esc(current)}${icon("chevrons-up-down")}</button></h1><span class="meta">${b.items.length} beats · ${total.toFixed(1)}s${target ? ` of ${target}s` : ""}${b.folder ? ` · in ${esc(Folders.name(b.folder))}` : ""}${server ? "" : " · saved in this browser"}</span><span class="spacer"></span>
-    <button class="icon-btn sm primary" data-a="prompt" title="A prompt that builds this board in Remotion">${icon("copy")}Copy build prompt</button>
+    <button class="icon-btn sm primary" data-a="prompt" title="${SPLICED.engine === "hyperframes" ? "A prompt that builds this board as a HyperFrames film" : "A prompt that builds this board in Remotion"}">${icon("copy")}Copy build prompt</button>
     <button class="icon-btn sm sq ghost" data-a="more" title="More: plan, film, rename, export…">${icon("ellipsis")}</button></div>`);
   main.append(head);
   const here = current;

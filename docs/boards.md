@@ -24,7 +24,7 @@ Your AI can edit the same board while you watch. With the app open, a change it 
 
 | Action | What it does |
 | --- | --- |
-| Copy build prompt | Hands the script to your AI to build |
+| Copy build prompt | Hands the script to your AI to build, with the engine your project's films are made with: a Remotion film, or a HyperFrames film written as code |
 | Start film | Turns the board into a film in production, which you then follow in [Build](build.md) |
 | Copy the board as a plan | The script as Markdown, on the clipboard |
 | Download the board as .md | The script as a Markdown file |

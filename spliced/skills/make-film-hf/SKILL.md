@@ -127,8 +127,10 @@ A film of plain type on colour looks like a template. Every film should have:
 
 ## Checks, sound and renders
 
-- **Check after each beat and before a render**: `spliced film check <slug>`. Fix errors and warnings about the film
-  (lines unread, text too small, contrast, an empty first frame). `film guide check <code>` says what a finding means.
+- **Check after each beat and before a render**: `spliced film check <slug>`. It lists first what a viewer would see
+  as a mistake (words crossed, covered or too faint, too small, on screen too briefly, cut off at the edge, an empty
+  first frame), each with its fix, and says NOT READY until they're gone: fix every one before you render.
+  `film guide check <code>` says what a finding means.
 - **Sound**: music and effects are files in the film's folder, played by `<audio>` clips in the page (a plan's
   `"audio"`). A film with no sound is flagged by the check; ask the person, or use a bed from the project
   (`film guide sound`).

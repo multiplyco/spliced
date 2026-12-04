@@ -81,6 +81,21 @@ To keep renders with the branch instead, so they travel with it when you commit 
 
 Build also reads HyperFrames films, kept in `videos/<slug>/` (or in one of the project's folders). Their storyboard is `STORYBOARD.md`, or the `film.json` they are written from, and their renders go to `videos/<slug>/renders/`.
 
+### A HyperFrames film in code
+
+Your AI can write a HyperFrames film as code, beat by beat, the way it builds a Remotion film: anything code can draw, from your product's screens rebuilt in code to a whole film in [3D](3d.md). It builds on Spliced's film kit, copied into the film's own `kit/` folder: your profile's motion, so the film moves the way the profile says, its colours, typefaces and logo, and the 3D. `STORYBOARD.md` is the plan Build shows, one frame per beat.
+
+```
+spliced film kit <slug> [--profile <name>] [--format 1080x1920]   # start one: its folder, the kit, a first beat, the storyboard
+spliced film kit <slug>                    # bring its kit and profile up to date (a render does it too)
+spliced film kit --all                     # every film written as code
+spliced film guide code                    # how a beat is written, and what the kit offers
+```
+
+Spliced keeps the kit's files and a marked block in the page's `<head>`, and never touches anything else: a kit file someone changed by hand is kept and named, unless `--force`. `spliced setup` and `spliced kit update` bring every film's kit up to date.
+
+### A HyperFrames film as a plan
+
 A HyperFrames film can also start as `film.json`: a short plan of its scenes, each with its words, how long it lasts and how it comes in and goes out. Your AI writes the plan instead of the film's code, and Spliced writes the code from it. The kinds of scene: a title, a heading and paragraph, a number that counts up, a list, a quote, a picture, words beside a picture, a screenshot in a laptop, phone or browser window, a logo, two columns side by side, a bar chart, an end card, an object in [3D](3d.md) (a model from Blender, or an SVG made solid), or a scene written by hand.
 
 A plan can make words hit harder (`*accent*` and `[boxed]` words, and a `style`: heavy capitals, stacked or quiet), give every scene a backdrop (a soft glow with grain by default, or a grid or drifting shapes), show a screen drawn from a few lines (an invoice on a phone, a dashboard in a browser), and show a drawing your AI makes as an SVG, whose lines draw in and whose parts arrive one by one. `spliced film guide type` and `spliced film guide illustration` say how.
@@ -100,7 +115,7 @@ spliced film guide [<topic>]               # one short section of help: scene <t
 
 `film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. `film check` runs HyperFrames' own check (text that overflows, colours too close to read, lines on screen too briefly) and lists what to fix, errors first.
 
-The plan is then the film's storyboard in Build. Spliced never writes over a scene file someone wrote by hand.
+The plan is then the film's storyboard in Build. Spliced never writes over a scene file someone wrote by hand. A plan can hold scenes written as code too (`"type": "html"`), and `spliced film kit <slug>` gives them the same kit.
 
 ## Render a HyperFrames film
 

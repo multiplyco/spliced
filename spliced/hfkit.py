@@ -1,0 +1,273 @@
+"""HyperFrames films written as code: Spliced's film kit in the film's own kit/ folder.
+
+A Remotion film is code built on the film kit's library (remotion/src/lib). A HyperFrames film can be the same: hand-
+written compositions (index.html and compositions/*.html, one per beat), built on this kit, so it moves on its
+profile and can do anything code can draw. HyperFrames renders a film's folder as its whole world, and Build's preview
+serves only from inside one film's folder, so the kit lives in each film:
+
+  kit/motion.js    the profile's motion for GSAP (Spliced.motion: roles, words, counts, scene changes, at() for frame
+                   code) and Spliced.three(fn), which loads kit/3d.js. The package's hfkit/motion.js
+  kit/3d.js        three.js on the film's clock: stages, models from Blender, SVGs made solid, finishes, shots. The
+                   package's hfkit/3d.js, with the film kit's look.json (finishes and lights, shared with Remotion)
+  kit/profile.js   the film's profile as code: its motion as GSAP eases, its colours, typefaces and logo. Written again
+                   from the profile every time (film kit, and before a render), never edited
+  index.html       a block in <head> between <!-- spliced:kit --> markers: GSAP, the profile's fonts, the kit's
+                   scripts, and the import map for three.js (pinned, every file by its hash) and "spliced/" -> kit/
+
+kit/.spliced-kit.json remembers what each kit file held, so one changed by hand is kept (and named) instead of written
+over, as the Remotion kit does. A new film gets a starting index.html, one beat in compositions/open.html and a
+STORYBOARD.md (the plan Build reads: a frame per beat, naming its composition); `film kit` never touches them again.
+"""
+import hashlib, json, os, re
+
+import hf, hfmotion, paths
+
+SRC = os.path.join(paths.TOOLS, "hfkit")
+LOOK = os.path.join(paths.TOOLS, "kit", "managed", "src", "lib", "three", "look.json")
+FILES = ("motion.js", "3d.js")
+MANIFEST = ".spliced-kit.json"   # a dot name: the preview never serves it
+BEGIN, END = "<!-- spliced:kit", "<!-- /spliced:kit -->"
+BLOCK = re.compile(r"[ \t]*<!-- spliced:kit.*?<!-- /spliced:kit -->\n?", re.S)
+MARK = "written by `spliced film kit`"
+
+
+def _sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def look():
+    with open(LOOK, encoding="utf-8") as f:
+        return {k: v for k, v in json.load(f).items() if k != "_note"}
+
+
+def managed():
+    """{name: text} of the kit's own files, as this Spliced has them."""
+    out = {}
+    for name in FILES:
+        with open(os.path.join(SRC, name), encoding="utf-8") as f:
+            text = f.read()
+        if name == "3d.js":
+            text = text.replace("/*LOOK*/ {}", json.dumps(look(), separators=(",", ":")), 1)
+        out[name] = text
+    return out
+
+
+def profile_js(profile, name=""):
+    """The film's profile as code: window.SPLICED_PROFILE, read by kit/motion.js. `profile` is what film.film_profile
+    gives (palette, fonts, motion, logo); its motion becomes GSAP eases with the formulas the plan compiler uses."""
+    import profiles
+    L = hf.Look({}, profile)
+    m = hfmotion.derive(profile.get("motion") or {})
+    roles = ",".join(f'{json.dumps(r)}:{{ease:{e},seconds:{s:g}}}' for r, (e, s) in ((r, hfmotion.ease(sp)) for r, sp in m["roles"].items()))
+    curves = ",".join(f"{k}:{hfmotion.ease(hfmotion.tw(k, 1, ''))[0]}" for k in ("emphasizedDecelerate", "emphasizedAccelerate", "standard"))
+    lk = {"bg": L.bg, "fg": L.fg, "accent": L.accent, "muted": L.muted, "font": L.stack(L.head), "textFont": L.stack(L.body),
+          "fontName": L.head, "textFontName": L.body, "logo": profile.get("logo") or "", "colors": profiles._colors(profile.get("palette") or [])}
+    data = {"name": name or "none", "motion": m["name"], "stagger": m["stagger"], "viewChange": m["viewChange"], "text": m["text"],
+            "idle": m["idle"], **({"grey": m["grey"]} if m.get("grey") else {}), "look": lk}
+    body = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
+    return (f"// {MARK} from the profile {name or 'none'}: its motion as GSAP eases, its colours, typefaces and logo.\n"
+            "// Written again from the profile every time; change the profile (spliced profile), not this file.\n"
+            + "(() => {\n" + hfmotion.RUNTIME_JS + "\n"   # its own scope: a page may have an E of its own
+            + f"window.SPLICED_PROFILE = Object.assign({body}, {{ roles: {{{roles}}}, curves: {{{curves}}} }});\n}})();\n")
+
+
+def importmap():
+    return {"imports": {"three": hf.THREE_CDN + "build/three.module.js", "three/addons/": hf.THREE_CDN + "examples/jsm/", "spliced/": "./kit/"},
+            "integrity": {hf.THREE_CDN + f: h for f, h in hf.THREE_FILES.items()}}
+
+
+def head_block(profile):
+    """What Spliced keeps in the page's <head>, between its markers."""
+    L = hf.Look({}, profile)
+    links, faces = L.font_head()
+    lines = [f"{BEGIN}: {MARK}: GSAP, the profile's fonts, the kit and three.js. Kept current, so put your own tags outside it -->",
+             f'<script src="{hf.GSAP}" integrity="{hf.GSAP_SRI}" crossorigin="anonymous"></script>', *links]
+    if faces.strip():
+        lines.append(f"<style>{faces.strip()}</style>")
+    lines += ['<script src="kit/profile.js"></script>', '<script src="kit/motion.js"></script>',
+              '<script type="importmap">' + json.dumps(importmap(), separators=(",", ":")) + "</script>", END]
+    return "".join(f"    {x}\n" for x in lines)
+
+
+def starter_index(fmt, title, block):
+    w, h = fmt.split("x")
+    return f"""<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={w}, height={h}" />
+    <title>{hf.esc(title)}</title>
+{block}    <style>
+      html, body {{ margin: 0; background: var(--bg, #0B0F14); }}
+      #main {{ position: relative; width: {w}px; height: {h}px; overflow: hidden; }}
+    </style>
+  </head>
+  <body>
+    <!-- The film: one clip per beat, each a composition in compositions/ (STORYBOARD.md names them). Add a beat with
+         its own host below: data-start (seconds into the film), data-duration, and the same id in its file. -->
+    <div id="main" data-composition-id="main" data-start="0" data-width="{w}" data-height="{h}" data-duration="4">
+      <div id="open" data-composition-id="open" data-composition-src="compositions/open.html"
+           data-start="0" data-duration="4" data-track-index="1" data-width="{w}" data-height="{h}"></div>
+    </div>
+    <script>
+      document.documentElement.style.setProperty("--bg", Spliced.look.bg);
+      window.__timelines = window.__timelines || {{}};
+      window.__timelines["main"] = gsap.timeline({{ paused: true }});
+    </script>
+  </body>
+</html>
+"""
+
+
+def starter_beat(fmt):
+    w, h = fmt.split("x")
+    return f"""<!doctype html>
+<html>
+  <body>
+    <template>
+      <style>
+        #root {{ position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 9%;
+                 box-sizing: border-box; background: var(--bg); color: var(--fg); font-family: var(--font); }}
+        #root h1 {{ font-size: {round(int(min(w, h, key=int)) * 0.1)}px; line-height: 1; margin: 0; letter-spacing: -0.03em; }}
+        #root p {{ font-size: {round(int(min(w, h, key=int)) * 0.035)}px; color: var(--muted); margin: 0.6em 0 0; }}
+      </style>
+      <div id="root" data-composition-id="open" data-width="{w}" data-height="{h}">
+        <h1 id="title">A first beat</h1>
+        <p id="line">Words arrive in the profile's own style.</p>
+      </div>
+      <script>
+        (() => {{
+          const L = Spliced.look, M = Spliced.motion, root = document.querySelector('[data-composition-id="open"]');
+          for (const [k, v] of Object.entries({{ bg: L.bg, fg: L.fg, muted: L.muted, accent: L.accent, font: L.font }})) root.style.setProperty("--" + k, v);
+          const tl = gsap.timeline({{ paused: true }});
+          M.words(tl, root.querySelector("#title"), 0.05);
+          M.enter(tl, root.querySelector("#line"), 0.6, {{ move: "rise" }});
+          window.__timelines["open"] = tl;
+        }})();
+      </script>
+    </template>
+  </body>
+</html>
+"""
+
+
+def starter_storyboard(title, fmt, profile_name):
+    return f"""---
+title: {title}
+format: {fmt}
+profile: {profile_name or "none"}
+message: One sentence: what the film says, and to whom
+---
+
+# {title}
+
+One frame per beat, in order. Each names its composition (compositions/<beat>.html, the same id as its host in
+index.html); Build reads this as the film's plan and shows each beat beside its part of the render.
+
+## Frame 1: Opening (compositions/open.html)
+- status: todo
+- scene: what is on screen, and how it moves
+- voiceover: ""
+"""
+
+
+def front_matter(film_dir):
+    try:
+        with open(os.path.join(film_dir, "STORYBOARD.md"), encoding="utf-8") as f:
+            md = f.read()
+    except OSError:
+        return {}
+    m = re.match(r"^---\n(.*?)\n---", md, re.S)
+    out = {}
+    for line in (m.group(1).splitlines() if m else []):
+        k, _, v = line.partition(":")
+        if v:
+            out[k.strip()] = v.strip().strip('"')
+    return out
+
+
+def write_files(film_dir, profile, name="", force=False):
+    """kit/'s files: the kit's own (unless changed by hand, or force) and profile.js. ([written], [kept by hand])."""
+    kit = os.path.join(film_dir, "kit")
+    os.makedirs(kit, exist_ok=True)
+    mp = os.path.join(kit, MANIFEST)
+    try:
+        with open(mp, encoding="utf-8") as f:
+            had = json.load(f).get("files", {})
+    except (OSError, ValueError):
+        had = {}
+    wrote, kept, files = [], [], {}
+    for fname, text in managed().items():
+        p = os.path.join(kit, fname)
+        files[fname] = _sha(text)
+        try:
+            with open(p, encoding="utf-8") as f:
+                now = f.read()
+        except OSError:
+            now = None
+        if now == text:
+            continue
+        if now is not None and _sha(now) != had.get(fname) and not force:
+            kept.append(f"kit/{fname}")
+            files[fname] = had.get(fname, "")
+            continue
+        hf._write(p, text)
+        wrote.append(f"kit/{fname}")
+    pj = profile_js(profile, name)
+    p = os.path.join(kit, "profile.js")
+    try:
+        with open(p, encoding="utf-8") as f:
+            same = f.read() == pj
+    except OSError:
+        same = False
+    if not same:
+        hf._write(p, pj)
+        wrote.append("kit/profile.js")
+    with open(mp, "w", encoding="utf-8") as f:
+        json.dump({"_note": "Written by spliced film kit: what each kit file held, so one changed by hand is kept. "
+                            "The kit's files are Spliced's; put your own code beside them.", "files": files}, f, indent=1)
+        f.write("\n")
+    return wrote, kept
+
+
+def write(film_dir, profile, name="", fmt="1920x1080", title="", force=False):
+    """The kit in a film written as code: kit/, the <head> block, and for a new film a starting index.html, beat and
+    STORYBOARD.md. A film built from film.json gets kit/ only (film compile puts the block in its page).
+    Returns {written, kept, started}."""
+    os.makedirs(film_dir, exist_ok=True)
+    wrote, kept = write_files(film_dir, profile, name, force)
+    idx = os.path.join(film_dir, "index.html")
+    title = title or os.path.basename(film_dir).replace("-", " ").capitalize()
+    started = False
+    if os.path.isfile(os.path.join(film_dir, "film.json")):
+        pass   # the plan's compiler writes index.html, with the block when kit/ is there
+    elif not os.path.isfile(idx):
+        hf._write(idx, starter_index(fmt, title, head_block(profile)))
+        os.makedirs(os.path.join(film_dir, "compositions"), exist_ok=True)
+        beat = os.path.join(film_dir, "compositions", "open.html")
+        if not os.path.isfile(beat):
+            hf._write(beat, starter_beat(fmt))
+        sb = os.path.join(film_dir, "STORYBOARD.md")
+        if not os.path.isfile(sb):
+            hf._write(sb, starter_storyboard(title, fmt, name))
+        wrote += ["index.html", "compositions/open.html", "STORYBOARD.md"]
+        started = True
+    else:
+        with open(idx, encoding="utf-8") as f:
+            page = f.read()
+        block = head_block(profile)
+        if BLOCK.search(page):
+            new = BLOCK.sub(lambda _: block, page, count=1)
+        else:
+            m = re.search(r"<head\b[^>]*>\n?", page, re.I)
+            if not m:
+                raise ValueError("index.html has no <head>: add one, then run film kit again")
+            new = page[:m.end()] + block + page[m.end():]
+        if new != page:
+            hf._write(idx, new)
+            wrote.append("index.html (the kit's block in <head>)")
+    return {"written": wrote, "kept": kept, "started": started}
+
+
+def has_kit(film_dir):
+    return os.path.isfile(os.path.join(film_dir, "kit", "motion.js"))

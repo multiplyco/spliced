@@ -14,16 +14,14 @@ import {useThree} from '@react-three/fiber';
 import {useVideoConfig} from 'remotion';
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import LOOK from './look.json';   // the lights, shared with HyperFrames films (kit/3d.js)
 
 /** How the stage is lit. studio: a key from the upper left, a rim behind, a soft room around (products, logos).
  * soft: even, shadowless light from everywhere (UI, friendly objects). night: a dim room and a strong cool rim (dark stages). */
 export type Light = 'studio' | 'soft' | 'night';
 
-const LIGHTS: Record<Light, {env: number; hemi: number; key: number; rim: number; keyColor: string; rimColor: string}> = {
-  studio: {env: 0.8, hemi: 0.25, key: 2.4, rim: 1.6, keyColor: '#FFF6EC', rimColor: '#E8F0FF'},
-  soft: {env: 1.15, hemi: 0.6, key: 0.9, rim: 0.4, keyColor: '#FFFFFF', rimColor: '#FFFFFF'},
-  night: {env: 0.22, hemi: 0.08, key: 1.1, rim: 3.2, keyColor: '#FFE2C4', rimColor: '#9EC2FF'},
-};
+const LIGHTS = LOOK.lights as Record<Light, {env: number; hemi: number; key: number; rim: number; keyColor: string; rimColor: string}>;
+const RIG = LOOK.rig as {keyPosition: [number, number, number]; rimPosition: [number, number, number]; hemiGround: string; shadow: number; fov: number};
 
 /** A neutral room as the environment: what metal, gloss and glass reflect. Built in code, so nothing is fetched. */
 const Room: React.FC<{intensity: number}> = ({intensity}) => {
@@ -50,9 +48,9 @@ const Rig: React.FC<{light: Light; shadows: boolean; reach: number}> = ({light, 
   return (
     <>
       <Room intensity={L.env} />
-      <hemisphereLight args={['#FFFFFF', '#7A7A80', L.hemi]} />
+      <hemisphereLight args={['#FFFFFF', RIG.hemiGround, L.hemi]} />
       <directionalLight
-        position={[-4, 7, 5]}
+        position={RIG.keyPosition}
         intensity={L.key}
         color={L.keyColor}
         castShadow={shadows}
@@ -66,7 +64,7 @@ const Rig: React.FC<{light: Light; shadows: boolean; reach: number}> = ({light, 
         shadow-camera-near={0.5}
         shadow-camera-far={40}
       />
-      <directionalLight position={[5, 3, -6]} intensity={L.rim} color={L.rimColor} />
+      <directionalLight position={RIG.rimPosition} intensity={L.rim} color={L.rimColor} />
     </>
   );
 };
@@ -102,7 +100,7 @@ export type Stage3DProps = {
 };
 
 export const Stage3D: React.FC<Stage3DProps> = ({
-  children, light = 'studio', ground, shadow = 0.28, background, fov = 30, exposure = 1, reach = 6, width, height, style,
+  children, light = 'studio', ground, shadow = RIG.shadow, background, fov = RIG.fov, exposure = 1, reach = 6, width, height, style,
 }) => {
   const video = useVideoConfig();
   const w = width ?? video.width, h = height ?? video.height;

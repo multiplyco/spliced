@@ -5,6 +5,19 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## HyperFrames films in code
+2026-12-04
+*A HyperFrames film can now be written as code, beat by beat, on Spliced's film kit, and do anything a Remotion film can.*
+
+Until now a HyperFrames film in Spliced was a short plan of fixed kinds of scene. Your AI can now write it as code,
+the way it builds a Remotion film: each beat its own composition, built on the film kit in the film's `kit/` folder,
+with your profile's motion, colours, typefaces and logo, and the 3D. Your product's screens rebuilt in code, kinetic
+type, charts, a whole film in 3D with one camera travelling through it: anything code can draw. `spliced film kit
+<slug>` starts one, with a first beat and a storyboard Build shows beside the render, and keeps its kit current.
+Plans still work, for a quick draft or one film made many times.
+
+![A film written as code: one 3D world, the camera pushing in, a label pinned to the mark](changelog/hf-code.jpg)
+
 ## 3D in your films
 2026-12-03
 *Films can now show real 3D with three.js, in Remotion and HyperFrames alike: models you make in Blender, your logo made solid, finishes and camera moves, on the film's own clock.*

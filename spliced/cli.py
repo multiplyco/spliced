@@ -250,6 +250,7 @@ def setup(args):
                   + "\nthen run this again. Everything else works without it.")
         elif not hfcli.warm():
             print("HyperFrames isn't ready: the lines above say why. Run this again once that is sorted.")
+        run("film", "kit", "--all")   # films written as code: their film kit (kit/) brought up to this Spliced
         # 4. no example HyperFrames film ships yet: what to do instead
         step(4, "A first film")
         print("Spliced has no example HyperFrames film yet. To see what a film here can do, ask your AI for one (below), or:\n"

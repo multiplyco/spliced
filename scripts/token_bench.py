@@ -21,6 +21,8 @@ repo, so nothing in the repo, the person's projects or their global settings is 
   spliced    Spliced's own setup: the scratch folder is a Spliced project (`spliced init`, `agents install`: the
              make-film-hf skill and AGENTS.md), with this checkout's `spliced` on the PATH. The agent writes a plan
              (film.json) and drives `spliced film` commands; HyperFrames runs pinned, as in upstream.
+  spliced-code  the same Spliced project, the film written as code on Spliced's HyperFrames film kit (`spliced film
+             kit`: compositions per beat, the profile's motion, the 3D), as the make-film-hf skill makes a film.
 
 The session loads only that folder's settings and skills (--setting-sources project), no MCP server
 (--strict-mcp-config), runs without permission prompts in that folder, and is told to ask nothing, render to out.mp4
@@ -114,6 +116,18 @@ def setup_spliced(scratch):
 
 
 def prompt(brief, setup="upstream"):
+    if setup == "spliced-code":
+        return (
+            f"{brief['brief']}\n\n"
+            "How to work: nobody is here to answer, so ask no questions and do not stop for approval. Make every choice "
+            "yourself and keep going until the film is rendered. This folder is a Spliced project: make the film with "
+            "Spliced's HyperFrames film kit, following the make-film-hf skill in this folder (.claude/skills/make-film-hf/"
+            "SKILL.md), written as code (start it with `spliced film kit <slug> --profile none`). The project has no "
+            "profile: the kit's look is the start, and this film's own colours and type come from the brief. "
+            f"Render the finished film at draft quality, {brief['width']}x{brief['height']}, {brief['seconds']} seconds, "
+            "and copy the render to `out.mp4` in this folder (the one you start in). Send HyperFrames no usage note, "
+            "feedback or telemetry. When out.mp4 is there, reply with one line saying so."
+        )
     if setup == "spliced":
         return (
             f"{brief['brief']}\n\n"
@@ -315,7 +329,7 @@ def warm_cli(env):
 def run_brief(name, brief, setup, skills_dir, model, out_dir, timeout, env):
     scratch = tempfile.mkdtemp(prefix=f"token-bench-{name}-")
     linked = setup_upstream(scratch, skills_dir) if setup == "upstream" else setup_spliced(scratch)
-    if setup == "spliced":
+    if setup in ("spliced", "spliced-code"):
         env = dict(env, PATH=os.path.join(scratch, ".bench-bin") + os.pathsep + env.get("PATH", ""))
     stream_path = os.path.join(out_dir, f"{name}.jsonl")
     print(f"[{name}] {scratch}", flush=True)
@@ -563,7 +577,7 @@ def table(runs):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--setup", choices=("upstream", "spliced"), default="upstream")
+    ap.add_argument("--setup", choices=("upstream", "spliced", "spliced-code"), default="upstream")
     ap.add_argument("--brief", default="all", help="a brief's name in token_bench_briefs.json, or all")
     ap.add_argument("--model", default=None, help="passed to claude --model; default: the session's default")
     ap.add_argument("--out", default=None, help="default .cache/token-bench/<timestamp>/ in the repo")

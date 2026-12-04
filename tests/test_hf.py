@@ -681,7 +681,15 @@ class ThreeD(unittest.TestCase):
         self.assertEqual(set(imap["integrity"]), {hf.THREE_CDN + f for f in hf.THREE_FILES}, "every module three.js loads is checked")
         self.assertTrue(all(h.startswith("sha384-") for h in imap["integrity"].values()))
         self.assertLess(page.index('type="importmap"'), page.index('type="module"'), "the map comes before the module")
-        self.assertIn("import * as THREE from \"three\"", page, "the runtime is in the page, nothing else is fetched for it")
+        self.assertEqual(imap["imports"]["spliced/"], "./kit/")
+        self.assertIn('import { stage, shots } from "spliced/3d.js"', page, "the scenes run on the film kit's 3D")
+        with open(os.path.join(self.d, "kit", "3d.js")) as f:
+            kit3d = f.read()
+        self.assertIn('import * as THREE from "three"', kit3d, "compile wrote the kit's 3D into the film")
+        self.assertNotIn("/*LOOK*/", kit3d, "with the film kit's look (finishes, lights) in it")
+        self.assertIn('"glass"', kit3d)
+        self.assertIn('addEventListener("hf-seek"', kit3d, "a render seeks with callbacks off, so the 3D listens for the seek")
+        self.assertTrue(os.path.isfile(os.path.join(self.d, "kit", "profile.js")))
         self.assertNotIn("querySelector(`", page, "HyperFrames' lint refuses a selector built from a template")
         self.assertIn('<canvas class="gl3d" id="gl3d-phone"></canvas>', page)
         state = json.loads(re.search(r"window.__spliced3d = \{ scenes: (\{.*?\}), ease:", page).group(1))
@@ -690,7 +698,6 @@ class ThreeD(unittest.TestCase):
         self.assertEqual((state["mark"]["kind"], state["mark"]["shot"], state["mark"]["start"]), ("svg", "turntable", 4))
         self.assertEqual(state["mark"]["background"], "#0B0F14", "glass needs something on the stage to bend")
         self.assertIsNone(state["phone"]["color"], "a model keeps its own materials unless a finish dresses it")
-        self.assertIn('window.addEventListener("hf-seek"', page, "a render seeks with callbacks off, so the 3D listens for the seek")
         self.assertIn('window.__hf.buildReady["spliced-3d"]', page, "a render waits for the models")
 
     def test_a_film_without_3d_loads_no_three(self):

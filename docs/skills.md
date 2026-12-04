@@ -41,17 +41,17 @@ It keeps sessions short: each one starts from `spliced film context <slug>`, a b
 
 ## make-film-hf
 
-Makes a film from a short plan with Spliced's HyperFrames kit: a teaser, an explainer, a social cut. Your AI uses it when you ask for a HyperFrames film or a personalised video, or when a film has a `film.json`.
+Makes a film with HyperFrames: a launch film, an explainer, a product video, a social cut. Your AI uses it when your project's films are made with HyperFrames, when you ask for a HyperFrames film or a personalised video, or when a film is in `videos/`.
 
 What it covers:
 
 1. **The profile.** It reads the look the film is made in once.
-2. **The plan.** It writes `film.json`, the film's scenes with their words and lengths, and Spliced writes the film from it (see [Render and review](rendering.md)).
-3. **Edits.** Every change is a small edit to the plan, never a rewrite of the film's code.
-4. **Check.** HyperFrames' own check, cut to what to fix, before every render.
-5. **Render.** A draft in the background, then a look at it beside the plan.
+2. **The storyboard.** One frame per beat in `STORYBOARD.md`, the plan Build shows beside the render.
+3. **Beats in code.** Each beat written as code on Spliced's film kit: the profile's motion, its look and [3D](3d.md), and anything else code can draw (see [Render and review](rendering.md#a-hyperframes-film-in-code)). Checked and rendered beat by beat.
+4. **Or a plan.** For a quick draft, or one film made many times with variables: `film.json`, the film's scenes with their words and lengths, and Spliced writes the film from it. Every change is a small edit to the plan.
+5. **Check and render.** HyperFrames' own check, cut to what to fix, before every render; a draft in the background, then a look at it beside the storyboard.
 
-It stays cheap to run: it reads one short section of help at a time (`spliced film guide <topic>`) instead of a manual, and every command answers in a line or two.
+It reads one short section of help at a time (`spliced film guide <topic>`) instead of a manual.
 
 ## Your own house rules
 

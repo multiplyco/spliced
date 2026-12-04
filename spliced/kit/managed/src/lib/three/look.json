@@ -1,0 +1,20 @@
+{
+  "_note": "The kit's 3D look as data: finishes (materials) and lights. The Remotion kit (src/lib/three) and HyperFrames films (kit/3d.js) both read this, so a film made in one profile looks the same in either engine. Colours are a finish's default; a film gives its own from the profile's palette.",
+  "finishes": {
+    "clay": {"material": "standard", "roughness": 0.92, "metalness": 0},
+    "matte": {"material": "standard", "roughness": 0.62, "metalness": 0},
+    "gloss": {"material": "physical", "roughness": 0.32, "metalness": 0, "clearcoat": 1, "clearcoatRoughness": 0.06},
+    "metal": {"material": "standard", "roughness": 0.18, "metalness": 1},
+    "brushed": {"material": "standard", "roughness": 0.42, "metalness": 1},
+    "glass": {"material": "physical", "roughness": 0.04, "metalness": 0, "transmission": 1, "thickness": 0.6, "ior": 1.45, "attenuationDistance": 2.5, "specularIntensity": 1, "tinted": true},
+    "frosted": {"material": "physical", "roughness": 0.48, "metalness": 0, "transmission": 1, "thickness": 0.8, "ior": 1.4},
+    "glow": {"material": "basic"}
+  },
+  "defaultColor": "#D8D6D0",
+  "lights": {
+    "studio": {"env": 0.8, "hemi": 0.25, "key": 2.4, "rim": 1.6, "keyColor": "#FFF6EC", "rimColor": "#E8F0FF"},
+    "soft": {"env": 1.15, "hemi": 0.6, "key": 0.9, "rim": 0.4, "keyColor": "#FFFFFF", "rimColor": "#FFFFFF"},
+    "night": {"env": 0.22, "hemi": 0.08, "key": 1.1, "rim": 3.2, "keyColor": "#FFE2C4", "rimColor": "#9EC2FF"}
+  },
+  "rig": {"keyPosition": [-4, 7, 5], "rimPosition": [5, 3, -6], "hemiGround": "#7A7A80", "shadow": 0.28, "fov": 30}
+}

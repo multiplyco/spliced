@@ -210,8 +210,11 @@ A beat, compositions/<id>.html (start from compositions/open.html)
 - Pictures, clips, models: files in the film folder (assets/...), named relative to index.html. No URLs.
 
 Layout
-- Spliced.frame(): the film's size and its safe area, {w, h, vertical, safe: {top, right, bottom, left}} in pixels.
-  Words stay inside the safe area; pictures may fill the whole frame.
+- Spliced.frame(): the film's size, its safe area and its type floor, {w, h, vertical, safe: {top, right, bottom,
+  left}, minText} in pixels. Words stay inside the safe area; pictures may fill the whole frame.
+- No text is smaller than minText (4% of the short side: 43 px at 1080), labels, prices, timestamps and the words
+  inside a diagram or a screen included. Words that would need to be smaller aren't worth a place on screen: cut
+  them, or give them a beat of their own.
 - 9:16 (a social cut): the app covers the top bar, the buttons down the right and the bottom third (its caption). Set
   words big at the top of the safe area (a headline at least 7% of the width tall) and let the picture fill the
   middle and lower frame below and behind them: use the frame top to bottom, never a block of words over an empty half.

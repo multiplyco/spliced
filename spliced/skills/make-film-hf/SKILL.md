@@ -116,6 +116,8 @@ A film of plain type on colour looks like a template. Every film should have:
   the picture fill the frame below. A beat that is a block of words over an empty half looks unfinished.
 - **Nothing crosses words.** No ring, bar, shape or object cuts through a line at any moment of its move: read the
   beat's sheet at its start, middle and end.
+- **Every word reads on a phone.** Nothing smaller than `Spliced.frame().minText` (4% of the short side), labels,
+  prices and the text inside a diagram included: a line that would need to be smaller is cut, or gets its own beat.
 - **No frame is empty.** A thumbnail, a scrub or a pause can land on any frame. Each beat's main element is there from
   its first moments, and a beat never fades out to nothing before the next one arrives.
 - **Claims hold up.** A number needs its subject on screen ("42% faster checkout"). Never make one up: ask, or leave it

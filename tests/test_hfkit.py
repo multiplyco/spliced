@@ -178,6 +178,7 @@ class FrameInNode(unittest.TestCase):
             f = json.loads(r.stdout)
             self.assertEqual((f["w"], f["h"], f["vertical"]), (w, h, h > w))
             self.assertEqual(f["safe"], hf.safe_area(w, h), f"{w}x{h}")
+            self.assertEqual(f["minText"], round(min(w, h) * 0.04), "the type floor a phone reads at a glance")
         self.assertEqual(hf.safe_area(1080, 1920), {"top": 307, "right": 205, "bottom": 691, "left": 135}, "9:16 keeps words off the app's bar, buttons and caption")
 
 

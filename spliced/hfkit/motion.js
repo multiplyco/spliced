@@ -25,7 +25,8 @@
   }
   S.profile = P;
   S.look = P.look;
-  /** The film's size, and the part of it words may use: {w, h, vertical, safe: {top, right, bottom, left}} in pixels.
+  /** The film's size, the part of it words may use, and the smallest type a phone reads at a glance:
+   * {w, h, vertical, safe: {top, right, bottom, left}, minText} in pixels (minText: 4% of the short side).
    * On 9:16 the safe area keeps words clear of what social players draw over a film (the top bar, the buttons down
    * the right, the caption at the bottom). Pictures may fill the whole frame; words stay inside. */
   S.frame = () => {
@@ -40,7 +41,7 @@
       const m = Math.round(Math.min(w, h) * F.wide);
       safe = { top: m, right: m, bottom: m, left: m };
     }
-    return { w, h, vertical: h > w, safe };
+    return { w, h, vertical: h > w, safe, minText: Math.round(Math.min(w, h) * 0.04) };
   };
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const role = (r) => P.roles[r] || P.roles.move;

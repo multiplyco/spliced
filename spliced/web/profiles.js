@@ -336,19 +336,20 @@ async function sendSources(slug, files, onEach) {
   return n;
 }
 /* A website, read by Spliced into a profile's sources (website.py): the colours, typefaces and motion its own CSS
-   uses, its logo, and screenshots. Then the person's AI drafts from it like any other source. */
+   uses, its logo, the pictures it shows, and screenshots. Then the person's AI drafts from it like any other source.
+   A site that turns Spliced away, or has no logo or pictures to take, says what to drop in instead. */
 const SITE_OK = /^(https?:\/\/)?(([\w-]+\.)+[a-z]{2,}|localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?([/?#]\S*)?$/i;   // acme.com, localhost:3000
 const siteHost = (u) => { try { return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, ""); } catch { return String(u); } };
 const siteName = (u) => { const host = siteHost(u); if (host === "localhost" || /^[\d.]+$/.test(host)) return "";   // nothing to guess from
   const p = host.split("."); const w = p.length > 2 && p[p.length - 2].length <= 3 ? p[p.length - 3] : p[p.length - 2] || p[0];
   return (w || "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()); };
 async function sendSite(slug, url) {
-  try { return (await post({ op: "site", profile: slug, url })).site; } catch (e) { toast(e.message); return null; }
+  try { const site = (await post({ op: "site", profile: slug, url })).site; if (site?.missing) toast(site.missing); return site; } catch (e) { toast(e.message); return null; }
 }
 // the web address a drag carries, when it is a link from another page and not files
 const linkOf = (dt) => { const u = ((dt?.getData("text/uri-list") || dt?.getData("text/plain") || "").split(/\r?\n/).find((l) => l.trim() && !l.startsWith("#")) || "").trim();
   return /^https?:\/\//i.test(u) && !u.startsWith(location.origin) ? u : ""; };
-const siteField = (value = "", button = false) => h(`<form class="pf-site" title="A website: Spliced reads the colours, typefaces and motion it uses and takes screenshots, for ${esc(SP.ai)} to draft from">
+const siteField = (value = "", button = false) => h(`<form class="pf-site" title="A website: Spliced reads the colours, typefaces and motion it uses, takes its logo and pictures and screenshots, for ${esc(SP.ai)} to draft from">
   ${icon("globe")}<input type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="Or a website: acme.com" value="${esc(value)}" aria-label="A website" title="A website's address: acme.com, or a page on it">
   ${button ? `<button class="icon-btn sm" title="Read this website into the profile, then ${esc(SP.ai)} drafts from it">Add website</button>` : ""}</form>`);
 /* An in-app dialog in place of the browser's: a title, a line, an optional field. Resolves to the field's text (or
@@ -398,7 +399,7 @@ function newSheet({ film = null, files = null, site = "" } = {}) {
     if (how !== "files") return;
     const what = [chosen.length && `${chosen.length > 1 ? "them" : "it"}`, siteOk() && siteHost(site)].filter(Boolean);
     go.textContent = "Create and draft"; go.disabled = !chosen.length && !siteOk();
-    hint.textContent = !what.length ? "" : siteOk() && !chosen.length ? `Spliced reads ${siteHost(site)}: its colours, typefaces, motion and screenshots. ${SP.Ai} fills the profile in from them.`
+    hint.textContent = !what.length ? "" : siteOk() && !chosen.length ? `Spliced reads ${siteHost(site)}: its colours, typefaces, motion, logo and pictures. ${SP.Ai} fills the profile in from them.`
       : `${SP.Ai} reads ${chosen.length > 1 ? "them" : "it"}${siteOk() ? ` and ${siteHost(site)}` : ""} and fills in the palette, typefaces, motion and rules. You can change everything after.`;
   };
   const paint = () => {
@@ -441,7 +442,7 @@ function newSheet({ film = null, files = null, site = "" } = {}) {
       if (how === "files") {
         let got = 0;
         if (chosen.length) { go.textContent = "Adding files…"; got += await sendSources(j.profile, chosen); }
-        if (siteOk()) { go.textContent = `Reading ${siteHost(site)}…`; hint.textContent = "Its colours, typefaces, motion and screenshots. This takes a few seconds."; got += (await sendSite(j.profile, site.trim())) ? 1 : 0; }
+        if (siteOk()) { go.textContent = `Reading ${siteHost(site)}…`; hint.textContent = "Its colours, typefaces, motion, logo and pictures. This takes a few seconds."; got += (await sendSite(j.profile, site.trim())) ? 1 : 0; }
         if (got) await post({ op: "draft", profile: j.profile });
         window.Imports?.refresh?.();
       }
@@ -857,11 +858,11 @@ function detail(main, slug) {
   const addSite = async (url) => {
     const host = siteHost(url);
     banner.hidden = false; banner.dataset.was = "";
-    banner.innerHTML = `<span class="dk-load"><img class="on-dark" src="brand/splice-loader-white.svg" alt=""><img class="on-light" src="brand/splice-loader-black.svg" alt=""></span><span><b>Reading ${esc(host)}</b><small>Its colours, typefaces, motion and screenshots, for ${esc(SP.ai)} to draft from</small></span>`;
+    banner.innerHTML = `<span class="dk-load"><img class="on-dark" src="brand/splice-loader-white.svg" alt=""><img class="on-light" src="brand/splice-loader-black.svg" alt=""></span><span><b>Reading ${esc(host)}</b><small>Its colours, typefaces, motion, logo and pictures, for ${esc(SP.ai)} to draft from</small></span>`;
     const got = await sendSite(slug, url);
     banner.hidden = true;
     if (!got) return;
-    toast(`Read ${host}`);
+    if (!got.missing) toast(`Read ${host}: its logo and ${got.pictures || "no"} picture${got.pictures === 1 ? "" : "s"}`);
     await post({ op: "draft", profile: slug }).catch((e) => toast(e.message));
     await load(); p = get(slug); paintSources(); watch();
     window.Imports?.refresh?.();

@@ -5,6 +5,17 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A brand from a website: its real logo, type and pictures
+2026-12-04
+*Give a profile a shop's website and Spliced now brings its own logo, the pictures it shows and a free stand-in for a licensed typeface, and gets past more of the big sites that turn robots away.*
+
+Spliced reads a website for a profile the way a person sees it: the browser says it is the Chrome it is, so most big
+shops show it their page instead of a gate, and a cookie banner covering it is hidden, never agreed to. It takes the
+logo at the top of the page as an SVG in its own colours (never a favicon), and up to twelve product and lifestyle
+pictures the page shows large, so your films can use them without your AI going online. A typeface that isn't on
+Google Fonts gets the nearest free one, named in the read, and your AI says which it stands in for. A site that still
+turns Spliced away says so, and asks for its logo, a screenshot and a few pictures instead.
+
 ## HyperFrames films in code
 2026-12-04
 *A HyperFrames film can now be written as code, beat by beat, on Spliced's film kit, and do anything a Remotion film can.*

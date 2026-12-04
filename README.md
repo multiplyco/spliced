@@ -167,9 +167,10 @@ Drop a brand book, a logo, screenshots or a film on Profiles and your AI drafts 
 the profile's `sources/`, and the reading is an import like a film's breakdown (`spliced profile draft "<name>"
 <files>`; your AI picks it up with `spliced imports next`, or a background session does when `spliced.json` asks for one).
 Give it a website instead (type the address, or drag a link onto Profiles; `spliced profile draft "<name>" acme.com`)
-and Spliced reads that one page first: the colours and typefaces its CSS really uses, how it moves, its words, its logo,
-and screenshots when Chrome, Chromium, Edge or Brave is installed (headless, in a browser profile of its own). It opens
-only that page, its stylesheets and its pictures, and only when you ask.
+and Spliced reads that one page first: the colours and typefaces its CSS really uses (with the nearest free font for a
+licensed one), how it moves, its words, its logo, the product and lifestyle pictures it shows, and screenshots when
+Chrome, Chromium, Edge or Brave is installed (headless, in a browser profile of its own). It opens only that page, its
+stylesheets and its pictures, and only when you ask.
 
 Before your AI reads them, Spliced digests a profile's sources into its `digest/` (`spliced profile digest`): a PDF's
 text and pages on one sheet, every picture taken out and measured (cut-out, photo or backdrop, where the subject sits,

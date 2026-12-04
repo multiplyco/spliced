@@ -170,7 +170,104 @@
       if (reps >= 1) tl.to(targets, { y: -size(["h", 0.004 * P.idle]), duration: period, ease: "sine.inOut", yoyo: true, repeat: reps }, at);
     },
   };
+  // ---------- springs, symbol effects, holds and the container transform (the Remotion kit's apple.ts, hold.ts,
+  // M3Transitions.tsx: the same formulas) ----------
+  const spring = (s, w, z) => {
+    if (s <= 0) return 0;
+    if (z < 1) { const wd = w * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w * s) * (Math.cos(wd * s) + ((z * w) / wd) * Math.sin(wd * s)); }
+    if (z === 1) return 1 - Math.exp(-w * s) * (1 + w * s);
+    const r = Math.sqrt(z * z - 1), r1 = -w * (z - r), r2 = -w * (z + r);
+    return 1 + (r2 * Math.exp(r1 * s) - r1 * Math.exp(r2 * s)) / (r1 - r2);
+  };
+  const apple = (s, duration, bounce) => spring(s, (2 * Math.PI) / duration, bounce >= 0 ? 1 - bounce : 1 / (1 + bounce));
+  const fx = (scale = 1, x = 0, y = 0, rot = 0, opacity = 1, blur = 0) =>
+    ({ transform: `translate(${x}px, ${y}px) rotate(${rot}deg) scale(${scale})`, opacity, filter: blur ? `blur(${blur}px)` : "none" });
+  /** Symbol effects (Apple's SF Symbols), as functions of s, seconds since the effect started. */
+  const SYMBOLS = {
+    bounce: (s) => {   // a quick squash and spring back: a tap, a "done"
+      if (s < 0) return fx();
+      const k = s < 0.09 ? Math.sin((s / 0.09) * (Math.PI / 2)) : 1 - apple(s - 0.09, 0.45, 0.45);
+      return fx(1 - 0.18 * k, 0, s < 0.09 ? 0 : -10 * Math.sin(Math.min(1, (s - 0.09) / 0.35) * Math.PI));
+    },
+    pulse: (s, o) => (s < 0 ? fx() : fx(1, 0, 0, 0, 1 - 0.55 * Math.sin(((s % (o.period || 1.2)) / (o.period || 1.2)) * Math.PI) ** 2)),   // "working on it"
+    breathe: (s, o) => {   // presence swells and recedes
+      if (s < 0) return fx();
+      const p = (1 - Math.cos(((s % (o.period || 2.4)) / (o.period || 2.4)) * 2 * Math.PI)) / 2;
+      return fx(1 + 0.1 * p, 0, 0, 0, 0.75 + 0.25 * p);
+    },
+    wiggle: (s, o) => (s < 0 ? fx() : fx(1, 0, 0, (o.deg || 14) * Math.exp(-5 * s) * Math.sin(2 * Math.PI * 3.2 * s))),   // "look here"
+    rotate: (s, o) => fx(1, 0, 0, s < 0 ? 0 : s * 360 * (o.rps || 0.8)),   // in progress
+    appear: (s) => fx(Math.max(0, apple(s, 0.4, 0.25)), 0, 0, 0, Math.min(1, Math.max(0, s / 0.12))),   // springs in from nothing
+    out: (s) => { if (s < 0) return fx(); const k = Math.min(1, s / 0.16); return fx(1 - 0.5 * k, 0, 0, 0, 1 - k, 6 * k); },   // replace: the old one leaves
+    in: (s) => {   // replace: the new one springs up
+      if (s < 0.08) return fx(0.5, 0, 0, 0, 0, 6);
+      const o = Math.min(1, (s - 0.08) / 0.14);
+      return fx(0.5 + 0.5 * apple(s - 0.08, 0.42, 0.3), 0, 0, 0, o, 6 * (1 - o));
+    },
+  };
+  const SYMBOL_SECONDS = { bounce: 0.7, wiggle: 1.2, appear: 0.7, out: 0.2, in: 0.7 };
+  const els = (t) => (typeof t === "string" ? Array.from(document.querySelectorAll(t)) : Array.isArray(t) ? t : t ? [t] : []);
+  const apply = (targets, f) => els(targets).forEach((el) => Object.assign(el.style, f));
+
+  /** A symbol effect at `at`: bounce, pulse, breathe, wiggle, rotate, appear, or a replace (out on the old, in on the
+   * new, at the same moment). pulse, breathe and rotate repeat for `seconds` (default 2.4); opts: period, deg, rps. */
+  M.symbol = (tl, targets, at, kind = "bounce", o = {}) => {
+    const f = SYMBOLS[kind] || SYMBOLS.bounce, d = o.seconds || SYMBOL_SECONDS[kind] || 2.4, v = { s: 0 };
+    const before = f(-1, o);
+    if (before.opacity !== 1 || before.transform !== fx().transform) tl.set(els(targets), before, 0);   // appear, in: hidden until then
+    tl.to(v, { s: d, duration: d, ease: "none", onUpdate: () => apply(targets, f(v.s, o)) }, at);
+    return at + d;
+  };
+  /** A held shot never quite stops: a slow push from `at` until `until` (the kit's holdPush: 0.25% a frame). */
+  M.hold = (tl, targets, at, until, rate = 0.0025) => {
+    const d = Math.max(0.1, until - at), end = Math.pow(1 + rate, d * 30);
+    tl.fromTo(targets, { scale: 1 }, { scale: end, duration: d, ease: (x) => (Math.pow(1 + rate, d * 30 * x) - 1) / (end - 1) }, at);
+    return until;
+  };
+  /** The container transform: `box` (a card) grows from fromBox to toBox, {x, y, w, h, r} in pixels, its corner
+   * radius with it, while what it holds fades through: `from` out in the first 30%, `to` in from 30% to 80%, each
+   * scaled to the box's width so nothing reflows (lay `from` out at fromBox's width, `to` at toBox's). On the
+   * profile's move curve, over `seconds` (default twice the move's). */
+  M.morph = (tl, box, from, to, at, { fromBox, toBox, seconds } = {}) => {
+    const R = role("move"), d = seconds || R.seconds * 2, v = { p: 0 };
+    const lerp = (a, b, k) => a + (b - a) * k, seg = (p, a, b) => Math.max(0, Math.min(1, (p - a) / (b - a)));
+    const draw = () => {
+      const e = R.ease(v.p), b = { x: lerp(fromBox.x, toBox.x, e), y: lerp(fromBox.y, toBox.y, e), w: lerp(fromBox.w, toBox.w, e), h: lerp(fromBox.h, toBox.h, e), r: lerp(fromBox.r || 0, toBox.r || 0, e) };
+      apply(box, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px", borderRadius: b.r + "px", overflow: "hidden" });
+      apply(from, { transformOrigin: "0 0", transform: `scale(${b.w / fromBox.w})`, opacity: 1 - seg(v.p, 0, 0.3) });
+      apply(to, { transformOrigin: "0 0", transform: `scale(${b.w / toBox.w})`, opacity: P.curves.emphasizedDecelerate(seg(v.p, 0.3, 0.8)) });
+    };
+    tl.set(v, { p: 0, onComplete: draw }, 0);
+    tl.to(v, { p: 1, duration: d, ease: "none", onUpdate: draw }, at);
+    draw();
+    return at + d;
+  };
   S.motion = M;
+
+  /** A film grade for footage (the Remotion kit's FilmGrade, without its grain): muted colour, deep blacks, teal
+   * shadows, warm highlights, a soft vignette. On pictures and clips only, never type or UI. */
+  const GRADES = {
+    apple: { saturate: 0.8, r: "0 0.04 0.19 0.45 0.70 0.89 1.0", g: "0 0.06 0.22 0.45 0.67 0.85 0.96", b: "0.01 0.09 0.23 0.43 0.61 0.77 0.88", vignette: 0.28 },
+  };
+  S.grade = (targets, look = "apple") => {
+    const L = GRADES[look] || GRADES.apple, id = "spliced-grade-" + look;
+    if (!document.getElementById(id)) {
+      const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("width", "0"); svg.setAttribute("height", "0"); svg.style.position = "absolute";
+      svg.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="${L.saturate}"/>`
+        + `<feComponentTransfer><feFuncR type="table" tableValues="${L.r}"/><feFuncG type="table" tableValues="${L.g}"/><feFuncB type="table" tableValues="${L.b}"/></feComponentTransfer></filter>`;
+      document.body.appendChild(svg);
+    }
+    els(targets).forEach((el) => {
+      el.style.filter = `url(#${id})`;
+      if (L.vignette && el.parentElement && !el.parentElement.querySelector(":scope > .spliced-vignette")) {
+        const v = document.createElement("div");
+        v.className = "spliced-vignette";
+        Object.assign(v.style, { position: "absolute", inset: "0", pointerEvents: "none", background: `radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(0,0,0,${L.vignette}))` });
+        el.after(v);
+      }
+    });
+  };
 
   /** Wrap an element's words in <span class="w">, once. */
   function split(node) {

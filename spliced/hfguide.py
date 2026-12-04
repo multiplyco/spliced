@@ -240,9 +240,16 @@ The kit
     M.camera(tl, els, from, to, at, seconds)    a slow push or drift on the camera's curve
     M.change(tl, fromEl, toEl, at)              one view handing over to the next, in the profile's scene change
     M.idle(tl, els, at, until)                  held things float, never quite still
+    M.symbol(tl, els, at, kind, {seconds})      bounce, pulse, breathe, wiggle, rotate, appear; a replace is "out" on the
+                                                old and "in" on the new at the same moment
+    M.hold(tl, els, at, until)                  a held shot creeps in, never quite still
+    M.morph(tl, box, from, to, at, {fromBox, toBox})   a card grows into the next view ({x, y, w, h, r} px), its
+                                                contents fading through; lay `from` out at fromBox's width, `to` at toBox's
     M.at(role, t, start, seconds)               in frame code (canvas, 3D): the role's eased progress at t
 - Spliced.frame(): the film's size and safe area (Layout, above).
-- Spliced.three(fn): the kit's 3D (film guide 3d).
+- Spliced.three(fn): the kit's 3D (film guide 3d). Spliced.grade(els): a film grade on pictures and clips (never type).
+- Sound is markup: <audio src="assets/x.mp3" data-start data-duration data-track-index data-volume> in the page (film
+  seconds) or in a beat's template (its own seconds). One made by a script is silent in the render.
 - Anything else code can draw (SVG, canvas, CSS, Lottie, video) is yours to write; keep its timing on the timeline.
 Then: film check <slug>, film render <slug> --beat <id>, film sheet <slug> --beat <id>, and mark the beat review."""
 

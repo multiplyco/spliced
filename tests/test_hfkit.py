@@ -1,6 +1,6 @@
 """HyperFrames films written as code (hfkit.py, `spliced film kit`): the film kit in the film's own kit/, its profile as
 code, a block in the page's <head> Spliced keeps current, and the plan's 3D running on the same kit."""
-import json, os, re, shutil, subprocess, sys, unittest
+import json, math, os, re, shutil, subprocess, sys, unittest
 
 import support
 import hf
@@ -203,6 +203,51 @@ class FrameInNode(unittest.TestCase):
         self.assertEqual(got["later"], 0, "an arrival later in the beat comes from nothing, as asked")
         self.assertEqual(got["black"], 0, "build: true builds from nothing on purpose")
         self.assertIsNone(got["bar"], "a move without opacity is left as it is")
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class MovesInNode(unittest.TestCase):
+    """The Remotion kit's symbol effects, hold and container transform, in kit/motion.js: same formulas."""
+
+    def run_js(self, body):
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        with open(os.path.join(d, "profile.js"), "w") as f:
+            f.write(hfkit.profile_js({}, "none"))
+        shutil.copy(os.path.join(hfkit.SRC, "motion.js"), os.path.join(d, "motion.js"))
+        script = ("globalThis.window = globalThis; globalThis.document = { querySelector: () => null, querySelectorAll: () => [] };"
+                  f"require({json.dumps(os.path.join(d, 'profile.js'))}); require({json.dumps(os.path.join(d, 'motion.js'))});"
+                  "const M = window.Spliced.motion; const calls = [];"
+                  "const tl = { to: (t, v, at) => calls.push(['to', t, v, at]), set: (t, v, at) => { calls.push(['set', t, v, at]); return tl; },"
+                  " fromTo: (t, a, b, at) => calls.push(['fromTo', t, a, b, at]) };" + body)
+        r = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_a_symbol_effect_is_its_spring_over_time(self):
+        out = self.run_js("const el = { style: {} }; M.symbol(tl, el, 1, 'bounce'); const tw = calls.find((c) => c[0] === 'to');"
+                          "const v = tw[1]; const seen = []; for (const s of [0.05, 0.2, 0.69]) { v.s = s; tw[2].onUpdate(); seen.push(el.style.transform); }"
+                          "const hidden = { style: {} }; M.symbol(tl, hidden, 2, 'appear'); const set = calls.find((c) => c[0] === 'set');"
+                          "console.log(JSON.stringify({ at: tw[3], dur: tw[2].duration, seen, before: set[2] }));")
+        self.assertEqual((out["at"], out["dur"]), (1, 0.7))
+        squash = float(re.search(r"scale\(([\d.]+)\)", out["seen"][0]).group(1))
+        self.assertAlmostEqual(squash, 1 - 0.18 * math.sin((0.05 / 0.09) * math.pi / 2), places=6, msg="squashed at first, as apple.ts")
+        self.assertNotEqual(out["seen"][1], out["seen"][2], "then it springs back")
+        self.assertEqual(out["before"]["opacity"], 0, "appear: hidden until its moment")
+
+    def test_hold_and_morph(self):
+        out = self.run_js("M.hold(tl, 'pic', 0, 4); const h = calls[0];"
+                          "const box = { style: {} }, a = { style: {} }, b = { style: {} };"
+                          "M.morph(tl, box, a, b, 0.5, { fromBox: { x: 0, y: 0, w: 100, h: 50, r: 10 }, toBox: { x: 50, y: 20, w: 400, h: 300, r: 30 } });"
+                          "const start = { ...box.style }, aStart = a.style.opacity, bStart = b.style.opacity;"
+                          "const tw = calls.filter((c) => c[0] === 'to').pop(); tw[1].p = 1; tw[2].onUpdate();"
+                          "console.log(JSON.stringify({ hold: [h[2].scale, h[3].scale, h[3].duration], start, end: box.style, aStart, bStart, aEnd: a.style.opacity, bEnd: b.style.opacity }));")
+        self.assertEqual(out["hold"][0], 1)
+        self.assertAlmostEqual(out["hold"][1], 1.0025 ** 120, places=6, msg="the kit's holdPush: 0.25% a frame for 4 s")
+        self.assertEqual((out["start"]["width"], out["start"]["borderRadius"]), ("100px", "10px"))
+        self.assertEqual((out["end"]["left"], out["end"]["width"], out["end"]["height"], out["end"]["borderRadius"]), ("50px", "400px", "300px", "30px"))
+        self.assertEqual((out["aStart"], out["bStart"], out["aEnd"], out["bEnd"]), (1, 0, 0, 1), "its contents fade through")
 
 
 if __name__ == "__main__":

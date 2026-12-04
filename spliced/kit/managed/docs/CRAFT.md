@@ -94,7 +94,8 @@ on its own, and labels and data can be set to tell the beat.
 - **Real footage first** (`spliced stock search`), generated only where nothing real fits, and never for anything
   with words, patterns or a graphic style (those are code, 3D or a script).
 - **3D is code too**: an object, a product or a logo in space is three.js on the film's clock (`docs/THREE.md`), from a
-  model made in Blender or shapes made in code. One or two 3D shots where the story turns, not every beat.
+  model made in Blender or shapes made in code. A film can be 3D throughout when the brief asks; in a mostly flat
+  film, 3D lands hardest where the story turns.
 - **Moving, not still:** a still in a montage reads as a hole. Every visual in a reel moves.
 - **One continuous capture per beat:** the same person, the same light, the shot continuing, not a run of unrelated
   clips.

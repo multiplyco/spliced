@@ -10,8 +10,10 @@ page when a beat needs an object, a logo or a product in space; skip it otherwis
   scale in a way a flat picture can't.
 - **A logo or mark made solid** for an opener or an end card (`Extruded`, from the profile's own SVG logo).
 - **A UI on a device in space**: a screen render on a phone or laptop model, the camera moving round it.
-- Not for what 2D does as well: a flat card, a chart, words. A 3D shot costs render time and holds the eye; one or two
-  per film, where the story turns, land harder than ten.
+- **A whole film in 3D**, when the brief asks for one: one `Stage3D` across the composition, every object in it, the
+  camera travelling from shot to shot with `between`. There is no limit on objects or shots.
+- In a mostly flat film, not for what 2D does as well (a flat card, a chart, words): a 3D shot costs render time and
+  holds the eye, so it lands hardest where the story turns.
 
 ## The parts
 

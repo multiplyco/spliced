@@ -105,10 +105,17 @@ A film of plain type on colour looks like a template. Every film should have:
 
 ## Writing a good film
 
+- **The brief's words are the copy.** A line the brief gives (a claim, a number, a name, the end line) goes on screen
+  as written; don't reword it. Write your own lines only where the brief gives none.
 - **One idea per beat, words the audience would say.** A headline is a few words; a body is one sentence.
 - **Time to read.** A line needs about 0.5 s plus 0.3 s a word on screen; a number that counts needs 2.5 s or more;
   the last beat 3 s. The check flags lines on screen too briefly.
-- **Open on something.** Frame 0 is the thumbnail on social players: have the first beat's title there at once.
+- **Open on something.** Frame 0 is the thumbnail on social players: have the first beat's title there at once, and
+  the hook's whole line readable within 2 s.
+- **Use the whole frame.** Words stay in the safe area (`Spliced.frame()`); on 9:16 set them big at the top of it and let
+  the picture fill the frame below. A beat that is a block of words over an empty half looks unfinished.
+- **Nothing crosses words.** No ring, bar, shape or object cuts through a line at any moment of its move: read the
+  beat's sheet at its start, middle and end.
 - **Claims hold up.** A number needs its subject on screen ("42% faster checkout"). Never make one up: ask, or leave it
   out.
 - **Shape:** a 30 s teaser is about 7 to 9 beats (hook, the problem, the product, two or three proofs, the ask); a 45 s

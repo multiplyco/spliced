@@ -25,6 +25,23 @@
   }
   S.profile = P;
   S.look = P.look;
+  /** The film's size, and the part of it words may use: {w, h, vertical, safe: {top, right, bottom, left}} in pixels.
+   * On 9:16 the safe area keeps words clear of what social players draw over a film (the top bar, the buttons down
+   * the right, the caption at the bottom). Pictures may fill the whole frame; words stay inside. */
+  S.frame = () => {
+    const root = document.querySelector('[data-composition-id="main"]') || document.querySelector("[data-width]");
+    const w = +(root && root.getAttribute("data-width")) || 1920, h = +(root && root.getAttribute("data-height")) || 1080;
+    const F = P.safe || { tall: [0.16, 0.19, 0.36, 0.125], vertical: [0.08, 0.09, 0.08, 0.09], wide: 0.09 };
+    let safe;
+    if (h > w) {
+      const [t, r, b, l] = h / w > 1.6 ? F.tall : F.vertical;
+      safe = { top: Math.round(h * t), right: Math.round(w * r), bottom: Math.round(h * b), left: Math.round(w * l) };
+    } else {
+      const m = Math.round(Math.min(w, h) * F.wide);
+      safe = { top: m, right: m, bottom: m, left: m };
+    }
+    return { w, h, vertical: h > w, safe };
+  };
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const role = (r) => P.roles[r] || P.roles.move;
 

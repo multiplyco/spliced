@@ -157,5 +157,29 @@ class MotionInNode(unittest.TestCase):
         self.assertEqual(v["look"], hf.DEFAULT_THEME["bg"])
 
 
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class FrameInNode(unittest.TestCase):
+    """Spliced.frame() in a code film gives the safe area the plan compiler lays words in (hf.safe_area)."""
+
+    def test_the_safe_area_is_the_compilers(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        with open(os.path.join(d, "profile.js"), "w") as f:
+            f.write(hfkit.profile_js({}, "none"))
+        shutil.copy(os.path.join(hfkit.SRC, "motion.js"), os.path.join(d, "motion.js"))
+        for w, h in ((1080, 1920), (1080, 1350), (1920, 1080)):
+            script = ("globalThis.window = globalThis; const size = {'data-width': '%d', 'data-height': '%d'};"
+                      "globalThis.document = { querySelector: () => ({ getAttribute: (k) => size[k] }) };" % (w, h)
+                      + f"require({json.dumps(os.path.join(d, 'profile.js'))}); require({json.dumps(os.path.join(d, 'motion.js'))});"
+                      "console.log(JSON.stringify(window.Spliced.frame()));")
+            r = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            f = json.loads(r.stdout)
+            self.assertEqual((f["w"], f["h"], f["vertical"]), (w, h, h > w))
+            self.assertEqual(f["safe"], hf.safe_area(w, h), f"{w}x{h}")
+        self.assertEqual(hf.safe_area(1080, 1920), {"top": 307, "right": 205, "bottom": 691, "left": 135}, "9:16 keeps words off the app's bar, buttons and caption")
+
+
 if __name__ == "__main__":
     unittest.main()

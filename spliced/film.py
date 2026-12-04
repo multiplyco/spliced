@@ -2058,7 +2058,8 @@ def cmd_check(a):
     saved = (report.get("saved") or {}).get("report")
     if saved and os.path.isfile(saved):
         print(f"  full report: {rel(saved)}")
-    if not report.get("ok"):
+    if not report.get("ok") or hf.must_fix(report):   # a viewer would see these: not ready until they're gone
+        print(f"  {paths.CLI} film guide check <code> says what a finding means and how to fix it")
         sys.exit(1)
 
 

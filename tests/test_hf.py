@@ -520,13 +520,28 @@ class CheckSummary(unittest.TestCase):
     def test_a_report_becomes_a_few_lines_to_act_on(self):
         out = hf.summarize_check(self.REPORT, SPEC)
         lines = out.splitlines()
-        self.assertEqual(lines[0], "NOT OK: 1 errors, 2 warnings, 20 notes (1 about how a compiled film is built, not shown)")
-        self.assertEqual(lines[1], "  error gsap_css_transform_conflict fast: Transform fights the tween. Fix: Use fromTo.")
-        self.assertIn("warning line_unread @7.2s how: A line is on screen too short.", out, "a time names its scene")
-        self.assertIn("  warning film_silent: No sound.", out, "a film-wide finding names no scene")
-        self.assertIn("... and 15 more (film check --all)", out)
-        self.assertLess(len(out), 1400)
-        self.assertIn("nested_structure", hf.summarize_check(self.REPORT, SPEC, everything=True))
+        self.assertEqual(lines[0], "NOT OK: 22 to fix before a render; 1 errors, 2 warnings, 20 notes (1 about how a compiled film is built, not shown)")
+        self.assertEqual(lines[1], "  fix gsap_css_transform_conflict fast: Transform fights the tween. Fix: Use fromTo.")
+        self.assertIn("fix line_unread @7.2s how: A line is on screen too short.", out, "a time names its scene; a viewer's mistake is to fix")
+        self.assertIn("fix text_below_floor x4 @0-3s open:", out, "twenty of a kind are one line a scene, never crowding out the rest")
+        self.assertLess(len(out), 1500)
+        self.assertEqual(hf.must_fix(self.REPORT), 22)
+        every = hf.summarize_check(self.REPORT, SPEC, limit=40, everything=True)
+        self.assertIn("nested_structure", every)
+        self.assertIn("  warning film_silent: No sound.", every, "sound stays advice, after what is to fix")
+        self.assertLess(every.index("fix text_below_floor"), every.index("warning film_silent"))
+
+    def test_advice_alone_is_ready(self):
+        report = {"ok": True, "craft": {"findings": [
+            {"code": "film_silent", "severity": "warning", "message": "No sound."},
+            {"code": "dead_stretch", "severity": "warning", "time": 3, "message": "Nothing changes for 3.5 s."}]}}
+        self.assertEqual(hf.must_fix(report), 0)
+        self.assertTrue(hf.summarize_check(report).startswith("ok: 0 errors, 2 warnings, 0 notes"))
+        report["craft"]["findings"].append({"code": "contrast_aa_failure", "severity": "warning", "time": 4, "message": "Contrast is 1.3:1.", "fixHint": "Raise it."})
+        out = hf.summarize_check(report)
+        self.assertTrue(out.startswith("NOT READY: 1 to fix before a render"), out)
+        self.assertIn("  fix contrast_aa_failure @4s: Contrast is 1.3:1. Fix: Raise it.", out)
+        self.assertEqual(set(hf.MUST_FIX) & {"film_silent", "dead_stretch"}, set(), "sound and pacing stay advice")
 
 
 class Guide(unittest.TestCase):

@@ -181,5 +181,28 @@ class FrameInNode(unittest.TestCase):
         self.assertEqual(hf.safe_area(1080, 1920), {"top": 307, "right": 205, "bottom": 691, "left": 135}, "9:16 keeps words off the app's bar, buttons and caption")
 
 
+    def test_an_arrival_at_the_cut_starts_half_there(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        with open(os.path.join(d, "profile.js"), "w") as f:
+            f.write(hfkit.profile_js({}, "none"))
+        shutil.copy(os.path.join(hfkit.SRC, "motion.js"), os.path.join(d, "motion.js"))
+        script = ("globalThis.window = globalThis; globalThis.document = { querySelector: () => null };"
+                  f"require({json.dumps(os.path.join(d, 'profile.js'))}); require({json.dumps(os.path.join(d, 'motion.js'))});"
+                  "const seen = []; const tl = { fromTo: (t, a, b, at) => seen.push([t, a.opacity, at]) };"
+                  "const M = window.Spliced.motion;"
+                  "M.enter(tl, 'cut', 0); M.enter(tl, 'soon', 0.1, { move: 'pop' }); M.enter(tl, 'later', 0.6);"
+                  "M.enter(tl, 'black', 0, { build: true }); M.tween(tl, 'bar', { scaleX: 0 }, { scaleX: 1 }, 0);"
+                  "console.log(JSON.stringify(seen));")
+        r = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = {t: op for t, op, _ in json.loads(r.stdout)}
+        self.assertEqual((got["cut"], got["soon"]), (0.5, 0.5), "the first frame after a cut is never an empty stage")
+        self.assertEqual(got["later"], 0, "an arrival later in the beat comes from nothing, as asked")
+        self.assertEqual(got["black"], 0, "build: true builds from nothing on purpose")
+        self.assertIsNone(got["bar"], "a move without opacity is left as it is")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -217,6 +217,9 @@ Layout
   middle and lower frame below and behind them: use the frame top to bottom, never a block of words over an empty half.
 - Nothing crosses words: a ring, a bar, a shape or a 3D object sits beside or behind a line, never through it, at
   every moment of its move. Look at each beat's sheet at its start, middle and end before marking it review.
+- No frame is empty. A beat's headline or picture is on screen from its first moments (an arrival in the first 0.15 s
+  starts half there: cut on action; { build: true } builds from nothing on purpose), and a beat never empties
+  before its end: its last frame is still a frame, and the next beat's arrival (or M.change) replaces it.
 
 The kit
 - Spliced.look: bg, fg, accent, muted, font, textFont, logo, colors.<name> (the profile's palette, by name). Colours

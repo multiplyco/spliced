@@ -82,6 +82,10 @@
   };
   const REST = { opacity: 1, filter: "blur(0px)", y: 0, x: 0, scale: 1 };
   const staggerOf = (s) => (s === true ? P.stagger : +s || 0);
+  // Cut on action: an arrival in a beat's first moments starts half there, so the first frame after a cut (a thumbnail,
+  // a scrub, a pause) is never an empty stage. { build: true } builds from nothing on purpose (a black open).
+  const CUT = 0.15;
+  const onCut = (from, at, build) => (!build && at <= CUT && from.opacity !== undefined && from.opacity < 0.5 ? { ...from, opacity: 0.5 } : from);
 
   const M = {
     profile: P,
@@ -100,13 +104,13 @@
     tween(tl, targets, from, to, at, r = "move", extra = {}) {
       const R = role(r);
       const st = staggerOf(extra.stagger);
-      tl.fromTo(targets, sized(from), { ...sized(to), duration: extra.duration || R.seconds, ease: R.ease, ...(st ? { stagger: st } : {}) }, at);
+      tl.fromTo(targets, sized(onCut(from, at, extra.build)), { ...sized(to), duration: extra.duration || R.seconds, ease: R.ease, ...(st ? { stagger: st } : {}) }, at);
       return at + (extra.duration || R.seconds);
     },
     /** Bring things in: move is where from (fade, rise, drop, slide-left, slide-right, scale, pop, blur, wipe). */
-    enter(tl, targets, at, { move = "rise", role: r = "enter", stagger } = {}) {
+    enter(tl, targets, at, { move = "rise", role: r = "enter", stagger, build } = {}) {
       const [a, b] = MOVES[move] || MOVES.rise;
-      return M.tween(tl, targets, a, b, at, r, { stagger });
+      return M.tween(tl, targets, a, b, at, r, { stagger, build });
     },
     /** Take things out: fade, fall, lift, blur, scale. */
     exit(tl, targets, at, { move = "fade", role: r = "exit", stagger } = {}) {
@@ -116,7 +120,7 @@
     },
     /** A line's words arriving one by one in the profile's word style (sharpen, greyToInk or typewriter). The element's
      * words are wrapped once in <span class="w">, keeping any markup around them; unsaid words keep their place. */
-    words(tl, el, at, { stagger } = {}) {
+    words(tl, el, at, { stagger, build } = {}) {
       const node = typeof el === "string" ? document.querySelector(el) : el;
       if (!node) return at;
       const ws = split(node);
@@ -125,9 +129,9 @@
       if (P.text === "greyToInk") {
         tl.fromTo(ws, { opacity: 0.25 }, { opacity: 1, duration: R.seconds, ease: R.ease, stagger: st }, at);
       } else if (P.text === "typewriter") {
-        tl.fromTo(ws, { opacity: 0 }, { opacity: 1, duration: 0.01, stagger: st * 1.5 }, at);
+        tl.fromTo(ws, onCut({ opacity: 0 }, at, build), { opacity: 1, duration: 0.01, stagger: st * 1.5 }, at);
       } else {
-        tl.fromTo(ws, { opacity: 0, filter: "blur(10px)", y: size(["h", 0.02]) }, { opacity: 1, filter: "blur(0px)", y: 0, duration: R.seconds, ease: R.ease, stagger: st }, at);
+        tl.fromTo(ws, onCut({ opacity: 0, filter: "blur(10px)", y: size(["h", 0.02]) }, at, build), { opacity: 1, filter: "blur(0px)", y: 0, duration: R.seconds, ease: R.ease, stagger: st }, at);
       }
       return at + R.seconds + st * (ws.length - 1);
     },

@@ -1737,6 +1737,12 @@ def edit_film(film_dir, ops, profile_for=None):
 EXPECTED = {"nested_structure_needs_subcomposition", "timeline_track_too_dense", "composition_file_too_large",
             "gsap_repeated_fromto_without_baseline", "duplicate_media_discovery_risk"}
 SEVERITY = {"error": 0, "warning": 1, "info": 2}
+# Findings a viewer sees as a mistake, whatever their severity in HyperFrames' check: words crossed, covered or run
+# together, words too faint, too small or gone too soon, content cut off at the frame's edge, an empty first frame.
+# film check lists them first, each with its fix, and isn't ready until they are gone. (Sound stays optional, and
+# a long still stretch is a matter of style: those stay advice.)
+MUST_FIX = {"text_occluded", "content_overlap", "contrast_aa_failure", "canvas_content_at_edge", "text_below_floor",
+            "first_frame_empty", "line_unread", "text_overflow", "text_box_overflow", "canvas_overflow", "outside_safe_zone"}
 
 
 def _scene_at(spec, t):
@@ -1754,9 +1760,16 @@ def _first_sentence(m, n=150):
     return cut if len(cut) <= n else cut[: n - 3] + "..."
 
 
+def must_fix(report):
+    """How many findings in a check report are ones a viewer sees as a mistake (MUST_FIX), or errors."""
+    return sum(1 for v in report.values() if isinstance(v, dict) for f in v.get("findings") or []
+               if f.get("code") in MUST_FIX or f.get("severity") == "error")
+
+
 def summarize_check(report, spec=None, limit=8, everything=False):
     """A HyperFrames check report (check --json) as a few short lines: the verdict, then each finding as
-    severity code @time scene: what is wrong (fix). Errors first. Findings a compiled film always has are counted, not listed."""
+    severity code @time scene: what is wrong (fix). Errors and must-fix findings first, each with its fix. Findings a
+    compiled film always has are counted, not listed."""
     found, hidden = [], 0
     for section, v in report.items():
         if not isinstance(v, dict):
@@ -1768,16 +1781,29 @@ def summarize_check(report, spec=None, limit=8, everything=False):
             sel = str(f.get("selector") or "")
             m = re.search(r'data-scene=\\?"?([a-z][a-z0-9-]*)', sel)
             scene = m.group(1) if m else "" if sel == "[data-composition-id]" else _scene_at(spec, f.get("time"))
-            found.append((SEVERITY.get(f.get("severity"), 3), f.get("time") or 0, section, f, scene))
+            sev = SEVERITY.get(f.get("severity"), 3)
+            must = sev == 0 or f.get("code") in MUST_FIX
+            found.append((0 if must else sev + 1, f.get("time") or 0, section, f, scene))
     found.sort(key=lambda x: (x[0], x[1]))
     counts = {k: sum(1 for x in found if x[3].get("severity") == k) for k in ("error", "warning", "info")}
-    head = ("ok" if report.get("ok") else "NOT OK") + f": {counts['error']} errors, {counts['warning']} warnings, {counts['info']} notes"
+    todo = sum(1 for x in found if x[0] == 0)
+    # one line per kind of finding in a scene, so twenty of the same never crowd out the rest
+    grouped, times = {}, {}
+    for x in found:
+        key = (x[3].get("code"), x[4])
+        times.setdefault(key, []).append(x[1])
+        grouped.setdefault(key, x)
+    found = sorted(grouped.values(), key=lambda x: (x[0], x[1]))
+    verdict = ("NOT OK" if not report.get("ok") else "NOT READY") if todo else "ok"
+    head = (f"{verdict}: {todo} to fix before a render; " if todo else "ok: ") + f"{counts['error']} errors, {counts['warning']} warnings, {counts['info']} notes"
     lines = [head + (f" ({hidden} about how a compiled film is built, not shown)" if hidden else "")]
-    for sev, t, section, f, scene in found[:limit]:
+    for rank, t, section, f, scene in found[:limit]:
         fix = f.get("fixHint") or ""
-        where = (f" @{t:g}s" if t else "") + (f" {scene}" if scene else "")
-        lines.append(f"  {f.get('severity', '?')} {f.get('code')}{where}: {_first_sentence(f.get('message'))}"
-                     + (f" Fix: {_first_sentence(fix, 110)}" if fix and sev == 0 else ""))
+        at = times[(f.get("code"), scene)]
+        span = f"@{min(at):g}s" if min(at) == max(at) else f"@{min(at):g}-{max(at):g}s"
+        where = (f" x{len(at)} {span}" if len(at) > 1 else f" @{t:g}s" if t else "") + (f" {scene}" if scene else "")
+        lines.append(f"  {'fix' if rank == 0 else f.get('severity', '?')} {f.get('code')}{where}: {_first_sentence(f.get('message'))}"
+                     + (f" Fix: {_first_sentence(fix, 110)}" if fix and rank == 0 else ""))
     if len(found) > limit:
         lines.append(f"  ... and {len(found) - limit} more (film check --all)")
     return "\n".join(lines)

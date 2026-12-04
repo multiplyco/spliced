@@ -113,7 +113,7 @@ spliced film check <slug>                  # HyperFrames' check, cut to what to 
 spliced film guide [<topic>]               # one short section of help: scene <type>, edits, motion, variables, 3d, check, craft
 ```
 
-`film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. `film check` runs HyperFrames' own check (text that overflows, colours too close to read, lines on screen too briefly) and lists what to fix, errors first.
+`film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. `film check` runs HyperFrames' own check and lists first what a viewer would see as a mistake (words crossed, covered or too faint, too small, on screen too briefly, cut off at the edge, an empty first frame), each with its fix, and says the film is not ready until they're gone. Sound and pacing stay advice.
 
 The plan is then the film's storyboard in Build. Spliced never writes over a scene file someone wrote by hand. A plan can hold scenes written as code too (`"type": "html"`), and `spliced film kit <slug>` gives them the same kit.
 

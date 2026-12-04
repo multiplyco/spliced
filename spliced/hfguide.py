@@ -70,19 +70,22 @@ NOTES = {
     "title": "Words arrive in the profile's word style. A kicker sits above in the accent colour.",
 }
 CHECK = {
-    "line_unread": "A line is on screen too briefly to read. Fix: retime the scene longer (about 0.5 s + 0.3 s a word), or cut words.",
-    "first_frame_empty": "Frame 0 is the thumbnail on social players and it is empty. Fix: set \"in\": \"none\" on the first scene, so its words are there at once.",
+    "line_unread": "A line is on screen too briefly to read. Fix: retime the scene longer (about 0.5 s + 0.3 s a word), or cut words. In code: hold the beat longer (its host's data-duration, and the hosts after it), or bring the line in earlier.",
+    "first_frame_empty": "Frame 0 is the thumbnail on social players and it is empty. Fix: set \"in\": \"none\" on the first scene, so its words are there at once. In code: the first beat's headline arrives at 0 (it starts half there), or is set before the timeline starts.",
     "film_silent": "No sound. Fix: add a music bed: \"audio\": [{\"id\": \"music\", \"src\": \"assets/bed.mp3\", \"volume\": 0.4}] (a file in the film folder).",
-    "text_below_floor": "Text too small to read on a phone. Fix: shorter text in a bigger field (a heading instead of a caption), or a shorter url.",
+    "text_below_floor": "Text too small to read on a phone. Fix: shorter text in a bigger field (a heading instead of a caption), or a shorter url. In code: nothing under Spliced.frame().minText; cut the line or give it its own beat.",
     "text_overflow": "Text runs out of its box. Fix: fewer words (the field limits in `film guide scene <type>`), or a scene with more room.",
     "contrast": "Words too close in colour to what is behind them. Fix: set the scene's fg or bg, or a different accent in the film's theme.",
     "container_overflow": "Usually the slow push-in on a picture; a note, nothing to fix.",
+    "content_overlap": "Two blocks of words overlap. Fix: give each its own place in the frame; in code, move or size one, or let the first leave before the second arrives.",
+    "text_occluded": "Words are covered by something opaque. Fix: put the words above it (z-index), or move the shape, picture or 3D object clear of them at every moment of its move.",
+    "canvas_content_at_edge": "Something is cut off at the frame's edge. Fix: keep the whole object inside the frame (a 3D camera a little further back, a picture smaller), or let it bleed off on purpose by half or more, never a sliver.",
     "duplicate_media_discovery_risk": "The same picture used in two scenes; a note, nothing to fix.",
     "gsap_repeated_fromto_without_baseline": "Two moves on one element in a scene; a note from how scenes change, nothing to fix.",
     "outside_safe_zone": "On a vertical film, words under the app's buttons or caption. Fix: shorter words (fewer, or a shorter title), or move the line into a heading with a kicker.",
     "canvas_overflow": "Text runs off the frame. Fix: fewer characters in that field (a number with a short suffix: \"18h\" not \"18 hours\"), or the words in a text scene.",
     "text_box_overflow": "Text runs out of its box. Fix: fewer words in that field.",
-    "contrast_aa_failure": "Words too close in colour to what is behind them. Fix: set the scene's fg, or a darker or lighter bg.",
+    "contrast_aa_failure": "Words too close in colour to what is behind them. Fix: set the scene's fg, or a darker or lighter bg. In code: the words in Spliced.look.fg (or the profile's darkest or lightest colour) on a plain ground, never a mid-tone plate or a picture behind them.",
     "font_face_local_only": "The typeface would only work on this machine. Fix: a Google Fonts typeface in theme.font (the default source), or theme.font_source \"local\" only when it is installed everywhere the film renders.",
     "overlapping_gsap_tweens": "Two moves on one element at once. Fix: a different \"in\" on that scene (rise or fade).",
     "font_family_without_font_face": "A typeface with nothing to load it. Fix: name it in theme.font (Google Fonts) or leave it out.",
@@ -237,9 +240,16 @@ The kit
     M.camera(tl, els, from, to, at, seconds)    a slow push or drift on the camera's curve
     M.change(tl, fromEl, toEl, at)              one view handing over to the next, in the profile's scene change
     M.idle(tl, els, at, until)                  held things float, never quite still
+    M.symbol(tl, els, at, kind, {seconds})      bounce, pulse, breathe, wiggle, rotate, appear; a replace is "out" on the
+                                                old and "in" on the new at the same moment
+    M.hold(tl, els, at, until)                  a held shot creeps in, never quite still
+    M.morph(tl, box, from, to, at, {fromBox, toBox})   a card grows into the next view ({x, y, w, h, r} px), its
+                                                contents fading through; lay `from` out at fromBox's width, `to` at toBox's
     M.at(role, t, start, seconds)               in frame code (canvas, 3D): the role's eased progress at t
 - Spliced.frame(): the film's size and safe area (Layout, above).
-- Spliced.three(fn): the kit's 3D (film guide 3d).
+- Spliced.three(fn): the kit's 3D (film guide 3d). Spliced.grade(els): a film grade on pictures and clips (never type).
+- Sound is markup: <audio src="assets/x.mp3" data-start data-duration data-track-index data-volume> in the page (film
+  seconds) or in a beat's template (its own seconds). One made by a script is silent in the render.
 - Anything else code can draw (SVG, canvas, CSS, Lottie, video) is yours to write; keep its timing on the timeline.
 Then: film check <slug>, film render <slug> --beat <id>, film sheet <slug> --beat <id>, and mark the beat review."""
 

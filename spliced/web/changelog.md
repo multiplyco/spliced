@@ -5,6 +5,20 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Checks that catch what a viewer sees
+2026-12-04
+*`spliced film check` now holds a HyperFrames film back until nothing a viewer would notice is wrong, and films written as code get more of the film kit's moves.*
+
+The check used to list everything HyperFrames found with the same weight, so a word cut through by a graphic sat
+among notes about structure. It now lists first what a viewer would see as a mistake: words crossed, covered or too
+faint, too small to read on a phone, on screen too briefly, something cut off at the frame's edge, an empty first
+frame. Each comes with its fix, and the film is not ready until they're gone. Sound and pacing stay advice.
+
+Films written as code also gained the film kit's symbol effects (a bounce, a pulse, a tick that springs in), the slow
+push on a held shot, the container transform (a card growing into the next view), the film grade for footage, the safe
+area of a vertical film and a smallest size for type. A beat no longer opens on an empty stage: what arrives in its
+first moments is already half there.
+
 ## HyperFrames films in code
 2026-12-04
 *A HyperFrames film can now be written as code, beat by beat, on Spliced's film kit, and do anything a Remotion film can.*

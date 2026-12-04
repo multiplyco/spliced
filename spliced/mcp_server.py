@@ -315,8 +315,14 @@ def reference_restore(a):
 
 def film_kit(a):
     action = a.get("action") or "status"
-    if action not in ("status", "install", "update", "starter"):
-        raise Bad("action is status, install, update or starter")
+    if action not in ("status", "install", "update", "starter", "film"):
+        raise Bad("action is status, install, update, starter or film")
+    if action == "film":   # a HyperFrames film written as code: start it, or bring its kit/ up to date
+        args = ["film", "kit"] + (["--all"] if a.get("all") else [need(a, "film", r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", "the film's name")])
+        for k in ("profile", "format"):
+            if a.get(k):
+                args += [f"--{k}", str(a[k])]
+        return text(*run(*args))
     if action in ("install", "update"):   # npm can take minutes: the packages go in the background, `status` says when they're in
         ok, out = run("kit", action, "--no-npm")
         if ok:
@@ -523,8 +529,13 @@ TOOLS = [
      S({"film": {"type": "string", "description": "The removed film's slug"}}, ["film"])),
     ("film_kit", film_kit, "The film kit in the project's remotion/ folder (the motion library, specimens, craft and sound docs, UI sounds). status: installed and current? "
      "install / update: put this Spliced's kit in (files changed by hand are left alone and listed) and start installing its packages "
-     "(Remotion, React, three.js) in the background; status says when they are in. starter: add the example films, to read, render and borrow from.",
-     S({"action": {"type": "string", "enum": ["status", "install", "update", "starter"]}, "film": {"type": "string", "description": "starter: just this example film"}})),
+     "(Remotion, React, three.js) in the background; status says when they are in. starter: add the example films, to read, render and borrow from. "
+     "film: a HyperFrames film written as code (spliced film kit): its folder, the kit in its kit/ (motion from the profile, 3D, the look), a first beat "
+     "and STORYBOARD.md; on a film that has it, the kit and the profile brought up to date.",
+     S({"action": {"type": "string", "enum": ["status", "install", "update", "starter", "film"]},
+        "film": {"type": "string", "description": "starter: just this example film. film: the HyperFrames film to start in code, or bring up to date"},
+        "profile": {"type": "string", "description": "film: the profile a new film is made in"}, "format": {"type": "string", "description": "film: WIDTHxHEIGHT of a new film"},
+        "all": {"type": "boolean", "description": "film: bring every HyperFrames film written as code up to date"}})),
     ("film_model", film_model, "3D models for films (a .glb exported from Blender, under remotion/public/). With no file: the project's models, their parts and clips. "
      "With a file: its parts by name (for <Model screen={{mesh}}>), its animation clips and their seconds (for clip and t), its size, and what would fail to load "
      "or render slowly, with the fix in Blender. Read this instead of opening a model file; remotion/docs/THREE.md says how a film shows one.",

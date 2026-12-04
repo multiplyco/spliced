@@ -38,9 +38,10 @@ TYPES = {".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8"
          ".glb": "model/gltf-binary"}
 CDN_SCRIPTS = "https://cdn.jsdelivr.net/npm/gsap@3.14.2/"   # GSAP at the version the compiler pins (hf.GSAP), and its plugins
 CDN_THREE = "https://cdn.jsdelivr.net/npm/three@0.187.0/"   # three.js for 3D scenes, the version the compiler pins (hf.THREE_CDN)
-# What a 3D scene reads with fetch or a CORS <img> (a model, an SVG made solid, a picture on a screen). The page has no
-# origin of its own, so its own files are cross-origin to it; these are answered to it (Origin: null), behind the secret.
-READ_3D = (".glb", ".svg", ".png", ".jpg", ".jpeg", ".webp")
+# What a film's page reads with fetch, a CORS <img> or a module import: a 3D scene's model, an SVG made solid, a picture
+# on a screen, and the film kit's modules (kit/3d.js). The page has no origin of its own, so its own files are
+# cross-origin to it; these are answered to it (Origin: null), behind the secret.
+READ_3D = (".glb", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".js", ".mjs")
 FONT_CSS, FONT_FILES = "https://fonts.googleapis.com", "https://fonts.gstatic.com"   # a profile's Google Fonts
 
 

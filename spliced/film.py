@@ -26,6 +26,8 @@ usage:
   spliced film context <slug>                      # a new session's brief: plan, notes, cues, file map (~3k tokens)
   spliced film new <slug> --board "<board name>" [--folder <folder>]   # start a Remotion film from a Spliced board
   spliced film compile <slug>                      # a HyperFrames film from its film.json (hf.py): index.html + scenes
+  spliced film kit <slug> [--profile p] [--format WxH]   # a HyperFrames film written as code: the film kit in its kit/
+                                                   # (motion, 3D, its profile), a starting page, beat and STORYBOARD.md
   spliced film scenes                              # the scene types and moves film.json can use
   spliced film specimen [<slug>] [--profile <p>]   # a film of every scene and move of the kit, in a profile
   spliced film edit <slug> set fast value=17       # change film.json in small steps and compile (also retime, move,
@@ -429,7 +431,7 @@ def hf_film(slug):
     return {
         "slug": slug, "engine": "hyperframes", "title": fm.get("title") or slug.replace("-", " ").capitalize(),
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
-        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else ""), "board": "", "composition": "main", "duration": duration,
+        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": "", "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
         "brief": brief or {},   # BRIEF.md's front matter, when the film has one
         "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md"])
@@ -1890,6 +1892,78 @@ def cmd_compile(a):
         sys.exit(f"{a.slug}: {e}")
 
 
+def cmd_kit(a):
+    """The film kit in a HyperFrames film written as code (hfkit.py): start one, or bring its kit and profile up to date."""
+    import hfkit
+    if getattr(a, "all", False):
+        done = [s for s, d in hf_dirs().items() if hfkit.has_kit(d)]
+        for s in done:
+            refresh_kit(hf_dirs()[s], quiet=False, slug=s)
+        if not done:
+            print("No HyperFrames film here has the film kit yet: spliced film kit <slug> starts one")
+        return
+    if not a.slug:
+        sys.exit("film kit <slug>: the film to start or bring up to date (or --all)")
+    try:
+        d = hf_dir(a.slug)
+    except KeyError as e:
+        sys.exit(str(e))
+    fm = hfkit.front_matter(d)
+    name = a.profile or fm.get("profile") or (profiles.default() or "none")
+    fmt = a.format or fm.get("format") or "1920x1080"
+    if not re.fullmatch(r"\d{3,4}x\d{3,4}", fmt):
+        sys.exit(f"--format is WIDTHxHEIGHT, e.g. 1920x1080 or 1080x1920, not {fmt!r}")
+    if a.profile and fm and fm.get("profile") != a.profile:
+        _set_front(d, "profile", a.profile)
+    try:
+        r = hfkit.write(d, film_profile({"profile": name}, d), name, fmt, force=a.force)
+    except (hf.SpecError, ValueError) as e:
+        sys.exit(f"{a.slug}: {e}")
+    where = rel(d)
+    if r["started"]:
+        print(f"Started {where}/, a HyperFrames film written as code, in the profile {name} ({fmt}):")
+        print("  STORYBOARD.md            the plan: one frame per beat, naming its composition (Build reads it)")
+        print("  index.html               the film: one clip per beat; Spliced keeps the block between <!-- spliced:kit --> in <head>")
+        print("  compositions/open.html   a first beat, built on the kit")
+        print("  kit/                     motion.js (Spliced.motion), 3d.js (Spliced.three), profile.js: the kit's, never edit them")
+        print(f"How to write a beat: {paths.CLI} film guide code   (3D: {paths.CLI} film guide 3d)")
+    else:
+        print(f"{a.slug}: the film kit is current ({name})" if not r["written"] else f"{a.slug}: " + ", ".join(r["written"]))
+    if r["kept"]:
+        print("  changed by hand, so left as they are (--force replaces them): " + ", ".join(r["kept"]))
+    if os.path.isfile(os.path.join(d, "film.json")):
+        print(f"  built from film.json: {paths.CLI} film compile {a.slug} puts the kit in its page, for its html scenes")
+
+
+def _set_front(d, key, value):
+    p = os.path.join(d, "STORYBOARD.md")
+    with open(p, encoding="utf-8") as f:
+        md = f.read()
+    m = re.match(r"^---\n(.*?)\n---", md, re.S)
+    if not m:
+        return
+    lines = [l for l in m.group(1).splitlines() if not l.startswith(key + ":")] + [f"{key}: {value}"]
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("---\n" + "\n".join(lines) + "\n---" + md[m.end():])
+
+
+def refresh_kit(d, quiet=True, slug=""):
+    """A code film's kit/ brought up to date with this Spliced and its profile (before a render, on kit update)."""
+    import hfkit
+    if not hfkit.has_kit(d):
+        return []
+    fm = hfkit.front_matter(d)
+    name = fm.get("profile") or (profiles.default() or "none")
+    try:
+        r = hfkit.write(d, film_profile({"profile": name}, d), name, fm.get("format") or "1920x1080")
+    except (hf.SpecError, ValueError) as e:
+        print(f"{slug or rel(d)}: the film kit wasn't brought up to date: {e}", flush=True)
+        return []
+    if not quiet and (r["written"] or r["kept"]):
+        print(f"{slug or rel(d)}: " + ", ".join(r["written"] + [f"{k} (changed by hand, kept)" for k in r["kept"]]), flush=True)
+    return r["written"]
+
+
 def cmd_specimen(a):
     d = hf_dir(a.slug)
     if os.path.isfile(os.path.join(d, "film.json")) and not a.force:
@@ -2169,6 +2243,8 @@ def hf_render(a):
             print(f"{a.slug}: film.json changed, compiling first: " + hf.summary(hf.compile_film(d, film_profile(spec, d))).splitlines()[0], flush=True)
         except hf.SpecError as e:
             sys.exit(f"{a.slug}: {e}")
+    if not os.path.isfile(spec_p):
+        refresh_kit(d, slug=a.slug)   # a code film renders with its profile and kit as they are now
     p = hf_film(a.slug) or sys.exit(f"{a.slug}: index.html has no compositions to render ({rel(idx)})")
     if not hfcli.available():
         sys.exit(f"HyperFrames can't run here: it needs Node.js 22 or newer (npx fetches the HyperFrames command line). {paths.CLI} doctor says what to install")
@@ -2567,6 +2643,10 @@ def main():
     s = sub.add_parser("compile", help="write a HyperFrames film's index.html and scenes from its film.json")
     s.add_argument("slug"); s.set_defaults(fn=cmd_compile)
     s = sub.add_parser("scenes", help="the scene types and moves a film.json can use"); s.set_defaults(fn=lambda a: print(hf.describe()))
+    s = sub.add_parser("kit", help="a HyperFrames film written as code: start one with the film kit (motion, 3D, its profile), or bring its kit up to date")
+    s.add_argument("slug", nargs="?"); s.add_argument("--profile", help="the profile it is made in (default: its STORYBOARD.md's, else the project's)")
+    s.add_argument("--format", help="WIDTHxHEIGHT for a new film (default 1920x1080)"); s.add_argument("--force", action="store_true", help="replace kit files changed by hand")
+    s.add_argument("--all", action="store_true", help="bring every code film's kit up to date"); s.set_defaults(fn=cmd_kit)
     s = sub.add_parser("edit", help="change a film.json film in small steps, then compile it (JSON edits, or: set|retime|move|remove ...)")
     s.add_argument("slug"); s.add_argument("edit", nargs="*", help="an edit: JSON, or e.g. set fast value=17 / retime fast 2.5 / move fast after open")
     s.add_argument("--file", help="edits from a JSON file (- for stdin)"); s.set_defaults(fn=cmd_edit)

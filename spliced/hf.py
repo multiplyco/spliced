@@ -942,10 +942,7 @@ def draw_model(sc):
         sc.enter(".body", "rise")
     if s.get("caption"):
         sc.enter(".caption", "fade")
-    f.three_ease[sc.sid] = f.role("camera")[0]
-    # Playing or scrubbed (Build's preview seeks the timeline), the timeline asks for the frame; a render seeks with
-    # callbacks off and says the time with hf-seek instead (hf3d's state script listens). Both land in seek(time).
-    sc.tl.append(f"tl.to({{}}, {{duration: {s['dur']:g}, onUpdate: () => window.__spliced3d.seek(tl.time())}}, {sc.T(0)});")
+    f.three_ease[sc.sid] = f.role("camera")[0]   # the kit's stage keeps the clock (hf-seek, the timeline): hf3d.js
 
 
 def _number(text):
@@ -1357,26 +1354,25 @@ def index_file(film, slots):
 
 
 def three_parts(film):
-    """What a film with 3D scenes adds to its page: three.js's import map (pinned, every file by its hash), the scenes'
-    state with a hold on the render until their models are in (HyperFrames' buildReady), and hf3d.js as a module."""
-    if not film.three:
+    """What a film with 3D scenes, or with the film kit for its own html scenes, adds to its page: the kit's scripts
+    and the import map (three.js pinned, every file by its hash; "spliced/" -> kit/), the 3D scenes' setup with a
+    hold on the render until their models are in (HyperFrames' buildReady), and hf3d.js as a module."""
+    import hfkit
+    kit = bool(film.three) or (bool(film.dir) and hfkit.has_kit(film.dir))
+    if not kit:
         return "", "", ""
-    imap = {"imports": {"three": THREE_CDN + "build/three.module.js", "three/addons/": THREE_CDN + "examples/jsm/"},
-            "integrity": {THREE_CDN + f: h for f, h in THREE_FILES.items()}}
-    head = '\n    <script type="importmap">' + json.dumps(imap, separators=(",", ":")) + "</script>"
+    head = ('\n    <script src="kit/profile.js"></script>\n    <script src="kit/motion.js"></script>'
+            '\n    <script type="importmap">' + json.dumps(hfkit.importmap(), separators=(",", ":")) + "</script>")
+    if not film.three:
+        return head, "", ""
     eases = "{" + ",".join(f"{json.dumps(k)}:{v}" for k, v in film.three_ease.items()) + "}"
-    # seek(time): each 3D scene's state at a film time (p: its camera move on the profile's curve, t: seconds into it),
-    # and a frame of the ones on screen then
     state = ("\n      window.__spliced3d = { scenes: " + json.dumps(film.three, separators=(",", ":")).replace("<", "\\u003c")
-             + ", ease: " + eases + ", state: {}, draw() {}, time: 0,"
-             + "\n        seek(time) { this.time = time; for (const [id, c] of Object.entries(this.scenes)) { const t = time - c.start; if (t < -0.05 || t > c.dur + 1.5) continue;"
-             + " this.state[id] = { p: this.ease[id](Math.min(1, Math.max(0, t / c.dur))), t: Math.max(0, t) }; this.draw(id); } } };"
-             + "\n      window.addEventListener(\"hf-seek\", (e) => window.__spliced3d.seek(Number(e.detail && e.detail.time) || 0));"
+             + ", ease: " + eases + " };"
              + "\n      window.__hf = window.__hf || {}; window.__hf.buildReady = window.__hf.buildReady || {};"
              + "\n      window.__hf.buildReady[\"spliced-3d\"] = new Promise((done) => { window.__spliced3d.done = done; });"
              # three.js never arriving (offline, or a copy that isn't the pinned one) says so instead of holding the render
-             + "\n      setTimeout(() => { if (!window.__spliced3d.built) { console.error(\"Spliced 3D: three.js didn't load from the CDN (offline, "
-             + "or a file that isn't the pinned one), so the 3D scenes are empty\"); window.__spliced3d.done(); } }, 30000);")
+             + "\n      setTimeout(() => { if (!window.__spliced3d.finished) { console.error(\"Spliced 3D: three.js or a model didn't load in 30 s "
+             + "(offline, or a file that isn't the pinned one), so the 3D scenes are empty\"); window.__spliced3d.done(); } }, 30000);")
     with open(THREE_JS, encoding="utf-8") as f:
         runtime = f.read()
     return head, state, '\n    <script type="module">\n' + runtime.replace("</script", "<\\/script") + "    </script>"
@@ -1415,6 +1411,9 @@ def compile_film(film_dir, profile=None):
     idx = os.path.join(film_dir, "index.html")
     if not is_generated(idx):
         raise SpecError("index.html was written by hand; move it aside (or delete it) to build this film from film.json")
+    if any(s["type"] == "model" for s, _ in slots):   # the 3D scenes run on the film kit's 3D, in the film's kit/
+        import hfkit
+        hfkit.write_files(film_dir, film.profile, str(spec.get("profile") or ""))
     text, total, n_kit = index_file(film, slots)
     _write(idx, text)
     removed = []

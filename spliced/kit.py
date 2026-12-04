@@ -310,6 +310,9 @@ def install(force=False, quiet=False, npm=True):
             print("  " + w)
         if len(wrote) > 40:
             print(f"  ... and {len(wrote) - 40} more")
+    import film   # HyperFrames films written as code carry the film kit in their own kit/: bring those up to date too
+    for slug, d in film.hf_dirs().items():
+        wrote += [f"{film.rel(d)}/{w}" for w in film.refresh_kit(d, slug=slug)]
     if npm:
         install_packages(quiet=quiet)
     elif not quiet and packages()["state"] != "ok":

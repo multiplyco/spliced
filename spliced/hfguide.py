@@ -3,6 +3,7 @@
 `spliced film guide` lists the topics; `spliced film guide <topic>` prints one. The make-film-hf skill is the start;
 this is the rest, a few hundred words at a time, so a session's context stays small.
 
+  code                 a film written as code: the page, a beat, the kit (Spliced.motion, Spliced.look, Spliced.three)
   scenes               every scene type, its fields, the moves (what `film scenes` prints)
   scene <type>         one scene type: its fields, limits, and an example to copy
   edits                the edits `film edit` takes
@@ -185,7 +186,68 @@ ILLUSTRATION = """Draw the moments words can't show (a product, an object, a dia
   size, the sky, the shadow), not only the caption; one SVG per state is fine."""
 
 
-THREE_D = """3D in a film: a "model" scene shows an object in space, drawn with three.js on the film's clock.
+CODE = """A film written as code (`spliced film kit <slug>` starts one): index.html is the film, one clip per beat; each beat
+is a composition, compositions/<beat>.html; STORYBOARD.md is the plan (a "## Frame N: Title (compositions/<beat>.html)"
+per beat, with - status, - scene, - voiceover lines), which Build shows beside the render.
+
+The page, index.html
+- Spliced keeps a block in <head> between <!-- spliced:kit --> markers (GSAP, the profile's fonts, kit/profile.js,
+  kit/motion.js, the import map for three.js): never edit inside it; film kit writes it again.
+- The root: <div id="main" data-composition-id="main" data-start="0" data-width="1920" data-height="1080"
+  data-duration="<the film's seconds>">, and in it one host per beat, in order, each starting where the last ends:
+  <div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html" data-start="0"
+       data-duration="3.5" data-track-index="1" data-width="1920" data-height="1080"></div>
+- After the root: window.__timelines["main"] = gsap.timeline({ paused: true }).
+
+A beat, compositions/<id>.html (start from compositions/open.html)
+- Everything goes inside <template>: its <style>, one root <div id="root" data-composition-id="<id>" data-width
+  data-height> (the host's id), and its <script>. Style the root by #root. Only the template reaches the film.
+- The script, wrapped in (() => { ... })(), builds one paused GSAP timeline and registers it:
+  window.__timelines["<id>"] = tl. Times are seconds into the beat. Find the beat's own nodes from its root
+  (document.querySelector('#root[data-composition-id="<id>"]')), never by a bare id another beat may share.
+- Every frame renders on its own: everything moves on the timeline (or, in frame code, from t). No Date.now(),
+  unseeded Math.random(), setTimeout, requestAnimationFrame, or CSS animations and transitions that run by themselves.
+- Pictures, clips, models: files in the film folder (assets/...), named relative to index.html. No URLs.
+
+The kit
+- Spliced.look: bg, fg, accent, muted, font, textFont, logo, colors.<name> (the profile's palette, by name). Colours
+  and typefaces come from here, never typed in.
+- Spliced.motion (M): never write an ease or a duration; ask for a role (enter, exit, move, ui, emphasis, camera,
+  textReveal) and the profile decides.
+    M.words(tl, el, at)                         a line's words, in the profile's word style
+    M.enter(tl, els, at, {move, role, stagger}) move: fade rise drop slide-left slide-right scale pop blur wipe
+    M.exit(tl, els, at, {move})                 move: fade fall lift blur scale
+    M.tween(tl, els, from, to, at, role)        any properties: {scaleX: 0} to {scaleX: 1}, x: ["w", 0.05] is 5% of the width
+    M.count(tl, el, to, at, {prefix, suffix, decimals})
+    M.camera(tl, els, from, to, at, seconds)    a slow push or drift on the camera's curve
+    M.change(tl, fromEl, toEl, at)              one view handing over to the next, in the profile's scene change
+    M.idle(tl, els, at, until)                  held things float, never quite still
+    M.at(role, t, start, seconds)               in frame code (canvas, 3D): the role's eased progress at t
+- Spliced.three(fn): the kit's 3D (film guide 3d).
+- Anything else code can draw (SVG, canvas, CSS, Lottie, video) is yours to write; keep its timing on the timeline.
+Then: film check <slug>, film render <slug> --beat <id>, film sheet <slug> --beat <id>, and mark the beat review."""
+
+
+THREE_D = """3D in a film: three.js on the film's clock, the same parts as the Remotion kit (models, SVGs made solid, finishes,
+lights, camera shots). In a film written as code, a canvas in a beat and the kit's 3D:
+  Spliced.three(async ({ stage, shots, between, THREE }) => {
+    const st = stage(root.querySelector("canvas"), { light: "studio", ground: 0 });     // or soft, night; background
+    const phone = await st.model("assets/phone.glb", { size: 2.2, clip: "Open", screen: { part: "Screen", src: "assets/ui.png" } });
+    const mark = await st.solid("assets/logo.svg", { size: 1.4, finish: "metal", color: Spliced.look.accent });
+    st.mesh(new THREE.SphereGeometry(0.3, 64, 32), "glass", Spliced.look.accent).position.set(1, 0.3, 1);
+    const wide = shots.orbit({ radius: 9, from: -30, to: 0, target: [0, 1, 0] }), close = shots.pushIn({ from: 6, to: 4, target: [1.5, 1, 0] });
+    st.frame((t) => {                                         // t: seconds into the beat
+      st.shot(between(wide, close, Spliced.motion.at("camera", t, 2, 2))(Spliced.motion.at("camera", t, 0, 5)));
+      phone.at(t);                                            // its Blender animation at the beat's time
+      mark.object.rotation.y = Spliced.motion.at("move", t, 1) * Math.PI;
+      const [x, y] = st.onScreen([1.5, 2, 0]);                // pin 2D (a label) to a 3D point
+    });
+  });
+  One stage is one world: as many objects as the film needs, one camera; a stage can span a whole film.
+  Shots: still, orbit, pushIn, crane, dolly, zoom; between(a, b, k) hands one to another. Finishes: clay, matte,
+  gloss, metal, brushed, glass, frosted, glow. st.fit(object) says where to look and how far to stand.
+In a film built from film.json: a "model" scene (film guide scene model) shows one object with words beside it.
+
 - A model from Blender: export File > Export > glTF 2.0, Format glTF Binary (.glb), Compression off, Animation on
   (Mode Actions), Cameras and Punctual Lights off. Name the parts the film uses (the screen "Screen"); one action per
   movement, named for it ("Open"). Put it in the film folder (assets/phone.glb).
@@ -193,10 +255,11 @@ THREE_D = """3D in a film: a "model" scene shows an object in space, drawn with 
   will be slow. Read that, never the file. film compile refuses a clip or a screen part the model doesn't have.
 - A logo or mark: an .svg of filled shapes (the profile's logo is one), made solid with a rounded edge, each shape in
   its own fill unless color is set.
-- The camera: shot orbit, turntable, push-in, crane or still. It eases on the profile's camera curve over the scene;
-  a turntable turns once a scene, at an even speed.
-- Glass and frosted bend only what is in the 3D scene: on a dark film they read dark. One or two 3D scenes where the
-  story turns, not every scene: each is a 3D canvas, and the check and render take longer."""
+- In a model scene, shot is orbit, turntable, push-in, crane or still, eased on the profile's camera curve over the
+  scene (a turntable turns once a scene, at an even speed); at most six model scenes a film. In code there is no limit.
+- Glass and frosted bend only what is in the 3D scene: give the stage a background, or something 3D behind them.
+- A film can be 3D from start to end (one stage, the camera travelling); in a mostly flat film, 3D lands hardest
+  where the story turns."""
 
 
 TYPE = """Make words feel designed, without code:
@@ -237,6 +300,8 @@ def guide(topic=None, arg=None, film_profile=None):
         return TYPE
     if t in ("illustration", "illustrations", "svg", "draw"):
         return ILLUSTRATION
+    if t in ("code", "html", "compositions", "kit"):
+        return CODE
     if t in ("3d", "three", "model", "models", "blender", "glb"):
         return THREE_D
     if t == "check":

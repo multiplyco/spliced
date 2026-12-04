@@ -99,9 +99,14 @@ def setup_upstream(scratch, skills_dir):
     return names
 
 
-def setup_spliced(scratch):
+APPS = {"spliced-web": os.path.join(REPO, "spliced", "web")}   # a brief's product, whose real code its film rebuilds
+
+
+def setup_spliced(scratch, brief=None):
     """Make the scratch folder a Spliced project with this checkout's skills, and put a `spliced` command for this
-    checkout in scratch/.bench-bin (added to the session's PATH by run_brief). Nothing global is touched."""
+    checkout in scratch/.bench-bin (added to the session's PATH by run_brief). Nothing global is touched. A brief that
+    names its product's code ("app") gets a copy of it in product/ (no films: the film rebuilds screens, never lifts
+    frames), named in spliced.json as the project's "app", as a person points Spliced at their product."""
     cli = os.path.join(REPO, "spliced", "cli.py")
     env = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
     env["SPLICED_NO_UPDATE_CHECK"] = "1"
@@ -109,6 +114,16 @@ def setup_spliced(scratch):
         r = subprocess.run([sys.executable, cli, *args], capture_output=True, text=True, env=env, cwd=scratch, timeout=300)
         if r.returncode:
             raise SystemExit(f"spliced {' '.join(args[:3])} failed in {scratch}:\n{r.stdout[-800:]}{r.stderr[-800:]}")
+    app = APPS.get((brief or {}).get("app") or "")
+    if app:
+        dst = os.path.join(scratch, "product", os.path.basename(app))
+        shutil.copytree(app, dst, ignore=shutil.ignore_patterns("*.mp4", "*.mov", "*.webm", "__pycache__", ".*"))
+        cfg_p = os.path.join(scratch, "spliced.json")
+        with open(cfg_p) as f:
+            cfg = json.load(f)
+        cfg["app"] = {"code": dst}
+        with open(cfg_p, "w") as f:
+            json.dump(cfg, f, indent=1)
     bindir = os.path.join(scratch, ".bench-bin")
     os.makedirs(bindir, exist_ok=True)
     shim = os.path.join(bindir, "spliced")
@@ -177,7 +192,7 @@ def bench_reference(scratch, slug):
 def setup_spliced_refs(scratch, brief):
     """A Spliced project as a person has it: HyperFrames, a reference in the library, a profile, and the brief's board.
     Returns the board as `spliced board show --md` prints it (the build prompt carries it)."""
-    linked = setup_spliced(scratch)
+    linked = setup_spliced(scratch, brief)
     cli = os.path.join(REPO, "spliced", "cli.py")
     env = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
     env["SPLICED_NO_UPDATE_CHECK"] = "1"
@@ -195,7 +210,8 @@ def setup_spliced_refs(scratch, brief):
     pr = board["profile"]
     run("profile", "new", pr["name"], "--motion", pr["motion"], "--default")
     slug = re.sub(r"[^a-z0-9]+", "-", pr["name"].lower()).strip("-")
-    run("profile", "set", slug, "--palette", pr["palette"], "--font", pr["font"], "--font-source", "google")
+    run("profile", "set", slug, "--palette", pr["palette"], "--font", pr["font"], "--font-source", "google",
+        *(["--text-font", pr["text_font"], "--text-font-source", "google"] if pr.get("text_font") else []))
     run("board", "new", board["name"], "--style", slug, "--motion", pr["motion"], "--news", board["news"],
         "--audience", board["audience"], "--aspect", brief["format"], "--length", str(brief["seconds"]))
     for b in board["beats"]:
@@ -445,7 +461,7 @@ def run_brief(name, brief, setup, skills_dir, model, out_dir, timeout, env):
     elif setup == "spliced-refs":
         linked, board_md, profile = setup_spliced_refs(scratch, brief)
     else:
-        linked = setup_spliced(scratch)
+        linked = setup_spliced(scratch, brief)
     if setup in ("spliced", "spliced-code", "spliced-refs"):
         env = dict(env, PATH=os.path.join(scratch, ".bench-bin") + os.pathsep + env.get("PATH", ""))
     stream_path = os.path.join(out_dir, f"{name}.jsonl")

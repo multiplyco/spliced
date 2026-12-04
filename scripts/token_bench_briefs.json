@@ -84,5 +84,65 @@
   "width": 1080,
   "height": 1920,
   "brief": "Make a 20 second vertical clip for Initech Brew, a cold brew coffee subscription, for Reels and TikTok. Hook in the first two seconds with \"Your 3pm slump, solved.\" Then three fast beats: brewed for 18 hours, delivered every Monday, cancel any time. Finish on \"First box free\" and the name. Bold type, punchy cuts, big captions that stay clear of the top and bottom of the screen. No voiceover. Vertical, 1080 by 1920."
+ },
+ "feature": {
+  "title": "30 s feature film, 16:9, Spliced's own",
+  "seconds": 30,
+  "format": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "app": "spliced-web",
+  "brief": "Make a 30 second feature film for Spliced, a desktop app where you study the films you love and make your own with your AI. The news: films made in Spliced can now be 3D. You export a model from Blender, Spliced reads it (its parts, its animations, its size), and your AI puts it in the film: its own animation playing at the film's time, the camera moving round it on your profile's motion, in the Build view beside the rest of the film. Show the product itself: Spliced's own screens, rebuilt in code from its real interface (its source is the folder spliced.json's \"app\" names), not illustrations of an app. End with \"3D in Spliced.\" and spliced.video. Dark and precise, in the app's own look. No voiceover; on-screen words only. Landscape, 1920 by 1080.",
+  "board": {
+   "name": "3D in Spliced",
+   "reference": "splice-explainer",
+   "profile": {
+    "name": "Spliced",
+    "motion": "splice",
+    "font": "Anybody",
+    "palette": "#0B0F14 ink, #DFFF1A volt, #F4F4F0 paper, #8A93A6 muted",
+    "text_font": "Inter"
+   },
+   "news": "Films made in Spliced can now be 3D: a model from Blender, its own animation, the camera on your profile's motion.",
+   "audience": "people who make films in Spliced",
+   "beats": [
+    {
+     "scene": "s01",
+     "beat": "hook",
+     "seconds": 4,
+     "copy": "Your films, now in 3D."
+    },
+    {
+     "scene": "s02",
+     "beat": "bring it in",
+     "seconds": 5,
+     "copy": "Export a model from Blender."
+    },
+    {
+     "scene": "s04",
+     "beat": "read it",
+     "seconds": 5,
+     "copy": "Spliced reads its parts, its clips, its size."
+    },
+    {
+     "scene": "s07",
+     "beat": "your AI",
+     "seconds": 5,
+     "copy": "Your AI puts it in the film."
+    },
+    {
+     "scene": "s08",
+     "beat": "build view",
+     "seconds": 6,
+     "copy": "Its own animation, on your motion."
+    },
+    {
+     "scene": "s09",
+     "beat": "end",
+     "seconds": 5,
+     "copy": "3D in Spliced. spliced.video"
+    }
+   ]
+  }
  }
 }

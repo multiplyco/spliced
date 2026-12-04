@@ -5,6 +5,14 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A build prompt for HyperFrames projects
+2026-12-04
+*In a project whose films are made with HyperFrames, Copy build prompt now asks your AI for a HyperFrames film.*
+
+The board's **Copy build prompt** always asked for a Remotion film, even in a project made with HyperFrames. It now
+follows the project's engine: in a HyperFrames project it asks for the film written as code on Spliced's film kit,
+started with `spliced film kit` in the board's profile, one storyboard frame per beat naming the scene it borrows.
+
 ## HyperFrames films in code
 2026-12-04
 *A HyperFrames film can now be written as code, beat by beat, on Spliced's film kit, and do anything a Remotion film can.*

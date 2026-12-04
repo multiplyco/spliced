@@ -16,7 +16,7 @@ kit file held, so a kit file changed by hand is noticed instead of overwritten.
 usage:
   spliced kit                      per engine, what works on this machine; the kit: installed, and current?
   spliced kit engine [remotion|hyperframes]   which engine the project's films are made with; with a name, switch
-  spliced kit install [--no-npm]   the kit into remotion/, and its packages (Remotion, React) with npm
+  spliced kit install [--no-npm]   the kit into remotion/, and its packages (Remotion, React, three.js) with npm
   spliced kit packages [--background]   install remotion/'s packages if they are missing (`spliced open` does it too)
   spliced kit update [--force]     replace the kit's files with this version's (--force: also ones changed by hand)
   spliced kit starter [<film>]     add the example films (or one) to the project, to read, render and borrow from
@@ -111,9 +111,69 @@ def _npm_cmd():
     npm = shutil.which("npm")
     if not npm:
         return None
-    # the lock pins every version: `npm ci` installs exactly those and never rewrites it
-    lock = os.path.isfile(os.path.join(paths.REMOTION, "package-lock.json"))
+    # the lock pins every version: `npm ci` installs exactly those and never rewrites it. A package.json that lists a
+    # package its lock doesn't (the kit's 3D added to an older project) needs `npm install`, which adds it to the lock.
+    lock = os.path.isfile(os.path.join(paths.REMOTION, "package-lock.json")) and _needed()[1]
     return [npm, "ci" if lock else "install", "--no-audit", "--no-fund"]
+
+
+# The packages the kit's own files import besides Remotion and React: three.js for src/lib/three (docs/THREE.md). A
+# project's package.json is its own, written once, so `kit install` and `update` add one of these it lacks, at a version
+# that fits the Remotion and React it already has, and never change one it lists.
+THREE_JS = "0.187.0"
+
+
+def kit_packages(pkg):
+    """{section: {name: version}} the kit needs, for a project whose package.json is `pkg`."""
+    deps = pkg.get("dependencies") or {}
+    remotion = re.sub(r"^[\^~=v]+", "", str(deps.get("remotion") or "4.0.527"))
+    react = re.match(r"[\^~=v]*(\d+)", str(deps.get("react") or "19"))
+    fiber = "9.8.2" if not react or int(react.group(1)) >= 19 else "8.18.0"   # fiber 9 is React 19's, 8 is React 18's
+    return {"dependencies": {"@react-three/fiber": fiber, "@remotion/three": remotion, "three": THREE_JS},
+            "devDependencies": {"@types/three": THREE_JS}}
+
+
+def add_kit_packages():
+    """Add to remotion/package.json what the kit needs and it lacks. The names added ([] when nothing was missing)."""
+    p = os.path.join(paths.REMOTION, "package.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            pkg = json.load(f)
+    except (OSError, ValueError):
+        return []
+    listed = {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})}
+    added = []
+    for section, wanted in kit_packages(pkg).items():
+        for name, version in wanted.items():
+            if name not in listed:
+                pkg.setdefault(section, {})[name] = version
+                added.append(name)
+        if section in pkg:
+            pkg[section] = dict(sorted(pkg[section].items()))
+    if added:
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(pkg, f, indent=2)
+            f.write("\n")
+    return added
+
+
+def _needed():
+    """Every package remotion/package.json lists, and whether its lock lists them all too."""
+    try:
+        with open(os.path.join(paths.REMOTION, "package.json"), encoding="utf-8") as f:
+            pkg = json.load(f)
+    except (OSError, ValueError):
+        return [], True
+    names = sorted({**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})})
+    try:
+        with open(os.path.join(paths.REMOTION, "package-lock.json"), encoding="utf-8") as f:
+            top = (json.load(f).get("packages") or {}).get("")
+    except (OSError, ValueError, AttributeError):
+        top = None
+    if not isinstance(top, dict):   # no lock, or one that doesn't say (an old format): nothing to hold against it
+        return names, True
+    locked = {**(top.get("dependencies") or {}), **(top.get("devDependencies") or {})}
+    return names, all(n in locked for n in names)
 
 
 def packages():
@@ -127,7 +187,8 @@ def packages():
         j = {}
     if j and "exit" not in j and _alive(j.get("pid")):
         return {"state": "installing", "started": j.get("started"), "log": paths.rel(NPM_LOG)}
-    if os.path.isdir(os.path.join(paths.REMOTION, "node_modules", "remotion")):
+    names = _needed()[0] or ["remotion"]
+    if all(os.path.isdir(os.path.join(paths.REMOTION, "node_modules", *n.split("/"))) for n in names):
         return {"state": "ok"}
     if j.get("exit"):
         try:
@@ -168,10 +229,10 @@ def install_packages(background=False, quiet=False):
             with open(NPM_JOB, "w") as f:
                 json.dump(j, f, indent=1)
         if not quiet:
-            print(f"Spliced: installing {where}/'s packages (Remotion, React) in the background: npm {cmd[1]}. {LICENCE}", flush=True)
+            print(f"Spliced: installing {where}/'s packages (Remotion, React, three.js) in the background: npm {cmd[1]}. {LICENCE}", flush=True)
         return True
     if not quiet:
-        print(f"\nInstalling {where}/'s packages (Remotion, React): npm {cmd[1]}. {LICENCE}", flush=True)
+        print(f"\nInstalling {where}/'s packages (Remotion, React, three.js): npm {cmd[1]}. {LICENCE}", flush=True)
     with open(NPM_JOB) as f:
         j = json.load(f)
     j["pid"] = os.getpid()
@@ -227,6 +288,18 @@ def install(force=False, quiet=False, npm=True):
             os.remove(p)
             wrote.append(rel + " (removed: no longer in the kit)")
     _write_manifest(files)
+    # Specimen-3D in a project whose Root.tsx is older than it (between its spliced markers, as `kit starter` registers films)
+    root_tsx = os.path.join(paths.REMOTION, "src", "Root.tsx")
+    try:
+        with open(root_tsx, encoding="utf-8") as f:
+            had = 'id="Specimen-3D"' in f.read()
+    except OSError:
+        had = True
+    if not had and _register(root_tsx, SPECIMEN_3D):
+        wrote.append("src/Root.tsx: registered Specimen-3D (the kit's 3D, docs/THREE.md)")
+    added = add_kit_packages()
+    if added:
+        wrote.insert(0, "package.json: added " + ", ".join(added) + " (the kit's 3D, src/lib/three)")
     import profiles   # the project's profiles as code (src/profiles.generated.ts): the kit's profile.tsx reads it
     if profiles.write_code(always=True):
         wrote.append(os.path.relpath(profiles.CODE, paths.REMOTION) + " (the profiles as code)")
@@ -246,6 +319,10 @@ def install(force=False, quiet=False, npm=True):
         if not os.path.isfile(os.path.join(paths.REMOTION, "docs", "media", "system-moves.mp4")):
             print(f"To see every move in Spliced's Systems view: cd {where} && npm run specimens, then {paths.CLI} moves")
     return wrote
+
+
+SPECIMEN_3D = {"import": "import {THREE_SECONDS, ThreeSpecimen} from './specimen/Three';",
+               "composition_tsx": '<Composition id="Specimen-3D" component={ThreeSpecimen} durationInFrames={THREE_SECONDS * 30} fps={30} width={1920} height={1080} />'}
 
 
 def starters():
@@ -357,7 +434,7 @@ def _show_remotion(st, where):
            "failed": f"the last install failed ({pk.get('log')}): `{paths.CLI} kit packages` tries again",
            "missing": f"not installed: `{paths.CLI} kit packages`", "no-npm": "not installed, and npm isn't on this machine (install Node.js)"}
     if pk["state"] in say:
-        print(f"Packages (Remotion, React): {say[pk['state']]}")
+        print(f"Packages (Remotion, React, three.js): {say[pk['state']]}")
     films = starters()
     if films:
         print("Example films: " + ", ".join(films) + f"  (`{paths.CLI} kit starter`)")

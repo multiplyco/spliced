@@ -326,6 +326,11 @@ def film_kit(a):
     return text(*run(*args, timeout=600 if action == "starter" else 180))
 
 
+def film_model(a):
+    f = str(a.get("file") or "").strip()
+    return text(*run("model", *([f] if f else []), *(["--json"] if a.get("json") else [])))
+
+
 def import_folder(a):
     folder = str(a.get("folder") or "").strip()
     if not folder:
@@ -518,8 +523,13 @@ TOOLS = [
      S({"film": {"type": "string", "description": "The removed film's slug"}}, ["film"])),
     ("film_kit", film_kit, "The film kit in the project's remotion/ folder (the motion library, specimens, craft and sound docs, UI sounds). status: installed and current? "
      "install / update: put this Spliced's kit in (files changed by hand are left alone and listed) and start installing its packages "
-     "(Remotion, React) in the background; status says when they are in. starter: add the example films, to read, render and borrow from.",
+     "(Remotion, React, three.js) in the background; status says when they are in. starter: add the example films, to read, render and borrow from.",
      S({"action": {"type": "string", "enum": ["status", "install", "update", "starter"]}, "film": {"type": "string", "description": "starter: just this example film"}})),
+    ("film_model", film_model, "3D models for films (a .glb exported from Blender, under remotion/public/). With no file: the project's models, their parts and clips. "
+     "With a file: its parts by name (for <Model screen={{mesh}}>), its animation clips and their seconds (for clip and t), its size, and what would fail to load "
+     "or render slowly, with the fix in Blender. Read this instead of opening a model file; remotion/docs/THREE.md says how a film shows one.",
+     S({"file": {"type": "string", "description": "The model: a path on this machine, in the project, or under remotion/public/ as <Model src> names it"},
+        "json": {"type": "boolean", "description": "Everything as JSON"}})),
     ("import_folder", import_folder, "Bring a folder of pictures, GIFs and videos the person already has into the library. Without `go` it only looks: how many of each, "
      "and what reading them will ask of you. Tell the person that count and bring it in (`go`: true) once they agree. Pictures and short videos become uploads to read "
      "(uploads pending), longer videos become films to break down (imports next). What is already in the library is skipped, so running it again takes only what is new.",

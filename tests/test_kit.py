@@ -60,7 +60,7 @@ class Kit(unittest.TestCase):
         self.assertIn("npm install (stand-in)", out)                       # no lock yet: install, not ci
         self.assertIn("remotion.dev/license", out)                          # the licence is said every time
         self.assertTrue(os.path.isdir(os.path.join(self.rem, "node_modules", "remotion")))
-        self.assertIn("Packages (Remotion, React): installed", self.cli()[1])
+        self.assertIn("Packages (Remotion, React, three.js): installed", self.cli()[1])
         code, out = self.cli("packages")
         self.assertEqual(code, 0, out)
         self.assertNotIn("stand-in", out, "already in: nothing to do")
@@ -85,7 +85,7 @@ class Kit(unittest.TestCase):
             if os.path.isdir(os.path.join(self.rem, "node_modules", "remotion")):
                 break
             __import__("time").sleep(0.1)
-        self.assertIn("Packages (Remotion, React): installed", self.cli()[1])
+        self.assertIn("Packages (Remotion, React, three.js): installed", self.cli()[1])
 
     def test_install_update_and_a_file_changed_by_hand(self):
         code, out = self.cli("install")
@@ -112,6 +112,46 @@ class Kit(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertFalse(self.read("docs/CRAFT.md").endswith("mine\n"))
         self.assertTrue(self.read("src/profiles.ts").endswith("// ours\n"), "update never touches the project's own files")
+
+    def test_an_older_project_gets_the_3d_packages_on_update(self):
+        os.makedirs(self.rem, exist_ok=True)
+        older = {"name": "x-films", "dependencies": {"remotion": "^4.0.400", "react": "18.3.1", "react-dom": "18.3.1", "three": "0.170.0"},
+                 "devDependencies": {"typescript": "5.6.0"}}
+        with open(os.path.join(self.rem, "package.json"), "w") as f:
+            json.dump(older, f)
+        with open(os.path.join(self.rem, "package-lock.json"), "w") as f:   # its lock lists what it had, not the kit's 3D
+            json.dump({"lockfileVersion": 3, "packages": {"": {"dependencies": older["dependencies"], "devDependencies": older["devDependencies"]}}}, f)
+        os.makedirs(os.path.join(self.rem, "node_modules", "remotion"))
+        with open(os.path.join(support.TOOLS, "kit", "project", "src", "Root.tsx")) as f:   # a Root.tsx from before the 3D specimen
+            old_root = "".join(l for l in f if "Three" not in l and "Specimen-3D" not in l and "The kit's 3D" not in l)
+        os.makedirs(os.path.join(self.rem, "src"), exist_ok=True)
+        with open(os.path.join(self.rem, "src", "Root.tsx"), "w") as f:
+            f.write(old_root)
+        code, out = self.cli("update")
+        self.assertEqual(code, 0, out)
+        self.assertIn("package.json: added @react-three/fiber, @remotion/three, @types/three", out)
+        self.assertIn("npm install (stand-in)", out, "a lock without the new packages is installed over, not ci'd")
+        pkg = json.loads(self.read("package.json"))
+        self.assertEqual(pkg["dependencies"]["three"], "0.170.0", "a version the project set is never changed")
+        self.assertEqual(pkg["dependencies"]["@remotion/three"], "4.0.400", "@remotion/three matches the project's Remotion")
+        self.assertEqual(pkg["dependencies"]["@react-three/fiber"][0], "8", "React 18 gets the fiber made for it")
+        self.assertIn("@types/three", pkg["devDependencies"])
+        for name in ("three", "@react-three/fiber", "@remotion/three"):
+            self.assertTrue(os.path.isdir(os.path.join(self.rem, "node_modules", name)), name)
+        code, out = self.cli("update")
+        self.assertNotIn("package.json: added", out, "a second update adds nothing")
+        self.assertTrue(os.path.isfile(os.path.join(self.rem, "src", "lib", "three", "Model.tsx")))
+        self.assertTrue(os.path.isfile(os.path.join(self.rem, "public", "3d", "kit", "device.glb")))
+        root = self.read("src/Root.tsx")
+        self.assertEqual(root.count('id="Specimen-3D"'), 1, "the 3D specimen is registered once in a project's Root.tsx")
+        self.assertIn("from './specimen/Three'", root)
+
+    def test_both_engines_draw_3d_with_the_same_three(self):
+        import hf, kit
+        with open(os.path.join(support.TOOLS, "kit", "project", "package.json")) as f:
+            pkg = json.load(f)
+        self.assertEqual({kit.THREE_JS, hf.THREE_VERSION, pkg["dependencies"]["three"], pkg["devDependencies"]["@types/three"]}, {hf.THREE_VERSION},
+                         "a Remotion film and a HyperFrames film made in one profile look the same in 3D")
 
     def test_a_first_install_does_not_write_over_someone_elses_files(self):
         os.makedirs(os.path.join(self.rem, "src", "lib"), exist_ok=True)

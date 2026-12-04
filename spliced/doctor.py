@@ -176,7 +176,7 @@ def check(fresh=False):
         "failed": ("missing", f"Remotion in {where}/: installing its packages failed" + (f" ({pk['tail'][-1].strip()[:120]})" if pk.get("tail") else "") + f". The whole log: {pk.get('log')}", f"{paths.CLI} kit packages"),
         "missing": ("missing", f"{where}/ is there but its packages are not installed. Opening the project in Spliced installs them", f"{paths.CLI} kit packages"),
         "no-npm": ("missing", f"{where}/ is there but its packages are not installed, and npm comes with Node.js", f"Install Node.js, then {paths.CLI} kit packages"),
-        "none": ("off", "None yet. `kit install` brings Spliced's film kit and its packages (Remotion, React)", f"{paths.CLI} kit install"),
+        "none": ("off", "None yet. `kit install` brings Spliced's film kit and its packages (Remotion, React, three.js)", f"{paths.CLI} kit install"),
     }[pk["state"]]
     if hf and pk["state"] == "none":
         engine = ("off", f"Not used: this project's films are made with HyperFrames. {film_kit.LICENCE}", f"{paths.CLI} kit engine remotion, then {paths.CLI} kit install")

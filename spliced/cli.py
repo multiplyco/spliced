@@ -44,6 +44,7 @@ COMMANDS = {
     "profile": ("profiles.py", "Profiles: the looks your films are made in (a house look, looks to explore); the default; rules learned"),
     "motion": ("check_motion.py", "Check that a film's motion comes from its motion profile"),
     "moves": ("build_system_moves.py", "Rebuild the library's film of the kit's own moves"),
+    "model": ("model.py", "3D models for films (a .glb from Blender): what one holds (parts, clips, size) and what to fix before it renders"),
     "connect": ("connect.py", "Add this project's tools to an AI app: claude-desktop, cursor, codex; --remove, --dry-run"),
     "mcp": ("mcp_server.py", "Spliced's tools for an AI agent, over MCP (your agent starts this, not you)"),
 }
@@ -55,7 +56,7 @@ BUILT_IN = {
     "agents": "`agents install`: Spliced's skills, a section in AGENTS.md and its MCP server (Claude Code, Codex, Cursor, Gemini CLI); `--lean` for lean film sessions; `agents context`",
 }
 ALIASES = {"serve": "open", "profiles": "profile", "toolbox": "open", "boards": "board", "films": "film", "importer": "imports", "folder": "folders",
-           "build": "library", "build_library": "library", "add_reference": "reference", "analyze_reference": "analyze", "check_motion": "motion"}
+           "build": "library", "build_library": "library", "add_reference": "reference", "analyze_reference": "analyze", "check_motion": "motion", "models": "model"}
 
 
 def usage(project):

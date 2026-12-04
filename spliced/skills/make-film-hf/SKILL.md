@@ -65,7 +65,7 @@ in the profile, then `spliced profile learn <profile> "<the rule>" --from "<film
 - **Scenes** play one after another; a scene's `dur` is its length in seconds. Ids are lowercase with dashes.
 - **Kinds of scene**: title, text, stat (a number that counts up), list, quote, media (picture or clip), split (words
   beside a picture), device (a screenshot in a laptop, phone or browser), logo, compare (two columns), chart (bars),
-  endcard. `film guide scene <type>` gives its fields, limits and an example to copy.
+  model (an object in 3D: a .glb from Blender or an SVG made solid; `film guide 3d`), endcard. `film guide scene <type>` gives its fields, limits and an example to copy.
 - **Moves**: `in` picks where things come from (fade, rise, drop, slide-left, slide-right, scale, pop, blur, wipe,
   words, none); `out` how a scene leaves (usually none: the next scene's change does it); `change` how the cut into a
   scene looks (cut, fade, blur, slide, push-in). The profile sets the speed and curve of all of them.

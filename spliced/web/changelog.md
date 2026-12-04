@@ -5,6 +5,22 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## 3D in your films
+2026-12-03
+*Films can now show real 3D with three.js, in Remotion and HyperFrames alike: models you make in Blender, your logo made solid, finishes and camera moves, on the film's own clock.*
+
+Export a model from Blender as a `.glb`, put it in your project, and your AI can show it in a film: it plays the
+model's own animation at the film's time, puts a picture or a clip on any part you named (a phone's `Screen`), and
+moves the camera round it on your motion profile. Your profile's SVG logo can be made solid for an opener or an end
+card, and shapes made in code come in eight finishes, from clay to glass, in your profile's colours. `spliced model`
+says what a model holds (its parts, animations and size) and what to fix in Blender before it renders. The kit's
+composition `Specimen-3D` shows all of it. `spliced kit update` adds the 3D packages to a project made before.
+
+A HyperFrames film's plan has a `model` scene for the same thing: a model or an SVG, a camera shot, a finish, words
+beside it. It plays in Build's live preview as well as in the render.
+
+![The kit's 3D specimen](changelog/3d.jpg)
+
 ## Share feedback
 2026-12-03
 *Tell us what went wrong from the app itself: Spliced fills in where you were, the versions and the end of the logs, and sends it.*

@@ -41,7 +41,7 @@ class Preview(unittest.TestCase):
             f.write(FILM.replace("APP", f"http://localhost:{cls.port}"))
         with open(os.path.join(film, "compositions", "own.html"), "w") as f:
             f.write(OWN)
-        for name, data in (("assets/pic.png", b"\x89PNG\r\n\x1a\n" + b"0" * 64), ("film.json", b'{"title": "x"}'), ("review.json", b"{}"),
+        for name, data in (("assets/pic.png", b"\x89PNG\r\n\x1a\n" + b"0" * 64), ("assets/thing.glb", b"glTF" + b"0" * 28), ("film.json", b'{"title": "x"}'), ("review.json", b"{}"),
                            ("renders/tries-things-v1.mp4", b"0" * 32), (".hidden/x.png", b"0"), ("notes.md", b"secret plans")):
             with open(os.path.join(film, name), "wb") as f:
                 f.write(data)
@@ -101,7 +101,7 @@ class Preview(unittest.TestCase):
         self.assertEqual(code, 200, body[:200])
         self.assertEqual(h["content-type"], "text/html; charset=utf-8")
         csp = h["content-security-policy"]
-        for part in ("sandbox allow-scripts", "default-src 'none'", "connect-src 'none'", "form-action 'none'", "frame-src 'none'",
+        for part in ("sandbox allow-scripts", "default-src 'none'", "connect-src 'self' blob:", "form-action 'none'", "frame-src 'none'",
                      f"frame-ancestors http://127.0.0.1:{self.port} http://localhost:{self.port}"):
             self.assertIn(part, csp)
         self.assertNotIn("allow-same-origin", csp, "the page never gets an origin, so it has no storage or cookies of anyone's")
@@ -128,6 +128,20 @@ class Preview(unittest.TestCase):
         code, h, body = self.pv("videos/tries-things/assets/pic.png", headers={"Range": "bytes=0-7"})
         self.assertEqual((code, body, h["content-range"]), (206, b"\x89PNG\r\n\x1a\n", "bytes 0-7/72"))
         self.assertEqual(self.pv("videos/tries-things/compositions/own.html")[0], 200)
+
+    def test_a_3d_scene_reads_its_model_and_pictures_and_nothing_more(self):
+        """The page has no origin, so its fetch of its own model comes with Origin null: that, and only for the files a
+        3D scene reads, is answered with Access-Control-Allow-Origin: null. connect-src keeps it to this server."""
+        code, h, body = self.pv("videos/tries-things/assets/thing.glb", headers={"Origin": "null"})
+        self.assertEqual((code, h["content-type"], h.get("access-control-allow-origin")), (200, "model/gltf-binary", "null"))
+        self.assertEqual(h["vary"], "Origin")
+        self.assertEqual(self.pv("videos/tries-things/assets/pic.png", headers={"Origin": "null"})[1].get("access-control-allow-origin"), "null")
+        for path, headers in (("videos/tries-things/assets/thing.glb", {}), ("videos/tries-things/assets/thing.glb", {"Origin": "https://evil.test"}),
+                              ("videos/tries-things/index.html", {"Origin": "null"}), ("videos/tries-things/compositions/own.html", {"Origin": "null"})):
+            self.assertNotIn("access-control-allow-origin", self.pv(path, headers=headers)[1], f"{path} {headers}")
+        csp = h["content-security-policy"]
+        self.assertRegex(csp, r"connect-src 'self' blob:;", "never the app (another port), never off this machine")
+        self.assertEqual(self.pv("videos/tries-things/assets/thing.glb", token=False)[0], 404, "the secret still holds")
 
     def test_nothing_else_is_reachable(self):
         for path in ("api/state", "api/boot.js", "api/info", "app/", "app/app.js", "spliced.json", ".env", "library/state.json",
@@ -173,6 +187,12 @@ class Pinned(unittest.TestCase):
         import hf, preview
         self.assertTrue(hf.GSAP.startswith(preview.CDN_SCRIPTS), "the preview allows exactly the pinned version's folder")
         self.assertRegex(preview.CDN_SCRIPTS, r"/npm/gsap@\d+\.\d+\.\d+/$")
+
+    def test_films_may_load_only_the_three_the_compiler_pins(self):
+        import hf, preview
+        self.assertEqual(hf.THREE_CDN, preview.CDN_THREE, "the preview allows exactly the pinned three.js's folder")
+        self.assertRegex(preview.CDN_THREE, r"/npm/three@\d+\.\d+\.\d+/$")
+        self.assertIn(preview.CDN_THREE, preview.policy(1))
 
 if __name__ == "__main__":
     unittest.main()

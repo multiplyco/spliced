@@ -11,6 +11,7 @@ this is the rest, a few hundred words at a time, so a session's context stays sm
   theme                the film's colours, typefaces, type style and backdrop
   type                 *accent words*, [boxed words], display and stacked type, backdrops
   illustration         drawing an SVG the kit animates (objects, products, diagrams)
+  3d                   a model from Blender, or a logo made solid, in a "model" scene
   check                what `film check` findings mean, and the edit that fixes each
   craft [<section>]    the film kit's craft (CRAFT.md), section by section
   sound [<section>]    the film kit's sound (SOUND.md), section by section
@@ -39,6 +40,8 @@ EXAMPLES = {
                 "right_title": "With Acme", "right": ["No queue", "Instant receipts"]},
     "chart": {"id": "growth", "type": "chart", "dur": 3.5, "heading": "Payments per hour", "bars": [{"label": "Cash", "value": 40}, {"label": "Acme", "value": 120}]},
     "illustration": {"id": "lamp", "type": "illustration", "dur": 4, "src": "assets/lamp.svg", "heading": "Wakes with you", "body": "Cool light in the morning, warm at night.", "side": "right"},
+    "model": {"id": "phone", "type": "model", "dur": 4, "src": "assets/phone.glb", "clip": "Open", "screen": {"part": "Screen", "src": "assets/inbox.png"},
+              "shot": "orbit", "heading": "Your inbox, *anywhere*", "side": "right"},
     "endcard": {"id": "end", "type": "endcard", "dur": 3, "title": "Try it at {{merchant}}", "cta": "Start free", "url": "acme.example"},
     "html": {"id": "own", "type": "html", "dur": 4, "src": "compositions/own.html"},
 }
@@ -51,6 +54,12 @@ NOTES = {
                "on top)}; on a laptop or browser the rows become dashboard tiles over a trend chart. Rows, button and note arrive in turn."),
     "illustration": ("src: an SVG you draw into assets/ (see `film guide illustration`). It is inlined and drawn on: strokes with "
                      "fill=\"none\" draw in, parts arrive in order. side: right (default), left, or below the words."),
+    "model": ("src: a .glb (a model from Blender) or an .svg (a logo or mark, made solid) in the film folder; `film guide 3d` says how. "
+              "shot: orbit (default), turntable (one full turn), push-in, crane, still: the camera eases on the profile's camera curve. "
+              "clip: the model's animation by name (or all, or none), played at the scene's time. screen: a picture on a named part. "
+              "finish dresses it all (clay, matte, gloss, metal, brushed, glass, frosted, glow) in color (default the accent); "
+              "leave it out to keep the model's own materials. light: studio (default), soft, night. side: where the object sits beside "
+              "heading and body. At most six model scenes a film."),
     "logo": "src defaults to the profile's logo, so leave it out unless this film needs another.",
     "endcard": "logo defaults to the profile's logo. Hold it 3 s: the last line needs time to be read.",
     "chart": "Bars scale to the largest value; each counts up to its value. Up to six.",
@@ -117,7 +126,9 @@ def scene(kind):
         what = {"ui": lambda: "a screen drawn from data: {title, rows: [[label, value]], total, button, note}",
                 "text": lambda: f"one line, up to {lim} characters", "para": lambda: f"a few lines, up to {lim} characters",
                 "list": lambda: f"a list of up to {lim} lines", "number": lambda: "a number, or a {{number variable}}",
-                "media": lambda: "a file in the film folder, or an {{image variable}}", "choice": lambda: " | ".join(lim),
+                "media": lambda: "a .glb or .svg in the film folder" if kind == "model" else "a file in the film folder, or an {{image variable}}",
+                "choice": lambda: " | ".join(lim), "color": lambda: "a colour: #RRGGBB or rgb(...)",
+                "name": lambda: "a name, as the model file calls it", "screen": lambda: "{\"part\": a part's name in the model, \"src\": a .png, .jpg or .webp}",
                 "bars": lambda: f"up to {lim} bars, each {{\"label\", \"value\"}}"}[t]()
         lines.append(f"  {f}: {what}")
     lines.append("Every scene also takes: in, out, change, bg, fg, accent, align, style, backdrop, note.")
@@ -174,6 +185,20 @@ ILLUSTRATION = """Draw the moments words can't show (a product, an object, a dia
   size, the sky, the shadow), not only the caption; one SVG per state is fine."""
 
 
+THREE_D = """3D in a film: a "model" scene shows an object in space, drawn with three.js on the film's clock.
+- A model from Blender: export File > Export > glTF 2.0, Format glTF Binary (.glb), Compression off, Animation on
+  (Mode Actions), Cameras and Punctual Lights off. Name the parts the film uses (the screen "Screen"); one action per
+  movement, named for it ("Open"). Put it in the film folder (assets/phone.glb).
+- `spliced model <file>` says what it holds: its parts, its clips and their seconds, its size, and what won't load or
+  will be slow. Read that, never the file. film compile refuses a clip or a screen part the model doesn't have.
+- A logo or mark: an .svg of filled shapes (the profile's logo is one), made solid with a rounded edge, each shape in
+  its own fill unless color is set.
+- The camera: shot orbit, turntable, push-in, crane or still. It eases on the profile's camera curve over the scene;
+  a turntable turns once a scene, at an even speed.
+- Glass and frosted bend only what is in the 3D scene: on a dark film they read dark. One or two 3D scenes where the
+  story turns, not every scene: each is a 3D canvas, and the check and render take longer."""
+
+
 TYPE = """Make words feel designed, without code:
 - *words* in a text are set in the accent colour; [words] sit on an accent box that wipes in after them.
   "Chasing payments takes [hours] every month", "Light that knows *what time* it is". One or two per film line.
@@ -212,6 +237,8 @@ def guide(topic=None, arg=None, film_profile=None):
         return TYPE
     if t in ("illustration", "illustrations", "svg", "draw"):
         return ILLUSTRATION
+    if t in ("3d", "three", "model", "models", "blender", "glb"):
+        return THREE_D
     if t == "check":
         if arg:
             return CHECK.get(arg, f"no note on {arg!r}; the finding's own message says what is wrong")

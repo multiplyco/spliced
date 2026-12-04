@@ -1,5 +1,5 @@
 """Shared by the tests: where things are, and a throwaway copy of the fixture project."""
-import atexit, hashlib, os, re, shutil, sys, tempfile
+import atexit, hashlib, os, re, shlex, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -51,10 +51,14 @@ def project(test):
 
 
 def fake_npm(bin_dir):
-    """A stand-in for npm in bin_dir: `npm ci|install` in a folder puts node_modules/remotion there, as the real one would."""
+    """A stand-in for npm in bin_dir: `npm ci|install` in a folder puts every package its package.json lists (or just
+    remotion) in node_modules/, as the real one would."""
     npm = os.path.join(bin_dir, "npm")
+    put = ("import json, os\ntry:\n    p = json.load(open('package.json'))\nexcept (OSError, ValueError):\n    p = {}\n"
+           "for n in [d for k in ('dependencies', 'devDependencies') for d in p.get(k) or {}] or ['remotion']:\n"
+           "    os.makedirs(os.path.join('node_modules', n), exist_ok=True)\n")
     with open(npm, "w") as f:
-        f.write("#!/bin/sh\necho \"npm $1 (stand-in)\"\nmkdir -p node_modules/remotion\necho 'added 1 package'\n")
+        f.write(f"#!/bin/sh\necho \"npm $1 (stand-in)\"\n{shlex.quote(sys.executable)} -c {shlex.quote(put)}\necho 'added 1 package'\n")
     os.chmod(npm, 0o755)
     return npm
 

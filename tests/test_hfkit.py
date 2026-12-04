@@ -157,5 +157,53 @@ class MotionInNode(unittest.TestCase):
         self.assertEqual(v["look"], hf.DEFAULT_THEME["bg"])
 
 
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class FrameInNode(unittest.TestCase):
+    """Spliced.frame() in a code film gives the safe area the plan compiler lays words in (hf.safe_area)."""
+
+    def test_the_safe_area_is_the_compilers(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        with open(os.path.join(d, "profile.js"), "w") as f:
+            f.write(hfkit.profile_js({}, "none"))
+        shutil.copy(os.path.join(hfkit.SRC, "motion.js"), os.path.join(d, "motion.js"))
+        for w, h in ((1080, 1920), (1080, 1350), (1920, 1080)):
+            script = ("globalThis.window = globalThis; const size = {'data-width': '%d', 'data-height': '%d'};"
+                      "globalThis.document = { querySelector: () => ({ getAttribute: (k) => size[k] }) };" % (w, h)
+                      + f"require({json.dumps(os.path.join(d, 'profile.js'))}); require({json.dumps(os.path.join(d, 'motion.js'))});"
+                      "console.log(JSON.stringify(window.Spliced.frame()));")
+            r = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            f = json.loads(r.stdout)
+            self.assertEqual((f["w"], f["h"], f["vertical"]), (w, h, h > w))
+            self.assertEqual(f["safe"], hf.safe_area(w, h), f"{w}x{h}")
+            self.assertEqual(f["minText"], round(min(w, h) * 0.04), "the type floor a phone reads at a glance")
+        self.assertEqual(hf.safe_area(1080, 1920), {"top": 307, "right": 205, "bottom": 691, "left": 135}, "9:16 keeps words off the app's bar, buttons and caption")
+
+
+    def test_an_arrival_at_the_cut_starts_half_there(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        with open(os.path.join(d, "profile.js"), "w") as f:
+            f.write(hfkit.profile_js({}, "none"))
+        shutil.copy(os.path.join(hfkit.SRC, "motion.js"), os.path.join(d, "motion.js"))
+        script = ("globalThis.window = globalThis; globalThis.document = { querySelector: () => null };"
+                  f"require({json.dumps(os.path.join(d, 'profile.js'))}); require({json.dumps(os.path.join(d, 'motion.js'))});"
+                  "const seen = []; const tl = { fromTo: (t, a, b, at) => seen.push([t, a.opacity, at]) };"
+                  "const M = window.Spliced.motion;"
+                  "M.enter(tl, 'cut', 0); M.enter(tl, 'soon', 0.1, { move: 'pop' }); M.enter(tl, 'later', 0.6);"
+                  "M.enter(tl, 'black', 0, { build: true }); M.tween(tl, 'bar', { scaleX: 0 }, { scaleX: 1 }, 0);"
+                  "console.log(JSON.stringify(seen));")
+        r = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = {t: op for t, op, _ in json.loads(r.stdout)}
+        self.assertEqual((got["cut"], got["soon"]), (0.5, 0.5), "the first frame after a cut is never an empty stage")
+        self.assertEqual(got["later"], 0, "an arrival later in the beat comes from nothing, as asked")
+        self.assertEqual(got["black"], 0, "build: true builds from nothing on purpose")
+        self.assertIsNone(got["bar"], "a move without opacity is left as it is")
+
+
 if __name__ == "__main__":
     unittest.main()

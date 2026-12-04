@@ -100,6 +100,24 @@ EXIT = {
 CHANGES = {"cut": "cut", "fade": "fadeThrough", "blur": "blurThrough", "slide": "sharedAxisX", "push-in": "sharedAxisZ"}
 
 
+# Where words may sit, as shares of the frame (top, right, bottom, left): a margin all round, and on 9:16 clear of what
+# TikTok, Reels and Shorts draw over a film (the top bar, the buttons down the right, the caption and account name at
+# the bottom; every app leaves 12.5% to 82% of the width). Pictures may fill the whole frame; words stay inside.
+SAFE = {"tall": (0.16, 0.19, 0.36, 0.125), "vertical": (0.08, 0.09, 0.08, 0.09), "wide": 0.09}
+
+
+def safe_area(w, h):
+    """{top, right, bottom, left} in pixels: the part of a w x h frame words may use (SAFE)."""
+    if h > w and h / w > 1.6:
+        t, r, b, l = SAFE["tall"]
+        return {"top": round(h * t), "right": round(w * r), "bottom": round(h * b), "left": round(w * l)}
+    if h > w:
+        t, r, b, l = SAFE["vertical"]
+        return {"top": round(h * t), "right": round(w * r), "bottom": round(h * b), "left": round(w * l)}
+    m = round(min(w, h) * SAFE["wide"])
+    return {"top": m, "right": m, "bottom": m, "left": m}
+
+
 class SpecError(ValueError):
     pass
 
@@ -483,12 +501,8 @@ class Film:
     def safe_padding(self):
         """The stage's padding: a margin all round; on a vertical film also clear of what social players draw over it
         (the caption and account name at the bottom, the buttons down the right, the top bar)."""
-        if self.vertical and self.h / self.w > 1.6:   # 9:16: the area TikTok, Reels and Shorts all leave clear
-            # words sit at the top of the clear area, where every app leaves 12.5%..82% of the width; pictures go below
-            return f"{round(self.h * 0.16)}px {round(self.w * 0.19)}px {round(self.h * 0.36)}px {round(self.w * 0.125)}px"
-        if self.vertical:
-            return f"{round(self.h * 0.08)}px {round(self.w * 0.09)}px"
-        return self.px(0.09)
+        a = safe_area(self.w, self.h)
+        return f"{a['top']}px {a['right']}px {a['bottom']}px {a['left']}px"
 
     def role(self, r):
         return hfmotion.ease(self.motion["roles"][r])

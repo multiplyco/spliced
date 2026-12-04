@@ -209,6 +209,21 @@ A beat, compositions/<id>.html (start from compositions/open.html)
   unseeded Math.random(), setTimeout, requestAnimationFrame, or CSS animations and transitions that run by themselves.
 - Pictures, clips, models: files in the film folder (assets/...), named relative to index.html. No URLs.
 
+Layout
+- Spliced.frame(): the film's size, its safe area and its type floor, {w, h, vertical, safe: {top, right, bottom,
+  left}, minText} in pixels. Words stay inside the safe area; pictures may fill the whole frame.
+- No text is smaller than minText (4% of the short side: 43 px at 1080), labels, prices, timestamps and the words
+  inside a diagram or a screen included. Words that would need to be smaller aren't worth a place on screen: cut
+  them, or give them a beat of their own.
+- 9:16 (a social cut): the app covers the top bar, the buttons down the right and the bottom third (its caption). Set
+  words big at the top of the safe area (a headline at least 7% of the width tall) and let the picture fill the
+  middle and lower frame below and behind them: use the frame top to bottom, never a block of words over an empty half.
+- Nothing crosses words: a ring, a bar, a shape or a 3D object sits beside or behind a line, never through it, at
+  every moment of its move. Look at each beat's sheet at its start, middle and end before marking it review.
+- No frame is empty. A beat's headline or picture is on screen from its first moments (an arrival in the first 0.15 s
+  starts half there: cut on action; { build: true } builds from nothing on purpose), and a beat never empties
+  before its end: its last frame is still a frame, and the next beat's arrival (or M.change) replaces it.
+
 The kit
 - Spliced.look: bg, fg, accent, muted, font, textFont, logo, colors.<name> (the profile's palette, by name). Colours
   and typefaces come from here, never typed in.
@@ -223,6 +238,7 @@ The kit
     M.change(tl, fromEl, toEl, at)              one view handing over to the next, in the profile's scene change
     M.idle(tl, els, at, until)                  held things float, never quite still
     M.at(role, t, start, seconds)               in frame code (canvas, 3D): the role's eased progress at t
+- Spliced.frame(): the film's size and safe area (Layout, above).
 - Spliced.three(fn): the kit's 3D (film guide 3d).
 - Anything else code can draw (SVG, canvas, CSS, Lottie, video) is yours to write; keep its timing on the timeline.
 Then: film check <slug>, film render <slug> --beat <id>, film sheet <slug> --beat <id>, and mark the beat review."""

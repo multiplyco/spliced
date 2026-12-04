@@ -63,7 +63,7 @@ def profile_js(profile, name=""):
     lk = {"bg": L.bg, "fg": L.fg, "accent": L.accent, "muted": L.muted, "font": L.stack(L.head), "textFont": L.stack(L.body),
           "fontName": L.head, "textFontName": L.body, "logo": profile.get("logo") or "", "colors": profiles._colors(profile.get("palette") or [])}
     data = {"name": name or "none", "motion": m["name"], "stagger": m["stagger"], "viewChange": m["viewChange"], "text": m["text"],
-            "idle": m["idle"], **({"grey": m["grey"]} if m.get("grey") else {}), "look": lk}
+            "idle": m["idle"], **({"grey": m["grey"]} if m.get("grey") else {}), "look": lk, "safe": hf.SAFE}
     body = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     return (f"// {MARK} from the profile {name or 'none'}: its motion as GSAP eases, its colours, typefaces and logo.\n"
             "// Written again from the profile every time; change the profile (spliced profile), not this file.\n"

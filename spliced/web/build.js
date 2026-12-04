@@ -506,7 +506,8 @@ function draw(main) {
     <div class="bx-nmode" id="bx-nmode"></div>
     <button class="icon-btn sm sq ghost" data-a="more" title="More: film info, reload, the board">${icon("ellipsis")}</button>
     <span class="bx-plug" id="bx-plug"></span>
-    <button class="icon-btn sm ${notes ? "primary" : "ghost"}" data-a="notes" ${notes ? "" : "disabled"} title="Every open note as one prompt for ${SP.ai}">${icon("message-square")}Copy notes prompt${notes ? ` (${notes})` : ""}</button></div>`);
+    <button class="icon-btn sm ${notes ? "primary" : "ghost"}" data-a="notes" ${notes ? "" : "disabled"} title="Every open note as one prompt for ${SP.ai}">${icon("message-square")}Copy notes prompt${notes ? ` (${notes})` : ""}</button>
+    <button class="icon-btn sm ghost" data-a="export" title="Export: save the film as a file">${icon("download")}Export</button></div>`);
   main.append(head);
   if (P.message) main.append(h(`<p class="bx-msg">${esc(P.message)}</p>`));
   $('[data-a="render"]', head)?.addEventListener("click", (e) => pickRender(e.currentTarget));
@@ -515,6 +516,8 @@ function draw(main) {
     try { const el = fn({ film: P.slug, notes, notesPrompt }); if (el) $("#bx-plug", head).append(el); } catch (e) { console.error(e); }
   }
   $('[data-a="more"]', head).onclick = (e) => filmMenu(e.currentTarget);
+  $('[data-a="export"]', head).onclick = () => exportFilm();
+  paintExport();
   paintMode();
   $('[data-a="finder"]', head)?.addEventListener("click", () => reveal(R.file));
   watch(P.slug);
@@ -732,6 +735,51 @@ function pickRender(anchor) {
     remember(); draw($("#main"));
   });
 }
+/* ---------- Export: the render on screen saved as a file (the Mac app puts it in Downloads and shows it in Finder).
+   With no render on screen (none yet, or the live preview), the whole film is rendered first at full size, in the
+   background (POST /api/productions/<slug>/render), and the button says how far it has come. ---------- */
+let exporting = null;   // {slug, title, progress} while Export renders a film
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function paintExport() {
+  const b = document.querySelector('.bx-head [data-a="export"]'); if (!b || !P) return;
+  const busy = exporting && exporting.slug === P.slug, chosen = R && !R.live ? R : null;
+  b.disabled = !!exporting;
+  b.innerHTML = `${icon(busy ? "loader" : "download")}${busy ? `Rendering${exporting.progress != null ? ` ${Math.round(exporting.progress * 100)}%` : "…"}` : "Export"}`;
+  const keys = KB.get("export").map(KB.label).join(" or ");
+  b.title = busy ? `Rendering ${P.title} to export it: it is saved as a file when it is done`
+    : exporting ? `Export waits until ${exporting.title} has rendered`
+    : chosen ? `Save ${short(chosen)} as a file${keys ? ` (${keys})` : ""}`
+    : `Render the whole film and save it as a file${keys ? ` (${keys})` : ""}. It takes a few minutes`;
+}
+function download(file) {
+  const name = file.split("/").pop(), a = document.createElement("a");
+  a.href = SP.downloadUrl(file); a.download = name; a.hidden = true;
+  document.body.append(a); a.click(); a.remove();
+  toast(SP.native ? `Saving ${name} to Downloads` : `Downloading ${name}`, 2600, null, "done");
+}
+async function exportFilm() {
+  if (!P || exporting) return;
+  if (R && !R.live) return download(R.file);
+  const slug = P.slug;
+  exporting = { slug, title: P.title, progress: null }; paintExport();
+  try {
+    let j = (await call(`/api/productions/${encodeURIComponent(slug)}/render`, { method: "POST" })).job;
+    toast(`Rendering ${exporting.title} to export it. It takes a few minutes; you can keep working`, 3600);
+    while (j && j.state === "running") {
+      await sleep(1500);
+      j = (await call(`/api/productions/${encodeURIComponent(slug)}/render`)).job;
+      exporting.progress = j?.progress ?? null; paintExport();
+    }
+    if (!j || j.state !== "done" || !j.file) throw new Error(j?.said || "the render stopped without finishing");
+    download(j.file);
+    if (memo[slug]) memo[slug].render = j.file;   // the new render is the one on screen when the film is next drawn
+    exporting = null;
+    if (P && P.slug === slug && document.querySelector(".bx-head")) renderFilm($("#main"), slug); else paintExport();
+  } catch (e) {
+    exporting = null; paintExport();
+    toast(`Couldn't export the film: ${e.message}`, 6000, null, "error");
+  }
+}
 /* Finder: the render on screen, the folder of renders, the film's own folder */
 async function reveal(path, how = "reveal") {
   try {
@@ -845,6 +893,7 @@ function commands() {
   cmd("tl-beat", "Zoom the timeline to the selected beat", () => { const b = P.beats[sel]; if (b && b.start != null) { const [a, e] = win(b), pad = (e - a) * 0.08; setTl((P.duration || 1) / (e - a + 2 * pad), a - pad, true); } });
   cmd("reload", "Reload the plan and renders", () => renderFilm($("#main"), P.slug), { keys: "R" });
   cmd("finder", "Show the render in Finder", () => R && !R.live && reveal(R.file));
+  cmd("export", "Export: save the film as a file", () => exportFilm(), { keys: "⌘E", when: () => on() && !exporting });
   cmd("quicktime", "Open the render in QuickTime", () => R && !R.live && reveal(R.file, "open"));
   cmd("folder", "Open the film's folder", () => reveal(P.dir, "open"));
   cmd("script-copy", "Copy the script as a table", () => copy(scriptMarkdown(), "Script copied as a table"));
@@ -1663,5 +1712,7 @@ function onKey(e) {
   return true;
 }
 
-return { renderList, renderFilm, stop, onKey, scriptFor };
+// Export (⌘E, app.js): only while a film is open in Build
+const exportKey = () => { if (!P || !document.querySelector(".bx-head")) return false; exportFilm(); return true; };
+return { renderList, renderFilm, stop, onKey, scriptFor, exportKey };
 };

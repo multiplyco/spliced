@@ -386,6 +386,9 @@ def main():
     a = sys.argv[1:]
     if not a:
         sys.exit(__doc__)
+    import plugins
+    if not plugins.allows("stock"):   # a plug-in may turn the free libraries off (plugins.allows)
+        sys.exit(plugins.refused("stock") + " Use the project's own pictures and footage, or ones made in code.")
     if a[0] == "sources":
         for s in sources():
             print(f"{s['id']:<10} {'/'.join(s['kinds']):<12} {'ready' if s['ready'] else 'needs ' + s['key']}")

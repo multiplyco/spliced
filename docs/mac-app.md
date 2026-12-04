@@ -29,7 +29,7 @@ The app is not signed with a Developer ID or notarised, so macOS refuses it the 
 | Folders | A folder dropped anywhere on the window opens Add references on it, and **Add a folder** is a native folder picker |
 | Imports in the Dock | The Dock icon counts the imports running in every open project. A notification says when one finishes while you are in another app |
 | Keys for the tab strip | <kbd>⌘</kbd> <kbd>[</kbd> and <kbd>⌘</kbd> <kbd>]</kbd> for back and forward, or a two-finger swipe, and <kbd>⌘Y</kbd> for Recently viewed |
-| Downloads | Go to Downloads. Links to other sites open in your browser |
+| Downloads | Go to Downloads, and are shown in Finder (Build's **Export**, say). Links to other sites open in your browser |
 | Updates | The app installs a new version itself (below) |
 
 The browser has its own versions of most of these: **Add a folder** opens your system's folder picker, the tab's title counts the imports that are running, a notification says when one finishes if you allow it, and the tab strip has the same back, forward and Recently viewed.

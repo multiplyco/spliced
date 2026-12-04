@@ -76,6 +76,7 @@ order: 8
 | <kbd>F</kbd> | Full screen |
 | <kbd>M</kbd> | Sound on or off |
 | <kbd>R</kbd> | Reload the plan and renders |
+| <kbd>⌘E</kbd> | Export: save the film as a file |
 | <kbd>T</kbd> | Copy the time with the beat |
 
 ## Sounds, in Assets

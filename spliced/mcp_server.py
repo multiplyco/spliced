@@ -319,7 +319,7 @@ def film_kit(a):
         raise Bad("action is status, install, update, starter or film")
     if action == "film":   # a HyperFrames film written as code: start it, or bring its kit/ up to date
         args = ["film", "kit"] + (["--all"] if a.get("all") else [need(a, "film", r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", "the film's name")])
-        for k in ("profile", "format"):
+        for k in ("profile", "format", "board"):
             if a.get(k):
                 args += [f"--{k}", str(a[k])]
         return text(*run(*args))
@@ -531,10 +531,11 @@ TOOLS = [
      "install / update: put this Spliced's kit in (files changed by hand are left alone and listed) and start installing its packages "
      "(Remotion, React, three.js) in the background; status says when they are in. starter: add the example films, to read, render and borrow from. "
      "film: a HyperFrames film written as code (spliced film kit): its folder, the kit in its kit/ (motion from the profile, 3D, the look), a first beat "
-     "and STORYBOARD.md; on a film that has it, the kit and the profile brought up to date.",
+     "and STORYBOARD.md (with board: one beat per beat of that board, each paired with the scene it borrows); on a film that has it, the kit and the profile brought up to date.",
      S({"action": {"type": "string", "enum": ["status", "install", "update", "starter", "film"]},
         "film": {"type": "string", "description": "starter: just this example film. film: the HyperFrames film to start in code, or bring up to date"},
         "profile": {"type": "string", "description": "film: the profile a new film is made in"}, "format": {"type": "string", "description": "film: WIDTHxHEIGHT of a new film"},
+        "board": {"type": "string", "description": "film: start the new film from this board, its beats paired with the scenes they borrow"},
         "all": {"type": "boolean", "description": "film: bring every HyperFrames film written as code up to date"}})),
     ("film_model", film_model, "3D models for films (a .glb exported from Blender, under remotion/public/). With no file: the project's models, their parts and clips. "
      "With a file: its parts by name (for <Model screen={{mesh}}>), its animation clips and their seconds (for clip and t), its size, and what would fail to load "

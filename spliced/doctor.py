@@ -207,8 +207,11 @@ def check(fresh=False):
     # ---- generate: services, by the keys the project holds (names only) or the connectors the agent has
     keys = _env_keys()
     stock = [n for n, k in (("Pexels", "PEXELS_API_KEY"), ("Pixabay", "PIXABAY_API_KEY"), ("Unsplash", "UNSPLASH_ACCESS_KEY")) if k in keys]
-    add("stock", "generate", "Free footage and photos", "ok", "NASA and Openverse need no key" + (f"; {', '.join(stock)} connected" if stock else ""),
-        "Real footage for a film, with its author and licence recorded", "Settings, Service keys in the app: paste a free key for Pexels, Pixabay or Unsplash", optional=True)
+    if plugins.allows("stock"):
+        add("stock", "generate", "Free footage and photos", "ok", "NASA and Openverse need no key" + (f"; {', '.join(stock)} connected" if stock else ""),
+            "Real footage for a film, with its author and licence recorded", "Settings, Service keys in the app: paste a free key for Pexels, Pixabay or Unsplash", optional=True)
+    else:   # turned off by a plug-in (plugins.allows)
+        add("stock", "generate", "Free footage and photos", "off", plugins.refused("stock"), "Real footage for a film, with its author and licence recorded", "", optional=True)
     # A film needs no voice or music. When it has them: Spliced calls ElevenLabs with the project's key, or the person's AI
     # makes the audio with whatever voice or music service it is connected to (`voice record --agent`, then `voice file`),
     # or the person brings a file. Spliced can't see a connector, so it says what there is to choose from.
@@ -224,7 +227,11 @@ def check(fresh=False):
         f"Any one of: an ElevenLabs key (Settings, Service keys, or {paths.CLI} keys set elevenlabs); a voice service connected in your AI app, then {paths.CLI} voice record <film> --agent; "
         f"or your own recording, {paths.CLI} voice file <film> <line> <audio> --plain --source recording"
         + ("" if voice_set else '. Name the voice in spliced.json "voice"'), optional=True)
-    items[-1]["key"] = "elevenlabs"   # Setup offers to add it in place
+    if plugins.allows("voice"):
+        items[-1]["key"] = "elevenlabs"   # Setup offers to add it in place
+    else:   # a voice made by a service is turned off by a plug-in: a recording still works
+        items[-1].update(state="off", detail=plugins.refused("voice") + " A film can carry its words on screen, or you can record them",
+                         fix=f"Your own recording: {paths.CLI} voice file <film> <line> <audio> --plain --source recording")
     add("music", "generate", "Music", "ok", "The UI sound kit ships with Spliced. A music bed is a file from anywhere: a generator in your AI, a track you have the rights to, or none",
         "`spliced soundkit` measures any take, splits it into stems and arranges it to the film's cuts", "remotion/docs/SOUND.md, section 2, says how each kind of take is filed", optional=True)
     add("connectors", "generate", "Generators in your AI (music, voice, images, clips)", "off",

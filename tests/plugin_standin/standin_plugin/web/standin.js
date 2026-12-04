@@ -1,7 +1,10 @@
-/* The stand-in plug-in's web file: a button in the sidebar and one in Build's toolbar, a view of its own, and a way to
-   start a film in Build's list. */
+/* The stand-in plug-in's web file: a button in the sidebar and one in Build's toolbar, a view of its own, a second view
+   the app opens on (at the top of the sidebar), the Welcome sheet off, an error toast, what Spliced allows here, a
+   reference's build brief, and a way to start a film in Build's list. */
 window.Standin = { loaded: true, beforeApp: !window.CR?.command };
-SP.slot("build.toolbar", ({ film }) => { const b = document.createElement("button"); b.className = "icon-btn sm"; b.dataset.a = "standin"; b.title = `The stand-in's button for ${film}`; b.textContent = "Stand-in"; return b; });
+SP.slot("build.toolbar", ({ film }) => { const b = document.createElement("button"); b.className = "icon-btn sm"; b.dataset.a = "standin"; b.title = `The stand-in's button for ${film}`; b.textContent = "Stand-in";
+  b.onclick = () => SP.toast(`The stand-in has nothing to do for ${film}`, { kind: "error" }); return b; });
+SP.welcome(false);   // the stand-in has its own way in: the first-run Welcome sheet never opens by itself
 SP.slot("build.about", (f) => (f.brief?.standin ? `standin ${f.brief.standin}` : ""));
 KB.add("Everywhere", "standin", "The stand-in's drawer", ["Meta+u"]);
 document.addEventListener("DOMContentLoaded", () => SP.sidebarItem({ id: "standin-open", icon: "sparkles", label: "Stand-in", title: "The stand-in plug-in's button", kbd: "⌘U" }));
@@ -16,3 +19,12 @@ SP.view({ id: "standin", label: "Stand-in", icon: "sparkles", title: "The stand-
 window.Standin.refused = SP.view({ id: "build", label: "Not mine", render: () => {} }) === null;
 SP.slot("build.new", () => ({ label: "From the stand-in", icon: "sparkles", title: "Start a film the stand-in's way", onclick: () => { window.Standin.started = true; } }));
 SP.slot("build.new", () => { throw new Error("a starter that fails"); });
+// the view the app opens on, at the top of the sidebar: what Spliced allows here, and a reference film's build brief
+SP.view({ id: "standin-home", label: "Start", icon: "layout-grid", title: "The stand-in's start page: the view the app opens on", home: true, top: true,
+  explain: ["The stand-in's start page", ["Where the app opens when the stand-in is installed."]],
+  render: (main) => {
+    main.innerHTML = `<div class="view-head"><h1>Start</h1><span class="meta"></span></div>`;
+    const ref = (window.CR?.films?.() || [])[0];
+    window.Standin.home = { allows: { stock: SP.allows("stock"), voice: SP.allows("voice") }, ref: ref?.slug || "", brief: ref ? SP.filmBrief(ref.slug) : "" };
+    main.querySelector(".meta").textContent = `stock ${SP.allows("stock") ? "allowed" : "off"}`;
+  } });

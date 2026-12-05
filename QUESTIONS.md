@@ -41,3 +41,26 @@ is my recommendation.
 11. **Switch the profile, Use a piece of music, Use an asset.** Recommend: as today, through the AI. Each leaves a note
     on the film ("Make this film in Acme house", "Use bed.mp3 as the music", "Use plate.png here"), sent with the next
     notes prompt. The film's code is the AI's; the app doesn't rewrite it.
+
+12. **A Library card's "Add to board" (+).** Recommend: take it off the card's hover and leave it to the open scene's
+   button and B, now that Boards are off the sidebar; a card then has Favourite, Save to a collection and Copy
+   prompt, as the spec draws it. Kept for now, because it is the quickest way to borrow a scene into a board.
+
+13. **The film page's layout.** The three actions moved from the heading into the column beside the film (spec 4.4),
+    under the description; the palette, the style signature and the scene bar are as they were. Recommend: keep. The
+    spec's Look / Pace / Moves rows and the "Used in" line (films that follow it) are not built: they would need new
+    data on the page.
+
+14. **"What is it about?" in Make one like this.** Recommend: keep it for a rebuild, off for a study (a study takes the
+    film's own words too). With no plug-in it adds one line to the copied prompt; a plug-in gets it as `about`
+    (with the reference's `title` beside it, which the slot's first description did not name).
+
+15. **Make one like this on the kit's moves** (`#/film/system-moves`). Kept, as Copy build brief and Start a profile
+    were there before. Recommend: hide the three actions on that page; the kit's moves are not a film to remake.
+
+16. **The Films grid's ⋯ without a server.** Today it shows only when Spliced's server runs (static pages could
+    only remove films, which needs it). Kept. Recommend: show it always now that it also makes and copies.
+
+17. **Your films with nothing going on** says "N scenes · rendered 2h ago"; with any fact, those move to the line's
+    hover title. Recommend: keep, to hold the card to one calm line. The spec's person avatar and "Exported Tuesday"
+    are not built: Spliced does not record who changed a film or when it was exported.

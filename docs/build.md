@@ -8,6 +8,17 @@ clip: Build view
 
 Each film in Build started from a board. Open one to see it next to what it borrows from, beat by beat.
 
+## Your films
+
+**Your films**, at the top of the sidebar, lists every film you are making, newest first. Hover a film's picture and it plays a few seconds of three of its beats. Under its name is what is going on in it:
+
+- **Building**: your AI is working on a scene.
+- **New since you looked**: scenes that changed since you last watched them in the film.
+- **Notes open**: notes no one has dealt with yet.
+- A lock and a number: how many scenes you have locked.
+
+With none of these, it says how many scenes the film has and when it was last rendered (hover the line for that, and the render's file, when there is more to say). **Search your films** finds a film by its name, a beat or a note.
+
 ## A film, open
 
 Open a film and it plays large in the middle. Beside it is the scene it borrows from the Library, playing in step, so you see both at the same moment. A render is a video file made from the film as it stands, and each new one gets a version number, shown beside the time (**v4**).

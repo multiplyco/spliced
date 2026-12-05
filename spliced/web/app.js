@@ -795,7 +795,7 @@ const defaultSort = () => (ui.coll ? "new" : "best");
 function card(s) {
   const f = FILMS[s.film];
   const el = h(`<article class="card" data-key="${esc(s.key)}">
-    <div class="quick"><button data-a="fav" title="Favourite (F)" aria-label="Favourite">${icon("heart")}</button><button data-a="coll" title="Save to a collection, or drag the card onto one in the sidebar" aria-label="Save to a collection">${icon("images")}</button><button data-a="board" title="Add to ${esc(current)} (B)" aria-label="Add to board">${icon("plus")}</button></div>
+    <div class="quick"><button data-a="fav" title="Favourite (F)" aria-label="Favourite">${icon("heart")}</button><button data-a="coll" title="Save to a collection, or drag the card onto one in the sidebar" aria-label="Save to a collection">${icon("images")}</button><button data-a="board" title="Add to ${esc(current)} (B)" aria-label="Add to board">${icon("plus")}</button><button data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene, how it moves and how to recreate it, in the profile you last chose" aria-label="Copy prompt">${icon("copy")}</button></div>
     <div class="cap">
       <div class="title">${esc(s.title)}</div>
       ${s.upload ? `<div class="id"><span>Uploaded <span class="k">${esc(s.key)}</span></span><span>${s.upload.analysis ? "" : `<span class="up-ing" title="Being analysed">${icon("loader")}</span>`}${esc(s.upload.kind === "gif" ? "GIF" : s.upload.kind)}${s.upload.duration ? ` · ${s.upload.duration.toFixed(1)}s` : ""}</span></div>`
@@ -819,6 +819,7 @@ function card(s) {
   $('[data-a="fav"]', el).onclick = (e) => { e.stopPropagation(); setRev(s.key, { fav: !rev(s.key).fav }); };
   $('[data-a="board"]', el).onclick = (e) => { e.stopPropagation(); addToBoard(s.key); };
   $('[data-a="coll"]', el).onclick = (e) => { e.stopPropagation(); collectMenu(e.currentTarget, s.key); };
+  $('[data-a="copy"]', el).onclick = (e) => { e.stopPropagation(); copy(window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), `Copied: paste it into ${SP.ai}`); };
   el.draggable = true;
   el.ondragstart = (e) => { e.dataTransfer.setData(SCENE_DRAG, s.key); e.dataTransfer.effectAllowed = "copy"; document.body.classList.add("dragging-scene"); };
   el.ondragend = () => document.body.classList.remove("dragging-scene");
@@ -2049,7 +2050,7 @@ function renderFilms() {
   list.forEach((f, i) => {
     const pal = (f.style_signature?.palette || []).slice(0, 6);
     const el = h(`<div class="film" style="animation-delay:${Math.min(i, 20) * 20}ms" title="${esc(f.summary)}" data-slug="${esc(f.slug)}" data-search="${esc([f.title, f.brand, f.slug, f.category, f.voice, (f.music_feel || []).join(" "), f.summary, (f.signature_moves || []).map((m) => m.name).join(" ")].join(" "))}">
-      <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: its scenes in Library, remove it from the library">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
+      <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: make one like this, make a profile from it, its scenes in Library, remove it from the library" aria-label="More">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
       <div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div></div>`);
     el.prepend(filmPreview(f));
     const who = f.slug !== "system-moves" && SP.who({ kind: "film", id: f.slug, where: "card" });   // (a plug-in's, core.js)
@@ -2061,6 +2062,8 @@ function renderFilms() {
   main.append(grid);
   ViewSearch.attach(head, "films", { placeholder: "Search films", cards: ".films .film",
     count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} films` : `${total} references · ${SCENES.length} scenes`) });
+  // Boards left the sidebar; the Library keeps a quiet way to them (and ⌘K, Go to Boards)
+  head.append(h(`<a class="icon-btn sm ghost lib-boards" href="#/boards" title="Boards: scenes from the Library gathered into a plan for a film, with its brief">${icon("clipboard-list")}Boards</a>`));
 }
 function renderFilm(slug) {
   const f = FILMS[slug], main = $("#main"); main.innerHTML = "";
@@ -2072,13 +2075,16 @@ function renderFilm(slug) {
   }
   const sig = f.style_signature || {};
   const page = h(`<div class="film-page">
-    <div class="view-head"><h1>${slug === "system-moves" ? `<a class="crumb" href="#/moves">Moves</a>` : `<a class="crumb" href="#/films">Films</a>`}<span class="sep">/</span><span class="nm">${esc(f.title)}</span></h1><span class="meta">${esc(f.brand)} · ${ts(f.duration)} · ${f.scenes.length} scenes</span><span class="spacer"></span>
-      <button class="icon-btn sm sq ghost" data-a="moment" title="Save the frame the film is on as a moment (K)">${icon("bookmark-plus")}</button>
-      <button class="icon-btn sm ghost" data-a="filter">${icon("library-big")}Its scenes in Library</button>
-      <button class="icon-btn sm ghost" data-a="new-profile" title="Start a profile from this film: its palette, type and moves become a look to explore in your own films">${icon("palette")}Start a profile</button>
-      <span class="brief-slot"></span>${server && slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: remove it from the library">${icon("ellipsis")}</button>` : ""}</div>
+    <div class="view-head"><h1>${slug === "system-moves" ? `<a class="crumb" href="#/moves">Moves</a>` : `<a class="crumb" href="#/films">Films</a>`}<span class="sep">/</span><span class="nm">${esc(f.title)}</span></h1><span class="meta">${esc(f.brand)} · ${ts(f.duration)} · ${f.scenes.length} scenes</span><span class="spacer"></span></div>
     <div class="hero"><video controls preload="metadata" src="${fileUrl(f.file)}"></video>
       <div><p class="summary">${esc(f.summary)}</p>
+      <div class="fp-acts">
+        <div class="fp-row"><button class="icon-btn primary" data-a="make-like" title="Make one like this: the same scenes, in the same order and lengths, in one of your profiles or as it is">${icon("sparkles")}Make one like this</button>
+        <button class="icon-btn ghost" data-a="new-profile" title="Make a profile from this film: its palette, type and moves become a look you can use in any film">${icon("palette")}Make a profile from this film</button></div>
+        <div class="fp-row"><span class="brief-slot"></span>
+        <button class="icon-btn sm sq ghost" data-a="moment" title="Save the frame the film is on as a moment (K)">${icon("bookmark-plus")}</button>
+        <button class="icon-btn sm sq ghost" data-a="more" title="More: its scenes in Library${server && slug !== "system-moves" ? ", remove it from the library" : ""}" aria-label="More">${icon("ellipsis")}</button></div>
+      </div>
       ${sig.palette ? `<div class="swatches">${sig.palette.map((p) => `<span class="sw" data-c="${esc(p.hex)}" title="Copy ${esc(p.hex)}"><i style="background:${esc(p.hex)}"></i>${esc(p.name || p.hex)}</span>`).join("")}</div>` : ""}
       <details class="d-more"><summary>${icon("chevron-right")}Style signature<span>${esc(f.category)}, ${esc(f.voice)}${f.tempo?.bpm ? `, ${Math.round(f.tempo.bpm)} bpm` : ""}</span></summary>
       <dl class="sig">${Object.entries(sig).filter(([k]) => k !== "palette").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
@@ -2088,12 +2094,14 @@ function renderFilm(slug) {
   const who = slug !== "system-moves" && SP.who({ kind: "film", id: slug, where: "page" });
   if (who) $(".view-head .spacer", page).before(who);
   page.querySelectorAll(".sw").forEach((sw) => (sw.onclick = () => copy(sw.dataset.c, `Copied ${sw.dataset.c}`)));
-  $(".brief-slot", page).replaceWith(window.Profiles.splitCopy({ ctx: "film", fallback: window.Profiles.NONE, text: "Copy build brief",
+  const split = window.Profiles.splitCopy({ ctx: "film", fallback: window.Profiles.NONE, text: "Copy prompt",
     title: `Copy a prompt for ${SP.ai} to rebuild this whole film, scene by scene: as it is, or in one of your profiles`,
-    make: (v) => filmBrief(slug, v), msg: `Copied: paste it to ${SP.ai} to rebuild ${f.title}` }));
+    make: (v) => filmBrief(slug, v), msg: `Copied: paste it to ${SP.ai} to rebuild ${f.title}` });
+  $('[data-a="copy"]', split).classList.replace("primary", "ghost");   // quiet: Make one like this is the page's one next step
+  $(".brief-slot", page).replaceWith(split);
+  $('[data-a="make-like"]', page).onclick = () => makeLikeSheet(f);
   $('[data-a="new-profile"]', page).onclick = () => window.Profiles.create(f);
-  $('[data-a="more"]', page)?.addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
-  $('[data-a="filter"]', page).onclick = () => { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); };
+  $('[data-a="more"]', page).addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
   const bar = $(".bigbar", page), hero = $(".hero video", page);
   hero.onerror = () => {   // not on this Mac (a teammate's film whose video hasn't come yet): said, and brought when it can be
     if (!hero.isConnected) return;
@@ -2138,13 +2146,88 @@ function renderFilm(slug) {
 }
 
 /* ---------- removing a reference film: its menu, and a sheet that says what goes and where it is still used ---------- */
+function filmScenes(slug) { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); }
+/* a reference film's menu: on its card in Films, and its page's ⋯ (where the page's own buttons make and copy) */
 function filmMenu(anchor, f, onPage = false) {
-  const items = [...(onPage ? [] : [{ value: "scenes", html: `${icon("library-big")}<span class="lbl">Its scenes in Library</span>` }]),
-    { value: "remove", sep: !onPage, danger: true, html: `${icon("trash-2")}<span class="lbl">Remove from library…</span>` }];
+  const own = f.slug !== "system-moves";
+  const items = [
+    ...(onPage || !own ? [] : [{ value: "make", html: `${icon("sparkles")}<span class="lbl">Make one like this…</span>` },
+      { value: "profile", html: `${icon("palette")}<span class="lbl">Make a profile from this film…</span>` }]),
+    { value: "scenes", sep: !onPage && own, html: `${icon("library-big")}<span class="lbl">Its scenes in Library</span>` },
+    ...(server && own ? [{ value: "remove", sep: true, danger: true, html: `${icon("trash-2")}<span class="lbl">Remove from library…</span>` }] : [])];
   menu(anchor, items, (v) => {
-    if (v === "scenes") { ui.filters = { film: new Set([f.slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); }
+    if (v === "scenes") filmScenes(f.slug);
+    else if (v === "make") makeLikeSheet(f);
+    else if (v === "profile") window.Profiles.create(f);
     else if (v === "remove") removeFilmSheet(f);
   });
+}
+
+/* ---------- Make one like this: a reference film rebuilt in a profile, or as it is (a study) ----------
+   A plug-in can start the film itself (SP.slot "film.make-like", core.js); with none that does, the sheet copies the
+   prompt for the person's AI: the film's brief (filmBrief) in the chosen profile, or in none. */
+let mlSheet = null;
+function makeLikeSheet(f) {
+  if (mlSheet) return;
+  const P = window.Profiles, profs = P.all(), n = f.scenes.length;
+  let prof = P.get(P.default()) ? P.default() : profs[0]?.slug || "", asIs = !prof;
+  const profHtml = () => { const p = prof && P.get(prof); return p
+    ? `<span class="pf-dots">${(p.palette || []).slice(0, 3).map((c) => `<i style="background:${esc(c.hex)}"></i>`).join("") || `<i class="none"></i>`}</span><span class="nm">${esc(p.name)}</span>${icon("chevron-down")}`
+    : `<span class="nm">Make a profile</span>`; };
+  const sheet = mlSheet = h(`<div class="imp-scrim ml"><div class="imp-sheet ml-sheet" role="dialog" aria-label="Make one like this">
+    <div class="imp-head"><h2>Make one like ${esc(f.title)}</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
+    <div class="ml-opts" role="radiogroup" aria-label="How to make it">
+      <div class="ml-opt" data-v="profile" role="radio" tabindex="0" title="${profs.length ? "Rebuild it in one of your profiles" : "No profile in this project yet: make one first"}">
+        <span class="ml-dot"></span><span class="ml-txt"><b>Rebuild it in a ${SP.term("profile")}</b><span>Same scenes, same order, same lengths. Your profile's look.</span></span>
+        <button type="button" class="pf-for ml-prof" data-a="prof" title="${profs.length ? "The profile it is rebuilt in" : "No profile in this project yet: open Profiles to make one"}">${profHtml()}</button></div>
+      <div class="ml-opt" data-v="study" role="radio" tabindex="0" title="Recreate it as it is, to learn how it works">
+        <span class="ml-dot"></span><span class="ml-txt"><b>As it is (a study)</b><span>Its look too, to learn how it works. Nothing of yours goes in.</span></span></div>
+    </div>
+    <label class="ml-about"><span>What is it about? <i>optional</i></span><input type="text" data-a="about" placeholder="For example: one-tap checkout, for Acme" title="What the new film is about: its words and pictures say this, at the reference's pace"></label>
+    <div class="imp-foot"><span class="imp-hint ml-hint"></span><button class="icon-btn" data-a="no" title="Close (Esc)">Cancel</button>
+      <button class="icon-btn primary" data-a="go"></button></div></div></div>`);
+  document.body.append(sheet);
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const about = $('[data-a="about"]', sheet), go = $('[data-a="go"]', sheet), pb = $('[data-a="prof"]', sheet);
+  const byPlugin = () => SP.slots("film.make-like").length > 0;
+  const paint = () => {
+    sheet.querySelectorAll(".ml-opt").forEach((o) => { const on = (o.dataset.v === "study") === asIs; o.classList.toggle("on", on); o.setAttribute("aria-checked", on); });
+    $('.ml-opt[data-v="profile"]', sheet).classList.toggle("off", !profs.length);
+    pb.innerHTML = profHtml();
+    about.disabled = asIs;
+    about.closest(".ml-about").classList.toggle("off", asIs);
+    $(".ml-hint", sheet).textContent = `${n} ${n === 1 ? "scene" : "scenes"}, ${ts(f.duration)}, ${asIs ? "in its own look." : `in ${P.get(prof)?.name || "your profile"}'s look.`}`;
+    go.innerHTML = byPlugin() ? `${icon("sparkles")}Make it` : `${icon("copy")}Copy prompt`;
+    go.title = byPlugin() ? "Start the new film" : `Copy the prompt for ${SP.ai}: paste it to start the film`;
+  };
+  const close = () => { if (mlSheet !== sheet) return; mlSheet = null; removeEventListener("hashchange", close); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  addEventListener("hashchange", close);   // (Manage profiles, in the picker, goes to Profiles)
+  const choose = (o) => { if (o.dataset.v === "profile" && !profs.length) return; asIs = o.dataset.v === "study"; paint(); };
+  sheet.querySelectorAll(".ml-opt").forEach((o) => {
+    o.addEventListener("click", (e) => { if (!e.target.closest('[data-a="prof"]')) choose(o); });
+    o.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && e.target === o) { e.preventDefault(); choose(o); } });
+  });
+  pb.onclick = (e) => {
+    e.stopPropagation();
+    if (!profs.length) { close(); location.hash = "#/profiles"; return; }
+    asIs = false; paint();
+    P.pick(pb, prof, (v) => { if (v === P.NONE) asIs = true; else prof = v; paint(); });
+  };
+  $('[data-a="x"]', sheet).onclick = close; $('[data-a="no"]', sheet).onclick = close;
+  sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
+  sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } else if (e.key === "Enter" && e.target === about) go.click(); });
+  go.onclick = () => {
+    const profile = asIs ? P.NONE : prof, said = asIs ? "" : about.value.trim();
+    for (const fn of SP.slots("film.make-like")) {
+      try { if (fn({ film: f.slug, profile, about: said, title: f.title }) === true) { close(); return; } } catch (e) { console.error(e); }
+    }
+    let text = filmBrief(f.slug, profile);
+    if (said) { const ls = text.split("\n"); ls.splice(2, 0, `The new film is about: ${said}. Its words and pictures say that, scene by scene, at the reference's lengths.`); text = ls.join("\n"); }
+    copy(text, `Copied: paste it to ${SP.ai} to make one like ${f.title}`);
+    close();
+  };
+  paint();
+  (asIs ? go : about).focus();
 }
 const rmUse = (u) => {
   const what = esc(u.what || "");
@@ -2704,7 +2787,7 @@ for (const c of [
   { id: "lib.moment", title: "Save this frame as a moment", group: "Scene", keys: "K", when: () => inDetail() || !!filmHero, run: () => { if (detailKey) { const s = BY_KEY[detailKey]; saveMoment(FILMS[s.film], video.currentTime, $('#review [data-a="moment"]')); } else saveMoment(filmHero.f, filmHero.video.currentTime || 0, $('[data-a="moment"]')); } },
   { id: "lib.add", title: "Add the scene to the board", group: "Scene", keys: "B", when: inDetail, run: () => addToBoard(detailKey) },
   { id: "lib.ctx", title: "Play 1s either side of the scene", group: "Scene", when: inDetail, run: () => $('#detail [data-a="ctx"]')?.click() },
-  { id: "lib.filmscenes", title: "Show this film's scenes in Library", group: "Film", when: () => view() === "film", run: () => $('[data-a="filter"]')?.click() },
+  { id: "lib.filmscenes", title: "Show this film's scenes in Library", group: "Film", when: () => view() === "film", run: () => filmHero && filmScenes(filmHero.f.slug) },
   { id: "lib.tray", title: "Show or hide the board tray", group: "Board", run: () => (document.body.classList.contains("no-tray") ? (location.hash = `#/boards/${encodeURIComponent(current)}`) : setTray(!ui.trayOpen)) },
   { id: "lib.prompt", title: "Copy the board's build prompt", group: "Board", run: () => boardActs.prompt() },
   { id: "lib.plan", title: "Copy the board as a plan", group: "Board", run: () => boardActs.plan() },

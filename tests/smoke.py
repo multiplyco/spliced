@@ -598,6 +598,22 @@ def main():
                                                               ("#/build", "end card", ".bx-films .bx-film", 1, 2, "1 of 2 films")):
                 r = bar(view, typed, cards)
                 check(f"{view}: searching “{typed}” leaves what matches", r["shown"] == want_shown and (want_all is None or r["all"] == want_all) and says in r["meta"] and not r["none"] and r["focused"] and r["hash"].startswith(view.split("?")[0]), str(r))
+            # Your films: each card says what is going on in the film (the facts), not the five statuses
+            page.evaluate("h => { location.hash = h }", "#/build")
+            page.wait_for_selector(".bx-films .yf-film .yf-facts", timeout=8000)
+            yf = page.evaluate("() => [...document.querySelectorAll('.bx-films .yf-film')].map(e => ({ facts: !!e.querySelector('.yf-facts'), strip: !!e.querySelector('.bx-strip'), href: e.getAttribute('href') }))")
+            check("Your films: every card has its facts line, no status strip, and opens the film screen",
+                  yf and all(x["facts"] and not x["strip"] for x in yf) and all((x["href"] or "#/build/").startswith("#/build/") for x in yf), str(yf))
+            # the Library: a card's quiet Copy prompt copies the scene's brief
+            page.evaluate("h => { location.hash = h }", "#/scenes")
+            page.wait_for_selector(".grid.lib .card .quick [data-a='copy']", timeout=8000)
+            page.evaluate("() => document.querySelector('.grid.lib .card .quick [data-a=copy]').click()")
+            page.wait_for_function("() => /paste it into/.test(document.getElementById('toast').textContent)", timeout=5000)
+            check("a Library card's Copy prompt copies its brief, and is titled", page.evaluate("() => !!document.querySelector('.grid.lib .card .quick [data-a=copy]').title"), "")
+            # Boards left the sidebar: Films keeps a quiet way to them
+            page.evaluate("h => { location.hash = h }", "#/films")
+            page.wait_for_selector(".view-head .lib-boards", timeout=5000)
+            check("Films has a link to Boards in its heading", page.evaluate("() => document.querySelector('.view-head .lib-boards').getAttribute('href')") == "#/boards", "")
             r = bar("#/films", "bfkn zzz", ".films .film")   # letters that are single-key shortcuts elsewhere: here they are just typing
             check("a search with no match says so, and typing in it is only typing", r["shown"] == 0 and r["none"] and r["hash"] == "#/films", str(r))
             page.evaluate("h => { location.hash = h }", "#/moves")
@@ -866,6 +882,27 @@ def main():
             cx = here("#/film/demo-two", "() => SP.context().reference")
             check("on a reference film's page, SP.context() names the film", cx["view"] == "film" and cx["reference"]["film"] == "demo-two" and cx["reference"]["scenes"] == 3
                   and "default_profile" in cx and "scene" not in cx, str(cx))
+            # a reference film's page: Make one like this (the one primary), Copy prompt, Make a profile from this film
+            acts = page.evaluate("""() => [...document.querySelectorAll('.film-page .fp-acts button[data-a]')].map(b => [b.dataset.a, b.textContent.trim(), b.classList.contains('primary'), !!b.title])""")
+            check("a reference film's page offers Make one like this (primary), Copy prompt and Make a profile from this film, each titled",
+                  [a[:3] for a in acts if a[0] in ("make-like", "copy", "new-profile")] == [["make-like", "Make one like this", True], ["new-profile", "Make a profile from this film", False], ["copy", "Copy prompt", False]]
+                  and all(a[3] for a in acts), str(acts))
+            page.click('.film-page [data-a="make-like"]')
+            page.wait_for_selector(".ml-sheet", timeout=5000)
+            page.click('.ml-opt[data-v="study"]')
+            page.click('.ml-sheet [data-a="go"]')
+            page.wait_for_function("() => !document.querySelector('.ml-sheet') && /make one like Demo two/.test(document.getElementById('toast').textContent)", timeout=5000)
+            check("Make one like this, as it is: with no plug-in, the sheet copies the prompt for the person's AI", True)
+            page.evaluate("() => SP.slot('film.make-like', (o) => { window.__ml = o; return true; })")
+            page.click('.film-page [data-a="make-like"]')
+            page.wait_for_selector(".ml-sheet", timeout=5000)
+            said = page.inner_text('.ml-sheet [data-a="go"]')
+            page.click('.ml-opt[data-v="study"]')
+            page.click('.ml-sheet [data-a="go"]')
+            page.wait_for_timeout(300)
+            ml = page.evaluate("() => window.__ml")
+            check("a plug-in's film.make-like starts the film instead: it gets the film and the choice, and the sheet says Make it",
+                  said.strip() == "Make it" and ml == {"film": "demo-two", "profile": "none", "about": "", "title": "Demo two"} and not page.evaluate("() => !!document.querySelector('.ml-sheet')"), f"{said} {ml}")
             cx = here("#/scene/demo-two/s02", "() => SP.context().scene")
             check("a scene opened from it adds the scene: its key, place in the film, time and still",
                   cx["reference"]["film"] == "demo-two" and {k: cx["scene"].get(k) for k in ("key", "film_title", "n", "still")}

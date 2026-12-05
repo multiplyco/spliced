@@ -1,1 +1,61 @@
 /* Library, Films, a film page, Make one like this, and Your films in the calm app (SPL-94). */
+
+/* ---------- Films: the quiet way to Boards, in the heading ---------- */
+a.icon-btn.lib-boards { text-decoration: none; color: var(--muted-foreground); }
+a.icon-btn.lib-boards:hover { color: var(--foreground); }
+
+/* ---------- a film page: its three actions under what it is ---------- */
+.film-page .fp-acts { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 22px; }
+.film-page .fp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.film-page .fp-row .pf-split [data-a="copy"] { color: var(--muted-foreground); }
+.film-page .fp-row .pf-split [data-a="copy"]:hover { color: var(--foreground); }
+.film-page .fp-row .pf-for { border-color: transparent; }
+.film-page .fp-row .pf-split + .icon-btn { margin-left: 2px; }
+
+/* ---------- Make one like this (a sheet) ---------- */
+.ml-sheet { width: min(560px, 92vw); }
+.ml-opts { display: flex; flex-direction: column; gap: 8px; margin: 16px 0 18px; }
+.ml-opt { display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px; border-radius: 10px; cursor: pointer;
+  box-shadow: 0 0 0 1px var(--border); transition: box-shadow 0.12s, background 0.12s; outline: 0; }
+.ml-opt:hover { background: var(--splice-bg-hover); }
+.ml-opt.on { box-shadow: 0 0 0 1.5px var(--foreground); }
+.ml-opt:focus-visible { box-shadow: 0 0 0 1.5px var(--foreground), 0 0 0 4px var(--ring); }
+.ml-opt.off { cursor: default; }
+.ml-opt.off .ml-txt { opacity: 0.55; }
+.ml-dot { flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--subtle-foreground); }
+.ml-opt.on .ml-dot { box-shadow: inset 0 0 0 1.5px var(--foreground), inset 0 0 0 4.5px var(--popover, var(--background)), inset 0 0 0 8px var(--foreground); }
+.ml-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ml-txt b { font-size: 13.5px; font-weight: 500; color: var(--foreground); }
+.ml-txt > span { font-size: 12.5px; line-height: 1.5; color: var(--muted-foreground); }
+.ml-prof { flex: none; align-self: center; }
+.ml-prof .nm { overflow: hidden; text-overflow: ellipsis; }
+.ml-opt.on .ml-prof { color: var(--foreground); }
+.ml-about { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted-foreground); transition: opacity 0.12s; }
+.ml-about i { font-style: normal; color: var(--subtle-foreground); }
+.ml-about input { height: 34px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--input); background: var(--background); color: var(--foreground); font: 13px var(--sans); outline: 0; }
+.ml-about input:focus { border-color: var(--border-strong); box-shadow: 0 0 0 3px var(--ring); }
+.ml-about.off { opacity: 0.45; }
+.ml-sheet .imp-foot { margin-top: 20px; }
+.ml-hint { flex: 1; font-size: 12.5px; color: var(--muted-foreground); }
+
+/* ---------- Your films: a picture, its name, and what is going on in it ---------- */
+.bx-films:has(> .yf-film) { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 30px 20px; }
+.bx-film.yf-film { padding: 0; gap: 0; overflow: visible; background: none; border: 0; box-shadow: none; border-radius: 0; color: inherit; text-decoration: none; }
+.bx-film.yf-film:hover { box-shadow: none; }
+.bx-film.yf-film .bx-media { margin: 0; border-radius: var(--radius); box-shadow: 0 0 0 1px var(--border); transition: box-shadow 0.15s; }
+.bx-film.yf-film:hover .bx-media { box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-md); }
+.bx-film.yf-film .top { margin-top: 11px; }
+.bx-film.yf-film h3 { font-size: 14.5px; font-weight: 500; letter-spacing: -0.012em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bx-film.yf-film .k.foot { margin-top: 3px; padding-top: 0; border-top: 0; gap: 6px; min-height: 22px; align-items: flex-start; white-space: normal; }
+.bx-film.yf-film .foot > span:first-child { flex: 0 1 auto; min-width: 0; }
+.yf-facts { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; min-width: 0; line-height: 20px; }
+.yf-calm { color: var(--muted-foreground); }
+.yf-fact { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.yf-fact .i { width: 12px; height: 12px; flex: none; }
+.yf-wip { color: var(--foreground); }
+.yf-wip > i { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); animation: yf-pulse 1.4s ease-in-out infinite; }
+@keyframes yf-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .yf-wip > i { animation: none; } }
+.yf-new { color: var(--foreground); }
+.yf-new > i { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--cue); }
+.bx-film.yf-film .bx-ffinder { margin: -4px -4px -4px 0; }

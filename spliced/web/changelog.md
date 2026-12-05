@@ -22,6 +22,13 @@ where you mean. On the left are the film's words, assets, music, profile, notes 
 notes and the controls (speed, loop, what you hear, the keys). Lock a scene from its menu and your AI asks before
 changing it. Today's Build page is still one click away, in the film's menu, while you get used to it.
 
+Your films says what is going on in each film instead of a strip of statuses: building, new since you looked,
+notes open, and how many scenes you locked. In the Library, a reference film's page has three things to do with
+it: **Make one like this** asks whether to rebuild it in one of your profiles (the same scenes, order and lengths,
+your look) or as it is, as a study, then copies the prompt for your AI; **Copy prompt** copies it straight away;
+**Make a profile from this film** starts a profile from its look. Every scene's card has a copy button for its
+brief, and Boards sit at the top of Films.
+
 ![A film open on its screen: a note being left on the picture, the scene it borrows beside it, the scenes, words and music under it, and the notes on the right](changelog/film-screen.jpg)
 
 ## Export a film from Build

@@ -10,9 +10,9 @@ The Library holds every scene from your reference films, next to the images, GIF
 
 ## Browse
 
-- Move the pointer across a card to run through the scene.
+- Move the pointer across a card to run through the scene. Its title, film and length show over it.
 - Click a card to open it. It plays just that scene, and says what is on screen, how it moves and how to recreate it.
-- Press **+** on a card to borrow it for your board, the heart to keep it as a favourite, and the pictures button to save it to a [collection](#collections).
+- On a card, the heart keeps it as a favourite, the pictures button saves it to a [collection](#collections), **+** borrows it for your board, and the copy button copies its brief for your AI: what is on screen, how it moves and how to recreate it, in the profile you last chose for a scene.
 - <kbd>-</kbd> and <kbd>=</kbd> make the cards smaller and bigger.
 
 The Library makes only the cards near the window, so thousands of scenes open as quickly as a few hundred.
@@ -51,7 +51,7 @@ Library in the sidebar folds out into more ways into the same library (the arrow
 
 | View | What it shows |
 | --- | --- |
-| Films | Each reference film as a whole: its video, its look and its signature moves |
+| Films | Each reference film as a whole: its video, its look and its signature moves. **Boards**, at the top, opens your [boards](boards.md) |
 | Moves | The named pieces of motion the films are known for, with the scenes that show them. **From the film kit** shows the kit's own moves, each as a scene you can borrow like any other |
 | Styles | What the films do, grouped into looks, pace and moves, from `library/STYLES.md` |
 | Moments | The exact frames you saved with <kbd>K</kbd> |
@@ -67,13 +67,19 @@ A collection is a set of scenes you gather because they share a look, a client o
 
 **Copy for your AI** hands the collection over as the look to aim for: your AI reads it with `spliced board collection "<name>"`.
 
-## Recreate a whole film
+## Make one like a film
 
-A reference film's page has **Copy build brief**: one prompt for your AI to rebuild the whole film as closely as it can. It holds the whole breakdown, every scene with its timing, what is on screen, how it moves and how to recreate it, and the film's palette, type, tempo and signature moves. It asks for a study, not a restyle: the same scenes in the same order and length, in the film's own look. Your AI starts it as a board of every scene and a film from that board, so [Build](build.md) plays each beat beside the scene it recreates. In a project whose films are made with HyperFrames, the brief asks for a HyperFrames film written as code, started with `spliced film kit <film> --board "<board>"`, and Build pairs its beats with the scenes the same way.
+A reference film's page has three things to do with it, beside its description:
+
+- **Make one like this** asks how. **Rebuild it in a profile** (the first choice, with your default [profile](profiles.md) picked) keeps the film's scenes, their order and their lengths, and gives it your profile's look. **As it is (a study)** copies its look too, to learn how it works. **What is it about?** is optional: a line on what your film says, for a rebuild. **Copy prompt** then copies the prompt for your AI; paste it to start the film. When a plug-in makes films itself, the button is **Make it** and the plug-in starts it.
+- **Copy prompt** copies the same prompt straight away, in the profile beside it (click the profile to choose another, or **No profile** for a study).
+- **Make a profile from this film** starts a profile from the film's palette, type and moves.
+
+The prompt holds the whole breakdown, every scene with its timing, what is on screen, how it moves and how to recreate it, and the film's palette, type, tempo and signature moves. Your AI starts it as a board of every scene and a film from that board, so [Build](build.md) plays each beat beside the scene it recreates. In a project whose films are made with HyperFrames, the prompt asks for a HyperFrames film written as code, started with `spliced film kit <film> --board "<board>"`, and Build pairs its beats with the scenes the same way.
 
 ## Remove a film
 
-A reference film you no longer want can go, with all its scenes. In **Films**, hover the film and press **⋯** beside its title (or the same button on the film's page), then **Remove from library…**.
+A reference film you no longer want can go, with all its scenes. In **Films**, hover the film and press **⋯** beside its title (or the same button on the film's page), then **Remove from library…**. The same menu in Films also has **Make one like this…**, **Make a profile from this film…** and **Its scenes in Library**.
 
 A sheet says what goes and where the film is still used, before anything happens:
 

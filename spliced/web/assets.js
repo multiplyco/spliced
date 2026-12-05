@@ -66,7 +66,8 @@ function match(a, ignore) {
 async function render(main) {
   stop(); readHash();
   main.innerHTML = `<div class="view-head"><h1>Assets</h1><span class="meta">Loading…</span></div>`;
-  try { [data] = await Promise.all([fetch("/api/assets").then((r) => r.json()), window.Profiles?.load?.()]); } catch { main.innerHTML = `<div class="empty">Spliced's server isn't answering. Start it with <b>${SP.cmd("open")}</b>.</div>`; return; }
+  try { [data] = await Promise.all([fetch("/api/assets").then((r) => r.json()), window.Profiles?.load?.(),
+    fetch("/api/productions").then((r) => r.json()).then((l) => { for (const p of l || []) TITLES[p.slug] = p.title; }).catch(() => {})]); } catch { main.innerHTML = `<div class="empty">Spliced's server isn't answering. Start it with <b>${SP.cmd("open")}</b>.</div>`; return; }
   if (!location.hash.startsWith("#/assets")) return;
   draw(main);
 }
@@ -126,6 +127,8 @@ const FOLD_KEY = "cr.assetsFolded";
 const folds = new Set((() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || "[]"); } catch { return []; } })());
 const whole = new Set();   // groups shown whole this visit (+N)
 const ROW_H = 150;
+const TITLES = {};   // a film's title by its slug, for the group headings
+const filmName = (slug) => TITLES[slug] || slug;
 const filmLink = (a) => a.film && ["remotion", "hyperframes"].includes(a.engine) ? `#/build/${encodeURIComponent(a.film)}/assets` : "";
 function groupOf(a) {
   if (a.profile) return { key: `p:${a.profile}`, rank: 0, name: profName(a.profile), sub: a.profile === window.Profiles?.default() ? "the default profile: what it was drafted from" : "what the profile was drafted from",
@@ -137,9 +140,9 @@ function groupOf(a) {
   if (a.source === "upload") return { key: "uploads", rank: 2, name: "Uploads", sub: "your own files, in each film's uploads/" };
   if (a.stock) return { key: "stock", rank: 4, name: "Stock footage", sub: "free photos and clips added to a film, with author and licence" };
   if (made(a)) return { key: "made", rank: 3, name: "Made for the films", sub: "generated, rendered in Blender, or sound made in code" };
-  const name = a.film || (window.Folders ? Folders.name(a.folder) : "") || "Shared", folder = a.film && a.folder && window.Folders ? Folders.name(a.folder) : "";
+  const name = (a.film && filmName(a.film)) || (window.Folders ? Folders.name(a.folder) : "") || "Shared", folder = a.film && a.folder && window.Folders ? Folders.name(a.folder) : "";
   return { key: `f:${a.film}|${a.folder || ""}`, rank: 1, name, sub: a.engine === "beds" ? "the project's music" : a.film ? (folder ? `a film, in ${folder}` : "a film") : "files in a folder",
-    href: filmLink(a), link: "Open film", tip: `Open ${a.film} with its assets beside it` };
+    href: filmLink(a), link: "Open film", tip: `Open ${filmName(a.film)} with its assets beside it` };
 }
 function groupsOf(list) {
   const by = new Map();
@@ -150,7 +153,7 @@ function groupsOf(list) {
 function fromLabel() {
   const bits = [];
   if (f.profile) bits.push(profName(f.profile));
-  if (f.film) bits.push(f.film);
+  if (f.film) bits.push(filmName(f.film));
   if (f.source !== "all") bits.push({ generated: "Made for the films", stock: "Stock footage", upload: "Uploads" }[f.source] || SOURCES[f.source] || f.source);
   return bits.join(", ") || "Everywhere";
 }
@@ -163,7 +166,7 @@ function fromMenu(anchor, main) {
   CR.menu(anchor, [
     { value: "all", on: none, html: row("Everywhere") },
     ...profs.map((p, i) => ({ value: `profile:${p}`, sep: i === 0, on: f.profile === p, html: row(profName(p), "profile") })),
-    ...films.map((x, i) => ({ value: `film:${x.slug}`, sep: i === 0, on: f.film === x.slug, html: row(x.slug, x.engine === "beds" ? "beds" : "film") })),
+    ...films.map((x, i) => ({ value: `film:${x.slug}`, sep: i === 0, on: f.film === x.slug, html: row(filmName(x.slug), x.engine === "beds" ? "beds" : "film") })),
     { value: "src:upload", sep: true, on: f.source === "upload", html: row("Uploads") },
     { value: "src:generated", on: f.source === "generated", html: row("Made for the films", "generated, Blender, code") },
     { value: "src:stock", on: f.source === "stock", html: row("Stock footage") },

@@ -1080,7 +1080,7 @@ def main():
             page.evaluate("h => { location.hash = h }", "#/assets")
             page.wait_for_selector(".as-grp-h", timeout=10000)
             grp = page.evaluate("() => ({ groups: [...document.querySelectorAll('.as-grp-h .as-fold b')].map(b => b.innerText), from: document.querySelector('.as-from b').innerText, kinds: [...document.querySelectorAll('#as-kind button')].map(b => b.innerText) })")
-            check("Assets groups by where things come from, From says everywhere, and the kinds are one row with Sound", grp == {"groups": ["demo"], "from": "Everywhere", "kinds": ["All", "Stills", "Clips", "Sound"]}, str(grp))
+            check("Assets groups by where things come from (a film by its title), From says everywhere, and the kinds are one row with Sound", grp == {"groups": ["Demo film"], "from": "Everywhere", "kinds": ["All", "Stills", "Clips", "Sound"]}, str(grp))
             page.click(".as-grp-h .as-fold")
             page.wait_for_selector(".as-grp-h.shut", timeout=3000)
             check("a group folds, and the fold is remembered", page.evaluate("() => !document.querySelector('.as-rows') && localStorage.getItem('cr.assetsFolded') === '[\"f:demo|\"]'"), "")

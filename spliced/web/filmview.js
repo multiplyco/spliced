@@ -50,7 +50,7 @@ function seekFilm(t) { if (vid && R) try { vid.currentTime = Math.max(0, t - (R.
 function beatAt(t) { if (!P) return -1; for (let i = P.beats.length - 1; i >= 0; i--) { const [a] = win(P.beats[i]); if (a != null && t >= a - 0.001) return i; } return -1; }
 const covered = (b) => { if (!R || b.start == null) return false; if (R.live) return true; const [a, e] = win(b), [s0, s1] = R.span || [0, Infinity]; return a >= s0 - 0.01 && e <= s1 + 0.01; };
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-const stamp = (t = filmT()) => { const b = P?.beats[beatAt(t)]; return P ? stampAt(b ? `${P.slug}/${b.id}` : P.slug, t, fps(), b ? win(b)[0] : null, "scene") + (R ? ` in ${R.live ? "the live preview" : R.name}` : "") : ""; };
+const stamp = (t = filmT()) => { if (!P) return ""; const b = P.beats[beatAt(t)]; return `${P.slug}${b ? ` / scene ${b.n} "${b.title}"` : ""} @ ${tsf(t)} (f${Math.round(t * fps())}${b ? `, ${Math.max(0, t - win(b)[0]).toFixed(2)}s into the scene` : ""})${R ? (R.live ? " in the live preview" : R.version ? ` in v${R.version}` : ` in ${R.name}`) : ""}`; };
 
 /* ---------- what each scene is, as people see it: Building, New since you looked, Open notes, Locked ---------- */
 const locked = (b) => b.status === "approved";
@@ -209,11 +209,19 @@ function mountFilm() {
   if (vid) {
     vid.playbackRate = speed; applySound();
     const paintPlay = () => { const b = $('.fv-tr [data-a="play"]'); if (b) { b.innerHTML = icon(vid.paused ? "play" : "pause"); b.title = `${vid.paused ? "Play" : "Pause"} (${KB.get("fvPlay").map(KB.label).join(" or ")})`; } };
-    vid.onplay = vid.onpause = paintPlay;
+    vid.onplay = paintPlay; vid.onpause = () => { paintPlay(); stopPreview(); };
   }
   const hit = $(".fv-hit");
   hit.onclick = (e) => { if (!vid) return; const r = hit.getBoundingClientRect(); compose({ t: filmT(), x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }); };
   hit.ondblclick = (e) => { e.preventDefault(); closeComposer(); toggleFull(); };
+  // an asset dragged from the Assets foldout: a note at that spot that uses it
+  hit.ondragover = (e) => { if (e.dataTransfer.types.includes("text/x-spliced-asset")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; hit.classList.add("drop"); } };
+  hit.ondragleave = () => hit.classList.remove("drop");
+  hit.ondrop = (e) => {
+    const f = e.dataTransfer.getData("text/x-spliced-asset"); hit.classList.remove("drop"); if (!f || !vid) return;
+    e.preventDefault(); const r = hit.getBoundingClientRect();
+    compose({ t: filmT(), x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, prefill: `Use ${f} here` });
+  };
 }
 
 /* the stage: the reference pane is kept for the whole film when any scene borrows, so the film never jumps in size */
@@ -395,7 +403,7 @@ function paintTracks() {
   const music = musicLane(), effects = effectsOf();
   box.innerHTML = `<div class="fv-trk-l"><span></span><span></span><span>${icon("film")}Scenes</span><span>${icon("type")}Words</span><span>${icon("music")}Music</span>${effects.length ? `<span>${icon("zap")}Effects</span>` : ""}</div>
     <div class="fv-trk" id="fv-trk">
-      <div class="fv-ruler" id="fv-ruler" title="Click to go there. Shift-click copies the exact time"></div>
+      <div class="fv-ruler" id="fv-ruler" title="Click to go there. Drag across it to leave a note on that stretch. Shift-click copies the exact time"></div>
       <div class="fv-pinrow" id="fv-pinrow"></div>
       <div class="fv-row fv-scenes" id="fv-scenes"></div>
       <div class="fv-row fv-words" id="fv-words"></div>
@@ -417,6 +425,7 @@ function paintTracks() {
     if (e.shiftKey) { copy(stamp(tAt(e.clientX)), "Copied the exact time. Paste it to any AI."); return; }
     closeComposer();
     const was = vid && !vid.paused; if (vid) vid.pause();
+    if (e.target.closest("#fv-ruler") && vid) { rangeDrag(e, tAt, was); return; }
     scrubbing = true; trk.setPointerCapture(e.pointerId);
     const go = (ev) => { const t = tAt(ev.clientX); const i = beatAt(t); if (i >= 0 && i !== sel) select(i, { seek: false }); seekFilm(t); };
     go(e);
@@ -424,6 +433,30 @@ function paintTracks() {
     const up = () => { scrubbing = false; trk.removeEventListener("pointermove", mv); trk.removeEventListener("pointerup", up); trk.removeEventListener("pointercancel", up); if (was && vid) vid.play().catch(() => {}); };
     trk.addEventListener("pointermove", mv); trk.addEventListener("pointerup", up); trk.addEventListener("pointercancel", up);
   };
+}
+/* drag across the ruler: a note on that stretch (a click there only moves the playhead) */
+function rangeDrag(e, tAt, was) {
+  const trk = $("#fv-trk"), t0 = tAt(e.clientX), x0 = e.clientX;
+  let band = null, t1 = t0;
+  trk.setPointerCapture(e.pointerId);
+  const mv = (ev) => {
+    t1 = tAt(ev.clientX);
+    if (!band && Math.abs(ev.clientX - x0) < 5) return;
+    if (!band) { band = h(`<div class="fv-band"></div>`); trk.append(band); }
+    const a = Math.min(t0, t1), b = Math.max(t0, t1);
+    band.style.left = `${(a / D()) * 100}%`; band.style.width = `${((b - a) / D()) * 100}%`;
+    band.textContent = `${fmtT(a)} to ${fmtT(b)}`;
+    seekFilm(t1);
+  };
+  const up = () => {
+    trk.removeEventListener("pointermove", mv); trk.removeEventListener("pointerup", up); trk.removeEventListener("pointercancel", up);
+    if (!band) { seekFilm(t0); const i = beatAt(t0); if (i >= 0 && i !== sel) select(i, { seek: false }); if (was) vid.play().catch(() => {}); return; }
+    band.remove();
+    const a = Math.min(t0, t1), b = Math.max(t0, t1);
+    if (b - a < 1 / fps()) return;
+    seekFilm(a); compose({ t: a, end: b });
+  };
+  trk.addEventListener("pointermove", mv); trk.addEventListener("pointerup", up); trk.addEventListener("pointercancel", up);
 }
 function paintScenes() {
   const row = $("#fv-scenes"); if (!row || !P) return;
@@ -612,6 +645,7 @@ function paintRail() {
 }
 let foldStop = null;
 function setFold(id, save = true) {
+  stopPreview();
   if (foldStop) { try { foldStop(); } catch (e) { console.error(e); } foldStop = null; }
   fold = id && FOLDS().some((f) => f.id === id) ? id : null;
   const el = $(".fv-fold"); if (!el) return;
@@ -675,62 +709,146 @@ function foldWords(body) {
     body.append(el);
   });
 }
-/* Assets: what the film uses (spliced film assets), grouped by where it comes from */
+/* Assets: one panel, grouped by where things come from: this film, the film's profile, the house profile, uploads.
+   Drag a tile onto the picture to leave a note there that uses it (the AI gets the file and the exact place). */
+const IMG = /\.(png|jpe?g|webp|gif|svg|avif)$/i, VID = /\.(mp4|mov|webm|m4v)$/i;
+let assetQ = "", assetF = "all", assetShut = store.get("cr.fvAssetShut", {});
+const assetKind = (f) => (/logo/i.test(f.split("/").pop()) || /\.svg$/i.test(f) ? "logos" : VID.test(f) ? "video" : IMG.test(f) ? "pictures" : "other");
 async function foldAssets(body) {
   body.innerHTML = `<div class="dim">Looking…</div>`;
-  let list = [];
-  try { const j = await call(`${prodUrl(P.slug)}/assets`); list = j.assets || j.items || (Array.isArray(j) ? j : []); } catch {}
+  let mine = [];
+  try { const j = await call(`${prodUrl(P.slug)}/assets`); mine = j.assets || []; } catch {}
   if (fold !== "assets") return;
+  // a stack (frames of one shot) is one tile, as in Assets
+  const seenStack = new Set(), film = [];
+  for (const a of mine) { if (a.stack) { if (seenStack.has(a.stack)) continue; seenStack.add(a.stack); } if (IMG.test(a.file) || VID.test(a.file)) film.push({ file: a.file, name: a.stack ? `${a.dir.split("/").pop()} (frames)` : a.name, uses: a.uses || [] }); }
+  const src = (slug) => (window.Profiles?.get(slug)?.sources || []).filter((x) => x.kind === "image" || x.kind === "video").map((x) => ({ file: x.file, name: x.name }));
+  const own = P.style && P.style !== "none" ? P.style : "", house = window.Profiles?.default?.() || "";
+  const ups = Object.values(BY_KEY).filter((x) => x.upload && (x.upload.kind === "video" || x.upload.kind === "image" || IMG.test(x.upload.file || ""))).map((x) => ({ file: x.upload.file, name: x.title || x.upload.file.split("/").pop() }));
+  const groups = [
+    { id: "film", name: "This film", sub: "What the film uses now, and what was made for it", items: film, add: true, link: ["All of this film's", "#/assets"] },
+    ...(own ? [{ id: "profile", name: window.Profiles?.get(own)?.name || own, sub: "What the film's profile was made from", items: src(own), link: ["Open profile", `#/profiles/${own}`] }] : []),
+    ...(house && house !== own ? [{ id: "house", name: `${window.Profiles?.get(house)?.name || house} (house)`, sub: "The house profile: your own look", items: src(house), link: ["Open profile", `#/profiles/${house}`] }] : []),
+    { id: "uploads", name: "Uploads", sub: "Pictures and clips you added to the Library", items: ups, link: ["Library", "#/scenes"] },
+  ];
   body.innerHTML = "";
-  body.append(h(`<div class="fv-fold-tools"><input type="search" placeholder="Search this film's assets" title="Search by name"><a class="linkish" href="#/assets" title="Every asset of every film, with free footage to add">All assets</a></div>`));
-  const grid = h(`<div class="fv-assets"></div>`);
-  const groups = {};
-  for (const a of list) { const g = a.group || (a.generated ? "Made for the film" : /uploads\//.test(a.file || "") ? "Uploads" : "This film"); (groups[g] ||= []).push(a); }
-  if (!list.length) grid.append(h(`<div class="dim">No pictures or clips in this film yet.</div>`));
-  for (const [g, items] of Object.entries(groups)) {
-    grid.append(h(`<h3>${esc(g)}</h3>`));
-    const row = h(`<div class="fv-asset-grid"></div>`);
-    items.slice(0, 60).forEach((a) => {
-      const f = a.file || a.path || "", vidLike = /\.(mp4|mov|webm|m4v)$/i.test(f);
-      const t = h(`<div class="fv-asset" title="${esc(`${f.split("/").pop()}${a.scenes?.length ? `\nIn scene ${a.scenes.join(", ")}` : ""}`)}">${vidLike ? `<img alt="" loading="lazy" src="${SP.frameUrl(f, 0.5, 240)}">` : /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(f) ? `<img alt="" loading="lazy" src="${fileUrl(f)}">` : `<span>${icon("file-text")}</span>`}<span class="nm">${esc(f.split("/").pop())}</span></div>`);
-      row.append(t);
-    });
-    grid.append(row);
-  }
-  body.append(grid);
-  $("input", body).oninput = (e) => { const q = e.target.value.toLowerCase(); grid.querySelectorAll(".fv-asset").forEach((x) => (x.hidden = !!q && !x.title.toLowerCase().includes(q))); };
-  $("input", body).onkeydown = (e) => e.stopPropagation();
+  const tools = h(`<div class="fv-atools"><input type="search" placeholder="Search assets" title="Search by name" value="${esc(assetQ)}">
+    <div class="seg fv-full">${[["all", "All"], ["pictures", "Pictures"], ["video", "Video"], ["logos", "Logos"]].map(([k, l]) => `<button data-f="${k}" class="${assetF === k ? "on" : ""}" title="Show ${l === "All" ? "everything" : l.toLowerCase()}">${l}</button>`).join("")}</div></div>`);
+  body.append(tools);
+  body.append(h(`<p class="fv-hint">Drag one onto the picture to leave a note there that uses it.</p>`));
+  const list = h(`<div class="fv-agroups"></div>`);
+  body.append(list);
+  const paint = () => {
+    const q = assetQ.toLowerCase(), ok = (it) => (assetF === "all" || assetKind(it.file) === assetF) && (!q || it.name.toLowerCase().includes(q));
+    list.innerHTML = "";
+    let any = false;
+    for (const g of groups) {
+      const items = g.items.filter(ok);
+      if (!items.length && !(g.add && !q && assetF === "all")) continue;
+      any = true;
+      const max = 6, shown = items.slice(0, items.length > max ? max - 1 : max);
+      const el = h(`<div class="fv-ag ${assetShut[g.id] ? "shut" : ""}"><div class="fv-ag-h"><button class="fv-ag-t" title="Fold or unfold">${icon("chevron-down")}${esc(g.name)}</button><span class="spacer"></span><a class="linkish" href="${esc(g.link[1])}" title="${esc(g.link[0])}">${esc(g.link[0])}</a></div>
+        <div class="fv-ag-sub">${esc(g.sub)}</div><div class="fv-asset-grid">
+        ${shown.map((it) => `<div class="fv-asset" draggable="true" data-file="${esc(it.file)}" title="${esc(`${it.name}${it.uses?.length ? `\nUsed in ${it.uses.join(", ")}` : ""}\nDrag it onto the picture to use it there`)}">${VID.test(it.file) ? `<img alt="" loading="lazy" src="${SP.frameUrl(it.file, 0.5, 240)}">` : `<img alt="" loading="lazy" src="${fileUrl(it.file)}">`}<span class="nm">${esc(it.name)}</span></div>`).join("")}
+        ${items.length > max ? `<a class="fv-asset more" href="${esc(g.link[1])}" title="See all of ${esc(g.name)}"><span>+${items.length - (max - 1)}</span></a>` : ""}
+        ${g.add && !q ? `<button class="fv-asset add" data-a="add" title="Add pictures or clips to this film from your computer"><span>${icon("plus")}</span><span class="nm">Add</span></button>` : ""}</div></div>`);
+      $(".fv-ag-t", el).onclick = () => { assetShut[g.id] = !assetShut[g.id]; store.set("cr.fvAssetShut", assetShut); el.classList.toggle("shut", !!assetShut[g.id]); };
+      list.append(el);
+    }
+    if (!any) list.append(h(`<p class="fv-empty">Nothing matches.</p>`));
+    list.querySelectorAll(".fv-asset[draggable]").forEach((t) => (t.ondragstart = (e) => { e.dataTransfer.setData("text/x-spliced-asset", t.dataset.file); e.dataTransfer.effectAllowed = "copy"; }));
+    $('[data-a="add"]', list)?.addEventListener("click", addFiles);
+  };
+  paint();
+  const inp = $("input", tools);
+  inp.oninput = () => { assetQ = inp.value; paint(); };
+  inp.onkeydown = (e) => e.stopPropagation();
+  tools.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { assetF = b.dataset.f; tools.querySelectorAll("[data-f]").forEach((x) => x.classList.toggle("on", x === b)); paint(); }));
 }
-/* Music: the film's music, its tempo, and the cuts against its beat */
-function foldMusic(body) {
+// the person's own files into this film (the same upload as Assets' Add): kept in the film's folder, where the AI finds them
+function addFiles() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.multiple = true; inp.accept = "image/*,video/*";
+  inp.onchange = async () => {
+    let n = 0;
+    for (const f of inp.files) {
+      try { await fetch("/api/assets/upload", { method: "POST", headers: { "X-Filename": encodeURIComponent(f.name), "X-Film": P.slug }, body: f }).then((r) => { if (!r.ok) throw new Error(r.statusText); }); n++; }
+      catch (e) { toast(`Couldn't add ${f.name}: ${e.message}`); }
+    }
+    if (n) { toast(`Added ${n} file${n === 1 ? "" : "s"} to ${P.title}. Drag one onto the picture to use it.`, 2600, null, "done"); if (fold === "assets") paintFold(); }
+  };
+  inp.click();
+}
+/* Music: the film's music (its tempo, the cuts against its beat) and the project's other music to try. A preview plays
+   under the film, in step with it; Use leaves a note for the AI to put it in (the film's mix is the AI's to change). */
+let preview = null;
+function stopPreview() { if (preview) { preview.a.pause(); preview = null; document.querySelectorAll(".fv-mrow.playing").forEach((x) => x.classList.remove("playing")); } }
+async function foldMusic(body) {
   const music = musicLane(), cuts = cutsOf(), miss = cuts.filter((c) => Math.abs(c.off_ms ?? 0) > 80), bpm = SOUND?.tempo?.bpm;
-  const effects = effectsOf();
+  const effects = effectsOf(), inFilm = (music?.clips || []).map((c) => ({ file: c.file, name: VID.test(c.file || c.name || "") ? "The music in the render" : c.name }));
+  if (!inFilm.length && music) inFilm.push({ file: "", name: "The music in the render" });
   body.append(h(`<div class="fv-music-f">
-    ${music ? `<div class="fv-kv"><b>Music</b><span>${esc((music.clips || []).map((c) => c.name).join(", ") || "A music bed")}</span></div>` : `<p class="fv-empty">${SOUND ? `No music in this film yet. Ask ${esc(SP.ai)} for a music bed, or bring your own.` : "Listening to the film…"}</p>`}
-    ${bpm ? `<div class="fv-kv"><b>Tempo</b><span>${Math.round(bpm)} bpm</span></div>` : ""}
+    <h3>In this film</h3>
+    ${inFilm.length ? inFilm.map((m) => `<div class="fv-mrow" data-file="${esc(m.file || "")}"><span class="fv-mplay">${icon("music")}</span><span class="fv-mt"><b>${esc(m.name)}</b><small>${bpm ? `${Math.round(bpm)} bpm` : "The whole film"}</small></span><span class="fv-muse">${icon("check")}In use</span></div>`).join("")
+      : `<p class="fv-empty">${SOUND ? `No music in this film yet.` : "Listening to the film…"}</p>`}
     ${cuts.length ? `<div class="fv-kv"><b>Cuts</b><span>${miss.length ? `${miss.length} of ${cuts.length} miss the beat by more than 80 ms: ${miss.map((c) => `scene ${c.n}`).join(", ")}` : `All ${cuts.length} land on the beat`}</span></div>` : ""}
     ${effects.length ? `<div class="fv-kv"><b>Effects</b><span>${effects.length}</span></div>` : ""}
-    <p class="fv-hint">This is the film's own sound. For what you hear while reviewing, use Controls.</p>
+    <p class="fv-hint">This changes the film. For what you hear while reviewing, use Controls.</p>
+    <h3>Your music</h3><div class="fv-mlist"><p class="dim">Looking…</p></div>
     <div><button class="linkish" data-a="classic" title="Every sound on its own line, with takes and stems, in classic Build">The whole sound, in classic Build</button></div></div>`));
   $('[data-a="classic"]', body).onclick = () => (location.hash = `#/classic/${P.slug}/sound`);
+  let all = [];
+  try { const j = await call("/api/assets"); all = (j.assets || []).filter((a) => a.type === "audio" && (a.role === "music" || /music|bed|song|track/i.test(`${a.role} ${a.file}`))); } catch {}
+  if (fold !== "music") return;
+  const using = new Set(inFilm.map((m) => m.file));
+  const list = $(".fv-mlist", body);
+  const rows = all.filter((a) => !using.has(a.file)).slice(0, 40);
+  list.innerHTML = rows.length ? "" : `<p class="fv-empty">No other music in this project. Ask ${esc(SP.ai)} for a bed, or add one in Assets.</p>`;
+  for (const a of rows) {
+    const el = h(`<div class="fv-mrow" data-file="${esc(a.file)}"><button class="fv-mplay" title="Play it under the film, from where the playhead is">${icon("play")}</button><span class="fv-mt"><b>${esc(a.label || a.name)}</b><small>${esc(a.film ? `From ${a.film}` : a.dir || "")}</small></span><button class="icon-btn ghost sm" data-a="use" title="Leave a note for ${esc(SP.ai)} to use this as the film's music">Use</button></div>`);
+    $(".fv-mplay", el).onclick = () => {
+      const on = preview?.file === a.file; stopPreview(); if (on) return;
+      const au = new Audio(fileUrl(a.file)); au.volume = vol * vol; au.currentTime = filmT(); au.play().catch(() => toast(`Can't play ${a.name}`));
+      preview = { a: au, file: a.file }; el.classList.add("playing");
+      if (vid && vid.paused) vid.play().catch(() => {});
+      au.onended = stopPreview;
+    };
+    $('[data-a="use"]', el).onclick = async () => {
+      try { P.pins = await call(`${prodUrl(P.slug)}/pins`, { method: "POST", body: JSON.stringify({ t: 0, note: `Use ${a.file} as the film's music${music ? ` instead of ${inFilm.map((m) => m.name).join(", ")}` : ""}, cut to its beat`, render: R && !R.live ? R.name : undefined, by: "person" }) });
+        paintNotes(); toast(`A note asks ${SP.ai} to use ${a.label || a.name}. It waits with your other notes.`, 2600, null, "done"); }
+      catch (e) { toast(`Couldn't leave the note: ${e.message}`); }
+    };
+    list.append(el);
+  }
 }
-/* Profile: the film's look, and the rules it learned (profiles.js keeps them; Forget is profile forget) */
+/* Profile: the film's look (logo, colours, type), switching it, and the rules it learned (Forget, Add) */
 function foldProfile(body) {
   const slug = P.style && P.style !== "none" ? P.style : "";
   const pr = slug ? window.Profiles?.get(slug) : null;
-  if (!pr) {
-    body.append(h(`<p class="dim">${P.style === "none" ? "Made in no profile: each scene recreates its reference as it is." : "This film names no profile."}</p>`));
-    body.append(h(`<a class="linkish" href="#/profiles" title="The looks your films are made in">Profiles</a>`));
-    return;
-  }
-  const colours = (pr.palette || pr.colours || []).slice(0, 8).map((c) => (typeof c === "string" ? c : c.hex)).filter(Boolean);
-  const rules = (pr.rules || []).slice(-5).reverse();
-  const el = h(`<div class="fv-prof"><div class="fv-prof-h"><b>${esc(pr.name || slug)}</b><a class="linkish" href="#/profiles/${esc(slug)}" title="Open the profile: its look, its own words, and every rule">Edit profile</a></div>
-    ${colours.length ? `<div class="fv-sw">${colours.map((c) => `<i style="background:${esc(c)}" title="${esc(c)}"></i>`).join("")}</div>` : ""}
-    ${pr.type || pr.font ? `<div class="fv-kv"><b>Type</b><span>${esc(pr.type?.display || pr.type?.family || pr.font || pr.type || "")}</span></div>` : ""}
-    <h3>Rules learned</h3>
-    <ul class="fv-rules">${rules.length ? rules.map((r) => `<li><span>${esc(r.text || r)}</span>${r.from ? `<small>from ${esc(r.from)}</small>` : ""}</li>`).join("") : `<li class="dim">None yet. When a note states a lasting preference, ${esc(SP.ai)} offers to keep it here.</li>`}</ul>
-    <a class="linkish" href="#/profiles/${esc(slug)}" title="Every rule this profile learned, with Forget and Add">All rules</a></div>`);
+  const switcher = h(`<div class="fv-prof-sw"><span>${P.style === "none" ? "No profile: each scene recreates its reference as it is" : pr ? "Made in" : "This film names no profile"}</span><button class="icon-btn sm" data-a="switch" title="Make this film in another profile, or in none">${pr ? `${esc(pr.name)}${icon("chevron-down")}` : `Choose${icon("chevron-down")}`}</button></div>`);
+  $('[data-a="switch"]', switcher).onclick = (e) => window.Profiles?.pick(e.currentTarget, P.style || "", async (v) => {
+    const name = v === window.Profiles.NONE || v === "none" ? "no profile (the references as they are)" : `the profile ${window.Profiles.name(v)}`;
+    try { P.pins = await call(`${prodUrl(P.slug)}/pins`, { method: "POST", body: JSON.stringify({ t: 0, note: `Make this film in ${name}${v && v !== "none" ? `: read \`${SP.cmd("profile", "show", v)}\`` : ""}`, by: "person" }) });
+      paintNotes(); toast(`A note asks ${SP.ai} to make it in ${name}. It waits with your other notes.`, 3000, null, "done"); }
+    catch (er) { toast(`Couldn't leave the note: ${er.message}`); }
+  });
+  body.append(switcher);
+  if (!pr) { body.append(h(`<a class="linkish" href="#/profiles" title="The looks your films are made in">Profiles</a>`)); return; }
+  const logo = (pr.sources || []).find((x) => x.kind === "image" && /logo/i.test(x.name));
+  const colours = (pr.palette || []).slice(0, 8);
+  const rules = pr.rules || [];
+  const el = h(`<div class="fv-prof">
+    ${logo ? `<div class="fv-logo"><img alt="" src="${fileUrl(logo.file)}" title="${esc(logo.name)}"></div>` : ""}
+    ${colours.length ? `<h3>Colours</h3><div class="fv-sw">${colours.map((c) => `<i style="background:${esc(c.hex)}" title="${esc(`${c.hex}${c.name ? ` ${c.name}` : ""}`)}"></i>`).join("")}</div>` : ""}
+    ${pr.font || pr.text_font ? `<h3>Type</h3><div class="fv-kv"><b>Display</b><span>${esc(pr.font || "")}</span></div>${pr.text_font ? `<div class="fv-kv"><b>Text</b><span>${esc(pr.text_font)}</span></div>` : ""}` : ""}
+    <h3>Rules</h3>
+    <ul class="fv-rules">${rules.length ? rules.slice(-5).map((r) => `<li><span>${esc(r.text)}${r.from ? `<small>from ${esc(r.from)}</small>` : ""}</span><button class="icon-btn ghost sm sq" data-n="${rules.indexOf(r) + 1}" title="Forget this rule">${icon("x")}</button></li>`).join("") : `<li class="dim">None yet. When a note states a lasting preference, ${esc(SP.ai)} offers to keep it here.</li>`}</ul>
+    <input class="fv-rule-in" placeholder="For example: never centre the logo" title="Add a rule to ${esc(pr.name)}: Enter keeps it">
+    <div class="fv-prof-f"><a class="linkish" href="#/profiles/${esc(slug)}" title="Every rule this profile learned">All rules</a><a class="linkish" href="#/profiles/${esc(slug)}" title="Open the profile: its look, its motion and its own words">Edit profile</a></div></div>`);
+  const post = async (b) => { await call("/api/profiles", { method: "POST", body: JSON.stringify(b) }); await window.Profiles.load?.(); if (fold === "profile") paintFold(); };
+  el.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => post({ op: "forget", profile: slug, n: +b.dataset.n }).then(() => toast("Forgotten", 1400)).catch((e) => toast(`Couldn't forget it: ${e.message}`))));
+  const inp = $(".fv-rule-in", el);
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter" && inp.value.trim()) post({ op: "learn", profile: slug, text: inp.value.trim(), from: `${P.slug}, by the person` }).then(() => toast(`Kept in ${pr.name}`, 1600, null, "done")).catch((er) => toast(`Couldn't keep it: ${er.message}`)); };
   body.append(el);
 }
 /* Notes: Open and Done, each with its thread; Done grouped by the version that fixed it */
@@ -741,7 +859,7 @@ function foldNotes(body) {
   body.append(seg);
   if (notesTab === "open") {
     const list = openNotes().sort((a, b) => a.t - b.t);
-    if (!list.length) body.append(h(`<p class="fv-empty">No open notes. Click the picture to leave one.</p>`));
+    if (!list.length) body.append(h(`<p class="fv-empty">No open notes. Click the picture to leave one, or drag across the ruler to note a stretch.</p>`));
     list.forEach((x) => body.append(noteCard(x)));
   } else {
     const done = pins().filter(isDone);
@@ -800,7 +918,10 @@ async function pinAction(x, action) {
   try {
     if (action === "delete") { if (!confirm(`Delete the note "${x.note}"?`)) return; P.pins = await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(x.id)}`, { method: "DELETE" }); }
     else if (action === "done") { const d = prompt("What changed? (kept with the note)", "Fixed"); if (d == null) return; P.pins = await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(x.id)}`, { method: "PATCH", body: JSON.stringify({ done: d || "done" }) }); }
-    else if (action === "reopen") P.pins = await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(x.id)}`, { method: "PATCH", body: JSON.stringify({ status: "open", sent: false }) });
+    else if (action === "reopen") {
+      await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(x.id)}`, { method: "PATCH", body: JSON.stringify({ reply: "Reopened", by: "person" }) });
+      P.pins = await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(x.id)}`, { method: "PATCH", body: JSON.stringify({ status: "open", sent: false }) });
+    }
     paintNotes();
   } catch (e) { toast(`Couldn't save: ${e.message}`); }
 }
@@ -969,7 +1090,7 @@ function paintNotes() {
 
 /* ---------- a note: click the picture (a spot), or N (the playhead). Saved to the film at once ---------- */
 function closeComposer() { if (composer) { composer.remove(); composer = null; $(".fv-spots .draft")?.remove(); } }
-function compose({ t = filmT(), x = null, y = null, end = null, pin = null } = {}) {
+function compose({ t = filmT(), x = null, y = null, end = null, pin = null, prefill = "" } = {}) {
   if (!P) return;
   if (vid && !vid.paused) vid.pause();
   closeComposer();
@@ -979,8 +1100,8 @@ function compose({ t = filmT(), x = null, y = null, end = null, pin = null } = {
   const film = $(".fv-film"); if (!film) return;
   if (x != null && !pin) $(".fv-spots").append(h(`<span class="fv-spot draft" style="left:${x * 100}%;top:${y * 100}%">${pins().length + 1}</span>`));
   composer = h(`<div class="fv-compose" role="dialog" aria-label="A note">
-    <div class="fv-compose-h">${icon("message-square-plus")}<b>${pin ? "Edit the note" : "Note"} at ${fmtT(t)}</b>${b ? `<span title="${esc(`${SP.Ai} gets scene ${b.n} at ${tsf(t)}, frame ${Math.round(t * fps())}${R && !R.live ? `, in ${short(R)}` : ""}`)}">Scene ${b.n}</span>` : ""}</div>
-    <textarea rows="3" placeholder="What should change here?">${esc(pin?.note || "")}</textarea>
+    <div class="fv-compose-h">${icon("message-square-plus")}<b>${pin ? "Edit the note" : "Note"} ${end != null ? `from ${fmtT(t)} to ${fmtT(end)}` : `at ${fmtT(t)}`}</b>${b ? `<span title="${esc(`${SP.Ai} gets scene ${b.n} at ${tsf(t)}, frame ${Math.round(t * fps())}${R && !R.live ? `, in ${short(R)}` : ""}`)}">Scene ${b.n}</span>` : ""}</div>
+    <textarea rows="3" placeholder="What should change here?">${esc(pin?.note || prefill)}</textarea>
     <div class="fv-compose-f"><span class="dim">Enter saves it on the film. Esc cancels.</span><span class="spacer"></span><button class="icon-btn sm ghost" data-a="x" title="Cancel (Esc)">Cancel</button><button class="icon-btn sm primary" data-a="ok" title="Save the note on the film (Enter)">Save</button></div></div>`);
   film.append(composer);
   const fr = film.getBoundingClientRect(), cw = 340;
@@ -1260,7 +1381,7 @@ function onKey(e) {
 }
 
 function stop() {
-  clearTimeout(pollT); cancelAnimationFrame(raf); raf = 0; closeComposer();
+  stopPreview(); clearTimeout(pollT); cancelAnimationFrame(raf); raf = 0; closeComposer();
   document.querySelector(".fv-picker")?.remove(); document.querySelector(".fv-pop")?.remove();
   if (vid) vid.pause(); if (vid?.live) { vid.destroy(); vid = null; }
   if (rvid) rvid.pause(); if (bvid) bvid.pause();

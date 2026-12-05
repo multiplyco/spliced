@@ -29,3 +29,15 @@ is my recommendation.
 
 8. **Hardware sounds** (Settings, Control sounds). Recommend: leave the setting; it only applies to classic Build and
    the specimen sheet now. Remove with classic Build.
+
+9. **Listen to one track (music, voice or effects alone).** Recommend: not on the film screen. A render is one mixed
+   sound, so the app can't take the music out of it; the Controls tab sets the film's volume and the reference's.
+   Classic Build's Sound tab plays stems where a film has them.
+
+10. **Restore an older version.** Recommend: not a button. Versions shows every render and **Before** plays any of them
+    beside the film; going back is a note ("make scene 2 like v3 again"), so the AI does it and the plan stays right.
+    A button that swapped files would leave the plan saying the newer thing.
+
+11. **Switch the profile, Use a piece of music, Use an asset.** Recommend: as today, through the AI. Each leaves a note
+    on the film ("Make this film in Acme house", "Use bed.mp3 as the music", "Use plate.png here"), sent with the next
+    notes prompt. The film's code is the AI's; the app doesn't rewrite it.

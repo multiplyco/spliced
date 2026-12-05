@@ -311,3 +311,47 @@ body.fv-on .main { padding: 0; overflow: hidden; }
 .seg.pm-theme { display: flex; margin: 0 8px 6px 34px; }
 .seg.pm-theme button { flex: 1; height: 24px; padding: 0 8px; font-size: 11.5px; }
 .sb-foot .sb-person + .state { flex: none; margin-left: 4px; }
+
+/* ---------- Assets, Music and Profile foldouts ---------- */
+.fv-atools { display: flex; flex-direction: column; gap: 8px; }
+.fv-atools input { height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--input); background: var(--background); color: var(--foreground); font: inherit; font-size: 12.5px; outline: 0; }
+.fv-atools input:focus { border-color: var(--cue); }
+.fv-agroups { display: flex; flex-direction: column; gap: 14px; }
+.fv-ag-h { display: flex; align-items: center; gap: 6px; }
+.fv-ag-t { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--foreground); }
+.fv-ag-t .i { width: 13px; height: 13px; color: var(--muted-foreground); transition: transform 0.15s var(--ease); }
+.fv-ag.shut .fv-ag-t .i { transform: rotate(-90deg); }
+.fv-ag.shut .fv-ag-sub, .fv-ag.shut .fv-asset-grid { display: none; }
+.fv-ag-h .linkish { font-size: 11.5px; }
+.fv-ag-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--muted-foreground); }
+.fv-asset-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fv-asset[draggable] { cursor: grab; }
+.fv-asset.more, .fv-asset.add { text-decoration: none; color: var(--muted-foreground); padding: 0; text-align: left; }
+.fv-asset.more > span:first-child, .fv-asset.add > span:first-child { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; border-radius: 7px; background: var(--muted); font-size: 13px; font-weight: 600; color: var(--foreground); }
+.fv-asset.add > span:first-child { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
+.fv-asset.add:hover > span:first-child, .fv-asset.more:hover > span:first-child { background: var(--accent); }
+.fv-hit.drop { box-shadow: inset 0 0 0 2px var(--cue); border-radius: 10px; }
+.fv-mrow { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; }
+.fv-mrow:hover { background: var(--accent); }
+.fv-mplay { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--muted); color: var(--foreground); }
+.fv-mplay .i { width: 13px; height: 13px; }
+.fv-mrow.playing .fv-mplay { background: var(--cue); color: var(--on-cue); }
+.fv-mt { display: flex; flex-direction: column; min-width: 0; flex: 1; font-size: 12.5px; }
+.fv-mt b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-mt small { font-size: 11px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-muse { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted-foreground); }
+.fv-muse .i { width: 12px; height: 12px; color: var(--green); }
+.fv-mlist { display: flex; flex-direction: column; gap: 2px; }
+.fv-prof-sw { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--muted-foreground); }
+.fv-prof-sw .icon-btn { gap: 4px; }
+.fv-logo { display: grid; place-items: center; height: 72px; border-radius: 9px; background: var(--muted); padding: 10px; }
+.fv-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.fv-rules li { flex-direction: row; align-items: flex-start; gap: 6px; }
+.fv-rules li > span { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.fv-rules li .icon-btn { opacity: 0; margin: -4px -6px 0 0; }
+.fv-rules li:hover .icon-btn { opacity: 1; }
+.fv-rule-in { height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--input); background: var(--background); color: var(--foreground); font: inherit; font-size: 12.5px; outline: 0; }
+.fv-rule-in:focus { border-color: var(--cue); }
+.fv-prof-f { display: flex; gap: 14px; }
+.fv-ruler { cursor: ew-resize; }
+.fv-band { position: absolute; top: 0; bottom: 0; z-index: 4; background: color-mix(in srgb, var(--cue) 14%, transparent); box-shadow: inset 1px 0 0 var(--cue), inset -1px 0 0 var(--cue); pointer-events: none; font-size: 10.5px; color: var(--foreground); padding: 2px 5px; white-space: nowrap; overflow: hidden; }

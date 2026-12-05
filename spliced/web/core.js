@@ -199,8 +199,9 @@ SP.topItems = () => TOP.slice();
           "film.scene-menu" fn(film, scene) -> items for a scene's menu;
           "film.compose" fn({film, t, scene, x, y}) -> true when the plug-in takes the new note into its own composer
           (the screen then opens none; the plug-in saves it, POST /api/productions/<slug>/pins);
-          "film.make-like" fn({film, profile, about}) -> true when the plug-in starts the new film itself (with none,
-          Make one like this copies the prompt for the person's AI). */
+          "film.make-like" fn({film, profile, about, title}) -> true when the plug-in starts the new film itself: film is
+          the reference's slug, profile a profile's slug or "none" for a study, about what the person wrote (may be
+          empty), title the reference's title (with none, Make one like this copies the prompt for the person's AI). */
 const FILM_TABS = [], FILM_FOLDS = [];
 const okId = (id) => /^[a-z][a-z-]{0,23}$/.test(String(id || ""));
 const FILM_OWN = new Set(["notes", "controls", "words", "assets", "music", "profile", "versions"]);

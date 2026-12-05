@@ -665,7 +665,12 @@ def update_pin(slug, pid, patch=None, done=None, done_in=None, delete=False, rep
                 pin["beat"] = _beat_at(p, pin["t"], pin.get("render"))
             elif k == "status" and v in ("open", "done"):
                 pin["status"] = v
-                if v == "open":   # reopened: a new note for the AI again
+                if v == "open":   # reopened: a new note for the AI again, with what was tried kept in its thread
+                    if pin.get("done"):
+                        dv = render_version(pin.get("done_in"))
+                        was = f" in v{dv}" if isinstance(dv, int) else ""
+                        pin.setdefault("replies", []).append({"at": now_iso(), "by": "person", "reopened": True,
+                                                              "text": f"Reopened: not fixed by \"{_clip(pin['done'], 160)}\"{was}"})
                     for x in ("done", "done_at", "done_in", "sent_at"):
                         pin.pop(x, None)
             elif k in ("x", "y"):
@@ -770,7 +775,10 @@ def note_line(p, x, words=None):
         line += f"  Scene {b['n']} is LOCKED: ask the person before changing it."
     reply = (x.get("replies") or [])[-1:]
     if reply:
-        line += f"  reply: {_clip(reply[0].get('text'), 100)}"
+        r = reply[0]
+        who = "the person" if r.get("by") in (None, "", "person") else r["by"]
+        line += f"  REOPENED by the person: {_clip(str(r.get('text') or '').removeprefix('Reopened: '), 200)}" if r.get("reopened") and x.get("status") != "done" \
+            else f"  last word from {who}: {_clip(r.get('text'), 140)}"
     if x.get("status") == "done":
         dv = render_version(x.get("done_in"))
         line += f"  -> done in {('v' + str(dv)) if isinstance(dv, int) else x.get('done_in') or '?'}: {x.get('done')}"

@@ -919,7 +919,6 @@ async function pinAction(x, action) {
     if (action === "delete") { if (!confirm(`Delete the note "${x.note}"?`)) return; P.pins = await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(x.id)}`, { method: "DELETE" }); }
     else if (action === "done") { const d = prompt("What changed? (kept with the note)", "Fixed"); if (d == null) return; P.pins = await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(x.id)}`, { method: "PATCH", body: JSON.stringify({ done: d || "done" }) }); }
     else if (action === "reopen") {
-      await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(x.id)}`, { method: "PATCH", body: JSON.stringify({ reply: "Reopened", by: "person" }) });
       P.pins = await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(x.id)}`, { method: "PATCH", body: JSON.stringify({ status: "open", sent: false }) });
     }
     paintNotes();

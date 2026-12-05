@@ -55,7 +55,7 @@ has the beats (`spliced board show "<name>" --md`); otherwise ask in one message
 sources (the product, its docs, the person), never guesses. A board names the reference scenes each beat borrows: read
 their breakdowns (`library/references/<film>/breakdown.md`: how it moves, recreate) and borrow their grammar.
 
-**2. Storyboard.** `STORYBOARD.md` is the plan Build shows: front matter (title, format, profile, message), then one
+**2. Storyboard.** `STORYBOARD.md` is the plan Spliced shows: front matter (title, format, profile, message), then one
 `## Frame N: Title (compositions/<beat>.html)` per beat with `- status:`, `- scene:` (what's on screen and how it
 moves) and `- voiceover:` lines, and prose under it for the detail. Write it for the whole film before code, and get
 a yes from the person when they're there to give one.

@@ -76,6 +76,20 @@ else:
     raise SystemExit('a missing note was accepted')""")
         self.assertNotIn("sent_at", {x["id"]: x for x in self.storyboard()["pins"]}[a["id"]], "all or none")
 
+    def test_a_reopened_note_keeps_what_was_tried(self):
+        pin = self.py("print(json.dumps(film.add_pin('demo', 2.5, 'Make the phone bigger')))")
+        self.py(f"film.update_pin('demo', '{pin['id']}', reply='Bigger, but not enough room yet', by='claude')")
+        out = self.cli("film", "context", "demo")[1]
+        self.assertIn("last word from claude: Bigger, but not enough room yet", out)
+        self.py(f"film.update_pin('demo', '{pin['id']}', done='Phone at 80%', done_in='demo-v1.mp4')")
+        self.py(f"film.update_pin('demo', '{pin['id']}', {{'status': 'open'}})")
+        x = {x["id"]: x for x in self.storyboard()["pins"]}[pin["id"]]
+        self.assertEqual(x["status"], "open")
+        self.assertNotIn("done", x)
+        self.assertEqual(x["replies"][-1]["text"], 'Reopened: not fixed by "Phone at 80%" in v1')
+        out = self.cli("film", "context", "demo")[1]
+        self.assertIn('REOPENED by the person: not fixed by "Phone at 80%" in v1', out)
+
     def test_watch_prints_the_exact_place_and_marks_the_notes_sent(self):
         pin = self.py("print(json.dumps(film.add_pin('demo', 2.5, 'Make the phone bigger', x=0.5, y=0.25)))")
         code, out = self.cli("film", "watch", "demo", "--quiet", "0", "--timeout", "20")

@@ -43,13 +43,14 @@ spliced mcp
 | `film_new` | Start a film from a board |
 | `film_status` | A film beat by beat: each beat's window, status, references and open notes, and its renders |
 | `film_compile` | Build a HyperFrames film from its `film.json`; with no film, the scene types and moves it can use |
-| `film_edit` | Change a `film.json` film in small steps (set, retime, move, add, remove), all or none, then rebuild it |
+| `film_edit` | Change a `film.json` film in small steps (set, retime, move, add, remove), all or none, then rebuild it. A locked scene is refused until you say yes |
 | `film_check` | HyperFrames' check of a film, cut to what to fix, each with its scene |
 | `film_guide` | One short section on making a HyperFrames film: a kind of scene, the edits, motion, variables, a check finding, the craft |
 | `film_context` | A short brief of a film for a new session: plan, open notes by beat, cues, file map, assets, sound, next commands |
 | `film_notes` | The notes you pinned to moments of a film, open ones first |
 | `film_note` | File, answer or close a note |
-| `film_mark` | Set a beat's status as the agent works |
+| `film_mark` | Set a beat's status as the agent works. It never locks or unlocks a scene (`approved`): only you do, in the app |
+| `film_refs` | The library scenes a beat borrows: read them, or set, add or remove one (at most six) |
 | `film_sheet` | A film's newest render against its plan, beat by beat, as one picture |
 | `film_render` | Render a film, or one beat of it, in the background: a Remotion film with Remotion, a HyperFrames film with HyperFrames (its quality, its variables, or one video per row) |
 | `film_voice` | A film's voice-over, read with the agent's own ElevenLabs connector |

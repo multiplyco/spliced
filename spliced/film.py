@@ -35,7 +35,8 @@ usage:
   spliced film check <slug>                        # HyperFrames' check, cut to what to fix, each with its scene
   spliced film guide [<topic> [<arg>]]             # one short section: scenes, scene <type>, edits, motion, variables, check, craft, sound
   spliced film move <slug> <folder>                # put a film in one of the project's folders (- for none), renders too
-  spliced film mark <slug> <beat> <status> [--done "what changed"]
+  spliced film mark <slug> <beat> <status> [--done "what changed"]   # approved locks a scene: the person's
+  spliced film refs <slug> <beat> [--set k1,k2 | --add k | --remove k]  # the library scenes a beat borrows
   spliced film render <slug> [--beat <id>] [--scale 0.5] [--note "..."]
   spliced film render <slug> ... --background        # start it and return; then: spliced film render-status <slug>
   spliced film render <slug> [--quality draft|looks|delivery] [--variables '{"k": "v"}'] [--batch rows.json]   # HyperFrames
@@ -54,6 +55,8 @@ usage:
 
 Statuses: todo -> wip (being built) -> review (rendered, waiting for the person) -> changes (notes left) / approved.
 `mark ... --done` files the open note in the beat's log with what was changed, and clears it.
+An approved scene is locked: the person's "this scene is done". A note on it leaves it locked; ask the person before
+changing it (`film edit ... --unlock` once they say yes).
 """
 import datetime as dt, hashlib, json, os, re, stat, subprocess, sys, time
 
@@ -215,6 +218,13 @@ def _film_dir(slug, films_dir=None):
     return d
 
 
+def _lock_fields(b):
+    """A beat whose status is approved is locked: the person's "this scene is done". Who locked it and when, when the
+    app said so (update_beat)."""
+    locked = b.get("status") == "approved"
+    return {"locked": locked, "locked_at": b.get("locked_at") if locked else None, "locked_by": b.get("locked_by") if locked else None}
+
+
 def remotion_film(slug, films_dir=None):
     try:
         d = _film_dir(slug, films_dir)
@@ -236,7 +246,7 @@ def remotion_film(slug, films_dir=None):
             "refs": [r for r in b.get("refs", [])], "missing_refs": [r for r in b.get("refs", []) if r not in lib],
             "on_screen": b.get("on_screen", ""), "copy": b.get("copy", ""), "roles": b.get("roles", []),
             "sound": b.get("sound", ""), "notes": b.get("notes", ""), "cue": b.get("cue") or b["id"], "src": b.get("src", ""),
-            "vo": b.get("vo", ""), "act": b.get("act", ""),
+            "vo": b.get("vo", ""), "act": b.get("act", ""), "transition": b.get("transition", ""), **_lock_fields(b),
         })
     h = cues_hash(cues)
     code_t = max(newest_code(d), newest_code(os.path.dirname(cues_p)) if os.path.dirname(cues_p) != d else 0)
@@ -258,7 +268,7 @@ def remotion_film(slug, films_dir=None):
         "format": sb.get("format", "1920x1080"), "fps": sb.get("fps", 60), "profile": sb.get("profile", paths.DEFAULT_PROFILE), "style": sb.get("style", ""),
         "board": sb.get("board", ""), "composition": sb.get("composition", ""), "cues": rel(cues_p),
         "duration": cues.get("duration") or max([b["end"] or 0 for b in beats] or [0]),
-        "beats": beats, "renders": renders, "editable": True,
+        "beats": beats, "renders": renders, "editable": True, "code_t": code_t,
         "warnings": (lambda miss: [] if not miss else [f"beat {miss[0]} has no window in cues.json scenes"] if len(miss) == 1
                      else [f"{len(miss)} beats have no window in cues.json scenes yet (not built): {', '.join(miss[:3])}, ..."])([b["id"] for b in beats if b["start"] is None])
                     + [f"beat {b['id']}: unknown reference {r}" for b in beats for r in b["missing_refs"]],
@@ -396,7 +406,7 @@ def hf_film(slug):
     duration = max(ends) if spec is not None or not root else float(root.group(1)) if comps else 0.0
     review = load_json(os.path.join(d, "review.json"), {}) or {}
     has_render = any(os.path.isdir(os.path.join(d, x)) and any(f.lower().endswith(VIDEO_EXT) for f in os.listdir(os.path.join(d, x))) for x in ("renders", "exports"))
-    used, beats = set(), []
+    used, beats, lib = set(), [], library()
     for i, c in enumerate(comps):
         fr = next((f for f in frames if f["src"] and os.path.basename(f["src"]) == os.path.basename(c["src"])), None)
         if fr is None and len(frames) == len(comps):
@@ -414,7 +424,8 @@ def hf_film(slug):
             "review": rv.get("review", ""), "log": rv.get("log", []), "refs": rv.get("refs", []),
             "on_screen": f.get("scene", ""), "copy": f.get("voiceover", "").strip('"'), "roles": [x for x in [f.get("type"), f.get("beat")] if x],
             "sound": f.get("sfx", ""), "notes": (fr or {}).get("prose", ""), "src": c["src"], "cue": c["id"],
-            "transition_in": f.get("transition_in", ""), "blueprint": f.get("blueprint", ""), "missing_refs": [],
+            "transition_in": f.get("transition_in", ""), "blueprint": f.get("blueprint", ""),
+            "missing_refs": [r for r in rv.get("refs", []) if r not in lib], **_lock_fields(rv),
         })
     code_t = newest_code(d, skip=("review.json",))
     renders = []
@@ -535,7 +546,10 @@ def board_lines(beats, board_name):
 # Kept with the plan: storyboard.json "pins" (Remotion) or review.json "pins" (HyperFrames), a list of
 #   {"id", "t": film seconds, "beat": beat id at t, "render": "companion-v33.mp4", "note", "by": "person"|"chat"|"claude",
 #    "at", "status": "open"|"done", "done": "what changed", "done_at", "done_in": "companion-v34.mp4"}
-# "at" and "done_at" are local date and time to the second (the app shows both); a "done_at" from before is a date alone.
+# and, when given: "x", "y" (the spot on the picture, 0..1 from the left and from the top), "end" (a range note's end,
+# film seconds), "sent_at" (when the note was handed to an AI: Send in the app, `film watch`, or filed from the chat).
+# "at", "done_at" and "sent_at" are local date and time to the second (the app shows them); a "done_at" from before is a
+# date alone. As served (served_pins), each pin also says its "frame" (round(t * fps)) and its render's "version".
 def _pin_store(slug, p=None):
     p = p or (remotion_film(slug) or hf_film(slug))
     if not p:
@@ -569,7 +583,34 @@ def parse_time(x):
     return s
 
 
-def add_pin(slug, t, note, by="person", render=None, beat=None):
+def now_iso():
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def _spot(v, what):
+    """A fraction of the picture (0..1), clamped and rounded to 3 decimals."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what} is a fraction of the picture, 0 to 1, not {v!r}")
+    if f != f or isinstance(v, bool):
+        raise ValueError(f"{what} is a fraction of the picture, 0 to 1")
+    return round(max(0.0, min(1.0, f)), 3)
+
+
+def _range_end(p, t, end):
+    """A range note's end: film seconds after its start, held to the film's length."""
+    try:
+        e = float(end)
+    except (TypeError, ValueError):
+        raise ValueError(f"a range note's end is film seconds, not {end!r}")
+    e = round(min(e, p["duration"] or e), 3)
+    if not e > t:
+        raise ValueError(f"a range note ends after it starts ({fmt_t(t).strip()})")
+    return e
+
+
+def add_pin(slug, t, note, by="person", render=None, beat=None, x=None, y=None, end=None):
     p, path, doc = _pin_store(slug)
     if not str(note).strip():
         raise ValueError("a note needs some words")
@@ -577,17 +618,26 @@ def add_pin(slug, t, note, by="person", render=None, beat=None):
     render = render or (p["renders"][0]["name"] if p["renders"] else "")
     beat = beat or _beat_at(p, t, render)
     pin = {"id": note_id(), "t": t, "beat": beat, "render": render, "note": str(note).strip(), "by": by,
-           "at": dt.datetime.now().isoformat(timespec="seconds"), "status": "open"}
+           "at": now_iso(), "status": "open"}
+    if x is not None:
+        pin["x"] = _spot(x, "x")
+    if y is not None:
+        pin["y"] = _spot(y, "y")
+    if end is not None:
+        pin["end"] = _range_end(p, t, end)
+    if by == "chat":   # filed by the AI from the chat: it has the note already
+        pin["sent_at"] = pin["at"]
     doc.setdefault("pins", []).append(pin)
     doc["pins"].sort(key=lambda x: x["t"])
-    # a note on a rendered beat asks for a change, like the beat's own note box
+    # a note on a rendered beat asks for a change, like the beat's own note box. A locked (approved) beat stays
+    # locked: the AI asks the person before changing it.
     if beat and p["engine"] == "remotion":
         b = next((x for x in doc.get("beats", []) if x["id"] == beat), None)
-        if b and b.get("status") in ("review", "approved"):
+        if b and b.get("status") == "review":
             b["status"] = "changes"
     elif beat:
         rb = doc.setdefault("beats", {}).setdefault(beat, {})
-        if rb.get("status", "review") in ("review", "approved"):
+        if rb.get("status", "review") == "review":
             rb["status"] = "changes"
     write_json(path, doc)
     return pin
@@ -604,7 +654,7 @@ def update_pin(slug, pid, patch=None, done=None, done_in=None, delete=False, rep
     elif reply is not None:  # progress on a note that isn't fixed yet ("copy changed, voice pending"): it stays open
         pin.setdefault("replies", []).append({"at": dt.datetime.now().isoformat(timespec="seconds"), "by": by, "text": str(reply).strip()})
     elif done is not None:
-        pin.update({"status": "done", "done": done or "done", "done_at": dt.datetime.now().isoformat(timespec="seconds"),
+        pin.update({"status": "done", "done": done or "done", "done_at": now_iso(),
                     "done_in": done_in or (p["renders"][0]["name"] if p["renders"] else "")})
     else:
         for k, v in (patch or {}).items():
@@ -615,14 +665,116 @@ def update_pin(slug, pid, patch=None, done=None, done_in=None, delete=False, rep
                 pin["beat"] = _beat_at(p, pin["t"], pin.get("render"))
             elif k == "status" and v in ("open", "done"):
                 pin["status"] = v
-                if v == "open":
-                    for x in ("done", "done_at", "done_in"):
+                if v == "open":   # reopened: a new note for the AI again
+                    for x in ("done", "done_at", "done_in", "sent_at"):
                         pin.pop(x, None)
+            elif k in ("x", "y"):
+                if v is None:
+                    pin.pop(k, None)
+                else:
+                    pin[k] = _spot(v, k)
+            elif k == "end":
+                if v is None:
+                    pin.pop("end", None)
+                else:
+                    pin["end"] = _range_end(p, pin["t"], v)
+            elif k == "sent":
+                _set_sent(pin, v)
             else:
-                raise ValueError(f"notes have note, t and status, not {k!r}")
+                raise ValueError(f"notes have note, t, status, x, y, end and sent, not {k!r}")
+        if "end" in pin and not pin["end"] > pin["t"]:
+            raise ValueError(f"a range note ends after it starts ({fmt_t(pin['t']).strip()})")
         lst.sort(key=lambda x: x["t"])
     write_json(path, doc)
     return lst
+
+
+def _set_sent(pin, sent):
+    if sent:
+        pin.setdefault("sent_at", now_iso())
+    else:
+        pin.pop("sent_at", None)
+
+
+def mark_sent(slug, ids, sent=True):
+    """Say that notes were handed to an AI (sent=True), or take that back. All or none: an id that isn't one of the
+    film's notes is said, and nothing is written. Returns the pins."""
+    p, path, doc = _pin_store(slug)
+    lst = doc.get("pins", [])
+    by_id = {x["id"]: x for x in lst}
+    ids = [str(i) for i in (ids or [])]
+    missing = [i for i in ids if i not in by_id]
+    if missing:
+        raise KeyError(f"no note {', '.join(missing)} on {slug}: {', '.join(by_id) or 'none yet'}")
+    for i in ids:
+        _set_sent(by_id[i], sent)
+    if ids:
+        write_json(path, doc)
+    return lst
+
+
+# ---------- a note as the AI reads it: the exact place, the same everywhere notes are printed ----------
+def render_version(name):
+    """The version of the render a note was seen in: 3 for "demo-v3.mp4" (or "demo-v3-hook.mp4"), "live" for the live
+    preview, None when the name doesn't say."""
+    name = str(name or "")
+    if name.startswith("live"):
+        return "live"
+    m = re.search(r"-v(\d+)(?=[-.]|$)", os.path.basename(name))
+    return int(m.group(1)) if m else None
+
+
+def served_pins(p, lst=None):
+    """The pins as the app and the AI get them: each with its frame and its render's version (worked out, not stored)."""
+    fps = p.get("fps") or 30
+    out = []
+    for x in (p.get("pins", []) if lst is None else lst):
+        y = dict(x)
+        y["frame"] = round(float(x.get("t") or 0) * fps)
+        if x.get("end") is not None:
+            y["end_frame"] = round(float(x["end"]) * fps)
+        y["version"] = render_version(x.get("render"))
+        out.append(y)
+    return out
+
+
+def note_place(p, x):
+    """Where a note is, exactly: scene 2 "Online checkout", 0:07.20 (frame 216) in v4, at 66% across and 42% down."""
+    fps = p.get("fps") or 30
+    b = next((b for b in p["beats"] if b["id"] == x.get("beat")), None)
+    parts = [f"scene {b['n']} \"{_clip(b.get('title') or b['id'], 60)}\"" if b else "before the first scene"]
+    t = float(x.get("t") or 0)
+    if x.get("end") is not None:
+        e = float(x["end"])
+        parts.append(f"{fmt_t(t).strip()} to {fmt_t(e).strip()} (frames {round(t * fps)} to {round(e * fps)})")
+    else:
+        parts.append(f"{fmt_t(t).strip()} (frame {round(t * fps)})")
+    v = render_version(x.get("render"))
+    where = "the live preview" if v == "live" else f"v{v}" if v is not None else x.get("render") or ""
+    out = ", ".join(parts) + (f" in {where}" if where else "")
+    spot = [f"{round(x[k] * 100)}% {w}" for k, w in (("x", "across"), ("y", "down")) if isinstance(x.get(k), (int, float))]
+    if spot:
+        out += ", at " + " and ".join(spot)
+    return out
+
+
+def note_line(p, x, words=None):
+    """One note in the form an AI reads it, its id first so the commands that close it work:
+    [p3] scene 2 "Online checkout", 0:07.20 (frame 216) in v4, at 66% across and 42% down: Make the phone bigger."""
+    note = x.get("note", "") if words is None else words
+    line = f"[{x['id']}] {note_place(p, x)}: {note}"
+    if x.get("by") and x["by"] != "person":
+        line += f"  (from {x['by']})"
+    b = next((b for b in p["beats"] if b["id"] == x.get("beat")), None)
+    if x.get("status") != "done" and b and b.get("status") == "approved":
+        line += f"  Scene {b['n']} is LOCKED: ask the person before changing it."
+    reply = (x.get("replies") or [])[-1:]
+    if reply:
+        line += f"  reply: {_clip(reply[0].get('text'), 100)}"
+    if x.get("status") == "done":
+        dv = render_version(x.get("done_in"))
+        line += f"  -> done in {('v' + str(dv)) if isinstance(dv, int) else x.get('done_in') or '?'}: {x.get('done')}"
+    return line
 
 
 def close_notes(slug, ids, done, done_in=None):
@@ -1033,10 +1185,51 @@ def production(slug):
     p = remotion_film(slug) or hf_film(slug)
     if p:
         p["sound_notes"] = sound_notes(slug, p)
-        p["pins"] = pins(slug, p)
+        p["pins"] = served_pins(p, pins(slug, p))
+        beat_changed(p)
         p["notes_mode"] = notes_mode(slug, p)
         p["watcher"] = watcher(slug)
         p["sound_stamp"] = sound_stamp(p)
+    return p
+
+
+def _covers(r, b):
+    """Does this render show this beat? A whole render shows them all; a beat's render its beat; a run its beats."""
+    lab = r.get("beat")
+    if not lab:
+        return True
+    if lab == b["id"]:
+        return True
+    m = re.fullmatch(r"(\d+)-(\d+)", str(lab))
+    return bool(m) and int(m.group(1)) <= b["n"] <= int(m.group(2))
+
+
+def _beat_src(p, src):
+    """A beat's own source file, held inside the project: relative to the film's folder, else to the project."""
+    if not src or "#" in src:   # index.html#scene-x: a scene of a page every scene shares, not a file of its own
+        return None
+    for base in (os.path.join(ROOT, p["dir"]), ROOT):
+        try:
+            f = paths.inside(base, src)
+        except ValueError:
+            continue
+        if f.startswith(os.path.realpath(ROOT) + os.sep) and os.path.isfile(f):
+            return f
+    return None
+
+
+def beat_changed(p):
+    """Each beat's `changed`: epoch seconds of the newest of its own source file and the newest render that shows it,
+    None when neither is there. The app's "new since you looked"."""
+    for b in p["beats"]:
+        ts = []
+        f = _beat_src(p, b.get("src"))
+        if f:
+            ts.append(os.path.getmtime(f))
+        r = next((r for r in p.get("renders", []) if _covers(r, b)), None)   # renders are newest first
+        if r:
+            ts.append(r["mtime"])
+        b["changed"] = max(ts) if ts else None
     return p
 
 
@@ -1054,6 +1247,38 @@ def sound_stamp(p):
         except OSError:
             pass
     return "|".join(out)
+
+
+# ---------- the picture's cuts against the music's beat grid ----------
+CUT_ON_BEAT = 0.035   # within this of a beat, a cut is on it
+CUT_OFF_BEAT = 0.080  # more than this off, a cut is flagged
+
+
+def sound_cuts(p, grid):
+    """Each scene cut (every beat's start after the first) against the beat grid of the sound map (sound.py's `tempo`):
+    [{n, beat_id, t, off_ms, bar, beat}], off_ms after (+) or before (-) the nearest beat. None without a tempo."""
+    import bisect
+    if not grid or not grid.get("beats"):
+        return None
+    beats, bars = grid["beats"], grid.get("bars") or []
+    out = []
+    for b in (p or {}).get("beats", [])[1:]:
+        t = b.get("start")
+        if t is None:
+            continue
+        i = min(range(len(beats)), key=lambda k: abs(beats[k] - t))
+        bar = bisect.bisect_right(bars, beats[i] + 1e-3)   # 1-based bar holding that beat (0: the pickup before bar 1)
+        out.append({"n": b["n"], "beat_id": b["id"], "t": round(float(t), 3), "off_ms": round((t - beats[i]) * 1000),
+                    "bar": bar, "beat": (i - int(grid.get("phase") or 0)) % 4 + 1})
+    return out
+
+
+def cut_line(c):
+    """cut into scene 4 at 0:16.00: 140 ms after the beat (bar 9, beat 1), flagged when more than 80 ms off."""
+    off = c["off_ms"]
+    where = "on the beat" if abs(off) <= CUT_ON_BEAT * 1000 else f"{abs(off)} ms {'after' if off > 0 else 'before'} the beat"
+    flag = "  OFF THE BEAT" if abs(off) > CUT_OFF_BEAT * 1000 else ""
+    return f"cut into scene {c['n']} at {fmt_t(c['t']).strip()}: {where} (bar {c['bar']}, beat {c['beat']}){flag}"
 
 
 # ---------- sound notes: notes on music ranges, voice ranges and single sound effects ----------
@@ -1333,8 +1558,34 @@ def _sb_path(slug):
     return os.path.join(_film_dir(slug), "storyboard.json")
 
 
-def update_beat(slug, beat_id, patch, done=None):
-    """Set status / review (and the script's copy / vo) on a beat. With `done`, file the open review note in the beat's log first."""
+MAX_REFS = 6   # the scenes one beat borrows, at most
+
+
+def check_refs(refs, had=()):
+    """A beat's references as given: a list of library scene keys (film/sNN or uploads/<id>), each one there (or one the
+    beat had already, so a reference since removed doesn't block the rest), at most MAX_REFS, each once. ValueError with
+    a sentence naming the one that isn't."""
+    if isinstance(refs, str):
+        refs = [x for x in refs.split(",")]
+    if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
+        raise ValueError("refs is a list of library scenes, like [\"acme-launch/s04\", \"uploads/<id>\"]")
+    refs = list(dict.fromkeys(r.strip() for r in refs if r.strip()))
+    if len(refs) > MAX_REFS:
+        raise ValueError(f"a scene borrows at most {MAX_REFS} references, not {len(refs)}")
+    global _LIB
+    _LIB = None   # read the library again: a film may have come in since
+    lib = library()
+    for r in refs:
+        if r not in lib and r not in had:
+            raise ValueError(f"{r} is not a scene in the library or the uploads ({paths.CLI} board find <words> finds one)")
+    return refs
+
+
+def update_beat(slug, beat_id, patch, done=None, by="person"):
+    """Set status / review (and the script's copy / vo, and the scenes it borrows, refs) on a beat. With `done`, file
+    the open review note in the beat's log first. Setting approved locks the beat (locked_at, locked_by: `by`); any
+    other status unlocks it. A note on a locked beat leaves it locked (the AI asks the person before changing it)."""
+    patch = dict(patch)
     if "status" in patch and patch["status"] not in STATUSES:
         raise ValueError(f"status must be one of {', '.join(STATUSES)}")
     p = production(slug)
@@ -1342,6 +1593,8 @@ def update_beat(slug, beat_id, patch, done=None):
         raise KeyError(f"no film called {slug}")
     if not any(b["id"] == beat_id for b in p["beats"]):
         raise KeyError(f"{slug} has no beat {beat_id}: {', '.join(b['id'] for b in p['beats'])}")
+    if "refs" in patch:
+        patch["refs"] = check_refs(patch["refs"], next(x for x in p["beats"] if x["id"] == beat_id).get("refs") or ())
     latest = p["renders"][0]["name"] if p["renders"] else ""
     if p["engine"] == "remotion":
         path = _sb_path(slug)
@@ -1351,12 +1604,21 @@ def update_beat(slug, beat_id, patch, done=None):
         path = os.path.join(ROOT, p["review_file"])
         sb = load_json(path, {}) or {}
         b = sb.setdefault("beats", {}).setdefault(beat_id, {})
+    was = next(x for x in p["beats"] if x["id"] == beat_id)["status"]
+    if was == "approved" and patch.get("status") == "changes" and patch.get("review"):
+        del patch["status"]   # a note on a locked scene doesn't unlock it
     if done is not None:
         b.setdefault("log", []).append({"at": today(), "render": latest, "note": b.get("review", ""), "done": done})
         b["review"] = ""
-    for k in ("status", "review", "copy", "vo"):
+    for k in ("status", "review", "copy", "vo", "refs"):
         if k in patch:
             b[k] = patch[k]
+    if "status" in patch:
+        if patch["status"] == "approved" and not (was == "approved" and b.get("locked_at")):
+            b["locked_at"], b["locked_by"] = now_iso(), str(by or "person")
+        elif patch["status"] != "approved":
+            b.pop("locked_at", None)
+            b.pop("locked_by", None)
     if p["engine"] != "remotion":
         for k in [k for k, v in b.items() if v in ("", [], None)]:
             del b[k]
@@ -1516,6 +1778,8 @@ def cmd_status(a):
     print()
     for b in p["beats"]:
         print(f"{b['n']:>2}. [{b['status']:<8}] {b['id']:<22} {fmt_t(b['start'])}-{fmt_t(b['end'])}  {b['title']}")
+        if b.get("locked"):
+            print("       LOCKED: ask the person before changing this scene")
         for r in b["refs"]:
             s = lib.get(r)
             print(f"       ref {r}: {s['title'] if s else 'NOT IN LIBRARY'}")
@@ -1545,11 +1809,9 @@ def cmd_status(a):
         print(f"\nNotes: AUTO. Open notes are yours to fix as they come in. When you're done with them, keep listening: "
               f"run `{paths.CLI} film watch {p['slug']}` in the background; it returns with the next notes.")
     if op:
-        nb = {b["id"]: b for b in p["beats"]}
         print(f"\nOpen notes at a moment ({len(op)}; close each with `{paths.CLI} film note-done {p['slug']} <id> --done \"...\"`):")
         for x in op:
-            b = nb.get(x.get("beat"))
-            print(f"  [{x['id']}] {fmt_t(x['t'])} beat {b['n'] if b else '?'} {x.get('beat') or ''} (seen in {x.get('render') or '?'}, from {x.get('by', 'person')}): {x['note']}")
+            print(f"  {note_line(p, x)}")
     todo = [b for b in p["beats"] if b["status"] in ("changes",)] or [b for b in p["beats"] if b["status"] in ("todo", "wip")]
     if todo:
         print(f"\nNext: beat {todo[0]['n']} `{todo[0]['id']}` ({todo[0]['status']})")
@@ -1711,6 +1973,22 @@ def _assets_lines(slug):
     return out
 
 
+def _plan_line(b, words, lib):
+    """A beat's plan in one line, for an AI that no longer sees it on screen: what is on screen (when the words above
+    aren't it), the motion roles, the change into it, and the scenes it borrows with their titles."""
+    out = []
+    if b.get("on_screen") and b["on_screen"] != words:
+        out.append(f"on screen \"{_clip(b['on_screen'], 140)}\"")
+    if b.get("roles"):
+        out.append("roles " + ", ".join(map(str, b["roles"])))
+    tr = b.get("transition_in") or b.get("transition")
+    if tr:
+        out.append(f"in {_clip(tr, 40)}")
+    if b.get("refs"):
+        out.append("refs " + ", ".join(f"{r} \"{_clip((lib.get(r) or {}).get('title') or 'not in the library', 40)}\"" for r in b["refs"][:MAX_REFS]))
+    return "; ".join(out)
+
+
 def context(slug, limit=CONTEXT_LIMIT):
     """Everything a new session needs to pick a film up, as plain text of about 3k tokens: the plan, open notes by beat,
     the cues, a map of the film's files, its assets and sound, and the next commands. Built from what `film status`
@@ -1759,17 +2037,26 @@ def context(slug, limit=CONTEXT_LIMIT):
         else:
             bid = next((b["id"] for b in reversed(p["beats"]) if b["start"] is not None and t is not None and t >= b["start"] - 0.001), None)
         pin = pin_beat.get(nid) if kind == "note" else None
-        reply = (pin or {}).get("replies", [])[-1:] if pin else []
-        line = (f"[{nid}] {fmt_t(t).strip()} " if kind == "note" else f"[{nid}] beat note: " if kind == "beat" else f"[{nid}] sound {fmt_t(t).strip()}: ")
-        line += _clip(note, 260) + (f"  (in {pin['render']})" if pin and pin.get("render") else "") + (f"  reply: {_clip(reply[0].get('text'), 100)}" if reply else "")
+        if pin:
+            line = note_line(p, pin, _clip(note, 260))
+        else:
+            line = (f"[{nid}] beat note: " if kind == "beat" else f"[{nid}] sound {fmt_t(t).strip()}: ") + _clip(note, 260)
         (under.setdefault(bid, []) if bid in nb else other).append(line)
     n_open = sum(map(len, under.values())) + len(other)
     cues = load_json(os.path.join(ROOT, p["cues"]), {}) or {} if p.get("cues") else {}
     L += ["", f"Beats ({n_open} open note{'s' if n_open != 1 else ''}; ids in [brackets]):"]
-    shown = 0
+    shown, act, lib = 0, None, library()
+    several_acts = len({b.get("act") for b in p["beats"]}) > 1 or any(b.get("act") not in (None, "", "Film") for b in p["beats"])
     for b in p["beats"]:
+        if several_acts and b.get("act") != act:
+            act = b.get("act")
+            L.append(f"  {act}:")
         words = b.get("copy") or b.get("on_screen") or ""
-        L.append(f"{b['n']:>2}. {b['id']}  {fmt_t(b['start']).strip()}-{fmt_t(b['end']).strip()}  [{b['status']}]" + (f"  \"{_clip(words, 140)}\"" if words else ""))
+        L.append(f"{b['n']:>2}. {b['id']}  {fmt_t(b['start']).strip()}-{fmt_t(b['end']).strip()}  [{b['status']}]" + (f"  \"{_clip(words, 140)}\"" if words else "")
+                 + ("  LOCKED: ask the person before changing this scene" if b.get("locked") else ""))
+        plan = _plan_line(b, words, lib)
+        if plan:
+            L.append(f"      plan: {plan}")
         if b.get("vo"):
             L.append(f"      vo: \"{_clip(b['vo'], 120)}\"")
         for c in _beat_cues(cues, b) if cues else []:
@@ -1800,14 +2087,15 @@ def context(slug, limit=CONTEXT_LIMIT):
         L.append(f"  ... {len(files) - 25} more files")
     if p["engine"] == "remotion":
         L += [""] + _assets_lines(slug)
-    first = next((b for b in p["beats"] if under.get(b["id"])), None) or next((b for b in p["beats"] if b["status"] in ("changes", "todo", "wip")), None)
+    first = next((b for b in p["beats"] if under.get(b["id"]) and not b.get("locked")), None) or next((b for b in p["beats"] if b["status"] in ("changes", "todo", "wip")), None)
     bid = first["id"] if first else "<beat>"
     L += ["", "Next:",
           f"  render one beat:     {cli} film render {slug} --beat {bid} --fixes <note ids> --note \"what changed\" --background",
           f"  then:                {cli} film render-status {slug}, and look: {cli} film sheet {slug} --beat {bid}",
           f"  file the person's feedback: {cli} film note {slug} <0:12.50 | beat> \"...\" --by chat",
           f"  close fixed notes:   {cli} film done {slug} <ids> --done \"what changed\"   (partly done: {cli} film note-reply {slug} <id> \"...\")",
-          f"  set a beat's status: {cli} film mark {slug} <beat> wip|review"]
+          f"  set a beat's status: {cli} film mark {slug} <beat> wip|review   (approved is the person's lock: ask before changing a locked scene)",
+          f"  a beat's references: {cli} film refs {slug} <beat> --add <film/sNN>"]
     text = "\n".join(L)
     if len(text) > limit:
         cut = text[:limit].rsplit("\n", 1)[0]
@@ -2026,11 +2314,24 @@ def cmd_edit(a):
                 ops = json.load(f)
         else:
             ops = parse_ops(a.edit)
-        done, r = hf.edit_film(d, ops, lambda spec: film_profile(spec, d))
+        p = hf_film(a.slug)
+        locked = {b["id"]: b["n"] for b in (p or {}).get("beats", []) if b.get("locked")}
+        unlocked = []
+        done, r = hf.edit_film(d, ops, lambda spec: film_profile(spec, d), locked=locked, unlock=a.unlock, unlocked=unlocked)
     except (hf.SpecError, ValueError, OSError) as e:
         sys.exit(f"{a.slug}: {e}")
     print(f"{a.slug}: " + "; ".join(done))
     print(f"{r['scenes']} scenes, {r['duration']:g}s" + (f"; missing media: {', '.join(r['missing'])}" if r["missing"] else ""))
+    for sid in dict.fromkeys(unlocked):   # changed with the person's yes: no longer the scene they locked
+        try:
+            update_beat(a.slug, sid, {"status": "wip"})
+            print(f"unlocked scene {locked[sid]} ({sid}): it is wip now, for the person to look at again")
+        except KeyError:
+            pass
+    film_ops = [o for o in (ops if isinstance(ops, list) else [ops]) if isinstance(o, dict) and o.get("op") == "film"]
+    rest = [sid for sid in locked if sid not in unlocked]
+    if rest and any(set((o.get("set") or {})) & {"theme", "motion", "profile", "format"} for o in film_ops):
+        print(f"! this changes how locked scenes look too ({', '.join(rest)}): tell the person")
 
 
 def cmd_check(a):
@@ -2074,7 +2375,16 @@ def cmd_guide(a):
     print(hfguide.guide(a.topic, a.arg, prof))
 
 
+LOCK_REFUSED = "Only the person locks or unlocks a scene, in the app"
+
+
 def cmd_mark(a):
+    if getattr(a, "agent", False):
+        p = production(a.slug) or sys.exit(f"no film called {a.slug} ({paths.CLI} film list)")
+        b = next((x for x in p["beats"] if x["id"] == a.beat), None)
+        if a.status == "approved" or (b and b["status"] == "approved" and a.status != "approved"):
+            sys.exit(f"{LOCK_REFUSED}" + (f": scene {b['n']} ({b['id']}) is locked; ask the person before changing it." if b and b["status"] == "approved" else
+                                           ". Set todo, wip or review as you work."))
     p = update_beat(a.slug, a.beat, {"status": a.status}, done=a.done)
     b = next(x for x in p["beats"] if x["id"] == a.beat)
     print(f"{a.slug}/{a.beat}: {b['status']}" + (" (note filed in the log)" if a.done is not None else ""))
@@ -2497,6 +2807,43 @@ def cmd_takes(a):
     print(f"\n* = chosen. Use another: {paths.CLI} film take-use " + a.slug + " <track> <take id>")
 
 
+def _beat_arg(p, beat):
+    """A beat by its id or its number."""
+    b = next((x for x in p["beats"] if x["id"] == beat or str(x["n"]) == str(beat)), None)
+    if not b:
+        raise KeyError(f"{p['slug']} has no beat {beat}: {', '.join(x['id'] for x in p['beats'])}")
+    return b
+
+
+def refs_lines(p, b, lib=None):
+    lib = lib if lib is not None else library()
+    if not b.get("refs"):
+        return [f"scene {b['n']} ({b['id']}) borrows no reference"]
+    return [f"scene {b['n']} ({b['id']}) borrows:"] + [f"  {r}: {(lib.get(r) or {}).get('title') or 'NOT IN LIBRARY'}" for r in b["refs"]]
+
+
+def cmd_refs(a):
+    """The library scenes a beat borrows: read them, or set, add or remove one (where Build reads them: storyboard.json
+    for Remotion, review.json for HyperFrames)."""
+    p = production(a.slug) or sys.exit(f"no film called {a.slug} ({paths.CLI} film list)")
+    b = _beat_arg(p, a.beat)
+    refs = list(b.get("refs") or [])
+    if a.set is not None:
+        refs = [x.strip() for x in a.set.split(",") if x.strip()]
+    for k in a.add or []:
+        refs += [k.strip()] if k.strip() not in refs else []
+    for k in a.remove or []:
+        if k.strip() not in refs:
+            sys.exit(f"scene {b['n']} ({b['id']}) doesn't borrow {k.strip()}: " + (", ".join(refs) or "it borrows none"))
+        refs.remove(k.strip())
+    if a.set is not None or a.add or a.remove:
+        if b.get("locked"):
+            print(f"! scene {b['n']} is locked: ask the person before changing what it borrows")
+        p = update_beat(a.slug, b["id"], {"refs": refs})
+        b = _beat_arg(p, b["id"])
+    print("\n".join(refs_lines(p, b)))
+
+
 def cmd_note(a):
     p = production(a.slug) or sys.exit(f"no film called {a.slug}")
     try:
@@ -2512,11 +2859,10 @@ def cmd_note(a):
 
 def cmd_notes(a):
     p = production(a.slug) or sys.exit(f"no film called {a.slug}")
-    for x in p.get("pins", []):
+    for x in sorted(p.get("pins", []), key=lambda x: x.get("status") == "done"):   # open first, each in film order
         if x.get("status") == "done" and not a.all:
             continue
-        done = f"  -> done in {x.get('done_in') or '?'}: {x.get('done')}" if x.get("status") == "done" else ""
-        print(f"[{x['id']}] {fmt_t(x['t'])} {x.get('beat') or '?':<28} {x.get('render') or '':<22} {x.get('by', '')}: {x['note']}{done}")
+        print(note_line(p, x))
 
 
 def cmd_note_done(a):
@@ -2554,8 +2900,15 @@ def cmd_watch(a):
     seen |= set(pending)
     write_json(wf, {"state": "working", "at": time.time(), "pid": os.getpid(), "seen": sorted(seen), "notes": [v[1] for v in pending.values()]})
     print(f"{len(pending)} new note{'s' if len(pending) > 1 else ''} on {a.slug} (auto mode):")
+    by_id = {x["id"]: x for x in p.get("pins", [])}
     for kind, nid, t, text in sorted(pending.values(), key=lambda v: v[2] or 0):
-        print(f"  [{nid}] {kind} at {fmt_t(t)}: {text}")
+        print(f"  {note_line(p, by_id[nid])}" if kind == "note" and nid in by_id else f"  [{nid}] {kind} at {fmt_t(t)}: {text}")
+    sent = [v[1] for v in pending.values() if v[0] == "note" and v[1] in by_id and not by_id[v[1]].get("sent_at")]
+    if sent:   # handed to this AI: the app says so
+        try:
+            mark_sent(a.slug, sent)
+        except KeyError:   # one was deleted meanwhile
+            pass
     print(f"\nFix them the /make-film way (`{paths.CLI} film status {a.slug}` for the plan), close each in the render "
           f"that fixes it (--fixes) or with `{paths.CLI} film done`, then run `{paths.CLI} film watch {a.slug}` in the background again.")
 
@@ -2596,8 +2949,15 @@ def main():
     s.add_argument("--folder", help="one of the project's folders (default: the board's, or the folder you are in)"); s.set_defaults(fn=cmd_new)
     s = sub.add_parser("move", help="put a film in one of the project's folders (- for none); its renders move with it")
     s.add_argument("slug"); s.add_argument("folder"); s.set_defaults(fn=cmd_move)
-    s = sub.add_parser("mark"); s.add_argument("slug"); s.add_argument("beat"); s.add_argument("status", choices=STATUSES)
-    s.add_argument("--done", help="what you changed: files the open note in the beat's log and clears it"); s.set_defaults(fn=cmd_mark)
+    s = sub.add_parser("mark", help="set a beat's status; approved locks the scene (the person's), any other unlocks it")
+    s.add_argument("slug"); s.add_argument("beat"); s.add_argument("status", choices=STATUSES)
+    s.add_argument("--done", help="what you changed: files the open note in the beat's log and clears it")
+    s.add_argument("--agent", action="store_true", help="an AI marking as it works: never locks or unlocks a scene (approved)"); s.set_defaults(fn=cmd_mark)
+    s = sub.add_parser("refs", help="the library scenes a beat borrows (at most 6): read them, or --set, --add, --remove")
+    s.add_argument("slug"); s.add_argument("beat", help="the beat's id or number")
+    s.add_argument("--set", help="the whole list, comma-separated (\"\" for none): film/s04,uploads/<id>")
+    s.add_argument("--add", action="append", help="one more scene (film/sNN or uploads/<id>)")
+    s.add_argument("--remove", action="append", help="a scene it no longer borrows"); s.set_defaults(fn=cmd_refs)
     s = sub.add_parser("render"); s.add_argument("slug"); s.add_argument("--beat", help="a beat id, or a run of beats: first..last (ids or numbers, e.g. 1..2)"); s.add_argument("--scale", type=float, default=0.5)
     s.add_argument("--pad", type=float, default=0.5, help="seconds of context either side of a beat"); s.add_argument("--note")
     s.add_argument("--fixes", help="the notes this render fixes (note, beat or sound note ids, comma-separated): closed as done in it")
@@ -2649,7 +3009,8 @@ def main():
     s.add_argument("--all", action="store_true", help="bring every code film's kit up to date"); s.set_defaults(fn=cmd_kit)
     s = sub.add_parser("edit", help="change a film.json film in small steps, then compile it (JSON edits, or: set|retime|move|remove ...)")
     s.add_argument("slug"); s.add_argument("edit", nargs="*", help="an edit: JSON, or e.g. set fast value=17 / retime fast 2.5 / move fast after open")
-    s.add_argument("--file", help="edits from a JSON file (- for stdin)"); s.set_defaults(fn=cmd_edit)
+    s.add_argument("--file", help="edits from a JSON file (- for stdin)")
+    s.add_argument("--unlock", action="store_true", help="the person said yes: change a locked (approved) scene, and unlock it"); s.set_defaults(fn=cmd_edit)
     s = sub.add_parser("check", help="HyperFrames' check of a film (lint, layout, contrast, timing), in a few lines")
     s.add_argument("slug"); s.add_argument("--limit", type=int, default=8); s.add_argument("--all", action="store_true", help="every finding, also the ones a compiled film always has")
     s.add_argument("--timeout", type=int, default=600); s.set_defaults(fn=cmd_check)

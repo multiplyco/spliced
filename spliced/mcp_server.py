@@ -175,8 +175,27 @@ def film_note(a):
 
 
 def film_mark(a):
-    args = ["film", "mark", need(a, "film", SLUG), need(a, "beat"), need(a, "status", "todo|wip|review|changes|approved", "todo, wip, review, changes or approved")]
+    if a.get("status") == "approved":
+        return text(False, "Only the person locks or unlocks a scene, in the app. Set todo, wip or review as you work.")
+    args = ["film", "mark", need(a, "film", SLUG), need(a, "beat"), need(a, "status", "todo|wip|review|changes", "todo, wip, review or changes"), "--agent"]
     return text(*run(*args, *(["--done", str(a["done"])] if a.get("done") else [])))
+
+
+def film_refs(a):
+    args = ["film", "refs", need(a, "film", SLUG), need(a, "beat", what="the beat's id or number")]
+    for key in ("set", "add", "remove"):
+        v = a.get(key)
+        if v is None:
+            continue
+        v = [v] if isinstance(v, str) else v
+        if not isinstance(v, list) or not all(isinstance(x, str) and re.fullmatch(SCENE + r"|uploads/[\w-]+", x.strip()) for x in v if x.strip()):
+            raise Bad(f"`{key}` is a list of library scenes like acme-launch/s04 or uploads/<id>")
+        if key == "set":
+            args += ["--set", ",".join(x.strip() for x in v)]
+        else:
+            for x in v:
+                args += [f"--{key}", x.strip()]
+    return text(*run(*args))
 
 
 def film_new(a):
@@ -433,7 +452,8 @@ TOOLS = [
      "Write the spec instead of HyperFrames HTML; never edit what this writes. With no film: the scene types, their fields and the moves.", S({"film": FILM})),
     ("film_edit", film_edit, "Change a film.json film in small steps, then rebuild it: one call, any number of edits, all or none. "
      "set {scene, set: {field: value}} (null removes), retime {scene, dur}, move {scene, before|after: id | to: n}, add {scene: {id, type, dur, ...}, after}, "
-     "remove {scene}, film {set: {title|format|profile|theme|motion|variables|audio: value}}. Replies in a line or two; never read or write index.html.",
+     "remove {scene}, film {set: {title|format|profile|theme|motion|variables|audio: value}}. Replies in a line or two; never read or write index.html. "
+     "A locked scene (approved: the person's) is refused: ask the person first, and with their yes add \"unlock\": true to that edit (the scene is then unlocked, wip).",
      S({"film": FILM, "edits": {"type": "array", "items": {"type": "object"}, "description": "The edits, in order"}}, ["film", "edits"])),
     ("film_check", film_check, "HyperFrames' check of a film (lint, runtime, layout, contrast, timing), cut to what to fix: errors first, each with its scene. "
      "Takes a minute. Run it after edits and before a render.", S({"film": FILM, "all": BOOL}, ["film"])),
@@ -445,8 +465,15 @@ TOOLS = [
      S({"film": FILM, "action": {"type": "string", "enum": ["add", "reply", "done"]}, "at": {"type": "string", "description": "add: a film time like 0:18.66, or a beat id"},
         "id": {"type": "string", "description": "reply: the note's id"}, "ids": {"type": "array", "items": STR, "description": "done: the notes' ids"},
         "text": {"type": "string", "description": "The note, the reply, or what you changed"}}, ["film", "action", "text"])),
-    ("film_mark", film_mark, "Set a beat's status as you work: todo, wip (being built), review (rendered, waiting for the person). The person sets changes and approved. `done` files their open note with what you changed.",
-     S({"film": FILM, "beat": {"type": "string", "description": "The beat's id"}, "status": {"type": "string", "enum": ["todo", "wip", "review", "changes", "approved"]}, "done": STR}, ["film", "beat", "status"])),
+    ("film_mark", film_mark, "Set a beat's status as you work: todo, wip (being built), review (rendered, waiting for the person). The person sets changes and approved. "
+     "Approved is a lock, the person's \"this scene is done\". Only the person locks or unlocks a scene, in the app: this refuses to set approved or to change a locked scene's status. "
+     "Ask the person before changing a locked scene. `done` files their open note with what you changed.",
+     S({"film": FILM, "beat": {"type": "string", "description": "The beat's id"}, "status": {"type": "string", "enum": ["todo", "wip", "review", "changes"]}, "done": STR}, ["film", "beat", "status"])),
+    ("film_refs", film_refs, "The library scenes a beat borrows (its references, at most 6), as Build shows them beside the render. With no set, add or remove: read them with their titles. "
+     "set: the whole list (empty for none); add: one or more more; remove: one or more it no longer borrows. Each must be a scene in the library (library_search) or an upload.",
+     S({"film": FILM, "beat": {"type": "string", "description": "The beat's id or number"},
+        "set": {"type": "array", "items": STR, "description": "The whole list, e.g. [\"acme-launch/s04\", \"uploads/<id>\"]"},
+        "add": {"type": "array", "items": STR, "description": "Scenes to add"}, "remove": {"type": "array", "items": STR, "description": "Scenes to remove"}}, ["film", "beat"])),
     ("film_new", film_new, "Start a film from a board: writes its storyboard (one beat per board item) so the app can pair every render with it.",
      S({"film": {"type": "string", "description": "A new kebab-case slug"}, "board": {"type": "string", "description": "The board's exact name"},
         "folder": {"type": "string", "description": "One of the project's folders (folders lists them). Default: the board's folder"}}, ["film", "board"])),

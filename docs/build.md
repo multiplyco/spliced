@@ -48,9 +48,11 @@ Every beat has a status.
 | `wip` | Being built |
 | `review` | Rendered, and waiting for you |
 | `changes` | You left notes |
-| `approved` | You are happy with it |
+| `approved` | You are happy with it: the scene is locked |
 
 Your AI sets the first three as it works. You set `changes` and `approved`.
+
+An approved scene is locked: it is yours. A note you leave on it keeps it locked, and your AI reads LOCKED on it in `spliced film status` and `spliced film context`, so it asks you before changing it. Locking is yours: your AI's Spliced tools refuse to lock or unlock a scene. Setting any other status unlocks it.
 
 ## Keys in Build
 

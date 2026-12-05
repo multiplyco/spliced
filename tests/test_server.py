@@ -407,6 +407,51 @@ class Server(unittest.TestCase):
             self.req("POST", "/api/productions/demo/folder", body={"folder": ""})
         self.assertTrue(os.path.isfile(os.path.join(self.root, "remotion", "out", "demo-v1.mp4")))
 
+    def test_notes_carry_their_place_and_say_when_they_were_sent(self):
+        send = lambda method, path, body=None: (lambda r: (r[0], json.loads(r[2])))(self.req(method, path, body=body))
+        code, pins = send("POST", "/api/productions/demo/pins", {"t": 2.5, "note": "Bigger phone", "x": 0.66, "y": 0.42, "end": 3.1})
+        self.assertEqual(code, 200, pins)
+        try:
+            pin = next(x for x in pins if x["note"] == "Bigger phone")
+            self.assertEqual({k: pin[k] for k in ("x", "y", "end", "frame", "end_frame", "version")},
+                             {"x": 0.66, "y": 0.42, "end": 3.1, "frame": 60, "end_frame": 74, "version": 1})
+            self.assertNotIn("sent_at", pin)
+            p = send("GET", "/api/productions/demo")[1]
+            self.assertEqual(next(x for x in p["pins"] if x["id"] == pin["id"])["frame"], 60)
+            self.assertIn("changed", p["beats"][0])
+            self.assertIn("code_t", p)
+            self.assertEqual(send("POST", "/api/productions/demo/pins", {"t": 2.5, "note": "x", "end": 1})[0], 400)
+            code, pins = send("POST", "/api/productions/demo/pins/sent", {"ids": [pin["id"]], "sent": True})
+            self.assertEqual(code, 200, pins)
+            self.assertTrue(next(x for x in pins if x["id"] == pin["id"])["sent_at"])
+            self.assertEqual(send("POST", "/api/productions/demo/pins/sent", {"ids": ["nope"]})[0], 400)
+            code, pins = send("PATCH", f"/api/productions/demo/pins/{pin['id']}", {"sent": False, "x": 0.1})
+            self.assertEqual(code, 200, pins)
+            got = next(x for x in pins if x["id"] == pin["id"])
+            self.assertEqual((got.get("sent_at"), got["x"], got["frame"]), (None, 0.1, 60))
+        finally:
+            for x in send("GET", "/api/productions/demo")[1]["pins"]:
+                self.req("DELETE", f"/api/productions/demo/pins/{x['id']}")
+
+    def test_a_beat_borrows_scenes_and_the_person_locks_it(self):
+        send = lambda method, path, body=None: (lambda r: (r[0], json.loads(r[2])))(self.req(method, path, body=body))
+        try:
+            code, p = send("PATCH", "/api/productions/demo/beats/demo", {"refs": ["demo-two/s02", "uploads/f1x7u0"]})
+            self.assertEqual(code, 200, p)
+            self.assertEqual(p["beats"][1]["refs"], ["demo-two/s02", "uploads/f1x7u0"])
+            code, err = send("PATCH", "/api/productions/demo/beats/demo", {"refs": ["demo-two/s02", "acme/s01"]})
+            self.assertEqual(code, 400)
+            self.assertIn("acme/s01 is not a scene in the library or the uploads", err["error"])
+            code, p = send("PATCH", "/api/productions/demo/beats/demo", {"status": "approved"})
+            b = p["beats"][1]
+            self.assertEqual((b["status"], b["locked"], b["locked_by"]), ("approved", True, "person"))
+            self.assertTrue(b["locked_at"])
+            code, p = send("PATCH", "/api/productions/demo/beats/demo", {"status": "review"})
+            b = p["beats"][1]
+            self.assertEqual((b["locked"], b["locked_at"], b["locked_by"]), (False, None, None))
+        finally:
+            send("PATCH", "/api/productions/demo/beats/demo", {"refs": ["demo-two/s02"], "status": "review"})
+
 
 if __name__ == "__main__":
     unittest.main()

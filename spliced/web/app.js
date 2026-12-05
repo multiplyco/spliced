@@ -348,11 +348,46 @@ function paintStatus() {
   const down = !(server && live);
   const label = server ? "Reconnecting" : "Browser only";
   const tip = server ? `The app lost its server for a moment and is reconnecting on its own` : `The server isn't answering: reviews and boards save in this browser only. Run ${SP.cmd("open")} to work live.`;
-  st.innerHTML = `<a class="icon-btn ghost sq" href="#/settings" data-a="settings" title="Settings">${icon("settings")}</a><button class="icon-btn ghost sq" data-a="help" title="Keyboard shortcuts (?)">${icon("circle-help")}</button><button class="icon-btn ghost sq" data-a="theme"></button>
+  // the person (a plug-in's account, SP.person) or, with none, the project: Settings, the theme, the keys and Welcome are in its menu
+  const p = SP.person(), name = p?.name || SPLICED.project || "Spliced", detail = p?.detail ?? (p ? "" : "Settings and appearance");
+  const ini = (p?.initials || name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2) || "S").toUpperCase();
+  st.innerHTML = `<button class="sb-person" data-a="person" title="${esc(p ? `${name}: settings, appearance and your account` : "Settings, appearance, keyboard shortcuts and Welcome")}" aria-haspopup="menu">
+      <span class="av">${esc(ini)}</span><span class="who"><b>${esc(name)}</b>${detail ? `<span>${esc(detail)}</span>` : ""}</span>${icon("chevrons-up-down")}</button>
     ${down ? `<span class="state local" title="${esc(tip)}">${label}</span>` : ""}`;
-  $('#status [data-a="help"]').onclick = () => toggleHelp();
-  $('#status [data-a="theme"]').onclick = cycleTheme;
+  $('#status [data-a="person"]').onclick = (e) => { e.stopPropagation(); $(".pm-pop") ? closePersonMenu() : personMenu(e.currentTarget); };
   applyTheme();
+}
+document.addEventListener("sp:person", () => paintStatus());
+/* the person menu: opens upward from the foot of the sidebar */
+function closePersonMenu() { $(".pm-pop")?.remove(); document.removeEventListener("mousedown", pmOutside, true); $('#status [data-a="person"]')?.classList.remove("on"); }
+function pmOutside(e) { if (!e.target.closest(".pm-pop, [data-a='person']")) closePersonMenu(); }
+function personMenu(anchor) {
+  closePersonMenu();
+  const p = SP.person(), name = p?.name || SPLICED.project || "Spliced";
+  const extra = SP.slots("person.menu").flatMap((fn) => { try { return fn() || []; } catch (e) { console.error(e); return []; } });
+  const m = themeMode();
+  const pop = h(`<div class="pm-pop menu" role="menu">
+    <div class="pm-head"><b>${esc(name)}</b>${p?.detail ? `<span>${esc(p.detail)}</span>` : `<span>${esc(p ? "" : "This project")}</span>`}</div>
+    <i class="menu-sep"></i>
+    <button role="menuitem" data-a="settings" title="Settings: this project, your AI, keys and services, how the app looks">${icon("settings")}<span class="lbl">Settings</span></button>
+    <div class="pm-row" title="How Spliced looks: dark, light, or as your Mac is set">${icon("sun-moon")}<span class="lbl">Appearance</span></div>
+    <div class="seg pm-theme" role="radiogroup" aria-label="Appearance">${[["dark", "Dark", "Dark"], ["light", "Light", "Light"], ["system", "System", "Follow your Mac"]].map(([v, l, t]) => `<button data-theme="${v}" class="${m === v ? "on" : ""}" title="${t}" role="radio" aria-checked="${m === v}">${l}</button>`).join("")}</div>
+    <button role="menuitem" data-a="keys" title="Every keyboard shortcut, and where to change them">${icon("keyboard")}<span class="lbl">Keyboard shortcuts</span>${KB.keycaps("help")}</button>
+    <button role="menuitem" data-a="welcome" title="The three steps to start, and the introduction film">${icon("circle-help")}<span class="lbl">Welcome</span></button>
+    ${extra.map((x, i) => x.sep ? `<i class="menu-sep"></i>` : `<button role="menuitem" data-x="${i}" title="${esc(x.title || x.label)}">${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span></button>`).join("")}
+  </div>`);
+  $('[data-a="settings"]', pop).onclick = () => { closePersonMenu(); location.hash = "#/settings"; };
+  $('[data-a="keys"]', pop).onclick = () => { closePersonMenu(); toggleHelp(); };
+  $('[data-a="welcome"]', pop).onclick = () => { closePersonMenu(); window.Welcome?.open(); };
+  pop.querySelectorAll("[data-theme]").forEach((b) => (b.onclick = () => { localStorage.setItem("cr.theme", b.dataset.theme); applyTheme();
+    pop.querySelectorAll("[data-theme]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); }); }));
+  pop.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => { closePersonMenu(); try { extra[+b.dataset.x].run?.(); } catch (e) { console.error(e); toast(e.message || String(e)); } }));
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = `${Math.max(8, r.left)}px`; pop.style.width = `${Math.max(248, r.width)}px`;
+  pop.style.top = `${Math.max(8, r.top - pop.offsetHeight - 6)}px`;
+  anchor.classList.add("on");
+  setTimeout(() => document.addEventListener("mousedown", pmOutside, true));
 }
 const rev = (key) => state.reviews[key] || {};
 function setRev(key, patch) {
@@ -371,8 +406,6 @@ function applyTheme() {
   const dark = m === "dark" || (m === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  const b = $('#status [data-a="theme"]');
-  if (b) { b.innerHTML = icon(THEMES[m][0]); b.title = `${THEMES[m][1]} (click to change)`; }
 }
 function cycleTheme() {
   const order = Object.keys(THEMES), m = order[(order.indexOf(themeMode()) + 1) % order.length];
@@ -651,12 +684,13 @@ function renderBase(hash) {
   const navOn = view === "scenes" && ui.coll ? "" : view === "film" ? (kit ? "moves" : "films") : view;
   document.querySelectorAll("#views a[data-view]").forEach((a) => a.classList.toggle("on", a.dataset.view === navOn));
   paintFolds({ lib: ["films", "moves", "styles", "moments"].includes(navOn) || !!(view === "scenes" && ui.coll), colls: !!(view === "scenes" && ui.coll) });
-  document.body.classList.toggle("no-tray", view === "build");
-  if (view === "build" && ui.trayOpen) setTray(false);
+  document.body.classList.toggle("no-tray", view !== "boards");   // the board's tray belongs to Boards, now out of the sidebar
+  if (view !== "boards" && ui.trayOpen) setTray(false);
+  paintPill();
   if (view !== "scenes") closeFpop();
   if (path !== lastPath) { $("#main").scrollTop = 0; lastPath = path; }
   $("#main").dataset.view = view;
-  build.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
+  build.stop(); window.FilmView?.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
   for (const v of SP.views()) { try { v.stop?.(); } catch (e) { console.error(e); } }   // (a plug-in's view: SP.view)
   filmHero = null;
   SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
@@ -670,7 +704,8 @@ function renderBase(hash) {
   else if (view === "setup") window.SetupView.render($("#main"));
   else if (view === "boards") parts[1] ? (awayBoard(decodeURIComponent(parts[1])) ? renderAwayBoard(awayBoard(decodeURIComponent(parts[1]))) : renderBoards(decodeURIComponent(parts[1]))) : renderBoardGrid();
   else if (view === "profiles") window.Profiles.render($("#main"), parts[1] ? decodeURIComponent(parts[1]) : "");
-  else if (view === "build") parts[1] ? build.renderFilm($("#main"), parts[1]) : build.renderList($("#main"));
+  else if (view === "build") parts[1] ? window.FilmView.render($("#main"), parts[1], parts.slice(2)) : build.renderList($("#main"));
+  else if (view === "classic") build.renderFilm($("#main"), parts[1]);   // today's Build page for a film, from ⌘K (Open in classic Build)
   else if (view === "assets") { if (window.AssetsView) window.AssetsView.render($("#main")); else $("#main").innerHTML = `<div class="empty">Assets aren't available.</div>`; }
   else if (SP.viewOf(view)) plugView(SP.viewOf(view), parts.slice(1));
   else renderScenes();
@@ -1597,6 +1632,7 @@ function paintPill() {
   const b = board();
   p.innerHTML = `${icon("layout-list")}<span class="nm">${esc(current || "No board")}</span><span class="c">${b.items.length}</span>${icon(ui.trayOpen ? "chevron-down" : "chevron-right")}`;
   p.classList.toggle("on", ui.trayOpen);
+  p.hidden = route().view !== "boards" || !current;   // Boards left the sidebar: the board's pill shows on Boards only
   p.title = document.body.classList.contains("no-tray") ? `Open the board ${current}` : `${ui.trayOpen ? "Hide" : "Show"} the board ${current}`;
 }
 function renderTray() {
@@ -2380,7 +2416,7 @@ function paintCollections() {
   const box = $("#nav-colls"); if (!box) return;
   const r = route(), cur = r.view === "scenes" ? ui.coll : "";
   const names = Object.keys(state.collections || {});
-  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(collHash(n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${icon("images")}<span class="nm">${esc(n)}</span><span class="n">${state.collections[n].items.length || ""}</span></a>`).join("")
+  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(collHash(n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${icon("images")}<span class="nm">${esc(n)}</span></a>`).join("")
     : `<button class="nav-coll-empty" title="New collection: a set of scenes you gather as inspiration">New collection</button>`;
   $(".nav-coll-empty", box)?.addEventListener("click", newCollection);
   box.querySelectorAll("a[data-coll]").forEach((a) => {
@@ -2611,9 +2647,10 @@ document.addEventListener("keydown", (e) => {
     if (lib && KB.is(e, "zoomOut")) { e.preventDefault(); setZoom(libZoom - 40); return; }
     if (lib && KB.is(e, "zoomIn")) { e.preventDefault(); setZoom(libZoom + 40); return; }
     if (filmHero && KB.is(e, "moment")) { e.preventDefault(); saveMoment(filmHero.f, filmHero.video.currentTime || 0, $('[data-a="moment"]')); return; }
-    if (route().view === "build" && window.HW && !e.metaKey && !e.ctrlKey && !e.repeat) hwKey(e);
+    if (route().view === "classic" && window.HW && !e.metaKey && !e.ctrlKey && !e.repeat) hwKey(e);
+    if (route().view === "build" && window.FilmView?.onKey(e)) return;   // the film screen's keys (filmview.js)
     if (route().view === "assets" && !e.metaKey && !e.ctrlKey && window.AssetsView?.onKey?.(e)) return;
-    if (route().view === "build" && KB.is(e, "export") && build.exportKey()) { e.preventDefault(); return; }   // Export (⌘E)
+    if (route().view === "classic" && KB.is(e, "export") && build.exportKey()) { e.preventDefault(); return; }   // Export (⌘E)
     if (!e.metaKey && !e.ctrlKey) build.onKey(e); return;
   }
   const s = BY_KEY[detailKey], f = FILMS[s.film];
@@ -2644,12 +2681,15 @@ function toggleHelp() {
 // setBoard(name): the Build view makes the film's board the current one (no navigation), so Scenes adds to the right board
 const setBoard = (name) => { if (name && isBoard(name) && name !== current) setCurrent(name); };
 const build = window.BuildView({ h, esc, $, ts, tsf, toast, copy: (t, m) => copy(t, m), thumb, BY_KEY, FILMS, fileUrl, scrubber, stampAt, stampRange, tcCopy, setBoard });
+// the film screen (filmview.js): #/build/<slug>. Classic Build stays at #/classic/<slug>
+window.FilmView = window.FilmScreen({ h, esc, $, tsf, toast, copy: (t, m) => copy(t, m), BY_KEY, FILMS, fileUrl, stampAt, menu: (...a) => menu(...a),
+  sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)) });
 
 /* ---------- the command palette (palette.js): every action and every place ---------- */
-function paintNavCounts() { const n = $("#nav-moments"); if (n) n.textContent = state.moments.length || ""; paintCollections(); }
+function paintNavCounts() { paintCollections(); }   // (no counts in the sidebar: the collections only)
 const view = () => route().view;
 const inDetail = () => !!detailKey;
-const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["boards", "Boards", "#/boards"], ["setup", "Setup", "#/setup"], ["build", "Build", "#/build"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
+const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["boards", "Boards", "#/boards"], ["setup", "Setup", "#/setup"], ["build", "Your films", "#/build"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
 for (const [id, title, hash] of GO) CR.command({ id: `lib.go.${id}`, title: `Go to ${title}`, group: "Go to", run: () => (location.hash = hash) });
 const scenesOnly = () => view() === "scenes";
 for (const c of [
@@ -2713,7 +2753,7 @@ let tabs = (() => { try { const t = JSON.parse(localStorage.getItem(TABS_KEY)); 
 let tabSwitching = false, prodTitles = {};
 const saveTabs = () => localStorage.setItem(TABS_KEY, JSON.stringify(tabs));
 const curTab = () => tabs.list.find((t) => t.id === tabs.active) || tabs.list[0];
-const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], boards: ["Boards", "layout-list"], build: ["Build", "list-video"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
+const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], boards: ["Boards", "layout-list"], build: ["Your films", "list-video"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
 function tabInfo(hash) {
   const [path] = (hash || SP.homeHash()).replace(/^#\/?/, "").split("?");
   const p = path.split("/").filter(Boolean).map(decodeURIComponent), v = p[0] || SP.home();
@@ -2721,7 +2761,7 @@ function tabInfo(hash) {
   if (v === "film") return p[1] === "system-moves" ? ["Kit moves", "sparkles"] : [FILMS[p[1]]?.title || p[1], "film"];
   if (v === "boards" && p[1]) return [p[1], "layout-list"];
   if (v === "profiles" && p[1]) return [window.Profiles.get(p[1])?.name || p[1], "palette"];
-  if (v === "build" && p[1]) return [prodTitles[p[1]] || p[1], "list-video"];
+  if ((v === "build" || v === "classic") && p[1]) return [prodTitles[p[1]] || p[1], "list-video"];
   if (v === "scenes" && hash.includes("?") && new URLSearchParams(hash.split("?")[1]).get("collection")) return [new URLSearchParams(hash.split("?")[1]).get("collection"), "images"];
   if (v === "scenes" && hash.includes("?")) { const q = new URLSearchParams(hash.split("?")[1]); const bits = [q.get("q"), ...[...q.keys()].filter((k) => !["q", "sort"].includes(k)).map((k) => q.get(k))].filter(Boolean); if (bits.length) return [`Library: ${bits.join(", ")}`.slice(0, 60), "library-big"]; }
   const pv = SP.viewOf(v);   // a plug-in's view: its own name and icon (SP.view)
@@ -2875,10 +2915,10 @@ setTimeout(() => noteRecent(location.hash || SP.homeHash()), 0);
 function recentKind(hash) {
   const p = hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean), v = p[0] || "scenes";
   if (v === "scene") return p[1] === "uploads" ? "Upload" : "Scene";
-  if (v === "film") return p[1] === "system-moves" ? "View" : "Film";
+  if (v === "film") return p[1] === "system-moves" ? "View" : "Library film";
   if (v === "boards" && p[1]) return "Board";
   if (v === "profiles" && p[1]) return "Profile";
-  if (v === "build" && p[1]) return "In production";
+  if ((v === "build" || v === "classic") && p[1]) return "Film";
   if (v === "scenes" && hash.includes("?")) return "Search";
   return "View";
 }

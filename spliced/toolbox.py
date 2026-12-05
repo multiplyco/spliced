@@ -608,6 +608,11 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             try:
                 b = self._body() or {}
                 with LOCK:
+                    if b.get("reply"):   # the person's answer on a note the AI replied to: it goes with the next notes sent
+                        film.update_pin(pm.group(1), pm.group(2), reply=str(b["reply"])[:2000], by=str(b.get("by") or "person"))
+                        b = {k: v for k, v in b.items() if k == "sent"}
+                        if not b:
+                            return self._json(200, self._pins(pm.group(1)))
                     film.update_pin(pm.group(1), pm.group(2), {k: v for k, v in b.items() if k in ("note", "t", "status", "x", "y", "end", "sent")},
                                     done=b.get("done"), done_in=b.get("done_in"))
                     return self._json(200, self._pins(pm.group(1)))

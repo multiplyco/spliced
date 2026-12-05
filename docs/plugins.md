@@ -87,10 +87,13 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 
 | Call | What it does |
 | --- | --- |
-| `SP.slot("build.toolbar", fn)` | `fn({film, notes, notesPrompt})` returns a button for Build's toolbar. The `sp:build-notes` event says when the number of open notes changes |
-| `SP.slot("build.about", fn)` | A few words about the film for its menu in Build |
-| `SP.slot("build.prompt", fn)` | A sentence every prompt Build copies for the film carries |
-| `SP.slot("build.new", fn)` | `fn()` returns `{label, title, icon, onclick}`: a button in the heading of Build's list of films, another way to start a film beside starting one from a board. One whose `fn` fails is left out |
+| `SP.filmTab({...})`, `SP.filmFoldout({...})` | A tab in the film screen's right column (a chat, say), and a foldout on its rail (below) |
+| `SP.film` | The film on screen: what it is, where the playhead is, its notes, and a way to move it (below) |
+| `SP.person({name, detail, initials})` | Who is using the app, at the foot of the sidebar, in place of the project's name. `SP.person(null)` puts the project back. The `person.menu` slot adds rows to its menu: `fn()` returns `[{label, icon, title, run} \| {sep: true}]` |
+| `SP.slot("build.toolbar", fn)` | `fn({film, notes, notesPrompt})` returns a button for the foot of the film screen's Notes tab, beside **Copy notes prompt**. The `sp:build-notes` event says when the number of open notes changes |
+| `SP.slot("build.about", fn)` | A few words about the film, at the top of its ⋯ menu |
+| `SP.slot("build.prompt", fn)` | A sentence every prompt the film screen copies for the film carries |
+| `SP.slot("build.new", fn)` | `fn()` returns `{label, title, icon, onclick}`: a button in the heading of Your films, another way to start a film beside starting one from a board. One whose `fn` fails is left out |
 | `SP.view({id, label, icon, title, render, stop, explain, home, top})` | A view of the plug-in's own (below) |
 | `SP.home()` | The view the app opens on: a plug-in's view that asked for it with `home`, or `scenes` (the Library). `SP.homeHash()` is its address |
 | `SP.welcome(false)` | The first-run Welcome sheet never opens by itself. Settings and <kbd>⌘K</kbd> still open it |
@@ -110,7 +113,7 @@ Every control a plug-in draws needs a `title`, like the app's own.
 
 ### A view of its own
 
-`SP.view` gives a plug-in a view like Boards or Profiles: a link at the end of the sidebar's Make group, an address of its own, its own name and icon on its tab, a **Go to** command, and a place in <kbd>⌘K</kbd>. Call it when the script loads.
+`SP.view` gives a plug-in a view like Assets or Profiles: a link at the end of the sidebar's views (after Profiles), an address of its own, its own name and icon on its tab, a **Go to** command, and a place in <kbd>⌘K</kbd>. Call it when the script loads.
 
 ```js
 SP.view({
@@ -128,6 +131,63 @@ With `home: true` the view is where the app opens: with no address, in a new tab
 
 Its `id` is lower case letters and dashes, and never one of the app's own views: one that is, or one already taken, is refused (`SP.view` returns `null` and says why in the console). `render` draws the view each time its address is opened, the way the app's own views draw: a `.view-head` with an `h1` first, so its `explain` (a title and two or three lines, as in `web/explain.js`) is placed under the heading the first time someone opens it. A view that fails to draw says so in a sentence in its place. While it is on screen, `SP.context().view` is its `id`, and `SP.context.set` adds what it shows.
 
+### The film screen
+
+Opening a film from Your films opens its screen (`#/build/<slug>`, `web/filmview.js`): a rail of foldouts on the
+left (Words, Assets, Music, Profile, then Notes and Versions), the film in the middle with the scene it borrows
+beside it, a slim transport and read-only tracks under it, and a column of tabs on the right (Notes and Controls).
+A plug-in adds to both sides, and reads and moves the film through `SP.film`. Call these when the script loads; a
+screen already open takes the new place at once.
+
+```js
+SP.filmTab({
+  id: "chat",                        // lower case letters and dashes; not notes, controls, words, assets, music, profile or versions
+  label: "Chat", icon: "message-square", title: "Talk to your AI about this film",
+  first: true,                       // before Notes and Controls (and opened first); false: after them
+  replaces: "notes",                 // optional: the screen's own Notes tab gives way (the Notes foldout on the rail stays)
+  render: (box, film) => { /* draw into box, the column's body; film is SP.film.current() */ },
+  stop: () => { /* another tab took its place, or the screen closed */ },
+});
+
+SP.filmFoldout({
+  id: "brand", label: "Brand", icon: "palette", title: "The brand kit for this film",
+  after: "profile",                  // which of the rail's own it follows (default: profile)
+  render: (box, film) => { /* draw into the foldout's body */ },
+  stop: () => {},
+});
+```
+
+Each returns what it registered, or `null` (and a sentence in the console) when the id is taken or isn't allowed.
+The right column can be hidden by the person; `SP.film.openTab(id)` shows it again with that tab.
+
+`SP.film` answers for the film on screen, and for nothing (`null`, `0`, `[]`) when no film is open:
+
+| Call | What it gives |
+| --- | --- |
+| `current()` | `{slug, title, engine, dir, profile, motion, duration, fps, render, version, scenes}`. `profile` is the look it is made in (`""` for none named, `"none"` for no profile); `render` the file on screen, or `"live"` for a film made in code playing from its code; `scenes` is `[{n, id, title, start, end, status, locked, building, refs, copy}]` |
+| `scene()` | The scene under the playhead, in the same form |
+| `time()`, `stamp(t)` | The playhead in seconds; the exact time as the app copies it (film, scene, time, frame and version) |
+| `notes(which)` | The notes: `"open"` (default), `"waiting"` (saved, not handed to an AI yet), `"done"` or `"all"`. Each is `{id, n, t, end, frame, version, scene, x, y, note, by, at, sent, state, replies, done, done_in}`: `x` and `y` are the spot on the picture (0 to 1), `end` the end of a stretch, `state` one of `waiting`, `sent`, `partly`, `done` |
+| `notesPrompt(ids)` | The notes as one prompt for an AI, each at its exact place, with how to close it. All open notes, or only `ids` |
+| `markSent(ids)` | Says those notes were handed to an AI (`POST /api/productions/<slug>/pins/sent`). Returns the notes |
+| `seek(t)`, `play()`, `pause()` | Move the film |
+| `openTab(id)`, `openFoldout(id)`, `refresh()` | Show a tab or a foldout; read the film again |
+
+Events on `document`: `sp:film` (the screen opened a film, its `detail` is `current()`; `null` when it closes),
+`sp:film-notes` (`{slug, waiting, open}`, whenever the notes change: a send button shows `waiting`), and
+`sp:film-scene` (the playhead entered another scene; `detail` is the scene).
+
+| Slot | What it does |
+| --- | --- |
+| `film.menu` | `fn(film)` returns `[{label, icon, title, run} \| {sep: true}]`: items for the film's ⋯ menu. `run(film)` |
+| `film.scene-menu` | `fn(film, scene)` returns items for a scene's menu (right-click a scene on the track, or its ⋯). `run(film, scene)` |
+| `film.compose` | `fn({film, t, scene, x, y, end})` returns `true` when the plug-in takes a new note into its own composer; the screen then opens none. The plug-in saves the note itself, `POST /api/productions/<slug>/pins` with `{t, note, render, by, x, y, end}` |
+| `film.make-like` | `fn({film, profile, about})` returns `true` when the plug-in starts the new film itself from a reference film's **Make one like this**. With none that does, the app copies the prompt for the person's AI |
+
+A note is saved to the film the moment it is made, so any AI working on the film reads it (`spliced film notes`).
+A plug-in that sends notes to its own AI calls `notesPrompt(ids)` for the words and `markSent(ids)` once they are
+sent; a scene the person locked (`locked`) is theirs, and the prompt says to ask before changing it.
+
 ### Where the person is
 
 `SP.context()` returns what the views already show, as a plain object: nothing is fetched for it. A plug-in that
@@ -142,7 +202,7 @@ view adds its parts while it is on screen:
 | `reference` | A reference film's page | `film`, `title`, `brand`, `duration`, `scenes`, `at` |
 | `library` | The Library with a filter or a search | `query` (as the address writes it), `shown` |
 | `board` | A board's page | `name`, `beats`, `seconds`, `profile` (`""` for the default), `motion` |
-| `film` | A film in Build | `slug`, `title`, `engine`, `dir`, `profile`, `motion`, `board`, `beat` (`n`, `id`, `title`, `start`, `end`, `refs`), `playhead`, `render`, `notes` (how many are open) |
+| `film` | A film open on its screen | `slug`, `title`, `engine`, `dir`, `profile`, `motion`, `board`, `beat` (`n`, `id`, `title`, `start`, `end`, `refs`, `locked`), `playhead`, `frame`, `render`, `notes` (how many are open) |
 | `asset` | An asset open or playing in Assets | `file`, `name`, `kind`, `film`, `at` |
 | `profile` | A profile's page | `slug`, `name`, `default` |
 

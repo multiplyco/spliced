@@ -188,7 +188,7 @@ function stopListPreviews() { document.querySelectorAll(".bx-media video").forEa
 async function renderList(main) {
   stop(); const my = ++gen;
   main.innerHTML = "";
-  const head = h(`<div class="view-head"><h1>Build</h1><span class="meta">Films in production</span></div>`);
+  const head = h(`<div class="view-head"><h1>Your films</h1><span class="meta"></span></div>`);
   main.append(head);
   starters(head);
   let list;
@@ -251,8 +251,8 @@ async function renderList(main) {
     });
     main.append(grid);
   }
-  if (list.length || awayShown.length) ViewSearch.attach(head, "build", { placeholder: "Search films in production", cards: ".bx-films .bx-film",
-    count: (n, total, q) => (head.querySelector(".meta").textContent = q ? `${n} of ${total} films in production` : "Films in production"),
+  if (list.length || awayShown.length) ViewSearch.attach(head, "build", { placeholder: "Search your films", cards: ".bx-films .bx-film",
+    count: (n, total, q) => (head.querySelector(".meta").textContent = q ? `${n} of ${total} films` : ""),
     // a group whose films are all filtered out goes with them (its heading is the grid's own neighbour)
     after: (root, q) => root.querySelectorAll(".bx-films").forEach((g) => g.previousElementSibling?.classList.toggle("vs-hide", !!q && !g.querySelector(".bx-film:not(.vs-hide)"))) });
 }
@@ -286,7 +286,7 @@ async function renderFilm(main, slug) {
   TL = { z: m.z || 1, v0: m.v0 || 0 };
   const wantBeat = new URLSearchParams(location.hash.split("?")[1] || "").get("beat");
   if (wantBeat) { const bi = P.beats.findIndex((b) => b.id === wantBeat); if (bi >= 0) { sel = bi; m.sel = bi; } }
-  const want = location.hash.split("?")[0].split("/")[3];
+  const want = location.hash.split("?")[0].split("/")[3];   // #/classic/<slug>/<tab>
   const saved = localStorage.getItem(`cr.tab.${slug}`);
   tab = TABS.some((x) => x[0] === want) ? want : TABS.some((x) => x[0] === saved) ? saved : "beats";
   if (P.board) api.setBoard?.(P.board); // the tray and "Add to board" follow the film being built
@@ -497,7 +497,7 @@ function draw(main) {
   if (R?.stale) warns.push(`${short(R)} was rendered with different beat times than cues.json has now: render again to see the current cut`);
   else if (R?.code_newer) warns.push(`The film's code changed after ${short(R)} was rendered`);
   const head = h(`<div class="view-head bx-head"><div class="bx-title">
-      <h1><a href="#/build" class="crumb" title="All films">Build</a><span class="sep">/</span><span class="nm">${esc(P.title)}</span></h1>
+      <h1><a href="#/build/${esc(P.slug)}" class="crumb" title="Back to the film screen">Classic Build</a><span class="sep">/</span><span class="nm">${esc(P.title)}</span></h1>
       <div class="bx-sub">${P.renders.length || canLive() ? `<button class="bx-rpick" data-a="render" title="${R?.live ? "On screen: the film from its code, as it is now. Pick a render instead" : "The render on screen: pick another, or the live preview"}">${R?.live ? `${icon("radio")}Live` : esc(R ? short(R) : "no render")}<span>${R?.live ? " · from the film's code" : R ? ` · ${esc(ago(R.mtime))}${R.note ? ` · ${esc(R.note)}` : ""}` : ""}</span>${icon("chevron-down")}</button>` : `<span class="dim">Not rendered yet</span>`}
         ${R && !R.live ? `<button class="icon-btn sm ghost bx-finder" data-a="finder" title="Show ${esc(R.file)} in Finder">${icon("folder-open")}Show in Finder</button>` : ""}
         <span class="bx-upd" id="bx-upd" hidden></span>
@@ -868,7 +868,7 @@ function paintTrState() {
 function commands() {
   if (!window.CR?.command) return;
   CR.uncommand("build.");
-  const on = () => !!P && location.hash.startsWith(`#/build/${P.slug}`);
+  const on = () => !!P && location.hash.startsWith(`#/classic/${P.slug}`);
   const cmd = (id, title, run, extra = {}) => CR.command({ id: `build.${id}`, title, group: "Film", when: on, run, ...extra });
   cmd("notes", "Copy notes prompt", () => copy(notesPrompt(), `Notes prompt copied: paste it into ${SP.ai}`), { when: () => on() && noteCount() > 0 });
   cmd("nmode-auto", "Notes: Auto (a chat picks them up as you add them)", () => setNotesMode("auto"), { when: () => on() && P.notes_mode === "manual" });
@@ -1242,7 +1242,7 @@ function setTab(t, save = true) {
   document.querySelectorAll("#bx-tab button").forEach((b) => { b.classList.toggle("on", b.dataset.v === t); b.setAttribute("aria-selected", b.dataset.v === t); });
   if (save) {
     localStorage.setItem(`cr.tab.${P.slug}`, t);
-    history.replaceState(null, "", `#/build/${P.slug}${t === "notes" ? "" : "/" + t}`);
+    history.replaceState(null, "", `#/classic/${P.slug}${t === "notes" ? "" : "/" + t}`);
   }
   const body = $("#bx-body"); if (!body) return;
   body.innerHTML = ""; $("#bx-tabmeta").textContent = ""; $("#bx-tabbtns").innerHTML = "";
@@ -1294,7 +1294,7 @@ function renderScript(box, opts = {}) {
     else { const s = BY_KEY[b.refs[0]]; if (s) { fr.append(thumb(s, { scrub: false })); fr.classList.add("ref"); } else fr.append(h(`<span>${a == null ? "no time" : "not rendered"}</span>`)); }
     const pins = pinsOf(b);
     if (pins.length) $(".pic", el).append(h(`<div class="pinc" title="${esc(pins.map((x) => `${tsf(x.t)} ${x.note}`).join("\n"))}">${icon("message-square")}${pins.length} note${pins.length > 1 ? "s" : ""}</div>`));
-    $(".pic", el).onclick = () => { if (opts.embedded) { location.hash = `#/build/${P.slug}/script`; return; } select(i, { seek: true, play: true }); };
+    $(".pic", el).onclick = () => { if (opts.embedded) { location.hash = `#/classic/${P.slug}/script`; return; } select(i, { seek: true, play: true }); };
     el.querySelectorAll(".vo-line").forEach((btn) => (btn.onclick = (ev) => { ev.stopPropagation(); hear(sp[+btn.dataset.k], btn); }));
     el.querySelectorAll("textarea").forEach((ta) => {
       let t1; ta.oninput = () => {

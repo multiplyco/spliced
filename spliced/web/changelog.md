@@ -5,6 +5,25 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Your films, and a calmer screen for each one
+2026-12-05
+*Build is now Your films: open a film to watch it large, beside the scene it borrows, and click the picture to leave a note right there.*
+
+The sidebar is shorter: Your films, the Library with its views under it, Assets and Profiles, with no counts.
+Settings, the light or dark look, the keyboard shortcuts and Welcome are in the menu under your project's name at
+the foot. Boards are still there with ⌘K.
+
+Opening a film shows it large in the middle. When a scene borrows from a film in the Library, that scene plays
+beside it, in step, and stays there so the film never jumps in size; tabs pick between several, **Swap** picks
+another and **Before** shows the version before this one. Under the film, one slim row of controls and the
+film's scenes, words and music, with a mark on every cut that misses the beat. Click the picture to leave a
+note on that spot: it is saved on the film at once, with its scene, frame and version, so your AI knows exactly
+where you mean. On the left are the film's words, assets, music, profile, notes and versions; on the right your
+notes and the controls (speed, loop, what you hear, the keys). Lock a scene from its menu and your AI asks before
+changing it. Today's Build page is still one click away, in the film's menu, while you get used to it.
+
+![A film open on its screen: a note being left on the picture, the scene it borrows beside it, the scenes, words and music under it, and the notes on the right](changelog/film-screen.jpg)
+
 ## Export a film from Build
 2026-12-04
 *Export, at the right of a film's header in Build (⌘E), saves the render on screen as a file, and renders the film first when there is none.*

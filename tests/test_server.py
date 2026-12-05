@@ -429,6 +429,12 @@ class Server(unittest.TestCase):
             self.assertEqual(code, 200, pins)
             got = next(x for x in pins if x["id"] == pin["id"])
             self.assertEqual((got.get("sent_at"), got["x"], got["frame"]), (None, 0.1, 60))
+            # the person answers the AI on the note: kept as a reply, and the note waits to be sent again
+            send("POST", "/api/productions/demo/pins/sent", {"ids": [pin["id"]], "sent": True})
+            code, pins = send("PATCH", f"/api/productions/demo/pins/{pin['id']}", {"reply": "Bigger still", "by": "person", "sent": False})
+            self.assertEqual(code, 200, pins)
+            got = next(x for x in pins if x["id"] == pin["id"])
+            self.assertEqual((got["replies"][-1]["text"], got["replies"][-1]["by"], got.get("sent_at")), ("Bigger still", "person", None))
         finally:
             for x in send("GET", "/api/productions/demo")[1]["pins"]:
                 self.req("DELETE", f"/api/productions/demo/pins/{x['id']}")

@@ -36,12 +36,12 @@ const VIEWS = {
     `Each row is a ${T("beat")}: the scene it borrows, the words on screen, the line that is spoken, and how many seconds it lasts. The running time adds them up.`,
     `Drag a row to reorder. Type straight into any field; ${esc(SP.ai)} can edit the same board while you watch.`,
     `<b>Copy build prompt</b> hands the script to ${esc(SP.ai)} to build. <b>Start film</b> turns it into a film in production, which you then follow in Build.`]],
-  build: ["Films in production", () => [
-    `Each film here started from a ${T("board")}. Open one to see it next to what it borrows from, ${T("beat")} by beat.`]],
+  build: ["Every film you are making", () => [
+    `Open one to watch it, leave notes and see what changed. The line under each film says where it is.`]],
   "build-film": ["Your film, beside what it borrows from", () => [
-    `On the left is your latest ${T("render")}; on the right, the scene the current ${T("beat")} borrows, playing alongside so you can compare.`,
-    `Pause on a frame and press ${K("N")} to leave a note right there. ${esc(SP.Ai)} picks the notes up, fixes them and renders again.`,
-    `Every beat has a status. It becomes <b>to review</b> when there is something new to look at; you set <b>approved</b> or ask for changes.`]],
+    `Your film plays in the middle. When a scene borrows from a film in the Library, that ${T("reference")} plays beside it, in step, so you can compare.`,
+    `Click the picture to leave a note right there. It is saved on the film at once, so ${esc(SP.ai)} sees it, fixes it and says what changed.`,
+    `The rail on the left has the words, assets, music and profile, then the notes and every version. Speed, loop and the keys are under Controls on the right.`]],
   assets: ["Everything your films are made of", () => [
     `Every still, clip and sound across your films, with what made each one and whether it is used.`,
     `The search also looks in free footage libraries. <b>Add</b> pulls a clip or photo into a film and writes down its author and licence.`]],
@@ -95,7 +95,7 @@ let forced = null;   // "About this view" shows one even after it was put away
 function place() {
   const main = document.getElementById("main"), key = keyOf();
   if (!main || key === null) return;
-  const have = main.querySelector(":scope > .explain, .film-page > .explain");
+  const have = main.querySelector(":scope > .explain, .film-page > .explain, .fv-center > .explain");
   const want = entry(key) && (forced === key || wanted(key));
   if (have && (!want || have.dataset.key !== key)) have.remove();
   if (!want || (have && have.dataset.key === key)) return;

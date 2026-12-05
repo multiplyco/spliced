@@ -121,7 +121,7 @@ SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
 // A plug-in's views: each a link in the sidebar's Make group and an address of its own (app.js draws them, explain.js
 // places their explainers, palette.js lists them)
 const OWN_VIEWS = new Set(["scenes", "scene", "moments", "moves", "films", "film", "styles", "collection", "settings", "setup", "boards", "board",
-  "build", "assets", "profiles", "sound", "recent"]);
+  "build", "classic", "assets", "profiles", "sound", "recent"]);
 const PLUG_VIEWS = {};
 let HOME = null;   // the plug-in view the app opens on (SP.view's home), or null: the Library
 SP.view = ({ id, label, icon = "", title, render, stop, explain, home = false, top = false } = {}) => {
@@ -171,6 +171,74 @@ SP.topItem = ({ id, icon = "", label = "", title, onclick }) => {
 };
 SP.topItems = () => TOP.slice();
 
+/* ---------- the film screen (filmview.js): places a plug-in may add to, and the film on screen ----------
+   SP.filmTab({id, label, icon, title, render(box, film), stop(), first, replaces})
+     A tab in the right column, beside the screen's own Notes and Controls. render(box, film) draws into box each
+     time the tab is shown and each time the film on screen changes while it is (film is SP.film.current()); stop()
+     when it stops being shown. first: true puts it before the screen's own tabs, and it is the tab a film opens on
+     until the person picks another. replaces: "notes" takes the screen's own Notes tab away (a plug-in that lists
+     the waiting notes itself, such as a chat).
+   SP.filmFoldout({id, label, icon, title, render(box, film), stop(), after})
+     A foldout on the rail at the left: an icon with a short label, and a panel beside the rail. after: the id of the
+     foldout it follows ("words", "assets", "music", "profile", "notes", "versions"); with none, after "profile".
+   Both return the spec, or null with a sentence in the console (an id taken, or not lower case letters and dashes).
+   SP.film: the film on screen, filled in by the screen (each function is safe to call with no film open):
+     current()        {slug, title, engine, dir, profile, motion, duration, fps, render, scenes: [...]} or null.
+                      A scene: {n, id, title, start, end, status, locked, building, refs, copy}
+     scene()          the scene under the playhead;  time()  the playhead in seconds;  stamp(t)  the exact place, as
+                      "<slug>/<scene> @ 0:07.20 (f216) in <render>"
+     notes(which)     the film's notes: "waiting" (saved, not handed to an AI yet), "open" (waiting or with an AI),
+                      "done". A note: {id, t, end, frame, version, scene, x, y, note, by, at, sent, status, replies,
+                      done, done_in}
+     notesPrompt(ids) the prompt Copy notes prompt copies, for those notes (all open ones when left out)
+     markSent(ids)    Promise: the notes are with an AI now (their pins turn hollow)
+     seek(t), play(), pause(), openTab(id), openFoldout(id), refresh()
+   Events on document: "sp:film" (detail: current(), or null when the screen closes), "sp:film-notes" (detail:
+   {slug, waiting, open}) when the notes change, "sp:film-scene" (detail: the scene) when the playhead enters another.
+   Slots: "film.menu" fn(film) -> [{label, icon, title, run} | {sep: true}], items for the film's ⋯ menu;
+          "film.scene-menu" fn(film, scene) -> items for a scene's menu;
+          "film.compose" fn({film, t, scene, x, y}) -> true when the plug-in takes the new note into its own composer
+          (the screen then opens none; the plug-in saves it, POST /api/productions/<slug>/pins);
+          "film.make-like" fn({film, profile, about}) -> true when the plug-in starts the new film itself (with none,
+          Make one like this copies the prompt for the person's AI). */
+const FILM_TABS = [], FILM_FOLDS = [];
+const okId = (id) => /^[a-z][a-z-]{0,23}$/.test(String(id || ""));
+const FILM_OWN = new Set(["notes", "controls", "words", "assets", "music", "profile", "versions"]);
+SP.filmTab = (spec = {}) => {
+  if (!okId(spec.id) || FILM_OWN.has(spec.id) || FILM_TABS.some((x) => x.id === spec.id) || typeof spec.render !== "function" || !spec.label) {
+    console.error(`SP.filmTab: ${JSON.stringify(spec.id)} can't be a tab (lower case letters and dashes, a label, a render, and not one of the screen's own)`);
+    return null;
+  }
+  const t = { icon: "", title: spec.label, first: false, replaces: "", ...spec };
+  FILM_TABS.push(t);
+  document.dispatchEvent(new CustomEvent("sp:film-places"));
+  return t;
+};
+SP.filmFoldout = (spec = {}) => {
+  if (!okId(spec.id) || FILM_OWN.has(spec.id) || FILM_FOLDS.some((x) => x.id === spec.id) || typeof spec.render !== "function" || !spec.label) {
+    console.error(`SP.filmFoldout: ${JSON.stringify(spec.id)} can't be a foldout (lower case letters and dashes, a label, a render, and not one of the screen's own)`);
+    return null;
+  }
+  const f = { icon: "", title: spec.label, after: "profile", ...spec };
+  FILM_FOLDS.push(f);
+  document.dispatchEvent(new CustomEvent("sp:film-places"));
+  return f;
+};
+SP.filmTabs = () => FILM_TABS.slice();
+SP.filmFoldouts = () => FILM_FOLDS.slice();
+// filled in by filmview.js; until then (and with no film open) every call answers "nothing"
+SP.film = {
+  current: () => null, scene: () => null, time: () => 0, stamp: () => "", notes: () => [], notesPrompt: () => "",
+  markSent: async () => [], seek() {}, play() {}, pause() {}, openTab() {}, openFoldout() {}, refresh() {},
+};
+
+/* ---------- the person at the foot of the sidebar: whose app this is, and a menu (Settings, the theme, the keys,
+   Welcome). With no plug-in it is the project: its name, and "Settings and appearance". SP.person({name, detail, initials}) puts a
+   person there instead (an account); the "person.menu" slot adds rows to the menu:
+   fn() -> [{label, icon, title, run} | {sep: true}]. ---------- */
+let PERSON = null;
+SP.person = (p) => { if (p !== undefined) { PERSON = p ? { ...p } : null; document.dispatchEvent(new CustomEvent("sp:person")); } return PERSON; };
+
 /* Where the person is, for anything that acts on "this": SP.context() is a plain object the views fill with what they
    already show. Nothing is fetched for it. Always there:
      view             the view's name, as the address has it: scenes (the Library), scene (a scene open beside the
@@ -184,8 +252,8 @@ SP.topItems = () => TOP.slice();
      reference        the reference film on its page: {film, title, brand, duration, scenes, at}
      library          the Library's filters and search, when there are any: {query, shown}
      board            the board on its page: {name, beats, seconds, profile ("" for the default, none), motion}
-     film             the film open in Build: {slug, title, engine, dir, profile, motion, board, beat: {n, id, title,
-                      start, end, refs}, playhead, render, notes (how many are open)}
+     film             the film open on the film screen: {slug, title, engine, dir, profile, motion, board, beat: {n,
+                      id, title, start, end, refs, locked}, playhead, frame, render, notes (how many are open)}
      asset            the asset open or playing in Assets: {file, name, kind, film}
      profile          the profile open in Profiles: {slug, name, default}
    A value may be a function, read each time SP.context() is: the time a video is at, without an event for every frame.

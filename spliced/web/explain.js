@@ -43,12 +43,12 @@ const VIEWS = {
     `Click the picture to leave a note right there. It is saved on the film at once, so ${esc(SP.ai)} sees it, fixes it and says what changed.`,
     `The rail on the left has the words, assets, music and profile, then the notes and every version. Speed, loop and the keys are under Controls on the right.`]],
   assets: ["Everything your films are made of", () => [
-    `Every still, clip and sound across your films, with what made each one and whether it is used.`,
+    `Every still, clip and sound across your films and profiles, grouped by where it comes from, with what made each one and whether it is used.`,
     `The search also looks in free footage libraries. <b>Add</b> pulls a clip or photo into a film and writes down its author and licence.`]],
   profiles: ["The looks your films are made in", () => [
     `A ${T("profile")} is a look: your company's own, or one you want to try. It keeps a palette, a typeface, its motion, the scenes that show it and your own words, and ${esc(SP.ai)} adds the rules it learns on every film.`,
     `Briefs start in the default profile. Each brief you copy can choose another, or <b>No profile</b> to copy the reference as it is.`,
-    `Start one with <b>New profile</b>, or from a film you like: its page has <b>Start a profile</b>.`]],
+    `Start one with <b>New profile</b>, or from a film you like: its page has <b>Make a profile from this film</b>.`]],
   sound: ["The film's sound, taken apart", () => [
     `Music, voice and effects, each on its own line, laid over the music's own pulse so you can see what lands on it.`,
     `Turn the sound on to hear the parts in step with the picture; mute or solo any line. Drag across a stretch to loop it or leave a note about it.`,

@@ -64,3 +64,30 @@ is my recommendation.
 17. **Your films with nothing going on** says "N scenes · rendered 2h ago"; with any fact, those move to the line's
     hover title. Recommend: keep, to hold the card to one calm line. The spec's person avatar and "Exported Tuesday"
     are not built: Spliced does not record who changed a film or when it was exported.
+
+18. **Assets: a film and a maker at once.** Recommend: one choice in From is enough. Today two selects let you pick a
+   film and a maker together; From picks one, and the address still takes both (`#/assets?film=demo&source=higgsfield`,
+   the button then reads "demo, Higgsfield").
+
+19. **Assets: groups by folder.** Recommend: groups by where things come from, as built. Today, with folders and none
+    picked, Assets grouped by folder; now each film's group names its folder, a folder's own files are their own group,
+    and the folder chips still filter. If you sort by client a lot, grouping films under their folder could come back.
+
+20. **Assets: "Show where it is used" and "Delete…" on a tile's ⋯ (spec 6).** Not built: the engine doesn't know which
+    scene uses a file (only whether the film names it) and has no delete for assets. The ⋯ has Open, Copy the path and
+    Open its film or profile. "Use in scene N" needs a film open beside Assets, which only the film screen's foldout has.
+
+21. **Assets: the footnote** ("Prompts, models and credits show when the film's assets.json records them. Files come
+    from..."). Kept, quietly, at the foot. Recommend: move it into the Assets explainer and drop it from the page.
+
+22. **Profile page: "In its own words" as Always and Never lines (spec 7).** Kept as today's free text (PROFILE.md),
+    since your AI reads and writes it as prose. Recommend: keep, and let the AI keep Always/Never headings in it.
+
+23. **Profile palette: click copies (spec 7).** Kept today's: click a swatch to change the colour, its name below.
+    Recommend: keep editing on click; copying a hex is one more control we can add to the swatch's hover if wanted.
+
+24. **Make a profile from this film: Moves.** Shown as read, not droppable (the spec draws them as chips without saying).
+    Their scenes come along as the scenes that show the look and can be taken out on the profile's page.
+
+25. **Make a profile from this film: where you land.** Built as the spec says: you stay on the film, with **Open** in the
+    toast. Today it opened the new profile's page. Recommend the spec's way: the next step is usually back to the film.

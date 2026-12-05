@@ -53,7 +53,29 @@ order: 8
 | <kbd>C</kbd> | Copy the brief |
 | <kbd>T</kbd> | Copy the time with the ID |
 
-## Build
+## A film
+
+| Key | What it does |
+| --- | --- |
+| <kbd>Space</kbd> | Play or pause |
+| <kbd>←</kbd> | Previous scene |
+| <kbd>→</kbd> | Next scene |
+| <kbd>Shift</kbd> <kbd>←</kbd> or <kbd>,</kbd> | One frame back |
+| <kbd>Shift</kbd> <kbd>→</kbd> or <kbd>.</kbd> | One frame forward |
+| <kbd>↑</kbd> | Faster |
+| <kbd>↓</kbd> | Slower |
+| <kbd>L</kbd> | Loop this scene |
+| <kbd>H</kbd> | Show or hide the reference |
+| <kbd>B</kbd> | Before: the last version of this scene |
+| <kbd>N</kbd> | Note at this moment |
+| <kbd>T</kbd> | Copy the exact time |
+| <kbd>M</kbd> | Sound on or off |
+| <kbd>F</kbd> | Full screen |
+| <kbd>⌘E</kbd> | Export: save the film as a file |
+
+## Classic Build
+
+The film's page as it was, at **Open in classic Build**.
 
 | Key | What it does |
 | --- | --- |

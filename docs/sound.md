@@ -5,7 +5,7 @@ section: app
 order: 5
 ---
 
-The Sound tab of a film in [Build](build.md) shows what the film sounds like, part by part.
+The Sound tab of a film in [classic Build](build.md#classic-build) shows what the film sounds like, part by part.
 
 ## The lines
 
@@ -15,7 +15,7 @@ What you hear is **Render**, the render's own sound, or **Stems**, the film's pa
 
 The lanes share the timeline's view: the same ruler, zoomed the same way. **Film** shows the same stretch as the timeline above, **Beat** the selected beat or the looped range. Close enough, each effect is named on its lane.
 
-Drag across a stretch to loop it, or to leave a note about it. A note on the sound is also listed in [Build](build.md)'s Notes tab.
+Drag across a stretch to loop it, or to leave a note about it. A note on the sound is also listed in the film's [notes](build.md#leave-a-note).
 
 ## Takes and stems
 

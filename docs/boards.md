@@ -25,7 +25,7 @@ Your AI can edit the same board while you watch. With the app open, a change it 
 | Action | What it does |
 | --- | --- |
 | Copy build prompt | Hands the script to your AI to build |
-| Start film | Turns the board into a film in production, which you then follow in [Build](build.md) |
+| Start film | Turns the board into a film in production, which you then follow in [Your films](build.md) |
 | Copy the board as a plan | The script as Markdown, on the clipboard |
 | Download the board as .md | The script as a Markdown file |
 | Export all boards and reviews | One file to keep or move, and **Import boards from an export** to bring it back |

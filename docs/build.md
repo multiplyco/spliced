@@ -1,6 +1,6 @@
 ---
-title: Build
-description: Films in production. Your latest render on one side, the scene each beat borrows from on the other.
+title: Your films
+description: The films you are making. Open one to watch it large, beside the scene it borrows, and leave notes on the picture.
 section: app
 order: 4
 clip: Build view
@@ -8,78 +8,80 @@ clip: Build view
 
 Each film in Build started from a board. Open one to see it next to what it borrows from, beat by beat.
 
-## Your film beside its references
+## A film, open
 
-On the left is your latest render. On the right is the scene the current beat borrows, playing alongside so you can compare. A render is a video file made from the film as it stands, and each new one gets a version number.
+Open a film and it plays large in the middle. Beside it is the scene it borrows from the Library, playing in step, so you see both at the same moment. A render is a video file made from the film as it stands, and each new one gets a version number, shown beside the time (**v4**).
 
-A HyperFrames film plays live from its code until it has a render, and **Live** in the render picker under the film's name shows it that way again. See [Watch it live before it is rendered](rendering.md#watch-it-live-before-it-is-rendered).
+A HyperFrames film plays live from its code until it has a render, and **Live** in the version list shows it that way again. See [Watch it live before it is rendered](rendering.md#watch-it-live-before-it-is-rendered).
 
-Under the film, the beat bar shows every beat in order. Below it are the film's tabs: Beats, Notes, Script, Sound and Assets.
+Under the film are its tracks: a ruler, the **Scenes**, the **Words** on screen, and the **Music** with a mark at every cut (red when the cut misses the beat). An **Effects** line shows when the film has sound effects. Click or drag anywhere on the tracks to move through the film. On the left is a rail of foldouts, and on the right the **Notes** and **Controls** tabs. The button at the top right hides that column.
 
-## Export
+## The scene it borrows
 
-**Export**, at the right of the film's header, saves the render on screen as a file: in the Mac app it goes into your Downloads folder and is shown in Finder; in a browser it downloads. With no render on screen (none yet, or the live preview), Export renders the whole film first, at full size, and the button shows how far it has come; you can keep working meanwhile. <kbd>⌘E</kbd> does the same.
+Under the reference is its film and scene, **Breakdown** (what the scene does, shot by shot), **Swap** (pick another scene from the Library) and a button to hide it (<kbd>H</kbd>). A scene that borrows from more than one has a tab for each; the x on a tab stops borrowing it. A scene that borrows nothing says so and offers **Borrow a scene**.
 
-## Play through, or loop a beat
-
-Build plays the film through, and the beat bar follows the playhead. **Loop beat** (<kbd>L</kbd>) plays the selected beat over and over instead, and <kbd>L</kbd> again goes back to playing through.
-
-You hear the render's own sound. To hear the film's parts one by one, choose **Stems** in the [Sound](sound.md) tab.
-
-## Zoom in on the timeline
-
-A ruler under the beat bar marks the time. Zoom with the magnifying glasses under the bar, with <kbd>=</kbd> and <kbd>-</kbd>, or with a pinch or <kbd>⌘</kbd>-scroll on the bar, which zooms where the pointer is. <kbd>0</kbd> shows the whole film again. Scroll sideways to move along, or drag the thin strip under the ruler, which shows where you are in the film.
-
-The closer you go, the finer the ruler: seconds, half seconds, then single frames with their numbers. While the film plays, the view follows the playhead. The Sound tab's lanes share the same view.
+**Before** (<kbd>B</kbd>) plays the same moment of the scene in the last version, in step, in the same place. **Pick a version** chooses an older one.
 
 ## Leave a note
 
-Pause on a frame and press <kbd>N</kbd> to pin a note right there. Your AI picks the notes up, fixes them and renders again. Feedback you give your AI in the chat lands in the same place.
+Click the picture: a note at that spot and that moment. Write it and press <kbd>Enter</kbd>; it is saved on the film at once, with its scene, frame, version and spot, so your AI knows exactly where you mean. Its number sits on the picture while that moment plays, and as a dot above the scene. <kbd>N</kbd> leaves one at the playhead. Drag across the ruler to leave one on a stretch of time.
 
-**Copy notes prompt** copies every open note as one prompt to paste into a chat with your AI.
+Drag a picture from the Assets foldout onto the film to leave a note that uses it there.
 
-Notes on the sound (an effect, the music, the voice or the mix) are listed in the Notes tab too, with the frame notes, in film order, each marked SFX, Music, Voice or Mix.
+The **Notes** tab lists the open notes. **Copy notes prompt** copies every waiting note as one prompt to paste into a chat with your AI, and marks them sent. At the top, a dot says whether an AI is listening; the gear sets **Auto** (an AI picks notes up as you add them, while `spliced film watch` runs) or **Manual** (you send them). Your AI's answer shows under the note, and **Reply** answers it. The **Notes** foldout on the left has Open and Done; done notes are grouped by the version that fixed them, and **Reopen** puts one back.
 
-Every note shows when it was added, a reply shows when it came, and a done note shows when it was closed and what changed. **Hide done notes**, at the right under the beat bar, takes the done ones off the bar and leaves the open ones. Nothing is deleted: done notes stay in the Notes tab.
+## Lock a scene
 
-## Statuses
+Right-click a scene on the track, or its ⋯, for its menu: leave a note, loop it, borrow or swap a scene, see its versions, copy its time, and **Lock**. A locked scene has a lock on the track: your AI reads LOCKED on it in `spliced film status` and `spliced film context`, and asks you before changing it. Locking is yours: your AI's Spliced tools refuse to lock or unlock a scene.
 
-Every beat has a status.
+The track also says what is going on: a moving line on a scene your AI is building, and a dot on a scene that changed since you last watched it (play it to clear the dot).
 
-| Status | What it means |
+Underneath, a scene still has one of five statuses, which `spliced film status` shows: `todo`, `wip` (being built), `review` (rendered, waiting for you), `changes` (you left notes) and `approved`, which is a locked scene. Your AI sets the first three as it works.
+
+## The foldouts
+
+| Foldout | What is in it |
 | --- | --- |
-| `todo` | Not started |
-| `wip` | Being built |
-| `review` | Rendered, and waiting for you |
-| `changes` | You left notes |
-| `approved` | You are happy with it: the scene is locked |
+| Words | The words on screen in each scene, and what is spoken when the film has a voice. Edit them here; they are saved as you type, and your AI picks them up |
+| Assets | This film's pictures and clips, its profile's, the house ones, and your uploads. Search, filter, **Add** a file, or drag one onto the picture |
+| Music | The film's music with its tempo, which cuts miss the beat, and your project's other music to play from the playhead; **Use** leaves a note. The whole sound, with takes and stems, is in [Sound](sound.md) |
+| Profile | The [profile](profiles.md) the film is made in: its colours, type and latest rules. Type a rule and press <kbd>Enter</kbd> to teach it one |
+| Notes | Open and done notes |
+| Versions | Every render of the film, and for the scene you are on, that moment in each version |
 
-Your AI sets the first three as it works. You set `changes` and `approved`.
+## Controls
 
-An approved scene is locked: it is yours. A note you leave on it keeps it locked, and your AI reads LOCKED on it in `spliced film status` and `spliced film context`, so it asks you before changing it. Locking is yours: your AI's Spliced tools refuse to lock or unlock a scene. Setting any other status unlocks it.
+The **Controls** tab holds what you set while you watch: the speed (0.25, 0.5, 1 or 2), looping the scene, stepping a frame or a second, the exact time with **Copy**, the reference **In step** with the film or at its **Own pace**, the film's and the reference's volume, and the keys, with **Change keys**.
 
-## Keys in Build
+<kbd>T</kbd>, or <kbd>Shift</kbd>-click on the time or the tracks, copies the exact time in a form any AI can find: `demo / scene 2 "Demo" @ 0:07.20 (f216, 1.20s into the scene) in v4`.
+
+## Export
+
+**Export**, at the right under the film, saves the render on screen as a file: in the Mac app it goes into your Downloads folder and is shown in Finder; in a browser it downloads. With no render on screen (none yet, or the live preview), Export renders the whole film first, at full size, and the button shows how far it has come; you can keep working meanwhile. <kbd>⌘E</kbd> does the same.
+
+## Keys on a film
 
 | Key | What it does |
 | --- | --- |
-| <kbd>↓</kbd> or <kbd>]</kbd>, <kbd>↑</kbd> or <kbd>[</kbd> | Next beat, previous beat |
 | <kbd>Space</kbd> | Play or pause |
-| <kbd>,</kbd> and <kbd>.</kbd> | Back and forward one frame |
-| <kbd>←</kbd> and <kbd>→</kbd> | Back and forward one second. With <kbd>Shift</kbd>, a tenth |
-| <kbd>N</kbd> | Pin a note to the frame |
-| <kbd>X</kbd> | Compare with another render, and <kbd>V</kbd> swaps the two |
-| <kbd>H</kbd> | Show or hide the reference beside the render |
-| <kbd>L</kbd> | Loop the beat, or play through |
-| <kbd>=</kbd> and <kbd>-</kbd> | Zoom the timeline in and out. <kbd>0</kbd> shows the whole film |
-| <kbd>S</kbd> | Time the reference to the beat |
+| <kbd>←</kbd> and <kbd>→</kbd> | Previous scene, next scene |
+| <kbd>Shift</kbd> <kbd>←</kbd> and <kbd>Shift</kbd> <kbd>→</kbd>, or <kbd>,</kbd> and <kbd>.</kbd> | Back and forward one frame |
+| <kbd>↑</kbd> and <kbd>↓</kbd> | Faster, slower |
+| <kbd>L</kbd> | Loop this scene |
+| <kbd>H</kbd> | Show or hide the reference |
+| <kbd>B</kbd> | Before: the last version of this scene |
+| <kbd>N</kbd> | A note at this moment |
+| <kbd>T</kbd> | Copy the exact time |
 | <kbd>M</kbd> | Sound on or off |
 | <kbd>F</kbd> | Full screen |
-| <kbd>R</kbd> | Reload the plan and the renders |
 | <kbd>⌘E</kbd> | Export: save the film as a file |
-| <kbd>T</kbd> | Copy the time with the beat |
 
-Turning the sound on brings the volume knob back up if it was all the way down.
+Every key can be changed in Settings.
+
+## Classic Build
+
+The page films had before, with the beat bar, timeline zoom, the Beats, Script and Sound tabs and the hardware transport, is still there while the new screen settles: the film's ⋯ menu, **Open in classic Build**, or <kbd>⌘K</kbd>. Its keys are in [Keyboard shortcuts](keyboard.md#classic-build).
 
 ## Folders and workspaces
 
-Build groups films by [folder](assets-and-folders.md), and the filter above shows one folder or everything. A film being made in another git worktree (a Conductor workspace, say) or in your main project folder is listed under **In other workspaces** until its branch is merged; its open button takes you there. See [Render and review](rendering.md).
+Your films groups films by [folder](assets-and-folders.md), and the filter above shows one folder or everything. A film being made in another git worktree (a Conductor workspace, say) or in your main project folder is listed under **In other workspaces** until its branch is merged; its open button takes you there. See [Render and review](rendering.md).

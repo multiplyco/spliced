@@ -33,21 +33,35 @@ leave are saved on the film, and a lock is the status `approved`.
 
 ## What to look at
 
+Each line is one thing to try, in the order the app shows it. Anything I left as it was because I wasn't sure is in
+`QUESTIONS.md`; everything that moved or went is in `REBUILD.md`.
+
 - **Sidebar.** Your films, Library (its views folded under it), Assets, Profiles. No counts. Boards are gone from
   it (⌘K, Go to Boards). At the foot: What's new, Share feedback, and the project's name with a menu: Settings,
   Appearance (Dark, Light, System), Keyboard shortcuts, Welcome.
+- **Your films.** Picture cards with one line of facts: Building, N new since you looked, N notes open, a lock
+  count, timing changed since the render. One grid when the project uses one engine.
 - **Your films → Demo film.** The film large in the middle, the scene it borrows beside it, in step. Play (Space),
   ← → for scenes, ⇧← ⇧→ for frames, ↑ ↓ for speed, L to loop a scene, H to hide the reference, B for Before.
 - **Notes.** Click the picture: a note at that spot. Enter saves it to the film at once; its number sits on the
-  picture at that moment and a dot above the scene. The Notes tab on the right has **Copy notes prompt**; the
-  Notes foldout on the left has Open and Done. Check it reached the film (in `/tmp/spliced-try`):
-  `PYTHONPATH=<this checkout> python3 -m spliced.cli film notes demo` prints it with its scene, frame, version and spot.
+  picture at that moment and a dot above the scene. Drag across the ruler for a note on a stretch. The Notes tab
+  on the right has **Copy notes prompt**; the Notes foldout on the left has Open and Done, Reply and Reopen.
+  Check it reached the film (in `/tmp/spliced-try`):
+  `PYTHONPATH=<this checkout> python3 -m spliced.cli film context demo` prints each note with its scene, frame,
+  version and spot, who answered it last, and REOPENED with what was tried.
 - **A scene's menu** (right-click a scene on the track, or its ⋯): Lock, Borrow a scene (the Library picker), See
-  its versions, Loop.
-- **Rail foldouts.** Words (edit the words on screen), Assets, Music (tempo, which cuts miss the beat), Profile,
-  Versions (Film and Scene).
-- **Controls** (right column): speed, loop, steps, the reference in step or at its own pace, what you hear, the
-  keys and Change keys.
+  its versions, Loop, Copy the exact time.
+- **Rail foldouts.** Words (edit the words on screen), Assets (drag one onto the picture), Music (tempo, which cuts
+  miss the beat, your other music), Profile (colours, type, rules: add one with Enter), Notes, Versions (Film and
+  Scene).
+- **Controls** (right column): speed, loop, steps, the exact time and Copy, the reference in step or at its own
+  pace, what you hear, the keys and Change keys.
+- **T** copies `demo / scene 2 "Demo" @ 0:02.50 (f60, 0.50s into the scene) in v1`.
+- **Library → Films → Demo one.** Make one like this (Rebuild it in a profile, or As it is), Make a profile from
+  this film, Copy prompt. A Library card's hover has Copy prompt.
+- **Assets.** All, Stills, Clips, Sound; From; groups by where things come from; Add files.
+- **Profiles.** New profile's menu; a profile's page with its look beside its rules; Forget a rule, add one.
+- **Light mode** (the person menu, Appearance, Light): the same screens.
 - **Classic Build** is still there for anything missing: the film's ⋯ menu, **Open in classic Build**. Tell me
   what you went there for.
 

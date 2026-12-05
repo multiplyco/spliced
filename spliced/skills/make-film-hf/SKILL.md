@@ -47,12 +47,14 @@ spliced film check <slug>                                           # HyperFrame
 spliced film render <slug> --beat <id>                              # just that beat; the whole film without --beat
 spliced film sheet <slug> --beat <id>                               # the plan beside the render, as one picture
 spliced film mark <slug> <beat> wip|review                          # the person sets changes and approved in Build
+spliced film refs <slug> <beat> --add <film/sNN>                    # the library scenes a beat borrows, shown in Build
 ```
 
 **1. Brief.** Know the news in one sentence, who it's for, where it runs (format) and how long. A board's build prompt
 has the beats (`spliced board show "<name>" --md`); otherwise ask in one message for what's missing. Facts come from
 sources (the product, its docs, the person), never guesses. A board names the reference scenes each beat borrows: read
-their breakdowns (`library/references/<film>/breakdown.md`: how it moves, recreate) and borrow their grammar.
+their breakdowns (`library/references/<film>/breakdown.md`: how it moves, recreate) and borrow their grammar. Record
+each beat's borrowed scenes with `film refs <slug> <beat> --set <film/sNN>,...` so Build shows them beside the render.
 
 **2. Storyboard.** `STORYBOARD.md` is the plan Build shows: front matter (title, format, profile, message), then one
 `## Frame N: Title (compositions/<beat>.html)` per beat with `- status:`, `- scene:` (what's on screen and how it
@@ -150,3 +152,6 @@ about the beat playing at that moment: fix it (in its composition, or with `film
 close the notes the render fixes (`film render <slug> --fixes <id>,<id> --note "what changed"`). A note you can't do
 yet: `film note-reply <slug> <id> "what's left"`. Feedback in the chat: file it on its moment first (`film note <slug>
 0:12.5 "..." --by chat`), so it is in the film's history.
+
+**A locked scene is the person's.** A scene they approved is locked (LOCKED in `film status`): ask before changing
+it, even when a note is on it. `film edit` refuses it until their yes (`--unlock`).

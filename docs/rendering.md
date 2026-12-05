@@ -16,12 +16,27 @@ spliced film new launch --board "Launch"
 spliced film list
 spliced film status launch        # beat by beat: window, status, references, open notes
 spliced film context launch       # a short brief for a new AI session: plan, open notes by beat, cues, file map
+spliced film refs launch hook     # the library scenes a beat borrows
 ```
 
 `film context` is what your AI reads first when it picks a film up in a new conversation, instead of the film's
-code: about 3,000 tokens with the plan, the open notes under their beats with their ids, each beat's cues, the
-latest render and whether the code changed since, every file in the film's folder with what it holds and exports,
-the assets and sound in a line or two, and the commands to render a beat and close notes.
+code: about 3,000 tokens with the plan (each beat's section, what is on screen, its motion roles, the change into it
+and the scenes it borrows), which scenes are locked, the open notes under their beats with their ids, each beat's
+cues, the latest render and whether the code changed since, every file in the film's folder with what it holds and
+exports, the assets and sound in a line or two, and the commands to render a beat and close notes.
+
+### The scenes a beat borrows
+
+A film started from a board borrows one library scene per beat. To change what a beat borrows, or to give it more
+than one (up to six), your AI runs:
+
+```bash
+spliced film refs launch hook --add acme-launch/s04     # one more
+spliced film refs launch hook --remove acme-launch/s04  # one less
+spliced film refs launch hook --set acme-launch/s04,uploads/<id>   # the whole list ("" for none)
+```
+
+Each one must be a scene in your library or an upload. Build shows them beside the render.
 
 ## Render
 
@@ -54,6 +69,21 @@ spliced film render launch --fixes <id>,<id> --note "..."   # render, and close 
 ```
 
 A closed note records what changed and the render that has the fix.
+
+Every note says exactly where it is, in the same form wherever your AI reads it (`film notes`, `film status`,
+`film context`, `film watch`):
+
+```
+[p3] scene 2 "Online checkout", 0:07.20 (frame 216) in v4, at 66% across and 42% down: Make the phone bigger.
+```
+
+The id comes first, so the commands that close a note can name it. A note on a stretch of the film says where it
+starts and ends (`0:12.00 to 0:15.10 (frames 360 to 453)`). The spot on the picture is there when the note was pinned
+to one. A note also records when it was handed to your AI: `film watch` marks the notes it prints, and a note filed
+from the chat counts as handed over already. Reopening a note makes it new again.
+
+A note on a scene you approved leaves it locked: your AI reads that the scene is locked and asks you before changing
+it.
 
 ## See a render against its plan
 
@@ -113,7 +143,7 @@ spliced film check <slug>                  # HyperFrames' check, cut to what to 
 spliced film guide [<topic>]               # one short section of help: scene <type>, edits, motion, variables, 3d, check, craft
 ```
 
-`film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. `film check` runs HyperFrames' own check (text that overflows, colours too close to read, lines on screen too briefly) and lists what to fix, errors first.
+`film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. An edit to a scene you approved (locked) is refused until you say yes; then your AI adds `--unlock`, and the scene is unlocked and back to `wip` for you to look at again. `film check` runs HyperFrames' own check (text that overflows, colours too close to read, lines on screen too briefly) and lists what to fix, errors first.
 
 The plan is then the film's storyboard in Build. Spliced never writes over a scene file someone wrote by hand. A plan can hold scenes written as code too (`"type": "html"`), and `spliced film kit <slug>` gives them the same kit.
 

@@ -44,7 +44,8 @@ notes into that file. Read it at the start of every session and keep it true:
 
 ```bash
 spliced film status <slug>                  # the plan beat by beat, open notes, renders, what's next
-spliced film mark <slug> <beat> wip         # todo → wip → review; the person sets changes / approved
+spliced film mark <slug> <beat> wip         # todo → wip → review; the person sets changes / approved (a lock)
+spliced film refs <slug> <beat> --add <film/sNN>   # the library scenes a beat borrows (--set, --remove; at most 6)
 spliced film render <slug> [--beat <id>]    # <slug>-vN[-beat].mp4 + a sidecar of the beat times, in remotion/out/ or the film's folder's renders/
 spliced film sheet <slug> [--beat <id>]     # storyboard | reference frames | render frames, per beat, as a JPEG
 spliced film mark <slug> <beat> review --done "what you changed"   # files the person's note in the beat's log
@@ -72,6 +73,9 @@ and shows on its frame.
 <slug>` in the background; it returns with the next notes, and the Build view shows that you are listening while it
 waits. Fix those, close them, start `watch` again. *Manual:* work only on the notes a pasted prompt names; leave other
 open notes alone and don't start `watch`.
+
+**A locked scene is the person's.** A scene they approved is locked (`status` and `context` print LOCKED): ask
+before changing it, even when a note is on it, and change it only with their yes.
 
 **Close what you fix, every time.** The person sees each note turn done, with what changed and the render that has it,
 so a fixed note left open reads as ignored. Close notes in the render that fixes them (`render ... --fixes <ids>`) or
@@ -149,7 +153,7 @@ the company's documentation, launch material, or the person. Find the moments th
 ## 2. Storyboard (get a yes before code)
 
 Fill in `storyboard.json`, one entry per beat: `id` (its key in `cues.json` scenes, where its time on the beat grid
-lives), `title`, `refs` (the borrowed scene and system-move IDs), `on_screen`, exact `copy`, `roles` (which profile
+lives), `title`, `refs` (the borrowed scene and system-move IDs; `spliced film refs` sets them), `on_screen`, exact `copy`, `roles` (which profile
 roles carry the motion: enter, move, ui, emphasis, camera, textReveal, viewChange), `sound`, `status` and `review`.
 Set `composition` once it's registered in `remotion/src/Root.tsx`. The person reads and approves it in the Build view
 (it shows each beat next to its references before anything is rendered). For each borrowed scene, read its section in

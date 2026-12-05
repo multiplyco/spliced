@@ -79,7 +79,7 @@ class Mcp(unittest.TestCase):
     def test_tools_are_described_well_enough_to_call(self):
         tools = self.call("tools/list")["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], ["project_info", "library_search", "library_scene", "board_read", "collection_read", "board_edit", "show_in_app", "film_status", "film_context", "film_compile", "film_edit", "film_check", "film_guide", "film_notes",
-                                                     "film_note", "film_mark", "film_new", "folders", "profile", "film_sheet", "film_render", "film_voice", "reference_add", "reference_remove", "reference_restore", "film_kit", "film_model", "import_folder", "imports", "uploads", "agents_context", "library_build"])
+                                                     "film_note", "film_mark", "film_refs", "film_new", "folders", "profile", "film_sheet", "film_render", "film_voice", "reference_add", "reference_remove", "reference_restore", "film_kit", "film_model", "import_folder", "imports", "uploads", "agents_context", "library_build"])
         for t in tools:
             self.assertGreater(len(t["description"]), 40, t["name"])
             self.assertEqual(t["inputSchema"]["type"], "object", t["name"])
@@ -187,6 +187,47 @@ class Mcp(unittest.TestCase):
             self.assertEqual([b["status"] for b in json.load(f)["beats"]], ["approved", "changes", "wip"], "the note moved its beat to changes; we marked the last one")
         err, text, _ = self.tool("film_status", film="no-such-film")
         self.assertTrue(err)
+
+    def test_only_the_person_locks_a_scene(self):
+        err, text, _ = self.tool("film_mark", film="demo", beat="demo", status="approved")
+        self.assertTrue(err)
+        self.assertIn("Only the person locks or unlocks a scene, in the app", text)
+        err, text, _ = self.tool("film_mark", film="demo", beat="hook", status="wip")
+        self.assertTrue(err, "hook is approved: the agent can't unlock it")
+        self.assertIn("Only the person locks or unlocks a scene, in the app", text)
+        err, text, _ = self.tool("film_status", film="demo")
+        self.assertIn("LOCKED: ask the person before changing this scene", text)
+        mark = next(t for t in self.call("tools/list")["result"]["tools"] if t["name"] == "film_mark")
+        self.assertIn("Only the person locks or unlocks a scene", mark["description"])
+        self.assertNotIn("approved", mark["inputSchema"]["properties"]["status"]["enum"])
+
+    def test_a_beats_references(self):
+        err, text, _ = self.tool("film_refs", film="demo", beat="demo", add=["uploads/f1x7u0"])
+        self.assertFalse(err, text)
+        self.assertIn("uploads/f1x7u0: A gradient", text)
+        err, text, _ = self.tool("film_refs", film="demo", beat="demo", set=["demo-one/s01"])
+        self.assertFalse(err, text)
+        with open(os.path.join(self.root, "remotion", "src", "films", "demo", "storyboard.json")) as f:
+            self.assertEqual(json.load(f)["beats"][1]["refs"], ["demo-one/s01"])
+        err, text, _ = self.tool("film_refs", film="demo", beat="demo", add=["--set=x"])
+        self.assertTrue(err)
+        err, text, _ = self.tool("film_refs", film="demo", beat="demo", add=["demo-one/s77"])
+        self.assertTrue(err)
+        self.assertIn("demo-one/s77 is not a scene in the library", text)
+
+    def test_a_locked_plan_scene_needs_the_persons_yes(self):
+        d = os.path.join(self.root, "videos", "teaser")
+        os.makedirs(d)
+        with open(os.path.join(d, "film.json"), "w") as f:
+            json.dump({"scenes": [{"id": "open", "type": "title", "dur": 2, "title": "Acme"}, {"id": "end", "type": "endcard", "dur": 2, "cta": "Go"}]}, f)
+        with open(os.path.join(d, "review.json"), "w") as f:
+            json.dump({"beats": {"open": {"status": "approved"}}}, f)
+        err, text, _ = self.tool("film_edit", film="teaser", edits=[{"op": "set", "scene": "open", "set": {"title": "Globex"}}])
+        self.assertTrue(err)
+        self.assertIn("scene 1 (open) is locked", text)
+        err, text, _ = self.tool("film_edit", film="teaser", edits=[{"op": "set", "scene": "open", "set": {"title": "Globex"}, "unlock": True}])
+        self.assertFalse(err, text)
+        self.assertIn("unlocked scene 1 (open)", text)
 
     def test_a_film_from_a_board(self):
         err, text, _ = self.tool("film_new", film="second", board="Fixture board")

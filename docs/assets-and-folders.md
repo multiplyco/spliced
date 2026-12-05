@@ -7,13 +7,21 @@ order: 6
 
 ## Assets
 
-Assets lists every still, clip and sound across your films, with what made each one and whether it is used.
+Assets lists every still, clip and sound across your films and profiles, with what made each one and whether it is used.
+
+Stills and clips are grouped by where they come from: each [profile](profiles.md) (what it was drafted from, the default profile first), each film's own files, then **Uploads**, **Made for the films** (generated, rendered in Blender, or sound made in code) and **Stock footage**. Each group shows about two rows; **+** and the number shows the rest. Click a group's name to fold it, and Assets remembers. **Open profile** and **Open film** beside a group take you there.
+
+Every tile keeps its own shape, and shows its name and where it comes from when you point at it. Click one to open it with everything known about it: the prompt, the model, the author and licence, the file. Its **⋯** copies the path or opens its film or profile.
+
+The row at the top picks **All**, **Stills**, **Clips** or **Sound**. **From** narrows it to one place: a profile, a film, Uploads, Made for the films, Stock footage, or what made it (Higgsfield, ElevenLabs and the like). **Show drafts**, at the foot of the same menu, adds placeholders and raw takes.
+
+**Add files** puts your own pictures, clips and sounds into a film from this computer; you can also drop them anywhere on Assets.
 
 The search also looks in free footage libraries. **Add** pulls a clip or photo into a film and writes down its author and licence, so you can see later where it came from.
 
 ### Sounds
 
-With a sound picked in Assets:
+**Sound** turns Assets into a track list with a player at the bottom, and its own row: **All**, **Music**, **Voice** and **Effects**. With a sound picked:
 
 | Key | What it does |
 | --- | --- |
@@ -30,7 +38,7 @@ When a render lands as numbered frames (`f_0001.png`, `f_0002.png` and so on), A
 
 ## Folders
 
-Sort your work into folders, one per kind of video or one per client. Build, Boards and Assets group by folder, and the filter above them shows one folder or everything. The filter stays the same as you move between the three.
+Sort your work into folders, one per kind of video or one per client. Your films and Boards group by folder, Assets says each film's folder beside its group, and the filter above them shows one folder or everything. The filter stays the same as you move between the three.
 
 - Make a folder with the **+** beside the folder filter. It is a real folder inside your project.
 - Open a film's menu or a board's menu and choose **Move to folder**.

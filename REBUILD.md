@@ -51,3 +51,37 @@ classic Build**) while the new screen settles. Everything below is "today in cla
 | Reload (R) (`keys.js:51`) | The screen follows the film every 4 s; ⌘K **Reload the plan and renders** | |
 | Keys: Build group (`keys.js:33-53`) | A **Film** group: Space, ← → scenes, Shift+← → and , . frames, ↑ ↓ speed, L, H, B, N, T, M, F, ⌘E. All rebindable in Settings | Decided: arrows by default, all rebindable. The Build group stays for classic Build |
 | Auto / Manual and "No chat listening" (`build.js:450-470`) | Kept in the Notes tab's head (the dot and the gear). A plug-in that replaces Notes (a chat) takes them away there | Brief: gone in Pro, kept in the open-source app |
+
+## Assets (`#/assets`, `web/assets.js`, styles in `web/collection.css`)
+
+| Today | Now | Why |
+| --- | --- | --- |
+| Visuals / Sound switch with counts (`assets.js:112`) and a second row of kinds All, Stills, Clips with counts (`assets.js:122`) | One row at the top: **All, Stills, Clips, Sound**. Sound opens today's track list and player, with its own row under the head: All, Music, Voice, Effects (with their marks). Same addresses (`?view=sound`, `?kind=`) | Spec 6 (one kind row); no counts in tabs (spec 1) |
+| "What made it" select (`assets.js:124`), film select (`assets.js:125`), Drafts checkbox (`assets.js:126`) | One **From** menu: Everywhere, each profile, each film, Uploads, Made for the films, Stock footage, then each maker present (Higgsfield, ElevenLabs, Made in code...), and **Show drafts** at its foot. The button names the choice. `?source=` and `?film=` work as before; `?profile=` is new | Spec 6 "From"; three controls in one menu. A film and a maker at once is still reachable by address (QUESTIONS.md) |
+| One grid, or with folders a group per folder (`assets.js:145-149`), uniform 16:10 tiles with the name under each (`assets.js:162`) | Groups by where things come from: each profile's sources (the default first), each film's own files (its folder named beside it), each project folder's own files, then Uploads, Made for the films, Stock footage. Each folds (remembered, `cr.assetsFolded`) and shows about two rows, then **+N**. **Open profile** / **Open film** beside a group | Spec 6 groups |
+| Tiles 16:10, name and source always under the picture | Tiles in their own shape in rows of one height; name, film and source on hover; a **⋯** on hover: Open, Copy the path, Open its film or profile | Spec 6 tiles; "most info on hover" as in the Library |
+| A profile's files only on its page (Drafted from) | Also in Assets, as a group per profile; the lightbox says which profile and links to it | Spec 6 (each profile is a group) |
+| **Upload** (white button, `assets.js:114`), its popover titled Upload (`assets.js:515`), ⌘K "Upload into a film's assets…" (`assets.js:562`) | **Add files** (quiet button), the same popover titled Add files, ⌘K "Add files to a film's assets…". Same drop on the page | Spec 6 names it; no volt on Assets (spec 6) |
+| "In the films" heading with a count above the project's results when a search reaches the free libraries (`assets.js:143`) | Gone: the groups say where each result is; "From free libraries" stays under them, unchanged | No counts; the groups carry it |
+| Lightbox: **Open in Build** (`assets.js:388`) | **Open the film** (same address: the film screen with its Assets foldout). A profile's file shows Profile with a link, no Used row | The word Build goes (brief) |
+| Stacks, the frames page, Copy the path, the free-library search with Add and its author and licence, the sound list and player, keys | Unchanged (a stack tile keeps its shape and runs its frames on hover) | |
+
+## Profiles (`#/profiles`, `web/profiles.js`, styles in `web/collection.css`)
+
+| Today | Now | Why |
+| --- | --- | --- |
+| "N profiles" beside the heading (`profiles.js:487`) | Gone | No counts (spec 1) |
+| **New profile** volt button opening the sheet on "From files" (`profiles.js:488-489`) | **New profile** quiet button with a menu: From files or a website…, From a film in the Library…, Blank. Each opens today's sheet on that way in | Spec 7 (ghost button with a menu); the volt is kept for Save |
+| Card cover: the stage looping on every card, or three scenes (`profiles.js:512-514`) | The profile's name in its typeface on its first colour, still; the stage plays only while the pointer is on the card. Three scenes as before | Calmer list; spec 7 cards |
+| Card body: name, about line, dots, font, "N scenes", "N rules" (`profiles.js:506-508`) | Name and badges, dots and font, "N rules learned" (or "No rules yet"). The about line and the scene count are in the card's tooltip and on the page | Spec 7 card; nothing lost, one hover away |
+| "In other workspaces" with a count (`profiles.js:518`) | Same heading, no count | No counts |
+| Page: a hero (stage left; name, about, palette, typefaces right) (`profiles.js:628-634`), then ask bar, scenes, motion, own words (`:643`), rules (`:645`), drafted from | Name in the heading (click to change), the about line under it; then **Look** (stage, palette, typefaces) beside **Rules learned** and **In its own words**; then the ask bar, scenes, motion, drafted from | Spec 7: the look and its learned rules side by side |
+| Rules: a numbered list, "from X", an x always shown, Add rule button (`profiles.js:827`, `:647`) | One rule a line with where it came from and its date under it, **Forget this rule** on hover; an **Add a rule** field, Enter adds (the Add rule button stays) | Spec 7 rows. Rules stay in the profile (`profile learn/forget`, unchanged) |
+| **Ask your AI** volt (`profiles.js:637`) | Same button, quiet | One volt per screen at most (spec 1); on this page the switch already carries volt |
+| Explainer: "its page has Start a profile" (`explain.js:51`) | "its page has Make a profile from this film" | The film page's decided name |
+
+## Make a profile from this film (`Profiles.create(film)`)
+
+| Today | Now | Why |
+| --- | --- | --- |
+| The film page's **Start a profile** (`app.js:2042`, `:2058`) opened the New profile sheet on "From a film", then went to the new profile's page (`profiles.js:448`, `:464`) | `Profiles.create(film)` opens its own sheet: **Make a profile from <film>**: Name (Like <brand>), the film's colours (click one to drop it), its type and moves as read, one line on what comes along, Cancel and **Save profile**. Saving stays on the film and toasts "Saved: <name>. Use it from any film's Profile panel." with **Open**. A film with no breakdown still gets the old sheet | Spec 4.6. Same server call (`op: new, from_film`); a dropped colour is taken out with `op: set` |

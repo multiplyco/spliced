@@ -5,18 +5,29 @@ section: app
 order: 10
 ---
 
-A profile is a look your films are made in: your company's own, or one you want to try. It holds a palette, typefaces, a motion, a few words in your own voice, the scenes that show the look, and the rules your AI learns while making films in it. Profiles is under **Make** in the sidebar.
+A profile is a look your films are made in: your company's own, or one you want to try. It holds a palette, typefaces, a motion, a few words in your own voice, the scenes that show the look, and the rules your AI learns while making films in it. **Profiles** is in the sidebar.
+
+Each card shows the profile's name in its own typeface on its own colours, its palette, its typeface and how many rules it has learned. Point at a card and the look plays, with its motion.
 
 ## Make one
 
-**New profile** sets one up in a click:
+**New profile** offers three ways in:
 
-- Drop a brand book, a logo, screenshots, a film or a JSON or HTML export of a site on it, and your AI fills it in from them: palette, typefaces, motion, its own words and its rules.
-- Or give it a website: type its address, or drag a link onto Profiles. Spliced reads what the site really uses, and your AI drafts the profile from that (see [From a website](#from-a-website)).
-- Start from a film in your library, which brings its palette, type and moves. A reference film's page can start one from its look too.
-- Or start blank.
+- **From files or a website**: drop a brand book, a logo, screenshots, a film or a JSON or HTML export of a site on it, and your AI fills it in from them: palette, typefaces, motion, its own words and its rules. Or give it a website: type its address, or drag a link onto Profiles. Spliced reads what the site really uses, and your AI drafts the profile from that (see [From a website](#from-a-website)).
+- **From a film in the Library**, which brings its palette, type and moves.
+- **Blank**, to choose everything yourself.
 
-On a profile's page, tell your AI what to change in your own words, and it does. The profile plays itself at the top of its page, in its palette and typefaces, with its motion.
+A film's page in the Library has **Make a profile from this film**: a short sheet with a name, the film's colours (click one to drop it), its type and its moves as Spliced read them. **Save profile** makes it and you stay on the film; the profile is in Profiles and in every profile picker from then on.
+
+## A profile's page
+
+At the top, the profile's name (click it to change it) and one line about the look. Below, its **Look** sits beside what it has learned:
+
+- **Look**: the profile playing itself in its palette and typefaces, with its motion, then the palette and the typefaces to change.
+- **Rules learned**: one rule a line, with where it came from and when. Point at a rule for **Forget this rule**; type a new one in **Add a rule** and press <kbd>Return</kbd>.
+- **In its own words**: the profile in prose, which your AI reads first.
+
+Then tell your AI what to change in your own words, and it does; then the scenes that show the look, its motion, and what it was drafted from.
 
 ## From a website
 

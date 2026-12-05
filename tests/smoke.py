@@ -1039,6 +1039,51 @@ def main():
             check("Undo puts it back, and the moment finds its scene again", [f["slug"] for f in get(base + "/api/library")["films"]] == ["demo-one", "demo-two"]
                   and "Not in the library" not in page.inner_text(".mo-card") and os.path.isdir(os.path.join(root, "library", "references", "demo-two")))
 
+            # Assets: grouped by where things come from, a group folds and remembers it, and From picks one place
+            page.evaluate("h => { location.hash = h }", "#/assets")
+            page.wait_for_selector(".as-grp-h", timeout=10000)
+            grp = page.evaluate("() => ({ groups: [...document.querySelectorAll('.as-grp-h .as-fold b')].map(b => b.innerText), from: document.querySelector('.as-from b').innerText, kinds: [...document.querySelectorAll('#as-kind button')].map(b => b.innerText) })")
+            check("Assets groups by where things come from, From says everywhere, and the kinds are one row with Sound", grp == {"groups": ["demo"], "from": "Everywhere", "kinds": ["All", "Stills", "Clips", "Sound"]}, str(grp))
+            page.click(".as-grp-h .as-fold")
+            page.wait_for_selector(".as-grp-h.shut", timeout=3000)
+            check("a group folds, and the fold is remembered", page.evaluate("() => !document.querySelector('.as-rows') && localStorage.getItem('cr.assetsFolded') === '[\"f:demo|\"]'"), "")
+            page.click(".as-grp-h.shut .as-fold")
+            page.click('.as-head [data-a="from"]')
+            page.click(".menu button:has-text('Made in code')")
+            page.wait_for_timeout(300)
+            check("From picks what made it", page.evaluate("() => location.hash") == "#/assets?source=code" and page.inner_text(".as-from b") == "Made in code" and page.evaluate("() => document.querySelectorAll('.as-rows .as-tile').length") == 1, page.evaluate("() => location.hash"))
+
+            # a profile from a film in the Library: its own sheet, colours to drop, and it stays on the film's page
+            page.evaluate("h => { location.hash = h }", "#/film/demo-one")
+            page.wait_for_selector('[data-a="new-profile"]', timeout=5000)
+            page.click('[data-a="new-profile"]')
+            page.wait_for_selector(".pf-from", timeout=3000)
+            sheet = page.inner_text(".pf-from")
+            check("Make a profile from this film shows the film's name, colours, type and moves", "Make a profile from Demo one" in sheet and "One grotesk." in sheet and "Sharpen in" in sheet
+                  and page.evaluate("() => document.querySelectorAll('.pf-from-sw button').length") == 1, sheet.replace("\n", " | ")[:300])
+            page.fill(".pf-from-row input", "Smoke look")
+            page.click(".pf-from-sw button")
+            page.click('.pf-from [data-a="go"]')
+            page.wait_for_function("() => /Saved: Smoke look/.test(document.getElementById('toast').textContent)", timeout=5000)
+            made = next((x for x in get(base + "/api/profiles")["profiles"] if x["slug"] == "smoke-look"), None)
+            check("Save makes it from the film without the dropped colour, and stays on the film", made and made["from_film"] == "demo-one" and made["palette"] == [] and made["type"] == "One grotesk."
+                  and page.evaluate("() => location.hash") == "#/film/demo-one", str(made and (made["from_film"], made["palette"], made["type"])))
+            # its page: the look beside the rules; a rule added with Enter, and Forget
+            page.evaluate("h => { location.hash = h }", "#/profiles/smoke-look")
+            page.wait_for_selector(".pf-top .pf-side .pf-add input", timeout=5000)
+            page.fill(".pf-add input", "Never bounce the logo")
+            page.press(".pf-add input", "Enter")
+            page.wait_for_function("() => document.querySelector('.pf-rules li > span')?.innerText.startsWith('Never bounce the logo')", timeout=5000)
+            check("a rule added on the profile's page is kept in the profile", [r["text"] for r in next(x for x in get(base + "/api/profiles")["profiles"] if x["slug"] == "smoke-look")["rules"]] == ["Never bounce the logo"])
+            page.hover(".pf-rules li")
+            page.click('.pf-rules li [title="Forget this rule"]')
+            page.wait_for_selector(".pf-rules li.pf-none", timeout=5000)
+            check("and Forget takes it out", next(x for x in get(base + "/api/profiles")["profiles"] if x["slug"] == "smoke-look")["rules"] == [])
+            page.evaluate("h => { location.hash = h }", "#/profiles")
+            page.wait_for_selector(".pf-card", timeout=5000)
+            card = page.inner_text('.pf-card[href="#/profiles/smoke-look"]')
+            check("Profiles shows each profile's look and how many rules it learned", "Smoke look" in card and "No rules yet" in card, card.replace("\n", " | "))
+
             # the app's other page: the hardware specimen drives its own controls
             page.goto(base + "/app/hardware.html?selftest")
             page.wait_for_function("() => document.querySelector('#selftest').textContent.startsWith('SELFTEST')", timeout=20000)

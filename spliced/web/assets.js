@@ -1,8 +1,10 @@
-/* The asset library (#/assets): every still, clip and sound the films are made of, across films: Higgsfield
-   generations, ElevenLabs music, voice and effects, design exports. Two parts: Visuals (stills and clips as a grid,
-   clips play on hover) and Sound (a track list with a player docked at the bottom, like a music app: arrows step
-   through, it plays on to the next). Every sound gets a small cover drawn in code from its data (see cover()).
-   Data: /api/assets (film.py library_assets). */
+/* The asset library (#/assets): every still, clip and sound the films are made of, across films and profiles: Higgsfield
+   generations, ElevenLabs music, voice and effects, design exports, uploads, stock, and what a profile was drafted from.
+   Stills and clips are grouped by where they come from (each profile, each film, Uploads, Made for the films, Stock
+   footage), each group folding and showing two rows until you ask for all; clips play on hover. Sound is a track list
+   with a player docked at the bottom, like a music app: arrows step through, it plays on to the next. Every sound gets
+   a small cover drawn in code from its data (see cover()). Data: /api/assets (film.py library_assets) and each
+   profile's sources (Profiles.all()). */
 window.AssetsView = (() => {
 "use strict";
 const $ = (s, el = document) => el.querySelector(s);
@@ -10,37 +12,51 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const icon = (n) => window.icon(n);
 const fileUrl = SP.fileUrl;
-const SOURCES = { upload: "Uploaded", higgsfield: "Higgsfield", elevenlabs: "ElevenLabs", pexels: "Pexels", pixabay: "Pixabay", unsplash: "Unsplash", nasa: "NASA", openverse: "Openverse", stock: "Stock", code: "Made in code", blender: "Blender", design: "Design", placeholder: "Placeholder", reference: "Reference still", other: "Other" };
-const VKINDS = [["all", "All"], ["still", "Stills"], ["clip", "Clips"]];
+const SOURCES = { upload: "Uploaded", higgsfield: "Higgsfield", elevenlabs: "ElevenLabs", pexels: "Pexels", pixabay: "Pixabay", unsplash: "Unsplash", nasa: "NASA", openverse: "Openverse", stock: "Stock", code: "Made in code", blender: "Blender", design: "Design", placeholder: "Placeholder", reference: "Reference still", profile: "A profile's sources", other: "Other" };
+// one row of kinds: stills and clips are a grid, Sound a track list with its own kinds under it
+const VKINDS = [["all", "All", "Every still and clip"], ["still", "Stills", "Pictures and frames"], ["clip", "Clips", "Moving pictures"]];
 const SKINDS = [["all", "All"], ["music", "Music"], ["voice", "Voice"], ["effect", "Effects"]];
 const SOUND = new Set(["music", "voice", "effect"]);
-const ago = (s) => { const d = Date.now() / 1000 - s; return d < 3600 ? `${Math.max(1, Math.floor(d / 60))}m ago` : d < 86400 ? `${Math.floor(d / 3600)}h ago` : `${Math.floor(d / 86400)}d ago`; };
-const size = (b) => b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} KB`;
+const ago = (s) => { if (!s) return ""; const d = Date.now() / 1000 - s; return d < 3600 ? `${Math.max(1, Math.floor(d / 60))}m ago` : d < 86400 ? `${Math.floor(d / 3600)}h ago` : `${Math.floor(d / 86400)}d ago`; };
+const size = (b) => b == null ? "" : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} KB`;
 let data = null, raf = 0;
-const f = { view: "visuals", kind: "all", source: "all", film: "", q: "", extras: false, stack: "" };   // source: all assets unless picked; stack: the one that is open
+const f = { view: "visuals", kind: "all", source: "all", film: "", profile: "", q: "", extras: false, stack: "" };   // source: all assets unless picked; stack: the one that is open
 
 function readHash() {
   const p = new URLSearchParams(location.hash.split("?")[1] || "");
-  f.kind = p.get("kind") || "all"; f.view = p.get("view") === "sound" || SOUND.has(f.kind) ? "sound" : "visuals"; f.source = p.get("source") || "all"; f.film = p.get("film") || ""; f.q = p.get("q") || ""; f.extras = p.get("extras") === "1"; f.stack = p.get("stack") || "";
+  f.kind = p.get("kind") || "all"; f.view = p.get("view") === "sound" || SOUND.has(f.kind) ? "sound" : "visuals"; f.source = p.get("source") || "all"; f.film = p.get("film") || ""; f.profile = p.get("profile") || ""; f.q = p.get("q") || ""; f.extras = p.get("extras") === "1"; f.stack = p.get("stack") || "";
 }
 function writeHash() {
   const p = new URLSearchParams();
   if (f.view === "sound") p.set("view", "sound"); if (f.kind !== "all") p.set("kind", f.kind); if (f.source !== "all") p.set("source", f.source);
-  if (f.film) p.set("film", f.film); if (f.q) p.set("q", f.q); if (f.extras) p.set("extras", "1"); if (f.stack) p.set("stack", f.stack);
+  if (f.film) p.set("film", f.film); if (f.profile) p.set("profile", f.profile); if (f.q) p.set("q", f.q); if (f.extras) p.set("extras", "1"); if (f.stack) p.set("stack", f.stack);
   history.replaceState(null, "", "#/assets" + (p.toString() ? "?" + p : ""));
 }
 const role = (a) => a.type === "audio" ? a.role : a.type === "video" ? "clip" : "still";
-// whose it is: its film, or for a file put straight into one of the project's folders (or the shared assets/), that folder
-const whose = (a) => a.film || (window.Folders ? Folders.name(a.folder) : "");
+const profName = (slug) => window.Profiles?.get(slug)?.name || slug;
+// whose it is: its profile, its film, or for a file put straight into one of the project's folders (or the shared assets/), that folder
+const whose = (a) => a.profile ? profName(a.profile) : a.film || (window.Folders ? Folders.name(a.folder) : "");
 const byFolder = () => window.Folders?.any();
+// made for the films: generated, rendered in Blender, or a sound made in code (the films' own effects)
+const made = (a) => a.generated || a.source === "blender" || (a.type === "audio" && a.source === "code");
+/** What each profile was drafted from, as assets: its pictures and films (a website's screenshots among them), the default profile first. */
+function profileAssets() {
+  const P = window.Profiles; if (!P?.all) return [];
+  const def = P.default();
+  return P.all().filter((p) => !p.away).sort((a, b) => (b.slug === def) - (a.slug === def)).flatMap((p) => (p.sources || [])
+    .filter((x) => (x.kind === "image" || x.kind === "video") && x.file)
+    .map((x) => ({ file: x.file, name: x.name, label: "", film: "", folder: "", profile: p.slug, engine: "", dir: "sources", type: x.kind === "video" ? "video" : "image",
+      role: x.kind === "video" ? "clip" : "still", source: "profile", generated: false, stock: false, used: null, raw: false, size: x.bytes })));
+}
+const everything = () => [...profileAssets(), ...data.assets];
 function match(a, ignore) {
   if (ignore !== "view" && (a.type === "audio") !== (f.view === "sound")) return false;
   if (ignore !== "kind" && ignore !== "view" && f.kind !== "all" && role(a) !== f.kind) return false;
-  // made for the films: generated, rendered in Blender, or a sound made in code (the films' own effects)
-  if (ignore !== "source" && f.source === "generated" && !(a.generated || a.source === "blender" || (a.type === "audio" && a.source === "code"))) return false;
+  if (ignore !== "source" && f.source === "generated" && !made(a)) return false;
   if (ignore !== "source" && f.source === "stock" && !a.stock) return false;
   if (ignore !== "source" && !["generated", "all", "stock"].includes(f.source) && a.source !== f.source) return false;
   if (f.film && a.film !== f.film) return false;
+  if (f.profile && a.profile !== f.profile) return false;
   if (ignore !== "folder" && byFolder() && !Folders.matches(a.folder)) return false;
   if (!f.extras && (a.raw || a.source === "placeholder")) return false;
   if (f.q) { const t = `${a.name} ${a.label || ""} ${a.file} ${a.prompt || ""} ${a.note || ""}`.toLowerCase(); for (const w of f.q.toLowerCase().split(/\s+/).filter(Boolean)) if (!t.includes(w)) return false; }
@@ -50,7 +66,7 @@ function match(a, ignore) {
 async function render(main) {
   stop(); readHash();
   main.innerHTML = `<div class="view-head"><h1>Assets</h1><span class="meta">Loading…</span></div>`;
-  try { data = await (await fetch("/api/assets")).json(); } catch { main.innerHTML = `<div class="empty">Spliced's server isn't answering. Start it with <b>${SP.cmd("open")}</b>.</div>`; return; }
+  try { [data] = await Promise.all([fetch("/api/assets").then((r) => r.json()), window.Profiles?.load?.()]); } catch { main.innerHTML = `<div class="empty">Spliced's server isn't answering. Start it with <b>${SP.cmd("open")}</b>.</div>`; return; }
   if (!location.hash.startsWith("#/assets")) return;
   draw(main);
 }
@@ -76,6 +92,7 @@ function stackTile(e, i, main) {
   const el = h(`<button class="as-tile stack ${s.used === false ? "unused" : ""}" style="animation-delay:${Math.min(i, 30) * 14}ms" title="${esc(`${s.pattern}\nA stack: ${s.count} frames, ${s.first} to ${s.last}. Move across it to run through them; click to open every frame.`)}">
     <div class="th"><img loading="lazy" alt="" src="${fileUrl(cover.file)}"><span class="stk">${icon("layout-list")}${part} frames</span><i class="run"></i></div>
     <div class="cap"><span class="nm">${esc(s.label || s.name)}</span><span class="sub">${esc(whose(s))} · ${esc(SOURCES[s.source] || s.source)}${s.used === false ? " · not used" : ""}</span></div></button>`);
+  shape(el, $("img", el));
   // moving across the tile runs through the frames: a dozen of them, evenly spread, so a long render doesn't load whole
   const pick = Array.from({ length: Math.min(12, frames.length) }, (_, k) => frames[Math.round((k * (frames.length - 1)) / Math.max(1, Math.min(12, frames.length) - 1))]);
   const th = $(".th", el), img = $("img", el), run = $(".run", el);
@@ -102,73 +119,155 @@ function drawStack(main) {
   main.append(h(`<p class="as-foot">Each frame is its own file and can be used on its own. The stack is only how they are shown.</p>`));
 }
 
+/* ---------- groups: where things come from ----------
+   Each profile's sources (the default first), each film's own files, then Uploads, Made for the films and Stock
+   footage across the films. A group folds (remembered in this browser) and shows about two rows until +N. */
+const FOLD_KEY = "cr.assetsFolded";
+const folds = new Set((() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || "[]"); } catch { return []; } })());
+const whole = new Set();   // groups shown whole this visit (+N)
+const ROW_H = 150;
+const filmLink = (a) => a.film && ["remotion", "hyperframes"].includes(a.engine) ? `#/build/${encodeURIComponent(a.film)}/assets` : "";
+function groupOf(a) {
+  if (a.profile) return { key: `p:${a.profile}`, rank: 0, name: profName(a.profile), sub: a.profile === window.Profiles?.default() ? "the default profile: what it was drafted from" : "what the profile was drafted from",
+    href: `#/profiles/${encodeURIComponent(a.profile)}`, link: "Open profile", tip: `Open ${profName(a.profile)}: its look, its rules and what it was drafted from` };
+  if (a.engine === "folder" || a.engine === "shared") {   // a file put straight into one of the project's folders (or the shared assets/): under that folder
+    const name = (window.Folders ? Folders.name(a.folder) : "") || a.folder || "Shared";
+    return { key: `d:${a.folder || ""}`, rank: 1, name, sub: a.folder ? `files in ${a.folder}/` : "files every folder shares" };
+  }
+  if (a.source === "upload") return { key: "uploads", rank: 2, name: "Uploads", sub: "your own files, in each film's uploads/" };
+  if (a.stock) return { key: "stock", rank: 4, name: "Stock footage", sub: "free photos and clips added to a film, with author and licence" };
+  if (made(a)) return { key: "made", rank: 3, name: "Made for the films", sub: "generated, rendered in Blender, or sound made in code" };
+  const name = a.film || (window.Folders ? Folders.name(a.folder) : "") || "Shared", folder = a.film && a.folder && window.Folders ? Folders.name(a.folder) : "";
+  return { key: `f:${a.film}|${a.folder || ""}`, rank: 1, name, sub: a.engine === "beds" ? "the project's music" : a.film ? (folder ? `a film, in ${folder}` : "a film") : "files in a folder",
+    href: filmLink(a), link: "Open film", tip: `Open ${a.film} with its assets beside it` };
+}
+function groupsOf(list) {
+  const by = new Map();
+  for (const a of list) { const g = groupOf(a); if (!by.has(g.key)) by.set(g.key, { ...g, items: [] }); by.get(g.key).items.push(a); }
+  return [...by.values()].sort((x, y) => x.rank - y.rank);   // stable: within a kind, the newest first
+}
+/* "From": everywhere, a profile, a film, uploads, made for the films, stock footage, or what made it; and drafts. */
+function fromLabel() {
+  const bits = [];
+  if (f.profile) bits.push(profName(f.profile));
+  if (f.film) bits.push(f.film);
+  if (f.source !== "all") bits.push({ generated: "Made for the films", stock: "Stock footage", upload: "Uploads" }[f.source] || SOURCES[f.source] || f.source);
+  return bits.join(", ") || "Everywhere";
+}
+function fromMenu(anchor, main) {
+  const all = everything(), profs = [...new Set(all.filter((a) => a.profile).map((a) => a.profile))];
+  const films = data.films.filter((x) => !byFolder() || Folders.matches(x.folder) || x.slug === f.film);
+  const makers = Object.keys(SOURCES).filter((k) => !["upload", "stock", "profile"].includes(k) && all.some((a) => a.source === k));
+  const row = (lbl, hint = "") => `<span class="lbl">${esc(lbl)}</span>${hint ? `<span class="c">${esc(hint)}</span>` : ""}`;
+  const none = !f.profile && !f.film && f.source === "all";
+  CR.menu(anchor, [
+    { value: "all", on: none, html: row("Everywhere") },
+    ...profs.map((p, i) => ({ value: `profile:${p}`, sep: i === 0, on: f.profile === p, html: row(profName(p), "profile") })),
+    ...films.map((x, i) => ({ value: `film:${x.slug}`, sep: i === 0, on: f.film === x.slug, html: row(x.slug, x.engine === "beds" ? "beds" : "film") })),
+    { value: "src:upload", sep: true, on: f.source === "upload", html: row("Uploads") },
+    { value: "src:generated", on: f.source === "generated", html: row("Made for the films", "generated, Blender, code") },
+    { value: "src:stock", on: f.source === "stock", html: row("Stock footage") },
+    ...makers.map((k, i) => ({ value: `src:${k}`, sep: i === 0, on: f.source === k, html: row(SOURCES[k], "made with") })),
+    { value: "drafts", sep: true, on: f.extras, html: row("Show drafts", "placeholders, raw takes") },
+  ], (v) => {
+    if (v === "drafts") f.extras = !f.extras;
+    else { f.profile = ""; f.film = ""; f.source = "all";
+      if (v.startsWith("profile:")) f.profile = v.slice(8); else if (v.startsWith("film:")) f.film = v.slice(5); else if (v.startsWith("src:")) f.source = v.slice(4); }
+    writeHash(); draw(main);
+  });
+}
+
 function draw(main) {
   document.body.dataset.dropFilm = upTargetSafe();
   if (f.stack && f.view === "visuals") return drawStack(main);
-  const all = data.assets, list = all.filter((a) => match(a));
-  const gen = all.filter((a) => a.generated);
+  const all = everything(), list = all.filter((a) => match(a));
   main.innerHTML = "";
-  const nv = all.filter((a) => a.type !== "audio" && match(a, "view")).length, ns = all.filter((a) => a.type === "audio" && match(a, "view")).length;
-  const head = h(`<div class="view-head"><h1>Assets</h1><div class="seg as-view" id="as-view"><button data-v="visuals" class="${f.view === "visuals" ? "on" : ""}">${icon("image")}Visuals<span class="c">${nv}</span></button><button data-v="sound" class="${f.view === "sound" ? "on" : ""}">${icon("audio-lines")}Sound<span class="c">${ns}</span></button></div><span class="spacer"></span>
-    <label class="as-search" title="${f.view === "sound" ? "Names, prompts and notes of the films' sounds" : stockOn() ? "Your films' stills and clips, and below them photos and clips from free libraries (Pexels, Pixabay, Unsplash, NASA, Openverse) to add to a film" : "Your films' stills and clips"}">${icon("search")}<input placeholder="${f.view === "sound" ? "Search sounds" : stockOn() ? "Search assets and free libraries" : "Search assets"}" value="${esc(f.q)}" spellcheck="false"></label>
-    <button class="icon-btn sm solid" data-a="upload" title="Add your own files to a film from this computer (or drop them anywhere here)">${icon("upload")}Upload</button></div>`);
+  const kind = f.view === "sound" ? "sound" : f.kind;
+  const head = h(`<div class="view-head as-head"><h1>Assets</h1><span class="spacer"></span>
+    <div class="seg" id="as-kind" role="tablist" aria-label="Kind">${[...VKINDS, ["sound", "Sound", "Music, voice and effects, as a track list with a player"]].map(([k, l, tip]) => `<button data-v="${k}" class="${kind === k ? "on" : ""}" title="${esc(tip)}">${l}</button>`).join("")}</div>
+    <button class="as-from" data-a="from" title="Where it comes from: everywhere, a profile, a film, uploads, stock footage, or what made it. Drafts are here too">From <b>${esc(fromLabel())}</b>${icon("chevron-down")}</button>
+    <label class="as-search" title="${f.view === "sound" ? "Names, prompts and notes of the films' sounds" : stockOn() ? "Your films' and profiles' stills and clips, and below them photos and clips from free libraries (Pexels, Pixabay, Unsplash, NASA, Openverse) to add to a film" : "Your films' and profiles' stills and clips"}">${icon("search")}<input placeholder="${f.view === "sound" ? "Search sounds" : stockOn() ? "Search assets and free libraries" : "Search assets"}" value="${esc(f.q)}" spellcheck="false" aria-label="Search assets"></label>
+    <button class="icon-btn sm ghost" data-a="upload" title="Add your own files to a film from this computer (or drop them anywhere here)">${icon("plus")}Add files</button></div>`);
   $('[data-a="upload"]', head).onclick = (e) => uploadPop(e.currentTarget, main);
-  head.querySelectorAll("#as-view button").forEach((b) => (b.onclick = () => { if (f.view === b.dataset.v) return; f.view = b.dataset.v; f.kind = "all"; writeHash(); if (f.view !== "sound") stop(); draw(main); }));
+  $('[data-a="from"]', head).onclick = (e) => fromMenu(e.currentTarget, main);
+  head.querySelectorAll("#as-kind button").forEach((b) => (b.onclick = () => {
+    const v = b.dataset.v, was = f.view;
+    if (v === "sound") { if (was === "sound") return; f.view = "sound"; f.kind = "all"; } else { f.view = "visuals"; f.kind = v; }
+    writeHash(); if (was === "sound" && f.view !== "sound") stop(); draw(main);
+  }));
   main.append(head);
   if (byFolder()) main.append(Folders.chips(() => draw(main), Folders.count(all.filter((a) => match(a, "folder")), (a) => a.folder)));
-  const KINDS = f.view === "sound" ? SKINDS : VKINDS;
-  const counts = Object.fromEntries(KINDS.map(([k]) => [k, all.filter((a) => match({ ...a }, "kind") && (k === "all" || role(a) === k)).length]));
-  const glyph = (k) => f.view === "sound" && k !== "all" ? `<span class="as-glyph">${cover({ role: k, file: k, name: k, source: "elevenlabs" }, true)}</span>` : "";
-  const bar = h(`<div class="as-bar"><div class="seg" id="as-kind">${KINDS.map(([k, l]) => `<button data-v="${k}" class="${f.kind === k ? "on" : ""}">${glyph(k)}${l}<span class="c">${counts[k]}</span></button>`).join("")}</div>
-    <span class="spacer"></span>
-    <select id="as-source" title="What made it"><option value="all">All assets</option><option value="generated">Made for the films</option><option value="stock">Stock footage</option>${Object.entries(SOURCES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>
-    <select id="as-film" title="Film"><option value="">All films</option>${data.films.filter((x) => !byFolder() || Folders.matches(x.folder) || x.slug === f.film).map((x) => `<option value="${esc(x.slug)}">${esc(x.slug)}${x.engine === "beds" ? " (beds)" : ""}</option>`).join("")}</select>
-    <label class="as-chk" title="Placeholders and raw takes"><input type="checkbox" ${f.extras ? "checked" : ""}> Drafts</label></div>`);
-  main.append(bar);
-  $("#as-source", bar).value = f.source; $("#as-film", bar).value = f.film;
-  bar.querySelectorAll("#as-kind button").forEach((b) => (b.onclick = () => { f.kind = b.dataset.v; writeHash(); draw(main); }));
-  $("#as-source", bar).onchange = (e) => { f.source = e.target.value; writeHash(); draw(main); };
-  $("#as-film", bar).onchange = (e) => { f.film = e.target.value; writeHash(); draw(main); };
-  $(".as-chk input", bar).onchange = (e) => { f.extras = e.target.checked; writeHash(); draw(main); };
+  if (f.view === "sound") {   // the sound's own kinds, each with its cover's mark
+    const glyph = (k) => k !== "all" ? `<span class="as-glyph">${cover({ role: k, file: k, name: k, source: "elevenlabs" }, true)}</span>` : "";
+    const bar = h(`<div class="as-bar"><div class="seg quiet" id="as-skind">${SKINDS.map(([k, l]) => `<button data-v="${k}" class="${f.kind === k ? "on" : ""}" title="${k === "all" ? "Every sound" : `Only ${l.toLowerCase()}`}">${glyph(k)}${l}</button>`).join("")}</div></div>`);
+    bar.querySelectorAll("#as-skind button").forEach((b) => (b.onclick = () => { f.kind = b.dataset.v; writeHash(); draw(main); }));
+    main.append(bar);
+  }
   $(".as-search input", head).onkeydown = (e) => { if (e.key === "Enter") { clearTimeout(extT); f.q = e.target.value.trim(); writeHash(); draw(main); searchExt(main, true); } };
   let qT; $(".as-search input", head).oninput = (e) => { clearTimeout(qT); qT = setTimeout(() => { f.q = e.target.value.trim(); writeHash(); const pos = e.target.selectionStart; draw(main); const inp = $(".as-search input", main); inp.focus(); inp.setSelectionRange(pos, pos); clearTimeout(extT); extT = setTimeout(() => searchExt(main), 450); }, 200); };
 
-  const ext = f.view === "visuals" && f.q.length >= 2 && stockOn();   // a search in Visuals reaches the free libraries too (unless a plug-in turned stock off)
+  const ext = f.view === "visuals" && f.q.length >= 2 && stockOn();   // a search in stills and clips reaches the free libraries too (unless a plug-in turned stock off)
   if (!list.length) {
-    main.append(h(`<div class="empty${ext ? " sm" : ""}">${ext ? `Nothing in the films' assets matches “${esc(f.q)}”.` : `Nothing here with these filters.${f.source === "generated" ? " Made for the films means Higgsfield, ElevenLabs, Blender and sounds made in code; pick <b>All assets</b> to see everything." : ""}`}</div>`));
+    main.append(h(`<div class="empty${ext ? " sm" : ""}">${ext ? `Nothing in your films or profiles matches “${esc(f.q)}”.` : `Nothing here with these filters.${f.source === "generated" ? " Made for the films means Higgsfield, ElevenLabs, Blender and sounds made in code; pick <b>Everywhere</b> under From to see everything." : ""}`}</div>`));
     if (ext) extSection(main); else if (f.view === "sound") main.append(playerBar());
     return;
   }
   if (f.view === "visuals") {
-    if (ext) main.append(h(`<h2 class="as-h">In the films <span>${list.length}</span></h2>`));
-    // with folders and none picked: a group per folder, so a client's or a kind of video's files sit together
-    const sets = byFolder() && !Folders.filter() && !f.film ? Folders.groups(list, (a) => a.folder).filter((g) => g.items.length) : [{ items: list }];
+    const perRow = Math.max(2, Math.floor((main.clientWidth - 96) / (ROW_H * 1.5 + 8)));
     let left = 400;
-    for (const g of sets) {
-      if (sets.length > 1 || (byFolder() && !Folders.filter() && !f.film)) main.append(h(`<h2 class="as-h" title="${esc(g.folder ? `${g.folder}/ and its films` : "Files in no folder: shared by every one")}">${esc(g.name)} <span>${g.items.length}</span></h2>`));
-      const grid = h(`<div class="as-grid"></div>`);
-      folded(g.items).slice(0, left).forEach((x, i) => grid.append(x.stack ? stackTile(x, i, main) : tile(x, i)));
-      left -= grid.children.length;
-      main.append(grid);
+    for (const g of groupsOf(list)) {
+      const shut = folds.has(g.key), entries = folded(g.items), cap = whole.has(g.key) ? left : Math.min(left, perRow * 2);
+      const gh = h(`<div class="as-grp-h ${shut ? "shut" : ""}"><button class="as-fold" title="${shut ? "Show" : "Fold"} ${esc(g.name)}" aria-expanded="${!shut}">${icon("chevron-down")}<b>${esc(g.name)}</b></button><span class="as-grp-sub">${esc(g.sub)}</span>
+        <span class="spacer"></span>${g.href ? `<a class="as-grp-link" href="${esc(g.href)}" title="${esc(g.tip)}">${esc(g.link)}</a>` : ""}</div>`);
+      $(".as-fold", gh).onclick = () => { shut ? folds.delete(g.key) : folds.add(g.key); localStorage.setItem(FOLD_KEY, JSON.stringify([...folds])); draw(main); };
+      main.append(gh);
+      if (shut) continue;
+      const rows = h(`<div class="as-grid as-rows"></div>`), more = entries.length > cap;
+      entries.slice(0, more ? cap - 1 : cap).forEach((x, i) => rows.append(x.stack ? stackTile(x, i, main) : tile(x, i)));
+      if (more) {
+        const n = entries.length - (cap - 1), b = h(`<button class="as-more" title="Show all of ${esc(g.name)}">+${n}</button>`);
+        b.onclick = () => { whole.add(g.key); draw(main); };
+        rows.append(b);
+      }
+      left -= rows.querySelectorAll(".as-tile").length;
+      main.append(rows);
       if (left <= 0) break;
     }
     if (ext) extSection(main);
   } else soundList(main, list);
-  main.append(h(`<p class="as-foot">Prompts, models and credits show when the film's <code>assets.json</code> records them. Files come from <code>remotion/public/films/</code>, <code>videos/*/assets/</code>${byFolder() ? `, the project's folders (${Folders.list().map((x) => `<code>${esc(x.folder)}/</code>`).join(", ")})` : ""} and <code>music/</code>.</p>`));
+  main.append(h(`<p class="as-foot">Prompts, models and credits show when the film's <code>assets.json</code> records them. Files come from <code>remotion/public/films/</code>, <code>videos/*/assets/</code>${byFolder() ? `, the project's folders (${Folders.list().map((x) => `<code>${esc(x.folder)}/</code>`).join(", ")})` : ""}, <code>music/</code> and each profile's <code>sources/</code>.</p>`));
   if (f.view === "sound") main.append(playerBar());
 }
+/** A tile's own shape: its picture's aspect, so logos sit square, clips wide and phone screens tall (as in the Library). */
+const shape = (el, img) => { const set = () => { if (img.naturalWidth) el.style.setProperty("--ar", Math.max(0.5, Math.min(2.4, img.naturalWidth / img.naturalHeight)).toFixed(3)); }; img.complete ? set() : img.addEventListener("load", set, { once: true }); };
 function tile(a, i, among) {   // among: the frames of the stack this one is shown in, so the viewer can step through them
-  const src = a.type === "video" ? `/api/frame?file=${encodeURIComponent(a.file)}&t=0.6&w=480&v=${Math.round(a.mtime)}` : fileUrl(a.file);
-  const el = h(`<button class="as-tile ${a.used === false ? "unused" : ""}" style="animation-delay:${Math.min(i, 30) * 14}ms" title="${esc(a.file)}">
-    <div class="th"><img loading="lazy" alt="" src="${src}">${a.type === "video" ? `<span class="vid">${icon("play")}</span>` : ""}</div>
-    <div class="cap"><span class="nm">${esc(a.label || a.name)}</span><span class="sub">${esc(whose(a))} · ${esc(SOURCES[a.source] || a.source)}${a.used === false ? " · not used" : ""}</span></div></button>`);
+  const src = a.type === "video" ? `/api/frame?file=${encodeURIComponent(a.file)}&t=0.6&w=480&v=${Math.round(a.mtime || 0)}` : fileUrl(a.file);
+  const el = h(`<div class="as-tile ${a.used === false ? "unused" : ""}" role="button" tabindex="0" style="animation-delay:${Math.min(i, 30) * 14}ms" title="${esc(a.file)}">
+    <div class="th"><img loading="lazy" alt="" src="${src}">${a.type === "video" ? `<span class="vid">${icon("play")}</span>` : ""}
+      <button class="icon-btn sm sq as-tile-more" data-a="more" title="More: copy the path, open where it is used">${icon("ellipsis")}</button></div>
+    <div class="cap"><span class="nm">${esc(a.label || a.name)}</span><span class="sub">${esc(whose(a))} · ${esc(SOURCES[a.source] || a.source)}${a.used === false ? " · not used" : ""}</span></div></div>`);
+  shape(el, $("img", el));
   if (a.type === "video") {
     const th = $(".th", el);
     el.onmouseenter = () => { if (th.querySelector("video")) return; const v = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.src = fileUrl(a.file); th.append(v); v.play().catch(() => {}); };
     el.onmouseleave = () => th.querySelector("video")?.remove();
   }
+  $('[data-a="more"]', el).onclick = (e) => { e.stopPropagation(); tileMenu(e.currentTarget, a, among); };
   el.onclick = () => preview(a, among);
+  el.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); preview(a, among); } };
   return el;
+}
+function tileMenu(anchor, a, among) {
+  const go = a.profile ? `#/profiles/${encodeURIComponent(a.profile)}` : filmLink(a);
+  CR.menu(anchor, [
+    { value: "open", html: `${icon("maximize-2")}<span class="lbl">Open</span>` },
+    { value: "copy", html: `${icon("copy")}<span class="lbl">Copy the path</span>` },
+    ...(go ? [{ value: "go", html: `${icon(a.profile ? "palette" : "film")}<span class="lbl">${a.profile ? `Open ${esc(profName(a.profile))}` : `Open ${esc(a.film)}`}</span>` }] : []),
+  ], (v) => {
+    if (v === "open") preview(a, among);
+    else if (v === "copy") navigator.clipboard?.writeText(a.file).then(() => window.crToast?.("Path copied"));
+    else if (v === "go") location.hash = go;
+  });
 }
 /* ---------- Sound: covers drawn from the data ----------
    One system, so a sound reads before it's heard:
@@ -378,14 +477,14 @@ function preview(a, among) {
     <div class="as-lb-media">${a.type === "video" ? `<video src="${fileUrl(a.file)}" controls autoplay muted loop playsinline></video>` : `<img src="${fileUrl(a.file)}" alt="">`}</div>
     <div class="as-lb-side"><div class="imp-head"><h2>${esc(a.label || a.name)}</h2><button class="icon-btn sm sq ghost" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
       ${st ? `<div class="as-step"><button class="icon-btn sm sq" data-a="prev" title="The frame before (←)" ${at > 0 ? "" : "disabled"}>${icon("chevron-left")}</button><span>${at >= 0 ? `Frame ${at + 1} of ${among.length}` : `Frame ${a.frame}`} in <a href="#/assets?stack=${encodeURIComponent(st.id)}" data-a="stack">${esc(st.label || st.name)}</a></span><button class="icon-btn sm sq" data-a="next" title="The frame after (→)" ${at >= 0 && at < among.length - 1 ? "" : "disabled"}>${icon("chevron-right")}</button></div>` : ""}
-      <dl><dt>${a.film ? "Film" : "Folder"}</dt><dd>${esc(whose(a))}</dd>${a.film && a.folder ? `<dt>Folder</dt><dd>${esc(Folders.name(a.folder))}</dd>` : ""}<dt>Made with</dt><dd>${esc(SOURCES[a.source] || a.source)}${a.model ? ` · ${esc(a.model)}` : ""}</dd>
+      <dl><dt>${a.profile ? "Profile" : a.film ? "Film" : "Folder"}</dt><dd>${a.profile ? `<a href="#/profiles/${encodeURIComponent(a.profile)}" title="Open the profile">${esc(whose(a))}</a>` : esc(whose(a))}</dd>${a.film && a.folder ? `<dt>Folder</dt><dd>${esc(Folders.name(a.folder))}</dd>` : ""}<dt>Made with</dt><dd>${esc(SOURCES[a.source] || a.source)}${a.model ? ` · ${esc(a.model)}` : ""}</dd>
       ${a.credits != null ? `<dt>Credits</dt><dd>${esc(a.credits)}</dd>` : ""}
       ${a.author ? `<dt>By</dt><dd>${a.author_url ? `<a href="${esc(a.author_url)}" target="_blank" rel="noopener">${esc(a.author)}</a>` : esc(a.author)}</dd>` : ""}
       ${a.license ? `<dt>Licence</dt><dd>${a.license_url ? `<a href="${esc(a.license_url)}" target="_blank" rel="noopener">${esc(a.license)}</a>` : esc(a.license)}${a.credit ? `<br><span class="dim">${esc(a.credit)}</span>` : ""}</dd>` : ""}
-      ${a.page ? `<dt>Source</dt><dd><a href="${esc(a.page)}" target="_blank" rel="noopener">Open the original</a></dd>` : ""}<dt>Used</dt><dd>${a.used == null ? "unknown" : a.used ? "in the film" : "not used"}</dd>
-      <dt>File</dt><dd class="mono tc-copy" data-copy="${esc(a.file)}" title="Copy the path">${esc(a.file)}</dd><dt>Size</dt><dd>${size(a.size)} · ${ago(a.mtime)}</dd></dl>
-      ${a.prompt ? `<h5>Prompt</h5><p class="as-prompt tc-copy" data-copy="${esc(a.prompt)}" title="Copy the prompt">${esc(a.prompt)}</p>` : `<p class="dim">No prompt recorded for this file.</p>`}
-      ${a.engine === "remotion" ? `<a class="icon-btn sm" href="#/build/${esc(a.film)}/assets">${icon("list-video")}Open in Build</a>` : ""}</div></div></div>`);
+      ${a.page ? `<dt>Source</dt><dd><a href="${esc(a.page)}" target="_blank" rel="noopener">Open the original</a></dd>` : ""}${a.profile ? "" : `<dt>Used</dt><dd>${a.used == null ? "unknown" : a.used ? "in the film" : "not used"}</dd>`}
+      <dt>File</dt><dd class="mono tc-copy" data-copy="${esc(a.file)}" title="Copy the path">${esc(a.file)}</dd><dt>Size</dt><dd>${[size(a.size), ago(a.mtime)].filter(Boolean).join(" · ") || "unknown"}</dd></dl>
+      ${a.prompt ? `<h5>Prompt</h5><p class="as-prompt tc-copy" data-copy="${esc(a.prompt)}" title="Copy the prompt">${esc(a.prompt)}</p>` : a.profile ? `<p class="dim">One of the files ${esc(SP.ai)} drafted this profile from.</p>` : `<p class="dim">No prompt recorded for this file.</p>`}
+      ${a.engine === "remotion" ? `<a class="icon-btn sm" href="#/build/${esc(a.film)}/assets" title="Open the film with its assets beside it">${icon("list-video")}Open the film</a>` : ""}</div></div></div>`);
   document.body.append(box); requestAnimationFrame(() => box.classList.add("in"));
   SP.context.set("asset", () => (box.isConnected ? here(a) : null));
   const close = () => { box.classList.remove("in"); setTimeout(() => box.remove(), 180); document.removeEventListener("keydown", key, true); SP.context.set("asset", null); };
@@ -490,9 +589,9 @@ function extTile(x, i) {
       const j = await rr.json(); if (!rr.ok) throw new Error(j.error);
       b.innerHTML = `${icon("check")}Added`; b.classList.remove("primary");
       window.crToast?.(`Added to ${target}: ${j.path}`);
-      // it's one of the films' assets now (stock): it shows under All assets and Stock footage
+      // it's one of the films' assets now (stock): it shows under Everywhere and Stock footage
       try { data = await (await fetch("/api/assets")).json(); } catch {}
-      if (!["all", "stock"].includes(f.source)) window.crToast?.(`Added to ${target}. Pick “All assets” or “Stock footage” to see it with the films' assets`, 4200);
+      if (!["all", "stock"].includes(f.source)) window.crToast?.(`Added to ${target}. Pick Everywhere or Stock footage under From to see it with the films' assets`, 4200);
     } catch (err) { b.disabled = false; b.innerHTML = `${icon("plus")}Add`; alert(`Couldn't add it: ${err.message}`); }
   };
   return el;
@@ -511,8 +610,8 @@ const upEsc = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeUpPop
 function uploadPop(anchor, main) {
   if (upPop) return closeUpPop();
   const fl = filmsForUpload(); upTarget();
-  upPop = h(`<div class="as-up" role="dialog" aria-label="Upload">
-    <div class="as-up-hd"><b>Upload</b><button class="icon-btn sm sq ghost" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
+  upPop = h(`<div class="as-up" role="dialog" aria-label="Add files">
+    <div class="as-up-hd"><b>Add files</b><button class="icon-btn sm sq ghost" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
     <label class="as-up-to">Into <select>${fl.map((x) => `<option ${x === target ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
     <button class="as-up-file" data-a="pick">${icon("folder-open")}<span><b>From this computer…</b><small>Images, clips and sounds, up to 95 MB</small></span></button>
     <p class="as-up-hint">Or drop files anywhere on Assets. Links go in the Library, with Add reference.</p></div>`);
@@ -559,7 +658,7 @@ async function reload(main) {
 }
 // files dropped on Assets go into a film, not the Library (app.js asks first)
 function drop(files) { uploadAssets(files, $("#main")); return true; }
-window.CR?.command({ id: "as.up", title: "Upload into a film's assets…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => { const b = $('[data-a="upload"]'); if (b) uploadPop(b, $("#main")); }, 500); } });
+window.CR?.command({ id: "as.up", title: "Add files to a film's assets…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => { const b = $('[data-a="upload"]'); if (b) uploadPop(b, $("#main")); }, 500); } });
 if (stockOn()) window.CR?.command({ id: "as.stock", title: "Search assets and free libraries…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => $(".as-search input")?.focus(), 500); } });
 function stop() { closeUpPop(); delete document.body.dataset.dropFilm; if (audio) { audio.onended = null; audio.pause(); audio = null; } cur = -1; now = null; cancelAnimationFrame(raf); durObs?.disconnect(); }
 window.CR?.command({ id: "as.go", title: "Go to Assets", group: "Go to", run: () => (location.hash = "#/assets") });

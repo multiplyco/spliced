@@ -5,6 +5,20 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Assets by where they come from, and rules beside a look
+2026-12-06
+*Assets groups your stills and clips by where they come from, and a profile's page puts the rules your AI learned beside its look.*
+
+Assets now shows each profile's files, each film's own files, then Uploads, Made for the films and Stock footage,
+each group two rows deep until you ask for the rest, and folded when you fold it. Every tile keeps its own shape
+and says what it is when you point at it. One row picks All, Stills, Clips or Sound, and **From** narrows it to a
+profile, a film or what made it; drafts are at the foot of that menu. **Add files** is where Upload was.
+
+Profiles shows each one in its own colours and typeface, and plays the look when you point at it. A profile's page
+puts its look (the preview, palette and typefaces) beside the rules it learned, each with where it came from and
+**Forget**, and its own words. A film's page in the Library makes a profile from that film in one short sheet:
+name it, drop a colour you don't want, and save.
+
 ## Your films, and a calmer screen for each one
 2026-12-05
 *Build is now Your films: open a film to watch it large, beside the scene it borrows, and click the picture to leave a note right there.*

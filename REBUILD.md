@@ -16,12 +16,30 @@ as it is because I wasn't sure is in `QUESTIONS.md`.
 | The foot's three icons: Settings, Keyboard shortcuts, theme (`app.js:345-355`) | One row: the person (or, with no plug-in, the project) with a menu: Settings, Appearance (Dark, Light, System), Keyboard shortcuts, Welcome | Decided: the person menu. Same four things, one click deeper; the theme is named instead of cycled through an icon |
 | "Browser only" / "Reconnecting" at the foot | Same words, beside the person row, only when the connection is lost | Unchanged behaviour |
 
+## Library
+
+| Today | Now | Why |
+| --- | --- | --- |
+| The feed (`#/scenes`): masonry, hover plays, title and meta over the picture on hover (`app.js:760-790`, `style.css:1990-1996`) | Unchanged. The windowing (`libWindow`, `.card-ph`) is untouched; `tests/perf.py` the same before and after | Brief: stays as alive as today, most info on hover (already so) |
+| A card's quick buttons: Favourite, Save to a collection, Add to board (`app.js:763`) | The same three, then **Copy prompt** (copy icon): the scene's brief in the profile last chosen for a scene (`Profiles.briefFor("scene", "", (v) => sceneBrief(s, v))`), the same text as the open scene's split copy | Decided: Copy prompt on a Library card's hover, quiet |
+| Films view heading: title and search (`app.js:2010`) | The same, then a quiet **Boards** link (`#/boards`) | Decided: Boards off the sidebar, reached from the Library and ⌘K |
+| Films grid card ⋯: Its scenes in Library, Remove from library (`app.js:2016`, `:2105`) | **Make one like this…**, **Make a profile from this film…**, then Its scenes in Library, Remove from library… | Spec 4.3: the film's actions from its card too. Nothing removed |
+| Film page heading: Moment, **Its scenes in Library**, **Start a profile**, **Copy build brief** (primary, with its profile), ⋯ Remove (`app.js:2040-2043`, `:2055`) | Heading: the crumb, the meta and the scene search only. Beside the film, under its description: **Make one like this** (primary), **Make a profile from this film** (today's Start a profile, the same `Profiles.create(f)`), then **Copy prompt** (today's split copy, now quiet, the profile beside it), the moment button, and ⋯ (Its scenes in Library, Remove from library…) | Decided: three actions, Make one like this primary. "Its scenes in Library" moved into ⋯ (simplification); ⌘K "Show this film's scenes in Library" still runs it directly |
+| (none) | **Make one like this** sheet: **Rebuild it in a profile** (default, the default profile picked; the profile menu as everywhere) or **As it is (a study)**; "What is it about?" (optional, for a rebuild); the footer says scenes, length and whose look. The button calls each `SP.slots("film.make-like")` fn with `{film, profile, about, title}`; one returning `true` starts the film (the button then reads **Make it**). With none, **Copy prompt** copies `filmBrief(slug, profile)` (or with `Profiles.NONE` for a study), with the "about" line after its first two lines | Decided; spec 4.5 |
+| The film page's ⋯ showed only with the server and not on the kit's moves | ⋯ always (Its scenes in Library); Remove only with the server, not on the kit's moves | So Its scenes in Library is always reachable |
+
 ## Your films (`#/build`)
 
 | Today | Now | Why |
 | --- | --- | --- |
 | Heading "Build", search "Search films" (`build.js:188`) | Heading **Your films**, "Search your films" | Decided name |
 | Explainer "Films in production" | "Every film you are making": one line, shown the first time | Decided: helpers first time, then out of the way |
+| A raised panel per film: picture, name, status strip, "N beats", notes count, "rendered 2h ago" (`build.js:220-226`) | The picture, its name under it, and one facts line: **Building** (a pulsing dot, any scene `wip`), **N new since you looked** (scenes whose `changed` is after the film screen's `cr.fvSeen.<slug>`), **N notes open** (open pins plus beat review notes, as today's count), a lock and the number of locked scenes, and **times changed** when the render is out of step. With none of these: "N scenes · rendered 2h ago". The size and render are the line's hover title otherwise. Grid of 260 px cards (4 at 1440) | Decided: three facts instead of five statuses; spec 5. The five statuses stay in the data, the CLI and `film context` |
+| Status strip per card (`build.js:124-127`) | Gone from the list (`strip()` removed) | Decided, as above |
+| The Finder button on a card (`build.js:225`) | Same button, at the right of the facts line on hover | Unchanged behaviour |
+| In other workspaces: the branch shown in the card's foot (`build.js:242`) | The workspace's name stays at the right of the title, with the branch in its title; the foot has the facts line like every card | Simplification: one line per card. Section kept (QUESTIONS.md 5) |
+| `/api/productions` beats had no change time | Each beat carries `changed` (`film.py` `summaries`, already worked out per film by `production()`) | So the list can say "new since you looked" without a request per film |
+| Search, `build.new` slot buttons, folders and their chips | Unchanged | |
 
 ## The film screen (`#/build/<slug>`, new: `web/filmview.js`, `filmview.css`)
 
@@ -44,7 +62,7 @@ classic Build**) while the new screen settles. Everything below is "today in cla
 | Sound tab: lanes, takes, stems (`build.js:721`) | **Music** track under the film: the bed, its beats and bars, every cut with a mark (red when more than 80 ms off the beat); an Effects line only when the film has effects. **Music** foldout says tempo and which cuts miss. Takes and stems: classic Build's Sound tab, linked from the foldout | Decided: light sound check. The full Sound tab stays reachable (QUESTIONS.md) |
 | Acts on the timeline (`build.js:927`) | Off screen; in `spliced film context` (section headers, plan lines) | Decided |
 | Beat status buttons: To do, In progress, Review, Changes, Approved (`build.js:614`) | Shown as Building (a moving line), New since you looked (a dot until you watch it), Open notes (pins), and **Lock** (a lock; the scene menu locks and unlocks). All five statuses stay in the data and the CLI | Decided |
-| Status strip on each film card in the list (`build.js:126`) | Unchanged for now (Phase 2 restyles the list) | |
+| Status strip on each film card in the list (`build.js:126`) | The facts line on Your films (see Your films above) | Decided: three facts, not five statuses |
 | The docked card strip (`build.js:909`) | Gone | Decided |
 | Timeline zoom (=, -, 0) (`build.js:649`, `:1707`) | The tracks always show the whole film | See QUESTIONS.md |
 | Reference timed to the beat (S) (`keys.js:45`) | Controls: **In step** / **Own pace**; ⌘K | Same switch, no default key (S is the Library's collect key) |

@@ -1486,7 +1486,7 @@ def summaries():
         r0 = p["renders"][0] if p["renders"] else None
         out.append({k: p[k] for k in ("slug", "engine", "title", "dir", "folder", "message", "format", "duration", "board", "profile")} | {
             "beats": [{"id": b["id"], "n": b["n"], "title": b["title"], "start": b["start"], "end": b["end"], "status": b["status"], "review": bool(b["review"]),
-                       "ref": (b.get("refs") or [None])[0]} for b in p["beats"]],
+                       "ref": (b.get("refs") or [None])[0], "changed": b.get("changed")} for b in p["beats"]],
             "renders": len(p["renders"]), "latest": r0 and {"name": r0["name"], "file": r0["file"], "mtime": r0["mtime"], "stale": r0["stale"], "code_newer": r0["code_newer"]},
             # the newest render of the whole film, for the Build list's poster and hover preview; while there is none yet,
             # the newest render of one beat, marked partial (the card says which beat it shows)

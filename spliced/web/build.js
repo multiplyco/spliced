@@ -121,9 +121,27 @@ function seekFilm(t) { if (vid && R) try { vid.currentTime = Math.max(0, t - (R.
 const frameUrl = (t, w = 320) => `/api/frame?file=${encodeURIComponent(R.file)}&t=${(t - (R.offset || 0)).toFixed(3)}&w=${w}&v=${Math.round(R.mtime)}`;
 
 /* ---------- list of films ---------- */
-function strip(p) {
-  const total = p.duration || p.beats.reduce((a, b) => Math.max(a, b.end || 0), 0) || 1;
-  return `<div class="bx-strip">${p.beats.map((b) => `<i class="st-${b.status}" style="flex:${Math.max(0.2, (b.end ?? 0) - (b.start ?? 0)) / total}" title="${esc(`${b.n}. ${b.title}: ${STATUS[b.status] || b.status}`)}"></i>`).join("")}</div>`;
+/* What a film card says instead of the five statuses (they stay in the data, for the AI): the facts the film screen
+   shows. Building (a scene in progress), New since you looked (a scene changed after you last watched it there: the
+   film screen keeps when, per scene, in cr.fvSeen.<slug>), Open notes, and how many scenes are locked. */
+function seenOf(slug) { try { return JSON.parse(localStorage.getItem(`cr.fvSeen.${slug}`) || "null"); } catch { return null; } }
+function facts(p) {
+  const seen = seenOf(p.slug), sc = (n) => `${n} ${n === 1 ? "scene" : "scenes"}`;
+  const wip = p.beats.filter((b) => b.status === "wip").length;
+  const fresh = seen ? p.beats.filter((b) => b.status !== "wip" && b.changed && (seen[b.id] || 0) < b.changed - 0.5).length : 0;
+  const notes = p.beats.filter((b) => b.review).length + (p.pins || 0);
+  const locks = p.beats.filter((b) => b.status === "approved").length;
+  const l = p.latest, scenes = sc(p.beats.length);
+  const out = [
+    wip ? `<span class="yf-fact yf-wip" title="${esc(`${SP.Ai} is building ${sc(wip)}`)}"><i></i>Building</span>` : "",
+    fresh ? `<span class="yf-fact yf-new" title="${esc(`${sc(fresh)} changed since you last watched ${fresh === 1 ? "it" : "them"}`)}"><i></i>${fresh} new since you looked</span>` : "",
+    notes ? `<span class="yf-fact yf-notes" title="${esc(`${notes} open ${notes === 1 ? "note" : "notes"} on this film`)}">${icon("message-square")}${notes} ${notes === 1 ? "note" : "notes"} open</span>` : "",
+    locks ? `<span class="yf-fact yf-lock" title="${esc(`${locks} of its ${scenes} locked: ${SP.ai} asks before changing ${locks === 1 ? "it" : "them"}`)}">${icon("lock")}${locks}</span>` : "",
+    l?.stale ? `<span class="yf-fact warn" title="${esc(`The scenes' times changed since the latest render, ${l.file}`)}">times changed</span>` : "",
+  ].filter(Boolean);
+  // with nothing going on, the film's size and when it was last rendered; otherwise those are a hover away
+  const when = l ? `rendered ${ago(l.mtime)}` : "not rendered yet";
+  return `<span class="yf-facts" title="${esc(`${scenes}, ${when}${l ? `: ${l.file}` : ""}`)}">${out.length ? out.join("") : `<span class="yf-calm">${scenes} · ${when}</span>`}</span>`;
 }
 /* A film card's picture, like the Films view: a frame of its newest full render; on hover the render plays a few
    seconds of three beats (the first, one from the middle, the last one built), muted, with the beat as the tag. */
@@ -217,12 +235,10 @@ async function renderList(main) {
     }
     const grid = h(`<div class="bx-films"></div>`);
     items.forEach((p, i) => {
-      const notes = p.beats.filter((b) => b.review).length + (p.pins || 0);
       const l = p.latest;
-      const el = h(`<a class="bx-film" href="#/build/${esc(p.slug)}" style="animation-delay:${Math.min(i, 20) * 22}ms" data-search="${esc([p.title, p.slug, p.message, p.board, p.profile, p.engine, ...p.beats.map((b) => `${b.id} ${b.title} ${b.review || ""} ${b.status}`)].join(" "))}">
+      const el = h(`<a class="bx-film yf-film" href="#/build/${esc(p.slug)}" style="animation-delay:${Math.min(i, 20) * 22}ms" data-search="${esc([p.title, p.slug, p.message, p.board, p.profile, p.engine, ...p.beats.map((b) => `${b.id} ${b.title} ${b.review || ""} ${b.status}`)].join(" "))}">
         <div class="top"><h3>${esc(p.title)}</h3>${byFolder ? `<span class="bx-eng" title="Made with ${ENGINES[p.engine] || p.engine}">${ENGINES[p.engine] || p.engine}</span>` : ""}</div>
-        ${strip(p)}
-        <div class="k foot"><span>${p.beats.length} beats</span>${notes ? `<span class="bx-fnotes">${icon("message-square")}${notes}</span>` : ""}<span class="spacer"></span>${l ? `<span title="Latest render: ${esc(l.file)}">${l.stale ? `<span class="warn">times changed · </span>` : ""}rendered ${ago(l.mtime)}</span><button class="bx-ffinder" title="Show ${esc(l.file)} in Finder">${icon("folder-open")}</button>` : "<span>not rendered yet</span>"}</div>
+        <div class="k foot">${facts(p)}<span class="spacer"></span>${l ? `<button class="bx-ffinder" title="Show ${esc(l.file)} in Finder">${icon("folder-open")}</button>` : ""}</div>
       </a>`);
       el.prepend(filmCardMedia(p));
       $(".bx-ffinder", el)?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); reveal(l.file); });
@@ -236,10 +252,9 @@ async function renderList(main) {
     const grid = h(`<div class="bx-films"></div>`);
     awayShown.forEach((p, i) => {
       const l = p.latest, ws = p.workspace;
-      const el = h(`<div class="bx-film bx-away" role="button" tabindex="0" title="${esc(l ? `Play ${l.name} (it is in ${l.file.replace(/^@main\//, "")})` : "Not rendered yet")}" style="animation-delay:${Math.min(i, 20) * 22}ms" data-search="${esc([p.title, p.slug, p.message, ws.branch, ws.name].join(" "))}">
+      const el = h(`<div class="bx-film yf-film bx-away" role="button" tabindex="0" title="${esc(l ? `Play ${l.name} (it is in ${l.file.replace(/^@main\//, "")})` : "Not rendered yet")}" style="animation-delay:${Math.min(i, 20) * 22}ms" data-search="${esc([p.title, p.slug, p.message, ws.branch, ws.name].join(" "))}">
         <div class="top"><h3>${esc(p.title)}</h3><span class="bx-eng" title="Being made in the workspace ${esc(ws.name)}, on the branch ${esc(ws.branch)}">${esc(ws.name)}</span></div>
-        ${strip(p)}
-        <div class="k foot"><span>${esc(ws.branch)}</span><span class="spacer"></span>${l ? `<span title="Latest render: ${esc(l.file)}">rendered ${ago(l.mtime)}</span><button class="bx-ffinder" title="Show ${esc(l.file)} in Finder">${icon("folder-open")}</button>` : "<span>not rendered yet</span>"}<button class="bx-ffinder bx-open" title="${esc(`Open ${ws.name}${ws.branch && ws.branch !== ws.name ? ` (${ws.branch})` : ""} in Spliced at this film, to review it and leave notes there`)}">${icon("external-link")}</button></div>
+        <div class="k foot">${facts(p)}<span class="spacer"></span>${l ? `<button class="bx-ffinder" title="Show ${esc(l.file)} in Finder">${icon("folder-open")}</button>` : ""}<button class="bx-ffinder bx-open" title="${esc(`Open ${ws.name}${ws.branch && ws.branch !== ws.name ? ` (${ws.branch})` : ""} in Spliced at this film, to review it and leave notes there`)}">${icon("external-link")}</button></div>
       </div>`);
       el.prepend(filmCardMedia(p));
       const play = () => (l ? reveal(l.file, "open") : toast(`${p.title} has no render yet`));

@@ -13,7 +13,7 @@ A profile is a look your films are made in: your company's own, or one you want 
 
 - Drop a brand book, a logo, screenshots, a film or a JSON or HTML export of a site on it, and your AI fills it in from them: palette, typefaces, motion, its own words and its rules.
 - Or give it a website: type its address, or drag a link onto Profiles. Spliced reads what the site really uses, and your AI drafts the profile from that (see [From a website](#from-a-website)).
-- Start from a film in your library, which brings its palette, type and moves. A reference film's page can start one from its look too.
+- Start from a film in your library, which brings its palette, type and moves. A reference film's page can start one from its look too: **Make a profile from this film**.
 - Or start blank.
 
 On a profile's page, tell your AI what to change in your own words, and it does. The profile plays itself at the top of its page, in its palette and typefaces, with its motion.

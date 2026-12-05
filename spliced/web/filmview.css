@@ -355,3 +355,7 @@ body.fv-on .main { padding: 0; overflow: hidden; }
 .fv-prof-f { display: flex; gap: 14px; }
 .fv-ruler { cursor: ew-resize; }
 .fv-band { position: absolute; top: 0; bottom: 0; z-index: 4; background: color-mix(in srgb, var(--cue) 14%, transparent); box-shadow: inset 1px 0 0 var(--cue), inset -1px 0 0 var(--cue); pointer-events: none; font-size: 10.5px; color: var(--foreground); padding: 2px 5px; white-space: nowrap; overflow: hidden; }
+/* light: the cue is ink, so what sits on it is the page's own colour */
+html:not(.dark) .fv-spot:not(.sent):not(.partly), html:not(.dark) .fv-pc-acts button:first-child:not(:only-child),
+html:not(.dark) .fv-pc-acts button:only-child, html:not(.dark) .fv-mrow.playing .fv-mplay { color: var(--splice-bg-app); }
+html:not(.dark) .fv-switch.on i { background: var(--splice-bg-app); }

@@ -40,6 +40,9 @@ as it is because I wasn't sure is in `QUESTIONS.md`.
 | In other workspaces: the branch shown in the card's foot (`build.js:242`) | The workspace's name stays at the right of the title, with the branch in its title; the foot has the facts line like every card | Simplification: one line per card. Section kept (QUESTIONS.md 5) |
 | `/api/productions` beats had no change time | Each beat carries `changed` (`film.py` `summaries`, already worked out per film by `production()`) | So the list can say "new since you looked" without a request per film |
 | Search, `build.new` slot buttons, folders and their chips | Unchanged | |
+| Two groups, Remotion and HyperFrames, each with an empty box when it has no film (`build.js:225`) | One grid with no heading when the project uses one engine; both headings only when it has films in both; folders as before | Clear simplification: an empty "HyperFrames 0" box beside a Remotion project said nothing |
+| "No film in production yet... Start from a board" | "No film yet. Open a film in the Library and press Make one like this, or ask your AI" | Boards are off the sidebar; Make one like this is the way in |
+| "times changed" on a card | "timing changed since the render" | Says what it means |
 
 ## The film screen (`#/build/<slug>`, new: `web/filmview.js`, `filmview.css`)
 

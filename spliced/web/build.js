@@ -137,7 +137,7 @@ function facts(p) {
     fresh ? `<span class="yf-fact yf-new" title="${esc(`${sc(fresh)} changed since you last watched ${fresh === 1 ? "it" : "them"}`)}"><i></i>${fresh} new since you looked</span>` : "",
     notes ? `<span class="yf-fact yf-notes" title="${esc(`${notes} open ${notes === 1 ? "note" : "notes"} on this film`)}">${icon("message-square")}${notes} ${notes === 1 ? "note" : "notes"} open</span>` : "",
     locks ? `<span class="yf-fact yf-lock" title="${esc(`${locks} of its ${scenes} locked: ${SP.ai} asks before changing ${locks === 1 ? "it" : "them"}`)}">${icon("lock")}${locks}</span>` : "",
-    l?.stale ? `<span class="yf-fact warn" title="${esc(`The scenes' times changed since the latest render, ${l.file}`)}">times changed</span>` : "",
+    l?.stale ? `<span class="yf-fact warn" title="${esc(`The scenes' times changed since the latest render, ${l.file}. The next render catches up.`)}">timing changed since the render</span>` : "",
   ].filter(Boolean);
   // with nothing going on, the film's size and when it was last rendered; otherwise those are a hover away
   const when = l ? `rendered ${ago(l.mtime)}` : "not rendered yet";
@@ -222,15 +222,18 @@ async function renderList(main) {
   const ENGINES = { remotion: "Remotion", hyperframes: "HyperFrames" };
   const sets = byFolder
     ? Folders.groups(list, (p) => p.folder).map((g) => [g.name, g.folder ? `${g.folder}/: renders go to ${g.folder}/renders/` : "Films in no folder", g.items, g.folder])
-    : [["remotion", "remotion/src/films"], ["hyperframes", "videos"]].map(([eng, dir]) => [ENGINES[eng], `${dir}/`, list.filter((p) => p.engine === eng), null]);
+    : [["remotion", "remotion/src/films"], ["hyperframes", "videos"]].map(([eng, dir]) => [ENGINES[eng], `${dir}/`, list.filter((p) => p.engine === eng), null])
+      .filter((x, _, all) => x[2].length || !all.some((y) => y[2].length) && x[0] === ENGINES[(window.SPLICED || {}).engine || "remotion"]);
+  // one engine in use: its films with no heading; none yet: one empty card
+  const oneSet = !byFolder && sets.length === 1;
   for (const [label, tip, all, folder] of sets) {
     const items = all.slice().sort((a, b) => b.updated - a.updated);
     if (byFolder && !items.length && Folders.filter() === "") continue;   // (an empty folder shows when it's the one asked for)
-    main.append(h(`<h2 class="bx-group" title="${esc(tip)}">${esc(label)}<span>${items.length}</span>${byFolder && folder ? `<button class="bx-gfinder" title="Show ${esc(folder)}/ in Finder">${icon("folder-open")}</button>` : ""}</h2>`));
-    main.lastElementChild.querySelector(".bx-gfinder")?.addEventListener("click", () => reveal(folder, "open"));
+    if (!oneSet) main.append(h(`<h2 class="bx-group" title="${esc(tip)}">${esc(label)}<span>${items.length}</span>${byFolder && folder ? `<button class="bx-gfinder" title="Show ${esc(folder)}/ in Finder">${icon("folder-open")}</button>` : ""}</h2>`));
+    if (!oneSet) main.lastElementChild.querySelector(".bx-gfinder")?.addEventListener("click", () => reveal(folder, "open"));
     if (!items.length) {
       main.append(h(byFolder ? `<div class="empty">No film in ${esc(label)} yet. Open a film and choose <b>Move to folder</b> in its menu, or start one from a board that is in this folder.</div>`
-        : `<div class="empty">No film in production yet. This is where you build one: your ${SP.term("render")} on one side, the scene it borrows from on the other, ${SP.term("beat")} by beat. Start from a board: open <a href="#/boards"><b>Boards</b></a> and press <b>Start film</b>.</div>`));
+        : `<div class="empty">No film yet. Open a film in the <a href="#/films"><b>Library</b></a> and press <b>Make one like this</b>, or ask ${SP.ai} to make one. Each film opens here, large, beside the scene it borrows.</div>`));
       continue;
     }
     const grid = h(`<div class="bx-films"></div>`);

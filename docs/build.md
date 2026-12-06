@@ -96,8 +96,17 @@ The **Controls** tab holds what you set while you watch: the speed (0.25, 0.5, 1
 | <kbd>F</kbd> | Full screen |
 | <kbd>⌘E</kbd> | Export: save the film as a file |
 | <kbd>⌘J</kbd> | Show or hide the right column |
+| <kbd>=</kbd>, <kbd>-</kbd> and <kbd>0</kbd> | Zoom the tracks in, out, and back to the whole film |
 
 Every key can be changed in Settings.
+
+## More on the film screen
+
+- **The film's ⋯ menu** has the film's message and any warnings (a version that is out of date, a scene with no window), **Copy the plan, scene by scene**, **Move to folder…** and **Open the board it came from**. A version whose chip says **out of date** was rendered before the plan's timing or the code changed; its title says which.
+- **A scene's ⋯ menu** has **About this scene…** (what should be on screen, roles, transition, plan notes, three stills of the version on screen) and **Copy a prompt for this scene**.
+- **The tracks zoom** with <kbd>⌘</kbd>-scroll or a pinch, or <kbd>=</kbd> and <kbd>-</kbd>; **Fit** (or <kbd>0</kbd>) brings back the whole film. A version that covers only part of the film hatches the rest, and a scene it lacks plays the newest version that has it. The film's sections show on the scenes, and hovering a scene shows three stills of it.
+- **A cut or a sound effect** on the tracks opens a menu: **Note on this cut**, **Put it on the beat**, **Copy the exact time**. Sound notes are listed under Notes. A film with voice has a **Voice** row under Music. The Music foldout lists the music's sections, how the bed is cut, and the other takes of a track to play under the film and use; its ⋯ analyses the sound again.
+- **Drag across the ruler** to note a stretch; **Loop this stretch** plays it over and over.
 
 ## Classic Build
 

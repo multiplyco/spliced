@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## The film screen has what classic Build had
+2026-12-06
+*Zoom, sections, the plan, sound notes and the rest are one step away on the film screen.*
+
+The tracks zoom with a pinch or ⌘-scroll, and Fit brings the whole film back. A scene's ⋯ menu has About this scene and a prompt to copy; the film's ⋯ menu has its warnings, the plan as text, Move to folder and the board it came from. A version that is out of date says so on its chip. Cuts and effects on the music track open a menu to leave a sound note, and the Music foldout lists its sections, how the bed is cut and the other takes to try.
+
 ## A film gets the whole window, and Settings by section
 2026-12-06
 *A film opens large, with what it borrows beside it, the transport under it and its tracks across the foot.*

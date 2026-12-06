@@ -28,6 +28,7 @@ let R = null;          // the render on screen, or the live preview
 let B = null;          // "Before": an older render played in the reference pane, in step
 let vid = null, rvid = null, bvid = null;   // the film, the reference, Before
 let raf = 0, gen = 0, nowIdx = -1, sel = 0, refKey = null, paneMode = "ref";   // paneMode: "ref" | "before"
+let loopSpan = null;   // a stretch picked on the ruler, looped instead of a scene
 let zoom = 1, zoomFor = "";          // the tracks: 1 is the whole film, more is a closer look (the film is the width times this)
 let speed = 1, loop = false, inStep = store.get("cr.fvInStep", true), soundOn = false;
 let vol = store.get("cr.fvVol", 1), refVol = store.get("cr.fvRefVol", 0.6), refMuted = store.get("cr.fvRefMuted", true);
@@ -51,7 +52,7 @@ function seekFilm(t) { if (vid && R) try { vid.currentTime = Math.max(0, t - (R.
 function beatAt(t) { if (!P) return -1; for (let i = P.beats.length - 1; i >= 0; i--) { const [a] = win(P.beats[i]); if (a != null && t >= a - 0.001) return i; } return -1; }
 const covered = (b) => { if (!R || b.start == null) return false; if (R.live) return true; const [a, e] = win(b), [s0, s1] = R.span || [0, Infinity]; return a >= s0 - 0.01 && e <= s1 + 0.01; };
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-const stamp = (t = filmT()) => { if (!P) return ""; const b = P.beats[beatAt(t)]; return `${P.slug}${b ? ` / scene ${b.n} "${b.title}"` : ""} @ ${tsf(t)} (f${Math.round(t * fps())}${b ? `, ${Math.max(0, t - win(b)[0]).toFixed(2)}s into the scene` : ""})${R ? (R.live ? " in the live preview" : R.version ? ` in v${R.version}` : ` in ${R.name}`) : ""}`; };
+const stamp = (t = filmT()) => { if (!P) return ""; const b = P.beats[beatAt(t)], pl = typeof placeLabel === "function" ? placeLabel(t) : ""; return `${P.slug}${b ? ` / scene ${b.n} "${b.title}"` : ""} @ ${tsf(t)} (f${Math.round(t * fps())}${pl ? `, ${pl}` : ""}${b ? `, ${Math.max(0, t - win(b)[0]).toFixed(2)}s into the scene` : ""})${R ? (R.live ? " in the live preview" : R.version ? ` in v${R.version}` : ` in ${R.name}`) : ""}`; };
 
 /* ---------- what each scene is, as people see it: Building, New since you looked, Open notes, Locked ---------- */
 const locked = (b) => b.status === "approved";
@@ -365,7 +366,7 @@ function paintTransport() {
     ${versionChip}
     <span class="spacer"></span>
     ${speed !== 1 ? `<button class="fv-chip" data-a="speed1" title="Playing at ${speed}× speed. Click for normal speed">${speed}×</button>` : ""}
-    ${loop ? `<button class="icon-btn ghost sm sq on volt" data-a="loop" title="Looping scene ${P.beats[sel]?.n || ""}. Click to stop (${kk("fvLoop")})">${icon("repeat")}</button>` : ""}
+    ${loop ? `<button class="icon-btn ghost sm sq on volt" data-a="loop" title="${loopSpan ? `Looping ${fmtT(loopSpan[0])} to ${fmtT(loopSpan[1])}` : `Looping scene ${P.beats[sel]?.n || ""}`}. Click to stop (${kk("fvLoop")})">${icon("repeat")}</button>` : ""}
     <button class="icon-btn ghost sm sq ${refShown() ? "on" : ""}" data-a="ref" ${borrows() ? "" : "disabled"} title="${borrows() ? `${refShown() ? "Hide" : "Show"} the reference (${kk("fvRef")})` : "No scene of this film borrows from the Library yet"}">${icon("git-compare")}</button>
     <button class="icon-btn ghost sm sq" data-a="sound" title="${soundOn ? "Sound on" : "Sound off"} (${kk("fvSound")})">${icon(soundOn ? "volume-2" : "volume-x")}</button>
     <button class="icon-btn ghost sm sq" data-a="full" title="Full screen (${kk("fvFull")})">${icon(document.fullscreenElement ? "minimize" : "maximize")}</button>
@@ -394,7 +395,7 @@ function stepSeconds(n) { if (!vid) return; vid.pause(); seekFilm(clamp(filmT() 
 const SPEEDS = [0.25, 0.5, 1, 2];
 function setSpeed(v) { speed = v; if (vid) vid.playbackRate = v; paintTransport(); paintControls(); }
 function stepSpeed(d) { const i = SPEEDS.indexOf(speed); setSpeed(SPEEDS[clamp((i < 0 ? 2 : i) + d, 0, SPEEDS.length - 1)]); toast(speed === 1 ? "Normal speed" : `${speed}× speed`, 900); }
-function setLoop(on) { loop = on; paintTransport(); paintScenes(); paintControls(); }
+function setLoop(on) { loop = on; if (!on) loopSpan = null; paintTransport(); paintScenes(); paintControls(); }
 function applySound() { if (vid) { vid.muted = !soundOn; vid.volume = vol * vol; } }
 function setSound(on) { soundOn = on; if (on && vol < 0.02) { vol = 1; store.set("cr.fvVol", vol); } applySound(); paintTransport(); paintControls(); }
 function applyRefSound() { const v = rvid; if (v) { v.muted = refMuted || !soundOn; v.volume = refVol * refVol; } }
@@ -403,6 +404,15 @@ function setInStep(on) { inStep = on; store.set("cr.fvInStep", on); paintControl
 /* ---------- tracks: a ruler, the notes, Scenes, Words, Music (read-only) ---------- */
 let SOUND = null;
 /* the sound map (sound.py, /api/sound/<slug>): tempo {bpm, beats, bars}, lanes [{kind: music|voice|sfx, clips, events}], cuts */
+/* the music's grid: the bar and beat nearest a time, and how far off it is (the same reading the classic sound lanes gave) */
+function gridAt(t) {
+  const g = SOUND?.tempo; if (!g?.beats?.length) return null;
+  let i = 0; for (let j = 0; j < g.beats.length; j++) if (Math.abs(g.beats[j] - t) < Math.abs(g.beats[i] - t)) i = j;
+  let bar = 0; for (const x of g.bars || []) if (x <= g.beats[i] + 1e-3) bar++;
+  return { bar, beat: ((i - (g.phase || 0)) % 4 + 4) % 4 + 1, offset: t - g.beats[i] };
+}
+const placeLabel = (t) => { const g = gridAt(t); if (!g) return ""; const ms = Math.round(g.offset * 1000); return `bar ${g.bar} beat ${g.beat}${Math.abs(ms) > 8 ? ` ${ms > 0 ? "+" : ""}${ms} ms` : ""}`; };
+const voiceOf = () => (SOUND?.lanes || []).filter((l) => l.kind === "voice").flatMap((l) => (l.clips || []).map((c) => ({ ...c, lane: l.id })));
 const musicLane = () => (SOUND?.lanes || []).find((l) => l.kind === "music");
 const effectsOf = () => (SOUND?.lanes || []).filter((l) => l.kind === "sfx" && !l.guess).flatMap((l) => l.events || []);
 function cutsOf() {   // each cut into a scene against the nearest beat: from the engine when it says, else worked out here
@@ -418,15 +428,17 @@ function paintTracks() {
   const box = $(".fv-tracks"); if (!box || !P) return;
   if (zoomFor !== P.slug) { zoomFor = P.slug; zoom = 1; }
   const dur = D();
-  const music = musicLane(), effects = effectsOf(), keep = $("#fv-trk-sc")?.scrollLeft || 0;
-  box.classList.toggle("fx", !!effects.length);
-  box.innerHTML = `<div class="fv-trk-l"><span></span><span></span><span>${icon("clapperboard")}Scenes</span><span><b class="fv-aa" data-g="Aa" aria-hidden="true"></b>Words</span><span>${icon("audio-lines")}Music</span>${effects.length ? `<span>${icon("zap")}Effects</span>` : ""}</div>
-    <div class="fv-trk-sc" id="fv-trk-sc"><div class="fv-trk" id="fv-trk" style="width:${zoom * 100}%">
+  const music = musicLane(), effects = effectsOf(), voice = voiceOf(), keep = $("#fv-trk-sc")?.scrollLeft || 0;
+  box.classList.toggle("fx", !!effects.length); box.classList.toggle("vo", !!voice.length);
+  const rows = `22px 14px 46px 38px 64px${voice.length ? " 22px" : ""}${effects.length ? " 22px" : ""}`;
+  box.innerHTML = `<div class="fv-trk-l" style="grid-template-rows:${rows}"><span></span><span></span><span>${icon("clapperboard")}Scenes</span><span><b class="fv-aa" data-g="Aa" aria-hidden="true"></b>Words</span><span>${icon("audio-lines")}Music</span>${voice.length ? `<span>${icon("volume-2")}Voice</span>` : ""}${effects.length ? `<span>${icon("zap")}Effects</span>` : ""}</div>
+    <div class="fv-trk-sc" id="fv-trk-sc"><div class="fv-trk" id="fv-trk" style="width:${zoom * 100}%;grid-template-rows:${rows}">
       <div class="fv-ruler" id="fv-ruler" title="Click to go there. Drag across it to leave a note on that stretch. Shift-click copies the exact time"></div>
       <div class="fv-pinrow" id="fv-pinrow"></div>
       <div class="fv-row fv-scenes" id="fv-scenes"></div>
       <div class="fv-row fv-words" id="fv-words"></div>
       <div class="fv-row fv-music" id="fv-music"></div>
+      ${voice.length ? `<div class="fv-row fv-vo" id="fv-vo"></div>` : ""}
       ${effects.length ? `<div class="fv-row fv-fx" id="fv-fx"></div>` : ""}
       <div class="fv-ph" id="fv-ph"></div>
     </div></div>${zoom > 1 ? `<button class="fv-fit" data-a="fit" title="Show the whole film on the tracks (${KB.get("tlFit").map(KB.label).join(" or ")}). Zoomed in ${zoom < 10 ? zoom.toFixed(1) : Math.round(zoom)}×">${icon("zoom-out")}Fit</button>` : ""}`;
@@ -569,14 +581,19 @@ function paintMusic(music, effects) {
       ${pk ? `<canvas class="fv-wave"></canvas>` : beats.map((t) => `<i class="fv-beat ${bars.has(+(+t).toFixed(3)) ? "bar" : ""}" style="left:${(t / dur) * 100}%"></i>`).join("")}</div>
       ${cuts.map((c) => { const off = Math.round(c.off_ms ?? 0), miss = Math.abs(off) > 80, on = Math.abs(off) <= 35;
         return `<button class="fv-cut ${miss ? "miss" : ""}" style="left:${(c.t / dur) * 100}%" data-t="${c.t}" title="${esc(`Cut into scene ${c.n}, ${tsf(c.t)}: ${on ? "on the beat" : `${Math.abs(off)} ms ${off > 0 ? "after" : "before"} the beat`}${miss ? ". More than 80 ms reads as a miss" : ""}`)}"></button>`; }).join("")}`;
-    row.querySelectorAll(".fv-cut").forEach((c) => (c.onclick = (e) => { e.stopPropagation(); if (vid) { vid.pause(); seekFilm(+c.dataset.t); } }));
+    row.querySelectorAll(".fv-cut").forEach((c, i) => (c.onclick = (e) => { e.stopPropagation(); if (vid) { vid.pause(); seekFilm(+c.dataset.t); } soundMenu(c, { kind: "cut", cut: cuts[i], t: +c.dataset.t }); }));
     $(".fv-bed", row).ondblclick = () => setFold("music");
     const cv = $(".fv-wave", row); if (cv) requestAnimationFrame(() => wave(cv, pk, SOUND?.peak_rate || 50, dur));
+  }
+  const vo = $("#fv-vo");
+  if (vo) {
+    vo.innerHTML = voiceOf().map((c) => { const a = +c.start || 0, e = a + (+c.dur || 1); return `<button class="fv-vclip" style="${span(a, Math.min(e, dur))}" data-t="${a}" title="${esc(`${c.name || "Voice"}, ${tsf(a)} to ${tsf(e)}`)}"><span>${esc(c.name || "Voice")}</span></button>`; }).join("");
+    vo.querySelectorAll(".fv-vclip").forEach((d) => (d.onclick = (e) => { e.stopPropagation(); if (vid) { vid.pause(); seekFilm(+d.dataset.t); } }));
   }
   const fx = $("#fv-fx");
   if (fx) {
     fx.innerHTML = effects.map((x) => { const t = +(x.t ?? 0); return `<button class="fv-fxdot" style="left:${(t / dur) * 100}%" data-t="${t}" title="${esc(`${x.name || "A sound effect"}, ${tsf(t)}${x.grid?.bar ? `, bar ${x.grid.bar}` : ""}`)}"></button>`; }).join("");
-    fx.querySelectorAll(".fv-fxdot").forEach((d) => (d.onclick = (e) => { e.stopPropagation(); if (vid) { seekFilm(Math.max(0, +d.dataset.t - 0.5)); vid.play().catch(() => {}); } }));
+    fx.querySelectorAll(".fv-fxdot").forEach((d, i) => (d.onclick = (e) => { e.stopPropagation(); if (vid) { seekFilm(Math.max(0, +d.dataset.t - 0.5)); vid.play().catch(() => {}); } soundMenu(d, { kind: "sfx", ev: effects[i], t: +d.dataset.t }); }));
   }
 }
 /* the music's waveform: bars two pixels wide, a pixel apart, each the loudest peak under it */
@@ -591,6 +608,44 @@ function wave(c, pk, rate, dur) {
     const hh = Math.max(dpr, (m / 100) ** 1.6 * H);
     g.fillRect(x, (H - hh) / 2, bw, hh);
   }
+}
+/* Sound notes (the film's sound.json store: SFX, Music, Voice, Mix): a menu on a cut or an effect, and a small box to write one */
+const soundNotes = () => Object.entries(P?.sound_notes || {}).filter(([, v]) => v.note);
+async function saveSoundNote(id, body) {
+  try { P.sound_notes = await call(`${prodUrl(P.slug)}/sound/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }); paintTracks(); if (fold === "notes") paintFold(); toast(body.note || body.done ? "Saved to the film's notes" : "Note removed", 1800, null, "done"); }
+  catch (e) { toast(`Couldn't save: ${e.message}`); }
+}
+function soundNoteBox(anchor, { id, kind, label, start, end, ref, prefill = "" }) {
+  document.querySelector(".fv-pop")?.remove();
+  const had = (P.sound_notes || {})[id]?.note || "";
+  const pop = h(`<div class="fv-pop" role="dialog"><h3>${esc(label)} <span class="dim">${tsf(start)}${end > start ? ` to ${tsf(end)}` : ""}</span></h3>
+    <textarea rows="3" placeholder="What should change here? (cut a bar, softer, move it onto the beat, swap the sound)">${esc(had || prefill)}</textarea>
+    <div class="fv-pop-foot"><button class="linkish" data-a="x">Cancel</button><span class="spacer"></span>${had ? `<button class="linkish" data-a="rm">Remove</button>` : ""}<button class="icon-btn sm primary" data-a="save">Save note</button></div></div>`);
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = `${clamp(r.left - 40, 8, innerWidth - pop.offsetWidth - 8)}px`; pop.style.top = `${clamp(r.top - pop.offsetHeight - 8, 8, innerHeight - pop.offsetHeight - 8)}px`;
+  const ta = $("textarea", pop); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  $('[data-a="x"]', pop).onclick = () => pop.remove();
+  $('[data-a="rm"]', pop)?.addEventListener("click", () => { pop.remove(); saveSoundNote(id, { kind, label, start, end, ref, note: "" }); });
+  $('[data-a="save"]', pop).onclick = () => { const v = ta.value.trim(); pop.remove(); saveSoundNote(id, { kind, label, start: +start.toFixed(3), end: +end.toFixed(3), ref, note: v }); };
+  ta.addEventListener("keydown", (e) => { if (e.key === "Escape") pop.remove(); else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $('[data-a="save"]', pop).click(); e.stopPropagation(); });
+}
+function soundMenu(anchor, w) {
+  const cut = w.kind === "cut", ev = w.ev;
+  const label = cut ? `the cut into scene ${w.cut?.n}` : `${ev?.name || "sound effect"}`;
+  const id = cut ? `music-${Math.round(w.t * 1000)}-${Math.round(w.t * 1000) + 1}` : `sfx-${ev?.id}`;
+  const end = cut ? w.t : +(ev?.t ?? w.t) + (+ev?.dur || 0);
+  const box = (prefill) => { const r = anchor.getBoundingClientRect(); soundNoteBox({ getBoundingClientRect: () => r }, { id, kind: cut ? "music" : "sfx", label: cut ? `Cut into scene ${w.cut?.n}` : label, start: w.t, end, ref: cut ? "music" : ev?.id, prefill }); };
+  const off = w.cut?.off_ms;
+  menu(anchor, [
+    { value: "note", html: `${icon("message-square-plus")}<span class="lbl">Note on ${esc(cut ? "this cut" : "this sound")}</span>` },
+    ...(cut && off != null && Math.abs(off) > 35 ? [{ value: "beat", html: `${icon("audio-lines")}<span class="lbl">Put it on the beat <span class="dim">${Math.abs(Math.round(off))} ms ${off > 0 ? "after" : "before"}</span></span>` }] : []),
+    { value: "time", html: `${icon("copy")}<span class="lbl">Copy the exact time</span>` },
+  ], (v) => {
+    if (v === "note") box("");
+    else if (v === "beat") box(`Put the cut into scene ${w.cut?.n} on the beat (it is ${Math.abs(Math.round(off))} ms ${off > 0 ? "after" : "before"} it): move the picture cut, or trim or stretch the music to meet it.`);
+    else copy(stamp(w.t), "Copied the exact time. Paste it to any AI.");
+  });
 }
 let soundFor = "";
 async function loadSound() {   // once per film opened: the analysis is cached by what the sound is made of (sound.py)
@@ -661,7 +716,8 @@ function tick() {
   const t = filmT();
   if (vid && R) {
     const b = P.beats[sel];
-    if (!scrubbing && loop && b && covered(b) && !vid.paused) { const [a, e] = win(b); if (t >= e - 0.02 || t < a - 0.25) seekFilm(a); }
+    if (!scrubbing && loop && loopSpan && !vid.paused) { const [a, e] = loopSpan; if (t >= e - 0.02 || t < a - 0.25) seekFilm(a); }
+    else if (!scrubbing && loop && b && covered(b) && !vid.paused) { const [a, e] = win(b); if (t >= e - 0.02 || t < a - 0.25) seekFilm(a); }
     if (vid.ended && !loop) { seekFilm(0); }
     const i = beatAt(t);
     if (i !== nowIdx) {
@@ -885,6 +941,11 @@ function addFiles() {
    under the film, in step with it; Use leaves a note for the AI to put it in (the film's mix is the AI's to change). */
 let preview = null;
 function stopPreview() { if (preview) { preview.a.pause(); preview = null; document.querySelectorAll(".fv-mrow.playing").forEach((x) => x.classList.remove("playing")); } }
+async function reSound(separate) {
+  const slug = P.slug; toast(separate ? "Separating voice and music (about a minute the first time)…" : "Listening to the film again…", 2400);
+  try { const j = await call(`/api/sound/${encodeURIComponent(slug)}?${separate || SOUND?.separated ? "separate=1&" : ""}force=1`); if (P?.slug === slug) { SOUND = j; paintTracks(); if (fold === "music") paintFold(); toast("Heard it again", 1600, null, "done"); } }
+  catch (e) { toast(`Couldn't analyse the sound: ${e.message}`); }
+}
 async function foldMusic(body) {
   const music = musicLane(), cuts = cutsOf(), miss = cuts.filter((c) => Math.abs(c.off_ms ?? 0) > 80), bpm = SOUND?.tempo?.bpm;
   const effects = effectsOf(), inFilm = (music?.clips || []).map((c) => ({ file: c.file, name: VID.test(c.file || c.name || "") ? "The music in the render" : c.name }));
@@ -893,12 +954,24 @@ async function foldMusic(body) {
     <h3>In this film</h3>
     ${inFilm.length ? inFilm.map((m) => `<div class="fv-mrow" data-file="${esc(m.file || "")}"><span class="fv-mplay">${icon("music")}</span><span class="fv-mt"><b>${esc(m.name)}</b><small>${bpm ? `${Math.round(bpm)} bpm` : "The whole film"}</small></span><span class="fv-muse">${icon("check")}In use</span></div>`).join("")
       : `<p class="fv-empty">${SOUND ? `No music in this film yet.` : "Listening to the film…"}</p>`}
+    ${(SOUND?.notes || []).map((n) => `<p class="fv-hint warn-line">${esc(n)}</p>`).join("")}
+    ${(SOUND?.sections || []).length ? `<h3>Sections</h3><div class="fv-secs">${SOUND.sections.map((x) => `<button class="fv-sec" data-t="${x.start}" title="${esc(`${tsf(x.start)} to ${tsf(x.end)}${x.bars ? `, bars ${x.bars.join("-")}` : ""}${x.energy_db != null ? `, ${x.energy_db} dB` : ""}. Click to go there`)}"><b>${esc(x.label)}</b><span>${esc(x.tag || "")}</span><small>${x.bars ? `bars ${x.bars.join("-")}` : tsf(x.start)}${x.energy_db != null ? ` · ${x.energy_db} dB` : ""}</small></button>`).join("")}</div>` : ""}
+    ${SOUND?.plan && ((SOUND.plan.joins || []).length || (SOUND.plan.lift || []).length || (SOUND.plan.dips || []).length) ? `<h3>How the bed is cut</h3><div class="fv-secs">${[
+      ...(SOUND.plan.joins || []).map((j) => [j.t, j.seamless ? `Seamless join at ${tsf(j.t)}` : `Join at ${tsf(j.t)}: jumps from ${tsf(j.from)} to ${tsf(j.to)} in the source`]),
+      ...(SOUND.plan.lift || []).map(([a, e, g]) => [a, `Lift +${g} dB, ${tsf(a)} to ${tsf(e)}`]),
+      ...(SOUND.plan.dips || []).map(([a, e]) => [a, `Low-pass dip, ${tsf(a)} to ${tsf(e)}`])].sort((x, y) => x[0] - y[0]).map(([t, l]) => `<button class="fv-sec" data-t="${t}"><span>${esc(l)}</span></button>`).join("")}</div>` : ""}
+    <div class="fv-takes"></div>
     ${cuts.length ? `<div class="fv-kv"><b>Cuts</b><span>${miss.length ? `${miss.length} of ${cuts.length} miss the beat by more than 80 ms: ${miss.map((c) => `scene ${c.n}`).join(", ")}` : `All ${cuts.length} land on the beat`}</span></div>` : ""}
     ${effects.length ? `<div class="fv-kv"><b>Effects</b><span>${effects.length}</span></div>` : ""}
     <p class="fv-hint">This changes the film. For what you hear while reviewing, use Controls.</p>
     <h3>Your music</h3><div class="fv-mlist"><p class="dim">Looking…</p></div>
     <div><button class="linkish" data-a="classic" title="Every sound on its own line, with takes and stems, in classic Build">The whole sound, in classic Build</button></div></div>`));
   $('[data-a="classic"]', body).onclick = () => (location.hash = `#/classic/${P.slug}/sound`);
+  body.querySelectorAll(".fv-sec").forEach((x) => (x.onclick = () => { if (vid) { vid.pause(); seekFilm(+x.dataset.t); } }));
+  const head = $("h3", body);
+  if (head) { const more = h(`<button class="icon-btn ghost sm sq fv-mmore" title="Analyse the sound again${SOUND?.can_separate && !SOUND.separated ? ", or separate voice and music" : ""}">${icon("ellipsis")}</button>`); head.append(more);
+    more.onclick = () => menu(more, [{ value: "redo", html: `${icon("rotate-cw")}<span class="lbl">Analyse the sound again</span>` }, ...(SOUND?.can_separate && !SOUND.separated ? [{ value: "sep", html: `${icon("sparkles")}<span class="lbl">Separate voice and music <span class="dim">about a minute</span></span>` }] : [])], (v) => reSound(v === "sep")); }
+  paintTakes($(".fv-takes", body));
   let all = [];
   try { const j = await call("/api/assets"); all = (j.assets || []).filter((a) => a.type === "audio" && (a.role === "music" || /music|bed|song|track/i.test(`${a.role} ${a.file}`))); } catch {}
   if (fold !== "music") return;
@@ -922,6 +995,28 @@ async function foldMusic(body) {
     };
     list.append(el);
   }
+}
+/* Takes: other versions of a track (spliced film takes), played under the picture from the playhead; Use leaves a note for the AI */
+async function paintTakes(box) {
+  let T = null;
+  try { T = await call(`${prodUrl(P.slug)}/takes`); } catch { return; }
+  if (fold !== "music" || !box.isConnected) return;
+  const tracks = Object.entries(T.tracks || {}).filter(([, tr]) => (tr.takes || []).length);
+  if (!tracks.length) return;
+  box.innerHTML = `<h3>Takes</h3>${tracks.map(([id, tr]) => `<div class="fv-kv"><b>${esc(tr.label || tr.track_name || id)}</b><span class="dim">now ${esc((tr.current || "").split("/").pop() || "none")}</span></div>${tr.takes.map((t) => `<div class="fv-mrow ${t.exists ? "" : "gone"}" data-file="${esc(t.file)}"><button class="fv-mplay" ${t.exists ? "" : "disabled"} title="${t.exists ? "Play it under the film, from where the playhead is" : "The file is missing"}">${icon("play")}</button><span class="fv-mt"><b>${esc(t.name || t.id)}</b><small>${esc(t.note || "")}</small></span><button class="icon-btn ghost sm" data-use="${esc(`${id}|${t.id}|${t.name || t.id}`)}" title="Leave a note for ${esc(SP.ai)} to use this take">Use this take</button></div>`).join("")}`).join("")}`;
+  box.querySelectorAll(".fv-mrow").forEach((el) => {
+    $(".fv-mplay", el).onclick = () => {
+      const on = preview?.file === el.dataset.file; stopPreview(); if (on) return;
+      const au = new Audio(fileUrl(el.dataset.file)); au.volume = vol * vol; au.currentTime = filmT(); au.play().catch(() => toast("Can't play that take"));
+      preview = { a: au, file: el.dataset.file }; el.classList.add("playing"); if (vid && vid.paused) vid.play().catch(() => {}); au.onended = stopPreview;
+    };
+    $("[data-use]", el).onclick = async () => {
+      const [track, take, name] = $("[data-use]", el).dataset.use.split("|");
+      try { P.pins = await call(`${prodUrl(P.slug)}/pins`, { method: "POST", body: JSON.stringify({ t: 0, note: `Use the take "${name}" (${take}) for ${track}: spliced film takes ${P.slug} use ${track} ${take}`, render: R && !R.live ? R.name : undefined, by: "person" }) });
+        paintNotes(); toast(`A note asks ${SP.ai} to use "${name}". It waits with your other notes.`, 2600, null, "done"); }
+      catch (e) { toast(`Couldn't leave the note: ${e.message}`); }
+    };
+  });
 }
 /* Profile: the film's look (logo, colours, type), switching it, and the rules it learned (Forget, Add) */
 function foldProfile(body) {
@@ -963,6 +1058,16 @@ function foldNotes(body) {
     const list = openNotes().sort((a, b) => a.t - b.t);
     if (!list.length) body.append(h(`<p class="fv-empty">No open notes. Click the picture to leave one, or drag across the ruler to note a stretch.</p>`));
     list.forEach((x) => body.append(noteCard(x)));
+    const sn = soundNotes().sort((a, b) => (a[1].start || 0) - (b[1].start || 0));
+    if (sn.length) {
+      body.append(h(`<h3 class="fv-vh">Sound notes <span class="dim">${sn.length}</span></h3>`));
+      for (const [id, v] of sn) {
+        const el = h(`<div class="fv-note"><div class="fv-note-h"><span class="fv-badge k-${esc(v.kind || "")}">${esc(v.kind || "sound")}</span><button class="linkish" data-t="${v.start || 0}" title="Go there">${tsf(v.start || 0)}${v.end > v.start ? ` to ${tsf(v.end)}` : ""}</button><span class="dim">${esc(v.label || "")}</span><span class="spacer"></span><button class="icon-btn ghost sm" data-a="done" title="Mark it done: files it in the note's log">${icon("check")}</button></div><p>${esc(v.note)}</p></div>`);
+        $("[data-t]", el).onclick = (e) => { if (vid) { vid.pause(); seekFilm(+e.currentTarget.dataset.t); } };
+        $('[data-a="done"]', el).onclick = () => { const d = window.prompt("What changed? (filed with the note)", "Fixed in review"); if (d != null) saveSoundNote(id, { done: d || "done" }); };
+        body.append(el);
+      }
+    }
   } else {
     const done = pins().filter(isDone);
     if (!done.length) { body.append(h(`<p class="fv-empty">Nothing fixed yet.</p>`)); return; }
@@ -1153,7 +1258,7 @@ function sideControls(body) {
   body.append(h(`<div class="fv-ctl">
     <section class="fv-ctl-sec"><h4>Watch</h4>
     <div class="fv-ctl-row"><span class="fv-ctl-l">Speed</span><div class="seg fv-speed">${SPEEDS.map((v) => `<button data-s="${v}" class="${speed === v ? "on" : ""}" title="${{ 0.25: "Quarter speed", 0.5: "Half speed", 1: "Normal speed", 2: "Double speed" }[v]}">${v}</button>`).join("")}</div></div>
-    <div class="fv-ctl-row has-sw"><span class="fv-ctl-l">Loop this scene</span><button class="fv-switch ${loop ? "on" : ""}" data-a="loop" role="switch" aria-checked="${loop}" title="Loop the scene under the playhead (${KB.get("fvLoop").map(KB.label).join(" or ")})"><i></i></button>${kk("fvLoop")}</div>
+    <div class="fv-ctl-row has-sw"><span class="fv-ctl-l">${loopSpan ? "Loop this stretch" : "Loop this scene"}</span><button class="fv-switch ${loop ? "on" : ""}" data-a="loop" role="switch" aria-checked="${loop}" title="Loop the scene under the playhead (${KB.get("fvLoop").map(KB.label).join(" or ")})"><i></i></button>${kk("fvLoop")}</div>
     <div class="fv-ctl-row"><span class="fv-ctl-l">Step</span><div class="fv-steps"><button data-st="-1s" title="Back 1 second">-1 s</button><button data-st="-1f" title="Back one frame (${KB.get("fvFrameBack").map(KB.label).join(" or ")})">-1 f</button><button data-st="1f" title="Forward one frame (${KB.get("fvFrameFwd").map(KB.label).join(" or ")})">+1 f</button><button data-st="1s" title="Forward 1 second">+1 s</button></div></div>
     <div class="fv-ctl-time"><span class="tc" id="fv-ctl-t"></span><span class="spacer"></span><button class="fv-ctl-copy" data-a="copyt" title="Copy the exact time, scene and version for any AI (${KB.get("fvTime").map(KB.label).join(" or ")})">${icon("copy")}Copy</button>${kk("fvTime")}</div></section>
     ${borrows() ? `<section class="fv-ctl-sec"><h4>Reference</h4>
@@ -1207,7 +1312,7 @@ function compose({ t = filmT(), x = null, y = null, end = null, pin = null, pref
   composer = h(`<div class="fv-compose" role="dialog" aria-label="A note">
     <div class="fv-compose-h">${icon("message-square-plus")}<b>${pin ? "Edit the note" : "Note"} ${end != null ? `from ${fmtT(t)} to ${fmtT(end)}` : `at ${fmtT(t)}`}</b>${b ? `<span title="${esc(`${SP.Ai} gets scene ${b.n} at ${tsf(t)}, frame ${Math.round(t * fps())}${R && !R.live ? `, in ${short(R)}` : ""}`)}">Scene ${b.n}</span>` : ""}</div>
     <textarea rows="3" placeholder="What should change here?">${esc(pin?.note || prefill)}</textarea>
-    <div class="fv-compose-f"><span class="dim">Enter saves it on the film. Esc cancels.</span><span class="spacer"></span><button class="icon-btn sm ghost" data-a="x" title="Cancel (Esc)">Cancel</button><button class="icon-btn sm primary" data-a="ok" title="Save the note on the film (Enter)">Save</button></div></div>`);
+    <div class="fv-compose-f"><span class="dim">Enter saves it on the film. Esc cancels.</span><span class="spacer"></span>${end != null && !pin ? `<button class="icon-btn sm ghost" data-a="loopst" title="Play this stretch over and over">${icon("repeat")}Loop this stretch</button>` : ""}<button class="icon-btn sm ghost" data-a="x" title="Cancel (Esc)">Cancel</button><button class="icon-btn sm primary" data-a="ok" title="Save the note on the film (Enter)">Save</button></div></div>`);
   film.append(composer);
   const fr = film.getBoundingClientRect(), cw = 340;
   const px = x != null ? x * fr.width : fr.width / 2, py = y != null ? y * fr.height : fr.height * 0.6;
@@ -1232,6 +1337,7 @@ function compose({ t = filmT(), x = null, y = null, end = null, pin = null, pref
   };
   $('[data-a="ok"]', composer).onclick = save;
   $('[data-a="x"]', composer).onclick = closeComposer;
+  $('[data-a="loopst"]', composer)?.addEventListener("click", () => { closeComposer(); loopSpan = [t, end]; setLoop(true); seekFilm(t); vid?.play().catch(() => {}); toast(`Looping ${fmtT(t)} to ${fmtT(end)}`, 1400); });
 }
 
 /* ---------- menus: the film's ⋯ and a scene's ---------- */

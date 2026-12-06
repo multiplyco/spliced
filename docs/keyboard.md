@@ -74,6 +74,7 @@ order: 8
 | <kbd>F</kbd> | Full screen |
 | <kbd>⌘E</kbd> | Export: save the film as a file |
 | <kbd>⌘J</kbd> | Show or hide the right column |
+| <kbd>=</kbd>, <kbd>-</kbd> and <kbd>0</kbd> | Zoom the tracks in, out, and back to the whole film |
 
 ## Classic Build
 

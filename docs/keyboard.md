@@ -73,6 +73,7 @@ order: 8
 | <kbd>M</kbd> | Sound on or off |
 | <kbd>F</kbd> | Full screen |
 | <kbd>⌘E</kbd> | Export: save the film as a file |
+| <kbd>⌘J</kbd> | Show or hide the right column |
 
 ## Classic Build
 

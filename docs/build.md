@@ -21,11 +21,11 @@ With none of these, it says how many scenes the film has and when it was last re
 
 ## A film, open
 
-Open a film and it plays large in the middle. Beside it is the scene it borrows from the Library, playing in step, so you see both at the same moment. A render is a video file made from the film as it stands, and each new one gets a version number, shown beside the time (**v4**).
+Open a film and it plays large in the middle, and the sidebar folds away to give it the room (it comes back when you leave the film; hover the left edge, or the button at the start of the title row, to open it meanwhile). Beside the film, at about half its size, is the scene it borrows from the Library, playing in step, so you see both at the same moment. Right under the film are play, the time and the version. A render is a video file made from the film as it stands, and each new one gets a version number, shown beside the time (**v4**).
 
 A HyperFrames film plays live from its code until it has a render, and **Live** in the version list shows it that way again. See [Watch it live before it is rendered](rendering.md#watch-it-live-before-it-is-rendered).
 
-Under the film are its tracks: a ruler, the **Scenes**, the **Words** on screen, and the **Music** with a mark at every cut (red when the cut misses the beat). An **Effects** line shows when the film has sound effects. Click or drag anywhere on the tracks to move through the film. On the left is a rail of foldouts, and on the right the **Notes** and **Controls** tabs. The button at the top right hides that column.
+Across the foot of the screen are its tracks: a ruler, the notes, the **Scenes**, the **Words** on screen, and the **Music**, drawn as its waveform, with a mark at every cut (amber when the cut misses the beat). An **Effects** line shows when the film has sound effects. Click or drag anywhere on the tracks to move through the film. On the left is a rail of foldouts, and on the right the **Notes** and **Controls** tabs. The button at the right end of the title row, beside **Export**, hides that column (<kbd>⌘J</kbd>).
 
 ## The scene it borrows
 
@@ -53,7 +53,7 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 
 | Foldout | What is in it |
 | --- | --- |
-| Words | The words on screen in each scene, and what is spoken when the film has a voice. Edit them here; they are saved as you type, and your AI picks them up |
+| Words | Every scene's words on screen, one line each; the scene you are on opens with its words, and what is spoken when the film has a voice. Click another to open it. Edit them here; they are saved as you type, and your AI picks them up |
 | Assets | This film's pictures and clips, its profile's, the house ones, and your uploads. Search, filter, **Add** a file, or drag one onto the picture |
 | Music | The film's music with its tempo, which cuts miss the beat, and your project's other music to play from the playhead; **Use** leaves a note. The whole sound, with takes and stems, is in [Sound](sound.md) |
 | Profile | The [profile](profiles.md) the film is made in: its colours, type and latest rules. Type a rule and press <kbd>Enter</kbd> to teach it one |
@@ -62,13 +62,13 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 
 ## Controls
 
-The **Controls** tab holds what you set while you watch: the speed (0.25, 0.5, 1 or 2), looping the scene, stepping a frame or a second, the exact time with **Copy**, the reference **In step** with the film or at its **Own pace**, the film's and the reference's volume, and the keys, with **Change keys**.
+The **Controls** tab holds what you set while you watch: the speed (0.25, 0.5, 1 or 2), looping the scene, stepping a frame or a second, the exact time with **Copy**, the reference **In step** with the film or at its **Own pace**, the film's and the reference's volume, and the main keys, with **Change them in Settings** (hover the line for every key).
 
 <kbd>T</kbd>, or <kbd>Shift</kbd>-click on the time or the tracks, copies the exact time in a form any AI can find: `demo / scene 2 "Demo" @ 0:07.20 (f216, 1.20s into the scene) in v4`.
 
 ## Export
 
-**Export**, at the right under the film, saves the render on screen as a file: in the Mac app it goes into your Downloads folder and is shown in Finder; in a browser it downloads. With no render on screen (none yet, or the live preview), Export renders the whole film first, at full size, and the button shows how far it has come; you can keep working meanwhile. <kbd>⌘E</kbd> does the same.
+**Export**, at the right end of the title row while a film is open, saves the render on screen as a file: in the Mac app it goes into your Downloads folder and is shown in Finder; in a browser it downloads. With no render on screen (none yet, or the live preview), Export renders the whole film first, at full size, and the button shows how far it has come; you can keep working meanwhile. <kbd>⌘E</kbd> does the same.
 
 ## Keys on a film
 
@@ -86,6 +86,7 @@ The **Controls** tab holds what you set while you watch: the speed (0.25, 0.5, 1
 | <kbd>M</kbd> | Sound on or off |
 | <kbd>F</kbd> | Full screen |
 | <kbd>⌘E</kbd> | Export: save the film as a file |
+| <kbd>⌘J</kbd> | Show or hide the right column |
 
 Every key can be changed in Settings.
 

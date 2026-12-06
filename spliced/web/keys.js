@@ -66,6 +66,7 @@ const DEFS = [
   ["Film", "fvTime", "Copy the exact time", ["t"]],
   ["Film", "fvSound", "Sound on or off", ["m"]],
   ["Film", "fvFull", "Full screen", ["f"]],
+  ["Film", "fvSide", "Show or hide the right column", ["Meta+j"]],
   ["Sounds", "sPlay", "Play / pause", [" "]],
   ["Sounds", "sNext", "Next sound", ["ArrowDown", "]"]],
   ["Sounds", "sPrev", "Previous sound", ["ArrowUp", "["]],

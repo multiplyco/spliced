@@ -118,23 +118,44 @@ classic Build**) while the new screen settles. Everything below is "today in cla
 | --- | --- | --- |
 | The film page's **Start a profile** (`app.js:2042`, `:2058`) opened the New profile sheet on "From a film", then went to the new profile's page (`profiles.js:448`, `:464`) | `Profiles.create(film)` opens its own sheet: **Make a profile from <film>**: Name (Like <brand>), the film's colours (click one to drop it), its type and moves as read, one line on what comes along, Cancel and **Save profile**. Saving stays on the film and toasts "Saved: <name>. Use it from any film's Profile panel." with **Open**. A film with no breakdown still gets the old sheet | Spec 4.6. Same server call (`op: new, from_film`); a dropped colour is taken out with `op: set` |
 
-## The design pass (Oskar's review: match the prototype on every decided screen)
+## The design pass (the owner's review: match the prototype on every decided screen)
 
 ### The shell (`web/shell.css`, new; `app.js`, `index.html`, `keys.js`, `mac/Sources/Spliced/ProjectWindow.swift`)
 
 | Today | Now | Why |
 | --- | --- | --- |
-| The tab strip ran right of the sidebar, 40 px (`style.css:2051`) | One title row across the whole window, 44 px; the sidebar starts under it | Oskar: a taller top bar with room for the tabs, as in the prototype |
-| In the Mac app the traffic lights sat over the sidebar's top strip (`style.css:2092`) | The traffic lights are at the start of the title row, centred on it (`placeLights`); the page leaves them 84 px | Oskar: the tabs sit beside the traffic lights, as in the prototype |
+| The tab strip ran right of the sidebar, 40 px (`style.css:2051`) | One title row across the whole window, 44 px; the sidebar starts under it | The review: a taller top bar with room for the tabs, as in the prototype |
+| In the Mac app the traffic lights sat over the sidebar's top strip (`style.css:2092`) | The traffic lights are at the start of the title row, centred on it (`placeLights`); the page leaves them 84 px | The review: the tabs sit beside the traffic lights, as in the prototype |
 | The fixed "Show the sidebar" button over the page when the sidebar is folded (`app.js:1111`) | The same button at the start of the title row, before Recently viewed | Prototype |
-| A tab showed its view's icon | A film's tab (yours or the Library's) and a scene's tab show a frame of it; other views keep their icon | Oskar: tabs show a thumbnail of the film |
+| A tab showed its view's icon | A film's tab (yours or the Library's) and a scene's tab show a frame of it; other views keep their icon | The review: tabs show a thumbnail of the film |
 | Close (x) on every tab on hover | x only on the tab you are in; middle-click still closes any | Prototype |
 | A line between Back/Forward and the tabs: none | A short divider | Prototype |
 | Sidebar 252 px, logo alone | 232 px; the logo, and under it the person's team and plan when a plug-in gives one (`SP.person` detail) | Prototype |
 | Search's key: / | Shows ⌘K (both still open it) | Prototype |
 | Your films' icon: a list | A film | Prototype |
 | A collection in the sidebar: an icon | A still of its first scene | Prototype |
-| What's new and Share feedback sat above the foot with no line; "New" pill | A line above them; a small volt dot when there is something new | Oskar: the divider above What's new and Share feedback, as in the prototype |
+| What's new and Share feedback sat above the foot with no line; "New" pill | A line above them; a small volt dot when there is something new | The review: the divider above What's new and Share feedback, as in the prototype |
 | The person row: avatar, name and "Settings and appearance" | Avatar, name, chevrons on one line | Prototype |
-| Person menu: head "This project", Settings, Appearance with text-only Dark / Light / System, Keyboard shortcuts, Welcome | Head with the name and the team and plan (Pro) or the Spliced version, Settings with ⌘ ,, Appearance with one segmented control with icons, Keyboard shortcuts with ?, Welcome, then a plug-in's rows (Pro's Sign out) | Oskar's decided menu |
+| Person menu: head "This project", Settings, Appearance with text-only Dark / Light / System, Keyboard shortcuts, Welcome | Head with the name and the team and plan (Pro) or the Spliced version, Settings with ⌘ ,, Appearance with one segmented control with icons, Keyboard shortcuts with ?, Welcome, then a plug-in's rows (Pro's Sign out) | The decided menu |
 | No key for Settings | ⌘ , opens Settings (rebindable; in the Mac app the menu's ⌘ , opens the app's own settings) | The prototype's menu shows it |
+
+### The film screen (`web/filmview.js`, `filmview.css`; `app.js` for the sidebar and the title row's end; `keys.js`)
+
+| Today | Now | Why |
+| --- | --- | --- |
+| The sidebar stayed open on a film | It folds as a film opens and comes back as it closes, as the person left it (`onFilmScreen` in `app.js`); hover the edge or the title row's button to open it meanwhile | Prototype: the film gets the whole window |
+| Film and reference as two equal panes in a grid (`.fv-stage` two `1fr` columns) | The film large, the reference beside it at 0.47 of its height, both sized by `layoutStage` from the stage (the film keeps 560 wide before the reference gives way; a reference under 140 wide isn't shown); a vertical film is sized by its own aspect | The review: the film large, the reference smaller, in the prototype's proportions |
+| The transport was a full-width bar between the stage and the tracks | Right under the film, as wide as it: play, the time (its length in grey), the version chip, then what is on, the reference, sound, full screen, ⋯ | The review: the transport right under the film |
+| Export at the end of the transport | **Export ⌘E** at the right end of the title row while a film is open, with the right column's button beside it (`#tabs-view`, a place a view fills, kept across tab redraws) | Prototype |
+| The right column's hide button in its head, and a floating button to bring it back | The title row's button shows and hides it; <kbd>⌘J</kbd> too (`fvSide`, rebindable) | Prototype |
+| Tracks: a thin strip under the transport (rows 34/24/24 px), labels in 11 px | A block across the foot, 304 px on the surface colour under a line, running under the foldout and the stage: ruler 22, notes 14, Scenes 46, Words 38, Music 64 (Effects 22), 8 px apart, 76 px labels with the prototype's icons and "Aa" | The review: the tracks as a block with the prototype's row heights |
+| Clips touched; the selected one had a white outline | A pixel apart; selected is the overlay colour with a quiet outline, its words selected with it; a changed scene's number in a volt ring | Prototype |
+| Words as plain cells with a line between | A clip per scene that has words; none for one without | Prototype |
+| Music: a bar with beat ticks, cuts as full-height bars (red when they miss) | The name over the music's own waveform (from the sound check's peaks); each cut a short mark at the top, amber with a dot when it misses the beat | Prototype |
+| Note dots in volt; the playhead all volt | Notes as small dots in the text colour (hollow once sent), ranges as thin bars; the playhead a pale line with the volt head | Prototype |
+| Rail 64 px, items 56 wide | 56 px, items 48 by 54, "Aa" for Words, Music's audio-lines icon, Assets' images icon | Prototype |
+| Foldout 300 px, head 48 with a line under it | 280 px, head 50 with none; the right column narrows to 320 while one is open (384 otherwise) | Prototype |
+| Words foldout: every scene as an open card with a hint above | A line per scene (number, words, name, time); the scene you are on opens with its fields and character count, the hint at the foot | Prototype |
+| Assets foldout: plain search, a hint, 16:10 tiles with the name under, an Add tile | Search with its icon, **Add** in the head, 3:2 tiles with the name on the picture, the prototype's group heads; the Add tile only while this film has none | Prototype |
+| Controls: compact speed buttons, flat steps, volt switches, wide sliders, the whole key list | Sections under lines, a full-width speed control, outlined steps, neutral switches with their key, the time in a well with **Copy** and its key, thin sliders, and one line of the main keys (every key in its tooltip) with **Change them in Settings** | Prototype |
+| Note cards on the card colour; "Waiting to send" in amber | On the raised colour; "Waiting to send" in grey, "Partly done" in amber | Prototype |

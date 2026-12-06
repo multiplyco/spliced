@@ -331,13 +331,13 @@ def plugin_seams(browser, tmp, env):
         with page.expect_download(timeout=10000) as dl2:
             page.keyboard.press("Meta+e")
         check("⌘E exports too", dl2.value.suggested_filename == "demo-v1.mp4", "")
-        # the film screen: Export is the last thing in its transport, and ⌘E works there too
+        # the film screen: Export is at the right end of the title row (with its key), beside the right column's button; ⌘E works there too
         page.evaluate("() => { location.hash = '#/build/demo' }")
-        page.wait_for_selector('.fv-tr [data-a="export"]', timeout=10000)
-        b = page.evaluate("""() => { const b = document.querySelector('.fv-tr [data-a="export"]'); return { text: b.textContent, title: b.title || b.dataset.tip || "", last: b === b.parentElement.lastElementChild } }""")
-        check("the film screen's transport ends with Export, with its title", b["text"] == "Export" and "as a file" in b["title"] and b["last"], str(b))
+        page.wait_for_selector('#tabs-view [data-a="export"]', timeout=10000)
+        b = page.evaluate("""() => { const b = document.querySelector('#tabs-view [data-a="export"]'); return { text: b.textContent, title: b.title || b.dataset.tip || "", next: b.nextElementSibling?.dataset.a, tr: !!document.querySelector('.fv-tr [data-a="export"]') } }""")
+        check("the film screen's title row ends with Export and the right column's button", b["text"].startswith("Export") and "as a file" in b["title"] and b["next"] == "side" and not b["tr"], str(b))
         with page.expect_download(timeout=10000) as dl4:
-            page.click('.fv-tr [data-a="export"]')
+            page.click('#tabs-view [data-a="export"]')
         check("and it downloads the render on screen", dl4.value.suggested_filename == "demo-v1.mp4", dl4.value.suggested_filename)
         with page.expect_download(timeout=10000) as dl5:
             page.keyboard.press("Meta+e")

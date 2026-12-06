@@ -135,7 +135,7 @@ Its `id` is lower case letters and dashes, and never one of the app's own views:
 
 Opening a film from Your films opens its screen (`#/build/<slug>`, `web/filmview.js`): a rail of foldouts on the
 left (Words, Assets, Music, Profile, then Notes and Versions), the film in the middle with the scene it borrows
-beside it, a slim transport and read-only tracks under it, and a column of tabs on the right (Notes and Controls).
+beside it at about half its size, a slim transport right under the film, read-only tracks across the foot, and a column of tabs on the right (Notes and Controls).
 A plug-in adds to both sides, and reads and moves the film through `SP.film`. Call these when the script loads; a
 screen already open takes the new place at once.
 

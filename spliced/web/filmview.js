@@ -162,22 +162,22 @@ function draw(main) {
     <aside class="fv-fold" hidden><div class="fv-fold-head"><h2></h2><button class="icon-btn ghost sm sq" data-a="fold-x" title="Close this panel">${icon("chevron-left")}</button></div><div class="fv-fold-body"></div></aside>
     <section class="fv-center">
       <div class="view-head fv-vhead"><h1>${esc(P.title)}</h1></div>
-      <div class="fv-stage">
-        <div class="fv-film"><div class="fv-screen" id="fv-screen"></div><div class="fv-hit" title="Click the picture to leave a note here (N). Double-click for full screen"></div><div class="fv-spots"></div><div class="fv-label" hidden></div></div>
-        <div class="fv-ref" hidden><div class="fv-reftabs"></div><div class="fv-screen" id="fv-refscreen"></div><div class="fv-cap"></div></div>
-      </div>
-      <div class="fv-tr"></div>
-      <div class="fv-tracks"></div>
+      <div class="fv-stage"><div class="fv-pair">
+        <div class="fv-film"><div class="fv-ptop"></div><div class="fv-frame"><div class="fv-screen" id="fv-screen"></div><div class="fv-hit" title="Click the picture to leave a note here (N). Double-click for full screen"></div><div class="fv-spots"></div><div class="fv-label" hidden></div></div><div class="fv-tr"></div></div>
+        <div class="fv-ref" hidden><div class="fv-reftabs"></div><div class="fv-frame"><div class="fv-screen" id="fv-refscreen"></div></div><div class="fv-cap"></div></div>
+      </div></div>
     </section>
-    <aside class="fv-side"><div class="fv-side-head"><div class="seg fv-sidetabs" role="tablist"></div><span class="spacer"></span><button class="icon-btn ghost sm sq" data-a="side-x" title="Hide this column">${icon("panel-right")}</button></div><div class="fv-side-body"></div></aside>
+    <div class="fv-under"><div class="fv-tracks"></div></div>
+    <aside class="fv-side"><div class="fv-side-head"><div class="seg fv-sidetabs" role="tablist"></div></div><div class="fv-side-body"></div></aside>
   </div>`);
+  el.style.setProperty("--ar", aspect());
   main.append(el);
   $('[data-a="fold-x"]', el).onclick = () => setFold(null);
-  $('[data-a="side-x"]', el).onclick = () => setSideOpen(false);
   mountFilm();
   tabsKnown = new Set(SP.filmTabs().map((t) => t.id));
   paintRail(); paintTransport(); paintTracks(); paintSide(); setFold(fold, false);
-  paintStage();
+  paintStage(); paintTop();
+  stageObs?.disconnect(); stageObs = new ResizeObserver(() => layoutStage()); stageObs.observe($(".fv-stage", el));
   select(sel, { seek: true });
   cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
   watch();
@@ -227,11 +227,29 @@ function mountFilm() {
 /* the stage: the reference pane is kept for the whole film when any scene borrows, so the film never jumps in size */
 const refShown = () => borrows() && store.get(`cr.fvRef.${P.slug}`, true) !== false;
 function paintStage() {
-  const pane = $(".fv-ref"); if (!pane) return;
-  const on = refShown() || paneMode === "before";
-  pane.hidden = !on;
-  $(".fv-stage").classList.toggle("solo", !on);
+  if (!$(".fv-ref")) return;
+  layoutStage();
   paintTransport();
+}
+/* the film is the hero: the reference beside it is about half its size (0.47 of its height), both as large as the stage
+   allows; the film keeps 560 wide before the reference gives way, and a reference under 140 wide isn't shown */
+const aspect = () => { const [w, hh] = (P?.format || "1920x1080").split("x").map(Number); return w > 0 && hh > 0 ? w / hh : 16 / 9; };
+let stageObs = null;
+function layoutStage() {
+  const st = $(".fv-stage"), fp = $(".fv-film"), rp = $(".fv-ref"); if (!st || !fp || !rp || !P) return;
+  const cs = getComputedStyle(st), W = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), H = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const GAP = 16, MINF = 560, MINR = 140, RATIO = 0.47, RA = 16 / 9, ar = aspect(), under = 50, tabs = 26;
+  let on = refShown() || paneMode === "before", fw = 0, rw = 0;
+  if (on) {
+    const hF = Math.max(0, Math.min((W - GAP) / (ar + RATIO * RA), H - under - tabs));
+    fw = hF * ar; rw = RATIO * hF * RA;
+    if (fw < MINF && hF < H - under - tabs) { fw = Math.min(MINF, W, (H - under - tabs) * ar); rw = Math.min(W - GAP - fw, RATIO * (fw / ar) * RA); }
+    if (rw < MINR) { on = false; rw = 0; }
+  }
+  if (!on) fw = Math.max(0, Math.min(W, (H - under) * ar));
+  fp.style.width = `${Math.floor(fw)}px`; rp.style.width = `${Math.floor(rw)}px`;
+  rp.hidden = !on; rp.classList.toggle("wide", rw >= 360);
+  st.classList.toggle("pane", on);
 }
 function setRefShown(on) { store.set(`cr.fvRef.${P.slug}`, !!on); if (!on && paneMode === "before") paneMode = "ref"; paintStage(); paneFor(P.beats[sel], null, true); }
 
@@ -349,9 +367,7 @@ function paintTransport() {
     <button class="icon-btn ghost sm sq ${refShown() ? "on" : ""}" data-a="ref" ${borrows() ? "" : "disabled"} title="${borrows() ? `${refShown() ? "Hide" : "Show"} the reference (${kk("fvRef")})` : "No scene of this film borrows from the Library yet"}">${icon("git-compare")}</button>
     <button class="icon-btn ghost sm sq" data-a="sound" title="${soundOn ? "Sound on" : "Sound off"} (${kk("fvSound")})">${icon(soundOn ? "volume-2" : "volume-x")}</button>
     <button class="icon-btn ghost sm sq" data-a="full" title="Full screen (${kk("fvFull")})">${icon(document.fullscreenElement ? "minimize" : "maximize")}</button>
-    <button class="icon-btn ghost sm sq" data-a="more" title="More: copy the notes for another AI, the exact time, Export">${icon("ellipsis")}</button>
-    <span class="fv-trsep"></span>
-    <button class="icon-btn sm ghost" data-a="export" title="Export: save the film as a file (${kk("export")})">${icon("download")}Export</button>`;
+    <button class="icon-btn ghost sm sq" data-a="more" title="More: copy the notes for another AI, the exact time, Export">${icon("ellipsis")}</button>`;
   $('[data-a="play"]', tr).onclick = togglePlay;
   $('[data-a="tc"]', tr).onclick = (e) => { if (e.shiftKey) copy(stamp(), `Copied the exact time. Paste it to any AI.`); else { tcFrames = !tcFrames; store.set("cr.fvFrames", tcFrames); lastTc = ""; } };
   $('[data-a="ver"]', tr)?.addEventListener("click", () => setFold("versions"));
@@ -362,14 +378,13 @@ function paintTransport() {
   $('[data-a="sound"]', tr).onclick = () => setSound(!soundOn);
   $('[data-a="full"]', tr).onclick = toggleFull;
   $('[data-a="more"]', tr).onclick = (e) => filmMenu(e.currentTarget);
-  $('[data-a="export"]', tr).onclick = exportFilm;
-  lastTc = ""; paintExport();
+  lastTc = "";
 }
 let lastTc = "";
 function paintTc(t) {
   const el = $(".fv-tc"); if (!el) return;
-  const txt = tcFrames ? `${tsf(t)} f${Math.round(t * fps())}  /  ${tsf(D())}` : `${fmtT(t)}  /  ${fmtT(D())}`;
-  if (txt !== lastTc) { el.textContent = txt; lastTc = txt; }
+  const txt = tcFrames ? `${tsf(t)} f${Math.round(t * fps())} <span>/ ${tsf(D())}</span>` : `${fmtT(t)} <span>/ ${fmtT(D())}</span>`;
+  if (txt !== lastTc) { el.innerHTML = txt; lastTc = txt; }
 }
 function togglePlay() { if (!vid) return; closeComposer(); vid.paused ? vid.play().catch(() => {}) : vid.pause(); }
 function stepFrames(n) { if (!vid) return; vid.pause(); seekFilm(clamp(filmT() + n / fps(), 0, D() - 0.001)); }
@@ -401,7 +416,8 @@ function paintTracks() {
   const box = $(".fv-tracks"); if (!box || !P) return;
   const dur = D();
   const music = musicLane(), effects = effectsOf();
-  box.innerHTML = `<div class="fv-trk-l"><span></span><span></span><span>${icon("film")}Scenes</span><span>${icon("type")}Words</span><span>${icon("music")}Music</span>${effects.length ? `<span>${icon("zap")}Effects</span>` : ""}</div>
+  box.classList.toggle("fx", !!effects.length);
+  box.innerHTML = `<div class="fv-trk-l"><span></span><span></span><span>${icon("clapperboard")}Scenes</span><span><b class="fv-aa" data-g="Aa" aria-hidden="true"></b>Words</span><span>${icon("audio-lines")}Music</span>${effects.length ? `<span>${icon("zap")}Effects</span>` : ""}</div>
     <div class="fv-trk" id="fv-trk">
       <div class="fv-ruler" id="fv-ruler" title="Click to go there. Drag across it to leave a note on that stretch. Shift-click copies the exact time"></div>
       <div class="fv-pinrow" id="fv-pinrow"></div>
@@ -458,6 +474,8 @@ function rangeDrag(e, tAt, was) {
   };
   trk.addEventListener("pointermove", mv); trk.addEventListener("pointerup", up); trk.addEventListener("pointercancel", up);
 }
+/* where a clip sits on a lane: its stretch of the film, less a pixel each side so neighbours stand apart */
+const span = (a, e) => `left:calc(${(a / D()) * 100}% + 1px);width:calc(${((e - a) / D()) * 100}% - 2px)`;
 function paintScenes() {
   const row = $("#fv-scenes"); if (!row || !P) return;
   const dur = D();
@@ -466,7 +484,7 @@ function paintScenes() {
     const refs = (b.refs || []).map((k) => BY_KEY[k]).filter(Boolean);
     const refT = refs.length ? `Borrows ${refs.map((s) => `${FILMS[s.film]?.title || s.film}, scene ${+((s.id || "").replace(/\D/g, "")) || s.id}`).join(" and ")}` : "";
     const facts = [building(b) ? `${SP.Ai} is building this scene` : "", isNew(b) ? "Changed since you last watched it. Play it to clear this." : "", locked(b) ? `Locked: ${SP.ai} asks before changing this scene.` : "", refT].filter(Boolean);
-    return `<div class="fv-clip ${i === sel ? "sel" : ""} ${loop && i === sel ? "looping" : ""} ${nar ? "nar" : ""}" data-i="${i}" style="left:${(a / dur) * 100}%;width:${w}%" title="${esc(`${b.n}. ${b.title}, ${tsf(a)} to ${tsf(e)}${facts.length ? `\n${facts.join("\n")}` : ""}`)}">
+    return `<div class="fv-clip ${i === sel ? "sel" : ""} ${loop && i === sel ? "looping" : ""} ${nar ? "nar" : ""}" data-i="${i}" style="${span(a, e)}" title="${esc(`${b.n}. ${b.title}, ${tsf(a)} to ${tsf(e)}${facts.length ? `\n${facts.join("\n")}` : ""}`)}">
       ${building(b) ? `<i class="fv-wip"></i>` : ""}${locked(b) ? icon("lock") : ""}<span class="fv-n ${isNew(b) ? "new" : ""}">${b.n}</span>${nar ? "" : `<span class="fv-nm">${esc(b.title)}</span>`}${refs.length && !nar ? `<span class="fv-borrow ${refs.length > 1 ? "two" : ""}">${icon("git-compare")}</span>` : ""}
       ${nar ? "" : `<button class="fv-clip-more" title="More for this scene: note, loop, what it borrows, lock">${icon("ellipsis")}</button>`}</div>`;
   }).join("");
@@ -482,28 +500,44 @@ function paintWords() {
   const dur = D();
   row.innerHTML = P.beats.filter((b) => b.start != null).map((b) => {
     const [a, e] = win(b), w = ((e - a) / dur) * 100, words = scriptCopy(b);
-    return `<div class="fv-cell ${words ? "" : "none"}" data-i="${P.beats.indexOf(b)}" style="left:${(a / dur) * 100}%;width:${w}%" title="${esc(words ? `Scene ${b.n}: ${words}\nDouble-click to change the words` : `Scene ${b.n} has no words on screen. Double-click to add some`)}">${esc(words)}</div>`;
+    return `<div class="fv-cell ${words ? "" : "none"} ${w < 4 ? "nar" : ""} ${P.beats.indexOf(b) === sel ? "sel" : ""}" data-i="${P.beats.indexOf(b)}" style="${span(a, e)}" title="${esc(words ? `Scene ${b.n}: ${words}\nDouble-click to change the words` : `Scene ${b.n} has no words on screen. Double-click to add some`)}">${esc(words)}</div>`;
   }).join("");
-  row.querySelectorAll(".fv-cell").forEach((c) => (c.ondblclick = () => { setFold("words"); setTimeout(() => $(`.fv-w[data-i="${c.dataset.i}"] textarea`)?.focus(), 30); }));
+  row.querySelectorAll(".fv-cell").forEach((c) => (c.ondblclick = () => { if (+c.dataset.i !== sel) select(+c.dataset.i, { seek: true }); fold === "words" ? paintFold() : setFold("words"); setTimeout(() => $(`.fv-w.open textarea`)?.focus(), 30); }));
 }
 function paintMusic(music, effects) {
   const row = $("#fv-music"); if (!row || !P) return;
   const dur = D(), beats = SOUND?.tempo?.beats || [], bars = new Set((SOUND?.tempo?.bars || []).map((x) => +(+x).toFixed(3)));
   const nm = music?.clips?.[0]?.name || "", name = nm && !/\.(mp4|mov|webm|m4v)$/i.test(nm) && nm !== music?.label ? nm : "";
   const cuts = cutsOf(), bpm = SOUND?.tempo?.bpm;
+  const pk = music?.peaks?.length ? music.peaks : null;
   if (!music && !beats.length) { row.innerHTML = `<div class="fv-music-none" title="${SOUND ? "No music in this film yet" : "The sound check runs once the film has sound"}">${SOUND ? "No music yet" : ""}</div>`; }
   else {
+    // the bed: its name over its waveform (the beats, when there is no waveform to draw)
     row.innerHTML = `<div class="fv-bed" title="${esc(`The music${name ? `: ${name}` : ""}${bpm ? `, ${Math.round(bpm)} bpm` : ""}. Double-click for the Music panel`)}"><span>${esc(name || "Music")}</span>
-      ${beats.map((t) => `<i class="fv-beat ${bars.has(+(+t).toFixed(3)) ? "bar" : ""}" style="left:${(t / dur) * 100}%"></i>`).join("")}</div>
+      ${pk ? `<canvas class="fv-wave"></canvas>` : beats.map((t) => `<i class="fv-beat ${bars.has(+(+t).toFixed(3)) ? "bar" : ""}" style="left:${(t / dur) * 100}%"></i>`).join("")}</div>
       ${cuts.map((c) => { const off = Math.round(c.off_ms ?? 0), miss = Math.abs(off) > 80, on = Math.abs(off) <= 35;
         return `<button class="fv-cut ${miss ? "miss" : ""}" style="left:${(c.t / dur) * 100}%" data-t="${c.t}" title="${esc(`Cut into scene ${c.n}, ${tsf(c.t)}: ${on ? "on the beat" : `${Math.abs(off)} ms ${off > 0 ? "after" : "before"} the beat`}${miss ? ". More than 80 ms reads as a miss" : ""}`)}"></button>`; }).join("")}`;
     row.querySelectorAll(".fv-cut").forEach((c) => (c.onclick = (e) => { e.stopPropagation(); if (vid) { vid.pause(); seekFilm(+c.dataset.t); } }));
     $(".fv-bed", row).ondblclick = () => setFold("music");
+    const cv = $(".fv-wave", row); if (cv) requestAnimationFrame(() => wave(cv, pk, SOUND?.peak_rate || 50, dur));
   }
   const fx = $("#fv-fx");
   if (fx) {
     fx.innerHTML = effects.map((x) => { const t = +(x.t ?? 0); return `<button class="fv-fxdot" style="left:${(t / dur) * 100}%" data-t="${t}" title="${esc(`${x.name || "A sound effect"}, ${tsf(t)}${x.grid?.bar ? `, bar ${x.grid.bar}` : ""}`)}"></button>`; }).join("");
     fx.querySelectorAll(".fv-fxdot").forEach((d) => (d.onclick = (e) => { e.stopPropagation(); if (vid) { seekFilm(Math.max(0, +d.dataset.t - 0.5)); vid.play().catch(() => {}); } }));
+  }
+}
+/* the music's waveform: bars two pixels wide, a pixel apart, each the loudest peak under it */
+function wave(c, pk, rate, dur) {
+  const r = c.getBoundingClientRect(); if (!r.width) return;
+  const dpr = devicePixelRatio || 1; c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  const g = c.getContext("2d"), W = c.width, H = c.height, bw = 2 * dpr, step = 3 * dpr, per = (dur * rate) / W;
+  g.clearRect(0, 0, W, H); g.fillStyle = getComputedStyle(c).color;
+  for (let x = 0; x < W; x += step) {
+    const a = Math.floor(x * per), b = Math.max(a + 1, Math.ceil((x + step) * per));
+    let m = 0; for (let i = a; i < b && i < pk.length; i++) m = Math.max(m, pk[i]);
+    const hh = Math.max(dpr, (m / 100) ** 1.6 * H);
+    g.fillRect(x, (H - hh) / 2, bw, hh);
   }
 }
 let soundFor = "";
@@ -550,11 +584,12 @@ function select(i, { seek = true, play = false } = {}) {
   const b = P.beats[i], changed = i !== sel || !rvid;
   sel = i; remember();
   document.querySelectorAll(".fv-clip").forEach((c) => { c.classList.toggle("sel", +c.dataset.i === i); c.classList.toggle("looping", loop && +c.dataset.i === i); });
+  document.querySelectorAll(".fv-cell").forEach((c) => c.classList.toggle("sel", +c.dataset.i === i));
   if (changed || !$("#fv-refscreen")?.childElementCount) paneFor(b, null);
   if (seek && vid && covered(b)) { seekFilm(win(b)[0]); if (play) vid.play().catch(() => {}); }
   SP.context.set("film", here);
   document.dispatchEvent(new CustomEvent("sp:film-scene", { detail: sceneOut(b) }));
-  if (fold === "versions") paintFold();
+  if (fold === "versions" || (fold === "words" && changed && !document.activeElement?.closest?.(".fv-fold textarea"))) paintFold();
 }
 function stepScene(d) {
   const i = clamp((beatAt(filmT()) < 0 ? sel : beatAt(filmT())) + d, 0, P.beats.length - 1);
@@ -621,9 +656,9 @@ function driveBefore(t) {
 
 /* ---------- the rail and its foldouts ---------- */
 const OWN_FOLDS = [
-  { id: "words", label: "Words", icon: "type", title: "The words on screen, scene by scene: change them here" },
-  { id: "assets", label: "Assets", icon: "image", title: "The pictures, clips and logos this film uses, and what you can add" },
-  { id: "music", label: "Music", icon: "music", title: "The film's music, and what else it could use" },
+  { id: "words", label: "Words", glyph: "Aa", title: "The words on screen, scene by scene: change them here" },
+  { id: "assets", label: "Assets", icon: "images", title: "The pictures, clips and logos this film uses, and what you can add" },
+  { id: "music", label: "Music", icon: "audio-lines", title: "The film's music, and what else it could use" },
   { id: "profile", label: "Profile", icon: "palette", title: "The look this film is made in: its logo, colours, type and the rules it learned" },
   { sep: true },
   { id: "notes", label: "Notes", icon: "message-square", title: "Every note on this film: what is open, and what was done in which version" },
@@ -640,7 +675,7 @@ function FOLDS() {   // the screen's own, with a plug-in's placed after the one 
 function paintRail() {
   const rail = $(".fv-rail"); if (!rail) return;
   const dotNotes = pins().some((x) => !isDone(x) && (x.replies || []).length && (x.replies[x.replies.length - 1].at || "") > (store.get(`cr.fvNotesSeen.${P.slug}`, "") || ""));
-  rail.innerHTML = FOLDS().map((f) => f.sep ? `<i class="fv-rail-sep"></i>` : `<button class="${fold === f.id ? "on" : ""}" data-f="${esc(f.id)}" title="${esc(f.title || f.label)}">${f.icon ? icon(f.icon) : ""}<span>${esc(f.label)}</span>${f.id === "notes" && dotNotes ? `<em class="fv-dot"></em>` : ""}</button>`).join("");
+  rail.innerHTML = FOLDS().map((f) => f.sep ? `<i class="fv-rail-sep"></i>` : `<button class="${fold === f.id ? "on" : ""}" data-f="${esc(f.id)}" title="${esc(f.title || f.label)}">${f.glyph ? `<b class="fv-aa" data-g="${esc(f.glyph)}" aria-hidden="true"></b>` : f.icon ? icon(f.icon) : ""}<span>${esc(f.label)}</span>${f.id === "notes" && dotNotes ? `<em class="fv-dot"></em>` : ""}</button>`).join("");
   rail.querySelectorAll("button[data-f]").forEach((b) => (b.onclick = () => setFold(fold === b.dataset.f ? null : b.dataset.f)));
 }
 let foldStop = null;
@@ -660,6 +695,7 @@ function setFold(id, save = true) {
 function paintFold() {
   const f = FOLDS().find((x) => x.id === fold); if (!f) return;
   $(".fv-fold-head h2").textContent = f.label;
+  document.querySelector(".fv-fold-head .fv-fold-extra")?.remove();
   const body = $(".fv-fold-body"); body.innerHTML = "";
   if (f.plugin) { try { f.render(body, current()); foldStop = f.stop || null; } catch (e) { console.error(e); body.innerHTML = `<div class="dim">${esc(f.label)} couldn't be shown: ${esc(e.message || e)}</div>`; } return; }
   ({ words: foldWords, assets: foldAssets, music: foldMusic, profile: foldProfile, notes: foldNotes, versions: foldVersions })[fold]?.(body);
@@ -671,16 +707,21 @@ const spokenText = (b) => (b.spoken || []).map((x) => x.text).join(" / ");
 const scriptCopy = (b) => b.copy || b.in_film || b.board?.copy || "";
 const scriptVo = (b) => b.vo || spokenText(b) || b.board?.vo || "";
 const norm = (x) => String(x || "").toLowerCase().replace(/[\u2019']/g, "'").replace(/[^a-z0-9']+/g, " ").trim();
-function foldWords(body) {
+function foldWords(body) {   // every scene a line (its number, its words, its name, when); the scene picked opens with its fields
   const voiced = P.beats.some((b) => b.vo || (b.spoken || []).length || b.board?.vo);
-  body.append(h(`<p class="fv-hint">The words on screen${voiced ? ", and what is spoken," : ""} scene by scene. A change is saved to the film's plan; ${esc(SP.ai)} puts it into the film.</p>`));
+  const list = h(`<div class="fv-wl"></div>`);
   P.beats.forEach((b, i) => {
-    const cap = 80, words = scriptCopy(b);
-    const el = h(`<div class="fv-w ${i === sel ? "sel" : ""}" data-i="${i}"><div class="fv-w-h"><button class="linkish" title="Go to scene ${b.n}">${b.n}. ${esc(b.title)}</button>${locked(b) ? icon("lock") : ""}<span class="spacer"></span><span class="fv-w-n" title="Characters, of about ${cap} that read well">${words.length}</span></div>
-      <textarea rows="2" maxlength="240" data-f="copy" placeholder="No words on screen" title="The words on screen in scene ${b.n}">${esc(words)}</textarea><div class="fv-w-was" data-was="copy"></div>
-      ${voiced ? `<textarea rows="2" maxlength="600" data-f="vo" placeholder="Nothing spoken" title="What is spoken over scene ${b.n}">${esc(scriptVo(b))}</textarea><div class="fv-w-was" data-was="vo"></div>` : ""}</div>`);
-    $("button", el).onclick = () => select(i, { seek: true });
+    const cap = 80, words = scriptCopy(b), at = b.start != null ? fmtT(win(b)[0]) : "";
+    if (i !== sel) {
+      const row = h(`<div class="fv-w" data-i="${i}" title="Scene ${b.n}: ${esc(b.title)}. Click to change its words"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t ${words ? "" : "none"}">${esc(words || "No words")}</span><span class="fv-w-m">${esc(b.title)}<span class="tc">${at}</span></span></div></div>`);
+      row.onclick = () => select(i, { seek: true });
+      list.append(row); return;
+    }
+    const el = h(`<div class="fv-w open" data-i="${i}"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t">${esc(b.title)}</span>${locked(b) ? icon("lock") : ""}<span class="fv-w-m"><span class="tc">${at}</span></span></div>
+      <label class="fv-field"><span class="fv-field-top"><span>On screen</span><span class="fv-w-n" title="Characters, of about ${cap} that read well">${words.length}/${cap}</span></span><textarea rows="1" maxlength="240" data-f="copy" placeholder="The words on screen" title="The words on screen in scene ${b.n}">${esc(words)}</textarea><span class="fv-w-was" data-was="copy"></span></label>
+      ${voiced ? `<label class="fv-field"><span class="fv-field-top"><span>Spoken</span></span><textarea rows="1" maxlength="600" data-f="vo" placeholder="Nothing spoken" title="What is spoken over scene ${b.n}">${esc(scriptVo(b))}</textarea><span class="fv-w-was" data-was="vo"></span></label>` : ""}</div>`);
     const n = $(".fv-w-n", el);
+    n.classList.toggle("over", words.length > cap);
     const paintWas = () => {
       const c = $('[data-was="copy"]', el), v = $('[data-was="vo"]', el);
       c.textContent = b.copy && b.in_film && norm(b.copy) !== norm(b.in_film) ? `In the film: ${b.in_film}` : "";
@@ -690,7 +731,7 @@ function foldWords(body) {
     el.querySelectorAll("textarea").forEach((ta) => {
       let t1;
       ta.oninput = () => {
-        if (ta.dataset.f === "copy") { n.textContent = ta.value.length; n.classList.toggle("over", ta.value.length > cap); }
+        if (ta.dataset.f === "copy") { n.textContent = `${ta.value.length}/${cap}`; n.classList.toggle("over", ta.value.length > cap); }
         clearTimeout(t1);
         t1 = setTimeout(async () => {
           const f = ta.dataset.f, v = ta.value.trim();
@@ -706,8 +747,10 @@ function foldWords(body) {
       };
       ta.onkeydown = (e) => e.stopPropagation();
     });
-    body.append(el);
+    list.append(el);
   });
+  body.append(list, h(`<p class="fv-hint fv-foot-hint">A change is saved to the film's plan; ${esc(SP.ai)} puts it into the film.</p>`));
+  requestAnimationFrame(() => $(".fv-w.open", body)?.scrollIntoView({ block: "nearest" }));
 }
 /* Assets: one panel, grouped by where things come from: this film, the film's profile, the house profile, uploads.
    Drag a tile onto the picture to leave a note there that uses it (the AI gets the file and the exact place). */
@@ -726,16 +769,17 @@ async function foldAssets(body) {
   const own = P.style && P.style !== "none" ? P.style : "", house = window.Profiles?.default?.() || "";
   const ups = Object.values(BY_KEY).filter((x) => x.upload && (x.upload.kind === "video" || x.upload.kind === "image" || IMG.test(x.upload.file || ""))).map((x) => ({ file: x.upload.file, name: x.title || x.upload.file.split("/").pop() }));
   const groups = [
-    { id: "film", name: "This film", sub: "What the film uses now, and what was made for it", items: film, add: true, link: ["All of this film's", "#/assets"] },
+    { id: "film", name: "This film", sub: "What the film uses now", items: film, add: true, link: ["All of this film's", "#/assets"] },
     ...(own ? [{ id: "profile", name: window.Profiles?.get(own)?.name || own, sub: "What the film's profile was made from", items: src(own), link: ["Open profile", `#/profiles/${own}`] }] : []),
     ...(house && house !== own ? [{ id: "house", name: `${window.Profiles?.get(house)?.name || house} (house)`, sub: "The house profile: your own look", items: src(house), link: ["Open profile", `#/profiles/${house}`] }] : []),
     { id: "uploads", name: "Uploads", sub: "Pictures and clips you added to the Library", items: ups, link: ["Library", "#/scenes"] },
   ];
   body.innerHTML = "";
-  const tools = h(`<div class="fv-atools"><input type="search" placeholder="Search assets" title="Search by name" value="${esc(assetQ)}">
+  const addB = h(`<button class="fv-fold-extra" data-a="add" title="Add pictures or clips to this film from your computer">${icon("plus")}Add</button>`);
+  addB.onclick = addFiles; $(".fv-fold-head [data-a=\"fold-x\"]").before(addB);
+  const tools = h(`<div class="fv-atools"><label class="fv-search">${icon("search")}<input type="search" placeholder="Search assets" title="Search by name" value="${esc(assetQ)}"></label>
     <div class="seg fv-full">${[["all", "All"], ["pictures", "Pictures"], ["video", "Video"], ["logos", "Logos"]].map(([k, l]) => `<button data-f="${k}" class="${assetF === k ? "on" : ""}" title="Show ${l === "All" ? "everything" : l.toLowerCase()}">${l}</button>`).join("")}</div></div>`);
   body.append(tools);
-  body.append(h(`<p class="fv-hint">Drag one onto the picture to leave a note there that uses it.</p>`));
   const list = h(`<div class="fv-agroups"></div>`);
   body.append(list);
   const paint = () => {
@@ -744,14 +788,14 @@ async function foldAssets(body) {
     let any = false;
     for (const g of groups) {
       const items = g.items.filter(ok);
-      if (!items.length && !(g.add && !q && assetF === "all")) continue;
+      if (!items.length && !(g.add && !q && assetF === "all")) continue;   // (this film's group stays, with its Add tile, while it is empty)
       any = true;
       const max = 6, shown = items.slice(0, items.length > max ? max - 1 : max);
-      const el = h(`<div class="fv-ag ${assetShut[g.id] ? "shut" : ""}"><div class="fv-ag-h"><button class="fv-ag-t" title="Fold or unfold">${icon("chevron-down")}${esc(g.name)}</button><span class="spacer"></span><a class="linkish" href="${esc(g.link[1])}" title="${esc(g.link[0])}">${esc(g.link[0])}</a></div>
+      const el = h(`<div class="fv-ag ${assetShut[g.id] ? "shut" : ""}"><div class="fv-ag-h"><button class="fv-ag-t" title="Fold or unfold">${icon("chevron-down")}${esc(g.name)}</button><a class="fv-ag-link" href="${esc(g.link[1])}" title="${esc(g.link[0])}">${esc(g.link[0])}</a></div>
         <div class="fv-ag-sub">${esc(g.sub)}</div><div class="fv-asset-grid">
-        ${shown.map((it) => `<div class="fv-asset" draggable="true" data-file="${esc(it.file)}" title="${esc(`${it.name}${it.uses?.length ? `\nUsed in ${it.uses.join(", ")}` : ""}\nDrag it onto the picture to use it there`)}">${VID.test(it.file) ? `<img alt="" loading="lazy" src="${SP.frameUrl(it.file, 0.5, 240)}">` : `<img alt="" loading="lazy" src="${fileUrl(it.file)}">`}<span class="nm">${esc(it.name)}</span></div>`).join("")}
+        ${shown.map((it) => `<div class="fv-asset" draggable="true" data-file="${esc(it.file)}" title="${esc(`${it.name}${it.uses?.length ? `\nUsed in ${it.uses.join(", ")}` : ""}\nDrag it onto the picture to leave a note there that uses it`)}">${VID.test(it.file) ? `<img alt="" loading="lazy" src="${SP.frameUrl(it.file, 0.5, 240)}">` : `<img alt="" loading="lazy" src="${fileUrl(it.file)}">`}<span class="nm">${esc(it.name)}</span></div>`).join("")}
         ${items.length > max ? `<a class="fv-asset more" href="${esc(g.link[1])}" title="See all of ${esc(g.name)}"><span>+${items.length - (max - 1)}</span></a>` : ""}
-        ${g.add && !q ? `<button class="fv-asset add" data-a="add" title="Add pictures or clips to this film from your computer"><span>${icon("plus")}</span><span class="nm">Add</span></button>` : ""}</div></div>`);
+        ${g.add && !q && !items.length ? `<button class="fv-asset add" data-a="add" title="Add pictures or clips to this film from your computer">${icon("plus")}<span>Add</span></button>` : ""}</div></div>`);
       $(".fv-ag-t", el).onclick = () => { assetShut[g.id] = !assetShut[g.id]; store.set("cr.fvAssetShut", assetShut); el.classList.toggle("shut", !!assetShut[g.id]); };
       list.append(el);
     }
@@ -991,13 +1035,15 @@ function setSide(id) {
   document.querySelectorAll(".fv-sidetabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === id));
   paintSideBody();
 }
-function setSideOpen(on) { sideOpen = on; store.set("cr.fvSide", on); $(".fscreen")?.classList.toggle("side-off", !on); paintSideOpener(); }
-function paintSideOpener() {
-  document.querySelector(".fv-side-open")?.remove();
-  if (sideOpen || !$(".fscreen")) return;
-  const b = h(`<button class="fv-side-open icon-btn ghost sm" title="Show ${esc(TABS().map((t) => t.label).join(" and "))}">${icon("panel-right")}</button>`);
-  b.onclick = () => setSideOpen(true);
-  $(".fv-center").append(b);
+function setSideOpen(on) { sideOpen = on; store.set("cr.fvSide", on); $(".fscreen")?.classList.toggle("side-off", !on); paintTop(); }
+/* the title row's right end, while a film is open: Export, and the right column shown or hidden */
+function paintTop() {
+  const end = document.getElementById("tabs-view"); if (!end || !P || !$(".fscreen")) return;
+  const names = TABS().map((t) => t.label).join(" and ");
+  end.innerHTML = `<button class="fv-xbtn" data-a="export"></button><button class="fv-colbtn ${sideOpen ? "on" : ""}" data-a="side" title="${sideOpen ? "Hide" : "Show"} ${esc(names)} (${KB.get("fvSide").map(KB.label).join(" or ")})">${icon("panel-right")}</button>`;
+  $('[data-a="export"]', end).onclick = exportFilm;
+  $('[data-a="side"]', end).onclick = () => setSideOpen(!sideOpen);
+  paintExport();
 }
 function paintSideBody() {
   if (sideStop) { try { sideStop(); } catch (e) { console.error(e); } sideStop = null; }
@@ -1007,7 +1053,6 @@ function paintSideBody() {
   if (!t) return;
   if (t.render) { try { t.render(body, current()); sideStop = t.stop || null; } catch (e) { console.error(e); body.innerHTML = `<div class="dim">${esc(t.label)} couldn't be shown: ${esc(e.message || e)}</div>`; } return; }
   if (side === "notes") sideNotes(body); else sideControls(body);
-  paintSideOpener();
 }
 /* Notes (without a plug-in's chat): the open notes, who is listening, and Copy notes prompt for your AI */
 function sideNotes(body) {
@@ -1043,23 +1088,24 @@ async function setNotesMode(m) {
 /* Controls: how you watch (speed, loop, steps), the reference, what you hear, and the keys */
 function sideControls(body) {
   const kk = (id) => KB.keycaps(id);
+  const k1 = (id) => KB.get(id).map(KB.label)[0] || "";
+  const keyList = [["fvPlay", "Play or pause"], ["fvSceneNext", "Previous, next scene", "fvScenePrev"], ["fvFrameFwd", "One frame back, forward", "fvFrameBack"], ["fvFaster", "Faster, slower", "fvSlower"], ["fvLoop", "Loop this scene"], ["fvRef", "Show the reference"], ["fvBefore", "Before"], ["fvNote", "Note at this moment"], ["fvTime", "Copy the exact time"], ["fvSound", "Sound on or off"], ["fvFull", "Full screen"]]
+    .map(([id, l, id2]) => `${id2 ? `${k1(id2)} ` : ""}${k1(id)}: ${l}`).join("\n");
   body.append(h(`<div class="fv-ctl">
-    <h4>Watch</h4>
-    <div class="fv-ctl-row"><span>Speed</span><div class="seg fv-speed">${SPEEDS.map((v) => `<button data-s="${v}" class="${speed === v ? "on" : ""}" title="${{ 0.25: "Quarter speed", 0.5: "Half speed", 1: "Normal speed", 2: "Double speed" }[v]}">${v}</button>`).join("")}</div></div>
-    <div class="fv-ctl-row"><span>Loop this scene</span><button class="fv-switch ${loop ? "on" : ""}" data-a="loop" role="switch" aria-checked="${loop}" title="Loop the scene under the playhead (${KB.get("fvLoop").map(KB.label).join(" or ")})"><i></i></button>${kk("fvLoop")}</div>
-    <div class="fv-ctl-row"><span>Step</span><div class="fv-steps"><button data-st="-1s" title="Back 1 second">-1 s</button><button data-st="-1f" title="Back one frame (${KB.get("fvFrameBack").map(KB.label).join(" or ")})">-1 f</button><button data-st="1f" title="Forward one frame (${KB.get("fvFrameFwd").map(KB.label).join(" or ")})">+1 f</button><button data-st="1s" title="Forward 1 second">+1 s</button></div></div>
-    <div class="fv-ctl-time"><span class="tc" id="fv-ctl-t"></span><span class="spacer"></span><button class="icon-btn ghost sm" data-a="copyt" title="Copy the exact time, scene and version for any AI (${KB.get("fvTime").map(KB.label).join(" or ")})">${icon("copy")}Copy</button></div>
-    ${borrows() ? `<h4>Reference</h4>
-    <div class="fv-ctl-row"><span>Show beside the film</span><button class="fv-switch ${refShown() ? "on" : ""}" data-a="ref" role="switch" aria-checked="${refShown()}" title="Show the reference beside the film (${KB.get("fvRef").map(KB.label).join(" or ")})"><i></i></button>${kk("fvRef")}</div>
-    <div class="fv-ctl-row"><span>Play it</span><div class="seg"><button data-p="step" class="${inStep ? "on" : ""}" title="In step: fitted to your scene's length">In step</button><button data-p="own" class="${inStep ? "" : "on"}" title="At its own pace: its real rhythm">Own pace</button></div></div>
-    <p class="fv-hint">In step fits it to your scene's length. Its own pace shows its real rhythm.</p>` : ""}
-    <h4>Listen</h4>
-    <div class="fv-ctl-row"><button class="icon-btn ghost sm sq" data-a="mute" title="${soundOn ? "Sound on" : "Sound off"} (${KB.get("fvSound").map(KB.label).join(" or ")})">${icon(soundOn ? "volume-2" : "volume-x")}</button><span>The film</span><input type="range" min="0" max="1" step="0.01" value="${vol}" data-a="vol" title="How loud the film plays here"></div>
-    ${borrows() ? `<div class="fv-ctl-row"><button class="icon-btn ghost sm sq" data-a="rmute" title="${refMuted ? "The reference is muted" : "The reference plays its sound"}">${icon(refMuted ? "volume-x" : "volume-2")}</button><span>Reference</span><input type="range" min="0" max="1" step="0.01" value="${refVol}" data-a="rvol" title="How loud the reference plays here"></div>` : ""}
-    <p class="fv-hint">Only what you hear. The film's mix stays as it is.</p>
-    <h4>Keys</h4>
-    <dl class="fv-keys">${[["fvPlay", "Play or pause"], ["fvSceneNext", "Previous, next scene", "fvScenePrev"], ["fvFrameFwd", "One frame back, forward", "fvFrameBack"], ["fvFaster", "Faster, slower", "fvSlower"], ["fvLoop", "Loop this scene"], ["fvRef", "Show the reference"], ["fvBefore", "Before"], ["fvNote", "Note at this moment"], ["fvTime", "Copy the exact time"], ["fvSound", "Sound on or off"], ["fvFull", "Full screen"]].map(([id, l, id2]) => `<dt>${id2 ? KB.keycaps(id2) + " " : ""}${KB.keycaps(id)}</dt><dd>${l}</dd>`).join("")}</dl>
-    <button class="linkish" data-a="keys" title="Change any of these keys in Settings">Change keys</button></div>`));
+    <section class="fv-ctl-sec"><h4>Watch</h4>
+    <div class="fv-ctl-row"><span class="fv-ctl-l">Speed</span><div class="seg fv-speed">${SPEEDS.map((v) => `<button data-s="${v}" class="${speed === v ? "on" : ""}" title="${{ 0.25: "Quarter speed", 0.5: "Half speed", 1: "Normal speed", 2: "Double speed" }[v]}">${v}</button>`).join("")}</div></div>
+    <div class="fv-ctl-row has-sw"><span class="fv-ctl-l">Loop this scene</span><button class="fv-switch ${loop ? "on" : ""}" data-a="loop" role="switch" aria-checked="${loop}" title="Loop the scene under the playhead (${KB.get("fvLoop").map(KB.label).join(" or ")})"><i></i></button>${kk("fvLoop")}</div>
+    <div class="fv-ctl-row"><span class="fv-ctl-l">Step</span><div class="fv-steps"><button data-st="-1s" title="Back 1 second">-1 s</button><button data-st="-1f" title="Back one frame (${KB.get("fvFrameBack").map(KB.label).join(" or ")})">-1 f</button><button data-st="1f" title="Forward one frame (${KB.get("fvFrameFwd").map(KB.label).join(" or ")})">+1 f</button><button data-st="1s" title="Forward 1 second">+1 s</button></div></div>
+    <div class="fv-ctl-time"><span class="tc" id="fv-ctl-t"></span><span class="spacer"></span><button class="fv-ctl-copy" data-a="copyt" title="Copy the exact time, scene and version for any AI (${KB.get("fvTime").map(KB.label).join(" or ")})">${icon("copy")}Copy</button>${kk("fvTime")}</div></section>
+    ${borrows() ? `<section class="fv-ctl-sec"><h4>Reference</h4>
+    <div class="fv-ctl-row has-sw"><span class="fv-ctl-l">Show beside the film</span><button class="fv-switch ${refShown() ? "on" : ""}" data-a="ref" role="switch" aria-checked="${refShown()}" title="Show the reference beside the film (${KB.get("fvRef").map(KB.label).join(" or ")})"><i></i></button>${kk("fvRef")}</div>
+    <div class="fv-ctl-row"><span class="fv-ctl-l">Play it</span><div class="seg fv-pace"><button data-p="step" class="${inStep ? "on" : ""}" title="In step: fitted to your scene's length">In step</button><button data-p="own" class="${inStep ? "" : "on"}" title="At its own pace: its real rhythm">Own pace</button></div></div>
+    <p class="fv-hint">In step fits it to your scene's length. Its own pace shows its real rhythm.</p></section>` : ""}
+    <section class="fv-ctl-sec"><h4>Listen</h4>
+    <div class="fv-ctl-row ln ${soundOn ? "" : "muted"}"><button class="icon-btn ghost sm sq" data-a="mute" title="${soundOn ? "Sound on" : "Sound off"} (${KB.get("fvSound").map(KB.label).join(" or ")})">${icon(soundOn ? "volume-2" : "volume-x")}</button><span class="fv-ctl-l">The film</span><input class="fv-rng" type="range" min="0" max="1" step="0.01" value="${vol}" style="--v:${vol * 100}%" data-a="vol" title="How loud the film plays here"></div>
+    ${borrows() ? `<div class="fv-ctl-row ln ${refMuted ? "muted" : ""}"><button class="icon-btn ghost sm sq" data-a="rmute" title="${refMuted ? "The reference is muted" : "The reference plays its sound"}">${icon(refMuted ? "volume-x" : "volume-2")}</button><span class="fv-ctl-l">Reference</span><input class="fv-rng" type="range" min="0" max="1" step="0.01" value="${refVol}" style="--v:${refVol * 100}%" data-a="rvol" title="How loud the reference plays here"></div>` : ""}
+    <p class="fv-hint">Only what you hear. The film's mix stays as it is.</p></section>
+    <section class="fv-ctl-sec"><p class="fv-hint fv-keyline" title="${esc(keyList)}">Keys: ${esc([k1("fvPlay"), "arrows", k1("fvLoop"), k1("fvRef"), k1("fvNote")].filter(Boolean).join(", "))}. <button class="linkish" data-a="keys" title="See and change every key in Settings">Change them in Settings</button></p></section></div>`));
   body.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => setSpeed(+b.dataset.s)));
   $('[data-a="loop"]', body).onclick = () => setLoop(!loop);
   body.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { const v = b.dataset.st; v.endsWith("f") ? stepFrames(parseInt(v)) : stepSeconds(parseInt(v)); }));
@@ -1067,6 +1113,7 @@ function sideControls(body) {
   $('[data-a="ref"]', body)?.addEventListener("click", () => setRefShown(!refShown()));
   body.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => setInStep(b.dataset.p === "step")));
   $('[data-a="mute"]', body).onclick = () => setSound(!soundOn);
+  body.querySelectorAll(".fv-rng").forEach((r) => r.addEventListener("input", () => r.style.setProperty("--v", `${r.value * 100}%`)));
   $('[data-a="vol"]', body).oninput = (e) => { vol = +e.target.value; store.set("cr.fvVol", vol); if (!soundOn && vol > 0) setSound(true); applySound(); };
   $('[data-a="rmute"]', body)?.addEventListener("click", () => { refMuted = !refMuted; store.set("cr.fvRefMuted", refMuted); if (!refMuted && !soundOn) setSound(true); applyRefSound(); paintControls(); });
   $('[data-a="rvol"]', body)?.addEventListener("input", (e) => { refVol = +e.target.value; store.set("cr.fvRefVol", refVol); if (refMuted) { refMuted = false; store.set("cr.fvRefMuted", false); } applyRefSound(); });
@@ -1244,12 +1291,13 @@ function picker(b) {
 let exporting = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function paintExport() {
-  const b = $('.fv-tr [data-a="export"]'); if (!b || !P) return;
+  const b = document.querySelector('#tabs-view [data-a="export"]'); if (!b || !P) return;
   const busy = exporting && exporting.slug === P.slug;
   b.disabled = !!exporting;
-  b.innerHTML = `${icon(busy ? "loader" : "download")}${busy ? `Rendering${exporting.progress != null ? ` ${Math.round(exporting.progress * 100)}%` : "…"}` : "Export"}`;
+  const k = KB.get("export").map(KB.label);
+  b.innerHTML = busy ? `${icon("loader")}Rendering${exporting.progress != null ? ` ${Math.round(exporting.progress * 100)}%` : "…"}` : `Export<kbd>${esc((k[0] || "").replace(/\s+/g, ""))}</kbd>`;
+  b.title = `Export: save the film as a file (${k.join(" or ")})`;
   b.classList.toggle("primary", !busy && !waiting().length && !!R);
-  b.classList.toggle("ghost", busy || !!waiting().length || !R);
 }
 function download(file) {
   const name = file.split("/").pop(), a = document.createElement("a");
@@ -1355,11 +1403,12 @@ function commands() {
 
 /* ---------- keys (rebindable: keys.js, Settings) ---------- */
 function onKey(e) {
-  if (!P || !$(".fscreen") || composer || (e.metaKey && !KB.is(e, "export")) || e.ctrlKey || e.altKey) return false;
+  if (!P || !$(".fscreen") || composer || (e.metaKey && !KB.is(e, "export") && !KB.is(e, "fvSide")) || e.ctrlKey || e.altKey) return false;
   if (document.querySelector(".fv-picker, .imp-scrim")) return false;
   const K = KB, b = K.of(e), exact = (id) => K.get(id).includes(b);
   // exact bindings first: KB.is counts Shift+Arrow as the plain arrow, and here they are different actions
   if (K.is(e, "export")) { exportFilm(); }
+  else if (K.is(e, "fvSide")) setSideOpen(!sideOpen);
   else if (exact("fvFrameBack")) stepFrames(-1);
   else if (exact("fvFrameFwd")) stepFrames(1);
   else if (exact("fvScenePrev")) stepScene(-1);
@@ -1387,6 +1436,8 @@ function stop() {
   if (sideStop) { try { sideStop(); } catch (e) { console.error(e); } sideStop = null; }
   if (foldStop) { try { foldStop(); } catch (e) { console.error(e); } foldStop = null; }
   document.body.classList.remove("fv-on");
+  stageObs?.disconnect(); stageObs = null;
+  const te = document.getElementById("tabs-view"); if (te) te.innerHTML = "";
   if (P && document.querySelector(".fscreen")) { document.querySelector(".fscreen").remove(); document.dispatchEvent(new CustomEvent("sp:film", { detail: null })); }
 }
 // a plug-in that adds a tab or a foldout after the screen is drawn: put it there

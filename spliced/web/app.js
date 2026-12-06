@@ -677,7 +677,7 @@ function onHash() {
   if (r.view === "scenes") queryToFilters(r.qs);
   renderBase(ui.base);
 }
-let lastPath = null;
+let lastPath = null, onFilmScreen = false;
 function renderBase(hash) {
   const [path] = hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
@@ -695,6 +695,9 @@ function renderBase(hash) {
   build.stop(); window.FilmView?.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
   for (const v of SP.views()) { try { v.stop?.(); } catch (e) { console.error(e); } }   // (a plug-in's view: SP.view)
   filmHero = null;
+  // a film gets the whole window: the sidebar folds as one opens and comes back as it closes (as the person left it)
+  const filmScreen = view === "build" && !!parts[1];
+  if (filmScreen !== onFilmScreen) { onFilmScreen = filmScreen; setSidebar(filmScreen ? false : localStorage.getItem("cr.sidebar") !== "0", false); }
   SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
   if (view === "scenes") { renderScenes(); loadOwn().then((changed) => { if (changed && route().view === "scenes") renderScenes(); }); }   // a new render shows up the next time the Library is opened
   else if (view === "moments") renderMoments();
@@ -2917,12 +2920,14 @@ function paintTabs() {
   bar.querySelector(".tab.on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
 }
 // a plug-in's buttons in the top row (SP.topItem), at its right end, the same elements each time the tabs are drawn
+// and the view's own (the film screen's Export and its right column), kept in #tabs-view across redraws
+const TOP_VIEW = h(`<span class="tabs-view" id="tabs-view"></span>`);
 function topEnd(bar = $("#tabs")) {
-  const items = SP.topItems(); if (!bar || !items.length) return;
+  const items = SP.topItems(); if (!bar) return;
   let end = $(".tabs-end", bar);
   if (!end) { end = h(`<span class="tabs-end"></span>`); bar.append(end); }
   const up = $(".upd-pill", bar); if (up) end.prepend(up);   // (Update stays first, beside them)
-  end.append(...items);
+  end.append(...items, TOP_VIEW);
 }
 document.addEventListener("sp:top-items", () => topEnd());
 function initTabs() {

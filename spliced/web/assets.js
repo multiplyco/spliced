@@ -1,10 +1,10 @@
 /* The asset library (#/assets): every still, clip and sound the films are made of, across films and profiles: Higgsfield
    generations, ElevenLabs music, voice and effects, design exports, uploads, stock, and what a profile was drafted from.
-   Stills and clips are grouped by where they come from (each profile, each film, Uploads, Made for the films, Stock
-   footage), each group folding and showing two rows until you ask for all; clips play on hover. Sound is a track list
-   with a player docked at the bottom, like a music app: arrows step through, it plays on to the next. Every sound gets
-   a small cover drawn in code from its data (see cover()). Data: /api/assets (film.py library_assets) and each
-   profile's sources (Profiles.all()). */
+   Pictures and video are grouped by where they come from (each profile, the films, Uploads, Made for the films, Stock
+   footage), in rows where every tile keeps its shape, each group folding and showing two rows until you ask for all;
+   clips play on hover. Sound is a list in sections by kind with a player docked at the bottom, like a music app:
+   arrows step through, it plays on to the next. Data: /api/assets (film.py library_assets) and each profile's
+   sources (Profiles.all()). */
 window.AssetsView = (() => {
 "use strict";
 const $ = (s, el = document) => el.querySelector(s);
@@ -13,9 +13,9 @@ const h = (html) => { const t = document.createElement("template"); t.innerHTML 
 const icon = (n) => window.icon(n);
 const fileUrl = SP.fileUrl;
 const SOURCES = { upload: "Uploaded", higgsfield: "Higgsfield", elevenlabs: "ElevenLabs", pexels: "Pexels", pixabay: "Pixabay", unsplash: "Unsplash", nasa: "NASA", openverse: "Openverse", stock: "Stock", code: "Made in code", blender: "Blender", design: "Design", placeholder: "Placeholder", reference: "Reference still", profile: "A profile's sources", other: "Other" };
-// one row of kinds: stills and clips are a grid, Sound a track list with its own kinds under it
-const VKINDS = [["all", "All", "Every still and clip"], ["still", "Stills", "Pictures and frames"], ["clip", "Clips", "Moving pictures"]];
-const SKINDS = [["all", "All"], ["music", "Music"], ["voice", "Voice"], ["effect", "Effects"]];
+// one row of kinds: pictures and video are rows of tiles, Sound a track list in sections by kind (Music, Effects, Voice)
+const VKINDS = [["all", "All", "Every picture and video"], ["still", "Pictures", "Only pictures: stills, logos and frames"], ["clip", "Video", "Only video clips"]];
+const SKINDS = [["music", "Music"], ["effect", "Effects"], ["voice", "Voice"]];
 const SOUND = new Set(["music", "voice", "effect"]);
 const ago = (s) => { if (!s) return ""; const d = Date.now() / 1000 - s; return d < 3600 ? `${Math.max(1, Math.floor(d / 60))}m ago` : d < 86400 ? `${Math.floor(d / 3600)}h ago` : `${Math.floor(d / 86400)}d ago`; };
 const size = (b) => b == null ? "" : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} KB`;
@@ -91,9 +91,9 @@ function stackTile(e, i, main) {
   const s = e.stack, frames = e.frames.slice().sort((a, b) => a.frame - b.frame), cover = frames[Math.floor(frames.length / 2)];
   const part = frames.length < s.count ? `${frames.length} of ${s.count}` : `${s.count}`;
   const el = h(`<button class="as-tile stack ${s.used === false ? "unused" : ""}" style="animation-delay:${Math.min(i, 30) * 14}ms" title="${esc(`${s.pattern}\nA stack: ${s.count} frames, ${s.first} to ${s.last}. Move across it to run through them; click to open every frame.`)}">
-    <div class="th"><img loading="lazy" alt="" src="${fileUrl(cover.file)}"><span class="stk">${icon("layout-list")}${part} frames</span><i class="run"></i></div>
-    <div class="cap"><span class="nm">${esc(s.label || s.name)}</span><span class="sub">${esc(whose(s))} · ${esc(SOURCES[s.source] || s.source)}${s.used === false ? " · not used" : ""}</span></div></button>`);
-  shape(el, $("img", el));
+    <div class="th"><img alt="" src="${fileUrl(cover.file)}"><span class="stk as-tag">${icon("layout-list")}${part} frames</span><i class="run"></i></div>
+    <div class="cap"><span class="nm">${esc(s.label || s.name)}</span><span class="sub">${esc(usedText(s))}</span><span class="src">${esc(whose(s))} · ${esc(SOURCES[s.source] || s.source)}</span></div></button>`);
+  learn(el, s.id, $("img", el));
   // moving across the tile runs through the frames: a dozen of them, evenly spread, so a long render doesn't load whole
   const pick = Array.from({ length: Math.min(12, frames.length) }, (_, k) => frames[Math.round((k * (frames.length - 1)) / Math.max(1, Math.min(12, frames.length) - 1))]);
   const th = $(".th", el), img = $("img", el), run = $(".run", el);
@@ -121,33 +121,50 @@ function drawStack(main) {
 }
 
 /* ---------- groups: where things come from ----------
-   Each profile's sources (the default first), each film's own files, then Uploads, Made for the films and Stock
-   footage across the films. A group folds (remembered in this browser) and shows about two rows until +N. */
+   Each profile's sources (the default first), the films (one group, each film's own files under its name), each of
+   the project's folders, then Uploads, Made for the films and Stock footage across the films. A group folds
+   (remembered in this browser) and shows two rows until +N. */
 const FOLD_KEY = "cr.assetsFolded";
 const folds = new Set((() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || "[]"); } catch { return []; } })());
-const whole = new Set();   // groups shown whole this visit (+N)
-const ROW_H = 150;
+const whole = new Set();   // groups (and films) shown whole this visit (+N)
+const ROW_H = 132, FILM_H = 118, GAP = 8;   // a row's height in a group, and in a film inside Films
 const TITLES = {};   // a film's title by its slug, for the group headings
 const filmName = (slug) => TITLES[slug] || slug;
 const filmLink = (a) => a.film && ["remotion", "hyperframes"].includes(a.engine) ? `#/build/${encodeURIComponent(a.film)}/assets` : "";
+/** Whether a file is used, in words: "Used in <film>", "Not used yet", or nothing when nobody knows. */
+const usedText = (a) => a.used === false ? "Not used yet" : a.used ? (a.film ? `Used in ${filmName(a.film)}` : "Used") : "";
+/** A profile's group, said simply: the default, or what it was read from (its websites and how many files). */
+function profSub(slug) {
+  if (slug === window.Profiles?.default()) return "your default profile";
+  const srcs = window.Profiles?.get(slug)?.sources || [], sites = srcs.filter((x) => x.kind === "site").map((x) => x.name.replace(/\.site\.md$/, ""));
+  const files = srcs.filter((x) => x.kind !== "site" && !sites.some((st) => x.name.startsWith(`${st} `))).length;
+  const bits = [sites.join(", "), files ? `${files} file${files > 1 ? "s" : ""}` : ""].filter(Boolean);
+  return bits.length ? `read from ${bits.join(" and ")}` : "what it was drafted from";
+}
 function groupOf(a) {
-  if (a.profile) return { key: `p:${a.profile}`, rank: 0, name: profName(a.profile), sub: a.profile === window.Profiles?.default() ? "the default profile: what it was drafted from" : "what the profile was drafted from",
+  if (a.profile) return { key: `p:${a.profile}`, rank: 0, name: profName(a.profile), sub: profSub(a.profile),
     href: `#/profiles/${encodeURIComponent(a.profile)}`, link: "Open profile", tip: `Open ${profName(a.profile)}: its look, its rules and what it was drafted from` };
   if (a.engine === "folder" || a.engine === "shared") {   // a file put straight into one of the project's folders (or the shared assets/): under that folder
     const name = (window.Folders ? Folders.name(a.folder) : "") || a.folder || "Shared";
-    return { key: `d:${a.folder || ""}`, rank: 1, name, sub: a.folder ? `files in ${a.folder}/` : "files every folder shares" };
+    return { key: `d:${a.folder || ""}`, rank: 2, name, sub: a.folder ? `files in ${a.folder}/` : "files every folder shares" };
   }
-  if (a.source === "upload") return { key: "uploads", rank: 2, name: "Uploads", sub: "your own files, in each film's uploads/" };
-  if (a.stock) return { key: "stock", rank: 4, name: "Stock footage", sub: "free photos and clips added to a film, with author and licence" };
-  if (made(a)) return { key: "made", rank: 3, name: "Made for the films", sub: "generated, rendered in Blender, or sound made in code" };
+  if (a.source === "upload") return { key: "uploads", rank: 3, name: "Uploads", sub: "files you added" };
+  if (a.stock) return { key: "stock", rank: 5, name: "Stock footage", sub: "free photos and clips, with author and licence" };
+  if (made(a)) return { key: "made", rank: 4, name: "Made for the films", sub: "generated, rendered in Blender, or made in code" };
   const name = (a.film && filmName(a.film)) || (window.Folders ? Folders.name(a.folder) : "") || "Shared", folder = a.film && a.folder && window.Folders ? Folders.name(a.folder) : "";
-  return { key: `f:${a.film}|${a.folder || ""}`, rank: 1, name, sub: a.engine === "beds" ? "the project's music" : a.film ? (folder ? `a film, in ${folder}` : "a film") : "files in a folder",
-    href: filmLink(a), link: "Open film", tip: `Open ${filmName(a.film)} with its assets beside it` };
+  return { key: "films", rank: 1, name: "Films", sub: "what each film uses",
+    film: { key: `f:${a.film}|${a.folder || ""}`, name, folder, href: filmLink(a), tip: `Open ${name} with its assets beside it` } };
 }
 function groupsOf(list) {
   const by = new Map();
-  for (const a of list) { const g = groupOf(a); if (!by.has(g.key)) by.set(g.key, { ...g, items: [] }); by.get(g.key).items.push(a); }
-  return [...by.values()].sort((x, y) => x.rank - y.rank);   // stable: within a kind, the newest first
+  for (const a of list) {
+    const g = groupOf(a);
+    if (!by.has(g.key)) by.set(g.key, { ...g, items: [], films: g.film ? new Map() : null });
+    const G = by.get(g.key);
+    G.items.push(a);
+    if (G.films) { if (!G.films.has(g.film.key)) G.films.set(g.film.key, { ...g.film, items: [] }); G.films.get(g.film.key).items.push(a); }
+  }
+  return [...by.values()].map((g) => ({ ...g, films: g.films && [...g.films.values()] })).sort((x, y) => x.rank - y.rank);   // stable: within a kind, the newest first
 }
 /* "From": everywhere, a profile, a film, uploads, made for the films, stock footage, or what made it; and drafts. */
 function fromLabel() {
@@ -182,76 +199,141 @@ function fromMenu(anchor, main) {
 
 function draw(main) {
   document.body.dataset.dropFilm = upTargetSafe();
+  document.getElementById("sp-player")?.remove(); rowsRO?.disconnect(); boxes.clear();
   if (f.stack && f.view === "visuals") return drawStack(main);
   const all = everything(), list = all.filter((a) => match(a));
   main.innerHTML = "";
   const kind = f.view === "sound" ? "sound" : f.kind;
   const head = h(`<div class="view-head as-head"><h1>Assets</h1><span class="spacer"></span>
-    <div class="seg" id="as-kind" role="tablist" aria-label="Kind">${[...VKINDS, ["sound", "Sound", "Music, voice and effects, as a track list with a player"]].map(([k, l, tip]) => `<button data-v="${k}" class="${kind === k ? "on" : ""}" title="${esc(tip)}">${l}</button>`).join("")}</div>
+    <div class="seg as-seg" id="as-kind" role="tablist" aria-label="Kind">${[...VKINDS, ["sound", "Sound", "Music, effects and voice, as a list with a player"]].map(([k, l, tip]) => `<button data-v="${k}" class="${kind === k ? "on" : ""}" title="${esc(tip)}">${l}</button>`).join("")}</div>
     <button class="as-from" data-a="from" title="Where it comes from: everywhere, a profile, a film, uploads, stock footage, or what made it. Drafts are here too">From <b>${esc(fromLabel())}</b>${icon("chevron-down")}</button>
-    <label class="as-search" title="${f.view === "sound" ? "Names, prompts and notes of the films' sounds" : stockOn() ? "Your films' and profiles' stills and clips, and below them photos and clips from free libraries (Pexels, Pixabay, Unsplash, NASA, Openverse) to add to a film" : "Your films' and profiles' stills and clips"}">${icon("search")}<input placeholder="${f.view === "sound" ? "Search sounds" : stockOn() ? "Search assets and free libraries" : "Search assets"}" value="${esc(f.q)}" spellcheck="false" aria-label="Search assets"></label>
-    <button class="icon-btn sm ghost" data-a="upload" title="Add your own files to a film from this computer (or drop them anywhere here)">${icon("plus")}Add files</button></div>`);
+    <label class="as-search" title="${f.view === "sound" ? "Search the names, prompts and notes of the films' sounds" : stockOn() ? "Search your films' and profiles' pictures and video, and below them photos and clips from free libraries (Pexels, Pixabay, Unsplash, NASA, Openverse) to add to a film" : "Search your films' and profiles' pictures and video"}">${icon("search")}<input placeholder="Search" value="${esc(f.q)}" spellcheck="false" aria-label="Search assets"></label>
+    <button class="as-add" data-a="upload" title="Add your own files to a film from this computer (or drop them anywhere here)">${icon("plus")}Add files</button></div>`);
   $('[data-a="upload"]', head).onclick = (e) => uploadPop(e.currentTarget, main);
   $('[data-a="from"]', head).onclick = (e) => fromMenu(e.currentTarget, main);
   head.querySelectorAll("#as-kind button").forEach((b) => (b.onclick = () => {
     const v = b.dataset.v, was = f.view;
-    if (v === "sound") { if (was === "sound") return; f.view = "sound"; f.kind = "all"; } else { f.view = "visuals"; f.kind = v; }
+    if (v === "sound") { if (was === "sound" && f.kind === "all") return; f.view = "sound"; f.kind = "all"; } else { f.view = "visuals"; f.kind = v; }
     writeHash(); if (was === "sound" && f.view !== "sound") stop(); draw(main);
   }));
   main.append(head);
   if (byFolder()) main.append(Folders.chips(() => draw(main), Folders.count(all.filter((a) => match(a, "folder")), (a) => a.folder)));
-  if (f.view === "sound") {   // the sound's own kinds, each with its cover's mark
-    const glyph = (k) => k !== "all" ? `<span class="as-glyph">${cover({ role: k, file: k, name: k, source: "elevenlabs" }, true)}</span>` : "";
-    const bar = h(`<div class="as-bar"><div class="seg quiet" id="as-skind">${SKINDS.map(([k, l]) => `<button data-v="${k}" class="${f.kind === k ? "on" : ""}" title="${k === "all" ? "Every sound" : `Only ${l.toLowerCase()}`}">${glyph(k)}${l}</button>`).join("")}</div></div>`);
-    bar.querySelectorAll("#as-skind button").forEach((b) => (b.onclick = () => { f.kind = b.dataset.v; writeHash(); draw(main); }));
-    main.append(bar);
-  }
   $(".as-search input", head).onkeydown = (e) => { if (e.key === "Enter") { clearTimeout(extT); f.q = e.target.value.trim(); writeHash(); draw(main); searchExt(main, true); } };
   let qT; $(".as-search input", head).oninput = (e) => { clearTimeout(qT); qT = setTimeout(() => { f.q = e.target.value.trim(); writeHash(); const pos = e.target.selectionStart; draw(main); const inp = $(".as-search input", main); inp.focus(); inp.setSelectionRange(pos, pos); clearTimeout(extT); extT = setTimeout(() => searchExt(main), 450); }, 200); };
 
-  const ext = f.view === "visuals" && f.q.length >= 2 && stockOn();   // a search in stills and clips reaches the free libraries too (unless a plug-in turned stock off)
+  const ext = f.view === "visuals" && f.q.length >= 2 && stockOn();   // a search in pictures and video reaches the free libraries too (unless a plug-in turned stock off)
   if (!list.length) {
-    main.append(h(`<div class="empty${ext ? " sm" : ""}">${ext ? `Nothing in your films or profiles matches “${esc(f.q)}”.` : `Nothing here with these filters.${f.source === "generated" ? " Made for the films means Higgsfield, ElevenLabs, Blender and sounds made in code; pick <b>Everywhere</b> under From to see everything." : ""}`}</div>`));
-    if (ext) extSection(main); else if (f.view === "sound") main.append(playerBar());
+    main.append(h(`<div class="empty as-empty${ext ? " sm" : ""}">${ext ? `Nothing in your films or profiles matches “${esc(f.q)}”.` : `Nothing here with these filters.${f.source === "generated" ? " Made for the films means Higgsfield, ElevenLabs, Blender and sounds made in code; pick <b>Everywhere</b> under From to see everything." : ""}`}</div>`));
+    if (ext) extSection(main); else if (f.view === "sound") playerBar();
     return;
   }
   if (f.view === "visuals") {
-    const perRow = Math.max(2, Math.floor((main.clientWidth - 96) / (ROW_H * 1.5 + 8)));
-    let left = 400;
+    const wrap = h(`<div class="as-groups"></div>`);
     for (const g of groupsOf(list)) {
-      const shut = folds.has(g.key), entries = folded(g.items), cap = whole.has(g.key) ? left : Math.min(left, perRow * 2);
-      const gh = h(`<div class="as-grp-h ${shut ? "shut" : ""}"><button class="as-fold" title="${shut ? "Show" : "Fold"} ${esc(g.name)}" aria-expanded="${!shut}">${icon("chevron-down")}<b>${esc(g.name)}</b></button><span class="as-grp-sub">${esc(g.sub)}</span>
-        <span class="spacer"></span>${g.href ? `<a class="as-grp-link" href="${esc(g.href)}" title="${esc(g.tip)}">${esc(g.link)}</a>` : ""}</div>`);
-      $(".as-fold", gh).onclick = () => { shut ? folds.delete(g.key) : folds.add(g.key); localStorage.setItem(FOLD_KEY, JSON.stringify([...folds])); draw(main); };
-      main.append(gh);
-      if (shut) continue;
-      const rows = h(`<div class="as-grid as-rows"></div>`), more = entries.length > cap;
-      entries.slice(0, more ? cap - 1 : cap).forEach((x, i) => rows.append(x.stack ? stackTile(x, i, main) : tile(x, i)));
-      if (more) {
-        const n = entries.length - (cap - 1), b = h(`<button class="as-more" title="Show all of ${esc(g.name)}">+${n}</button>`);
-        b.onclick = () => { whole.add(g.key); draw(main); };
-        rows.append(b);
+      const shut = folds.has(g.key);
+      const sec = h(`<section class="as-grp ${shut ? "shut" : ""}"><div class="as-grp-h ${shut ? "shut" : ""}"><button class="as-fold" title="${shut ? "Show" : "Fold away"} ${esc(g.name)}" aria-expanded="${!shut}">${icon("chevron-down")}<b>${esc(g.name)}</b><span class="as-grp-sub">${esc(g.sub)}</span></button>
+        <span class="spacer"></span>${g.href ? `<a class="as-grp-link" href="${esc(g.href)}" title="${esc(g.tip)}">${esc(g.link)}</a>` : ""}</div></section>`);
+      $(".as-fold", sec).onclick = () => { shut ? folds.delete(g.key) : folds.add(g.key); localStorage.setItem(FOLD_KEY, JSON.stringify([...folds])); draw(main); };
+      if (!shut) {
+        if (g.films) {   // Films: each film under its own name, side by side while they fit
+          const films = h(`<div class="as-films"></div>`);
+          for (const fm of g.films) {
+            const blk = h(`<div class="as-film">${fm.href ? `<a class="as-fn" href="${esc(fm.href)}" title="${esc(fm.tip)}">${esc(fm.name)}</a>` : `<span class="as-fn">${esc(fm.name)}</span>`}${fm.folder ? `<span class="as-fn-in">in ${esc(fm.folder)}</span>` : ""}</div>`);
+            blk.append(rowsBox(folded(fm.items), FILM_H, fm.key, fm.name, true));
+            films.append(blk);
+          }
+          sec.append(films);
+        } else sec.append(rowsBox(folded(g.items), ROW_H, g.key, g.name, false));
       }
-      left -= rows.querySelectorAll(".as-tile").length;
-      main.append(rows);
-      if (left <= 0) break;
+      wrap.append(sec);
     }
+    main.append(wrap);
+    boxes.forEach(justify);
+    let w0 = wrap.clientWidth;
+    rowsRO = new ResizeObserver(() => { if (wrap.isConnected && wrap.clientWidth !== w0) { w0 = wrap.clientWidth; boxes.forEach(justify); } });
+    rowsRO.observe(wrap);
     if (ext) extSection(main);
-  } else soundList(main, list);
-  main.append(h(`<p class="as-foot">Prompts, models and credits show when the film's <code>assets.json</code> records them. Files come from <code>remotion/public/films/</code>, <code>videos/*/assets/</code>${byFolder() ? `, the project's folders (${Folders.list().map((x) => `<code>${esc(x.folder)}/</code>`).join(", ")})` : ""}, <code>music/</code> and each profile's <code>sources/</code>.</p>`));
-  if (f.view === "sound") main.append(playerBar());
+  } else { soundList(main, list); playerBar(); }
 }
-/** A tile's own shape: its picture's aspect, so logos sit square, clips wide and phone screens tall (as in the Library). */
-const shape = (el, img) => { const set = () => { if (img.naturalWidth) el.style.setProperty("--ar", Math.max(0.5, Math.min(2.4, img.naturalWidth / img.naturalHeight)).toFixed(3)); }; img.complete ? set() : img.addEventListener("load", set, { once: true }); };
+
+/* ---------- rows of tiles ----------
+   Every tile keeps its picture's shape, and a full row fills the width exactly (its height gives a little). A group
+   shows two rows, the second ending with +N for the rest. A tile's shape is learned when its picture loads, and the
+   rows are laid out again then, and when the page changes width. */
+const boxes = new Set();
+let rowsRO = null, relayRaf = 0;
+const ars = new Map();   // a file's (or a stack's) width over height
+const pending = new Set();
+const keyOf = (e) => (e.stack ? e.stack.id : e.file);
+const arOf = (e) => ars.get(keyOf(e)) || (e.type === "video" ? 16 / 9 : 1.5);
+function learn(el, key, img) {
+  const set = () => {
+    if (!img.naturalWidth) return;
+    const ar = Math.max(0.42, Math.min(2.6, img.naturalWidth / img.naturalHeight)), was = ars.get(key);
+    if (was && Math.abs(was - ar) < 0.01) return;
+    ars.set(key, ar);
+    const box = el.closest(".as-rows"); if (!box || !box._st) return;
+    pending.add(box);
+    if (!relayRaf) relayRaf = requestAnimationFrame(() => { relayRaf = 0; pending.forEach(justify); pending.clear(); });
+  };
+  img.addEventListener("load", set); if (img.complete) set();   // (a tile made from a template is complete before it loads)
+}
+function rowsBox(entries, H, key, name, fit) {
+  const box = h(`<div class="as-grid as-rows"></div>`);
+  box._st = { entries: entries.slice(0, 400), H, key, name, fit, els: new Map() };
+  boxes.add(box);
+  return box;
+}
+function justify(box) {
+  const st = box._st; if (!box.isConnected) return;
+  const H = st.H, MORE = { more: 1 };
+  const nat = (row) => row.reduce((s, e) => s + (e.more ? H : H * arOf(e)) + GAP, -GAP);
+  let W;
+  if (st.fit) {   // a film inside Films is as wide as its tiles, up to the whole width
+    const all = box.closest(".as-films")?.clientWidth || 1000;
+    W = Math.floor(Math.min(nat(st.entries), all));
+    box.parentElement.style.width = `${W}px`;
+  } else W = box.clientWidth || 1000;
+  // greedy rows at the target height; a row is full once its tiles reach the width
+  const rows = []; let row = [], x = 0;
+  for (const e of st.entries) { const w = H * arOf(e); if (row.length && x + w > W) { rows.push(row); row = []; x = 0; } row.push(e); x += w + GAP; }
+  if (row.length) rows.push(row);
+  let out = rows, more = 0;
+  if (!whole.has(st.key) && rows.length > 2) {   // two rows; the second ends with +N
+    const r2 = rows[1].slice();
+    while (r2.length > 1 && nat([...r2, MORE]) > W) r2.pop();
+    more = st.entries.length - rows[0].length - r2.length;
+    out = [rows[0], [...r2, MORE]];
+  }
+  const kids = [];
+  out.forEach((r, i) => {
+    const sum = r.reduce((s, e) => s + (e.more ? 1 : arOf(e)), 0), need = (W - GAP * (r.length - 1)) / sum;
+    const full = i < out.length - 1 || (more > 0 && i === 1) || nat(r) > W * 0.82, fill = full && need <= H * 1.3, rh = Math.round(fill ? need : H);
+    let used = 0;
+    r.forEach((e, j) => {
+      let w = Math.floor(rh * (e.more ? 1 : arOf(e)));
+      if (fill && j === r.length - 1) w = Math.max(40, W - GAP * (r.length - 1) - used);
+      used += w;
+      let el;
+      if (e.more) { el = h(`<button class="as-more" title="Show all of ${esc(st.name)}">+${more}</button>`); el.onclick = () => { whole.add(st.key); justify(box); }; }
+      else { el = st.els.get(e); if (!el) { el = e.stack ? stackTile(e, 0, $("#main")) : tile(e, 0); st.els.set(e, el); } }
+      el.style.width = `${w}px`; el.style.height = `${rh}px`; el.classList.toggle("narrow", !e.more && w < 150);
+      kids.push(el);
+    });
+  });
+  if (kids.length !== box.children.length || kids.some((k, i) => box.children[i] !== k)) box.replaceChildren(...kids);
+}
 function tile(a, i, among) {   // among: the frames of the stack this one is shown in, so the viewer can step through them
   const src = a.type === "video" ? `/api/frame?file=${encodeURIComponent(a.file)}&t=0.6&w=480&v=${Math.round(a.mtime || 0)}` : fileUrl(a.file);
-  const el = h(`<div class="as-tile ${a.used === false ? "unused" : ""}" role="button" tabindex="0" style="animation-delay:${Math.min(i, 30) * 14}ms" title="${esc(a.file)}">
-    <div class="th"><img loading="lazy" alt="" src="${src}">${a.type === "video" ? `<span class="vid">${icon("play")}</span>` : ""}
-      <button class="icon-btn sm sq as-tile-more" data-a="more" title="More: copy the path, open where it is used">${icon("ellipsis")}</button></div>
-    <div class="cap"><span class="nm">${esc(a.label || a.name)}</span><span class="sub">${esc(whose(a))} · ${esc(SOURCES[a.source] || a.source)}${a.used === false ? " · not used" : ""}</span></div></div>`);
-  shape(el, $("img", el));
+  const el = h(`<div class="as-tile ${a.used === false ? "unused" : ""}" role="button" tabindex="0" style="animation-delay:${Math.min(i, 30) * 14}ms" title="${esc(`${a.label || a.name}: click to open it. ${a.file}`)}">
+    <div class="th"><img ${a.type === "video" ? 'loading="lazy"' : ""} alt="" src="${src}">${a.type === "video" ? `<span class="as-dur">${icon("play")}<span></span></span>` : ""}
+      <button class="as-tile-more" data-a="more" title="More: open it, copy the path, open its film or profile">${icon("ellipsis")}</button></div>
+    <div class="cap"><span class="nm">${esc(a.label || a.name)}</span><span class="sub">${esc(usedText(a))}</span><span class="src">${esc(whose(a))} · ${esc(SOURCES[a.source] || a.source)}</span></div></div>`);
+  learn(el, a.file, $("img", el));
   if (a.type === "video") {
     const th = $(".th", el);
+    if (durs.has(a.file)) $(".as-dur span", el).textContent = mmss(durs.get(a.file));
+    else measure(a, (d) => { $(".as-dur span", el).textContent = mmss(d); });
     el.onmouseenter = () => { if (th.querySelector("video")) return; const v = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.src = fileUrl(a.file); th.append(v); v.play().catch(() => {}); };
     el.onmouseleave = () => th.querySelector("video")?.remove();
   }
@@ -272,116 +354,79 @@ function tileMenu(anchor, a, among) {
     else if (v === "go") location.hash = go;
   });
 }
-/* ---------- Sound: covers drawn from the data ----------
-   One system, so a sound reads before it's heard:
-   - the kind is the symbol and the hue: music is rings (a record), voice is speech bars, effects a mark that follows
-     the name (whoosh: swept arcs, click/pin/type: a grid of points, hit/boom: a burst, riser: steps, glitch: a zigzag,
-     anything else: nested diamonds). Hues come from the brand kit's state colours, never volt (volt is the playhead):
-     music amber, voice blue, effects mint, each on the kit's ink.
-   - the source is the ground: made in code gets a dot grid, ElevenLabs a clean ground, other files fine hatching.
-   - the file name seeds the rest (ring gaps, bar heights, rotation), so every sound has its own cover and keeps it. */
-const HUE = { music: "#FFB020", voice: "#6EA8FF", effect: "#3DDC97" };
-const INK = "#131314", CHALK = "#F4F4F1", GREY = "#55555A", MID = "#85858B";
-const hash = (str) => { let x = 2166136261; for (const c of String(str)) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return x >>> 0; };
-const rng = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const FX = [["whoosh", /whoosh|swoosh|swish|sweep|swipe|woosh|pass|fly|wind|air/], ["point", /click|tap|pin|pop|blip|tick|key|type|word|note|beep|ping|ding|drop-?let|button|ui/],
-  ["burst", /hit|boom|impact|thud|slam|punch|bass|kick|stomp|crash|bang|land|drop/], ["rise", /rise|riser|build|swell|up|lift|grow|charge/],
-  ["zig", /glitch|zap|static|noise|digital|buzz|err|shock|spark/]];
-const fxShape = (a) => { const n = `${a.name} ${a.label || ""} ${a.dir || ""}`.toLowerCase(); return (FX.find(([, re]) => re.test(n)) || ["diamond"])[0]; };
-const r2 = (x) => Math.round(x * 100) / 100;
-function cover(a, glyphOnly) {
-  const k = HUE[a.role] ? a.role : "effect", hue = HUE[k], R = rng(hash(a.file)), id = `g${hash(a.file + k).toString(36)}`;
-  let art = "";
-  if (k === "music") {
-    const n = 3 + Math.floor(R() * 3), cx = 20 + (R() - 0.5) * 4, cy = 20 + (R() - 0.5) * 4;
-    for (let i = 0; i < n; i++) {
-      const r = 6 + (i * 11) / Math.max(1, n - 1), c = 2 * Math.PI * r, gap = c * (0.12 + R() * 0.3), rot = Math.round(R() * 360);
-      art += `<circle cx="${r2(cx)}" cy="${r2(cy)}" r="${r2(r)}" fill="none" stroke="${i === n - 1 || R() < 0.35 ? hue : i % 2 ? MID : CHALK}" stroke-width="${i === n - 1 ? 2.2 : 1.3}" stroke-dasharray="${r2(c - gap)} ${r2(gap)}" stroke-linecap="round" transform="rotate(${rot} ${r2(cx)} ${r2(cy)})"/>`;
-    }
-    art += `<circle cx="${r2(cx)}" cy="${r2(cy)}" r="2.6" fill="${hue}"/>`;
-  } else if (k === "voice") {
-    const n = 7, w = 2.8, gap = 1.9, x0 = 20 - (n * w + (n - 1) * gap) / 2, line = +(String(a.name).match(/(\d+)/)?.[1] || 0), hot = line ? line % n : Math.floor(R() * n);
-    for (let i = 0; i < n; i++) {
-      const env = Math.sin(((i + 0.5) / n) * Math.PI), hgt = 5 + env * (12 + R() * 12);
-      art += `<rect x="${r2(x0 + i * (w + gap))}" y="${r2(20 - hgt / 2)}" width="${w}" height="${r2(hgt)}" rx="1.4" fill="${i === hot ? CHALK : hue}" opacity="${i === hot ? 1 : r2(0.55 + env * 0.45)}"/>`;
-    }
-  } else {
-    const sh = fxShape(a), rot = Math.round(R() * 90);
-    if (sh === "whoosh") for (let i = 0; i < 3; i++) { const r = 8 + i * 5; art += `<path d="M ${r2(8)} ${r2(30 - i * 2)} A ${r} ${r} 0 0 1 ${r2(10 + r * 1.1)} ${r2(12 - i * 2 + R() * 2)}" fill="none" stroke="${i === 1 ? hue : i ? MID : CHALK}" stroke-width="${i === 1 ? 2.4 : 1.5}" stroke-linecap="round"/>`; }
-    else if (sh === "point") for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) { const on = R() < 0.45 || (x === 1 && y === 1); art += `<circle cx="${12 + x * 8}" cy="${12 + y * 8}" r="${on ? 2.6 : 1.4}" fill="${on ? hue : GREY}"/>`; }
-    else if (sh === "burst") { const n = 8 + Math.floor(R() * 5); for (let i = 0; i < n; i++) { const t = (i / n) * Math.PI * 2 + rot / 57, l = 9 + R() * 7; art += `<line x1="${r2(20 + Math.cos(t) * 5)}" y1="${r2(20 + Math.sin(t) * 5)}" x2="${r2(20 + Math.cos(t) * l)}" y2="${r2(20 + Math.sin(t) * l)}" stroke="${i % 3 ? hue : CHALK}" stroke-width="1.6" stroke-linecap="round"/>`; } art += `<circle cx="20" cy="20" r="2.8" fill="${CHALK}"/>`; }
-    else if (sh === "rise") for (let i = 0; i < 5; i++) { const hgt = 4 + i * 5 + R() * 2; art += `<rect x="${9 + i * 4.8}" y="${r2(31 - hgt)}" width="3.2" height="${r2(hgt)}" rx="1" fill="${i === 4 ? CHALK : hue}" opacity="${r2(0.5 + i * 0.12)}"/>`; }
-    else if (sh === "zig") { let d = "M 8 20", up = R() < 0.5; for (let i = 1; i <= 6; i++) { d += ` L ${8 + i * 4} ${r2(20 + (up ? -1 : 1) * (4 + R() * 7))}`; up = !up; } art += `<path d="${d}" fill="none" stroke="${hue}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="32" cy="20" r="2" fill="${CHALK}"/>`; }
-    else for (let i = 0; i < 3; i++) { const s0 = 16 - i * 4.5; art += `<rect x="${r2(20 - s0 / 2)}" y="${r2(20 - s0 / 2)}" width="${r2(s0)}" height="${r2(s0)}" rx="${i === 2 ? 1 : 2}" fill="${i === 2 ? hue : "none"}" stroke="${i === 2 ? "none" : i ? hue : MID}" stroke-width="1.4" transform="rotate(${45 + rot * (i - 1) / 3} 20 20)"/>`; }
-  }
-  if (glyphOnly) return `<svg viewBox="4 4 32 32" aria-hidden="true">${art}</svg>`;
-  const ground = a.source === "code" ? `<pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="0.55" fill="${CHALK}" opacity="0.16"/></pattern><rect width="40" height="40" fill="url(#${id})"/>`
-    : a.source === "elevenlabs" ? "" : `<pattern id="${id}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" stroke="${CHALK}" stroke-width="0.5" opacity="0.1"/></pattern><rect width="40" height="40" fill="url(#${id})"/>`;
-  return `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="${INK}"/><rect width="40" height="40" fill="${hue}" opacity="0.07"/>${ground}${art}</svg>`;
-}
-
-/* ---------- Sound: the list and the player ---------- */
+/* ---------- Sound: the list and the player ----------
+   A list in sections by kind (Music, Effects, Voice), each sound a row: play, its name, its waveform, where it is used
+   and what made it, and its length. A player sits at the foot of the page, like a music app's: arrows step through,
+   and it plays on to the next or loops the one sound. */
 const title = (a) => a.label || String(a.name).replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 const KIND = { music: "Music", voice: "Voice", effect: "Effect" };
 const mmss = (t) => !isFinite(t) || t == null ? "" : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const len = (t) => !isFinite(t) || t == null ? "" : t < 10 ? `${t.toFixed(1)}s` : mmss(t);   // effects are short: tenths count
 const durs = new Map(), peaks = new Map();
+/** Where a sound is used and what made it, in one line. */
+const soundLine = (a) => [usedText(a) || whose(a), SOURCES[a.source] || a.source].filter(Boolean).join(" · ");
 // when a sound ends: play through the list, or loop it to hear it again and again (short effects); kept in this browser
 let queue = [], cur = -1, now = null, audio = null, smode = localStorage.getItem("cr.sndMode") === "loop" ? "loop" : "through", durObs = null;
 function soundList(main, list) {
-  queue = list.slice(0, 600);
+  const parts = SKINDS.map(([k, l]) => [l, list.filter((a) => a.role === k)]).filter(([, x]) => x.length);
+  queue = parts.flatMap(([, x]) => x).slice(0, 600);
   cur = now ? queue.findIndex((a) => a.file === now.file) : -1;   // the sound playing keeps playing when the filters change
-  const box = h(`<div class="sp-list"><div class="sp-hd"><span>#</span><span></span><span>Title</span><span>Film</span><span>Made with</span><span class="r">${icon("history")}</span><span></span></div></div>`);
+  const box = h(`<div class="snd-list"></div>`);
   durObs?.disconnect();
-  durObs = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { durObs.unobserve(e.target); measure(queue[+e.target.dataset.i], e.target); } }), { rootMargin: "200px" });
-  queue.forEach((a, i) => {
-    const el = h(`<div class="sp-row ${a.used === false ? "unused" : ""}" data-i="${i}" title="${esc(a.file)}">
-      <span class="n"><span class="num">${i + 1}</span><span class="pl">${icon("play")}</span></span>
-      <span class="sp-art">${cover(a)}</span>
-      <div class="t"><span class="nm">${esc(title(a))}</span><span class="sub">${KIND[a.role] || a.role}${a.dir && a.dir !== "." ? ` · ${esc(a.dir)}` : ""}${a.used === false ? " · not used" : ""}</span></div>
-      <span class="film">${esc(whose(a))}</span><span class="src">${esc(SOURCES[a.source] || a.source)}</span>
-      <span class="dur r">${len(durs.get(a.file))}</span>
-      <button class="icon-btn sm sq ghost tc-copy" data-copy="${esc(a.file)}" title="Copy the path">${icon("copy")}</button></div>`);
-    el.onclick = (e) => { if (e.target.closest(".tc-copy")) return; i === cur && audio ? toggle() : playAt(i); };
-    box.append(el); if (!durs.has(a.file)) durObs.observe(el);
-  });
+  durObs = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; durObs.unobserve(e.target); const i = +e.target.dataset.i, a = queue[i];
+    if (!durs.has(a.file)) measure(a, (d) => { const x = e.target.querySelector(".dur"); if (x) x.textContent = len(d); });
+    wantPeaks(a); }), { rootMargin: "200px" });
+  let i = 0;
+  for (const [l, items] of parts) {
+    if (i >= queue.length) break;
+    box.append(h(`<div class="snd-h">${esc(l)}</div>`));
+    for (const a of items) {
+      if (i >= queue.length) break;
+      const n = i++;
+      const el = h(`<div class="snd-row ${a.used === false ? "unused" : ""}" data-i="${n}" title="${esc(`${title(a)}: click to play it (Space). ${a.file}`)}">
+        <button class="snd-pp" title="Play (Space)">${icon("play")}</button>
+        <span class="snd-n">${esc(title(a))}</span>
+        <canvas class="snd-w" aria-hidden="true"></canvas>
+        <span class="snd-u">${esc(soundLine(a))}</span>
+        <span class="snd-l dur">${len(durs.get(a.file))}</span>
+        <button class="icon-btn sm sq ghost tc-copy" data-copy="${esc(a.file)}" title="Copy the path">${icon("copy")}</button></div>`);
+      el.onclick = (e) => {
+        if (e.target.closest(".tc-copy")) return;
+        if (n === cur && audio && e.target.closest(".snd-w") && audio.duration) { const r = e.target.getBoundingClientRect(); audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * audio.duration; if (audio.paused) toggle(); return; }
+        n === cur && audio ? toggle() : playAt(n);
+      };
+      box.append(el); durObs.observe(el);
+    }
+  }
   main.append(box);
-  paintRows();
+  requestAnimationFrame(() => { box.querySelectorAll(".snd-row").forEach((r) => drawRow(+r.dataset.i)); paintRows(); });
 }
 let measuring = 0; const waitQ = [];
-function measure(a, el) {   // a sound's length from its metadata, a few at a time
+function measure(a, done) {   // a file's length from its metadata, a few at a time
   if (!a) return;
-  if (measuring >= 4) { waitQ.push([a, el]); return; }
+  if (durs.has(a.file)) return done?.(durs.get(a.file));
+  if (measuring >= 4) { waitQ.push([a, done]); return; }
   measuring++;
   const x = new Audio(); x.preload = "metadata";
-  const done = () => { measuring--; x.src = ""; const nx = waitQ.shift(); if (nx) measure(...nx); };
-  x.onloadedmetadata = () => { durs.set(a.file, x.duration); const d = el.querySelector(".dur"); if (d) d.textContent = len(x.duration); done(); };
-  x.onerror = done; x.src = fileUrl(a.file);
+  const end = () => { measuring--; x.src = ""; const nx = waitQ.shift(); if (nx) measure(...nx); };
+  x.onloadedmetadata = () => { durs.set(a.file, x.duration); done?.(x.duration); end(); };
+  x.onerror = end; x.src = fileUrl(a.file);
+}
+/* The player at the foot of the page. It is fixed over the bottom of the page (outside it, so the page's own
+   scrolling never moves it) and follows the page's edges when they move. */
+let dockRO = null;
+function placeDock() {
+  const d = document.getElementById("sp-player"), m = document.getElementById("main"); if (!d || !m) return;
+  const r = m.getBoundingClientRect(), bar = m.offsetWidth - m.clientWidth;
+  d.style.left = `${r.left}px`; d.style.width = `${Math.max(0, r.width - bar)}px`; d.style.bottom = `${Math.max(0, innerHeight - r.bottom)}px`;
 }
 function playerBar() {
-  const el = h(`<div class="sp-player" id="sp-player">
-    <div class="sp-now"><span class="sp-art lg"></span><div class="t"><span class="nm"></span><span class="sub"></span></div></div>
-    <div class="sp-mid"><div class="sp-ctl">
-        <button class="icon-btn sm sq ghost" data-a="prev" title="Previous (${KB.label(KB.get("sPrev")[0] || "ArrowUp")})">${icon("step-back")}</button>
-        <button class="sp-pp" data-a="pp" title="Play / pause (Space)">${icon("play")}</button>
-        <button class="icon-btn sm sq ghost" data-a="next" title="Next (${KB.label(KB.get("sNext")[0] || "ArrowDown")})">${icon("step-forward")}</button></div>
-      <div class="sp-scrub"><span class="tm" id="sp-t">0:00</span><canvas id="sp-wave"></canvas><span class="tm" id="sp-d">0:00</span></div></div>
-    <div class="sp-side"><div class="seg sm" id="sp-mode" role="radiogroup" aria-label="When a sound ends">
-        <button data-v="through" title="Play through the list: the next sound starts when this one ends (L switches)">${icon("list-end")}Play through</button>
-        <button data-v="loop" title="Loop this sound, to hear it again and again (L switches)">${icon("repeat-1")}Loop</button></div>
-      <button class="icon-btn sm sq ghost" data-a="copy" title="Copy the path">${icon("copy")}</button></div></div>`);
-  $('[data-a="prev"]', el).onclick = () => step(-1, true);
-  $('[data-a="next"]', el).onclick = () => step(1);
-  $('[data-a="pp"]', el).onclick = () => toggle();
-  el.querySelectorAll("#sp-mode button").forEach((b) => (b.onclick = () => setSMode(b.dataset.v)));
-  $('[data-a="copy"]', el).onclick = () => now && navigator.clipboard?.writeText(now.file).then(() => window.crToast?.("Path copied"));
-  const cv = $("#sp-wave", el);
-  let drag = false;
-  const seekAt = (e) => { if (!audio || !audio.duration) return; const r = cv.getBoundingClientRect(); audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * audio.duration; drawWave(); };
-  cv.onpointerdown = (e) => { drag = true; cv.setPointerCapture(e.pointerId); seekAt(e); };
-  cv.onpointermove = (e) => drag && seekAt(e);
-  cv.onpointerup = () => (drag = false);
-  requestAnimationFrame(() => { paintPlayer(); drawWave(); });
+  const el = h(`<div class="snd-dock" id="sp-player" role="region" aria-label="Sound player"></div>`);
+  document.body.append(el);
+  placeDock();
+  dockRO?.disconnect(); dockRO = new ResizeObserver(placeDock); dockRO.observe(document.getElementById("main"));
+  window.addEventListener("resize", placeDock);
+  paintPlayer();
   return el;
 }
 function playAt(i) {
@@ -390,14 +435,22 @@ function playAt(i) {
   cur = i; now = a; audio = new Audio(fileUrl(a.file));
   SP.context.set("asset", () => (now ? { ...here(now), ...(audio ? { at: +audio.currentTime.toFixed(2) } : {}) } : null));
   audio.loop = smode === "loop";
-  audio.onended = () => { if (smode === "through" && cur >= 0 && cur < queue.length - 1) playAt(cur + 1); else { paintRows(); paintPlayer(); drawWave(); } };
+  audio.onended = () => { if (smode === "through" && cur >= 0 && cur < queue.length - 1) playAt(cur + 1); else { paintRows(); paintPlayer(); } };
   audio.onloadedmetadata = () => { durs.set(a.file, audio.duration); paintPlayer(); };
+  audio.onplay = audio.onpause = () => { paintRows(); paintPlayer(); };
   audio.play().catch(() => {});
-  loadPeaks(a);
+  wantPeaks(a);
   paintRows(); paintPlayer();
-  document.querySelector(`.sp-row[data-i="${i}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  document.querySelector(`.snd-row[data-i="${i}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   cancelAnimationFrame(raf);
-  const tick = () => { raf = requestAnimationFrame(tick); drawWave(); const t = document.getElementById("sp-t"); if (t && audio) t.textContent = mmss(audio.currentTime); };
+  const tick = () => {
+    raf = requestAnimationFrame(tick);
+    if (!audio) return;
+    const p = audio.duration ? audio.currentTime / audio.duration : 0;
+    const t = document.getElementById("sp-t"); if (t) t.textContent = mmss(audio.currentTime);
+    const b = document.querySelector("#sp-bar i"); if (b) b.style.width = `${p * 100}%`;
+    drawRow(cur);
+  };
   tick();
 }
 function toggle() {
@@ -419,47 +472,71 @@ function setSMode(m, viaKey) {
 }
 function paintRows() {
   const on = audio && !audio.paused;
-  document.querySelectorAll(".sp-row").forEach((r) => {
-    const me = +r.dataset.i === cur; r.classList.toggle("cur", me); r.classList.toggle("on", me && on);
-    $(".pl", r).innerHTML = icon(me && on ? "pause" : "play");
+  document.querySelectorAll(".snd-row").forEach((r) => {
+    const me = +r.dataset.i === cur, b = $(".snd-pp", r); r.classList.toggle("cur", me); r.classList.toggle("on", me && on);
+    b.innerHTML = icon(me && on ? "pause" : "play"); b.title = me && on ? "Pause (Space)" : "Play (Space)";
+    drawRow(+r.dataset.i);
   });
 }
 function paintPlayer() {
   const el = document.getElementById("sp-player"); if (!el) return;
-  const a = now, on = audio && !audio.paused;
+  const a = now, on = audio && !audio.paused, K = window.KB, kl = (id, d) => K.label(K.get(id)[0] || d);
   el.classList.toggle("idle", !a);
-  $(".sp-now .sp-art", el).innerHTML = a ? cover(a) : "";
-  $(".sp-now .nm", el).textContent = a ? title(a) : "Nothing playing";
-  $(".sp-now .sub", el).textContent = a ? `${KIND[a.role] || a.role} · ${whose(a)} · ${SOURCES[a.source] || a.source}` : "Pick a sound, or press ↓ to start";
-  $('[data-a="pp"]', el).innerHTML = icon(on ? "pause" : "play");
-  el.querySelectorAll("#sp-mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === smode));
-  $("#sp-d", el).textContent = a ? mmss(audio?.duration || durs.get(a.file)) : "0:00";
-  if (!audio) $("#sp-t", el).textContent = "0:00";
+  if (!a) { el.innerHTML = `<span class="snd-dock-e">${icon("audio-lines")}Pick a sound to hear it. ${esc(kl("sPrev", "ArrowUp"))} and ${esc(kl("sNext", "ArrowDown"))} move through the list, Space plays.</span>`; return; }
+  const p = audio && audio.duration ? audio.currentTime / audio.duration : 0;
+  el.innerHTML = `<button class="snd-ib" data-a="prev" title="Previous (${esc(kl("sPrev", "ArrowUp"))})">${icon("step-back")}</button>
+    <button class="snd-ib snd-ib-pp" data-a="pp" title="${on ? "Pause" : "Play"} (Space)">${icon(on ? "pause" : "play")}</button>
+    <button class="snd-ib" data-a="next" title="Next (${esc(kl("sNext", "ArrowDown"))})">${icon("step-forward")}</button>
+    <b>${esc(title(a))}</b><span class="snd-dock-m">${esc(KIND[a.role] || a.role)} · ${esc(soundLine(a))}</span>
+    <span class="snd-tm" id="sp-t">${mmss(audio?.currentTime || 0)}</span><span class="snd-bar" id="sp-bar" title="Drag to move through the sound (← and →)"><i style="width:${p * 100}%"></i></span><span class="snd-tm" id="sp-d">${mmss(audio?.duration || durs.get(a.file)) || "0:00"}</span>
+    <button class="snd-ib ${smode === "loop" ? "on" : ""}" data-a="loop" aria-pressed="${smode === "loop"}" title="${smode === "loop" ? "Looping this sound. Click to play through the list instead" : "Loop this sound, to hear it again and again. Now it plays on through the list"} (L)">${icon("repeat-1")}</button>
+    <button class="snd-ib" data-a="copy" title="Copy the path">${icon("copy")}</button>`;
+  $('[data-a="prev"]', el).onclick = () => step(-1, true);
+  $('[data-a="next"]', el).onclick = () => step(1);
+  $('[data-a="pp"]', el).onclick = () => toggle();
+  $('[data-a="loop"]', el).onclick = () => setSMode(smode === "loop" ? "through" : "loop");
+  $('[data-a="copy"]', el).onclick = () => now && navigator.clipboard?.writeText(now.file).then(() => window.crToast?.("Path copied"));
+  const bar = $("#sp-bar", el);
+  let drag = false;
+  const seekAt = (e) => { if (!audio || !audio.duration) return; const r = bar.getBoundingClientRect(); audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * audio.duration; };
+  bar.onpointerdown = (e) => { drag = true; bar.setPointerCapture(e.pointerId); seekAt(e); };
+  bar.onpointermove = (e) => drag && seekAt(e);
+  bar.onpointerup = () => (drag = false);
 }
-let actx = null;
-async function loadPeaks(a) {   // the waveform of the sound playing, for the scrubber
+/* The waveforms: each row's sound read once (two at a time), drawn as thin bars; the sound playing lights up as it plays. */
+let actx = null, decoding = 0;
+const peakQ = [];
+function wantPeaks(a) {
+  if (!a || peaks.has(a.file)) return;
+  if (decoding >= 2) { if (!peakQ.includes(a)) peakQ.push(a); return; }
+  decoding++;
+  loadPeaks(a).finally(() => { decoding--; const nx = peakQ.shift(); if (nx) wantPeaks(nx); });
+}
+async function loadPeaks(a) {
   if (peaks.has(a.file)) return;
   peaks.set(a.file, null);
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     const buf = await actx.decodeAudioData(await (await fetch(fileUrl(a.file))).arrayBuffer());
-    const ch = buf.getChannelData(0), n = 160, step = Math.floor(ch.length / n) || 1, out = [];
+    const ch = buf.getChannelData(0), n = 200, step = Math.floor(ch.length / n) || 1, out = [];
     for (let i = 0; i < n; i++) { let m = 0; for (let j = i * step, e = Math.min(ch.length, j + step); j < e; j += 8) m = Math.max(m, Math.abs(ch[j])); out.push(m); }
     const top = Math.max(...out, 0.01); peaks.set(a.file, out.map((v) => v / top));
   } catch { peaks.delete(a.file); }
+  queue.forEach((x, i) => { if (x.file === a.file) drawRow(i); });
 }
-function drawWave() {
-  const cv = document.getElementById("sp-wave"); if (!cv) return;
-  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+function drawRow(i) {
+  const a = queue[i], cv = document.querySelector(`.snd-row[data-i="${i}"] .snd-w`); if (!a || !cv) return;
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const a = now, pk = a && peaks.get(a.file), p = audio && audio.duration ? audio.currentTime / audio.duration : 0;
-  const cs = getComputedStyle(cv), played = cs.getPropertyValue("--wave-on").trim() || CHALK, rest = cs.getPropertyValue("--wave-off").trim() || GREY, head = cs.getPropertyValue("--wave-head").trim() || "#DFFF1A";
-  if (pk) {
-    const n = pk.length, bw = W / n;
-    for (let i = 0; i < n; i++) { const hh = Math.max(1.5, pk[i] * (H - 4)); g.fillStyle = (i + 0.5) / n <= p ? played : rest; g.fillRect(i * bw + 0.5, (H - hh) / 2, Math.max(1, bw - 1.2), hh); }
-  } else { g.fillStyle = rest; g.fillRect(0, H / 2 - 1, W, 2); g.fillStyle = played; g.fillRect(0, H / 2 - 1, W * p, 2); }
-  if (a) { g.fillStyle = head; g.fillRect(Math.round(W * p) - 1, 1, 2, H - 2); }   // the playhead: volt, as the brand allows
+  const cs = getComputedStyle(cv), rest = cs.color, lit = cs.borderTopColor, pk = peaks.get(a.file);
+  const p = i === cur && audio && audio.duration ? audio.currentTime / audio.duration : 0;
+  const n = Math.floor(W / 3);
+  for (let k = 0; k < n; k++) {
+    const v = pk ? pk[Math.min(pk.length - 1, Math.floor((k / n) * pk.length))] : 0.08, hh = Math.max(2, v * (H - 2));
+    g.fillStyle = (k + 0.5) / n <= p ? lit : rest;
+    g.beginPath(); g.roundRect(k * 3 + 0.7, (H - hh) / 2, 1.6, hh, 0.8); g.fill();
+  }
 }
 function onKey(e) {
   if (f.view !== "sound" || !document.getElementById("sp-player")) return false;
@@ -663,7 +740,10 @@ async function reload(main) {
 function drop(files) { uploadAssets(files, $("#main")); return true; }
 window.CR?.command({ id: "as.up", title: "Add files to a film's assets…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => { const b = $('[data-a="upload"]'); if (b) uploadPop(b, $("#main")); }, 500); } });
 if (stockOn()) window.CR?.command({ id: "as.stock", title: "Search assets and free libraries…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => $(".as-search input")?.focus(), 500); } });
-function stop() { closeUpPop(); delete document.body.dataset.dropFilm; if (audio) { audio.onended = null; audio.pause(); audio = null; } cur = -1; now = null; cancelAnimationFrame(raf); durObs?.disconnect(); }
+function stop() {
+  closeUpPop(); delete document.body.dataset.dropFilm; if (audio) { audio.onended = null; audio.pause(); audio = null; } cur = -1; now = null; cancelAnimationFrame(raf); durObs?.disconnect();
+  document.getElementById("sp-player")?.remove(); dockRO?.disconnect(); window.removeEventListener("resize", placeDock); rowsRO?.disconnect(); boxes.clear();
+}
 window.CR?.command({ id: "as.go", title: "Go to Assets", group: "Go to", run: () => (location.hash = "#/assets") });
 window.CR?.command({ id: "as.hf", title: "Assets: Higgsfield generations", group: "Go to", run: () => (location.hash = "#/assets?source=higgsfield") });
 window.CR?.command({ id: "as.el", title: "Assets: ElevenLabs sounds", group: "Go to", run: () => (location.hash = "#/assets?source=elevenlabs") });

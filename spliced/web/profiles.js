@@ -477,7 +477,7 @@ function fromFilm(film) {
       <div class="pf-from-row"><span>Colours</span><div>${pal.length ? `<div class="pf-from-sw">${pal.map((c, i) => `<button type="button" data-i="${i}" style="--c:${esc(c.hex)}" title="${esc(`${c.name ? `${c.name}, ` : ""}${c.hex}: click to drop it from the profile`)}"></button>`).join("")}</div><small>from the film; click one to drop it</small>` : `<small>The film's breakdown names no colours. Add them on the profile's page.</small>`}</div></div>
       <div class="pf-from-row"><span>Type</span><div>${sig.type ? `${esc(sig.type)} <small>read from the film</small>` : `<small>Not read from the film. Choose typefaces on the profile's page.</small>`}</div></div>
       ${moves.length ? `<div class="pf-from-row"><span>Moves</span><div class="pf-from-moves">${moves.map((m) => `<span class="pf-from-move" title="A move the film is known for: its scenes come along as scenes that show the look">${esc(m)}</span>`).join("")}</div></div>` : ""}
-      <p class="meta">Its pace, its moves and the scenes that show them come along, written into the profile's own words for ${esc(SP.ai)}. You can change everything after.</p>
+      <p class="meta" title="Its pace, the scenes that show its moves and a few lines in its own words come along. You can change everything on the profile's page">The rest comes from the film's breakdown: its pace, the scenes that show its moves, and its own words.</p>
     </div>
     <div class="pf-new-foot"><span class="spacer"></span><button type="button" class="icon-btn sm ghost" data-a="cancel" title="Close without making a profile (Esc)">Cancel</button><button class="icon-btn sm primary" data-a="go" title="Make the profile">Save profile</button></div></form></div>`);
   document.body.append(scrim);

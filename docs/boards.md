@@ -14,7 +14,7 @@ Press **New board**, or ask your AI to put one together from a sentence about wh
 
 ## Write the script
 
-- Add scenes from the [Library](library.md) with **+** on a card, or <kbd>B</kbd> while a scene is open.
+- Add scenes from the [Library](library.md) with **Add to** in a card's **⋯**, or <kbd>B</kbd> while a scene is open.
 - Drag a row to reorder.
 - Type straight into any field.
 

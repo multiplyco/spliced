@@ -141,3 +141,42 @@ is my recommendation.
     the `#/settings` page (a tab, a place in history, ⌘K and the person menu go there) and draws the sheet's panel on
     it: the nav of sections, one section, rows as cards. Recommend: keep the page, since a dialog can't be a tab or be
     linked to a section, and Pro's Account section slots in as one more nav item.
+
+38. **Your films: Everyone / Mine and the person on each card (fidelity pass).** Not built: they need accounts, and the
+    open-source app has none. Recommend: a plug-in point later (`SP.who` already draws a person on a reference film's
+    card), not in the engine.
+
+39. **Your films: what New film does with no Home.** Built as a small sheet: what the film is about, the profile, then
+    **Copy prompt** for the person's AI (`/make-film` or `/make-film-hf`), with a line pointing at Films' Make one like
+    this and any plug-in's `build.new` buttons under "Other ways to start". Recommend: keep; a plug-in with a Home (Pro)
+    can take the button over later through the same slot.
+
+40. **Your films: what Filter holds.** Show (All, Building, With notes), Made with (only when a project uses both
+    engines) and Folder (only when it has folders; the same choice as Boards and Assets). Not kept between visits except
+    the folder, as before. Recommend: keep it this small.
+
+41. **Library Filter: the search inside it and Alt-click are gone (fidelity pass).** The prototype's Filter is chips
+    only. Today a search field found a tag by name across every facet, and Alt-click picked "only this one". Every tag
+    is still a chip in the popover (a long facet shows its 12 most used values and **N more**). Recommend: if a large
+    library misses it, let **Search the library** match tag values too (add them to a scene's search text), rather
+    than a second search field.
+
+42. **Library: the counts on Show (Favourites 12, With notes 3) and on Media.** Dropped from sight, as in the
+    prototype; the count of each tag is in its chip's tooltip. Recommend: keep it so.
+
+43. **Library card ⋯: Use for scene N.** The prototype's quick buttons start with **Use for scene N**, for a film being
+    made beside the Library. This app has no such film on the Library page, so it is left out. Recommend: when the film
+    screen's scene picker opens the Library, pass the scene and show it there.
+
+44. **Add reference: its words.** The sheet now looks like the prototype's, but its copy is still `imports.js`'s ("Add
+    references" and a three-line lead), which this pass doesn't own. Recommend: "Add a reference" and the prototype's
+    one line, "Films, images, GIFs and clips. Spliced cuts films into scenes.", with the folder and name options as
+    they are.
+
+45. **A film's page: "used in".** The prototype ends the facts with which of your films borrow from this one ("Acme
+    launch follows it scene by scene"). Not built in this pass: the remove sheet already asks the server what uses a
+    film (`GET /api/references/<film>`). Recommend: the page asks the same once and shows the films in that answer.
+
+46. **A film's page: the browser's video controls are gone.** The picture plays and pauses on a click, a double-click
+    fills the screen, and the scene bar scrubs; there is no volume slider. Recommend: keep, as the prototype; add a
+    mute button on the picture if anyone misses it.

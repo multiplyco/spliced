@@ -23,7 +23,7 @@ const VIEWS = {
   scenes: ["This is your library", () => [
     `Every ${T("scene")} from the films you have added, and the pictures and clips you uploaded.`,
     `Move the pointer across a card to run through it. Click one to open it: it plays just that scene, and says what is on screen, how it moves and how to recreate it.`,
-    `Press <b>+</b> on a card to borrow it for your ${T("board")}, the heart to keep it as a favourite, the pictures button to save it to a collection, and <b>Filter</b> to narrow by any ${T("tag")}. In an open scene, ${K("N")} writes your own note on it, and the note goes into the brief you copy.`,
+    `The pictures button on a card saves it to a collection, and <b>⋯</b> keeps it as a favourite or borrows it for your ${T("board")}. <b>Filter</b> narrows by any ${T("tag")}. In an open scene, ${K("N")} writes your own note on it, and the note goes into the brief you copy.`,
     `Under Library in the sidebar are the films the scenes come from, their moves and styles, the frames you saved, and your collections.`]],
   collection: ["A collection is a mood board", () => [
     `A ${T("collection")} gathers the ${T("scene", "scenes")} that share a look, a client or a mood, like pinning pictures to a board. A scene can be in as many collections as you like.`,

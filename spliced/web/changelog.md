@@ -5,6 +5,33 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A film gets the whole window, and Settings by section
+2026-12-06
+*A film opens large, with what it borrows beside it, the transport under it and its tracks across the foot.*
+
+The tabs are taller and show each film's picture, and the sidebar ends with What's new, Share feedback and you, with
+your menu. Opening a film folds the sidebar away: the film is large, the reference beside it at about half its size,
+the play controls right under the film, and the tracks in one block across the bottom (scenes, words and the music's
+own waveform). **Export** and the button for the right column sit at the end of the title row; ⌘J shows or
+hides the column.
+
+Settings has a list of sections at its left: Workspace, Appearance, Keyboard shortcuts, Service keys, Links, Usage
+analytics and Help. Each setting is a card with its control at the right, and switches turn things on or off.
+
+## A calmer Library, Films and Your films
+2026-12-06
+*The Library's heading is a search and three quiet buttons, and a film's page plays the film beside what it is.*
+
+The Library opens on its scenes with **Search the library**, **Filter**, **Sort** and **Add reference** at the top.
+Filter holds everything you can narrow by: Show (All, Favourites, With notes, Your films), Media, Steal-worthy and
+every tag, as chips; what you chose sits under the heading. Sort holds the orders, the grid or the list, and the
+card size. On a card, the pictures button saves it to a collection, the copy button copies its brief, and **⋯** has
+the rest: favourite, open its film, add it to your board, save the frame as a moment, copy its time.
+
+Films shows each film's length on its picture and its colours as dots. A film's page plays the film at the left
+(click the picture), with its scenes as a bar to scrub, and at the right its palette, look, pace and moves, then
+Make one like this. Your films has its own search, a Filter, and **New film**, which copies a prompt to start one.
+
 ## Assets by where they come from, and rules beside a look
 2026-12-06
 *Assets groups your stills and clips by where they come from, and a profile's page puts the rules your AI learned beside its look.*

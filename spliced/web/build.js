@@ -11,7 +11,7 @@ const statusBtn = (s) => `${dot(s)}<span>${cap(STATUS[s] || s)}</span>${icon("ch
 
 /* ---------- a small popover menu (status picker) ---------- */
 let menu = null;
-function closeMenu() { if (menu) { menu.remove(); menu = null; document.removeEventListener("mousedown", outside, true); document.removeEventListener("keydown", menuKey, true); } }
+function closeMenu() { if (menu) { menu._anchor?.classList.remove("is-open"); menu.remove(); menu = null; document.removeEventListener("mousedown", outside, true); document.removeEventListener("keydown", menuKey, true); } }
 function menuKey(e) { if (menu && e.key === "Escape") { e.stopPropagation(); e.preventDefault(); closeMenu(); } }
 function outside(e) { if (menu && !menu.contains(e.target)) closeMenu(); }
 function openMenu(anchor, items, onPick) {
@@ -133,11 +133,11 @@ function facts(p) {
   const locks = p.beats.filter((b) => b.status === "approved").length;
   const l = p.latest, scenes = sc(p.beats.length);
   const out = [
-    wip ? `<span class="yf-fact yf-wip" title="${esc(`${SP.Ai} is building ${sc(wip)}`)}"><i></i>Building</span>` : "",
+    wip ? `<span class="yf-fact yf-wip" title="${esc(`${SP.Ai} is building ${sc(wip)}`)}"><i></i>${esc(SP.Ai)} is working</span>` : "",
     fresh ? `<span class="yf-fact yf-new" title="${esc(`${sc(fresh)} changed since you last watched ${fresh === 1 ? "it" : "them"}`)}"><i></i>${fresh} new since you looked</span>` : "",
-    notes ? `<span class="yf-fact yf-notes" title="${esc(`${notes} open ${notes === 1 ? "note" : "notes"} on this film`)}">${icon("message-square")}${notes} ${notes === 1 ? "note" : "notes"} open</span>` : "",
+    notes ? `<span class="yf-fact yf-notes" title="${esc(`${notes} open ${notes === 1 ? "note" : "notes"} on this film`)}"><i></i>${notes} ${notes === 1 ? "note" : "notes"} open</span>` : "",
     locks ? `<span class="yf-fact yf-lock" title="${esc(`${locks} of its ${scenes} locked: ${SP.ai} asks before changing ${locks === 1 ? "it" : "them"}`)}">${icon("lock")}${locks}</span>` : "",
-    l?.stale ? `<span class="yf-fact warn" title="${esc(`The scenes' times changed since the latest render, ${l.file}. The next render catches up.`)}">timing changed since the render</span>` : "",
+    l?.stale ? `<span class="yf-fact yf-stale" title="${esc(`The scenes' times changed since the latest render, ${l.file}. The next render catches up.`)}"><i></i>Timing changed since the render</span>` : "",
   ].filter(Boolean);
   // with nothing going on, the film's size and when it was last rendered; otherwise those are a hover away
   const when = l ? `rendered ${ago(l.mtime)}` : "not rendered yet";
@@ -203,12 +203,121 @@ function filmCardMedia(p) {
   return box;
 }
 function stopListPreviews() { document.querySelectorAll(".bx-media video").forEach((v) => { v.pause(); v.removeAttribute("src"); v.load(); }); }
-async function renderList(main) {
+/* Your films: one grid. The heading carries a search, a quiet Filter (what is going on in a film, the engine when the
+   project uses both, the folder when it has folders) and New film. Folders still group the grid, as in Boards and
+   Assets; with none, every film is in one grid, newest first. */
+const YF = { show: "all", engine: "" };
+const ENGINES = { remotion: "Remotion", hyperframes: "HyperFrames" };
+function yfShows(p) {
+  if (YF.engine && p.engine !== YF.engine) return false;
+  if (YF.show === "wip") return p.beats.some((b) => b.status === "wip");
+  if (YF.show === "notes") return p.beats.some((b) => b.review) || (p.pins || 0) > 0;
+  return true;
+}
+let yfPop = null;
+function closeYfPop() { if (!yfPop) return; yfPop.remove(); yfPop = null; document.removeEventListener("mousedown", yfOutside, true); document.removeEventListener("keydown", yfKey, true); document.querySelector("#yf-filter")?.classList.remove("is-open"); }
+function yfOutside(e) { if (yfPop && !yfPop.contains(e.target) && !e.target.closest("#yf-filter")) closeYfPop(); }
+function yfKey(e) { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); closeYfPop(); } }
+function yfFilter(btn, list, redraw) {
+  if (yfPop) { closeYfPop(); return; }
+  const engines = [...new Set(list.map((p) => p.engine))].filter((e) => ENGINES[e]);
+  const seg = (k, opts) => `<div class="lb-seg">${opts.map(([v, l, t]) => `<button class="${YF[k] === v ? "on" : ""}" data-k="${k}" data-v="${v}" title="${esc(t)}">${l}</button>`).join("")}</div>`;
+  const paint = () => {
+    const fold = window.Folders?.any() ? Folders.filter() : null;
+    yfPop.innerHTML = `<div class="lb-fp">
+      <div class="lb-fp-sec"><div class="lb-fp-k">Show</div>${seg("show", [["all", "All", "Every film"], ["wip", "Building", `The films ${SP.ai} is building a scene of`], ["notes", "With notes", "The films with notes still open"]])}</div>
+      ${engines.length > 1 ? `<div class="lb-fp-sec"><div class="lb-fp-k">Made with</div><div class="lb-chips">${engines.map((e) => `<button class="lb-chip ${YF.engine === e ? "on" : ""}" data-k="engine" data-v="${e}" title="${YF.engine === e ? "Every engine again" : `Only the films made with ${ENGINES[e]}`}">${ENGINES[e]}</button>`).join("")}</div></div>` : ""}
+      ${fold != null ? `<div class="lb-fp-sec"><div class="lb-fp-k">Folder</div><div class="lb-chips">${[["", "All", "Everything, folder by folder"], ...Folders.list().map((x) => [x.folder, x.name, `Only what is in ${x.folder}/`]), ["-", "Shared", "Only what is in no folder: shared by all of them"]].map(([v, l, t]) => `<button class="lb-chip ${fold === v ? "on" : ""}" data-k="folder" data-v="${esc(v)}" title="${esc(t)}">${esc(l)}</button>`).join("")}<button class="lb-chip" data-k="folder" data-v="+" title="Make a new folder to sort films, boards and assets into">${icon("plus")}New folder</button></div></div>` : ""}
+    </div>`;
+    yfPop.querySelectorAll("button[data-k]").forEach((b) => (b.onclick = async () => {
+      const k = b.dataset.k, v = b.dataset.v;
+      if (k === "folder") { let val = v; if (val === "+") { val = await Folders.create(); if (!val) return; } localStorage.setItem("cr.folder", val); }
+      else if (k === "engine") YF.engine = YF.engine === v ? "" : v;
+      else YF[k] = v;
+      paint(); redraw();
+    }));
+  };
+  yfPop = h(`<div class="lb-pop" role="dialog" aria-label="Filter your films"></div>`);
+  document.body.append(yfPop); paint();
+  const r = btn.getBoundingClientRect();
+  yfPop.style.top = `${r.bottom + 6}px`; yfPop.style.left = `${Math.max(8, Math.min(r.right - yfPop.offsetWidth, innerWidth - yfPop.offsetWidth - 8))}px`;
+  btn.classList.add("is-open");
+  setTimeout(() => { document.addEventListener("mousedown", yfOutside, true); document.addEventListener("keydown", yfKey, true); });
+}
+/* A film card's ⋯: what can be done to a film from the list (the film screen has the rest) */
+function yfMenu(anchor, p) {
+  const l = p.latest;
+  openMenu(anchor, [
+    { value: "open", html: `${icon("film")}<span class="lbl">Open the film</span>` },
+    { value: "classic", html: `${icon("layout-list")}<span class="lbl">Open in classic Build</span>` },
+    ...(window.Folders?.any() ? [{ value: "folder", html: `${icon("folder")}<span class="lbl">Move to folder…</span><span class="c">${esc(Folders.name(p.folder))}</span>` }] : []),
+    { sep: true },
+    ...(l ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show the render in Finder</span>` }] : []),
+    { value: "code", html: `${icon("folder-open")}<span class="lbl">Open the film's folder</span>` },
+  ], (v) => {
+    if (v === "open") location.hash = `#/build/${p.slug}`;
+    else if (v === "classic") location.hash = `#/classic/${p.slug}`;
+    else if (v === "finder") reveal(l.file);
+    else if (v === "code") reveal(p.dir, "open");
+    else if (v === "folder") openMenu(anchor, Folders.items(p.folder || "", icon, true), async (w) => {
+      const to = await Folders.pick(w);
+      if ((w === "+" && !to) || (to || "") === (p.folder || "")) return;
+      try { await call(`/api/productions/${encodeURIComponent(p.slug)}/folder`, { method: "POST", body: JSON.stringify({ folder: to }) }); toast(to ? `Moved to ${Folders.name(to)}` : "Moved out of its folder"); renderList($("#main")); }
+      catch (e) { toast(`Couldn't move it: ${e.message}`); }
+    });
+  });
+  menu.classList.add("lb-menu");
+  menu._anchor = anchor; anchor.classList.add("is-open");
+  const r = anchor.getBoundingClientRect(); menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;   // (it opens under the ⋯, toward the card)
+}
+/* New film. The open-source app has no Home to start one from, so New film copies a prompt for the person's AI, in
+   the profile they pick, and offers any other way to start a film an installed plug-in brings (SP.slot "build.new"). */
+let nfSheet = null;
+function newFilmSheet() {
+  if (nfSheet) return;
+  const P = window.Profiles, hf = (window.SPLICED || {}).engine === "hyperframes";
+  let prof = P.resolve("");
+  const made = SP.slots("build.new").map((fn) => { try { return fn(); } catch (e) { console.error(e); return null; } }).filter((x) => x && x.label && typeof x.onclick === "function");
+  const sheet = nfSheet = h(`<div class="imp-scrim nf"><div class="imp-sheet lb-sheet nf-sheet" role="dialog" aria-label="New film">
+    <div class="imp-head"><h2>New film</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
+    <p class="lb-sheet-sub">${esc(SP.Ai)} makes it with you: the brief, the ${SP.term("storyboard")}, then the scenes. It shows here as soon as it starts.</p>
+    <label class="lb-field"><span>What is it about?</span><textarea data-a="about" rows="3" placeholder="For example: a 30-second launch film for Acme's one-tap checkout" title="What the film is about: the prompt starts with it"></textarea></label>
+    <div class="lb-field-row"><span>${SP.term("profile", "Profile")}</span><button type="button" class="pf-for lb-picker" data-a="prof" title="The profile the film is made in"></button></div>
+    <p class="lb-sheet-note">Or start from a film you like: open it in <a href="#/films">Films</a> and press Make one like this.</p>
+    ${made.length ? `<div class="nf-starters"><span>Other ways to start</span>${made.map((x, i) => `<button class="lb-btn outline" data-a="start-${i}">${x.icon ? icon(x.icon) : ""}${esc(x.label)}</button>`).join("")}</div>` : ""}
+    <div class="imp-foot"><span class="gap"></span><button class="lb-btn" data-a="no" title="Close (Esc)">Cancel</button>
+      <button class="lb-btn primary" data-a="go" title="Copy the prompt for ${esc(SP.ai)}: paste it to start the film">${icon("copy")}Copy prompt</button></div></div></div>`);
+  document.body.append(sheet);
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const about = $('[data-a="about"]', sheet), pb = $('[data-a="prof"]', sheet);
+  const paint = () => { const p = prof !== P.NONE && P.get(prof);
+    pb.innerHTML = `<span class="pf-dots">${p ? (p.palette || []).slice(0, 3).map((c) => `<i style="background:${esc(c.hex)}"></i>`).join("") || `<i class="none"></i>` : `<i class="none"></i>`}</span><span class="nm">${esc(p ? p.name : "No profile")}</span>${icon("chevron-down")}`; };
+  const close = () => { if (nfSheet !== sheet) return; nfSheet = null; removeEventListener("hashchange", close); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  addEventListener("hashchange", close);
+  pb.onclick = (e) => { e.stopPropagation(); P.pick(pb, prof, (v) => { prof = v; paint(); }); };
+  $('[data-a="x"]', sheet).onclick = close; $('[data-a="no"]', sheet).onclick = close;
+  sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
+  sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $('[data-a="go"]', sheet).click(); });
+  made.forEach((x, i) => { const b = $(`[data-a="start-${i}"]`, sheet); b.title = x.title || x.label; b.onclick = (e) => { close(); try { x.onclick(e); } catch (er) { console.error(er); toast(er.message || String(er)); } }; });
+  $('[data-a="go"]', sheet).onclick = () => {
+    const said = about.value.trim().replace(/\.$/, ""), r = P.resolve(prof), p = r !== P.NONE && P.get(r);
+    const text = [
+      `${hf ? "/make-film-hf" : "/make-film"} A new film for this project. ${said ? `What it is about: ${said}.` : "Ask me what it is about before anything else."}`,
+      p ? `Profile: ${p.name}. Make it in this profile: read \`${SP.cmd("profile", "show", r)}\` first. Its look, its motion (built on \`${p.motion.base}\`) and its rules win over the kit's defaults.`
+        : "Profile: none chosen yet. Ask me what it should look like, or borrow the look of scenes in the Spliced Library.",
+      "Follow the skill: the brief, then a storyboard I say yes to, before any code. Start the film the way the skill says, so it shows in Spliced under Your films, where I watch it and leave notes.",
+    ].join("\n");
+    copy(text, `Copied: paste it to ${SP.ai} to start the film`);
+    close();
+  };
+  paint(); about.focus();
+}
+async function renderList(main, keepFilter = false) {
   stop(); const my = ++gen;
+  if (!keepFilter) closeYfPop();   // (a choice in the Filter draws the list again under it, open)
   main.innerHTML = "";
-  const head = h(`<div class="view-head"><h1>Your films</h1><span class="meta"></span></div>`);
+  const head = h(`<div class="view-head lh"><h1>Your films</h1><span class="meta"></span><span class="spacer"></span></div>`);
   main.append(head);
-  starters(head);
   let list;
   try { list = await call("/api/productions"); }
   catch { main.append(h(`<div class="empty">Spliced's server isn't answering. Start it with <b>${SP.cmd("open")}</b>.</div>`)); return; }
@@ -216,78 +325,71 @@ async function renderList(main) {
   // films that so far exist only in another git worktree (a Conductor workspace): shown last, with the renders that came here
   const away = list.filter((p) => p.workspace);
   list = list.filter((p) => !p.workspace);
-  // With folders, a group per folder (the renderer is a tag on each film); without, one per renderer, as before.
   const byFolder = window.Folders?.any();
-  if (byFolder) main.append(Folders.chips(() => renderList(main), Folders.count(list, (p) => p.folder)));
-  const ENGINES = { remotion: "Remotion", hyperframes: "HyperFrames" };
+  const filterOn = YF.show !== "all" || !!YF.engine || (byFolder && Folders.filter() !== "");
+  const fb = h(`<button class="lb-btn ${filterOn ? "is-active" : ""}" id="yf-filter" title="Filter your films: what is going on in them${byFolder ? ", their folder" : ""}">${icon("sliders")}<span>${filterOn ? "Filter · on" : "Filter"}</span></button>`);
+  const nb = h(`<button class="lb-btn primary" id="yf-new" title="New film: copy a prompt for ${esc(SP.ai)} to start one, in the profile you pick">${icon("plus")}New film</button>`);
+  head.append(fb, nb);
+  fb.onclick = () => yfFilter(fb, list, () => renderList(main, true));
+  if (yfPop) fb.classList.add("is-open");
+  nb.onclick = () => newFilmSheet();
+  const shown = list.filter(yfShows);
+  // With folders, a group per folder, as in Boards and Assets; without, one grid
   const sets = byFolder
-    ? Folders.groups(list, (p) => p.folder).map((g) => [g.name, g.folder ? `${g.folder}/: renders go to ${g.folder}/renders/` : "Films in no folder", g.items, g.folder])
-    : [["remotion", "remotion/src/films"], ["hyperframes", "videos"]].map(([eng, dir]) => [ENGINES[eng], `${dir}/`, list.filter((p) => p.engine === eng), null])
-      .filter((x, _, all) => x[2].length || !all.some((y) => y[2].length) && x[0] === ENGINES[(window.SPLICED || {}).engine || "remotion"]);
-  // one engine in use: its films with no heading; none yet: one empty card
-  const oneSet = !byFolder && sets.length === 1;
+    ? Folders.groups(shown, (p) => p.folder).map((g) => [g.name, g.folder ? `${g.folder}/: renders go to ${g.folder}/renders/` : "Films in no folder", g.items, g.folder])
+    : [["", "", shown, null]];
+  const card = (p, i, away = false) => {
+    const l = p.latest, ws = p.workspace, tag = away ? "div" : "a";
+    const el = h(`<${tag} class="bx-film yf-film ${away ? "bx-away" : ""}" ${away ? `role="button" tabindex="0" title="${esc(l ? `Play ${l.name} (it is in ${l.file.replace(/^@main\//, "")})` : "Not rendered yet")}"` : `href="#/build/${esc(p.slug)}" title="${esc(`${p.title}: open it. Made with ${ENGINES[p.engine] || p.engine}`)}"`} style="animation-delay:${Math.min(i, 20) * 22}ms" data-search="${esc([p.title, p.slug, p.message, p.board, p.profile, p.engine, ...(ws ? [ws.branch, ws.name] : p.beats.map((b) => `${b.id} ${b.title} ${b.review || ""} ${b.status}`))].join(" "))}">
+      <div class="top"><h3>${esc(p.title)}</h3>${ws ? `<span class="bx-eng" title="Being made in the workspace ${esc(ws.name)}, on the branch ${esc(ws.branch)}">${esc(ws.name)}</span>` : ""}</div>
+      <div class="k foot">${facts(p)}</div>
+    </${tag}>`);
+    const media = filmCardMedia(p);
+    el.prepend(media);
+    if (p.beats.some((b) => b.status === "wip")) media.append(h(`<span class="yf-making" title="${esc(`${SP.Ai} is building a scene of it`)}"><i></i>Building</span>`));
+    if (!away) {
+      const more = h(`<button class="yf-more" title="More: open it in classic Build${byFolder ? ", move it to a folder" : ""}, show its render or its folder" aria-label="More">${icon("ellipsis")}</button>`);
+      media.append(more);
+      more.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); yfMenu(more, p); });
+    } else {
+      const open = h(`<button class="yf-more" title="${esc(`Open ${ws.name}${ws.branch && ws.branch !== ws.name ? ` (${ws.branch})` : ""} in Spliced at this film, to review it and leave notes there`)}" aria-label="Open it there">${icon("external-link")}</button>`);
+      media.append(open);
+      const play = () => (l ? reveal(l.file, "open") : toast(`${p.title} has no render yet`));
+      el.addEventListener("click", (e) => { if (!e.target.closest(".yf-more")) play(); });
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter") play(); });
+      open.addEventListener("click", (e) => { e.stopPropagation(); SP.openIn({ ...ws, label: ws.name }, `#/build/${p.slug}`).catch((er) => toast(er.message, 6000)); });
+    }
+    return el;
+  };
   for (const [label, tip, all, folder] of sets) {
     const items = all.slice().sort((a, b) => b.updated - a.updated);
     if (byFolder && !items.length && Folders.filter() === "") continue;   // (an empty folder shows when it's the one asked for)
-    if (!oneSet) main.append(h(`<h2 class="bx-group" title="${esc(tip)}">${esc(label)}<span>${items.length}</span>${byFolder && folder ? `<button class="bx-gfinder" title="Show ${esc(folder)}/ in Finder">${icon("folder-open")}</button>` : ""}</h2>`));
-    if (!oneSet) main.lastElementChild.querySelector(".bx-gfinder")?.addEventListener("click", () => reveal(folder, "open"));
+    if (byFolder) {
+      main.append(h(`<h2 class="bx-group" title="${esc(tip)}">${esc(label)}<span>${items.length}</span>${folder ? `<button class="bx-gfinder" title="Show ${esc(folder)}/ in Finder">${icon("folder-open")}</button>` : ""}</h2>`));
+      main.lastElementChild.querySelector(".bx-gfinder")?.addEventListener("click", () => reveal(folder, "open"));
+    }
     if (!items.length) {
       main.append(h(byFolder ? `<div class="empty">No film in ${esc(label)} yet. Open a film and choose <b>Move to folder</b> in its menu, or start one from a board that is in this folder.</div>`
-        : `<div class="empty">No film yet. Open a film in the <a href="#/films"><b>Library</b></a> and press <b>Make one like this</b>, or ask ${SP.ai} to make one. Each film opens here, large, beside the scene it borrows.</div>`));
+        : list.length ? `<div class="empty">No film matches the filter. <button class="vs-clear" data-a="unfilter">Show every film</button></div>`
+        : `<div class="empty">No film yet. Press <b>New film</b>, or open a film in the <a href="#/films"><b>Library</b></a> and press <b>Make one like this</b>. Each film opens here, large, beside the scene it borrows.</div>`));
+      main.lastElementChild.querySelector('[data-a="unfilter"]')?.addEventListener("click", () => { YF.show = "all"; YF.engine = ""; renderList(main); });
       continue;
     }
-    const grid = h(`<div class="bx-films"></div>`);
-    items.forEach((p, i) => {
-      const l = p.latest;
-      const el = h(`<a class="bx-film yf-film" href="#/build/${esc(p.slug)}" style="animation-delay:${Math.min(i, 20) * 22}ms" data-search="${esc([p.title, p.slug, p.message, p.board, p.profile, p.engine, ...p.beats.map((b) => `${b.id} ${b.title} ${b.review || ""} ${b.status}`)].join(" "))}">
-        <div class="top"><h3>${esc(p.title)}</h3>${byFolder ? `<span class="bx-eng" title="Made with ${ENGINES[p.engine] || p.engine}">${ENGINES[p.engine] || p.engine}</span>` : ""}</div>
-        <div class="k foot">${facts(p)}<span class="spacer"></span>${l ? `<button class="bx-ffinder" title="Show ${esc(l.file)} in Finder">${icon("folder-open")}</button>` : ""}</div>
-      </a>`);
-      el.prepend(filmCardMedia(p));
-      $(".bx-ffinder", el)?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); reveal(l.file); });
-      grid.append(el);
-    });
+    const grid = h(`<div class="bx-films yf-grid"></div>`);
+    items.forEach((p, i) => grid.append(card(p, i)));
     main.append(grid);
   }
-  const awayShown = away.filter((p) => !window.Folders?.any() || Folders.matches(p.folder)).sort((a, b) => b.updated - a.updated);
+  const awayShown = away.filter((p) => !window.Folders?.any() || Folders.matches(p.folder)).filter(yfShows).sort((a, b) => b.updated - a.updated);
   if (awayShown.length) {
     main.append(h(`<h2 class="bx-group" title="Films that are only in another copy of this project so far (a git worktree, such as a Conductor workspace, or the main checkout). Their renders are shared; the film itself arrives when its branch is merged. Open one there to review it.">In other workspaces<span>${awayShown.length}</span></h2>`));
-    const grid = h(`<div class="bx-films"></div>`);
-    awayShown.forEach((p, i) => {
-      const l = p.latest, ws = p.workspace;
-      const el = h(`<div class="bx-film yf-film bx-away" role="button" tabindex="0" title="${esc(l ? `Play ${l.name} (it is in ${l.file.replace(/^@main\//, "")})` : "Not rendered yet")}" style="animation-delay:${Math.min(i, 20) * 22}ms" data-search="${esc([p.title, p.slug, p.message, ws.branch, ws.name].join(" "))}">
-        <div class="top"><h3>${esc(p.title)}</h3><span class="bx-eng" title="Being made in the workspace ${esc(ws.name)}, on the branch ${esc(ws.branch)}">${esc(ws.name)}</span></div>
-        <div class="k foot">${facts(p)}<span class="spacer"></span>${l ? `<button class="bx-ffinder" title="Show ${esc(l.file)} in Finder">${icon("folder-open")}</button>` : ""}<button class="bx-ffinder bx-open" title="${esc(`Open ${ws.name}${ws.branch && ws.branch !== ws.name ? ` (${ws.branch})` : ""} in Spliced at this film, to review it and leave notes there`)}">${icon("external-link")}</button></div>
-      </div>`);
-      el.prepend(filmCardMedia(p));
-      const play = () => (l ? reveal(l.file, "open") : toast(`${p.title} has no render yet`));
-      el.addEventListener("click", (e) => { if (!e.target.closest(".bx-ffinder")) play(); });
-      $(".bx-open", el).addEventListener("click", (e) => { e.stopPropagation(); SP.openIn({ ...ws, label: ws.name }, `#/build/${p.slug}`).catch((er) => toast(er.message, 6000)); });
-      el.addEventListener("keydown", (e) => { if (e.key === "Enter") play(); });
-      $(".bx-ffinder:not(.bx-open)", el)?.addEventListener("click", (e) => { e.stopPropagation(); reveal(l.file); });
-      grid.append(el);
-    });
+    const grid = h(`<div class="bx-films yf-grid"></div>`);
+    awayShown.forEach((p, i) => grid.append(card(p, i, true)));
     main.append(grid);
   }
   if (list.length || awayShown.length) ViewSearch.attach(head, "build", { placeholder: "Search your films", cards: ".bx-films .bx-film",
     count: (n, total, q) => (head.querySelector(".meta").textContent = q ? `${n} of ${total} films` : ""),
     // a group whose films are all filtered out goes with them (its heading is the grid's own neighbour)
-    after: (root, q) => root.querySelectorAll(".bx-films").forEach((g) => g.previousElementSibling?.classList.toggle("vs-hide", !!q && !g.querySelector(".bx-film:not(.vs-hide)"))) });
-}
-
-/* Other ways to start a film, from installed plug-ins (core.js, SP.slot "build.new"): a button each in the list's
-   heading. One whose function fails is left out. */
-function starters(head) {
-  const made = SP.slots("build.new").map((fn) => { try { return fn(); } catch (e) { console.error(e); return null; } })
-    .filter((x) => x && x.label && typeof x.onclick === "function");
-  if (!made.length) return;
-  head.append(h(`<span class="spacer"></span>`));
-  made.forEach((x, i) => {
-    const b = h(`<button class="icon-btn sm${i === made.length - 1 ? " primary" : ""}" data-a="start-${i}">${x.icon ? icon(x.icon) : ""}${esc(x.label)}</button>`);
-    b.title = x.title || x.label;
-    b.onclick = (e) => { try { x.onclick(e); } catch (er) { console.error(er); toast(er.message || String(er)); } };
-    head.append(b);
-  });
+    after: (root, q) => root.querySelectorAll(".bx-films").forEach((g) => { const hd = g.previousElementSibling; if (hd?.matches(".bx-group")) hd.classList.toggle("vs-hide", !!q && !g.querySelector(".bx-film:not(.vs-hide)")); }) });
 }
 
 /* ---------- one film ---------- */

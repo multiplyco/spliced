@@ -43,6 +43,17 @@ as it is because I wasn't sure is in `QUESTIONS.md`.
 | Two groups, Remotion and HyperFrames, each with an empty box when it has no film (`build.js:225`) | One grid with no heading when the project uses one engine; both headings only when it has films in both; folders as before | Clear simplification: an empty "HyperFrames 0" box beside a Remotion project said nothing |
 | "No film in production yet... Start from a board" | "No film yet. Open a film in the Library and press Make one like this, or ask your AI" | Boards are off the sidebar; Make one like this is the way in |
 | "times changed" on a card | "timing changed since the render" | Says what it means |
+| Heading: title, then search (232 px), plug-in start buttons (`build.js` `starters`) | 26 px title; at its right a 264 px search, **Filter** and **New film** (the one volt button) | Matches the prototype (the founder's design pass, `your-films.png`) |
+| The prototype's **Everyone / Mine** and the person avatar on each card | Not built | Needs accounts, which the open-source app has no idea of. Logged in QUESTIONS.md |
+| Folder chips above the grid (`Folders.chips`) | In **Filter**, under Folder (All, each folder, Shared, New folder); the same `cr.folder` choice Boards and Assets share. Folder headings stay | Calmer: one Filter button instead of a row of chips. Matches the prototype |
+| Two engine groups when a project has films in both | One grid; **Filter**, Made with: Remotion or HyperFrames (shown only when both are used); the engine is in a card's hover title | Matches the prototype's one grid |
+| (none) | **Filter**, Show: All, Building, With notes | The facts line's two states worth finding, in the prototype's Show row |
+| The `build.new` plug-in buttons in the heading | In the **New film** sheet, under "Other ways to start" | New film is the one way in; a plug-in's way sits beside the prompt |
+| (none) | **New film** sheet: what it is about, the profile (`Profiles.pick`), a line to Films' Make one like this, then **Copy prompt** (`/make-film` or `/make-film-hf`, the profile's line, "brief, then a storyboard I say yes to") | The open-source app has no Home to start from; copying a prompt for the person's AI is what it can honestly do. Logged in QUESTIONS.md |
+| A panel-less card with a hairline box, 14.5 px name, facts line with icons | The prototype's card: 16:9 picture with a 1 px inner line, duration bottom right (20 px, Inter tabular), 13.5 px name, 12.5 px facts in the tertiary colour with a dot per fact (pulsing amber for building, a ring for notes, volt ring for new, amber ring for timing), 4 a row, 28 px between rows | Matches the prototype |
+| **Building** only in the facts line | Also a **Building** pill at the picture's top left, and the facts line says "Your AI is working" | Matches the prototype |
+| The Finder button at the right of the facts line on hover | A white **⋯** on the picture's top right on hover: Open the film, Open in classic Build, Move to folder…, Show the render in Finder, Open the film's folder | Matches the prototype's card menu (`your-films-menu.png`), with what the engine can do (no rename, duplicate or delete exist) |
+| In other workspaces: an open button at the right of the facts line | The same, as the white button on the picture | Same place as every card's ⋯ |
 
 ## The film screen (`#/build/<slug>`, new: `web/filmview.js`, `filmview.css`)
 

@@ -242,12 +242,14 @@ def whats_new_with_a_plugin(browser, tmp, env):
         check("⌘K finds it", "Stand-in" in listed and "Go to Stand-in" in listed, listed[:200])
         page.keyboard.press("Escape")
 
-        # another way to start a film (SP.slot "build.new"): a button in Build's list heading; one that fails is left out
+        # another way to start a film (SP.slot "build.new"): a button in Your films' New film sheet; one that fails is left out
         page.evaluate("() => { location.hash = '#/build' }")
         page.wait_for_selector("#main .view-head h1:has-text('Your films')", timeout=5000)
-        btns = page.evaluate("() => [...document.querySelectorAll('#main .view-head button[data-a^=start-]')].map(b => b.textContent + '|' + b.title)")
-        check("a plug-in's way to start a film is a button in Your films' heading, with its title", btns == ["From the stand-in|Start a film the stand-in's way"], str(btns))
-        page.click('#main .view-head button[data-a="start-0"]')
+        page.click("#yf-new")
+        page.wait_for_selector(".nf-sheet", timeout=5000)
+        btns = page.evaluate("() => [...document.querySelectorAll('.nf-sheet button[data-a^=start-]')].map(b => b.textContent + '|' + b.title)")
+        check("a plug-in's way to start a film is a button in New film, with its title", btns == ["From the stand-in|Start a film the stand-in's way"], str(btns))
+        page.click('.nf-sheet button[data-a="start-0"]')
         check("it runs the plug-in's own action", page.evaluate("() => window.Standin.started") is True, "")
         check("no errors with a plug-in's view", not errs, "; ".join(errs[:3]))
     finally:
@@ -604,6 +606,21 @@ def main():
             yf = page.evaluate("() => [...document.querySelectorAll('.bx-films .yf-film')].map(e => ({ facts: !!e.querySelector('.yf-facts'), strip: !!e.querySelector('.bx-strip'), href: e.getAttribute('href') }))")
             check("Your films: every card has its facts line, no status strip, and opens the film screen",
                   yf and all(x["facts"] and not x["strip"] for x in yf) and all((x["href"] or "#/build/").startswith("#/build/") for x in yf), str(yf))
+            # New film: a sheet that copies a prompt for the person's AI, with what the film is about in it
+            page.click("#yf-new")
+            page.wait_for_selector(".nf-sheet textarea", timeout=5000)
+            page.fill(".nf-sheet textarea", "a launch film for Acme")
+            page.click('.nf-sheet [data-a="go"]')
+            page.wait_for_function("() => !document.querySelector('.nf-sheet') && /start the film/.test(document.getElementById('toast').textContent)", timeout=5000)
+            said = page.evaluate("() => navigator.clipboard.readText().catch(() => '')")
+            check("New film copies a prompt that starts the film with what it is about", not said or ("/make-film" in said and "a launch film for Acme" in said), said[:120])
+            page.click("#yf-filter")
+            page.wait_for_selector(".lb-pop .lb-seg button[data-v='notes']", timeout=5000)
+            page.click(".lb-pop .lb-seg button[data-v='notes']")
+            page.wait_for_timeout(300)
+            check("Your films' Filter narrows the grid and says it is on", "on" in page.inner_text("#yf-filter") and page.evaluate("() => document.querySelectorAll('.bx-films .yf-film').length") < len(yf) + 1, page.inner_text("#yf-filter"))
+            page.click(".lb-pop .lb-seg button[data-v='all']")
+            page.click("#yf-filter")
             # the Library: a card's quiet Copy prompt copies the scene's brief
             page.evaluate("h => { location.hash = h }", "#/scenes")
             page.wait_for_selector(".grid.lib .card .quick [data-a='copy']", timeout=8000)

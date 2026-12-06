@@ -91,3 +91,16 @@ is my recommendation.
 
 25. **Make a profile from this film: where you land.** Built as the spec says: you stay on the film, with **Open** in the
     toast. Today it opened the new profile's page. Recommend the spec's way: the next step is usually back to the film.
+
+26. **Your films: Everyone / Mine and the person on each card (fidelity pass).** Not built: they need accounts, and the
+    open-source app has none. Recommend: a plug-in point later (`SP.who` already draws a person on a reference film's
+    card), not in the engine.
+
+27. **Your films: what New film does with no Home.** Built as a small sheet: what the film is about, the profile, then
+    **Copy prompt** for the person's AI (`/make-film` or `/make-film-hf`), with a line pointing at Films' Make one like
+    this and any plug-in's `build.new` buttons under "Other ways to start". Recommend: keep; a plug-in with a Home (Pro)
+    can take the button over later through the same slot.
+
+28. **Your films: what Filter holds.** Show (All, Building, With notes), Made with (only when a project uses both
+    engines) and Folder (only when it has folders; the same choice as Boards and Assets). Not kept between visits except
+    the folder, as before. Recommend: keep it this small.

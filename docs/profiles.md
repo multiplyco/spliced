@@ -7,13 +7,13 @@ order: 10
 
 A profile is a look your films are made in: your company's own, or one you want to try. It holds a palette, typefaces, a motion, a few words in your own voice, the scenes that show the look, and the rules your AI learns while making films in it. **Profiles** is in the sidebar.
 
-Each card shows the profile's name in its own typeface on its own colours, its palette, its typeface and how many rules it has learned. Point at a card and the look plays, with its motion.
+Each card shows the profile's logo, when what it was drafted from holds one (a file with `logo` in its name), or else its name in its own typeface on its own colours; then its palette, its typeface and how many rules it has learned. Point at a card and the look plays, with its motion. Drop files or a link anywhere on Profiles to draft a new one from them.
 
 ## Make one
 
 **New profile** offers three ways in:
 
-- **From files or a website**: drop a brand book, a logo, screenshots, a film or a JSON or HTML export of a site on it, and your AI fills it in from them: palette, typefaces, motion, its own words and its rules. Or give it a website: type its address, or drag a link onto Profiles. Spliced reads what the site really uses, and your AI drafts the profile from that (see [From a website](#from-a-website)).
+- **From a site or files**: drop a brand book, a logo, screenshots, a film or a JSON or HTML export of a site on it, and your AI fills it in from them: palette, typefaces, motion, its own words and its rules. Or give it a website: type its address, or drag a link onto Profiles. Spliced reads what the site really uses, and your AI drafts the profile from that (see [From a website](#from-a-website)).
 - **From a film in the Library**, which brings its palette, type and moves.
 - **Blank**, to choose everything yourself.
 
@@ -31,7 +31,7 @@ Then tell your AI what to change in your own words, and it does; then the scenes
 
 ## From a website
 
-Type a website's address under **From files or a website** (or under **Drafted from** on a profile's page), drag a link from your browser onto Profiles, or paste one there. Spliced opens that one page and reads:
+Type a website's address under **From a site or files** (or under **Drafted from** on a profile's page), drag a link from your browser onto Profiles, or paste one there. Spliced opens that one page and reads:
 
 - **Colours**: the ones its CSS uses, counted, with the names the site gives them, and how much of the first screen each covers.
 - **Typefaces**: the ones it sets and the ones it loads (Google Fonts, its own font files), and how its headlines, text and buttons are drawn: size, weight, spacing, corners.

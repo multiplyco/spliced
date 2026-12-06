@@ -123,6 +123,12 @@ classic Build**) while the new screen settles. Everything below is "today in cla
 | Rules: a numbered list, "from X", an x always shown, Add rule button (`profiles.js:827`, `:647`) | One rule a line with where it came from and its date under it, **Forget this rule** on hover; an **Add a rule** field, Enter adds (the Add rule button stays) | Spec 7 rows. Rules stay in the profile (`profile learn/forget`, unchanged) |
 | **Ask your AI** volt (`profiles.js:637`) | Same button, quiet | One volt per screen at most (spec 1); on this page the switch already carries volt |
 | Explainer: "its page has Start a profile" (`explain.js:51`) | "its page has Make a profile from this film" | The film page's decided name |
+| *Design pass: the list and New profile* | | |
+| "Profiles" alone, the button at its right | 26 px heading with a line under it ("The looks your films are made in. Each keeps its colours, type, motion and the rules your AI learned."), **New profile** as the prototype's ghost button | Matches the prototype (the founder's design pass) |
+| Cards in an auto grid, 1 px border, the cover the name in its typeface on its first colour | Three columns, gap 20, an inner ring, padding 10/10/14, 14 px corners. The cover is the profile's logo when its sources hold one (a file named like `*logo*`), else its name in its typeface on its colours, larger (34 px). The look still plays on hover | Matches the prototype (the founder's design pass). The logo is found by file name (QUESTIONS.md) |
+| Body: Default as a volt-less chip, dots with a ring, the font named in its own face | **Default** as the prototype's small boxed badge; 12 px round swatches, each titled with its colour; the font named in plain type at the right; "N rules learned" | Matches the prototype (the founder's design pass) |
+| A drop zone ("Drop a brand book, logo or screenshots here") and a footnote under the cards | Gone while there are profiles; dropping files or a link anywhere on Profiles still drafts one. With no profiles the drop zone stays as the empty state | Matches the prototype (the founder's design pass); the page itself takes the drop |
+| Menu: "From files or a website…", "From a film in the Library…", "Blank" | "From a site or files…", "From a film in the Library…", "Blank…", each with its icon; the sheet's first way is named the same | Matches the prototype's words (the founder's design pass); Blank kept (the prototype has no Blank) |
 
 ## Make a profile from this film (`Profiles.create(film)`)
 

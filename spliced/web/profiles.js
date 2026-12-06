@@ -381,7 +381,7 @@ function newSheet({ film = null, files = null, site = "", how: way = "" } = {}) 
     <div class="pf-new-body">
       <label class="pf-new-name"><span>Name</span><input placeholder="Your company, or the look you want" aria-label="Name" title="What the app and ${esc(SP.ai)} call it"></label>
       <div class="pf-new-ways">
-        <button data-how="files" title="${esc(SP.Ai)} reads a brand book, logo, screenshots, a film or your website and fills the profile in">${icon("upload")}<b>From files or a website</b><small>A brand book, logo, screenshots, a film, or a website. ${esc(SP.Ai)} fills it in.</small></button>
+        <button data-how="files" title="${esc(SP.Ai)} reads a brand book, logo, screenshots, a film or your website and fills the profile in">${icon("link-2")}<b>From a site or files</b><small>A brand book, logo, screenshots, a film, or a website. ${esc(SP.Ai)} fills it in.</small></button>
         <button data-how="film" title="Take a film's palette, type and moves from your library" ${films.length ? "" : "disabled"}>${icon("film")}<b>From a film</b><small>${films.length ? "Its palette, type and moves, from your library." : "Add a reference film first."}</small></button>
         <button data-how="blank" title="Set the colours, typefaces and motion yourself">${icon("plus")}<b>Blank</b><small>Choose everything yourself, or ask ${esc(SP.ai)} later.</small></button>
       </div>
@@ -526,8 +526,8 @@ async function render(main, slug) {
   document.body.dataset.dropProfile = "a new profile";
   if (slug) return detail(main, slug);
   main.innerHTML = "";
-  const head = h(`<div class="view-head"><h1>Profiles</h1><span class="spacer"></span>
-    <button class="icon-btn sm ghost" data-a="new" title="A new profile: from files or a website, from a film in the Library, or blank">${icon("plus")}New profile</button></div>`);
+  const head = h(`<div class="view-head pf-list-head"><div class="pf-titles"><h1>Profiles</h1><p>The looks your films are made in. Each keeps its colours, type, motion and the rules ${esc(SP.ai)} learned.</p></div><span class="spacer"></span>
+    <button class="pf-new-btn" data-a="new" title="A new profile: from a website or files, from a film in the Library, or blank. Or drop a brand book or a link anywhere here">${icon("plus")}New profile</button></div>`);
   head.querySelector('[data-a="new"]').onclick = (e) => newMenu(e.currentTarget);
   main.append(head);
   const dz = dropZone("Drop a brand book, a film or a link to your website to draft a profile");
@@ -547,7 +547,7 @@ async function render(main, slug) {
     const c = h(`<a class="pf-card" href="#/profiles/${esc(p.slug)}" title="${esc(`Open ${p.name}${p.about ? `: ${p.about}` : ""}`)}">
       <div class="pf-cover"></div>
       <div class="pf-body"><div class="pf-t"><b>${esc(p.name)}</b>${p.slug === def ? `<span class="pf-badge on" title="Briefs start in this profile">Default</span>` : ""}${p.local ? `<span class="pf-badge" title="Kept in this worktree's own profiles/ only, so other workspaces don't see it. ${esc(SP.cmd("profile", "move-home", p.slug))} moves it to the main checkout, where every workspace shares it">Local</span>` : ""}${awayBadge(p)}</div>
-      <div class="pf-meta"><span class="pf-dots">${p.palette.length ? dots(p.palette, 6) : ""}</span><span class="pf-meta-font" ${p.font ? `style="font-family:${esc(faceCss(p.font))}"` : ""}>${esc(p.font || "")}</span></div>
+      <div class="pf-meta"><span class="pf-pal">${(p.palette || []).slice(0, 6).map((c) => `<i style="background:${esc(c.hex)}" title="${esc(`${c.hex}${c.name ? ` ${c.name}` : ""}`)}"></i>`).join("")}</span><span class="pf-meta-font" title="${esc(p.font ? `Headlines in ${p.font}` : "No typeface chosen yet")}">${esc(p.font || "")}</span></div>
       <div class="pf-learned" title="${esc(`${learned}. It also keeps ${p.scenes.length} scene${p.scenes.length === 1 ? "" : "s"} that show the look`)}">${esc(learned)}</div></div></a>`);
     if (p.font_source === "google") googleFace(p.font);
     const who = SP.who({ kind: "profile", id: p.slug, where: "card" });   // (a plug-in's, core.js)
@@ -557,13 +557,14 @@ async function render(main, slug) {
   }
   main.append(grid);
   if (away.children.length) main.append(h(`<h2 class="bx-group" title="Profiles another copy of this project keeps (a git worktree, such as a Conductor workspace, or the main checkout). A film here can be made in one; changing one brings a copy into this workspace first, and this branch carries it">In other workspaces</h2>`), away);
-  dz.classList.add("small", "pf-list-drop");
-  main.append(dz);
-  main.append(h(`<p class="pf-foot">Every brief you copy can choose a profile, or <b>No profile</b> to copy the reference as it is. Briefs start in the default.</p>`));
 }
-/* A card's cover: the profile's name in its own typeface on its own background, still; its look plays while the pointer
-   is on the card. A profile with three scenes that show the look shows them instead. */
+/** A profile's logo, when one of its sources is named as one (acme-logo.png, Logo.svg). */
+const logoOf = (p) => (p.sources || []).find((x) => x.kind === "image" && /(^|[^a-z])logo/i.test(x.name));
+/* A card's cover: its logo, when it was drafted from one; else three scenes that show the look; else the profile's name
+   in its own typeface on its own background. A cover without a picture plays the look while the pointer is on the card. */
 function cover(p, card) {
+  const logo = logoOf(p);
+  if (logo) return h(`<div class="pf-cover-in logo" style="--bg:${esc(roles(p.palette).bg)}"><img alt="" src="${esc(SP.fileUrl(logo.file))}"></div>`);
   if (p.scenes.length >= 3) { const el = h(`<div class="pf-cover-in scenes">${thumbs(p.scenes, 3)}</div>`); return el; }
   const r = roles(p.palette), el = h(`<div class="pf-cover-in still" style="--bg:${esc(r.bg)};--ink:${esc(r.ink)};--ac:${esc(r.accent)}"><span class="pf-cover-n" ${p.font ? `style="font-family:${esc(faceCss(p.font))}"` : ""}>${esc(p.name)}</span><span class="pf-cover-dots">${(p.palette || []).slice(1, 6).map((c) => `<i style="background:${esc(c.hex)}"></i>`).join("")}</span></div>`);
   let st = null;
@@ -575,9 +576,9 @@ function cover(p, card) {
 function newMenu(anchor) {
   const films = CR.films();
   CR.menu(anchor, [
-    { value: "files", html: `${icon("upload")}<span class="lbl">From files or a website…</span>` },
+    { value: "files", html: `${icon("link-2")}<span class="lbl">From a site or files…</span>` },
     { value: "film", html: `${icon("film")}<span class="lbl">From a film in the Library…</span>${films.length ? "" : `<span class="c">add one first</span>`}` },
-    { value: "blank", html: `${icon("plus")}<span class="lbl">Blank</span>` },
+    { value: "blank", html: `${icon("plus")}<span class="lbl">Blank…</span>` },
   ], (v) => newSheet({ how: v }));
 }
 

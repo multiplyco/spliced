@@ -312,9 +312,9 @@ function newFilmSheet() {
   };
   paint(); about.focus();
 }
-async function renderList(main) {
+async function renderList(main, keepFilter = false) {
   stop(); const my = ++gen;
-  closeYfPop();
+  if (!keepFilter) closeYfPop();   // (a choice in the Filter draws the list again under it, open)
   main.innerHTML = "";
   const head = h(`<div class="view-head lh"><h1>Your films</h1><span class="meta"></span><span class="spacer"></span></div>`);
   main.append(head);
@@ -330,7 +330,8 @@ async function renderList(main) {
   const fb = h(`<button class="lb-btn ${filterOn ? "is-active" : ""}" id="yf-filter" title="Filter your films: what is going on in them${byFolder ? ", their folder" : ""}">${icon("sliders")}<span>${filterOn ? "Filter · on" : "Filter"}</span></button>`);
   const nb = h(`<button class="lb-btn primary" id="yf-new" title="New film: copy a prompt for ${esc(SP.ai)} to start one, in the profile you pick">${icon("plus")}New film</button>`);
   head.append(fb, nb);
-  fb.onclick = () => yfFilter(fb, list, () => renderList(main));
+  fb.onclick = () => yfFilter(fb, list, () => renderList(main, true));
+  if (yfPop) fb.classList.add("is-open");
   nb.onclick = () => newFilmSheet();
   const shown = list.filter(yfShows);
   // With folders, a group per folder, as in Boards and Assets; without, one grid

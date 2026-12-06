@@ -62,7 +62,7 @@ It runs `spliced imports next`, writes the breakdown scene by scene, and reports
 
 ## 7. Borrow scenes
 
-In the [Library](library.md), move the pointer across a card to run through a scene, and click one to open it. Press **+** on a card, or <kbd>B</kbd> while a scene is open, to borrow it for your board.
+In the [Library](library.md), move the pointer across a card to run through a scene, and click one to open it. Press **⋯** on a card and **Add to** your board, or <kbd>B</kbd> while a scene is open, to borrow it for your board.
 
 ## 8. Write the board
 

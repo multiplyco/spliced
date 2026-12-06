@@ -104,3 +104,21 @@ is my recommendation.
 28. **Your films: what Filter holds.** Show (All, Building, With notes), Made with (only when a project uses both
     engines) and Folder (only when it has folders; the same choice as Boards and Assets). Not kept between visits except
     the folder, as before. Recommend: keep it this small.
+
+29. **Library Filter: the search inside it and Alt-click are gone (fidelity pass).** The prototype's Filter is chips
+    only. Today a search field found a tag by name across every facet, and Alt-click picked "only this one". Every tag
+    is still a chip in the popover (a long facet shows its 12 most used values and **N more**). Recommend: if a large
+    library misses it, let **Search the library** match tag values too (add them to a scene's search text), rather
+    than a second search field.
+
+30. **Library: the counts on Show (Favourites 12, With notes 3) and on Media.** Dropped from sight, as in the
+    prototype; the count of each tag is in its chip's tooltip. Recommend: keep it so.
+
+31. **Library card ⋯: Use for scene N.** The prototype's quick buttons start with **Use for scene N**, for a film being
+    made beside the Library. This app has no such film on the Library page, so it is left out. Recommend: when the film
+    screen's scene picker opens the Library, pass the scene and show it there.
+
+32. **Add reference: its words.** The sheet now looks like the prototype's, but its copy is still `imports.js`'s ("Add
+    references" and a three-line lead), which this pass doesn't own. Recommend: "Add a reference" and the prototype's
+    one line, "Films, images, GIFs and clips. Spliced cuts films into scenes.", with the folder and name options as
+    they are.

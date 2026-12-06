@@ -602,7 +602,7 @@ def main():
                 check(f"{view}: searching “{typed}” leaves what matches", r["shown"] == want_shown and (want_all is None or r["all"] == want_all) and says in r["meta"] and not r["none"] and r["focused"] and r["hash"].startswith(view.split("?")[0]), str(r))
             # Your films: each card says what is going on in the film (the facts), not the five statuses
             page.evaluate("h => { location.hash = h }", "#/build")
-            page.wait_for_selector(".bx-films .yf-film .yf-facts", timeout=8000)
+            page.wait_for_selector(".bx-films .yf-film .yf-facts", state="attached", timeout=8000)   # (the search above may still hide one)
             yf = page.evaluate("() => [...document.querySelectorAll('.bx-films .yf-film')].map(e => ({ facts: !!e.querySelector('.yf-facts'), strip: !!e.querySelector('.bx-strip'), href: e.getAttribute('href') }))")
             check("Your films: every card has its facts line, no status strip, and opens the film screen",
                   yf and all(x["facts"] and not x["strip"] for x in yf) and all((x["href"] or "#/build/").startswith("#/build/") for x in yf), str(yf))
@@ -627,6 +627,28 @@ def main():
             page.evaluate("() => document.querySelector('.grid.lib .card .quick [data-a=copy]').click()")
             page.wait_for_function("() => /paste it into/.test(document.getElementById('toast').textContent)", timeout=5000)
             check("a Library card's Copy prompt copies its brief, and is titled", page.evaluate("() => !!document.querySelector('.grid.lib .card .quick [data-a=copy]').title"), "")
+            # its ⋯ holds what the quick buttons used to: favourite, the board, and the scene's film, a moment, its time
+            page.evaluate("() => document.querySelector('.grid.lib .card .quick [data-a=more]').click()")
+            page.wait_for_selector(".menu.lb-menu", timeout=3000)
+            items = page.evaluate("() => [...document.querySelectorAll('.menu.lb-menu button')].map(b => b.dataset.v)")
+            check("a Library card's ⋯ offers favourite, open, the board and the time", all(v in items for v in ("fav", "open", "time")) and ("board" in items or "unboard" in items), str(items))
+            page.keyboard.press("Escape")
+            # the heading: search, Filter (what to show, media, steal-worthy and every tag), Sort
+            n_all = page.evaluate("() => document.querySelectorAll('.grid.lib .card, .grid.lib .card-ph').length")
+            page.click("#filter-btn")
+            page.wait_for_selector(".lib-fpop .lb-chip[data-f]", timeout=3000)
+            page.click(".lib-fpop .lb-chip[data-f='role']")
+            page.wait_for_timeout(300)
+            n_f = page.evaluate("() => document.querySelectorAll('.grid.lib .card, .grid.lib .card-ph').length")
+            check("the Library's Filter narrows the feed and says it is on", "on" in page.inner_text("#filter-btn") and n_f < n_all and page.locator(".lb-active .fchip").count() == 1, f"{n_all} -> {n_f}")
+            page.keyboard.press("Escape")
+            page.click(".lb-active .fchip")
+            page.wait_for_timeout(200)
+            page.fill("#lib-q", "zzzz-nothing")
+            page.wait_for_selector(".view-head ~ .empty", timeout=3000)
+            check("the Library's search field keeps its focus as the feed narrows", page.evaluate("() => document.activeElement?.id === 'lib-q'"), "")
+            page.fill("#lib-q", "")
+            page.wait_for_selector(".grid.lib .card", timeout=3000)
             # Boards left the sidebar: Films keeps a quiet way to them
             page.evaluate("h => { location.hash = h }", "#/films")
             page.wait_for_selector(".view-head .lib-boards", timeout=5000)
@@ -1299,8 +1321,10 @@ def main():
                 check("opening a scene far down finds its place and makes its card", lp.evaluate("() => { const r = document.querySelector('#main .card.sel').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight }"), "")
                 lp.keyboard.press("Escape")
                 lp.wait_for_timeout(300)
-                for mode, setup in (("the list", "() => document.querySelector('#lib-view [data-v=\"list\"]').click()"), ("captions always shown", "() => { document.querySelector('#lib-view [data-v=\"grid\"]').click(); document.documentElement.classList.add('cards-always'); window.dispatchEvent(new Event('resize')) }")):
+                # (Grid and List are in the Sort menu)
+                for mode, setup in (("the list", "() => { document.querySelector('#sort-btn').click(); document.querySelector('#lib-view [data-v=\"list\"]').click() }"), ("captions always shown", "() => { document.querySelector('#sort-btn').click(); document.querySelector('#lib-view [data-v=\"grid\"]').click(); document.documentElement.classList.add('cards-always'); window.dispatchEvent(new Event('resize')) }")):
                     lp.evaluate(setup)
+                    lp.keyboard.press("Escape")
                     lp.wait_for_timeout(500)
                     if mode != "the list":   # (a change of caption mode comes with a redraw in the app; here: draw again)
                         lp.evaluate("() => { location.hash = '#/films' }"); lp.wait_for_timeout(300); lp.evaluate("() => { location.hash = '#/scenes' }"); lp.wait_for_selector("#main .card"); lp.wait_for_timeout(400)

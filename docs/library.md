@@ -10,18 +10,28 @@ The Library holds every scene from your reference films, next to the images, GIF
 
 ## Browse
 
-- Move the pointer across a card to run through the scene. Its title, film and length show over it.
+- Move the pointer across a card to run through the scene. Its title, film, time and length show over it, with a few of its tags: click a tag to filter by it.
 - Click a card to open it. It plays just that scene, and says what is on screen, how it moves and how to recreate it.
-- On a card, the heart keeps it as a favourite, the pictures button saves it to a [collection](#collections), **+** borrows it for your board, and the copy button copies its brief for your AI: what is on screen, how it moves and how to recreate it, in the profile you last chose for a scene.
+- On a card, the pictures button saves it to a [collection](#collections), and the copy button copies its brief for your AI: what is on screen, how it moves and how to recreate it, in the profile you last chose for a scene.
+- **⋯** on a card has the rest: **Favourite**, **Open the scene**, **Open its film**, **Add to** your board, **Save this frame as a moment**, **Copy the exact time** and, for a reference film, **Make one like its film…**.
 - <kbd>-</kbd> and <kbd>=</kbd> make the cards smaller and bigger.
 
 The Library makes only the cards near the window, so thousands of scenes open as quickly as a few hundred.
 
-## Filter and sort
+## Search, filter and sort
 
-**Filter**, or <kbd>F</kbd>, narrows the Library by any tag. Tags come from the project's own fixed list in `library/TAXONOMY.md`, so scenes from different films can be found together: every `mask-reveal`, every `typewriter`.
+**Search the library**, at the top, finds scenes by their words: the title, what is on screen, how it moves, and the film.
 
-Sort by **Best first**, **Newest first** or **Oldest first** (when the film or the upload came into the library), **Film order**, **Shortest** or **Longest**. **All**, **Favourites** and **With notes** show everything, only your favourites, or only the scenes you left a note on.
+**Filter**, or <kbd>F</kbd>, opens everything the Library can narrow by, and says **Filter · on** while something is chosen:
+
+- **Show**: **All**, **Favourites**, **With notes** (the scenes you left a note on), and **Your films** once you have rendered one, beat by beat. Your own films stay out of All, so work in progress never crowds your inspiration.
+- **Media**: **Video**, **Images** or **GIFs**.
+- **Steal-worthy**: **Any**, **★★ and up** or only **★★★**.
+- Every tag: role, world, motion, transition, camera, type and the rest, and the film. Tags come from the project's own fixed list in `library/TAXONOMY.md`, so scenes from different films can be found together: every `mask-reveal`, every `typewriter`. A long list shows its most used tags first; **more** shows the rest.
+
+What you chose shows under the heading; click one to take it off, or **Clear all**.
+
+**Sort** orders the scenes by **Best first**, **Newest first** or **Oldest first** (when the film or the upload came into the library), **Film order**, **Shortest** or **Longest**. It also holds **Show as** (a **Grid** of pictures, or a **List** with each scene's words beside it) and **Card size**.
 
 ## A scene, open
 

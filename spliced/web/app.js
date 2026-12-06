@@ -436,7 +436,9 @@ Object.assign(window.CR, { menu: (...a) => menu(...a), copy: (...a) => copy(...a
 /* ---------- overflow menus and popovers ----------
    menu(anchor, items, onPick): items = [{value, html, on?, sep?, danger?, hint?}] (sep draws a line before the item) */
 let menuEl = null;
-function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; document.removeEventListener("mousedown", menuOutside, true); } }
+let lastMenu = { el: null, t: 0 };
+const menuJustClosed = (a) => lastMenu.el === a && performance.now() - lastMenu.t < 400;   // (a click on the button that opened a menu closes it: the mousedown already did)
+function closeMenu() { if (menuEl) { if (menuEl._anchor) { menuEl._anchor.classList.remove("is-open"); lastMenu = { el: menuEl._anchor, t: performance.now() }; } menuEl.remove(); menuEl = null; document.removeEventListener("mousedown", menuOutside, true); } }
 function menuOutside(e) { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }
 function menu(anchor, items, onPick) {
   closeMenu();
@@ -721,59 +723,75 @@ function plugView(v, parts) {
   catch (e) { console.error(e); main.innerHTML = `<div class="view-head"><h1>${esc(v.label)}</h1></div><div class="empty">${esc(v.label)} couldn't be shown: ${esc(e.message || e)}</div>`; }
 }
 
-/* ---------- filters: a Linear-style Filter popover instead of a rail of tags ---------- */
-const STEAL = [[0, "Any"], [2, "★★ and up"], [3, "★★★ only"]];
+/* ---------- filters: one Filter popover (what to show, media, steal-worthy and every tag as chips) ---------- */
+const STEAL = [[0, "Any"], [2, "★★ and up"], [3, "★★★"]];
 const facetValues = (f) => f === "film" ? Object.keys(FILMS) : f === "category" ? Object.keys(L.tags.category) : Object.keys(L.tags[f] || {});
 const facetLabel = (f) => (FACETS.find((x) => x[0] === f) || [f, f])[1];
 const valueTitle = (f, v) => f === "film" ? `${FILMS[v].title} (${FILMS[v].brand})` : defn(f, v);
-let fpop = null, fpopFacet = localStorage.getItem("cr.facet") || "role", fpopQ = "";
-function closeFpop() { if (fpop) { fpop.remove(); fpop = null; document.removeEventListener("mousedown", fpopOutside, true); $("#filter-btn")?.classList.remove("on"); } }
+const MEDIA_L = { video: "Video", image: "Images", gif: "GIFs" };
+const valueLabel = (f, v) => f === "film" ? FILMS[v]?.title || v : f === "media" ? MEDIA_L[v] || v : v;
+const SHOWS = [["all", "All"], ["fav", "Favourites"], ["notes", "With notes"], ["mine", "Your films"]];
+const SHOW_TIPS = { all: "Your inspiration: the reference films and what you uploaded", fav: "The scenes you marked as favourites", notes: "The scenes you wrote a note on", mine: "The films you made in Build, beat by beat. They stay out of All, so work in progress never crowds your inspiration" };
+const showMode = () => ui.fav ? "fav" : ui.notes ? "notes" : ui.mine ? "mine" : "all";
+const FPOP_FEW = 12;   // a tag group shows its most used values first; the rest are one click away
+let fpop = null;
+const fpopMore = new Set();
+function closeFpop() { if (fpop) { fpop.remove(); fpop = null; document.removeEventListener("mousedown", fpopOutside, true); $("#filter-btn")?.classList.remove("is-open"); } }
 function fpopOutside(e) { if (fpop && !fpop.contains(e.target) && !e.target.closest("#filter-btn")) closeFpop(); }
 function openFpop() {
   if (fpop) { closeFpop(); return; }
-  const btn = $("#filter-btn"); if (!btn) return;
-  btn.classList.add("on");
-  fpop = h(`<div class="fpop" role="dialog" aria-label="Filter scenes"><div class="fpop-q">${icon("search")}<input placeholder="Filter by tag, film, role…" spellcheck="false"><kbd>Esc</kbd></div><div class="fpop-body"><div class="fpop-facets"></div><div class="fpop-vals"></div></div><div class="fpop-foot"><span>Click to add · <b>Alt</b>-click for only this one</span><span class="gap"></span><button class="fpop-clear">Clear all</button></div></div>`);
+  if (!$("#filter-btn")) return;
+  closeMenu();
+  fpop = h(`<div class="lb-pop lib-fpop" role="dialog" aria-label="Filter scenes"><div class="lb-fp"></div></div>`);
   document.body.append(fpop);
-  const r = btn.getBoundingClientRect();
-  fpop.style.top = `${r.bottom + 8}px`; fpop.style.left = `${Math.max(12, Math.min(r.right - 560, innerWidth - 572))}px`;
-  const inp = $("input", fpop); inp.value = fpopQ;
-  inp.oninput = () => { fpopQ = inp.value; paintFpop(); };
-  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); closeFpop(); } };
-  $(".fpop-clear", fpop).onclick = () => { clearFilters(); paintFpop(); };
-  paintFpop(); inp.focus();
+  fpop.addEventListener("scroll", fpopFade, { passive: true });
+  fpop.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b || !fpop?.contains(b)) return;
+    if (b.dataset.show) { ui.fav = b.dataset.show === "fav"; ui.notes = b.dataset.show === "notes"; ui.mine = b.dataset.show === "mine"; syncHash(); render(); }
+    else if (b.dataset.steal != null) { ui.minSteal = +b.dataset.steal; syncHash(); render(); }
+    else if (b.dataset.more) fpopMore.add(b.dataset.more);
+    else if (b.dataset.f) toggleFilter(b.dataset.f, b.dataset.v);
+    paintFpop();
+  };
+  paintFpop();
   setTimeout(() => document.addEventListener("mousedown", fpopOutside, true));
 }
+function fpopFade() { if (fpop) fpop.classList.toggle("is-more", fpop.scrollTop + fpop.clientHeight < fpop.scrollHeight - 4); }
 function paintFpop() {
   if (!fpop) return;
-  const facets = $(".fpop-facets", fpop), vals = $(".fpop-vals", fpop), q = fpopQ.trim().toLowerCase();
+  const top = fpop.scrollTop, body = $(".lb-fp", fpop);
   const counts = (f) => { const c = {}; for (const s of SCENES) if (matches(s, f)) for (const v of sceneVal(s, f)) c[v] = (c[v] || 0) + 1; return c; };
-  facets.innerHTML = "";
-  const facetBtn = (f, label, n) => { const b = h(`<button class="${!q && fpopFacet === f ? "on" : ""}">${esc(label)}${n ? `<span class="n">${n}</span>` : ""}</button>`); b.onclick = () => { fpopFacet = f; localStorage.setItem("cr.facet", f); fpopQ = ""; $("input", fpop).value = ""; paintFpop(); }; facets.append(b); };
-  facetBtn("steal", "Steal-worthy", ui.minSteal ? 1 : 0);
-  for (const [f, label] of FACETS) facetBtn(f, label, (ui.filters[f] || new Set()).size);
-  vals.innerHTML = "";
-  const row = (f, v, n, sel) => {
-    const el = h(`<button class="fv ${sel ? "on" : ""} ${n ? "" : "zero"}" title="${esc(valueTitle(f, v))}"><span class="ck">${sel ? icon("check") : ""}</span><span class="v">${esc(v)}</span>${q ? `<span class="f">${esc(facetLabel(f))}</span>` : ""}<span class="c">${n || 0}</span></button>`);
-    el.onclick = (e) => { toggleFilter(f, v, e.altKey); paintFpop(); };
-    vals.append(el);
-  };
-  if (q) {
-    let any = 0;
-    for (const [f] of FACETS) {
-      const c = counts(f), sel = ui.filters[f] || new Set();
-      for (const v of facetValues(f)) if ((v.toLowerCase().includes(q) || (f === "film" && FILMS[v].title.toLowerCase().includes(q))) && (c[v] || sel.has(v)) && any < 80) { row(f, v, c[v], sel.has(v)); any++; }
+  const sec = (k, inner) => `<div class="lb-fp-sec"><div class="lb-fp-k">${k}</div>${inner}</div>`;
+  const chip = (f, v, n, on) => `<button class="lb-chip ${on ? "on" : ""}" data-f="${esc(f)}" data-v="${esc(v)}" aria-pressed="${on}" title="${esc(`${f === "media" ? `Only ${valueLabel(f, v).toLowerCase()}` : valueTitle(f, v) || v}: ${n || 0} scene${n === 1 ? "" : "s"}`)}">${esc(valueLabel(f, v))}</button>`;
+  const steal = sec("Steal-worthy", `<div class="lb-seg">${STEAL.map(([v, l]) => `<button data-steal="${v}" class="${ui.minSteal === v ? "on" : ""}" title="${v ? `Only the scenes rated ${l} worth borrowing from` : "Every scene, however it was rated"}">${l}</button>`).join("")}</div>`);
+  let out = "";
+  if (!ui.coll) {
+    const mine = SCENES.some((s) => s.own), mode = showMode();
+    out += sec("Show", `<div class="lb-seg">${SHOWS.filter(([v]) => v !== "mine" || mine || mode === "mine").map(([v, l]) => `<button data-show="${v}" class="${mode === v ? "on" : ""}" title="${SHOW_TIPS[v]}">${l}</button>`).join("")}</div>`);
+  }
+  let stealDone = false;
+  for (const [f, label] of FACETS) {
+    const c = counts(f), sel = ui.filters[f] || new Set();
+    let vals = facetValues(f).filter((v) => c[v] || sel.has(v));
+    if (f === "media") vals = ["video", "image", "gif"].filter((v) => c[v] || sel.has(v));
+    else vals.sort((a, b) => (c[b] || 0) - (c[a] || 0));
+    if (vals.length) {
+      const few = f === "media" || fpopMore.has(f) || vals.length <= FPOP_FEW + 2 ? vals : vals.filter((v, i) => i < FPOP_FEW || sel.has(v));
+      const rest = vals.length - few.length;
+      out += sec(esc(label), `<div class="lb-chips">${few.map((v) => chip(f, v, c[v], sel.has(v))).join("")}${rest ? `<button class="lb-chip more" data-more="${esc(f)}" title="Show every ${esc(label.toLowerCase())}">${rest} more</button>` : ""}</div>`);
     }
-    if (!any) vals.append(h(`<div class="fpop-none">No tag matches "${esc(fpopQ)}"</div>`));
-    return;
+    if (f === "media") { out += steal; stealDone = true; }
   }
-  if (fpopFacet === "steal") {
-    for (const [v, l] of STEAL) { const el = h(`<button class="fv ${ui.minSteal === v ? "on" : ""}"><span class="ck">${ui.minSteal === v ? icon("check") : ""}</span><span class="v">${l}</span></button>`); el.onclick = () => { ui.minSteal = v; syncHash(); render(); paintFpop(); }; vals.append(el); }
-    return;
+  if (!stealDone) out += steal;
+  body.innerHTML = out;
+  const btn = $("#filter-btn");
+  if (btn) {
+    btn.classList.add("is-open");
+    const r = btn.getBoundingClientRect(), w = fpop.offsetWidth;
+    fpop.style.top = `${r.bottom + 6}px`; fpop.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
   }
-  const c = counts(fpopFacet), sel = ui.filters[fpopFacet] || new Set();
-  facetValues(fpopFacet).filter((v) => c[v] || sel.has(v)).sort((a, b) => (c[b] || 0) - (c[a] || 0)).forEach((v) => row(fpopFacet, v, c[v], sel.has(v)));
-  if (fpopFacet in L.tags || fpopFacet === "film") { const d = h(`<div class="fpop-def"></div>`); vals.prepend(d); vals.onmouseover = (e) => { const b = e.target.closest(".fv"); d.textContent = b ? b.title : ""; }; }
+  fpop.scrollTop = top;
+  fpopFade();
 }
 
 /* ---------- scenes view ---------- */
@@ -795,7 +813,7 @@ const defaultSort = () => (ui.coll ? "new" : "best");
 function card(s) {
   const f = FILMS[s.film];
   const el = h(`<article class="card" data-key="${esc(s.key)}">
-    <div class="quick"><button data-a="fav" title="Favourite (F)" aria-label="Favourite">${icon("heart")}</button><button data-a="coll" title="Save to a collection, or drag the card onto one in the sidebar" aria-label="Save to a collection">${icon("images")}</button><button data-a="board" title="Add to ${esc(current)} (B)" aria-label="Add to board">${icon("plus")}</button><button data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene, how it moves and how to recreate it, in the profile you last chose" aria-label="Copy prompt">${icon("copy")}</button></div>
+    <div class="quick"><button data-a="coll" title="Save to a collection, or drag the card onto one in the sidebar" aria-label="Save to a collection">${icon("images")}</button><button data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene, how it moves and how to recreate it, in the profile you last chose" aria-label="Copy prompt">${icon("copy")}</button><button data-a="more" title="More: favourite, add to ${esc(current)}, save a moment, copy the time" aria-label="More">${icon("ellipsis")}</button></div>
     <div class="cap">
       <div class="title">${esc(s.title)}</div>
       ${s.upload ? `<div class="id"><span>Uploaded <span class="k">${esc(s.key)}</span></span><span>${s.upload.analysis ? "" : `<span class="up-ing" title="Being analysed">${icon("loader")}</span>`}${esc(s.upload.kind === "gif" ? "GIF" : s.upload.kind)}${s.upload.duration ? ` · ${s.upload.duration.toFixed(1)}s` : ""}</span></div>`
@@ -814,12 +832,12 @@ function card(s) {
     c.onclick = (e) => { e.stopPropagation(); toggleFilter(field, v); };
     tags.append(c);
   }
+  th.classList.toggle("has-tags", tags.children.length > 0);
   const open = () => (location.hash = `#/scene/${s.key}`);
   th.onclick = open; $(".title", el).onclick = open;
-  $('[data-a="fav"]', el).onclick = (e) => { e.stopPropagation(); setRev(s.key, { fav: !rev(s.key).fav }); };
-  $('[data-a="board"]', el).onclick = (e) => { e.stopPropagation(); addToBoard(s.key); };
   $('[data-a="coll"]', el).onclick = (e) => { e.stopPropagation(); collectMenu(e.currentTarget, s.key); };
   $('[data-a="copy"]', el).onclick = (e) => { e.stopPropagation(); copy(window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), `Copied: paste it into ${SP.ai}`); };
+  $('[data-a="more"]', el).onclick = (e) => { e.stopPropagation(); sceneMenu(e.currentTarget, s); };
   el.draggable = true;
   el.ondragstart = (e) => { e.dataTransfer.setData(SCENE_DRAG, s.key); e.dataTransfer.effectAllowed = "copy"; document.body.classList.add("dragging-scene"); };
   el.ondragend = () => document.body.classList.remove("dragging-scene");
@@ -827,12 +845,37 @@ function card(s) {
   if (location.hash === `#/scene/${s.key}`) el.classList.add("sel");
   return el;
 }
+/* a card's ⋯: what the quick buttons used to hold (favourite, the board), and what a scene's page offers (its film, a moment, its time) */
+function sceneMenu(anchor, s) {
+  if (menuJustClosed(anchor)) return;
+  const f = FILMS[s.film], r = rev(s.key), onBoard = board().items.some((i) => i.id === s.key);
+  const film = s.upload ? "" : s.own ? `#/build/${encodeURIComponent(s.own.slug)}` : `#/film/${encodeURIComponent(s.film)}`;
+  const it = (value, ic, label, hint) => ({ value, hint, html: `${icon(ic)}<span class="lbl">${esc(label)}</span>` });
+  const items = [
+    it("fav", "heart", r.fav ? "Unfavourite" : "Favourite", "F"),
+    it("open", "panel-right", "Open the scene"),
+    ...(film ? [it("film", "film", s.own ? "Open the film in Build" : "Open its film")] : []),
+    ...(onBoard ? [it("unboard", "x", `Take it off ${current}`)] : [it("board", "plus", `Add to ${current}`, "B")]),
+    ...(f?.file && !s.upload ? [it("moment", "bookmark-plus", "Save this frame as a moment", "K"), it("time", "history", "Copy the exact time", "T")] : []),
+  ];
+  if (!s.upload && !s.own && f) items.push({ ...it("like", "sparkles", "Make one like its film…"), sep: true });
+  menu(anchor, items, (v) => {
+    if (v === "fav") setRev(s.key, { fav: !rev(s.key).fav });
+    else if (v === "open") location.hash = `#/scene/${s.key}`;
+    else if (v === "film") location.hash = film;
+    else if (v === "board") addToBoard(s.key);
+    else if (v === "unboard") { removeFromBoard(s.key); refreshBadges(s.key); }
+    else if (v === "moment") saveMoment(f, s.start, anchor);
+    else if (v === "time") copy(stampRange(s.key, s.start, s.end), `Copied: ${stampRange(s.key, s.start, s.end)}`);
+    else if (v === "like") makeLikeSheet(f);
+  });
+  menuEl.classList.add("lb-menu"); menuEl._anchor = anchor; anchor.classList.add("is-open");
+}
 function paintBadges(el, key) {
   const b = $(".badges", el); if (!b) return;
   const r = rev(key);
   b.innerHTML = (r.fav ? `<span class="badge fav" title="Favourite">${icon("heart")}</span>` : "") + (r.note ? `<span class="badge" title="${esc(r.note)}">${icon("message-square")}</span>` : "") +
     (board().items.some((i) => i.id === key) ? `<span class="badge board" title="On ${esc(current)}">${icon("check")}</span>` : "");
-  $('.quick [data-a="fav"]', el)?.classList.toggle("on", !!r.fav);
   const cs = collectionsWith(key);
   const cb = $('.quick [data-a="coll"]', el);
   if (cb) { cb.classList.toggle("on", cs.length > 0); cb.title = cs.length ? `In ${cs.join(", ")}: click to change` : "Save to a collection, or drag the card onto one in the sidebar"; }
@@ -840,26 +883,6 @@ function paintBadges(el, key) {
 function refreshBadges(key) {
   document.querySelectorAll(`.card[data-key="${CSS.escape(key)}"]`).forEach((el) => paintBadges(el, key));
   if (detailKey === key) paintReview();
-  paintCollect();
-}
-/* the All / Favourites / With notes control and the counts in it */
-function paintCollect() {
-  const seg = $("#collect"); if (!seg) return;
-  const favs = SCENES.filter((s) => rev(s.key).fav).length, noted = SCENES.filter((s) => rev(s.key).note).length, mine = SCENES.filter((s) => s.own).length;
-  const mode = ui.fav ? "fav" : ui.notes ? "notes" : ui.mine ? "mine" : "all";
-  const tips = { all: "Your inspiration: the reference films and what you uploaded", fav: "The scenes you marked as favourites", notes: "The scenes you wrote a note on", mine: "The films you made in Build, beat by beat. They stay out of All, so work in progress never crowds your inspiration" };
-  seg.innerHTML = [["all", "All", ""], ["fav", "Favourites", favs], ["notes", "With notes", noted], ...(mine ? [["mine", "Your films", mine]] : [])].map(([v, l, n]) => `<button data-v="${v}" class="${mode === v ? "on" : ""}" title="${tips[v]}">${l}${n !== "" ? `<span class="n">${n}</span>` : ""}</button>`).join("");
-  seg.querySelectorAll("button").forEach((b) => (b.onclick = () => { ui.fav = b.dataset.v === "fav"; ui.notes = b.dataset.v === "notes"; ui.mine = b.dataset.v === "mine"; syncHash(); render(); }));
-}
-/* the quick Media control in the header: All / Video / Images / GIFs (the same filter as Filter > Media) */
-function paintMedia() {
-  const seg = $("#media-seg"); if (!seg) return;
-  const sel = ui.filters.media || new Set(), cur = sel.size === 1 ? [...sel][0] : sel.size ? "mixed" : "all";
-  const n = (m) => SCENES.filter((x) => mediaOf(x) === m && matches(x, "media")).length;
-  // no "All" here (the next control has one): click a kind to show only it, click it again to show everything
-  const opts = [["video", "Video", n("video")], ["image", "Images", n("image")], ["gif", "GIFs", n("gif")]].filter(([v, , c]) => v === "video" || c || cur === v);
-  seg.innerHTML = opts.map(([v, l, c]) => `<button data-v="${v}" class="${cur === v ? "on" : ""}" title="${cur === v ? "Show everything again" : `Only ${l.toLowerCase()}`}">${l}<span class="n">${c}</span></button>`).join("");
-  seg.querySelectorAll("button").forEach((b) => (b.onclick = () => { if (cur === b.dataset.v) delete ui.filters.media; else ui.filters.media = new Set([b.dataset.v]); syncHash(); render(); }));
 }
 /* the Library as a grid (zoomable: fewer, bigger cards or more, smaller ones) or a list; remembered */
 // card width, continuous from small to extra large
@@ -1000,12 +1023,24 @@ function setZoom(z) {
   $("#lib-view .lib-zoom")?.classList.toggle("off", libView === "list");
 }
 function setLibView(v) { libView = v; localStorage.setItem("cr.libView", v); const g = $(".grid.lib"); if (g) { g.classList.toggle("list", v === "list"); g._n = null; masonry(g, colsFor(g)); } paintLibView(); }
+/* in the Sort menu: the grid or the list, and the cards' size */
 function paintLibView() {
   const box = $("#lib-view"); if (!box) return;
-  box.innerHTML = `<div class="seg quiet"><button data-v="grid" class="${libView === "grid" ? "on" : ""}" title="Grid">${icon("layout-grid")}</button><button data-v="list" class="${libView === "list" ? "on" : ""}" title="List">${icon("layout-list")}</button></div>
-    <label class="lib-zoom ${libView === "list" ? "off" : ""}" title="Card size (- and =, or pinch)"><input type="range" min="${ZMIN}" max="${ZMAX}" step="1" value="${libZoom}" aria-label="Card size"></label>`;
-  box.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => setLibView(b.dataset.v)));
-  $("input", box).oninput = (e) => setZoom(+e.target.value);
+  box.innerHTML = `<div class="lb-mrow"><span>Show as</span><div class="lb-seg"><button data-v="grid" class="${libView === "grid" ? "on" : ""}" title="A grid of pictures">${icon("layout-grid")}Grid</button><button data-v="list" class="${libView === "list" ? "on" : ""}" title="A list: each scene with its words beside it">${icon("layout-list")}List</button></div></div>
+    <label class="lb-mrow lib-zoom ${libView === "list" ? "off" : ""}" title="Card size (- and =, or pinch)"><span>Card size</span><input type="range" min="${ZMIN}" max="${ZMAX}" step="1" value="${libZoom}" aria-label="Card size"></label>`;
+  box.querySelectorAll(".lb-seg button").forEach((b) => (b.onclick = () => setLibView(b.dataset.v)));
+  $("input", box).oninput = (e) => { setZoom(+e.target.value); box.querySelectorAll(".lb-seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === libView)); };
+}
+function sortMenu(anchor) {
+  if (menuJustClosed(anchor)) return;
+  closeFpop();
+  menu(anchor, SORTS.map(([v, l]) => ({ value: v, html: `<span class="lbl">${l}</span>`, on: ui.sort === v })), (v) => { ui.sort = v; syncHash(); render(); });
+  menuEl.classList.add("lb-menu", "lb-sort"); menuEl._anchor = anchor; anchor.classList.add("is-open");
+  menuEl.prepend(h(`<div class="lb-menu-h">Sort</div>`));
+  menuEl.append(h(`<i class="menu-sep"></i>`), h(`<div class="lib-view" id="lib-view"></div>`));
+  paintLibView();
+  const r = anchor.getBoundingClientRect(), w = menuEl.offsetWidth;
+  menuEl.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
 }
 // pinch on a trackpad (ctrl + wheel) over the Library zooms the grid; - and = do it from the keyboard
 document.addEventListener("wheel", (e) => {
@@ -1013,36 +1048,39 @@ document.addEventListener("wheel", (e) => {
   e.preventDefault();
   setZoom(libZoom - e.deltaY * 1.5);
 }, { passive: false });
-let zoomAcc = 0;
+let zoomAcc = 0, libQT = 0;
 function renderScenes() {
   const main = $("#main");
   const list = sortScenes(SCENES.filter((s) => matches(s)));
+  const typing = document.activeElement?.id === "lib-q" ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   main.innerHTML = "";
-  const nf = Object.values(ui.filters).reduce((a, x) => a + x.size, 0) + (ui.minSteal ? 1 : 0);
+  const shown = !ui.coll && showMode() !== "all";
+  const nf = Object.values(ui.filters).reduce((a, x) => a + x.size, 0) + (ui.minSteal ? 1 : 0) + (shown ? 1 : 0);
   const coll = ui.coll ? state.collections[ui.coll] : null;
-  const head = h(`<div class="view-head">${ui.coll
-      ? `<h1><a class="crumb" href="#/scenes">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="icon-btn sm sq ghost" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
+  const sortName = (SORTS.find((x) => x[0] === ui.sort) || SORTS[0])[1];
+  const head = h(`<div class="view-head lh">${ui.coll
+      ? `<h1><a class="crumb" href="#/scenes">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="lb-icon" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
       : `<h1>Library</h1>`}<span class="spacer"></span>
-    <div class="seg quiet" id="media-seg" title="Video, images or GIFs"></div>
-    ${ui.coll ? "" : `<div class="seg quiet" id="collect"></div>`}
-    <button class="icon-btn sm ${nf ? "on" : "ghost"}" id="filter-btn" title="Filter scenes (F)">${icon("sliders")}Filter${nf ? `<span class="cnt">${nf}</span>` : ""}</button>
-    <div class="lib-view" id="lib-view"></div>
-    <button class="icon-btn sm sq ghost" id="sort-btn" title="Sort: ${esc((SORTS.find((x) => x[0] === ui.sort) || SORTS[0])[1].toLowerCase())}" aria-label="Sort">${icon("arrow-up-down")}</button>
-    ${ui.coll ? "" : `<button class="icon-btn sm primary" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`}</div>`);
+    <label class="vsearch lb-q" title="Search the scenes' words, their films and how they move">${icon("search")}<input id="lib-q" type="search" placeholder="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" spellcheck="false" autocomplete="off" aria-label="Search the library" value="${esc(ui.q)}"></label>
+    <button class="lb-btn ${nf ? "is-active" : ""} ${fpop ? "is-open" : ""}" id="filter-btn" title="Filter scenes: what to show, media, steal-worthy and every tag (F)">${icon("sliders")}Filter${nf ? " · on" : ""}</button>
+    <button class="lb-btn ${ui.sort !== defaultSort() ? "is-active" : ""}" id="sort-btn" title="Sort: ${esc(sortName.toLowerCase())}. Also the grid or the list, and the card size">${icon("arrow-up-down")}Sort</button>
+    ${ui.coll ? "" : `<button class="lb-btn" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`}</div>`);
   main.append(head);
-  paintCollect(); paintMedia();
+  const q = $("#lib-q", head);
+  q.oninput = () => { clearTimeout(libQT); libQT = setTimeout(() => { ui.q = q.value.trim(); $("#q").value = ui.q; syncHash(); render(); }, 160); };
+  q.onkeydown = (e) => { if (e.key === "Escape" && q.value) { e.preventDefault(); e.stopPropagation(); q.value = ""; q.oninput(); } };
+  if (typing) { q.focus(); try { q.setSelectionRange(...typing); } catch {} }
   $("#filter-btn", head).onclick = openFpop;
   if (!ui.coll) $("#add-ref", head).onclick = () => (window.Imports ? window.Imports.open() : pickFiles());
   if (coll) $("#coll-more", head).onclick = (e) => collectionMenu(e.currentTarget, ui.coll);
   window.Imports?.refresh?.();  // its running-jobs badge
-  $("#sort-btn", head).onclick = (e) => menu(e.currentTarget, SORTS.map(([v, l]) => ({ value: v, html: `<span class="lbl">${l}</span>`, on: ui.sort === v })), (v) => { ui.sort = v; syncHash(); render(); });
-  const act = h(`<div class="active-filters"></div>`);
-  for (const [f, set] of Object.entries(ui.filters)) for (const v of set) {
-    const c = h(`<button class="fchip" title="Remove this filter"><span class="f">${esc(facetLabel(f))}</span>${esc(v)}${icon("x")}</button>`); c.onclick = () => { toggleFilter(f, v); paintFpop(); }; act.append(c);
-  }
-  if (ui.minSteal) { const c = h(`<button class="fchip"><span class="f">Steal-worthy</span>${ui.minSteal === 3 ? "★★★" : "★★ and up"}${icon("x")}</button>`); c.onclick = () => { ui.minSteal = 0; syncHash(); render(); paintFpop(); }; act.append(c); }
-  if (ui.q) { const c = h(`<button class="fchip"><span class="f">Search</span>${esc(ui.q)}${icon("x")}</button>`); c.onclick = () => { ui.q = ""; $("#q").value = ""; syncHash(); render(); }; act.append(c); }
-  if (act.children.length > 1) { const c = h(`<button class="fclear">Clear all</button>`); c.onclick = () => { clearFilters(); paintFpop(); }; act.append(c); }
+  $("#sort-btn", head).onclick = (e) => sortMenu(e.currentTarget);
+  const act = h(`<div class="active-filters lb-active"></div>`);
+  const fchip = (k, v, title, off) => { const c = h(`<button class="fchip" title="${esc(title)}"><span class="f">${esc(k)}</span>${v}${icon("x")}</button>`); c.onclick = () => { off(); paintFpop(); }; act.append(c); };
+  if (shown) fchip("Show:", esc(SHOWS.find((x) => x[0] === showMode())[1]), "Show every scene again", () => { ui.fav = ui.notes = ui.mine = false; syncHash(); render(); });
+  if (ui.minSteal) fchip("Steal-worthy", ui.minSteal === 3 ? "★★★" : "★★ and up", "Remove this filter", () => { ui.minSteal = 0; syncHash(); render(); });
+  for (const [f, set] of Object.entries(ui.filters)) for (const v of set) fchip(`${facetLabel(f)}:`, esc(valueLabel(f, v)), "Remove this filter", () => toggleFilter(f, v));
+  if (act.children.length > 1) { const c = h(`<button class="fclear" title="Remove every filter and the search">Clear all</button>`); c.onclick = () => { clearFilters(); paintFpop(); }; act.append(c); }
   if (act.children.length) main.append(act);
   if (!SCENES.length) {
     const e = h(`<div class="empty start"><b>Your library is empty</b><p>Start with one film whose look or motion you like. Paste its link: Spliced downloads it and cuts it into scenes you can browse, tag and borrow from.</p>

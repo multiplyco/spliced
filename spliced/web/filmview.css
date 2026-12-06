@@ -221,7 +221,7 @@ html:not(.dark) .icon-btn.on.volt { color: var(--splice-text) !important; }
 /* ---------- the tracks: a block across the foot (ruler, notes, Scenes, Words, Music, Effects) ---------- */
 .fv-under { height: 304px; padding: 16px 24px 0 21px; background: var(--splice-bg-surface); border-top: 1px solid var(--splice-border-subtle); overflow: hidden; }
 .fv-under:has(.fv-tracks.fx) { height: 330px; }
-.fv-tracks { --lab: 76px; display: grid; grid-template-columns: var(--lab) minmax(0, 1fr); user-select: none; }
+.fv-tracks { --lab: 76px; position: relative; display: grid; grid-template-columns: var(--lab) minmax(0, 1fr); user-select: none; }
 .fv-trk-l, .fv-trk { display: grid; grid-template-rows: 22px 14px 46px 38px 64px; row-gap: 8px; align-items: stretch; }
 .fv-tracks.fx .fv-trk-l, .fv-tracks.fx .fv-trk { grid-template-rows: 22px 14px 46px 38px 64px 22px; }
 .fv-trk-l span { display: flex; align-items: center; gap: 7px; font: 500 12px/1 var(--sans); color: var(--splice-text-tertiary); }
@@ -482,3 +482,31 @@ html:not(.dark) .fv-asset { background: #0B0B0C; }
 /* light: the cue is ink, so what sits on it is the page's own colour */
 html:not(.dark) .fv-pc-acts button:first-child:not(:only-child),
 html:not(.dark) .fv-pc-acts button:only-child, html:not(.dark) .fv-mrow.playing .fv-mplay { color: var(--splice-bg-app); }
+
+/* About this scene, the film menu's warnings, and the version chip out of date (spliced/web/filmview.js) */
+.fv-about { width: 400px; }
+.fv-ab-meta { font-size: 11.5px; }
+.fv-ab-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fv-ab-stills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fv-ab-stills button { position: relative; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--muted); cursor: pointer; aspect-ratio: 16 / 9; }
+.fv-ab-stills img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fv-ab-stills span { position: absolute; left: 4px; bottom: 3px; font-size: 10.5px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.7); }
+.warn-line { color: var(--splice-warning); white-space: normal; }
+html:not(.dark) .warn-line { color: #B07400; }
+.warn-line { display: block; overflow: visible !important; text-overflow: clip !important; }
+.fv-ab-chips .fv-chip2 { padding: 0 9px; }
+
+/* Zoomed tracks, hatching where a version has no picture, sections, and the stills on hover (filmview.js) */
+.fv-trk-sc { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; min-width: 0; }
+.fv-trk-sc::-webkit-scrollbar { display: none; }
+.fv-trk { min-width: 100%; }
+.fv-fit { position: absolute; right: 0; top: -1px; z-index: 6; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 6px; background: var(--splice-bg-raised); color: var(--splice-text-tertiary); font: 500 11px/20px var(--sans); box-shadow: inset 0 0 0 1px var(--splice-border); cursor: pointer; }
+.fv-fit:hover { color: var(--splice-text); }
+.fv-fit .i { width: 12px; height: 12px; }
+.fv-hatch { position: absolute; top: 0; bottom: 0; z-index: 3; border-radius: 6px; pointer-events: auto; background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.07) 0 4px, transparent 4px 9px); box-shadow: inset 0 0 0 1px var(--splice-border); cursor: not-allowed; }
+html:not(.dark) .fv-hatch { background: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.07) 0 4px, transparent 4px 9px); }
+.fv-act { position: absolute; left: 8px; top: 3px; font: 600 9.5px/1 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--splice-text-tertiary); max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.fv-stills { position: fixed; z-index: 75; display: flex; gap: 4px; padding: 5px; border-radius: 10px; background: var(--popover); border: 1px solid var(--border); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); }
+.fv-stills button { position: relative; width: 120px; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--muted); cursor: pointer; }
+.fv-stills img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fv-stills span { position: absolute; left: 4px; bottom: 3px; font-size: 10px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.7); }

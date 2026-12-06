@@ -317,7 +317,7 @@ def plugin_seams(browser, tmp, env):
         page.wait_for_selector("#main .as-search input", timeout=8000)
         page.wait_for_timeout(1200)
         a = page.evaluate("() => ({ ph: document.querySelector('#main .as-search input').placeholder, ext: !!document.querySelector('#as-ext') })")
-        check("with stock off, Assets searches the project's own assets only", a == {"ph": "Search assets", "ext": False}, str(a))
+        check("with stock off, Assets searches the project's own assets only", a == {"ph": "Search", "ext": False} and "free libraries" not in page.get_attribute("#main .as-search", "title"), str(a))
         # classic Build: Export saves the render on screen under its own name; ⌘E does the same
         page.evaluate("() => { location.hash = '#/classic/demo' }")
         page.wait_for_selector('.bx-head [data-a="export"]', timeout=10000)
@@ -1079,16 +1079,28 @@ def main():
             # Assets: grouped by where things come from, a group folds and remembers it, and From picks one place
             page.evaluate("h => { location.hash = h }", "#/assets")
             page.wait_for_selector(".as-grp-h", timeout=10000)
-            grp = page.evaluate("() => ({ groups: [...document.querySelectorAll('.as-grp-h .as-fold b')].map(b => b.innerText), from: document.querySelector('.as-from b').innerText, kinds: [...document.querySelectorAll('#as-kind button')].map(b => b.innerText) })")
-            check("Assets groups by where things come from (a film by its title), From says everywhere, and the kinds are one row with Sound", grp == {"groups": ["Demo film"], "from": "Everywhere", "kinds": ["All", "Stills", "Clips", "Sound"]}, str(grp))
+            grp = page.evaluate("() => ({ groups: [...document.querySelectorAll('.as-grp-h .as-fold b')].map(b => b.innerText), films: [...document.querySelectorAll('.as-film .as-fn')].map(b => b.innerText), from: document.querySelector('.as-from b').innerText, kinds: [...document.querySelectorAll('#as-kind button')].map(b => b.innerText) })")
+            check("Assets groups by where things come from (each film by its title, under Films), From says everywhere, and the kinds are one row with Sound",
+                  grp == {"groups": ["Films"], "films": ["Demo film"], "from": "Everywhere", "kinds": ["All", "Pictures", "Video", "Sound"]}, str(grp))
+            page.wait_for_timeout(400)
+            rows = page.evaluate("() => [...document.querySelectorAll('.as-rows .as-tile')].map(t => { const r = t.getBoundingClientRect(), i = t.querySelector('img'); return [Math.round(r.width / r.height * 100), Math.round((t.classList.contains('stack') ? (r.width - 8) / (r.height - 8) : i.naturalWidth / i.naturalHeight) * 100)]; })")
+            check("every tile keeps its picture's shape", rows and all(abs(a - b) <= 4 for a, b in rows), str(rows))
             page.click(".as-grp-h .as-fold")
             page.wait_for_selector(".as-grp-h.shut", timeout=3000)
-            check("a group folds, and the fold is remembered", page.evaluate("() => !document.querySelector('.as-rows') && localStorage.getItem('cr.assetsFolded') === '[\"f:demo|\"]'"), "")
+            check("a group folds, and the fold is remembered", page.evaluate("() => !document.querySelector('.as-rows') && localStorage.getItem('cr.assetsFolded') === '[\"films\"]'"), "")
             page.click(".as-grp-h.shut .as-fold")
             page.click('.as-head [data-a="from"]')
             page.click(".menu button:has-text('Made in code')")
             page.wait_for_timeout(300)
             check("From picks what made it", page.evaluate("() => location.hash") == "#/assets?source=code" and page.inner_text(".as-from b") == "Made in code" and page.evaluate("() => document.querySelectorAll('.as-rows .as-tile').length") == 1, page.evaluate("() => location.hash"))
+            # Sound: the player sits at the foot of the page, and goes with it
+            page.evaluate("h => { location.hash = h }", "#/assets?view=sound")
+            page.wait_for_selector("#sp-player", timeout=5000)
+            dock = page.evaluate("() => { const d = document.getElementById('sp-player').getBoundingClientRect(), m = document.getElementById('main').getBoundingClientRect(); return [Math.round(d.left - m.left), Math.round(m.bottom - d.bottom), document.querySelectorAll('#sp-player').length] }")
+            check("Sound has one player, at the foot of the page", dock == [0, 0, 1], str(dock))
+            page.evaluate("h => { location.hash = h }", "#/assets")
+            page.wait_for_selector(".as-grp-h", timeout=5000)
+            check("and it goes when the page leaves Sound", page.evaluate("() => !document.getElementById('sp-player')"), "")
 
             # a profile from a film in the Library: its own sheet, colours to drop, and it stays on the film's page
             page.evaluate("h => { location.hash = h }", "#/film/demo-one")

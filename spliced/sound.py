@@ -22,7 +22,8 @@ Build view draws and plays (spliced open, Build, a film, Sound).
 
 usage:
   spliced sound analyze <slug> [--separate] [--force]   # prints the cache path
-  spliced sound show <slug>                              # the sound map as text, with open sound notes
+  spliced sound show <slug>                              # the sound map as text: tempo, sections, effects and each
+                                                         # scene cut against the beat, with open sound notes
   spliced sound analyze --video <file> [--separate]      # any video or audio file (e.g. a reference)
 """
 import hashlib, json, os, re, subprocess, sys, warnings
@@ -512,6 +513,12 @@ def cmd_show(slug):
         else:
             print(f"\n{ln['label']}: " + ", ".join(f"{c['name']} {t(c['start'])}-{t(c['start'] + (c['dur'] or 0))}" for c in ln["clips"]))
     p = film.production(slug)
+    cuts = film.sound_cuts(p, g) if p else None
+    if cuts:
+        off = [c for c in cuts if abs(c["off_ms"]) > film.CUT_OFF_BEAT * 1000]
+        print(f"\nCuts against the beat ({len(cuts)}" + (f", {len(off)} more than {film.CUT_OFF_BEAT * 1000:.0f} ms off" if off else "") + "):")
+        for c in cuts:
+            print("  " + film.cut_line(c))
     sn = film.sound_notes(slug) if p else {}
     open_ = [(k, v) for k, v in sn.items() if v.get("note")]
     if open_:

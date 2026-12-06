@@ -35,8 +35,8 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
         win.titleVisibility = .hidden
         win.titlebarAppearsTransparent = true
         win.tabbingMode = .disallowed
-        // an empty toolbar in the compact style makes the title bar as tall as the page's top row, so the traffic
-        // lights sit centred on it
+        // an empty toolbar in the compact style makes the title bar about as tall as the page's top row; placeLights()
+        // then centres the traffic lights on that row
         let bar = NSToolbar(identifier: "spliced.window")
         bar.showsBaselineSeparator = false
         bar.allowsUserCustomization = false
@@ -45,6 +45,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
         win.backgroundColor = NSColor(red: 0.043, green: 0.043, blue: 0.047, alpha: 1)   // the app's dark ground: no white flash
         super.init(window: win)
         win.delegate = self
+        placeLights()
         win.setFrameAutosaveName("project:" + project.path)
         if !win.setFrameUsingName("project:" + project.path) { win.center() }
         build()
@@ -260,6 +261,26 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
         guard let w = window else { return done(nil) }
         p.beginSheetModal(for: w) { r in done(r == .OK ? p.url : nil) }
     }
+
+    // MARK: the traffic lights
+
+    /// The page's title row (`--tabs-h` in web/shell.css) is taller than the compact title bar, so the traffic lights are
+    /// moved down to sit centred on it, beside the tabs. AppKit lays them out again on resize, key changes and full
+    /// screen, so this runs after each of those.
+    static let titleRow: CGFloat = 44
+    func placeLights() {
+        guard let win = window else { return }
+        for t in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            guard let b = win.standardWindowButton(t), let bar = b.superview else { continue }
+            let h = b.frame.height, row = Self.titleRow
+            let y = bar.isFlipped ? (row - h) / 2 : bar.bounds.height - (row + h) / 2
+            if abs(b.frame.origin.y - y) > 0.5 { b.setFrameOrigin(NSPoint(x: b.frame.origin.x, y: y)) }
+        }
+    }
+    func windowDidResize(_ notification: Notification) { placeLights() }
+    func windowDidBecomeKey(_ notification: Notification) { placeLights() }
+    func windowDidResignKey(_ notification: Notification) { placeLights() }
+    func windowDidExitFullScreen(_ notification: Notification) { placeLights() }
 
     // MARK: NSWindowDelegate
 

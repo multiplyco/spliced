@@ -62,8 +62,8 @@ It runs `spliced imports next`, writes the breakdown scene by scene, and reports
 
 ## 7. Borrow scenes
 
-In the [Library](library.md), move the pointer across a card to run through a scene, and click one to open it. Press **+** on a card, or <kbd>B</kbd> while a scene is open, to borrow it for your board.
+In the [Library](library.md), move the pointer across a card to run through a scene, and click one to open it. Press **⋯** on a card and **Add to** your board, or <kbd>B</kbd> while a scene is open, to borrow it for your board.
 
 ## 8. Write the board
 
-Open [Boards](boards.md). Each row is a beat: the scene it borrows, the words on screen, the line that is spoken and how many seconds it lasts. When the script is right, **Copy build prompt** hands it to your AI, and **Start film** turns it into a film you follow in [Build](build.md).
+Open [Boards](boards.md). Each row is a beat: the scene it borrows, the words on screen, the line that is spoken and how many seconds it lasts. When the script is right, **Copy build prompt** hands it to your AI, and **Start film** turns it into a film you follow in [Your films](build.md).

@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 SENTINEL = "SENTINEL_DO_NOT_SERVE"
 VIEWS = ["#/scenes", "#/scene/demo-one/s01", "#/scenes?role=hook", "#/films", "#/film/demo-two", "#/styles", "#/moves", "#/moments",
-         "#/boards", "#/boards/Fixture%20board", "#/build", "#/build/demo", "#/assets", "#/assets?view=sound", "#/profiles", "#/settings", "#/setup"]
+         "#/boards", "#/boards/Fixture%20board", "#/build", "#/build/demo", "#/classic/demo", "#/assets", "#/assets?view=sound", "#/profiles", "#/settings", "#/setup"]
 
 fails, checks = [], [0]
 TRIES_THINGS = """<!doctype html><html><head><meta charset="utf-8"><title>A film that tries things</title></head><body>
@@ -242,12 +242,14 @@ def whats_new_with_a_plugin(browser, tmp, env):
         check("⌘K finds it", "Stand-in" in listed and "Go to Stand-in" in listed, listed[:200])
         page.keyboard.press("Escape")
 
-        # another way to start a film (SP.slot "build.new"): a button in Build's list heading; one that fails is left out
+        # another way to start a film (SP.slot "build.new"): a button in Your films' New film sheet; one that fails is left out
         page.evaluate("() => { location.hash = '#/build' }")
-        page.wait_for_selector("#main .view-head h1:has-text('Build')", timeout=5000)
-        btns = page.evaluate("() => [...document.querySelectorAll('#main .view-head button[data-a^=start-]')].map(b => b.textContent + '|' + b.title)")
-        check("a plug-in's way to start a film is a button in Build's list, with its title", btns == ["From the stand-in|Start a film the stand-in's way"], str(btns))
-        page.click('#main .view-head button[data-a="start-0"]')
+        page.wait_for_selector("#main .view-head h1:has-text('Your films')", timeout=5000)
+        page.click("#yf-new")
+        page.wait_for_selector(".nf-sheet", timeout=5000)
+        btns = page.evaluate("() => [...document.querySelectorAll('.nf-sheet button[data-a^=start-]')].map(b => b.textContent + '|' + b.title)")
+        check("a plug-in's way to start a film is a button in New film, with its title", btns == ["From the stand-in|Start a film the stand-in's way"], str(btns))
+        page.click('.nf-sheet button[data-a="start-0"]')
         check("it runs the plug-in's own action", page.evaluate("() => window.Standin.started") is True, "")
         check("no errors with a plug-in's view", not errs, "; ".join(errs[:3]))
     finally:
@@ -312,14 +314,14 @@ def plugin_seams(browser, tmp, env):
         page.evaluate("() => { location.hash = '#/settings' }")
         page.wait_for_selector("#main .view-head h1:has-text('Settings')", timeout=5000)
         page.wait_for_timeout(800)
-        check("with stock and a generated voice off, Settings has no Service keys", page.evaluate("() => ![...document.querySelectorAll('#main h2')].some(h => h.textContent === 'Service keys')"), "")
+        check("with stock and a generated voice off, Settings has no Service keys", page.evaluate("() => ![...document.querySelectorAll('#main h2, .set-nav button')].some(h => h.textContent === 'Service keys')"), "")
         page.evaluate("() => { location.hash = '#/assets?q=city' }")
         page.wait_for_selector("#main .as-search input", timeout=8000)
         page.wait_for_timeout(1200)
         a = page.evaluate("() => ({ ph: document.querySelector('#main .as-search input').placeholder, ext: !!document.querySelector('#as-ext') })")
-        check("with stock off, Assets searches the project's own assets only", a == {"ph": "Search assets", "ext": False}, str(a))
-        # Build: Export saves the render on screen under its own name; ⌘E does the same
-        page.evaluate("() => { location.hash = '#/build/demo' }")
+        check("with stock off, Assets searches the project's own assets only", a == {"ph": "Search", "ext": False} and "free libraries" not in page.get_attribute("#main .as-search", "title"), str(a))
+        # classic Build: Export saves the render on screen under its own name; ⌘E does the same
+        page.evaluate("() => { location.hash = '#/classic/demo' }")
         page.wait_for_selector('.bx-head [data-a="export"]', timeout=10000)
         b = page.evaluate("""() => { const b = document.querySelector('.bx-head [data-a="export"]'); return { text: b.textContent, title: b.title || b.dataset.tip || "", last: b === b.parentElement.lastElementChild } }""")
         check("Build's header has Export, last, with its title", b["text"] == "Export" and b["title"].startswith("Save ") and "as a file" in b["title"] and b["last"], str(b))
@@ -331,8 +333,19 @@ def plugin_seams(browser, tmp, env):
         with page.expect_download(timeout=10000) as dl2:
             page.keyboard.press("Meta+e")
         check("⌘E exports too", dl2.value.suggested_filename == "demo-v1.mp4", "")
+        # the film screen: Export is at the right end of the title row (with its key), beside the right column's button; ⌘E works there too
+        page.evaluate("() => { location.hash = '#/build/demo' }")
+        page.wait_for_selector('#tabs-view [data-a="export"]', timeout=10000)
+        b = page.evaluate("""() => { const b = document.querySelector('#tabs-view [data-a="export"]'); return { text: b.textContent, title: b.title || b.dataset.tip || "", next: b.nextElementSibling?.dataset.a, tr: !!document.querySelector('.fv-tr [data-a="export"]') } }""")
+        check("the film screen's title row ends with Export and the right column's button", b["text"].startswith("Export") and "as a file" in b["title"] and b["next"] == "side" and not b["tr"], str(b))
+        with page.expect_download(timeout=10000) as dl4:
+            page.click('#tabs-view [data-a="export"]')
+        check("and it downloads the render on screen", dl4.value.suggested_filename == "demo-v1.mp4", dl4.value.suggested_filename)
+        with page.expect_download(timeout=10000) as dl5:
+            page.keyboard.press("Meta+e")
+        check("⌘E exports on the film screen too", dl5.value.suggested_filename == "demo-v1.mp4", "")
         # a film with no render: Export renders it first (in the background, with progress), then saves it
-        page.evaluate("() => { location.hash = '#/build/teaser' }")
+        page.evaluate("() => { location.hash = '#/classic/teaser' }")
         page.wait_for_selector(".bx-head .nm:has-text('Kit specimen')", timeout=10000)
         t0 = page.evaluate("() => { const b = document.querySelector('.bx-head [data-a=\"export\"]'); return b.title || b.dataset.tip || '' }")   # (the app's tooltip keeps it in data-tip while the pointer is on it)
         check("with no render on screen, Export says it renders first", t0.startswith("Render the whole film and save it as a file"), t0)
@@ -491,13 +504,13 @@ def main():
             # tooltips are the app's own: a title is taken over on hover and shown at once after the first
             page.evaluate("h => { location.hash = h }", "#/scenes")
             page.wait_for_timeout(300)
-            page.hover('#views a[data-view="boards"]')
+            page.hover('#views a[data-view="films"]')
             page.wait_for_selector(".tip.on", timeout=3000)
-            tipped = page.evaluate("() => ({ text: document.querySelector('.tip.on').innerText, native: document.querySelector('#views a[data-view=\"boards\"]').getAttribute('title'), inside: (r => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('.tip.on').getBoundingClientRect()) })")
-            check("a tooltip is ours, not the browser's", "scripts" in tipped["text"] and tipped["native"] is None and tipped["inside"], str(tipped))
+            tipped = page.evaluate("() => ({ text: document.querySelector('.tip.on').innerText, native: document.querySelector('#views a[data-view=\"films\"]').getAttribute('title'), inside: (r => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('.tip.on').getBoundingClientRect()) })")
+            check("a tooltip is ours, not the browser's", "reference film" in tipped["text"] and tipped["native"] is None and tipped["inside"], str(tipped))
             page.hover('#views a[data-view="build"]')
             page.wait_for_timeout(120)
-            check("moving to the next control shows its tooltip at once", "production" in page.evaluate("() => document.querySelector('.tip.on')?.innerText || ''"), "")
+            check("moving to the next control shows its tooltip at once", "Every film you are making" in page.evaluate("() => document.querySelector('.tip.on')?.innerText || ''"), "")
 
             page.mouse.move(700, 500)
             page.wait_for_timeout(150)
@@ -515,7 +528,8 @@ def main():
             page.click('#main .explain [data-a="ok"]')
             check("Got it puts that one away for good", explainer("#/boards") is not None and explainer("#/scenes") is None, "")
             explainer("#/build/demo")
-            page.click('#main > .explain [data-a="ok"]')
+            page.click('#main .explain [data-a="ok"]')
+            page.evaluate("h => { location.hash = h }", "#/classic/demo")   # (the Sound panel with its lanes is classic Build's)
             page.reload()
             page.wait_for_selector(".snd", state="attached", timeout=15000)   # (the panel is there but closed until Sound is turned on)
             page.wait_for_function("() => !!document.querySelector('.snd .explain')", timeout=60000)   # its first analysis of a film takes a moment
@@ -531,7 +545,7 @@ def main():
             page.wait_for_timeout(500)
             page.click('#main .explain [data-a="all"]')
             check("Hide all of these puts every one away", all(explainer(v) is None for v in ("#/boards", "#/build", "#/assets", "#/build/demo")), "")
-            page.evaluate("h => { location.hash = h }", "#/settings")
+            page.evaluate("h => { location.hash = h }", "#/settings?sec=help")
             page.wait_for_selector('.set [data-a="explainers"]', timeout=5000)
             page.click('.set [data-a="explainers"]')
             check("Settings brings them back", (explainer("#/scenes") or {}).get("key") == "scenes" and (explainer("#/build") or {}).get("key") == "build", "")
@@ -567,7 +581,7 @@ def main():
             page.click('.view-head [data-a="back"]')
             page.wait_for_selector(".as-tile.stack", timeout=5000)
             check("and back shows the stack again", page.evaluate("() => location.hash") == "#/assets", page.evaluate("() => location.hash"))
-            page.evaluate("h => { location.hash = h }", "#/build/demo/assets")
+            page.evaluate("h => { location.hash = h }", "#/classic/demo/assets")
             page.wait_for_selector(".bx-asset", state="attached", timeout=10000)   # (a folder of unused files starts folded)
             tab = page.evaluate("() => [...document.querySelectorAll('.bx-asset')].map(a => [a.classList.contains('stack'), a.querySelector('.nm').textContent, a.querySelector('.nm').dataset.copy])")
             check("Build's Assets tab shows the stack as one card with the frames' path", [True, "spin · 6 frames", "films/demo/shots/spin/f_####.png"] in tab and len(tab) == 2, str(tab))
@@ -586,6 +600,74 @@ def main():
                                                               ("#/build", "end card", ".bx-films .bx-film", 1, 2, "1 of 2 films")):
                 r = bar(view, typed, cards)
                 check(f"{view}: searching “{typed}” leaves what matches", r["shown"] == want_shown and (want_all is None or r["all"] == want_all) and says in r["meta"] and not r["none"] and r["focused"] and r["hash"].startswith(view.split("?")[0]), str(r))
+            # Your films: each card says what is going on in the film (the facts), not the five statuses
+            page.evaluate("h => { location.hash = h }", "#/build")
+            page.wait_for_selector(".bx-films .yf-film .yf-facts", state="attached", timeout=8000)   # (the search above may still hide one)
+            yf = page.evaluate("() => [...document.querySelectorAll('.bx-films .yf-film')].map(e => ({ facts: !!e.querySelector('.yf-facts'), strip: !!e.querySelector('.bx-strip'), href: e.getAttribute('href') }))")
+            check("Your films: every card has its facts line, no status strip, and opens the film screen",
+                  yf and all(x["facts"] and not x["strip"] for x in yf) and all((x["href"] or "#/build/").startswith("#/build/") for x in yf), str(yf))
+            # New film: a sheet that copies a prompt for the person's AI, with what the film is about in it
+            page.click("#yf-new")
+            page.wait_for_selector(".nf-sheet textarea", timeout=5000)
+            page.fill(".nf-sheet textarea", "a launch film for Acme")
+            page.click('.nf-sheet [data-a="go"]')
+            page.wait_for_function("() => !document.querySelector('.nf-sheet') && /start the film/.test(document.getElementById('toast').textContent)", timeout=5000)
+            said = page.evaluate("() => navigator.clipboard.readText().catch(() => '')")
+            check("New film copies a prompt that starts the film with what it is about", not said or ("/make-film" in said and "a launch film for Acme" in said), said[:120])
+            page.click("#yf-filter")
+            page.wait_for_selector(".lb-pop .lb-seg button[data-v='notes']", timeout=5000)
+            page.click(".lb-pop .lb-seg button[data-v='notes']")
+            page.wait_for_timeout(300)
+            check("Your films' Filter narrows the grid and says it is on", "on" in page.inner_text("#yf-filter") and page.evaluate("() => document.querySelectorAll('.bx-films .yf-film').length") < len(yf) + 1, page.inner_text("#yf-filter"))
+            page.click(".lb-pop .lb-seg button[data-v='all']")
+            page.click("#yf-filter")
+            # the Library: a card's quiet Copy prompt copies the scene's brief
+            page.evaluate("h => { location.hash = h }", "#/scenes")
+            page.wait_for_selector(".grid.lib .card .quick [data-a='copy']", timeout=8000)
+            page.evaluate("() => document.querySelector('.grid.lib .card .quick [data-a=copy]').click()")
+            page.wait_for_function("() => /paste it into/.test(document.getElementById('toast').textContent)", timeout=5000)
+            check("a Library card's Copy prompt copies its brief, and is titled", page.evaluate("() => !!document.querySelector('.grid.lib .card .quick [data-a=copy]').title"), "")
+            # its ⋯ holds what the quick buttons used to: favourite, the board, and the scene's film, a moment, its time
+            page.evaluate("() => document.querySelector('.grid.lib .card .quick [data-a=more]').click()")
+            page.wait_for_selector(".menu.lb-menu", timeout=3000)
+            items = page.evaluate("() => [...document.querySelectorAll('.menu.lb-menu button')].map(b => b.dataset.v)")
+            check("a Library card's ⋯ offers favourite, open, the board and the time", all(v in items for v in ("fav", "open", "time")) and ("board" in items or "unboard" in items), str(items))
+            page.keyboard.press("Escape")
+            # the heading: search, Filter (what to show, media, steal-worthy and every tag), Sort
+            n_all = page.evaluate("() => document.querySelectorAll('.grid.lib .card, .grid.lib .card-ph').length")
+            page.click("#filter-btn")
+            page.wait_for_selector(".lib-fpop .lb-chip[data-f]", timeout=3000)
+            page.click(".lib-fpop .lb-chip[data-f='role']")
+            page.wait_for_timeout(300)
+            n_f = page.evaluate("() => document.querySelectorAll('.grid.lib .card, .grid.lib .card-ph').length")
+            check("the Library's Filter narrows the feed and says it is on", "on" in page.inner_text("#filter-btn") and n_f < n_all and page.locator(".lb-active .fchip").count() == 1, f"{n_all} -> {n_f}")
+            # its own search finds a tag in any group; Alt-click keeps only that one; Clear all; every chip has its count
+            page.fill(".lib-fpop .lb-fp-q input", "stage")
+            page.wait_for_selector(".lib-fpop .lb-chip[data-f='world'] .g", timeout=3000)
+            found = page.evaluate("() => [...document.querySelectorAll('.lib-fpop .lb-chip[data-f]')].map(b => b.dataset.v)")
+            check("the Filter's search finds tags in any group, with the group's name", found and all("stage" in v for v in found), str(found))
+            page.click(".lib-fpop .lb-chip[data-f='world'] >> nth=0")
+            page.click(".lib-fpop .lb-chip[data-f='world'] >> nth=-1", modifiers=["Alt"])
+            page.wait_for_timeout(200)
+            on = page.evaluate("() => [...document.querySelectorAll('.lb-active .fchip')].length")
+            check("Alt-click in the Filter keeps only that tag", on == 1, str(on))
+            page.fill(".lib-fpop .lb-fp-q input", "")
+            counts = page.evaluate("() => [...document.querySelectorAll('.lib-fpop .lb-chip[data-f] .n')].length === document.querySelectorAll('.lib-fpop .lb-chip[data-f]').length && !!document.querySelector('.lib-fpop [data-show=fav] .n')")
+            check("every chip in the Filter, and Favourites, shows its count", counts, "")
+            page.click(".lib-fpop .lb-fp-clear")
+            page.wait_for_timeout(200)
+            check("Clear all in the Filter clears every filter", page.locator(".lb-active .fchip").count() == 0, "")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(200)
+            page.fill("#lib-q", "zzzz-nothing")
+            page.wait_for_selector(".view-head ~ .empty", timeout=3000)
+            check("the Library's search field keeps its focus as the feed narrows", page.evaluate("() => document.activeElement?.id === 'lib-q'"), "")
+            page.fill("#lib-q", "")
+            page.wait_for_selector(".grid.lib .card", timeout=3000)
+            # Boards left the sidebar: Films keeps a quiet way to them
+            page.evaluate("h => { location.hash = h }", "#/films")
+            page.wait_for_selector(".view-head .lib-boards", timeout=5000)
+            check("Films has a link to Boards in its heading", page.evaluate("() => document.querySelector('.view-head .lib-boards').getAttribute('href')") == "#/boards", "")
             r = bar("#/films", "bfkn zzz", ".films .film")   # letters that are single-key shortcuts elsewhere: here they are just typing
             check("a search with no match says so, and typing in it is only typing", r["shown"] == 0 and r["none"] and r["hash"] == "#/films", str(r))
             page.evaluate("h => { location.hash = h }", "#/moves")
@@ -626,10 +708,10 @@ def main():
             groups = find("end card")
             check("a beat of a film in production is found", "Beats in production" in groups, str(groups))
             page.evaluate("() => [...document.querySelectorAll('.pal-it')].find(b => b.innerText.includes('End card')).click()")
-            page.wait_for_selector(".bx-row", timeout=10000)
+            page.wait_for_selector(".fv-clip", timeout=10000)
             page.wait_for_timeout(600)
-            at = page.evaluate("() => ({ hash: location.hash, sel: document.querySelector('.bx-row.sel')?.dataset.i })")
-            check("and Build opens on that beat", at == {"hash": "#/build/demo?beat=end-card", "sel": "2"}, str(at))
+            at = page.evaluate("() => ({ hash: location.hash, sel: document.querySelector('.fv-clip.sel')?.dataset.i })")
+            check("and the film screen opens on that scene", at == {"hash": "#/build/demo?beat=end-card", "sel": "2"}, str(at))
             groups = find("stem")
             check("a film word is found too", "Words" in groups, str(groups))
             page.keyboard.press("Escape")
@@ -637,7 +719,7 @@ def main():
 
             # the volume knob remembered at zero: turning the sound on brings it back up, so sound on is never silence
             page.evaluate("() => localStorage.setItem('cr.vol', '0')")
-            page.evaluate("h => { location.hash = h }", "#/build/demo")
+            page.evaluate("h => { location.hash = h }", "#/classic/demo")
             page.reload()
             page.wait_for_selector('.bx-tr [data-a="mute"]', timeout=10000)
             page.wait_for_timeout(400)
@@ -680,7 +762,7 @@ def main():
                 const all = await send('/api/productions/demo/pins', 'POST', { t: 5.2, note: 'A fixed note', by: 'person' });
                 await send('/api/productions/demo/pins/' + all.find((x) => x.note === 'A fixed note').id, 'PATCH', { done: 'Fixed it' });
                 return all.map((x) => x.id); }""")
-            page.evaluate("h => { location.hash = h }", "#/build/demo/notes")
+            page.evaluate("h => { location.hash = h }", "#/classic/demo/notes")
             page.reload()
             page.wait_for_selector(".bx-note", timeout=10000)
             pins = lambda: page.evaluate("""() => ({ bar: [...document.querySelectorAll('.bx-pin')].map((p) => p.classList.contains('done')), btn: document.querySelector('#bx-donepins').innerText.trim(),
@@ -713,7 +795,7 @@ def main():
             page.evaluate("() => fetch('/api/productions/demo').then((r) => r.json()).then((p) => Promise.all((p.pins || []).map((x) => fetch('/api/productions/demo/pins/' + x.id, { method: 'DELETE' }))))")
 
             # Settings says which Spliced this is, and What's new, at the foot of the sidebar, lists what changed in a sheet that scrolls
-            page.evaluate("h => { location.hash = h }", "#/settings")
+            page.evaluate("h => { location.hash = h }", "#/settings?sec=help")
             page.wait_for_selector('.set [data-a="upd"]', timeout=5000)
             page.wait_for_function("() => !document.querySelector('#nav-whatsnew .nav-new').hidden", timeout=5000)
             about = page.evaluate("() => ({ row: document.querySelector('.set [data-a=\"upd\"]').closest('.set-row').innerText, news: document.querySelector('#nav-whatsnew').innerText, end: !!document.querySelector('#nav-whatsnew').closest('.sidebar .sb-end') })")
@@ -820,12 +902,12 @@ def main():
             check("another site's page can change nothing", not [b for b in boards if b.startswith("Made by")], str(boards))
             check("and can read nothing", leaked == 0, f"read {leaked} bytes of state")
 
-            # a HyperFrames film with no render plays live in Build, from the preview's own origin, sandboxed: what its
+            # a HyperFrames film with no render plays live in classic Build, from the preview's own origin, sandboxed: what its
             # page tries (the app's /api/, cookies, storage, the page around it) all fails
             page.goto(base + "/app/#/build")
             page.wait_for_selector("#main .bx-film", timeout=15000)
             page.evaluate("() => { window.__tries = null; addEventListener('message', (e) => { if (e.data && e.data.tries) window.__tries = e.data.tries }) }")
-            page.evaluate("h => { location.hash = h }", "#/build/tries-things")
+            page.evaluate("h => { location.hash = h }", "#/classic/tries-things")
             page.wait_for_selector(".bx-live iframe", timeout=15000)
             frame = page.evaluate("() => { const f = document.querySelector('.bx-live iframe'); return { sandbox: f.getAttribute('sandbox'), src: f.src, title: f.title } }")
             src = urllib.parse.urlsplit(frame["src"])
@@ -854,6 +936,27 @@ def main():
             cx = here("#/film/demo-two", "() => SP.context().reference")
             check("on a reference film's page, SP.context() names the film", cx["view"] == "film" and cx["reference"]["film"] == "demo-two" and cx["reference"]["scenes"] == 3
                   and "default_profile" in cx and "scene" not in cx, str(cx))
+            # a reference film's page: Make one like this (the one primary), Copy prompt, Make a profile from this film
+            acts = page.evaluate("""() => [...document.querySelectorAll('.film-page .fp-acts button[data-a]')].map(b => [b.dataset.a, b.textContent.trim(), b.classList.contains('primary'), !!b.title])""")
+            check("a reference film's page offers Make one like this (primary), Copy prompt and Make a profile from this film, each titled",
+                  [a[:3] for a in acts if a[0] in ("make-like", "copy", "new-profile")] == [["make-like", "Make one like this", True], ["new-profile", "Make a profile from this film", False], ["copy", "Copy prompt", False]]
+                  and all(a[3] for a in acts), str(acts))
+            page.click('.film-page [data-a="make-like"]')
+            page.wait_for_selector(".ml-sheet", timeout=5000)
+            page.click('.ml-opt[data-v="study"]')
+            page.click('.ml-sheet [data-a="go"]')
+            page.wait_for_function("() => !document.querySelector('.ml-sheet') && /make one like Demo two/.test(document.getElementById('toast').textContent)", timeout=5000)
+            check("Make one like this, as it is: with no plug-in, the sheet copies the prompt for the person's AI", True)
+            page.evaluate("() => SP.slot('film.make-like', (o) => { window.__ml = o; return true; })")
+            page.click('.film-page [data-a="make-like"]')
+            page.wait_for_selector(".ml-sheet", timeout=5000)
+            said = page.inner_text('.ml-sheet [data-a="go"]')
+            page.click('.ml-opt[data-v="study"]')
+            page.click('.ml-sheet [data-a="go"]')
+            page.wait_for_timeout(300)
+            ml = page.evaluate("() => window.__ml")
+            check("a plug-in's film.make-like starts the film instead: it gets the film and the choice, and the sheet says Make it",
+                  said.strip() == "Make it" and ml == {"film": "demo-two", "profile": "none", "about": "", "title": "Demo two"} and not page.evaluate("() => !!document.querySelector('.ml-sheet')"), f"{said} {ml}")
             cx = here("#/scene/demo-two/s02", "() => SP.context().scene")
             check("a scene opened from it adds the scene: its key, place in the film, time and still",
                   cx["reference"]["film"] == "demo-two" and {k: cx["scene"].get(k) for k in ("key", "film_title", "n", "still")}
@@ -863,9 +966,53 @@ def main():
             page.wait_for_timeout(300)
             check("closing the scene takes it out again", "scene" not in page.evaluate("() => SP.context()"), "")
             cx = here("#/build/demo", "() => SP.context().film?.beat")
-            check("in Build it names the film, the beat and where the playhead is",
+            check("on the film screen it names the film, the scene and where the playhead is",
                   cx["film"]["slug"] == "demo" and cx["film"]["beat"]["id"] == "hook" and isinstance(cx["film"]["playhead"], (int, float)) and cx["film"]["notes"] >= 0
                   and "reference" not in cx, str(cx))
+            check("SP.context() on the film screen says the frame and whether the scene is locked",
+                  isinstance(cx["film"].get("frame"), int) and cx["film"]["beat"].get("locked") is True, str(cx["film"]))
+
+            # the film screen (filmview.js): a plug-in adds a tab to the right column and a foldout to the rail, and reads the film
+            fs = page.evaluate("""() => {
+                SP.filmTab({ id: 'smoke-chat', label: 'Chat', title: 'A chat for the test', first: true, render: (box, film) => { box.innerHTML = '<p id="smoke-chat">' + film.slug + '</p>' } });
+                SP.filmFoldout({ id: 'smoke-kit', label: 'Kit', icon: 'image', title: 'A foldout for the test', after: 'assets', render: (box) => { box.innerHTML = '<p id="smoke-kit">kit</p>' } });
+                const bad = SP.filmTab({ id: 'notes', label: 'Notes', render: () => {} });
+                return { tabs: [...document.querySelectorAll('.fv-sidetabs button')].map(b => b.textContent), rail: [...document.querySelectorAll('.fv-rail button')].map(b => b.innerText.trim()),
+                         bad, current: SP.film.current()?.slug, scenes: SP.film.current()?.scenes.length, chat: document.querySelector('#smoke-chat')?.textContent } }""")
+            check("a plug-in's tab comes first in the right column and opens, its foldout sits where it asked, and one of the screen's own names is refused",
+                  fs["tabs"] == ["Chat", "Notes", "Controls"] and fs["rail"] == ["Words", "Assets", "Kit", "Music", "Profile", "Notes", "Versions"] and fs["bad"] is None
+                  and fs["current"] == "demo" and fs["scenes"] == 3 and fs["chat"] == "demo", str(fs))
+            page.click('.fv-rail button[data-f="smoke-kit"]')
+            page.wait_for_selector("#smoke-kit", timeout=3000)
+            page.click('.fv-sidetabs button[data-t="notes"]')
+            # a click on the picture leaves a note at that spot and moment, saved to the film at once
+            box = page.evaluate("() => { const r = document.querySelector('.fv-hit').getBoundingClientRect(); return [r.left, r.top, r.width, r.height] }")
+            page.mouse.click(box[0] + box[2] * 0.25, box[1] + box[3] * 0.5)
+            page.wait_for_selector(".fv-compose textarea", timeout=3000)
+            page.keyboard.type("The bars could be brighter")
+            page.keyboard.press("Enter")
+            page.wait_for_selector(".fv-sn-list .fv-note", timeout=5000)
+            saved = get(base + "/api/productions/demo")["pins"]
+            mine = [x for x in saved if x["note"] == "The bars could be brighter"]
+            check("a note left on the picture is saved to the film with its spot, frame and version",
+                  len(mine) == 1 and abs(mine[0]["x"] - 0.25) < 0.02 and abs(mine[0]["y"] - 0.5) < 0.02 and mine[0]["frame"] == round(mine[0]["t"] * 30) and mine[0]["version"] == 1 and not mine[0].get("sent_at"), str(mine))
+            w = page.evaluate("() => ({ waiting: SP.film.notes('waiting').map(n => [n.note, n.state, n.x != null]), spot: document.querySelectorAll('.fv-spots .fv-spot').length, prompt: SP.film.notesPrompt() })")
+            check("SP.film says it is waiting to be sent, it shows on the picture, and the notes prompt gives its exact place",
+                  w["waiting"] == [["The bars could be brighter", "waiting", True]] and w["spot"] == 1 and "(frame " in w["prompt"] and "25% across" in w["prompt"], str(w))
+            page.evaluate("() => SP.film.markSent(SP.film.notes('waiting').map(n => n.id))")
+            page.wait_for_timeout(300)
+            check("markSent marks it as with the AI", page.evaluate("() => SP.film.notes('open').map(n => n.state)") == ["sent"], "")
+            page.evaluate("() => fetch('/api/productions/demo').then((r) => r.json()).then((p) => Promise.all((p.pins || []).map((x) => fetch('/api/productions/demo/pins/' + x.id, { method: 'DELETE' }))))")
+            # the arrows step through the scenes, Shift+arrow through frames
+            page.evaluate("() => { document.activeElement?.blur(); SP.film.seek(0.5) }")
+            page.wait_for_timeout(300)
+            page.keyboard.press("ArrowRight")
+            page.wait_for_timeout(300)
+            step = page.evaluate("() => ({ sel: document.querySelector('.fv-clip.sel')?.dataset.i, scene: SP.film.scene()?.id })")
+            page.keyboard.press("Shift+ArrowRight")
+            page.wait_for_timeout(300)
+            check("→ goes to the next scene, ⇧→ one frame on", step == {"sel": "1", "scene": "demo"} and abs(page.evaluate("() => SP.film.time()") - (2 + 1 / 30)) < 0.02, str(step))
+
             cx = here("#/boards/Fixture%20board", "() => SP.context().board")
             check("on a board, the board", cx["board"]["name"] == "Fixture board" and cx["board"]["beats"] == 3 and "film" not in cx, str(cx))
             told = page.evaluate("""() => new Promise((ok) => { document.addEventListener('sp:context', (e) => ok(e.detail.view), { once: true }); location.hash = '#/films'; setTimeout(() => ok(null), 3000) })""")
@@ -983,6 +1130,63 @@ def main():
             check("Undo puts it back, and the moment finds its scene again", [f["slug"] for f in get(base + "/api/library")["films"]] == ["demo-one", "demo-two"]
                   and "Not in the library" not in page.inner_text(".mo-card") and os.path.isdir(os.path.join(root, "library", "references", "demo-two")))
 
+            # Assets: grouped by where things come from, a group folds and remembers it, and From picks one place
+            page.evaluate("h => { location.hash = h }", "#/assets")
+            page.wait_for_selector(".as-grp-h", timeout=10000)
+            grp = page.evaluate("() => ({ groups: [...document.querySelectorAll('.as-grp-h .as-fold b')].map(b => b.innerText), films: [...document.querySelectorAll('.as-film .as-fn')].map(b => b.innerText), from: document.querySelector('.as-from b').innerText, kinds: [...document.querySelectorAll('#as-kind button')].map(b => b.innerText) })")
+            check("Assets groups by where things come from (each film by its title, under Films), From says everywhere, and the kinds are one row with Sound",
+                  grp == {"groups": ["Films"], "films": ["Demo film"], "from": "Everywhere", "kinds": ["All", "Pictures", "Video", "Sound"]}, str(grp))
+            page.wait_for_timeout(400)
+            rows = page.evaluate("() => [...document.querySelectorAll('.as-rows .as-tile')].map(t => { const r = t.getBoundingClientRect(), i = t.querySelector('img'); return [Math.round(r.width / r.height * 100), Math.round((t.classList.contains('stack') ? (r.width - 8) / (r.height - 8) : i.naturalWidth / i.naturalHeight) * 100)]; })")
+            check("every tile keeps its picture's shape", rows and all(abs(a - b) <= 4 for a, b in rows), str(rows))
+            page.click(".as-grp-h .as-fold")
+            page.wait_for_selector(".as-grp-h.shut", timeout=3000)
+            check("a group folds, and the fold is remembered", page.evaluate("() => !document.querySelector('.as-rows') && localStorage.getItem('cr.assetsFolded') === '[\"films\"]'"), "")
+            page.click(".as-grp-h.shut .as-fold")
+            page.click('.as-head [data-a="from"]')
+            page.click(".menu button:has-text('Made in code')")
+            page.wait_for_timeout(300)
+            check("From picks what made it", page.evaluate("() => location.hash") == "#/assets?source=code" and page.inner_text(".as-from b") == "Made in code" and page.evaluate("() => document.querySelectorAll('.as-rows .as-tile').length") == 1, page.evaluate("() => location.hash"))
+            # Sound: the player sits at the foot of the page, and goes with it
+            page.evaluate("h => { location.hash = h }", "#/assets?view=sound")
+            page.wait_for_selector("#sp-player", timeout=5000)
+            dock = page.evaluate("() => { const d = document.getElementById('sp-player').getBoundingClientRect(), m = document.getElementById('main').getBoundingClientRect(); return [Math.round(d.left - m.left), Math.round(m.bottom - d.bottom), document.querySelectorAll('#sp-player').length] }")
+            check("Sound has one player, at the foot of the page", dock == [0, 0, 1], str(dock))
+            page.evaluate("h => { location.hash = h }", "#/assets")
+            page.wait_for_selector(".as-grp-h", timeout=5000)
+            check("and it goes when the page leaves Sound", page.evaluate("() => !document.getElementById('sp-player')"), "")
+
+            # a profile from a film in the Library: its own sheet, colours to drop, and it stays on the film's page
+            page.evaluate("h => { location.hash = h }", "#/film/demo-one")
+            page.wait_for_selector('[data-a="new-profile"]', timeout=5000)
+            page.click('[data-a="new-profile"]')
+            page.wait_for_selector(".pf-from", timeout=3000)
+            sheet = page.inner_text(".pf-from")
+            check("Make a profile from this film shows the film's name, colours, type and moves", "Make a profile from Demo one" in sheet and "One grotesk." in sheet and "Sharpen in" in sheet
+                  and page.evaluate("() => document.querySelectorAll('.pf-from-sw button').length") == 1, sheet.replace("\n", " | ")[:300])
+            page.fill(".pf-from-row input", "Smoke look")
+            page.click(".pf-from-sw button")
+            page.click('.pf-from [data-a="go"]')
+            page.wait_for_function("() => /Saved: Smoke look/.test(document.getElementById('toast').textContent)", timeout=5000)
+            made = next((x for x in get(base + "/api/profiles")["profiles"] if x["slug"] == "smoke-look"), None)
+            check("Save makes it from the film without the dropped colour, and stays on the film", made and made["from_film"] == "demo-one" and made["palette"] == [] and made["type"] == "One grotesk."
+                  and page.evaluate("() => location.hash") == "#/film/demo-one", str(made and (made["from_film"], made["palette"], made["type"])))
+            # its page: the look beside the rules; a rule added with Enter, and Forget
+            page.evaluate("h => { location.hash = h }", "#/profiles/smoke-look")
+            page.wait_for_selector(".pf-top .pf-side .pf-add input", timeout=5000)
+            page.fill(".pf-add input", "Never bounce the logo")
+            page.press(".pf-add input", "Enter")
+            page.wait_for_function("() => document.querySelector('.pf-rules li > span')?.innerText.startsWith('Never bounce the logo')", timeout=5000)
+            check("a rule added on the profile's page is kept in the profile", [r["text"] for r in next(x for x in get(base + "/api/profiles")["profiles"] if x["slug"] == "smoke-look")["rules"]] == ["Never bounce the logo"])
+            page.hover(".pf-rules li")
+            page.click('.pf-rules li [title="Forget this rule"]')
+            page.wait_for_selector(".pf-rules li.pf-none", timeout=5000)
+            check("and Forget takes it out", next(x for x in get(base + "/api/profiles")["profiles"] if x["slug"] == "smoke-look")["rules"] == [])
+            page.evaluate("h => { location.hash = h }", "#/profiles")
+            page.wait_for_selector(".pf-card", timeout=5000)
+            card = page.inner_text('.pf-card[href="#/profiles/smoke-look"]')
+            check("Profiles shows each profile's look and how many rules it learned", "Smoke look" in card and "No rules yet" in card, card.replace("\n", " | "))
+
             # the app's other page: the hardware specimen drives its own controls
             page.goto(base + "/app/hardware.html?selftest")
             page.wait_for_function("() => document.querySelector('#selftest').textContent.startsWith('SELFTEST')", timeout=20000)
@@ -1081,6 +1285,10 @@ def main():
                                     "make: !!document.querySelector('.set-ws .ws-new input'), logo: !!document.querySelector('.sb-head .brand .lockup'), old: !!document.querySelector('#sb-proj, #ws')})")
                 check("Settings lists the workspaces, this one marked, offers a new one by name, and the logo stays", ws["rows"][0] == "my films" and ws["here"] == "my films" and "Fixture" in ws["rows"]
                       and ws["make"] and ws["logo"] and not ws["old"], str(ws))
+                # Settings shows one section at a time, picked from its nav, the choice kept in the address
+                empty.click('.set-nav [data-sec="help"]')
+                sec = empty.evaluate("() => ({shown: [...document.querySelectorAll('.set-main > section')].filter(x => !x.hidden).map(x => x.dataset.sec), on: document.querySelector('.set-nav button.on')?.dataset.sec, hash: location.hash})")
+                check("Settings' nav shows one section and keeps it in the address", sec["shown"] == ["help"] and sec["on"] == "help" and sec["hash"].endswith("?sec=help"), str(sec))
                 empty.keyboard.press("Escape")
                 empty.click('.set [data-a="welcome"]')
                 empty.wait_for_selector(".wl-sheet .wl-step", timeout=5000)
@@ -1144,8 +1352,10 @@ def main():
                 check("opening a scene far down finds its place and makes its card", lp.evaluate("() => { const r = document.querySelector('#main .card.sel').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight }"), "")
                 lp.keyboard.press("Escape")
                 lp.wait_for_timeout(300)
-                for mode, setup in (("the list", "() => document.querySelector('#lib-view [data-v=\"list\"]').click()"), ("captions always shown", "() => { document.querySelector('#lib-view [data-v=\"grid\"]').click(); document.documentElement.classList.add('cards-always'); window.dispatchEvent(new Event('resize')) }")):
+                # (Grid and List are in the Sort menu)
+                for mode, setup in (("the list", "() => { document.querySelector('#sort-btn').click(); document.querySelector('#lib-view [data-v=\"list\"]').click() }"), ("captions always shown", "() => { document.querySelector('#sort-btn').click(); document.querySelector('#lib-view [data-v=\"grid\"]').click(); document.documentElement.classList.add('cards-always'); window.dispatchEvent(new Event('resize')) }")):
                     lp.evaluate(setup)
+                    lp.keyboard.press("Escape")
                     lp.wait_for_timeout(500)
                     if mode != "the list":   # (a change of caption mode comes with a redraw in the app; here: draw again)
                         lp.evaluate("() => { location.hash = '#/films' }"); lp.wait_for_timeout(300); lp.evaluate("() => { location.hash = '#/scenes' }"); lp.wait_for_selector("#main .card"); lp.wait_for_timeout(400)

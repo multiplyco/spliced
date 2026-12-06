@@ -5,6 +5,73 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A film gets the whole window, and Settings by section
+2026-12-06
+*A film opens large, with what it borrows beside it, the transport under it and its tracks across the foot.*
+
+The tabs are taller and show each film's picture, and the sidebar ends with What's new, Share feedback and you, with
+your menu. Opening a film folds the sidebar away: the film is large, the reference beside it at about half its size,
+the play controls right under the film, and the tracks in one block across the bottom (scenes, words and the music's
+own waveform). **Export** and the button for the right column sit at the end of the title row; ⌘J shows or
+hides the column.
+
+Settings has a list of sections at its left: Workspace, Appearance, Keyboard shortcuts, Service keys, Links, Usage
+analytics and Help. Each setting is a card with its control at the right, and switches turn things on or off.
+
+## A calmer Library, Films and Your films
+2026-12-06
+*The Library's heading is a search and three quiet buttons, and a film's page plays the film beside what it is.*
+
+The Library opens on its scenes with **Search the library**, **Filter**, **Sort** and **Add reference** at the top.
+Filter holds everything you can narrow by: Show (All, Favourites, With notes, Your films), Media, Steal-worthy and
+every tag, as chips; what you chose sits under the heading. Sort holds the orders, the grid or the list, and the
+card size. On a card, the pictures button saves it to a collection, the copy button copies its brief, and **⋯** has
+the rest: favourite, open its film, add it to your board, save the frame as a moment, copy its time.
+
+Films shows each film's length on its picture and its colours as dots. A film's page plays the film at the left
+(click the picture), with its scenes as a bar to scrub, and at the right its palette, look, pace and moves, then
+Make one like this. Your films has its own search, a Filter, and **New film**, which copies a prompt to start one.
+
+## Assets by where they come from, and rules beside a look
+2026-12-06
+*Assets groups your stills and clips by where they come from, and a profile's page puts the rules your AI learned beside its look.*
+
+Assets now shows each profile's files, each film's own files, then Uploads, Made for the films and Stock footage,
+each group two rows deep until you ask for the rest, and folded when you fold it. Every tile keeps its own shape
+and says what it is when you point at it. One row picks All, Stills, Clips or Sound, and **From** narrows it to a
+profile, a film or what made it; drafts are at the foot of that menu. **Add files** is where Upload was.
+
+Profiles shows each one in its own colours and typeface, and plays the look when you point at it. A profile's page
+puts its look (the preview, palette and typefaces) beside the rules it learned, each with where it came from and
+**Forget**, and its own words. A film's page in the Library makes a profile from that film in one short sheet:
+name it, drop a colour you don't want, and save.
+
+## Your films, and a calmer screen for each one
+2026-12-05
+*Build is now Your films: open a film to watch it large, beside the scene it borrows, and click the picture to leave a note right there.*
+
+The sidebar is shorter: Your films, the Library with its views under it, Assets and Profiles, with no counts.
+Settings, the light or dark look, the keyboard shortcuts and Welcome are in the menu under your project's name at
+the foot. Boards are still there with ⌘K.
+
+Opening a film shows it large in the middle. When a scene borrows from a film in the Library, that scene plays
+beside it, in step, and stays there so the film never jumps in size; tabs pick between several, **Swap** picks
+another and **Before** shows the version before this one. Under the film, one slim row of controls and the
+film's scenes, words and music, with a mark on every cut that misses the beat. Click the picture to leave a
+note on that spot: it is saved on the film at once, with its scene, frame and version, so your AI knows exactly
+where you mean. On the left are the film's words, assets, music, profile, notes and versions; on the right your
+notes and the controls (speed, loop, what you hear, the keys). Lock a scene from its menu and your AI asks before
+changing it. Today's Build page is still one click away, in the film's menu, while you get used to it.
+
+Your films says what is going on in each film instead of a strip of statuses: building, new since you looked,
+notes open, and how many scenes you locked. In the Library, a reference film's page has three things to do with
+it: **Make one like this** asks whether to rebuild it in one of your profiles (the same scenes, order and lengths,
+your look) or as it is, as a study, then copies the prompt for your AI; **Copy prompt** copies it straight away;
+**Make a profile from this film** starts a profile from its look. Every scene's card has a copy button for its
+brief, and Boards sit at the top of Films.
+
+![A film open on its screen: a note being left on the picture, the scene it borrows beside it, the scenes, words and music under it, and the notes on the right](changelog/film-screen.jpg)
+
 ## Export a film from Build
 2026-12-04
 *Export, at the right of a film's header in Build (⌘E), saves the render on screen as a file, and renders the film first when there is none.*

@@ -348,11 +348,48 @@ function paintStatus() {
   const down = !(server && live);
   const label = server ? "Reconnecting" : "Browser only";
   const tip = server ? `The app lost its server for a moment and is reconnecting on its own` : `The server isn't answering: reviews and boards save in this browser only. Run ${SP.cmd("open")} to work live.`;
-  st.innerHTML = `<a class="icon-btn ghost sq" href="#/settings" data-a="settings" title="Settings">${icon("settings")}</a><button class="icon-btn ghost sq" data-a="help" title="Keyboard shortcuts (?)">${icon("circle-help")}</button><button class="icon-btn ghost sq" data-a="theme"></button>
+  // the person (a plug-in's account, SP.person) or, with none, the project: Settings, the theme, the keys and Welcome are in its menu
+  const p = SP.person(), name = p?.name || SPLICED.project || "Spliced";
+  const ini = (p?.initials || name.trim()[0] || "S").toUpperCase();
+  st.innerHTML = `<button class="sb-person" data-a="person" title="${esc(`${name}: Settings, appearance, keyboard shortcuts, Welcome${p ? " and your account" : ""}`)}" aria-haspopup="menu">
+      <span class="av">${esc(ini.slice(0, 2))}</span><span class="who"><b>${esc(name)}</b></span>${icon("chevrons-up-down")}</button>
     ${down ? `<span class="state local" title="${esc(tip)}">${label}</span>` : ""}`;
-  $('#status [data-a="help"]').onclick = () => toggleHelp();
-  $('#status [data-a="theme"]').onclick = cycleTheme;
+  $('#status [data-a="person"]').onclick = (e) => { e.stopPropagation(); $(".pm-pop") ? closePersonMenu() : personMenu(e.currentTarget); };
+  // under the logo: the person's team and plan (Pro's SP.person detail); nothing without an account
+  const sub = $("#sb-sub"); if (sub) { sub.textContent = p?.detail || ""; sub.hidden = !p?.detail; }
   applyTheme();
+}
+document.addEventListener("sp:person", () => paintStatus());
+/* the person menu: opens upward from the foot of the sidebar */
+function closePersonMenu() { $(".pm-pop")?.remove(); document.removeEventListener("mousedown", pmOutside, true); $('#status [data-a="person"]')?.classList.remove("on"); }
+function pmOutside(e) { if (!e.target.closest(".pm-pop, [data-a='person']")) closePersonMenu(); }
+function personMenu(anchor) {
+  closePersonMenu();
+  const p = SP.person(), name = p?.name || SPLICED.project || "Spliced";
+  const extra = SP.slots("person.menu").flatMap((fn) => { try { return fn() || []; } catch (e) { console.error(e); return []; } });
+  const m = themeMode();
+  const pop = h(`<div class="pm-pop menu" role="menu">
+    <div class="pm-head"><b>${esc(name)}</b><span>${esc(p ? p.detail || "" : `Spliced ${SPLICED.version || ""}`.trim())}</span></div>
+    <i class="menu-sep"></i>
+    <button role="menuitem" data-a="settings" title="Settings: this project, your AI, keys and services, how the app looks (${esc(KB.get("settings").map(KB.label).join(" or "))})">${icon("settings")}<span class="lbl">Settings</span><kbd class="pm-k">${esc(KB.label(KB.get("settings")[0] || ""))}</kbd></button>
+    <div class="pm-row" title="How Spliced looks: dark, light, or as your Mac is set">${icon("sun-moon")}<span class="lbl">Appearance</span></div>
+    <div class="pm-theme"><div class="seg" role="radiogroup" aria-label="Appearance">${[["dark", "Dark", "Dark", "moon"], ["light", "Light", "Light", "sun"], ["system", "System", "Follow your Mac", "monitor"]].map(([v, l, t, ic]) => `<button data-theme="${v}" class="${m === v ? "on" : ""}" title="${t}" role="radio" aria-checked="${m === v}">${icon(ic)}${l}</button>`).join("")}</div></div>
+    <button role="menuitem" data-a="keys" title="Every keyboard shortcut, and where to change them (${esc(KB.get("help").map(KB.label).join(" or "))})">${icon("keyboard")}<span class="lbl">Keyboard shortcuts</span><kbd class="pm-k">${esc(KB.label(KB.get("help")[0] || ""))}</kbd></button>
+    <button role="menuitem" data-a="welcome" title="The three steps to start, and the introduction film">${icon("circle-help")}<span class="lbl">Welcome</span></button>
+    ${extra.map((x, i) => x.sep ? `<i class="menu-sep"></i>` : `<button role="menuitem" data-x="${i}" title="${esc(x.title || x.label)}">${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span></button>`).join("")}
+  </div>`);
+  $('[data-a="settings"]', pop).onclick = () => { closePersonMenu(); location.hash = "#/settings"; };
+  $('[data-a="keys"]', pop).onclick = () => { closePersonMenu(); toggleHelp(); };
+  $('[data-a="welcome"]', pop).onclick = () => { closePersonMenu(); window.Welcome?.open(); };
+  pop.querySelectorAll("[data-theme]").forEach((b) => (b.onclick = () => { localStorage.setItem("cr.theme", b.dataset.theme); applyTheme();
+    pop.querySelectorAll("[data-theme]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); }); }));
+  pop.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => { closePersonMenu(); try { extra[+b.dataset.x].run?.(); } catch (e) { console.error(e); toast(e.message || String(e)); } }));
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = `${Math.max(8, r.left)}px`; pop.style.width = `${Math.max(248, r.width + 20)}px`;
+  pop.style.top = `${Math.max(8, r.top - pop.offsetHeight - 6)}px`;
+  anchor.classList.add("on");
+  setTimeout(() => document.addEventListener("mousedown", pmOutside, true));
 }
 const rev = (key) => state.reviews[key] || {};
 function setRev(key, patch) {
@@ -371,8 +408,6 @@ function applyTheme() {
   const dark = m === "dark" || (m === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  const b = $('#status [data-a="theme"]');
-  if (b) { b.innerHTML = icon(THEMES[m][0]); b.title = `${THEMES[m][1]} (click to change)`; }
 }
 function cycleTheme() {
   const order = Object.keys(THEMES), m = order[(order.indexOf(themeMode()) + 1) % order.length];
@@ -403,7 +438,9 @@ Object.assign(window.CR, { menu: (...a) => menu(...a), copy: (...a) => copy(...a
 /* ---------- overflow menus and popovers ----------
    menu(anchor, items, onPick): items = [{value, html, on?, sep?, danger?, hint?}] (sep draws a line before the item) */
 let menuEl = null;
-function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; document.removeEventListener("mousedown", menuOutside, true); } }
+let lastMenu = { el: null, t: 0 };
+const menuJustClosed = (a) => lastMenu.el === a && performance.now() - lastMenu.t < 400;   // (a click on the button that opened a menu closes it: the mousedown already did)
+function closeMenu() { if (menuEl) { if (menuEl._anchor) { menuEl._anchor.classList.remove("is-open"); lastMenu = { el: menuEl._anchor, t: performance.now() }; } menuEl.remove(); menuEl = null; document.removeEventListener("mousedown", menuOutside, true); } }
 function menuOutside(e) { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }
 function menu(anchor, items, onPick) {
   closeMenu();
@@ -642,7 +679,7 @@ function onHash() {
   if (r.view === "scenes") queryToFilters(r.qs);
   renderBase(ui.base);
 }
-let lastPath = null;
+let lastPath = null, onFilmScreen = false;
 function renderBase(hash) {
   const [path] = hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
@@ -651,14 +688,18 @@ function renderBase(hash) {
   const navOn = view === "scenes" && ui.coll ? "" : view === "film" ? (kit ? "moves" : "films") : view;
   document.querySelectorAll("#views a[data-view]").forEach((a) => a.classList.toggle("on", a.dataset.view === navOn));
   paintFolds({ lib: ["films", "moves", "styles", "moments"].includes(navOn) || !!(view === "scenes" && ui.coll), colls: !!(view === "scenes" && ui.coll) });
-  document.body.classList.toggle("no-tray", view === "build");
-  if (view === "build" && ui.trayOpen) setTray(false);
+  document.body.classList.toggle("no-tray", view !== "boards");   // the board's tray belongs to Boards, now out of the sidebar
+  if (view !== "boards" && ui.trayOpen) setTray(false);
+  paintPill();
   if (view !== "scenes") closeFpop();
   if (path !== lastPath) { $("#main").scrollTop = 0; lastPath = path; }
   $("#main").dataset.view = view;
-  build.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
+  build.stop(); window.FilmView?.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
   for (const v of SP.views()) { try { v.stop?.(); } catch (e) { console.error(e); } }   // (a plug-in's view: SP.view)
   filmHero = null;
+  // a film gets the whole window: the sidebar folds as one opens and comes back as it closes (as the person left it)
+  const filmScreen = view === "build" && !!parts[1];
+  if (filmScreen !== onFilmScreen) { onFilmScreen = filmScreen; setSidebar(filmScreen ? false : localStorage.getItem("cr.sidebar") !== "0", false); }
   SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
   if (view === "scenes") { renderScenes(); loadOwn().then((changed) => { if (changed && route().view === "scenes") renderScenes(); }); }   // a new render shows up the next time the Library is opened
   else if (view === "moments") renderMoments();
@@ -670,7 +711,8 @@ function renderBase(hash) {
   else if (view === "setup") window.SetupView.render($("#main"));
   else if (view === "boards") parts[1] ? (awayBoard(decodeURIComponent(parts[1])) ? renderAwayBoard(awayBoard(decodeURIComponent(parts[1]))) : renderBoards(decodeURIComponent(parts[1]))) : renderBoardGrid();
   else if (view === "profiles") window.Profiles.render($("#main"), parts[1] ? decodeURIComponent(parts[1]) : "");
-  else if (view === "build") parts[1] ? build.renderFilm($("#main"), parts[1]) : build.renderList($("#main"));
+  else if (view === "build") parts[1] ? window.FilmView.render($("#main"), parts[1], parts.slice(2)) : build.renderList($("#main"));
+  else if (view === "classic") build.renderFilm($("#main"), parts[1]);   // today's Build page for a film, from ⌘K (Open in classic Build)
   else if (view === "assets") { if (window.AssetsView) window.AssetsView.render($("#main")); else $("#main").innerHTML = `<div class="empty">Assets aren't available.</div>`; }
   else if (SP.viewOf(view)) plugView(SP.viewOf(view), parts.slice(1));
   else renderScenes();
@@ -686,59 +728,94 @@ function plugView(v, parts) {
   catch (e) { console.error(e); main.innerHTML = `<div class="view-head"><h1>${esc(v.label)}</h1></div><div class="empty">${esc(v.label)} couldn't be shown: ${esc(e.message || e)}</div>`; }
 }
 
-/* ---------- filters: a Linear-style Filter popover instead of a rail of tags ---------- */
-const STEAL = [[0, "Any"], [2, "★★ and up"], [3, "★★★ only"]];
+/* ---------- filters: one Filter popover (what to show, media, steal-worthy and every tag as chips) ---------- */
+const STEAL = [[0, "Any"], [2, "★★ and up"], [3, "★★★"]];
 const facetValues = (f) => f === "film" ? Object.keys(FILMS) : f === "category" ? Object.keys(L.tags.category) : Object.keys(L.tags[f] || {});
 const facetLabel = (f) => (FACETS.find((x) => x[0] === f) || [f, f])[1];
 const valueTitle = (f, v) => f === "film" ? `${FILMS[v].title} (${FILMS[v].brand})` : defn(f, v);
-let fpop = null, fpopFacet = localStorage.getItem("cr.facet") || "role", fpopQ = "";
-function closeFpop() { if (fpop) { fpop.remove(); fpop = null; document.removeEventListener("mousedown", fpopOutside, true); $("#filter-btn")?.classList.remove("on"); } }
+const MEDIA_L = { video: "Video", image: "Images", gif: "GIFs" };
+const valueLabel = (f, v) => f === "film" ? FILMS[v]?.title || v : f === "media" ? MEDIA_L[v] || v : v;
+const SHOWS = [["all", "All"], ["fav", "Favourites"], ["notes", "With notes"], ["mine", "Your films"]];
+const SHOW_TIPS = { all: "Your inspiration: the reference films and what you uploaded", fav: "The scenes you marked as favourites", notes: "The scenes you wrote a note on", mine: "The films you made in Build, beat by beat. They stay out of All, so work in progress never crowds your inspiration" };
+const showMode = () => ui.fav ? "fav" : ui.notes ? "notes" : ui.mine ? "mine" : "all";
+const FPOP_FEW = 12;   // a tag group shows its most used values first; the rest are one click away
+let fpop = null;
+const fpopMore = new Set();
+let fpopQ = "";   // the search at the Filter's top: finds a tag in any group
+function closeFpop() { if (fpop) { fpop.remove(); fpop = null; document.removeEventListener("mousedown", fpopOutside, true); $("#filter-btn")?.classList.remove("is-open"); } }
 function fpopOutside(e) { if (fpop && !fpop.contains(e.target) && !e.target.closest("#filter-btn")) closeFpop(); }
 function openFpop() {
   if (fpop) { closeFpop(); return; }
-  const btn = $("#filter-btn"); if (!btn) return;
-  btn.classList.add("on");
-  fpop = h(`<div class="fpop" role="dialog" aria-label="Filter scenes"><div class="fpop-q">${icon("search")}<input placeholder="Filter by tag, film, role…" spellcheck="false"><kbd>Esc</kbd></div><div class="fpop-body"><div class="fpop-facets"></div><div class="fpop-vals"></div></div><div class="fpop-foot"><span>Click to add · <b>Alt</b>-click for only this one</span><span class="gap"></span><button class="fpop-clear">Clear all</button></div></div>`);
+  if (!$("#filter-btn")) return;
+  closeMenu();
+  fpop = h(`<div class="lb-pop lib-fpop" role="dialog" aria-label="Filter scenes"><label class="lb-fp-q">${icon("search")}<input placeholder="Find a tag, film or role" spellcheck="false" aria-label="Find a tag" title="Find a tag, a film or a role in every group"></label><div class="lb-fp"></div>
+    <div class="lb-fp-foot"><span><b>Alt</b>-click a tag for only that one</span><button class="lb-fp-clear" title="Clear every filter">Clear all</button></div></div>`);
   document.body.append(fpop);
-  const r = btn.getBoundingClientRect();
-  fpop.style.top = `${r.bottom + 8}px`; fpop.style.left = `${Math.max(12, Math.min(r.right - 560, innerWidth - 572))}px`;
-  const inp = $("input", fpop); inp.value = fpopQ;
+  $(".lb-fp", fpop).addEventListener("scroll", fpopFade, { passive: true });
+  const inp = $(".lb-fp-q input", fpop); inp.value = fpopQ;
   inp.oninput = () => { fpopQ = inp.value; paintFpop(); };
-  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); closeFpop(); } };
-  $(".fpop-clear", fpop).onclick = () => { clearFilters(); paintFpop(); };
-  paintFpop(); inp.focus();
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); if (inp.value) { inp.value = fpopQ = ""; paintFpop(); } else closeFpop(); } };
+  fpop.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b || !fpop?.contains(b)) return;
+    if (b.classList.contains("lb-fp-clear")) { clearFilters(); }
+    else if (b.dataset.show) { ui.fav = b.dataset.show === "fav"; ui.notes = b.dataset.show === "notes"; ui.mine = b.dataset.show === "mine"; syncHash(); render(); }
+    else if (b.dataset.steal != null) { ui.minSteal = +b.dataset.steal; syncHash(); render(); }
+    else if (b.dataset.more) fpopMore.add(b.dataset.more);
+    else if (b.dataset.f) toggleFilter(b.dataset.f, b.dataset.v, e.altKey);   // Alt-click: only this one
+    paintFpop();
+  };
+  paintFpop(); inp.focus({ preventScroll: true });
   setTimeout(() => document.addEventListener("mousedown", fpopOutside, true));
 }
+function fpopFade() { const b = fpop && $(".lb-fp", fpop); if (b) b.classList.toggle("is-more", b.scrollTop + b.clientHeight < b.scrollHeight - 4); }
 function paintFpop() {
   if (!fpop) return;
-  const facets = $(".fpop-facets", fpop), vals = $(".fpop-vals", fpop), q = fpopQ.trim().toLowerCase();
+  const body = $(".lb-fp", fpop);
   const counts = (f) => { const c = {}; for (const s of SCENES) if (matches(s, f)) for (const v of sceneVal(s, f)) c[v] = (c[v] || 0) + 1; return c; };
-  facets.innerHTML = "";
-  const facetBtn = (f, label, n) => { const b = h(`<button class="${!q && fpopFacet === f ? "on" : ""}">${esc(label)}${n ? `<span class="n">${n}</span>` : ""}</button>`); b.onclick = () => { fpopFacet = f; localStorage.setItem("cr.facet", f); fpopQ = ""; $("input", fpop).value = ""; paintFpop(); }; facets.append(b); };
-  facetBtn("steal", "Steal-worthy", ui.minSteal ? 1 : 0);
-  for (const [f, label] of FACETS) facetBtn(f, label, (ui.filters[f] || new Set()).size);
-  vals.innerHTML = "";
-  const row = (f, v, n, sel) => {
-    const el = h(`<button class="fv ${sel ? "on" : ""} ${n ? "" : "zero"}" title="${esc(valueTitle(f, v))}"><span class="ck">${sel ? icon("check") : ""}</span><span class="v">${esc(v)}</span>${q ? `<span class="f">${esc(facetLabel(f))}</span>` : ""}<span class="c">${n || 0}</span></button>`);
-    el.onclick = (e) => { toggleFilter(f, v, e.altKey); paintFpop(); };
-    vals.append(el);
-  };
-  if (q) {
-    let any = 0;
-    for (const [f] of FACETS) {
+  const sec = (k, inner) => `<div class="lb-fp-sec"><div class="lb-fp-k">${k}</div>${inner}</div>`;
+  const chip = (f, v, n, on, group) => `<button class="lb-chip ${on ? "on" : ""}" data-f="${esc(f)}" data-v="${esc(v)}" aria-pressed="${on}" title="${esc(`${f === "media" ? `Only ${valueLabel(f, v).toLowerCase()}` : valueTitle(f, v) || v}: ${n || 0} scene${n === 1 ? "" : "s"}. Alt-click for only this one`)}">${group ? `<span class="g">${esc(group)}</span>` : ""}${esc(valueLabel(f, v))}<span class="n">${n || 0}</span></button>`;
+  const q = fpopQ.trim().toLowerCase();
+  if (q) {   // a search: the matching tags of every group, each with its group's name
+    const hits = [];
+    for (const [f, label] of FACETS) {
       const c = counts(f), sel = ui.filters[f] || new Set();
-      for (const v of facetValues(f)) if ((v.toLowerCase().includes(q) || (f === "film" && FILMS[v].title.toLowerCase().includes(q))) && (c[v] || sel.has(v)) && any < 80) { row(f, v, c[v], sel.has(v)); any++; }
+      for (const v of facetValues(f)) if ((c[v] || sel.has(v)) && (String(valueLabel(f, v)).toLowerCase().includes(q) || String(v).toLowerCase().includes(q)) && hits.length < 80) hits.push(chip(f, v, c[v], sel.has(v), label));
     }
-    if (!any) vals.append(h(`<div class="fpop-none">No tag matches "${esc(fpopQ)}"</div>`));
-    return;
+    body.innerHTML = hits.length ? sec("Found", `<div class="lb-chips">${hits.join("")}</div>`) : `<div class="lb-fp-none">No tag matches "${esc(fpopQ)}"</div>`;
+    placeFpop(); return;
   }
-  if (fpopFacet === "steal") {
-    for (const [v, l] of STEAL) { const el = h(`<button class="fv ${ui.minSteal === v ? "on" : ""}"><span class="ck">${ui.minSteal === v ? icon("check") : ""}</span><span class="v">${l}</span></button>`); el.onclick = () => { ui.minSteal = v; syncHash(); render(); paintFpop(); }; vals.append(el); }
-    return;
+  const steal = sec("Steal-worthy", `<div class="lb-seg">${STEAL.map(([v, l]) => `<button data-steal="${v}" class="${ui.minSteal === v ? "on" : ""}" title="${v ? `Only the scenes rated ${l} worth borrowing from` : "Every scene, however it was rated"}">${l}</button>`).join("")}</div>`);
+  let out = "";
+  if (!ui.coll) {
+    const mine = SCENES.some((s) => s.own), mode = showMode();
+    const n = { fav: SCENES.filter((x) => rev(x.key).fav).length, notes: SCENES.filter((x) => rev(x.key).note).length, mine: SCENES.filter((x) => x.own).length };
+    out += sec("Show", `<div class="lb-seg">${SHOWS.filter(([v]) => v !== "mine" || mine || mode === "mine").map(([v, l]) => `<button data-show="${v}" class="${mode === v ? "on" : ""}" title="${SHOW_TIPS[v]}">${l}${v in n ? `<span class="n">${n[v]}</span>` : ""}</button>`).join("")}</div>`);
   }
-  const c = counts(fpopFacet), sel = ui.filters[fpopFacet] || new Set();
-  facetValues(fpopFacet).filter((v) => c[v] || sel.has(v)).sort((a, b) => (c[b] || 0) - (c[a] || 0)).forEach((v) => row(fpopFacet, v, c[v], sel.has(v)));
-  if (fpopFacet in L.tags || fpopFacet === "film") { const d = h(`<div class="fpop-def"></div>`); vals.prepend(d); vals.onmouseover = (e) => { const b = e.target.closest(".fv"); d.textContent = b ? b.title : ""; }; }
+  let stealDone = false;
+  for (const [f, label] of FACETS) {
+    const c = counts(f), sel = ui.filters[f] || new Set();
+    let vals = facetValues(f).filter((v) => c[v] || sel.has(v));
+    if (f === "media") vals = ["video", "image", "gif"].filter((v) => c[v] || sel.has(v));
+    else vals.sort((a, b) => (c[b] || 0) - (c[a] || 0));
+    if (vals.length) {
+      const few = f === "media" || fpopMore.has(f) || vals.length <= FPOP_FEW + 2 ? vals : vals.filter((v, i) => i < FPOP_FEW || sel.has(v));
+      const rest = vals.length - few.length;
+      out += sec(esc(label), `<div class="lb-chips">${few.map((v) => chip(f, v, c[v], sel.has(v))).join("")}${rest ? `<button class="lb-chip more" data-more="${esc(f)}" title="Show every ${esc(label.toLowerCase())}">${rest} more</button>` : ""}</div>`);
+    }
+    if (f === "media") { out += steal; stealDone = true; }
+  }
+  if (!stealDone) out += steal;
+  body.innerHTML = out;
+  placeFpop();
+}
+function placeFpop() {
+  const btn = $("#filter-btn");
+  if (btn) {
+    btn.classList.add("is-open");
+    const r = btn.getBoundingClientRect(), w = fpop.offsetWidth;
+    fpop.style.top = `${r.bottom + 6}px`; fpop.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  }
+  fpopFade();
 }
 
 /* ---------- scenes view ---------- */
@@ -760,7 +837,7 @@ const defaultSort = () => (ui.coll ? "new" : "best");
 function card(s) {
   const f = FILMS[s.film];
   const el = h(`<article class="card" data-key="${esc(s.key)}">
-    <div class="quick"><button data-a="fav" title="Favourite (F)" aria-label="Favourite">${icon("heart")}</button><button data-a="coll" title="Save to a collection, or drag the card onto one in the sidebar" aria-label="Save to a collection">${icon("images")}</button><button data-a="board" title="Add to ${esc(current)} (B)" aria-label="Add to board">${icon("plus")}</button></div>
+    <div class="quick"><button data-a="coll" title="Save to a collection, or drag the card onto one in the sidebar" aria-label="Save to a collection">${icon("images")}</button><button data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene, how it moves and how to recreate it, in the profile you last chose" aria-label="Copy prompt">${icon("copy")}</button><button data-a="more" title="More: favourite, add to ${esc(current)}, save a moment, copy the time" aria-label="More">${icon("ellipsis")}</button></div>
     <div class="cap">
       <div class="title">${esc(s.title)}</div>
       ${s.upload ? `<div class="id"><span>Uploaded <span class="k">${esc(s.key)}</span></span><span>${s.upload.analysis ? "" : `<span class="up-ing" title="Being analysed">${icon("loader")}</span>`}${esc(s.upload.kind === "gif" ? "GIF" : s.upload.kind)}${s.upload.duration ? ` · ${s.upload.duration.toFixed(1)}s` : ""}</span></div>`
@@ -779,11 +856,12 @@ function card(s) {
     c.onclick = (e) => { e.stopPropagation(); toggleFilter(field, v); };
     tags.append(c);
   }
+  th.classList.toggle("has-tags", tags.children.length > 0);
   const open = () => (location.hash = `#/scene/${s.key}`);
   th.onclick = open; $(".title", el).onclick = open;
-  $('[data-a="fav"]', el).onclick = (e) => { e.stopPropagation(); setRev(s.key, { fav: !rev(s.key).fav }); };
-  $('[data-a="board"]', el).onclick = (e) => { e.stopPropagation(); addToBoard(s.key); };
   $('[data-a="coll"]', el).onclick = (e) => { e.stopPropagation(); collectMenu(e.currentTarget, s.key); };
+  $('[data-a="copy"]', el).onclick = (e) => { e.stopPropagation(); copy(window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), `Copied: paste it into ${SP.ai}`); };
+  $('[data-a="more"]', el).onclick = (e) => { e.stopPropagation(); sceneMenu(e.currentTarget, s); };
   el.draggable = true;
   el.ondragstart = (e) => { e.dataTransfer.setData(SCENE_DRAG, s.key); e.dataTransfer.effectAllowed = "copy"; document.body.classList.add("dragging-scene"); };
   el.ondragend = () => document.body.classList.remove("dragging-scene");
@@ -791,12 +869,37 @@ function card(s) {
   if (location.hash === `#/scene/${s.key}`) el.classList.add("sel");
   return el;
 }
+/* a card's ⋯: what the quick buttons used to hold (favourite, the board), and what a scene's page offers (its film, a moment, its time) */
+function sceneMenu(anchor, s) {
+  if (menuJustClosed(anchor)) return;
+  const f = FILMS[s.film], r = rev(s.key), onBoard = board().items.some((i) => i.id === s.key);
+  const film = s.upload ? "" : s.own ? `#/build/${encodeURIComponent(s.own.slug)}` : `#/film/${encodeURIComponent(s.film)}`;
+  const it = (value, ic, label, hint) => ({ value, hint, html: `${icon(ic)}<span class="lbl">${esc(label)}</span>` });
+  const items = [
+    it("fav", "heart", r.fav ? "Unfavourite" : "Favourite", "F"),
+    it("open", "panel-right", "Open the scene"),
+    ...(film ? [it("film", "film", s.own ? "Open the film in Build" : "Open its film")] : []),
+    ...(onBoard ? [it("unboard", "x", `Take it off ${current}`)] : [it("board", "plus", `Add to ${current}`, "B")]),
+    ...(f?.file && !s.upload ? [it("moment", "bookmark-plus", "Save this frame as a moment", "K"), it("time", "history", "Copy the exact time", "T")] : []),
+  ];
+  if (!s.upload && !s.own && f) items.push({ ...it("like", "sparkles", "Make one like its film…"), sep: true });
+  menu(anchor, items, (v) => {
+    if (v === "fav") setRev(s.key, { fav: !rev(s.key).fav });
+    else if (v === "open") location.hash = `#/scene/${s.key}`;
+    else if (v === "film") location.hash = film;
+    else if (v === "board") addToBoard(s.key);
+    else if (v === "unboard") { removeFromBoard(s.key); refreshBadges(s.key); }
+    else if (v === "moment") saveMoment(f, s.start, anchor);
+    else if (v === "time") copy(stampRange(s.key, s.start, s.end), `Copied: ${stampRange(s.key, s.start, s.end)}`);
+    else if (v === "like") makeLikeSheet(f);
+  });
+  menuEl.classList.add("lb-menu"); menuEl._anchor = anchor; anchor.classList.add("is-open");
+}
 function paintBadges(el, key) {
   const b = $(".badges", el); if (!b) return;
   const r = rev(key);
   b.innerHTML = (r.fav ? `<span class="badge fav" title="Favourite">${icon("heart")}</span>` : "") + (r.note ? `<span class="badge" title="${esc(r.note)}">${icon("message-square")}</span>` : "") +
     (board().items.some((i) => i.id === key) ? `<span class="badge board" title="On ${esc(current)}">${icon("check")}</span>` : "");
-  $('.quick [data-a="fav"]', el)?.classList.toggle("on", !!r.fav);
   const cs = collectionsWith(key);
   const cb = $('.quick [data-a="coll"]', el);
   if (cb) { cb.classList.toggle("on", cs.length > 0); cb.title = cs.length ? `In ${cs.join(", ")}: click to change` : "Save to a collection, or drag the card onto one in the sidebar"; }
@@ -804,26 +907,6 @@ function paintBadges(el, key) {
 function refreshBadges(key) {
   document.querySelectorAll(`.card[data-key="${CSS.escape(key)}"]`).forEach((el) => paintBadges(el, key));
   if (detailKey === key) paintReview();
-  paintCollect();
-}
-/* the All / Favourites / With notes control and the counts in it */
-function paintCollect() {
-  const seg = $("#collect"); if (!seg) return;
-  const favs = SCENES.filter((s) => rev(s.key).fav).length, noted = SCENES.filter((s) => rev(s.key).note).length, mine = SCENES.filter((s) => s.own).length;
-  const mode = ui.fav ? "fav" : ui.notes ? "notes" : ui.mine ? "mine" : "all";
-  const tips = { all: "Your inspiration: the reference films and what you uploaded", fav: "The scenes you marked as favourites", notes: "The scenes you wrote a note on", mine: "The films you made in Build, beat by beat. They stay out of All, so work in progress never crowds your inspiration" };
-  seg.innerHTML = [["all", "All", ""], ["fav", "Favourites", favs], ["notes", "With notes", noted], ...(mine ? [["mine", "Your films", mine]] : [])].map(([v, l, n]) => `<button data-v="${v}" class="${mode === v ? "on" : ""}" title="${tips[v]}">${l}${n !== "" ? `<span class="n">${n}</span>` : ""}</button>`).join("");
-  seg.querySelectorAll("button").forEach((b) => (b.onclick = () => { ui.fav = b.dataset.v === "fav"; ui.notes = b.dataset.v === "notes"; ui.mine = b.dataset.v === "mine"; syncHash(); render(); }));
-}
-/* the quick Media control in the header: All / Video / Images / GIFs (the same filter as Filter > Media) */
-function paintMedia() {
-  const seg = $("#media-seg"); if (!seg) return;
-  const sel = ui.filters.media || new Set(), cur = sel.size === 1 ? [...sel][0] : sel.size ? "mixed" : "all";
-  const n = (m) => SCENES.filter((x) => mediaOf(x) === m && matches(x, "media")).length;
-  // no "All" here (the next control has one): click a kind to show only it, click it again to show everything
-  const opts = [["video", "Video", n("video")], ["image", "Images", n("image")], ["gif", "GIFs", n("gif")]].filter(([v, , c]) => v === "video" || c || cur === v);
-  seg.innerHTML = opts.map(([v, l, c]) => `<button data-v="${v}" class="${cur === v ? "on" : ""}" title="${cur === v ? "Show everything again" : `Only ${l.toLowerCase()}`}">${l}<span class="n">${c}</span></button>`).join("");
-  seg.querySelectorAll("button").forEach((b) => (b.onclick = () => { if (cur === b.dataset.v) delete ui.filters.media; else ui.filters.media = new Set([b.dataset.v]); syncHash(); render(); }));
 }
 /* the Library as a grid (zoomable: fewer, bigger cards or more, smaller ones) or a list; remembered */
 // card width, continuous from small to extra large
@@ -964,12 +1047,24 @@ function setZoom(z) {
   $("#lib-view .lib-zoom")?.classList.toggle("off", libView === "list");
 }
 function setLibView(v) { libView = v; localStorage.setItem("cr.libView", v); const g = $(".grid.lib"); if (g) { g.classList.toggle("list", v === "list"); g._n = null; masonry(g, colsFor(g)); } paintLibView(); }
+/* in the Sort menu: the grid or the list, and the cards' size */
 function paintLibView() {
   const box = $("#lib-view"); if (!box) return;
-  box.innerHTML = `<div class="seg quiet"><button data-v="grid" class="${libView === "grid" ? "on" : ""}" title="Grid">${icon("layout-grid")}</button><button data-v="list" class="${libView === "list" ? "on" : ""}" title="List">${icon("layout-list")}</button></div>
-    <label class="lib-zoom ${libView === "list" ? "off" : ""}" title="Card size (- and =, or pinch)"><input type="range" min="${ZMIN}" max="${ZMAX}" step="1" value="${libZoom}" aria-label="Card size"></label>`;
-  box.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => setLibView(b.dataset.v)));
-  $("input", box).oninput = (e) => setZoom(+e.target.value);
+  box.innerHTML = `<div class="lb-mrow"><span>Show as</span><div class="lb-seg"><button data-v="grid" class="${libView === "grid" ? "on" : ""}" title="A grid of pictures">${icon("layout-grid")}Grid</button><button data-v="list" class="${libView === "list" ? "on" : ""}" title="A list: each scene with its words beside it">${icon("layout-list")}List</button></div></div>
+    <label class="lb-mrow lib-zoom ${libView === "list" ? "off" : ""}" title="Card size (- and =, or pinch)"><span>Card size</span><input type="range" min="${ZMIN}" max="${ZMAX}" step="1" value="${libZoom}" aria-label="Card size"></label>`;
+  box.querySelectorAll(".lb-seg button").forEach((b) => (b.onclick = () => setLibView(b.dataset.v)));
+  $("input", box).oninput = (e) => { setZoom(+e.target.value); box.querySelectorAll(".lb-seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === libView)); };
+}
+function sortMenu(anchor) {
+  if (menuJustClosed(anchor)) return;
+  closeFpop();
+  menu(anchor, SORTS.map(([v, l]) => ({ value: v, html: `<span class="lbl">${l}</span>`, on: ui.sort === v })), (v) => { ui.sort = v; syncHash(); render(); });
+  menuEl.classList.add("lb-menu", "lb-sort"); menuEl._anchor = anchor; anchor.classList.add("is-open");
+  menuEl.prepend(h(`<div class="lb-menu-h">Sort</div>`));
+  menuEl.append(h(`<i class="menu-sep"></i>`), h(`<div class="lib-view" id="lib-view"></div>`));
+  paintLibView();
+  const r = anchor.getBoundingClientRect(), w = menuEl.offsetWidth;
+  menuEl.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
 }
 // pinch on a trackpad (ctrl + wheel) over the Library zooms the grid; - and = do it from the keyboard
 document.addEventListener("wheel", (e) => {
@@ -977,36 +1072,39 @@ document.addEventListener("wheel", (e) => {
   e.preventDefault();
   setZoom(libZoom - e.deltaY * 1.5);
 }, { passive: false });
-let zoomAcc = 0;
+let zoomAcc = 0, libQT = 0;
 function renderScenes() {
   const main = $("#main");
   const list = sortScenes(SCENES.filter((s) => matches(s)));
+  const typing = document.activeElement?.id === "lib-q" ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   main.innerHTML = "";
-  const nf = Object.values(ui.filters).reduce((a, x) => a + x.size, 0) + (ui.minSteal ? 1 : 0);
+  const shown = !ui.coll && showMode() !== "all";
+  const nf = Object.values(ui.filters).reduce((a, x) => a + x.size, 0) + (ui.minSteal ? 1 : 0) + (shown ? 1 : 0);
   const coll = ui.coll ? state.collections[ui.coll] : null;
-  const head = h(`<div class="view-head">${ui.coll
-      ? `<h1><a class="crumb" href="#/scenes">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="icon-btn sm sq ghost" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
+  const sortName = (SORTS.find((x) => x[0] === ui.sort) || SORTS[0])[1];
+  const head = h(`<div class="view-head lh">${ui.coll
+      ? `<h1><a class="crumb" href="#/scenes">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="lb-icon" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
       : `<h1>Library</h1>`}<span class="spacer"></span>
-    <div class="seg quiet" id="media-seg" title="Video, images or GIFs"></div>
-    ${ui.coll ? "" : `<div class="seg quiet" id="collect"></div>`}
-    <button class="icon-btn sm ${nf ? "on" : "ghost"}" id="filter-btn" title="Filter scenes (F)">${icon("sliders")}Filter${nf ? `<span class="cnt">${nf}</span>` : ""}</button>
-    <div class="lib-view" id="lib-view"></div>
-    <button class="icon-btn sm sq ghost" id="sort-btn" title="Sort: ${esc((SORTS.find((x) => x[0] === ui.sort) || SORTS[0])[1].toLowerCase())}" aria-label="Sort">${icon("arrow-up-down")}</button>
-    ${ui.coll ? "" : `<button class="icon-btn sm primary" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`}</div>`);
+    <label class="vsearch lb-q" title="Search the scenes' words, their films and how they move">${icon("search")}<input id="lib-q" type="search" placeholder="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" spellcheck="false" autocomplete="off" aria-label="Search the library" value="${esc(ui.q)}"></label>
+    <button class="lb-btn ${nf ? "is-active" : ""} ${fpop ? "is-open" : ""}" id="filter-btn" title="Filter scenes: what to show, media, steal-worthy and every tag (F)">${icon("sliders")}Filter${nf ? " · on" : ""}</button>
+    <button class="lb-btn ${ui.sort !== defaultSort() ? "is-active" : ""}" id="sort-btn" title="Sort: ${esc(sortName.toLowerCase())}. Also the grid or the list, and the card size">${icon("arrow-up-down")}Sort</button>
+    ${ui.coll ? "" : `<button class="lb-btn" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`}</div>`);
   main.append(head);
-  paintCollect(); paintMedia();
+  const q = $("#lib-q", head);
+  q.oninput = () => { clearTimeout(libQT); libQT = setTimeout(() => { ui.q = q.value.trim(); $("#q").value = ui.q; syncHash(); render(); }, 160); };
+  q.onkeydown = (e) => { if (e.key === "Escape" && q.value) { e.preventDefault(); e.stopPropagation(); q.value = ""; q.oninput(); } };
+  if (typing) { q.focus(); try { q.setSelectionRange(...typing); } catch {} }
   $("#filter-btn", head).onclick = openFpop;
   if (!ui.coll) $("#add-ref", head).onclick = () => (window.Imports ? window.Imports.open() : pickFiles());
   if (coll) $("#coll-more", head).onclick = (e) => collectionMenu(e.currentTarget, ui.coll);
   window.Imports?.refresh?.();  // its running-jobs badge
-  $("#sort-btn", head).onclick = (e) => menu(e.currentTarget, SORTS.map(([v, l]) => ({ value: v, html: `<span class="lbl">${l}</span>`, on: ui.sort === v })), (v) => { ui.sort = v; syncHash(); render(); });
-  const act = h(`<div class="active-filters"></div>`);
-  for (const [f, set] of Object.entries(ui.filters)) for (const v of set) {
-    const c = h(`<button class="fchip" title="Remove this filter"><span class="f">${esc(facetLabel(f))}</span>${esc(v)}${icon("x")}</button>`); c.onclick = () => { toggleFilter(f, v); paintFpop(); }; act.append(c);
-  }
-  if (ui.minSteal) { const c = h(`<button class="fchip"><span class="f">Steal-worthy</span>${ui.minSteal === 3 ? "★★★" : "★★ and up"}${icon("x")}</button>`); c.onclick = () => { ui.minSteal = 0; syncHash(); render(); paintFpop(); }; act.append(c); }
-  if (ui.q) { const c = h(`<button class="fchip"><span class="f">Search</span>${esc(ui.q)}${icon("x")}</button>`); c.onclick = () => { ui.q = ""; $("#q").value = ""; syncHash(); render(); }; act.append(c); }
-  if (act.children.length > 1) { const c = h(`<button class="fclear">Clear all</button>`); c.onclick = () => { clearFilters(); paintFpop(); }; act.append(c); }
+  $("#sort-btn", head).onclick = (e) => sortMenu(e.currentTarget);
+  const act = h(`<div class="active-filters lb-active"></div>`);
+  const fchip = (k, v, title, off) => { const c = h(`<button class="fchip" title="${esc(title)}"><span class="f">${esc(k)}</span>${v}${icon("x")}</button>`); c.onclick = () => { off(); paintFpop(); }; act.append(c); };
+  if (shown) fchip("Show:", esc(SHOWS.find((x) => x[0] === showMode())[1]), "Show every scene again", () => { ui.fav = ui.notes = ui.mine = false; syncHash(); render(); });
+  if (ui.minSteal) fchip("Steal-worthy", ui.minSteal === 3 ? "★★★" : "★★ and up", "Remove this filter", () => { ui.minSteal = 0; syncHash(); render(); });
+  for (const [f, set] of Object.entries(ui.filters)) for (const v of set) fchip(`${facetLabel(f)}:`, esc(valueLabel(f, v)), "Remove this filter", () => toggleFilter(f, v));
+  if (act.children.length > 1) { const c = h(`<button class="fclear" title="Remove every filter and the search">Clear all</button>`); c.onclick = () => { clearFilters(); paintFpop(); }; act.append(c); }
   if (act.children.length) main.append(act);
   if (!SCENES.length) {
     const e = h(`<div class="empty start"><b>Your library is empty</b><p>Start with one film whose look or motion you like. Paste its link: Spliced downloads it and cuts it into scenes you can browse, tag and borrow from.</p>
@@ -1597,6 +1695,7 @@ function paintPill() {
   const b = board();
   p.innerHTML = `${icon("layout-list")}<span class="nm">${esc(current || "No board")}</span><span class="c">${b.items.length}</span>${icon(ui.trayOpen ? "chevron-down" : "chevron-right")}`;
   p.classList.toggle("on", ui.trayOpen);
+  p.hidden = route().view !== "boards" || !current;   // Boards left the sidebar: the board's pill shows on Boards only
   p.title = document.body.classList.contains("no-tray") ? `Open the board ${current}` : `${ui.trayOpen ? "Hide" : "Show"} the board ${current}`;
 }
 function renderTray() {
@@ -1949,10 +2048,12 @@ const PREVIEW_SECONDS = 2.4;
 function stopPreviews() {
   document.querySelectorAll(".film-media video").forEach((v) => { v.pause(); v.removeAttribute("src"); v.load(); });
 }
+// a film's length as it is written on its picture: 0:34, 1:02
+const mmss = (d) => { const n = Math.round(d || 0); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
 function filmPreview(f) {
   const picks = [...f.scenes].sort((a, b) => b.steal - a.steal || a.start - b.start).slice(0, 3).sort((a, b) => a.start - b.start);
   const segs = picks.map((s) => { const a = s.start + Math.min(0.15, (s.end - s.start) / 4); return { s, a, e: Math.min(s.end - 0.05, a + PREVIEW_SECONDS) }; });
-  const box = h(`<div class="film-media"><div class="fm-bars">${segs.map(() => "<i><b></b></i>").join("")}</div><span class="fm-tag"></span><span class="fm-dur">${ts(f.duration)}</span></div>`);
+  const box = h(`<div class="film-media"><div class="fm-bars">${segs.map(() => "<i><b></b></i>").join("")}</div><span class="fm-tag"></span><span class="fm-dur">${mmss(f.duration)}</span></div>`);
   // poster: a clean frame from the middle of the best scene (cut by the toolbox server); the scene strip when opened from disk
   const best = [...f.scenes].sort((a, b) => b.steal - a.steal || a.start - b.start)[0];
   if (best) {
@@ -2007,14 +2108,14 @@ function filmPreview(f) {
 function renderFilms() {
   const main = $("#main"); main.innerHTML = "";
   const list = L.films.slice().sort((a, b) => a.category.localeCompare(b.category) || a.slug.localeCompare(b.slug));
-  const head = h(`<div class="view-head"><h1>Films</h1><span class="meta"></span></div>`);
+  const head = h(`<div class="view-head lh"><h1>Films</h1><span class="meta"></span><span class="spacer"></span></div>`);
   main.append(head);
-  const grid = h(`<div class="films"></div>`);
+  const grid = h(`<div class="films lb-films"></div>`);
   list.forEach((f, i) => {
     const pal = (f.style_signature?.palette || []).slice(0, 6);
     const el = h(`<div class="film" style="animation-delay:${Math.min(i, 20) * 20}ms" title="${esc(f.summary)}" data-slug="${esc(f.slug)}" data-search="${esc([f.title, f.brand, f.slug, f.category, f.voice, (f.music_feel || []).join(" "), f.summary, (f.signature_moves || []).map((m) => m.name).join(" ")].join(" "))}">
-      <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: its scenes in Library, remove it from the library">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
-      <div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div></div>`);
+      <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="lb-icon" data-a="more" title="More: make one like this, make a profile from it, its scenes in Library, remove it from the library" aria-label="More">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
+      ${pal.length ? `<div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div>` : ""}</div>`);
     el.prepend(filmPreview(f));
     const who = f.slug !== "system-moves" && SP.who({ kind: "film", id: f.slug, where: "card" });   // (a plug-in's, core.js)
     if (who) $(".film-t h3", el).after(who);
@@ -2024,7 +2125,9 @@ function renderFilms() {
   });
   main.append(grid);
   ViewSearch.attach(head, "films", { placeholder: "Search films", cards: ".films .film",
-    count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} films` : `${total} references · ${SCENES.length} scenes`) });
+    count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} films` : "") });   // (the count only while searching)
+  // Boards left the sidebar; the Library keeps a quiet way to them (and ⌘K, Go to Boards)
+  head.append(h(`<a class="lb-btn lib-boards" href="#/boards" title="Boards: scenes from the Library gathered into a plan for a film, with its brief">${icon("clipboard-list")}Boards</a>`));
 }
 function renderFilm(slug) {
   const f = FILMS[slug], main = $("#main"); main.innerHTML = "";
@@ -2034,38 +2137,71 @@ function renderFilm(slug) {
       : `<div class="empty">No film called ${esc(slug)}. <a href="#/films"><b>All films</b></a></div>`));
     return;
   }
-  const sig = f.style_signature || {};
-  const page = h(`<div class="film-page">
-    <div class="view-head"><h1>${slug === "system-moves" ? `<a class="crumb" href="#/moves">Moves</a>` : `<a class="crumb" href="#/films">Films</a>`}<span class="sep">/</span><span class="nm">${esc(f.title)}</span></h1><span class="meta">${esc(f.brand)} · ${ts(f.duration)} · ${f.scenes.length} scenes</span><span class="spacer"></span>
-      <button class="icon-btn sm sq ghost" data-a="moment" title="Save the frame the film is on as a moment (K)">${icon("bookmark-plus")}</button>
-      <button class="icon-btn sm ghost" data-a="filter">${icon("library-big")}Its scenes in Library</button>
-      <button class="icon-btn sm ghost" data-a="new-profile" title="Start a profile from this film: its palette, type and moves become a look to explore in your own films">${icon("palette")}Start a profile</button>
-      <span class="brief-slot"></span>${server && slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: remove it from the library">${icon("ellipsis")}</button>` : ""}</div>
-    <div class="hero"><video controls preload="metadata" src="${fileUrl(f.file)}"></video>
-      <div><p class="summary">${esc(f.summary)}</p>
-      ${sig.palette ? `<div class="swatches">${sig.palette.map((p) => `<span class="sw" data-c="${esc(p.hex)}" title="Copy ${esc(p.hex)}"><i style="background:${esc(p.hex)}"></i>${esc(p.name || p.hex)}</span>`).join("")}</div>` : ""}
-      <details class="d-more"><summary>${icon("chevron-right")}Style signature<span>${esc(f.category)}, ${esc(f.voice)}${f.tempo?.bpm ? `, ${Math.round(f.tempo.bpm)} bpm` : ""}</span></summary>
-      <dl class="sig">${Object.entries(sig).filter(([k]) => k !== "palette").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-      ${f.structure ? `<p class="structure">${esc(f.structure)}</p>` : ""}</details></div></div>
-    <div class="bigbar"></div><div class="grid"></div></div>`);
+  const sig = f.style_signature || {}, kit = slug === "system-moves";
+  // what the film is, in a few short lines: its palette, its look, its pace and its named moves; the rest folds away
+  const pace = f.tempo?.avg_shot_s ? `About ${(+f.tempo.avg_shot_s).toFixed(1)} s a scene${f.tempo.bpm ? `, ${Math.round(f.tempo.bpm)} bpm` : ""}` : f.tempo?.bpm ? `${Math.round(f.tempo.bpm)} bpm` : "";
+  const look = sig.layout || sig.type || "";
+  const moves = (f.signature_moves || []).filter((m) => m?.name);
+  const facts = [
+    sig.palette?.length ? `<div><dt>Palette</dt><dd class="lfp-pal">${sig.palette.map((p) => `<button class="sw" data-c="${esc(p.hex)}" style="background:${esc(p.hex)}" title="${esc(`${p.hex}${p.name ? ` ${p.name}` : ""}: click to copy`)}" aria-label="Copy ${esc(p.hex)}"></button>`).join("")}</dd></div>` : "",
+    look ? `<div><dt>Look</dt><dd>${esc(look)}</dd></div>` : "",
+    pace ? `<div><dt>Pace</dt><dd>${esc(pace)}</dd></div>` : "",
+    moves.length ? `<div><dt>Moves</dt><dd class="lb-chips">${moves.map((m) => `<a class="lb-chip" href="#/moves" title="${esc(m.description || `See ${m.name} in Moves`)}">${esc(m.name)}</a>`).join("")}</dd></div>` : "",
+  ].join("");
+  const more = [...Object.entries(sig).filter(([k, v]) => k !== "palette" && v && typeof v !== "object" && v !== look).map(([k, v]) => [k.replace(/_/g, " "), v]),
+    ...(f.category ? [["category", f.category.replace(/-/g, " ")]] : []), ...(f.voice ? [["voice", f.voice]] : []),
+    ...(f.tempo?.notes ? [["tempo", f.tempo.notes]] : []), ...(f.structure ? [["structure", f.structure]] : [])];
+  const page = h(`<div class="film-page lfp-page">
+    <div class="view-head lfp-top"><a class="lb-crumb" href="${kit ? "#/moves" : "#/films"}" title="Back to ${kit ? "Moves" : "Films"}">${icon("chevron-left")}${kit ? "Moves" : "Films"}</a><span class="spacer"></span></div>
+    <div class="lfp">
+      <div class="lfp-left">
+        <div class="lfp-hero" title="Click to play or pause; double-click for full screen"><video preload="metadata" playsinline src="${fileUrl(f.file)}"></video>
+          <button class="lfp-pp" data-a="play" title="Play" aria-label="Play">${icon("play")}</button><span class="lfp-dur">${mmss(f.duration)}</span></div>
+        <div class="bigbar" title="Drag to scrub. Click a scene to open it; shift-click copies the time"></div>
+      </div>
+      <div class="lfp-info">
+        <h1>${esc(f.title)}</h1>
+        <div class="lfp-meta">${esc([f.brand, `${f.scenes.length} ${f.scenes.length === 1 ? "scene" : "scenes"}`, mmss(f.duration)].filter(Boolean).join(" · "))}</div>
+        ${f.summary ? `<p class="summary">${esc(f.summary)}</p>` : ""}
+        ${facts ? `<dl class="lfp-facts">${facts}</dl>` : ""}
+        ${more.length ? `<details class="d-more lfp-sig"><summary title="Show the film's style signature">${icon("chevron-right")}Style signature</summary><dl>${more.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></details>` : ""}
+        <div class="fp-acts">
+          <div class="fp-row"><button class="lb-btn lg primary" data-a="make-like" title="Make one like this: the same scenes, in the same order and lengths, in one of your profiles or as it is">${icon("sparkles")}Make one like this</button>
+          <button class="lb-btn lg outline" data-a="new-profile" title="Make a profile from this film: its palette, type and moves become a look you can use in any film">${icon("palette")}Make a profile from this film</button></div>
+          <div class="fp-row"><span class="brief-slot"></span>
+          <button class="lb-icon" data-a="moment" title="Save the frame the film is on as a moment (K)" aria-label="Save a moment">${icon("bookmark-plus")}</button>
+          <button class="lb-icon" data-a="more" title="More: its scenes in Library${server && !kit ? ", remove it from the library" : ""}" aria-label="More">${icon("ellipsis")}</button></div>
+        </div>
+      </div>
+    </div>
+    <section class="lfp-scenes"><div class="view-head lh lfp-sh"><h2>${kit ? "Moves" : "Scenes"}</h2><span class="lfp-sub">${f.scenes.length}, in film order. Open one to see how it moves.</span><span class="meta"></span><span class="spacer"></span></div>
+      <div class="grid fp-grid"></div></section></div>`);
   main.append(page);
-  const who = slug !== "system-moves" && SP.who({ kind: "film", id: slug, where: "page" });
-  if (who) $(".view-head .spacer", page).before(who);
+  const who = !kit && SP.who({ kind: "film", id: slug, where: "page" });
+  if (who) $(".lfp-top .spacer", page).after(who);
   page.querySelectorAll(".sw").forEach((sw) => (sw.onclick = () => copy(sw.dataset.c, `Copied ${sw.dataset.c}`)));
-  $(".brief-slot", page).replaceWith(window.Profiles.splitCopy({ ctx: "film", fallback: window.Profiles.NONE, text: "Copy build brief",
+  const split = window.Profiles.splitCopy({ ctx: "film", fallback: window.Profiles.NONE, text: "Copy prompt",
     title: `Copy a prompt for ${SP.ai} to rebuild this whole film, scene by scene: as it is, or in one of your profiles`,
-    make: (v) => filmBrief(slug, v), msg: `Copied: paste it to ${SP.ai} to rebuild ${f.title}` }));
+    make: (v) => filmBrief(slug, v), msg: `Copied: paste it to ${SP.ai} to rebuild ${f.title}` });
+  $('[data-a="copy"]', split).classList.replace("primary", "ghost");   // quiet: Make one like this is the page's one next step
+  $(".brief-slot", page).replaceWith(split);
+  $('[data-a="make-like"]', page).onclick = () => makeLikeSheet(f);
   $('[data-a="new-profile"]', page).onclick = () => window.Profiles.create(f);
-  $('[data-a="more"]', page)?.addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
-  $('[data-a="filter"]', page).onclick = () => { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); };
-  const bar = $(".bigbar", page), hero = $(".hero video", page);
+  $('[data-a="more"]', page).addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
+  const bar = $(".bigbar", page), box = $(".lfp-hero", page), hero = $("video", box), pp = $(".lfp-pp", box);
   hero.onerror = () => {   // not on this Mac (a teammate's film whose video hasn't come yet): said, and brought when it can be
     if (!hero.isConnected) return;
-    const box = h(`<div class="hero-missing"></div>`);
-    hero.hidden = true; hero.after(box);
-    SP.unplayable(box, f.file, { what: "The video of this film", ready: () => { box.remove(); hero.hidden = false; hero.src = fileUrl(f.file); } });
+    const miss = h(`<div class="hero-missing"></div>`);
+    box.hidden = true; box.after(miss);
+    SP.unplayable(miss, f.file, { what: "The video of this film", ready: () => { miss.remove(); box.hidden = false; hero.src = fileUrl(f.file); } });
   };
-  for (const s of f.scenes) bar.append(h(`<div class="seg-s" style="left:${(s.start / f.duration) * 100}%;width:${((s.end - s.start) / f.duration) * 100}%;background:${ROLE_COL[s.role] || "#777"}">${s.end - s.start > f.duration / 30 ? s.id : ""}</div>`));
+  // the player is the picture: a click plays or pauses, the round button says which, a double-click fills the screen
+  const toggle = () => (hero.paused ? hero.play().catch(() => {}) : hero.pause());
+  const paintPP = () => { const on = !hero.paused; box.classList.toggle("is-playing", on); pp.innerHTML = icon(on ? "pause" : "play"); pp.title = on ? "Pause" : "Play"; pp.setAttribute("aria-label", pp.title); };
+  box.addEventListener("click", toggle);
+  box.addEventListener("dblclick", (e) => { e.preventDefault(); (hero.requestFullscreen || hero.webkitRequestFullscreen)?.call(hero); });
+  hero.addEventListener("play", paintPP); hero.addEventListener("pause", paintPP); hero.addEventListener("ended", paintPP);
+  for (const s of f.scenes) bar.append(h(`<div class="seg-s" style="left:${(s.start / f.duration) * 100}%;width:${((s.end - s.start) / f.duration) * 100}%;background:${ROLE_COL[s.role] || "#777"}"></div>`));
   const bph = h(`<div class="ph"></div>`); bar.append(bph);
   bar.dataset.film = f.slug;
   filmHero = { f, video: hero };
@@ -2074,7 +2210,7 @@ function renderFilm(slug) {
   $('[data-a="moment"]', page).onclick = (e) => saveMoment(f, hero.currentTime || 0, e.currentTarget);
   paintMomentPins();
   const fps = f.fps || 30;
-  const htc = h(`<div class="bigbar-l"><span class="tc-copy" title="Click to copy the time with the scene ID"></span><span>Drag to scrub · click a scene to open it · shift-click copies a time</span></div>`);
+  const htc = h(`<div class="bigbar-l"><span class="tc-copy" title="Click to copy the time with the scene ID"></span><span class="lfp-hint">Drag to scrub</span></div>`);
   bar.after(htc);
   const paint = () => {
     const t = hero.currentTime || 0, x = sceneAt(f, t) || f.scenes[0];
@@ -2095,20 +2231,97 @@ function renderFilm(slug) {
   });
   const grid = $(".grid", page);
   f.scenes.forEach((s) => grid.append(card(s)));
-  const fmeta = $(".view-head .meta", page), fwas = fmeta.textContent;
-  ViewSearch.attach($(".view-head", page), `film.${slug}`, { placeholder: slug === "system-moves" ? "Search the moves" : "Search this film's scenes", root: page, cards: ".grid > .card",
+  const sh = $(".lfp-sh", page), fmeta = $(".meta", sh);
+  ViewSearch.attach(sh, `film.${slug}`, { placeholder: kit ? "Search the moves" : "Search this film's scenes", root: page, cards: ".grid > .card",
     text: (el) => { const s = BY_KEY[el.dataset.key]; return s ? `${s.key} ${s.text} ${[s.role, s.world, ...(s.motion || []), ...(s.camera || []), ...(s.subject || [])].join(" ")}` : ""; },
-    count: (n, total, q) => (fmeta.textContent = q ? `${n} of ${total} scenes` : fwas) });
+    count: (n, total, q) => (fmeta.textContent = q ? `${n} of ${total} scenes` : "") });
 }
 
 /* ---------- removing a reference film: its menu, and a sheet that says what goes and where it is still used ---------- */
+function filmScenes(slug) { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); }
+/* a reference film's menu: on its card in Films, and its page's ⋯ (where the page's own buttons make and copy) */
 function filmMenu(anchor, f, onPage = false) {
-  const items = [...(onPage ? [] : [{ value: "scenes", html: `${icon("library-big")}<span class="lbl">Its scenes in Library</span>` }]),
-    { value: "remove", sep: !onPage, danger: true, html: `${icon("trash-2")}<span class="lbl">Remove from library…</span>` }];
+  if (menuJustClosed(anchor)) return;
+  const own = f.slug !== "system-moves";
+  const items = [
+    ...(onPage || !own ? [] : [{ value: "make", html: `${icon("sparkles")}<span class="lbl">Make one like this…</span>` },
+      { value: "profile", html: `${icon("palette")}<span class="lbl">Make a profile from this film…</span>` }]),
+    { value: "scenes", sep: !onPage && own, html: `${icon("library-big")}<span class="lbl">Its scenes in Library</span>` },
+    ...(server && own ? [{ value: "remove", sep: true, danger: true, html: `${icon("trash-2")}<span class="lbl">Remove from library…</span>` }] : [])];
   menu(anchor, items, (v) => {
-    if (v === "scenes") { ui.filters = { film: new Set([f.slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); }
+    if (v === "scenes") filmScenes(f.slug);
+    else if (v === "make") makeLikeSheet(f);
+    else if (v === "profile") window.Profiles.create(f);
     else if (v === "remove") removeFilmSheet(f);
   });
+  menuEl.classList.add("lb-menu"); menuEl._anchor = anchor; anchor.classList.add("is-open");
+}
+
+/* ---------- Make one like this: a reference film rebuilt in a profile, or as it is (a study) ----------
+   A plug-in can start the film itself (SP.slot "film.make-like", core.js); with none that does, the sheet copies the
+   prompt for the person's AI: the film's brief (filmBrief) in the chosen profile, or in none. */
+let mlSheet = null;
+function makeLikeSheet(f) {
+  if (mlSheet) return;
+  const P = window.Profiles, profs = P.all(), n = f.scenes.length;
+  let prof = P.get(P.default()) ? P.default() : profs[0]?.slug || "", asIs = !prof;
+  const profHtml = () => { const p = prof && P.get(prof); return p
+    ? `<span class="pf-dots">${(p.palette || []).slice(0, 3).map((c) => `<i style="background:${esc(c.hex)}"></i>`).join("") || `<i class="none"></i>`}</span><span class="nm">${esc(p.name)}</span>${icon("chevron-down")}`
+    : `<span class="nm">Make a profile</span>`; };
+  const sheet = mlSheet = h(`<div class="imp-scrim ml"><div class="imp-sheet lb-sheet ml-sheet" role="dialog" aria-label="Make one like this">
+    <div class="imp-head"><h2>Make one like ${esc(f.title)}</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
+    <div class="ml-opts" role="radiogroup" aria-label="How to make it">
+      <div class="ml-opt" data-v="profile" role="radio" tabindex="0" title="${profs.length ? "Rebuild it in one of your profiles" : "No profile in this project yet: make one first"}">
+        <span class="ml-dot"></span><span class="ml-txt"><b>Rebuild it in a ${SP.term("profile")}</b><span>Same scenes, same order, same lengths. Your profile's look.</span></span>
+        <button type="button" class="pf-for ml-prof" data-a="prof" title="${profs.length ? "The profile it is rebuilt in" : "No profile in this project yet: open Profiles to make one"}">${profHtml()}</button></div>
+      <div class="ml-opt" data-v="study" role="radio" tabindex="0" title="Recreate it as it is, to learn how it works">
+        <span class="ml-dot"></span><span class="ml-txt"><b>As it is (a study)</b><span>Its look too, to learn how it works. Nothing of yours goes in.</span></span></div>
+    </div>
+    <label class="ml-about"><span>What is it about? <i>optional</i></span><input type="text" data-a="about" placeholder="For example: one-tap checkout, for Acme" title="What the new film is about: its words and pictures say this, at the reference's pace"></label>
+    <div class="imp-foot"><span class="imp-hint ml-hint"></span><button class="lb-btn" data-a="no" title="Close (Esc)">Cancel</button>
+      <button class="lb-btn primary" data-a="go"></button></div></div></div>`);
+  document.body.append(sheet);
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const about = $('[data-a="about"]', sheet), go = $('[data-a="go"]', sheet), pb = $('[data-a="prof"]', sheet);
+  const byPlugin = () => SP.slots("film.make-like").length > 0;
+  const paint = () => {
+    sheet.querySelectorAll(".ml-opt").forEach((o) => { const on = (o.dataset.v === "study") === asIs; o.classList.toggle("on", on); o.setAttribute("aria-checked", on); });
+    $('.ml-opt[data-v="profile"]', sheet).classList.toggle("off", !profs.length);
+    pb.innerHTML = profHtml();
+    about.disabled = asIs;
+    about.closest(".ml-about").classList.toggle("off", asIs);
+    $(".ml-hint", sheet).textContent = `${n} ${n === 1 ? "scene" : "scenes"}, ${ts(f.duration)}, ${asIs ? "in its own look." : `in ${P.get(prof)?.name || "your profile"}'s look.`}`;
+    go.innerHTML = byPlugin() ? `${icon("sparkles")}Make it` : `${icon("copy")}Copy prompt`;
+    go.title = byPlugin() ? "Start the new film" : `Copy the prompt for ${SP.ai}: paste it to start the film`;
+  };
+  const close = () => { if (mlSheet !== sheet) return; mlSheet = null; removeEventListener("hashchange", close); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  addEventListener("hashchange", close);   // (Manage profiles, in the picker, goes to Profiles)
+  const choose = (o) => { if (o.dataset.v === "profile" && !profs.length) return; asIs = o.dataset.v === "study"; paint(); };
+  sheet.querySelectorAll(".ml-opt").forEach((o) => {
+    o.addEventListener("click", (e) => { if (!e.target.closest('[data-a="prof"]')) choose(o); });
+    o.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && e.target === o) { e.preventDefault(); choose(o); } });
+  });
+  pb.onclick = (e) => {
+    e.stopPropagation();
+    if (!profs.length) { close(); location.hash = "#/profiles"; return; }
+    asIs = false; paint();
+    P.pick(pb, prof, (v) => { if (v === P.NONE) asIs = true; else prof = v; paint(); });
+  };
+  $('[data-a="x"]', sheet).onclick = close; $('[data-a="no"]', sheet).onclick = close;
+  sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
+  sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } else if (e.key === "Enter" && e.target === about) go.click(); });
+  go.onclick = () => {
+    const profile = asIs ? P.NONE : prof, said = asIs ? "" : about.value.trim();
+    for (const fn of SP.slots("film.make-like")) {
+      try { if (fn({ film: f.slug, profile, about: said, title: f.title }) === true) { close(); return; } } catch (e) { console.error(e); }
+    }
+    let text = filmBrief(f.slug, profile);
+    if (said) { const ls = text.split("\n"); ls.splice(2, 0, `The new film is about: ${said}. Its words and pictures say that, scene by scene, at the reference's lengths.`); text = ls.join("\n"); }
+    copy(text, `Copied: paste it to ${SP.ai} to make one like ${f.title}`);
+    close();
+  };
+  paint();
+  (asIs ? go : about).focus();
 }
 const rmUse = (u) => {
   const what = esc(u.what || "");
@@ -2380,7 +2593,10 @@ function paintCollections() {
   const box = $("#nav-colls"); if (!box) return;
   const r = route(), cur = r.view === "scenes" ? ui.coll : "";
   const names = Object.keys(state.collections || {});
-  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(collHash(n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${icon("images")}<span class="nm">${esc(n)}</span><span class="n">${state.collections[n].items.length || ""}</span></a>`).join("")
+  // each collection with a still of its first scene (the prototype's thumbnail), or its icon when it has none
+  const pic = (n) => { const it = (state.collections[n]?.items || [])[0], k = typeof it === "string" ? it : it?.key, x = k ? BY_KEY[k] : null; const u = x && sceneStill(x);
+    return u ? `<i class="nav-thumb"><img src="${esc(u)}" alt="" loading="lazy"></i>` : icon("images"); };
+  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(collHash(n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${pic(n)}<span class="nm">${esc(n)}</span></a>`).join("")
     : `<button class="nav-coll-empty" title="New collection: a set of scenes you gather as inspiration">New collection</button>`;
   $(".nav-coll-empty", box)?.addEventListener("click", newCollection);
   box.querySelectorAll("a[data-coll]").forEach((a) => {
@@ -2411,38 +2627,38 @@ function renderSettings() {
   main.append(h(`<div class="view-head"><h1>Settings</h1></div>`));
   const seg = (k, opts) => `<div class="seg" data-pref="${k}">${opts.map(([v, l]) => `<button data-v="${v}" class="${pref(k) === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const theme = themeMode();
+  const sw = (k, label) => `<button class="set-switch ${pref(k) === "1" ? "on" : ""}" role="switch" aria-checked="${pref(k) === "1"}" data-sw="${k}" title="${esc(label)}" aria-label="${esc(label)}"><i></i></button>`;
+  // one section at a time, picked from the nav (#/settings?sec=appearance), as the prototype's Settings has it
   const page = h(`<div class="set">
-    <section class="set-ws"><h2>Workspace</h2><p class="set-lead">Each workspace has its own library, boards and films: one per client, for instance, keeps their work apart.</p></section>
-    <section><h2>Spliced</h2>
-      <div class="set-row"><div><b>Version ${esc(window.Changelog?.version() || "")}</b><span>What changed is under What's new, at the foot of the sidebar</span></div><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button></div>
+    <nav class="set-nav" aria-label="Settings sections"></nav>
+    <div class="set-main">
+    <section class="set-ws" data-sec="workspace" data-icon="folder"><h2>Workspace</h2><p class="set-lead">Each workspace has its own library, boards and films: one per client, for instance, keeps their work apart.</p></section>
+    <section data-sec="appearance" data-icon="sun-moon"><h2>Appearance</h2>
+      <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg seg-theme" data-theme>${[["dark", "Dark", "moon"], ["light", "Light", "sun"], ["system", "System", "monitor"]].map(([v, l, i]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}" title="${l}">${icon(i)}${l}</button>`).join("")}</div></div>
+      <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${sw("grain", "Film grain over the app's surfaces")}</div>
+      <div class="set-row"><div><b>Play clips when I hover them</b><span>A scene's clip loops while the pointer is on it, in the Library and the Films grid</span></div>${sw("hoverPlay", "Play clips on hover")}</div>
+      <div class="set-row"><div><b>Card details</b><span>Title, brand and time on hover, or always under the picture</span></div>${seg("cardDetails", [["hover", "On hover"], ["always", "Always"]])}</div>
+      <div class="set-row"><div><b>Control sounds</b><span>Soft clicks when you press the keys, slide the switch or turn the knobs in the transport bar. Quiet while a film plays with its sound on</span></div>${sw("sounds", "Control sounds")}</div>
+      <div class="set-row"><div><b>Panel sizes</b><span>The sidebar and the scene panel are resized by dragging their edge</span></div><button class="icon-btn sm" data-a="reset-sizes">Reset sizes</button></div>
     </section>
-    <section><h2>This machine</h2>
-      <div class="set-row"><div><b>Setup</b><span>What Spliced can do here now, and the step that unlocks the next thing</span></div><a class="icon-btn sm" href="#/setup">Open Setup</a></div>
+    <section data-sec="keys" data-icon="keyboard"><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-keys"></div>
+      <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></section>
+    <section data-sec="service-keys" data-icon="lock"><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file.${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-apikeys"></div></section>
+    <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p>
+      <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
+    </section>
+    <section data-sec="usage" data-icon="sliders"><h2>Usage analytics</h2><div class="set-usage"></div></section>
+    <section data-sec="help" data-icon="circle-help"><h2>Help</h2>
+      <div class="set-row"><div><b>Setup</b><span>What Spliced can do on this machine now, and the step that unlocks the next thing</span></div><a class="icon-btn sm" href="#/setup">Open Setup</a></div>
       <div class="set-row"><div><b>Welcome</b><span>How Spliced works, in three steps</span></div><button class="icon-btn sm" data-a="welcome">Show it</button></div>
       <div class="set-row"><div><b>Glossary</b><span>Beat, board, take, bed, stem and the rest, in plain terms</span></div><button class="icon-btn sm" data-a="glossary">Open it</button></div>
       <div class="set-row"><div><b>View explainers</b><span>The few lines under a view's heading the first time you open it</span></div><button class="icon-btn sm" data-a="explainers">Show them again</button></div>
+      <div class="set-row"><div><b>Version ${esc(window.Changelog?.version() || "")}</b><span>What changed is under What's new, at the foot of the sidebar</span></div><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button></div>
     </section>
-    <section><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file.${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-apikeys"></div></section>
-    <section><h2>Links</h2><p class="set-lead set-signin-what"></p>
-      <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
-    </section>
-    <section><h2>Usage analytics</h2><div class="set-usage"></div></section>
-    <section><h2>Appearance</h2>
-      <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg" data-theme>${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([v, l]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
-      <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${seg("grain", [["1", "On"], ["0", "Off"]])}</div>
-      <div class="set-row"><div><b>Panel sizes</b><span>The sidebar and the scene panel are resized by dragging their edge</span></div><button class="icon-btn sm" data-a="reset-sizes">Reset sizes</button></div>
-    </section>
-    <section><h2>Library</h2>
-      <div class="set-row"><div><b>Card details</b><span>Title, brand and time on hover, or always under the picture</span></div>${seg("cardDetails", [["hover", "On hover"], ["always", "Always"]])}</div>
-      <div class="set-row"><div><b>Play clips on hover</b><span>A scene's clip loops while the pointer is on it</span></div>${seg("hoverPlay", [["1", "On"], ["0", "Off"]])}</div>
-    </section>
-    <section><h2>Build</h2>
-      <div class="set-row"><div><b>Control sounds</b><span>Soft clicks when you press the keys, slide the switch or turn the knobs in the transport bar. Quiet while a film plays with its sound on</span></div>${seg("sounds", [["1", "On"], ["0", "Off"]])}</div>
-    </section>
-    <section><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-keys"></div>
-      <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></section>
+    </div>
   </div>`);
   main.append(page);
+  settingsNav(page);
   workspaceSection(page);
   $('[data-a="welcome"]', page).onclick = () => window.Welcome?.open();
   const upd = $('[data-a="upd"]', page);
@@ -2470,6 +2686,7 @@ function renderSettings() {
   $('[data-a="glossary"]', page).onclick = () => window.Tips?.glossary();
   $('[data-a="explainers"]', page).onclick = () => { window.Explain?.reset(); toast("Each view explains itself again, once"); };
   page.querySelectorAll("[data-pref]").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => { setPref(g.dataset.pref, b.dataset.v); g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); if (g.dataset.pref === "sounds" && b.dataset.v === "1") window.HW?.sound.play("clack"); })));   // turning the sounds on lets you hear one
+  page.querySelectorAll("[data-sw]").forEach((b) => (b.onclick = () => { const on = pref(b.dataset.sw) !== "1"; setPref(b.dataset.sw, on ? "1" : "0"); b.classList.toggle("on", on); b.setAttribute("aria-checked", on); if (b.dataset.sw === "sounds" && on) window.HW?.sound.play("clack"); }));
   page.querySelectorAll(".seg[data-theme] button").forEach((b) => (b.onclick = () => { localStorage.setItem("cr.theme", b.dataset.v); applyTheme(); page.querySelectorAll(".seg[data-theme] button").forEach((x) => x.classList.toggle("on", x === b)); }));
   $('[data-a="reset-sizes"]', page).onclick = () => { ["cr.sidebarW", "cr.detailW"].forEach((k) => localStorage.removeItem(k)); document.documentElement.style.removeProperty("--sidebar-w"); document.documentElement.style.removeProperty("--detail"); toast("Panel sizes reset"); };
   $('[data-a="reset-keys"]', page).onclick = () => { KB.reset(); paintKeys(); toast("Shortcuts reset"); };
@@ -2524,7 +2741,7 @@ function renderSettings() {
   // service keys (apikeys.py): pasted here, saved in .env, never shown again
   const keyList = $(".set-apikeys", page);
   window.ApiKeys.list().then((keys) => {
-    if (!keys.length) { keyList.closest("section")?.remove(); return; }   // every service is turned off here (a plug-in: SP.allows)
+    if (!keys.length) { keyList.closest("section")?.remove(); settingsNav(page); return; }   // every service is turned off here (a plug-in: SP.allows)
     for (const k of keys) {
       const row = h(`<div class="set-row"><div><b>${esc(k.name)}</b><span>${esc(k.what)}</span></div></div>`);
       row.append(window.ApiKeys.control(k));
@@ -2605,15 +2822,17 @@ document.addEventListener("keydown", (e) => {
   if (typing || KB.recording) return;
   if (KB.is(e, "search")) { e.preventDefault(); CR.openPalette?.(); return; }
   if (KB.is(e, "help")) { e.preventDefault(); toggleHelp(); return; }
+  if (KB.is(e, "settings")) { e.preventDefault(); location.hash = "#/settings"; return; }
   if (!detailKey) {
     const lib = route().view === "scenes";
     if (lib && KB.is(e, "filter")) { e.preventDefault(); openFpop(); return; }
     if (lib && KB.is(e, "zoomOut")) { e.preventDefault(); setZoom(libZoom - 40); return; }
     if (lib && KB.is(e, "zoomIn")) { e.preventDefault(); setZoom(libZoom + 40); return; }
     if (filmHero && KB.is(e, "moment")) { e.preventDefault(); saveMoment(filmHero.f, filmHero.video.currentTime || 0, $('[data-a="moment"]')); return; }
-    if (route().view === "build" && window.HW && !e.metaKey && !e.ctrlKey && !e.repeat) hwKey(e);
+    if (route().view === "classic" && window.HW && !e.metaKey && !e.ctrlKey && !e.repeat) hwKey(e);
+    if (route().view === "build" && window.FilmView?.onKey(e)) return;   // the film screen's keys (filmview.js)
     if (route().view === "assets" && !e.metaKey && !e.ctrlKey && window.AssetsView?.onKey?.(e)) return;
-    if (route().view === "build" && KB.is(e, "export") && build.exportKey()) { e.preventDefault(); return; }   // Export (⌘E)
+    if (route().view === "classic" && KB.is(e, "export") && build.exportKey()) { e.preventDefault(); return; }   // Export (⌘E)
     if (!e.metaKey && !e.ctrlKey) build.onKey(e); return;
   }
   const s = BY_KEY[detailKey], f = FILMS[s.film];
@@ -2635,7 +2854,7 @@ document.addEventListener("keydown", (e) => {
 function toggleHelp() {
   const x = $(".help"); if (x) { x.remove(); return; }
   const groups = [...new Set(KB.DEFS.map((d) => d[0]))];
-  const el = h(`<div class="help">${groups.map((g) => `<h3>${esc(g)}</h3><dl>${KB.DEFS.filter((d) => d[0] === g).map((d) => `<dt>${KB.keycaps(d[1])}</dt><dd>${esc(d[2])}</dd>`).join("")}</dl>`).join("")}<p class="help-foot"><a href="#/settings">Change them in Settings</a></p></div>`);
+  const el = h(`<div class="help">${groups.map((g) => `<h3>${esc(g)}</h3><dl>${KB.DEFS.filter((d) => d[0] === g).map((d) => `<dt>${KB.keycaps(d[1])}</dt><dd>${esc(d[2])}</dd>`).join("")}</dl>`).join("")}<p class="help-foot"><a href="#/settings?sec=keys">Change them in Settings</a></p></div>`);
   $("a", el).onclick = () => el.remove();
   document.body.append(el);
 }
@@ -2644,12 +2863,15 @@ function toggleHelp() {
 // setBoard(name): the Build view makes the film's board the current one (no navigation), so Scenes adds to the right board
 const setBoard = (name) => { if (name && isBoard(name) && name !== current) setCurrent(name); };
 const build = window.BuildView({ h, esc, $, ts, tsf, toast, copy: (t, m) => copy(t, m), thumb, BY_KEY, FILMS, fileUrl, scrubber, stampAt, stampRange, tcCopy, setBoard });
+// the film screen (filmview.js): #/build/<slug>. Classic Build stays at #/classic/<slug>
+window.FilmView = window.FilmScreen({ h, esc, $, tsf, toast, copy: (t, m) => copy(t, m), BY_KEY, FILMS, fileUrl, stampAt, menu: (...a) => menu(...a),
+  sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)) });
 
 /* ---------- the command palette (palette.js): every action and every place ---------- */
-function paintNavCounts() { const n = $("#nav-moments"); if (n) n.textContent = state.moments.length || ""; paintCollections(); }
+function paintNavCounts() { paintCollections(); }   // (no counts in the sidebar: the collections only)
 const view = () => route().view;
 const inDetail = () => !!detailKey;
-const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["boards", "Boards", "#/boards"], ["setup", "Setup", "#/setup"], ["build", "Build", "#/build"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
+const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["boards", "Boards", "#/boards"], ["setup", "Setup", "#/setup"], ["build", "Your films", "#/build"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
 for (const [id, title, hash] of GO) CR.command({ id: `lib.go.${id}`, title: `Go to ${title}`, group: "Go to", run: () => (location.hash = hash) });
 const scenesOnly = () => view() === "scenes";
 for (const c of [
@@ -2664,7 +2886,7 @@ for (const c of [
   { id: "lib.moment", title: "Save this frame as a moment", group: "Scene", keys: "K", when: () => inDetail() || !!filmHero, run: () => { if (detailKey) { const s = BY_KEY[detailKey]; saveMoment(FILMS[s.film], video.currentTime, $('#review [data-a="moment"]')); } else saveMoment(filmHero.f, filmHero.video.currentTime || 0, $('[data-a="moment"]')); } },
   { id: "lib.add", title: "Add the scene to the board", group: "Scene", keys: "B", when: inDetail, run: () => addToBoard(detailKey) },
   { id: "lib.ctx", title: "Play 1s either side of the scene", group: "Scene", when: inDetail, run: () => $('#detail [data-a="ctx"]')?.click() },
-  { id: "lib.filmscenes", title: "Show this film's scenes in Library", group: "Film", when: () => view() === "film", run: () => $('[data-a="filter"]')?.click() },
+  { id: "lib.filmscenes", title: "Show this film's scenes in Library", group: "Film", when: () => view() === "film", run: () => filmHero && filmScenes(filmHero.f.slug) },
   { id: "lib.tray", title: "Show or hide the board tray", group: "Board", run: () => (document.body.classList.contains("no-tray") ? (location.hash = `#/boards/${encodeURIComponent(current)}`) : setTray(!ui.trayOpen)) },
   { id: "lib.prompt", title: "Copy the board's build prompt", group: "Board", run: () => boardActs.prompt() },
   { id: "lib.plan", title: "Copy the board as a plan", group: "Board", run: () => boardActs.plan() },
@@ -2710,22 +2932,30 @@ window.CR.filterLibrary = (q) => { ui.q = q.trim(); $("#q").value = ui.q; closeD
    Kept in this browser: localStorage cr.tabs. */
 const TABS_KEY = "cr.tabs";
 let tabs = (() => { try { const t = JSON.parse(localStorage.getItem(TABS_KEY)); if (t && t.list?.length) return t; } catch {} return null; })();
-let tabSwitching = false, prodTitles = {};
+let tabSwitching = false, prodTitles = {}, prodFrames = {};
 const saveTabs = () => localStorage.setItem(TABS_KEY, JSON.stringify(tabs));
 const curTab = () => tabs.list.find((t) => t.id === tabs.active) || tabs.list[0];
-const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], boards: ["Boards", "layout-list"], build: ["Build", "list-video"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
+const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], boards: ["Boards", "layout-list"], build: ["Your films", "film"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
 function tabInfo(hash) {
   const [path] = (hash || SP.homeHash()).replace(/^#\/?/, "").split("?");
   const p = path.split("/").filter(Boolean).map(decodeURIComponent), v = p[0] || SP.home();
-  if (v === "scene") { const x = BY_KEY[`${p[1]}/${p[2]}`]; return [x ? x.title : `${p[1]}/${p[2]}`, x?.upload ? "image" : "film"]; }
-  if (v === "film") return p[1] === "system-moves" ? ["Kit moves", "sparkles"] : [FILMS[p[1]]?.title || p[1], "film"];
+  if (v === "scene") { const x = BY_KEY[`${p[1]}/${p[2]}`]; return [x ? x.title : `${p[1]}/${p[2]}`, x?.upload ? "image" : "film", x && sceneStill(x)]; }
+  if (v === "film") { if (p[1] === "system-moves") return ["Kit moves", "sparkles"]; const s1 = Object.values(BY_KEY).find((x) => x.film === p[1] && !x.upload);
+    return [FILMS[p[1]]?.title || p[1], "film", s1 && sceneStill(s1)]; }
   if (v === "boards" && p[1]) return [p[1], "layout-list"];
   if (v === "profiles" && p[1]) return [window.Profiles.get(p[1])?.name || p[1], "palette"];
-  if (v === "build" && p[1]) return [prodTitles[p[1]] || p[1], "list-video"];
+  if ((v === "build" || v === "classic") && p[1]) return [prodTitles[p[1]] || p[1], "list-video", prodFrames[p[1]]];
   if (v === "scenes" && hash.includes("?") && new URLSearchParams(hash.split("?")[1]).get("collection")) return [new URLSearchParams(hash.split("?")[1]).get("collection"), "images"];
   if (v === "scenes" && hash.includes("?")) { const q = new URLSearchParams(hash.split("?")[1]); const bits = [q.get("q"), ...[...q.keys()].filter((k) => !["q", "sort"].includes(k)).map((k) => q.get(k))].filter(Boolean); if (bits.length) return [`Library: ${bits.join(", ")}`.slice(0, 60), "library-big"]; }
   const pv = SP.viewOf(v);   // a plug-in's view: its own name and icon (SP.view)
   return VIEW_TAB[v] || (pv ? [pv.label, pv.icon || "sparkles"] : ["Spliced", "library-big"]);
+}
+// a tab's picture: a frame of the film or scene it shows (a Library scene's still; a film of yours, a frame of its newest render)
+function sceneStill(x) { const f = x.upload ? x.upload.file : x.own ? null : `library/references/${x.film}/scenes/${x.id}.jpg`; return f && /\.(jpe?g|png|webp|gif)$/i.test(f) ? fileUrl(f) : null; }
+function prodFrame(p) {
+  const r = p.full || p.latest; if (!r?.file) return null;
+  const b = (p.beats || []).find((x) => x.start != null), t = b ? (b.start + Math.min(b.end - b.start, 2) / 2) : Math.min(1, (p.duration || 2) / 2);
+  return `/api/frame?file=${encodeURIComponent(r.file)}&t=${Math.max(0, t - (r.offset || 0)).toFixed(2)}&w=96&v=${Math.round(r.mtime || 0)}`;
 }
 function tabId() { return randomHex(3); }
 function openTab(hash, { background = false } = {}) {
@@ -2756,13 +2986,14 @@ function closeTab(id) {
 }
 function stepTab(d) { const i = tabs.list.findIndex((x) => x.id === tabs.active); switchTab(tabs.list[(i + d + tabs.list.length) % tabs.list.length].id); }
 let dragTab = null;
+window.Profiles?.onChange(() => { if (tabs?.list.some((t) => /^#\/profiles\/./.test(t.hash || ""))) paintTabs(); });   // a profile tab is named once profiles load
 function paintTabs() {
   const bar = $("#tabs"); if (!bar || !tabs) return;
   bar.innerHTML = "";
   bar.append(navCluster());
   for (const t of tabs.list) {
-    const [title, ic] = tabInfo(t.hash);
-    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${esc(t.id)}">${icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
+    const [title, ic, pic] = tabInfo(t.hash);
+    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${esc(t.id)}">${pic ? `<i class="tab-th"><img src="${esc(pic)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></i>` : icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
     el.onclick = (e) => { if (!e.target.closest(".tab-x")) switchTab(t.id); };
     el.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); closeTab(t.id); } };
     $(".tab-x", el).onclick = (e) => { e.stopPropagation(); closeTab(t.id); };
@@ -2780,12 +3011,14 @@ function paintTabs() {
   bar.querySelector(".tab.on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
 }
 // a plug-in's buttons in the top row (SP.topItem), at its right end, the same elements each time the tabs are drawn
+// and the view's own (the film screen's Export and its right column), kept in #tabs-view across redraws
+const TOP_VIEW = h(`<span class="tabs-view" id="tabs-view"></span>`);
 function topEnd(bar = $("#tabs")) {
-  const items = SP.topItems(); if (!bar || !items.length) return;
+  const items = SP.topItems(); if (!bar) return;
   let end = $(".tabs-end", bar);
   if (!end) { end = h(`<span class="tabs-end"></span>`); bar.append(end); }
   const up = $(".upd-pill", bar); if (up) end.prepend(up);   // (Update stays first, beside them)
-  end.append(...items);
+  end.append(...items, TOP_VIEW);
 }
 document.addEventListener("sp:top-items", () => topEnd());
 function initTabs() {
@@ -2794,7 +3027,7 @@ function initTabs() {
   const t = curTab();
   if (location.hash && location.hash !== t.hash) t.hash = location.hash; else if (!location.hash) history.replaceState(null, "", t.hash);
   saveTabs(); paintTabs();
-  fetch("/api/productions").then((r) => r.json()).then((l) => { for (const p of l) prodTitles[p.slug] = p.title; paintTabs(); }).catch(() => {});
+  fetch("/api/productions").then((r) => r.json()).then((l) => { for (const p of l) { prodTitles[p.slug] = p.title; prodFrames[p.slug] = prodFrame(p); } paintTabs(); }).catch(() => {});
 }
 // the tab you're in follows where you go, and remembers where it has been: back and forward are each tab's own
 window.addEventListener("hashchange", () => {
@@ -2875,10 +3108,10 @@ setTimeout(() => noteRecent(location.hash || SP.homeHash()), 0);
 function recentKind(hash) {
   const p = hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean), v = p[0] || "scenes";
   if (v === "scene") return p[1] === "uploads" ? "Upload" : "Scene";
-  if (v === "film") return p[1] === "system-moves" ? "View" : "Film";
+  if (v === "film") return p[1] === "system-moves" ? "View" : "Library film";
   if (v === "boards" && p[1]) return "Board";
   if (v === "profiles" && p[1]) return "Profile";
-  if (v === "build" && p[1]) return "In production";
+  if ((v === "build" || v === "classic") && p[1]) return "Film";
   if (v === "scenes" && hash.includes("?")) return "Search";
   return "View";
 }
@@ -2888,9 +3121,12 @@ function navCluster() {
   // the shortcuts are the Mac app's menu's: in a browser those keys are the browser's own, so the buttons stand alone
   const key = (k) => (SP.native ? ` (${k})` : "");
   const el = h(`<div class="tab-nav">
+    <button class="tb-unfold" data-a="unfold" title="Show the sidebar (${esc(KB.get("sidebar").map(KB.label).join(" or "))})" aria-label="Show the sidebar">${icon("panel-left")}</button>
     <button data-a="recent" title="Recently viewed${key("⌘Y")}" aria-label="Recently viewed">${icon("history")}</button>
     <button data-a="back" title="${esc("Back" + name(t?.back) + key("⌘["))}" aria-label="Back" ${can.back ? "" : "disabled"}>${icon("chevron-left")}</button>
     <button data-a="fwd" title="${esc("Forward" + name(t?.fwd) + key("⌘]"))}" aria-label="Forward" ${can.fwd ? "" : "disabled"}>${icon("chevron-right")}</button></div>`);
+  $('[data-a="unfold"]', el).onclick = () => setSidebar(true);
+  $('[data-a="unfold"]', el).onmouseenter = () => sbPeek(true);
   $('[data-a="recent"]', el).onclick = (e) => { e.stopPropagation(); $(".rv-pop") ? closeRecent() : openRecent(); };
   $('[data-a="back"]', el).onclick = () => navStep("back");
   $('[data-a="fwd"]', el).onclick = () => navStep("fwd");
@@ -3060,6 +3296,20 @@ if (SP.native) {
 // list is its own menu (SP.native "projects"); a browser lists them from the server (/api/projects), and choosing one
 // starts its app if it isn't running and takes this tab there.
 CR.command?.({ id: "app.projects", title: "Switch workspace", hint: "Go to another workspace, or make a new one", group: "App", run: () => (location.hash = "#/settings") });
+// Settings' nav: a button per section (its h2 and data-icon), one section shown, the choice kept in the hash (?sec=)
+function settingsNav(page) {
+  const nav = $(".set-nav", page), secs = [...page.querySelectorAll(".set-main > section[data-sec]")];
+  const want = nav.querySelector("button.on")?.dataset.sec || new URLSearchParams(location.hash.split("?")[1] || "").get("sec");
+  const show = (k) => {
+    const on = secs.find((x) => x.dataset.sec === k) || secs[0];
+    secs.forEach((x) => (x.hidden = x !== on));
+    nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.sec === on.dataset.sec));
+    return on.dataset.sec;
+  };
+  nav.innerHTML = secs.map((x) => { const l = $("h2", x).textContent; return `<button data-sec="${x.dataset.sec}" title="${esc(l)}">${icon(x.dataset.icon || "settings")}${esc(l)}</button>`; }).join("");
+  nav.querySelectorAll("button").forEach((b) => (b.onclick = () => { const k = show(b.dataset.sec); history.replaceState(null, "", `#/settings?sec=${k}`); }));
+  show(want);
+}
 function workspaceSection(page) {
   const sec = $(".set-ws", page); if (!sec) return;
   const name = SPLICED.project || "This workspace";

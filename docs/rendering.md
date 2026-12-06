@@ -5,7 +5,7 @@ section: make
 order: 2
 ---
 
-A film in production has a storyboard: one beat per board item, each with its window in film time, the scenes it borrows, a status and your notes. Every render is cut up beat by beat and laid next to that plan in [Build](build.md).
+A film in production has a storyboard: one beat per board item, each with its window in film time, the scenes it borrows, a status and your notes. Every render is cut up beat by beat and laid next to that plan in [Your films](build.md).
 
 ## Start a film
 
@@ -16,12 +16,27 @@ spliced film new launch --board "Launch"
 spliced film list
 spliced film status launch        # beat by beat: window, status, references, open notes
 spliced film context launch       # a short brief for a new AI session: plan, open notes by beat, cues, file map
+spliced film refs launch hook     # the library scenes a beat borrows
 ```
 
 `film context` is what your AI reads first when it picks a film up in a new conversation, instead of the film's
-code: about 3,000 tokens with the plan, the open notes under their beats with their ids, each beat's cues, the
-latest render and whether the code changed since, every file in the film's folder with what it holds and exports,
-the assets and sound in a line or two, and the commands to render a beat and close notes.
+code: about 3,000 tokens with the plan (each beat's section, what is on screen, its motion roles, the change into it
+and the scenes it borrows), which scenes are locked, the open notes under their beats with their ids, each beat's
+cues, the latest render and whether the code changed since, every file in the film's folder with what it holds and
+exports, the assets and sound in a line or two, and the commands to render a beat and close notes.
+
+### The scenes a beat borrows
+
+A film started from a board borrows one library scene per beat. To change what a beat borrows, or to give it more
+than one (up to six), your AI runs:
+
+```bash
+spliced film refs launch hook --add acme-launch/s04     # one more
+spliced film refs launch hook --remove acme-launch/s04  # one less
+spliced film refs launch hook --set acme-launch/s04,uploads/<id>   # the whole list ("" for none)
+```
+
+Each one must be a scene in your library or an upload. Build shows them beside the render.
 
 ## Render
 
@@ -39,11 +54,11 @@ spliced film render launch --background
 spliced film render-status launch
 ```
 
-Each render gets a version number, so you can compare one with another in Build. **Export** in Build saves a render as a file, and renders the whole film first when there is none on screen: see [Export](build.md#export).
+Each render gets a version number, so you can play one beside another with **Before** on the film. **Export** on a film saves a render as a file, and renders the whole film first when there is none on screen: see [Export](build.md#export).
 
 ## Notes, and closing them
 
-You pin a note to a frame in Build with <kbd>N</kbd>. Your AI works through them:
+You leave a note on a film by clicking the picture, or with <kbd>N</kbd>. Your AI works through them:
 
 ```bash
 spliced film notes launch                                # the pinned notes, open first
@@ -54,6 +69,21 @@ spliced film render launch --fixes <id>,<id> --note "..."   # render, and close 
 ```
 
 A closed note records what changed and the render that has the fix.
+
+Every note says exactly where it is, in the same form wherever your AI reads it (`film notes`, `film status`,
+`film context`, `film watch`):
+
+```
+[p3] scene 2 "Online checkout", 0:07.20 (frame 216) in v4, at 66% across and 42% down: Make the phone bigger.
+```
+
+The id comes first, so the commands that close a note can name it. A note on a stretch of the film says where it
+starts and ends (`0:12.00 to 0:15.10 (frames 360 to 453)`). The spot on the picture is there when the note was pinned
+to one. A note also records when it was handed to your AI: `film watch` marks the notes it prints, and a note filed
+from the chat counts as handed over already. Reopening a note makes it new again.
+
+A note on a scene you approved leaves it locked: your AI reads that the scene is locked and asks you before changing
+it.
 
 ## See a render against its plan
 
@@ -69,7 +99,7 @@ The sheet is how an agent that cannot watch video checks its own work.
 
 A film rendered in a git worktree lands in your main project folder, where Spliced shows it. Opened on your main project or any other workspace, Build lists the film under **In other workspaces**, with the workspace's name and branch, until the branch is merged. Its open button takes you to that workspace, to review it and leave notes there.
 
-While a film has no render of the whole film yet, its card in Build shows the newest render of one beat and says which.
+While a film has no render of the whole film yet, its card in Your films shows the newest render of one beat and says which.
 
 To keep renders with the branch instead, so they travel with it when you commit them:
 
@@ -113,9 +143,9 @@ spliced film check <slug>                  # HyperFrames' check, cut to what to 
 spliced film guide [<topic>]               # one short section of help: scene <type>, edits, motion, variables, 3d, check, craft
 ```
 
-`film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. `film check` runs HyperFrames' own check (text that overflows, colours too close to read, lines on screen too briefly) and lists what to fix, errors first.
+`film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. An edit to a scene you approved (locked) is refused until you say yes; then your AI adds `--unlock`, and the scene is unlocked and back to `wip` for you to look at again. `film check` runs HyperFrames' own check (text that overflows, colours too close to read, lines on screen too briefly) and lists what to fix, errors first.
 
-The plan is then the film's storyboard in Build. Spliced never writes over a scene file someone wrote by hand. A plan can hold scenes written as code too (`"type": "html"`), and `spliced film kit <slug>` gives them the same kit.
+The plan is then the film's scenes in Your films. Spliced never writes over a scene file someone wrote by hand. A plan can hold scenes written as code too (`"type": "html"`), and `spliced film kit <slug>` gives them the same kit.
 
 ## Render a HyperFrames film
 
@@ -130,10 +160,10 @@ spliced film render teaser --batch rows.json            # one video per row of v
 spliced film render teaser --background                 # then: spliced film render-status teaser
 ```
 
-If the film's `film.json` changed since its code was written, Spliced writes the code first. A render is named and versioned like any other (`teaser-v3.mp4`, `teaser-v4-stat.mp4`) and keeps a note of what it covers, so Build lines it up with its beats and `--fixes` closes the notes it fixes. A batch goes into a folder of its own, `renders/teaser-batch-1/`, one video per row and a `manifest.json` that says which row made which.
+If the film's `film.json` changed since its code was written, Spliced writes the code first. A render is named and versioned like any other (`teaser-v3.mp4`, `teaser-v4-stat.mp4`) and keeps a note of what it covers, so the film lines it up with its scenes and `--fixes` closes the notes it fixes. A batch goes into a folder of its own, `renders/teaser-batch-1/`, one video per row and a `manifest.json` that says which row made which.
 
 ## Watch it live before it is rendered
 
-A HyperFrames film needs no render to be seen. In Build, a film with no render plays live from its code, and **Live** in the render picker at the top shows it again once it has renders. The transport, the beat bar, loops and notes work on it as on a render, and when your AI changes the film the live view picks the change up. Stills under each beat come with a render.
+A HyperFrames film needs no render to be seen. A film with no render plays live from its code, and **Live** in the Versions foldout shows it again once it has renders. Playing, the tracks, loops and notes work on it as on a render, and when your AI changes the film the live view picks the change up. Stills under each beat come with a render.
 
 A HyperFrames film is a web page your AI wrote, scripts and all, so Spliced keeps it away from the app: the live view is served from a second address of its own that holds only the films' folders, and played in a sealed frame. The film's scripts run, but they can't reach the app, read what it keeps in your browser, or connect anywhere.

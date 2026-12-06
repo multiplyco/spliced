@@ -61,6 +61,15 @@ spliced sound show launch         # the sound map as text, with open sound notes
 spliced sound analyze --video <file> --separate    # any video or audio file, such as a reference
 ```
 
+When the music has a steady beat, `sound show` also lists each cut between scenes against the beat grid, so your AI
+can see a scene that starts late:
+
+```
+cut into scene 4 at 0:16.00: 140 ms after the beat (bar 9, beat 1)  OFF THE BEAT
+```
+
+A cut within 35 ms of a beat is on the beat; one more than 80 ms off is flagged.
+
 ## Free footage and photos
 
 Not everything has to be generated. `spliced stock` searches free libraries and records where each file came from.

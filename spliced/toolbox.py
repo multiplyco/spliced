@@ -59,7 +59,9 @@ Its data comes live from film.py: Remotion films in remotion/src/films/<slug>/st
 HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in .cache/frames.
   GET  /api/productions, /api/productions/<slug>, /api/frame?file=&t=&w=   POST /api/productions   PATCH .../beats/<id>
   PATCH /api/productions/<slug> {notes_mode: auto|manual}   (who picks up the notes: spliced film mode / watch)
-  POST /api/productions/<slug>/pins {t, note, render?}   PATCH/DELETE .../pins/<id> {note?, t?, status?, done?}  (notes at a moment)
+  POST /api/productions/<slug>/pins {t, note, render?, x?, y?, end?}   PATCH/DELETE .../pins/<id> {note?, t?, status?, done?,
+       x?, y?, end?, sent?}  (notes at a moment)   POST .../pins/sent {ids, sent}  (notes handed to an AI)
+  PATCH .../beats/<id> {status?, review?, copy?, vo?, refs?, by?}   (approved locks the scene: locked_at, locked_by)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
   POST /api/assets/upload (raw file; X-Filename, X-Film)   the person's own files into a film (from the computer)
   GET  /api/stock/search?q=&kind=photo|video&source=   POST /api/stock/get {id, film, name?}   free footage (stock.py)
@@ -143,7 +145,13 @@ def sound_map(slug, separate=False, force=False):
         r = __import__("subprocess").run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1800)
         if r.returncode:
             raise RuntimeError((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else "sound analysis failed")
-        return json.load(open(r.stdout.strip().splitlines()[-1]))
+        with open(r.stdout.strip().splitlines()[-1], encoding="utf-8") as f:
+            m = json.load(f)
+    # the picture's cuts against the beat: worked out now, as a beat's times can change without the sound changing
+    cuts = film.sound_cuts(film.production(slug), m.get("tempo"))
+    if cuts is not None:
+        m["cuts"] = cuts
+    return m
 
 LOCK = threading.Lock()
 LIB_LOCK, LIB_BODY = threading.Lock(), {}  # the library index as last served, by ETag
@@ -600,8 +608,14 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             try:
                 b = self._body() or {}
                 with LOCK:
-                    return self._json(200, film.update_pin(pm.group(1), pm.group(2), {k: v for k, v in b.items() if k in ("note", "t", "status")},
-                                                           done=b.get("done"), done_in=b.get("done_in")))
+                    if b.get("reply"):   # the person's answer on a note the AI replied to: it goes with the next notes sent
+                        film.update_pin(pm.group(1), pm.group(2), reply=str(b["reply"])[:2000], by=str(b.get("by") or "person"))
+                        b = {k: v for k, v in b.items() if k == "sent"}
+                        if not b:
+                            return self._json(200, self._pins(pm.group(1)))
+                    film.update_pin(pm.group(1), pm.group(2), {k: v for k, v in b.items() if k in ("note", "t", "status", "x", "y", "end", "sent")},
+                                    done=b.get("done"), done_in=b.get("done_in"))
+                    return self._json(200, self._pins(pm.group(1)))
             except (KeyError, ValueError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         fm = re.fullmatch(r"/api/productions/([\w.-]+)", urlsplit(self.path).path)
@@ -616,11 +630,17 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if not m:
             return self._json(404, {"error": "not found"})
         try:
-            patch = {k: v for k, v in (self._body() or {}).items() if k in ("status", "review", "copy", "vo")}
+            body = self._body() or {}
+            patch = {k: v for k, v in body.items() if k in ("status", "review", "copy", "vo", "refs")}
             with LOCK:
-                return self._json(200, film.update_beat(m.group(1), m.group(2), patch))
+                return self._json(200, film.update_beat(m.group(1), m.group(2), patch, by=str(body.get("by") or "person")))
         except (KeyError, ValueError) as e:
             return self._json(400, {"error": str(e).strip("'\"")})
+
+    def _pins(self, slug):
+        """A film's notes as the app gets them: each with its frame and its render's version."""
+        p = film.remotion_film(slug) or film.hf_film(slug)
+        return film.served_pins(p, film.pins(slug, p))
 
     def _uploaded(self, it):
         with LOCK:
@@ -717,13 +737,24 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, {"jobs": importer.add([j["src"]], j.get("slug"), j.get("breakdown", True))})
             except (KeyError, ValueError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
+        pm = re.fullmatch(r"/api/productions/([\w.-]+)/pins/sent", urlsplit(self.path).path)
+        if pm:   # notes handed to an AI (Send): {ids, sent: true|false}
+            try:
+                ids = body.get("ids")
+                if not isinstance(ids, list):
+                    raise ValueError("ids is a list of the notes' ids")
+                with LOCK:
+                    film.mark_sent(pm.group(1), ids, body.get("sent", True) is not False)
+                    return self._json(200, self._pins(pm.group(1)))
+            except (KeyError, ValueError, TypeError) as e:
+                return self._json(400, {"error": str(e).strip("'\"")})
         pm = re.fullmatch(r"/api/productions/([\w.-]+)/pins", urlsplit(self.path).path)
         if pm:
             try:
                 with LOCK:
                     film.add_pin(pm.group(1), float(body.get("t", 0)), body.get("note", ""), by=str(body.get("by") or "person"),
-                                 render=body.get("render"))
-                    return self._json(200, film.pins(pm.group(1)))
+                                 render=body.get("render"), x=body.get("x"), y=body.get("y"), end=body.get("end"))
+                    return self._json(200, self._pins(pm.group(1)))
             except (KeyError, ValueError, TypeError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         if urlsplit(self.path).path == "/api/folders":
@@ -1015,7 +1046,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(404, {"error": "not found"})
         try:
             with LOCK:
-                return self._json(200, film.update_pin(pm.group(1), pm.group(2), delete=True))
+                film.update_pin(pm.group(1), pm.group(2), delete=True)
+                return self._json(200, self._pins(pm.group(1)))
         except KeyError as e:
             return self._json(404, {"error": str(e).strip("'\"")})
 

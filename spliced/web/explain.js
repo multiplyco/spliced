@@ -23,7 +23,7 @@ const VIEWS = {
   scenes: ["This is your library", () => [
     `Every ${T("scene")} from the films you have added, and the pictures and clips you uploaded.`,
     `Move the pointer across a card to run through it. Click one to open it: it plays just that scene, and says what is on screen, how it moves and how to recreate it.`,
-    `Press <b>+</b> on a card to borrow it for your ${T("board")}, the heart to keep it as a favourite, the pictures button to save it to a collection, and <b>Filter</b> to narrow by any ${T("tag")}. In an open scene, ${K("N")} writes your own note on it, and the note goes into the brief you copy.`,
+    `The pictures button on a card saves it to a collection, and <b>⋯</b> keeps it as a favourite or borrows it for your ${T("board")}. <b>Filter</b> narrows by any ${T("tag")}. In an open scene, ${K("N")} writes your own note on it, and the note goes into the brief you copy.`,
     `Under Library in the sidebar are the films the scenes come from, their moves and styles, the frames you saved, and your collections.`]],
   collection: ["A collection is a mood board", () => [
     `A ${T("collection")} gathers the ${T("scene", "scenes")} that share a look, a client or a mood, like pinning pictures to a board. A scene can be in as many collections as you like.`,
@@ -36,19 +36,19 @@ const VIEWS = {
     `Each row is a ${T("beat")}: the scene it borrows, the words on screen, the line that is spoken, and how many seconds it lasts. The running time adds them up.`,
     `Drag a row to reorder. Type straight into any field; ${esc(SP.ai)} can edit the same board while you watch.`,
     `<b>Copy build prompt</b> hands the script to ${esc(SP.ai)} to build. <b>Start film</b> turns it into a film in production, which you then follow in Build.`]],
-  build: ["Films in production", () => [
-    `Each film here started from a ${T("board")}. Open one to see it next to what it borrows from, ${T("beat")} by beat.`]],
+  build: ["Every film you are making", () => [
+    `Open one to watch it, leave notes and see what changed. The line under each film says where it is.`]],
   "build-film": ["Your film, beside what it borrows from", () => [
-    `On the left is your latest ${T("render")}; on the right, the scene the current ${T("beat")} borrows, playing alongside so you can compare.`,
-    `Pause on a frame and press ${K("N")} to leave a note right there. ${esc(SP.Ai)} picks the notes up, fixes them and renders again.`,
-    `Every beat has a status. It becomes <b>to review</b> when there is something new to look at; you set <b>approved</b> or ask for changes.`]],
+    `Your film plays in the middle. When a scene borrows from a film in the Library, that ${T("reference")} plays beside it, in step, so you can compare.`,
+    `Click the picture to leave a note right there. It is saved on the film at once, so ${esc(SP.ai)} sees it, fixes it and says what changed.`,
+    `The rail on the left has the words, assets, music and profile, then the notes and every version. Speed, loop and the keys are under Controls on the right.`]],
   assets: ["Everything your films are made of", () => [
-    `Every still, clip and sound across your films, with what made each one and whether it is used.`,
+    `Every still, clip and sound across your films and profiles, grouped by where it comes from, with what made each one and whether it is used.`,
     `The search also looks in free footage libraries. <b>Add</b> pulls a clip or photo into a film and writes down its author and licence.`]],
   profiles: ["The looks your films are made in", () => [
     `A ${T("profile")} is a look: your company's own, or one you want to try. It keeps a palette, a typeface, its motion, the scenes that show it and your own words, and ${esc(SP.ai)} adds the rules it learns on every film.`,
     `Briefs start in the default profile. Each brief you copy can choose another, or <b>No profile</b> to copy the reference as it is.`,
-    `Start one with <b>New profile</b>, or from a film you like: its page has <b>Start a profile</b>.`]],
+    `Start one with <b>New profile</b>, or from a film you like: its page has <b>Make a profile from this film</b>.`]],
   sound: ["The film's sound, taken apart", () => [
     `Music, voice and effects, each on its own line, laid over the music's own pulse so you can see what lands on it.`,
     `Turn the sound on to hear the parts in step with the picture; mute or solo any line. Drag across a stretch to loop it or leave a note about it.`,
@@ -95,7 +95,7 @@ let forced = null;   // "About this view" shows one even after it was put away
 function place() {
   const main = document.getElementById("main"), key = keyOf();
   if (!main || key === null) return;
-  const have = main.querySelector(":scope > .explain, .film-page > .explain");
+  const have = main.querySelector(":scope > .explain, .film-page > .explain, .fv-center > .explain");
   const want = entry(key) && (forced === key || wanted(key));
   if (have && (!want || have.dataset.key !== key)) have.remove();
   if (!want || (have && have.dataset.key === key)) return;

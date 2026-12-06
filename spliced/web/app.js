@@ -349,12 +349,14 @@ function paintStatus() {
   const label = server ? "Reconnecting" : "Browser only";
   const tip = server ? `The app lost its server for a moment and is reconnecting on its own` : `The server isn't answering: reviews and boards save in this browser only. Run ${SP.cmd("open")} to work live.`;
   // the person (a plug-in's account, SP.person) or, with none, the project: Settings, the theme, the keys and Welcome are in its menu
-  const p = SP.person(), name = p?.name || SPLICED.project || "Spliced", detail = p?.detail ?? (p ? "" : "Settings and appearance");
-  const ini = (p?.initials || name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2) || "S").toUpperCase();
-  st.innerHTML = `<button class="sb-person" data-a="person" title="${esc(p ? `${name}: settings, appearance and your account` : "Settings, appearance, keyboard shortcuts and Welcome")}" aria-haspopup="menu">
-      <span class="av">${esc(ini)}</span><span class="who"><b>${esc(name)}</b>${detail ? `<span>${esc(detail)}</span>` : ""}</span>${icon("chevrons-up-down")}</button>
+  const p = SP.person(), name = p?.name || SPLICED.project || "Spliced";
+  const ini = (p?.initials || name.trim()[0] || "S").toUpperCase();
+  st.innerHTML = `<button class="sb-person" data-a="person" title="${esc(`${name}: Settings, appearance, keyboard shortcuts, Welcome${p ? " and your account" : ""}`)}" aria-haspopup="menu">
+      <span class="av">${esc(ini.slice(0, 2))}</span><span class="who"><b>${esc(name)}</b></span>${icon("chevrons-up-down")}</button>
     ${down ? `<span class="state local" title="${esc(tip)}">${label}</span>` : ""}`;
   $('#status [data-a="person"]').onclick = (e) => { e.stopPropagation(); $(".pm-pop") ? closePersonMenu() : personMenu(e.currentTarget); };
+  // under the logo: the person's team and plan (Pro's SP.person detail); nothing without an account
+  const sub = $("#sb-sub"); if (sub) { sub.textContent = p?.detail || ""; sub.hidden = !p?.detail; }
   applyTheme();
 }
 document.addEventListener("sp:person", () => paintStatus());
@@ -367,12 +369,12 @@ function personMenu(anchor) {
   const extra = SP.slots("person.menu").flatMap((fn) => { try { return fn() || []; } catch (e) { console.error(e); return []; } });
   const m = themeMode();
   const pop = h(`<div class="pm-pop menu" role="menu">
-    <div class="pm-head"><b>${esc(name)}</b>${p?.detail ? `<span>${esc(p.detail)}</span>` : `<span>${esc(p ? "" : "This project")}</span>`}</div>
+    <div class="pm-head"><b>${esc(name)}</b><span>${esc(p ? p.detail || "" : `Spliced ${SPLICED.version || ""}`.trim())}</span></div>
     <i class="menu-sep"></i>
-    <button role="menuitem" data-a="settings" title="Settings: this project, your AI, keys and services, how the app looks">${icon("settings")}<span class="lbl">Settings</span></button>
+    <button role="menuitem" data-a="settings" title="Settings: this project, your AI, keys and services, how the app looks (${esc(KB.get("settings").map(KB.label).join(" or "))})">${icon("settings")}<span class="lbl">Settings</span><kbd class="pm-k">${esc(KB.label(KB.get("settings")[0] || ""))}</kbd></button>
     <div class="pm-row" title="How Spliced looks: dark, light, or as your Mac is set">${icon("sun-moon")}<span class="lbl">Appearance</span></div>
-    <div class="seg pm-theme" role="radiogroup" aria-label="Appearance">${[["dark", "Dark", "Dark"], ["light", "Light", "Light"], ["system", "System", "Follow your Mac"]].map(([v, l, t]) => `<button data-theme="${v}" class="${m === v ? "on" : ""}" title="${t}" role="radio" aria-checked="${m === v}">${l}</button>`).join("")}</div>
-    <button role="menuitem" data-a="keys" title="Every keyboard shortcut, and where to change them">${icon("keyboard")}<span class="lbl">Keyboard shortcuts</span>${KB.keycaps("help")}</button>
+    <div class="pm-theme"><div class="seg" role="radiogroup" aria-label="Appearance">${[["dark", "Dark", "Dark", "moon"], ["light", "Light", "Light", "sun"], ["system", "System", "Follow your Mac", "monitor"]].map(([v, l, t, ic]) => `<button data-theme="${v}" class="${m === v ? "on" : ""}" title="${t}" role="radio" aria-checked="${m === v}">${icon(ic)}${l}</button>`).join("")}</div></div>
+    <button role="menuitem" data-a="keys" title="Every keyboard shortcut, and where to change them (${esc(KB.get("help").map(KB.label).join(" or "))})">${icon("keyboard")}<span class="lbl">Keyboard shortcuts</span><kbd class="pm-k">${esc(KB.label(KB.get("help")[0] || ""))}</kbd></button>
     <button role="menuitem" data-a="welcome" title="The three steps to start, and the introduction film">${icon("circle-help")}<span class="lbl">Welcome</span></button>
     ${extra.map((x, i) => x.sep ? `<i class="menu-sep"></i>` : `<button role="menuitem" data-x="${i}" title="${esc(x.title || x.label)}">${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span></button>`).join("")}
   </div>`);
@@ -384,7 +386,7 @@ function personMenu(anchor) {
   pop.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => { closePersonMenu(); try { extra[+b.dataset.x].run?.(); } catch (e) { console.error(e); toast(e.message || String(e)); } }));
   document.body.append(pop);
   const r = anchor.getBoundingClientRect();
-  pop.style.left = `${Math.max(8, r.left)}px`; pop.style.width = `${Math.max(248, r.width)}px`;
+  pop.style.left = `${Math.max(8, r.left)}px`; pop.style.width = `${Math.max(248, r.width + 20)}px`;
   pop.style.top = `${Math.max(8, r.top - pop.offsetHeight - 6)}px`;
   anchor.classList.add("on");
   setTimeout(() => document.addEventListener("mousedown", pmOutside, true));
@@ -2499,7 +2501,10 @@ function paintCollections() {
   const box = $("#nav-colls"); if (!box) return;
   const r = route(), cur = r.view === "scenes" ? ui.coll : "";
   const names = Object.keys(state.collections || {});
-  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(collHash(n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${icon("images")}<span class="nm">${esc(n)}</span></a>`).join("")
+  // each collection with a still of its first scene (the prototype's thumbnail), or its icon when it has none
+  const pic = (n) => { const it = (state.collections[n]?.items || [])[0], k = typeof it === "string" ? it : it?.key, x = k ? BY_KEY[k] : null; const u = x && sceneStill(x);
+    return u ? `<i class="nav-thumb"><img src="${esc(u)}" alt="" loading="lazy"></i>` : icon("images"); };
+  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(collHash(n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${pic(n)}<span class="nm">${esc(n)}</span></a>`).join("")
     : `<button class="nav-coll-empty" title="New collection: a set of scenes you gather as inspiration">New collection</button>`;
   $(".nav-coll-empty", box)?.addEventListener("click", newCollection);
   box.querySelectorAll("a[data-coll]").forEach((a) => {
@@ -2724,6 +2729,7 @@ document.addEventListener("keydown", (e) => {
   if (typing || KB.recording) return;
   if (KB.is(e, "search")) { e.preventDefault(); CR.openPalette?.(); return; }
   if (KB.is(e, "help")) { e.preventDefault(); toggleHelp(); return; }
+  if (KB.is(e, "settings")) { e.preventDefault(); location.hash = "#/settings"; return; }
   if (!detailKey) {
     const lib = route().view === "scenes";
     if (lib && KB.is(e, "filter")) { e.preventDefault(); openFpop(); return; }
@@ -2833,22 +2839,30 @@ window.CR.filterLibrary = (q) => { ui.q = q.trim(); $("#q").value = ui.q; closeD
    Kept in this browser: localStorage cr.tabs. */
 const TABS_KEY = "cr.tabs";
 let tabs = (() => { try { const t = JSON.parse(localStorage.getItem(TABS_KEY)); if (t && t.list?.length) return t; } catch {} return null; })();
-let tabSwitching = false, prodTitles = {};
+let tabSwitching = false, prodTitles = {}, prodFrames = {};
 const saveTabs = () => localStorage.setItem(TABS_KEY, JSON.stringify(tabs));
 const curTab = () => tabs.list.find((t) => t.id === tabs.active) || tabs.list[0];
-const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], boards: ["Boards", "layout-list"], build: ["Your films", "list-video"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
+const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], boards: ["Boards", "layout-list"], build: ["Your films", "film"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
 function tabInfo(hash) {
   const [path] = (hash || SP.homeHash()).replace(/^#\/?/, "").split("?");
   const p = path.split("/").filter(Boolean).map(decodeURIComponent), v = p[0] || SP.home();
-  if (v === "scene") { const x = BY_KEY[`${p[1]}/${p[2]}`]; return [x ? x.title : `${p[1]}/${p[2]}`, x?.upload ? "image" : "film"]; }
-  if (v === "film") return p[1] === "system-moves" ? ["Kit moves", "sparkles"] : [FILMS[p[1]]?.title || p[1], "film"];
+  if (v === "scene") { const x = BY_KEY[`${p[1]}/${p[2]}`]; return [x ? x.title : `${p[1]}/${p[2]}`, x?.upload ? "image" : "film", x && sceneStill(x)]; }
+  if (v === "film") { if (p[1] === "system-moves") return ["Kit moves", "sparkles"]; const s1 = Object.values(BY_KEY).find((x) => x.film === p[1] && !x.upload);
+    return [FILMS[p[1]]?.title || p[1], "film", s1 && sceneStill(s1)]; }
   if (v === "boards" && p[1]) return [p[1], "layout-list"];
   if (v === "profiles" && p[1]) return [window.Profiles.get(p[1])?.name || p[1], "palette"];
-  if ((v === "build" || v === "classic") && p[1]) return [prodTitles[p[1]] || p[1], "list-video"];
+  if ((v === "build" || v === "classic") && p[1]) return [prodTitles[p[1]] || p[1], "list-video", prodFrames[p[1]]];
   if (v === "scenes" && hash.includes("?") && new URLSearchParams(hash.split("?")[1]).get("collection")) return [new URLSearchParams(hash.split("?")[1]).get("collection"), "images"];
   if (v === "scenes" && hash.includes("?")) { const q = new URLSearchParams(hash.split("?")[1]); const bits = [q.get("q"), ...[...q.keys()].filter((k) => !["q", "sort"].includes(k)).map((k) => q.get(k))].filter(Boolean); if (bits.length) return [`Library: ${bits.join(", ")}`.slice(0, 60), "library-big"]; }
   const pv = SP.viewOf(v);   // a plug-in's view: its own name and icon (SP.view)
   return VIEW_TAB[v] || (pv ? [pv.label, pv.icon || "sparkles"] : ["Spliced", "library-big"]);
+}
+// a tab's picture: a frame of the film or scene it shows (a Library scene's still; a film of yours, a frame of its newest render)
+function sceneStill(x) { const f = x.upload ? x.upload.file : x.own ? null : `library/references/${x.film}/scenes/${x.id}.jpg`; return f && /\.(jpe?g|png|webp|gif)$/i.test(f) ? fileUrl(f) : null; }
+function prodFrame(p) {
+  const r = p.full || p.latest; if (!r?.file) return null;
+  const b = (p.beats || []).find((x) => x.start != null), t = b ? (b.start + Math.min(b.end - b.start, 2) / 2) : Math.min(1, (p.duration || 2) / 2);
+  return `/api/frame?file=${encodeURIComponent(r.file)}&t=${Math.max(0, t - (r.offset || 0)).toFixed(2)}&w=96&v=${Math.round(r.mtime || 0)}`;
 }
 function tabId() { return randomHex(3); }
 function openTab(hash, { background = false } = {}) {
@@ -2884,8 +2898,8 @@ function paintTabs() {
   bar.innerHTML = "";
   bar.append(navCluster());
   for (const t of tabs.list) {
-    const [title, ic] = tabInfo(t.hash);
-    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${esc(t.id)}">${icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
+    const [title, ic, pic] = tabInfo(t.hash);
+    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${esc(t.id)}">${pic ? `<i class="tab-th"><img src="${esc(pic)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></i>` : icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
     el.onclick = (e) => { if (!e.target.closest(".tab-x")) switchTab(t.id); };
     el.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); closeTab(t.id); } };
     $(".tab-x", el).onclick = (e) => { e.stopPropagation(); closeTab(t.id); };
@@ -2917,7 +2931,7 @@ function initTabs() {
   const t = curTab();
   if (location.hash && location.hash !== t.hash) t.hash = location.hash; else if (!location.hash) history.replaceState(null, "", t.hash);
   saveTabs(); paintTabs();
-  fetch("/api/productions").then((r) => r.json()).then((l) => { for (const p of l) prodTitles[p.slug] = p.title; paintTabs(); }).catch(() => {});
+  fetch("/api/productions").then((r) => r.json()).then((l) => { for (const p of l) { prodTitles[p.slug] = p.title; prodFrames[p.slug] = prodFrame(p); } paintTabs(); }).catch(() => {});
 }
 // the tab you're in follows where you go, and remembers where it has been: back and forward are each tab's own
 window.addEventListener("hashchange", () => {
@@ -3011,9 +3025,12 @@ function navCluster() {
   // the shortcuts are the Mac app's menu's: in a browser those keys are the browser's own, so the buttons stand alone
   const key = (k) => (SP.native ? ` (${k})` : "");
   const el = h(`<div class="tab-nav">
+    <button class="tb-unfold" data-a="unfold" title="Show the sidebar (${esc(KB.get("sidebar").map(KB.label).join(" or "))})" aria-label="Show the sidebar">${icon("panel-left")}</button>
     <button data-a="recent" title="Recently viewed${key("⌘Y")}" aria-label="Recently viewed">${icon("history")}</button>
     <button data-a="back" title="${esc("Back" + name(t?.back) + key("⌘["))}" aria-label="Back" ${can.back ? "" : "disabled"}>${icon("chevron-left")}</button>
     <button data-a="fwd" title="${esc("Forward" + name(t?.fwd) + key("⌘]"))}" aria-label="Forward" ${can.fwd ? "" : "disabled"}>${icon("chevron-right")}</button></div>`);
+  $('[data-a="unfold"]', el).onclick = () => setSidebar(true);
+  $('[data-a="unfold"]', el).onmouseenter = () => sbPeek(true);
   $('[data-a="recent"]', el).onclick = (e) => { e.stopPropagation(); $(".rv-pop") ? closeRecent() : openRecent(); };
   $('[data-a="back"]', el).onclick = () => navStep("back");
   $('[data-a="fwd"]', el).onclick = () => navStep("fwd");

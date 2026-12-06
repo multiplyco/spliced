@@ -91,3 +91,13 @@ is my recommendation.
 
 25. **Make a profile from this film: where you land.** Built as the spec says: you stay on the film, with **Open** in the
     toast. Today it opened the new profile's page. Recommend the spec's way: the next step is usually back to the film.
+
+26. **⌘ , in the Mac app.** The page's person menu shows Settings ⌘ , (as the prototype does), but in the Mac app the
+    menu bar's Settings… (⌘ ,) opens the app's own small settings window (engine, reopen, command line tool), so the
+    page never sees the key there. Recommend: the Mac menu's Settings… opens the page's Settings, with the app's own
+    settings as a section in it.
+
+27. **The title row's height in the Mac app.** It is 44 px everywhere; in the app the traffic lights are moved down
+    to sit centred on it (`placeLights`). I built it but did not open it on this Mac (it would have put a window on your
+    screen and the test project in your recent list). Recommend: open a project in a fresh build and check the
+    lights line up with the tabs; if AppKit moves them back somewhere, it is one more delegate call.

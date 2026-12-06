@@ -13,6 +13,7 @@ order: 8
 | --- | --- |
 | <kbd>⌘K</kbd> or <kbd>/</kbd> | Search, and every action |
 | <kbd>?</kbd> | Keyboard shortcuts |
+| <kbd>⌘</kbd> <kbd>,</kbd> | Settings |
 | <kbd>⌘</kbd> <kbd>\</kbd> | Hide or show the sidebar |
 | <kbd>Esc</kbd> | Close what is open |
 

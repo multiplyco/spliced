@@ -8,6 +8,7 @@ const DEFS = [
   // group, id, label, default bindings
   ["Everywhere", "search", "Search", ["/"]],
   ["Everywhere", "help", "Keyboard shortcuts", ["?"]],
+  ["Everywhere", "settings", "Settings", ["Meta+,"]],
   ["Everywhere", "sidebar", "Hide or show the sidebar", ["Meta+\\"]],
   ["Tabs", "newTab", "New tab", ["Alt+t"]],
   ["Tabs", "closeTab", "Close the tab", ["Alt+w"]],

@@ -39,7 +39,7 @@ Several places can be open at once, each keeping its own route and scroll. <kbd>
 
 ## Settings
 
-The row at the foot of the sidebar, under What's new, is you (or, with no one signed in, the project). Its menu has **Settings**, **Appearance** (Dark, Light or System), **Keyboard shortcuts** and **Welcome**.
+The row at the foot of the sidebar, under What's new and Share feedback, is you (or, with no one signed in, the project). Its menu has **Settings** (<kbd>⌘</kbd> <kbd>,</kbd>), **Appearance** (Dark, Light or System), **Keyboard shortcuts** and **Welcome**. In the Mac app, <kbd>⌘</kbd> <kbd>,</kbd> opens the app's own settings instead.
 
 | Setting | What it is |
 | --- | --- |

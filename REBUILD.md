@@ -117,3 +117,24 @@ classic Build**) while the new screen settles. Everything below is "today in cla
 | Today | Now | Why |
 | --- | --- | --- |
 | The film page's **Start a profile** (`app.js:2042`, `:2058`) opened the New profile sheet on "From a film", then went to the new profile's page (`profiles.js:448`, `:464`) | `Profiles.create(film)` opens its own sheet: **Make a profile from <film>**: Name (Like <brand>), the film's colours (click one to drop it), its type and moves as read, one line on what comes along, Cancel and **Save profile**. Saving stays on the film and toasts "Saved: <name>. Use it from any film's Profile panel." with **Open**. A film with no breakdown still gets the old sheet | Spec 4.6. Same server call (`op: new, from_film`); a dropped colour is taken out with `op: set` |
+
+## The design pass (Oskar's review: match the prototype on every decided screen)
+
+### The shell (`web/shell.css`, new; `app.js`, `index.html`, `keys.js`, `mac/Sources/Spliced/ProjectWindow.swift`)
+
+| Today | Now | Why |
+| --- | --- | --- |
+| The tab strip ran right of the sidebar, 40 px (`style.css:2051`) | One title row across the whole window, 44 px; the sidebar starts under it | Oskar: a taller top bar with room for the tabs, as in the prototype |
+| In the Mac app the traffic lights sat over the sidebar's top strip (`style.css:2092`) | The traffic lights are at the start of the title row, centred on it (`placeLights`); the page leaves them 84 px | Oskar: the tabs sit beside the traffic lights, as in the prototype |
+| The fixed "Show the sidebar" button over the page when the sidebar is folded (`app.js:1111`) | The same button at the start of the title row, before Recently viewed | Prototype |
+| A tab showed its view's icon | A film's tab (yours or the Library's) and a scene's tab show a frame of it; other views keep their icon | Oskar: tabs show a thumbnail of the film |
+| Close (x) on every tab on hover | x only on the tab you are in; middle-click still closes any | Prototype |
+| A line between Back/Forward and the tabs: none | A short divider | Prototype |
+| Sidebar 252 px, logo alone | 232 px; the logo, and under it the person's team and plan when a plug-in gives one (`SP.person` detail) | Prototype |
+| Search's key: / | Shows ⌘K (both still open it) | Prototype |
+| Your films' icon: a list | A film | Prototype |
+| A collection in the sidebar: an icon | A still of its first scene | Prototype |
+| What's new and Share feedback sat above the foot with no line; "New" pill | A line above them; a small volt dot when there is something new | Oskar: the divider above What's new and Share feedback, as in the prototype |
+| The person row: avatar, name and "Settings and appearance" | Avatar, name, chevrons on one line | Prototype |
+| Person menu: head "This project", Settings, Appearance with text-only Dark / Light / System, Keyboard shortcuts, Welcome | Head with the name and the team and plan (Pro) or the Spliced version, Settings with ⌘ ,, Appearance with one segmented control with icons, Keyboard shortcuts with ?, Welcome, then a plug-in's rows (Pro's Sign out) | Oskar's decided menu |
+| No key for Settings | ⌘ , opens Settings (rebindable; in the Mac app the menu's ⌘ , opens the app's own settings) | The prototype's menu shows it |

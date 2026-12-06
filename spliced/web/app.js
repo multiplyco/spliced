@@ -253,7 +253,7 @@ async function pull(by, summary) {
   const curItems = state.boards[current]?.items.length;
   state = next;
   if (!isBoard(current)) current = latestBoard();
-  if (by && by !== "browser" && summary) toast(`${SP.who(by)}: ${summary}`, 3200);
+  if (by && by !== "browser" && summary) toast(`${SP.whoName(by)}: ${summary}`, 3200);
   rerender();
   setTimeout(() => { ui.flash.clear(); document.querySelectorAll(".flash").forEach((e) => e.classList.remove("flash")); }, 2200);
   return curItems;
@@ -1510,12 +1510,12 @@ function paintReview() {
   $('[data-a="coll"]', box).onclick = (e) => collectMenu(e.currentTarget, key);
   if (!s.upload) $('[data-a="moment"]', box).onclick = (e) => saveMoment(f, video ? video.currentTime : s.start, e.currentTarget);
   if (!s.upload) $('[data-a="note"]', box).onclick = focusNote;
+  $('[data-a="board"]', box).onclick = () => (onBoard ? removeFromBoard(key) : addToBoard(key));
 }
 // the scene's own note (an upload's "What to take from it"): bring it into view and put the caret at its end
 function focusNote() {
   const n = $("#detail #note") || $('#detail [data-k="note"]'); if (!n) return;
   n.scrollIntoView({ block: "nearest" }); n.focus(); n.setSelectionRange(n.value.length, n.value.length);
-  $('[data-a="board"]', box).onclick = () => (onBoard ? removeFromBoard(key) : addToBoard(key));
 }
 
 /* ---------- boards ---------- */
@@ -2013,7 +2013,7 @@ function renderBoards(name) {
   dragList(sb, ".sb-item", () => board().items);
 
   const log = (state.log || []).slice(-8).reverse();
-  if (log.length) main.append(h(`<details class="activity"><summary>Recent changes</summary>${log.map((l) => `<div><b class="${l.by}">${esc(SP.who(l.by))}</b> ${esc(l.summary)} <span>${esc((l.at || "").replace("T", " ").slice(5, 16))}</span></div>`).join("")}</details>`));
+  if (log.length) main.append(h(`<details class="activity"><summary>Recent changes</summary>${log.map((l) => `<div><b class="${l.by}">${esc(SP.whoName(l.by))}</b> ${esc(l.summary)} <span>${esc((l.at || "").replace("T", " ").slice(5, 16))}</span></div>`).join("")}</details>`));
 }
 
 /* ---------- moves ---------- */

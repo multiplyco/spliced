@@ -1,5 +1,5 @@
 """spliced/paths.py and locate.py: which folder is the project, and which of its files may be handed to the app."""
-import json, os, subprocess, sys, unittest
+import json, os, shutil, subprocess, sys, unittest
 from unittest import mock
 
 import support
@@ -185,6 +185,18 @@ class Inside(unittest.TestCase):
         for no in ("..", ".", away):
             with self.assertRaises(ValueError, msg=no):
                 stock.add_file(no, b"x", "a.png")   # (".." passed the name check and wrote remotion/src/assets.json)
+
+    def test_a_file_can_be_added_to_a_hyperframes_film(self):
+        import stock
+        d = os.path.join(paths.VIDEOS, "acme-hf")
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, "film.json"), "w").write("{}")
+        try:
+            r = stock.add_file("acme-hf", b"x", "Logo.png")
+            self.assertEqual(r["path"], "assets/uploads/logo.png")
+            self.assertTrue(os.path.isfile(os.path.join(d, r["path"])))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
 
 class Layout(unittest.TestCase):

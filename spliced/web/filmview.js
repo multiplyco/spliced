@@ -197,7 +197,7 @@ function mountFilm() {
     const [w, hh] = (P.format || "1920x1080").split("x").map(Number);
     vid = window.LivePreview.mount(box, { src: window.SPLICED.preview + P.dir.split("/").map(encodeURIComponent).join("/") + "/index.html", width: w || 1920, height: hh || 1080, duration: P.duration });
     vid.addEventListener("problem", () => { lab.hidden = false; lab.className = "fv-label warn"; lab.textContent = `The film's code failed: ${vid.problem}`; lab.title = vid.problem; });
-    vid.addEventListener("loadedmetadata", () => { if (!lab.classList.contains("warn")) lab.hidden = true; });
+    vid.addEventListener("loadedmetadata", () => { if (lab.classList.contains("warn")) lab.className = "fv-label"; lab.hidden = true; });
   } else if (R) {
     vid = document.createElement("video");
     vid.muted = true; vid.playsInline = true; vid.preload = "auto"; vid.src = fileUrl(R.file);

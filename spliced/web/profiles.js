@@ -664,53 +664,59 @@ function detail(main, slug) {
   const later = (k, fn, ms = 450) => { clearTimeout(timers[k]); timers[k] = setTimeout(fn, ms); };
   const save = (patch, msg) => post({ op: "set", profile: slug, ...patch }).then(() => { p = get(slug); msg && toast(msg); }).catch((e) => toast(e.message));
   const isDef = p.slug === def;
-  const head = h(`<div class="view-head pf-head"><h1><a class="crumb" href="#/profiles" title="All profiles">Profiles</a><span class="sep">/</span><input class="pf-name" data-k="name" value="${esc(p.name)}" title="The profile's name: click to change it" aria-label="Name" spellcheck="false"></h1><span class="spacer"></span>
-    <label class="pf-switch" title="Briefs start in the default profile. Turn it off and briefs start with No profile, copying the reference as it is">
-      <span>Default profile</span><button role="switch" aria-checked="${isDef}" aria-label="Default profile" class="${isDef ? "on" : ""}"><i></i></button></label>
-    <button class="icon-btn sm" data-a="show" title="Copy the line that tells ${esc(SP.ai)} to read this profile">${icon("copy")}Copy for ${esc(SP.ai)}</button>
-    <button class="icon-btn sm sq ghost" data-a="more" title="More: remove">${icon("ellipsis")}</button></div>`);
+  /* The crumb back to Profiles, the name (click to change it) with its Default badge, the about line under it; Copy for
+     the AI and the ⋯ menu (make it the default, or stop; remove) at the right. */
+  const head = h(`<div class="pf-page-head"><a class="pf-crumb" href="#/profiles" title="Back to Profiles">${icon("chevron-left")}Profiles</a>
+    <div class="view-head pf-head"><div class="pf-titles"><div class="pf-name-row"><h1><input class="pf-name" data-k="name" value="${esc(p.name)}" title="The profile's name: click to change it" aria-label="Name" spellcheck="false"></h1>
+      <span class="pf-badge pf-def" ${isDef ? "" : "hidden"} title="Briefs start in this profile. Change it in the ⋯ menu">Default</span></div>
+      <input class="pf-about" data-k="about" value="${esc(p.about)}" placeholder="One line: what this look is" title="One line about this look: click to change it" aria-label="About"></div>
+      <span class="spacer"></span>
+      <button class="pf-ghost" data-a="show" title="Copy the line that tells ${esc(SP.ai)} to read this profile">${icon("copy")}Copy for ${esc(SP.ai)}</button>
+      <button class="pf-ghost sq" data-a="more" title="More: make it the default, remove">${icon("ellipsis")}</button></div></div>`);
   main.append(head);
   const who = SP.who({ kind: "profile", id: slug, where: "page" });
   if (who) head.querySelector(".spacer").before(who);
   const note = whereNote(p);
   if (note) main.append(note);
-  const sw = head.querySelector('[role="switch"]');
-  sw.onclick = async () => {
-    const on = sw.getAttribute("aria-checked") !== "true";
-    try { await post({ op: "default", profile: on ? slug : NONE }); sw.setAttribute("aria-checked", on); sw.classList.toggle("on", on); toast(on ? `Briefs start in ${p.name}` : "No default: briefs start with No profile"); } catch (e) { toast(e.message); }
+  const badge = head.querySelector(".pf-def");
+  const setDefault = async (on) => {
+    try { await post({ op: "default", profile: on ? slug : NONE }); badge.hidden = !on; toast(on ? `Briefs start in ${p.name}` : "No default: briefs start with No profile"); } catch (e) { toast(e.message); }
   };
   head.querySelector('[data-a="show"]').onclick = () => CR.copy(`Read this profile before building a film in it: ${SP.cmd("profile", "show", slug)}`, `Copied: paste it to ${SP.ai}`);
-  head.querySelector('[data-a="more"]').onclick = (e) => CR.menu(e.currentTarget, [{ value: "rm", danger: true, html: `${icon("trash-2")}<span class="lbl">Remove profile</span>` }], async () => {
-    if (!(await ask({ title: `Remove ${p.name}?`, text: "Briefs can't use it any more. Its folder is kept in .cache/profiles-removed/, so nothing is lost.", ok: "Remove", danger: true }))) return;
-    try { await post({ op: "remove", profile: slug }); toast(`Removed ${p.name}`); location.hash = "#/profiles"; } catch (e2) { toast(e2.message); }
-  });
+  head.querySelector('[data-a="more"]').onclick = (e) => {
+    const on = !badge.hidden;
+    CR.menu(e.currentTarget, [
+      { value: "default", html: `${icon("star")}<span class="lbl" title="${on ? "Briefs start with No profile, copying the reference as it is" : "Briefs start in this profile"}">${on ? "Stop being the default" : "Make it the default"}</span>` },
+      { value: "rm", danger: true, sep: true, html: `${icon("trash-2")}<span class="lbl">Remove profile</span>` }], async (v) => {
+      if (v === "default") return setDefault(!on);
+      if (!(await ask({ title: `Remove ${p.name}?`, text: "Briefs can't use it any more. Its folder is kept in .cache/profiles-removed/, so nothing is lost.", ok: "Remove", danger: true }))) return;
+      try { await post({ op: "remove", profile: slug }); toast(`Removed ${p.name}`); location.hash = "#/profiles"; } catch (e2) { toast(e2.message); }
+    });
+  };
 
-  /* The look (its stage, palette and typefaces) beside what it has learned (its rules, then its own words); the ask
-     bar, the scenes that show it, its motion and what it was drafted from below. */
+  /* The look (its stage, palette and typefaces) beside what it is (its own words, then the rules it learned); the ask
+     bar, the scenes pinned to its look, its motion and what it was drafted from below. */
   const page = h(`<div class="pf-page">
-    <input class="pf-about" data-k="about" value="${esc(p.about)}" placeholder="One line: what this look is" title="One line about this look" aria-label="About">
     <div class="pf-drafting" hidden></div>
     <section class="pf-top">
       <div class="pf-look"><h3 class="pf-h">Look</h3><div class="pf-hero-stage"></div>
-        <div class="pf-block"><div class="pf-lab"><span>Palette</span><span class="pf-acts"></span></div><div class="pf-found-pal"></div><div class="pf-pal"></div></div>
-        <div class="pf-block"><div class="pf-lab"><span>Typefaces</span></div><div class="pf-faces"></div><div class="pf-found-type"></div></div></div>
+        <div class="pf-block"><div class="pf-found-pal"></div><div class="pf-pal"></div><span class="pf-acts"></span></div>
+        <div class="pf-block"><div class="pf-faces"></div><div class="pf-found-type"></div></div></div>
       <div class="pf-side">
-        <section class="pf-rules-sec"><h3 class="pf-h">Rules learned</h3><p class="meta">What came up while making films: ${esc(SP.ai)} offers to keep a lasting preference here, and you can add your own.</p>
+        <section class="pf-words-sec"><h3 class="pf-h">In its own words</h3><div class="pf-said" hidden role="button" tabindex="0" title="In its own words, as PROFILE.md says it: click to write. ${esc(SP.Ai)} reads this first"></div>
+          <textarea class="pf-md" data-k="md" rows="9" placeholder="Write it like a brief to a designer: what this look is, what its films always do and never do" title="The profile in your own words: the voice, the stage, what its films always do and never do. ${esc(SP.Ai)} reads this first. Saved as you type, in profiles/${esc(slug)}/PROFILE.md" aria-label="In its own words">${esc(p.md)}</textarea></section>
+        <section class="pf-rules-sec"><h3 class="pf-h" title="What came up while making films: ${esc(SP.ai)} offers to keep a lasting preference here, and you can add your own">Rules learned</h3>
           <ol class="pf-rules"></ol>
-          <div class="pf-add">${icon("plus")}<input placeholder="Add a rule, in a sentence: never bounce the logo" title="Add a rule to this profile (Enter)" aria-label="New rule"><button class="icon-btn sm ghost" data-a="learn" title="Keep this rule in the profile (Enter)">Add rule</button></div></section>
-        <section class="pf-words-sec"><h3 class="pf-h">In its own words</h3><p class="meta">The voice, the stage, what its films always do and never do. ${esc(SP.Ai)} reads this first. Saved as you type, in profiles/${esc(slug)}/PROFILE.md.</p>
-          <textarea class="pf-md" data-k="md" rows="9" placeholder="Write it like a brief to a designer: what this look is, and what it never does" title="The profile in your own words" aria-label="In its own words">${esc(p.md)}</textarea></section>
+          <div class="pf-add">${icon("plus")}<input placeholder="Add a rule. For example: never centre the logo" title="Add a rule to this profile (Enter)" aria-label="New rule"><button class="pf-ghost" data-a="learn" title="Keep this rule in the profile (Enter)">Add</button></div></section>
       </div></section>
-    <form class="pf-askbar" title="Tell ${esc(SP.ai)} what to change in this profile, in your own words">${icon("message-square")}
+    <form class="pf-askbar" title="Tell ${esc(SP.ai)} what to change in this profile, in your own words">${icon("sparkles")}
       <input placeholder="Tell ${esc(SP.ai)} what to change: warmer colours, calmer motion, the logo never on white…" aria-label="Tell ${esc(SP.ai)} what to change">
-      <button class="icon-btn sm" title="${esc(SP.Ai)} makes the change in this profile">Ask ${esc(SP.ai)}</button></form>
-    <section class="pf-sec"><div class="pf-sec-h"><h3>Scenes that show the look</h3><button class="icon-btn sm ghost" data-a="add-scenes" title="Choose scenes from the library that show this look">${icon("plus")}Add scenes</button></div>
-      <p class="meta">A mood board ${esc(SP.ai)} looks at before building. Add from here, or from a scene's page (Shows the look of).</p><div class="pf-mood"></div></section>
-    <section class="pf-sec"><div class="pf-sec-h"><h3>Motion</h3><span class="pf-mhead"></span></div>
-      <p class="meta">Pick a motion, then change what this look does differently. The preview under Look plays it.</p>
+      <button class="pf-ghost" title="${esc(SP.Ai)} makes the change in this profile">Ask ${esc(SP.ai)}</button></form>
+    <section class="pf-sec"><div class="pf-sec-h"><h3>Scenes pinned to its look</h3><p>${esc(SP.Ai)} looks at these before it builds in ${esc(p.name)}.</p><button class="pf-ghost" data-a="add-scenes" title="Choose scenes from the library that show this look. A scene's page can pin it too (Shows the look of)">${icon("plus")}Add scenes</button></div>
+      <div class="pf-mood"></div></section>
+    <section class="pf-sec"><div class="pf-sec-h"><h3>Motion</h3><p>Pick a motion, then change what this look does differently. The preview under Look plays it.</p><span class="pf-mhead"></span></div>
       <div class="pf-starts"></div><div class="pf-motion"></div></section>
-    <section class="pf-sec"><div class="pf-sec-h"><h3>Drafted from</h3><button class="icon-btn sm" data-a="redraft" hidden title="Have ${esc(SP.ai)} read the sources again and fill the profile in">${icon("rotate-cw")}Draft again</button></div>
-      <p class="meta">Drop a brand book, a logo, screenshots, a film or a link to a website here, or anywhere on this page, or type a website's address. ${esc(SP.Ai)} reads them and fills the profile in.</p>
+    <section class="pf-sec"><div class="pf-sec-h"><h3>Drafted from</h3><p>Drop files or a link to a website here, or anywhere on this page. ${esc(SP.Ai)} reads them and fills the profile in.</p><button class="pf-ghost" data-a="redraft" hidden title="Have ${esc(SP.ai)} read the sources again and fill the profile in">${icon("rotate-cw")}Draft again</button></div>
       <div class="pf-sources"></div></section>
   </div>`);
   main.append(page);
@@ -727,6 +733,38 @@ function detail(main, slug) {
     if (["name", "about"].includes(k)) later("live", live, 250);
     later(k, () => save({ [k]: el.value }));
   }));
+
+  /* In its own words: a text that is only a title, a few lines and its Always and Never lists reads as those two lists
+     side by side; click them to write. Any other shape stays the text to write in. */
+  const wordsEl = page.querySelector(".pf-said"), mdEl = page.querySelector(".pf-md");
+  const parseWords = (t) => {
+    const lines = String(t || "").split("\n"), w = { intro: [], always: null, never: null };
+    let sec = null, para = [];
+    const flush = () => { if (para.length) w.intro.push(para.join(" ")); para = []; };
+    for (const [i, raw] of lines.entries()) {
+      const l = raw.trim();
+      if (!l) { flush(); continue; }
+      const hd = l.match(/^#{1,3}\s+(.+?)\s*:?$/);
+      if (hd && hd[0].startsWith("# ") && !sec && !w.intro.length && !para.length && lines.slice(0, i).every((x) => !x.trim())) continue;   // its title
+      if (hd) { flush(); sec = hd[1].toLowerCase(); if (!["always", "never"].includes(sec) || w[sec]) return null; w[sec] = []; continue; }
+      if (sec) { const it = l.match(/^[-*•]\s+(.+)$/); if (!it) return null; w[sec].push(it[1]); }
+      else para.push(l);
+    }
+    flush();
+    return w.always || w.never ? w : null;
+  };
+  const paintWords = () => {
+    const w = parseWords(mdEl.value);
+    wordsEl.hidden = !w; mdEl.hidden = !!w;
+    if (!w) return;
+    const col = (k, xs) => `<div><span class="pf-k">${k}</span>${(xs || []).map((x) => `<p>${esc(x)}</p>`).join("") || `<p class="pf-quiet">Nothing yet</p>`}</div>`;
+    wordsEl.innerHTML = `${w.intro.map((x) => `<p class="pf-w-intro">${esc(x)}</p>`).join("")}<div class="pf-aw">${col("Always", w.always)}${col("Never", w.never)}</div>`;
+  };
+  const writeWords = () => { wordsEl.hidden = true; mdEl.hidden = false; mdEl.focus(); };
+  wordsEl.onclick = writeWords;
+  wordsEl.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); writeWords(); } };
+  mdEl.addEventListener("blur", paintWords);
+  paintWords();
 
   // palette
   const pal = page.querySelector(".pf-pal"), palActs = page.querySelector(".pf-acts");
@@ -748,13 +786,12 @@ function detail(main, slug) {
   // typefaces: headlines and text, each chosen from this Mac or Google Fonts
   const faces = page.querySelector(".pf-faces");
   const paintFaces = () => {
-    const slot = (role, label, f, src) => `<button class="pf-face" data-role="${role}" title="Choose the ${label.toLowerCase()} typeface, from this Mac or Google Fonts">
-      <span class="pf-aa" style="${f ? `font-family:${esc(faceCss(f))}` : ""}">Aa</span>
-      <span class="pf-face-t"><small>${label}</small><b style="${f ? `font-family:${esc(faceCss(f))}` : ""}">${esc(f || (role === "text" ? "As headlines" : "Choose one"))}</b>
-      <small>${f ? (src === "google" ? "Google Fonts" : "On this Mac") : ""}</small></span>${icon("chevron-down")}</button>`;
+    // a row each: the typeface in its own face (headlines larger), its role at the right; where it comes from in the title
+    const slot = (role, label, f, src) => `<button class="pf-trow${f ? "" : " none"}" data-role="${role}" title="${esc(`${f ? `${f}, ${src === "google" ? "from Google Fonts" : "on this Mac"}. ` : ""}Choose the ${label.toLowerCase()} typeface, from this Mac or Google Fonts`)}">
+      <b style="${f || (role === "text" && p.font) ? `font-family:${esc(faceCss(f || p.font))}` : ""}">${esc(f || (role === "text" ? (p.font || "As headlines") : "Choose a typeface"))}</b><span>${label}</span></button>`;
     faces.innerHTML = slot("font", "Headlines", p.font, p.font_source) + slot("text", "Text", p.text_font, p.text_font_source);
     [[p.font, p.font_source], [p.text_font, p.text_font_source]].forEach(([f, s]) => s === "google" && googleFace(f));
-    faces.querySelectorAll(".pf-face").forEach((b) => (b.onclick = () => {
+    faces.querySelectorAll(".pf-trow").forEach((b) => (b.onclick = () => {
       const text = b.dataset.role === "text";
       fontPicker({ title: text ? "Typeface for text" : "Typeface for headlines", current: text ? p.text_font : p.font, source: text ? p.text_font_source : p.font_source,
         sample: text ? "The quick brown fox jumps over the lazy dog" : p.name, allowSame: text,
@@ -898,9 +935,10 @@ function detail(main, slug) {
     rules.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => post({ op: "forget", profile: slug, n: +b.dataset.n }).then(() => { p = get(slug); paintRules(); }).catch((e) => toast(e.message))));
   };
   paintRules();
-  const add = page.querySelector(".pf-add input"), learn = () => { const v = add.value.trim(); if (!v) return add.focus(); post({ op: "learn", profile: slug, text: v, from: "the person" }).then(() => { p = get(slug); add.value = ""; paintRules(); }).catch((e) => toast(e.message)); };
+  const add = page.querySelector(".pf-add input"), learn = () => { const v = add.value.trim(); if (!v) return add.focus(); post({ op: "learn", profile: slug, text: v, from: "the person" }).then(() => { p = get(slug); add.value = ""; add.parentElement.classList.remove("has"); paintRules(); }).catch((e) => toast(e.message)); };
   page.querySelector('[data-a="learn"]').onclick = learn;
   add.onkeydown = (e) => { if (e.key === "Enter") learn(); };
+  add.oninput = () => add.parentElement.classList.toggle("has", !!add.value.trim());   // Add shows once there is a rule to add
 
   // drafted from: the sources, and the reading of them by the person's AI
   const srcEl = page.querySelector(".pf-sources"), banner = page.querySelector(".pf-drafting"), redraft = page.querySelector('[data-a="redraft"]');

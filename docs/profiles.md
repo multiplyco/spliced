@@ -21,13 +21,13 @@ A film's page in the Library has **Make a profile from this film**: a short shee
 
 ## A profile's page
 
-At the top, the profile's name (click it to change it) and one line about the look. Below, its **Look** sits beside what it has learned:
+At the top, the profile's name (click it to change it), **Default** beside it when it is the default, and one line about the look. **Copy for your AI** copies the line that tells your AI to read it; **⋯** makes it the default, or stops it being the default, and removes it. Below, its **Look** sits beside what it is:
 
-- **Look**: the profile playing itself in its palette and typefaces, with its motion, then the palette and the typefaces to change.
+- **Look**: the profile playing itself in its palette and typefaces, with its motion. Under it the palette (click a colour to change it, its name to rename it, **+** to add one; point at one for its **×**), then the typefaces, each in its own face: click one to choose another.
+- **In its own words**: the profile in prose, which your AI reads first. When it is a few lines with an **Always** and a **Never** list, it reads as those two lists side by side; click them to write.
 - **Rules learned**: one rule a line, with where it came from and when. Point at a rule for **Forget this rule**; type a new one in **Add a rule** and press <kbd>Return</kbd>.
-- **In its own words**: the profile in prose, which your AI reads first.
 
-Then tell your AI what to change in your own words, and it does; then the scenes that show the look, its motion, and what it was drafted from.
+Then tell your AI what to change in your own words, and it does; then **Scenes pinned to its look**, which your AI looks at before it builds in the profile, its motion, and what it was drafted from.
 
 ## From a website
 
@@ -281,7 +281,7 @@ The whole shape, as a JSON Schema:
 
 ## Choosing one for a brief
 
-One profile can be the default (the switch at the top of its page): a brief starts in it. A board, a scene's brief and a whole film's brief each have a profile beside the copy button: pick another, or **No profile** to recreate the reference as it is, in its own look.
+One profile can be the default (**Make it the default** in the **⋯** at the top of its page): a brief starts in it. A board, a scene's brief and a whole film's brief each have a profile beside the copy button: pick another, or **No profile** to recreate the reference as it is, in its own look.
 
 A project that had one brand and house rules before profiles has them as its first profile.
 

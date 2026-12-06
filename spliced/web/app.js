@@ -2113,26 +2113,48 @@ function renderFilm(slug) {
       : `<div class="empty">No film called ${esc(slug)}. <a href="#/films"><b>All films</b></a></div>`));
     return;
   }
-  const sig = f.style_signature || {};
-  const page = h(`<div class="film-page">
-    <div class="view-head"><h1>${slug === "system-moves" ? `<a class="crumb" href="#/moves">Moves</a>` : `<a class="crumb" href="#/films">Films</a>`}<span class="sep">/</span><span class="nm">${esc(f.title)}</span></h1><span class="meta">${esc(f.brand)} · ${ts(f.duration)} · ${f.scenes.length} scenes</span><span class="spacer"></span></div>
-    <div class="hero"><video controls preload="metadata" src="${fileUrl(f.file)}"></video>
-      <div><p class="summary">${esc(f.summary)}</p>
-      <div class="fp-acts">
-        <div class="fp-row"><button class="icon-btn primary" data-a="make-like" title="Make one like this: the same scenes, in the same order and lengths, in one of your profiles or as it is">${icon("sparkles")}Make one like this</button>
-        <button class="icon-btn ghost" data-a="new-profile" title="Make a profile from this film: its palette, type and moves become a look you can use in any film">${icon("palette")}Make a profile from this film</button></div>
-        <div class="fp-row"><span class="brief-slot"></span>
-        <button class="icon-btn sm sq ghost" data-a="moment" title="Save the frame the film is on as a moment (K)">${icon("bookmark-plus")}</button>
-        <button class="icon-btn sm sq ghost" data-a="more" title="More: its scenes in Library${server && slug !== "system-moves" ? ", remove it from the library" : ""}" aria-label="More">${icon("ellipsis")}</button></div>
+  const sig = f.style_signature || {}, kit = slug === "system-moves";
+  // what the film is, in a few short lines: its palette, its look, its pace and its named moves; the rest folds away
+  const pace = f.tempo?.avg_shot_s ? `About ${(+f.tempo.avg_shot_s).toFixed(1)} s a scene${f.tempo.bpm ? `, ${Math.round(f.tempo.bpm)} bpm` : ""}` : f.tempo?.bpm ? `${Math.round(f.tempo.bpm)} bpm` : "";
+  const look = sig.layout || sig.type || "";
+  const moves = (f.signature_moves || []).filter((m) => m?.name);
+  const facts = [
+    sig.palette?.length ? `<div><dt>Palette</dt><dd class="lfp-pal">${sig.palette.map((p) => `<button class="sw" data-c="${esc(p.hex)}" style="background:${esc(p.hex)}" title="${esc(`${p.hex}${p.name ? ` ${p.name}` : ""}: click to copy`)}" aria-label="Copy ${esc(p.hex)}"></button>`).join("")}</dd></div>` : "",
+    look ? `<div><dt>Look</dt><dd>${esc(look)}</dd></div>` : "",
+    pace ? `<div><dt>Pace</dt><dd>${esc(pace)}</dd></div>` : "",
+    moves.length ? `<div><dt>Moves</dt><dd class="lb-chips">${moves.map((m) => `<a class="lb-chip" href="#/moves" title="${esc(m.description || `See ${m.name} in Moves`)}">${esc(m.name)}</a>`).join("")}</dd></div>` : "",
+  ].join("");
+  const more = [...Object.entries(sig).filter(([k, v]) => k !== "palette" && v && typeof v !== "object" && v !== look).map(([k, v]) => [k.replace(/_/g, " "), v]),
+    ...(f.category ? [["category", f.category.replace(/-/g, " ")]] : []), ...(f.voice ? [["voice", f.voice]] : []),
+    ...(f.tempo?.notes ? [["tempo", f.tempo.notes]] : []), ...(f.structure ? [["structure", f.structure]] : [])];
+  const page = h(`<div class="film-page lfp-page">
+    <div class="view-head lfp-top"><a class="lb-crumb" href="${kit ? "#/moves" : "#/films"}" title="Back to ${kit ? "Moves" : "Films"}">${icon("chevron-left")}${kit ? "Moves" : "Films"}</a><span class="spacer"></span></div>
+    <div class="lfp">
+      <div class="lfp-left">
+        <div class="lfp-hero" title="Click to play or pause; double-click for full screen"><video preload="metadata" playsinline src="${fileUrl(f.file)}"></video>
+          <button class="lfp-pp" data-a="play" title="Play" aria-label="Play">${icon("play")}</button><span class="lfp-dur">${mmss(f.duration)}</span></div>
+        <div class="bigbar" title="Drag to scrub. Click a scene to open it; shift-click copies the time"></div>
       </div>
-      ${sig.palette ? `<div class="swatches">${sig.palette.map((p) => `<span class="sw" data-c="${esc(p.hex)}" title="Copy ${esc(p.hex)}"><i style="background:${esc(p.hex)}"></i>${esc(p.name || p.hex)}</span>`).join("")}</div>` : ""}
-      <details class="d-more"><summary>${icon("chevron-right")}Style signature<span>${esc(f.category)}, ${esc(f.voice)}${f.tempo?.bpm ? `, ${Math.round(f.tempo.bpm)} bpm` : ""}</span></summary>
-      <dl class="sig">${Object.entries(sig).filter(([k]) => k !== "palette").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-      ${f.structure ? `<p class="structure">${esc(f.structure)}</p>` : ""}</details></div></div>
-    <div class="bigbar"></div><div class="grid"></div></div>`);
+      <div class="lfp-info">
+        <h1>${esc(f.title)}</h1>
+        <div class="lfp-meta">${esc([f.brand, `${f.scenes.length} ${f.scenes.length === 1 ? "scene" : "scenes"}`, mmss(f.duration)].filter(Boolean).join(" · "))}</div>
+        ${f.summary ? `<p class="summary">${esc(f.summary)}</p>` : ""}
+        ${facts ? `<dl class="lfp-facts">${facts}</dl>` : ""}
+        ${more.length ? `<details class="d-more lfp-sig"><summary title="Show the film's style signature">${icon("chevron-right")}Style signature</summary><dl>${more.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></details>` : ""}
+        <div class="fp-acts">
+          <div class="fp-row"><button class="lb-btn lg primary" data-a="make-like" title="Make one like this: the same scenes, in the same order and lengths, in one of your profiles or as it is">${icon("sparkles")}Make one like this</button>
+          <button class="lb-btn lg outline" data-a="new-profile" title="Make a profile from this film: its palette, type and moves become a look you can use in any film">${icon("palette")}Make a profile from this film</button></div>
+          <div class="fp-row"><span class="brief-slot"></span>
+          <button class="lb-icon" data-a="moment" title="Save the frame the film is on as a moment (K)" aria-label="Save a moment">${icon("bookmark-plus")}</button>
+          <button class="lb-icon" data-a="more" title="More: its scenes in Library${server && !kit ? ", remove it from the library" : ""}" aria-label="More">${icon("ellipsis")}</button></div>
+        </div>
+      </div>
+    </div>
+    <section class="lfp-scenes"><div class="view-head lh lfp-sh"><h2>${kit ? "Moves" : "Scenes"}</h2><span class="lfp-sub">${f.scenes.length}, in film order. Open one to see how it moves.</span><span class="meta"></span><span class="spacer"></span></div>
+      <div class="grid fp-grid"></div></section></div>`);
   main.append(page);
-  const who = slug !== "system-moves" && SP.who({ kind: "film", id: slug, where: "page" });
-  if (who) $(".view-head .spacer", page).before(who);
+  const who = !kit && SP.who({ kind: "film", id: slug, where: "page" });
+  if (who) $(".lfp-top .spacer", page).after(who);
   page.querySelectorAll(".sw").forEach((sw) => (sw.onclick = () => copy(sw.dataset.c, `Copied ${sw.dataset.c}`)));
   const split = window.Profiles.splitCopy({ ctx: "film", fallback: window.Profiles.NONE, text: "Copy prompt",
     title: `Copy a prompt for ${SP.ai} to rebuild this whole film, scene by scene: as it is, or in one of your profiles`,
@@ -2142,14 +2164,20 @@ function renderFilm(slug) {
   $('[data-a="make-like"]', page).onclick = () => makeLikeSheet(f);
   $('[data-a="new-profile"]', page).onclick = () => window.Profiles.create(f);
   $('[data-a="more"]', page).addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
-  const bar = $(".bigbar", page), hero = $(".hero video", page);
+  const bar = $(".bigbar", page), box = $(".lfp-hero", page), hero = $("video", box), pp = $(".lfp-pp", box);
   hero.onerror = () => {   // not on this Mac (a teammate's film whose video hasn't come yet): said, and brought when it can be
     if (!hero.isConnected) return;
-    const box = h(`<div class="hero-missing"></div>`);
-    hero.hidden = true; hero.after(box);
-    SP.unplayable(box, f.file, { what: "The video of this film", ready: () => { box.remove(); hero.hidden = false; hero.src = fileUrl(f.file); } });
+    const miss = h(`<div class="hero-missing"></div>`);
+    box.hidden = true; box.after(miss);
+    SP.unplayable(miss, f.file, { what: "The video of this film", ready: () => { miss.remove(); box.hidden = false; hero.src = fileUrl(f.file); } });
   };
-  for (const s of f.scenes) bar.append(h(`<div class="seg-s" style="left:${(s.start / f.duration) * 100}%;width:${((s.end - s.start) / f.duration) * 100}%;background:${ROLE_COL[s.role] || "#777"}">${s.end - s.start > f.duration / 30 ? s.id : ""}</div>`));
+  // the player is the picture: a click plays or pauses, the round button says which, a double-click fills the screen
+  const toggle = () => (hero.paused ? hero.play().catch(() => {}) : hero.pause());
+  const paintPP = () => { const on = !hero.paused; box.classList.toggle("is-playing", on); pp.innerHTML = icon(on ? "pause" : "play"); pp.title = on ? "Pause" : "Play"; pp.setAttribute("aria-label", pp.title); };
+  box.addEventListener("click", toggle);
+  box.addEventListener("dblclick", (e) => { e.preventDefault(); (hero.requestFullscreen || hero.webkitRequestFullscreen)?.call(hero); });
+  hero.addEventListener("play", paintPP); hero.addEventListener("pause", paintPP); hero.addEventListener("ended", paintPP);
+  for (const s of f.scenes) bar.append(h(`<div class="seg-s" style="left:${(s.start / f.duration) * 100}%;width:${((s.end - s.start) / f.duration) * 100}%;background:${ROLE_COL[s.role] || "#777"}"></div>`));
   const bph = h(`<div class="ph"></div>`); bar.append(bph);
   bar.dataset.film = f.slug;
   filmHero = { f, video: hero };
@@ -2158,7 +2186,7 @@ function renderFilm(slug) {
   $('[data-a="moment"]', page).onclick = (e) => saveMoment(f, hero.currentTime || 0, e.currentTarget);
   paintMomentPins();
   const fps = f.fps || 30;
-  const htc = h(`<div class="bigbar-l"><span class="tc-copy" title="Click to copy the time with the scene ID"></span><span>Drag to scrub · click a scene to open it · shift-click copies a time</span></div>`);
+  const htc = h(`<div class="bigbar-l"><span class="tc-copy" title="Click to copy the time with the scene ID"></span><span class="lfp-hint">Drag to scrub</span></div>`);
   bar.after(htc);
   const paint = () => {
     const t = hero.currentTime || 0, x = sceneAt(f, t) || f.scenes[0];
@@ -2179,10 +2207,10 @@ function renderFilm(slug) {
   });
   const grid = $(".grid", page);
   f.scenes.forEach((s) => grid.append(card(s)));
-  const fmeta = $(".view-head .meta", page), fwas = fmeta.textContent;
-  ViewSearch.attach($(".view-head", page), `film.${slug}`, { placeholder: slug === "system-moves" ? "Search the moves" : "Search this film's scenes", root: page, cards: ".grid > .card",
+  const sh = $(".lfp-sh", page), fmeta = $(".meta", sh);
+  ViewSearch.attach(sh, `film.${slug}`, { placeholder: kit ? "Search the moves" : "Search this film's scenes", root: page, cards: ".grid > .card",
     text: (el) => { const s = BY_KEY[el.dataset.key]; return s ? `${s.key} ${s.text} ${[s.role, s.world, ...(s.motion || []), ...(s.camera || []), ...(s.subject || [])].join(" ")}` : ""; },
-    count: (n, total, q) => (fmeta.textContent = q ? `${n} of ${total} scenes` : fwas) });
+    count: (n, total, q) => (fmeta.textContent = q ? `${n} of ${total} scenes` : "") });
 }
 
 /* ---------- removing a reference film: its menu, and a sheet that says what goes and where it is still used ---------- */
@@ -2216,7 +2244,7 @@ function makeLikeSheet(f) {
   const profHtml = () => { const p = prof && P.get(prof); return p
     ? `<span class="pf-dots">${(p.palette || []).slice(0, 3).map((c) => `<i style="background:${esc(c.hex)}"></i>`).join("") || `<i class="none"></i>`}</span><span class="nm">${esc(p.name)}</span>${icon("chevron-down")}`
     : `<span class="nm">Make a profile</span>`; };
-  const sheet = mlSheet = h(`<div class="imp-scrim ml"><div class="imp-sheet ml-sheet" role="dialog" aria-label="Make one like this">
+  const sheet = mlSheet = h(`<div class="imp-scrim ml"><div class="imp-sheet lb-sheet ml-sheet" role="dialog" aria-label="Make one like this">
     <div class="imp-head"><h2>Make one like ${esc(f.title)}</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
     <div class="ml-opts" role="radiogroup" aria-label="How to make it">
       <div class="ml-opt" data-v="profile" role="radio" tabindex="0" title="${profs.length ? "Rebuild it in one of your profiles" : "No profile in this project yet: make one first"}">
@@ -2226,8 +2254,8 @@ function makeLikeSheet(f) {
         <span class="ml-dot"></span><span class="ml-txt"><b>As it is (a study)</b><span>Its look too, to learn how it works. Nothing of yours goes in.</span></span></div>
     </div>
     <label class="ml-about"><span>What is it about? <i>optional</i></span><input type="text" data-a="about" placeholder="For example: one-tap checkout, for Acme" title="What the new film is about: its words and pictures say this, at the reference's pace"></label>
-    <div class="imp-foot"><span class="imp-hint ml-hint"></span><button class="icon-btn" data-a="no" title="Close (Esc)">Cancel</button>
-      <button class="icon-btn primary" data-a="go"></button></div></div></div>`);
+    <div class="imp-foot"><span class="imp-hint ml-hint"></span><button class="lb-btn" data-a="no" title="Close (Esc)">Cancel</button>
+      <button class="lb-btn primary" data-a="go"></button></div></div></div>`);
   document.body.append(sheet);
   requestAnimationFrame(() => sheet.classList.add("in"));
   const about = $('[data-a="about"]', sheet), go = $('[data-a="go"]', sheet), pb = $('[data-a="prof"]', sheet);

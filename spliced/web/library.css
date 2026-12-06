@@ -109,39 +109,108 @@ html:not(.dark) .imp-sheet.lb-sheet { background: var(--splice-bg-surface); }
 a.icon-btn.lib-boards { text-decoration: none; color: var(--muted-foreground); }
 a.icon-btn.lib-boards:hover { color: var(--foreground); }
 
-/* ---------- a film page: its three actions under what it is ---------- */
-.film-page .fp-acts { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 22px; }
-.film-page .fp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.film-page .fp-row .pf-split [data-a="copy"] { color: var(--muted-foreground); }
-.film-page .fp-row .pf-split [data-a="copy"]:hover { color: var(--foreground); }
-.film-page .fp-row .pf-for { border-color: transparent; }
-.film-page .fp-row .pf-split + .icon-btn { margin-left: 2px; }
+/* ---------- a film's page: the film at the left with its scenes as a bar under it, what it is at the right, its scenes below ---------- */
+.lfp-page .lfp-top { margin: 0 0 8px; min-height: 26px; }
+.lb-crumb { display: inline-flex; align-items: center; gap: 3px; height: 26px; margin-left: -8px; padding: 0 9px 0 5px; border-radius: 7px; font: 500 12.5px/1 var(--sans); color: var(--lb-text-3); text-decoration: none; }
+.lb-crumb:hover { background: var(--lb-hover); color: var(--lb-text); }
+.lb-crumb .i { width: 14px; height: 14px; vertical-align: 0; }
+.lfp { display: grid; grid-template-columns: minmax(0, 720px) minmax(300px, 1fr); gap: 40px; align-items: start; }
+.lfp-hero { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--lb-pic); cursor: pointer; }
+.lfp-hero::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); pointer-events: none; }
+.film-page .lfp-hero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 0; background: var(--lb-pic); box-shadow: none; }
+.lfp-pp { position: absolute; left: 12px; bottom: 12px; z-index: 2; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: rgba(9, 9, 11, 0.72); color: #FFF; backdrop-filter: blur(8px); transition: opacity 0.2s; }
+.lfp-pp .i { width: 13px; height: 13px; fill: currentColor; vertical-align: 0; }
+.lfp-hero.is-playing .lfp-pp { opacity: 0; }
+.lfp-hero.is-playing:hover .lfp-pp { opacity: 1; }
+.lfp-dur { position: absolute; right: 12px; bottom: 12px; z-index: 2; height: 22px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 6px; font: 500 11.5px/1 var(--mono); color: #FAFAFA; background: rgba(9, 9, 11, 0.72); backdrop-filter: blur(8px); transition: opacity 0.2s; }
+.lfp-hero.is-playing .lfp-dur { opacity: 0; }
+.film-page.lfp-page .bigbar { height: 14px; margin: 12px 0 0; border-radius: 4px; background: transparent; overflow: visible; cursor: ew-resize; }
+.film-page.lfp-page .bigbar .seg-s { border-right: 1px solid var(--splice-bg-app); padding: 0; opacity: 0.6; transition: opacity 0.12s; }
+.film-page.lfp-page .bigbar:hover .seg-s { opacity: 0.85; filter: none; }
+.film-page.lfp-page .bigbar .seg-s:first-child { border-radius: 4px 0 0 4px; }
+.film-page.lfp-page .bigbar .seg-s:last-of-type { border-right: 0; border-radius: 0 4px 4px 0; }
+.film-page.lfp-page .bigbar .ph { top: -4px; bottom: -4px; background: var(--lb-text); box-shadow: 0 0 0 2px var(--splice-bg-app); }
+.lfp-page .bigbar-l { gap: 14px; margin: 10px 0 0; }
+.lfp-page .bigbar-l .tc-copy { margin-left: -6px; padding: 3px 6px; border-radius: 6px; white-space: pre; font: 500 12px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--lb-text-2); cursor: copy; }
+.lfp-page .bigbar-l .tc-copy:hover { background: var(--lb-hover); color: var(--lb-text); }
+.lfp-hint { font: 400 12px/1 var(--sans); color: var(--lb-text-4); }
+.lfp-info h1 { margin: 0; font: 600 24px/1.2 var(--sans); letter-spacing: -0.025em; color: var(--lb-text); }
+.lfp-meta { margin-top: 8px; font: 400 13px/1.4 var(--sans); color: var(--lb-text-3); }
+.film-page.lfp-page .summary { margin: 18px 0 0; font: 400 14px/1.55 var(--sans); color: var(--lb-text-2); }
+.lfp-facts { margin: 20px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.lfp-facts > div { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.lfp-facts dt { font: 400 12.5px/1.4 var(--sans); color: var(--lb-text-3); }
+.lfp-facts dd { margin: 0; font: 400 13px/1.4 var(--sans); color: var(--lb-text); }
+.lfp-facts .lb-chip { text-decoration: none; background: var(--lb-raised); box-shadow: none; color: var(--lb-text); }
+html:not(.dark) .lfp-facts .lb-chip { background: var(--splice-bg-surface); box-shadow: inset 0 0 0 1px var(--lb-line); }
+.lfp-facts .lb-chip:hover { box-shadow: inset 0 0 0 1px var(--lb-line-2); }
+.lfp-pal { display: flex; gap: 6px; align-self: center; }
+.lfp-pal .sw { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); transition: transform 0.12s, box-shadow 0.12s; }
+html:not(.dark) .lfp-pal .sw { box-shadow: inset 0 0 0 1px rgba(11, 11, 12, 0.14); }
+.lfp-pal .sw:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.lfp-sig { margin-top: 14px; }
+.lfp-sig summary { display: inline-flex; align-items: center; gap: 4px; list-style: none; cursor: pointer; font: 500 12.5px/1 var(--sans); color: var(--lb-text-3); }
+.lfp-sig summary::-webkit-details-marker { display: none; }
+.lfp-sig summary .i { width: 13px; height: 13px; transition: transform 0.2s var(--ease); }
+.lfp-sig[open] summary .i { transform: rotate(90deg); }
+.lfp-sig summary:hover { color: var(--lb-text); }
+.lfp-sig dl { margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.lfp-sig dl > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; font: 400 12.5px/1.45 var(--sans); }
+.lfp-sig dt { color: var(--lb-text-3); text-transform: capitalize; }
+.lfp-sig dd { margin: 0; color: var(--lb-text-2); }
+.film-page .lfp-info .fp-acts { display: flex; flex-direction: column; gap: 8px; margin: 24px 0 0; }
+.film-page .lfp-info .fp-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.film-page .lfp-info .fp-row .pf-split [data-a="copy"] { color: var(--lb-text-2); }
+.film-page .lfp-info .fp-row .pf-split [data-a="copy"]:hover { color: var(--lb-text); }
+.film-page .lfp-info .fp-row .pf-for { border-color: transparent; color: var(--lb-text-3); }
+.lfp-scenes { margin-top: 44px; }
+.lfp-sh.view-head { gap: 10px; align-items: baseline; }
+.lfp-sh h2 { margin: 0; font: 600 15px/1.3 var(--sans); letter-spacing: -0.01em; color: var(--lb-text); }
+.lfp-sub { font: 400 12.5px/1.4 var(--sans); color: var(--lb-text-3); }
+.view-head.lh.lfp-sh .vsearch { width: 220px; height: 30px; align-self: center; }
+.view-head.lh.lfp-sh .meta { align-self: center; }
+/* its scenes: pictures only, the details and the buttons on hover, as in the Library */
+.film-page .grid.fp-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
+.fp-grid .card .cap { display: none; }
+.fp-grid .card .ov { display: flex; gap: 3px; padding: 36px 12px 11px; }
+.fp-grid .card:hover .ov, .fp-grid .card:focus-within .ov, .fp-grid .card:has(.quick .is-open) .ov { opacity: 1; transform: none; }
+.fp-grid .card .thumb.has-tags .ov { padding-bottom: 36px; }
+.fp-grid .card .thumb .tags { z-index: 3; padding: 0 12px 11px; background: none; }
+.fp-grid .card:has(.quick .is-open) .quick, .fp-grid .card:has(.quick .is-open) .thumb .tags { opacity: 1; transform: none; }
+.fp-grid .card:has(.quick .is-open) .badges { opacity: 0; }
+.fp-grid .quick button { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); }
+.fp-grid .quick button.on { color: #09090B; }
+.fp-grid .quick button.on .i { fill: rgba(9, 9, 11, 0.16); }
+@media (max-width: 1100px) { .lfp { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
 
-/* ---------- Make one like this (a sheet) ---------- */
-.ml-sheet { width: min(560px, 92vw); }
-.ml-opts { display: flex; flex-direction: column; gap: 8px; margin: 16px 0 18px; }
-.ml-opt { display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px; border-radius: 10px; cursor: pointer;
-  box-shadow: 0 0 0 1px var(--border); transition: box-shadow 0.12s, background 0.12s; outline: 0; }
-.ml-opt:hover { background: var(--splice-bg-hover); }
-.ml-opt.on { box-shadow: 0 0 0 1.5px var(--foreground); }
-.ml-opt:focus-visible { box-shadow: 0 0 0 1.5px var(--foreground), 0 0 0 4px var(--ring); }
+/* ---------- Make one like this (a sheet): two choices as cards, what it is about, then the one action ---------- */
+.imp-sheet.lb-sheet.ml-sheet { width: min(520px, 92vw); }
+.ml-opts { display: flex; flex-direction: column; gap: 8px; margin: 16px 0 0; }
+.ml-opt { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border-radius: 12px; cursor: pointer; text-align: left;
+  box-shadow: inset 0 0 0 1px var(--lb-line-2); transition: box-shadow 0.12s, background 0.12s; outline: 0; }
+.ml-opt:hover { box-shadow: inset 0 0 0 1px var(--lb-line-3); }
+.ml-opt.on { background: var(--splice-bg-app); box-shadow: inset 0 0 0 1.5px var(--lb-text-2); }
+html:not(.dark) .ml-opt.on { background: var(--splice-bg-app); }
+.ml-opt:focus-visible { box-shadow: inset 0 0 0 1.5px var(--lb-text), 0 0 0 3px var(--ring); }
 .ml-opt.off { cursor: default; }
 .ml-opt.off .ml-txt { opacity: 0.55; }
-.ml-dot { flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--subtle-foreground); }
-.ml-opt.on .ml-dot { box-shadow: inset 0 0 0 1.5px var(--foreground), inset 0 0 0 4.5px var(--popover, var(--background)), inset 0 0 0 8px var(--foreground); }
-.ml-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.ml-txt b { font-size: 13.5px; font-weight: 500; color: var(--foreground); }
-.ml-txt > span { font-size: 12.5px; line-height: 1.5; color: var(--muted-foreground); }
-.ml-prof { flex: none; align-self: center; }
+.ml-dot { flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--lb-line-3); }
+.ml-opt.on .ml-dot { box-shadow: inset 0 0 0 5px var(--lb-text); }
+.ml-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ml-txt b { font: 600 13.5px/1.3 var(--sans); color: var(--lb-text); }
+.ml-txt > span { font: 400 12.5px/1.45 var(--sans); color: var(--lb-text-3); }
+.ml-prof { flex: none; align-self: center; height: 30px; padding: 0 8px 0 10px; border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--lb-line-2); color: var(--lb-text-2); font: 500 12.5px/1 var(--sans); }
+.ml-prof:hover { box-shadow: inset 0 0 0 1px var(--lb-line-3); }
 .ml-prof .nm { overflow: hidden; text-overflow: ellipsis; }
-.ml-opt.on .ml-prof { color: var(--foreground); }
-.ml-about { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted-foreground); transition: opacity 0.12s; }
-.ml-about i { font-style: normal; color: var(--subtle-foreground); }
-.ml-about input { height: 34px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--input); background: var(--background); color: var(--foreground); font: 13px var(--sans); outline: 0; }
-.ml-about input:focus { border-color: var(--border-strong); box-shadow: 0 0 0 3px var(--ring); }
+.ml-opt.on .ml-prof { color: var(--lb-text); }
+.ml-about { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; font: 500 12.5px/1 var(--sans); color: var(--lb-text-2); transition: opacity 0.12s; }
+.ml-about i { font-style: normal; font-weight: 400; color: var(--lb-text-4); }
+.ml-about input { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--splice-bg-app); box-shadow: inset 0 0 0 1px var(--lb-line-2); color: var(--lb-text); font: 400 13px var(--sans); outline: 0; }
+.ml-about input:focus { box-shadow: inset 0 0 0 1px var(--lb-line-3), 0 0 0 3px rgba(244, 244, 241, 0.05); }
+.ml-about input::placeholder { color: var(--lb-text-4); }
 .ml-about.off { opacity: 0.45; }
-.ml-sheet .imp-foot { margin-top: 20px; }
-.ml-hint { flex: 1; font-size: 12.5px; color: var(--muted-foreground); }
+.ml-sheet .imp-foot { margin-top: 18px; }
+.ml-hint { flex: 1; font-size: 12px; line-height: 1.45; color: var(--lb-text-3); }
 
 /* ---------- Your films: four 16:9 pictures a row, the duration on the picture, a name and one line of facts ---------- */
 .yf-grid.bx-films { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px 16px; margin-top: 28px; }

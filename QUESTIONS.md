@@ -122,3 +122,11 @@ is my recommendation.
     references" and a three-line lead), which this pass doesn't own. Recommend: "Add a reference" and the prototype's
     one line, "Films, images, GIFs and clips. Spliced cuts films into scenes.", with the folder and name options as
     they are.
+
+33. **A film's page: "used in".** The prototype ends the facts with which of your films borrow from this one ("Acme
+    launch follows it scene by scene"). Not built in this pass: the remove sheet already asks the server what uses a
+    film (`GET /api/references/<film>`). Recommend: the page asks the same once and shows the films in that answer.
+
+34. **A film's page: the browser's video controls are gone.** The picture plays and pauses on a click, a double-click
+    fills the screen, and the scene bar scrubs; there is no volume slider. Recommend: keep, as the prototype; add a
+    mute button on the picture if anyone misses it.

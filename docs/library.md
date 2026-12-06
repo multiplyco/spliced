@@ -77,9 +77,15 @@ A collection is a set of scenes you gather because they share a look, a client o
 
 **Copy for your AI** hands the collection over as the look to aim for: your AI reads it with `spliced board collection "<name>"`.
 
+## A film's page
+
+Click a film in **Films** to open its page. The film plays at the left: click the picture to play or pause, double-click it for full screen. Under it, its scenes are a bar in their roles' colours: drag along it to scrub, click a scene to open it, and click the time beside it to copy it with the scene's ID.
+
+At the right is what the film is: its brand, scenes and length, a line on it, its **Palette** (click a colour to copy it), its **Look**, its **Pace** and its signature **Moves**. **Style signature** folds out the rest: type, motion, camera, transitions, sound, its category, voice, tempo and structure. Its scenes follow under **Scenes**, with a search of their own.
+
 ## Make one like a film
 
-A reference film's page has three things to do with it, beside its description:
+A reference film's page has three things to do with it, under what it is:
 
 - **Make one like this** asks how. **Rebuild it in a profile** (the first choice, with your default [profile](profiles.md) picked) keeps the film's scenes, their order and their lengths, and gives it your profile's look. **As it is (a study)** copies its look too, to learn how it works. **What is it about?** is optional: a line on what your film says, for a rebuild. **Copy prompt** then copies the prompt for your AI; paste it to start the film. When a plug-in makes films itself, the button is **Make it** and the plug-in starts it.
 - **Copy prompt** copies the same prompt straight away, in the profile beside it (click the profile to choose another, or **No profile** for a study).

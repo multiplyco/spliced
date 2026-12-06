@@ -2024,10 +2024,12 @@ const PREVIEW_SECONDS = 2.4;
 function stopPreviews() {
   document.querySelectorAll(".film-media video").forEach((v) => { v.pause(); v.removeAttribute("src"); v.load(); });
 }
+// a film's length as it is written on its picture: 0:34, 1:02
+const mmss = (d) => { const n = Math.round(d || 0); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
 function filmPreview(f) {
   const picks = [...f.scenes].sort((a, b) => b.steal - a.steal || a.start - b.start).slice(0, 3).sort((a, b) => a.start - b.start);
   const segs = picks.map((s) => { const a = s.start + Math.min(0.15, (s.end - s.start) / 4); return { s, a, e: Math.min(s.end - 0.05, a + PREVIEW_SECONDS) }; });
-  const box = h(`<div class="film-media"><div class="fm-bars">${segs.map(() => "<i><b></b></i>").join("")}</div><span class="fm-tag"></span><span class="fm-dur">${ts(f.duration)}</span></div>`);
+  const box = h(`<div class="film-media"><div class="fm-bars">${segs.map(() => "<i><b></b></i>").join("")}</div><span class="fm-tag"></span><span class="fm-dur">${mmss(f.duration)}</span></div>`);
   // poster: a clean frame from the middle of the best scene (cut by the toolbox server); the scene strip when opened from disk
   const best = [...f.scenes].sort((a, b) => b.steal - a.steal || a.start - b.start)[0];
   if (best) {
@@ -2082,14 +2084,14 @@ function filmPreview(f) {
 function renderFilms() {
   const main = $("#main"); main.innerHTML = "";
   const list = L.films.slice().sort((a, b) => a.category.localeCompare(b.category) || a.slug.localeCompare(b.slug));
-  const head = h(`<div class="view-head"><h1>Films</h1><span class="meta"></span></div>`);
+  const head = h(`<div class="view-head lh"><h1>Films</h1><span class="meta"></span><span class="spacer"></span></div>`);
   main.append(head);
-  const grid = h(`<div class="films"></div>`);
+  const grid = h(`<div class="films lb-films"></div>`);
   list.forEach((f, i) => {
     const pal = (f.style_signature?.palette || []).slice(0, 6);
     const el = h(`<div class="film" style="animation-delay:${Math.min(i, 20) * 20}ms" title="${esc(f.summary)}" data-slug="${esc(f.slug)}" data-search="${esc([f.title, f.brand, f.slug, f.category, f.voice, (f.music_feel || []).join(" "), f.summary, (f.signature_moves || []).map((m) => m.name).join(" ")].join(" "))}">
-      <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: make one like this, make a profile from it, its scenes in Library, remove it from the library" aria-label="More">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
-      <div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div></div>`);
+      <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="lb-icon" data-a="more" title="More: make one like this, make a profile from it, its scenes in Library, remove it from the library" aria-label="More">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
+      ${pal.length ? `<div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div>` : ""}</div>`);
     el.prepend(filmPreview(f));
     const who = f.slug !== "system-moves" && SP.who({ kind: "film", id: f.slug, where: "card" });   // (a plug-in's, core.js)
     if (who) $(".film-t h3", el).after(who);
@@ -2099,9 +2101,9 @@ function renderFilms() {
   });
   main.append(grid);
   ViewSearch.attach(head, "films", { placeholder: "Search films", cards: ".films .film",
-    count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} films` : `${total} references · ${SCENES.length} scenes`) });
+    count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} films` : "") });   // (the count only while searching)
   // Boards left the sidebar; the Library keeps a quiet way to them (and ⌘K, Go to Boards)
-  head.append(h(`<a class="icon-btn sm ghost lib-boards" href="#/boards" title="Boards: scenes from the Library gathered into a plan for a film, with its brief">${icon("clipboard-list")}Boards</a>`));
+  head.append(h(`<a class="lb-btn lib-boards" href="#/boards" title="Boards: scenes from the Library gathered into a plan for a film, with its brief">${icon("clipboard-list")}Boards</a>`));
 }
 function renderFilm(slug) {
   const f = FILMS[slug], main = $("#main"); main.innerHTML = "";
@@ -2187,6 +2189,7 @@ function renderFilm(slug) {
 function filmScenes(slug) { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); }
 /* a reference film's menu: on its card in Films, and its page's ⋯ (where the page's own buttons make and copy) */
 function filmMenu(anchor, f, onPage = false) {
+  if (menuJustClosed(anchor)) return;
   const own = f.slug !== "system-moves";
   const items = [
     ...(onPage || !own ? [] : [{ value: "make", html: `${icon("sparkles")}<span class="lbl">Make one like this…</span>` },
@@ -2199,6 +2202,7 @@ function filmMenu(anchor, f, onPage = false) {
     else if (v === "profile") window.Profiles.create(f);
     else if (v === "remove") removeFilmSheet(f);
   });
+  menuEl.classList.add("lb-menu"); menuEl._anchor = anchor; anchor.classList.add("is-open");
 }
 
 /* ---------- Make one like this: a reference film rebuilt in a profile, or as it is (a study) ----------

@@ -70,8 +70,8 @@ window.SP = {
                       (Build says when the count of open notes changes: the "sp:build-notes" event, {film, notes})
      "build.about"    fn(film) -> a few words for the film's menu ("template feature video"), or ""
      "build.prompt"   fn(film) -> a sentence every prompt Build copies for the film carries, or ""
-     "build.new"      fn() -> {label, title, icon, onclick} for a button at the top of Build's list of films: another
-                      way to start a film (beside starting one from a board), or null
+     "build.new"      fn() -> {label, title, icon, onclick} for a button in Your films' New film sheet: another
+                      way to start a film (beside copying a prompt for one), or null
      "who"            fn({kind, id, where}) -> an element saying who added a thing and who changed it last, or null.
                       kind is "film" (a reference film, id its slug), "profile" (id its slug) or "styles" (the
                       library's STYLES.md, id ""); where is "card" (a film's card in Films, a profile's in Profiles)

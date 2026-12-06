@@ -2967,6 +2967,7 @@ function closeTab(id) {
 }
 function stepTab(d) { const i = tabs.list.findIndex((x) => x.id === tabs.active); switchTab(tabs.list[(i + d + tabs.list.length) % tabs.list.length].id); }
 let dragTab = null;
+window.Profiles?.onChange(() => { if (tabs?.list.some((t) => /^#\/profiles\/./.test(t.hash || ""))) paintTabs(); });   // a profile tab is named once profiles load
 function paintTabs() {
   const bar = $("#tabs"); if (!bar || !tabs) return;
   bar.innerHTML = "";

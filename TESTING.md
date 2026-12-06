@@ -39,9 +39,14 @@ Each line is one thing to try, in the order the app shows it. Anything I left as
 - **Sidebar.** Your films, Library (its views folded under it), Assets, Profiles. No counts. Boards are gone from
   it (⌘K, Go to Boards). At the foot: What's new, Share feedback, and the project's name with a menu: Settings,
   Appearance (Dark, Light, System), Keyboard shortcuts, Welcome.
-- **Your films.** Picture cards with one line of facts: Building, N new since you looked, N notes open, a lock
-  count, timing changed since the render. One grid when the project uses one engine.
-- **Your films → Demo film.** The film large in the middle, the scene it borrows beside it, in step. Play (Space),
+- **Tabs.** Taller, each film's tab with its picture. In the Mac app they sit beside the window's buttons (not yet
+  tried on screen: QUESTIONS 27).
+- **Your films.** Search, Filter and **New film** in the heading (New film copies a prompt for your AI). 16:9
+  picture cards with the length on the picture, one line of facts (Building, N new since you looked, N notes open,
+  a lock count, timing changed since the render) and a ⋯ menu.
+- **Your films → Demo film.** The sidebar folds away. The film large, the scene it borrows beside it at about half
+  its height, in step; the transport right under the film; the tracks as one block across the foot (Scenes, Words,
+  Music with its waveform). **Export ⌘E** and the right column's button (⌘J) at the end of the title row. Play (Space),
   ← → for scenes, ⇧← ⇧→ for frames, ↑ ↓ for speed, L to loop a scene, H to hide the reference, B for Before.
 - **Notes.** Click the picture: a note at that spot. Enter saves it to the film at once; its number sits on the
   picture at that moment and a dot above the scene. Drag across the ruler for a note on a stretch. The Notes tab
@@ -57,10 +62,15 @@ Each line is one thing to try, in the order the app shows it. Anything I left as
 - **Controls** (right column): speed, loop, steps, the exact time and Copy, the reference in step or at its own
   pace, what you hear, the keys and Change keys.
 - **T** copies `demo / scene 2 "Demo" @ 0:02.50 (f60, 0.50s into the scene) in v1`.
-- **Library → Films → Demo one.** Make one like this (Rebuild it in a profile, or As it is), Make a profile from
+- **Library.** Search the library, Filter (Show, Media, Steal-worthy, every tag as chips), Sort (orders, Grid or
+  List, card size), Add reference. A card's two quick buttons and its ⋯ menu.
+- **Library → Films → Demo one.** The film at the left (click to play), its scenes as a bar to scrub, what it is
+  at the right. Make one like this (Rebuild it in a profile, or As it is), Make a profile from
   this film, Copy prompt. A Library card's hover has Copy prompt.
 - **Assets.** All, Stills, Clips, Sound; From; groups by where things come from; Add files.
 - **Profiles.** New profile's menu; a profile's page with its look beside its rules; Forget a rule, add one.
+- **Settings** (the person menu, or ⌘,): a nav of sections at the left, one beside it; rows as cards, switches
+  for On and Off. The section is in the address (`#/settings?sec=keys`).
 - **Light mode** (the person menu, Appearance, Light): the same screens.
 - **Classic Build** is still there for anything missing: the film's ⋯ menu, **Open in classic Build**. Tell me
   what you went there for.

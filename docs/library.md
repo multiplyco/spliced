@@ -29,6 +29,8 @@ The Library makes only the cards near the window, so thousands of scenes open as
 - **Steal-worthy**: **Any**, **★★ and up** or only **★★★**.
 - Every tag: role, world, motion, transition, camera, type and the rest, and the film. Tags come from the project's own fixed list in `library/TAXONOMY.md`, so scenes from different films can be found together: every `mask-reveal`, every `typewriter`. A long list shows its most used tags first; **more** shows the rest.
 
+Each choice shows how many scenes it holds. The field at the top of Filter finds a tag, a film or a role in every group at once. Click a tag to add it; <kbd>Alt</kbd>-click it for only that one. **Clear all**, at the foot, takes every filter off.
+
 What you chose shows under the heading; click one to take it off, or **Clear all**.
 
 **Sort** orders the scenes by **Best first**, **Newest first** or **Oldest first** (when the film or the upload came into the library), **Film order**, **Shortest** or **Longest**. It also holds **Show as** (a **Grid** of pictures, or a **List** with each scene's words beside it) and **Card size**.

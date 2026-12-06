@@ -741,38 +741,55 @@ const showMode = () => ui.fav ? "fav" : ui.notes ? "notes" : ui.mine ? "mine" : 
 const FPOP_FEW = 12;   // a tag group shows its most used values first; the rest are one click away
 let fpop = null;
 const fpopMore = new Set();
+let fpopQ = "";   // the search at the Filter's top: finds a tag in any group
 function closeFpop() { if (fpop) { fpop.remove(); fpop = null; document.removeEventListener("mousedown", fpopOutside, true); $("#filter-btn")?.classList.remove("is-open"); } }
 function fpopOutside(e) { if (fpop && !fpop.contains(e.target) && !e.target.closest("#filter-btn")) closeFpop(); }
 function openFpop() {
   if (fpop) { closeFpop(); return; }
   if (!$("#filter-btn")) return;
   closeMenu();
-  fpop = h(`<div class="lb-pop lib-fpop" role="dialog" aria-label="Filter scenes"><div class="lb-fp"></div></div>`);
+  fpop = h(`<div class="lb-pop lib-fpop" role="dialog" aria-label="Filter scenes"><label class="lb-fp-q">${icon("search")}<input placeholder="Find a tag, film or role" spellcheck="false" aria-label="Find a tag" title="Find a tag, a film or a role in every group"></label><div class="lb-fp"></div>
+    <div class="lb-fp-foot"><span><b>Alt</b>-click a tag for only that one</span><button class="lb-fp-clear" title="Clear every filter">Clear all</button></div></div>`);
   document.body.append(fpop);
-  fpop.addEventListener("scroll", fpopFade, { passive: true });
+  $(".lb-fp", fpop).addEventListener("scroll", fpopFade, { passive: true });
+  const inp = $(".lb-fp-q input", fpop); inp.value = fpopQ;
+  inp.oninput = () => { fpopQ = inp.value; paintFpop(); };
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); if (inp.value) { inp.value = fpopQ = ""; paintFpop(); } else closeFpop(); } };
   fpop.onclick = (e) => {
     const b = e.target.closest("button"); if (!b || !fpop?.contains(b)) return;
-    if (b.dataset.show) { ui.fav = b.dataset.show === "fav"; ui.notes = b.dataset.show === "notes"; ui.mine = b.dataset.show === "mine"; syncHash(); render(); }
+    if (b.classList.contains("lb-fp-clear")) { clearFilters(); }
+    else if (b.dataset.show) { ui.fav = b.dataset.show === "fav"; ui.notes = b.dataset.show === "notes"; ui.mine = b.dataset.show === "mine"; syncHash(); render(); }
     else if (b.dataset.steal != null) { ui.minSteal = +b.dataset.steal; syncHash(); render(); }
     else if (b.dataset.more) fpopMore.add(b.dataset.more);
-    else if (b.dataset.f) toggleFilter(b.dataset.f, b.dataset.v);
+    else if (b.dataset.f) toggleFilter(b.dataset.f, b.dataset.v, e.altKey);   // Alt-click: only this one
     paintFpop();
   };
-  paintFpop();
+  paintFpop(); inp.focus({ preventScroll: true });
   setTimeout(() => document.addEventListener("mousedown", fpopOutside, true));
 }
-function fpopFade() { if (fpop) fpop.classList.toggle("is-more", fpop.scrollTop + fpop.clientHeight < fpop.scrollHeight - 4); }
+function fpopFade() { const b = fpop && $(".lb-fp", fpop); if (b) b.classList.toggle("is-more", b.scrollTop + b.clientHeight < b.scrollHeight - 4); }
 function paintFpop() {
   if (!fpop) return;
-  const top = fpop.scrollTop, body = $(".lb-fp", fpop);
+  const body = $(".lb-fp", fpop);
   const counts = (f) => { const c = {}; for (const s of SCENES) if (matches(s, f)) for (const v of sceneVal(s, f)) c[v] = (c[v] || 0) + 1; return c; };
   const sec = (k, inner) => `<div class="lb-fp-sec"><div class="lb-fp-k">${k}</div>${inner}</div>`;
-  const chip = (f, v, n, on) => `<button class="lb-chip ${on ? "on" : ""}" data-f="${esc(f)}" data-v="${esc(v)}" aria-pressed="${on}" title="${esc(`${f === "media" ? `Only ${valueLabel(f, v).toLowerCase()}` : valueTitle(f, v) || v}: ${n || 0} scene${n === 1 ? "" : "s"}`)}">${esc(valueLabel(f, v))}</button>`;
+  const chip = (f, v, n, on, group) => `<button class="lb-chip ${on ? "on" : ""}" data-f="${esc(f)}" data-v="${esc(v)}" aria-pressed="${on}" title="${esc(`${f === "media" ? `Only ${valueLabel(f, v).toLowerCase()}` : valueTitle(f, v) || v}: ${n || 0} scene${n === 1 ? "" : "s"}. Alt-click for only this one`)}">${group ? `<span class="g">${esc(group)}</span>` : ""}${esc(valueLabel(f, v))}<span class="n">${n || 0}</span></button>`;
+  const q = fpopQ.trim().toLowerCase();
+  if (q) {   // a search: the matching tags of every group, each with its group's name
+    const hits = [];
+    for (const [f, label] of FACETS) {
+      const c = counts(f), sel = ui.filters[f] || new Set();
+      for (const v of facetValues(f)) if ((c[v] || sel.has(v)) && (String(valueLabel(f, v)).toLowerCase().includes(q) || String(v).toLowerCase().includes(q)) && hits.length < 80) hits.push(chip(f, v, c[v], sel.has(v), label));
+    }
+    body.innerHTML = hits.length ? sec("Found", `<div class="lb-chips">${hits.join("")}</div>`) : `<div class="lb-fp-none">No tag matches "${esc(fpopQ)}"</div>`;
+    placeFpop(); return;
+  }
   const steal = sec("Steal-worthy", `<div class="lb-seg">${STEAL.map(([v, l]) => `<button data-steal="${v}" class="${ui.minSteal === v ? "on" : ""}" title="${v ? `Only the scenes rated ${l} worth borrowing from` : "Every scene, however it was rated"}">${l}</button>`).join("")}</div>`);
   let out = "";
   if (!ui.coll) {
     const mine = SCENES.some((s) => s.own), mode = showMode();
-    out += sec("Show", `<div class="lb-seg">${SHOWS.filter(([v]) => v !== "mine" || mine || mode === "mine").map(([v, l]) => `<button data-show="${v}" class="${mode === v ? "on" : ""}" title="${SHOW_TIPS[v]}">${l}</button>`).join("")}</div>`);
+    const n = { fav: SCENES.filter((x) => rev(x.key).fav).length, notes: SCENES.filter((x) => rev(x.key).note).length, mine: SCENES.filter((x) => x.own).length };
+    out += sec("Show", `<div class="lb-seg">${SHOWS.filter(([v]) => v !== "mine" || mine || mode === "mine").map(([v, l]) => `<button data-show="${v}" class="${mode === v ? "on" : ""}" title="${SHOW_TIPS[v]}">${l}${v in n ? `<span class="n">${n[v]}</span>` : ""}</button>`).join("")}</div>`);
   }
   let stealDone = false;
   for (const [f, label] of FACETS) {
@@ -789,13 +806,15 @@ function paintFpop() {
   }
   if (!stealDone) out += steal;
   body.innerHTML = out;
+  placeFpop();
+}
+function placeFpop() {
   const btn = $("#filter-btn");
   if (btn) {
     btn.classList.add("is-open");
     const r = btn.getBoundingClientRect(), w = fpop.offsetWidth;
     fpop.style.top = `${r.bottom + 6}px`; fpop.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
   }
-  fpop.scrollTop = top;
   fpopFade();
 }
 

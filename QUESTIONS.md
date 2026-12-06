@@ -155,14 +155,12 @@ is my recommendation.
     engines) and Folder (only when it has folders; the same choice as Boards and Assets). Not kept between visits except
     the folder, as before. Recommend: keep it this small.
 
-41. **Library Filter: the search inside it and Alt-click are gone (fidelity pass).** The prototype's Filter is chips
-    only. Today a search field found a tag by name across every facet, and Alt-click picked "only this one". Every tag
-    is still a chip in the popover (a long facet shows its 12 most used values and **N more**). Recommend: if a large
-    library misses it, let **Search the library** match tag values too (add them to a scene's search text), rather
-    than a second search field.
+41. **Library Filter: the search inside it and Alt-click.** Answered by the 2026-12-06 rule (nothing that works is
+    dropped): both are back inside the prototype's Filter. A field at its top finds a tag in any group (each found
+    chip names its group), and Alt-click keeps only that tag; the foot says so and has **Clear all**.
 
-42. **Library: the counts on Show (Favourites 12, With notes 3) and on Media.** Dropped from sight, as in the
-    prototype; the count of each tag is in its chip's tooltip. Recommend: keep it so.
+42. **Library: the counts on Show and Media.** Back, by the same rule: every chip and Show's Favourites, With notes
+    and Your films carry their count in a quiet number, as today's segments did.
 
 43. **Library card ⋯: Use for scene N.** The prototype's quick buttons start with **Use for scene N**, for a film being
     made beside the Library. This app has no such film on the Library page, so it is left out. Recommend: when the film

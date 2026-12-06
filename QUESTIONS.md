@@ -91,3 +91,38 @@ is my recommendation.
 
 25. **Make a profile from this film: where you land.** Built as the spec says: you stay on the film, with **Open** in the
     toast. Today it opened the new profile's page. Recommend the spec's way: the next step is usually back to the film.
+
+26. **Assets: a Logos kind (the prototype's All, Pictures, Video, Logos, Sound).** Not built: nothing in Spliced knows
+    which picture is a logo. Recommend: leave it out until the digest (`spliced profile digest`) marks logos, then add
+    it as a kind that reads that mark.
+
+27. **Assets: "Use in scene N" on a tile, and dragging a tile onto a film (the prototype's hover).** Not possible from
+    Assets, which has no film open beside it; the film screen's Assets foldout is where it belongs. Recommend: build it
+    there.
+
+28. **Sound: the waveform.** The prototype draws a made-up wave; ours is the file's own, decoded in the browser (two at
+    a time, cached while the page is open). A long library decodes slowly the first time. Recommend: keep the real
+    one; if it is too slow on big projects, have the server write the peaks once beside each sound.
+
+29. **Sound: previous and next in the player.** The prototype's bar has play, the name, the time and the bar; ours keeps
+    ⏮ and ⏭ (and the ↑/↓ keys) because stepping through a list of effects is how people audition them. Recommend: keep.
+
+30. **The REBUILD.md wording.** The brief asked for the founder's name in each row's Why; `tests/test_guard.py` refuses a
+    person's name in a tracked file, so every row says "the founder's design pass". Recommend: keep it that way.
+
+31. **A profile's page: the Default switch moved into the ⋯ menu** ("Make it the default" / "Stop being the default"),
+    with a **Default** badge beside the name. The prototype has no switch. Recommend: keep; making a profile the
+    default is rare, and the badge still says which one is.
+
+32. **A profile's page: In its own words.** PROFILE.md stays free text. When it is only a few lines with an Always and a
+    Never list, it reads as the prototype's two columns (click to write); any other shape shows the text field.
+    Recommend: have the drafting prompt (`importer.py`) write Always and Never as lists, so more profiles read as
+    columns.
+
+33. **Profile cards: the logo as cover.** A card shows a source picture whose name has "logo" in it; otherwise the
+    name in its typeface, as before. The prototype assumes every profile has a logo. Recommend: let the digest mark
+    the logo it found and use that; the file name is the stand-in until then.
+
+34. **A profile's page: the stage under Look.** The prototype shows the logo there; ours keeps the stage that plays the
+    look (the name in its typeface, its palette, its motion), since it is how the motion settings below are previewed.
+    Recommend: keep the stage, and put the logo on it once logos are known (33).

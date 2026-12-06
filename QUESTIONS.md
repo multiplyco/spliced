@@ -136,3 +136,8 @@ is my recommendation.
 36. **A profile's page: the stage under Look.** The prototype shows the logo there; ours keeps the stage that plays the
     look (the name in its typeface, its palette, its motion), since it is how the motion settings below are previewed.
     Recommend: keep the stage, and put the logo on it once logos are known (35).
+
+37. **Settings is a page, not a dialog.** The prototype opens Settings as a sheet over whatever view is open; ours keeps
+    the `#/settings` page (a tab, a place in history, ⌘K and the person menu go there) and draws the sheet's panel on
+    it: the nav of sections, one section, rows as cards. Recommend: keep the page, since a dialog can't be a tab or be
+    linked to a section, and Pro's Account section slots in as one more nav item.

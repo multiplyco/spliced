@@ -195,3 +195,13 @@ classic Build**) while the new screen settles. Everything below is "today in cla
 | Assets foldout: plain search, a hint, 16:10 tiles with the name under, an Add tile | Search with its icon, **Add** in the head, 3:2 tiles with the name on the picture, the prototype's group heads; the Add tile only while this film has none | Prototype |
 | Controls: compact speed buttons, flat steps, volt switches, wide sliders, the whole key list | Sections under lines, a full-width speed control, outlined steps, neutral switches with their key, the time in a well with **Copy** and its key, thin sliders, and one line of the main keys (every key in its tooltip) with **Change them in Settings** | Prototype |
 | Note cards on the card colour; "Waiting to send" in amber | On the raised colour; "Waiting to send" in grey, "Partly done" in amber | Prototype |
+
+### Settings (`app.js` `renderSettings`, `settingsNav`; `web/shell.css`; `docs/search-and-settings.md`)
+
+| Today | Now | Why |
+| --- | --- | --- |
+| One long page of ten sections, each a heading in small capitals over rows split by lines | A panel with a nav of sections at its left and one section beside it, the choice kept in the address (`#/settings?sec=keys`); Help and the film screen's **Change them in Settings** open Keyboard shortcuts | Prototype: Settings as a nav of sections |
+| Ten sections: Workspace, Spliced, This machine, Service keys, Links, Usage analytics, Appearance, Library, Build, Keyboard shortcuts | Seven: Workspace, Appearance (theme, grain, hover play, card details, control sounds, panel sizes), Keyboard shortcuts, Service keys, Links, Usage analytics, Help (Setup, Welcome, Glossary, explainers, the version and Check for updates) | Prototype: Appearance, Keyboard shortcuts and Help; Library's and Build's single settings are how the app looks and sounds |
+| Rows as lines across the page | Rows as cards (the title, a line under it, the control at the right) on the app's colour inside the raised panel | Prototype |
+| On and Off as a two-button control | A neutral switch (the text colour when on), for grain, hover play and control sounds | Prototype |
+| Theme as words | Dark, Light and System with their icons | Prototype |

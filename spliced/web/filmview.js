@@ -1117,7 +1117,7 @@ function sideControls(body) {
   $('[data-a="vol"]', body).oninput = (e) => { vol = +e.target.value; store.set("cr.fvVol", vol); if (!soundOn && vol > 0) setSound(true); applySound(); };
   $('[data-a="rmute"]', body)?.addEventListener("click", () => { refMuted = !refMuted; store.set("cr.fvRefMuted", refMuted); if (!refMuted && !soundOn) setSound(true); applyRefSound(); paintControls(); });
   $('[data-a="rvol"]', body)?.addEventListener("input", (e) => { refVol = +e.target.value; store.set("cr.fvRefVol", refVol); if (refMuted) { refMuted = false; store.set("cr.fvRefMuted", false); } applyRefSound(); });
-  $('[data-a="keys"]', body).onclick = () => { location.hash = "#/settings"; setTimeout(() => document.querySelector("#keys, .keys")?.scrollIntoView({ block: "start" }), 300); };
+  $('[data-a="keys"]', body).onclick = () => { location.hash = "#/settings?sec=keys"; };
   lastCt = "";
 }
 const paintControls = () => { if (side === "controls" && $(".fv-side-body")?.dataset.t === "controls") paintSideBody(); };

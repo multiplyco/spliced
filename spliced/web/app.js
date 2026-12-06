@@ -2538,38 +2538,38 @@ function renderSettings() {
   main.append(h(`<div class="view-head"><h1>Settings</h1></div>`));
   const seg = (k, opts) => `<div class="seg" data-pref="${k}">${opts.map(([v, l]) => `<button data-v="${v}" class="${pref(k) === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const theme = themeMode();
+  const sw = (k, label) => `<button class="set-switch ${pref(k) === "1" ? "on" : ""}" role="switch" aria-checked="${pref(k) === "1"}" data-sw="${k}" title="${esc(label)}" aria-label="${esc(label)}"><i></i></button>`;
+  // one section at a time, picked from the nav (#/settings?sec=appearance), as the prototype's Settings has it
   const page = h(`<div class="set">
-    <section class="set-ws"><h2>Workspace</h2><p class="set-lead">Each workspace has its own library, boards and films: one per client, for instance, keeps their work apart.</p></section>
-    <section><h2>Spliced</h2>
-      <div class="set-row"><div><b>Version ${esc(window.Changelog?.version() || "")}</b><span>What changed is under What's new, at the foot of the sidebar</span></div><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button></div>
+    <nav class="set-nav" aria-label="Settings sections"></nav>
+    <div class="set-main">
+    <section class="set-ws" data-sec="workspace" data-icon="folder"><h2>Workspace</h2><p class="set-lead">Each workspace has its own library, boards and films: one per client, for instance, keeps their work apart.</p></section>
+    <section data-sec="appearance" data-icon="sun-moon"><h2>Appearance</h2>
+      <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg seg-theme" data-theme>${[["dark", "Dark", "moon"], ["light", "Light", "sun"], ["system", "System", "monitor"]].map(([v, l, i]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}" title="${l}">${icon(i)}${l}</button>`).join("")}</div></div>
+      <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${sw("grain", "Film grain over the app's surfaces")}</div>
+      <div class="set-row"><div><b>Play clips when I hover them</b><span>A scene's clip loops while the pointer is on it, in the Library and the Films grid</span></div>${sw("hoverPlay", "Play clips on hover")}</div>
+      <div class="set-row"><div><b>Card details</b><span>Title, brand and time on hover, or always under the picture</span></div>${seg("cardDetails", [["hover", "On hover"], ["always", "Always"]])}</div>
+      <div class="set-row"><div><b>Control sounds</b><span>Soft clicks when you press the keys, slide the switch or turn the knobs in the transport bar. Quiet while a film plays with its sound on</span></div>${sw("sounds", "Control sounds")}</div>
+      <div class="set-row"><div><b>Panel sizes</b><span>The sidebar and the scene panel are resized by dragging their edge</span></div><button class="icon-btn sm" data-a="reset-sizes">Reset sizes</button></div>
     </section>
-    <section><h2>This machine</h2>
-      <div class="set-row"><div><b>Setup</b><span>What Spliced can do here now, and the step that unlocks the next thing</span></div><a class="icon-btn sm" href="#/setup">Open Setup</a></div>
+    <section data-sec="keys" data-icon="keyboard"><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-keys"></div>
+      <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></section>
+    <section data-sec="service-keys" data-icon="lock"><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file.${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-apikeys"></div></section>
+    <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p>
+      <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
+    </section>
+    <section data-sec="usage" data-icon="sliders"><h2>Usage analytics</h2><div class="set-usage"></div></section>
+    <section data-sec="help" data-icon="circle-help"><h2>Help</h2>
+      <div class="set-row"><div><b>Setup</b><span>What Spliced can do on this machine now, and the step that unlocks the next thing</span></div><a class="icon-btn sm" href="#/setup">Open Setup</a></div>
       <div class="set-row"><div><b>Welcome</b><span>How Spliced works, in three steps</span></div><button class="icon-btn sm" data-a="welcome">Show it</button></div>
       <div class="set-row"><div><b>Glossary</b><span>Beat, board, take, bed, stem and the rest, in plain terms</span></div><button class="icon-btn sm" data-a="glossary">Open it</button></div>
       <div class="set-row"><div><b>View explainers</b><span>The few lines under a view's heading the first time you open it</span></div><button class="icon-btn sm" data-a="explainers">Show them again</button></div>
+      <div class="set-row"><div><b>Version ${esc(window.Changelog?.version() || "")}</b><span>What changed is under What's new, at the foot of the sidebar</span></div><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button></div>
     </section>
-    <section><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file.${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-apikeys"></div></section>
-    <section><h2>Links</h2><p class="set-lead set-signin-what"></p>
-      <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
-    </section>
-    <section><h2>Usage analytics</h2><div class="set-usage"></div></section>
-    <section><h2>Appearance</h2>
-      <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg" data-theme>${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([v, l]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
-      <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${seg("grain", [["1", "On"], ["0", "Off"]])}</div>
-      <div class="set-row"><div><b>Panel sizes</b><span>The sidebar and the scene panel are resized by dragging their edge</span></div><button class="icon-btn sm" data-a="reset-sizes">Reset sizes</button></div>
-    </section>
-    <section><h2>Library</h2>
-      <div class="set-row"><div><b>Card details</b><span>Title, brand and time on hover, or always under the picture</span></div>${seg("cardDetails", [["hover", "On hover"], ["always", "Always"]])}</div>
-      <div class="set-row"><div><b>Play clips on hover</b><span>A scene's clip loops while the pointer is on it</span></div>${seg("hoverPlay", [["1", "On"], ["0", "Off"]])}</div>
-    </section>
-    <section><h2>Build</h2>
-      <div class="set-row"><div><b>Control sounds</b><span>Soft clicks when you press the keys, slide the switch or turn the knobs in the transport bar. Quiet while a film plays with its sound on</span></div>${seg("sounds", [["1", "On"], ["0", "Off"]])}</div>
-    </section>
-    <section><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-keys"></div>
-      <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></section>
+    </div>
   </div>`);
   main.append(page);
+  settingsNav(page);
   workspaceSection(page);
   $('[data-a="welcome"]', page).onclick = () => window.Welcome?.open();
   const upd = $('[data-a="upd"]', page);
@@ -2597,6 +2597,7 @@ function renderSettings() {
   $('[data-a="glossary"]', page).onclick = () => window.Tips?.glossary();
   $('[data-a="explainers"]', page).onclick = () => { window.Explain?.reset(); toast("Each view explains itself again, once"); };
   page.querySelectorAll("[data-pref]").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => { setPref(g.dataset.pref, b.dataset.v); g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); if (g.dataset.pref === "sounds" && b.dataset.v === "1") window.HW?.sound.play("clack"); })));   // turning the sounds on lets you hear one
+  page.querySelectorAll("[data-sw]").forEach((b) => (b.onclick = () => { const on = pref(b.dataset.sw) !== "1"; setPref(b.dataset.sw, on ? "1" : "0"); b.classList.toggle("on", on); b.setAttribute("aria-checked", on); if (b.dataset.sw === "sounds" && on) window.HW?.sound.play("clack"); }));
   page.querySelectorAll(".seg[data-theme] button").forEach((b) => (b.onclick = () => { localStorage.setItem("cr.theme", b.dataset.v); applyTheme(); page.querySelectorAll(".seg[data-theme] button").forEach((x) => x.classList.toggle("on", x === b)); }));
   $('[data-a="reset-sizes"]', page).onclick = () => { ["cr.sidebarW", "cr.detailW"].forEach((k) => localStorage.removeItem(k)); document.documentElement.style.removeProperty("--sidebar-w"); document.documentElement.style.removeProperty("--detail"); toast("Panel sizes reset"); };
   $('[data-a="reset-keys"]', page).onclick = () => { KB.reset(); paintKeys(); toast("Shortcuts reset"); };
@@ -2651,7 +2652,7 @@ function renderSettings() {
   // service keys (apikeys.py): pasted here, saved in .env, never shown again
   const keyList = $(".set-apikeys", page);
   window.ApiKeys.list().then((keys) => {
-    if (!keys.length) { keyList.closest("section")?.remove(); return; }   // every service is turned off here (a plug-in: SP.allows)
+    if (!keys.length) { keyList.closest("section")?.remove(); settingsNav(page); return; }   // every service is turned off here (a plug-in: SP.allows)
     for (const k of keys) {
       const row = h(`<div class="set-row"><div><b>${esc(k.name)}</b><span>${esc(k.what)}</span></div></div>`);
       row.append(window.ApiKeys.control(k));
@@ -2764,7 +2765,7 @@ document.addEventListener("keydown", (e) => {
 function toggleHelp() {
   const x = $(".help"); if (x) { x.remove(); return; }
   const groups = [...new Set(KB.DEFS.map((d) => d[0]))];
-  const el = h(`<div class="help">${groups.map((g) => `<h3>${esc(g)}</h3><dl>${KB.DEFS.filter((d) => d[0] === g).map((d) => `<dt>${KB.keycaps(d[1])}</dt><dd>${esc(d[2])}</dd>`).join("")}</dl>`).join("")}<p class="help-foot"><a href="#/settings">Change them in Settings</a></p></div>`);
+  const el = h(`<div class="help">${groups.map((g) => `<h3>${esc(g)}</h3><dl>${KB.DEFS.filter((d) => d[0] === g).map((d) => `<dt>${KB.keycaps(d[1])}</dt><dd>${esc(d[2])}</dd>`).join("")}</dl>`).join("")}<p class="help-foot"><a href="#/settings?sec=keys">Change them in Settings</a></p></div>`);
   $("a", el).onclick = () => el.remove();
   document.body.append(el);
 }
@@ -3205,6 +3206,20 @@ if (SP.native) {
 // list is its own menu (SP.native "projects"); a browser lists them from the server (/api/projects), and choosing one
 // starts its app if it isn't running and takes this tab there.
 CR.command?.({ id: "app.projects", title: "Switch workspace", hint: "Go to another workspace, or make a new one", group: "App", run: () => (location.hash = "#/settings") });
+// Settings' nav: a button per section (its h2 and data-icon), one section shown, the choice kept in the hash (?sec=)
+function settingsNav(page) {
+  const nav = $(".set-nav", page), secs = [...page.querySelectorAll(".set-main > section[data-sec]")];
+  const want = nav.querySelector("button.on")?.dataset.sec || new URLSearchParams(location.hash.split("?")[1] || "").get("sec");
+  const show = (k) => {
+    const on = secs.find((x) => x.dataset.sec === k) || secs[0];
+    secs.forEach((x) => (x.hidden = x !== on));
+    nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.sec === on.dataset.sec));
+    return on.dataset.sec;
+  };
+  nav.innerHTML = secs.map((x) => { const l = $("h2", x).textContent; return `<button data-sec="${x.dataset.sec}" title="${esc(l)}">${icon(x.dataset.icon || "settings")}${esc(l)}</button>`; }).join("");
+  nav.querySelectorAll("button").forEach((b) => (b.onclick = () => { const k = show(b.dataset.sec); history.replaceState(null, "", `#/settings?sec=${k}`); }));
+  show(want);
+}
 function workspaceSection(page) {
   const sec = $(".set-ws", page); if (!sec) return;
   const name = SPLICED.project || "This workspace";

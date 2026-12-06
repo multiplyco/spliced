@@ -41,13 +41,17 @@ Several places can be open at once, each keeping its own route and scroll. <kbd>
 
 The row at the foot of the sidebar, under What's new and Share feedback, is you (or, with no one signed in, the project). Its menu has **Settings** (<kbd>⌘</kbd> <kbd>,</kbd>), **Appearance** (Dark, Light or System), **Keyboard shortcuts** and **Welcome**. In the Mac app, <kbd>⌘</kbd> <kbd>,</kbd> opens the app's own settings instead.
 
-| Setting | What it is |
+Settings has a list of sections down its left side; pick one and it shows beside the list. Each setting is a row: what it is, a line on what it does, and its control at the right. Switches turn a setting on or off.
+
+| Section | What is in it |
 | --- | --- |
-| Theme | System, light or dark |
+| Workspace | The workspace you are in and the others you have opened, and a new one by its name. Above |
+| Appearance | Theme (Dark, Light or System), film grain, playing clips when you hover them, card details, the soft sounds of the transport bar's controls, and **Reset sizes** for the panels |
 | Keyboard shortcuts | Click a shortcut, then press the key you want. Stored in this browser. **Reset all shortcuts** puts them back |
 | Service keys | Paste a key for voice-over or a footage library. See [Setup](setup.md) |
+| Links | Whether Spliced may use a browser's sign-in for links whose video only shows to a signed-in account. Off until you pick a browser |
 | Usage analytics | Whether anonymous usage is shared with Spliced's makers. Off until you choose. Below |
-| Version | Which Spliced is running, and the exact build when it runs from a checkout. **Check for updates** asks whether a newer one is out |
+| Help | Setup, the welcome, the [Glossary](glossary.md), view explainers again, and the version: which Spliced is running, with **Check for updates** |
 
 ## Usage analytics
 

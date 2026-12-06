@@ -312,7 +312,7 @@ def plugin_seams(browser, tmp, env):
         page.evaluate("() => { location.hash = '#/settings' }")
         page.wait_for_selector("#main .view-head h1:has-text('Settings')", timeout=5000)
         page.wait_for_timeout(800)
-        check("with stock and a generated voice off, Settings has no Service keys", page.evaluate("() => ![...document.querySelectorAll('#main h2')].some(h => h.textContent === 'Service keys')"), "")
+        check("with stock and a generated voice off, Settings has no Service keys", page.evaluate("() => ![...document.querySelectorAll('#main h2, .set-nav button')].some(h => h.textContent === 'Service keys')"), "")
         page.evaluate("() => { location.hash = '#/assets?q=city' }")
         page.wait_for_selector("#main .as-search input", timeout=8000)
         page.wait_for_timeout(1200)
@@ -543,7 +543,7 @@ def main():
             page.wait_for_timeout(500)
             page.click('#main .explain [data-a="all"]')
             check("Hide all of these puts every one away", all(explainer(v) is None for v in ("#/boards", "#/build", "#/assets", "#/build/demo")), "")
-            page.evaluate("h => { location.hash = h }", "#/settings")
+            page.evaluate("h => { location.hash = h }", "#/settings?sec=help")
             page.wait_for_selector('.set [data-a="explainers"]', timeout=5000)
             page.click('.set [data-a="explainers"]')
             check("Settings brings them back", (explainer("#/scenes") or {}).get("key") == "scenes" and (explainer("#/build") or {}).get("key") == "build", "")
@@ -741,7 +741,7 @@ def main():
             page.evaluate("() => fetch('/api/productions/demo').then((r) => r.json()).then((p) => Promise.all((p.pins || []).map((x) => fetch('/api/productions/demo/pins/' + x.id, { method: 'DELETE' }))))")
 
             # Settings says which Spliced this is, and What's new, at the foot of the sidebar, lists what changed in a sheet that scrolls
-            page.evaluate("h => { location.hash = h }", "#/settings")
+            page.evaluate("h => { location.hash = h }", "#/settings?sec=help")
             page.wait_for_selector('.set [data-a="upd"]', timeout=5000)
             page.wait_for_function("() => !document.querySelector('#nav-whatsnew .nav-new').hidden", timeout=5000)
             about = page.evaluate("() => ({ row: document.querySelector('.set [data-a=\"upd\"]').closest('.set-row').innerText, news: document.querySelector('#nav-whatsnew').innerText, end: !!document.querySelector('#nav-whatsnew').closest('.sidebar .sb-end') })")
@@ -1231,6 +1231,10 @@ def main():
                                     "make: !!document.querySelector('.set-ws .ws-new input'), logo: !!document.querySelector('.sb-head .brand .lockup'), old: !!document.querySelector('#sb-proj, #ws')})")
                 check("Settings lists the workspaces, this one marked, offers a new one by name, and the logo stays", ws["rows"][0] == "my films" and ws["here"] == "my films" and "Fixture" in ws["rows"]
                       and ws["make"] and ws["logo"] and not ws["old"], str(ws))
+                # Settings shows one section at a time, picked from its nav, the choice kept in the address
+                empty.click('.set-nav [data-sec="help"]')
+                sec = empty.evaluate("() => ({shown: [...document.querySelectorAll('.set-main > section')].filter(x => !x.hidden).map(x => x.dataset.sec), on: document.querySelector('.set-nav button.on')?.dataset.sec, hash: location.hash})")
+                check("Settings' nav shows one section and keeps it in the address", sec["shown"] == ["help"] and sec["on"] == "help" and sec["hash"].endswith("?sec=help"), str(sec))
                 empty.keyboard.press("Escape")
                 empty.click('.set [data-a="welcome"]')
                 empty.wait_for_selector(".wl-sheet .wl-step", timeout=5000)

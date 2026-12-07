@@ -89,6 +89,7 @@ The **Controls** tab holds what you set while you watch: the speed (0.25, 0.5, 1
 | <kbd>↑</kbd> and <kbd>↓</kbd> | Faster, slower |
 | <kbd>L</kbd> | Loop this scene |
 | <kbd>H</kbd> | Show or hide the reference |
+| <kbd>S</kbd> | The reference in step with the scene, or at its own pace |
 | <kbd>B</kbd> | Before: the last version of this scene |
 | <kbd>N</kbd> | A note at this moment |
 | <kbd>T</kbd> | Copy the exact time |

@@ -444,7 +444,8 @@ function closeMenu() { if (menuEl) { if (menuEl._anchor) { menuEl._anchor.classL
 function menuOutside(e) { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }
 function menu(anchor, items, onPick) {
   closeMenu();
-  menuEl = h(`<div class="menu" role="menu">${items.map((it) => `${it.sep ? `<i class="menu-sep"></i>` : ""}<button role="menuitem" data-v="${esc(it.value)}" class="${it.on ? "on" : ""} ${it.danger ? "danger" : ""}">${it.html}${it.hint ? `<kbd>${esc(it.hint)}</kbd>` : ""}${it.on ? icon("check") : ""}</button>`).join("")}</div>`);
+  // an item with `head` is words, not a choice: a line at the top of the menu (what it is about, a warning)
+  menuEl = h(`<div class="menu" role="menu">${items.map((it) => it.head ? `${it.sep ? `<i class="menu-sep"></i>` : ""}<div class="menu-head ${esc(it.cls || "")}" ${it.title ? `title="${esc(it.title)}"` : ""}>${it.html}</div>` : `${it.sep ? `<i class="menu-sep"></i>` : ""}<button role="menuitem" data-v="${esc(it.value)}" class="${it.on ? "on" : ""} ${it.danger ? "danger" : ""}">${it.html}${it.hint ? `<kbd>${esc(it.hint)}</kbd>` : ""}${it.on ? icon("check") : ""}</button>`).join("")}</div>`);
   menuEl.querySelectorAll("button").forEach((b) => (b.onclick = () => { closeMenu(); onPick(b.dataset.v); }));
   document.body.append(menuEl);
   const r = anchor.getBoundingClientRect(), w = menuEl.offsetWidth, mh = menuEl.offsetHeight;

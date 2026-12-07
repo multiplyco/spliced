@@ -11,7 +11,11 @@ const icon = window.icon;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const T = (w, l) => (SP.term ? SP.term(w, l) : esc(l || w));
 const ago = (s) => { const d = Date.now() / 1000 - s; return d < 60 ? "just now" : d < 3600 ? `${Math.floor(d / 60)} min ago` : d < 86400 ? `${Math.floor(d / 3600)} h ago` : `${Math.floor(d / 86400)} d ago`; };
-const whenAt = (iso) => { if (!iso) return ""; const d = new Date(iso.includes("T") ? iso : `${iso}T00:00:00`); return isNaN(d) ? "" : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); };
+const whenAt = (iso, long = false) => {   // "23 Nov, 14:02" (long: "Monday 23 November 2026, 14:02"); a date with no time stays a date
+  if (!iso) return ""; const timed = iso.includes("T"), d = new Date(timed ? iso : `${iso}T00:00:00`); if (isNaN(d)) return "";
+  const o = long ? { weekday: "long", day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "short", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) };
+  return d.toLocaleString(undefined, timed ? { ...o, hour: "numeric", minute: "2-digit" } : o);
+};
 async function call(path, opts) {
   const r = await fetch(path, opts);
   const j = await r.json().catch(() => ({}));
@@ -62,6 +66,21 @@ const seen = () => store.get(seenKey(), {});
 const isNew = (b) => !!b.changed && (seen()[b.id] || 0) < b.changed - 0.5 && !building(b);
 function markSeen(b) { const s = seen(); s[b.id] = Date.now() / 1000; store.set(seenKey(), s); paintScenes(); }
 const borrows = () => P.beats.some((b) => (b.refs || []).length);
+/* the film's sections (film.py works them out from the scenes' titles, or a scene's own act): runs of scenes that share
+   one. Only a film with more than one has any */
+function actsOf() {
+  const out = [];
+  P.beats.forEach((b, i) => { const a = b.act || ""; if (!out.length || out[out.length - 1].name !== a) out.push({ name: a, from: i, to: i }); else out[out.length - 1].to = i; });
+  return out.length > 1 ? out : [];
+}
+const actSpan = (a) => { const b0 = P.beats[a.from], b1 = P.beats[a.to]; return `${a.to > a.from ? `scenes ${b0.n} to ${b1.n}` : `scene ${b0.n}`}${b0.start != null && b1.start != null ? `, ${fmtT(win(b0)[0])} to ${fmtT(win(b1)[1])}` : ""}`; };
+/* what is out of date, as classic Build says it: the plan's own warnings, then the render on screen against the plan */
+function warnings() {
+  const w = [...(P.warnings || [])];
+  if (R && !R.live && R.stale) w.push(`${short(R)} was rendered with different scene times than the plan has now: render again to see the current cut`);
+  else if (R && !R.live && R.code_newer) w.push(`The film's code changed after ${short(R)} was rendered`);
+  return w;
+}
 
 /* ---------- notes: the film's pins. Waiting (saved, not handed to an AI yet), with your AI, done ---------- */
 const pins = () => P?.pins || [];
@@ -99,6 +118,68 @@ function notesPrompt(ids) {
     `\`${SP.cmd("film")} context ${P.slug}\` has the plan scene by scene, what each borrows, and every open note.`,
     ...(styleLine() ? [styleLine()] : []),
   ].join("\n");
+}
+/* one scene for an AI: where it is, its neighbours, its plan, what it borrows, its notes and the work loop (classic
+   Build's Build / Fix prompt). A plug-in may take it instead of the clipboard (SP.slot "film.scene-ask") */
+const trIn = (b) => b.transition_in || b.transition || "";
+const copyChanged = (b) => !!b.copy && !!b.in_film && norm(b.copy) !== norm(b.in_film);
+const voChanged = (b) => !!b.vo && norm(b.vo) !== norm(spokenText(b));
+const whereIs = (b) => P.engine === "remotion"
+  ? `${P.dir}/ (beat \`${b.id}\` in storyboard.json; its times are cues.json scenes.${Array.isArray(b.cue) ? b.cue.join(" + ") : b.cue || b.id})`
+  : `${P.dir}/ (scene ${b.n} in ${String(P.storyboard || "").split("/").pop() || "the plan"}${b.src ? `, ${b.src}` : ""})`;
+const refName = (k) => { const s = BY_KEY[k]; return !s ? k : s.upload ? s.title || "an upload" : `${FILMS[s.film]?.title || s.film}, scene ${+((s.id || "").replace(/\D/g, "")) || s.id}`; };
+const refLines = (b) => (b.refs || []).map((k) => { const s = BY_KEY[k]; return !s ? `- \`${k}\` (not in the library)` : s.upload ? `- \`${k}\` ${s.title || "an upload"} (${s.upload.file})` : `- \`${k}\` ${s.title || ""} (library/references/${s.film}/breakdown.md#${s.id})`; });
+const scriptLines = (b) => [
+  copyChanged(b) && `- scene ${b.n} \`${b.id}\` on screen: "${b.copy}" (the film shows "${b.in_film}")`,
+  voChanged(b) && `- scene ${b.n} \`${b.id}\` spoken: "${b.vo}" (${(b.spoken || []).length ? `recorded: "${spokenText(b)}"` : "not recorded yet"})`,
+].filter(Boolean);
+function scenePrompt(b) {
+  const prev = P.beats[b.n - 2], next = P.beats[b.n], mine = openNotes().filter((x) => x.beat === b.id).sort((x, y) => x.t - y.t);
+  const fixing = !!(b.review || mine.length), [a, e] = b.start == null ? [null, null] : win(b);
+  const when = a == null ? "" : `, film time ${tsf(a)} to ${tsf(e)}`;
+  const mark = `${SP.cmd("film")} mark ${P.slug} ${b.id} review${fixing ? ' --done "<what you changed>"' : ""}`;
+  return [
+    fixing ? `/make-film Notes on scene ${b.n} of ${P.beats.length}, "${b.title}", in ${whereIs(b)}${when}${R && !R.live ? `, seen in ${R.name}` : ""}${b.review ? `:\n\n${b.review}` : "."}`
+      : `/make-film Build scene ${b.n} of ${P.beats.length}, "${b.title}", in ${whereIs(b)}${when}.`,
+    locked(b) && `This scene is locked: ask the person before changing it.`,
+    styleLine(),
+    `Read the whole plan first (${P.storyboard}) so this scene picks up from ${prev ? `scene ${prev.n} "${prev.title}"` : "the opening frame"} and hands off into ${next ? `scene ${next.n} "${next.title}"` : "the end"}. Leave the other scenes as they are.`,
+    actsOf().length && b.act && `Section: ${b.act}`,
+    b.on_screen && `On screen: ${b.on_screen}`,
+    scriptCopy(b) && `Words on screen: ${scriptCopy(b)}`,
+    scriptVo(b) && `Spoken: ${scriptVo(b)}`,
+    b.roles?.length && `Motion roles: ${b.roles.join(", ")}`,
+    trIn(b) && `Transition in: ${trIn(b)}`,
+    b.blueprint && `Blueprint: ${b.blueprint}`,
+    b.sound && `Sound: ${b.sound}`,
+    b.notes && `Plan notes: ${b.notes}`,
+    (b.refs || []).length && `What it borrows (read each one's breakdown section before building):\n${refLines(b).join("\n")}`,
+    mine.length && `Notes on this scene, each at its exact moment:\n${mine.map(exactLine).join("\n")}\nWhen a change fixes a note, close it in the same step: \`${SP.cmd("film")} done ${P.slug} <ids> --done "<what you changed>"\`. If a note is only partly done, leave it open and say what is left: \`${SP.cmd("film")} note-reply ${P.slug} <id> "..."\`.`,
+    scriptLines(b).length && `Script changes (the plan says one thing, the film another):\n${scriptLines(b).join("\n")}`,
+    b.log?.length && `Earlier notes on this scene:\n${b.log.map((l) => `- ${l.at || ""}${l.render ? ` (${l.render})` : ""}: "${l.note}" -> ${l.done}`).join("\n")}`,
+    P.engine === "remotion"
+      ? `Work loop: \`${SP.cmd("film")} mark ${P.slug} ${b.id} wip\`, build it, \`${SP.cmd("film")} render ${P.slug} --beat ${b.id}\`, then \`${SP.cmd("film")} sheet ${P.slug} --beat ${b.id}\` and look at the sheet (plan, reference and render side by side). When the scene matches its plan: \`${mark}\`.`
+      : `Render as the project's AGENTS.md says, check it with \`${SP.cmd("film")} sheet ${P.slug} --beat ${b.id}\` (plan and render side by side), then \`${mark}\`.`,
+  ].filter(Boolean).join("\n\n");
+}
+/* the plan, scene by scene, as words to paste anywhere (what `film status` and classic Build's Beats tab show) */
+function planMarkdown() {
+  const acts = actsOf().length > 0;
+  const out = [`# ${P.title}: the plan, scene by scene`, ""];
+  if (P.message) out.push(P.message, "");
+  out.push(`Plan: ${P.storyboard}${P.style ? ` · ${P.style === "none" ? "no profile (each scene recreates its reference)" : `profile ${window.Profiles?.get(P.style)?.name || P.style}`}` : ""}${P.board ? ` · from the board ${P.board}` : ""}`, "");
+  let act = null;
+  for (const b of P.beats) {
+    if (acts && b.act !== act) { act = b.act; out.push(`## ${act}`, ""); }
+    const [a, e] = b.start == null ? [null, null] : win(b);
+    out.push(`${acts ? "###" : "##"} ${b.n}. ${b.title}${a == null ? "" : ` (${tsf(a)} to ${tsf(e)}, ${(e - a).toFixed(1)} s)`}${locked(b) ? " [locked]" : ""}`);
+    const rows = [["On screen", b.on_screen], ["Words on screen", scriptCopy(b)], ["Spoken", scriptVo(b)], ["Motion roles", (b.roles || []).join(", ")], ["Transition in", trIn(b)],
+      ["Borrows", (b.refs || []).map((k) => `${k} (${refName(k)})`).join("; ")], ["Blueprint", b.blueprint], ["Sound", b.sound], ["Plan notes", b.notes], ["Note on the scene", b.review]];
+    for (const [k, v] of rows) if (v) out.push(`- ${k}: ${String(v).replace(/\n+/g, " ")}`);
+    for (const x of openNotes().filter((y) => y.beat === b.id).sort((y, z) => y.t - z.t)) out.push(`- Open note at ${tsf(x.t)}: ${x.note}`);
+    out.push("");
+  }
+  return out.join("\n").trim() + "\n";
 }
 async function markSent(ids) {
   if (!P || !ids?.length) return pins();
@@ -321,7 +402,7 @@ function paneFor(b, key, force) {
   }
   applyRefSound();
   const n = +((s.id || "").replace(/\D/g, "")) || s.id;
-  cap.innerHTML = `<span class="fv-cap-t">${icon("git-compare")}<span>${s.upload ? `<b>${esc(s.title || "An upload")}</b>` : `<a href="#/film/${esc(s.film)}" title="Open ${esc(film.title)} in the Library"><b>${esc(film.title)}</b></a>`}<small>${s.upload ? "Your upload" : `Scene ${esc(n)}`}${s.end != null ? `, ${(s.end - s.start).toFixed(1)} s` : ""} · <button class="linkish" data-a="bd" title="How this scene moves and how to recreate it">Breakdown</button></small></span></span>
+  cap.innerHTML = `<span class="fv-cap-t">${icon("git-compare")}<span>${s.upload ? `<b>${esc(s.title || "An upload")}</b>` : `<a href="#/film/${esc(s.film)}" title="Open ${esc(film.title)} in the Library"><b>${esc(film.title)}</b></a>`}<small title="${esc(`${s.upload ? "Your upload" : `${film.title}, scene ${n}`}${s.title ? `: ${s.title}` : ""}${s.end != null ? `, ${tsf(s.start)} to ${tsf(s.end)}` : ""}`)}">${s.upload ? "Your upload" : `Scene ${esc(n)}`}${s.end != null ? `, ${(s.end - s.start).toFixed(1)} s` : ""} · <button class="linkish" data-a="bd" title="How this scene moves and how to recreate it">Breakdown</button></small></span></span>
     <span class="spacer"></span><button class="icon-btn ghost sm" data-a="swap" title="Pick a different scene, or add one to mix (opens the Library)">${icon("arrow-left-right")}Swap</button><button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference (${KB.get("fvRef").map(KB.label).join(" or ")})">${icon("eye-off")}</button>`;
   $('[data-a="swap"]', cap).onclick = () => picker(b);
   $('[data-a="hide"]', cap).onclick = () => setRefShown(false);
@@ -338,20 +419,35 @@ function showBefore() {
   if (paneMode === "before") { paneMode = "ref"; paneFor(b, null, true); paintStage(); return; }
   paneMode = "before"; store.set(`cr.fvRef.${P.slug}`, true); paintStage(); paneFor(b, "@before", true);
 }
-/* a scene's breakdown: what is on screen, how it moves, how to recreate it, and a prompt to copy */
-function breakdown(anchor, s) {
+/* a popover under (or over) what opened it: the reference's Breakdown, a scene's plan. Closes on a click outside or Esc */
+function popover(anchor, html, cls = "") {
   document.querySelector(".fv-pop")?.remove();
-  const film = FILMS[s.film];
-  const rows = [["On screen", s.on_screen || s.description], ["How it moves", s.motion_notes || s.how || (s.motion || []).join(", ")], ["Recreate", s.recreate], ["Signature move", s.signature || s.signature_move]].filter(([, v]) => v);
-  const pop = h(`<div class="fv-pop" role="dialog"><h3>${esc(film?.title || s.film)}, scene ${esc(+((s.id || "").replace(/\D/g, "")) || s.id)}</h3>
-    ${rows.length ? rows.map(([k, v]) => `<div class="fv-bd"><b>${k}</b><p>${esc(v)}</p></div>`).join("") : `<p class="dim">No breakdown written for this scene yet.</p>`}
-    <div class="fv-pop-foot"><a href="#/scene/${esc(s.key)}" title="Open the scene in the Library">Open the scene</a><span class="spacer"></span><button class="linkish" data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene, how it moves and how to recreate it">Copy prompt</button></div></div>`);
+  const pop = h(`<div class="fv-pop ${cls}" role="dialog">${html}</div>`);
   document.body.append(pop);
   const r = anchor.getBoundingClientRect();
   pop.style.left = `${clamp(r.left - 40, 8, innerWidth - pop.offsetWidth - 8)}px`;
-  pop.style.top = `${r.top - pop.offsetHeight - 8 > 8 ? r.top - pop.offsetHeight - 8 : r.bottom + 8}px`;
-  $('[data-a="copy"]', pop).onclick = () => { copy(api.sceneBrief ? api.sceneBrief(s) : `${s.key}: ${s.title}`, `Copied. Paste it to ${SP.ai}.`); pop.remove(); };
-  setTimeout(() => document.addEventListener("mousedown", function out(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener("mousedown", out, true); } }, true));
+  pop.style.top = `${r.top - pop.offsetHeight - 8 > 8 ? r.top - pop.offsetHeight - 8 : Math.min(r.bottom + 8, innerHeight - pop.offsetHeight - 8)}px`;
+  const close = () => { pop.remove(); document.removeEventListener("mousedown", out, true); document.removeEventListener("keydown", esc_, true); };
+  const out = (e) => { if (!pop.contains(e.target)) close(); };
+  const esc_ = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } };
+  setTimeout(() => { document.addEventListener("mousedown", out, true); document.addEventListener("keydown", esc_, true); });
+  pop.close = close;
+  return pop;
+}
+/* a scene's breakdown: what is on screen, how it moves, how to recreate it, and a prompt to copy */
+const refTime = (s) => {   // where the reference is now, as any AI finds it: "demo-one/s01 @ 0:01.20 (f29, 1.20s into the scene)"
+  const film = FILMS[s.film], t = rvid && film && rvid.dataset.file === film.file ? rvid.currentTime : s.start || 0;
+  return stampAt(s.key, t, film?.fps || 30, s.start);
+};
+function breakdown(anchor, s) {
+  const film = FILMS[s.film];
+  const rows = [["On screen", s.on_screen || s.description], ["How it moves", s.motion_notes || s.how || (s.motion || []).join(", ")], ["Recreate", s.recreate], ["Signature move", s.signature || s.signature_move]].filter(([, v]) => v);
+  const pop = popover(anchor, `<h3>${esc(film?.title || s.film)}, scene ${esc(+((s.id || "").replace(/\D/g, "")) || s.id)}</h3>
+    <span class="fv-pop-m">${s.title ? `${esc(s.title)} · ` : ""}${s.end != null ? `${tsf(s.start)} to ${tsf(s.end)} · ${(s.end - s.start).toFixed(1)} s` : ""}</span>
+    ${rows.length ? rows.map(([k, v]) => `<div class="fv-bd"><b>${k}</b><p>${esc(v)}</p></div>`).join("") : `<p class="dim">No breakdown written for this scene yet.</p>`}
+    <div class="fv-pop-foot"><a href="#/scene/${esc(s.key)}" title="Open the scene in the Library">Open the scene</a>${s.upload ? "" : `<button class="linkish" data-a="rtime" title="Copy where the reference is now, with its scene, for any AI">Copy the reference time</button>`}<span class="spacer"></span><button class="linkish" data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene, how it moves and how to recreate it">Copy prompt</button></div>`);
+  $('[data-a="copy"]', pop).onclick = () => { copy(api.sceneBrief ? api.sceneBrief(s) : `${s.key}: ${s.title}`, `Copied. Paste it to ${SP.ai}.`); pop.close(); };
+  $('[data-a="rtime"]', pop)?.addEventListener("click", () => { const t = refTime(s); copy(t, `Copied ${t}`); });
 }
 
 /* ---------- the transport: play, the time, the version, then what is on (speed, loop), the reference, sound, ⋯ ---------- */
@@ -400,6 +496,13 @@ function applySound() { if (vid) { vid.muted = !soundOn; vid.volume = vol * vol;
 function setSound(on) { soundOn = on; if (on && vol < 0.02) { vol = 1; store.set("cr.fvVol", vol); } applySound(); paintTransport(); paintControls(); }
 function applyRefSound() { const v = rvid; if (v) { v.muted = refMuted || !soundOn; v.volume = refVol * refVol; } }
 function setInStep(on) { inStep = on; store.set("cr.fvInStep", on); paintControls(); toast(on ? "The reference plays in step with the scene" : "The reference plays at its own pace", 1400); }
+/* how the reference plays against the scene picked: "Scene 2 is 1.8 s, the reference 2.0 s: it plays at 1.11×" */
+function paceLine() {
+  const s = BY_KEY[refKey], b = P?.beats[sel];
+  if (!s || s.upload || s.end == null || !b || b.start == null) return "";
+  const [a, e] = win(b), mine = e - a, rd = s.end - s.start; if (mine <= 0 || rd <= 0) return "";
+  return inStep ? `Scene ${b.n} is ${mine.toFixed(1)} s, the reference ${rd.toFixed(1)} s: it plays at ${(rd / mine).toFixed(2)}×` : `Scene ${b.n} is ${mine.toFixed(1)} s, the reference ${rd.toFixed(1)} s, played at its own pace`;
+}
 
 /* ---------- tracks: a ruler, the notes, Scenes, Words, Music (read-only) ---------- */
 let SOUND = null;
@@ -533,10 +636,8 @@ function rangeDrag(e, tAt, was) {
   trk.addEventListener("pointermove", mv); trk.addEventListener("pointerup", up); trk.addEventListener("pointercancel", up);
 }
 /* where a clip sits on a lane: its stretch of the film, less a pixel each side so neighbours stand apart */
-/* the film's sections (Hook, Opening, Payoff): where each begins, from the scenes' own `act` */
-function actsOf() { const out = []; let last = ""; P.beats.forEach((b, i) => { const a = (b.act || "").trim(); if (a && a !== last && b.start != null) out.push({ name: a, i }); last = a; }); return out; }
 const span = (a, e) => `left:calc(${(a / D()) * 100}% + 1px);width:calc(${((e - a) / D()) * 100}% - 2px)`;
-const actStart = (b) => { const i = P.beats.indexOf(b); return !!b.act && (i === 0 || (P.beats[i - 1].act || "") !== b.act); };
+const actStart = (b) => actsOf().some((a) => a.name && P.beats[a.from] === b);
 function paintScenes() {
   const row = $("#fv-scenes"); if (!row || !P) return;
   const dur = D();
@@ -789,7 +890,9 @@ function FOLDS() {   // the screen's own, with a plug-in's placed after the one 
 function paintRail() {
   const rail = $(".fv-rail"); if (!rail) return;
   const dotNotes = pins().some((x) => !isDone(x) && (x.replies || []).length && (x.replies[x.replies.length - 1].at || "") > (store.get(`cr.fvNotesSeen.${P.slug}`, "") || ""));
-  rail.innerHTML = FOLDS().map((f) => f.sep ? `<i class="fv-rail-sep"></i>` : `<button class="${fold === f.id ? "on" : ""}" data-f="${esc(f.id)}" title="${esc(f.title || f.label)}">${f.glyph ? `<b class="fv-aa" data-g="${esc(f.glyph)}" aria-hidden="true"></b>` : f.icon ? icon(f.icon) : ""}<span>${esc(f.label)}</span>${f.id === "notes" && dotNotes ? `<em class="fv-dot"></em>` : ""}</button>`).join("");
+  const nOpen = openNotes().length;
+  const tip = (f) => f.id !== "notes" ? f.title || f.label : `${f.title}${nOpen ? `. ${nOpen} open` : ""}${dotNotes ? `, with a new answer from ${SP.ai}` : ""}`;
+  rail.innerHTML = FOLDS().map((f) => f.sep ? `<i class="fv-rail-sep"></i>` : `<button class="${fold === f.id ? "on" : ""}" data-f="${esc(f.id)}" title="${esc(tip(f))}">${f.glyph ? `<b class="fv-aa" data-g="${esc(f.glyph)}" aria-hidden="true"></b>` : f.icon ? icon(f.icon) : ""}<span>${esc(f.label)}</span>${f.id === "notes" && nOpen ? `<em class="fv-count ${dotNotes ? "new" : ""}">${nOpen > 99 ? "99+" : nOpen}</em>` : f.id === "notes" && dotNotes ? `<em class="fv-dot"></em>` : ""}</button>`).join("");
   rail.querySelectorAll("button[data-f]").forEach((b) => (b.onclick = () => setFold(fold === b.dataset.f ? null : b.dataset.f)));
 }
 let foldStop = null;
@@ -808,7 +911,7 @@ function setFold(id, save = true) {
 }
 function paintFold() {
   const f = FOLDS().find((x) => x.id === fold); if (!f) return;
-  $(".fv-fold-head h2").textContent = f.label;
+  $(".fv-fold-head h2").innerHTML = `${esc(f.label)}${f.id === "notes" && openNotes().length ? ` <span class="fv-fold-n" title="Notes no one has dealt with yet">${openNotes().length} open</span>` : ""}`;
   document.querySelector(".fv-fold-head .fv-fold-extra")?.remove();
   const body = $(".fv-fold-body"); body.innerHTML = "";
   if (f.plugin) { try { f.render(body, current()); foldStop = f.stop || null; } catch (e) { console.error(e); body.innerHTML = `<div class="dim">${esc(f.label)} couldn't be shown: ${esc(e.message || e)}</div>`; } return; }
@@ -1085,7 +1188,7 @@ function foldNotes(body) {
 function noteCard(x) {
   const b = sceneOf(x), st = noteState(x), n = noteN(x), v = versionOf(x);
   const el = h(`<div class="fv-note ${st} ${pickedNote === x.id ? "sel" : ""}" data-id="${esc(x.id)}">
-    <div class="fv-note-h"><span class="fv-glyph ${st}">${st === "done" ? icon("check") : n}</span><span class="tc" title="${esc(`${tsf(x.t)}, frame ${Math.round(x.t * fps())}${v ? `, in v${v}` : ""}`)}">${x.end != null ? `${fmtT(x.t)} to ${fmtT(x.end)}` : fmtT(x.t)}</span>${b ? `<span>Scene ${b.n}</span>` : ""}<span class="spacer"></span>${x.by && x.by !== "person" ? `<span class="fv-by" title="${esc(`From ${byName(x.by)}${x.at ? `, ${whenAt(x.at)}` : ""}`)}">${esc(String(byName(x.by)).slice(0, 2))}</span>` : ""}<button class="icon-btn ghost sm sq" data-a="more" title="More: edit, mark done, delete">${icon("ellipsis")}</button></div>
+    <div class="fv-note-h"><span class="fv-glyph ${st}">${st === "done" ? icon("check") : n}</span><span class="tc" title="${esc(`${tsf(x.t)}, frame ${Math.round(x.t * fps())}${v ? `, in v${v}` : ""}`)}">${x.end != null ? `${fmtT(x.t)} to ${fmtT(x.end)}` : fmtT(x.t)}</span>${b ? `<span>Scene ${b.n}</span>` : ""}<span class="spacer"></span>${x.at ? `<span class="fv-when" title="${esc(`${x.by && x.by !== "person" ? `From ${byName(x.by)}` : "Written"} ${whenAt(x.at, true)}`)}">${esc(whenAt(x.at))}</span>` : ""}${x.by && x.by !== "person" ? `<span class="fv-by" title="${esc(`From ${byName(x.by)}${x.at ? `, ${whenAt(x.at)}` : ""}`)}">${esc(String(byName(x.by)).slice(0, 2))}</span>` : ""}<button class="icon-btn ghost sm sq" data-a="more" title="More: edit, mark done, delete">${icon("ellipsis")}</button></div>
     <div class="fv-note-t">${esc(x.note)}</div>
     ${st === "done" ? "" : `<div class="fv-note-s">${STATE_WORDS[st]}</div>`}
     ${(x.replies || []).map((r) => `<div class="fv-reply"><b>${esc(r.by === "person" ? "You" : SP.Ai)}${r.render ? ` · ${esc(r.render.replace(/\.(mp4|mov|webm|m4v)$/i, ""))}` : ""}</b>${esc(r.text)}</div>`).join("")}
@@ -1253,7 +1356,7 @@ async function setNotesMode(m) {
 function sideControls(body) {
   const kk = (id) => KB.keycaps(id);
   const k1 = (id) => KB.get(id).map(KB.label)[0] || "";
-  const keyList = [["fvPlay", "Play or pause"], ["fvSceneNext", "Previous, next scene", "fvScenePrev"], ["fvFrameFwd", "One frame back, forward", "fvFrameBack"], ["fvFaster", "Faster, slower", "fvSlower"], ["fvLoop", "Loop this scene"], ["fvRef", "Show the reference"], ["fvBefore", "Before"], ["fvNote", "Note at this moment"], ["fvTime", "Copy the exact time"], ["fvSound", "Sound on or off"], ["fvFull", "Full screen"]]
+  const keyList = [["fvPlay", "Play or pause"], ["fvSceneNext", "Previous, next scene", "fvScenePrev"], ["fvFrameFwd", "One frame back, forward", "fvFrameBack"], ["fvFaster", "Faster, slower", "fvSlower"], ["fvLoop", "Loop this scene"], ["fvRef", "Show the reference"], ["fvInStep", "The reference in step, or at its own pace"], ["fvBefore", "Before"], ["fvNote", "Note at this moment"], ["fvTime", "Copy the exact time"], ["fvSound", "Sound on or off"], ["fvFull", "Full screen"]]
     .map(([id, l, id2]) => `${id2 ? `${k1(id2)} ` : ""}${k1(id)}: ${l}`).join("\n");
   body.append(h(`<div class="fv-ctl">
     <section class="fv-ctl-sec"><h4>Watch</h4>
@@ -1263,7 +1366,8 @@ function sideControls(body) {
     <div class="fv-ctl-time"><span class="tc" id="fv-ctl-t"></span><span class="spacer"></span><button class="fv-ctl-copy" data-a="copyt" title="Copy the exact time, scene and version for any AI (${KB.get("fvTime").map(KB.label).join(" or ")})">${icon("copy")}Copy</button>${kk("fvTime")}</div></section>
     ${borrows() ? `<section class="fv-ctl-sec"><h4>Reference</h4>
     <div class="fv-ctl-row has-sw"><span class="fv-ctl-l">Show beside the film</span><button class="fv-switch ${refShown() ? "on" : ""}" data-a="ref" role="switch" aria-checked="${refShown()}" title="Show the reference beside the film (${KB.get("fvRef").map(KB.label).join(" or ")})"><i></i></button>${kk("fvRef")}</div>
-    <div class="fv-ctl-row"><span class="fv-ctl-l">Play it</span><div class="seg fv-pace"><button data-p="step" class="${inStep ? "on" : ""}" title="In step: fitted to your scene's length">In step</button><button data-p="own" class="${inStep ? "" : "on"}" title="At its own pace: its real rhythm">Own pace</button></div></div>
+    <div class="fv-ctl-row"><span class="fv-ctl-l">Play it</span><div class="seg fv-pace"><button data-p="step" class="${inStep ? "on" : ""}" title="In step: fitted to your scene's length (${KB.get("fvInStep").map(KB.label).join(" or ")})">In step</button><button data-p="own" class="${inStep ? "" : "on"}" title="At its own pace: its real rhythm (${KB.get("fvInStep").map(KB.label).join(" or ")})">Own pace</button></div>${kk("fvInStep")}</div>
+    <p class="fv-hint fv-pace-now" id="fv-ctl-pace" title="In step fits it to your scene's length. Its own pace shows its real rhythm."></p>
     <p class="fv-hint">In step fits it to your scene's length. Its own pace shows its real rhythm.</p></section>` : ""}
     <section class="fv-ctl-sec"><h4>Listen</h4>
     <div class="fv-ctl-row ln ${soundOn ? "" : "muted"}"><button class="icon-btn ghost sm sq" data-a="mute" title="${soundOn ? "Sound on" : "Sound off"} (${KB.get("fvSound").map(KB.label).join(" or ")})">${icon(soundOn ? "volume-2" : "volume-x")}</button><span class="fv-ctl-l">The film</span><input class="fv-rng" type="range" min="0" max="1" step="0.01" value="${vol}" style="--v:${vol * 100}%" data-a="vol" title="How loud the film plays here"></div>
@@ -1290,6 +1394,8 @@ function paintControlsTime(t) {
   const el = document.getElementById("fv-ctl-t"); if (!el) return;
   const b = P.beats[beatAt(t)], txt = `${tsf(t)}   frame ${Math.round(t * fps())}${b ? `   Scene ${b.n}` : ""}`;
   if (txt !== lastCt) { el.textContent = txt; lastCt = txt; }
+  const pe = document.getElementById("fv-ctl-pace"), pl = pe && paceLine();
+  if (pe && pe.textContent !== pl) { pe.textContent = pl; pe.hidden = !pl; }
 }
 function paintNotes() {
   paintPinRow(); paintRail();
@@ -1347,55 +1453,28 @@ function staleWhy(r) {
   if (!r || r.live) return "";
   return r.stale ? "the plan's timing changed after it was rendered" : r.code_newer ? "the film's code changed after it was rendered" : "";
 }
-const warnings = () => [...(P.warnings || []), ...(staleWhy(R) ? [`${short(R)} is out of date: ${staleWhy(R)}. Ask ${SP.ai} to render again`] : [])];
-/* The plan, scene by scene, as text another AI can read (what the person wrote down, not what is rendered) */
-function planMarkdown() {
-  const rows = P.beats.map((b) => [`## ${b.n}. ${b.title}${b.act ? ` (${b.act})` : ""}${b.start == null ? "" : `, ${tsf(win(b)[0])} to ${tsf(win(b)[1])}`}`,
-    b.on_screen && `On screen: ${b.on_screen}`, scriptCopy(b) && `Words: ${scriptCopy(b)}`, scriptVo(b) && `Voice-over: ${scriptVo(b)}`,
-    b.roles?.length && `Motion roles: ${b.roles.join(", ")}`, b.transition && `Transition in: ${b.transition}`, b.sound && `Sound: ${b.sound}`, b.notes && `Notes: ${b.notes}`,
-    (b.refs || []).length && `Borrows: ${b.refs.map((k) => { const x = BY_KEY[k]; return x ? `${FILMS[x.film]?.title || x.film}, scene ${+((x.id || "").replace(/\D/g, "")) || x.id}` : k; }).join("; ")}`,
-    locked(b) && "Locked: ask before changing it."].filter(Boolean).join("\n"));
-  return [`# ${P.title}: the plan, scene by scene`, P.message && `\n${P.message}`, "", ...rows.flatMap((r) => [r, ""])].filter((x) => x !== false && x != null).join("\n");
-}
-/* A prompt for one scene: its plan, what it borrows, its notes. (A plug-in with a chat swaps it for "Ask about this scene".) */
-function scenePrompt(b) {
-  const prev = P.beats[b.n - 2], next = P.beats[b.n];
-  const mine = pins().filter((x) => x.beat === b.id && !isDone(x));
-  const when = b.start == null ? "" : `, film time ${tsf(win(b)[0])} to ${tsf(win(b)[1])}`;
-  return [
-    mine.length || b.review ? `/make-film Notes on scene ${b.n} of ${P.beats.length}, "${b.title}", in ${P.dir}/${when}${R && !R.live ? `, seen in ${R.name}` : ""}.` : `/make-film Build scene ${b.n} of ${P.beats.length}, "${b.title}", in ${P.dir}/${when}.`,
-    styleLine(),
-    `Read the whole plan first so it picks up from ${prev ? `scene ${prev.n} "${prev.title}"` : "the opening frame"} and hands off into ${next ? `scene ${next.n} "${next.title}"` : "the end"}. Leave the other scenes as they are.`,
-    b.on_screen && `On screen: ${b.on_screen}`, scriptCopy(b) && `Words: ${scriptCopy(b)}`, b.roles?.length && `Motion roles: ${b.roles.join(", ")}`, b.transition && `Transition in: ${b.transition}`, b.sound && `Sound: ${b.sound}`,
-    (b.refs || []).length && `It borrows (read each one's breakdown first): ${b.refs.map((k) => { const x = BY_KEY[k]; return x ? `${FILMS[x.film]?.title || x.film}, scene ${x.id} (${k})` : k; }).join("; ")}`,
-    b.review && `Scene note: ${b.review}`,
-    mine.length && `Notes on its frames:\n${mine.map(exactLine).join("\n")}`,
-    locked(b) && "This scene is locked: ask before changing it.",
-    b.log?.length && `Earlier notes on it:\n${b.log.map((l) => `- ${l.at}${l.render ? ` (${l.render})` : ""}: "${l.note}" -> ${l.done}`).join("\n")}`,
-  ].filter(Boolean).join("\n\n");
+/* A prompt for one scene: a plug-in with a chat may take it (SP.slot "film.scene-ask"), else it is copied */
+function askScene(b) {
+  const text = scenePrompt(b);
+  for (const fn of SP.slots("film.scene-ask")) { try { if (fn({ film: current(), scene: sceneOut(b), prompt: text }) === true) return; } catch (e) { console.error(e); } }
+  copy(text, `Copied. Paste it to ${SP.ai}.`);
 }
 /* About this scene: its plan (what should be on screen, roles, transition in, plan notes), its words, three stills of the
    version on screen (start, middle, end; a click goes there), and the notes it has had. */
 function aboutScene(anchor, b) {
-  document.querySelector(".fv-pop")?.remove();
   const [a, e] = win(b);
   const rows = [["What should be on screen", b.on_screen], ["On screen words", scriptCopy(b)], ["Voice-over", scriptVo(b)], ["Sound", b.sound], ["Plan notes", b.notes], ["Scene note", b.review]].filter(([, v]) => v);
   const chips = [...(b.roles || []), b.transition && `in: ${b.transition}`].filter(Boolean);
   const stills = R && !R.live && a != null ? [0.12, 0.5, 0.88].map((k) => a + (e - a) * k) : [];
-  const pop = h(`<div class="fv-pop fv-about" role="dialog"><h3>Scene ${b.n}: ${esc(b.title || b.id)}</h3>
+  const pop = popover(anchor, `<h3>Scene ${b.n}: ${esc(b.title || b.id)}</h3>
     <div class="dim fv-ab-meta">${[b.act && `Section ${esc(b.act)}`, a != null && `${tsf(a)} to ${tsf(e)}`, locked(b) && "Locked"].filter(Boolean).join(" · ")}</div>
     ${chips.length ? `<div class="fv-ab-chips">${chips.map((c) => `<span class="fv-chip2">${esc(c)}</span>`).join("")}</div>` : ""}
     ${rows.length ? rows.map(([k, v]) => `<div class="fv-bd"><b>${k}</b><p>${esc(v)}</p></div>`).join("") : `<p class="dim">Nothing written in the plan for this scene yet.</p>`}
     ${stills.length ? `<div class="fv-ab-stills">${stills.map((t, i) => `<button data-t="${t}" title="Go to ${tsf(t)}"><img loading="lazy" alt="" src="${SP.frameUrl(R.file, t - (R.offset || 0), 240)}"><span>${["Start", "Middle", "End"][i]}</span></button>`).join("")}</div>` : ""}
     ${(b.log || []).length ? `<div class="fv-bd"><b>Earlier notes</b>${b.log.map((l) => `<p>${esc(l.note)} <span class="dim">${esc(l.done || "")}</span></p>`).join("")}</div>` : ""}
-    <div class="fv-pop-foot"><span class="spacer"></span><button class="linkish" data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene's plan, what it borrows and its notes">Copy a prompt</button></div></div>`);
-  document.body.append(pop);
-  const r = anchor.getBoundingClientRect();
-  pop.style.left = `${clamp(r.left - 40, 8, innerWidth - pop.offsetWidth - 8)}px`;
-  pop.style.top = `${clamp(r.top - pop.offsetHeight - 8 > 8 ? r.top - pop.offsetHeight - 8 : r.bottom + 8, 8, innerHeight - pop.offsetHeight - 8)}px`;
+    <div class="fv-pop-foot"><span class="spacer"></span><button class="linkish" data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene's plan, what it borrows and its notes">Copy a prompt</button></div>`, "fv-about");
   pop.querySelectorAll(".fv-ab-stills button").forEach((x) => (x.onclick = () => { seekFilm(+x.dataset.t); }));
-  $('[data-a="copy"]', pop).onclick = () => { copy(scenePrompt(b), `Copied. Paste it to ${SP.ai}.`); pop.remove(); };
-  setTimeout(() => document.addEventListener("mousedown", function out(ev) { if (!pop.contains(ev.target)) { pop.remove(); document.removeEventListener("mousedown", out, true); } }, true));
+  $('[data-a="copy"]', pop).onclick = () => { askScene(b); pop.close(); };
 }
 function moveToFolder(anchor) {
   if (!window.Folders) return;
@@ -1410,9 +1489,9 @@ function filmMenu(anchor) {
   const extra = SP.slots("film.menu").flatMap((fn) => { try { return fn(current()) || []; } catch (e) { console.error(e); return []; } });
   const about = [P.engine === "hyperframes" ? "HyperFrames" : "Remotion", P.dir, `${P.beats.length} scenes`, P.style ? (P.style === "none" ? "no profile" : `profile ${window.Profiles?.get(P.style)?.name || P.style}`) : "", ...plugged("build.about")].filter(Boolean).join(" · ");
   const items = [
-    { value: "", html: `<span class="lbl dim">${esc(about)}</span>` },
-    ...(P.message ? [{ value: "", html: `<span class="lbl">${esc(P.message)}</span>` }] : []),
-    ...warnings().map((w) => ({ value: "", html: `${icon("triangle-alert")}<span class="lbl warn-line">${esc(w)}</span>` })),
+    ...(P.message ? [{ head: true, cls: "msg", html: esc(P.message) }] : []),
+    ...warnings().map((w) => ({ head: true, cls: "warn", html: `${icon("triangle-alert")}<span>${esc(w)}</span>` })),
+    { head: true, cls: "about", html: esc(about) },
     { value: "copynotes", sep: true, html: `${icon("copy")}<span class="lbl">Copy notes for another AI</span>` },
     { value: "copytime", html: `${icon("copy")}<span class="lbl">Copy the exact time</span>`, hint: KB.get("fvTime").map(KB.label)[0] },
     ...extra.map((x, i) => (x.sep ? null : { value: `x${i}`, sep: !!extra[i - 1]?.sep, html: `${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span>` })).filter(Boolean),
@@ -1456,7 +1535,7 @@ function sceneMenu(anchor, b) {
     else if (v === "borrow") picker(b);
     else if (v === "versions") { select(i, { seek: true }); versTab = "scene"; setFold("versions"); }
     else if (v === "about") { const r = anchor.getBoundingClientRect(); aboutScene({ getBoundingClientRect: () => r }, b); }
-    else if (v === "prompt") copy(scenePrompt(b), `Copied. Paste it to ${SP.ai}.`);
+    else if (v === "prompt") askScene(b);
     else if (v === "lock") setLock(b, !locked(b));
     else if (v === "time") copy(stamp(Math.max(filmT(), win(b)[0])), "Copied the exact time. Paste it to any AI.");
     else if (v.startsWith("x")) { try { extra[+v.slice(1)].run?.(current(), sceneOut(b)); } catch (e) { console.error(e); toast(e.message || String(e)); } }
@@ -1633,7 +1712,7 @@ function commands() {
   cmd("ref", "Show or hide the reference", () => setRefShown(!refShown()), { keys: "H", when: () => on() && borrows() });
   cmd("before", "Before: the last version of this scene", () => showBefore(), { keys: "B" });
   for (const v of SPEEDS) cmd(`speed-${v}`, v === 1 ? "Normal speed" : `Play at ${v}× speed`, () => setSpeed(v));
-  cmd("instep", "The reference: in step, or at its own pace", () => setInStep(!inStep), { when: () => on() && borrows() });
+  cmd("instep", "The reference: in step, or at its own pace", () => setInStep(!inStep), { keys: "S", when: () => on() && borrows() });
   cmd("export", "Export: save the film as a file", () => exportFilm(), { keys: "⌘E", when: () => on() && !exporting });
   cmd("classic", "Open in classic Build", () => (location.hash = `#/classic/${P.slug}`));
   cmd("script", "Copy the script as a table", () => copy(scriptMarkdown(), "Script copied as a table"));
@@ -1643,7 +1722,7 @@ function commands() {
   cmd("zoomscene", "Zoom the tracks to this scene", () => P.beats[sel] && zoomToScene(P.beats[sel]));
   cmd("plan", "Copy the plan, scene by scene", () => copy(planMarkdown(), "Copied the plan, scene by scene"));
   cmd("about", "About this scene", () => P.beats[sel] && aboutScene($(".fv-tr") || document.body, P.beats[sel]));
-  for (const a of actsOf()) cmd(`act-${a.name}`, `Go to ${a.name}`, () => { select(a.i, { seek: true }); }, { when: () => on() });
+  actsOf().forEach((a, n) => a.name && cmd(`act-${n}`, `Go to ${a.name}`, () => select(a.from, { seek: true }), { sub: actSpan(a) }));
   cmd("reload", "Reload the plan and renders", () => reload());
   cmd("folder", "Open the film's folder", () => reveal(P.dir, "open"));
   for (const f of FOLDS()) if (!f.sep) cmd(`fold-${f.id}`, `Show ${f.label}`, () => setFold(f.id));
@@ -1670,6 +1749,7 @@ function onKey(e) {
   else if (K.is(e, "fvSlower")) stepSpeed(-1);
   else if (K.is(e, "fvLoop")) { setLoop(!loop); toast(loop ? `Looping scene ${P.beats[sel]?.n}` : "Playing the film through", 1200); }
   else if (K.is(e, "fvRef")) { if (borrows()) setRefShown(!refShown()); else toast("No scene of this film borrows from the Library yet", 1600); }
+  else if (K.is(e, "fvInStep")) { if (borrows()) setInStep(!inStep); else toast("No scene of this film borrows from the Library yet", 1600); }
   else if (K.is(e, "fvBefore")) showBefore();
   else if (K.is(e, "fvNote")) compose();
   else if (K.is(e, "fvTime")) copy(stamp(), "Copied the exact time. Paste it to any AI.");

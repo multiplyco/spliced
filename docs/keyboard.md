@@ -67,6 +67,7 @@ order: 8
 | <kbd>↓</kbd> | Slower |
 | <kbd>L</kbd> | Loop this scene |
 | <kbd>H</kbd> | Show or hide the reference |
+| <kbd>S</kbd> | The reference in step with the scene, or at its own pace |
 | <kbd>B</kbd> | Before: the last version of this scene |
 | <kbd>N</kbd> | Note at this moment |
 | <kbd>T</kbd> | Copy the exact time |

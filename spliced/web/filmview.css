@@ -493,7 +493,12 @@ html:not(.dark) .fv-pc-acts button:only-child, html:not(.dark) .fv-mrow.playing 
 .fv-ab-stills span { position: absolute; left: 4px; bottom: 3px; font-size: 10.5px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.7); }
 .warn-line { color: var(--splice-warning); white-space: normal; }
 html:not(.dark) .warn-line { color: #B07400; }
-.warn-line { display: block; overflow: visible !important; text-overflow: clip !important; }
+.menu-head { max-width: 340px; padding: 5px 10px; font-size: 12.5px; line-height: 1.45; }
+.menu-head.about { color: var(--muted-foreground); font-size: 11.5px; }
+.menu-head.warn { display: flex; gap: 8px; color: var(--splice-warning); }
+.menu-head.warn .i { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+html:not(.dark) .menu-head.warn { color: #B07400; }
+.fv-pop-m { margin-top: -6px; font-size: 11.5px; color: var(--muted-foreground); }
 .fv-ab-chips .fv-chip2 { padding: 0 9px; }
 
 /* Zoomed tracks, hatching where a version has no picture, sections, and the stills on hover (filmview.js) */
@@ -525,3 +530,7 @@ html:not(.dark) .fv-hatch { background: repeating-linear-gradient(135deg, rgb(0 
 .fv-mmore { margin-left: auto; float: right; }
 .fv-badge { display: inline-block; padding: 1px 6px; border-radius: 8px; background: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; }
 .fv-mrow.gone { opacity: 0.5; }
+/* open notes on the rail's Notes button (the dot: a new answer), and beside the foldout's title */
+.fv-rail .fv-count { position: absolute; top: 4px; right: 3px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--splice-bg-overlay); color: var(--splice-text); font: 600 10px/15px var(--sans); font-style: normal; font-variant-numeric: tabular-nums; }
+.fv-rail .fv-count.new { background: var(--splice-accent); color: #0B0B0C; }
+.fv-fold-n { margin-left: 6px; font: 400 11.5px/1 var(--sans); color: var(--muted-foreground); }

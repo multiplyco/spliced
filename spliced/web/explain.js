@@ -1,6 +1,6 @@
-/* A view's explainer: the first time someone opens a view, a few lines under its heading say what it is for and
-   the two or three things to try. "Got it" puts that one away for good; "Hide all of these" puts them all away
-   (someone who knows the app shouldn't have to dismiss each). Settings and ⌘K bring them back.
+/* A view's explainer: a "?" in the view's heading (the film screen's at the foot of its rail) opens a few lines about
+   what the view is for and the two or three things to try. A volt dot sits on it until it has been opened once. It
+   never opens by itself, unless Settings, Help says to the first time a view is opened.
 
    The words are written for someone who has never edited a film: no jargon that isn't in the glossary, and a
    film word is marked with SP.term so its meaning is one hover away.
@@ -8,13 +8,13 @@
    A short loop can sit beside the words: when the app ships web/explainers/<key>.mp4 the server names it in
    SPLICED.explainers and it plays, silent and looping. None ships yet.
 
-   Views don't call this. It watches the main area and places the explainer under whatever heading the view drew,
-   so a view that draws itself again gets it back, and a new view needs only an entry in VIEWS. */
+   Views don't call this (the film screen draws its own rail, so it asks for the button). It watches the main area
+   and puts the "?" in whatever heading the view drew, so a new view needs only an entry in VIEWS. */
 window.Explain = (() => {
 "use strict";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-const SEEN = "cr.explained", OFF = "cr.explainOff";
+const SEEN = "cr.explained", FIRST = "cr.explainFirst";
 const T = (k, text) => (window.SP?.term ? SP.term(k, text) : esc(text || k));
 const K = (k) => `<kbd>${esc(k)}</kbd>`;
 
@@ -50,10 +50,6 @@ const VIEWS = {
     `A ${T("profile")} is a look: your company's own, or one you want to try. It keeps a palette, a typeface, its motion, the scenes that show it and your own words, and ${esc(SP.ai)} adds the rules it learns on every film.`,
     `Briefs start in the default profile. Each brief you copy can choose another, or <b>No profile</b> to copy the reference as it is.`,
     `Start one with <b>New profile</b>, or from a film you like: its page has <b>Make a profile from this film</b>.`]],
-  sound: ["The film's sound, taken apart", () => [
-    `Music, voice and effects, each on its own line, laid over the music's own pulse so you can see what lands on it.`,
-    `Turn the sound on to hear the parts in step with the picture; mute or solo any line. Drag across a stretch to loop it or leave a note about it.`,
-    `A ${T("take")} is another version of a sound. Hear one under the picture, then use it. A ${T("stem")} is one part of the music on its own.`]],
 };
 
 // a view's entry: the app's own, or a plug-in view's `explain` (SP.view): [title, [lines]], its lines as written
@@ -62,23 +58,36 @@ const entry = (key) => VIEWS[key] || (() => {
   return Array.isArray(x) && x[0] && Array.isArray(x[1]) ? [String(x[0]), () => x[1].map(String)] : null;
 })();
 const read = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN) || "[]")); } catch { return new Set(); } };
-const off = () => localStorage.getItem(OFF) === "1";
-const wanted = (key) => !!entry(key) && !off() && !read().has(key);
+const label = (key) => (key === "build-film" ? "How this screen works" : "What this view is for");
 
-function build(key) {
-  const [title, lines] = entry(key), loop = window.SPLICED?.explainers?.[key];
-  const el = h(`<aside class="explain ${loop ? "with-loop" : ""}" data-key="${esc(key)}" aria-label="About this view">
-    ${loop ? `<video class="ex-loop" autoplay muted loop playsinline preload="metadata" src="${esc(loop)}"></video>` : ""}
-    <div class="ex-text"><b>${esc(title)}</b>${lines().map((l) => `<p>${l}</p>`).join("")}</div>
-    <div class="ex-acts"><button class="icon-btn sm" data-a="ok">Got it</button><button class="ex-all" data-a="all" title="Stop showing these in every view. Settings brings them back.">Hide all of these</button></div></aside>`);
-  el.querySelector('[data-a="ok"]').onclick = () => { const s = read(); s.add(key); localStorage.setItem(SEEN, JSON.stringify([...s])); el.remove(); };
-  el.querySelector('[data-a="all"]').onclick = () => { localStorage.setItem(OFF, "1"); document.querySelectorAll(".explain").forEach((x) => x.remove()); window.crToast?.("Hidden everywhere. Settings brings them back."); };
+function button(key) {
+  const el = h(`<button type="button" class="icon-btn ghost sm sq help-btn ${read().has(key) ? "" : "is-new"}" data-help="${esc(key)}" title="${label(key)}" aria-label="${label(key)}">${window.icon("circle-help")}</button>`);
+  el.onclick = () => (pop?.anchor === el ? close() : open(el, key));
   return el;
 }
 
-/** The explainer for a part of a view that draws itself (the Sound panel): an element to put in, or null.
-    One thing at a time: while the view around it (`after`) still has its own to show, the part waits its turn. */
-const inline = (key, after) => (wanted(key) && !(after && wanted(after)) ? build(key) : null);
+let pop = null;
+function close() { if (!pop) return; pop.off(); pop.el.remove(); pop.anchor.classList.remove("is-open"); pop = null; }
+function open(anchor, key) {
+  close();
+  const [title, lines] = entry(key), loop = window.SPLICED?.explainers?.[key];
+  const el = h(`<div class="explain" role="dialog" data-key="${esc(key)}" aria-label="${label(key)}">
+    ${loop ? `<video class="ex-loop" autoplay muted loop playsinline preload="metadata" src="${esc(loop)}"></video>` : ""}
+    <b>${esc(title)}</b>${lines().map((l) => `<p>${l}</p>`).join("")}<button type="button" class="linkish" data-a="ok" title="Close this explainer">Got it</button></div>`);
+  document.body.append(el);
+  const r = anchor.getBoundingClientRect(), w = el.offsetWidth, hh = el.offsetHeight;
+  el.style.left = `${Math.max(8, Math.min(r.left + w > innerWidth - 8 ? r.right - w : r.left, innerWidth - w - 8))}px`;
+  el.style.top = `${Math.max(8, r.bottom + 8 + hh < innerHeight ? r.bottom + 8 : r.top - hh - 8)}px`;
+  const s = read(); s.add(key); localStorage.setItem(SEEN, JSON.stringify([...s]));
+  anchor.classList.remove("is-new"); anchor.classList.add("is-open");
+  const out = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target)) close(); };
+  const keyd = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } };
+  document.addEventListener("mousedown", out, true); document.addEventListener("keydown", keyd, true);
+  pop = { el, anchor, off: () => { document.removeEventListener("mousedown", out, true); document.removeEventListener("keydown", keyd, true); } };
+  el.querySelector('[data-a="ok"]').onclick = close;
+}
+/* Settings, Help: each view explains itself the first time it opens */
+function first(btn) { if (localStorage.getItem(FIRST) === "1" && btn.classList.contains("is-new")) setTimeout(() => { if (btn.isConnected && btn.classList.contains("is-new")) open(btn, btn.dataset.help); }, 300); }
 
 // which explainer the address asks for; null while a scene is open over a view (leave what is there alone)
 function keyOf() {
@@ -92,31 +101,28 @@ function keyOf() {
   return v;
 }
 
-let forced = null;   // "About this view" shows one even after it was put away
 function place() {
   const main = document.getElementById("main"), key = keyOf();
-  if (!main || key === null) return;
-  const have = main.querySelector(":scope > .explain, .film-page > .explain, .fv-center > .explain");
-  const want = entry(key) && (forced === key || wanted(key));
-  if (have && (!want || have.dataset.key !== key)) have.remove();
-  if (!want || (have && have.dataset.key === key)) return;
+  if (!main || key === null || key === "build-film") return;
   const head = main.querySelector(".view-head");
-  if (head) head.after(build(key));
+  if (!head || !entry(key)) return;
+  const have = head.querySelector(".help-btn");
+  if (have?.dataset.help === key) return;
+  have?.remove();
+  const b = button(key); head.append(b); first(b);
 }
 
 function start() {
   const main = document.getElementById("main");
   if (!main) return;
   new MutationObserver(place).observe(main, { childList: true });
-  addEventListener("hashchange", () => { forced = null; place(); });
+  addEventListener("hashchange", () => { close(); place(); });
   place();
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 
-/** Show this view's explainer again (⌘K, "About this view"). */
-function show() { const key = keyOf(); if (!entry(key)) return false; forced = key; document.querySelector("#main .explain")?.remove(); place(); document.querySelector("#main .explain")?.scrollIntoView({ block: "nearest" }); return true; }
-/** Bring every explainer back (Settings). */
-function reset() { localStorage.removeItem(SEEN); localStorage.removeItem(OFF); forced = null; place(); }
+/** Open this view's explainer (⌘K, "About this view"). */
+function show() { const key = keyOf(), b = document.querySelector(`#main .help-btn[data-help="${key}"]`); if (!b) return false; open(b, key); return true; }
 
-return { inline, show, reset, has: () => !!entry(keyOf()), hidden: () => off() || read().size > 0, VIEWS };
+return { button, first, show, close, has: () => !!entry(keyOf()), VIEWS };
 })();

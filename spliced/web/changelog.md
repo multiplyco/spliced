@@ -5,11 +5,17 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A "?" instead of cards
+2026-12-07
+*What a view is for is behind the "?" in its heading, and nothing opens by itself.*
+
+The "?" has a dot until you have opened it. If you would rather have each one open the first time, there is a switch in Settings, Help.
+
 ## Controls moved to the left
 2026-12-07
 *Speed, loop, the reference and what you hear are in the film's left list, below Versions.*
 
-The right side of a film is now only its notes.
+The right side of a film is now only its notes. Open Controls on the left when you want them, and close it to give the film the room back.
 
 ## Your films is now Studio
 2026-12-07

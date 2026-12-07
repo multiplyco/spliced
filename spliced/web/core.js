@@ -84,8 +84,8 @@ window.SP = {
    the Library), its address #/<id> (and #/<id>/<more>, given to render as parts), a Go to command and a place in ⌘K,
    and its own name and icon on its tab. home: true makes it the view the app opens on (SP.home()): with no address,
    in a new tab and when the last tab is closed; the first plug-in to ask has it. render(main, parts) draws it into
-   the main area, as the app's views draw theirs (a .view-head first, so its explainer, `explain`, sits under the
-   heading); stop() is called when another view takes its place. Its id is lower case letters and dashes, and never
+   the main area, as the app's views draw theirs (a .view-head first, which takes the "?" that opens its
+   explainer, `explain`); stop() is called when another view takes its place. Its id is lower case letters and dashes, and never
    one of the app's own views,
    SP.welcome(false) keeps the first-run Welcome sheet from opening by itself (Settings and ⌘K still open it),
    SP.toast(message, {kind: "done" | "error", ms, actions}) a toast like the app's own (an error looks like one),

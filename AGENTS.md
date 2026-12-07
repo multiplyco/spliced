@@ -94,7 +94,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   `spliced profile show`. "none" recreates the references as they are. A board's `style` is its profile and its
   `profile` its motion profile; a film keeps the profile it was started in (storyboard.json `style`).
 - **A new main view gets an explainer**: an entry in `VIEWS` in `web/explain.js` (a title and two or three lines, for
-  someone who has never edited a film; a plug-in's view brings its own, `SP.view`'s `explain`). Views don't call it; it places itself under the view's heading. A loop can
+  someone who has never edited a film; a plug-in's view brings its own, `SP.view`'s `explain`). Views don't call it; it puts a "?" in the view's heading (the film screen's on its rail) that opens it. A loop can
   sit beside the words when `web/explainers/<key>.mp4` exists.
 - **The introduction film ships with the app**: `spliced/web/intro.mp4`, with `intro.jpg` as its first frame. The welcome
   plays it beside the three steps. It is the example film (`starter/films/splice-explainer`) rendered and scaled to

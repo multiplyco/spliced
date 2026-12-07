@@ -32,7 +32,7 @@ Several places can be open at once, each keeping its own route and scroll. <kbd>
 
 - **Tooltips.** Every control has one. The first waits a moment, and moving from one control to the next they are instant.
 - **Film words.** A word with a dotted underline shows its meaning when you point at it. The whole list is the [Glossary](glossary.md), which opens from Settings or <kbd>⌘K</kbd>.
-- **View explainers.** The first time you open Library, Studio, Boards, Sound or Assets, a few lines say what the view is for. **Got it** puts that one away. **Hide all of these** puts every one away. Settings brings them back, and <kbd>⌘K</kbd>, **About this view** shows the one for the view you are in.
+- **View explainers.** The **?** in a view's heading (at the foot of the left list on a film) says what the view is for. It carries a dot until you have opened it, and <kbd>⌘K</kbd>, **About this view** opens it too. To have each one open by itself the first time, turn on **Settings**, **Help**, **Show explainers the first time I open a view**.
 - **The welcome.** <kbd>⌘K</kbd>, **Welcome** opens it again.
 - **What's new.** At the foot of the sidebar: the list of changes, newest first. While there is something you have not seen, it says how much is new. With a plug-in that has a list of its own, its changes are in the same list, each entry says where it comes from, and a filter at the top shows one or both. A plug-in's own buttons, such as a status, sit beside it.
 - **Share feedback.** Below What's new, in <kbd>⌘K</kbd>, and in the Mac app's Help menu. Write what happened or what would make Spliced better, and add your email if you'd like an answer. Spliced adds where you are, its version, how it was installed and the page's recent errors. The Mac app also adds macOS, where the app is, the end of its logs and a picture of the window, which you can leave out. **What's included** shows every line before anything goes. Home folders are written `~`, and anything that looks like a key is blanked. **Send** sends it to the people who make Spliced, through spliced.video, and nothing else from your project goes with it. If it can't be sent (offline, say), **Copy the report** copies it instead. When an update fails, the message offers **Share feedback** too.
@@ -51,7 +51,7 @@ Settings has a list of sections down its left side; pick one and it shows beside
 | Service keys | Paste a key for voice-over or a footage library. See [Setup](setup.md) |
 | Links | Whether Spliced may use a browser's sign-in for links whose video only shows to a signed-in account. Off until you pick a browser |
 | Usage analytics | Whether anonymous usage is shared with Spliced's makers. Off until you choose. Below |
-| Help | Setup, the welcome, the [Glossary](glossary.md), view explainers again, and the version: which Spliced is running, with **Check for updates** |
+| Help | Setup, the welcome, the [Glossary](glossary.md), whether explainers open by themselves, and the version: which Spliced is running, with **Check for updates** |
 
 ## Usage analytics
 

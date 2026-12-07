@@ -958,6 +958,7 @@ function paintRail() {
   const tip = (f) => f.id !== "notes" ? f.title || f.label : `${f.title}${nOpen ? `. ${nOpen} open` : ""}${dotNotes ? `, with a new answer from ${SP.ai}` : ""}`;
   rail.innerHTML = FOLDS().map((f) => f.sep ? `<i class="fv-rail-sep"></i>` : `<button class="${fold === f.id ? "on" : ""}" data-f="${esc(f.id)}" title="${esc(tip(f))}">${f.glyph ? `<b class="fv-aa" data-g="${esc(f.glyph)}" aria-hidden="true"></b>` : f.icon ? icon(f.icon) : ""}<span>${esc(f.label)}</span>${f.id === "notes" && nOpen ? `<em class="fv-count ${dotNotes ? "new" : ""}">${nOpen > 99 ? "99+" : nOpen}</em>` : f.id === "notes" && dotNotes ? `<em class="fv-dot"></em>` : ""}</button>`).join("");
   rail.querySelectorAll("button[data-f]").forEach((b) => (b.onclick = () => setFold(fold === b.dataset.f ? null : b.dataset.f)));
+  if (window.Explain) { const q = window.Explain.button("build-film"); rail.append(q); window.Explain.first(q); }
 }
 let foldStop = null;
 function setFold(id, save = true) {

@@ -2426,17 +2426,16 @@ html:not(.dark) .su-row.s-missing .su-state { color: #9A5B00; }
 .imp-toggle:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- a view's explainer (explain.js): a few lines under the heading, the first time ---------- */
-.explain { display: flex; align-items: flex-start; gap: 20px; margin: -8px 0 26px; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--splice-radius-md); background: var(--splice-bg-surface); }
-.snd .explain { margin: 12px 0 16px; }
-.ex-loop { flex: none; width: 240px; aspect-ratio: 16 / 9; border-radius: calc(var(--splice-radius-md) - 4px); background: #000; object-fit: cover; }
-.ex-text { flex: 1; min-width: 0; max-width: 78ch; }
-.ex-text > b { display: block; margin-bottom: 4px; font-weight: 600; font-size: 14px; }
-.ex-text p { margin: 0 0 4px; font-size: 13px; line-height: 1.55; color: var(--muted-foreground); }
-.ex-text p b { color: var(--foreground); font-weight: 500; }
-.ex-acts { flex: none; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.ex-all { border: 0; background: none; padding: 0; color: var(--muted-foreground); font: 12px var(--splice-font-ui); cursor: pointer; }
-.ex-all:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 900px) { .explain { flex-wrap: wrap; } .ex-loop { width: 100%; } .ex-acts { flex-direction: row; align-items: center; } }
+.view-head .help-btn { order: 99; flex: none; }
+.help-btn { position: relative; }
+.help-btn.is-new::after { content: ""; position: absolute; top: 4px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--splice-volt); }
+.help-btn.is-open { background: var(--splice-bg-hover); }
+.explain { position: fixed; z-index: 90; width: 340px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 16px 18px 14px; border: 1px solid var(--splice-border); border-radius: var(--splice-radius-md); background: var(--splice-bg-raised); box-shadow: 0 16px 40px rgb(0 0 0 / 0.35); }
+.explain > b { display: block; margin-bottom: 8px; font-weight: 600; font-size: 13.5px; }
+.explain p { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: var(--muted-foreground); }
+.explain p b { color: var(--foreground); font-weight: 500; }
+.explain > .linkish { font-size: 12.5px; }
+.ex-loop { display: block; width: 100%; aspect-ratio: 16 / 9; margin-bottom: 12px; border-radius: 8px; }
 
 /* ---------- stacks: the frames of one render as one card (assets.js, build.js) ---------- */
 .as-tile.stack .th { overflow: visible; box-shadow: 5px -5px 0 -1px var(--background), 5px -5px 0 0 var(--border-strong), 10px -10px 0 -1px var(--background), 10px -10px 0 0 var(--border); margin: 10px 10px 0 0; }
@@ -2886,3 +2885,4 @@ body.dropping[data-drop-profile][data-drop-link]::after { content: "Drop to draf
 .fb-email { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font: inherit; font-size: 13px; }
 .fb-email:focus { outline: none; border-color: var(--splice-accent); }
 .fb-from { margin: 0; font-size: 12.5px; color: var(--muted-foreground); }
+[data-theme="light"] .help-btn.is-new::after { box-shadow: 0 0 0 1.5px #8DA300; }

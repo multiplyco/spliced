@@ -221,13 +221,14 @@ def whats_new_with_a_plugin(browser, tmp, env):
         check("a plug-in's view is a link at the end of the sidebar's Make group, with a title",
               link and link["last"] and link["after"] == "profiles" and link["href"] == "#/standin" and link["title"] and link["text"] == "Stand-in", str(link))
         check("a plug-in can't take one of the app's own views", page.evaluate("() => window.Standin.refused") is True, "")
-        page.evaluate("() => localStorage.removeItem('cr.explainOff')")
         page.click('#views a[data-view="standin"]')
         page.wait_for_selector("#main .view-head h1:has-text('Stand-in')", timeout=5000)
+        page.click("#main .view-head .help-btn")
         got = page.evaluate("""() => ({ on: document.querySelector('#views a[data-view="standin"]').classList.contains('on'), view: document.querySelector('#main').dataset.view,
-            meta: document.querySelector('#main .view-head .meta').textContent, ex: document.querySelector('#main .view-head + .explain b')?.textContent, ctx: SP.context().view })""")
-        check("it draws in the main area, lit in the sidebar, with its explainer under its heading",
+            meta: document.querySelector('#main .view-head .meta').textContent, ex: document.querySelector('.explain > b')?.textContent, ctx: SP.context().view })""")
+        check('it draws in the main area, lit in the sidebar, with its explainer behind the "?"',
               got["on"] and got["view"] == "standin" and got["meta"] == "its first page" and got["ex"] == "The stand-in's view" and got["ctx"] == "standin", str(got))
+        page.keyboard.press("Escape")
         page.evaluate("() => { location.hash = '#/standin/a%20b/c' }")
         page.wait_for_function("() => document.querySelector('#main .view-head .meta')?.textContent === 'at a b / c'", timeout=5000)
         check("the rest of its address comes to it as parts, decoded", True)
@@ -516,40 +517,30 @@ def main():
             page.wait_for_timeout(150)
             check("and it goes when the pointer leaves", page.evaluate("() => !document.querySelector('.tip.on')"), "")
 
-            # a view explains itself the first time, and only then
-            def explainer(view):
+            # a view's explainer is behind the "?" in its heading, and never opens by itself unless Settings says so
+            def helper(view):
                 page.evaluate("h => { location.hash = h }", view)
                 page.wait_for_timeout(700)
-                return page.evaluate("() => { const e = document.querySelector('#main .explain'); return e ? { key: e.dataset.key, title: e.querySelector('.ex-text b').innerText, after: e.previousElementSibling?.classList.contains('view-head'), n: document.querySelectorAll('#main .explain').length } : null }")
-            seen = {v: explainer(v) for v in ("#/scenes", "#/boards", "#/boards/Fixture%20board", "#/studio", "#/studio/demo", "#/assets", "#/films", "#/settings")}
-            want = {"#/scenes": "scenes", "#/boards": "boards", "#/boards/Fixture%20board": "board", "#/studio": "build", "#/studio/demo": "build-film", "#/assets": "assets", "#/films": None, "#/settings": None}
-            check("each main view explains itself under its heading, once on the page", all((seen[v] or {}).get("key") == k for v, k in want.items()) and all(e["after"] and e["n"] == 1 for e in seen.values() if e), str(seen))
-            explainer("#/scenes")
-            page.click('#main .explain [data-a="ok"]')
-            check("Got it puts that one away for good", explainer("#/boards") is not None and explainer("#/scenes") is None, "")
-            explainer("#/studio/demo")
-            page.click('#main .explain [data-a="ok"]')
-            page.evaluate("h => { location.hash = h }", "#/classic/demo")   # (the Sound panel with its lanes is classic Build's)
+                return page.evaluate("() => { const b = document.querySelector('#main .view-head .help-btn, #main .fv-rail .help-btn'); return { key: b?.dataset.help || null, isNew: !!b?.classList.contains('is-new'), open: !!document.querySelector('.explain') } }")
+            page.evaluate("() => { localStorage.removeItem('cr.explained'); localStorage.removeItem('cr.explainFirst') }")
             page.reload()
-            page.wait_for_selector(".snd", state="attached", timeout=15000)   # (the panel is there but closed until Sound is turned on)
-            page.wait_for_function("() => !!document.querySelector('.snd .explain')", timeout=60000)   # its first analysis of a film takes a moment
-            snd = page.evaluate("() => [...document.querySelectorAll('#main .explain')].map(e => [e.dataset.key, !!e.closest('.snd')])")
-            check("the Sound panel waits its turn, then explains itself in its own place", snd == [["sound", True]], str(snd))
-            explainer("#/scenes")
+            want = {"#/scenes": "scenes", "#/boards": "boards", "#/boards/Fixture%20board": "board", "#/studio": "build", "#/studio/demo": "build-film", "#/assets": "assets", "#/films": None, "#/settings": None}
+            seen = {v: helper(v) for v in want}
+            check('each main view has its "?", with a dot, and nothing opens by itself', all(seen[v]["key"] == k and not seen[v]["open"] and seen[v]["isNew"] == bool(k) for v, k in want.items()), str(seen))
+            helper("#/scenes")
+            page.click("#main .view-head .help-btn")
+            check('the "?" opens the explainer', page.evaluate("() => document.querySelector('.explain')?.dataset.key") == "scenes", "")
+            page.click('.explain [data-a="ok"]')
+            check("Got it closes it, and the dot is gone", not helper("#/scenes")["isNew"] and not helper("#/scenes")["open"] and helper("#/boards")["isNew"], "")
+            helper("#/studio/demo")
             page.evaluate("() => window.CR.commands.get('app.explain').run()")
             page.wait_for_timeout(300)
-            check("About this view shows it again when asked", page.evaluate("() => document.querySelector('#main .explain')?.dataset.key") == "scenes", "")
-            page.evaluate("h => { location.hash = h }", "#/scene/demo-one/s01")
-            page.wait_for_timeout(500)
-            page.evaluate("h => { location.hash = h }", "#/boards")
-            page.wait_for_timeout(500)
-            page.click('#main .explain [data-a="all"]')
-            check("Hide all of these puts every one away", all(explainer(v) is None for v in ("#/boards", "#/studio", "#/assets", "#/studio/demo")), "")
-            page.evaluate("h => { location.hash = h }", "#/settings?sec=help")
-            page.wait_for_selector('.set [data-a="explainers"]', timeout=5000)
-            page.click('.set [data-a="explainers"]')
-            check("Settings brings them back", (explainer("#/scenes") or {}).get("key") == "scenes" and (explainer("#/studio") or {}).get("key") == "build", "")
-            page.click('#main .explain [data-a="all"]')   # the rest of this pass is someone who has put them away
+            check("About this view opens it", page.evaluate("() => document.querySelector('.explain')?.dataset.key") == "build-film", "")
+            page.keyboard.press("Escape")
+            check("Escape closes it", page.evaluate("() => !document.querySelector('.explain')"), "")
+            page.evaluate("() => localStorage.setItem('cr.explainFirst', '1')")
+            check("with the setting on, a view not seen yet explains itself", helper("#/assets")["open"], "")
+            page.evaluate("() => localStorage.removeItem('cr.explainFirst')")
 
             # a render's frames are one stack in Assets, and each frame is still its own asset
             page.evaluate("h => { location.hash = h }", "#/assets")
@@ -977,7 +968,7 @@ def main():
                 SP.filmTab({ id: 'smoke-chat', label: 'Chat', title: 'A chat for the test', first: true, render: (box, film) => { box.innerHTML = '<p id="smoke-chat">' + film.slug + '</p>' } });
                 SP.filmFoldout({ id: 'smoke-kit', label: 'Kit', icon: 'image', title: 'A foldout for the test', after: 'assets', render: (box) => { box.innerHTML = '<p id="smoke-kit">kit</p>' } });
                 const bad = SP.filmTab({ id: 'notes', label: 'Notes', render: () => {} });
-                return { tabs: [...document.querySelectorAll('.fv-sidetabs button')].map(b => b.textContent), rail: [...document.querySelectorAll('.fv-rail button')].map(b => b.innerText.trim()),
+                return { tabs: [...document.querySelectorAll('.fv-sidetabs button')].map(b => b.textContent), rail: [...document.querySelectorAll('.fv-rail button[data-f]')].map(b => b.innerText.trim()),
                          bad, current: SP.film.current()?.slug, scenes: SP.film.current()?.scenes.length, chat: document.querySelector('#smoke-chat')?.textContent } }""")
             check("a plug-in's tab comes first in the right column and opens, its foldout sits where it asked, and one of the screen's own names is refused",
                   fs["tabs"] == ["Chat", "Notes"] and fs["rail"] == ["Words", "Assets", "Kit", "Music", "Profile", "Notes", "Versions", "Controls"] and fs["bad"] is None

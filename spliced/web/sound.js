@@ -79,8 +79,6 @@ function mount(container, player, slug) {
   /* ----- draw ----- */
   function draw() {
     if (!S) return;
-    // the first time: what this panel is, above its lanes (web/explain.js)
-    if (!$(".explain", el)) { const ex = window.Explain?.inline("sound", "build-film"); if (ex) $(".snd-head", el).after(ex); }
     V = view();
     const g = S.tempo;
     const playable = S.lanes.some((l) => l.clips && l.clips.length);

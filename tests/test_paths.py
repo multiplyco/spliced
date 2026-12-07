@@ -198,6 +198,21 @@ class Inside(unittest.TestCase):
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_new_since_you_looked(self):
+        import film
+        beats = [{"id": "a", "changed": 100.0}, {"id": "b", "changed": 100.0, "status": "wip"}]
+        try:
+            self.assertEqual(film.new_scenes("demo", beats), [], "a film never opened has nothing new")
+            film.mark_scenes_seen("demo", {"a": 50, "b": 50})
+            self.assertEqual(film.new_scenes("demo", beats), ["a"])
+            film.mark_scenes_seen("demo", {"a": 200})
+            self.assertEqual(film.new_scenes("demo", beats), [])
+            with self.assertRaises(ValueError):
+                film.mark_scenes_seen("../x", {})
+        finally:
+            if os.path.exists(film._seen_file()):
+                os.remove(film._seen_file())
+
 
 class Layout(unittest.TestCase):
     def test_every_place_is_inside_the_project(self):

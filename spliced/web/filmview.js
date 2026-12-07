@@ -64,7 +64,8 @@ const building = (b) => b.status === "wip";
 const seenKey = () => `cr.fvSeen.${P.slug}`;
 const seen = () => store.get(seenKey(), {});
 const isNew = (b) => !!b.changed && (seen()[b.id] || 0) < b.changed - 0.5 && !building(b);
-function markSeen(b) { const s = seen(); s[b.id] = Date.now() / 1000; store.set(seenKey(), s); paintScenes(); }
+function markSeen(b) { const s = seen(); s[b.id] = Date.now() / 1000; store.set(seenKey(), s); tellSeen(s); paintScenes(); }
+const tellSeen = (s) => { call(`${prodUrl(P.slug)}/seen`, { method: "POST", body: JSON.stringify({ beats: s }) }).catch(() => {}); };   // (an older engine has no such address)
 const borrows = () => P.beats.some((b) => (b.refs || []).length);
 /* the film's sections (film.py works them out from the scenes' titles, or a scene's own act): runs of scenes that share
    one. Only a film with more than one has any */
@@ -235,6 +236,7 @@ async function render(main, slug, rest = []) {
   B = null; paneMode = "ref"; refKey = null; nowIdx = -1;
   // the first time a film is opened here, everything in it counts as seen: "New since you looked" starts from now
   if (!localStorage.getItem(seenKey())) store.set(seenKey(), Object.fromEntries(P.beats.map((b) => [b.id, Date.now() / 1000])));
+  tellSeen(seen());
   draw(main);
 }
 function draw(main) {
@@ -1396,8 +1398,8 @@ function sideNotes(body) {
   const w = waiting(), open = openNotes();
   const auto = (P.notes_mode || "auto") === "auto", ws = P.watcher;
   const listen = !auto ? `<span class="fv-listen" title="Manual: notes wait until you copy them for ${esc(SP.ai)}">Notes wait for you to copy them</span>`
-    : ws?.state === "waiting" ? `<span class="fv-listen on" title="A chat with ${esc(SP.ai)} picks up your notes as you add them (spliced film watch)"><i></i>${esc(SP.Ai)} is listening</span>`
-    : ws?.state === "working" ? `<span class="fv-listen busy" title="${esc(`Picked up: ${(ws.notes || []).join(", ")}`)}"><i></i>${esc(SP.Ai)} is on ${ws.notes?.length || ""} note${ws.notes?.length === 1 ? "" : "s"}</span>`
+    : ws?.state === "waiting" ? `<span class="fv-listen on" title="A chat with ${esc(SP.ai)} picks up your notes as you add them (spliced film watch)"><i></i>${esc(ws.by || SP.Ai)} is listening</span>`
+    : ws?.state === "working" ? `<span class="fv-listen busy" title="${esc(`Picked up: ${(ws.notes || []).join(", ")}`)}"><i></i>${esc(ws.by || SP.Ai)} is on ${ws.notes?.length || ""} note${ws.notes?.length === 1 ? "" : "s"}</span>`
     : `<button class="fv-listen off linkish" data-a="listen" title="No chat is listening to this film's notes. Click to copy a prompt that starts one"><i></i>No AI listening</button>`;
   body.append(h(`<div class="fv-sn-head">${listen}<span class="spacer"></span><button class="icon-btn ghost sm sq" data-a="mode" title="Who picks up notes: ${auto ? "any AI working on the film, as you add them (Auto)" : "only when you copy them (Manual)"}">${icon("settings")}</button></div>`));
   $('[data-a="listen"]', body)?.addEventListener("click", () => copy(listenPrompt(), `Prompt copied: paste it into a chat with ${SP.ai} and it picks up your notes as they come`));
@@ -1416,7 +1418,7 @@ function sideNotes(body) {
   $('[data-a="copy"]', foot).onclick = async () => { await copy(notesPrompt(), `Copied ${open.length} note${open.length === 1 ? "" : "s"}. Paste ${open.length === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(w.map((x) => x.id)); };
   body.append(foot);
 }
-const listenPrompt = () => `/make-film Work through my notes on "${P.title}" (${P.dir}/) as I add them in Spliced. Notes are in auto mode: fix the open ones now (\`${SP.cmd("film")} status ${P.slug}\`), then run \`${SP.cmd("film")} watch ${P.slug}\` in the background and pick up the next notes each time it returns.`;
+const listenPrompt = () => `/make-film Work through my notes on "${P.title}" (${P.dir}/) as I add them in Spliced. Notes are in auto mode: fix the open ones now (\`${SP.cmd("film")} status ${P.slug}\`), then run \`${SP.cmd("film")} watch ${P.slug} --by "<what you are and where, like Claude Code in Terminal>"\` in the background and pick up the next notes each time it returns.`;
 async function setNotesMode(m) {
   if (!P || (P.notes_mode || "auto") === m) return;
   try { Object.assign(P, await call(prodUrl(P.slug), { method: "PATCH", body: JSON.stringify({ notes_mode: m }) })); paintNotes(); toast(m === "auto" ? "Auto: an AI working on this film picks up notes as you add them" : "Manual: notes wait for you to copy them"); }

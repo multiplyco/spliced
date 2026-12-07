@@ -48,7 +48,7 @@ Click the picture: a note at that spot and that moment. Write it and press <kbd>
 
 Drag a picture from the Assets foldout onto the film to leave a note that uses it there.
 
-The **Notes** tab lists the open notes. **Copy notes prompt** copies every waiting note as one prompt to paste into a chat with your AI, and marks them sent. At the top, a dot says whether an AI is listening; the gear sets **Auto** (an AI picks notes up as you add them, while `spliced film watch` runs) or **Manual** (you send them). Your AI's answer shows under the note, and **Reply** answers it. The **Notes** foldout on the left has Open and Done; done notes are grouped by the version that fixed them, and **Reopen** puts one back.
+The **Notes** tab lists the open notes. **Copy notes prompt** copies every waiting note as one prompt to paste into a chat with your AI, and marks them sent. At the top, a dot says whether an AI is listening, and who, when it gave its name (`spliced film watch <slug> --by "Claude Code in Terminal"`); the gear sets **Auto** (an AI picks notes up as you add them, while `spliced film watch` runs) or **Manual** (you send them). Your AI's answer shows under the note, and **Reply** answers it. The **Notes** foldout on the left has Open and Done; done notes are grouped by the version that fixed them, and **Reopen** puts one back.
 
 ## Lock a scene
 

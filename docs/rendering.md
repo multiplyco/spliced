@@ -82,6 +82,9 @@ starts and ends (`0:12.00 to 0:15.10 (frames 360 to 453)`). The spot on the pict
 to one. A note also records when it was handed to your AI: `film watch` marks the notes it prints, and a note filed
 from the chat counts as handed over already. Reopening a note makes it new again.
 
+A watching AI can say who it is, with `spliced film watch <slug> --by "Claude Code in Terminal"`; the film's Notes then
+show that name as the one listening.
+
 A note on a scene you approved leaves it locked: your AI reads that the scene is locked and asks you before changing
 it.
 

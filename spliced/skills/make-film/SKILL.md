@@ -58,7 +58,7 @@ spliced film done <slug> <ids> --done "what you changed"         # close notes (
 spliced film note-reply <slug> <id> "copy changed, voice pending" # partly done: say what's left, it stays open
 spliced film assets <slug>                  # every still and clip, where it's used, generated or not
 spliced film mode <slug> [auto|manual]      # who picks up the person's notes (the Notes tab's Auto / Manual)
-spliced film watch <slug>                   # auto mode: wait for the next notes, print them, return (run in the background)
+spliced film watch <slug> --by "<who>"      # auto mode: wait for the next notes, print them, return (run in the background)
 ```
 
 (If `spliced` isn't on the PATH, use the command the project's `AGENTS.md` names, for example `npx -y <package>`.)
@@ -70,7 +70,7 @@ and shows on its frame.
 
 **Auto or manual notes.** Each film has a notes mode, set by the person in the Notes tab and printed by `status`.
 *Auto:* open notes are yours to fix as they arrive. Once you've closed the ones you have, run `spliced film watch
-<slug>` in the background; it returns with the next notes, and the Notes tab shows that you are listening while it
+<slug> --by "<what you are and where>"` in the background (the person sees that name, e.g. "Claude Code in Terminal"); it returns with the next notes, and the Notes tab shows that you are listening while it
 waits. Fix those, close them, start `watch` again. *Manual:* work only on the notes a pasted prompt names; leave other
 open notes alone and don't start `watch`.
 

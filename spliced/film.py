@@ -844,7 +844,8 @@ def _watch_file(slug):
 
 
 def watcher(slug):
-    """What a chat watching this film's notes is doing: {state: "waiting"|"working", at, notes} or None.
+    """What a chat watching this film's notes is doing: {state: "waiting"|"working", at, notes, by} or None
+    ("by": who is listening, when the watch said, e.g. "Claude Code in Terminal").
     "waiting" only counts while its heartbeat is fresh (the watch writes it every couple of seconds)."""
     w = load_json(_watch_file(slug), None)
     if not w or not w.get("at"):
@@ -854,7 +855,7 @@ def watcher(slug):
         return None
     if w.get("state") == "working" and age > 3 * 3600:
         return None
-    return {"state": w.get("state"), "at": w["at"], "notes": w.get("notes", [])}
+    return {"state": w.get("state"), "at": w["at"], "notes": w.get("notes", []), "by": str(w.get("by") or "")}
 
 
 def _note_keys(p):
@@ -1485,6 +1486,42 @@ def _mtime(relpath):
         return 0
 
 
+# "New since you looked": when the person last watched each scene, kept on this machine so any view (and a plug-in's Home)
+# can say which films have something new. The film screen reports it; a film never opened has nothing "new" yet.
+def _seen_file():
+    return os.path.join(paths.CACHE, "seen.json")
+
+
+def seen_scenes(slug):
+    d = load_json(_seen_file(), {}) or {}
+    return d.get(slug) if isinstance(d.get(slug), dict) else None
+
+
+def mark_scenes_seen(slug, beats):
+    """beats: {scene id: epoch seconds it was watched}. The later time wins."""
+    if not isinstance(slug, str) or not SLUG_RE.match(slug):
+        raise ValueError(f"{slug!r} is not a film name")
+    if not isinstance(beats, dict) or len(beats) > 2000:
+        raise ValueError("beats is {scene id: the time it was watched}")
+    d = load_json(_seen_file(), {}) or {}
+    have = d.get(slug) if isinstance(d.get(slug), dict) else {}
+    for k, v in beats.items():
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e11:
+            have[str(k)[:120]] = max(float(v), have.get(str(k)[:120], 0))
+    d[slug] = have
+    os.makedirs(paths.CACHE, exist_ok=True)
+    write_json(_seen_file(), d)
+    return have
+
+
+def new_scenes(slug, beats):
+    """The ids of the scenes changed since the person last watched them (not one still being built)."""
+    seen = seen_scenes(slug)
+    if seen is None:
+        return []
+    return [b["id"] for b in beats if b.get("changed") and seen.get(b["id"], 0) < b["changed"] - 0.5 and b.get("status") != "wip"]
+
+
 def summaries():
     out = []
     films = [production(s) for s in slugs()] + workspace_films()
@@ -1502,6 +1539,7 @@ def summaries():
                                       **({"partial": True, "beat": f["beat"], "span": f.get("span")} if f.get("beat") else {})})(
                 next((r for r in p["renders"] if not r.get("beat")), None) or next((r for r in p["renders"] if r.get("beat")), None)),
             "pins": len([x for x in p.get("pins", []) if x.get("status") != "done"]),
+            "new": new_scenes(p["slug"], p["beats"]), "looked": max((seen_scenes(p["slug"]) or {}).values(), default=None),
             "updated": max([r0["mtime"] if r0 else 0, _mtime(p["storyboard"])]),
             **({"workspace": p["workspace"]} if p.get("workspace") else {}),
         })
@@ -2976,6 +3014,7 @@ def cmd_watch(a):
     wf = _watch_file(a.slug)
     seen = set((load_json(wf, {}) or {}).get("seen", []))
     t0, last_new, pending = time.time(), None, {}
+    by = " ".join(str(a.by or "").split())[:60]
     while True:
         p = production(a.slug)
         if p["notes_mode"] == "auto":
@@ -2984,13 +3023,13 @@ def cmd_watch(a):
                     pending[key] = (kind, nid, t, text); last_new = time.time()
         if pending and time.time() - last_new >= a.quiet:
             break
-        write_json(wf, {"state": "waiting", "at": time.time(), "pid": os.getpid(), "seen": sorted(seen)})
+        write_json(wf, {"state": "waiting", "at": time.time(), "pid": os.getpid(), "seen": sorted(seen), "by": by})
         if a.timeout and time.time() - t0 > a.timeout:
             print(f"{a.slug}: no new notes in {a.timeout:.0f}s")
             return
         time.sleep(2)
     seen |= set(pending)
-    write_json(wf, {"state": "working", "at": time.time(), "pid": os.getpid(), "seen": sorted(seen), "notes": [v[1] for v in pending.values()]})
+    write_json(wf, {"state": "working", "at": time.time(), "pid": os.getpid(), "seen": sorted(seen), "notes": [v[1] for v in pending.values()], "by": by})
     print(f"{len(pending)} new note{'s' if len(pending) > 1 else ''} on {a.slug} (auto mode):")
     by_id = {x["id"]: x for x in p.get("pins", [])}
     for kind, nid, t, text in sorted(pending.values(), key=lambda v: v[2] or 0):
@@ -3002,7 +3041,7 @@ def cmd_watch(a):
         except KeyError:   # one was deleted meanwhile
             pass
     print(f"\nFix them the /make-film way (`{paths.CLI} film status {a.slug}` for the plan), close each in the render "
-          f"that fixes it (--fixes) or with `{paths.CLI} film done`, then run `{paths.CLI} film watch {a.slug}` in the background again.")
+          f"that fixes it (--fixes) or with `{paths.CLI} film done`, then run `{paths.CLI} film watch {a.slug}{f' --by "{by}"' if by else ''}` in the background again.")
 
 
 def cmd_assets(a):
@@ -3064,7 +3103,8 @@ def main():
     s.add_argument("slug"); s.add_argument("mode", nargs="?", choices=NOTE_MODES); s.set_defaults(fn=cmd_mode)
     s = sub.add_parser("watch", help="auto mode: wait for the person's next notes, print them and return (run it in the background)")
     s.add_argument("slug"); s.add_argument("--quiet", type=float, default=8, help="seconds without a new note before returning (notes typed in a burst come together)")
-    s.add_argument("--timeout", type=float, default=0, help="give up after this many seconds (0: wait as long as it takes)"); s.set_defaults(fn=cmd_watch)
+    s.add_argument("--timeout", type=float, default=0, help="give up after this many seconds (0: wait as long as it takes)")
+    s.add_argument("--by", default="", help='who is listening, shown to the person, e.g. "Claude Code in Terminal"'); s.set_defaults(fn=cmd_watch)
     s = sub.add_parser("done", help="close the person's notes (pinned, beat or sound note ids) with what changed")
     s.add_argument("slug"); s.add_argument("ids", nargs="+"); s.add_argument("--done", required=True); s.add_argument("--render", help="the render with the fix (default: newest)")
     s.set_defaults(fn=lambda a: (lambda r: (print(f"{a.slug}: closed {', '.join(r[0]) or 'nothing'}"), r[1] and sys.exit(f"no note called {', '.join(r[1])}")))(close_notes(a.slug, a.ids, a.done, a.render)))

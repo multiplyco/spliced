@@ -61,6 +61,7 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
   PATCH /api/productions/<slug> {notes_mode: auto|manual}   (who picks up the notes: spliced film mode / watch)
   POST /api/productions/<slug>/pins {t, note, render?, x?, y?, end?}   PATCH/DELETE .../pins/<id> {note?, t?, status?, done?,
        x?, y?, end?, sent?}  (notes at a moment)   POST .../pins/sent {ids, sent}  (notes handed to an AI)
+  POST /api/productions/<slug>/seen {beats: {id: epoch}}  (scenes watched; GET /api/productions serves "new" and "looked" per film)
   PATCH .../beats/<id> {status?, review?, copy?, vo?, refs?, by?}   (approved locks the scene: locked_at, locked_by)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
   POST /api/assets/upload (raw file; X-Filename, X-Film)   the person's own files into a film (from the computer)
@@ -736,6 +737,13 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     return self._json(200, {"jobs": [importer.add_folder(j["src"], j.get("clip_under"), j.get("breakdown", True))]})
                 return self._json(200, {"jobs": importer.add([j["src"]], j.get("slug"), j.get("breakdown", True))})
             except (KeyError, ValueError) as e:
+                return self._json(400, {"error": str(e).strip("'\"")})
+        sn = re.fullmatch(r"/api/productions/([\w.-]+)/seen", urlsplit(self.path).path)
+        if sn:   # the person watched these scenes: "new since you looked" (summaries' "new") counts from here
+            try:
+                with LOCK:
+                    return self._json(200, {"seen": film.mark_scenes_seen(sn.group(1), (body or {}).get("beats"))})
+            except (KeyError, ValueError, TypeError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         pm = re.fullmatch(r"/api/productions/([\w.-]+)/pins/sent", urlsplit(self.path).path)
         if pm:   # notes handed to an AI (Send): {ids, sent: true|false}

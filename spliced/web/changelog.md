@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## See who is listening for your notes
+2026-12-07
+*A film's Notes name the AI that is watching it, when it says who it is.*
+
+Your AI can give its name when it starts watching a film, so the line reads, say, "Claude Code in Terminal is listening". Spliced also keeps track of which scenes you have watched, so what is new since you last looked is known for each film.
+
 ## The film screen has what classic Build had
 2026-12-06
 *Zoom, sections, the plan, sound notes and the rest are one step away on the film screen.*

@@ -980,7 +980,7 @@ def main():
                 return { tabs: [...document.querySelectorAll('.fv-sidetabs button')].map(b => b.textContent), rail: [...document.querySelectorAll('.fv-rail button')].map(b => b.innerText.trim()),
                          bad, current: SP.film.current()?.slug, scenes: SP.film.current()?.scenes.length, chat: document.querySelector('#smoke-chat')?.textContent } }""")
             check("a plug-in's tab comes first in the right column and opens, its foldout sits where it asked, and one of the screen's own names is refused",
-                  fs["tabs"] == ["Chat", "Notes", "Controls"] and fs["rail"] == ["Words", "Assets", "Kit", "Music", "Profile", "Notes", "Versions"] and fs["bad"] is None
+                  fs["tabs"] == ["Chat", "Notes"] and fs["rail"] == ["Words", "Assets", "Kit", "Music", "Profile", "Notes", "Versions", "Controls"] and fs["bad"] is None
                   and fs["current"] == "demo" and fs["scenes"] == 3 and fs["chat"] == "demo", str(fs))
             page.click('.fv-rail button[data-f="smoke-kit"]')
             page.wait_for_selector("#smoke-kit", timeout=3000)

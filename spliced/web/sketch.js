@@ -11,6 +11,7 @@ const NOT_YET = "This works as on any film once it is built.";
 let name = "";            // the board's name; "" while nothing is in it yet
 let draft = null;         // the unsaved sketch
 let sel = -1, stageObs = null, tabStop = null, sideTab = null, said = "", building = false;
+let saving = null;        // the request that makes the board, until the screen moves to another sketch
 
 const fresh = () => ({ items: [], style: "", brief: {} });
 const board = () => (name ? boards()[name] || fresh() : draft);
@@ -33,17 +34,35 @@ const freeName = (base) => { let n = base, i = 2; while (Object.hasOwn(boards(),
 
 /* ---------- saving: the first thing put in a sketch makes its board ---------- */
 function keep() {
-  if (name) return;
+  if (name) return saving;
   const made = freeName(draft.name || UNTITLED);
   const folder = window.Folders && !["", "-"].includes(Folders.filter()) ? Folders.filter() : "";
-  const b = normalise({ boards: { x: { created: new Date().toISOString().slice(0, 10), items: draft.items, style: draft.style, ...(folder ? { folder } : {}) } } }).boards.x;
+  const brief = Object.keys(draft.brief || {}).length ? { brief: { ...draft.brief } } : {};
+  const b = normalise({ boards: { x: { created: new Date().toISOString().slice(0, 10), items: draft.items, style: draft.style, ...brief, ...(folder ? { folder } : {}) } } }).boards.x;
   boards()[made] = b; name = made;
-  send([{ op: "board.create", name, ...(b.style ? { style: b.style } : {}), ...(folder ? { folder } : {}),
+  saving = send([{ op: "board.create", name, ...(b.style ? { style: b.style } : {}), ...brief, ...(folder ? { folder } : {}),
     items: b.items.map(({ uid: u, id, beat, copy: words, vo, note }) => ({ uid: u, ...(id ? { id } : {}), beat, copy: words, vo, note })) }]);
   history.replaceState(null, "", `#/new/${encodeURIComponent(name)}`);
   window.dispatchEvent(new HashChangeEvent("sp:sketch"));
   api.retab();
+  return saving;
 }
+// SP.sketch.save: a plug-in saves the empty film before its AI writes into it
+SP.sketch.save = async ({ title: wanted, brief } = {}) => {
+  if (!shown()) return null;
+  const fresh_ = !name;
+  if (fresh_) {
+    if (String(wanted || "").trim()) draft.name = String(wanted).trim();
+    if (brief) draft.brief = { ...draft.brief, ...brief };
+    keep(); paint(); paintSide();
+  }
+  const made = name;
+  if ((await saving) === false) {
+    if (fresh_ && name === made) { delete boards()[made]; name = ""; history.replaceState(null, "", "#/new"); paint(); paintSide(); api.retab(); }
+    throw new Error("The storyboard couldn't be saved");
+  }
+  return made;
+};
 const blank = (more = {}) => ({ uid: uid(), beat: "", copy: "", vo: "", note: "", ...more });
 function add(more = [blank()]) {
   const was = !!name, list = items();
@@ -98,7 +117,7 @@ function render(main, parts) {
     return;
   }
   if (!wanted && (name || !draft)) { draft = fresh(); said = ""; }
-  if (wanted !== name) { sel = -1; said = ""; }
+  if (wanted !== name) { sel = -1; said = ""; saving = null; }
   name = wanted;
   if (sel < 0 || sel >= items().length) sel = items().length ? 0 : -1;
   document.body.classList.add("fv-on");

@@ -229,9 +229,9 @@ async function send(ops) {
   try {
     const r = await fetch("/api/ops", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by: "browser", client: CLIENT, ops }) });
     const j = await r.json();
-    if (!r.ok) { toast(j.error || "Couldn't save"); return pull(); }
+    if (!r.ok) { toast(j.error || "Couldn't save"); await pull(); return false; }
     if (j.rev !== state.rev + 1) await pull(); else state.rev = j.rev;
-  } catch { toast("Couldn't reach the toolbox server"); }
+  } catch { toast("Couldn't reach the toolbox server"); return false; }
 }
 /** Fetch the latest state (after someone else changed it) and re-render, flashing what changed. */
 async function pull(by, summary) {

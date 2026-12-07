@@ -268,6 +268,12 @@ SP.filmFoldout = (spec = {}) => {
 };
 SP.filmTabs = () => FILM_TABS.slice();
 SP.filmFoldouts = () => FILM_FOLDS.slice();
+/* SP.sketch.save({title, brief}) -> Promise: the empty film's storyboard (a board), saved now if nothing has been put
+   in it yet, so a plug-in's AI can write into it with `spliced board add`. Resolves with the board's name once the
+   server has it; null when the empty film is not on screen; rejects when it couldn't be saved. title (the name, made
+   unique) and brief (a board's brief, such as {notes}) are used only when this call is what saves it. The screen stays,
+   its address becomes #/new/<name>, and the right column's tab is drawn again with the board. (Filled in by sketch.js.) */
+SP.sketch = { save: async () => null };
 // filled in by filmview.js; until then (and with no film open) every call answers "nothing"
 SP.film = {
   current: () => null, scene: () => null, time: () => 0, stamp: () => "", notes: () => [], notesPrompt: () => "",

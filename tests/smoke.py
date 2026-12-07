@@ -225,6 +225,13 @@ def whats_new_with_a_plugin(browser, tmp, env):
         page.click('.sk-screen .fv-sidetabs button[data-t="ai"]')
         check("a plug-in's tab has its buttons in the right column's header, and they leave with it",
               acts == {"acted": "sketch", "titles": [True, True], "on": True} and page.evaluate("() => !document.querySelector('.fv-side-acts')"), str(acts))
+        # a plug-in saves the empty film's storyboard before its AI writes into it
+        got = page.evaluate("""async () => { const name = await SP.sketch.save({ title: 'Stand-in sketch', brief: { notes: 'a film about Acme' } });
+            const b = (await (await fetch('/api/state')).json()).boards[name];
+            return { name, again: await SP.sketch.save({ title: 'Other' }), notes: b?.brief?.notes, hash: decodeURIComponent(location.hash), drawn: document.querySelectorAll('.sk-screen .fv-sidetabs button').length > 0 } }""")
+        check("SP.sketch.save makes the empty film's storyboard once, with its title and brief",
+              got == {"name": "Stand-in sketch", "again": "Stand-in sketch", "notes": "a film about Acme", "hash": "#/new/Stand-in sketch", "drawn": True}, str(got))
+        page.evaluate("() => fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: [{ op: 'board.delete', name: 'Stand-in sketch' }] }) })")
         page.evaluate("() => { location.hash = '#/scenes' }")
         page.wait_for_selector('#views a[data-view="standin"]', timeout=5000)
         page.wait_for_timeout(400)

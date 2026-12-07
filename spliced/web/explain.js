@@ -44,7 +44,8 @@ const VIEWS = {
     `The rail on the left has the words, assets, music and profile, then the notes and every version. Speed, loop and the keys are under Controls on the right.`]],
   assets: ["Everything your films are made of", () => [
     `Every still, clip and sound across your films and profiles, grouped by where it comes from, with what made each one and whether it is used.`,
-    `The search also looks in free footage libraries. <b>Add</b> pulls a clip or photo into a film and writes down its author and licence.`]],
+    `The search also looks in free footage libraries. <b>Add</b> pulls a clip or photo into a film and writes down its author and licence.`,
+    `Prompts, models and credits show when the film's <code>assets.json</code> records them. Files come from <code>remotion/public/films/</code>, <code>videos/*/assets/</code>, the project's folders, <code>music/</code> and each profile's <code>sources/</code>.`]],
   profiles: ["The looks your films are made in", () => [
     `A ${T("profile")} is a look: your company's own, or one you want to try. It keeps a palette, a typeface, its motion, the scenes that show it and your own words, and ${esc(SP.ai)} adds the rules it learns on every film.`,
     `Briefs start in the default profile. Each brief you copy can choose another, or <b>No profile</b> to copy the reference as it is.`,

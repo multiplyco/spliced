@@ -56,7 +56,7 @@ open -a mac/build/Spliced.app ~/films/my-project   # straight into a project
 ```
 
 The app carries a copy of `spliced/` from the checkout it was built from. To run your checkout's live code instead
-(working on Spliced itself), choose "The spliced command on this Mac" in Settings.
+(working on Spliced itself), choose "This Mac's command" in Settings, Mac app (⌘,).
 
 For checks and pictures: start it with `open --env SPLICED_DEBUG=1 -a mac/build/Spliced.app`, then
 `swift mac/scripts/snap.swift out.png` writes the front window (or the page, while part of it is in full screen),

@@ -2115,7 +2115,7 @@ function renderFilms() {
   list.forEach((f, i) => {
     const pal = (f.style_signature?.palette || []).slice(0, 6);
     const el = h(`<div class="film" style="animation-delay:${Math.min(i, 20) * 20}ms" title="${esc(f.summary)}" data-slug="${esc(f.slug)}" data-search="${esc([f.title, f.brand, f.slug, f.category, f.voice, (f.music_feel || []).join(" "), f.summary, (f.signature_moves || []).map((m) => m.name).join(" ")].join(" "))}">
-      <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="lb-icon" data-a="more" title="More: make one like this, make a profile from it, its scenes in Library, remove it from the library" aria-label="More">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
+      <div class="film-t"><h3>${esc(f.title)}</h3>${f.slug !== "system-moves" ? `<button class="lb-icon" data-a="more" title="More: make one like this, make a profile from it, its scenes in Library, remove it from the library" aria-label="More">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
       ${pal.length ? `<div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div>` : ""}</div>`);
     el.prepend(filmPreview(f));
     const who = f.slug !== "system-moves" && SP.who({ kind: "film", id: f.slug, where: "card" });   // (a plug-in's, core.js)
@@ -2188,6 +2188,7 @@ function renderFilm(slug) {
   $(".brief-slot", page).replaceWith(split);
   $('[data-a="make-like"]', page).onclick = () => makeLikeSheet(f);
   $('[data-a="new-profile"]', page).onclick = () => window.Profiles.create(f);
+  if (kit) { $('[data-a="make-like"]', page).parentElement.remove(); split.remove(); }   // the kit's moves are not a film to remake
   $('[data-a="more"]', page).addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
   const bar = $(".bigbar", page), box = $(".lfp-hero", page), hero = $("video", box), pp = $(".lfp-pp", box);
   hero.onerror = () => {   // not on this Mac (a teammate's film whose video hasn't come yet): said, and brought when it can be
@@ -2246,7 +2247,7 @@ function filmMenu(anchor, f, onPage = false) {
   const own = f.slug !== "system-moves";
   const items = [
     ...(onPage || !own ? [] : [{ value: "make", html: `${icon("sparkles")}<span class="lbl">Make one like this…</span>` },
-      { value: "profile", html: `${icon("palette")}<span class="lbl">Make a profile from this film…</span>` }]),
+      ...(server ? [{ value: "profile", html: `${icon("palette")}<span class="lbl">Make a profile from this film…</span>` }] : [])]),
     { value: "scenes", sep: !onPage && own, html: `${icon("library-big")}<span class="lbl">Its scenes in Library</span>` },
     ...(server && own ? [{ value: "remove", sep: true, danger: true, html: `${icon("trash-2")}<span class="lbl">Remove from library…</span>` }] : [])];
   menu(anchor, items, (v) => {
@@ -2649,6 +2650,7 @@ function renderSettings() {
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </section>
     <section data-sec="usage" data-icon="sliders"><h2>Usage analytics</h2><div class="set-usage"></div></section>
+    ${SP.native ? `<section data-sec="mac" data-icon="monitor"><h2>Mac app</h2><p class="set-lead">What belongs to the app itself, not to this workspace.</p><div class="set-mac"></div></section>` : ""}
     <section data-sec="help" data-icon="circle-help"><h2>Help</h2>
       <div class="set-row"><div><b>Setup</b><span>What Spliced can do on this machine now, and the step that unlocks the next thing</span></div><a class="icon-btn sm" href="#/setup">Open Setup</a></div>
       <div class="set-row"><div><b>Welcome</b><span>How Spliced works, in three steps</span></div><button class="icon-btn sm" data-a="welcome">Show it</button></div>
@@ -2661,6 +2663,7 @@ function renderSettings() {
   main.append(page);
   settingsNav(page);
   workspaceSection(page);
+  macSection(page);
   $('[data-a="welcome"]', page).onclick = () => window.Welcome?.open();
   const upd = $('[data-a="upd"]', page);
   if (upd && !SP.native) {   // a browser: the server asks, and says how this copy is updated
@@ -3298,6 +3301,22 @@ if (SP.native) {
 // starts its app if it isn't running and takes this tab there.
 CR.command?.({ id: "app.projects", title: "Switch workspace", hint: "Go to another workspace, or make a new one", group: "App", run: () => (location.hash = "#/settings") });
 // Settings' nav: a button per section (its h2 and data-icon), one section shown, the choice kept in the hash (?sec=)
+/* The Mac app's own settings, as a section of the page's (⌘ , opens the page's Settings there too) */
+async function macSection(page) {
+  const box = $(".set-mac", page); if (!box || !SP.native) return;
+  const paint = (a) => {
+    if (!a || !box.isConnected) return;
+    box.innerHTML = `<div class="set-row"><div><b>Run projects with</b><span>Built in: ${esc(a.builtIn)}. On this Mac: ${esc(a.system)}. The command on this Mac is for people working on Spliced itself. A change applies to projects opened after it</span></div><div class="seg" data-m="engine">${[["builtin", "Built into the app"], ["system", "This Mac's command"]].map(([v, l]) => `<button data-v="${v}" class="${a.engine === v ? "on" : ""}" title="Run projects with ${v === "builtin" ? "the engine inside the app" : "the spliced command on this Mac"}">${l}</button>`).join("")}</div></div>
+      <div class="set-row"><div><b>Reopen projects</b><span>Open what was open when Spliced quit</span></div><button class="set-switch ${a.reopen ? "on" : ""}" role="switch" aria-checked="${a.reopen}" data-m="reopen" title="Reopen the projects that were open when Spliced quit" aria-label="Reopen projects"><i></i></button></div>
+      <div class="set-row"><div><b>Command line tool</b><span>${esc(a.cli)}</span></div>${a.canInstall ? `<button class="icon-btn sm" data-m="cli" title="Put the spliced command at ~/.local/bin/spliced">Install</button>` : ""}</div>`;
+    const set = async (body) => paint(await SP.native.ask("appSettings", body));
+    box.querySelectorAll('[data-m="engine"] button').forEach((b) => (b.onclick = () => set({ engine: b.dataset.v })));
+    $('[data-m="reopen"]', box).onclick = () => set({ reopen: !a.reopen });
+    $('[data-m="cli"]', box)?.addEventListener("click", () => set({ install: true }));
+  };
+  box.innerHTML = `<p class="dim">Asking the app…</p>`;
+  paint(await SP.native.ask("appSettings"));
+}
 function settingsNav(page) {
   const nav = $(".set-nav", page), secs = [...page.querySelectorAll(".set-main > section[data-sec]")];
   const want = nav.querySelector("button.on")?.dataset.sec || new URLSearchParams(location.hash.split("?")[1] || "").get("sec");

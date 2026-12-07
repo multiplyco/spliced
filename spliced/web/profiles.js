@@ -771,10 +771,11 @@ function detail(main, slug) {
   const savePal = (next) => { p = { ...p, palette: next }; paintPal(); live(); later("palette", () => save({ palette: next })); };
   const paintPal = () => {
     pal.innerHTML = p.palette.map((c, i) => `<span class="pf-sw" style="--c:${esc(c.hex)}"><label title="Change this colour"><input type="color" value="${esc(c.hex.length === 4 ? "#" + [...c.hex.slice(1)].map((x) => x + x).join("") : c.hex.slice(0, 7))}" data-i="${i}" aria-label="Colour ${i + 1}"></label>
-      <input class="pf-sw-n" data-n="${i}" value="${esc(c.name || "")}" placeholder="${esc(c.hex)}" title="This colour's name, ${esc(c.hex)}" aria-label="Name of colour ${i + 1}"><button data-x="${i}" title="Take this colour out">${icon("x")}</button></span>`).join("")
+      <input class="pf-sw-n" data-n="${i}" value="${esc(c.name || "")}" placeholder="${esc(c.hex)}" title="This colour's name, ${esc(c.hex)}" aria-label="Name of colour ${i + 1}"><button class="pf-sw-copy" data-c="${esc(c.hex)}" title="Copy ${esc(c.hex)}" aria-label="Copy ${esc(c.hex)}">${icon("copy")}</button><button data-x="${i}" title="Take this colour out">${icon("x")}</button></span>`).join("")
       + `<button class="pf-sw-add" title="Add a colour">${icon("plus")}</button>`;
     pal.querySelectorAll("input[type=color]").forEach((inp) => (inp.oninput = () => { const next = p.palette.map((c, i) => (i === +inp.dataset.i ? { ...c, hex: inp.value.toUpperCase() } : c)); p = { ...p, palette: next }; inp.closest(".pf-sw").style.setProperty("--c", inp.value); live(); later("palette", () => save({ palette: next })); }));
     pal.querySelectorAll("[data-n]").forEach((inp) => (inp.oninput = () => { const next = p.palette.map((c, i) => (i === +inp.dataset.n ? { ...c, name: inp.value } : c)); p = { ...p, palette: next }; later("palette", () => save({ palette: next })); }));
+    pal.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { const hex = p.palette[[...pal.querySelectorAll("[data-c]")].indexOf(b)]?.hex || b.dataset.c; navigator.clipboard.writeText(hex).then(() => toast(`Copied ${hex}`), () => toast(hex)); }));
     pal.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => savePal(p.palette.filter((_, i) => i !== +b.dataset.x))));
     pal.querySelector(".pf-sw-add").onclick = () => savePal([...p.palette, { hex: p.palette.length ? roles(p.palette).accent : "#151517" }]);
     palActs.innerHTML = p.scenes.length ? `<button class="pf-link" data-a="from" title="Take the colours from this profile's scenes">From its scenes</button>` : "";

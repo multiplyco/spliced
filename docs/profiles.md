@@ -23,7 +23,7 @@ A film's page in the Library has **Make a profile from this film**: a short shee
 
 At the top, the profile's name (click it to change it), **Default** beside it when it is the default, and one line about the look. **Copy for your AI** copies the line that tells your AI to read it; **⋯** makes it the default, or stops it being the default, and removes it. Below, its **Look** sits beside what it is:
 
-- **Look**: the profile playing itself in its palette and typefaces, with its motion. Under it the palette (click a colour to change it, its name to rename it, **+** to add one; point at one for its **×**), then the typefaces, each in its own face: click one to choose another.
+- **Look**: the profile playing itself in its palette and typefaces, with its motion. Under it the palette (click a colour to change it, its name to rename it, **+** to add one; point at one for its **×** and to copy its hex), then the typefaces, each in its own face: click one to choose another.
 - **In its own words**: the profile in prose, which your AI reads first. When it is a few lines with an **Always** and a **Never** list, it reads as those two lists side by side; click them to write.
 - **Rules learned**: one rule a line, with where it came from and when. Point at a rule for **Forget this rule**; type a new one in **Add a rule** and press <kbd>Return</kbd>.
 

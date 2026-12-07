@@ -278,3 +278,6 @@ a.as-fn:hover { color: var(--splice-text); }
 .pf-from-move { display: inline-flex; align-items: center; height: 28px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--splice-bg-overlay); box-shadow: inset 0 0 0 1px var(--splice-border-subtle); color: var(--splice-text-secondary); font: 500 12.5px/1 var(--splice-font-ui); white-space: nowrap; }
 .pf-from-body > .meta { margin: 0; font: 400 12.5px/1.45 var(--splice-font-ui); color: var(--splice-text-tertiary); }
 .pf-from .pf-new-foot { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 0; border-top: 0; }
+
+/* a swatch's hover: copy its hex (the click on the swatch itself still changes the colour) */
+.pf-sw > button.pf-sw-copy, .pf-top .pf-sw > button.pf-sw-copy { top: -5px; left: -5px; right: auto; }

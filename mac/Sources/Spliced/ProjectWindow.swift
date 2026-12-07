@@ -435,6 +435,16 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
         case "navState":   // the tab you're in: can it go back or forward (for the View menu)
             nav = (back: body["back"] as? Bool ?? false, forward: body["fwd"] as? Bool ?? false)
             answer(true)
+        case "appSettings":   // the page's Settings, Mac app: read them, and change one ({engine}, {reopen}, {install})
+            if let e = body["engine"] as? String, let c = Engine.Choice(rawValue: e) { Engine.choice = c }
+            if let r = body["reopen"] as? Bool { Projects.reopen = r }
+            if body["install"] as? Bool == true { CommandLineTool.install() }
+            let b = Engine.bundled, s = Engine.system, engine = Engine.choice.rawValue, reopen = Projects.reopen, cli = CommandLineTool.status
+            DispatchQueue.global(qos: .userInitiated).async {
+                let bv = b == nil ? "not in this build" : Engine.version(of: b)
+                let sv = s.map { "\(Engine.version(of: $0)) (\(($0.path as NSString).abbreviatingWithTildeInPath))" } ?? "not found"
+                DispatchQueue.main.async { answer(["engine": engine, "reopen": reopen, "builtIn": bv, "system": sv, "cli": cli.label, "canInstall": cli.canInstall] as [String: Any]) }
+            }
         case "connect":
             connectAI()
             answer(true)

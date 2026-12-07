@@ -225,6 +225,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func showStartWindow(_ sender: Any?) { showStart() }
 
     @objc func showSettings(_ sender: Any?) {
+        // a project open: its page's Settings (the app's own are a section there). With none, the app's small window
+        if let c = current ?? windows.first {
+            c.window?.makeKeyAndOrderFront(nil)
+            c.go("#/settings")
+            return
+        }
         if settings == nil { settings = SettingsWindowController() }
         settings?.showWindow(nil)
         settings?.window?.makeKeyAndOrderFront(nil)

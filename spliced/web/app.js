@@ -1081,7 +1081,7 @@ function renderScenes() {
   if (typing) { q.focus(); try { q.setSelectionRange(...typing); } catch {} }
   $("#filter-btn", head).onclick = openFpop;
   if (!ui.coll) $("#add-ref", head).onclick = () => (window.Imports ? window.Imports.open() : pickFiles());
-  if (coll) $("#coll-more", head).onclick = (e) => collectionMenu(e.currentTarget, ui.coll);
+  if (coll) { $("#coll-more", head).onclick = (e) => collectionMenu(e.currentTarget, ui.coll); collectionCommands(ui.coll); }
   window.Imports?.refresh?.();  // its running-jobs badge
   $("#sort-btn", head).onclick = (e) => sortMenu(e.currentTarget);
   const act = h(`<div class="active-filters lb-active"></div>`);
@@ -2115,11 +2115,26 @@ function collectionPrompt(name) {
     `Read it with ${SP.cmd("board", "collection", name)} (each scene, what it shows and how it moves), and open a scene's breakdown with ${SP.cmd("board", "scene")} <id>.`,
     `Its scenes: ${c.items.map((x) => x.t != null ? `${x.key} @ ${tsf(x.t)}` : x.key).join(", ")}.`].join("\n");
 }
+/* what a plug-in adds for a collection (SP.slot "collection.menu"): at the top of its ⋯ menu, and in ⌘K while it is on screen */
+function collectionExtras(name) {
+  const c = state.collections[name]; if (!c) return [];
+  const about = { name, scenes: c.items.map((x) => ({ key: x.key, ...(x.t != null ? { t: x.t } : {}) })), prompt: collectionPrompt(name) };
+  const out = [];
+  for (const fn of SP.slots("collection.menu")) { try { out.push(...(fn(about) || []).filter((x) => x && x.label && typeof x.run === "function")); } catch (e) { console.error(e); } }
+  return out;
+}
+function collectionCommands(name) {
+  CR.uncommand("coll.plug.");
+  collectionExtras(name).forEach((x, i) => CR.command({ id: `coll.plug.${i}`, title: x.label, hint: x.title, group: "Library", when: () => view() === "scenes" && ui.coll === name, run: x.run }));
+}
 function collectionMenu(anchor, name) {
-  menu(anchor, [{ value: "ai", html: `<span class="lbl">Copy for ${esc(SP.ai)}</span>` }, { value: "rename", html: `<span class="lbl">Rename</span>` },
+  const extras = collectionExtras(name);
+  menu(anchor, [...extras.map((x, i) => ({ value: `x${i}`, html: `${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span>` })),
+    { value: "ai", html: `<span class="lbl">Copy for ${esc(SP.ai)}</span>`, sep: extras.length > 0 }, { value: "rename", html: `<span class="lbl">Rename</span>` },
     { value: "delete", html: `<span class="lbl">Delete the collection</span>`, danger: true, sep: true }], (v) => {
     const c = state.collections[name]; if (!c) return;
-    if (v === "ai") copy(collectionPrompt(name), `Copied: paste it into ${SP.ai}`);
+    if (v[0] === "x") extras[+v.slice(1)]?.run();
+    else if (v === "ai") copy(collectionPrompt(name), `Copied: paste it into ${SP.ai}`);
     else if (v === "rename") {
       const to = askCollectionName(name); if (!to) return;
       state.collections = Object.fromEntries(Object.entries(state.collections).map(([k, x]) => [k === name ? to : k, x]));
@@ -2397,6 +2412,8 @@ const inDetail = () => !!detailKey;
 const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["setup", "Setup", "#/setup"], ["studio", "Studio", "#/studio"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
 for (const [id, title, hash] of GO) CR.command({ id: `lib.go.${id}`, title: `Go to ${title}`, group: "Go to", run: () => (location.hash = hash) });
 CR.command({ id: "film.new", title: "New film", group: "Go to", run: () => SP.newFilm() });
+CR.command({ id: "coll.copy", title: `Copy this collection for ${SP.ai}`, hint: "The look to aim for", group: "Library",
+  when: () => view() === "scenes" && !!state.collections[ui.coll], run: () => copy(collectionPrompt(ui.coll), `Copied: paste it into ${SP.ai}`) });
 const scenesOnly = () => view() === "scenes";
 for (const c of [
   { id: "lib.filter", title: "Filter scenes…", group: "Library", keys: "F", when: scenesOnly, run: () => openFpop() },

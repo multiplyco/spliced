@@ -23,6 +23,20 @@ async function call(path, opts) {
 }
 // Who does the reading (the project's choice, runners.py): its own AI on request, or a headless Claude in the background.
 const PICKUP = "Run `" + SP.cmd("imports", "next") + "` and do what it prints.";
+const jobTitle = (j) => (j.type === "uploads" ? "Uploads" : j.title || j.film || "Import");
+/* A job that waits for an AI: the line to copy, unless a plug-in hands it to its own (SP.slot "job.ai") */
+function handOver(j) {
+  const about = { job: j.id, type: j.type || "film", title: jobTitle(j), prompt: PICKUP };
+  for (const fn of SP.slots("job.ai")) { try { const a = fn(about); if (a && a.label && typeof a.run === "function") return { icon: "sparkles", title: a.label, ...a, own: true }; } catch (e) { console.error(e); } }
+  return { label: "Copy for your AI", icon: "copy", title: "Copy the line that tells your AI to pick this import up",
+    run: () => { navigator.clipboard?.writeText(PICKUP); toast("Copied: paste it to your AI"); } };
+}
+function waitingCommand() {   // ⌘K, while something waits
+  window.CR?.uncommand?.("job.ai");
+  const j = jobs.find((x) => x.status === "waiting"); if (!j) return;
+  const a = handOver(j);
+  window.CR?.command?.({ id: "job.ai", title: a.own ? `${a.label}: ${jobTitle(j)}` : `Copy for ${SP.ai}: pick up ${jobTitle(j)}`, hint: "It waits for your AI", group: "App", run: a.run });
+}
 const HINT = () => runner === "none" ? "Downloaded and analysed here. The breakdown then waits for your AI: ask it to pick up the import."
   : claude ? "Runs in the background, about 10 to 15 minutes a film. You can close this."
   : "Claude Code isn't on this Mac's PATH: films are downloaded and analysed, then ask Claude in the chat to break them down.";
@@ -32,7 +46,7 @@ const since = (iso) => { if (!iso) return ""; const s = Math.max(0, (Date.now() 
 
 async function refresh() {
   try { const r = await call("/api/imports"); jobs = r.jobs; claude = r.claude; runner = r.runner || "claude"; } catch { return; }
-  badge(); if (sheet) paintList();
+  badge(); if (sheet) paintList(); waitingCommand();
   if (jobs.some((j) => j.type === "uploads" && (j.status === "running" || j.status === "queued")) || dockUps()) await loadPending();
   // a browser that has never seen this project's jobs takes them as read: the dock keeps news, not the whole history
   if (!localStorage.getItem("cr.importsSeen")) { for (const j of jobs) if (j.status === "done") seenDone.add(j.id); localStorage.setItem("cr.importsSeen", JSON.stringify([...seenDone])); }
@@ -213,7 +227,7 @@ function paintList() {
     if (j.status === "done" && (j.type === "uploads" || (j.type === "folder" && j.scenes))) btn("Open", "library-big", () => { close(); location.hash = "#/scenes?film=uploads"; }, "See them in the Library");
     if (j.status === "done" && j.type === "profile") btn("Open", "palette", () => { close(); location.hash = `#/profiles/${j.slug}`; }, "Open the profile");
     if (j.status === "done" && j.film) btn("Open", "film", () => { close(); location.hash = `#/film/${j.film}`; }, "Open the film in the library");
-    if (j.status === "waiting") btn("Copy for your AI", "copy", () => { navigator.clipboard?.writeText(PICKUP); toast("Copied: paste it to your AI"); }, "Copy the line that tells your AI to pick this import up");
+    if (j.status === "waiting") { const a = handOver(j); btn(esc(a.label), a.icon, a.run, a.title); }
     if (j.status === "running" || j.status === "queued" || j.status === "waiting") btn("", "x", () => act(j, "cancel"), "Cancel");
     if (j.status === "failed" || j.status === "cancelled") btn("Retry", "rotate-cw", () => act(j, "retry"));
     if (!["running", "queued", "waiting"].includes(j.status)) btn("", "trash-2", () => act(j, "delete"), "Remove from the list");
@@ -270,7 +284,7 @@ function paintDock() {
   const shownJobs = jobs.filter((j) => j.status === "running" || j.status === "queued" || finished.has(j.id) || (j.status === "waiting" && watched.has(j.id)));
   for (const j of shownJobs) {
     const run = j.status === "running" || j.status === "queued", el = j.started ? since(j.started) : "";
-    if (j.status === "waiting") { rows.push({ st: "off", job: j, t: `${j.type === "uploads" ? "Uploads" : j.title || j.film || "Import"}: ready for your AI`, sub: "Ask it to pick up the import (Add reference has the line to copy)" }); continue; }
+    if (j.status === "waiting") { rows.push({ st: "off", job: j, t: `${jobTitle(j)}: ready for your AI`, sub: handOver(j).own ? "Add reference hands it over" : "Ask it to pick up the import (Add reference has the line to copy)" }); continue; }
     if (j.status === "cancelled") { rows.push({ st: "off", job: j, t: j.type === "uploads" ? "Analysis cancelled" : `${j.title || j.film || "Import"} cancelled`, sub: "Stopped; Add reference can retry it" }); continue; }
     const cancelJob = run ? () => act(j, "cancel") : null;
     if (j.type === "uploads") {

@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## ⌘K for a collection and for work that waits
+2026-12-07
+*Hand a collection or a waiting import to your AI from ⌘K.*
+
+With a collection open, ⌘K offers **Copy this collection**. While an import or an upload waits for your AI, ⌘K offers the line that tells it to pick the work up. In the Mac app's View menu, Boards is gone, and ⌘1 to ⌘3 are Library, Studio and Assets.
+
 ## Every note counts as waiting
 2026-12-07
 *Scene notes, words you changed and sound notes are handed to your AI along with the notes on the picture.*

@@ -96,6 +96,8 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.slot("build.new", fn)` | `fn()` returns `{label, title, icon, onclick}`: a button on the empty film (**New film**), another way to start one |
 | `SP.slot("film.new", fn)` | `fn()` returns `true` when the plug-in takes **New film** itself; the app then opens nothing. `SP.newFilm()` is what the app calls |
 | `SP.slot("film.build", fn)` | `fn({film, title, board, engine, dir, prompt})` returns `true` when the plug-in hands **Build the film**'s prompt to its own AI. The film is already made and open; with nothing taking it, the prompt is copied |
+| `SP.slot("collection.menu", fn)` | `fn({name, scenes, prompt})` returns `[{label, icon, title, run}]` for a collection: at the top of its **⋯** menu, and in <kbd>⌘K</kbd> while the collection is on screen. `scenes` is `[{key, t}]`, `prompt` what **Copy for your AI** copies |
+| `SP.slot("job.ai", fn)` | `fn({job, type, title, prompt})` returns `{label, icon, title, run}` to hand a job that waits for an AI (an import, an upload's analysis, a profile draft) to the plug-in's own, in place of **Copy for your AI** in **Add references** and <kbd>⌘K</kbd>; `null` leaves it |
 | `SP.view({id, label, icon, title, render, stop, explain, home, top})` | A view of the plug-in's own (below) |
 | `SP.home()` | The view the app opens on: a plug-in's view that asked for it with `home`, or `scenes` (the Library). `SP.homeHash()` is its address |
 | `SP.welcome(false)` | The first-run Welcome sheet never opens by itself. Settings and <kbd>⌘K</kbd> still open it |

@@ -77,6 +77,11 @@ window.SP = {
      "film.build"     fn({film, title, board, engine, dir, prompt}) -> true when the plug-in hands Build the film's
                       prompt to its own AI (a chat): film is the new film's slug, board the storyboard it was made
                       from. The film is already open; with nothing taking it, the prompt is copied
+     "collection.menu" fn({name, scenes: [{key, t}], prompt}) -> [{label, icon, title, run}] for a collection: at the
+                      top of its ⋯ menu and in ⌘K while it is on screen. prompt is what Copy for your AI copies
+     "job.ai"         fn({job, type, title, prompt}) -> {label, icon, title, run} when the plug-in hands a job that
+                      waits for an AI (an import, an upload's analysis, a profile draft) to its own, or null: it takes
+                      the place of Copy for your AI in Add reference and in ⌘K
      "who"            fn({kind, id, where}) -> an element saying who added a thing and who changed it last, or null.
                       kind is "film" (a reference film, id its slug), "profile" (id its slug) or "styles" (the
                       library's STYLES.md, id ""); where is "card" (a film's card in Films, a profile's in Profiles)

@@ -228,6 +228,28 @@ def whats_new_with_a_plugin(browser, tmp, env):
         page.evaluate("() => { location.hash = '#/scenes' }")
         page.wait_for_selector('#views a[data-view="standin"]', timeout=5000)
         page.wait_for_timeout(400)
+        # its entry for a collection is in that collection's ⋯ menu and in ⌘K
+        page.evaluate("() => fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: [{ op: 'collection.create', name: 'Stand-in looks' }] }) })")
+        page.reload()
+        page.wait_for_selector('#views a[data-view="standin"]', timeout=8000)
+        page.evaluate("() => { location.hash = '#/scenes?collection=Stand-in%20looks' }")
+        page.wait_for_selector("#coll-more", timeout=8000)
+        page.click("#coll-more")
+        page.click('.menu button:has-text("a film in this look")')
+        got = page.evaluate("() => ({ ran: window.Standin.collection, cmds: ['coll.copy', 'coll.plug.0'].map(id => !!CR.commands.get(id)?.when()) })")
+        check("a collection's menu and ⌘K carry what the plug-in adds, beside Copy for your AI",
+              got == {"ran": "Stand-in looks:0", "cmds": [True, True]}, str(got))
+        # a job that waits for an AI: the plug-in's way takes the place of Copy for your AI, in Add reference and ⌘K
+        waits = {"jobs": [{"id": "j1", "type": "standin", "status": "waiting", "title": "Acme", "src": "acme", "steps": {}}], "claude": False, "runner": "none"}
+        page.route("**/api/imports", lambda r: r.fulfill(json=waits))
+        page.evaluate("() => Imports.open()")
+        page.wait_for_selector('.imp-job button:has-text("Give it to the stand-in")', timeout=5000)
+        got = page.evaluate("() => ({ cmd: CR.commands.get('job.ai')?.title, copy: document.querySelector('.imp-job .imp-acts').textContent.includes('Copy for your AI') })")
+        check("a waiting job is handed to the plug-in's own AI", got == {"cmd": "Give it to the stand-in: Acme", "copy": False}, str(got))
+        page.evaluate("() => Imports.close()")
+        page.unroute("**/api/imports")
+        page.evaluate("() => { location.hash = '#/scenes' }")
+        page.wait_for_timeout(400)
         page.click('#views a[data-view="standin"]')
         page.wait_for_selector("#main .view-head h1:has-text('Stand-in')", timeout=5000)
         page.click("#main .view-head .help-btn")

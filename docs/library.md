@@ -76,7 +76,7 @@ A collection is a set of scenes you gather because they share a look, a client o
 - A moment's card has the same button, to save that exact frame.
 - A collection opens as the Library with only its scenes, newest first, so filters and sorting work the same. **⋯** beside its name copies it for your AI, renames it or deletes it. Deleting a collection leaves its scenes in the Library.
 
-**Copy for your AI** hands the collection over as the look to aim for: your AI reads it with `spliced board collection "<name>"`.
+**Copy for your AI** (in that menu, or <kbd>⌘K</kbd> while the collection is open) hands the collection over as the look to aim for: your AI reads it with `spliced board collection "<name>"`.
 
 ## A film's page
 

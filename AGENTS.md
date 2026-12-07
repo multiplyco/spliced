@@ -38,6 +38,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/remove_reference.py` | A reference film out of the library with all its scenes (`reference remove`, the Films view's Remove, `/api/references/<film>`), kept in `.cache/removed/` to put back (`reference restore`). What uses its scenes is left as it is and shows them as missing |
 | `spliced/web/` | The app: plain HTML, CSS and JavaScript, no build step |
 | `spliced/web/filmview.js`, `filmview.css` | The film screen (`#/studio/<slug>`): the film large with the scene it borrows beside it, a rail of foldouts, read-only tracks, notes left on the picture, and a right column of tabs. A plug-in adds a tab (`SP.filmTab`) or a foldout (`SP.filmFoldout`) and reads the film through `SP.film` (`core.js`); Studio's grid of films is `build.js` |
+| `spliced/web/sketch.js` | New film (`#/new`, `#/new/<board>`): the film screen, empty. A storyboard is a board in `library/state.json`; Build the film makes the film from it (`film.new_from_board`) |
 | `spliced/web/welcome.js` | The first-run welcome (three steps; plays `web/intro.mp4` when the app ships one) |
 | `spliced/skills/`, `skillset.py` | What an agent follows; `spliced agents install` copies them into a project. `skillset.py` remembers what it put there, so a file the person changed is kept |
 | `spliced/templates/project/` | What `spliced init` writes |

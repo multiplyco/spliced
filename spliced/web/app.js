@@ -652,10 +652,10 @@ function syncHash() {
 }
 
 /* ---------- routing ---------- */
-// Studio was "Build" at #/studio: an old address (a link, a kept tab, a plug-in's) goes to the new one
-const studioHash = (h) => String(h || "").replace(/^#\/?build(?=$|[/?])/, "#/studio");
+// Studio was "Build" at #/build (a film also had a #/classic page): an old address (a link, a kept tab, a plug-in's) goes to the new one
+const studioHash = (h) => String(h || "").replace(/^#\/?(build|classic)(?=$|[/?])/, "#/studio");
 function route() {
-  if (studioHash(location.hash) !== location.hash && /^#\/?build(?=$|[/?])/.test(location.hash)) history.replaceState(null, "", studioHash(location.hash));
+  if (/^#\/?(build|classic)(?=$|[/?])/.test(location.hash)) history.replaceState(null, "", studioHash(location.hash));
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
   const view = parts[0] || SP.home();   // (no address: the view the app opens on, the Library unless a plug-in's view asked)
@@ -717,7 +717,6 @@ function renderBase(hash) {
   else if (view === "boards") parts[1] ? (awayBoard(decodeURIComponent(parts[1])) ? renderAwayBoard(awayBoard(decodeURIComponent(parts[1]))) : renderBoards(decodeURIComponent(parts[1]))) : renderBoardGrid();
   else if (view === "profiles") window.Profiles.render($("#main"), parts[1] ? decodeURIComponent(parts[1]) : "");
   else if (view === "studio") parts[1] ? window.FilmView.render($("#main"), parts[1], parts.slice(2)) : build.renderList($("#main"));
-  else if (view === "classic") build.renderFilm($("#main"), parts[1]);   // today's Build page for a film, from ⌘K (Open in classic Build)
   else if (view === "assets") { if (window.AssetsView) window.AssetsView.render($("#main")); else $("#main").innerHTML = `<div class="empty">Assets aren't available.</div>`; }
   else if (SP.viewOf(view)) plugView(SP.viewOf(view), parts.slice(1));
   else renderScenes();
@@ -1737,7 +1736,7 @@ function renderTray() {
 async function filmScript(f) {
   const main = $("#main"), sb = $(".sb", main);
   if (!sb || main.querySelector(".board-film")) return;
-  const banner = h(`<div class="board-film">${icon("list-video")}<div>This board became the film <b>${esc(f.title)}</b> (${f.beats.length} beats). Its script lives in the film now: edits here save to the film. The board as it was is folded away below.</div><span class="spacer"></span><a class="icon-btn sm" href="#/studio/${esc(f.slug)}/script">${icon("scroll-text")}Open in Studio</a></div>`);
+  const banner = h(`<div class="board-film">${icon("list-video")}<div>This board became the film <b>${esc(f.title)}</b> (${f.beats.length} beats). Its script lives in the film now: edits here save to the film. The board as it was is folded away below.</div><span class="spacer"></span><a class="icon-btn sm" href="#/studio/${esc(f.slug)}" title="Open the film">${icon("scroll-text")}Open in Studio</a></div>`);
   const box = h(`<div class="board-script"></div>`);
   const was = h(`<details class="board-was"><summary>The board as it was: ${board().items.length} beats</summary></details>`);
   sb.before(banner, box, was); was.append(sb);
@@ -2619,7 +2618,6 @@ const PREFS = {
   hoverPlay: ["cr.hoverPlay", "1"],
   explainFirst: ["cr.explainFirst", "0"],
   grain: ["cr.grain", "1"],
-  sounds: ["cr.uiSound", "0"],                // the clicks of Build's keys, switch and knobs (hardware.js): off unless turned on
 };
 const pref = (k) => localStorage.getItem(PREFS[k][0]) ?? PREFS[k][1];
 function setPref(k, v) { localStorage.setItem(PREFS[k][0], v); applyPrefs(); }
@@ -2645,7 +2643,6 @@ function renderSettings() {
       <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${sw("grain", "Film grain over the app's surfaces")}</div>
       <div class="set-row"><div><b>Play clips when I hover them</b><span>A scene's clip loops while the pointer is on it, in the Library and the Films grid</span></div>${sw("hoverPlay", "Play clips on hover")}</div>
       <div class="set-row"><div><b>Card details</b><span>Title, brand and time on hover, or always under the picture</span></div>${seg("cardDetails", [["hover", "On hover"], ["always", "Always"]])}</div>
-      <div class="set-row"><div><b>Control sounds</b><span>Soft clicks when you press the keys, slide the switch or turn the knobs in the transport bar. Quiet while a film plays with its sound on</span></div>${sw("sounds", "Control sounds")}</div>
       <div class="set-row"><div><b>Panel sizes</b><span>The sidebar and the scene panel are resized by dragging their edge</span></div><button class="icon-btn sm" data-a="reset-sizes">Reset sizes</button></div>
     </section>
     <section data-sec="keys" data-icon="keyboard"><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-keys"></div>
@@ -2757,12 +2754,6 @@ function renderSettings() {
     }
   }).catch(() => keyList.append(h(`<p class="dim">Open Spliced with ${esc(SP.cmd("open"))} to manage keys.</p>`)));
 }
-CR.command?.({ id: "app.sounds", title: "Control sounds on / off", hint: "The clicks of the keys, switch and knobs in Studio", group: "App", run: () => {
-  const on = pref("sounds") !== "1"; setPref("sounds", on ? "1" : "0");
-  document.querySelectorAll('[data-pref="sounds"] button').forEach((x) => x.classList.toggle("on", x.dataset.v === (on ? "1" : "0")));
-  if (on) window.HW?.sound.play("clack");
-  toast(on ? "Control sounds on" : "Control sounds off");
-} });
 // What's new, in the sidebar's bottom section: the list of changes, marked while there is news this browser hasn't opened
 (() => {
   const b = $("#nav-whatsnew"); if (!b) return;
@@ -2801,21 +2792,6 @@ function neighbour(key, dir) {
   const f = FILMS[s.film]; return f.scenes[f.scenes.indexOf(s) + dir] || null;
 }
 const goScene = (s) => s && (location.hash = `#/scene/${s.key}`);
-/* Build's shortcuts work the transport's hardware the way a hand would: the key on screen goes down with its click
-   on the press and comes up with its own on the release; L slides the switch with its clack (hardware.js sounds,
-   which stay off unless Control sounds is on, and quiet while a film plays with its sound on). */
-const HW_KEYS = [["bPlay", "play"], ["bFrameBack", "back"], ["bFrameFwd", "fwd"], ["sound", "mute"]];
-function hwKey(e) {
-  if (!document.querySelector(".bx-stage") || document.querySelector(".bx-compose, .imp-scrim")) return;
-  const hit = HW_KEYS.find(([id]) => KB.is(e, id));
-  if (hit) {
-    const k = document.querySelector(`.bx-tr .hw-key[data-a="${hit[1]}"]`); if (!k || k.disabled) return;
-    k.classList.add("is-active"); HW.sound.play("down");
-    let t = 0;
-    const up = (u) => { if (u && u.code !== e.code) return; removeEventListener("keyup", up, true); clearTimeout(t); k.classList.remove("is-active"); HW.sound.play("up"); };
-    t = setTimeout(up, 700); addEventListener("keyup", up, true);
-  } else if (KB.is(e, "loop") && document.querySelector(".bx-tr #bx-mode")) HW.sound.play("clack");
-}
 // Esc with nothing of the app's own open to close: said once every listener has had it (a sheet that closes on Esc says so
 // with preventDefault), so a plug-in's panel can close on it ("sp:escape", core.js)
 let escNothing = null;
@@ -2837,11 +2813,9 @@ document.addEventListener("keydown", (e) => {
     if (lib && KB.is(e, "zoomOut")) { e.preventDefault(); setZoom(libZoom - 40); return; }
     if (lib && KB.is(e, "zoomIn")) { e.preventDefault(); setZoom(libZoom + 40); return; }
     if (filmHero && KB.is(e, "moment")) { e.preventDefault(); saveMoment(filmHero.f, filmHero.video.currentTime || 0, $('[data-a="moment"]')); return; }
-    if (route().view === "classic" && window.HW && !e.metaKey && !e.ctrlKey && !e.repeat) hwKey(e);
     if (route().view === "studio" && window.FilmView?.onKey(e)) return;   // the film screen's keys (filmview.js)
     if (route().view === "assets" && !e.metaKey && !e.ctrlKey && window.AssetsView?.onKey?.(e)) return;
-    if (route().view === "classic" && KB.is(e, "export") && build.exportKey()) { e.preventDefault(); return; }   // Export (⌘E)
-    if (!e.metaKey && !e.ctrlKey) build.onKey(e); return;
+    return;
   }
   const s = BY_KEY[detailKey], f = FILMS[s.film];
   if (KB.is(e, "next")) { e.preventDefault(); goScene(neighbour(s.key, 1)); }
@@ -2867,11 +2841,11 @@ function toggleHelp() {
   document.body.append(el);
 }
 
-/* ---------- build view (build.js) ---------- */
+/* ---------- Studio's grid and a board's film script (build.js) ---------- */
 // setBoard(name): Studio makes the film's board the current one (no navigation), so Scenes adds to the right board
 const setBoard = (name) => { if (name && isBoard(name) && name !== current) setCurrent(name); };
 const build = window.BuildView({ h, esc, $, ts, tsf, toast, copy: (t, m) => copy(t, m), thumb, BY_KEY, FILMS, fileUrl, scrubber, stampAt, stampRange, tcCopy, setBoard });
-// the film screen (filmview.js): #/studio/<slug>. Classic Build stays at #/classic/<slug>
+// the film screen (filmview.js): #/studio/<slug>. An old #/classic/<slug> address opens it too
 window.FilmView = window.FilmScreen({ h, esc, $, tsf, toast, copy: (t, m) => copy(t, m), BY_KEY, FILMS, fileUrl, stampAt, menu: (...a) => menu(...a),
   sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)) });
 
@@ -2953,7 +2927,7 @@ function tabInfo(hash) {
     return [FILMS[p[1]]?.title || p[1], "film", s1 && sceneStill(s1)]; }
   if (v === "boards" && p[1]) return [p[1], "layout-list"];
   if (v === "profiles" && p[1]) return [window.Profiles.get(p[1])?.name || p[1], "palette"];
-  if ((v === "studio" || v === "classic") && p[1]) return [prodTitles[p[1]] || p[1], "list-video", prodFrames[p[1]]];
+  if (v === "studio" && p[1]) return [prodTitles[p[1]] || p[1], "list-video", prodFrames[p[1]]];
   if (v === "scenes" && hash.includes("?") && new URLSearchParams(hash.split("?")[1]).get("collection")) return [new URLSearchParams(hash.split("?")[1]).get("collection"), "images"];
   if (v === "scenes" && hash.includes("?")) { const q = new URLSearchParams(hash.split("?")[1]); const bits = [q.get("q"), ...[...q.keys()].filter((k) => !["q", "sort"].includes(k)).map((k) => q.get(k))].filter(Boolean); if (bits.length) return [`Library: ${bits.join(", ")}`.slice(0, 60), "library-big"]; }
   const pv = SP.viewOf(v);   // a plug-in's view: its own name and icon (SP.view)
@@ -3120,7 +3094,7 @@ function recentKind(hash) {
   if (v === "film") return p[1] === "system-moves" ? "View" : "Library film";
   if (v === "boards" && p[1]) return "Board";
   if (v === "profiles" && p[1]) return "Profile";
-  if ((v === "studio" || v === "classic") && p[1]) return "Film";
+  if (v === "studio" && p[1]) return "Film";
   if (v === "scenes" && hash.includes("?")) return "Search";
   return "View";
 }

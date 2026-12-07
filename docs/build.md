@@ -26,7 +26,7 @@ The heading has three controls:
 - **Filter** shows only the films your AI is building, or the ones with notes open. When the project makes films with both engines, it can show one engine's films; when it has [folders](assets-and-folders.md), one folder's.
 - **New film** opens a short sheet: say what the film is about and pick the [profile](profiles.md) it is made in, then **Copy prompt** and paste it to your AI. It plans the film with you and starts it, and the film shows up here. A plug-in can add other ways to start a film to the same sheet.
 
-The **⋯** on a film's picture opens it in classic Build, moves it to a folder, or shows its render or its folder in Finder.
+The **⋯** on a film's picture opens it, moves it to a folder, or shows its render or its folder in Finder.
 
 ## A film, open
 
@@ -111,10 +111,6 @@ Every key can be changed in Settings.
 - **Drag across the ruler** to note a stretch; **Loop this stretch** plays it over and over.
 - **Listen to one track**: Controls, under **Listen**, has a mute and a level for **Music**, **Voice** and **Effects** when the film keeps them as separate tracks. <kbd>Alt</kbd>-click a speaker to hear only that one; **Back to the film's mix** plays the render as it was mixed. A film whose sound is one mix says so, and offers **Separate voice and music**. It changes only what you hear.
 - **Restore this version** in Versions, for the whole film or the scene under the playhead, leaves a note asking your AI to make it like that version again. No file is swapped.
-
-## Classic Build
-
-The page films had before, with the beat bar, timeline zoom, the Beats, Script and Sound tabs and the hardware transport, is still there while the new screen settles: the film's ⋯ menu, **Open in classic Build**, or <kbd>⌘K</kbd>. Its keys are in [Keyboard shortcuts](keyboard.md#classic-build).
 
 ## Folders and workspaces
 

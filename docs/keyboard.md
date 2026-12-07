@@ -78,34 +78,6 @@ order: 8
 | <kbd>⌘J</kbd> | Show or hide the right column |
 | <kbd>=</kbd>, <kbd>-</kbd> and <kbd>0</kbd> | Zoom the tracks in, out, and back to the whole film |
 
-## Classic Build
-
-The film's page as it was, at **Open in classic Build**.
-
-| Key | What it does |
-| --- | --- |
-| <kbd>↓</kbd> or <kbd>]</kbd> | Next beat |
-| <kbd>↑</kbd> or <kbd>[</kbd> | Previous beat |
-| <kbd>Space</kbd> | Play or pause |
-| <kbd>,</kbd> | Back one frame |
-| <kbd>.</kbd> | Forward one frame |
-| <kbd>←</kbd> | Back one second. With <kbd>Shift</kbd>, a tenth |
-| <kbd>→</kbd> | Forward one second. With <kbd>Shift</kbd>, a tenth |
-| <kbd>N</kbd> | Pin a note to the frame |
-| <kbd>X</kbd> | Compare with another render |
-| <kbd>V</kbd> | Swap the compared renders |
-| <kbd>H</kbd> | Show or hide the reference beside the render |
-| <kbd>L</kbd> | Loop the beat, or play through |
-| <kbd>=</kbd> | Zoom in on the timeline |
-| <kbd>-</kbd> | Zoom out on the timeline |
-| <kbd>0</kbd> | Show the whole film on the timeline |
-| <kbd>S</kbd> | Reference timed to the beat |
-| <kbd>F</kbd> | Full screen |
-| <kbd>M</kbd> | Sound on or off |
-| <kbd>R</kbd> | Reload the plan and renders |
-| <kbd>⌘E</kbd> | Export: save the film as a file |
-| <kbd>T</kbd> | Copy the time with the beat |
-
 ## Sounds, in Assets
 
 | Key | What it does |

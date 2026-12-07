@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 SENTINEL = "SENTINEL_DO_NOT_SERVE"
 VIEWS = ["#/scenes", "#/scene/demo-one/s01", "#/scenes?role=hook", "#/films", "#/film/demo-two", "#/styles", "#/moves", "#/moments",
-         "#/boards", "#/boards/Fixture%20board", "#/studio", "#/studio/demo", "#/classic/demo", "#/assets", "#/assets?view=sound", "#/profiles", "#/settings", "#/setup"]
+         "#/boards", "#/boards/Fixture%20board", "#/studio", "#/studio/demo", "#/assets", "#/assets?view=sound", "#/profiles", "#/settings", "#/setup"]
 
 fails, checks = [], [0]
 TRIES_THINGS = """<!doctype html><html><head><meta charset="utf-8"><title>A film that tries things</title></head><body>
@@ -321,19 +321,6 @@ def plugin_seams(browser, tmp, env):
         page.wait_for_timeout(1200)
         a = page.evaluate("() => ({ ph: document.querySelector('#main .as-search input').placeholder, ext: !!document.querySelector('#as-ext') })")
         check("with stock off, Assets searches the project's own assets only", a == {"ph": "Search", "ext": False} and "free libraries" not in page.get_attribute("#main .as-search", "title"), str(a))
-        # classic Build: Export saves the render on screen under its own name; ⌘E does the same
-        page.evaluate("() => { location.hash = '#/classic/demo' }")
-        page.wait_for_selector('.bx-head [data-a="export"]', timeout=10000)
-        b = page.evaluate("""() => { const b = document.querySelector('.bx-head [data-a="export"]'); return { text: b.textContent, title: b.title || b.dataset.tip || "", last: b === b.parentElement.lastElementChild } }""")
-        check("Build's header has Export, last, with its title", b["text"] == "Export" and b["title"].startswith("Save ") and "as a file" in b["title"] and b["last"], str(b))
-        with page.expect_download(timeout=10000) as dl:
-            page.click('.bx-head [data-a="export"]')
-        check("Export downloads the render on screen, under its own name", dl.value.suggested_filename == "demo-v1.mp4", dl.value.suggested_filename)
-        page.wait_for_timeout(300)
-        check("and a done toast says so", page.evaluate("() => { const t = document.querySelector('#toast'); return t.textContent.startsWith('Downloading demo-v1.mp4') && !t.classList.contains('err') }"), page.inner_text("#toast"))
-        with page.expect_download(timeout=10000) as dl2:
-            page.keyboard.press("Meta+e")
-        check("⌘E exports too", dl2.value.suggested_filename == "demo-v1.mp4", "")
         # the film screen: Export is at the right end of the title row (with its key), beside the right column's button; ⌘E works there too
         page.evaluate("() => { location.hash = '#/studio/demo' }")
         page.wait_for_selector('#tabs-view [data-a="export"]', timeout=10000)
@@ -346,13 +333,15 @@ def plugin_seams(browser, tmp, env):
             page.keyboard.press("Meta+e")
         check("⌘E exports on the film screen too", dl5.value.suggested_filename == "demo-v1.mp4", "")
         # a film with no render: Export renders it first (in the background, with progress), then saves it
-        page.evaluate("() => { location.hash = '#/classic/teaser' }")
-        page.wait_for_selector(".bx-head .nm:has-text('Kit specimen')", timeout=10000)
-        t0 = page.evaluate("() => { const b = document.querySelector('.bx-head [data-a=\"export\"]'); return b.title || b.dataset.tip || '' }")   # (the app's tooltip keeps it in data-tip while the pointer is on it)
-        check("with no render on screen, Export says it renders first", t0.startswith("Render the whole film and save it as a file"), t0)
+        page.evaluate("() => { location.hash = '#/studio/teaser' }")
+        page.wait_for_selector("#fv-refscreen", state="attached", timeout=10000)
+        page.wait_for_function("() => location.hash === '#/studio/teaser' && !!document.querySelector('#tabs-view [data-a=\"export\"]')?.textContent", timeout=10000)
+        page.wait_for_timeout(1500)
+        t0 = page.evaluate("() => { const b = document.querySelector('#tabs-view [data-a=\"export\"]'); return [b.title || b.dataset.tip || '', document.querySelector('.fv-tr')?.textContent.replace(/\\s+/g, ' ')] }")
+        check("with no render on screen, Export says it renders first", "render the whole film" in t0[0], str(t0))
         with page.expect_download(timeout=60000) as dl3:
-            page.click('.bx-head [data-a="export"]')
-            page.wait_for_function("() => /Rendering/.test(document.querySelector('.bx-head [data-a=\"export\"]')?.textContent || '')", timeout=5000)
+            page.click('#tabs-view [data-a="export"]')
+            page.wait_for_function("() => /Rendering/.test(document.querySelector('#tabs-view [data-a=\"export\"]')?.textContent || '')", timeout=5000)
         check("it renders the film, then saves the new render", dl3.value.suggested_filename == "teaser-v1.mp4", dl3.value.suggested_filename)
         with open(os.path.join(tmp, "hf-standin.log")) as f:
             asked = [json.loads(l)["args"] for l in f]
@@ -360,10 +349,8 @@ def plugin_seams(browser, tmp, env):
         with open(os.path.join(root, ".cache", "standin-rendered.jsonl")) as f:
             told = [json.loads(l) for l in f]
         check("and the plug-in's rendered() hook is told once, by the render's own process", len(told) == 1 and told[0]["info"]["slug"] == "teaser", str(told))
-        page.wait_for_selector('.bx-head [data-a="render"]', timeout=10000)
-        page.wait_for_timeout(300)
-        check("the new render is the one on screen", "v1" in page.inner_text('.bx-head [data-a="render"]'), page.inner_text('.bx-head [data-a="render"]'))
-        page.click('.bx-head [data-a="standin"]')
+        page.wait_for_selector('.fv-sn-plug [data-a="standin"]', timeout=10000)
+        page.click('.fv-sn-plug [data-a="standin"]')
         page.wait_for_timeout(200)
         t = page.evaluate("() => { const t = document.querySelector('#toast'); return { err: t.classList.contains('err'), dot: getComputedStyle(t, '::before').backgroundColor, text: t.textContent } }")
         page.evaluate("() => window.crToast('Saved')")
@@ -572,11 +559,6 @@ def main():
             page.click('.view-head [data-a="back"]')
             page.wait_for_selector(".as-tile.stack", timeout=5000)
             check("and back shows the stack again", page.evaluate("() => location.hash") == "#/assets", page.evaluate("() => location.hash"))
-            page.evaluate("h => { location.hash = h }", "#/classic/demo/assets")
-            page.wait_for_selector(".bx-asset", state="attached", timeout=10000)   # (a folder of unused files starts folded)
-            tab = page.evaluate("() => [...document.querySelectorAll('.bx-asset')].map(a => [a.classList.contains('stack'), a.querySelector('.nm').textContent, a.querySelector('.nm').dataset.copy])")
-            check("Build's Assets tab shows the stack as one card with the frames' path", [True, "spin · 6 frames", "films/demo/shots/spin/f_####.png"] in tab and len(tab) == 2, str(tab))
-
             # every view that lists things has a search bar, and each filters what is on screen
             def bar(view, typed, cards):
                 page.evaluate("h => { location.hash = h }", view)
@@ -708,83 +690,6 @@ def main():
             page.keyboard.press("Escape")
             page.wait_for_timeout(200)
 
-            # the volume knob remembered at zero: turning the sound on brings it back up, so sound on is never silence
-            page.evaluate("() => localStorage.setItem('cr.vol', '0')")
-            page.evaluate("h => { location.hash = h }", "#/classic/demo")
-            page.reload()
-            page.wait_for_selector('.bx-tr [data-a="mute"]', timeout=10000)
-            page.wait_for_timeout(400)
-            before = page.evaluate("() => document.querySelector('#bx-vol').getAttribute('aria-valuenow')")
-            page.click('.bx-tr [data-a="mute"]')
-            page.wait_for_timeout(200)
-            vol = page.evaluate("""() => ({ on: document.querySelector('.bx-tr [data-a="mute"]').getAttribute('aria-pressed'),
-                knob: document.querySelector('#bx-vol').getAttribute('aria-valuenow'), kept: localStorage.getItem('cr.vol') })""")
-            check("sound on with the volume knob at zero turns the level back up", before == "0" and vol == {"on": "true", "knob": "1", "kept": "1.000"}, f"{before} {vol}")
-            page.click('.bx-tr [data-a="mute"]')
-            page.wait_for_timeout(200)
-
-            # the timeline zooms: = shows a shorter stretch with finer times on the ruler, the same in the sound lanes; 0 shows the whole film again
-            tl = lambda: page.evaluate("""() => ({ z: document.querySelector('#bx-zoom [data-a="zfit"]').textContent, end: document.querySelector('#bx-tl-b').textContent,
-                step: document.querySelector('#bx-ruler').dataset.step, labels: document.querySelectorAll('#bx-ruler i.M span').length, where: !document.querySelector('#bx-tlov').hidden,
-                wide: Math.round(document.querySelector('#bx-tl-in').getBoundingClientRect().width / document.querySelector('#bx-tl').getBoundingClientRect().width) })""")
-            page.evaluate("() => document.activeElement?.blur()")
-            fit = tl()
-            page.keyboard.press("=")
-            page.keyboard.press("=")
-            page.wait_for_timeout(300)
-            near = tl()
-            page.keyboard.press("0")
-            page.wait_for_timeout(200)
-            back = tl()
-            check("the timeline zooms in to finer times and back out to the whole film",
-                  fit["z"] == "1×" and fit["end"] == "0:06.00" and not fit["where"] and near["z"] == "4×" and near["end"] == "0:01.50" and near["wide"] == 4 and near["where"]
-                  and near["step"] != fit["step"] and near["labels"] >= 3 and back == fit, f"{fit} {near} {back}")
-
-            # a paused film leaves the page alone: nothing is rewritten frame after frame (it kept WebKit repainting)
-            idle = page.evaluate("""() => new Promise((done) => { const v = document.querySelector('.bx-stage video'); if (v) v.pause();
-                setTimeout(() => { const seen = []; const mo = new MutationObserver((ms) => ms.forEach((m) => seen.push((m.target.id || m.target.parentElement?.id || m.target.nodeName) + ' ' + m.type)));
-                mo.observe(document.querySelector('.bx-tr') || document.body, {subtree: true, attributes: true, childList: true, characterData: true});
-                setTimeout(() => { mo.disconnect(); done(seen.slice(0, 6)); }, 1000); }, 300); })""")
-            check("a paused film rewrites nothing in the transport while it sits", idle == [], str(idle))
-
-            # a note says when it was written, and done notes can be taken off the beat bar (they stay in the Notes tab)
-            ids = page.evaluate("""async () => { const send = (u, method, b) => fetch(u, { method, body: JSON.stringify(b) }).then((r) => r.json());
-                await send('/api/productions/demo/pins', 'POST', { t: 4.5, note: 'An open note', by: 'person' });
-                const all = await send('/api/productions/demo/pins', 'POST', { t: 5.2, note: 'A fixed note', by: 'person' });
-                await send('/api/productions/demo/pins/' + all.find((x) => x.note === 'A fixed note').id, 'PATCH', { done: 'Fixed it' });
-                return all.map((x) => x.id); }""")
-            page.evaluate("h => { location.hash = h }", "#/classic/demo/notes")
-            page.reload()
-            page.wait_for_selector(".bx-note", timeout=10000)
-            pins = lambda: page.evaluate("""() => ({ bar: [...document.querySelectorAll('.bx-pin')].map((p) => p.classList.contains('done')), btn: document.querySelector('#bx-donepins').innerText.trim(),
-                list: document.querySelectorAll('.bx-note').length, at: [...document.querySelectorAll('.bx-note .at')].map((a) => a.textContent), done: document.querySelector('.bx-note.done .dn').textContent })""")
-            shown = pins()
-            check("each note says the date and time it was added, a done one when it was done",
-                  len(shown["at"]) == 2 and all(re.fullmatch(r"added .*\d.*\d{1,2}[:.]\d{2}.*", a) for a in shown["at"]) and re.match(r"Done .*\d{1,2}[:.]\d{2}.*: Fixed it", shown["done"]), str(shown))
-            page.click("#bx-donepins")
-            hidden = pins()
-            check("done notes come off the beat bar and stay in the list", (shown["bar"], shown["btn"]) == ([False, True], "Hide 1 done note")
-                  and (hidden["bar"], hidden["btn"], hidden["list"]) == ([False], "Show 1 done note", 2), f"{shown} {hidden}")
-            page.reload()
-            page.wait_for_selector(".bx-note", timeout=10000)
-            kept = pins()
-            page.click("#bx-donepins")
-            check("the choice is remembered, and one click brings them back", kept["bar"] == [False] and pins()["bar"] == [False, True], str(kept))
-            page.evaluate("ids => Promise.all(ids.map((i) => fetch('/api/productions/demo/pins/' + i, { method: 'DELETE' })))", ids)
-
-            # a note on the sound sits in the Notes tab with the frame notes, in time order, marked with its kind
-            page.evaluate("ids => fetch('/api/productions/demo/pins', { method: 'POST', body: JSON.stringify({ t: 4.5, note: 'A frame note', by: 'person' }) })", ids)
-            page.evaluate("() => fetch('/api/productions/demo/sound/sfx-swoosh', { method: 'PATCH', body: JSON.stringify({ kind: 'sfx', label: 'the swoosh', start: 2.0, end: 2.4, ref: 'swoosh', note: 'Remove this swoosh' }) })")
-            page.reload()
-            page.wait_for_selector(".bx-note.snd", timeout=10000)
-            sn = page.evaluate("""() => ({ order: [...document.querySelectorAll('.bx-nlist .bx-note')].map((n) => n.classList.contains('snd') ? 'sound' : 'frame'),
-                kind: document.querySelector('.bx-note.snd .kind')?.textContent, body: document.querySelector('.bx-note.snd .body')?.textContent,
-                pointer: document.querySelector('.bx-nother')?.innerText || '' })""")
-            check("a sound note shows in the Notes tab with the frame notes, by time, marked SFX",
-                  sn["order"] == ["sound", "frame"] and sn["kind"] == "SFX" and sn["body"] == "Remove this swoosh" and "sound note" not in sn["pointer"], str(sn))
-            page.evaluate("() => fetch('/api/productions/demo/sound/sfx-swoosh', { method: 'PATCH', body: JSON.stringify({ note: '' }) })")
-            page.evaluate("() => fetch('/api/productions/demo').then((r) => r.json()).then((p) => Promise.all((p.pins || []).map((x) => fetch('/api/productions/demo/pins/' + x.id, { method: 'DELETE' }))))")
-
             # Settings says which Spliced this is, and What's new, at the foot of the sidebar, lists what changed in a sheet that scrolls
             page.evaluate("h => { location.hash = h }", "#/settings?sec=help")
             page.wait_for_selector('.set [data-a="upd"]', timeout=5000)
@@ -893,12 +798,12 @@ def main():
             check("another site's page can change nothing", not [b for b in boards if b.startswith("Made by")], str(boards))
             check("and can read nothing", leaked == 0, f"read {leaked} bytes of state")
 
-            # a HyperFrames film with no render plays live in classic Build, from the preview's own origin, sandboxed: what its
+            # a HyperFrames film with no render plays live on the film screen, from the preview's own origin, sandboxed: what its
             # page tries (the app's /api/, cookies, storage, the page around it) all fails
             page.goto(base + "/app/#/studio")
             page.wait_for_selector("#main .bx-film", timeout=15000)
             page.evaluate("() => { window.__tries = null; addEventListener('message', (e) => { if (e.data && e.data.tries) window.__tries = e.data.tries }) }")
-            page.evaluate("h => { location.hash = h }", "#/classic/tries-things")
+            page.evaluate("h => { location.hash = h }", "#/studio/tries-things")
             page.wait_for_selector(".bx-live iframe", timeout=15000)
             frame = page.evaluate("() => { const f = document.querySelector('.bx-live iframe'); return { sandbox: f.getAttribute('sandbox'), src: f.src, title: f.title } }")
             src = urllib.parse.urlsplit(frame["src"])
@@ -911,12 +816,13 @@ def main():
             check("and can't call the app, on its own origin or the app's", all(tries[k] == "blocked" for k in ("here", "app", "post", "blind")), str(tries))
             check("and changed nothing", "Made by a film" not in get(base + "/api/state")["boards"], "")
             film = next(f for f in page.frames if "/videos/tries-things/" in f.url)
-            page.wait_for_function("() => /live, from the film/.test(document.getElementById('bx-rl').textContent)", timeout=10000)
-            page.click('.bx-tr [data-a="play"]')
+            page.wait_for_selector('.fv-tr [data-a="play"]:not([disabled])', timeout=10000)
+            page.wait_for_timeout(500)
+            page.click('.fv-tr [data-a="play"]')
             page.wait_for_timeout(900)
-            page.click('.bx-tr [data-a="play"]')
+            page.click('.fv-tr [data-a="play"]')
             shown = film.evaluate("() => [document.getElementById('t').textContent, document.getElementById('sub')?.dataset.t]")
-            check("Build's transport plays the film in the frame, its hand-written scene too", shown[0] != "t=0.00" and float(shown[0][2:]) > 0.3 and float(shown[1] or 0) > 0.3, str(shown))
+            check("the transport plays the film in the frame, its hand-written scene too", shown[0] != "t=0.00" and float(shown[0][2:]) > 0.3 and float(shown[1] or 0) > 0.3, str(shown))
 
             # what a plug-in can rely on (docs/plugins.md): where the person is, a button in the top row, Esc with nothing open
             def here(view, wait="() => true"):
@@ -1178,11 +1084,6 @@ def main():
             card = page.inner_text('.pf-card[href="#/profiles/smoke-look"]')
             check("Profiles shows each profile's look and how many rules it learned", "Smoke look" in card and "No rules yet" in card, card.replace("\n", " | "))
 
-            # the app's other page: the hardware specimen drives its own controls
-            page.goto(base + "/app/hardware.html?selftest")
-            page.wait_for_function("() => document.querySelector('#selftest').textContent.startsWith('SELFTEST')", timeout=20000)
-            st = page.evaluate("() => document.querySelector('#selftest').textContent")
-            check("hardware self-test", "ALL PASSED" in st, st.splitlines()[0] + " " + "; ".join(l for l in st.splitlines() if l.startswith("FAIL"))[:300])
             # a stranger's first run: a project made by `spliced init`, with nothing in it yet
             fresh = os.path.join(tmp, "my films")
             subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "init", fresh], check=True, capture_output=True, env=env)

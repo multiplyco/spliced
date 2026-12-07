@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Classic Build is gone
+2026-12-07
+*A film has one screen now.*
+
+The older film page and its menu entries are removed, with its separate sound lanes, timeline keys and control sounds. Old links to it open the film.
+
 ## A "?" instead of cards
 2026-12-07
 *What a view is for is behind the "?" in its heading, and nothing opens by itself.*

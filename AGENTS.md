@@ -37,7 +37,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/add_reference.py`, `analyze_reference.py`, `build_library.py`, `importer.py`, `runners.py`, `uploads.py`, `stock.py` | The library and what feeds it |
 | `spliced/remove_reference.py` | A reference film out of the library with all its scenes (`reference remove`, the Films view's Remove, `/api/references/<film>`), kept in `.cache/removed/` to put back (`reference restore`). What uses its scenes is left as it is and shows them as missing |
 | `spliced/web/` | The app: plain HTML, CSS and JavaScript, no build step |
-| `spliced/web/filmview.js`, `filmview.css` | The film screen (`#/build/<slug>`): the film large with the scene it borrows beside it, a rail of foldouts, read-only tracks, notes left on the picture, and a right column of tabs. A plug-in adds a tab (`SP.filmTab`) or a foldout (`SP.filmFoldout`) and reads the film through `SP.film` (`core.js`). Today's Build page for a film is `build.js`, at `#/classic/<slug>` |
+| `spliced/web/filmview.js`, `filmview.css` | The film screen (`#/studio/<slug>`): the film large with the scene it borrows beside it, a rail of foldouts, read-only tracks, notes left on the picture, and a right column of tabs. A plug-in adds a tab (`SP.filmTab`) or a foldout (`SP.filmFoldout`) and reads the film through `SP.film` (`core.js`); Studio's grid of films is `build.js` |
 | `spliced/web/welcome.js` | The first-run welcome (three steps; plays `web/intro.mp4` when the app ships one) |
 | `spliced/skills/`, `skillset.py` | What an agent follows; `spliced agents install` copies them into a project. `skillset.py` remembers what it put there, so a file the person changed is kept |
 | `spliced/templates/project/` | What `spliced init` writes |
@@ -182,14 +182,3 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 button, selection, playhead and focus, and never as text or a line on light; one font, Inter, with hierarchy from
 size, weight and colour (timecodes in tabular figures); use the outlined logo files, never retype the wordmark
 (`scripts/brand_wordmark.py` cuts it from the typeface).
-
-## Studio hardware
-
-The tactile controls in classic Build's transport bar (keys, the loop slide switch, the speed and volume knobs) are a
-kit of their own (the film screen's own transport is flat): `spliced/web/hardware.css` and `hardware.js` (`HW.knob`, `HW.slide`), with their own `hw-*`
-classes so the shared `.icon-btn` and `.seg` stay flat. One light from the top, depth from tone, grit that
-follows Settings' grain switch; a lit pip or stop is the only volt and counts as selection. Every control and
-state is on the specimen sheet, `/app/hardware.html` (`?both` for dark and light, `?selftest` to drive them).
-The controls have their own sounds (`HW.sound`, synthesised in code, no files): off by default, turned on in
-Settings (Control sounds, `cr.uiSound`) or with ⌘K, played when a control is operated by hand, on screen or with
-its keyboard shortcut (app.js `hwKey`), and never while a film plays with its sound on.

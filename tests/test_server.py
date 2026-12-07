@@ -50,7 +50,7 @@ class Server(unittest.TestCase):
 
     # ---- what is served
     def test_the_front_door(self):
-        for path, to in (("/", "/app/"), ("/app", "/app/"), ("/library/toolbox/", "/app/"), ("/library/toolbox/hardware.html?both", "/app/hardware.html?both")):
+        for path, to in (("/", "/app/"), ("/app", "/app/"), ("/library/toolbox/", "/app/"), ("/library/toolbox/index.html?both", "/app/index.html?both")):
             code, h, _ = self.req("GET", path)
             self.assertEqual((code, h.get("location")), (302, to), path)
         code, h, _ = self.req("GET", "/app?a=1%0d%0aSet-Cookie:%20x=1")

@@ -2,8 +2,7 @@
    Left, a rail of foldouts (Words, Assets, Music, Profile; Notes, Versions, Controls; and any a plug-in adds, SP.filmFoldout).
    Middle, the film and its reference, a slim transport, and read-only tracks (Scenes, Words, Music) under a ruler.
    Right, Notes, or what a plug-in puts there (SP.filmTab), such as a chat.
-   The data is today's: /api/productions/<slug> (film.py), the same notes, references and renders classic Build reads
-   (build.js, still at #/classic/<slug>). Notes are saved to the film the moment they are made, so any AI sees them. */
+   The data is /api/productions/<slug> (film.py). Notes are saved to the film the moment they are made, so any AI sees them. */
 window.FilmScreen = (api) => {
 "use strict";
 const { h, esc, $, tsf, toast, copy, BY_KEY, FILMS, fileUrl, stampAt, menu } = api;
@@ -75,7 +74,7 @@ function actsOf() {
   return out.length > 1 ? out : [];
 }
 const actSpan = (a) => { const b0 = P.beats[a.from], b1 = P.beats[a.to]; return `${a.to > a.from ? `scenes ${b0.n} to ${b1.n}` : `scene ${b0.n}`}${b0.start != null && b1.start != null ? `, ${fmtT(win(b0)[0])} to ${fmtT(win(b1)[1])}` : ""}`; };
-/* what is out of date, as classic Build says it: the plan's own warnings, then the render on screen against the plan */
+/* what is out of date: the plan's own warnings, then the render on screen against the plan */
 function warnings() {
   const w = [...(P.warnings || [])];
   if (R && !R.live && R.stale) w.push(`${short(R)} was rendered with different scene times than the plan has now: render again to see the current cut`);
@@ -123,8 +122,7 @@ function notesPrompt(ids) {
     ...(styleLine() ? [styleLine()] : []),
   ].join("\n");
 }
-/* one scene for an AI: where it is, its neighbours, its plan, what it borrows, its notes and the work loop (classic
-   Build's Build / Fix prompt). A plug-in may take it instead of the clipboard (SP.slot "film.scene-ask") */
+/* one scene for an AI: where it is, its neighbours, its plan, what it borrows, its notes and the work loop. A plug-in may take it instead of the clipboard (SP.slot "film.scene-ask") */
 const trIn = (b) => b.transition_in || b.transition || "";
 const copyChanged = (b) => !!b.copy && !!b.in_film && norm(b.copy) !== norm(b.in_film);
 const voChanged = (b) => !!b.vo && norm(b.vo) !== norm(spokenText(b));
@@ -166,7 +164,7 @@ function scenePrompt(b) {
       : `Render as the project's AGENTS.md says, check it with \`${SP.cmd("film")} sheet ${P.slug} --beat ${b.id}\` (plan and render side by side), then \`${mark}\`.`,
   ].filter(Boolean).join("\n\n");
 }
-/* the plan, scene by scene, as words to paste anywhere (what `film status` and classic Build's Beats tab show) */
+/* the plan, scene by scene, as words to paste anywhere (what `film status` shows) */
 function planMarkdown() {
   const acts = actsOf().length > 0;
   const out = [`# ${P.title}: the plan, scene by scene`, ""];
@@ -568,7 +566,7 @@ function paceLine() {
 /* ---------- tracks: a ruler, the notes, Scenes, Words, Music (read-only) ---------- */
 let SOUND = null;
 /* the sound map (sound.py, /api/sound/<slug>): tempo {bpm, beats, bars}, lanes [{kind: music|voice|sfx, clips, events}], cuts */
-/* the music's grid: the bar and beat nearest a time, and how far off it is (the same reading the classic sound lanes gave) */
+/* the music's grid: the bar and beat nearest a time, and how far off it is  */
 function gridAt(t) {
   const g = SOUND?.tempo; if (!g?.beats?.length) return null;
   let i = 0; for (let j = 0; j < g.beats.length; j++) if (Math.abs(g.beats[j] - t) < Math.abs(g.beats[i] - t)) i = j;
@@ -1132,9 +1130,7 @@ async function foldMusic(body) {
     ${cuts.length ? `<div class="fv-kv"><b>Cuts</b><span>${miss.length ? `${miss.length} of ${cuts.length} miss the beat by more than 80 ms: ${miss.map((c) => `scene ${c.n}`).join(", ")}` : `All ${cuts.length} land on the beat`}</span></div>` : ""}
     ${effects.length ? `<div class="fv-kv"><b>Effects</b><span>${effects.length}</span></div>` : ""}
     <p class="fv-hint">This changes the film. For what you hear while reviewing, use Controls.</p>
-    <h3>Your music</h3><div class="fv-mlist"><p class="dim">Looking…</p></div>
-    <div><button class="linkish" data-a="classic" title="Every sound on its own line, with takes and stems, in classic Build">The whole sound, in classic Build</button></div></div>`));
-  $('[data-a="classic"]', body).onclick = () => (location.hash = `#/classic/${P.slug}/sound`);
+    <h3>Your music</h3><div class="fv-mlist"><p class="dim">Looking…</p></div></div>`));
   body.querySelectorAll(".fv-sec").forEach((x) => (x.onclick = () => { if (vid) { vid.pause(); seekFilm(+x.dataset.t); } }));
   const head = $("h3", body);
   if (head) { const more = h(`<button class="icon-btn ghost sm sq fv-mmore" title="Analyse the sound again${SOUND?.can_separate && !SOUND.separated ? ", or separate voice and music" : ""}">${icon("ellipsis")}</button>`); head.append(more);
@@ -1599,7 +1595,6 @@ function filmMenu(anchor) {
     ...(P.board ? [{ value: "board", html: `${icon("layout-list")}<span class="lbl">Open the board it came from</span>` }] : []),
     { value: "folder", sep: true, html: `${icon("folder-open")}<span class="lbl">Open the film's folder</span>` },
     ...(R && !R.live ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show ${esc(short(R))} in Finder</span>` }] : []),
-    { value: "classic", html: `${icon("list-video")}<span class="lbl">Open in classic Build</span>` },
   ];
   menu(anchor, items, (v) => {
     if (v === "copynotes") { const o = openNotes(); if (!o.length) { toast("No open notes to copy"); return; } copy(notesPrompt(), `Copied ${o.length} open note${o.length === 1 ? "" : "s"}. Paste ${o.length === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(waiting().map((x) => x.id)); }
@@ -1609,7 +1604,6 @@ function filmMenu(anchor) {
     else if (v === "move") moveToFolder(anchor);
     else if (v === "board") location.hash = `#/boards/${encodeURIComponent(P.board)}`;
     else if (v === "finder") reveal(R.file);
-    else if (v === "classic") location.hash = `#/classic/${P.slug}`;
     else if (v.startsWith("x")) { try { extra[+v.slice(1)].run?.(current()); } catch (e) { console.error(e); toast(e.message || String(e)); } }
   });
 }
@@ -1716,7 +1710,7 @@ function paintExport() {
   b.disabled = !!exporting;
   const k = KB.get("export").map(KB.label);
   b.innerHTML = busy ? `${icon("loader")}Rendering${exporting.progress != null ? ` ${Math.round(exporting.progress * 100)}%` : "…"}` : `Export<kbd>${esc((k[0] || "").replace(/\s+/g, ""))}</kbd>`;
-  b.title = `Export: save the film as a file (${k.join(" or ")})`;
+  b.title = `${R && !R.live ? "Export: save the film as a file" : "Export: render the whole film and save it as a file"} (${k.join(" or ")})`;
   b.classList.toggle("primary", !busy && !waiting().length && !!R);
 }
 function download(file) {
@@ -1819,7 +1813,6 @@ function commands() {
   for (const v of SPEEDS) cmd(`speed-${v}`, v === 1 ? "Normal speed" : `Play at ${v}× speed`, () => setSpeed(v));
   cmd("instep", "The reference: in step, or at its own pace", () => setInStep(!inStep), { keys: "S", when: () => on() && borrows() });
   cmd("export", "Export: save the film as a file", () => exportFilm(), { keys: "⌘E", when: () => on() && !exporting });
-  cmd("classic", "Open in classic Build", () => (location.hash = `#/classic/${P.slug}`));
   cmd("script", "Copy the script as a table", () => copy(scriptMarkdown(), "Script copied as a table"));
   cmd("zoomin", "Zoom the tracks in", () => setZoom(zoom * 1.6), { keys: "=" });
   cmd("zoomout", "Zoom the tracks out", () => setZoom(zoom / 1.6), { keys: "-" });

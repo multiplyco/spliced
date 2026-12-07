@@ -10,7 +10,7 @@ For our own films the stems are known, so nothing is guessed:
                source sections it was cut from and where they join.
   Remotion     remotion/src/films/<slug>/sound.json if the film declares its tracks (same shape as below),
                otherwise the newest full render's audio. Alternatives for a track (music sketches, voice takes) live in
-               takes.json next to it (spliced film takes): the Sound panel auditions them under the picture, and Use
+               takes.json next to it (spliced film takes): the Music foldout auditions them under the picture, and Use
                writes the chosen file into sound.json, which changes this map's fingerprint so it is read again.
 A finished mix only (a render, or any video with --video) is split with Demucs when asked (--separate): vocals
 become the voice lane, drums + bass + other the music lane, and loud hits off the beat grid are listed as likely

@@ -1,26 +1,28 @@
 ---
 title: Sound
-description: A film's sound, taken apart. Music, voice and effects, each on its own line, laid over the music's own pulse.
+description: A film's sound on its screen. The music against the cuts, other takes to try, and each track on its own.
 section: app
 order: 5
 ---
 
-The Sound tab of a film in [classic Build](build.md#classic-build) shows what the film sounds like, part by part.
+A film's sound is on its screen in [Studio](build.md): the tracks under the picture, **Music** on the left, and **Controls**.
 
-## The lines
+## On the tracks
 
-Music, voice and effects each have their own line, laid over the music's beat grid, so you can see what lands on it. Turn the sound on to hear the parts in step with the picture.
+**Music** is drawn as the film's waveform, with a mark at every cut, amber where a cut misses the beat. A film with voice has a **Voice** row under it. A cut or a sound effect opens a menu: **Note on this cut**, **Put it on the beat**, **Copy the exact time**. A note on the sound is listed with the film's [notes](build.md#leave-a-note).
 
-What you hear is **Render**, the render's own sound, or **Stems**, the film's parts played one by one, so you can mute or solo any line. Soloing a line switches to Stems.
+## The Music foldout
 
-The lanes share the timeline's view: the same ruler, zoomed the same way. **Film** shows the same stretch as the timeline above, **Beat** the selected beat or the looped range. Close enough, each effect is named on its lane.
+It lists the music's sections, how the bed is cut, and the other takes of a track: hear one under the film, then use it. Its **⋯** analyses the sound again, or separates voice and music.
 
-Drag across a stretch to loop it, or to leave a note about it. A note on the sound is also listed in the film's [notes](build.md#leave-a-note).
+## Listen to one track
+
+**Controls**, under **Listen**, has a mute and a level for **Music**, **Voice** and **Effects** when the film keeps them as separate tracks. <kbd>Alt</kbd>-click a speaker to hear only that one. It changes only what you hear.
 
 ## Takes and stems
 
-- A **take** is one of several versions of a sound: a voice line read again, or another try at the music. Hear one under the picture, then use it.
-- A **stem** is one part of the music on its own, such as the drums or the bass.
+- A **take** is one of several versions of a sound: a voice line read again, or another try at the music.
+- A **stem** is one part of the sound on its own, such as the voice or the music.
 - The **bed** is the music that runs under the film.
 
 ## Where the sound comes from

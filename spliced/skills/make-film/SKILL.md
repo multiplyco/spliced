@@ -223,7 +223,7 @@ spliced soundkit sfx <slug>       # the film's sound_events.py on the shared kit
 spliced soundkit loudness <render>   # about -16 LUFS
 ```
 
-All takes are level-matched in the Sound panel's Takes, so the person picks by ear. Sound notes close with
+All takes are level-matched in the film's Music foldout, so the person picks by ear. Sound notes close with
 `spliced film sound-done`; a retimed beat needs `score` and `sfx` run again.
 
 ## 5. Check (say what you checked and what you couldn't)

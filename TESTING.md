@@ -72,8 +72,6 @@ Each line is one thing to try, in the order the app shows it. Anything I left as
 - **Settings** (the person menu, or ⌘,): a nav of sections at the left, one beside it; rows as cards, switches
   for On and Off. The section is in the address (`#/settings?sec=keys`).
 - **Light mode** (the person menu, Appearance, Light): the same screens.
-- **Classic Build** is still there for anything missing: the film's ⋯ menu, **Open in classic Build**. Tell me
-  what you went there for.
 
 ## The checks
 

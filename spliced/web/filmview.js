@@ -1801,6 +1801,7 @@ function onKey(e) {
 }
 
 function stop() {
+  gen++;   // a film still loading must not draw over the view you went to
   stopPreview(); stemStop(); clearTimeout(pollT); cancelAnimationFrame(raf); raf = 0; closeComposer();
   document.querySelector(".fv-picker")?.remove(); document.querySelector(".fv-pop")?.remove();
   if (vid) vid.pause(); if (vid?.live) { vid.destroy(); vid = null; }

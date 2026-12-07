@@ -42,9 +42,7 @@ function keep() {
   boards()[made] = b; name = made;
   saving = send([{ op: "board.create", name, ...(b.style ? { style: b.style } : {}), ...brief, ...(folder ? { folder } : {}),
     items: b.items.map(({ uid: u, id, beat, copy: words, vo, note }) => ({ uid: u, ...(id ? { id } : {}), beat, copy: words, vo, note })) }]);
-  history.replaceState(null, "", `#/new/${encodeURIComponent(name)}`);
-  window.dispatchEvent(new HashChangeEvent("sp:sketch"));
-  api.retab();
+  api.moved(`#/new/${encodeURIComponent(name)}`);
   return saving;
 }
 // SP.sketch.save: a plug-in saves the empty film before its AI writes into it
@@ -58,7 +56,7 @@ SP.sketch.save = async ({ title: wanted, brief } = {}) => {
   }
   const made = name;
   if ((await saving) === false) {
-    if (fresh_ && name === made) { delete boards()[made]; name = ""; history.replaceState(null, "", "#/new"); paint(); paintSide(); api.retab(); }
+    if (fresh_ && name === made) { delete boards()[made]; name = ""; api.moved("#/new"); paint(); paintSide(); }
     throw new Error("The storyboard couldn't be saved");
   }
   return made;
@@ -97,8 +95,8 @@ function rename(to) {
   if (Object.hasOwn(boards(), to)) { toast("A film with that name is already sketched"); return; }
   const all = boards(); all[to] = all[name]; delete all[name];
   send([{ op: "board.rename", name, to }]); name = to;
-  history.replaceState(null, "", `#/new/${encodeURIComponent(name)}`);
-  paint(); api.retab();
+  api.moved(`#/new/${encodeURIComponent(name)}`);
+  paint();
 }
 function setStyle(v) {
   board().style = v;

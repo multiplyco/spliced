@@ -712,6 +712,16 @@ function renderBase(hash) {
   paintCollections();
 }
 function render() { renderBase(ui.base); }
+// the view on screen has a new address without being drawn again (New film, once saved or renamed): everything that
+// remembers where you are takes it, in the same history entry, so Back still goes where you came from
+function moved(hash) {
+  const under = route().view === "scene", t = tabs && curTab();   // (a scene open over it keeps its own address)
+  ui.base = lastApp = hash; lastPath = hash.replace(/^#\/?/, "");
+  if (!under) history.replaceState(null, "", hash);
+  if (!t) return;
+  if (under) t.base = hash; else { t.hash = hash; noteRecent(hash); }
+  saveTabs(); paintTabs();
+}
 // a plug-in's view (SP.view): drawn into the main area; one that fails says so in a sentence and leaves the app as it is
 function plugView(v, parts) {
   const main = $("#main");
@@ -2421,7 +2431,7 @@ function toggleHelp() {
 
 /* ---------- Studio's grid (build.js) and New film (sketch.js) ---------- */
 window.SketchView = window.SketchScreen({ h, esc, $, toast, copy: (t, m) => copy(t, m), menu: (...a) => menu(...a), BY_KEY, FILMS, fileUrl,
-  send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), flash: ui.flash, retab: () => paintTabs(), titled: (slug, title) => (prodTitles[slug] = title) });
+  send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), flash: ui.flash, retab: () => paintTabs(), moved: (hash) => moved(hash), titled: (slug, title) => (prodTitles[slug] = title) });
 const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl,
   sketches: (films) => window.SketchView.list(films), away: () => ELSE.boards.filter((x) => !state.boards[x.name]), openAway: (name) => openAway(name) });
 // the film screen (filmview.js): #/studio/<slug>. An old #/classic/<slug> address opens it too

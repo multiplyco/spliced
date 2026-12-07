@@ -1335,7 +1335,7 @@ def update_sound_note(slug, nid, patch, done=None):
 #   {"tracks": {"music": {"label": "Score", "chosen": "f2-extended",
 #                         "takes": [{"id": "f2-extended", "name": "F2 extended", "file": "remotion/public/...wav",
 #                                    "dur": 69.66, "offset": 0, "note": "..."}]}}}
-# `chosen` is the take the film plays. Choosing one (the Music foldout, Use this take) writes it into sound.json at once
+# `chosen` is the take the film plays. Choosing one (`film take-use`) writes it into sound.json at once
 # (the track's file and dur; the music track's name too), so the next render uses it, and the film's sound script
 # (remotion/scripts/score_sketch.py sound) keeps it when it rewrites sound.json.
 TAKES_NOTE = ("Alternatives for the film's sound tracks, keyed by sound.json track id. `chosen` is the take the film plays: "

@@ -1,6 +1,6 @@
 ---
 title: Sound
-description: A film's sound on its screen. The music against the cuts, other takes to try, and each track on its own.
+description: A film's sound on its screen. The music against the cuts, other music to try, and each track on its own.
 section: app
 order: 5
 ---
@@ -13,7 +13,9 @@ A film's sound is on its screen in [Studio](build.md): the tracks under the pict
 
 ## The Music foldout
 
-It lists the music's sections, how the bed is cut, and the other takes of a track: hear one under the film, then use it. Its **⋯** analyses the sound again, or separates voice and music.
+The film's music with its tempo, which cuts miss the beat, and your project's other music to play under the film; **Use** leaves a note asking your AI to put it in.
+
+For anything else (another take of a voice line or the music, separating voice and music, listening to the film again), ask your AI in a note or a chat.
 
 ## Listen to one track
 

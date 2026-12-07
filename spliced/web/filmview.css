@@ -483,13 +483,6 @@ html:not(.dark) .fv-pc-acts button:first-child:not(:only-child),
 html:not(.dark) .fv-pc-acts button:only-child, html:not(.dark) .fv-mrow.playing .fv-mplay { color: var(--splice-bg-app); }
 
 /* About this scene, the film menu's warnings, and the version chip out of date (spliced/web/filmview.js) */
-.fv-about { width: 400px; }
-.fv-ab-meta { font-size: 11.5px; }
-.fv-ab-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.fv-ab-stills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.fv-ab-stills button { position: relative; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--muted); cursor: pointer; aspect-ratio: 16 / 9; }
-.fv-ab-stills img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.fv-ab-stills span { position: absolute; left: 4px; bottom: 3px; font-size: 10.5px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.7); }
 .warn-line { color: var(--splice-warning); white-space: normal; }
 html:not(.dark) .warn-line { color: #B07400; }
 .menu-head { max-width: 340px; padding: 5px 10px; font-size: 12.5px; line-height: 1.45; }
@@ -498,7 +491,6 @@ html:not(.dark) .warn-line { color: #B07400; }
 .menu-head.warn .i { flex: none; width: 14px; height: 14px; margin-top: 2px; }
 html:not(.dark) .menu-head.warn { color: #B07400; }
 .fv-pop-m { margin-top: -6px; font-size: 11.5px; color: var(--muted-foreground); }
-.fv-ab-chips .fv-chip2 { padding: 0 9px; }
 
 /* Zoomed tracks, hatching where a version has no picture, sections, and the stills on hover (filmview.js) */
 .fv-trk-sc { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; min-width: 0; }
@@ -507,13 +499,6 @@ html:not(.dark) .menu-head.warn { color: #B07400; }
 .fv-fit { position: absolute; right: 0; top: -1px; z-index: 6; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 6px; background: var(--splice-bg-raised); color: var(--splice-text-tertiary); font: 500 11px/20px var(--sans); box-shadow: inset 0 0 0 1px var(--splice-border); cursor: pointer; }
 .fv-fit:hover { color: var(--splice-text); }
 .fv-fit .i { width: 12px; height: 12px; }
-.fv-hatch { position: absolute; top: 0; bottom: 0; z-index: 3; border-radius: 6px; pointer-events: auto; background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.07) 0 4px, transparent 4px 9px); box-shadow: inset 0 0 0 1px var(--splice-border); cursor: not-allowed; }
-html:not(.dark) .fv-hatch { background: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.07) 0 4px, transparent 4px 9px); }
-.fv-act { position: absolute; left: 8px; top: 3px; font: 600 9.5px/1 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--splice-text-tertiary); max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
-.fv-stills { position: fixed; z-index: 75; display: flex; gap: 4px; padding: 5px; border-radius: 10px; background: var(--popover); border: 1px solid var(--border); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); }
-.fv-stills button { position: relative; width: 120px; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--muted); cursor: pointer; }
-.fv-stills img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.fv-stills span { position: absolute; left: 4px; bottom: 3px; font-size: 10px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.7); }
 
 /* the Voice row, the Music foldout's sections and takes, sound notes (filmview.js) */
 .fv-under:has(.fv-tracks.vo) { height: 330px; }
@@ -521,12 +506,6 @@ html:not(.dark) .fv-hatch { background: repeating-linear-gradient(135deg, rgb(0 
 .fv-vclip { position: absolute; top: 2px; bottom: 2px; padding: 0 6px; border-radius: 5px; background: var(--splice-bg-raised); box-shadow: inset 0 0 0 1px var(--splice-border); color: var(--splice-text-tertiary); font: 500 10.5px/16px var(--sans); overflow: hidden; text-align: left; cursor: pointer; }
 .fv-vclip:hover { color: var(--splice-text); }
 .fv-vclip span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fv-secs { display: flex; flex-direction: column; gap: 3px; }
-.fv-sec { display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: 6px; text-align: left; background: var(--muted); font-size: 12px; cursor: pointer; }
-.fv-sec:hover { background: var(--splice-bg-overlay); }
-.fv-sec b { min-width: 14px; }
-.fv-sec small { margin-left: auto; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.fv-mmore { margin-left: auto; float: right; }
 .fv-badge { display: inline-block; padding: 1px 6px; border-radius: 8px; background: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; }
 .fv-mrow.gone { opacity: 0.5; }
 /* open notes on the rail's Notes button (the dot: a new answer), and beside the foldout's title */

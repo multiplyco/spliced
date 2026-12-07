@@ -64,7 +64,7 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 | --- | --- |
 | Words | Every scene's words on screen, one line each; the scene you are on opens with its words, and what is spoken when the film has a voice. Click another to open it. Edit them here; they are saved as you type, and your AI picks them up |
 | Assets | This film's pictures and clips, its profile's, the house ones, and your uploads. Search, filter, **Add** a file, or drag one onto the picture |
-| Music | The film's music with its tempo, which cuts miss the beat, and your project's other music to play from the playhead; **Use** leaves a note. The whole sound, with takes and stems, is in [Sound](sound.md) |
+| Music | The film's music with its tempo, which cuts miss the beat, and your project's other music to play from the playhead; **Use** leaves a note. |
 | Profile | The [profile](profiles.md) the film is made in: its colours, type and latest rules. Type a rule and press <kbd>Enter</kbd> to teach it one |
 | Notes | Open and done notes |
 | Versions | Every render of the film, and for the scene you are on, that moment in each version |
@@ -104,12 +104,12 @@ Every key can be changed in Settings.
 
 ## More on the film screen
 
-- **The film's ⋯ menu** has the film's message and any warnings (a version that is out of date, a scene with no window), **Copy the plan, scene by scene**, **Move to folder…** and **Open the board it came from**. A version whose chip says **out of date** was rendered before the plan's timing or the code changed; its title says which.
-- **A scene's ⋯ menu** has **About this scene…** (what should be on screen, roles, transition, plan notes, three stills of the version on screen) and **Copy a prompt for this scene**.
-- **The tracks zoom** with <kbd>⌘</kbd>-scroll or a pinch, or <kbd>=</kbd> and <kbd>-</kbd>; **Fit** (or <kbd>0</kbd>) brings back the whole film. A version that covers only part of the film hatches the rest, and a scene it lacks plays the newest version that has it. The film's sections show on the scenes, and hovering a scene shows three stills of it.
-- **A cut or a sound effect** on the tracks opens a menu: **Note on this cut**, **Put it on the beat**, **Copy the exact time**. Sound notes are listed under Notes. A film with voice has a **Voice** row under Music. The Music foldout lists the music's sections, how the bed is cut, and the other takes of a track to play under the film and use; its ⋯ analyses the sound again.
+- **The film's ⋯ menu** has any warnings (a version that is out of date, a scene with no window) and **Move to folder…**. A version whose chip says **out of date** was rendered before the plan's timing or the code changed; its title says which.
+- **A scene's ⋯ menu** has **Copy a prompt for this scene**.
+- **The tracks zoom** with <kbd>⌘</kbd>-scroll or a pinch, or <kbd>=</kbd> and <kbd>-</kbd>; **Fit** (or <kbd>0</kbd>) brings back the whole film. A scene the version on screen lacks plays the newest version that has it.
+- **A cut or a sound effect** on the tracks opens a menu: **Note on this cut**, **Put it on the beat**, **Copy the exact time**. Sound notes are listed under Notes. A film with voice has a **Voice** row under Music.
 - **Drag across the ruler** to note a stretch; **Loop this stretch** plays it over and over.
-- **Listen to one track**: Controls, under **Listen**, has a mute and a level for **Music**, **Voice** and **Effects** when the film keeps them as separate tracks. <kbd>Alt</kbd>-click a speaker to hear only that one; **Back to the film's mix** plays the render as it was mixed. A film whose sound is one mix says so, and offers **Separate voice and music**. It changes only what you hear.
+- **Listen to one track**: Controls, under **Listen**, has a mute and a level for **Music**, **Voice** and **Effects** when the film keeps them as separate tracks. <kbd>Alt</kbd>-click a speaker to hear only that one; **Back to the film's mix** plays the render as it was mixed. A film whose sound is one mix says so. It changes only what you hear.
 - **Restore this version** in Versions, for the whole film or the scene under the playhead, leaves a note asking your AI to make it like that version again. No file is swapped.
 
 ## Folders and workspaces

@@ -160,7 +160,7 @@ def cmd_score(slug):
         if tid == M["take"]:
             chosen = (rel(path), T["name"])
         print(f"{tid}: first hit {hit:.2f}s, starts at film {start:.2f}s, {how}")
-    json.dump({"_note": "Alternatives for the film's sound tracks, keyed by sound.json track id (the film screen, Music, Use this take). Written by soundkit.py score.",
+    json.dump({"_note": "Alternatives for the film's sound tracks, keyed by sound.json track id (`spliced film take-use`). Written by soundkit.py score.",
                "tracks": {"music": {"label": "Score", "chosen": M["take"], "takes": takes}}}, open(os.path.join(D, "takes.json"), "w"), indent=2)
     p = os.path.join(D, "sound.json")
     S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})

@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A simpler film screen
+2026-12-07
+*Less on the screen; ask your AI for the rest.*
+
+Gone from the film screen: the hatching on partial renders, stills when you hover a scene, section names, About this scene, copying the whole plan, and the music's sections, takes and analysis buttons. Your AI still has all of it, so ask in a note or a chat.
+
 ## Classic Build is gone
 2026-12-07
 *A film has one screen now.*
@@ -39,9 +45,9 @@ Also fixed: copied notes carry replies, script changes and sound notes; any open
 
 ## The film screen has what classic Build had
 2026-12-06
-*Zoom, sections, the plan, sound notes and the rest are one step away on the film screen.*
+*Zoom, sound notes and listening to one track are on the film screen.*
 
-The tracks zoom with a pinch or ⌘-scroll, and Fit brings the whole film back. A scene's ⋯ menu has About this scene and a prompt to copy; the film's ⋯ menu has its warnings, the plan as text, Move to folder and the board it came from. A version that is out of date says so on its chip. Cuts and effects on the music track open a menu to leave a sound note, and the Music foldout lists its sections, how the bed is cut and the other takes to try. In Controls, under Listen, you can mute the music, voice or effects, or Alt-click to hear one alone. Versions has Restore this version, which asks your AI to make a scene or the film like that version again. On a Mac, ⌘, now opens Settings in the window, with the app's own settings as a section.
+The tracks zoom with a pinch or ⌘-scroll, and Fit brings the whole film back. A scene's ⋯ menu has a prompt to copy; the film's ⋯ menu has its warnings and Move to folder. A version that is out of date says so on its chip. Cuts and effects on the music track open a menu to leave a sound note. In Controls, under Listen, you can mute the music, voice or effects, or Alt-click to hear one alone. Versions has Restore this version, which asks your AI to make a scene or the film like that version again. On a Mac, ⌘, now opens Settings in the window, with the app's own settings as a section.
 
 ## A film gets the whole window, and Settings by section
 2026-12-06

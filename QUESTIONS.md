@@ -6,6 +6,13 @@ is my recommendation.
 Items 1 to 27 were answered on 7 December and are marked; the answer wins where it differs from the recommendation.
 Items 28 to 46 are still open.
 
+**Third round, 7 December (the old film page's remaining features, for simplicity).** Kept, tucked away: timeline zoom,
+listening to one track, the out-of-date chip, Copy a prompt for this scene, Move to folder, sound notes on a cut or
+effect, Loop this stretch, bar and beat in the copied time, the Voice row. Removed from the app (the data, commands and
+API stay): partial-render hatching, stills on hover, section labels and Go to section, About this scene and Copy the
+plan, the Music foldout's sections, bed plan, takes, Analyse again and Separate voice and music, the film's message in
+its menu, and Open the board it came from. Where an item above says otherwise, this wins.
+
 1. [Answered 7 Dec: keep classic Build for now (answered with the Boards question). Not removed.] **Classic Build at `#/classic/<slug>`.** Recommend: keep it one release as a fallback (⋯ menu and ⌘K: Open in
    classic Build), then remove it with `build.js`'s film page once nobody misses anything. It is how nothing is lost
    while the new screen settles: the full Sound tab with takes and stems, the timeline zoom, the beat-by-beat plan.

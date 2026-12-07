@@ -73,7 +73,6 @@ function actsOf() {
   P.beats.forEach((b, i) => { const a = b.act || ""; if (!out.length || out[out.length - 1].name !== a) out.push({ name: a, from: i, to: i }); else out[out.length - 1].to = i; });
   return out.length > 1 ? out : [];
 }
-const actSpan = (a) => { const b0 = P.beats[a.from], b1 = P.beats[a.to]; return `${a.to > a.from ? `scenes ${b0.n} to ${b1.n}` : `scene ${b0.n}`}${b0.start != null && b1.start != null ? `, ${fmtT(win(b0)[0])} to ${fmtT(win(b1)[1])}` : ""}`; };
 /* what is out of date: the plan's own warnings, then the render on screen against the plan */
 function warnings() {
   const w = [...(P.warnings || [])];
@@ -129,7 +128,6 @@ const voChanged = (b) => !!b.vo && norm(b.vo) !== norm(spokenText(b));
 const whereIs = (b) => P.engine === "remotion"
   ? `${P.dir}/ (beat \`${b.id}\` in storyboard.json; its times are cues.json scenes.${Array.isArray(b.cue) ? b.cue.join(" + ") : b.cue || b.id})`
   : `${P.dir}/ (scene ${b.n} in ${String(P.storyboard || "").split("/").pop() || "the plan"}${b.src ? `, ${b.src}` : ""})`;
-const refName = (k) => { const s = BY_KEY[k]; return !s ? k : s.upload ? s.title || "an upload" : `${FILMS[s.film]?.title || s.film}, scene ${+((s.id || "").replace(/\D/g, "")) || s.id}`; };
 const refLines = (b) => (b.refs || []).map((k) => { const s = BY_KEY[k]; return !s ? `- \`${k}\` (not in the library)` : s.upload ? `- \`${k}\` ${s.title || "an upload"} (${s.upload.file})` : `- \`${k}\` ${s.title || ""} (library/references/${s.film}/breakdown.md#${s.id})`; });
 const scriptLines = (b) => [
   copyChanged(b) && `- scene ${b.n} \`${b.id}\` on screen: "${b.copy}" (the film shows "${b.in_film}")`,
@@ -163,25 +161,6 @@ function scenePrompt(b) {
       ? `Work loop: \`${SP.cmd("film")} mark ${P.slug} ${b.id} wip\`, build it, \`${SP.cmd("film")} render ${P.slug} --beat ${b.id}\`, then \`${SP.cmd("film")} sheet ${P.slug} --beat ${b.id}\` and look at the sheet (plan, reference and render side by side). When the scene matches its plan: \`${mark}\`.`
       : `Render as the project's AGENTS.md says, check it with \`${SP.cmd("film")} sheet ${P.slug} --beat ${b.id}\` (plan and render side by side), then \`${mark}\`.`,
   ].filter(Boolean).join("\n\n");
-}
-/* the plan, scene by scene, as words to paste anywhere (what `film status` shows) */
-function planMarkdown() {
-  const acts = actsOf().length > 0;
-  const out = [`# ${P.title}: the plan, scene by scene`, ""];
-  if (P.message) out.push(P.message, "");
-  out.push(`Plan: ${P.storyboard}${P.style ? ` · ${P.style === "none" ? "no profile (each scene recreates its reference)" : `profile ${window.Profiles?.get(P.style)?.name || P.style}`}` : ""}${P.board ? ` · from the board ${P.board}` : ""}`, "");
-  let act = null;
-  for (const b of P.beats) {
-    if (acts && b.act !== act) { act = b.act; out.push(`## ${act}`, ""); }
-    const [a, e] = b.start == null ? [null, null] : win(b);
-    out.push(`${acts ? "###" : "##"} ${b.n}. ${b.title}${a == null ? "" : ` (${tsf(a)} to ${tsf(e)}, ${(e - a).toFixed(1)} s)`}${locked(b) ? " [locked]" : ""}`);
-    const rows = [["On screen", b.on_screen], ["Words on screen", scriptCopy(b)], ["Spoken", scriptVo(b)], ["Motion roles", (b.roles || []).join(", ")], ["Transition in", trIn(b)],
-      ["Borrows", (b.refs || []).map((k) => `${k} (${refName(k)})`).join("; ")], ["Blueprint", b.blueprint], ["Sound", b.sound], ["Plan notes", b.notes], ["Note on the scene", b.review]];
-    for (const [k, v] of rows) if (v) out.push(`- ${k}: ${String(v).replace(/\n+/g, " ")}`);
-    for (const x of openNotes().filter((y) => y.beat === b.id).sort((y, z) => y.t - z.t)) out.push(`- Open note at ${tsf(x.t)}: ${x.note}`);
-    out.push("");
-  }
-  return out.join("\n").trim() + "\n";
 }
 async function markSent(ids) {
   if (!P || !ids?.length) return pins();
@@ -461,7 +440,7 @@ function paintTransport() {
   const kk = (id) => KB.get(id).map(KB.label).join(" or ");
   const stale = staleWhy(R);
   const versionChip = R ? (R.live ? `<button class="fv-chip" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}Live</button>`
-    : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(R.span ? `${short(R)} covers ${tsf(R.span[0])} to ${tsf(R.span[1])} of the film${stale ? `, and is out of date: ${stale}` : ""}. Open Versions` : stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}">${esc(short(R))}${stale ? " · out of date" : ""}</button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
+    : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}">${esc(short(R))}${stale ? " · out of date" : ""}</button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
   tr.innerHTML = `<button class="icon-btn ghost sm sq" data-a="play" title="Play (${kk("fvPlay")})" ${vid ? "" : "disabled"}>${icon(vid && !vid.paused ? "pause" : "play")}</button>
     <span class="fv-tc tc" data-a="tc" title="Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
     <span class="fv-now"></span>
@@ -613,11 +592,6 @@ function paintTracks() {
   $("#fv-ruler").innerHTML = ticks;
   paintScenes(); paintWords(); paintMusic(music, effects); paintPinRow();
   const trk = $("#fv-trk"), sc = $("#fv-trk-sc");
-  // a version that covers only part of the film: the rest of the tracks is hatched
-  if (R && !R.live && R.span) {
-    const [s0, s1] = R.span, hatch = (a, e) => `<i class="fv-hatch" style="left:${(a / dur) * 100}%;width:${((e - a) / dur) * 100}%" title="${esc(`${short(R)} does not cover ${tsf(a)} to ${tsf(e)}`)}"></i>`;
-    $("#fv-scenes").insertAdjacentHTML("beforeend", (s0 > 0.01 ? hatch(0, s0) : "") + (s1 < dur - 0.01 ? hatch(s1, dur) : ""));
-  }
   // zoom: ⌘-scroll or a pinch on the tracks, around the pointer
   sc.addEventListener("wheel", (e) => {
     if (!(e.metaKey || e.ctrlKey)) return;
@@ -641,18 +615,6 @@ function paintTracks() {
     const up = () => { scrubbing = false; trk.removeEventListener("pointermove", mv); trk.removeEventListener("pointerup", up); trk.removeEventListener("pointercancel", up); if (was && vid) vid.play().catch(() => {}); };
     trk.addEventListener("pointermove", mv); trk.addEventListener("pointerup", up); trk.addEventListener("pointercancel", up);
   };
-}
-/* Hover a scene: three stills of the version on screen (start, middle, end); a click goes there */
-function stillsCard(c, b) {
-  document.querySelector(".fv-stills")?.remove();
-  if (!R || R.live || !covered(b) || !c.matches(":hover")) return;
-  const [a, e] = win(b), ts = [0.1, 0.5, 0.9].map((k) => a + (e - a) * k);
-  const card = h(`<div class="fv-stills">${ts.map((t, i) => `<button data-t="${t}" title="Go to ${tsf(t)}"><img alt="" src="${SP.frameUrl(R.file, t - (R.offset || 0), 200)}"><span>${["Start", "Middle", "End"][i]}</span></button>`).join("")}</div>`);
-  document.body.append(card);
-  const r = c.getBoundingClientRect();
-  card.style.left = `${clamp(r.left + r.width / 2 - card.offsetWidth / 2, 8, innerWidth - card.offsetWidth - 8)}px`; card.style.top = `${r.top - card.offsetHeight - 6}px`;
-  card.onmouseleave = () => card.remove();
-  card.querySelectorAll("button").forEach((x) => (x.onclick = () => { select(P.beats.indexOf(b), { seek: false }); seekFilm(+x.dataset.t); card.remove(); }));
 }
 /* Zoom the tracks: the film is the tracks' width times zoom. The moment under `at` (a time, and where it sits in view) stays put. */
 function setZoom(z, at = null, atX = null) {
@@ -696,7 +658,6 @@ function rangeDrag(e, tAt, was) {
 }
 /* where a clip sits on a lane: its stretch of the film, less a pixel each side so neighbours stand apart */
 const span = (a, e) => `left:calc(${(a / D()) * 100}% + 1px);width:calc(${((e - a) / D()) * 100}% - 2px)`;
-const actStart = (b) => actsOf().some((a) => a.name && P.beats[a.from] === b);
 function paintScenes() {
   const row = $("#fv-scenes"); if (!row || !P) return;
   const dur = D();
@@ -706,7 +667,7 @@ function paintScenes() {
     const refT = refs.length ? `Borrows ${refs.map((s) => `${FILMS[s.film]?.title || s.film}, scene ${+((s.id || "").replace(/\D/g, "")) || s.id}`).join(" and ")}` : "";
     const facts = [building(b) ? `${SP.Ai} is building this scene` : "", isNew(b) ? "Changed since you last watched it. Play it to clear this." : "", locked(b) ? `Locked: ${SP.ai} asks before changing this scene.` : "", refT].filter(Boolean);
     return `<div class="fv-clip ${i === sel ? "sel" : ""} ${loop && i === sel ? "looping" : ""} ${nar ? "nar" : ""}" data-i="${i}" style="${span(a, e)}" title="${esc(`${b.n}. ${b.title}, ${tsf(a)} to ${tsf(e)}${facts.length ? `\n${facts.join("\n")}` : ""}`)}">
-      ${building(b) ? `<i class="fv-wip"></i>` : ""}${locked(b) ? icon("lock") : ""}${actStart(b) && !nar ? `<span class="fv-act" title="Section: ${esc(b.act)}">${esc(b.act)}</span>` : ""}<span class="fv-n ${isNew(b) ? "new" : ""}">${b.n}</span>${nar ? "" : `<span class="fv-nm">${esc(b.title)}</span>`}${refs.length && !nar ? `<span class="fv-borrow ${refs.length > 1 ? "two" : ""}">${icon("git-compare")}</span>` : ""}
+      ${building(b) ? `<i class="fv-wip"></i>` : ""}${locked(b) ? icon("lock") : ""}<span class="fv-n ${isNew(b) ? "new" : ""}">${b.n}</span>${nar ? "" : `<span class="fv-nm">${esc(b.title)}</span>`}${refs.length && !nar ? `<span class="fv-borrow ${refs.length > 1 ? "two" : ""}">${icon("git-compare")}</span>` : ""}
       ${nar ? "" : `<button class="fv-clip-more" title="More for this scene: note, loop, what it borrows, lock">${icon("ellipsis")}</button>`}</div>`;
   }).join("");
   row.querySelectorAll(".fv-clip").forEach((c) => {
@@ -714,9 +675,6 @@ function paintScenes() {
     c.oncontextmenu = (e) => { e.preventDefault(); sceneMenu(c, b); };
     $(".fv-clip-more", c)?.addEventListener("click", (e) => { e.stopPropagation(); sceneMenu(e.currentTarget, b); });
     c.ondblclick = () => select(+c.dataset.i, { seek: true, play: true });
-    let tm = 0;
-    c.addEventListener("mouseenter", () => { clearTimeout(tm); tm = setTimeout(() => stillsCard(c, b), 450); });
-    c.addEventListener("mouseleave", () => { clearTimeout(tm); setTimeout(() => { const k = document.querySelector(".fv-stills"); if (k && !k.matches(":hover")) k.remove(); }, 120); });
   });
 }
 function paintWords() {
@@ -857,7 +815,7 @@ function select(i, { seek = true, play = false } = {}) {
   else if (seek && vid && R && !R.live && b.start != null) {   // this version lacks the scene: the newest one that has it
     const has = (r) => { const w = r.beats?.[b.id], sp = r.span || [0, Infinity]; return w && w[0] >= sp[0] - 0.01 && w[1] <= sp[1] + 0.01; };
     const r2 = P.renders.find(has);
-    if (r2) { toast(`${short(R)} doesn't have scene ${b.n}: playing ${short(r2)}`, 2400); playRender(r2, () => win(b)[0], play); }
+    if (r2) { playRender(r2, () => win(b)[0], play); }
   }
   SP.context.set("film", here);
   document.dispatchEvent(new CustomEvent("sp:film-scene", { detail: sceneOut(b) }));
@@ -1107,11 +1065,6 @@ function addFiles() {
    under the film, in step with it; Use leaves a note for the AI to put it in (the film's mix is the AI's to change). */
 let preview = null;
 function stopPreview() { if (preview) { preview.a.pause(); preview = null; document.querySelectorAll(".fv-mrow.playing").forEach((x) => x.classList.remove("playing")); } }
-async function reSound(separate) {
-  const slug = P.slug; toast(separate ? "Separating voice and music (about a minute the first time)…" : "Listening to the film again…", 2400);
-  try { const j = await call(`/api/sound/${encodeURIComponent(slug)}?${separate || SOUND?.separated ? "separate=1&" : ""}force=1`); if (P?.slug === slug) { SOUND = j; stemBuf.clear(); paintTracks(); applySound(); stemPlay(); paintControls(); if (fold === "music") paintFold(); toast("Heard it again", 1600, null, "done"); } }
-  catch (e) { toast(`Couldn't analyse the sound: ${e.message}`); }
-}
 async function foldMusic(body) {
   const music = musicLane(), cuts = cutsOf(), miss = cuts.filter((c) => Math.abs(c.off_ms ?? 0) > 80), bpm = SOUND?.tempo?.bpm;
   const effects = effectsOf(), inFilm = (music?.clips || []).map((c) => ({ file: c.file, name: VID.test(c.file || c.name || "") ? "The music in the render" : c.name }));
@@ -1121,21 +1074,10 @@ async function foldMusic(body) {
     ${inFilm.length ? inFilm.map((m) => `<div class="fv-mrow" data-file="${esc(m.file || "")}"><span class="fv-mplay">${icon("music")}</span><span class="fv-mt"><b>${esc(m.name)}</b><small>${bpm ? `${Math.round(bpm)} bpm` : "The whole film"}</small></span><span class="fv-muse">${icon("check")}In use</span></div>`).join("")
       : `<p class="fv-empty">${SOUND ? `No music in this film yet.` : "Listening to the film…"}</p>`}
     ${(SOUND?.notes || []).map((n) => `<p class="fv-hint warn-line">${esc(n)}</p>`).join("")}
-    ${(SOUND?.sections || []).length ? `<h3>Sections</h3><div class="fv-secs">${SOUND.sections.map((x) => `<button class="fv-sec" data-t="${x.start}" title="${esc(`${tsf(x.start)} to ${tsf(x.end)}${x.bars ? `, bars ${x.bars.join("-")}` : ""}${x.energy_db != null ? `, ${x.energy_db} dB` : ""}. Click to go there`)}"><b>${esc(x.label)}</b><span>${esc(x.tag || "")}</span><small>${x.bars ? `bars ${x.bars.join("-")}` : tsf(x.start)}${x.energy_db != null ? ` · ${x.energy_db} dB` : ""}</small></button>`).join("")}</div>` : ""}
-    ${SOUND?.plan && ((SOUND.plan.joins || []).length || (SOUND.plan.lift || []).length || (SOUND.plan.dips || []).length) ? `<h3>How the bed is cut</h3><div class="fv-secs">${[
-      ...(SOUND.plan.joins || []).map((j) => [j.t, j.seamless ? `Seamless join at ${tsf(j.t)}` : `Join at ${tsf(j.t)}: jumps from ${tsf(j.from)} to ${tsf(j.to)} in the source`]),
-      ...(SOUND.plan.lift || []).map(([a, e, g]) => [a, `Lift +${g} dB, ${tsf(a)} to ${tsf(e)}`]),
-      ...(SOUND.plan.dips || []).map(([a, e]) => [a, `Low-pass dip, ${tsf(a)} to ${tsf(e)}`])].sort((x, y) => x[0] - y[0]).map(([t, l]) => `<button class="fv-sec" data-t="${t}"><span>${esc(l)}</span></button>`).join("")}</div>` : ""}
-    <div class="fv-takes"></div>
     ${cuts.length ? `<div class="fv-kv"><b>Cuts</b><span>${miss.length ? `${miss.length} of ${cuts.length} miss the beat by more than 80 ms: ${miss.map((c) => `scene ${c.n}`).join(", ")}` : `All ${cuts.length} land on the beat`}</span></div>` : ""}
     ${effects.length ? `<div class="fv-kv"><b>Effects</b><span>${effects.length}</span></div>` : ""}
     <p class="fv-hint">This changes the film. For what you hear while reviewing, use Controls.</p>
     <h3>Your music</h3><div class="fv-mlist"><p class="dim">Looking…</p></div></div>`));
-  body.querySelectorAll(".fv-sec").forEach((x) => (x.onclick = () => { if (vid) { vid.pause(); seekFilm(+x.dataset.t); } }));
-  const head = $("h3", body);
-  if (head) { const more = h(`<button class="icon-btn ghost sm sq fv-mmore" title="Analyse the sound again${SOUND?.can_separate && !SOUND.separated ? ", or separate voice and music" : ""}">${icon("ellipsis")}</button>`); head.append(more);
-    more.onclick = () => menu(more, [{ value: "redo", html: `${icon("rotate-cw")}<span class="lbl">Analyse the sound again</span>` }, ...(SOUND?.can_separate && !SOUND.separated ? [{ value: "sep", html: `${icon("sparkles")}<span class="lbl">Separate voice and music <span class="dim">about a minute</span></span>` }] : [])], (v) => reSound(v === "sep")); }
-  paintTakes($(".fv-takes", body));
   let all = [];
   try { const j = await call("/api/assets"); all = (j.assets || []).filter((a) => a.type === "audio" && (a.role === "music" || /music|bed|song|track/i.test(`${a.role} ${a.file}`))); } catch {}
   if (fold !== "music") return;
@@ -1159,28 +1101,6 @@ async function foldMusic(body) {
     };
     list.append(el);
   }
-}
-/* Takes: other versions of a track (spliced film takes), played under the picture from the playhead; Use leaves a note for the AI */
-async function paintTakes(box) {
-  let T = null;
-  try { T = await call(`${prodUrl(P.slug)}/takes`); } catch { return; }
-  if (fold !== "music" || !box.isConnected) return;
-  const tracks = Object.entries(T.tracks || {}).filter(([, tr]) => (tr.takes || []).length);
-  if (!tracks.length) return;
-  box.innerHTML = `<h3>Takes</h3>${tracks.map(([id, tr]) => `<div class="fv-kv"><b>${esc(tr.label || tr.track_name || id)}</b><span class="dim">now ${esc((tr.current || "").split("/").pop() || "none")}</span></div>${tr.takes.map((t) => `<div class="fv-mrow ${t.exists ? "" : "gone"}" data-file="${esc(t.file)}"><button class="fv-mplay" ${t.exists ? "" : "disabled"} title="${t.exists ? "Play it under the film, from where the playhead is" : "The file is missing"}">${icon("play")}</button><span class="fv-mt"><b>${esc(t.name || t.id)}</b><small>${esc(t.note || "")}</small></span><button class="icon-btn ghost sm" data-use="${esc(`${id}|${t.id}|${t.name || t.id}`)}" title="Leave a note for ${esc(SP.ai)} to use this take">Use this take</button></div>`).join("")}`).join("")}`;
-  box.querySelectorAll(".fv-mrow").forEach((el) => {
-    $(".fv-mplay", el).onclick = () => {
-      const on = preview?.file === el.dataset.file; stopPreview(); if (on) return;
-      const au = new Audio(fileUrl(el.dataset.file)); au.volume = vol * vol; au.currentTime = filmT(); au.play().catch(() => toast("Can't play that take"));
-      preview = { a: au, file: el.dataset.file }; el.classList.add("playing"); if (vid && vid.paused) vid.play().catch(() => {}); au.onended = stopPreview;
-    };
-    $("[data-use]", el).onclick = async () => {
-      const [track, take, name] = $("[data-use]", el).dataset.use.split("|");
-      try { P.pins = await call(`${prodUrl(P.slug)}/pins`, { method: "POST", body: JSON.stringify({ t: 0, note: `Use the take "${name}" (${take}) for ${track}: spliced film takes ${P.slug} use ${track} ${take}`, render: R && !R.live ? R.name : undefined, by: "person" }) });
-        paintNotes(); toast(`A note asks ${SP.ai} to use "${name}". It waits with your other notes.`, 2600, null, "done"); }
-      catch (e) { toast(`Couldn't leave the note: ${e.message}`); }
-    };
-  });
 }
 /* Profile: the film's look (logo, colours, type), switching it, and the rules it learned (Forget, Add) */
 function foldProfile(body) {
@@ -1459,7 +1379,7 @@ function foldControls(body) {
     ${borrows() ? `<div class="fv-ctl-row ln ${refMuted ? "muted" : ""}"><button class="icon-btn ghost sm sq" data-a="rmute" title="${refMuted ? "The reference is muted" : "The reference plays its sound"}">${icon(refMuted ? "volume-x" : "volume-2")}</button><span class="fv-ctl-l">Reference</span><input class="fv-rng" type="range" min="0" max="1" step="0.01" value="${refVol}" style="--v:${refVol * 100}%" data-a="rvol" title="How loud the reference plays here"></div>` : ""}
     ${stemsOn() ? `<p class="fv-hint">${soloOf() ? `Only the ${STEM_NAMES[soloOf()].toLowerCase()}. ` : ""}Playing the film's separate tracks, without the mix's ducking. <button class="linkish" data-a="mix" title="Hear the render as it was mixed">Back to the film's mix</button></p>`
       : stemKinds().length ? `<p class="fv-hint">Alt-click a speaker to hear only that track.</p>`
-      : SOUND ? `<p class="fv-hint">This film has no separate tracks: its sound is one mix, so music, voice and effects can't be heard apart.${SOUND.can_separate ? ` <button class="linkish" data-a="sep" title="Split the render's sound with Demucs, on this machine (about a minute the first time)">Separate voice and music</button>` : ""}</p>` : ""}
+      : SOUND ? `<p class="fv-hint">This film has no separate tracks: its sound is one mix, so music, voice and effects can't be heard apart.</p>` : ""}
     <p class="fv-hint">Only what you hear. The film's mix stays as it is.</p></section>
     <section class="fv-ctl-sec"><p class="fv-hint fv-keyline" title="${esc(keyList)}">Keys: ${esc([k1("fvPlay"), "arrows", k1("fvLoop"), k1("fvRef"), k1("fvNote")].filter(Boolean).join(", "))}. <button class="linkish" data-a="keys" title="See and change every key in Settings">Change them in Settings</button></p></section></div>`));
   body.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => setSpeed(+b.dataset.s)));
@@ -1476,7 +1396,6 @@ function foldControls(body) {
   body.querySelectorAll("[data-hm]").forEach((b) => (b.onclick = (e) => { const k = b.dataset.hm; if (e.altKey) hearOnly(k); else setHear(() => { heard(k).m = !heard(k).m; }); }));
   body.querySelectorAll("[data-hv]").forEach((r) => { r.oninput = () => { const was = stemsOn(); heard(r.dataset.hv).v = +r.value; applySound(); if (was !== stemsOn()) stemPlay(); }; r.onchange = () => paintControls(); });
   $('[data-a="mix"]', body)?.addEventListener("click", hearAll);
-  $('[data-a="sep"]', body)?.addEventListener("click", () => reSound(true));
   $('[data-a="keys"]', body).onclick = () => { location.hash = "#/settings?sec=keys"; };
   lastCt = "";
 }
@@ -1554,23 +1473,6 @@ function askScene(b) {
   for (const fn of SP.slots("film.scene-ask")) { try { if (fn({ film: current(), scene: sceneOut(b), prompt: text }) === true) return; } catch (e) { console.error(e); } }
   copy(text, `Copied. Paste it to ${SP.ai}.`);
 }
-/* About this scene: its plan (what should be on screen, roles, transition in, plan notes), its words, three stills of the
-   version on screen (start, middle, end; a click goes there), and the notes it has had. */
-function aboutScene(anchor, b) {
-  const [a, e] = win(b);
-  const rows = [["What should be on screen", b.on_screen], ["On screen words", scriptCopy(b)], ["Voice-over", scriptVo(b)], ["Sound", b.sound], ["Plan notes", b.notes], ["Scene note", b.review]].filter(([, v]) => v);
-  const chips = [...(b.roles || []), b.transition && `in: ${b.transition}`].filter(Boolean);
-  const stills = R && !R.live && a != null ? [0.12, 0.5, 0.88].map((k) => a + (e - a) * k) : [];
-  const pop = popover(anchor, `<h3>Scene ${b.n}: ${esc(b.title || b.id)}</h3>
-    <div class="dim fv-ab-meta">${[b.act && `Section ${esc(b.act)}`, a != null && `${tsf(a)} to ${tsf(e)}`, locked(b) && "Locked"].filter(Boolean).join(" · ")}</div>
-    ${chips.length ? `<div class="fv-ab-chips">${chips.map((c) => `<span class="fv-chip2">${esc(c)}</span>`).join("")}</div>` : ""}
-    ${rows.length ? rows.map(([k, v]) => `<div class="fv-bd"><b>${k}</b><p>${esc(v)}</p></div>`).join("") : `<p class="dim">Nothing written in the plan for this scene yet.</p>`}
-    ${stills.length ? `<div class="fv-ab-stills">${stills.map((t, i) => `<button data-t="${t}" title="Go to ${tsf(t)}"><img loading="lazy" alt="" src="${SP.frameUrl(R.file, t - (R.offset || 0), 240)}"><span>${["Start", "Middle", "End"][i]}</span></button>`).join("")}</div>` : ""}
-    ${(b.log || []).length ? `<div class="fv-bd"><b>Earlier notes</b>${b.log.map((l) => `<p>${esc(l.note)} <span class="dim">${esc(l.done || "")}</span></p>`).join("")}</div>` : ""}
-    <div class="fv-pop-foot"><span class="spacer"></span><button class="linkish" data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene's plan, what it borrows and its notes">Copy a prompt</button></div>`, "fv-about");
-  pop.querySelectorAll(".fv-ab-stills button").forEach((x) => (x.onclick = () => { seekFilm(+x.dataset.t); }));
-  $('[data-a="copy"]', pop).onclick = () => { askScene(b); pop.close(); };
-}
 function moveToFolder(anchor) {
   if (!window.Folders) return;
   menu(anchor, Folders.items(P.folder || "", icon, true), async (w) => {
@@ -1584,15 +1486,12 @@ function filmMenu(anchor) {
   const extra = SP.slots("film.menu").flatMap((fn) => { try { return fn(current()) || []; } catch (e) { console.error(e); return []; } });
   const about = [P.engine === "hyperframes" ? "HyperFrames" : "Remotion", P.dir, `${P.beats.length} scenes`, P.style ? (P.style === "none" ? "no profile" : `profile ${window.Profiles?.get(P.style)?.name || P.style}`) : "", ...plugged("build.about")].filter(Boolean).join(" · ");
   const items = [
-    ...(P.message ? [{ head: true, cls: "msg", html: esc(P.message) }] : []),
     ...warnings().map((w) => ({ head: true, cls: "warn", html: `${icon("triangle-alert")}<span>${esc(w)}</span>` })),
     { head: true, cls: "about", html: esc(about) },
     { value: "copynotes", sep: true, html: `${icon("copy")}<span class="lbl">Copy notes for another AI</span>` },
     { value: "copytime", html: `${icon("copy")}<span class="lbl">Copy the exact time</span>`, hint: KB.get("fvTime").map(KB.label)[0] },
     ...extra.map((x, i) => (x.sep ? null : { value: `x${i}`, sep: !!extra[i - 1]?.sep, html: `${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span>` })).filter(Boolean),
-    { value: "plan", sep: true, html: `${icon("copy")}<span class="lbl">Copy the plan, scene by scene</span>` },
     ...(window.Folders ? [{ value: "move", html: `${icon("folder")}<span class="lbl">Move to folder…</span>${window.Folders.any?.() ? `<span class="c">${esc(Folders.name(P.folder))}</span>` : ""}` }] : []),
-    ...(P.board ? [{ value: "board", html: `${icon("layout-list")}<span class="lbl">Open the board it came from</span>` }] : []),
     { value: "folder", sep: true, html: `${icon("folder-open")}<span class="lbl">Open the film's folder</span>` },
     ...(R && !R.live ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show ${esc(short(R))} in Finder</span>` }] : []),
   ];
@@ -1600,9 +1499,7 @@ function filmMenu(anchor) {
     if (v === "copynotes") { const o = openNotes(); if (!o.length) { toast("No open notes to copy"); return; } copy(notesPrompt(), `Copied ${o.length} open note${o.length === 1 ? "" : "s"}. Paste ${o.length === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(waiting().map((x) => x.id)); }
     else if (v === "copytime") copy(stamp(), "Copied the exact time. Paste it to any AI.");
     else if (v === "folder") reveal(P.dir, "open");
-    else if (v === "plan") copy(planMarkdown(), "Copied the plan, scene by scene");
     else if (v === "move") moveToFolder(anchor);
-    else if (v === "board") location.hash = `#/boards/${encodeURIComponent(P.board)}`;
     else if (v === "finder") reveal(R.file);
     else if (v.startsWith("x")) { try { extra[+v.slice(1)].run?.(current()); } catch (e) { console.error(e); toast(e.message || String(e)); } }
   });
@@ -1615,7 +1512,6 @@ function sceneMenu(anchor, b) {
     { value: "loop", html: `${icon("repeat")}<span class="lbl">${loop && P.beats[sel] === b ? "Stop looping" : "Loop this scene"}</span>`, hint: KB.get("fvLoop").map(KB.label)[0] },
     { value: "borrow", html: `${icon("git-compare")}<span class="lbl">${has ? "Swap what it borrows…" : "Borrow a scene…"}</span>` },
     { value: "versions", html: `${icon("history")}<span class="lbl">See its versions</span>` },
-    { value: "about", sep: true, html: `${icon("info")}<span class="lbl">About this scene…${b.act ? ` <span class="dim">${esc(b.act)}</span>` : ""}</span>` },
     { value: "prompt", html: `${icon("copy")}<span class="lbl">Copy a prompt for this scene</span>` },
     { value: "lock", sep: true, html: `${icon(locked(b) ? "lock-open" : "lock")}<span class="lbl">${locked(b) ? "Unlock this scene" : `Lock this scene <span class="dim">${esc(SP.Ai)} asks before changing it</span>`}</span>` },
     { value: "time", html: `${icon("copy")}<span class="lbl">Copy the exact time</span>`, hint: KB.get("fvTime").map(KB.label)[0] },
@@ -1627,7 +1523,6 @@ function sceneMenu(anchor, b) {
     else if (v === "loop") { select(i, { seek: true }); setLoop(!(loop && sel === i)); if (loop) vid?.play().catch(() => {}); }
     else if (v === "borrow") picker(b);
     else if (v === "versions") { select(i, { seek: true }); versTab = "scene"; setFold("versions"); }
-    else if (v === "about") { const r = anchor.getBoundingClientRect(); aboutScene({ getBoundingClientRect: () => r }, b); }
     else if (v === "prompt") askScene(b);
     else if (v === "lock") setLock(b, !locked(b));
     else if (v === "time") copy(stamp(Math.max(filmT(), win(b)[0])), "Copied the exact time. Paste it to any AI.");
@@ -1818,9 +1713,6 @@ function commands() {
   cmd("zoomout", "Zoom the tracks out", () => setZoom(zoom / 1.6), { keys: "-" });
   cmd("zoomfit", "Show the whole film on the tracks", () => setZoom(1), { keys: "0" });
   cmd("zoomscene", "Zoom the tracks to this scene", () => P.beats[sel] && zoomToScene(P.beats[sel]));
-  cmd("plan", "Copy the plan, scene by scene", () => copy(planMarkdown(), "Copied the plan, scene by scene"));
-  cmd("about", "About this scene", () => P.beats[sel] && aboutScene($(".fv-tr") || document.body, P.beats[sel]));
-  actsOf().forEach((a, n) => a.name && cmd(`act-${n}`, `Go to ${a.name}`, () => select(a.from, { seek: true }), { sub: actSpan(a) }));
   for (const k of Object.keys(STEM_NAMES)) cmd(`hear-${k}`, `Hear only the ${STEM_NAMES[k].toLowerCase()}`, () => { if (soloOf() !== k) hearOnly(k); }, { when: () => on() && stemKinds().length > 1 && stemKinds().includes(k) });
   cmd("hear-all", "Hear the film's mix again", () => hearAll(), { when: () => on() && stemsOn() });
   cmd("reload", "Reload the plan and renders", () => reload());

@@ -64,7 +64,6 @@ function preview(s, { label = true, cls = "" } = {}) {
   const el = h(`<div class="st-pv ${cls}" tabindex="0" title="${esc(`${s.key}  ${s.title}`)}">
     <img loading="lazy" alt="" class="strip" src="${esc(SP.stripUrl(s.film, s.id))}">
     <span class="st-dur">${(s.end - s.start).toFixed(1)}s</span>
-    <button class="st-add" title="Add to the current board" aria-label="Add to board">${icon("plus")}</button>
     ${label ? `<div class="st-cap"><b>${esc(s.key)}</b><span>${esc(s.title)}</span></div>` : ""}</div>`);
   // the poster: the middle frame of the scene's strip (library/references/<film>/scenes/sNN.jpg, n frames 6px apart)
   const img = $("img", el), d = s.end - s.start, n = d <= 2.5 ? 3 : d <= 5 ? 4 : 5;
@@ -98,20 +97,9 @@ function preview(s, { label = true, cls = "" } = {}) {
   el.addEventListener("mouseenter", start); el.addEventListener("focus", start);
   el.addEventListener("mouseleave", () => { if (live?.el === el) stopLive(); });
   el.addEventListener("blur", () => { if (live?.el === el) stopLive(); });
-  el.onclick = (e) => { if (e.target.closest(".st-add")) return; location.hash = `#/scene/${s.key}`; };
+  el.onclick = () => (location.hash = `#/scene/${s.key}`);
   el.onkeydown = (e) => { if (e.key === "Enter") location.hash = `#/scene/${s.key}`; };
-  $(".st-add", el).onclick = (e) => { e.stopPropagation(); addToBoard(s.key); };
   return el;
-}
-async function addToBoard(key) {
-  const board = localStorage.getItem("cr.board");
-  if (!board) { toast("Open a board first (Boards)"); return; }
-  try {
-    const r = await fetch("/api/ops", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by: "browser", ops: [{ op: "item.add", board, id: key }] }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || r.statusText);
-    toast(`Added ${key} to ${board}`);
-  } catch (e) { toast(`Couldn't add it: ${e.message}`); }
 }
 // hex codes in the prose get a swatch, and copy on click
 const hexes = (html) => String(html || "").replace(/<code>(#[0-9A-Fa-f]{6})<\/code>/g, '<code class="st-hex" data-c="$1" title="Click to copy"><i style="background:$1"></i>$1</code>');
@@ -228,7 +216,7 @@ function render(main) {
   const smeta = head.querySelector(".meta"), swas = smeta.textContent;
   ViewSearch.attach(head, "styles", { placeholder: "Search styles", cards: ".st-look, .st-move, .st-struct, .st-tier", sections: ".st-sec",
     count: (n, total, q) => (smeta.textContent = q ? `${n} of ${total} looks, moves and structures` : swas) });
-  main.append(h(`<p class="st-foot">From <code>library/STYLES.md</code>: edit it there and run <code>${SP.cmd("library")}</code>. Hover a scene to play it, click to open it, + to add it to the current board.</p>`));
+  main.append(h(`<p class="st-foot">From <code>library/STYLES.md</code>: edit it there and run <code>${SP.cmd("library")}</code>. Hover a scene to play it, click to open it.</p>`));
   // the index casts a line only once it's stuck to the top
   const navTop = nav.offsetTop;
   const onScroll = () => nav.classList.toggle("stuck", main.scrollTop > navTop - 30);

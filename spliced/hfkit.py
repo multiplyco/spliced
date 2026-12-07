@@ -89,8 +89,14 @@ def head_block(profile):
     return "".join(f"    {x}\n" for x in lines)
 
 
-def starter_index(fmt, title, block, first="open"):
+def starter_index(fmt, title, block, first="open", beats=None):
     w, h = fmt.split("x")
+    hosts, at = [], 0.0
+    for b in beats or [{"id": first, "length": 4}]:
+        hosts.append(f'''      <div id="{b['id']}" data-composition-id="{b['id']}" data-composition-src="compositions/{b['id']}.html"
+           data-start="{at:g}" data-duration="{b['length']:g}" data-track-index="1" data-width="{w}" data-height="{h}"></div>''')
+        at = round(at + b["length"], 3)
+    hosts, total = "\n".join(hosts), f"{at:g}"
     return f"""<!doctype html>
 <html lang="en">
   <head>
@@ -105,9 +111,8 @@ def starter_index(fmt, title, block, first="open"):
   <body>
     <!-- The film: one clip per beat, each a composition in compositions/ (STORYBOARD.md names them). Add a beat with
          its own host below: data-start (seconds into the film), data-duration, and the same id in its file. -->
-    <div id="main" data-composition-id="main" data-start="0" data-width="{w}" data-height="{h}" data-duration="4">
-      <div id="{first}" data-composition-id="{first}" data-composition-src="compositions/{first}.html"
-           data-start="0" data-duration="4" data-track-index="1" data-width="{w}" data-height="{h}"></div>
+    <div id="main" data-composition-id="main" data-start="0" data-width="{w}" data-height="{h}" data-duration="{total}">
+{hosts}
     </div>
     <script>
       document.documentElement.style.setProperty("--bg", Spliced.look.bg);
@@ -119,7 +124,7 @@ def starter_index(fmt, title, block, first="open"):
 """
 
 
-def starter_beat(fmt, first="open"):
+def starter_beat(fmt, first="open", heading="A first beat", line="Words arrive in the profile's own style."):
     w, h = fmt.split("x")
     return f"""<!doctype html>
 <html>
@@ -132,8 +137,8 @@ def starter_beat(fmt, first="open"):
         #root p {{ font-size: {round(int(min(w, h, key=int)) * 0.035)}px; color: var(--muted); margin: 0.6em 0 0; }}
       </style>
       <div id="root" data-composition-id="{first}" data-width="{w}" data-height="{h}">
-        <h1 id="title">A first beat</h1>
-        <p id="line">Words arrive in the profile's own style.</p>
+        <h1 id="title">{hf.esc(heading)}</h1>
+        <p id="line">{hf.esc(line)}</p>
       </div>
       <script>
         (() => {{
@@ -256,9 +261,10 @@ def write_files(film_dir, profile, name="", force=False):
     return wrote, kept
 
 
-def write(film_dir, profile, name="", fmt="1920x1080", title="", force=False, first="open"):
+def write(film_dir, profile, name="", fmt="1920x1080", title="", force=False, first="open", beats=None):
     """The kit in a film written as code: kit/, the <head> block, and for a new film a starting index.html, beat and
     STORYBOARD.md. A film built from film.json gets kit/ only (film compile puts the block in its page).
+    beats ([{id, length, heading, line}]) gives a new film one clip each, from a storyboard laid out in the app.
     Returns {written, kept, started}."""
     os.makedirs(film_dir, exist_ok=True)
     wrote, kept = write_files(film_dir, profile, name, force)
@@ -268,11 +274,12 @@ def write(film_dir, profile, name="", fmt="1920x1080", title="", force=False, fi
     if os.path.isfile(os.path.join(film_dir, "film.json")):
         pass   # the plan's compiler writes index.html, with the block when kit/ is there
     elif not os.path.isfile(idx):
-        hf._write(idx, starter_index(fmt, title, head_block(profile), first))
+        hf._write(idx, starter_index(fmt, title, head_block(profile), first, beats))
         os.makedirs(os.path.join(film_dir, "compositions"), exist_ok=True)
-        beat = os.path.join(film_dir, "compositions", f"{first}.html")
-        if not os.path.isfile(beat):
-            hf._write(beat, starter_beat(fmt, first))
+        for b in beats or [{"id": first}]:
+            beat = os.path.join(film_dir, "compositions", f"{b['id']}.html")
+            if not os.path.isfile(beat):
+                hf._write(beat, starter_beat(fmt, b["id"], **{k: b[k] for k in ("heading", "line") if k in b}))
         sb = os.path.join(film_dir, "STORYBOARD.md")
         if not os.path.isfile(sb):
             hf._write(sb, starter_storyboard(title, fmt, name))

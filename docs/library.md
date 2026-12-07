@@ -13,7 +13,7 @@ The Library holds every scene from your reference films, next to the images, GIF
 - Move the pointer across a card to run through the scene. Its title, film, time and length show over it, with a few of its tags: click a tag to filter by it.
 - Click a card to open it. It plays just that scene, and says what is on screen, how it moves and how to recreate it.
 - On a card, the pictures button saves it to a [collection](#collections), and the copy button copies its brief for your AI: what is on screen, how it moves and how to recreate it, in the profile you last chose for a scene.
-- **⋯** on a card has the rest: **Favourite**, **Open the scene**, **Open its film**, **Add to** your board, **Save this frame as a moment**, **Copy the exact time** and, for a reference film, **Make one like its film…**.
+- **⋯** on a card has the rest: **Favourite**, **Open the scene**, **Open its film**, **Save this frame as a moment**, **Copy the exact time** and, for a reference film, **Make one like its film…**.
 - <kbd>-</kbd> and <kbd>=</kbd> make the cards smaller and bigger.
 
 The Library makes only the cards near the window, so thousands of scenes open as quickly as a few hundred.
@@ -51,7 +51,6 @@ With a scene open:
 | <kbd>←</kbd> and <kbd>→</kbd> | Back and forward one second. With <kbd>Shift</kbd>, a tenth |
 | <kbd>F</kbd> | Favourite |
 | <kbd>K</kbd> | Save the frame as a moment |
-| <kbd>B</kbd> | Add the scene to the current board |
 | <kbd>S</kbd> | Save the scene to a collection |
 | <kbd>N</kbd> | Write a note on the scene |
 | <kbd>C</kbd> | Copy the brief, to paste into your AI |
@@ -63,7 +62,7 @@ Library in the sidebar folds out into more ways into the same library (the arrow
 
 | View | What it shows |
 | --- | --- |
-| Films | Each reference film as a whole: its video, its look and its signature moves. **Boards**, at the top, opens your [boards](boards.md) |
+| Films | Each reference film as a whole: its video, its look and its signature moves. |
 | Moves | The named pieces of motion the films are known for, with the scenes that show them. **From the film kit** shows the kit's own moves, each as a scene you can borrow like any other |
 | Styles | What the films do, grouped into looks, pace and moves, from `library/STYLES.md` |
 | Moments | The exact frames you saved with <kbd>K</kbd> |
@@ -102,9 +101,9 @@ A reference film you no longer want can go, with all its scenes. In **Films**, h
 A sheet says what goes and where the film is still used, before anything happens:
 
 - **What goes**: the film's file in `reference/`, its scenes with their stills, its breakdown and notes, its line in `library/references.tsv`, and the import that brought it in. A file kept anywhere else in the project stays where it is.
-- **Still used**: the boards whose beats borrow its scenes, the films in [Studio](build.md) whose plan names them, your moments, favourites and notes on them, the profiles started from it, and `library/STYLES.md` when it names the film.
+- **Still used**: the storyboards that borrow its scenes, the films in [Studio](build.md) whose plan names them, your moments, favourites and notes on them, the profiles started from it, and `library/STYLES.md` when it names the film.
 
-Press **Remove film** and its scenes leave the Library at once, in every open tab. Boards, films and moments are not changed: a board shows a borrowed scene as missing, and a moment says it is not in the library. `library/STYLES.md` is yours to edit by hand.
+Press **Remove film** and its scenes leave the Library at once, in every open tab. Storyboards, films and moments are not changed: a storyboard shows a borrowed scene as missing, and a moment says it is not in the library. `library/STYLES.md` is yours to edit by hand.
 
 Nothing is deleted for good. Spliced moves everything it took to `.cache/removed/<film>-<time>/`, and **Undo** on the message that follows, or `spliced reference restore <film>`, puts it all back where it was, so the boards and films that used it find their scenes again. Delete that folder to free the space.
 

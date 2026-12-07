@@ -21,11 +21,11 @@ answers your notes. Everything stays in a folder on your machine.
     <td><b>Find it in seconds.</b> One search across scenes, films, board beats and named moves.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/readme/board.jpg" alt="A board: borrowed scenes in order, each with its words and a note"></td>
+    <td width="50%"><img src="docs/readme/board.jpg" alt="A storyboard: borrowed scenes in order, each with its words"></td>
     <td width="50%"><img src="docs/readme/build.jpg" alt="Build: a render of your film beside the scene each beat borrows from"></td>
   </tr>
   <tr>
-    <td><b>Board it.</b> Line up the scenes you want to borrow and write the script beside them.</td>
+    <td><b>Board it.</b> Lay a new film out scene by scene, borrowing from the films you like.</td>
     <td><b>Build it.</b> Your film, beat by beat, next to the reference each beat came from. Leave a note on a frame and your AI picks it up.</td>
   </tr>
 </table>

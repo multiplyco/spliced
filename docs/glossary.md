@@ -18,18 +18,18 @@ In the app, a word with a dotted underline shows its meaning when you point at i
 | Breakdown | What your AI writes about a film: each scene, what is on screen, how it moves, and how to recreate it |
 | Tag | A word from the project's own fixed list that describes a scene, so scenes from different films can be found together |
 | Move | A named piece of motion a film is known for, like a whip between scenes or words sharpening into focus |
-| Moment | One exact frame you saved, so you can point at it later or put it on a board |
+| Moment | One exact frame you saved, so you can point at it later or save it to a collection |
 | Strip | A scene's frames side by side, so you can see what happens in it without playing it |
 
 ## In a film of your own
 
 | Word | What it means |
 | --- | --- |
-| Board | Your film's script: the scenes you borrow, in order, each with its words and its length |
-| Beat | One step of your film, and one line on a board. It borrows a scene, says what is on screen, and lasts a few seconds |
+| Board | A film's storyboard before it is built: its scenes in order, each with what happens, its words and the scene it borrows. New film makes one |
+| Beat | One step of your film, and one scene of its storyboard. It borrows a scene, says what is on screen, and lasts a few seconds |
 | Profile | A look your films are made in: a palette, typefaces, a motion, its own words and rules. See [Profiles](profiles.md) |
 | Motion profile | How everything in one film moves: how fast things arrive, whether they bounce. One per film, so it feels made by one hand |
-| Storyboard | A film's plan, beat by beat, once you start building it from a board |
+| Storyboard | A film's plan, scene by scene: what happens, the words, and the scene each one borrows |
 | Render | A video file made from the film as it stands. Each new one gets a version number, so you can compare |
 | Cue | A time in the film where something happens, written down once so picture and sound agree |
 

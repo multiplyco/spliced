@@ -70,8 +70,13 @@ window.SP = {
                       (Build says when the count of open notes changes: the "sp:build-notes" event, {film, notes})
      "build.about"    fn(film) -> a few words for the film's menu ("template feature video"), or ""
      "build.prompt"   fn(film) -> a sentence every prompt Build copies for the film carries, or ""
-     "build.new"      fn() -> {label, title, icon, onclick} for a button in Studio's New film sheet: another
-                      way to start a film (beside copying a prompt for one), or null
+     "build.new"      fn() -> {label, title, icon, onclick} for a button on the empty film, beside its other ways
+                      to start (New film), or null
+     "film.new"       fn() -> true when the plug-in takes New film itself (Studio's button, ⌘K): the app then
+                      opens nothing. SP.newFilm() is what the app calls
+     "film.build"     fn({film, title, board, engine, dir, prompt}) -> true when the plug-in hands Build the film's
+                      prompt to its own AI (a chat): film is the new film's slug, board the storyboard it was made
+                      from. The film is already open; with nothing taking it, the prompt is copied
      "who"            fn({kind, id, where}) -> an element saying who added a thing and who changed it last, or null.
                       kind is "film" (a reference film, id its slug), "profile" (id its slug) or "styles" (the
                       library's STYLES.md, id ""); where is "card" (a film's card in Films, a profile's in Profiles)
@@ -95,6 +100,11 @@ window.SP = {
 const SLOTS = {};
 SP.slot = (name, fn) => { (SLOTS[name] ||= []).push(fn); };
 SP.slots = (name) => (SLOTS[name] || []).slice();
+/** New film: an empty film to lay out scene by scene (#/new, sketch.js), unless a plug-in takes it ("film.new"). */
+SP.newFilm = () => {
+  for (const fn of SP.slots("film.new")) { try { if (fn() === true) return; } catch (e) { console.error(e); } }
+  location.hash = "#/new";
+};
 /* SP.who({kind, id, where}): what the "who" slot fills in for a thing, in one <span class="sp-who">, or null when
    nothing does (with no plug-in, the app shows nothing there). */
 SP.who = (spec) => {
@@ -121,7 +131,7 @@ SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
 // A plug-in's views: each a link in the sidebar's Make group and an address of its own (app.js draws them, explain.js
 // places their explainers, palette.js lists them)
 const OWN_VIEWS = new Set(["scenes", "scene", "moments", "moves", "films", "film", "styles", "collection", "settings", "setup", "boards", "board",
-  "studio", "build", "classic", "assets", "profiles", "sound", "recent"]);
+  "studio", "new", "build", "classic", "assets", "profiles", "sound", "recent"]);
 const PLUG_VIEWS = {};
 let HOME = null;   // the plug-in view the app opens on (SP.view's home), or null: the Library
 SP.view = ({ id, label, icon = "", title, render, stop, explain, home = false, top = false } = {}) => {
@@ -176,7 +186,9 @@ SP.topItems = () => TOP.slice();
      A tab in the right column, beside the screen's own Notes and Controls. render(box, film) draws into box each
      time the tab is shown and each time the film on screen changes while it is (film is SP.film.current()); stop()
      when it stops being shown. first: true puts it before the screen's own tabs, and it is the tab a film opens on
-     until the person picks another. replaces: "notes" takes the screen's own Notes tab away (a plug-in that lists
+     until the person picks another. sketch: true shows it on the empty film too (New film), where film is
+     {sketch: true, slug: "", title, board, profile, scenes: [{n, id, title, copy, refs}]} and "ai" is the screen's own
+     tab that replaces: "notes" takes away there. replaces: "notes" takes the screen's own Notes tab away (a plug-in that lists
      the waiting notes itself, such as a chat).
    SP.filmFoldout({id, label, icon, title, render(box, film), stop(), after})
      A foldout on the rail at the left: an icon with a short label, and a panel beside the rail. after: the id of the
@@ -252,7 +264,7 @@ SP.person = (p) => { if (p !== undefined) { PERSON = p ? { ...p } : null; docume
      scene            the scene open beside the view: {key, film, film_title, n, title, start, end, at, still}
      reference        the reference film on its page: {film, title, brand, duration, scenes, at}
      library          the Library's filters and search, when there are any: {query, shown}
-     board            the board on its page: {name, beats, seconds, profile ("" for the default, none), motion}
+     board            the storyboard on a new film: {name, beats, profile ("" for the default)}
      film             the film open on the film screen: {slug, title, engine, dir, profile, motion, board, beat: {n,
                       id, title, start, end, refs, locked}, playhead, frame, render, notes (how many are open)}
      asset            the asset open or playing in Assets: {file, name, kind, film}

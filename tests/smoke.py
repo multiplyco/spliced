@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 SENTINEL = "SENTINEL_DO_NOT_SERVE"
 VIEWS = ["#/scenes", "#/scene/demo-one/s01", "#/scenes?role=hook", "#/films", "#/film/demo-two", "#/styles", "#/moves", "#/moments",
-         "#/boards", "#/boards/Fixture%20board", "#/studio", "#/studio/demo", "#/assets", "#/assets?view=sound", "#/profiles", "#/settings", "#/setup"]
+         "#/new", "#/studio", "#/studio/demo", "#/assets", "#/assets?view=sound", "#/profiles", "#/settings", "#/setup"]
 
 fails, checks = [], [0]
 TRIES_THINGS = """<!doctype html><html><head><meta charset="utf-8"><title>A film that tries things</title></head><body>
@@ -105,7 +105,7 @@ def family(browser, tmp, env):
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.add_init_script("localStorage.setItem('cr.welcomed', '1')")
     errs = []
-    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.on("pageerror", lambda e: errs.append(str(e) + " " + str(e.stack)[:600]))
     page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
     snap = lambda name: shots and (os.makedirs(shots, exist_ok=True), page.screenshot(path=os.path.join(shots, name + ".png")))
     try:
@@ -114,22 +114,15 @@ def family(browser, tmp, env):
                 get(f"http://localhost:{port}/api/info"); break
             except OSError:
                 time.sleep(0.1)
-        page.goto(f"http://localhost:{port}/app/#/boards")
-        page.wait_for_selector(".bgrid .bcard", timeout=30000)
+        page.goto(f"http://localhost:{port}/app/#/studio")
+        page.wait_for_selector("#main a.yf-film[href^='#/new/Spring']", timeout=30000)
         page.wait_for_timeout(600)
-        away = page.evaluate("() => [...document.querySelectorAll('.bcard.baway')].map(c => c.dataset.name + ' | ' + c.querySelector('.bws').textContent.trim())")
-        check("Boards lists the main checkout's board under In other workspaces", away == ["Spring launch | studio"], str(away))
-        snap("boards")
-        page.click(".bcard.baway")
-        page.wait_for_selector(".away-beats", timeout=10000)
-        beats = page.evaluate("() => [...document.querySelectorAll('.away-beat .cp')].map(e => e.textContent)")
-        check("a board kept elsewhere reads here, beat by beat", beats == ["Spring is here", "Lighter, warmer", "Out now"], str(beats))
-        check("it offers Edit here and Open in studio", page.evaluate("() => ['here', 'there'].every(a => document.querySelector(`[data-a=${a}]`)?.title)"))
-        snap("board-elsewhere")
-        page.click('[data-a="here"]')
-        page.wait_for_timeout(1200)
+        away = page.evaluate("() => [...document.querySelectorAll(\"a.yf-film[href^='#/new/']\")].map(c => c.querySelector('h3').textContent + ' | ' + (c.querySelector('.bx-eng')?.textContent || ''))")
+        check("Studio lists the main checkout's storyboard under In other workspaces", "Spring launch | studio" in away, str(away))
+        page.click("a.yf-film[href^='#/new/Spring']")
+        page.wait_for_selector(".sk-screen .sk-scenes .sk-clip", timeout=10000)
         st = json.loads(urllib.request.urlopen(f"http://localhost:{port}/api/state").read())
-        check("Edit here brings it into this workspace", "Spring launch" in st["boards"] and page.evaluate("() => !document.querySelector('.away-beats')"))
+        check("opening it brings it into this workspace, scene by scene", "Spring launch" in st["boards"] and page.evaluate("() => document.querySelectorAll('.sk-scenes .sk-clip').length") == 3)
         page.evaluate("() => { location.hash = '#/profiles' }")
         page.wait_for_selector(".pf-card", timeout=10000)
         page.wait_for_timeout(500)
@@ -232,8 +225,8 @@ def whats_new_with_a_plugin(browser, tmp, env):
         page.evaluate("() => { location.hash = '#/standin/a%20b/c' }")
         page.wait_for_function("() => document.querySelector('#main .view-head .meta')?.textContent === 'at a b / c'", timeout=5000)
         check("the rest of its address comes to it as parts, decoded", True)
-        page.evaluate("() => { location.hash = '#/boards' }")
-        page.wait_for_selector("#main .view-head h1:has-text('Boards')", timeout=5000)
+        page.evaluate("() => { location.hash = '#/moments' }")
+        page.wait_for_selector("#main .view-head h1:has-text('Moments')", timeout=5000)
         check("leaving it stops it", page.evaluate("() => window.Standin.stopped >= 1"), "")
         page.keyboard.press("Meta+k")
         page.wait_for_selector(".pal-scrim .pal-in input", timeout=5000)
@@ -243,14 +236,14 @@ def whats_new_with_a_plugin(browser, tmp, env):
         check("⌘K finds it", "Stand-in" in listed and "Go to Stand-in" in listed, listed[:200])
         page.keyboard.press("Escape")
 
-        # another way to start a film (SP.slot "build.new"): a button in Studio's New film sheet; one that fails is left out
+        # another way to start a film (SP.slot "build.new"): a button on the empty film; one that fails is left out
         page.evaluate("() => { location.hash = '#/studio' }")
         page.wait_for_selector("#main .view-head h1:has-text('Studio')", timeout=5000)
         page.click("#yf-new")
-        page.wait_for_selector(".nf-sheet", timeout=5000)
-        btns = page.evaluate("() => [...document.querySelectorAll('.nf-sheet button[data-a^=start-]')].map(b => b.textContent + '|' + b.title)")
-        check("a plug-in's way to start a film is a button in New film, with its title", btns == ["From the stand-in|Start a film the stand-in's way"], str(btns))
-        page.click('.nf-sheet button[data-a="start-0"]')
+        page.wait_for_selector(".sk-screen .sk-ai [data-s]", timeout=5000)
+        btns = page.evaluate("() => [...document.querySelectorAll('.sk-ai button[data-s]')].map(b => b.textContent + '|' + (b.title || b.dataset.tip))")
+        check("a plug-in's way to start a film is a button on the empty film, with its title", btns == ["From the stand-in|Start a film the stand-in's way"], str(btns))
+        page.click('.sk-ai button[data-s="0"]')
         check("it runs the plug-in's own action", page.evaluate("() => window.Standin.started") is True, "")
         check("no errors with a plug-in's view", not errs, "; ".join(errs[:3]))
     finally:
@@ -299,8 +292,8 @@ def plugin_seams(browser, tmp, env):
         check("a plug-in's view can be the view the app opens on, at the top of the sidebar, its name and icon on its tab",
               got["hash"] == "#/standin-home" and got["first"] == "standin-home" and got["lit"] and got["tab"] == "Start" and got["icon"] and got["brand"] == "#/standin-home" and got["ctx"] == "standin-home", str(got))
         check("a plug-in can keep the Welcome sheet from opening by itself", not got["welcome"] and page.evaluate("() => SP.welcome()") is False, str(got))
-        page.evaluate("() => { location.hash = '#/boards' }")
-        page.wait_for_selector("#main .view-head h1:has-text('Boards')", timeout=5000)
+        page.evaluate("() => { location.hash = '#/moments' }")
+        page.wait_for_selector("#main .view-head h1:has-text('Moments')", timeout=5000)
         page.click("#tabs .tab-add")
         page.wait_for_selector("#main .view-head h1:has-text('Start')", timeout=5000)
         check("a new tab opens on it", page.evaluate("() => location.hash") == "#/standin-home" and page.evaluate("() => document.querySelectorAll('#tabs .tab').length") == 2, "")
@@ -482,7 +475,7 @@ def main():
 
             # a name in a link is only a name: #/boards/__proto__ is no board and #/studio/__proto__ no film
             problems.clear()
-            for h in ("#/boards/__proto__", "#/studio/__proto__", "#/boards"):
+            for h in ("#/boards/__proto__", "#/new/__proto__", "#/studio/__proto__", "#/studio"):
                 page.evaluate("h => { location.hash = h }", h)
                 page.wait_for_timeout(600)
             reached = page.evaluate("() => ['items', 'style', 'brief', 'profile', 'folder', 'sel', 'mode', 'render'].filter(k => k in {})")
@@ -511,7 +504,7 @@ def main():
                 return page.evaluate("() => { const b = document.querySelector('#main .view-head .help-btn, #main .fv-rail .help-btn'); return { key: b?.dataset.help || null, isNew: !!b?.classList.contains('is-new'), open: !!document.querySelector('.explain') } }")
             page.evaluate("() => { localStorage.removeItem('cr.explained'); localStorage.removeItem('cr.explainFirst') }")
             page.reload()
-            want = {"#/scenes": "scenes", "#/boards": "boards", "#/boards/Fixture%20board": "board", "#/studio": "build", "#/studio/demo": "build-film", "#/assets": "assets", "#/films": None, "#/settings": None}
+            want = {"#/scenes": "scenes", "#/new": "new", "#/studio": "build", "#/studio/demo": "build-film", "#/assets": "assets", "#/films": None, "#/settings": None}
             seen = {v: helper(v) for v in want}
             check('each main view has its "?", with a dot, and nothing opens by itself', all(seen[v]["key"] == k and not seen[v]["open"] and seen[v]["isNew"] == bool(k) for v, k in want.items()), str(seen))
             helper("#/scenes")
@@ -568,7 +561,7 @@ def main():
                 return page.evaluate("""c => ({ shown: [...document.querySelectorAll(c)].filter(e => !e.classList.contains('vs-hide') && e.offsetParent).length, all: document.querySelectorAll(c).length,
                     meta: document.querySelector('.view-head .meta')?.innerText || '', none: !!document.querySelector('.vs-none'), hash: location.hash, focused: document.activeElement?.closest('.vsearch') != null })""", cards)
             for view, typed, cards, want_shown, want_all, says in (("#/films", "explainer", ".films .film", 1, 2, "1 of 2 films"), ("#/films", "sharpen", ".films .film", 1, 2, "1 of 2"),
-                                                              ("#/moves", "whip", ".moves .move", 1, 2, "1 of 2 named"), ("#/boards", "here it is", ".bgrid .bcard", 1, None, "1 of"),
+                                                              ("#/moves", "whip", ".moves .move", 1, 2, "1 of 2 named"),
                                                               ("#/film/demo-two", "logo", ".grid > .card", 1, 3, "1 of 3 scenes"), ("#/styles", "dark", ".st-look, .st-move, .st-struct, .st-tier", 1, None, "1 of"),
                                                               ("#/studio", "end card", ".bx-films .bx-film", 1, 2, "1 of 2 films")):
                 r = bar(view, typed, cards)
@@ -579,14 +572,48 @@ def main():
             yf = page.evaluate("() => [...document.querySelectorAll('.bx-films .yf-film')].map(e => ({ facts: !!e.querySelector('.yf-facts'), strip: !!e.querySelector('.bx-strip'), href: e.getAttribute('href') }))")
             check("Studio: every card has its facts line, no status strip, and opens the film screen",
                   yf and all(x["facts"] and not x["strip"] for x in yf) and all((x["href"] or "#/studio/").startswith("#/studio/") for x in yf), str(yf))
-            # New film: a sheet that copies a prompt for the person's AI, with what the film is about in it
+            # New film: an empty film on the film screen's layout; its scenes are a sketch with no timing
             page.click("#yf-new")
-            page.wait_for_selector(".nf-sheet textarea", timeout=5000)
-            page.fill(".nf-sheet textarea", "a launch film for Acme")
-            page.click('.nf-sheet [data-a="go"]')
-            page.wait_for_function("() => !document.querySelector('.nf-sheet') && /start the film/.test(document.getElementById('toast').textContent)", timeout=5000)
+            page.wait_for_selector(".sk-screen .sk-add", timeout=5000)
+            build = "#tabs [data-a='build']"
+            empty = page.evaluate("() => ({ rail: document.querySelectorAll('.sk-screen .fv-rail button[data-r]').length, ruler: document.querySelector('.sk-ruler').textContent, fit: document.querySelector('.sk-tracks .fv-fit').disabled, boards: 0 })")
+            check("New film: the film screen, empty: rail, ruler with no times, Fit off, Build the film off",
+                  empty["rail"] == 6 and empty["ruler"] == "Sketch: no timing yet" and empty["fit"] and page.is_disabled(build), str(empty))
+            before = list(get(base + "/api/state")["boards"])
+            page.click(".sk-ai [data-c]")
+            page.click('.sk-ai [data-a="go"]')
+            page.wait_for_timeout(500)
             said = page.evaluate("() => navigator.clipboard.readText().catch(() => '')")
-            check("New film copies a prompt that starts the film with what it is about", not said or ("/make-film" in said and "a launch film for Acme" in said), said[:120])
+            check("Copy prompt asks the AI to lay it out on this storyboard", not said or ("/make-film" in said and "board add" in said and "Untitled film" in said), said[:160])
+            page.click(".sk-add")
+            page.fill(".sk-what", "The inbox opens")
+            page.fill(".sk-words", "Too much to read")
+            page.click('.sk-frame [data-a="borrow"]')
+            page.wait_for_selector(".sk-borrow .sk-pickc", timeout=5000)
+            tabs = page.evaluate("() => [...document.querySelectorAll('.sk-seg button')].map(b => b.textContent)")
+            page.click(".sk-borrow .sk-pickc")
+            page.click(".sk-add")
+            page.wait_for_timeout(900)
+            new = [n for n in get(base + "/api/state")["boards"] if n not in before]
+            items = get(base + "/api/state")["boards"][new[0]]["items"] if new else []
+            check("its scenes are saved as a board: what happens, the words, the scene it borrows",
+                  tabs == ["A scene", "A whole film"] and new == ["Untitled film"] and len(items) == 2 and items[0]["note"] == "The inbox opens" and items[0]["copy"] == "Too much to read" and items[0].get("id") and not items[1].get("id"), str((tabs, new, items)))
+            widths = page.evaluate("() => [...document.querySelectorAll('.sk-scenes .sk-clip')].map(c => Math.round(c.getBoundingClientRect().width))")
+            check("the scenes are clips of one width", len(widths) == 2 and widths[0] == widths[1], str(widths))
+            page.evaluate("() => SP.slot('film.build', (x) => { window.__built = x; return true })")
+            page.click(build)
+            page.wait_for_selector(".fscreen:not(.sk-screen) .fv-clip", timeout=15000)
+            built = page.evaluate("() => ({ x: window.__built, hash: location.hash, clips: document.querySelectorAll('.fv-clip').length })")
+            check("Build the film makes it, opens it as a film, and hands the storyboard over (SP.slot film.build)",
+                  built["x"] and built["hash"] == "#/studio/the-inbox-opens" and built["clips"] == 2 and "Too much to read" in built["x"]["prompt"], str(built)[:300])
+            page.evaluate("h => { location.hash = h }", "#/new/The%20inbox%20opens")
+            page.wait_for_function("() => location.hash === '#/studio/the-inbox-opens'", timeout=8000)
+            check("a storyboard that became a film opens as the film", True)
+            shutil.rmtree(os.path.join(root, "remotion", "src", "films", "the-inbox-opens"))
+            for n in new + ["The inbox opens"]:
+                page.evaluate("n => fetch('/api/ops', { method: 'POST', body: JSON.stringify({ ops: [{ op: 'board.delete', name: n }] }) })", n)
+            page.evaluate("h => { location.hash = h }", "#/studio")
+            page.wait_for_selector(".bx-films .yf-film .yf-facts", state="attached", timeout=8000)
             page.click("#yf-filter")
             page.wait_for_selector(".lb-pop .lb-seg button[data-v='notes']", timeout=5000)
             page.click(".lb-pop .lb-seg button[data-v='notes']")
@@ -600,11 +627,11 @@ def main():
             page.evaluate("() => document.querySelector('.grid.lib .card .quick [data-a=copy]').click()")
             page.wait_for_function("() => /paste it into/.test(document.getElementById('toast').textContent)", timeout=5000)
             check("a Library card's Copy prompt copies its brief, and is titled", page.evaluate("() => !!document.querySelector('.grid.lib .card .quick [data-a=copy]').title"), "")
-            # its ⋯ holds what the quick buttons used to: favourite, the board, and the scene's film, a moment, its time
+            # its ⋯ holds what the quick buttons used to: favourite, and the scene's film, a moment, its time
             page.evaluate("() => document.querySelector('.grid.lib .card .quick [data-a=more]').click()")
             page.wait_for_selector(".menu.lb-menu", timeout=3000)
             items = page.evaluate("() => [...document.querySelectorAll('.menu.lb-menu button')].map(b => b.dataset.v)")
-            check("a Library card's ⋯ offers favourite, open, the board and the time", all(v in items for v in ("fav", "open", "time")) and ("board" in items or "unboard" in items), str(items))
+            check("a Library card's ⋯ offers favourite, open and the time, and no board", all(v in items for v in ("fav", "open", "time")) and "board" not in items, str(items))
             page.keyboard.press("Escape")
             # the heading: search, Filter (what to show, media, steal-worthy and every tag), Sort
             n_all = page.evaluate("() => document.querySelectorAll('.grid.lib .card, .grid.lib .card-ph').length")
@@ -637,10 +664,6 @@ def main():
             check("the Library's search field keeps its focus as the feed narrows", page.evaluate("() => document.activeElement?.id === 'lib-q'"), "")
             page.fill("#lib-q", "")
             page.wait_for_selector(".grid.lib .card", timeout=3000)
-            # Boards left the sidebar: Films keeps a quiet way to them
-            page.evaluate("h => { location.hash = h }", "#/films")
-            page.wait_for_selector(".view-head .lib-boards", timeout=5000)
-            check("Films has a link to Boards in its heading", page.evaluate("() => document.querySelector('.view-head .lib-boards').getAttribute('href')") == "#/boards", "")
             r = bar("#/films", "bfkn zzz", ".films .film")   # letters that are single-key shortcuts elsewhere: here they are just typing
             check("a search with no match says so, and typing in it is only typing", r["shown"] == 0 and r["none"] and r["hash"] == "#/films", str(r))
             page.evaluate("h => { location.hash = h }", "#/moves")
@@ -675,8 +698,6 @@ def main():
             page.wait_for_timeout(300)
             landed = page.evaluate("() => ({ hash: location.hash, q: document.querySelector('.vsearch input')?.value, shown: document.querySelectorAll('.moves .move:not(.vs-hide)').length })")
             check("and opens Moves already narrowed to it", landed == {"hash": "#/moves?q=The%20whip", "q": "The whip", "shown": 1}, str(landed))
-            groups = find("here it is")
-            check("a line of a board's script is found", "Board beats" in groups, str(groups))
             page.keyboard.press("Escape")
             groups = find("end card")
             check("a beat of a film in production is found", "Beats in production" in groups, str(groups))
@@ -782,8 +803,8 @@ def main():
             with open(os.path.join(root, "library", "state.json")) as f:
                 on_disk = json.load(f)
             check("a change made in the page is saved to the project", out[0] == 200 and "Made in the page" in on_disk["boards"], str(out))
-            page.evaluate("h => { location.hash = h }", "#/boards")
-            page.wait_for_function("() => document.querySelector('#main').innerText.includes('Made in the page')", timeout=5000)
+            page.evaluate("h => { location.hash = h }", "#/new/Made%20in%20the%20page")
+            page.wait_for_selector(".sk-screen .sk-add", timeout=5000)
             check("and the open tab shows it", True)
 
             # another site's page: a fetch and a plain form post, both aimed at /api/ops
@@ -910,13 +931,13 @@ def main():
             page.wait_for_timeout(300)
             check("→ goes to the next scene, ⇧→ one frame on", step == {"sel": "1", "scene": "demo"} and abs(page.evaluate("() => SP.film.time()") - (2 + 1 / 30)) < 0.02, str(step))
 
-            cx = here("#/boards/Fixture%20board", "() => SP.context().board")
-            check("on a board, the board", cx["board"]["name"] == "Fixture board" and cx["board"]["beats"] == 3 and "film" not in cx, str(cx))
+            cx = here("#/new/Made%20in%20the%20page", "() => SP.context().board")
+            check("on a storyboard, the board", cx["board"]["name"] == "Made in the page" and cx["board"]["beats"] == 0 and "film" not in cx, str(cx))
             told = page.evaluate("""() => new Promise((ok) => { document.addEventListener('sp:context', (e) => ok(e.detail.view), { once: true }); location.hash = '#/films'; setTimeout(() => ok(null), 3000) })""")
             check("sp:context says when the person moves", told == "films", str(told))
             top = page.evaluate("""() => { SP.topItem({ id: 'smoke-top', icon: 'sparkles', title: 'A plug-in button for the test', onclick: () => { window.__topped = (window.__topped || 0) + 1 } });
                 const b = document.querySelector('#tabs .tabs-end #smoke-top'); return { there: !!b, right: b && Math.round(innerWidth - b.getBoundingClientRect().right), named: b?.getAttribute('aria-label') } }""")
-            page.evaluate("h => { location.hash = h }", "#/boards")
+            page.evaluate("h => { location.hash = h }", "#/moments")
             page.wait_for_timeout(400)
             page.click("#smoke-top")
             check("SP.topItem puts a button at the right end of the top row, kept when the tabs are drawn again",
@@ -926,7 +947,7 @@ def main():
             check("with no plug-in, no thing says who added it", page.evaluate("() => !document.querySelector('.sp-who')"), "")
             page.evaluate("""() => SP.slot('who', ({ kind, id, where }) => { const b = document.createElement('b'); b.className = 'smoke-who';
                 b.textContent = `${kind}:${id}:${where}`; b.title = 'Who, for the test'; return b })""")
-            here("#/boards", "() => true")
+            here("#/moments", "() => true")
             whos = []
             for view, sel in (("#/films", ".films .film .sp-who"), ("#/film/demo-two", ".film-page .view-head .sp-who"), ("#/styles", ".view-head .sp-who")):
                 here(view, f"() => document.querySelector('{sel}')")
@@ -1141,7 +1162,7 @@ def main():
                 empty.wait_for_selector("#main [class]", timeout=30000)
                 empty.wait_for_timeout(600)
                 check("the welcome is shown once", empty.evaluate("() => !document.querySelector('.wl-sheet')"), "")
-                for view in ["#/scenes", "#/films", "#/film/system-moves", "#/moves", "#/styles", "#/moments", "#/boards", "#/studio", "#/assets", "#/settings", "#/setup"]:
+                for view in ["#/scenes", "#/films", "#/film/system-moves", "#/moves", "#/styles", "#/moments", "#/new", "#/studio", "#/assets", "#/settings", "#/setup"]:
                     problems2.clear()
                     empty.evaluate("h => { location.hash = h }", view)
                     empty.wait_for_timeout(600)
@@ -1194,7 +1215,7 @@ def main():
                 empty.hover('.wl-sheet .term[data-term="beat"]')
                 empty.wait_for_selector(".tip.tip-term.on", timeout=3000)
                 means = empty.evaluate("() => document.querySelector('.tip.on').innerText")
-                check("a film word in the copy says what it means", means.startswith("Beat") and "line on a board" in means, means[:120])
+                check("a film word in the copy says what it means", means.startswith("Beat") and "scene of its storyboard" in means, means[:120])
                 empty.click('.wl-sheet [data-a="words"]')
                 empty.wait_for_selector(".gl-sheet .gl-list dt", timeout=5000)
                 words = empty.evaluate("() => [...document.querySelectorAll('.gl-list dt')].map(d => d.innerText)")

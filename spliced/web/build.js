@@ -1,11 +1,10 @@
-/* Studio: every film you are making, as a grid (#/studio), and the script of a film a board became (Boards). A film
-   itself opens in the film screen (filmview.js). Data comes live from film.py through toolbox.py (/api/productions). */
+/* Studio: every film you are making, as a grid (#/studio), and the storyboards not built yet. A film itself opens in
+   the film screen (filmview.js), a storyboard in New film (sketch.js). Data comes live from film.py through toolbox.py
+   (/api/productions). */
 window.BuildView = (api) => {
 "use strict";
-const { h, esc, $, tsf, toast, copy, thumb, BY_KEY, fileUrl, stampRange, tcCopy } = api;
+const { h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl } = api;
 const icon = window.icon;
-const dot = (s) => `<span class="st-dot st-${s}"></span>`;
-const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 
 /* ---------- a small popover menu (status picker) ---------- */
 let menu = null;
@@ -24,7 +23,6 @@ function openMenu(anchor, items, onPick) {
   setTimeout(() => { document.addEventListener("mousedown", outside, true); document.addEventListener("keydown", menuKey, true); });
 }
 
-const STATUS = { todo: "not built", wip: "building", review: "to review", changes: "changes asked", approved: "approved" };
 const ago = (s) => { const d = Date.now() / 1000 - s; return d < 60 ? "just now" : d < 3600 ? `${Math.floor(d / 60)}m ago` : d < 86400 ? `${Math.floor(d / 3600)}h ago` : `${Math.floor(d / 86400)}d ago`; };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 async function call(path, opts) {
@@ -33,38 +31,11 @@ async function call(path, opts) {
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
-const patchBeat = (slug, id, body) => call(`/api/productions/${slug}/beats/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
 
-
-let P = null, R = null;   // the film whose script is being drawn, and its newest render
 let gen = 0;
 
-const openPins = () => (P.pins || []).filter((x) => x.status !== "done");
-const pinsOf = (b) => openPins().filter((x) => x.beat === b.id);
-const spokenText = (b) => (b.spoken || []).map((x) => x.text).join(" / ");
-const scriptCopy = (b) => b.copy || b.in_film || b.board?.copy || "";
-const scriptVo = (b) => b.vo || spokenText(b) || b.board?.vo || "";
-const norm = (s) => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9']+/g, " ").trim();
-const copyChanged = (b) => !!b.copy && !!b.in_film && norm(b.copy) !== norm(b.in_film);
-const voChanged = (b) => !!b.vo && norm(b.vo) !== norm(spokenText(b));
+function stop() { gen++; stopListPreviews(); closeMenu(); }   // (a list still loading is dropped once another view is up)
 
-function actsOf() {
-  const out = [];
-  P.beats.forEach((b, i) => { const a = b.act || ""; if (!out.length || out[out.length - 1].name !== a) out.push({ name: a, from: i, to: i }); else out[out.length - 1].to = i; });
-  return out.length > 1 ? out : [];
-}
-
-function stop() { stopListPreviews(); closeMenu(); }
-
-const win = (b) => (R && R.beats && R.beats[b.id]) || [b.start, b.end];
-const span = () => (R && R.span) || [0, Infinity];
-function covered(b) {
-  if (!R || b.start == null) return false;
-  const [a, e] = win(b), [s0, s1] = span();
-  return a >= s0 - 0.01 && e <= s1 + 0.01;
-}
-const stills = (b) => covered(b) && !R.live;   // frames cut from the render: a live preview has none
-const frameUrl = (t, w = 320) => `/api/frame?file=${encodeURIComponent(R.file)}&t=${(t - (R.offset || 0)).toFixed(3)}&w=${w}&v=${Math.round(R.mtime)}`;
 
 /* ---------- list of films ---------- */
 /* What a film card says instead of the five statuses (they stay in the data, for the AI): the facts the film screen
@@ -214,48 +185,6 @@ function yfMenu(anchor, p) {
   menu._anchor = anchor; anchor.classList.add("is-open");
   const r = anchor.getBoundingClientRect(); menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;   // (it opens under the ⋯, toward the card)
 }
-/* New film. The open-source app has no Home to start one from, so New film copies a prompt for the person's AI, in
-   the profile they pick, and offers any other way to start a film an installed plug-in brings (SP.slot "build.new"). */
-let nfSheet = null;
-function newFilmSheet() {
-  if (nfSheet) return;
-  const P = window.Profiles, hf = (window.SPLICED || {}).engine === "hyperframes";
-  let prof = P.resolve("");
-  const made = SP.slots("build.new").map((fn) => { try { return fn(); } catch (e) { console.error(e); return null; } }).filter((x) => x && x.label && typeof x.onclick === "function");
-  const sheet = nfSheet = h(`<div class="imp-scrim nf"><div class="imp-sheet lb-sheet nf-sheet" role="dialog" aria-label="New film">
-    <div class="imp-head"><h2>New film</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
-    <p class="lb-sheet-sub">${esc(SP.Ai)} makes it with you: the brief, the ${SP.term("storyboard")}, then the scenes. It shows here as soon as it starts.</p>
-    <label class="lb-field"><span>What is it about?</span><textarea data-a="about" rows="3" placeholder="For example: a 30-second launch film for Acme's one-tap checkout" title="What the film is about: the prompt starts with it"></textarea></label>
-    <div class="lb-field-row"><span>${SP.term("profile", "Profile")}</span><button type="button" class="pf-for lb-picker" data-a="prof" title="The profile the film is made in"></button></div>
-    <p class="lb-sheet-note">Or start from a film you like: open it in <a href="#/films">Films</a> and press Make one like this.</p>
-    ${made.length ? `<div class="nf-starters"><span>Other ways to start</span>${made.map((x, i) => `<button class="lb-btn outline" data-a="start-${i}">${x.icon ? icon(x.icon) : ""}${esc(x.label)}</button>`).join("")}</div>` : ""}
-    <div class="imp-foot"><span class="gap"></span><button class="lb-btn" data-a="no" title="Close (Esc)">Cancel</button>
-      <button class="lb-btn primary" data-a="go" title="Copy the prompt for ${esc(SP.ai)}: paste it to start the film">${icon("copy")}Copy prompt</button></div></div></div>`);
-  document.body.append(sheet);
-  requestAnimationFrame(() => sheet.classList.add("in"));
-  const about = $('[data-a="about"]', sheet), pb = $('[data-a="prof"]', sheet);
-  const paint = () => { const p = prof !== P.NONE && P.get(prof);
-    pb.innerHTML = `<span class="pf-dots">${p ? (p.palette || []).slice(0, 3).map((c) => `<i style="background:${esc(c.hex)}"></i>`).join("") || `<i class="none"></i>` : `<i class="none"></i>`}</span><span class="nm">${esc(p ? p.name : "No profile")}</span>${icon("chevron-down")}`; };
-  const close = () => { if (nfSheet !== sheet) return; nfSheet = null; removeEventListener("hashchange", close); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
-  addEventListener("hashchange", close);
-  pb.onclick = (e) => { e.stopPropagation(); P.pick(pb, prof, (v) => { prof = v; paint(); }); };
-  $('[data-a="x"]', sheet).onclick = close; $('[data-a="no"]', sheet).onclick = close;
-  sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
-  sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $('[data-a="go"]', sheet).click(); });
-  made.forEach((x, i) => { const b = $(`[data-a="start-${i}"]`, sheet); b.title = x.title || x.label; b.onclick = (e) => { close(); try { x.onclick(e); } catch (er) { console.error(er); toast(er.message || String(er)); } }; });
-  $('[data-a="go"]', sheet).onclick = () => {
-    const said = about.value.trim().replace(/\.$/, ""), r = P.resolve(prof), p = r !== P.NONE && P.get(r);
-    const text = [
-      `${hf ? "/make-film-hf" : "/make-film"} A new film for this project. ${said ? `What it is about: ${said}.` : "Ask me what it is about before anything else."}`,
-      p ? `Profile: ${p.name}. Make it in this profile: read \`${SP.cmd("profile", "show", r)}\` first. Its look, its motion (built on \`${p.motion.base}\`) and its rules win over the kit's defaults.`
-        : "Profile: none chosen yet. Ask me what it should look like, or borrow the look of scenes in the Spliced Library.",
-      "Follow the skill: the brief, then a storyboard I say yes to, before any code. Start the film the way the skill says, so it shows in Spliced under Studio, where I watch it and leave notes.",
-    ].join("\n");
-    copy(text, `Copied: paste it to ${SP.ai} to start the film`);
-    close();
-  };
-  paint(); about.focus();
-}
 async function renderList(main, keepFilter = false) {
   stop(); const my = ++gen;
   if (!keepFilter) closeYfPop();   // (a choice in the Filter draws the list again under it, open)
@@ -272,12 +201,22 @@ async function renderList(main, keepFilter = false) {
   const byFolder = window.Folders?.any();
   const filterOn = YF.show !== "all" || !!YF.engine || (byFolder && Folders.filter() !== "");
   const fb = h(`<button class="lb-btn ${filterOn ? "is-active" : ""}" id="yf-filter" title="Filter the films: what is going on in them${byFolder ? ", their folder" : ""}">${icon("sliders")}<span>${filterOn ? "Filter · on" : "Filter"}</span></button>`);
-  const nb = h(`<button class="lb-btn primary" id="yf-new" title="New film: copy a prompt for ${esc(SP.ai)} to start one, in the profile you pick">${icon("plus")}New film</button>`);
+  const nb = h(`<button class="lb-btn primary" id="yf-new" title="New film: an empty film, to lay out scene by scene">${icon("plus")}New film</button>`);
   head.append(fb, nb);
   fb.onclick = () => yfFilter(fb, list, () => renderList(main, true));
   if (yfPop) fb.classList.add("is-open");
-  nb.onclick = () => newFilmSheet();
+  nb.onclick = () => SP.newFilm();
   const shown = list.filter(yfShows);
+  // storyboards with no film yet (New film, `spliced board`): they open on the empty film screen
+  const sketched = YF.show === "all" && !YF.engine ? api.sketches(list).filter((b) => !byFolder || Folders.matches(b.folder)) : [];
+  const sketchCard = (b, ws) => {
+    const el = h(`<a class="bx-film yf-film" href="#/new/${encodeURIComponent(b.name)}" title="${esc(ws ? `Bring the storyboard ${b.name} here from ${ws.name} and open it` : `${b.name}: a storyboard, not built yet. Open it`)}" data-search="${esc(`${b.name} storyboard`)}">
+      <div class="bx-media sk-media">${b.picture ? `<img alt="" loading="lazy" src="${esc(b.picture)}">` : icon("clapperboard")}</div>
+      <div class="top"><h3>${esc(b.name)}</h3>${ws ? `<span class="bx-eng" title="Sketched in the workspace ${esc(ws.name)}">${esc(ws.name)}</span>` : ""}</div>
+      <div class="k foot">${b.scenes} scene${b.scenes === 1 ? "" : "s"} · Not built</div></a>`);
+    if (ws) el.addEventListener("click", (e) => { e.preventDefault(); api.openAway(b.name); });
+    return el;
+  };
   // With folders, a group per folder, as in Boards and Assets; without, one grid
   const sets = byFolder
     ? Folders.groups(shown, (p) => p.folder).map((g) => [g.name, g.folder ? `${g.folder}/: renders go to ${g.folder}/renders/` : "Films in no folder", g.items, g.folder])
@@ -307,30 +246,34 @@ async function renderList(main, keepFilter = false) {
   };
   for (const [label, tip, all, folder] of sets) {
     const items = all.slice().sort((a, b) => b.updated - a.updated);
-    if (byFolder && !items.length && Folders.filter() === "") continue;   // (an empty folder shows when it's the one asked for)
+    const here = sketched.filter((b) => !byFolder || (b.folder || "") === (folder || ""));
+    if (byFolder && !items.length && !here.length && Folders.filter() === "") continue;   // (an empty folder shows when it's the one asked for)
     if (byFolder) {
-      main.append(h(`<h2 class="bx-group" title="${esc(tip)}">${esc(label)}<span>${items.length}</span>${folder ? `<button class="bx-gfinder" title="Show ${esc(folder)}/ in Finder">${icon("folder-open")}</button>` : ""}</h2>`));
+      main.append(h(`<h2 class="bx-group" title="${esc(tip)}">${esc(label)}<span>${items.length + here.length}</span>${folder ? `<button class="bx-gfinder" title="Show ${esc(folder)}/ in Finder">${icon("folder-open")}</button>` : ""}</h2>`));
       main.lastElementChild.querySelector(".bx-gfinder")?.addEventListener("click", () => reveal(folder, "open"));
     }
-    if (!items.length) {
-      main.append(h(byFolder ? `<div class="empty">No film in ${esc(label)} yet. Open a film and choose <b>Move to folder</b> in its menu, or start one from a board that is in this folder.</div>`
+    if (!items.length && !here.length) {
+      main.append(h(byFolder ? `<div class="empty">No film in ${esc(label)} yet. Open a film and choose <b>Move to folder</b> in its menu, or press <b>New film</b> while looking at this folder.</div>`
         : list.length ? `<div class="empty">No film matches the filter. <button class="vs-clear" data-a="unfilter">Show every film</button></div>`
         : `<div class="empty">No film yet. Press <b>New film</b>, or open a film in the <a href="#/films"><b>Library</b></a> and press <b>Make one like this</b>. Each film opens here, large, beside the scene it borrows.</div>`));
       main.lastElementChild.querySelector('[data-a="unfilter"]')?.addEventListener("click", () => { YF.show = "all"; YF.engine = ""; renderList(main); });
       continue;
     }
     const grid = h(`<div class="bx-films yf-grid"></div>`);
+    here.forEach((b) => grid.append(sketchCard(b)));
     items.forEach((p, i) => grid.append(card(p, i)));
     main.append(grid);
   }
   const awayShown = away.filter((p) => !window.Folders?.any() || Folders.matches(p.folder)).filter(yfShows).sort((a, b) => b.updated - a.updated);
-  if (awayShown.length) {
-    main.append(h(`<h2 class="bx-group" title="Films that are only in another copy of this project so far (a git worktree, such as a Conductor workspace, or the main checkout). Their renders are shared; the film itself arrives when its branch is merged. Open one there to review it.">In other workspaces<span>${awayShown.length}</span></h2>`));
+  const awayBoards = YF.show === "all" && !YF.engine ? api.away() : [];
+  if (awayShown.length || awayBoards.length) {
+    main.append(h(`<h2 class="bx-group" title="Films that are only in another copy of this project so far (a git worktree, such as a Conductor workspace, or the main checkout). Their renders are shared; the film itself arrives when its branch is merged. Open one there to review it.">In other workspaces<span>${awayShown.length + awayBoards.length}</span></h2>`));
     const grid = h(`<div class="bx-films yf-grid"></div>`);
     awayShown.forEach((p, i) => grid.append(card(p, i, true)));
+    awayBoards.forEach((x) => grid.append(sketchCard({ name: x.name, scenes: (x.board.items || []).length, picture: "" }, x.workspace)));
     main.append(grid);
   }
-  if (list.length || awayShown.length) ViewSearch.attach(head, "build", { placeholder: "Search Studio", cards: ".bx-films .bx-film",
+  if (list.length || awayShown.length || sketched.length) ViewSearch.attach(head, "build", { placeholder: "Search Studio", cards: ".bx-films .bx-film",
     count: (n, total, q) => (head.querySelector(".meta").textContent = q ? `${n} of ${total} films` : ""),
     // a group whose films are all filtered out goes with them (its heading is the grid's own neighbour)
     after: (root, q) => root.querySelectorAll(".bx-films").forEach((g) => { const hd = g.previousElementSibling; if (hd?.matches(".bx-group")) hd.classList.toggle("vs-hide", !!q && !g.querySelector(".bx-film:not(.vs-hide)")); }) });
@@ -345,83 +288,5 @@ async function reveal(path, how = "reveal") {
   } catch (e) { toast(`Couldn't open it: ${e.message}`); }
 }
 
-function actHead(box, i) {
-  const a = actsOf().find((x) => x.from === i); if (!a) return;
-  const b0 = P.beats[a.from], b1 = P.beats[a.to];
-  box.append(h(`<h3 class="bx-act"><span>${esc(a.name)}</span><small>beats ${b0.n}${a.to > a.from ? ` to ${b1.n}` : ""}${b0.start != null && b1.start != null ? ` · ${tsf(win(b0)[0])} to ${tsf(win(b1)[1])}` : ""}</small></h3>`));
-}
-
-/* ---------- the script: picture · on screen · voice-over, the whole film on one page ----------
-   Each beat's words as the film has them (its storyboard copy / vo, else what's in the film, else the board's plan).
-   Editing writes the plan (storyboard.json copy / vo); where the plan and the film differ the row says so, and
-   "Copy notes prompt" asks the agent to make the film match. */
-let vo = null; // a voice line being played on its own
-function renderScript(box) {
-  const slug = P.slug;
-  const tbl = h(`<div class="bx-script"><div class="bx-shead"><span>#</span><span>Picture</span><span>On screen</span><span>Voice-over</span></div></div>`);
-  P.beats.forEach((b, i) => {
-    actHead(tbl, i);
-    const [a, e] = b.start == null ? [null, null] : win(b);
-    const sp = b.spoken || [];
-    const el = h(`<div class="bx-srow st-${b.status}" data-i="${i}">
-      <div class="n">${dot(b.status)}${b.n}<small>${a == null ? "" : tcCopy(tsf(a), stampRange(`${P.slug}/${b.id}`, a, e))}</small><small>${a == null ? "" : `${(e - a).toFixed(1)}s`}</small></div>
-      <div class="pic"><div class="fr"></div><div class="t">${esc(b.title)}</div></div>
-      <div class="col"><textarea data-f="copy" rows="2" placeholder="No words on screen">${esc(scriptCopy(b))}</textarea>
-        ${copyChanged(b) ? `<div class="diff" title="The plan says one thing, the film shows another">${icon("circle-help")}In the film: ${esc(b.in_film)}</div>` : !b.copy && !b.in_film && b.board?.copy ? `<div class="from">from the board</div>` : ""}</div>
-      <div class="col"><textarea data-f="vo" rows="2" placeholder="No voice-over">${esc(scriptVo(b))}</textarea>
-        <div class="lines">${sp.map((x, k) => `<button class="vo-line" data-k="${k}" title="Hear this line (${esc(x.file)})">${icon("play")}<span>${tsf(x.start)}</span>${esc(x.text)}</button>`).join("")}</div>
-        ${voChanged(b) ? `<div class="diff">${icon("circle-help")}${sp.length ? "Recorded: " + esc(spokenText(b)) : "Not recorded yet"}</div>` : !b.vo && !sp.length && b.board?.vo ? `<div class="from">from the board, not recorded</div>` : ""}</div>
-    </div>`);
-    const fr = $(".fr", el);
-    if (stills(b)) fr.append(h(`<img loading="lazy" alt="" src="${frameUrl(a + (e - a) * 0.5)}">`));
-    else { const s = BY_KEY[b.refs[0]]; if (s) { fr.append(thumb(s, { scrub: false })); fr.classList.add("ref"); } else fr.append(h(`<span>${a == null ? "no time" : "not rendered"}</span>`)); }
-    const pins = pinsOf(b);
-    if (pins.length) $(".pic", el).append(h(`<div class="pinc" title="${esc(pins.map((x) => `${tsf(x.t)} ${x.note}`).join("\n"))}">${icon("message-square")}${pins.length} note${pins.length > 1 ? "s" : ""}</div>`));
-    $(".pic", el).onclick = () => { location.hash = `#/studio/${slug}?beat=${encodeURIComponent(b.id)}`; };
-    el.querySelectorAll(".vo-line").forEach((btn) => (btn.onclick = (ev) => { ev.stopPropagation(); hear(sp[+btn.dataset.k], btn); }));
-    el.querySelectorAll("textarea").forEach((ta) => {
-      let t1; ta.oninput = () => {
-        clearTimeout(t1);
-        t1 = setTimeout(() => {
-          const f = ta.dataset.f, v = ta.value.trim();
-          // saving the film's own words unchanged is not an edit: keep the plan empty so the row follows the film
-          const same = f === "copy" ? norm(v) === norm(b.in_film || b.board?.copy) : norm(v) === norm(spokenText(b) || b.board?.vo);
-          saveScript(b, { [f]: same && !b[f] ? "" : v }, slug);
-        }, 700);
-      };
-    });
-    tbl.append(el);
-  });
-  box.append(tbl);
-}
-async function saveScript(b, body, slug) {
-  try {
-    const np = await patchBeat(slug, b.id, body);
-    const nb = np.beats.find((x) => x.id === b.id); Object.assign(b, { copy: nb.copy, vo: nb.vo });
-    const el = document.querySelector(`.bx-srow[data-i="${b.n - 1}"]`);
-    if (el) {
-      for (const [f, changed, msg] of [["copy", copyChanged(b), `In the film: ${esc(b.in_film || "")}`], ["vo", voChanged(b), (b.spoken || []).length ? "Recorded: " + esc(spokenText(b)) : "Not recorded yet"]]) {
-        const col = el.querySelector(`textarea[data-f="${f}"]`).parentElement;
-        col.querySelector(".diff")?.remove(); col.querySelector(".from")?.remove();
-        if (changed) col.append(h(`<div class="diff">${icon("circle-help")}${msg}</div>`));
-      }
-    }
-    toast(`Saved to storyboard.json: Copy notes prompt asks ${SP.ai} to match the film`);
-  } catch (e) { toast(`Couldn't save: ${e.message}`); }
-}
-function hear(line, btn) {
-  if (vo) { vo.pause(); document.querySelectorAll(".vo-line.on").forEach((x) => x.classList.remove("on")); if (vo._line === line) { vo = null; return; } }
-  vo = new Audio(fileUrl(line.file)); vo._line = line; btn.classList.add("on");
-  vo.onended = () => { btn.classList.remove("on"); vo = null; };
-  vo.play().catch(() => toast(`Can't play ${line.file}`));
-}
-// the Boards view shows a board that became a film as the film's script
-async function scriptFor(box, slug) {
-  let p; try { p = await call(`/api/productions/${encodeURIComponent(slug)}`); } catch { return false; }
-  P = p; R = p.renders[0] || null;
-  renderScript(box);
-  return p;
-}
-
-return { renderList, stop, scriptFor };
+return { renderList, stop };
 };

@@ -6,7 +6,7 @@ order: 4
 clip: Build view
 ---
 
-Each film in Studio started from a board. Open one to see it next to what it borrows from, beat by beat.
+A film in Studio opens on its screen. Open one to see it next to what it borrows from, beat by beat.
 
 ## Studio
 
@@ -24,7 +24,7 @@ The heading has three controls:
 
 - **Search Studio** finds a film by its name, a beat or a note.
 - **Filter** shows only the films your AI is building, or the ones with notes open. When the project makes films with both engines, it can show one engine's films; when it has [folders](assets-and-folders.md), one folder's.
-- **New film** opens a short sheet: say what the film is about and pick the [profile](profiles.md) it is made in, then **Copy prompt** and paste it to your AI. It plans the film with you and starts it, and the film shows up here. A plug-in can add other ways to start a film to the same sheet.
+- **New film** opens an [empty film](boards.md) you lay out scene by scene, then build. A storyboard you haven't built shows here, marked **Not built**.
 
 The **⋯** on a film's picture opens it, moves it to a folder, or shows its render or its folder in Finder.
 

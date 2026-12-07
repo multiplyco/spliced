@@ -1698,21 +1698,32 @@ def board_beats(items):
         while bid in seen:
             bid = f"{bid}-{i + 1}"
         seen.add(bid)
-        out.append({"id": bid, "title": it.get("beat") or (s["title"] if s else bid), "ref": it.get("id") or "", "ref_title": s["title"] if s else "",
-                    "length": round(max(1.0, (s["end"] - s["start"]) if s else 3.0), 1), "note": it.get("note", "")})
+        said = " ".join((it.get("note") or "").split()[:7]).rstrip(".,:;")   # a scene of a sketch is named by what happens
+        out.append({"id": bid, "title": it.get("beat") or said or (s["title"] if s else f"Scene {i + 1}"), "ref": it.get("id") or "", "ref_title": s["title"] if s else "",
+                    "length": round(max(1.0, (s["end"] - s["start"]) if s else 3.0), 1), "note": it.get("note", ""),
+                    "copy": it.get("copy", ""), "vo": it.get("vo", "")})
     return out
 
 
-def new_from_board(slug, board_name, items=None, profile=None, folder=None, style=None):
-    """Start a Remotion film from a board. Its folder: the one given, else the board's, else the one work here belongs in."""
+def new_from_board(slug, board_name, items=None, profile=None, folder=None, style=None, brief=None, unique=False):
+    """Start a film from a board, with the project's engine. Its folder: the one given, else the board's, else the one
+    work here belongs in. unique: take the next free name (<slug>-2) rather than refuse a taken one (the app's Build the
+    film, where the name comes from the storyboard)."""
     slug = slugify(slug, 48)
     if not slug:
         raise ValueError("give the film a slug, e.g. search-launch")
     if folder not in (None, "") and paths.clean_folder(folder) not in paths.FOLDER_NAMES:
         raise ValueError(f"no folder called {folder!r} ({', '.join(sorted(paths.FOLDER_NAMES)) or f'the project has none: {paths.CLI} folders add <folder>'})")
-    d = _film_dir(slug)
-    if os.path.exists(os.path.join(d, "storyboard.json")):
-        raise FileExistsError(f"{rel(d)}/storyboard.json already exists")
+    hyper = paths.ENGINE == "hyperframes"
+    taken = lambda x: (os.path.exists(os.path.join(_film_dir(x), "storyboard.json"))
+                       or any(os.path.exists(os.path.join(hf_dir(x), f)) for f in ("index.html", "film.json", "STORYBOARD.md")))
+    if unique:
+        base, n = slug, 2
+        while taken(slug):
+            slug, n = f"{base[:44]}-{n}", n + 1
+    d = hf_dir(slug) if hyper else _film_dir(slug)
+    if taken(slug):
+        raise FileExistsError(f"{rel(d)} already exists")
     bd = find_board(board_name) if items is None else (load_json(paths.state_file(), {}) or {}).get("boards", {}).get(board_name)
     if items is None:
         if bd is None:
@@ -1723,32 +1734,46 @@ def new_from_board(slug, board_name, items=None, profile=None, folder=None, styl
     if folder is None:
         folder = (bd or {}).get("folder") if (bd or {}).get("folder") in paths.FOLDER_NAMES else paths.here_folder()
     folder = paths.clean_folder(folder)
-    lib = library()
-    beats, seen, t, scenes = [], set(), 0.0, {}
-    for i, it in enumerate(items):
-        s = lib.get(it.get("id"))
-        bid = slugify(it.get("beat") or "") or f"b{i + 1:02d}"
-        while bid in seen:
-            bid = f"{bid}-{i + 1}"
-        seen.add(bid)
-        length = round(max(1.0, (s["end"] - s["start"]) if s else 3.0), 1)
-        scenes[bid] = [round(t, 3), round(t + length, 3)]
-        t += length
-        beats.append({"id": bid, "title": it.get("beat") or (s["title"] if s else bid), "refs": [it["id"]] if it.get("id") else [],
-                      "on_screen": it.get("note", ""), "copy": "", "roles": [], "sound": "", "status": "todo", "review": "", "log": []})
+    brief = brief or (bd or {}).get("brief") or {}
+    fmt = "1080x1920" if str(brief.get("aspect", "")).replace("x", ":") == "9:16" else "1920x1080"
+    scenes = board_beats(items)
+    if hyper:
+        return _new_hf(slug, d, board_name or slug, scenes, style, folder, fmt)
+    beats, windows, t = [], {}, 0.0
+    for b in scenes:
+        windows[b["id"]] = [round(t, 3), round(t + b["length"], 3)]
+        t += b["length"]
+        beats.append({"id": b["id"], "title": b["title"], "refs": [b["ref"]] if b["ref"] else [],
+                      "on_screen": b["note"], "copy": b["copy"], **({"vo": b["vo"]} if b["vo"] else {}),
+                      "roles": [], "sound": "", "status": "todo", "review": "", "log": []})
     os.makedirs(d, exist_ok=True)
     sb = {
         "_note": "The plan, beat by beat: Spliced's Studio pairs it with every render (spliced open, Build). "
                  "Beat id = its key in cues.json scenes. Statuses: todo, wip, review, changes, approved. "
                  "`review` is the person's open note; resolve it with `spliced film mark <slug> <beat> review --done \"...\"`.",
         "title": board_name or slug, "board": board_name, "style": style, "profile": profile or paths.DEFAULT_PROFILE, "composition": "", "fps": 60,
-        "format": "1920x1080", "message": "", "beats": beats, **({"folder": folder} if folder else {}),
+        "format": fmt, "message": "", "beats": beats, **({"folder": folder} if folder else {}),
     }
     write_json(os.path.join(d, "storyboard.json"), sb)
     cp = os.path.join(d, "cues.json")
     if not os.path.exists(cp):
         write_json(cp, {"_note": "Every time in the film, in film seconds. Seeded from the reference scenes' lengths: put the cuts on the beat grid. Beat ids in storyboard.json = keys in scenes.",
-                        "duration": round(t, 3), "scenes": scenes})
+                        "duration": round(t, 3), "scenes": windows})
+    return production(slug)
+
+
+def _new_hf(slug, d, title, scenes, style, folder, fmt):
+    """A HyperFrames film written as code, one clip per scene of the storyboard, each beside the scene it borrows."""
+    import hfkit
+    if not scenes:
+        raise ValueError(f"the board {title!r} has no beats yet")
+    clips = [{"id": b["id"], "length": b["length"], "heading": b["copy"] or b["title"], "line": b["note"] if b["copy"] else ""} for b in scenes]
+    hfkit.write(d, film_profile({"profile": style}, d), style, fmt, title=title, first=scenes[0]["id"], beats=clips)
+    hf._write(os.path.join(d, "STORYBOARD.md"), hfkit.board_storyboard(title, fmt, style, title, scenes))
+    review = {b["id"]: {**({"refs": [b["ref"]]} if b["ref"] else {}), **{k: b[k] for k in ("copy", "vo") if b[k]}} for b in scenes}
+    write_json(os.path.join(d, "review.json"), {"beats": {k: v for k, v in review.items() if v}})
+    if folder:
+        move_film(slug, folder)
     return production(slug)
 
 

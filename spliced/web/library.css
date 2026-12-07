@@ -106,8 +106,6 @@ html:not(.dark) .imp-sheet.lb-sheet { background: var(--splice-bg-surface); }
 .lb-sheet .imp-foot .gap { flex: 1; }
 
 /* ---------- Films: the quiet way to Boards, in the heading ---------- */
-a.icon-btn.lib-boards { text-decoration: none; color: var(--muted-foreground); }
-a.icon-btn.lib-boards:hover { color: var(--foreground); }
 
 /* ---------- a film's page: the film at the left with its scenes as a bar under it, what it is at the right, its scenes below ---------- */
 .lfp-page .lfp-top { margin: 0 0 8px; min-height: 26px; }
@@ -344,7 +342,6 @@ html:not(.dark) .lb-sort .lib-zoom input[type=range]::-webkit-slider-thumb { bac
 .lb-films .film .fpal { display: inline-flex; gap: 5px; height: auto; margin-top: 9px; border-radius: 0; overflow: visible; opacity: 1; }
 .lb-films .film .fpal i { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 html:not(.dark) .lb-films .film .fpal i { box-shadow: inset 0 0 0 1px rgba(11, 11, 12, 0.14); }
-.view-head.lh a.lb-btn.lib-boards { text-decoration: none; }
 /* the Filter's own search (a tag in any group), and its foot: Alt-click for only that one, Clear all */
 .lib-fpop { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .lib-fpop .lb-fp { flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 6px 6px; }

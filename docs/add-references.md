@@ -44,7 +44,7 @@ Turn it off with **Off** in **Settings**, **Links**, or `spliced reference cooki
 
 ## Pictures, GIFs and clips
 
-Drop files anywhere in the app, or paste an image. They become uploaded references, shown in the Library as `uploads/<id>`, and can be favourited, noted and put on boards like any scene.
+Drop files anywhere in the app, or paste an image. They become uploaded references, shown in the Library as `uploads/<id>`, and can be favourited, noted and borrowed like any scene.
 
 ```bash
 spliced uploads add <file-or-image-url> --title "..." --tags "a, b"

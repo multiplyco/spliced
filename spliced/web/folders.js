@@ -1,5 +1,5 @@
 /* The project's folders (spliced.json "folders", `spliced folders`): how its films, boards and assets are sorted,
-   say one folder per kind of video, or one per client. Build, Boards and Assets group by folder and share one filter
+   say one folder per kind of video, or one per client. Studio and Assets group by folder and share one filter
    (cr.folder): everything, one folder, or Shared (what is in no folder). The Library is never filtered: every
    folder borrows from all of it. A project with no folders sees none of this. */
 (() => {

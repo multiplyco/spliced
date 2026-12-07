@@ -74,7 +74,7 @@ function all() {
   return { cmds, places };
 }
 // visual groups (tiles) in this order, then rows (commands, views, sounds)
-const VISUAL = [["Scenes", 8], ["Studio", 8], ["Uploads", 8], ["Films", 4], ["Boards", 4], ["In production", 4], ["Moments", 4], ["Assets", 8]];
+const VISUAL = [["Scenes", 8], ["Studio", 8], ["Uploads", 8], ["Films", 4], ["In production", 4], ["Moments", 4], ["Assets", 8]];
 function results(q) {
   const { cmds, places } = all();
   const qq = q.trim();
@@ -82,8 +82,8 @@ function results(q) {
   if (!qq) {
     const rec = JSON.parse(localStorage.getItem(RECENT) || "[]");
     const recent = rec.map((id) => cmds.find((c) => c.id === id) || places.find((p) => p.id === id)).filter(Boolean).map((x) => ({ ...x, group: "Recent" }));
-    const boards = places.filter((p) => p.group === "Boards").slice(0, 4), builds = places.filter((p) => p.group === "In production").slice(0, 4);
-    return { tiles: [["Boards", boards], ["In production", builds]].filter(([, l]) => l.length),
+    const builds = places.filter((p) => p.group === "In production").slice(0, 4);
+    return { tiles: [["In production", builds]].filter(([, l]) => l.length),
       rows: [...recent.slice(0, 5), ...places.filter((p) => p.group === "Views"), ...cmds.filter((c) => c.group !== "Go to").slice(0, 8)] };
   }
   const rank = (list) => list.map((x) => ({ x, s: score(x.text, qq) })).filter((r) => r.s >= 0).sort((a, b) => b.s - a.s).map((r) => r.x);
@@ -92,7 +92,7 @@ function results(q) {
   const rows = [
     ...(window.CR.filterLibrary ? [{ kind: "cmd", id: "", title: `Filter the Library by “${qq}”`, hint: "Every scene and upload whose text matches", group: "Library", run: () => window.CR.filterLibrary(qq) }] : []),
     ...rank(places.filter((p) => p.group === "Views")),
-    ...["Beats in production", "Board beats", "Moves", "Styles", "Words"].flatMap((g) => rank(places.filter((p) => p.group === g)).slice(0, 5)),
+    ...["Beats in production", "Moves", "Styles", "Words"].flatMap((g) => rank(places.filter((p) => p.group === g)).slice(0, 5)),
     ...rank(cmds).slice(0, 8),
     ...rank(places.filter((p) => p.group === "Sounds")).slice(0, 6),
   ];
@@ -102,7 +102,7 @@ function open() {
   if (box) { close(); return; }
   before = document.activeElement;
   box = h(`<div class="pal-scrim"><div class="cmdk wide" role="dialog" aria-label="Search">
-    <div class="pal-in">${window.icon("search")}<input placeholder="Search everything: scenes, films, boards and their beats, films in production, moves, styles, assets, commands" spellcheck="false" autocomplete="off"><kbd>esc</kbd></div>
+    <div class="pal-in">${window.icon("search")}<input placeholder="Search everything: scenes, films, storyboards, films in production, moves, styles, assets, commands" spellcheck="false" autocomplete="off"><kbd>esc</kbd></div>
     <div class="pal-list" role="listbox"></div>
     <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> move</span><span><kbd>↵</kbd> open</span><span>paste a link to add it</span></div></div></div>`);
   document.body.append(box);
@@ -179,7 +179,7 @@ document.addEventListener("keydown", (e) => {
 }, true);
 CR.openPalette = open;
 // the views every app has
-CR.sources.push(() => [["Library", "#/scenes"], ["Moments", "#/moments"], ["Films", "#/films"], ["Moves", "#/moves"], ["The film kit's moves", "#/film/system-moves"], ["Styles", "#/styles"], ["Boards", "#/boards"], ["Studio", "#/studio"], ["Assets", "#/assets"], ["Setup", "#/setup"], ["Settings", "#/settings"],
+CR.sources.push(() => [["Library", "#/scenes"], ["Moments", "#/moments"], ["Films", "#/films"], ["Moves", "#/moves"], ["The film kit's moves", "#/film/system-moves"], ["Styles", "#/styles"], ["Studio", "#/studio"], ["Assets", "#/assets"], ["Setup", "#/setup"], ["Settings", "#/settings"],
   ...(SP.views?.() || []).map((v) => [v.label, `#/${v.id}`])]   // (and a plug-in's own: SP.view)
   .map(([t, hash]) => ({ id: `view.${t}`, title: t, group: "Views", hash })));
 CR.command({ id: "app.help", title: "Keyboard shortcuts", group: "App", keys: "?", run: () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })) });

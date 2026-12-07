@@ -5,6 +5,14 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## New film starts empty
+2026-12-07
+*Lay a film out scene by scene, then press Build the film. Boards are folded into it.*
+
+**New film** in Studio opens a film with nothing in it yet. Add a scene, say what happens and the words on screen, and borrow a scene or a whole film from the Library. Or describe it to your AI and the scenes appear. There is no timing until it is built. **Build the film** makes it, opens it and hands the scenes to your AI. Your boards are still here: the ones not made into a film show in Studio as **Not built**.
+
+![An empty film, ready for its first scene](changelog/new-film.jpg)
+
 ## A simpler film screen
 2026-12-07
 *Less on the screen; ask your AI for the rest.*

@@ -1,6 +1,6 @@
 ---
 title: Render and review
-description: The loop of a film in production. Start from a board, render, leave notes, and render again.
+description: The loop of a film in production. Start a film, render, leave notes, and render again.
 section: make
 order: 2
 ---
@@ -9,7 +9,7 @@ A film in production has a storyboard: one beat per board item, each with its wi
 
 ## Start a film
 
-Press **Start film** on a board, or:
+Press **Build the film** on a [new film](boards.md), or:
 
 ```bash
 spliced film new launch --board "Launch"

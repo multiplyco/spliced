@@ -798,10 +798,11 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             except (KeyError, ValueError, FileExistsError, OSError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         if urlsplit(self.path).path == "/api/productions":
-            # Start a Remotion film from a board: {slug, board, items, profile, folder?}.
+            # Start a film from a board: {slug, board, items, profile, folder?, style?, brief?, unique?}.
             try:
                 with LOCK:
-                    p = film.new_from_board(body.get("slug", ""), body.get("board", ""), body.get("items"), body.get("profile"), body.get("folder"), body.get("style"))
+                    p = film.new_from_board(body.get("slug", ""), body.get("board", ""), body.get("items"), body.get("profile"), body.get("folder"), body.get("style"),
+                                            body.get("brief"), bool(body.get("unique")))
                 return self._json(200, p)
             except (KeyError, ValueError, FileExistsError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})

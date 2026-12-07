@@ -23,25 +23,22 @@ const VIEWS = {
   scenes: ["This is your library", () => [
     `Every ${T("scene")} from the films you have added, and the pictures and clips you uploaded.`,
     `Move the pointer across a card to run through it. Click one to open it: it plays just that scene, and says what is on screen, how it moves and how to recreate it.`,
-    `The pictures button on a card saves it to a collection, and <b>⋯</b> keeps it as a favourite or borrows it for your ${T("board")}. <b>Filter</b> narrows by any ${T("tag")}. In an open scene, ${K("N")} writes your own note on it, and the note goes into the brief you copy.`,
+    `The pictures button on a card saves it to a collection, and <b>⋯</b> keeps it as a favourite. <b>Filter</b> narrows by any ${T("tag")}. In an open scene, ${K("N")} writes your own note on it, and the note goes into the brief you copy.`,
     `Under Library in the sidebar are the films the scenes come from, their moves and styles, the frames you saved, and your collections.`]],
   collection: ["A collection is a mood board", () => [
     `A ${T("collection")} gathers the ${T("scene", "scenes")} that share a look, a client or a mood, like pinning pictures to a board. A scene can be in as many collections as you like.`,
     `Save one with the pictures button on its card, by dragging the card onto a collection in the sidebar, or with ${K("S")} in an open scene.`,
     `<b>Copy for ${esc(SP.ai)}</b> in the menu hands the collection over as the look to aim for in your next film.`]],
-  boards: ["Boards are your films' scripts", () => [
-    `A ${T("board")} is one film, written down: the scenes it borrows, in order, each with its words and its length.`,
-    `Start one with <b>New board</b>, or ask ${esc(SP.ai)} to put one together from a sentence about what the film should say.`]],
-  board: ["This board is a script", () => [
-    `Each row is a ${T("beat")}: the scene it borrows, the words on screen, the line that is spoken, and how many seconds it lasts. The running time adds them up.`,
-    `Drag a row to reorder. Type straight into any field; ${esc(SP.ai)} can edit the same board while you watch.`,
-    `<b>Copy build prompt</b> hands the script to ${esc(SP.ai)} to build. <b>Start film</b> turns it into a film in production, which you then follow in Studio.`]],
   build: ["Every film you are making", () => [
     `Open one to watch it, leave notes and see what changed. The line under each film says where it is.`]],
   "build-film": ["Your film, beside what it borrows from", () => [
     `Your film plays in the middle. When a scene borrows from a film in the Library, that ${T("reference")} plays beside it, in step, so you can compare.`,
     `Click the picture to leave a note right there. It is saved on the film at once, so ${esc(SP.ai)} sees it, fixes it and says what changed.`,
     `The rail on the left has the words, assets, music and profile, then the notes, every version and Controls: speed, loop, what you hear and the keys.`]],
+  new: ["A film, before it is built", () => [
+    `Lay the film out scene by scene: what happens, the words on screen, and a scene to borrow from the Library. There is no timing yet.`,
+    `Or describe it to ${esc(SP.ai)} on the right, and the scenes appear here.`,
+    `<b>Build the film</b> hands the scenes to ${esc(SP.ai)}, and it opens as a film you watch and leave notes on.`]],
   assets: ["Everything your films are made of", () => [
     `Every still, clip and sound across your films and profiles, grouped by where it comes from, with what made each one and whether it is used.`,
     `The search also looks in free footage libraries. <b>Add</b> pulls a clip or photo into a film and writes down its author and licence.`,
@@ -58,7 +55,7 @@ const entry = (key) => VIEWS[key] || (() => {
   return Array.isArray(x) && x[0] && Array.isArray(x[1]) ? [String(x[0]), () => x[1].map(String)] : null;
 })();
 const read = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN) || "[]")); } catch { return new Set(); } };
-const label = (key) => (key === "build-film" ? "How this screen works" : "What this view is for");
+const label = (key) => (key === "build-film" || key === "new" ? "How this screen works" : "What this view is for");
 
 function button(key) {
   const el = h(`<button type="button" class="icon-btn ghost sm sq help-btn ${read().has(key) ? "" : "is-new"}" data-help="${esc(key)}" title="${label(key)}" aria-label="${label(key)}">${window.icon("circle-help")}</button>`);
@@ -94,7 +91,6 @@ function keyOf() {
   const parts = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean), v = parts[0] || "scenes";
   if (v === "scene") return null;
   if (v === "scenes" && new URLSearchParams(location.hash.split("?")[1] || "").get("collection")) return "collection";
-  if (v === "boards") return parts[1] ? "board" : "boards";
   if (v === "studio") return parts[1] ? "build-film" : "build";
   if (v === "profiles") return parts[1] ? null : "profiles";
   if (window.SP?.viewOf?.(v)) return parts[1] ? null : v;   // a plug-in's view: its explainer on its first page
@@ -103,7 +99,7 @@ function keyOf() {
 
 function place() {
   const main = document.getElementById("main"), key = keyOf();
-  if (!main || key === null || key === "build-film") return;
+  if (!main || key === null || key === "build-film" || key === "new") return;
   const head = main.querySelector(".view-head");
   if (!head || !entry(key)) return;
   const have = head.querySelector(".help-btn");

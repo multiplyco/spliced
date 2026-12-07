@@ -7,15 +7,15 @@ order: 7
 
 ## Search
 
-<kbd>⌘K</kbd>, <kbd>/</kbd> or the Search field in the sidebar opens one search for everything: scenes, films, boards, a single line on a board, a beat of a film in production, a named move, a look from Styles, a film word. Choosing a result opens the place it lives, already narrowed to it.
+<kbd>⌘K</kbd>, <kbd>/</kbd> or the Search field in the sidebar opens one search for everything: scenes, films, storyboards, a beat of a film in production, a named move, a look from Styles, a film word. Choosing a result opens the place it lives, already narrowed to it.
 
-The same box runs every action in the app: Go to Boards, Filter scenes, Copy the board's build prompt, Copy notes prompt on a film. Paste a link into it to add a film.
+The same box runs every action in the app: New film, Filter scenes, Copy notes prompt on a film. Paste a link into it to add a film.
 
-Each view that lists things also has its own search bar, top right. It looks further than titles: boards are found by a line of their script, and films in production by a beat or by a note you left. Leaving the view empties its bar.
+Each view that lists things also has its own search bar, top right. It looks further than titles: films in production by a beat or by a note you left. Leaving the view empties its bar.
 
 ## Workspaces
 
-A workspace has its own library, boards and films: one per client, for instance, keeps their work apart. **Settings, Workspace** lists the one you are in and the others you have opened: **Switch** takes you to one. To make a new one, type its name and press **New workspace**: Spliced makes it and opens it. Its folder is Spliced's to keep, in `~/Spliced`; there is no folder to choose. Under the hood a workspace is a project folder, so `spliced projects` lists them and `spliced open` in a workspace's folder opens it. <kbd>⌘K</kbd>, **Switch workspace** goes to the same place.
+A workspace has its own library and films: one per client, for instance, keeps their work apart. **Settings, Workspace** lists the one you are in and the others you have opened: **Switch** takes you to one. To make a new one, type its name and press **New workspace**: Spliced makes it and opens it. Its folder is Spliced's to keep, in `~/Spliced`; there is no folder to choose. Under the hood a workspace is a project folder, so `spliced projects` lists them and `spliced open` in a workspace's folder opens it. <kbd>⌘K</kbd>, **Switch workspace** goes to the same place.
 
 ## Tabs
 

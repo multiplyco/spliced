@@ -169,6 +169,7 @@ Each returns what it registered, or `null` (and a sentence in the console) when 
 
 A tab's `actions` are asked each time the tab is drawn (`SP.film.openTab(id)` draws it again). A button shows its icon, or its label when it has none; `title` is its tooltip and `on: true` draws it pressed. With one tab in the column, its label reads as the column's heading with the buttons across from it, so nothing needs hiding.
 The right column can be hidden by the person; `SP.film.openTab(id)` shows it again with that tab.
+`SP.film.notes("waiting")` holds everything left for an AI: notes on the picture, and with a `kind` of `scene`, `words` or `sound` the notes on a scene, words changed here and sound notes. `SP.film.notesPrompt(ids)` and `SP.film.markSent(ids)` take any of them.
 
 `SP.film` answers for the film on screen, and for nothing (`null`, `0`, `[]`) when no film is open:
 

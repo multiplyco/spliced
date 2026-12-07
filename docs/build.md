@@ -38,7 +38,7 @@ Across the foot of the screen are its tracks: a ruler, the notes, the **Scenes**
 
 ## The scene it borrows
 
-Under the reference is its film and scene, **Breakdown** (what the scene does, shot by shot), **Swap** (pick another scene from the Library) and a button to hide it (<kbd>H</kbd>). A scene that borrows from more than one has a tab for each; the x on a tab stops borrowing it. A scene that borrows nothing says so and offers **Borrow a scene**.
+Under the reference is its film and scene, **Breakdown** (what the scene does, shot by shot), **Swap** (pick another scene from the Library), a pin and a button to hide it (<kbd>H</kbd>). Point at the reference's picture for a moment and it grows to the film's size until the pointer leaves it; the pin keeps the film and the reference the same size, side by side, on every film until you unpin it. A scene that borrows from more than one has a tab for each; the x on a tab stops borrowing it. A scene that borrows nothing says so and offers **Borrow a scene**.
 
 **Before** (<kbd>B</kbd>) plays the same moment of the scene in the last version, in step, in the same place. **Pick a version** chooses an older one.
 

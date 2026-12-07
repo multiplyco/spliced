@@ -132,6 +132,8 @@ html:not(.dark) .fv-cell:not(.none), html:not(.dark) .fv-bed { box-shadow: inset
 .fv-pair { display: flex; align-items: flex-start; }
 .fv-film, .fv-ref { position: relative; flex: none; display: flex; flex-direction: column; min-width: 0; }
 .fv-ref { margin-left: 16px; }
+.fv-stage.sizing .fv-film, .fv-stage.sizing .fv-ref { transition: width 0.42s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .fv-stage.sizing .fv-film, .fv-stage.sizing .fv-ref { transition: none; } }
 .fv-ptop { flex: none; height: 0; }
 .fv-stage.pane .fv-ptop { height: 26px; }
 .fv-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 60px rgb(0 0 0 / 0.45); }
@@ -175,6 +177,7 @@ html:not(.dark) .fv-frame { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 14px 36px
 .fv-cap .spacer { display: none; }
 .fv-cap .icon-btn { flex: none; height: 26px; color: var(--splice-text-tertiary); }
 .fv-cap .icon-btn:hover { color: var(--splice-text); }
+.fv-cap .icon-btn.on { color: var(--splice-text); background: var(--splice-bg-raised); }
 .fv-cap .icon-btn:not(.sq) { padding: 0 8px; font-size: 12px; }
 .fv-ref:not(.wide) .fv-cap .icon-btn:not(.sq) { width: 26px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
 .fv-borrows-none { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--splice-text-secondary); font-size: 13px; background: #0E0E0F; box-shadow: inset 0 0 0 1px var(--splice-border); }

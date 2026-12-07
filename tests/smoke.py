@@ -971,6 +971,24 @@ def main():
             check("Swap lists the Library's scenes", min(shown) > 0, str(shown))
             check("and closes with ×, Cancel, Escape and a click outside", shut == [True] * 4, str(shut))
 
+            # the reference is small, grows to the film's size while pointed at, and stays so when pinned
+            widths = "() => [document.querySelector('.fv-film').offsetWidth, document.querySelector('.fv-ref').offsetWidth]"
+            same = lambda w: abs(w[0] - w[1]) <= 2
+            page.mouse.move(8, 300); page.wait_for_timeout(900)
+            small = page.evaluate(widths)
+            page.hover(".fv-ref .fv-frame"); page.wait_for_timeout(1100)
+            hovered = page.evaluate(widths)
+            page.mouse.move(8, 300); page.wait_for_timeout(1000)
+            left = page.evaluate(widths)
+            check("the reference is the small pane, as big as the film while pointed at, and small again after",
+                  small[1] < small[0] * 0.7 and same(hovered) and left == small, str([small, hovered, left]))
+            page.click('.fv-cap [data-a="pin"]'); page.mouse.move(8, 300); page.wait_for_timeout(900)
+            pinned = page.evaluate(widths)
+            kept = page.evaluate("() => localStorage.getItem('cr.fvPin')")
+            page.click('.fv-cap [data-a="pin"]'); page.mouse.move(8, 300); page.wait_for_timeout(900)
+            check("pinned, the two stay the same size, remembered; unpinned, it is small again",
+                  same(pinned) and kept == "true" and page.evaluate(widths) == small, str([pinned, kept, page.evaluate(widths)]))
+
             # the film screen (filmview.js): a plug-in adds a tab to the right column and a foldout to the rail, and reads the film
             fs = page.evaluate("""() => {
                 SP.filmTab({ id: 'smoke-chat', label: 'Chat', title: 'A chat for the test', first: true, render: (box, film) => { box.innerHTML = '<p id="smoke-chat">' + film.slug + '</p>' } });

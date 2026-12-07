@@ -254,6 +254,7 @@ function draw(main) {
   main.append(el);
   $('[data-a="fold-x"]', el).onclick = () => setFold(null);
   mountFilm();
+  bindRefHover(el);
   tabsKnown = new Set(SP.filmTabs().map((t) => t.id));
   paintRail(); paintTransport(); paintTracks(); paintSide(); setFold(fold, false);
   paintStage(); paintTop();
@@ -314,23 +315,49 @@ function paintStage() {
   paintTransport();
 }
 /* the film is the hero: the reference beside it is about half its size (0.47 of its height), both as large as the stage
-   allows; the film keeps 560 wide before the reference gives way, and a reference under 140 wide isn't shown */
+   allows; the film keeps 560 wide before the reference gives way, and a reference under 140 wide isn't shown. Pinned, or
+   while the pointer rests on the reference's picture, the two are the same size side by side */
 const aspect = () => { const [w, hh] = (P?.format || "1920x1080").split("x").map(Number); return w > 0 && hh > 0 ? w / hh : 16 / 9; };
 let stageObs = null;
+let refHover = false, refTimer = 0, sizeTimer = 0;
+const refPinned = () => !!store.get("cr.fvPin", false);
+const bigRef = () => refPinned() || refHover;
+/* a change of size the person asked for moves; a window being resized doesn't */
+function resizeStage() {
+  const st = $(".fv-stage"); if (!st) return;
+  st.classList.add("sizing"); clearTimeout(sizeTimer); sizeTimer = setTimeout(() => st.classList.remove("sizing"), 500);
+  layoutStage();
+}
+// resting on the reference's picture makes it as big as the film, until the pointer leaves the reference
+function bindRefHover(el) {
+  refHover = false; clearTimeout(refTimer);
+  const pane = $(".fv-ref", el);
+  $(".fv-frame", pane).addEventListener("mouseenter", () => { clearTimeout(refTimer); if (refHover || !$("#fv-refscreen")?.querySelector("video, img")) return; refTimer = setTimeout(() => { refHover = true; resizeStage(); }, 320); });
+  pane.addEventListener("mouseleave", () => { clearTimeout(refTimer); if (refHover) refTimer = setTimeout(() => { refHover = false; resizeStage(); }, 220); });
+}
+const pinButton = () => { const on = refPinned(); return `<button class="icon-btn ghost sm sq ${on ? "on" : ""}" data-a="pin" aria-pressed="${on}" title="${on ? "Unpin: the reference is small again, and grows while you point at it" : "Pin: the film and the reference the same size, side by side"}">${icon(on ? "pin-off" : "pin")}</button>`; };
+function bindPin(cap) {
+  const b = $('[data-a="pin"]', cap); if (!b) return;
+  b.onclick = () => {
+    store.set("cr.fvPin", !refPinned()); refHover = false;
+    b.outerHTML = pinButton(); bindPin(cap); resizeStage();
+  };
+}
 function layoutStage() {
   const st = $(".fv-stage"), fp = $(".fv-film"), rp = $(".fv-ref"); if (!st || !fp || !rp || !P) return;
   const cs = getComputedStyle(st), W = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), H = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   const GAP = 16, MINF = 560, MINR = 140, RATIO = 0.47, RA = 16 / 9, ar = aspect(), under = 50, tabs = 26;
   let on = refShown() || paneMode === "before", fw = 0, rw = 0;
+  const big = on && bigRef(), ratio = big ? 1 : RATIO;   // big: the same height, so a 16:9 film and its reference match
   if (on) {
-    const hF = Math.max(0, Math.min((W - GAP) / (ar + RATIO * RA), H - under - tabs));
-    fw = hF * ar; rw = RATIO * hF * RA;
-    if (fw < MINF && hF < H - under - tabs) { fw = Math.min(MINF, W, (H - under - tabs) * ar); rw = Math.min(W - GAP - fw, RATIO * (fw / ar) * RA); }
+    const hF = Math.max(0, Math.min((W - GAP) / (ar + ratio * RA), H - under - tabs));
+    fw = hF * ar; rw = ratio * hF * RA;
+    if (!big && fw < MINF && hF < H - under - tabs) { fw = Math.min(MINF, W, (H - under - tabs) * ar); rw = Math.min(W - GAP - fw, RATIO * (fw / ar) * RA); }
     if (rw < MINR) { on = false; rw = 0; }
   }
   if (!on) fw = Math.max(0, Math.min(W, (H - under) * ar));
   fp.style.width = `${Math.floor(fw)}px`; rp.style.width = `${Math.floor(rw)}px`;
-  rp.hidden = !on; rp.classList.toggle("wide", rw >= 360);
+  rp.hidden = !on; rp.classList.toggle("wide", rw >= 360); rp.classList.toggle("big", on && big);
   st.classList.toggle("pane", on);
 }
 function setRefShown(on) { store.set(`cr.fvRef.${P.slug}`, !!on); if (!on && paneMode === "before") paneMode = "ref"; paintStage(); paneFor(P.beats[sel], null, true); }
@@ -366,9 +393,10 @@ function paneFor(b, key, force) {
     }
     B = before;
     cap.innerHTML = `<span class="fv-cap-t">${icon("history")}<span><b>Before: ${esc(short(before))}</b>, ${esc(ago(before.mtime))}<small>${esc(before.note || "The version before this one")}</small></span></span>
-      <span class="spacer"></span><button class="icon-btn ghost sm" data-a="pickv" title="Pick which version plays here">Pick a version</button><button class="icon-btn ghost sm sq" data-a="hide" title="Hide this pane (${KB.get("fvRef").map(KB.label).join(" or ")})">${icon("eye-off")}</button>`;
+      <span class="spacer"></span><button class="icon-btn ghost sm" data-a="pickv" title="Pick which version plays here">Pick a version</button>${pinButton()}<button class="icon-btn ghost sm sq" data-a="hide" title="Hide this pane (${KB.get("fvRef").map(KB.label).join(" or ")})">${icon("eye-off")}</button>`;
     $('[data-a="pickv"]', cap).onclick = (e) => pickBefore(e.currentTarget, b);
     $('[data-a="hide"]', cap).onclick = () => { paneMode = "ref"; setRefShown(false); };
+    bindPin(cap);
     return;
   }
   if (bvid && box.contains(bvid)) { bvid.pause(); box.innerHTML = ""; bvid = null; }
@@ -402,9 +430,10 @@ function paneFor(b, key, force) {
   applyRefSound();
   const n = +((s.id || "").replace(/\D/g, "")) || s.id;
   cap.innerHTML = `<span class="fv-cap-t">${icon("git-compare")}<span>${s.upload ? `<b>${esc(s.title || "An upload")}</b>` : `<a href="#/film/${esc(s.film)}" title="Open ${esc(film.title)} in the Library"><b>${esc(film.title)}</b></a>`}<small title="${esc(`${s.upload ? "Your upload" : `${film.title}, scene ${n}`}${s.title ? `: ${s.title}` : ""}${s.end != null ? `, ${tsf(s.start)} to ${tsf(s.end)}` : ""}`)}">${s.upload ? "Your upload" : `Scene ${esc(n)}`}${s.end != null ? `, ${(s.end - s.start).toFixed(1)} s` : ""} · <button class="linkish" data-a="bd" title="How this scene moves and how to recreate it">Breakdown</button></small></span></span>
-    <span class="spacer"></span><button class="icon-btn ghost sm" data-a="swap" title="Pick a different scene, or add one to mix (opens the Library)">${icon("arrow-left-right")}Swap</button><button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference (${KB.get("fvRef").map(KB.label).join(" or ")})">${icon("eye-off")}</button>`;
+    <span class="spacer"></span><button class="icon-btn ghost sm" data-a="swap" title="Pick a different scene, or add one to mix (opens the Library)">${icon("arrow-left-right")}Swap</button>${pinButton()}<button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference (${KB.get("fvRef").map(KB.label).join(" or ")})">${icon("eye-off")}</button>`;
   $('[data-a="swap"]', cap).onclick = () => picker(b);
   $('[data-a="hide"]', cap).onclick = () => setRefShown(false);
+  bindPin(cap);
   $('[data-a="bd"]', cap).onclick = (e) => breakdown(e.currentTarget, s);
 }
 function pickBefore(anchor, b) {

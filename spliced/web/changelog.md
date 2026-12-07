@@ -5,11 +5,17 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A bigger look at the reference
+2026-12-07
+*Point at the reference and it grows to the film's size; pin it to keep the two side by side.*
+
+The reference beside a film is small until you point at it. The pin under it keeps the film and the reference the same size, and Spliced remembers which you chose.
+
 ## Swap works again
 2026-12-07
 *Picking what a scene borrows lists the Library, and the sheet closes.*
 
-On a film, **Swap** opened a sheet with no scenes in it that couldn't be closed.
+On a film, **Swap** opened a sheet with no scenes in it that couldn't be closed. It shows the Library's scenes again, and closes with ×, Cancel, Escape or a click outside.
 
 ## Settings fills the window
 2026-12-07

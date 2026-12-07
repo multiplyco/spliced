@@ -11,6 +11,8 @@ foot of the sidebar.
 
 Your AI can give its name when it starts watching a film, so the line reads, say, "Claude Code in Terminal is listening". Spliced also keeps track of which scenes you have watched, so what is new since you last looked is known for each film.
 
+Also fixed: copied notes carry replies, script changes and sound notes; any open note can be edited; words edited on a HyperFrames film stay; full screen names the scene and shows messages; V swaps Before with the picture; and turning hover play off now covers uploads and your own scenes.
+
 ## The film screen has what classic Build had
 2026-12-06
 *Zoom, sections, the plan, sound notes and the rest are one step away on the film screen.*

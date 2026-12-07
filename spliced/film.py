@@ -422,7 +422,7 @@ def hf_film(slug):
             "start": c["start"], "end": nxt, "tail": c["start"] + c["dur"],
             "status": rv.get("status") or ("review" if built else "todo"), "stage": f.get("status", ""),
             "review": rv.get("review", ""), "log": rv.get("log", []), "refs": rv.get("refs", []),
-            "on_screen": f.get("scene", ""), "copy": f.get("voiceover", "").strip('"'), "roles": [x for x in [f.get("type"), f.get("beat")] if x],
+            "on_screen": f.get("scene", ""), "copy": rv.get("copy") or f.get("voiceover", "").strip('"'), "vo": rv.get("vo", ""), "roles": [x for x in [f.get("type"), f.get("beat")] if x],
             "sound": f.get("sfx", ""), "notes": (fr or {}).get("prose", ""), "src": c["src"], "cue": c["id"],
             "transition_in": f.get("transition_in", ""), "blueprint": f.get("blueprint", ""),
             "missing_refs": [r for r in rv.get("refs", []) if r not in lib], **_lock_fields(rv),

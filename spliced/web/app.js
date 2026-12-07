@@ -447,7 +447,7 @@ function menu(anchor, items, onPick) {
   // an item with `head` is words, not a choice: a line at the top of the menu (what it is about, a warning)
   menuEl = h(`<div class="menu" role="menu">${items.map((it) => it.head ? `${it.sep ? `<i class="menu-sep"></i>` : ""}<div class="menu-head ${esc(it.cls || "")}" ${it.title ? `title="${esc(it.title)}"` : ""}>${it.html}</div>` : `${it.sep ? `<i class="menu-sep"></i>` : ""}<button role="menuitem" data-v="${esc(it.value)}" class="${it.on ? "on" : ""} ${it.danger ? "danger" : ""}">${it.html}${it.hint ? `<kbd>${esc(it.hint)}</kbd>` : ""}${it.on ? icon("check") : ""}</button>`).join("")}</div>`);
   menuEl.querySelectorAll("button").forEach((b) => (b.onclick = () => { closeMenu(); onPick(b.dataset.v); }));
-  document.body.append(menuEl);
+  (document.fullscreenElement || document.body).append(menuEl);
   const r = anchor.getBoundingClientRect(), w = menuEl.offsetWidth, mh = menuEl.offsetHeight;
   menuEl.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
   menuEl.style.top = `${r.bottom + 6 + mh > innerHeight - 8 ? Math.max(8, r.top - mh - 6) : r.bottom + 6}px`;
@@ -532,7 +532,7 @@ function upThumb(s) {
   const ar = x.width && x.height ? Math.min(2.4, Math.max(0.5, x.width / x.height)) : 16 / 9;
   const el = h(`<div class="thumb up" data-key="${esc(s.key)}" style="aspect-ratio:${ar.toFixed(4)}"><img loading="lazy" alt="" src="${isVid ? `/api/frame?file=${encodeURIComponent(x.file)}&t=0.4&w=480` : fileUrl(x.file)}"><span class="up-kind">${x.kind === "gif" ? "GIF" : isVid ? icon("play") : ""}</span></div>`);
   if (isVid) {
-    el.addEventListener("mouseenter", () => { if (el.querySelector("video")) return; const v = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.src = fileUrl(x.file); el.append(v); v.play().catch(() => {}); });
+    el.addEventListener("mouseenter", () => { if (el.querySelector("video") || localStorage.getItem("cr.hoverPlay") === "0") return; const v = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.src = fileUrl(x.file); el.append(v); v.play().catch(() => {}); });
     el.addEventListener("mouseleave", () => el.querySelector("video")?.remove());
   }
   return el;
@@ -542,7 +542,7 @@ function ownThumb(s) {
   const f = FILMS[s.film], mid = (s.start + s.end) / 2;
   const el = h(`<div class="thumb own" data-key="${esc(s.key)}"><img loading="lazy" alt="" src="${frameThumb(f.file, mid, 480)}"><span class="own-tag" title="A beat of a film you made in Build">Yours</span></div>`);
   el.addEventListener("mouseenter", () => {
-    if (el.querySelector("video")) return;
+    if (el.querySelector("video") || localStorage.getItem("cr.hoverPlay") === "0") return;
     const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.src = `${fileUrl(f.file)}#t=${s.start.toFixed(2)},${s.end.toFixed(2)}`;
     v.addEventListener("timeupdate", () => { if (v.currentTime >= s.end - 0.05) v.currentTime = s.start; });
     el.append(v); v.play().catch(() => {});
@@ -1403,7 +1403,7 @@ function renderDetail(s) {
     ${s.own ? `${s.on_screen ? `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>` : ""}
       ${s.own.copy ? `<div class="d-sec"><h5>Copy</h5><p class="lead">${esc(s.own.copy)}</p></div>` : ""}${s.own.vo ? `<div class="d-sec"><h5>Voice-over</h5><p>${esc(s.own.vo)}</p></div>` : ""}
       ${s.own.refs?.length ? `<div class="d-sec"><h5>Borrows from</h5><p>${s.own.refs.map((r) => BY_KEY[r] ? `<a href="#/scene/${esc(r)}">${esc(BY_KEY[r].title)}</a>` : esc(r)).join(" · ")}</p></div>` : ""}
-      <div class="d-sec"><a class="icon-btn sm" href="#/build/${esc(s.own.slug)}" title="Open this film in Build, beside what it borrows from">${icon("list-video")}Open in Build</a></div>`
+      <div class="d-sec"><a class="icon-btn sm" href="#/build/${esc(s.own.slug)}" title="Open the film, beside what it borrows from">${icon("list-video")}Open the film</a></div>`
     : `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>
     <div class="d-sec"><h5>How it moves</h5><p>${esc(s.how_it_moves)}</p></div>
     <div class="d-sec"><h5>Recreate</h5><p>${esc(s.recreate)}</p></div>`}

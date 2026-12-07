@@ -541,3 +541,5 @@ html:not(.dark) .fv-hatch { background: repeating-linear-gradient(135deg, rgb(0 
 .fv-ver-acts { flex-wrap: wrap; }
 .fv-note-h > span, .fv-note-h > button { white-space: nowrap; }
 .fv-note-h .fv-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fv-now { display: none; }
+.fv-center:fullscreen .fv-now { display: inline; margin-left: 10px; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

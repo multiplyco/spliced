@@ -201,6 +201,7 @@ class Inside(unittest.TestCase):
     def test_new_since_you_looked(self):
         import film
         beats = [{"id": "a", "changed": 100.0}, {"id": "b", "changed": 100.0, "status": "wip"}]
+        had = os.path.isdir(film.paths.CACHE)
         try:
             self.assertEqual(film.new_scenes("demo", beats), [], "a film never opened has nothing new")
             film.mark_scenes_seen("demo", {"a": 50, "b": 50})
@@ -212,6 +213,8 @@ class Inside(unittest.TestCase):
         finally:
             if os.path.exists(film._seen_file()):
                 os.remove(film._seen_file())
+            if not had and os.path.isdir(film.paths.CACHE) and not os.listdir(film.paths.CACHE):
+                os.rmdir(film.paths.CACHE)
 
 
 class Layout(unittest.TestCase):

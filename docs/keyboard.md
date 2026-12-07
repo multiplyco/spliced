@@ -69,6 +69,7 @@ order: 8
 | <kbd>H</kbd> | Show or hide the reference |
 | <kbd>S</kbd> | The reference in step with the scene, or at its own pace |
 | <kbd>B</kbd> | Before: the last version of this scene |
+| <kbd>V</kbd> | With Before open, swap it with the picture |
 | <kbd>N</kbd> | Note at this moment |
 | <kbd>T</kbd> | Copy the exact time |
 | <kbd>M</kbd> | Sound on or off |

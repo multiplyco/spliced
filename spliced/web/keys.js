@@ -63,6 +63,7 @@ const DEFS = [
   ["Film", "fvRef", "Show or hide the reference", ["h"]],
   ["Film", "fvInStep", "The reference: in step with the scene, or at its own pace", ["s"]],
   ["Film", "fvBefore", "Before: the last version of this scene", ["b"]],
+  ["Film", "fvSwap", "Swap the picture and Before", ["v"]],
   ["Film", "fvNote", "Note at this moment", ["n"]],
   ["Film", "fvTime", "Copy the exact time", ["t"]],
   ["Film", "fvSound", "Sound on or off", ["m"]],

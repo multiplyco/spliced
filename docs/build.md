@@ -30,7 +30,7 @@ The **⋯** on a film's picture opens it, moves it to a folder, or shows its ren
 
 ## A film, open
 
-Open a film and it plays large in the middle, and the sidebar folds away to give it the room (it comes back when you leave the film; hover the left edge, or the button at the start of the title row, to open it meanwhile). Beside the film, at about half its size, is the scene it borrows from the Library, playing in step, so you see both at the same moment. Right under the film are play, the time and the version. A render is a video file made from the film as it stands, and each new one gets a version number, shown beside the time (**v4**).
+Open a film and it plays large in the middle, and the sidebar folds away to give it the room (it comes back when you leave the film; the button at the start of the title row opens it meanwhile). Beside the film, at about half its size, is the scene it borrows from the Library, playing in step, so you see both at the same moment. Right under the film are play, the time and the version. A render is a video file made from the film as it stands, and each new one gets a version number, shown beside the time (**v4**).
 
 A HyperFrames film plays live from its code until it has a render, and **Live** in the version list shows it that way again. See [Watch it live before it is rendered](rendering.md#watch-it-live-before-it-is-rendered).
 

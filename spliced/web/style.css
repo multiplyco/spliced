@@ -1029,6 +1029,7 @@ html.sb-off .main { padding-left: max(var(--px, 44px), 56px); }
 /* folded sidebar as a drawer: hover the left edge */
 .sb-edge { position: fixed; left: 0; top: 0; bottom: 0; width: 12px; z-index: 19; display: none; }
 html.sb-off .sb-edge { display: block; }
+html.sb-off body:has(#main[data-view="studio"], #main[data-view="new"]) .sb-edge { display: none; }
 html.sb-off.sb-peek .sidebar { transform: none; z-index: 40; box-shadow: var(--shadow-lg); border-right-color: var(--border-strong); }
 html.sb-off.sb-peek .main { transform: translateX(28px); }
 html.sb-off.sb-peek .sb-unfold { opacity: 0; pointer-events: none; transition-delay: 0s; }

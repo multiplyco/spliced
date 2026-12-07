@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A Home button, and a quieter left edge
+2026-12-07
+*The house in the title row goes to where the app opens; on a film the sidebar opens only when you ask.*
+
+In Studio and on a film, the sidebar no longer slides out when the pointer reaches the left edge: the button at the start of the title row opens it. **Export** is just the word now, with its shortcut in the tooltip.
+
 ## ⌘K for a collection and for work that waits
 2026-12-07
 *Hand a collection or a waiting import to your AI from ⌘K.*

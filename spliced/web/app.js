@@ -689,6 +689,7 @@ function renderBase(hash) {
   filmHero = null;
   // a film gets the whole window: the sidebar folds as one opens and comes back as it closes (as the person left it)
   const filmScreen = (view === "studio" && !!parts[1]) || view === "new";
+  if (noPeek()) document.documentElement.classList.remove("sb-peek");
   if (filmScreen !== onFilmScreen) { onFilmScreen = filmScreen; setSidebar(filmScreen ? false : localStorage.getItem("cr.sidebar") !== "0", false); }
   SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
   if (view === "scenes") { renderScenes(); loadOwn().then((changed) => { if (changed && route().view === "scenes") renderScenes(); }); }   // a new render shows up the next time the Library is opened
@@ -1145,9 +1146,11 @@ function setSidebar(open, save = true) {
    links work as usual, and it slides away when the pointer leaves. Click the sidebar itself (not a link) to keep it open. */
 let sbPeekT = 0;
 const folded = () => document.documentElement.classList.contains("sb-off");
+// in Studio and on a film (New film too) the drawer never opens by itself: only the sidebar button opens the sidebar
+const noPeek = () => ["studio", "new"].includes($("#main")?.dataset.view);
 function sbPeek(on) {
   clearTimeout(sbPeekT);
-  if (!folded()) return;
+  if (!folded() || (on && noPeek())) return;
   const fb = document.getElementById("sb-fold");
   if (fb) { fb.innerHTML = icon(on ? "panel-left" : "panel-left-close"); fb.title = on ? "Keep the sidebar open (⌘\\)" : "Hide the sidebar (⌘\\)"; }
   if (on) document.documentElement.classList.add("sb-peek");
@@ -2649,17 +2652,20 @@ function navCluster() {
   const name = (list) => (list?.length ? `: ${tabInfo(list[list.length - 1])[0]}` : "");
   // the shortcuts are the Mac app's menu's: in a browser those keys are the browser's own, so the buttons stand alone
   const key = (k) => (SP.native ? ` (${k})` : "");
+  const start = SP.viewOf(SP.home());   // a plug-in's start view, or the Library
   const el = h(`<div class="tab-nav">
     <button class="tb-unfold" data-a="unfold" title="Show the sidebar (${esc(KB.get("sidebar").map(KB.label).join(" or "))})" aria-label="Show the sidebar">${icon("panel-left")}</button>
+    <button data-a="home" title="Home: ${esc(start?.label || "Library")}" aria-label="Home">${icon("house")}</button>
     <button data-a="recent" title="Recently viewed${key("⌘Y")}" aria-label="Recently viewed">${icon("history")}</button>
     <button data-a="back" title="${esc("Back" + name(t?.back) + key("⌘["))}" aria-label="Back" ${can.back ? "" : "disabled"}>${icon("chevron-left")}</button>
     <button data-a="fwd" title="${esc("Forward" + name(t?.fwd) + key("⌘]"))}" aria-label="Forward" ${can.fwd ? "" : "disabled"}>${icon("chevron-right")}</button></div>`);
   $('[data-a="unfold"]', el).onclick = () => setSidebar(true);
   $('[data-a="unfold"]', el).onmouseenter = () => sbPeek(true);
+  $('[data-a="home"]', el).onclick = () => (location.hash = SP.homeHash());
   $('[data-a="recent"]', el).onclick = (e) => { e.stopPropagation(); $(".rv-pop") ? closeRecent() : openRecent(); };
   $('[data-a="back"]', el).onclick = () => navStep("back");
   $('[data-a="fwd"]', el).onclick = () => navStep("fwd");
-  const start = SP.viewOf(SP.home());   // a plug-in's start view comes first in the Mac app's View menu, on ⌘1
+  // a plug-in's start view comes first in the Mac app's View menu, on ⌘1
   SP.native?.ask("navState", { ...can, home: start && { label: start.label, route: SP.homeHash() } });   // the View menu follows the page
   return el;
 }

@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Controls moved to the left
+2026-12-07
+*Speed, loop, the reference and what you hear are in the film's left list, below Versions.*
+
+The right side of a film is now only its notes.
+
 ## Your films is now Studio
 2026-12-07
 *The place your films are made in has a new name.*

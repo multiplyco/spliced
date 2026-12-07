@@ -68,10 +68,11 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 | Profile | The [profile](profiles.md) the film is made in: its colours, type and latest rules. Type a rule and press <kbd>Enter</kbd> to teach it one |
 | Notes | Open and done notes |
 | Versions | Every render of the film, and for the scene you are on, that moment in each version |
+| Controls | Speed, loop, steps, the reference and what you hear ([below](#controls)) |
 
 ## Controls
 
-The **Controls** tab holds what you set while you watch: the speed (0.25, 0.5, 1 or 2), looping the scene, stepping a frame or a second, the exact time with **Copy**, the reference **In step** with the film or at its **Own pace**, the film's and the reference's volume, and the main keys, with **Change them in Settings** (hover the line for every key).
+**Controls**, at the foot of the list on the left, holds what you set while you watch: the speed (0.25, 0.5, 1 or 2), looping the scene, stepping a frame or a second, the exact time with **Copy**, the reference **In step** with the film or at its **Own pace**, the film's and the reference's volume, and the main keys, with **Change them in Settings** (hover the line for every key).
 
 <kbd>T</kbd>, or <kbd>Shift</kbd>-click on the time or the tracks, copies the exact time in a form any AI can find: `demo / scene 2 "Demo" @ 0:07.20 (f216, 1.20s into the scene) in v4`.
 

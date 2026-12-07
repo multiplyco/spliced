@@ -1,7 +1,7 @@
 /* The film screen (#/studio/<slug>): one film, large, with the scene it borrows beside it.
-   Left, a rail of foldouts (Words, Assets, Music, Profile; Notes, Versions; and any a plug-in adds, SP.filmFoldout).
+   Left, a rail of foldouts (Words, Assets, Music, Profile; Notes, Versions, Controls; and any a plug-in adds, SP.filmFoldout).
    Middle, the film and its reference, a slim transport, and read-only tracks (Scenes, Words, Music) under a ruler.
-   Right, a column of tabs: Notes and Controls, and any a plug-in adds (SP.filmTab), such as a chat.
+   Right, Notes, or what a plug-in puts there (SP.filmTab), such as a chat.
    The data is today's: /api/productions/<slug> (film.py), the same notes, references and renders classic Build reads
    (build.js, still at #/classic/<slug>). Notes are saved to the film the moment they are made, so any AI sees them. */
 window.FilmScreen = (api) => {
@@ -941,6 +941,7 @@ const OWN_FOLDS = [
   { sep: true },
   { id: "notes", label: "Notes", icon: "message-square", title: "Every note on this film: what is open, and what was done in which version" },
   { id: "versions", label: "Versions", icon: "history", title: "Every version of the film and of each scene, and what changed in it" },
+  { id: "controls", label: "Controls", icon: "sliders", title: "How you watch: speed, loop, steps, the reference and what you hear" },
 ];
 function FOLDS() {   // the screen's own, with a plug-in's placed after the one it names
   const out = OWN_FOLDS.slice();
@@ -976,9 +977,9 @@ function paintFold() {
   const f = FOLDS().find((x) => x.id === fold); if (!f) return;
   $(".fv-fold-head h2").innerHTML = `${esc(f.label)}${f.id === "notes" && openNotes().length ? ` <span class="fv-fold-n" title="Notes no one has dealt with yet">${openNotes().length} open</span>` : ""}`;
   document.querySelector(".fv-fold-head .fv-fold-extra")?.remove();
-  const body = $(".fv-fold-body"); body.innerHTML = "";
+  const body = $(".fv-fold-body"); body.innerHTML = ""; body.dataset.f = f.id;
   if (f.plugin) { try { f.render(body, current()); foldStop = f.stop || null; } catch (e) { console.error(e); body.innerHTML = `<div class="dim">${esc(f.label)} couldn't be shown: ${esc(e.message || e)}</div>`; } return; }
-  ({ words: foldWords, assets: foldAssets, music: foldMusic, profile: foldProfile, notes: foldNotes, versions: foldVersions })[fold]?.(body);
+  ({ words: foldWords, assets: foldAssets, music: foldMusic, profile: foldProfile, notes: foldNotes, versions: foldVersions, controls: foldControls })[fold]?.(body);
 }
 
 /* Words: each scene's words on screen, and what is spoken over it, edited in place. Saved to the film's plan
@@ -1368,19 +1369,20 @@ function swapBefore() {
 /* ---------- the right column: a plug-in's tabs (a chat), Notes, Controls ---------- */
 function TABS() {
   const plug = SP.filmTabs(), gone = new Set(plug.map((t) => t.replaces).filter(Boolean));
-  const own = [{ id: "notes", label: "Notes", title: "The notes on this film that are open, and copying them for your AI" }, { id: "controls", label: "Controls", title: "Speed, loop, the reference and what you hear" }].filter((t) => !gone.has(t.id));
+  const own = [{ id: "notes", label: "Notes", title: "The notes on this film that are open, and copying them for your AI" }].filter((t) => !gone.has(t.id));
   return [...plug.filter((t) => t.first), ...own, ...plug.filter((t) => !t.first)];
 }
 let sideStop = null;
 function paintSide() {
   const tabs = TABS();
-  if (!tabs.some((t) => t.id === side)) side = tabs[0]?.id || "controls";
+  if (!tabs.some((t) => t.id === side)) side = tabs[0]?.id || "";
   const seg = $(".fv-sidetabs"); if (!seg) return;
   seg.innerHTML = tabs.map((t) => `<button role="tab" data-t="${esc(t.id)}" class="${t.id === side ? "on" : ""}" title="${esc(t.title || t.label)}">${esc(t.label)}</button>`).join("");
   seg.querySelectorAll("button").forEach((b) => (b.onclick = () => setSide(b.dataset.t)));
   paintSideBody();
 }
 function setSide(id) {
+  if (id === "controls") { setFold("controls"); return; }   // Controls was a tab here: a plug-in that asks for it gets the foldout
   if (!TABS().some((t) => t.id === id)) return;
   if (!sideOpen) setSideOpen(true);
   side = id; remember();
@@ -1404,7 +1406,7 @@ function paintSideBody() {
   const t = TABS().find((x) => x.id === side);
   if (!t) return;
   if (t.render) { try { t.render(body, current()); sideStop = t.stop || null; } catch (e) { console.error(e); body.innerHTML = `<div class="dim">${esc(t.label)} couldn't be shown: ${esc(e.message || e)}</div>`; } return; }
-  if (side === "notes") sideNotes(body); else sideControls(body);
+  if (side === "notes") sideNotes(body);
 }
 /* Notes (without a plug-in's chat): the open notes, who is listening, and Copy notes prompt for your AI */
 function sideNotes(body) {
@@ -1438,7 +1440,7 @@ async function setNotesMode(m) {
   catch (e) { toast(`Couldn't switch: ${e.message}`); }
 }
 /* Controls: how you watch (speed, loop, steps), the reference, what you hear, and the keys */
-function sideControls(body) {
+function foldControls(body) {
   const kk = (id) => KB.keycaps(id);
   const k1 = (id) => KB.get(id).map(KB.label)[0] || "";
   const keyList = [["fvPlay", "Play or pause"], ["fvSceneNext", "Previous, next scene", "fvScenePrev"], ["fvFrameFwd", "One frame back, forward", "fvFrameBack"], ["fvFaster", "Faster, slower", "fvSlower"], ["fvLoop", "Loop this scene"], ["fvRef", "Show the reference"], ["fvInStep", "The reference in step, or at its own pace"], ["fvBefore", "Before"], ["fvNote", "Note at this moment"], ["fvTime", "Copy the exact time"], ["fvSound", "Sound on or off"], ["fvFull", "Full screen"]]
@@ -1481,7 +1483,10 @@ function sideControls(body) {
   $('[data-a="keys"]', body).onclick = () => { location.hash = "#/settings?sec=keys"; };
   lastCt = "";
 }
-const paintControls = () => { if (side === "controls" && $(".fv-side-body")?.dataset.t === "controls") paintSideBody(); };
+const paintControls = () => {
+  const body = $(".fv-fold-body"); if (fold !== "controls" || !body) return;
+  const y = body.scrollTop; paintFold(); body.scrollTop = y;
+};
 let lastCt = "";
 function paintControlsTime(t) {
   const el = document.getElementById("fv-ctl-t"); if (!el) return;

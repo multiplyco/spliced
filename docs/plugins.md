@@ -135,7 +135,7 @@ Its `id` is lower case letters and dashes, and never one of the app's own views:
 
 Opening a film from Studio opens its screen (`#/studio/<slug>`, `web/filmview.js`; the old `#/build` addresses redirect): a rail of foldouts on the
 left (Words, Assets, Music, Profile, then Notes and Versions), the film in the middle with the scene it borrows
-beside it at about half its size, a slim transport right under the film, read-only tracks across the foot, and a column of tabs on the right (Notes and Controls).
+beside it at about half its size, a slim transport right under the film, read-only tracks across the foot, and Notes in a column on the right.
 A plug-in adds to both sides, and reads and moves the film through `SP.film`. Call these when the script loads; a
 screen already open takes the new place at once.
 
@@ -143,7 +143,7 @@ screen already open takes the new place at once.
 SP.filmTab({
   id: "chat",                        // lower case letters and dashes; not notes, controls, words, assets, music, profile or versions
   label: "Chat", icon: "message-square", title: "Talk to your AI about this film",
-  first: true,                       // before Notes and Controls (and opened first); false: after them
+  first: true,                       // before Notes (and opened first); false: after it
   replaces: "notes",                 // optional: the screen's own Notes tab gives way (the Notes foldout on the rail stays)
   render: (box, film) => { /* draw into box, the column's body; film is SP.film.current() */ },
   stop: () => { /* another tab took its place, or the screen closed */ },

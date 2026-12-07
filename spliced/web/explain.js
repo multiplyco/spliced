@@ -41,7 +41,7 @@ const VIEWS = {
   "build-film": ["Your film, beside what it borrows from", () => [
     `Your film plays in the middle. When a scene borrows from a film in the Library, that ${T("reference")} plays beside it, in step, so you can compare.`,
     `Click the picture to leave a note right there. It is saved on the film at once, so ${esc(SP.ai)} sees it, fixes it and says what changed.`,
-    `The rail on the left has the words, assets, music and profile, then the notes and every version. Speed, loop and the keys are under Controls on the right.`]],
+    `The rail on the left has the words, assets, music and profile, then the notes, every version and Controls: speed, loop, what you hear and the keys.`]],
   assets: ["Everything your films are made of", () => [
     `Every still, clip and sound across your films and profiles, grouped by where it comes from, with what made each one and whether it is used.`,
     `The search also looks in free footage libraries. <b>Add</b> pulls a clip or photo into a film and writes down its author and licence.`,

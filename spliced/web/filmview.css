@@ -543,3 +543,11 @@ html:not(.dark) .fv-hatch { background: repeating-linear-gradient(135deg, rgb(0 
 .fv-note-h .fv-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fv-now { display: none; }
 .fv-center:fullscreen .fv-now { display: inline; margin-left: 10px; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-fold-body .fv-ctl { flex: none; overflow: visible; padding: 0; }
+.fv-fold-body .fv-ctl-l { width: 52px; }
+.fv-fold-body .fv-ctl-row.ln .fv-ctl-l { width: 68px; }
+.fv-fold-body .fv-ctl-row, .fv-fold-body .fv-ctl-time { gap: 6px; }
+.fv-fold-body .fv-ctl .seg { min-width: 0; }
+.fv-fold-body .fv-ctl-time .tc { font-size: 11.5px; white-space: pre-wrap; min-width: 0; }
+.fv-sidetabs:has(button:only-child) { background: none; box-shadow: none; padding: 0; }
+.fv-sidetabs button:only-child, .fv-sidetabs button:only-child.on { flex: none; background: none; box-shadow: none; padding: 0 4px; font-weight: 600; }

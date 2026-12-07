@@ -59,7 +59,7 @@ Each line is one thing to try, in the order the app shows it. Anything I left as
 - **Rail foldouts.** Words (edit the words on screen), Assets (drag one onto the picture), Music (tempo, which cuts
   miss the beat, your other music), Profile (colours, type, rules: add one with Enter), Notes, Versions (Film and
   Scene).
-- **Controls** (right column): speed, loop, steps, the exact time and Copy, the reference in step or at its own
+- **Controls** (the left list, below Versions): speed, loop, steps, the exact time and Copy, the reference in step or at its own
   pace, what you hear, the keys and Change keys.
 - **T** copies `demo / scene 2 "Demo" @ 0:02.50 (f60, 0.50s into the scene) in v1`.
 - **Library.** Search the library, Filter (Show, Media, Steal-worthy, every tag as chips), Sort (orders, Grid or

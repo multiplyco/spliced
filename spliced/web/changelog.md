@@ -116,6 +116,17 @@ brief, and Boards sit at the top of Films.
 
 ![A film open on its screen: a note being left on the picture, the scene it borrows beside it, the scenes, words and music under it, and the notes on the right](changelog/film-screen.jpg)
 
+## A brand from a website: its real logo, type and pictures
+2026-12-04
+*Give a profile a shop's website and Spliced now brings its own logo, the pictures it shows and a free stand-in for a licensed typeface, and gets past more of the big sites that turn robots away.*
+
+Spliced reads a website for a profile the way a person sees it: the browser says it is the Chrome it is, so most big
+shops show it their page instead of a gate, and a cookie banner covering it is hidden, never agreed to. It takes the
+logo at the top of the page as an SVG in its own colours (never a favicon), and up to twelve product and lifestyle
+pictures the page shows large, so your films can use them without your AI going online. A typeface that isn't on
+Google Fonts gets the nearest free one, named in the read, and your AI says which it stands in for. A site that still
+turns Spliced away says so, and asks for its logo, a screenshot and a few pictures instead.
+
 ## Export a film from Studio
 2026-12-04
 *Export, at the right of a film's header in Build (⌘E), saves the render on screen as a file, and renders the film first when there is none.*

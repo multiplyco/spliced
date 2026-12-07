@@ -34,14 +34,22 @@ Then tell your AI what to change in your own words, and it does; then **Scenes p
 Type a website's address under **From a site or files** (or under **Drafted from** on a profile's page), drag a link from your browser onto Profiles, or paste one there. Spliced opens that one page and reads:
 
 - **Colours**: the ones its CSS uses, counted, with the names the site gives them, and how much of the first screen each covers.
-- **Typefaces**: the ones it sets and the ones it loads (Google Fonts, its own font files), and how its headlines, text and buttons are drawn: size, weight, spacing, corners.
+- **Typefaces**: the ones it sets and the ones it loads (Google Fonts, its own font files), and how its headlines, text and buttons are drawn: size, weight, spacing, corners. A typeface that isn't on Google Fonts is licensed, so a film can't load it: the read names the nearest free font for each (Inter for a Helvetica, Jost for a Futura, by its build or its fallbacks), and your AI sets that one and says which typeface it stands in for.
 - **Motion**: how long its transitions and animations take, the curves they move on (and whether they overshoot, a bounce), and the motion libraries it loads.
 - **Words**: its title, description and headlines, for the voice.
-- **Pictures**: its logo, icon and share picture, and two screenshots (the first screen and the whole page) when Chrome, Chromium, Edge or Brave is on your Mac. The screenshots are taken in a browser window of their own that nobody sees, with none of your logins or history.
+- **Logo**: the site's own mark, the one at the top of the page that links home, as an SVG in its own colours when the page draws it that way, else the largest picture of it. Never a favicon: when Spliced finds no logo it says so, and you drop one on the profile.
+- **Pictures**: up to twelve product and lifestyle pictures the page shows large, each once at its largest, with what the site says each shows. Your films can use them, so your AI needs no web access of its own. Also its icon and share picture.
+- **Screenshots**: the first screen and the whole page, when Chrome, Chromium, Edge or Brave is on your Mac. They are taken in a browser window of their own that nobody sees, with none of your logins or history. A cookie banner or sign-up box covering the page is hidden in that window, never clicked or agreed to.
 
 All of it goes into the profile's `sources/`: a page of what was read (`acme.com.site.md`) and the pictures beside it. Your AI reads them like any other file and fills the profile in. A site's colours and typefaces come over exactly; its motion is a guide, since a website's buttons move faster than a film should, so your AI takes the curve and the feel rather than the seconds. Adding the same site again replaces what was read before.
 
+Some big shops turn away anything they take for a robot. The browser says it is the Chrome it is, so most show it the page a person sees. One that still shows its gate gets one more look a moment later; if it is turned away again, Spliced says so instead of reading the gate, and asks for what to drop in by hand: the logo (an SVG or a large PNG), a screenshot of the home page and a few product pictures, or the brand book.
+
 Spliced only opens the page you give it, its stylesheets and its pictures, when you ask.
+
+## From a deck
+
+Drop a deck or brand book (a PDF) on the profile, beside a website or on its own. Spliced takes every picture out of it and its words page by page (see [The digest](#the-digest)), so your AI can use a deck's product shots and lines in a film as it would a site's.
 
 ## The digest
 
@@ -296,7 +304,7 @@ spliced profile set acme --palette "#0B0B0C ink, #F4F4F1 chalk"
 spliced profile motion acme --pace 1.2 --bounce 0 --transition "blur, whip"
 spliced profile motion import acme               # a motion tuned as Remotion code, as data both engines read
 spliced profile draft acme brand-book.pdf logo.svg    # your AI fills it in
-spliced profile draft "Acme" acme.com               # from a website: its colours, type, motion and screenshots
+spliced profile draft "Acme" acme.com               # from a website: its colours, type, motion, logo, pictures and screenshots
 spliced profile digest acme                      # its sources taken apart for your AI (digest/README.md)
 spliced profile code                             # every profile as code in remotion/src/profiles.generated.ts
 spliced profile learn acme "never bounce the logo"

@@ -7,7 +7,7 @@ import WebKit
 /// downloads, Finder.
 final class ProjectWindowController: NSWindowController, NSWindowDelegate {
     let project: URL
-    /// Where the page opens first (a route such as "#/boards/Launch"), when another window sent this one here.
+    /// Where the page opens first (a route such as "#/new/Launch"), when another window sent this one here.
     var startRoute: String?
     let server: Server
     private var web: SplicedWebView!
@@ -17,6 +17,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
     private var origin: URL?
     private let drag = DragStrip()
     private var nav = (back: false, forward: false)   // what the page last said about the tab you're in
+    private(set) var home: (label: String, route: String)?   // a plug-in's start view, for the View menu
     private var updateWatch: NSObjectProtocol?
     var importsRunning = 0
     var onClose: ((ProjectWindowController) -> Void)?
@@ -432,7 +433,11 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
             default: break
             }
             answer(Updates.shared.summary)
-        case "navState":   // the tab you're in: can it go back or forward (for the View menu)
+        case "navState":   // the tab you're in: can it go back or forward, and the start view (for the View menu)
+            home = (body["home"] as? [String: Any]).flatMap { h in
+                guard let label = h["label"] as? String, let route = h["route"] as? String, route.hasPrefix("#/") else { return nil }
+                return (label, route)
+            }
             nav = (back: body["back"] as? Bool ?? false, forward: body["fwd"] as? Bool ?? false)
             answer(true)
         case "appSettings":   // the page's Settings, Mac app: read them, and change one ({engine}, {reopen}, {install})

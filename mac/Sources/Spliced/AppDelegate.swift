@@ -1,6 +1,6 @@
 import AppKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
     private var windows: [ProjectWindowController] = []
     private var start: StartWindowController?
     private var settings: SettingsWindowController?
@@ -8,6 +8,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var launchedWithFolders = false
     private let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
     private let updateItem = NSMenuItem(title: "", action: #selector(installUpdate), keyEquivalent: "")
+    private var viewMenu: NSMenu?
+    private static let homeTag = 1
+
+    /// The View menu follows the window in front: a plug-in's start view comes first, on ⌘1, and the others move down.
+    /// AppKit asks this before it opens the menu and before it matches a key.
+    func menuNeedsUpdate(_ menu: NSMenu) { if menu === viewMenu { showHome(menu) } }
+
+    private func showHome(_ menu: NSMenu) {
+        guard let first = menu.item(withTag: Self.homeTag) else { return }
+        let home = current?.home
+        first.isHidden = home == nil
+        first.title = home?.label ?? "Home"
+        first.representedObject = home?.route
+        first.keyEquivalent = home == nil ? "" : "1"
+        var n = home == nil ? 1 : 2
+        for route in ["#/scenes", "#/studio", "#/assets"] {
+            menu.items.first { $0.representedObject as? String == route && $0.tag != Self.homeTag }?.keyEquivalent = String(n)
+            n += 1
+        }
+    }
 
     private func showUpdate() {
         let u = Updates.shared
@@ -292,6 +312,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let sep = { NSMenuItem.separator() }
 
         updateItem.isHidden = true
+        let homeItem = item("Home", #selector(goRoute), "1")
+        homeItem.tag = Self.homeTag
         menu("Spliced", [
             item("About Spliced", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
             updateItem,
@@ -338,15 +360,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
 
-        menu("View", [
+        let view = menu("View", [
             item("Back", #selector(goBack), "["),
             item("Forward", #selector(goForward), "]"),
             item("Recently Viewed…", #selector(showRecent), "y"),
             sep(),
+            homeItem,
             item("Library", #selector(goRoute), "1", route: "#/scenes"),
-            item("Boards", #selector(goRoute), "2", route: "#/boards"),
-            item("Studio", #selector(goRoute), "3", route: "#/studio"),
-            item("Assets", #selector(goRoute), "4", route: "#/assets"),
+            item("Studio", #selector(goRoute), "2", route: "#/studio"),
+            item("Assets", #selector(goRoute), "3", route: "#/assets"),
             sep(),
             item("Reload", #selector(reloadPage), "r"),
             item("Actual Size", #selector(actualSize), "0"),
@@ -355,6 +377,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             sep(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ])
+
+        view.delegate = self
+        viewMenu = view
+        showHome(view)
 
         menu("Project", [
             item("Setup", #selector(goRoute), route: "#/setup"),

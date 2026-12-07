@@ -2642,7 +2642,8 @@ function navCluster() {
   $('[data-a="recent"]', el).onclick = (e) => { e.stopPropagation(); $(".rv-pop") ? closeRecent() : openRecent(); };
   $('[data-a="back"]', el).onclick = () => navStep("back");
   $('[data-a="fwd"]', el).onclick = () => navStep("fwd");
-  SP.native?.ask("navState", can);   // the View menu's Back and Forward follow the page
+  const start = SP.viewOf(SP.home());   // a plug-in's start view comes first in the Mac app's View menu, on ⌘1
+  SP.native?.ask("navState", { ...can, home: start && { label: start.label, route: SP.homeHash() } });   // the View menu follows the page
   return el;
 }
 function closeRecent() { const p = $(".rv-pop"); if (!p) return; p.remove(); $('.tab-nav [data-a="recent"]')?.classList.remove("on"); }

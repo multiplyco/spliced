@@ -129,7 +129,7 @@ SP.view({
 });
 ```
 
-With `home: true` the view is where the app opens: with no address, in a new tab (the **+** and <kbd>Alt</kbd> <kbd>T</kbd>), when the last tab is closed, and from the logo. Tabs someone had open stay as they were. The first plug-in to ask has it; a second is told so in the console. `top: true` puts its link at the top of the sidebar, above the Library, in the order the views were made.
+With `home: true` the view is where the app opens: with no address, in a new tab (the **+** and <kbd>Alt</kbd> <kbd>T</kbd>), when the last tab is closed, and from the logo. In the Mac app it also comes first in the View menu, on <kbd>⌘</kbd><kbd>1</kbd>, with the app's own views after it. Tabs someone had open stay as they were. The first plug-in to ask has it; a second is told so in the console. `top: true` puts its link at the top of the sidebar, above the Library, in the order the views were made.
 
 Its `id` is lower case letters and dashes, and never one of the app's own views: one that is, or one already taken, is refused (`SP.view` returns `null` and says why in the console). `render` draws the view each time its address is opened, the way the app's own views draw: a `.view-head` with an `h1` first, so its `explain` (a title and two or three lines, as in `web/explain.js`) is placed under the heading the first time someone opens it. A view that fails to draw says so in a sentence in its place. While it is on screen, `SP.context().view` is its `id`, and `SP.context.set` adds what it shows.
 

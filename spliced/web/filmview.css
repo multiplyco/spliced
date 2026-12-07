@@ -207,9 +207,7 @@ html:not(.dark) .icon-btn.on.volt { color: var(--splice-text) !important; }
 .tabs-view { display: contents; }
 .fv-xbtn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--splice-border); color: var(--splice-text); font: 500 12.5px/1 var(--sans); white-space: nowrap; }
 .fv-xbtn:hover { background: var(--splice-bg-hover); }
-.fv-xbtn kbd { border: 0; background: none; padding: 0; font: 500 11.5px/1 var(--sans); letter-spacing: 0.02em; color: var(--splice-text-tertiary); }
 .fv-xbtn.primary { background: var(--splice-accent); box-shadow: none; color: var(--splice-on-accent); font-weight: 600; }
-.fv-xbtn.primary kbd { color: rgb(11 11 12 / 0.55); }
 .fv-xbtn[disabled] { opacity: 0.75; cursor: default; }
 .fv-xbtn .i { width: 14px; height: 14px; }
 .fv-colbtn { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--splice-text-tertiary); }

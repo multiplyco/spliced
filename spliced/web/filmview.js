@@ -1620,7 +1620,7 @@ function paintExport() {
   const busy = exporting && exporting.slug === P.slug;
   b.disabled = !!exporting;
   const k = KB.get("export").map(KB.label);
-  b.innerHTML = busy ? `${icon("loader")}Rendering${exporting.progress != null ? ` ${Math.round(exporting.progress * 100)}%` : "…"}` : `Export<kbd>${esc((k[0] || "").replace(/\s+/g, ""))}</kbd>`;
+  b.innerHTML = busy ? `${icon("loader")}Rendering${exporting.progress != null ? ` ${Math.round(exporting.progress * 100)}%` : "…"}` : "Export";
   b.title = `${R && !R.live ? "Export: save the film as a file" : "Export: render the whole film and save it as a file"} (${k.join(" or ")})`;
   b.classList.toggle("primary", !busy && !waiting().length && !!R);
 }

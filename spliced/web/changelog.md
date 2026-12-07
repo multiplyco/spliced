@@ -15,7 +15,7 @@ Settings takes the whole window now. The sections are listed at the left, with *
 2026-12-07
 *The house in the title row goes to where the app opens; on a film the sidebar opens only when you ask.*
 
-In Studio and on a film, the sidebar no longer slides out when the pointer reaches the left edge: the button at the start of the title row opens it. **Export** is just the word now, with its shortcut in the tooltip.
+In Studio and on a film, the sidebar no longer slides out when the pointer reaches the left edge: the button at the start of the title row opens it. **Export** is just the word now, with its shortcut in the tooltip. The list of keyboard shortcuts closes with a click anywhere.
 
 ## ⌘K for a collection and for work that waits
 2026-12-07

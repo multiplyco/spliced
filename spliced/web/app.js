@@ -2402,13 +2402,21 @@ document.addEventListener("keydown", (e) => {
   else if (KB.is(e, "time")) $("#tc")?.click();
   else if (KB.is(e, "seekBack") || KB.is(e, "seekFwd")) { e.preventDefault(); video.currentTime = clampN(video.currentTime + (KB.is(e, "seekBack") ? -1 : 1) * (e.shiftKey ? 0.1 : 1), loopRange[0], loopRange[1] - 0.001); }
 });
-// the shortcuts sheet (?) shows the bindings as they are now
+// the shortcuts sheet (?) shows the bindings as they are now. A click anywhere closes it, on it too, unless the click
+// is on a control in it; Escape closes it as well
+function helpClick(e) {
+  const el = $(".help");
+  if (el?.contains(e.target) && e.target.closest("a, button, input, select, textarea")) return;
+  el?.remove();
+  document.removeEventListener("click", helpClick, true);   // (closed by Escape or ?: the next click clears this)
+}
 function toggleHelp() {
   const x = $(".help"); if (x) { x.remove(); return; }
   const groups = [...new Set(KB.DEFS.map((d) => d[0]))];
   const el = h(`<div class="help">${groups.map((g) => `<h3>${esc(g)}</h3><dl>${KB.DEFS.filter((d) => d[0] === g).map((d) => `<dt>${KB.keycaps(d[1])}</dt><dd>${esc(d[2])}</dd>`).join("")}</dl>`).join("")}<p class="help-foot"><a href="#/settings?sec=keys">Change them in Settings</a></p></div>`);
   $("a", el).onclick = () => el.remove();
   document.body.append(el);
+  document.addEventListener("click", helpClick, true);   // (capture: the click that opened it has already passed)
 }
 
 /* ---------- Studio's grid (build.js) and New film (sketch.js) ---------- */

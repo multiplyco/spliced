@@ -5,7 +5,7 @@ section: app
 order: 8
 ---
 
-<kbd>?</kbd> opens this list inside the app, showing the bindings as they are on your machine. You can change any of them in Settings: click a shortcut, then press the key you want.
+<kbd>?</kbd> opens this list inside the app, showing the bindings as they are on your machine; a click anywhere, or <kbd>Esc</kbd>, closes it. You can change any of them in Settings: click a shortcut, then press the key you want.
 
 ## Everywhere
 

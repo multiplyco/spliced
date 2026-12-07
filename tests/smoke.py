@@ -368,6 +368,16 @@ def plugin_seams(browser, tmp, env):
         page.click('#tabs [data-a="home"]')
         page.wait_for_function("() => location.hash === SP.homeHash()", timeout=5000)
         check("on a film the left edge opens nothing, and Home in the title row goes to the start view", not peek, "")
+        # the shortcuts sheet closes on any click that isn't on a control in it, and on Escape
+        gone = []
+        for close in (lambda: page.click(".help dd >> nth=0"), lambda: page.mouse.click(5, 450), lambda: page.keyboard.press("Escape"), lambda: page.click(".help-foot a")):
+            page.keyboard.press("?")
+            page.wait_for_selector(".help", timeout=3000)
+            close()
+            page.wait_for_timeout(200)
+            gone.append(page.evaluate("() => !document.querySelector('.help')"))
+        check("the keyboard shortcuts sheet closes on a click on it, outside it, Escape, and its link goes to Settings",
+              gone == [True] * 4 and page.evaluate("() => location.hash") == "#/settings?sec=keys", str(gone))
         page.evaluate("() => { location.hash = '#/studio/demo' }")
         page.wait_for_selector('#tabs-view [data-a="export"]', timeout=10000)
         with page.expect_download(timeout=10000) as dl4:

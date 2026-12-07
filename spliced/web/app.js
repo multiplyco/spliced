@@ -382,14 +382,19 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme
 
 /* ---------- toast ---------- */
 let toastT;
-/* toast(msg, ms, actions): actions = [{label, run}] adds small buttons (Undo, Open) and keeps the toast clickable */
-function toast(msg, ms = 1600, actions = null) {
+/* toast(msg, ms, actions, kind): actions = [{label, run}] adds small buttons (Undo, Open) and keeps the toast clickable.
+   kind "error" marks something that went wrong (its dot is red), "done" something finished; with no kind, a message that
+   starts by saying it couldn't, failed or isn't there is an error */
+const TOAST_ERR = /^(couldn['’]t|could not|can['’]t|cannot|failed|error|nothing (?:was|could)|no such)\b|\b(failed|couldn['’]t|can['’]t)\b[^.]*:/i;
+function toast(msg, ms = 1600, actions = null, kind = null) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  t.classList.toggle("err", kind ? kind === "error" : TOAST_ERR.test(String(msg)));
   t.classList.toggle("has-act", !!(actions && actions.length));
   for (const a of actions || []) { const b = h(`<button>${esc(a.label)}</button>`); b.onclick = () => { t.classList.remove("show"); a.run(); }; t.append(b); }
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), actions && actions.length ? Math.max(ms, 4200) : ms);
 }
-window.crToast = (msg, ms, actions) => toast(msg, ms, actions);  // for imports.js, assets.js, styles.js (window.toast is the #toast element)
+window.crToast = (msg, ms, actions, kind) => toast(msg, ms, actions, kind);
+SP.filmBrief = (slug, profile) => filmBrief(slug, profile ?? window.Profiles.NONE);   // a reference film's build brief, for a plug-in (core.js)  // for imports.js, assets.js, styles.js (window.toast is the #toast element)
 // for profiles.js: the app's menus, copying, and a scene by its key with its thumbnail
 Object.assign(window.CR, { menu: (...a) => menu(...a), copy: (...a) => copy(...a), scene: (k) => BY_KEY[k], scenes: () => SCENES,
   films: () => Object.values(FILMS).filter((f) => f.file && f.slug !== "uploads" && f.slug !== "system-moves").map((f) => { const best = [...f.scenes].sort((a, b) => (b.steal || 0) - (a.steal || 0))[0]; return { slug: f.slug, title: f.title, thumb: best ? frameThumb(f.file, (best.start + best.end) / 2) : "" }; }),
@@ -612,7 +617,7 @@ function syncHash() {
 function route() {
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
-  const view = parts[0] || "scenes";
+  const view = parts[0] || SP.home();   // (no address: the view the app opens on, the Library unless a plug-in's view asked)
   return { view, parts, qs: qs || "" };
 }
 let trackedView = null;
@@ -633,7 +638,7 @@ function onHash() {
     return;
   }
   closeDetail(false);
-  ui.base = location.hash || "#/scenes";
+  ui.base = location.hash || SP.homeHash();
   if (r.view === "scenes") queryToFilters(r.qs);
   renderBase(ui.base);
 }
@@ -641,7 +646,7 @@ let lastPath = null;
 function renderBase(hash) {
   const [path] = hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
-  const view = parts[0] || "scenes";
+  const view = parts[0] || SP.home();
   const kit = view === "film" && parts[1] === "system-moves";
   const navOn = view === "scenes" && ui.coll ? "" : view === "film" ? (kit ? "moves" : "films") : view;
   document.querySelectorAll("#views a[data-view]").forEach((a) => a.classList.toggle("on", a.dataset.view === navOn));
@@ -1506,19 +1511,33 @@ function buildPrompt(name) {
 /* A whole reference film as one prompt: recreate it as closely as possible, scene by scene, in its own look rather
    the project's (the make-film skill's "A study of one film"). The board and film it asks for pair every beat with
    its scene in Build. */
+/* A reference film's build brief: the prompt that has the person's AI rebuild it beat by beat, as a study ("none": as
+   it is) or in a profile, for the engine the project's films are made with. SP.filmBrief(slug, profile) gives it to a
+   plug-in (core.js). */
+const evenPx = (x) => Math.max(2, Math.round(x / 2) * 2);
+function filmFormat(f) {   // a new HyperFrames film's WIDTHxHEIGHT, from the reference's size or its aspect ("9x16")
+  const [w, h] = f.width && f.height ? [f.width, f.height] : String(f.format || "16x9").split("x").map(Number);
+  if (!(w > 0 && h > 0)) return "1920x1080";
+  return w >= h ? `1920x${evenPx(1920 * h / w)}` : `${evenPx(1920 * w / h)}x1920`;
+}
 function filmBrief(slug, choice = window.Profiles.NONE) {
   const P = window.Profiles, v = P.resolve(choice), asIs = v === P.NONE, prof = asIs ? null : P.get(v);
-  const f = FILMS[slug], sig = f.style_signature || {}, board = asIs ? `Study: ${f.title}` : `${f.title}, in ${prof.name}`, film = `${slug}-${asIs ? "study" : v}`.slice(0, 48);
+  const f = FILMS[slug]; if (!f) return "";
+  const sig = f.style_signature || {}, board = asIs ? `Study: ${f.title}` : `${f.title}, in ${prof.name}`, film = `${slug}-${asIs ? "study" : v}`.slice(0, 48);
   const tempo = f.tempo ? [[f.tempo.bpm && `${Math.round(f.tempo.bpm)} bpm`, f.tempo.avg_shot_s && `a cut every ${f.tempo.avg_shot_s}s on average`].filter(Boolean).join(", "), f.tempo.notes].filter(Boolean).join(". ") : "";
+  const hf = SPLICED.engine === "hyperframes", skill = hf ? "/make-film-hf" : "/make-film", where = hf ? "as a HyperFrames film written as code" : "in remotion/";
+  const boardCmd = `${SP.cmd("board")} new "${board}" --from-film ${slug}${asIs ? "" : ` --style ${v} --motion ${prof.motion.base}`}`;
   return [
     ...(asIs ? [
-      `/make-film Recreate the reference film "${f.title}" (${f.brand}) as closely as you can, in remotion/.`,
-      `Match it scene by scene: the same scenes in the same order, each the same length, with the same framing, layout, type, palette, copy, motion, cuts and pacing. This is a study of the film: don't move it into a profile, house style or motion profile of the project's, and don't add what it doesn't have. Follow "A study of one film" in the make-film skill.`,
+      `${skill} Recreate the reference film "${f.title}" (${f.brand}) as closely as you can, ${where}.`,
+      `Match it scene by scene: the same scenes in the same order, each the same length, with the same framing, layout, type, palette, copy, motion, cuts and pacing. This is a study of the film: don't move it into a profile, house style or motion profile of the project's, and don't add what it doesn't have. Follow "${hf ? "A film from a reference" : "A study of one film"}" in the ${skill.slice(1)} skill.`,
     ] : [
-      `/make-film Rebuild the reference film "${f.title}" (${f.brand}) scene by scene in the profile ${prof.name}, in remotion/.`,
-      `Keep its structure: the same scenes in the same order, each the same length, with the same choreography, cuts and pacing. Change its look to the profile's: read \`${SP.cmd("profile", "show", v)}\` first; its palette, type, stage, rules and motion (built on \`${prof.motion.base}\`) replace the film's.`,
+      `${skill} Rebuild the reference film "${f.title}" (${f.brand}) scene by scene in the profile ${prof.name}, ${where}.`,
+      `Keep its structure: the same scenes in the same order, each the same length, with the same choreography, cuts and pacing. Change its look to the profile's: read \`${SP.cmd("profile", "show", v)}\` first; its palette, type, stage, rules and motion (built on \`${prof.motion.base}\`) replace the film's.${hf ? ` Follow "A film from a reference" in the ${skill.slice(1)} skill.` : ""}`,
     ]),
-    `Set it up so Spliced pairs every beat with its scene: ${SP.cmd("board")} new "${board}" --from-film ${slug}${asIs ? "" : ` --style ${v} --motion ${prof.motion.base}`}, then ${SP.cmd("film")} new ${film} --board "${board}" (skip whichever already exists). Build then plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`,
+    hf
+      ? `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} kit ${film} --board "${board}" --profile ${asIs ? "none" : v} --format ${filmFormat(f)} (skip whichever already exists). Its STORYBOARD.md then has one frame per scene, in order, each naming its composition and the scene it borrows: build them in that order, each as long as its scene. Build plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`
+      : `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} new ${film} --board "${board}" (skip whichever already exists). Build then plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`,
     `The reference: ${f.file}, ${ts(f.duration)}, ${f.format || ""}${f.fps ? `, ${f.fps} fps` : ""}. Its breakdown: library/references/${slug}/breakdown.md. Each scene's frames: library/references/${slug}/scenes/<id>.jpg. Look at a scene's frames before building it.`,
     "", `# Film: ${f.title}`, "",
     f.summary || "",
@@ -2403,7 +2422,7 @@ function renderSettings() {
       <div class="set-row"><div><b>Glossary</b><span>Beat, board, take, bed, stem and the rest, in plain terms</span></div><button class="icon-btn sm" data-a="glossary">Open it</button></div>
       <div class="set-row"><div><b>View explainers</b><span>The few lines under a view's heading the first time you open it</span></div><button class="icon-btn sm" data-a="explainers">Show them again</button></div>
     </section>
-    <section><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file. NASA and Openverse footage needs no key.</p><div class="set-apikeys"></div></section>
+    <section><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file.${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-apikeys"></div></section>
     <section><h2>Links</h2><p class="set-lead set-signin-what"></p>
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </section>
@@ -2505,6 +2524,7 @@ function renderSettings() {
   // service keys (apikeys.py): pasted here, saved in .env, never shown again
   const keyList = $(".set-apikeys", page);
   window.ApiKeys.list().then((keys) => {
+    if (!keys.length) { keyList.closest("section")?.remove(); return; }   // every service is turned off here (a plug-in: SP.allows)
     for (const k of keys) {
       const row = h(`<div class="set-row"><div><b>${esc(k.name)}</b><span>${esc(k.what)}</span></div></div>`);
       row.append(window.ApiKeys.control(k));
@@ -2593,6 +2613,7 @@ document.addEventListener("keydown", (e) => {
     if (filmHero && KB.is(e, "moment")) { e.preventDefault(); saveMoment(filmHero.f, filmHero.video.currentTime || 0, $('[data-a="moment"]')); return; }
     if (route().view === "build" && window.HW && !e.metaKey && !e.ctrlKey && !e.repeat) hwKey(e);
     if (route().view === "assets" && !e.metaKey && !e.ctrlKey && window.AssetsView?.onKey?.(e)) return;
+    if (route().view === "build" && KB.is(e, "export") && build.exportKey()) { e.preventDefault(); return; }   // Export (⌘E)
     if (!e.metaKey && !e.ctrlKey) build.onKey(e); return;
   }
   const s = BY_KEY[detailKey], f = FILMS[s.film];
@@ -2694,8 +2715,8 @@ const saveTabs = () => localStorage.setItem(TABS_KEY, JSON.stringify(tabs));
 const curTab = () => tabs.list.find((t) => t.id === tabs.active) || tabs.list[0];
 const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], boards: ["Boards", "layout-list"], build: ["Build", "list-video"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
 function tabInfo(hash) {
-  const [path] = (hash || "#/scenes").replace(/^#\/?/, "").split("?");
-  const p = path.split("/").filter(Boolean).map(decodeURIComponent), v = p[0] || "scenes";
+  const [path] = (hash || SP.homeHash()).replace(/^#\/?/, "").split("?");
+  const p = path.split("/").filter(Boolean).map(decodeURIComponent), v = p[0] || SP.home();
   if (v === "scene") { const x = BY_KEY[`${p[1]}/${p[2]}`]; return [x ? x.title : `${p[1]}/${p[2]}`, x?.upload ? "image" : "film"]; }
   if (v === "film") return p[1] === "system-moves" ? ["Kit moves", "sparkles"] : [FILMS[p[1]]?.title || p[1], "film"];
   if (v === "boards" && p[1]) return [p[1], "layout-list"];
@@ -2703,11 +2724,12 @@ function tabInfo(hash) {
   if (v === "build" && p[1]) return [prodTitles[p[1]] || p[1], "list-video"];
   if (v === "scenes" && hash.includes("?") && new URLSearchParams(hash.split("?")[1]).get("collection")) return [new URLSearchParams(hash.split("?")[1]).get("collection"), "images"];
   if (v === "scenes" && hash.includes("?")) { const q = new URLSearchParams(hash.split("?")[1]); const bits = [q.get("q"), ...[...q.keys()].filter((k) => !["q", "sort"].includes(k)).map((k) => q.get(k))].filter(Boolean); if (bits.length) return [`Library: ${bits.join(", ")}`.slice(0, 60), "library-big"]; }
-  return VIEW_TAB[v] || ["Spliced", "library-big"];
+  const pv = SP.viewOf(v);   // a plug-in's view: its own name and icon (SP.view)
+  return VIEW_TAB[v] || (pv ? [pv.label, pv.icon || "sparkles"] : ["Spliced", "library-big"]);
 }
 function tabId() { return randomHex(3); }
 function openTab(hash, { background = false } = {}) {
-  const t = { id: tabId(), hash, base: hash.startsWith("#/scene/") ? (curTab()?.base || ui.base || "#/scenes") : null, scroll: 0 };
+  const t = { id: tabId(), hash, base: hash.startsWith("#/scene/") ? (curTab()?.base || ui.base || SP.homeHash()) : null, scroll: 0 };
   // like a browser: a background tab goes after the ones already opened from this tab, a new tab right after this one
   const i = tabs.list.findIndex((x) => x.id === tabs.active);
   let at = i + 1;
@@ -2727,7 +2749,7 @@ function switchTab(id) {
   setTimeout(() => { tabSwitching = false; const m = $("#main"); if (m && t.scroll) m.scrollTop = t.scroll; }, 250);
 }
 function closeTab(id) {
-  if (tabs.list.length === 1) { const t = tabs.list[0]; if (t.hash !== "#/scenes") { t.hash = "#/scenes"; saveTabs(); location.hash = "#/scenes"; } return; }
+  if (tabs.list.length === 1) { const t = tabs.list[0], home = SP.homeHash(); if (t.hash !== home) { t.hash = home; saveTabs(); location.hash = home; } return; }
   const i = tabs.list.findIndex((x) => x.id === id); if (i < 0) return;
   tabs.list.splice(i, 1);
   if (tabs.active === id) switchTab(tabs.list[Math.min(i, tabs.list.length - 1)].id); else { saveTabs(); paintTabs(); }
@@ -2751,7 +2773,7 @@ function paintTabs() {
     bar.append(el);
   }
   const add = h(`<button class="tab-add" title="New tab (${esc(KB.get("newTab").map(KB.label).join(" or "))})" aria-label="New tab">${icon("plus")}</button>`);
-  add.onclick = () => openTab("#/scenes");
+  add.onclick = () => openTab(SP.homeHash());
   bar.append(add);
   const up = updatePill(); if (up) bar.append(up);
   topEnd(bar);
@@ -2767,7 +2789,7 @@ function topEnd(bar = $("#tabs")) {
 }
 document.addEventListener("sp:top-items", () => topEnd());
 function initTabs() {
-  if (!tabs) tabs = { list: [{ id: tabId(), hash: location.hash || "#/scenes", base: null, scroll: 0 }] };
+  if (!tabs) tabs = { list: [{ id: tabId(), hash: location.hash || SP.homeHash(), base: null, scroll: 0 }] };
   if (!tabs.list.some((t) => t.id === tabs.active)) tabs.active = tabs.list[0].id;
   const t = curTab();
   if (location.hash && location.hash !== t.hash) t.hash = location.hash; else if (!location.hash) history.replaceState(null, "", t.hash);
@@ -2794,13 +2816,13 @@ document.addEventListener("click", (e) => { if (!(e.metaKey || e.ctrlKey) || !ta
 document.addEventListener("auxclick", (e) => { if (e.button !== 1 || !tabs || e.target.closest(".tab")) return; const t = tabTarget(e); if (!t) return; e.preventDefault(); e.stopPropagation(); openTab(t, { background: true }); }, true);
 document.addEventListener("keydown", (e) => {
   if (!tabs || /input|textarea|select/i.test(e.target.tagName) || KB.recording) return;
-  if (KB.is(e, "newTab")) { e.preventDefault(); openTab("#/scenes"); }
+  if (KB.is(e, "newTab")) { e.preventDefault(); openTab(SP.homeHash()); }
   else if (KB.is(e, "closeTab")) { e.preventDefault(); closeTab(tabs.active); }
   else if (KB.is(e, "nextTab")) { e.preventDefault(); stepTab(1); }
   else if (KB.is(e, "prevTab")) { e.preventDefault(); stepTab(-1); }
   else if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code)) { const t = tabs.list[+e.code.slice(5) - 1]; if (t) { e.preventDefault(); switchTab(t.id); } }
 }, true);
-CR.command?.({ id: "tab.new", title: "New tab", group: "Tabs", run: () => openTab("#/scenes") });
+CR.command?.({ id: "tab.new", title: "New tab", group: "Tabs", run: () => openTab(SP.homeHash()) });
 CR.command?.({ id: "tab.dup", title: "Duplicate this tab", group: "Tabs", run: () => openTab(location.hash) });
 CR.command?.({ id: "tab.close", title: "Close this tab", group: "Tabs", run: () => closeTab(tabs.active) });
 CR.command?.({ id: "tab.others", title: "Close other tabs", group: "Tabs", run: () => { tabs.list = [curTab()]; saveTabs(); paintTabs(); } });
@@ -2849,7 +2871,7 @@ function noteRecent(hash) {
   localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 40)));
 }
 window.addEventListener("hashchange", () => noteRecent(location.hash));
-setTimeout(() => noteRecent(location.hash || "#/scenes"), 0);
+setTimeout(() => noteRecent(location.hash || SP.homeHash()), 0);
 function recentKind(hash) {
   const p = hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean), v = p[0] || "scenes";
   if (v === "scene") return p[1] === "uploads" ? "Upload" : "Scene";
@@ -3282,11 +3304,12 @@ $("#q").addEventListener("input", (e) => {
   $("#board-pill").onclick = () => (document.body.classList.contains("no-tray") ? (location.hash = `#/boards/${encodeURIComponent(current)}`) : setTray(!ui.trayOpen));
   window.addEventListener("hashchange", onHash);
   initTabs();
-  if (!location.hash) history.replaceState(null, "", "#/scenes");
+  if (!location.hash) history.replaceState(null, "", SP.homeHash());   // the view the app opens on (SP.home)
+  $(".brand")?.setAttribute("href", SP.homeHash());
   onHash();
   connectLive();
   window.Imports && window.Imports.mount();
-  window.Welcome?.maybe({ boards: () => state.boards });
+  if (SP.welcome()) window.Welcome?.maybe({ boards: () => state.boards });   // (a plug-in may keep it from opening by itself: SP.welcome(false))
   if (server) { SP.track("app opened", { mac_app: !!SP.native }); window.Usage?.maybe(); }   // asks once whether to share usage (web/analytics.js)
 })();
 })();

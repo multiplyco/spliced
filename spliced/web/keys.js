@@ -49,6 +49,7 @@ const DEFS = [
   ["Build", "full", "Full screen", ["f"]],
   ["Build", "sound", "Sound on / off", ["m"]],
   ["Build", "reload", "Reload the plan and renders", ["r"]],
+  ["Build", "export", "Export: save the film as a file", ["Meta+e"]],
   ["Build", "bTime", "Copy the time with the beat", ["t"]],
   ["Sounds", "sPlay", "Play / pause", [" "]],
   ["Sounds", "sNext", "Next sound", ["ArrowDown", "]"]],

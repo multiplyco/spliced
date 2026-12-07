@@ -110,7 +110,7 @@ function draw(main) {
   main.innerHTML = "";
   const nv = all.filter((a) => a.type !== "audio" && match(a, "view")).length, ns = all.filter((a) => a.type === "audio" && match(a, "view")).length;
   const head = h(`<div class="view-head"><h1>Assets</h1><div class="seg as-view" id="as-view"><button data-v="visuals" class="${f.view === "visuals" ? "on" : ""}">${icon("image")}Visuals<span class="c">${nv}</span></button><button data-v="sound" class="${f.view === "sound" ? "on" : ""}">${icon("audio-lines")}Sound<span class="c">${ns}</span></button></div><span class="spacer"></span>
-    <label class="as-search" title="${f.view === "sound" ? "Names, prompts and notes of the films' sounds" : "Your films' stills and clips, and below them photos and clips from free libraries (Pexels, Pixabay, Unsplash, NASA, Openverse) to add to a film"}">${icon("search")}<input placeholder="${f.view === "sound" ? "Search sounds" : "Search assets and free libraries"}" value="${esc(f.q)}" spellcheck="false"></label>
+    <label class="as-search" title="${f.view === "sound" ? "Names, prompts and notes of the films' sounds" : stockOn() ? "Your films' stills and clips, and below them photos and clips from free libraries (Pexels, Pixabay, Unsplash, NASA, Openverse) to add to a film" : "Your films' stills and clips"}">${icon("search")}<input placeholder="${f.view === "sound" ? "Search sounds" : stockOn() ? "Search assets and free libraries" : "Search assets"}" value="${esc(f.q)}" spellcheck="false"></label>
     <button class="icon-btn sm solid" data-a="upload" title="Add your own files to a film from this computer (or drop them anywhere here)">${icon("upload")}Upload</button></div>`);
   $('[data-a="upload"]', head).onclick = (e) => uploadPop(e.currentTarget, main);
   head.querySelectorAll("#as-view button").forEach((b) => (b.onclick = () => { if (f.view === b.dataset.v) return; f.view = b.dataset.v; f.kind = "all"; writeHash(); if (f.view !== "sound") stop(); draw(main); }));
@@ -133,7 +133,7 @@ function draw(main) {
   $(".as-search input", head).onkeydown = (e) => { if (e.key === "Enter") { clearTimeout(extT); f.q = e.target.value.trim(); writeHash(); draw(main); searchExt(main, true); } };
   let qT; $(".as-search input", head).oninput = (e) => { clearTimeout(qT); qT = setTimeout(() => { f.q = e.target.value.trim(); writeHash(); const pos = e.target.selectionStart; draw(main); const inp = $(".as-search input", main); inp.focus(); inp.setSelectionRange(pos, pos); clearTimeout(extT); extT = setTimeout(() => searchExt(main), 450); }, 200); };
 
-  const ext = f.view === "visuals" && f.q.length >= 2;   // a search in Visuals reaches the free libraries too
+  const ext = f.view === "visuals" && f.q.length >= 2 && stockOn();   // a search in Visuals reaches the free libraries too (unless a plug-in turned stock off)
   if (!list.length) {
     main.append(h(`<div class="empty${ext ? " sm" : ""}">${ext ? `Nothing in the films' assets matches “${esc(f.q)}”.` : `Nothing here with these filters.${f.source === "generated" ? " Made for the films means Higgsfield, ElevenLabs, Blender and sounds made in code; pick <b>All assets</b> to see everything." : ""}`}</div>`));
     if (ext) extSection(main); else if (f.view === "sound") main.append(playerBar());
@@ -405,8 +405,9 @@ const extCache = new Map();   // "q|kind" -> {loading, results, errors, missing}
 let extT = 0, srcs = null, target = localStorage.getItem("cr.stockFilm") || "";
 const extKinds = () => f.kind === "still" ? ["photo"] : f.kind === "clip" ? ["video"] : ["video", "photo"];
 const extKey = () => `${f.q.toLowerCase()}|${extKinds().join(",")}`;
+const stockOn = () => window.SP?.allows?.("stock") !== false;   // a plug-in may turn the free libraries off (SP.allows)
 async function searchExt(main, now) {
-  if (f.view !== "visuals" || f.q.length < 2) return;
+  if (f.view !== "visuals" || f.q.length < 2 || !stockOn()) return;
   const key = extKey(); if (extCache.has(key) && !now) return paintExt();
   const q = f.q, kinds = extKinds();
   if (!srcs) { extCache.set(key, { loading: true }); paintExt(); try { srcs = (await (await fetch("/api/stock/sources")).json()).sources; } catch { srcs = []; } }
@@ -559,7 +560,7 @@ async function reload(main) {
 // files dropped on Assets go into a film, not the Library (app.js asks first)
 function drop(files) { uploadAssets(files, $("#main")); return true; }
 window.CR?.command({ id: "as.up", title: "Upload into a film's assets…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => { const b = $('[data-a="upload"]'); if (b) uploadPop(b, $("#main")); }, 500); } });
-window.CR?.command({ id: "as.stock", title: "Search assets and free libraries…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => $(".as-search input")?.focus(), 500); } });
+if (stockOn()) window.CR?.command({ id: "as.stock", title: "Search assets and free libraries…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => $(".as-search input")?.focus(), 500); } });
 function stop() { closeUpPop(); delete document.body.dataset.dropFilm; if (audio) { audio.onended = null; audio.pause(); audio = null; } cur = -1; now = null; cancelAnimationFrame(raf); durObs?.disconnect(); }
 window.CR?.command({ id: "as.go", title: "Go to Assets", group: "Go to", run: () => (location.hash = "#/assets") });
 window.CR?.command({ id: "as.hf", title: "Assets: Higgsfield generations", group: "Go to", run: () => (location.hash = "#/assets?source=higgsfield") });

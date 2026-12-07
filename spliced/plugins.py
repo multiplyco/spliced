@@ -62,6 +62,18 @@ is imported when a command, the server or the MCP server needs it, and may defin
       Bring that file into the project, at that path: progress(done, total) in bytes as it comes (total may be None).
       Raises with a sentence when it can't. Run by the server in a thread of its own, one per file (bring.py), only
       after missing_media said can_bring. With no plug-in that answers, the app says the file isn't on this machine.
+  allows(capability) -> bool
+      Whether something Spliced offers may be used here: "stock" (pictures and footage from the free libraries:
+      `spliced stock`, /api/stock/*, the Assets view's free-library search, their service keys) or "voice" (a voice
+      made by a service: `spliced voice record`, `voice file` of a read that isn't a recording, the ElevenLabs key).
+      False from any plug-in turns it off; with none, or a capability it doesn't know, everything is allowed. Asked
+      each time, so an answer may change while Spliced runs. The page reads it from /api/info (SP.allows).
+  rendered(path, info)
+      A render has finished: path is the video (absolute), info {slug, engine, version, beat, span, file (project
+      path), sidecar (project path, or None), project, batch (the folder's project path, for each video of a
+      --batch render), row (its number in the batch)}. The plug-in may change the file in place (write a new one
+      beside it and os.replace it). Called once per video, by the process that rendered it: a --background render is
+      called in its own process, never twice. Its failure is said and the render is kept as it is.
 
 Spliced's tools that need packages of their own (film.py, toolbox.py: a `# /// script` header) run in an environment
 uv makes for them, where the plug-in isn't installed. prepare() names where the loaded plug-ins are in
@@ -299,6 +311,45 @@ def analytics():
         if (name, why) not in _FAILED:
             _FAILED.append((name, why))
     return {}
+
+
+CAPABILITIES = {   # what allows(capability) is asked about, and how a refusal says it
+    "stock": "Pictures and footage from the free libraries (stock) aren't available in this copy of Spliced",
+    "voice": "A voice made by a service (generated voice-over) isn't available in this copy of Spliced",
+}
+
+
+def allows(capability):
+    """Whether a capability may be used here: False when any plug-in's allows(capability) says False. True with no
+    plug-in, and when a plug-in's answer fails (said in the doctor): a plug-in never stops what Spliced does."""
+    for name, fn in hooks("allows"):
+        if not callable(fn):
+            continue
+        if _call(name, fn, capability, default=True) is False:
+            return False
+    return True
+
+
+def allowed():
+    """{capability: bool} for every capability Spliced asks about: what /api/info gives the page."""
+    return {c: allows(c) for c in CAPABILITIES}
+
+
+def refused(capability):
+    """The sentence a command or route says when a capability is turned off."""
+    return CAPABILITIES.get(capability, f"{capability} isn't available in this copy of Spliced") + "."
+
+
+def rendered(path, info):
+    """Tell every plug-in that a render finished (rendered(path, info)). Each one's failure is said on stderr and in
+    the doctor, and the render stays as it is."""
+    for name, fn in hooks("rendered"):
+        if not callable(fn):
+            continue
+        before = len(_FAILED)
+        _call(name, fn, path, dict(info))
+        if len(_FAILED) > before:
+            print(f"! The plug-in {name!r} couldn't finish with the render: {_FAILED[-1][1]}. The render is kept as it is.", file=sys.stderr)
 
 
 def agents_md(cli):

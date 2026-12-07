@@ -256,6 +256,117 @@ def whats_new_with_a_plugin(browser, tmp, env):
         log.close()
 
 
+def plugin_seams(browser, tmp, env):
+    """What a plug-in may change about the app (the stand-in): the view the app opens on, at the top of the sidebar,
+    with its own name on its tab; no Welcome sheet; stock and a generated voice turned off; an error toast that looks
+    like one; a reference's build brief for either engine. And Build's Export, which saves the render on screen."""
+    root = os.path.join(tmp, "with-plugin-seams")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    # a HyperFrames film with no render yet, and a stand-in for HyperFrames' command line (test_hf_render's), so Export renders it
+    sys.path.insert(0, HERE)
+    import test_hf_render
+    hfbin = os.path.join(tmp, "hyperframes-standin")
+    with open(hfbin, "w") as f:
+        f.write(test_hf_render.STAND_IN)
+    os.chmod(hfbin, 0o755)
+    senv = {**env, "SPLICED_PROJECT": root, "PYTHONPATH": os.path.join(HERE, "plugin_standin"), "STANDIN_DENY": "stock,voice",
+            "SPLICED_OFFLINE": "1", "HYPERFRAMES_CLI": hfbin, "HF_LOG": os.path.join(tmp, "hf-standin.log")}
+    subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "film", "specimen", "teaser"], env=senv, check=True, capture_output=True)
+    port = free_port()
+    log = open(os.path.join(tmp, "plugin-seams.log"), "w")
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+                              env=senv, stdout=log, stderr=subprocess.STDOUT)
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
+    page = ctx.new_page()
+    page.add_init_script("localStorage.setItem('cr.explainOff', '1')")   # (cr.welcomed is not set: the stand-in turns the Welcome off)
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    try:
+        for _ in range(900):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"http://localhost:{port}/app/")
+        page.wait_for_selector("#main .view-head h1:has-text('Start')", timeout=30000)
+        page.wait_for_timeout(600)
+        got = page.evaluate("""() => ({ hash: location.hash, first: document.querySelector('#views').firstElementChild?.dataset.view, lit: document.querySelector('#views a[data-view="standin-home"]').classList.contains('on'),
+            tab: document.querySelector('#tabs .tab.on span')?.textContent, icon: !!document.querySelector('#tabs .tab.on svg'), brand: document.querySelector('.brand').getAttribute('href'),
+            welcome: !!document.querySelector('.welcome, .wl-sheet, [class*="welcome"].in'), ctx: SP.context().view })""")
+        check("a plug-in's view can be the view the app opens on, at the top of the sidebar, its name and icon on its tab",
+              got["hash"] == "#/standin-home" and got["first"] == "standin-home" and got["lit"] and got["tab"] == "Start" and got["icon"] and got["brand"] == "#/standin-home" and got["ctx"] == "standin-home", str(got))
+        check("a plug-in can keep the Welcome sheet from opening by itself", not got["welcome"] and page.evaluate("() => SP.welcome()") is False, str(got))
+        page.evaluate("() => { location.hash = '#/boards' }")
+        page.wait_for_selector("#main .view-head h1:has-text('Boards')", timeout=5000)
+        page.click("#tabs .tab-add")
+        page.wait_for_selector("#main .view-head h1:has-text('Start')", timeout=5000)
+        check("a new tab opens on it", page.evaluate("() => location.hash") == "#/standin-home" and page.evaluate("() => document.querySelectorAll('#tabs .tab').length") == 2, "")
+        home = page.evaluate("() => window.Standin.home")
+        check("the page knows what a plug-in turned off", home["allows"] == {"stock": False, "voice": False}, str(home))
+        check("a plug-in gets a reference film's build brief (SP.filmBrief), for the project's engine",
+              home["ref"] and home["brief"].startswith('/make-film Recreate the reference film') and "in remotion/" in home["brief"] and f"--from-film {home['ref']}" in home["brief"], home["brief"][:200])
+        hf = page.evaluate("r => { const was = SPLICED.engine; SPLICED.engine = 'hyperframes'; try { return SP.filmBrief(r) } finally { SPLICED.engine = was } }", home["ref"])
+        check("in a HyperFrames project the brief names make-film-hf and starts the film from the board with film kit",
+              hf.startswith("/make-film-hf Recreate") and "remotion/" not in hf and f'film kit {home["ref"]}-study --board "Study: ' in hf and "--profile none --format " in hf, hf[:400])
+        # stock off: Settings has no service keys to offer, Assets searches only the project's own
+        page.evaluate("() => { location.hash = '#/settings' }")
+        page.wait_for_selector("#main .view-head h1:has-text('Settings')", timeout=5000)
+        page.wait_for_timeout(800)
+        check("with stock and a generated voice off, Settings has no Service keys", page.evaluate("() => ![...document.querySelectorAll('#main h2')].some(h => h.textContent === 'Service keys')"), "")
+        page.evaluate("() => { location.hash = '#/assets?q=city' }")
+        page.wait_for_selector("#main .as-search input", timeout=8000)
+        page.wait_for_timeout(1200)
+        a = page.evaluate("() => ({ ph: document.querySelector('#main .as-search input').placeholder, ext: !!document.querySelector('#as-ext') })")
+        check("with stock off, Assets searches the project's own assets only", a == {"ph": "Search assets", "ext": False}, str(a))
+        # Build: Export saves the render on screen under its own name; ⌘E does the same
+        page.evaluate("() => { location.hash = '#/build/demo' }")
+        page.wait_for_selector('.bx-head [data-a="export"]', timeout=10000)
+        b = page.evaluate("""() => { const b = document.querySelector('.bx-head [data-a="export"]'); return { text: b.textContent, title: b.title || b.dataset.tip || "", last: b === b.parentElement.lastElementChild } }""")
+        check("Build's header has Export, last, with its title", b["text"] == "Export" and b["title"].startswith("Save ") and "as a file" in b["title"] and b["last"], str(b))
+        with page.expect_download(timeout=10000) as dl:
+            page.click('.bx-head [data-a="export"]')
+        check("Export downloads the render on screen, under its own name", dl.value.suggested_filename == "demo-v1.mp4", dl.value.suggested_filename)
+        page.wait_for_timeout(300)
+        check("and a done toast says so", page.evaluate("() => { const t = document.querySelector('#toast'); return t.textContent.startsWith('Downloading demo-v1.mp4') && !t.classList.contains('err') }"), page.inner_text("#toast"))
+        with page.expect_download(timeout=10000) as dl2:
+            page.keyboard.press("Meta+e")
+        check("⌘E exports too", dl2.value.suggested_filename == "demo-v1.mp4", "")
+        # a film with no render: Export renders it first (in the background, with progress), then saves it
+        page.evaluate("() => { location.hash = '#/build/teaser' }")
+        page.wait_for_selector(".bx-head .nm:has-text('Kit specimen')", timeout=10000)
+        t0 = page.evaluate("() => { const b = document.querySelector('.bx-head [data-a=\"export\"]'); return b.title || b.dataset.tip || '' }")   # (the app's tooltip keeps it in data-tip while the pointer is on it)
+        check("with no render on screen, Export says it renders first", t0.startswith("Render the whole film and save it as a file"), t0)
+        with page.expect_download(timeout=60000) as dl3:
+            page.click('.bx-head [data-a="export"]')
+            page.wait_for_function("() => /Rendering/.test(document.querySelector('.bx-head [data-a=\"export\"]')?.textContent || '')", timeout=5000)
+        check("it renders the film, then saves the new render", dl3.value.suggested_filename == "teaser-v1.mp4", dl3.value.suggested_filename)
+        with open(os.path.join(tmp, "hf-standin.log")) as f:
+            asked = [json.loads(l)["args"] for l in f]
+        check("at full quality", len(asked) == 1 and asked[0][asked[0].index("--quality") + 1] == "delivery", str(asked))
+        with open(os.path.join(root, ".cache", "standin-rendered.jsonl")) as f:
+            told = [json.loads(l) for l in f]
+        check("and the plug-in's rendered() hook is told once, by the render's own process", len(told) == 1 and told[0]["info"]["slug"] == "teaser", str(told))
+        page.wait_for_selector('.bx-head [data-a="render"]', timeout=10000)
+        page.wait_for_timeout(300)
+        check("the new render is the one on screen", "v1" in page.inner_text('.bx-head [data-a="render"]'), page.inner_text('.bx-head [data-a="render"]'))
+        page.click('.bx-head [data-a="standin"]')
+        page.wait_for_timeout(200)
+        t = page.evaluate("() => { const t = document.querySelector('#toast'); return { err: t.classList.contains('err'), dot: getComputedStyle(t, '::before').backgroundColor, text: t.textContent } }")
+        page.evaluate("() => window.crToast('Saved')")
+        done = page.evaluate("() => getComputedStyle(document.querySelector('#toast'), '::before').backgroundColor")
+        check("an error toast looks different from a done toast", t["err"] and t["text"].startswith("The stand-in has nothing to do") and t["dot"] != done, str(t) + " vs " + done)
+        page.evaluate("() => window.crToast(\"Couldn't open it: gone\")")
+        check("a toast that says it couldn't is an error without being told", page.evaluate("() => document.querySelector('#toast').classList.contains('err')"), "")
+        film = ("sandboxed and lacks the 'allow-same-origin'", "Content Security policy")   # the HyperFrames film's own page, in its sandbox (preview.py), not the app
+        app_errs = [e for e in errs if not any(x in e for x in film)]
+        check("no errors with a plug-in's seams", not app_errs, "; ".join(app_errs[:3]))
+    finally:
+        page.close()
+        ctx.close()
+        server.terminate()
+        log.close()
+
+
 def main():
     show = "--show" in sys.argv
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="spliced-smoke-"))
@@ -1046,6 +1157,7 @@ def main():
                 log3.close()
             family(browser, tmp, env)
             whats_new_with_a_plugin(browser, tmp, env)
+            plugin_seams(browser, tmp, env)
             browser.close()
 
         # nothing private is reachable, by any address

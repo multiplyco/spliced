@@ -69,7 +69,7 @@ A collection is a set of scenes you gather because they share a look, a client o
 
 ## Recreate a whole film
 
-A reference film's page has **Copy build brief**: one prompt for your AI to rebuild the whole film as closely as it can. It holds the whole breakdown, every scene with its timing, what is on screen, how it moves and how to recreate it, and the film's palette, type, tempo and signature moves. It asks for a study, not a restyle: the same scenes in the same order and length, in the film's own look. Your AI starts it as a board of every scene and a film from that board, so [Build](build.md) plays each beat beside the scene it recreates.
+A reference film's page has **Copy build brief**: one prompt for your AI to rebuild the whole film as closely as it can. It holds the whole breakdown, every scene with its timing, what is on screen, how it moves and how to recreate it, and the film's palette, type, tempo and signature moves. It asks for a study, not a restyle: the same scenes in the same order and length, in the film's own look. Your AI starts it as a board of every scene and a film from that board, so [Build](build.md) plays each beat beside the scene it recreates. In a project whose films are made with HyperFrames, the brief asks for a HyperFrames film written as code, started with `spliced film kit <film> --board "<board>"`, and Build pairs its beats with the scenes the same way.
 
 ## Remove a film
 

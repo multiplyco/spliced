@@ -68,6 +68,25 @@ class Commands(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("from the stand-in (teaser)", r.stdout)
 
+    def test_a_capability_turned_off_is_said_by_the_commands(self):
+        code, out, err = cli("--project", self.root, "stock", "search", "city", STANDIN_DENY="stock")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Pictures and footage from the free libraries (stock) aren't available in this copy of Spliced.", err)
+        self.assertNotIn("Traceback", err)
+        code, out, err = cli("--project", self.root, "stock", "sources")
+        self.assertEqual(code, 0, err)
+        self.assertIn("nasa", out, "allowed again when the plug-in says so")
+        code, out, err = cli("--project", self.root, "keys", STANDIN_DENY="stock")
+        self.assertEqual(code, 0, err)
+        self.assertIn("elevenlabs", out)
+        self.assertNotIn("pexels", out, "a key for something turned off isn't offered")
+        code, out, err = cli("--project", self.root, "doctor", "--json", STANDIN_DENY="stock,voice")
+        self.assertEqual(code, 0, err)
+        rows = {r["id"]: r for r in json.loads(out)["items"]}
+        self.assertEqual((rows["stock"]["state"], rows["voice"]["state"]), ("off", "off"))
+        self.assertNotIn("key", rows["voice"], "Setup doesn't offer the key in place")
+        self.assertIn("--source recording", rows["voice"]["fix"], "a person's own recording still works")
+
     def test_no_plugins_with_the_switch(self):
         code, out, err = cli("--project", self.root, SPLICED_NO_PLUGINS="1")
         self.assertEqual(code, 0, err)
@@ -283,6 +302,54 @@ class Server(unittest.TestCase):
         self.assertEqual((failed["here"], failed["problem"], failed["can_bring"]), (False, "The stand-in's store is offline.", True))
         self.assertEqual(self.req("GET", "/api/info")[0], 200, "the server is still up")
 
+    def test_a_capability_a_plugin_turns_off_is_off_in_every_route(self):
+        """allows(capability): asked each time, so the stand-in's answer changes while the server runs (.cache/standin-deny)."""
+        deny = os.path.join(self.root, ".cache", "standin-deny")
+        os.makedirs(os.path.dirname(deny), exist_ok=True)
+        self.addCleanup(lambda: os.path.exists(deny) and os.remove(deny))
+        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": True, "voice": True})
+        self.assertIn(b'"allows": {"stock": true, "voice": true}', self.req("GET", "/api/boot.js")[2])
+        self.assertEqual({k["id"] for k in json.loads(self.req("GET", "/api/keys")[2])["keys"]}, {"elevenlabs", "pexels", "pixabay", "unsplash"})
+        with open(deny, "w") as f:
+            f.write("stock,voice")
+        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": False, "voice": False})
+        self.assertIn(b'"allows": {"stock": false, "voice": false}', self.req("GET", "/api/boot.js")[2])
+        for method, path, body in (("GET", "/api/stock/search?q=city", None), ("GET", "/api/stock/sources", None),
+                                   ("POST", "/api/stock/get", {"id": "nasa:photo:x", "film": "demo"}), ("POST", "/api/stock/key", {"source": "pexels", "value": "k" * 20})):
+            code, _, out = self.req(method, path, body)
+            self.assertEqual((code, json.loads(out).get("capability")), (403, "stock"), path)
+            self.assertIn("aren't available in this copy of Spliced", json.loads(out)["error"])
+        self.assertEqual(json.loads(self.req("GET", "/api/keys")[2])["keys"], [], "Settings, Service keys: nothing to offer")
+        code, _, out = self.req("POST", "/api/keys", {"id": "elevenlabs", "value": "k" * 30})
+        self.assertEqual(code, 400)
+        self.assertIn("generated voice-over", json.loads(out)["error"])
+        env = os.path.join(self.root, ".env")
+        if os.path.exists(env):
+            with open(env) as f:
+                self.assertNotIn("ELEVENLABS", f.read(), "nothing was written")
+
+    def test_export_downloads_a_render_and_follows_one(self):
+        """Build's Export: a render saved under its own name (Content-Disposition), and how a background render is going."""
+        code, h, body = self.req("GET", "/project/remotion/out/demo-v1.mp4?download=1")
+        self.assertEqual(code, 200)
+        self.assertEqual(h.get("content-disposition"), "attachment; filename=\"demo-v1.mp4\"; filename*=UTF-8''demo-v1.mp4")
+        code, h, _ = self.req("GET", "/project/remotion/out/demo-v1.mp4?download=1", headers={"Range": "bytes=0-9"})
+        self.assertEqual((code, h.get("content-disposition", "")[:10]), (206, "attachment"), "a ranged request is saved the same way")
+        self.assertNotIn("content-disposition", self.req("GET", "/project/remotion/out/demo-v1.mp4")[1], "played, not saved, without ?download=1")
+        self.assertNotIn("content-disposition", self.req("GET", "/project/remotion/out/nothing.mp4?download=1")[1])
+        self.assertEqual(json.loads(self.req("GET", "/api/productions/demo/render")[2]), {"job": None}, "no render started yet")
+        job = os.path.join(self.root, ".cache", "renders", "demo.json")
+        os.makedirs(os.path.dirname(job), exist_ok=True)
+        with open(os.path.join(self.root, ".cache", "renders", "demo-abc123.log"), "w") as f:
+            f.write("$ (remotion) npx remotion render\nRendered 30/120\rRendered 90/120\n\nremotion/out/demo-v2.mp4  (v2)\n")
+        with open(job, "w") as f:
+            json.dump({"id": "abc123", "slug": "demo", "started": "2026-12-04T10:00:00", "args": [], "log": ".cache/renders/demo-abc123.log", "pid": None, "exit": 0}, f)
+        got = json.loads(self.req("GET", "/api/productions/demo/render")[2])["job"]
+        self.assertEqual((got["state"], got["progress"], got["file"]), ("done", 0.75, "remotion/out/demo-v2.mp4"))
+        code, _, out = self.req("POST", "/api/productions/nobody/render", {})
+        self.assertEqual(code, 404)
+        self.assertEqual(self.req("POST", "/api/productions/demo/render", {}, headers={"Origin": "https://evil.example"})[0], 403)
+
     def test_spliceds_own_routes_come_first(self):
         code, _, body = self.req("GET", "/api/state")
         self.assertEqual(code, 200)
@@ -364,6 +431,80 @@ class Changelogs(unittest.TestCase):
             self.plugins._FAILED[:] = failed
 
 
+class Rendered(unittest.TestCase):
+    """rendered(path, info): every finished render reaches the plug-ins once, in the process that rendered it, so one
+    can change the file. HyperFrames' command line is test_hf_render's stand-in."""
+
+    def setUp(self):
+        import test_hf_render
+        self.root = support.project(self)
+        self.bin = os.path.join(os.path.dirname(self.root), "hyperframes")
+        with open(self.bin, "w") as f:
+            f.write(test_hf_render.STAND_IN)
+        os.chmod(self.bin, 0o755)
+        self.extra = {"SPLICED_OFFLINE": "1", "HYPERFRAMES_CLI": self.bin, "HF_LOG": os.path.join(os.path.dirname(self.root), "hf.log"), "STANDIN_MARK": "1"}
+        for film in ("teaser", "breaks-the-hook"):
+            code, out, err = cli("--project", self.root, "film", "specimen", film, **self.extra)
+            self.assertEqual(code, 0, err)
+
+    def seen(self):
+        try:
+            with open(os.path.join(self.root, ".cache", "standin-rendered.jsonl")) as f:
+                return [json.loads(l) for l in f]
+        except FileNotFoundError:
+            return []
+
+    def test_a_render_and_a_beat_each_reach_the_plugin_once_and_it_may_change_the_file(self):
+        code, out, err = cli("--project", self.root, "film", "render", "teaser", **self.extra)
+        self.assertEqual(code, 0, out + err)
+        got = self.seen()
+        self.assertEqual(len(got), 1, got)
+        path, info = got[0]["path"], got[0]["info"]
+        self.assertEqual(path, os.path.join(self.root, "videos", "teaser", "renders", "teaser-v1.mp4"))
+        self.assertEqual((info["slug"], info["engine"], info["version"], info["beat"], info["file"], info["sidecar"], info["batch"]),
+                         ("teaser", "hyperframes", 1, None, "videos/teaser/renders/teaser-v1.mp4", "videos/teaser/renders/teaser-v1.json", None))
+        self.assertEqual(info["project"], self.root)
+        with open(path, "rb") as f:
+            self.assertTrue(f.read().endswith(b"standin"), "the plug-in changed the file in place")
+        with open(os.path.join(self.root, "videos", "teaser", "renders", "teaser-v1.json")) as f:
+            self.assertEqual(json.load(f)["version"], 1, "the sidecar is written before the plug-in is told")
+        beat = json.loads(subprocess.run([sys.executable, "-c", "import json,sys; sys.path.insert(0, sys.argv[1]); import film; print(json.dumps(film.production('teaser')['beats'][0]['id']))", support.TOOLS],
+                                         capture_output=True, text=True, env=environ(GOOD, SPLICED_PROJECT=self.root)).stdout)
+        code, out, err = cli("--project", self.root, "film", "render", "teaser", "--beat", beat, **self.extra)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual([g["info"]["beat"] for g in self.seen()], [None, beat])
+
+    def test_each_video_of_a_batch(self):
+        rows = os.path.join(os.path.dirname(self.root), "rows.json")
+        with open(rows, "w") as f:
+            json.dump([{"title": "One"}, {"title": "Two"}], f)
+        code, out, err = cli("--project", self.root, "film", "render", "teaser", "--batch", rows, **self.extra)
+        self.assertEqual(code, 0, out + err)
+        got = sorted(self.seen(), key=lambda g: g["info"]["row"])
+        self.assertEqual([(g["info"]["row"], g["info"]["batch"], os.path.basename(g["path"])) for g in got],
+                         [(0, "videos/teaser/renders/teaser-batch-1", "0.mp4"), (1, "videos/teaser/renders/teaser-batch-1", "1.mp4")])
+
+    def test_a_background_render_is_told_once_by_the_process_that_rendered(self):
+        code, out, err = cli("--project", self.root, "film", "render", "teaser", "--background", **self.extra)
+        self.assertEqual(code, 0, out + err)
+        for _ in range(600):
+            code, out, err = cli("--project", self.root, "film", "render-status", "teaser", **self.extra)
+            if "finished" in out or "failed" in out:
+                break
+            time.sleep(0.1)
+        self.assertIn("finished", out, out + err)
+        got = self.seen()
+        self.assertEqual(len(got), 1, got)
+
+    def test_a_plugin_that_fails_keeps_the_render(self):
+        code, out, err = cli("--project", self.root, "film", "render", "breaks-the-hook", **self.extra)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("The plug-in 'standin' couldn't finish with the render", err)
+        self.assertIn("The render is kept as it is.", err)
+        self.assertNotIn("Traceback", err)
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "videos", "breaks-the-hook", "renders", "breaks-the-hook-v1.mp4")))
+
+
 class NoPlugins(unittest.TestCase):
     def test_the_page_is_the_same_with_none(self):
         """With no plug-in, /app/ is index.html as it is, and /api/info says there are none."""
@@ -376,6 +517,8 @@ class NoPlugins(unittest.TestCase):
             self.assertEqual(plugins.agents_md("spliced"), "")
             self.assertEqual(plugins.changelogs(), [], "What's new is Spliced's list alone")
             self.assertIsNone(plugins.missing_media("reference/away.mp4"), "nothing knows a missing file: the app says it isn't here")
+            self.assertEqual(plugins.allowed(), {"stock": True, "voice": True}, "with no plug-in, everything Spliced offers is allowed")
+            plugins.rendered("/nowhere.mp4", {"slug": "x"})   # nobody to tell: nothing happens
         finally:
             plugins._LOADED = was
 

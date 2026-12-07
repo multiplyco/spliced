@@ -16,6 +16,10 @@ A HyperFrames film plays live from its code until it has a render, and **Live** 
 
 Under the film, the beat bar shows every beat in order. Below it are the film's tabs: Beats, Notes, Script, Sound and Assets.
 
+## Export
+
+**Export**, at the right of the film's header, saves the render on screen as a file: in the Mac app it goes into your Downloads folder and is shown in Finder; in a browser it downloads. With no render on screen (none yet, or the live preview), Export renders the whole film first, at full size, and the button shows how far it has come; you can keep working meanwhile. <kbd>⌘E</kbd> does the same.
+
 ## Play through, or loop a beat
 
 Build plays the film through, and the beat bar follows the playhead. **Loop beat** (<kbd>L</kbd>) plays the selected beat over and over instead, and <kbd>L</kbd> again goes back to playing through.
@@ -69,6 +73,7 @@ Your AI sets the first three as it works. You set `changes` and `approved`.
 | <kbd>M</kbd> | Sound on or off |
 | <kbd>F</kbd> | Full screen |
 | <kbd>R</kbd> | Reload the plan and the renders |
+| <kbd>⌘E</kbd> | Export: save the film as a file |
 | <kbd>T</kbd> | Copy the time with the beat |
 
 Turning the sound on brings the volume knob back up if it was all the way down.

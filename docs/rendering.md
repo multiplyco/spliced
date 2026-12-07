@@ -39,7 +39,7 @@ spliced film render launch --background
 spliced film render-status launch
 ```
 
-Each render gets a version number, so you can compare one with another in Build.
+Each render gets a version number, so you can compare one with another in Build. **Export** in Build saves a render as a file, and renders the whole film first when there is none on screen: see [Export](build.md#export).
 
 ## Notes, and closing them
 

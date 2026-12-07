@@ -206,6 +206,14 @@ def served(upath):
     return f if f.startswith(WEB_REAL + os.sep) and os.path.isfile(f) else None
 
 
+def attachment(name):
+    """A Content-Disposition header that saves a file under its own name: a plain ASCII fallback, and the name itself
+    (RFC 5987) for a browser that reads it. No quote, backslash or line break reaches the header."""
+    from urllib.parse import quote
+    plain = re.sub(r'[^A-Za-z0-9._ -]+', "_", name).strip() or "film.mp4"
+    return f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(name, safe='')}"
+
+
 class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (handoff: a restart answers what it took)
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".webmanifest": "application/manifest+json",
                       ".md": "text/markdown; charset=utf-8", ".avif": "image/avif", ".webp": "image/webp", ".m4a": "audio/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime"}
@@ -268,6 +276,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             gone = getattr(self, "_code", 200) >= 400   # (a film's video a plug-in is bringing: bring.py)
             self.send_header("Cache-Control", "no-store" if gone or self.path.startswith(("/api/", "/app")) else "max-age=3600")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if self.path.startswith("/project/") and getattr(self, "_code", 200) in (200, 206) and "download=1" in (urlsplit(self.path).query or "").split("&"):
+            # ?download=1: saved as a file, not played (Build's Export; the Mac app saves it into Downloads)
+            self.send_header("Content-Disposition", attachment(os.path.basename(served(urlsplit(self.path).path) or "film.mp4")))
         if self.path.startswith("/project/") and (served(urlsplit(self.path).path) or "").lower().endswith(".svg"):
             # an uploaded SVG is a picture, never a page that runs: judged by the file served, not by how its URL is
             # written (logo.sv%67 and logo.svg/ reach the same file as logo.svg)
@@ -294,7 +305,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if self.path == "/api/info":
             with LOCK:
                 return self._json(200, {"root": ROOT, "rev": STATE[0]["rev"], "live_tabs": LIVE[0], "boards": list(STATE[0]["boards"]),
-                                        "plugins": {"loaded": [n for n, _ in plugins.loaded()], "web": plugins.web(), "problems": plugins.problems()}})
+                                        "plugins": {"loaded": [n for n, _ in plugins.loaded()], "web": plugins.web(), "problems": plugins.problems()},
+                                        "allows": plugins.allowed()})
         if self.path == "/api/feedback":   # what goes with a report from this copy, shown before it is sent (feedback.py)
             import feedback
             return self._json(200, feedback.about())
@@ -304,7 +316,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if url.path == "/api/boot.js":  # what the app needs to know about the project before anything else runs
             boot = {"project": paths.NAME, "brand": paths.BRAND, "profiles": paths.PROFILES, "default_profile": paths.DEFAULT_PROFILE, "google_fonts": paths.CONFIG.get("google_fonts", True) is not False, "analytics": analytics.status(paths.CONFIG)["on"], "cli": CLI, "ai": runners.called(), "version": paths.VERSION, "build": paths.BUILD,
                     "preview": PREVIEW[0].url if PREVIEW[0] else None,   # where the film preview serves (preview.py, its secret in the address): Build frames HyperFrames films from there
-                    "folders": paths.reload_folders()}   # how the project sorts its films, boards and assets (spliced folders)
+                    "folders": paths.reload_folders(),   # how the project sorts its films, boards and assets (spliced folders)
+                    "allows": plugins.allowed(),   # what a plug-in may have turned off: stock, a generated voice (SP.allows)
+                    "engine": paths.ENGINE}   # what the project's films are made with: a reference's build brief says how (SP.filmBrief)
             if os.path.isfile(os.path.join(WEB_REAL, "intro.mp4")):  # the introduction film, when the app ships one: the welcome plays it
                 boot["intro"] = "/app/intro.mp4"
                 if os.path.isfile(os.path.join(WEB_REAL, "intro.jpg")):   # the frame it shows before it plays
@@ -370,12 +384,17 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if m:
             p = film.production(m.group(1))
             return self._json(200, p) if p else self._json(404, {"error": f"no film called {m.group(1)}"})
+        m = re.fullmatch(r"/api/productions/([\w.-]+)/render", url.path)
+        if m:   # how the film's last background render is going (Build's Export follows it): film.render_progress
+            return self._json(200, {"job": film.render_progress(m.group(1))})
         if url.path == "/api/frame":
             return self._frame(parse_qs(url.query))
         if url.path == "/api/media":  # a video the app can't play: is it here, and if not, why and what to do (bring.py)
             st = bring.status(parse_qs(url.query).get("file", [""])[0])
             return self._json(200, st) if st else self._json(404, {"error": "not a media file of this project"})
         if url.path in ("/api/stock/search", "/api/stock/sources"):
+            if not plugins.allows("stock"):   # turned off by a plug-in (plugins.allows): built-in routes win, so it is asked here
+                return self._json(403, {"error": plugins.refused("stock"), "capability": "stock"})
             q = parse_qs(url.query)
             try:
                 if url.path.endswith("sources"):
@@ -715,6 +734,21 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, {"folder": f, "folders": paths.FOLDERS})
             except (OSError, ValueError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
+        rm = re.fullmatch(r"/api/productions/([\w.-]+)/render", urlsplit(self.path).path)
+        if rm:
+            # Render the whole film for Export, in the background, at full size: `spliced film render <slug> --background`
+            # (one at a time per film). GET on the same address says how it is going.
+            slug = rm.group(1)
+            p = film.production(slug)
+            if not p:
+                return self._json(404, {"error": f"no film called {slug}"})
+            args = ["film", "render", slug, "--scale", "1", "--note", "Export", "--background"]
+            if p.get("engine") == "hyperframes":
+                args += ["--quality", "delivery"]
+            ok, out = cli(*args, root=ROOT, timeout=60)
+            if not ok:
+                return self._json(409, {"error": out.strip().splitlines()[-1] if out.strip() else "The render couldn't start"})
+            return self._json(200, {"job": film.render_progress(slug)})
         fm = re.fullmatch(r"/api/productions/([\w.-]+)/folder", urlsplit(self.path).path)
         if fm:
             # Put a film in one of the project's folders: {folder} ("" for none). Its renders move with it.
@@ -820,12 +854,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(400, {"error": str(e)})
             return self._json(200, signin.status())
         if self.path == "/api/stock/key":
+            if not plugins.allows("stock"):
+                return self._json(403, {"error": plugins.refused("stock"), "capability": "stock"})
             # Save a library's API key: {source: "unsplash", value} -> .env (git ignores it)
             try:
                 return self._json(200, stock.set_key(str(body.get("source", "")), str(body.get("value", ""))))
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
         if self.path == "/api/stock/get":
+            if not plugins.allows("stock"):
+                return self._json(403, {"error": plugins.refused("stock"), "capability": "stock"})
             # Pull a stock photo or clip into a film: {id: "pexels:video:123", film, name?} (stock.py)
             try:
                 return self._json(200, stock.get(str(body.get("id", "")), str(body.get("film", "")), body.get("name") or None))

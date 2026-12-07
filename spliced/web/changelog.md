@@ -9,7 +9,7 @@ foot of the sidebar.
 2026-12-06
 *Zoom, sections, the plan, sound notes and the rest are one step away on the film screen.*
 
-The tracks zoom with a pinch or ⌘-scroll, and Fit brings the whole film back. A scene's ⋯ menu has About this scene and a prompt to copy; the film's ⋯ menu has its warnings, the plan as text, Move to folder and the board it came from. A version that is out of date says so on its chip. Cuts and effects on the music track open a menu to leave a sound note, and the Music foldout lists its sections, how the bed is cut and the other takes to try. In Controls, under Listen, you can mute the music, voice or effects, or Alt-click to hear one alone.
+The tracks zoom with a pinch or ⌘-scroll, and Fit brings the whole film back. A scene's ⋯ menu has About this scene and a prompt to copy; the film's ⋯ menu has its warnings, the plan as text, Move to folder and the board it came from. A version that is out of date says so on its chip. Cuts and effects on the music track open a menu to leave a sound note, and the Music foldout lists its sections, how the bed is cut and the other takes to try. In Controls, under Listen, you can mute the music, voice or effects, or Alt-click to hear one alone. Versions has Restore this version, which asks your AI to make a scene or the film like that version again.
 
 ## A film gets the whole window, and Settings by section
 2026-12-06

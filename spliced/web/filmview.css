@@ -534,3 +534,10 @@ html:not(.dark) .fv-hatch { background: repeating-linear-gradient(135deg, rgb(0 
 .fv-rail .fv-count { position: absolute; top: 4px; right: 3px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--splice-bg-overlay); color: var(--splice-text); font: 600 10px/15px var(--sans); font-style: normal; font-variant-numeric: tabular-nums; }
 .fv-rail .fv-count.new { background: var(--splice-accent); color: #0B0B0C; }
 .fv-fold-n { margin-left: 6px; font: 400 11.5px/1 var(--sans); color: var(--muted-foreground); }
+.fv-hcell { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.fv-hcell > button:first-child { width: 100%; }
+.fv-hist button.fv-restore { font-size: 11px; color: var(--muted-foreground); }
+.fv-hist button.fv-restore:hover { color: var(--foreground); }
+.fv-ver-acts { flex-wrap: wrap; }
+.fv-note-h > span, .fv-note-h > button { white-space: nowrap; }
+.fv-note-h .fv-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

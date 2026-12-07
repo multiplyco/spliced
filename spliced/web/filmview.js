@@ -1310,11 +1310,24 @@ function foldVersions(body) {
       const [a, e] = r.beats[b.id], tt = a + (e - a) * 0.5, fixed = (b.log || []).filter((l) => l.render === r.name).map((l) => l.done);
       const el = h(`<button class="${r === R ? "cur" : ""} ${r === B && paneMode === "before" ? "cmp" : ""}" title="${esc(`${short(r)}${r.note ? `: ${r.note}` : ""}${fixed.length ? `\nFixed: ${fixed.join("; ")}` : ""}\nClick to see it beside the film`)}"><img loading="lazy" alt="" src="${SP.frameUrl(r.file, tt - (r.offset || 0), 240, r.mtime)}"><span><b>${esc(short(r))}</b>${r === R ? " · on screen" : ""}</span><small>${esc(r.note || "")}</small></button>`);
       el.onclick = () => { if (r === R) return; B = r; paneMode = "before"; store.set(`cr.fvRef.${P.slug}`, true); paintStage(); paneFor(b, "@before", true); paintFold(); };
-      grid.append(el);
+      const cell = h(`<div class="fv-hcell"></div>`); cell.append(el);
+      if (r !== vs[0] || canLive()) cell.append(h(`<button class="linkish fv-restore" title="Ask ${esc(SP.ai)} to make scene ${b.n} like ${esc(short(r))} again. Nothing is swapped now: it leaves a note">Restore this version</button>`)), (cell.lastElementChild.onclick = () => restore(r, b));
+      grid.append(cell);
     }
     body.append(grid);
   }
 }
+/* Restore this version: no file is swapped. A note asks the AI to make the scene (or the film) like that render again,
+   and it goes the way every note goes (waiting to be sent, or picked up by a chat that is listening). */
+async function restore(r, b) {
+  const what = b ? `scene ${b.n}` : "the film";
+  const note = `Make ${b ? `scene ${b.n} "${b.title}"` : "the film"} like ${short(r)} again. ${short(r)} is ${r.file}${r.git ? `, rendered from git ${r.git}` : ""}${b ? `; leave the other scenes as they are` : ""}.`;
+  try {
+    P.pins = await call(`${prodUrl(P.slug)}/pins`, { method: "POST", body: JSON.stringify({ t: b && b.start != null ? +(win(b)[0] + 0.01).toFixed(3) : 0, note, render: R ? (R.live ? "live preview" : R.name) : undefined, by: "person" }) });
+    paintNotes(); toast(`A note asks ${SP.ai} to make ${what} like ${short(r)} again. It goes with your other notes.`, 3000, null, "done");
+  } catch (e) { toast(`Couldn't leave the note: ${e.message}`); }
+}
+const restorable = (r) => !r.live && (canLive() || r !== P.renders[0]);
 function versionRow(r, tag, note) {
   const closed = r.live ? [] : pins().filter((x) => x.done_in === r.name);
   const el = h(`<div class="fv-ver ${R && (r.live ? R.live : r.file === R.file) ? "cur" : ""}">
@@ -1322,7 +1335,8 @@ function versionRow(r, tag, note) {
     ${note || r.note ? `<p>${esc(note || r.note)}</p>` : ""}
     ${r.beat ? `<p class="dim">Only ${/^\d+-\d+$/.test(r.beat) ? "scenes" : "scene"} ${esc(r.beat)}</p>` : ""}
     ${closed.map((x) => `<p class="fv-closed">${icon("check")}Note ${noteN(x)} done: ${esc(x.done || x.note)}</p>`).join("")}
-    <div class="fv-ver-acts"><button class="icon-btn ghost sm" data-a="play" title="Play ${esc(short(r))} in the picture">${icon("play")}Play</button>${r.live ? "" : `<button class="icon-btn ghost sm" data-a="before" title="See ${esc(short(r))} beside the film, in step">${icon("columns-2")}Before</button>`}</div></div>`);
+    <div class="fv-ver-acts"><button class="icon-btn ghost sm" data-a="play" title="Play ${esc(short(r))} in the picture">${icon("play")}Play</button>${r.live ? "" : `<button class="icon-btn ghost sm" data-a="before" title="See ${esc(short(r))} beside the film, in step">${icon("columns-2")}Before</button>`}${restorable(r) ? `<button class="icon-btn ghost sm" data-a="restore" title="Ask ${esc(SP.ai)} to make the film like ${esc(short(r))} again. Nothing is swapped now: it leaves a note">${icon("history")}Restore this version</button>` : ""}</div></div>`);
+  $('[data-a="restore"]', el)?.addEventListener("click", () => restore(r));
   $('[data-a="play"]', el).onclick = () => playRender(r);
   $('[data-a="before"]', el)?.addEventListener("click", () => { B = r; paneMode = "before"; store.set(`cr.fvRef.${P.slug}`, true); paintStage(); paneFor(P.beats[sel], "@before", true); });
   return el;

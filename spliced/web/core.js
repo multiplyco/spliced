@@ -201,7 +201,9 @@ SP.topItems = () => TOP.slice();
                       "<slug>/<scene> @ 0:07.20 (f216) in <render>"
      notes(which)     the film's notes: "waiting" (saved, not handed to an AI yet), "open" (waiting or with an AI),
                       "done". A note: {id, t, end, frame, version, scene, x, y, note, by, at, sent, status, replies,
-                      done, done_in}
+                      done, done_in}. With them, what else waits for an AI, each with kind and an id by what it is
+                      on: "scene:<beat>" (a note on a scene), "words:<beat>" (words changed here), "sound:<id>" (a
+                      sound note); their n is 0, and DELETE /api/productions/<slug>/pins/<id> takes one back
      notesPrompt(ids) the prompt Copy notes prompt copies, for those notes (all open ones when left out)
      markSent(ids)    Promise: the notes are with an AI now (their pins turn hollow)
      seek(t), play(), pause(), openTab(id), openFoldout(id), refresh()

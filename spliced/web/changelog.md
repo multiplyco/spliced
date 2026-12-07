@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Every note counts as waiting
+2026-12-07
+*Scene notes, words you changed and sound notes are handed to your AI along with the notes on the picture.*
+
+The count under Notes, and **Copy notes prompt**, now cover everything you have left for your AI, and each is marked as handed over once it has gone. Change one afterwards and it waits again.
+
 ## New film starts empty
 2026-12-07
 *Lay a film out scene by scene, then press Build the film. Boards are folded into it.*

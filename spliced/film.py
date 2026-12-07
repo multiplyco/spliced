@@ -701,6 +701,23 @@ def _set_sent(pin, sent):
         pin.pop("sent_at", None)
 
 
+# Notes that aren't pins have an id by what they are on: scene:<beat> (a note on a scene), words:<beat> (words changed
+# in the app) and sound:<id> (a sound note). What was handed over is kept beside them ("handed": {id: what it said}), so
+# one that changes afterwards is waiting again.
+HANDED = ("scene:", "words:", "sound:")
+
+
+def _said(p, key):
+    """What a note that isn't a pin says now, or None when there is no such note."""
+    kind, _, i = key.partition(":")
+    if kind == "sound":
+        return (sound_notes(p["slug"], p).get(i) or {}).get("note") or None
+    b = next((b for b in p["beats"] if b["id"] == i), None)
+    if not b:
+        return None
+    return (b.get("review") or None) if kind == "scene" else f"{b.get('copy') or ''}\n{b.get('vo') or ''}"
+
+
 def mark_sent(slug, ids, sent=True):
     """Say that notes were handed to an AI (sent=True), or take that back. All or none: an id that isn't one of the
     film's notes is said, and nothing is written. Returns the pins."""
@@ -708,14 +725,46 @@ def mark_sent(slug, ids, sent=True):
     lst = doc.get("pins", [])
     by_id = {x["id"]: x for x in lst}
     ids = [str(i) for i in (ids or [])]
-    missing = [i for i in ids if i not in by_id]
+    said = {i: _said(p, i) for i in ids if i.startswith(HANDED)}
+    missing = [i for i in ids if (said.get(i) is None if i.startswith(HANDED) else i not in by_id)]
     if missing:
         raise KeyError(f"no note {', '.join(missing)} on {slug}: {', '.join(by_id) or 'none yet'}")
     for i in ids:
-        _set_sent(by_id[i], sent)
+        if i not in said:
+            _set_sent(by_id[i], sent)
+        elif sent:
+            doc.setdefault("handed", {})[i] = said[i]
+        else:
+            doc.get("handed", {}).pop(i, None)
     if ids:
         write_json(path, doc)
     return lst
+
+
+def words_edited(slug, beat_id):
+    """The person changed a scene's words in the app: if the film shows others, that is a note for the AI. (Words an AI
+    planned and hasn't made yet are not.) Returns the production."""
+    p, path, doc = _pin_store(slug)
+    if beat_id not in doc.setdefault("edited", []):
+        doc["edited"].append(beat_id)
+        write_json(path, doc)
+    return production(slug)
+
+
+def drop_note(slug, key):
+    """Take back a note that isn't a pin: a scene's note or a sound note is removed, changed words go back to what the
+    film shows and says."""
+    p = production(slug)
+    if not p or _said(p, key) is None:
+        raise KeyError(f"no note {key} on {slug}")
+    kind, _, i = key.partition(":")
+    if kind == "sound":
+        update_sound_note(slug, i, {"note": ""})
+    elif kind == "scene":
+        update_beat(slug, i, {"review": ""})
+    else:
+        b = next(b for b in p["beats"] if b["id"] == i)
+        update_beat(slug, i, {"copy": b.get("in_film") or "", "vo": " / ".join(x.get("text", "") for x in b.get("spoken") or [])})
 
 
 # ---------- a note as the AI reads it: the exact place, the same everywhere notes are printed ----------
@@ -1194,6 +1243,8 @@ def production(slug):
     p = remotion_film(slug) or hf_film(slug)
     if p:
         p["sound_notes"] = sound_notes(slug, p)
+        doc = _sound_store(slug, p)[1]
+        p["handed"], p["edited"] = doc.get("handed", {}), doc.get("edited", [])
         p["pins"] = served_pins(p, pins(slug, p))
         beat_changed(p)
         p["notes_mode"] = notes_mode(slug, p)

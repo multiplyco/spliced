@@ -28,6 +28,16 @@ class Review(unittest.TestCase):
         with open(os.path.join(self.film, "storyboard.json")) as f:
             return json.load(f)
 
+    def test_scene_notes_changed_words_and_sound_notes_are_handed_over_too(self):
+        beat = self.storyboard()["beats"][0]["id"]
+        keys = [f"scene:{beat}", f"words:{beat}", "sound:mix-1"]
+        got = self.py(f"film.update_beat('demo', {beat!r}, {{'review': 'Bigger', 'copy': 'New words'}})\n"
+                      "film.update_sound_note('demo', 'mix-1', {'kind': 'mix', 'note': 'softer', 'start': 0})\n"
+                      f"film.mark_sent('demo', {keys!r})\nsent = film.production('demo')['handed']\n"
+                      f"film.drop_note('demo', {keys[0]!r})\nfilm.drop_note('demo', 'sound:mix-1')\n"
+                      "p = film.production('demo')\nprint(json.dumps([sent, p['beats'][0]['review'], p['sound_notes']]))")
+        self.assertEqual(got, [{keys[0]: "Bigger", keys[1]: "New words\n", keys[2]: "softer"}, "", {}])
+
     # ---- 1. notes carry the exact place
     def test_a_note_says_exactly_where_it_is(self):
         pin = self.py("print(json.dumps(film.add_pin('demo', 2.5, 'Make the phone bigger', x=0.6612, y=1.7, end=3.2)))")

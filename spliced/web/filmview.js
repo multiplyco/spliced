@@ -85,9 +85,21 @@ function warnings() {
 const pins = () => P?.pins || [];
 const isDone = (x) => x.status === "done";
 const isSent = (x) => !!x.sent_at || (x.by && x.by !== "person");
-const waiting = () => pins().filter((x) => !isDone(x) && !isSent(x));
+/* What else waits for your AI: a note on a scene, words changed here and sound notes. Each has an id by what it is on;
+   P.handed keeps what was said when it was handed over, so one changed afterwards waits again. */
+function extras() {
+  if (!P) return [];
+  const at = (b) => win(b)[0] ?? 0;
+  return [
+    ...P.beats.filter((b) => b.review).map((b) => ({ id: `scene:${b.id}`, kind: "scene", beat: b.id, t: at(b), note: b.review, said: b.review })),
+    ...P.beats.filter((b) => (P.edited || []).includes(b.id) && (copyChanged(b) || voChanged(b))).map((b) => ({ id: `words:${b.id}`, kind: "words", beat: b.id, t: at(b),
+      note: [copyChanged(b) && `Words on screen: "${b.copy}"`, voChanged(b) && `Spoken: "${b.vo}"`].filter(Boolean).join(". "), said: `${b.copy || ""}\n${b.vo || ""}` })),
+    ...soundNotes().map(([k, v]) => ({ id: `sound:${k}`, kind: "sound", beat: P.beats[beatAt(v.start || 0)]?.id, t: v.start || 0, ...(v.end > v.start ? { end: v.end } : {}), note: `${v.label || v.kind || "Sound"}: ${v.note}`, said: v.note })),
+  ].map(({ said, ...x }) => ({ ...x, status: "open", by: "person", sent_at: P.handed?.[x.id] === said ? "handed" : "" }));
+}
+const waiting = () => [...pins(), ...extras()].filter((x) => !isDone(x) && !isSent(x));
 const openNotes = () => pins().filter((x) => !isDone(x));
-const noteN = (x) => pins().indexOf(x) + 1;
+const noteN = (x) => { const i = pins().indexOf(x); return i < 0 ? 0 : i + 1; };
 const noteState = (x) => (isDone(x) ? "done" : !isSent(x) ? "waiting" : (x.replies || []).length ? "partly" : "sent");
 const STATE_WORDS = { waiting: "Waiting to send", sent: `With ${SP.ai}`, partly: "Partly done", done: "Done" };
 const versionOf = (x) => (typeof x.version === "number" ? x.version : x.version === "live" ? null : +(/-v(\d+)/.exec(x.render || "")?.[1] || 0) || null);
@@ -106,9 +118,10 @@ function styleLine() {
   return [...plugged("build.prompt"), own].filter(Boolean).join(" ");
 }
 function notesPrompt(ids) {
+  const picked = (id) => !ids || ids.includes(id);
   const list = ids ? pins().filter((x) => ids.includes(x.id)) : openNotes();
-  const beatNotes = ids ? [] : P.beats.filter((b) => b.review);
-  const script = ids ? [] : P.beats.flatMap(scriptLines), sounds = ids ? [] : soundNotes().map(([, v]) => `- ${v.label || v.kind || "sound"}${v.start != null ? ` at ${tsf(v.start)}` : ""}: ${v.note}`);
+  const beatNotes = P.beats.filter((b) => b.review && picked(`scene:${b.id}`));
+  const script = P.beats.filter((b) => picked(`words:${b.id}`)).flatMap(scriptLines), sounds = soundNotes().filter(([k]) => picked(`sound:${k}`)).map(([, v]) => `- ${v.label || v.kind || "sound"}${v.start != null ? ` at ${tsf(v.start)}` : ""}: ${v.note}`);
   const n = list.length + beatNotes.length + script.length + sounds.length;
   return [
     `/make-film Notes on "${P.title}" (${P.dir}/)${R && !R.live ? `, from ${R.name}` : ""}: ${n} note${n === 1 ? "" : "s"} to work through. Leave the rest as it is.`, "",
@@ -164,12 +177,14 @@ function scenePrompt(b) {
 }
 async function markSent(ids) {
   if (!P || !ids?.length) return pins();
-  try { const j = await call(`${prodUrl(P.slug)}/pins/sent`, { method: "POST", body: JSON.stringify({ ids, sent: true }) }); P.pins = Array.isArray(j) ? j : j.pins || P.pins; }
-  catch { /* an engine without the "sent" mark: the notes are saved either way */ }
+  try {
+    const j = await call(`${prodUrl(P.slug)}/pins/sent`, { method: "POST", body: JSON.stringify({ ids, sent: true }) }); P.pins = Array.isArray(j) ? j : j.pins || P.pins;
+    if (ids.some((i) => i.includes(":"))) P.handed = (await call(prodUrl(P.slug))).handed || {};
+  } catch { /* an engine without the "sent" mark: the notes are saved either way */ }
   paintNotes(); return pins();
 }
 function notesChanged() {
-  document.dispatchEvent(new CustomEvent("sp:film-notes", { detail: { slug: P?.slug, waiting: waiting().length, open: openNotes().length } }));
+  document.dispatchEvent(new CustomEvent("sp:film-notes", { detail: { slug: P?.slug, waiting: waiting().length, open: openNotes().length + extras().length } }));
   document.dispatchEvent(new CustomEvent("sp:build-notes", { detail: { film: P?.slug, notes: openNotes().length } }));   // (the old slot's event, for a plug-in that listens to it)
 }
 
@@ -190,7 +205,7 @@ function here() {
 }
 Object.assign(SP.film, {
   current, scene: () => (P ? sceneOut(P.beats[beatAt(filmT())] || P.beats[sel]) : null), time: () => filmT(), stamp: (t) => stamp(t ?? filmT()),
-  notes: (which = "open") => (!P ? [] : (which === "waiting" ? waiting() : which === "done" ? pins().filter(isDone) : which === "all" ? pins() : openNotes()).map(noteOut)),
+  notes: (which = "open") => (!P ? [] : (which === "waiting" ? waiting() : which === "done" ? pins().filter(isDone) : which === "all" ? [...pins(), ...extras()] : [...openNotes(), ...extras()]).map(noteOut)),
   notesPrompt: (ids) => (P ? notesPrompt(ids) : ""), markSent,
   seek: (t) => { if (vid) { seekFilm(+t || 0); } }, play: () => vid?.play().catch(() => {}), pause: () => vid?.pause(),
   openTab: (id) => setSide(id), openFoldout: (id) => setFold(id), refresh: () => P && reload(),
@@ -730,7 +745,7 @@ function wave(c, pk, rate, dur) {
 /* Sound notes (the film's sound.json store: SFX, Music, Voice, Mix): a menu on a cut or an effect, and a small box to write one */
 const soundNotes = () => Object.entries(P?.sound_notes || {}).filter(([, v]) => v.note);
 async function saveSoundNote(id, body) {
-  try { P.sound_notes = await call(`${prodUrl(P.slug)}/sound/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }); paintTracks(); if (fold === "notes") paintFold(); toast(body.note || body.done ? "Saved to the film's notes" : "Note removed", 1800, null, "done"); }
+  try { P.sound_notes = await call(`${prodUrl(P.slug)}/sound/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }); paintTracks(); paintNotes(); toast(body.note || body.done ? "Saved to the film's notes" : "Note removed", 1800, null, "done"); }
   catch (e) { toast(`Couldn't save: ${e.message}`); }
 }
 function soundNoteBox(anchor, { id, kind, label, start, end, ref, prefill = "" }) {
@@ -978,7 +993,7 @@ function foldWords(body) {   // every scene a line (its number, its words, its n
           try {
             const np = await call(`${prodUrl(P.slug)}/beats/${encodeURIComponent(b.id)}`, { method: "PATCH", body: JSON.stringify({ [f]: same && !b[f] ? "" : v }) });
             const nb = np.beats?.find((x) => x.id === b.id); if (nb) Object.assign(b, { copy: nb.copy, vo: nb.vo }); else b[f] = v;
-            paintWas(); paintWords();
+            P.edited = np.edited || P.edited; paintWas(); paintWords(); paintNotes();
             toast(`Saved to the plan. ${SP.Ai} puts it into the film with your next notes.`, 2000);
           } catch (e) { toast(`Couldn't save: ${e.message}`); }
         }, 700);
@@ -1327,7 +1342,7 @@ function paintSideBody() {
 }
 /* Notes (without a plug-in's chat): the open notes, who is listening, and Copy notes prompt for your AI */
 function sideNotes(body) {
-  const w = waiting(), open = openNotes();
+  const w = waiting(), open = openNotes(), all = open.length + extras().length;
   const auto = (P.notes_mode || "auto") === "auto", ws = P.watcher;
   const listen = !auto ? `<span class="fv-listen" title="Manual: notes wait until you copy them for ${esc(SP.ai)}">Notes wait for you to copy them</span>`
     : ws?.state === "waiting" ? `<span class="fv-listen on" title="A chat with ${esc(SP.ai)} picks up your notes as you add them (spliced film watch)"><i></i>${esc(ws.by || SP.Ai)} is listening</span>`
@@ -1344,10 +1359,10 @@ function sideNotes(body) {
   body.append(list);
   const plugs = h(`<div class="fv-sn-plug"></div>`);
   for (const fn of SP.slots("build.toolbar")) { try { const el = fn({ film: P.slug, notes: open.length, notesPrompt: () => notesPrompt() }); if (el) plugs.append(el); } catch (e) { console.error(e); } }
-  const foot = h(`<div class="fv-sn-foot"><span class="fv-sn-line">${w.length ? `${w.length} note${w.length === 1 ? "" : "s"} waiting. Saved on the film; this copies ${w.length === 1 ? "it" : "them"} for ${esc(SP.ai)}.` : open.length ? `Every open note is with ${esc(SP.ai)}.` : ""}</span>
-    <button class="icon-btn sm ${w.length ? "primary" : "ghost"}" data-a="copy" ${open.length ? "" : "disabled"} title="Copy every open note, each at its exact moment, as one prompt for ${esc(SP.ai)}">${icon("copy")}Copy notes prompt</button></div>`);
+  const foot = h(`<div class="fv-sn-foot"><span class="fv-sn-line">${w.length ? `${w.length} note${w.length === 1 ? "" : "s"} waiting. Saved on the film; this copies ${w.length === 1 ? "it" : "them"} for ${esc(SP.ai)}.` : all ? `Every open note is with ${esc(SP.ai)}.` : ""}</span>
+    <button class="icon-btn sm ${w.length ? "primary" : "ghost"}" data-a="copy" ${all ? "" : "disabled"} title="Copy every open note, each at its exact moment, as one prompt for ${esc(SP.ai)}">${icon("copy")}Copy notes prompt</button></div>`);
   if (plugs.childElementCount) foot.prepend(plugs);
-  $('[data-a="copy"]', foot).onclick = async () => { await copy(notesPrompt(), `Copied ${open.length} note${open.length === 1 ? "" : "s"}. Paste ${open.length === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(w.map((x) => x.id)); };
+  $('[data-a="copy"]', foot).onclick = async () => { await copy(notesPrompt(), `Copied ${all} note${all === 1 ? "" : "s"}. Paste ${all === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(w.map((x) => x.id)); };
   body.append(foot);
 }
 const listenPrompt = () => `/make-film Work through my notes on "${P.title}" (${P.dir}/) as I add them in Spliced. Notes are in auto mode: fix the open ones now (\`${SP.cmd("film")} status ${P.slug}\`), then run \`${SP.cmd("film")} watch ${P.slug} --by "<what you are and where, like Claude Code in Terminal>"\` in the background and pick up the next notes each time it returns.`;
@@ -1496,7 +1511,7 @@ function filmMenu(anchor) {
     ...(R && !R.live ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show ${esc(short(R))} in Finder</span>` }] : []),
   ];
   menu(anchor, items, (v) => {
-    if (v === "copynotes") { const o = openNotes(); if (!o.length) { toast("No open notes to copy"); return; } copy(notesPrompt(), `Copied ${o.length} open note${o.length === 1 ? "" : "s"}. Paste ${o.length === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(waiting().map((x) => x.id)); }
+    if (v === "copynotes") { const o = [...openNotes(), ...extras()]; if (!o.length) { toast("No open notes to copy"); return; } copy(notesPrompt(), `Copied ${o.length} open note${o.length === 1 ? "" : "s"}. Paste ${o.length === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(waiting().map((x) => x.id)); }
     else if (v === "copytime") copy(stamp(), "Copied the exact time. Paste it to any AI.");
     else if (v === "folder") reveal(P.dir, "open");
     else if (v === "move") moveToFolder(anchor);
@@ -1699,7 +1714,7 @@ function commands() {
   CR.uncommand("fv.");
   const on = () => !!P && !!$(".fscreen");
   const cmd = (id, title, run, extra = {}) => CR.command({ id: `fv.${id}`, title, group: "Film", when: on, run, ...extra });
-  cmd("copynotes", "Copy notes for another AI", () => { copy(notesPrompt(), `Copied. Paste it to ${SP.ai}.`); markSent(waiting().map((x) => x.id)); }, { when: () => on() && openNotes().length > 0 });
+  cmd("copynotes", "Copy notes for another AI", () => { copy(notesPrompt(), `Copied. Paste it to ${SP.ai}.`); markSent(waiting().map((x) => x.id)); }, { when: () => on() && openNotes().length + extras().length > 0 });
   cmd("listen", "Copy a prompt that has an AI pick up notes as they come", () => copy(listenPrompt(), `Prompt copied: paste it into a chat with ${SP.ai}`));
   cmd("note", "Note at this moment", () => compose(), { keys: "N" });
   cmd("loop", "Loop this scene", () => setLoop(!loop), { keys: "L" });

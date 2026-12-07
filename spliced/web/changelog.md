@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Swap works again
+2026-12-07
+*Picking what a scene borrows lists the Library, and the sheet closes.*
+
+On a film, **Swap** opened a sheet with no scenes in it that couldn't be closed.
+
 ## Settings fills the window
 2026-12-07
 *One column to pick from, one card of settings, and a search.*

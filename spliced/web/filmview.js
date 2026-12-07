@@ -5,7 +5,7 @@
    The data is /api/productions/<slug> (film.py). Notes are saved to the film the moment they are made, so any AI sees them. */
 window.FilmScreen = (api) => {
 "use strict";
-const { h, esc, $, tsf, toast, copy, BY_KEY, FILMS, fileUrl, stampAt, menu } = api;
+const { h, esc, $, tsf, toast, copy, BY_KEY, FILMS, fileUrl, stampAt, menu, collections } = api;
 const icon = window.icon;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const T = (w, l) => (SP.term ? SP.term(w, l) : esc(l || w));
@@ -1588,7 +1588,7 @@ function picker(b) {
   const paintChips = () => { chips.innerHTML = staged.length ? staged.map((k) => `<span class="fv-chip2">${esc(label(k))}<button data-k="${esc(k)}" title="Stop borrowing this">${icon("x")}</button></span>`).join("") : `<span class="dim">nothing</span>`; chips.querySelectorAll("button").forEach((x) => (x.onclick = () => { staged = staged.filter((k) => k !== x.dataset.k); paintChips(); paintGrid(); })); };
   const paintGrid = () => {
     const ql = q.toLowerCase(), cur = new Set((b.refs || []).map((k) => BY_KEY[k]?.film));
-    const colls = new Set(Object.values(state.collections || {}).flatMap((c) => c.items.map((x) => x.key)));
+    const colls = new Set(Object.values(collections() || {}).flatMap((c) => c.items.map((x) => x.key)));
     const list = all.filter((s) => (tab !== "film" || cur.has(s.film)) && (tab !== "coll" || colls.has(s.key)) && (!ql || `${s.key} ${s.title} ${FILMS[s.film]?.title} ${s.on_screen || ""}`.toLowerCase().includes(ql))).slice(0, 120);
     grid.innerHTML = "";
     if (!list.length) grid.append(h(`<p class="fv-empty">No scene matches.</p>`));
@@ -1603,10 +1603,12 @@ function picker(b) {
     }
   };
   paintChips(); paintGrid();
-  const close = () => sheet.remove();
+  // the keys are the sheet's while it is open, wherever the focus has gone (a click on a scene's picture leaves it nowhere)
+  const keys = (ev) => { if (!sheet.isConnected) return document.removeEventListener("keydown", keys, true); ev.stopPropagation(); if (ev.key === "Escape") { ev.preventDefault(); close(); } };
+  const close = () => { sheet.remove(); document.removeEventListener("keydown", keys, true); };
   sheet.querySelectorAll(".fv-pick-tools [data-t]").forEach((x) => (x.onclick = () => { tab = x.dataset.t; sheet.querySelectorAll(".fv-pick-tools [data-t]").forEach((y) => y.classList.toggle("on", y === x)); paintGrid(); }));
   const inp = $("input", sheet); inp.oninput = () => { q = inp.value; paintGrid(); }; inp.focus();
-  sheet.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Escape") close(); });
+  document.addEventListener("keydown", keys, true);
   sheet.addEventListener("mousedown", (ev) => { if (ev.target === sheet) close(); });
   $('[data-a="x"]', sheet).onclick = close; $('[data-a="cancel"]', sheet).onclick = close;
   $('[data-a="use"]', sheet).onclick = () => { close(); if (JSON.stringify(staged) !== JSON.stringify(b.refs || [])) setRefs(b, staged); };

@@ -953,6 +953,24 @@ def main():
             check("SP.context() on the film screen says the frame and whether the scene is locked",
                   isinstance(cx["film"].get("frame"), int) and cx["film"]["beat"].get("locked") is True, str(cx["film"]))
 
+            # Swap: the sheet that picks what a scene borrows lists the Library's scenes, and closes every way it says
+            shut, shown = [], []
+            for close in ('.fv-picker [data-a="x"]', '.fv-picker [data-a="cancel"]', "Escape", "outside"):
+                page.click('.fv-cap [data-a="swap"]')
+                page.wait_for_selector(".fv-picker.in", timeout=3000)
+                shown.append(page.evaluate("() => document.querySelectorAll('.fv-picker .fv-pc').length"))
+                if close == "Escape":
+                    page.click(".fv-picker .fv-pc img >> nth=0")   # (the focus leaves the search field: Escape still closes)
+                    page.keyboard.press("Escape")
+                elif close == "outside":
+                    page.mouse.click(8, 300)
+                else:
+                    page.click(close)
+                page.wait_for_timeout(200)
+                shut.append(page.evaluate("() => !document.querySelector('.fv-picker')"))
+            check("Swap lists the Library's scenes", min(shown) > 0, str(shown))
+            check("and closes with ×, Cancel, Escape and a click outside", shut == [True] * 4, str(shut))
+
             # the film screen (filmview.js): a plug-in adds a tab to the right column and a foldout to the rail, and reads the film
             fs = page.evaluate("""() => {
                 SP.filmTab({ id: 'smoke-chat', label: 'Chat', title: 'A chat for the test', first: true, render: (box, film) => { box.innerHTML = '<p id="smoke-chat">' + film.slug + '</p>' } });

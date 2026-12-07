@@ -2426,7 +2426,7 @@ const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl,
   sketches: (films) => window.SketchView.list(films), away: () => ELSE.boards.filter((x) => !state.boards[x.name]), openAway: (name) => openAway(name) });
 // the film screen (filmview.js): #/studio/<slug>. An old #/classic/<slug> address opens it too
 window.FilmView = window.FilmScreen({ h, esc, $, tsf, toast, copy: (t, m) => copy(t, m), BY_KEY, FILMS, fileUrl, stampAt, menu: (...a) => menu(...a),
-  sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)) });
+  sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), collections: () => state.collections });
 
 /* ---------- the command palette (palette.js): every action and every place ---------- */
 function paintNavCounts() { paintCollections(); }   // (no counts in the sidebar: the collections only)

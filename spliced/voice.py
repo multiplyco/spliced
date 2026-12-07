@@ -436,6 +436,13 @@ if __name__ == "__main__":
     opt = lambda k, d=None: rest[rest.index(k) + 1] if k in rest else d
     VALUED = {"--takes", "--direction", "--text", "--gap", "--note", "--source"}
     ids = [x for i, x in enumerate(rest) if not x.startswith("--") and (i == 0 or rest[i - 1] not in VALUED)]
+    # a voice made by a service may be turned off by a plug-in (plugins.allows("voice")): a person's own recording never is
+    if (cmd == "record" or (cmd == "file" and str(opt("--source") or "").lower() != "recording")):
+        import plugins
+        if not plugins.allows("voice"):
+            sys.exit(plugins.refused("voice") + (" A recording of a person reading still works: "
+                     f"{paths.CLI} voice file {slug} <line> <audio> --plain --source recording" if cmd == "file" else
+                     " A film needs no voice: its words can be the ones on screen."))
     if cmd == "status": status(slug)
     elif cmd == "record": record(slug, ids, int(opt("--takes", 2)), opt("--direction"), "--dry-run" in rest, "--agent" in rest, "--json" in rest)
     elif cmd == "file":

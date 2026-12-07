@@ -16,6 +16,37 @@ pictures the page shows large, so your films can use them without your AI going 
 Google Fonts gets the nearest free one, named in the read, and your AI says which it stands in for. A site that still
 turns Spliced away says so, and asks for its logo, a screenshot and a few pictures instead.
 
+## Export a film from Build
+2026-12-04
+*Export, at the right of a film's header in Build (⌘E), saves the render on screen as a file, and renders the film first when there is none.*
+
+Until now a render was a file you found in Finder. **Export** saves the render you are looking at: in the Mac app it
+goes into your Downloads folder and is shown in Finder; in a browser it downloads. When the film has no render yet,
+or you are watching it live, Export renders the whole film at full size and the button says how far it has come
+while you keep working. A message that says something went wrong now has a red dot, so it doesn't look like one
+that says something is done.
+
+![Build's header: Copy notes prompt, then Export, saving the render on screen as a file](changelog/export.jpg)
+
+## A reference rebuilt in a HyperFrames project
+2026-12-04
+*Copy build brief on a reference film now asks for the right kind of film in a project whose films are made with HyperFrames.*
+
+The build brief asks your AI to rebuild a reference film beat by beat, as a study or in one of your profiles. In a
+HyperFrames project it used to ask for a Remotion film. It now asks for a HyperFrames film written as code, started
+with `spliced film kit <film> --board "<board>"`: one beat per scene of the reference, each named in the storyboard
+with the scene it borrows, so Build plays every beat beside its scene, as it does for a Remotion film.
+
+## More a plug-in can do
+2026-12-04
+*An installed plug-in can now choose the view Spliced opens on, keep the Welcome sheet away, turn stock and generated voice off, and finish each render.*
+
+For people who build on Spliced: a plug-in's own view can be the one the app opens on, at the top of the sidebar,
+with its own name and icon on its tab. It can keep the first-run Welcome sheet from opening by itself, turn off
+pictures and footage from the free libraries or a voice made by a service (the commands, the Assets search and the
+keys in Settings follow), and change each render as it finishes. With no plug-in installed, nothing changes. See
+Plug-ins in the docs.
+
 ## HyperFrames films in code
 2026-12-04
 *A HyperFrames film can now be written as code, beat by beat, on Spliced's film kit, and do anything a Remotion film can.*

@@ -107,3 +107,37 @@ def bring_media(path, progress):
             progress((n + 1) * 1000, 3000)
             time.sleep(0.05)
     os.replace(dest + ".part", dest)
+
+
+def _denied():
+    """What the stand-in turns off: STANDIN_DENY="stock,voice", or the same in the project's .cache/standin-deny (so a
+    test can change its answer while the server runs)."""
+    said = os.environ.get("STANDIN_DENY", "")
+    try:
+        import paths
+        with open(os.path.join(paths.ROOT, ".cache", "standin-deny")) as f:
+            said += "," + f.read()
+    except (OSError, ImportError, AttributeError):
+        pass
+    return {x.strip() for x in said.split(",") if x.strip()}
+
+
+def allows(capability):
+    return capability not in _denied()
+
+
+def rendered(path, info):
+    """Each finished render, written down in the project's .cache/standin-rendered.jsonl; with STANDIN_MARK the file is
+    rewritten in place (a plug-in may change it: here, a few bytes more at its end)."""
+    if info.get("slug") == "breaks-the-hook":
+        raise RuntimeError("the stand-in can't finish this one")
+    import paths
+    os.makedirs(os.path.join(paths.ROOT, ".cache"), exist_ok=True)
+    with open(os.path.join(paths.ROOT, ".cache", "standin-rendered.jsonl"), "a") as f:
+        f.write(json.dumps({"path": path, "info": info, "pid": os.getpid()}) + "\n")
+    if os.environ.get("STANDIN_MARK"):
+        with open(path, "rb") as f:
+            data = f.read()
+        with open(path + ".part", "wb") as f:
+            f.write(data + b"standin")
+        os.replace(path + ".part", path)

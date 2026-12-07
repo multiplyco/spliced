@@ -1,7 +1,7 @@
 # Spliced
 
 A workshop for motion design. Study the films you love scene by scene, name their moves, collect the scenes
-you want on a board, and build your own film from them, with your own AI doing the work beside you.
+you want into a new film, and build your own film from them, with your own AI doing the work beside you.
 
 Spliced is a local app, a set of pipelines and a few skills. It does no AI work itself: your agent (Claude Code
 today; others through the same plain commands) reads the films, writes the breakdowns, builds the film and
@@ -14,18 +14,18 @@ answers your notes. Everything stays in a folder on your machine.
 <table>
   <tr>
     <td width="50%"><img src="docs/readme/scene.jpg" alt="A scene open beside the Library, with its player, timeline and breakdown"></td>
-    <td width="50%"><img src="docs/readme/search.jpg" alt="Search across scenes, films, boards and moves"></td>
+    <td width="50%"><img src="docs/readme/search.jpg" alt="Search across scenes, films, storyboards and moves"></td>
   </tr>
   <tr>
     <td><b>A scene, read closely.</b> Play it frame by frame, see where it sits in its film, and read how it moves and how to make it.</td>
-    <td><b>Find it in seconds.</b> One search across scenes, films, board beats and named moves.</td>
+    <td><b>Find it in seconds.</b> One search across scenes, films, storyboards and named moves.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/readme/board.jpg" alt="A storyboard: borrowed scenes in order, each with its words"></td>
-    <td width="50%"><img src="docs/readme/build.jpg" alt="Build: a render of your film beside the scene each beat borrows from"></td>
+    <td width="50%"><img src="docs/readme/new-film.jpg" alt="New film: its scenes laid out on the tracks, each with its words and the scene it borrows"></td>
+    <td width="50%"><img src="docs/readme/build.jpg" alt="Studio: a render of your film beside the scene each beat borrows from"></td>
   </tr>
   <tr>
-    <td><b>Board it.</b> Lay a new film out scene by scene, borrowing from the films you like.</td>
+    <td><b>Lay it out.</b> Start a new film and add its scenes one by one, borrowing from the films you like, or have your AI do it.</td>
     <td><b>Build it.</b> Your film, beat by beat, next to the reference each beat came from. Leave a note on a frame and your AI picks it up.</td>
   </tr>
 </table>
@@ -84,7 +84,7 @@ A project is a folder with a `spliced.json`. Run commands from inside it, or pas
 | In the project | What |
 | --- | --- |
 | `spliced.json` | Its name, whose films these are (`brand`), motion profiles it adds, who reads imports (`agent`), and where your app's real code is (`app`) |
-| `library/` | Reference films broken down scene by scene, your uploads, your boards and reviews (`state.json`) |
+| `library/` | Reference films broken down scene by scene, your uploads, your storyboards and reviews (`state.json`) |
 | `profiles/` | The looks your films are made in, one folder each (Profiles) |
 | `reference/` | The downloaded films |
 | `remotion/`, `videos/` | Films in production, if you make them here |
@@ -98,7 +98,7 @@ Setup, Connect your AI. A skill file you change is yours: later installs and upd
 (`--force` replaces it and keeps your version in `.cache/skills-kept/`).
 
 `spliced setup` does this as one of its steps. An agent with a shell uses the `spliced` command. The MCP server offers the same to agents without one: search
-the library, read a scene with its frames, read and edit boards, a film's plan and notes, the import queue.
+the library, read a scene with its frames, read and edit storyboards, a film's plan and notes, the import queue.
 Claude Code picks it up from `.mcp.json`; Gemini CLI from `.gemini/settings.json` (and reads `AGENTS.md` through
 `GEMINI.md`), both written by `spliced agents install`; for Codex, `codex mcp add spliced -- spliced mcp`.
 
@@ -135,7 +135,7 @@ renders it with Node.js 22 and a Chrome of its own. `spliced setup --engine hype
 `spliced kit engine hyperframes` switches one, and a project that names no engine uses Remotion unless all it has is
 HyperFrames films. `spliced kit` says, for each engine, what works on this machine.
 
-Spliced's film kit is a Remotion setup for making product films from your boards: a motion library where a film asks
+Spliced's film kit is a Remotion setup for making product films from your storyboards: a motion library where a film asks
 for roles (enter, move, camera) and a **motion profile** decides the curves, every move as a specimen (the Systems
 view), recipes for craft and sound, and a set of UI sounds.
 
@@ -177,7 +177,7 @@ text and pages on one sheet, every picture taken out and measured (cut-out, phot
 a device's screen, its colours), SVG logos cleaned, and the colours, typefaces and products a JSON or HTML export holds.
 It downloads nothing, unless you add `--fetch`: then it fetches the picture addresses those files list, once each, from the public web only (never this machine or your local network), for three minutes at most.
 
-Briefs start in the default profile. Every brief you copy (a board's build prompt, a scene, a whole reference film) can
+Briefs start in the default profile. Every brief you copy (a storyboard's build prompt, a scene, a whole reference film) can
 choose another, or **No profile**: then the film recreates its references as they are, in their own look. In the app:
 Profiles, under Make. A project from before profiles keeps its brand and `remotion/docs/HOUSE.md`; `spliced setup`
 makes them its first profile.
@@ -196,7 +196,7 @@ makes them its first profile.
 | `spliced reference add <link or file>` | Add a reference film |
 | `spliced import <folder>`, `--go` | Look at a folder of pictures, clips and films you already have; bring it in, each thing once |
 | `spliced imports list`, `next`, `done <id>` | The import queue, and an agent picking a job up |
-| `spliced board find "<words>"`, `show "<board>"` | Search the library; read a board as a script |
+| `spliced board find "<words>"`, `show "<board>"` | Search the library; read a storyboard as a script |
 | `spliced profile`, `show <profile>`, `new`, `draft`, `learn` | The looks your films are made in, the default marked; what your AI reads before building in one; a profile drafted from a brand book or film |
 | `spliced film status <slug>`, `render`, `note` | A film in production, beat by beat |
 | `spliced library --check` | Is every breakdown valid? |

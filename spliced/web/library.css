@@ -105,8 +105,6 @@ html:not(.dark) .imp-sheet.lb-sheet { background: var(--splice-bg-surface); }
 .lb-sheet .imp-foot { gap: 8px; margin-top: 18px; }
 .lb-sheet .imp-foot .gap { flex: 1; }
 
-/* ---------- Films: the quiet way to Boards, in the heading ---------- */
-
 /* ---------- a film's page: the film at the left with its scenes as a bar under it, what it is at the right, its scenes below ---------- */
 .lfp-page .lfp-top { margin: 0 0 8px; min-height: 26px; }
 .lb-crumb { display: inline-flex; align-items: center; gap: 3px; height: 26px; margin-left: -8px; padding: 0 9px 0 5px; border-radius: 7px; font: 500 12.5px/1 var(--sans); color: var(--lb-text-3); text-decoration: none; }

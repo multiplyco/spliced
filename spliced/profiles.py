@@ -873,8 +873,9 @@ def is_site(arg):
 
 def add_site(slug, url, progress=None):
     """Read a website into a profile's sources/ (website.py): <site>.site.md, what its page is made of, with its
-    logo, icon, share picture and screenshots beside it. A site read again replaces its last read. Returns
-    {site, url, files}; a ValueError in a sentence when the page can't be read."""
+    logo, icon, share picture, the pictures it shows and screenshots beside it. A site read again replaces its last
+    read. Returns {site, url, files, missing}; a ValueError in a sentence when the page can't be read or the site
+    turns Spliced away (saying what to drop in instead)."""
     get(slug)
     _here(slug)
     import website
@@ -884,11 +885,14 @@ def add_site(slug, url, progress=None):
     if os.path.isdir(d):   # the last read of this site goes, only the files Spliced named for it
         for n in os.listdir(d):
             stem, ext = os.path.splitext(n)
-            if n == label + SITE or (ext.lower() in {*website.IMAGE_EXT.values(), ".jpeg"} and stem in {f"{label} {w}" for w in SITE_FILES}):
+            if n == label + SITE or (ext.lower() in {*website.IMAGE_EXT.values(), ".jpeg"} and (stem in {f"{label} {w}" for w in SITE_FILES}
+                                                                                             or re.fullmatch(re.escape(label) + r" picture \d+", stem))):
                 os.remove(os.path.join(d, n))
     saved = {what: add_source(slug, name, data) for what, name, data in r["files"]}
     md = add_source(slug, label + SITE, website.markdown(r, saved).encode())
-    return {"site": label, "url": r["final"], "files": [md, *saved.values()]}
+    missing = ([] if r.get("logo") else ["their logo (an SVG or a large PNG)"]) + ([] if r.get("pictures") else ["product and lifestyle pictures"])
+    return {"site": label, "url": r["final"], "files": [md, *saved.values()], "pictures": len(r.get("pictures") or []),
+            "missing": (f"Spliced found no {' and no '.join(missing)} on {label}: drop them on the profile." if missing else "")}
 
 
 def add_source(slug, name, data):
@@ -1379,6 +1383,8 @@ def main():
                 if is_site(fp):
                     r = add_site(a.profile, fp, progress=lambda m: print(f"  {m}...", flush=True))
                     print(f"  read {r['url']}: " + ", ".join(r["files"]))
+                    if r["missing"]:
+                        print(f"  {r['missing']}")
                     continue
                 with open(os.path.expanduser(fp), "rb") as f:
                     print(f"  {add_source(a.profile, os.path.basename(fp), f.read())}")

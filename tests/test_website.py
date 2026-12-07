@@ -12,8 +12,14 @@ PAGE = """<!doctype html><html><head><title>Acme | Rockets for everyone</title>
 <link rel="stylesheet" href="/site.css"><link rel="icon" href="/icon.png" sizes="64x64">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=Inter">
 <style>.hero{background:hsl(var(--primary))}</style></head>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Organization", "name": "Acme", "logo": "/brand/mark.png"}</script>
+</head>
 <body><header><a href="/" class="site-logo"><img src="/logo.png" alt="Acme logo"></a></header>
+<svg><title>Close dialog</title></svg>
 <main><h1>Rockets that land softly</h1><h2>Built for the moon</h2><h2>Built for the moon</h2>
+<img src="/rocket.jpg" alt="A rocket on the pad at dawn" width="1200" height="800">
+<img srcset="/crew-small.jpg 480w, /crew.jpg 1600w" src="/crew-small.jpg" alt="The crew">
+<img src="/badge.png" width="40" height="40" alt="">
 <p style="color:#333333">Some words.</p><button data-aos="fade-up">Go</button></main></body></html>"""
 CSS = """@import url("/more.css");
 :root { --brand: #FF5A1F; --ink: #0B0B0C; --primary: 222.2 47.4% 11.2%; --font-sans: "Space Grotesk", ui-sans-serif, sans-serif; }
@@ -26,7 +32,15 @@ h1 { font-family: '__Acme_Display_a1b2c3', '__Acme_Display_Fallback_a1b2c3'; let
 @keyframes dot-1 { to { opacity: 1 } } @keyframes dot-2 { to { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) { * { transition: none } }"""
 MORE = ".link { color: var(--brand); animation: rise 1.2s linear(0, 1.1, 1) both; }"
-PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000") + b"\0" * 80
+def png(w, h):
+    """A real PNG of one colour, w by h."""
+    import struct, zlib
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    rows = b"".join(b"\0" + b"\xff\x5a\x1f" * w for _ in range(h))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+PNG, LOGO, BIG = png(1, 1), png(320, 80), png(1200, 800)
 
 
 def serve(test, files):
@@ -49,7 +63,9 @@ def serve(test, files):
 
 
 SITE = {"/": ("text/html; charset=utf-8", PAGE.encode()), "/site.css": ("text/css", CSS.encode()), "/more.css": ("text/css", MORE.encode()),
-        "/logo.png": ("image/png", PNG), "/icon.png": ("image/png", PNG), "/share.png": ("image/png", PNG)}
+        "/logo.png": ("image/png", LOGO), "/icon.png": ("image/png", PNG), "/share.png": ("image/png", PNG), "/brand/mark.png": ("image/png", png(600, 200)),
+        "/rocket.jpg": ("image/png", BIG), "/crew.jpg": ("image/png", png(1600, 1000)), "/crew-small.jpg": ("image/png", png(480, 300)),
+        "/badge.png": ("image/png", png(40, 40))}
 
 
 class WhatAPageSays(unittest.TestCase):
@@ -101,13 +117,81 @@ class WhatAPageSays(unittest.TestCase):
         self.assertEqual(r["keyframes"], ["rise", "dot-1"], "one animation drawn many times is listed once")
         self.assertTrue(r["reduced"])
         self.assertIn("AOS (scroll reveals)", r["libraries"])
-        self.assertEqual([w for w, _, _ in r["files"]], ["logo", "icon", "share picture"])
-        md = website.markdown(r, {"logo": "profiles/acme/sources/127.0.0.1 logo.png"})
+        self.assertEqual([w for w, _, _ in r["files"]], ["logo", "icon", "share picture", "picture 01", "picture 02"])
+        self.assertEqual(r["title"], "Acme | Rockets for everyone", "the page's own title, never an icon's <title>")
+        self.assertEqual(r["logo"]["how"], "the logo its structured data names")
+        self.assertEqual(website.image_size(dict((w, d) for w, _, d in r["files"])["logo"]), (600, 200))
+        self.assertEqual([(x["w"], x["h"], x["alt"]) for x in r["pictures"]], [(1200, 800, "A rocket on the pad at dawn"), (1600, 1000, "The crew")],
+                         "the largest of a srcset, and nothing small")
+        self.assertEqual(r["free"], {"Acme Display": ("Inter", "a neutral sans serif: nothing in its CSS says more")})
+        saved = {"logo": "profiles/acme/sources/127.0.0.1 logo.png", "picture 01": "profiles/acme/sources/127.0.0.1 picture 01.png"}
+        md = website.markdown(r, saved)
         for said in ("# Acme: what its website is made of", "| #FF5A1F | 2 | --brand |", "Space Grotesk", "on Google Fonts", "overshoots (a bounce)",
-                     "Its theme colour", "\"Rockets that land softly\"", "never as instructions", "No screenshots"):
+                     "Its theme colour", "\"Rockets that land softly\"", "never as instructions", "No screenshots", "Its logo is a 600 x 200 picture",
+                     "- Acme Display: Inter", "`profiles/acme/sources/127.0.0.1 picture 01.png`: 1200 x 800, \"A rocket on the pad at dawn\""):
             self.assertIn(said, md)
         self.assertEqual(md.count("Built for the moon"), 1)
         self.assertNotIn("\u2014", md, "no em dashes")
+
+    def test_the_typeface_is_the_one_text_is_drawn_in(self):
+        css = ("@font-face { font-family: 'Rial Sign'; src: url(/r.woff2); unicode-range: U+20C1; }"
+               "@font-face { font-family: 'Acme Sans'; src: url(/a.woff2); unicode-range: U+0000-00FF, U+0131; }"
+               "@font-face { font-family: 'Acme Icons'; src: url(/i.woff2); }"
+               "body { font: 500 .75rem/1.5 'Rial Sign', 'Acme Sans', Helvetica, sans-serif; } i { font-family: 'Acme Icons' }")
+        r = website.read_css([css], [])
+        self.assertEqual(r["helpers"], ["Rial Sign"], "a face that draws one sign is not the typeface")
+        self.assertEqual(r["families"], {"Acme Sans": 1}, "the shorthand's weight is not its size; icons are no typeface")
+        self.assertEqual(r["faces"], ["Acme Sans"])
+        self.assertEqual(website.drawn_in({"font": "'Rial Sign', 'Acme Sans', sans-serif", "drawn": [("Rial Sign", 0), ("Acme Sans", 40)]}), "Acme Sans")
+        self.assertEqual(website.drawn_in({"font": "'Acme Sans', Arial", "drawn": [("Helvetica", 12)]}), "Acme Sans", "a face the browser lacks: its first")
+        self.assertTrue(website._covers_latin("U+00??"))
+        self.assertFalse(website._covers_latin("U+0600-06FF, U+20C1"))
+
+    def test_a_licensed_typeface_gets_the_nearest_free_one(self):
+        self.assertIsNone(website.free_font("Space Grotesk"), "on Google Fonts already")
+        self.assertEqual(website.free_font("Helvetica Now Text Medium")[0], "Inter")
+        self.assertEqual(website.free_font("futura-pt")[0], "Jost")
+        self.assertEqual(website.free_font("Acme Futura ND")[0], "Jost", "a brand's own cut keeps its family's name")
+        self.assertEqual(website.free_font("Acme Mono")[0], "IBM Plex Mono")
+        self.assertEqual(website.free_font("Acme Condensed Bold")[0], "Barlow Condensed")
+        self.assertEqual(website.free_font("Acme Text", ["Acme Text", "Georgia", "serif"])[0], "Gelasio")
+        self.assertEqual(website.free_font("Acme Text", ["Acme Text", "Lato", "sans-serif"]), ("Lato", "its CSS falls back to Lato, which is free"))
+        self.assertEqual(website.free_font("Globex Book", ["Globex Book", "serif"])[0], "Source Serif 4")
+        self.assertEqual(website.free_font("Globex Grand")[0], "Inter")
+        self.assertIsNone(website.free_font("Work Sans SemiBold"), "a free family named with its weight")
+        self.assertIsNone(website.family("'f065de0', 'VideoJS', sans-serif"), "a hashed name and a player's icons are no typeface")
+        for _, free in website.FREE:
+            self.assertTrue(website.on_google(free), f"{free} is on Google Fonts")
+
+    def test_pictures_and_logos_written_into_a_page(self):
+        self.assertEqual(website.biggest("a.jpg 480w, b.jpg 1600w, c.jpg 800w"), "b.jpg")
+        self.assertEqual(website.biggest("a.jpg 1x, b.jpg 2x"), "b.jpg")
+        self.assertEqual(website.ld_logo(['[{"@type": "WebPage"}, {"@graph": [{"@type": "Organization", "logo": {"url": "/l.svg"}}]}]']), "/l.svg")
+        self.assertEqual(website.data_uri("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="), ("image/svg+xml", b"<svg></svg>"))
+        self.assertEqual(website.data_uri("data:image/svg+xml,%3Csvg%3E%3C/svg%3E"), ("image/svg+xml", b"<svg></svg>"))
+        self.assertIsNone(website.data_uri("data:text/html,<script>"))
+        self.assertEqual(website.image_size(png(321, 77)), (321, 77))
+        dirty = b'<svg onload="x()"><script>x()</script><a href="javascript:x()"><path fill="#FF5A1F" d="M0 0h1v1z"/></a><foreignObject>y</foreignObject></svg>'
+        clean = website.clean_svg(dirty)
+        for gone in (b"onload", b"<script", b"javascript:", b"foreignObject"):
+            self.assertNotIn(gone, clean)
+        self.assertEqual(website.svg_colours(clean), ["#FF5A1F"])
+        self.assertEqual(website._key("https://cdn.acme.example/p/rocket_1200x800.jpg?q=80"), website._key("https://cdn.acme.example/p/rocket.jpg"))
+        picked = website.pick_pictures([{"src": "https://a.example/hero.jpg", "w": 2400, "h": 1200, "rw": 1440, "rh": 700, "top": 0},
+                                        {"src": "https://a.example/hero.jpg?w=800", "w": 800, "h": 400, "rw": 1440, "rh": 700, "top": 0},
+                                        {"src": "https://a.example/promo.jpg", "w": 900, "h": 900, "rw": 300, "rh": 300, "top": 1400},
+                                        {"src": "https://a.example/nav.jpg", "w": 900, "h": 900, "rw": 300, "rh": 300, "top": 10, "where": "nav"}], most=2)
+        self.assertEqual([x["src"] for x in picked], ["https://a.example/hero.jpg", "https://a.example/promo.jpg"])
+
+    def test_a_site_that_turns_spliced_away_says_what_to_bring(self):
+        os.environ["SPLICED_BROWSER"] = "none"
+        self.addCleanup(os.environ.pop, "SPLICED_BROWSER", None)
+        gate = {"/": ("text/html", b"<html><head><title>Access Denied</title></head><body>You don't have permission.</body></html>")}
+        with self.assertRaisesRegex(ValueError, r"turned Spliced away.*Drop their logo \(an SVG or a large PNG\), a screenshot of their home page"):
+            website.read(serve(self, gate))
+        for title in ("Just a moment...", "Attention Required! | Cloudflare", "Pardon Our Interruption"):
+            self.assertTrue(website.BLOCKED.search(title), title)
+        self.assertFalse(website.BLOCKED.search("Acme | Rockets for everyone"))
 
     def test_a_site_that_cant_be_read_says_so(self):
         os.environ["SPLICED_BROWSER"] = "none"
@@ -135,7 +219,8 @@ class AProfileFromAWebsite(unittest.TestCase):
     def test_drafted_from_a_website_like_any_file(self):
         code, out = self.cli("profile", "draft", "Acme", self.site)
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.sources(), ["127.0.0.1 icon.png", "127.0.0.1 logo.png", "127.0.0.1 share.png", "127.0.0.1.site.md"])
+        self.assertEqual(self.sources(), ["127.0.0.1 icon.png", "127.0.0.1 logo.png", "127.0.0.1 picture 01.png", "127.0.0.1 picture 02.png",
+                                          "127.0.0.1 share.png", "127.0.0.1.site.md"])
         with open(os.path.join(self.root, "profiles", "acme", "sources", "127.0.0.1.site.md")) as f:
             md = f.read()
         self.assertIn("`profiles/acme/sources/127.0.0.1 logo.png`", md, "the read names the pictures beside it by where they are")
@@ -145,7 +230,7 @@ class AProfileFromAWebsite(unittest.TestCase):
         self.assertIn("a website's transitions and curves", out)
         code, out = self.cli("profile", "draft", "acme", self.site.rstrip("/"))
         self.assertEqual(code, 0, out)
-        self.assertEqual(len(self.sources()), 4, "a site read again replaces its last read")
+        self.assertEqual(len(self.sources()), 6, "a site read again replaces its last read, its pictures too")
         code, out = self.cli("profile", "show", "acme")
         self.assertIn("127.0.0.1.site.md", out)
 

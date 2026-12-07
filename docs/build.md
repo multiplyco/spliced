@@ -108,6 +108,7 @@ Every key can be changed in Settings.
 - **The tracks zoom** with <kbd>⌘</kbd>-scroll or a pinch, or <kbd>=</kbd> and <kbd>-</kbd>; **Fit** (or <kbd>0</kbd>) brings back the whole film. A version that covers only part of the film hatches the rest, and a scene it lacks plays the newest version that has it. The film's sections show on the scenes, and hovering a scene shows three stills of it.
 - **A cut or a sound effect** on the tracks opens a menu: **Note on this cut**, **Put it on the beat**, **Copy the exact time**. Sound notes are listed under Notes. A film with voice has a **Voice** row under Music. The Music foldout lists the music's sections, how the bed is cut, and the other takes of a track to play under the film and use; its ⋯ analyses the sound again.
 - **Drag across the ruler** to note a stretch; **Loop this stretch** plays it over and over.
+- **Listen to one track**: Controls, under **Listen**, has a mute and a level for **Music**, **Voice** and **Effects** when the film keeps them as separate tracks. <kbd>Alt</kbd>-click a speaker to hear only that one; **Back to the film's mix** plays the render as it was mixed. A film whose sound is one mix says so, and offers **Separate voice and music**. It changes only what you hear.
 
 ## Classic Build
 

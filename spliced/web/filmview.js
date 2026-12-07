@@ -291,6 +291,8 @@ function mountFilm() {
   }
   if (vid) {
     vid.playbackRate = speed; applySound();
+    for (const n of ["playing", "play", "seeked", "ratechange"]) vid.addEventListener(n, stemPlay);
+    for (const n of ["pause", "seeking", "waiting", "ended"]) vid.addEventListener(n, stemStop);
     const paintPlay = () => { const b = $('.fv-tr [data-a="play"]'); if (b) { b.innerHTML = icon(vid.paused ? "play" : "pause"); b.title = `${vid.paused ? "Play" : "Pause"} (${KB.get("fvPlay").map(KB.label).join(" or ")})`; } };
     vid.onplay = paintPlay; vid.onpause = () => { paintPlay(); stopPreview(); };
   }
@@ -492,8 +494,61 @@ const SPEEDS = [0.25, 0.5, 1, 2];
 function setSpeed(v) { speed = v; if (vid) vid.playbackRate = v; paintTransport(); paintControls(); }
 function stepSpeed(d) { const i = SPEEDS.indexOf(speed); setSpeed(SPEEDS[clamp((i < 0 ? 2 : i) + d, 0, SPEEDS.length - 1)]); toast(speed === 1 ? "Normal speed" : `${speed}× speed`, 900); }
 function setLoop(on) { loop = on; if (!on) loopSpan = null; paintTransport(); paintScenes(); paintControls(); }
-function applySound() { if (vid) { vid.muted = !soundOn; vid.volume = vol * vol; } }
-function setSound(on) { soundOn = on; if (on && vol < 0.02) { vol = 1; store.set("cr.fvVol", vol); } applySound(); paintTransport(); paintControls(); }
+function applySound() { if (vid) { vid.muted = !soundOn || stemsOn(); vid.volume = vol * vol; } stemGains(); }
+/* Listen to one track (Controls > Listen): with every track as it is you hear the render's own mix; mute one, turn one
+   down or hear one alone and the film's stems (sound.py's lanes) play instead, in step with the picture, through Web
+   Audio. A film whose sound is one mixed track has none, and Controls says so. Only what you hear: nothing is written. */
+const STEM_NAMES = { music: "Music", voice: "Voice", sfx: "Effects" };
+let hear = {}, stemFor = "", actx = null, stemSrc = [], stemSched = null;
+const stemBuf = new Map(), stemBus = {};
+const stemLanes = () => { const ls = (SOUND?.lanes || []).filter((l) => (l.clips || []).length && STEM_NAMES[l.kind]); return ls.length === 1 && ls[0].id === "mix" ? [] : ls; };
+const stemKinds = () => Object.keys(STEM_NAMES).filter((k) => stemLanes().some((l) => l.kind === k));
+const heard = (k) => (hear[k] ||= { v: 1, m: false });
+const stemsOn = () => stemKinds().some((k) => hear[k] && (hear[k].m || hear[k].v < 0.995));
+const soloOf = () => { const on = stemKinds().filter((k) => !heard(k).m); return on.length === 1 && stemKinds().length > 1 ? on[0] : ""; };
+function stemGains() {
+  if (!actx) return;
+  for (const [k, g] of Object.entries(stemBus)) { const x = heard(k); g.gain.value = stemsOn() && soundOn && !x.m ? x.v * x.v * vol * vol : 0; }
+}
+function stemStop() { for (const x of stemSrc) { try { x.stop(); } catch {} } stemSrc = []; stemSched = null; }
+const stemLoad = (file) => { if (!stemBuf.has(file)) stemBuf.set(file, fetch(`${fileUrl(file)}?v=${encodeURIComponent(SOUND?.stamp || "")}`).then((r) => { if (!r.ok) throw new Error(file); return r.arrayBuffer(); }).then((b) => actx.decodeAudioData(b)).catch(() => { stemBuf.delete(file); return null; })); return stemBuf.get(file); };
+async function stemPlay() {
+  stemStop();
+  if (!vid || vid.paused || !soundOn || !stemsOn()) return;
+  actx ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === "suspended") actx.resume();
+  for (const k of stemKinds()) if (!stemBus[k]) { stemBus[k] = actx.createGain(); stemBus[k].connect(actx.destination); }
+  stemGains();
+  const my = {}; stemSched = my;
+  const t0 = filmT(), jobs = [];
+  for (const l of stemLanes()) for (const c of l.clips) if (c.file && !(c.dur != null && c.start + c.dur <= t0)) jobs.push(stemLoad(c.file).then((buf) => ({ buf, c, kind: l.kind })));
+  const ready = await Promise.all(jobs);
+  if (stemSched !== my || !vid || vid.paused) return;
+  const rate = vid.playbackRate || 1, now = actx.currentTime + 0.03, tNow = filmT() + 0.03 * rate;
+  for (const { buf, c, kind } of ready) {
+    if (!buf) continue;
+    const into = Math.max(0, tNow - c.start), dur = (c.dur || buf.duration - (c.offset || 0)) - into;
+    if (dur <= 0) continue;
+    const src = actx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
+    const g = actx.createGain(); g.gain.value = c.gain ?? 1;
+    src.connect(g); g.connect(stemBus[kind]);
+    src.start(now + Math.max(0, (c.start - tNow) / rate), (c.offset || 0) + into, dur);
+    stemSrc.push(src);
+  }
+  Object.assign(my, { ctx0: now, t0: tNow, rate });
+}
+function stemDrift(t) {   // the picture and the sound have their own clocks: start the stems again when they part
+  const x = stemSched; if (!x?.ctx0 || !actx || !vid || vid.paused || actx.currentTime < x.ctx0 + 0.3) return;
+  if (Math.abs(x.t0 + (actx.currentTime - x.ctx0) * x.rate - t) > 0.09) stemPlay();
+}
+function setHear(change) {
+  change();
+  if (stemsOn() && !soundOn) setSound(true);
+  applySound(); stemPlay(); paintControls();
+}
+function hearOnly(kind) { setHear(() => { const only = soloOf() === kind; for (const k of stemKinds()) Object.assign(heard(k), { m: !only && k !== kind, ...(only ? { v: 1 } : {}) }); }); }
+const hearAll = () => setHear(() => { hear = {}; });
+function setSound(on) { soundOn = on; if (on && vol < 0.02) { vol = 1; store.set("cr.fvVol", vol); } applySound(); stemPlay(); paintTransport(); paintControls(); }
 function applyRefSound() { const v = rvid; if (v) { v.muted = refMuted || !soundOn; v.volume = refVol * refVol; } }
 function setInStep(on) { inStep = on; store.set("cr.fvInStep", on); paintControls(); toast(on ? "The reference plays in step with the scene" : "The reference plays at its own pace", 1400); }
 /* how the reference plays against the scene picked: "Scene 2 is 1.8 s, the reference 2.0 s: it plays at 1.11×" */
@@ -750,8 +805,8 @@ function soundMenu(anchor, w) {
 }
 let soundFor = "";
 async function loadSound() {   // once per film opened: the analysis is cached by what the sound is made of (sound.py)
-  const slug = P.slug; if (soundFor === slug) return; soundFor = slug; SOUND = null;
-  try { const j = await call(`/api/sound/${encodeURIComponent(slug)}`); if (P?.slug === slug) { SOUND = j; paintTracks(); if (fold === "music") paintFold(); } }
+  const slug = P.slug; if (stemFor !== slug) { stemFor = slug; hear = {}; stemStop(); } if (soundFor === slug) return; soundFor = slug; SOUND = null;
+  try { const j = await call(`/api/sound/${encodeURIComponent(slug)}`); if (P?.slug === slug) { SOUND = j; paintTracks(); paintControls(); if (fold === "music") paintFold(); } }
   catch { /* no sound yet, or no uv: the Music track says nothing */ }
 }
 /* notes as pins above the scenes: solid while waiting to send, hollow while with the AI; done ones only while Notes shows Done */
@@ -834,6 +889,7 @@ function tick() {
     const ph = $("#fv-ph"); if (ph) ph.style.left = `${(t / D()) * 100}%`;
     if (zoom > 1 && !scrubbing && !vid.paused) { const sc = $("#fv-trk-sc"); if (sc) { const x = (t / D()) * sc.clientWidth * zoom; if (x < sc.scrollLeft + 20 || x > sc.scrollLeft + sc.clientWidth - 40) sc.scrollLeft = Math.max(0, x - sc.clientWidth * 0.2); } }
     paintSpots(t);
+    stemDrift(t);
   }
   if (paneMode === "before") driveBefore(t); else driveRef(t);
   paintControlsTime(t);
@@ -1046,7 +1102,7 @@ let preview = null;
 function stopPreview() { if (preview) { preview.a.pause(); preview = null; document.querySelectorAll(".fv-mrow.playing").forEach((x) => x.classList.remove("playing")); } }
 async function reSound(separate) {
   const slug = P.slug; toast(separate ? "Separating voice and music (about a minute the first time)…" : "Listening to the film again…", 2400);
-  try { const j = await call(`/api/sound/${encodeURIComponent(slug)}?${separate || SOUND?.separated ? "separate=1&" : ""}force=1`); if (P?.slug === slug) { SOUND = j; paintTracks(); if (fold === "music") paintFold(); toast("Heard it again", 1600, null, "done"); } }
+  try { const j = await call(`/api/sound/${encodeURIComponent(slug)}?${separate || SOUND?.separated ? "separate=1&" : ""}force=1`); if (P?.slug === slug) { SOUND = j; stemBuf.clear(); paintTracks(); applySound(); stemPlay(); paintControls(); if (fold === "music") paintFold(); toast("Heard it again", 1600, null, "done"); } }
   catch (e) { toast(`Couldn't analyse the sound: ${e.message}`); }
 }
 async function foldMusic(body) {
@@ -1371,7 +1427,11 @@ function sideControls(body) {
     <p class="fv-hint">In step fits it to your scene's length. Its own pace shows its real rhythm.</p></section>` : ""}
     <section class="fv-ctl-sec"><h4>Listen</h4>
     <div class="fv-ctl-row ln ${soundOn ? "" : "muted"}"><button class="icon-btn ghost sm sq" data-a="mute" title="${soundOn ? "Sound on" : "Sound off"} (${KB.get("fvSound").map(KB.label).join(" or ")})">${icon(soundOn ? "volume-2" : "volume-x")}</button><span class="fv-ctl-l">The film</span><input class="fv-rng" type="range" min="0" max="1" step="0.01" value="${vol}" style="--v:${vol * 100}%" data-a="vol" title="How loud the film plays here"></div>
+    ${stemKinds().map((k) => { const x = heard(k), n = STEM_NAMES[k]; return `<div class="fv-ctl-row ln stem ${x.m ? "muted" : ""}"><button class="icon-btn ghost sm sq" data-hm="${k}" title="${x.m ? "Turn on" : "Mute"} the ${n.toLowerCase()} while you review. Alt-click: ${soloOf() === k ? "hear everything again" : `hear only the ${n.toLowerCase()}`}">${icon(x.m ? "volume-x" : "volume-2")}</button><span class="fv-ctl-l">${n}</span><input class="fv-rng" type="range" min="0" max="1" step="0.01" value="${x.v}" style="--v:${x.v * 100}%" data-hv="${k}" title="${n} volume while you review" ${x.m ? "disabled" : ""}></div>`; }).join("")}
     ${borrows() ? `<div class="fv-ctl-row ln ${refMuted ? "muted" : ""}"><button class="icon-btn ghost sm sq" data-a="rmute" title="${refMuted ? "The reference is muted" : "The reference plays its sound"}">${icon(refMuted ? "volume-x" : "volume-2")}</button><span class="fv-ctl-l">Reference</span><input class="fv-rng" type="range" min="0" max="1" step="0.01" value="${refVol}" style="--v:${refVol * 100}%" data-a="rvol" title="How loud the reference plays here"></div>` : ""}
+    ${stemsOn() ? `<p class="fv-hint">${soloOf() ? `Only the ${STEM_NAMES[soloOf()].toLowerCase()}. ` : ""}Playing the film's separate tracks, without the mix's ducking. <button class="linkish" data-a="mix" title="Hear the render as it was mixed">Back to the film's mix</button></p>`
+      : stemKinds().length ? `<p class="fv-hint">Alt-click a speaker to hear only that track.</p>`
+      : SOUND ? `<p class="fv-hint">This film has no separate tracks: its sound is one mix, so music, voice and effects can't be heard apart.${SOUND.can_separate ? ` <button class="linkish" data-a="sep" title="Split the render's sound with Demucs, on this machine (about a minute the first time)">Separate voice and music</button>` : ""}</p>` : ""}
     <p class="fv-hint">Only what you hear. The film's mix stays as it is.</p></section>
     <section class="fv-ctl-sec"><p class="fv-hint fv-keyline" title="${esc(keyList)}">Keys: ${esc([k1("fvPlay"), "arrows", k1("fvLoop"), k1("fvRef"), k1("fvNote")].filter(Boolean).join(", "))}. <button class="linkish" data-a="keys" title="See and change every key in Settings">Change them in Settings</button></p></section></div>`));
   body.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => setSpeed(+b.dataset.s)));
@@ -1382,9 +1442,13 @@ function sideControls(body) {
   body.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => setInStep(b.dataset.p === "step")));
   $('[data-a="mute"]', body).onclick = () => setSound(!soundOn);
   body.querySelectorAll(".fv-rng").forEach((r) => r.addEventListener("input", () => r.style.setProperty("--v", `${r.value * 100}%`)));
-  $('[data-a="vol"]', body).oninput = (e) => { vol = +e.target.value; store.set("cr.fvVol", vol); if (!soundOn && vol > 0) setSound(true); applySound(); };
+  $('[data-a="vol"]', body).oninput = (e) => { vol = +e.target.value; store.set("cr.fvVol", vol); if (!soundOn && vol > 0) setSound(true); applySound(); };   // (the stems follow it too)
   $('[data-a="rmute"]', body)?.addEventListener("click", () => { refMuted = !refMuted; store.set("cr.fvRefMuted", refMuted); if (!refMuted && !soundOn) setSound(true); applyRefSound(); paintControls(); });
   $('[data-a="rvol"]', body)?.addEventListener("input", (e) => { refVol = +e.target.value; store.set("cr.fvRefVol", refVol); if (refMuted) { refMuted = false; store.set("cr.fvRefMuted", false); } applyRefSound(); });
+  body.querySelectorAll("[data-hm]").forEach((b) => (b.onclick = (e) => { const k = b.dataset.hm; if (e.altKey) hearOnly(k); else setHear(() => { heard(k).m = !heard(k).m; }); }));
+  body.querySelectorAll("[data-hv]").forEach((r) => { r.oninput = () => { const was = stemsOn(); heard(r.dataset.hv).v = +r.value; applySound(); if (was !== stemsOn()) stemPlay(); }; r.onchange = () => paintControls(); });
+  $('[data-a="mix"]', body)?.addEventListener("click", hearAll);
+  $('[data-a="sep"]', body)?.addEventListener("click", () => reSound(true));
   $('[data-a="keys"]', body).onclick = () => { location.hash = "#/settings?sec=keys"; };
   lastCt = "";
 }
@@ -1723,6 +1787,8 @@ function commands() {
   cmd("plan", "Copy the plan, scene by scene", () => copy(planMarkdown(), "Copied the plan, scene by scene"));
   cmd("about", "About this scene", () => P.beats[sel] && aboutScene($(".fv-tr") || document.body, P.beats[sel]));
   actsOf().forEach((a, n) => a.name && cmd(`act-${n}`, `Go to ${a.name}`, () => select(a.from, { seek: true }), { sub: actSpan(a) }));
+  for (const k of Object.keys(STEM_NAMES)) cmd(`hear-${k}`, `Hear only the ${STEM_NAMES[k].toLowerCase()}`, () => { if (soloOf() !== k) hearOnly(k); }, { when: () => on() && stemKinds().length > 1 && stemKinds().includes(k) });
+  cmd("hear-all", "Hear the film's mix again", () => hearAll(), { when: () => on() && stemsOn() });
   cmd("reload", "Reload the plan and renders", () => reload());
   cmd("folder", "Open the film's folder", () => reveal(P.dir, "open"));
   for (const f of FOLDS()) if (!f.sep) cmd(`fold-${f.id}`, `Show ${f.label}`, () => setFold(f.id));
@@ -1761,7 +1827,7 @@ function onKey(e) {
 }
 
 function stop() {
-  stopPreview(); clearTimeout(pollT); cancelAnimationFrame(raf); raf = 0; closeComposer();
+  stopPreview(); stemStop(); clearTimeout(pollT); cancelAnimationFrame(raf); raf = 0; closeComposer();
   document.querySelector(".fv-picker")?.remove(); document.querySelector(".fv-pop")?.remove();
   if (vid) vid.pause(); if (vid?.live) { vid.destroy(); vid = null; }
   if (rvid) rvid.pause(); if (bvid) bvid.pause();

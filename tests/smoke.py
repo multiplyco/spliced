@@ -167,7 +167,7 @@ def whats_new_with_a_plugin(browser, tmp, env):
                 time.sleep(0.1)
         with open(os.path.join(REPO, "spliced", "web", "changelog.md"), encoding="utf-8") as f:
             ours = re.findall(r"(?m)^## (.+)$", f.read())
-        page.goto(f"http://localhost:{port}/app/#/settings")
+        page.goto(f"http://localhost:{port}/app/#/scenes")
         page.wait_for_selector('#nav-whatsnew', timeout=30000)
         # someone who saw Spliced's newest entry before the plug-in came: what is news is the stand-in's list
         first = page.evaluate("() => fetch('changelog.md').then(r => r.text()).then(t => Changelog.parse(t)[0].key)")
@@ -349,7 +349,7 @@ def plugin_seams(browser, tmp, env):
               hf.startswith("/make-film-hf Recreate") and "remotion/" not in hf and f'film kit {home["ref"]}-study --board "Study: ' in hf and "--profile none --format " in hf, hf[:400])
         # stock off: Settings has no service keys to offer, Assets searches only the project's own
         page.evaluate("() => { location.hash = '#/settings' }")
-        page.wait_for_selector("#main .view-head h1:has-text('Settings')", timeout=5000)
+        page.wait_for_selector("#main .set-secs button", timeout=5000)
         page.wait_for_timeout(800)
         check("with stock and a generated voice off, Settings has no Service keys", page.evaluate("() => ![...document.querySelectorAll('#main h2, .set-nav button')].some(h => h.textContent === 'Service keys')"), "")
         page.evaluate("() => { location.hash = '#/assets?q=city' }")
@@ -769,6 +769,8 @@ def main():
             about = page.evaluate("() => ({ row: document.querySelector('.set [data-a=\"upd\"]').closest('.set-row').innerText, news: document.querySelector('#nav-whatsnew').innerText, end: !!document.querySelector('#nav-whatsnew').closest('.sidebar .sb-end') })")
             check("Settings names the version that is running; What's new sits at the foot of the sidebar and says there is news",
                   re.search(r"Version \d+\.\d+\.\d+", about["row"]) and "New" in about["news"] and about["end"], str(about))
+            page.evaluate("() => { location.hash = '#/scenes' }")   # (Settings has its own left column in place of the sidebar)
+            page.wait_for_selector("#main .lb-btn", timeout=5000)
             page.click('#nav-whatsnew')
             page.wait_for_selector(".cl-sheet .cl-entry", timeout=5000)
             page.wait_for_timeout(600)
@@ -1254,6 +1256,14 @@ def main():
                 check("Settings lists the workspaces, this one marked, offers a new one by name, and the logo stays", ws["rows"][0] == "my films" and ws["here"] == "my films" and "Fixture" in ws["rows"]
                       and ws["make"] and ws["logo"] and not ws["old"], str(ws))
                 # Settings shows one section at a time, picked from its nav, the choice kept in the address
+                full = empty.evaluate("""() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return { nav: r('.set-nav').left, right: Math.round(innerWidth - r('.set-main').right), side: getComputedStyle(document.querySelector('.sidebar')).display, card: Math.round(r('.set-ws .set-card').width) } }""")
+                check("Settings fills the window: its own column in place of the sidebar, and a centred card", full["nav"] == 0 and full["right"] == 0 and full["side"] == "none" and 600 <= full["card"] <= 780, str(full))
+                empty.fill('.set-find input', 'grain')
+                found = empty.evaluate("() => ({ secs: [...document.querySelectorAll('.set-secs button')].filter(b => !b.hidden).map(b => b.dataset.sec), rows: [...document.querySelectorAll('.set-main > section:not([hidden]) .set-row')].filter(r => !r.hidden).length })")
+                check("Search settings keeps the section and the row with the word", found == {"secs": ["appearance"], "rows": 1}, str(found))
+                empty.fill('.set-find input', '')
+                empty.evaluate("""() => document.querySelector('.set-main').insertAdjacentHTML('beforeend', '<section data-sec="added" hidden><h2>Added</h2></section>')""")
+                check("a section added to Settings later gets its entry", empty.evaluate("() => !!document.querySelector('.set-secs button[data-sec=added]')"), "")
                 empty.click('.set-nav [data-sec="help"]')
                 sec = empty.evaluate("() => ({shown: [...document.querySelectorAll('.set-main > section')].filter(x => !x.hidden).map(x => x.dataset.sec), on: document.querySelector('.set-nav button.on')?.dataset.sec, hash: location.hash})")
                 check("Settings' nav shows one section and keeps it in the address", sec["shown"] == ["help"] and sec["on"] == "help" and sec["hash"].endswith("?sec=help"), str(sec))

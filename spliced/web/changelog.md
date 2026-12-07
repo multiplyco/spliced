@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Settings fills the window
+2026-12-07
+*One column to pick from, one card of settings, and a search.*
+
+Settings takes the whole window now. The sections are listed at the left, with **Back to app** and a search above them, and the section you pick is one card in the middle.
+
 ## A Home button, and a quieter left edge
 2026-12-07
 *The house in the title row goes to where the app opens; on a film the sidebar opens only when you ask.*

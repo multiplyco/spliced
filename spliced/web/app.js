@@ -690,6 +690,8 @@ function renderBase(hash) {
   // a film gets the whole window: the sidebar folds as one opens and comes back as it closes (as the person left it)
   const filmScreen = (view === "studio" && !!parts[1]) || view === "new";
   if (noPeek()) document.documentElement.classList.remove("sb-peek");
+  document.body.classList.toggle("set-on", view === "settings");   // Settings has its own left column
+  if (view !== "settings") lastApp = location.hash;
   if (filmScreen !== onFilmScreen) { onFilmScreen = filmScreen; setSidebar(filmScreen ? false : localStorage.getItem("cr.sidebar") !== "0", false); }
   SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
   if (view === "scenes") { renderScenes(); loadOwn().then((changed) => { if (changed && route().view === "scenes") renderScenes(); }); }   // a new render shows up the next time the Library is opened
@@ -1135,6 +1137,7 @@ let detailKey = null, video = null, videoFile = null, loopRange = [0, 0], rafId 
     setTimeout(() => (busy = false), 3600);
   });
 })();
+let lastApp = "";   // where Settings' Back to app goes
 /* the sidebar folds away (⌘\, the button in its head, or ⌘K); a small button brings it back; remembered */
 function setSidebar(open, save = true) {
   document.documentElement.classList.toggle("sb-off", !open);
@@ -2188,41 +2191,50 @@ function applyPrefs() {
 applyPrefs();
 function renderSettings() {
   const main = $("#main"); main.innerHTML = "";
-  main.append(h(`<div class="view-head"><h1>Settings</h1></div>`));
   const seg = (k, opts) => `<div class="seg" data-pref="${k}">${opts.map(([v, l]) => `<button data-v="${v}" class="${pref(k) === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const theme = themeMode();
   const sw = (k, label) => `<button class="set-switch ${pref(k) === "1" ? "on" : ""}" role="switch" aria-checked="${pref(k) === "1"}" data-sw="${k}" title="${esc(label)}" aria-label="${esc(label)}"><i></i></button>`;
-  // one section at a time, picked from the nav (#/settings?sec=appearance), as the prototype's Settings has it
+  // Settings takes the window: its own left column (Back to app, search, the sections) and one section at a time
+  // (#/settings?sec=appearance): a title, a line, and a card of rows
   const page = h(`<div class="set">
-    <nav class="set-nav" aria-label="Settings sections"></nav>
+    <nav class="set-nav" aria-label="Settings sections">
+      <button class="set-back" data-a="back" title="Leave Settings and go back to where you were">${icon("chevron-left")}Back to app</button>
+      <label class="set-find">${icon("search")}<input type="search" placeholder="Search settings" aria-label="Search settings" title="Find a setting by a word in it" autocomplete="off" spellcheck="false"></label>
+      <div class="set-secs"></div>
+    </nav>
     <div class="set-main">
-    <section class="set-ws" data-sec="workspace" data-icon="folder"><h2>Workspace</h2><p class="set-lead">Each workspace has its own library and films: one per client, for instance, keeps their work apart.</p></section>
-    <section data-sec="appearance" data-icon="sun-moon"><h2>Appearance</h2>
+    <section class="set-ws" data-sec="workspace" data-icon="folder"><h2>Workspace</h2><p class="set-lead">Each workspace has its own library and films: one per client, for instance, keeps their work apart.</p><div class="set-card"></div></section>
+    <section data-sec="appearance" data-icon="sun-moon"><h2>Appearance</h2><p class="set-lead">How Spliced looks and behaves in this browser.</p><div class="set-card">
       <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg seg-theme" data-theme>${[["dark", "Dark", "moon"], ["light", "Light", "sun"], ["system", "System", "monitor"]].map(([v, l, i]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}" title="${l}">${icon(i)}${l}</button>`).join("")}</div></div>
       <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${sw("grain", "Film grain over the app's surfaces")}</div>
       <div class="set-row"><div><b>Play clips when I hover them</b><span>A scene's clip loops while the pointer is on it, in the Library and the Films grid</span></div>${sw("hoverPlay", "Play clips on hover")}</div>
       <div class="set-row"><div><b>Card details</b><span>Title, brand and time on hover, or always under the picture</span></div>${seg("cardDetails", [["hover", "On hover"], ["always", "Always"]])}</div>
       <div class="set-row"><div><b>Panel sizes</b><span>The sidebar and the scene panel are resized by dragging their edge</span></div><button class="icon-btn sm" data-a="reset-sizes">Reset sizes</button></div>
-    </section>
-    <section data-sec="keys" data-icon="keyboard"><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-keys"></div>
-      <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></section>
-    <section data-sec="service-keys" data-icon="lock"><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file.${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-apikeys"></div></section>
-    <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p>
+    </div></section>
+    <section data-sec="keys" data-icon="keyboard"><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-card"><div class="set-keys"></div>
+      <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></div></section>
+    <section data-sec="service-keys" data-icon="lock"><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file.${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-card set-apikeys"></div></section>
+    <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p><div class="set-card">
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
-    </section>
-    <section data-sec="usage" data-icon="sliders"><h2>Usage analytics</h2><div class="set-usage"></div></section>
-    ${SP.native ? `<section data-sec="mac" data-icon="monitor"><h2>Mac app</h2><p class="set-lead">What belongs to the app itself, not to this workspace.</p><div class="set-mac"></div></section>` : ""}
-    <section data-sec="help" data-icon="circle-help"><h2>Help</h2>
+    </div></section>
+    <section data-sec="usage" data-icon="sliders"><h2>Usage analytics</h2><p class="set-lead">What Spliced may tell its makers about how it is used.</p><div class="set-card set-usage"></div></section>
+    ${SP.native ? `<section data-sec="mac" data-icon="monitor"><h2>Mac app</h2><p class="set-lead">What belongs to the app itself, not to this workspace.</p><div class="set-card set-mac"></div></section>` : ""}
+    <section data-sec="help" data-icon="circle-help"><h2>Help</h2><p class="set-lead">How Spliced works, and which version this is.</p><div class="set-card">
       <div class="set-row"><div><b>Setup</b><span>What Spliced can do on this machine now, and the step that unlocks the next thing</span></div><a class="icon-btn sm" href="#/setup">Open Setup</a></div>
       <div class="set-row"><div><b>Welcome</b><span>How Spliced works, in three steps</span></div><button class="icon-btn sm" data-a="welcome">Show it</button></div>
       <div class="set-row"><div><b>Glossary</b><span>Beat, storyboard, take, bed, stem and the rest, in plain terms</span></div><button class="icon-btn sm" data-a="glossary">Open it</button></div>
       <div class="set-row"><div><b>Show explainers the first time I open a view</b><span>Otherwise each view keeps its "?" until you open it</span></div>${sw("explainFirst", "Show explainers the first time")}</div>
       <div class="set-row"><div><b>Version ${esc(window.Changelog?.version() || "")}</b><span>What changed is under What's new, at the foot of the sidebar</span></div><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button></div>
-    </section>
+    </div></section>
     </div>
   </div>`);
   main.append(page);
   settingsNav(page);
+  new MutationObserver(() => settingsNav(page)).observe($(".set-main", page), { childList: true });   // a section added later gets its entry
+  $('[data-a="back"]', page).onclick = () => (location.hash = lastApp || SP.homeHash());
+  const find = $(".set-find input", page);
+  find.oninput = () => settingsFind(page, find.value);
+  find.onkeydown = (e) => { if (e.key === "Escape" && find.value) { e.preventDefault(); e.stopPropagation(); find.value = ""; settingsFind(page, ""); } };
   workspaceSection(page);
   macSection(page);
   $('[data-a="welcome"]', page).onclick = () => window.Welcome?.open();
@@ -2849,8 +2861,25 @@ async function macSection(page) {
   box.innerHTML = `<p class="dim">Asking the app…</p>`;
   paint(await SP.native.ask("appSettings"));
 }
+/* search: the sections with the word in them, and in a section only the rows that have it (all of them when the word is
+   the section's own) */
+function settingsFind(page, words) {
+  const q = words.trim().toLowerCase(), has = (el) => el.textContent.toLowerCase().includes(q);
+  const found = [...page.querySelectorAll(".set-main > section[data-sec]")].filter((sec) => {
+    const named = !q || [...sec.querySelectorAll(":scope > h2, :scope > .set-lead")].some(has);
+    const rows = [...sec.querySelectorAll(".set-row, .set-key")];
+    for (const r of rows) r.hidden = !named && !has(r);
+    for (const x of sec.querySelectorAll(".set-keys h3, .set-foot, .ws-new")) x.hidden = !named;
+    return named || rows.some((r) => !r.hidden);
+  });
+  const buttons = [...page.querySelectorAll(".set-secs button")];
+  for (const b of buttons) b.hidden = !found.some((s) => s.dataset.sec === b.dataset.sec);
+  const on = buttons.find((b) => b.classList.contains("on") && !b.hidden);
+  if (!on) buttons.find((b) => !b.hidden)?.click();
+  page.classList.toggle("none", !found.length);
+}
 function settingsNav(page) {
-  const nav = $(".set-nav", page), secs = [...page.querySelectorAll(".set-main > section[data-sec]")];
+  const nav = $(".set-secs", page), secs = [...page.querySelectorAll(".set-main > section[data-sec]")];
   const want = nav.querySelector("button.on")?.dataset.sec || new URLSearchParams(location.hash.split("?")[1] || "").get("sec");
   const show = (k) => {
     const on = secs.find((x) => x.dataset.sec === k) || secs[0];
@@ -2866,14 +2895,15 @@ function workspaceSection(page) {
   const sec = $(".set-ws", page); if (!sec) return;
   const name = SPLICED.project || "This workspace";
   const initial = (n) => esc((String(n || "?").trim()[0] || "?").toUpperCase());
+  const card = $(".set-card", sec);
   const here = `<div class="set-row"><span class="ws-av">${initial(name)}</span><div><b>${esc(name)}</b><span>The workspace you are in</span></div>`;
   if (SP.native) {
-    sec.insertAdjacentHTML("beforeend", `${here}<button class="icon-btn sm" data-a="ws-switch" title="Switch this window to another workspace, make a new one, or close this one">Switch workspace…</button></div>`);
+    card.insertAdjacentHTML("beforeend", `${here}<button class="icon-btn sm" data-a="ws-switch" title="Switch this window to another workspace, make a new one, or close this one">Switch workspace…</button></div>`);
     const b = $('[data-a="ws-switch"]', sec);
     b.onclick = async () => { const r = b.getBoundingClientRect(); await SP.native.ask("projects", r.width ? { at: [r.left, r.bottom + 4] } : {}); };
     return;
   }
-  sec.insertAdjacentHTML("beforeend", `<div class="ws-list">${here}<span class="ws-here">Current</span></div></div>
+  card.insertAdjacentHTML("beforeend", `<div class="ws-list">${here}<span class="ws-here">Current</span></div></div>
     <form class="ws-new"><input type="text" placeholder="A new workspace's name, like Acme" aria-label="The new workspace's name" maxlength="60" autocomplete="off" spellcheck="false"><button class="icon-btn sm" type="submit" title="Make a new workspace with this name and open it. Spliced keeps its folder, in ~/Spliced">New workspace</button></form>`);
   const list = $(".ws-list", sec);
   fetch("/api/projects", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => j?.projects || []).catch(() => []).then((all) => {

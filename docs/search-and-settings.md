@@ -43,7 +43,7 @@ Several places can be open at once, each keeping its own route and scroll. <kbd>
 
 The row at the foot of the sidebar, under What's new and Share feedback, is you (or, with no one signed in, the project). Its menu has **Settings** (<kbd>⌘</kbd> <kbd>,</kbd>), **Appearance** (Dark, Light or System), **Keyboard shortcuts** and **Welcome**. In the Mac app, <kbd>⌘</kbd> <kbd>,</kbd> opens the app's own settings instead.
 
-Settings has a list of sections down its left side; pick one and it shows beside the list. Each setting is a row: what it is, a line on what it does, and its control at the right. Switches turn a setting on or off.
+Settings takes the whole window. Its left column has **Back to app**, a search (type a word and only the settings with it are listed) and the sections; the one you pick is a card in the middle. Each setting is a row: what it is, a line on what it does, and its control at the right. Switches turn a setting on or off.
 
 | Section | What is in it |
 | --- | --- |

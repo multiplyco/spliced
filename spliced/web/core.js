@@ -30,8 +30,8 @@ window.SP = {
   native: NATIVE,
   ai: AI || "your AI",
   Ai: AI || "Your AI",
-  /** Who made a change, as shown beside it: a change is signed "claude", "agent" (over MCP), "browser" or a name. */
-  whoName: (by) => (by === "claude" ? "Claude" : by === "agent" ? AI || "Your AI" : by),
+  /** Who made a change, as shown beside it: a change is signed "claude", "agent" (over MCP), "chat", "browser" or a name. */
+  whoName: (by) => (by === "claude" ? "Claude" : by === "agent" || by === "chat" ? AI || "Your AI" : by),
   /** A Spliced command as the person or their AI would type it: SP.cmd("film", "status", slug) -> "spliced film status <slug>".
       Every command the app shows or copies goes through here, so the day the tool is installed on its own they all change at once. */
   cmd: (...a) => [SPLICED.cli, ...a].join(" "),

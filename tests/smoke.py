@@ -954,6 +954,10 @@ def main():
                 whos.append(page.evaluate("() => [...document.querySelectorAll('.sp-who .smoke-who')].map(b => b.textContent)"))
             check("a plug-in's \"who\" goes on each film's card, a film's page and the Styles view",
                   "film:demo-one:card" in whos[0] and "film:demo-two:card" in whos[0] and whos[1] == ["film:demo-two:page"] and whos[2] == ["styles::page"], str(whos))
+            page.evaluate("() => fetch('/api/ops', { method: 'POST', body: JSON.stringify({ by: 'chat', ops: [{ op: 'board.set', name: 'Made in the page', brief: { news: 'x' } }] }) })")
+            page.wait_for_function("() => /: updated/.test(document.getElementById('toast').textContent)", timeout=5000)
+            told = page.inner_text("#toast")
+            check("with a \"who\" slot, a change notice still names who made it", "null" not in told and "object" not in told and "chat:" not in told, told)
             page.evaluate("() => { window.__esc = 0; document.addEventListener('sp:escape', () => window.__esc++) }")
             page.evaluate("() => document.activeElement?.blur()")
             page.keyboard.press("Escape")

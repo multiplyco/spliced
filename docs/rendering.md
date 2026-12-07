@@ -5,7 +5,7 @@ section: make
 order: 2
 ---
 
-A film in production has a storyboard: one beat per board item, each with its window in film time, the scenes it borrows, a status and your notes. Every render is cut up beat by beat and laid next to that plan in [Your films](build.md).
+A film in production has a storyboard: one beat per board item, each with its window in film time, the scenes it borrows, a status and your notes. Every render is cut up beat by beat and laid next to that plan in [Studio](build.md).
 
 ## Start a film
 
@@ -102,7 +102,7 @@ The sheet is how an agent that cannot watch video checks its own work.
 
 A film rendered in a git worktree lands in your main project folder, where Spliced shows it. Opened on your main project or any other workspace, Build lists the film under **In other workspaces**, with the workspace's name and branch, until the branch is merged. Its open button takes you to that workspace, to review it and leave notes there.
 
-While a film has no render of the whole film yet, its card in Your films shows the newest render of one beat and says which.
+While a film has no render of the whole film yet, its card in Studio shows the newest render of one beat and says which.
 
 To keep renders with the branch instead, so they travel with it when you commit them:
 
@@ -148,7 +148,7 @@ spliced film guide [<topic>]               # one short section of help: scene <t
 
 `film edit` changes one thing at a time: `set` fields of a scene, `retime` it, `move` it, `remove` it, `add` one, or change the `film` as a whole (its title, format, profile, colours, motion). Your AI sends several edits in one go, and either all of them are made or none is. An edit to a scene you approved (locked) is refused until you say yes; then your AI adds `--unlock`, and the scene is unlocked and back to `wip` for you to look at again. `film check` runs HyperFrames' own check (text that overflows, colours too close to read, lines on screen too briefly) and lists what to fix, errors first.
 
-The plan is then the film's scenes in Your films. Spliced never writes over a scene file someone wrote by hand. A plan can hold scenes written as code too (`"type": "html"`), and `spliced film kit <slug>` gives them the same kit.
+The plan is then the film's scenes in Studio. Spliced never writes over a scene file someone wrote by hand. A plan can hold scenes written as code too (`"type": "html"`), and `spliced film kit <slug>` gives them the same kit.
 
 ## Render a HyperFrames film
 

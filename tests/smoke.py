@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 SENTINEL = "SENTINEL_DO_NOT_SERVE"
 VIEWS = ["#/scenes", "#/scene/demo-one/s01", "#/scenes?role=hook", "#/films", "#/film/demo-two", "#/styles", "#/moves", "#/moments",
-         "#/boards", "#/boards/Fixture%20board", "#/build", "#/build/demo", "#/classic/demo", "#/assets", "#/assets?view=sound", "#/profiles", "#/settings", "#/setup"]
+         "#/boards", "#/boards/Fixture%20board", "#/studio", "#/studio/demo", "#/classic/demo", "#/assets", "#/assets?view=sound", "#/profiles", "#/settings", "#/setup"]
 
 fails, checks = [], [0]
 TRIES_THINGS = """<!doctype html><html><head><meta charset="utf-8"><title>A film that tries things</title></head><body>
@@ -140,7 +140,7 @@ def family(browser, tmp, env):
         page.wait_for_selector(".away-note", timeout=10000)
         check("a profile kept elsewhere says where, and that changing it brings a copy here", "a copy comes into this workspace first" in page.inner_text(".away-note"))
         snap("profile-elsewhere")
-        page.evaluate("() => { location.hash = '#/build' }")
+        page.evaluate("() => { location.hash = '#/studio' }")
         page.wait_for_selector(".bx-film", timeout=10000)
         page.wait_for_timeout(600)
         part = page.evaluate("() => [...document.querySelectorAll('.fm-part')].map(e => e.textContent)")
@@ -242,9 +242,9 @@ def whats_new_with_a_plugin(browser, tmp, env):
         check("⌘K finds it", "Stand-in" in listed and "Go to Stand-in" in listed, listed[:200])
         page.keyboard.press("Escape")
 
-        # another way to start a film (SP.slot "build.new"): a button in Your films' New film sheet; one that fails is left out
-        page.evaluate("() => { location.hash = '#/build' }")
-        page.wait_for_selector("#main .view-head h1:has-text('Your films')", timeout=5000)
+        # another way to start a film (SP.slot "build.new"): a button in Studio's New film sheet; one that fails is left out
+        page.evaluate("() => { location.hash = '#/studio' }")
+        page.wait_for_selector("#main .view-head h1:has-text('Studio')", timeout=5000)
         page.click("#yf-new")
         page.wait_for_selector(".nf-sheet", timeout=5000)
         btns = page.evaluate("() => [...document.querySelectorAll('.nf-sheet button[data-a^=start-]')].map(b => b.textContent + '|' + b.title)")
@@ -334,7 +334,7 @@ def plugin_seams(browser, tmp, env):
             page.keyboard.press("Meta+e")
         check("⌘E exports too", dl2.value.suggested_filename == "demo-v1.mp4", "")
         # the film screen: Export is at the right end of the title row (with its key), beside the right column's button; ⌘E works there too
-        page.evaluate("() => { location.hash = '#/build/demo' }")
+        page.evaluate("() => { location.hash = '#/studio/demo' }")
         page.wait_for_selector('#tabs-view [data-a="export"]', timeout=10000)
         b = page.evaluate("""() => { const b = document.querySelector('#tabs-view [data-a="export"]'); return { text: b.textContent, title: b.title || b.dataset.tip || "", next: b.nextElementSibling?.dataset.a, tr: !!document.querySelector('.fv-tr [data-a="export"]') } }""")
         check("the film screen's title row ends with Export and the right column's button", b["text"].startswith("Export") and "as a file" in b["title"] and b["next"] == "side" and not b["tr"], str(b))
@@ -492,9 +492,9 @@ def main():
             ai = page.evaluate("() => SP.ai")
             check("the app calls it your AI when the project names none", ai == "your AI", ai)
 
-            # a name in a link is only a name: #/boards/__proto__ is no board and #/build/__proto__ no film
+            # a name in a link is only a name: #/boards/__proto__ is no board and #/studio/__proto__ no film
             problems.clear()
-            for h in ("#/boards/__proto__", "#/build/__proto__", "#/boards"):
+            for h in ("#/boards/__proto__", "#/studio/__proto__", "#/boards"):
                 page.evaluate("h => { location.hash = h }", h)
                 page.wait_for_timeout(600)
             reached = page.evaluate("() => ['items', 'style', 'brief', 'profile', 'folder', 'sel', 'mode', 'render'].filter(k => k in {})")
@@ -508,7 +508,7 @@ def main():
             page.wait_for_selector(".tip.on", timeout=3000)
             tipped = page.evaluate("() => ({ text: document.querySelector('.tip.on').innerText, native: document.querySelector('#views a[data-view=\"films\"]').getAttribute('title'), inside: (r => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('.tip.on').getBoundingClientRect()) })")
             check("a tooltip is ours, not the browser's", "reference film" in tipped["text"] and tipped["native"] is None and tipped["inside"], str(tipped))
-            page.hover('#views a[data-view="build"]')
+            page.hover('#views a[data-view="studio"]')
             page.wait_for_timeout(120)
             check("moving to the next control shows its tooltip at once", "Every film you are making" in page.evaluate("() => document.querySelector('.tip.on')?.innerText || ''"), "")
 
@@ -521,13 +521,13 @@ def main():
                 page.evaluate("h => { location.hash = h }", view)
                 page.wait_for_timeout(700)
                 return page.evaluate("() => { const e = document.querySelector('#main .explain'); return e ? { key: e.dataset.key, title: e.querySelector('.ex-text b').innerText, after: e.previousElementSibling?.classList.contains('view-head'), n: document.querySelectorAll('#main .explain').length } : null }")
-            seen = {v: explainer(v) for v in ("#/scenes", "#/boards", "#/boards/Fixture%20board", "#/build", "#/build/demo", "#/assets", "#/films", "#/settings")}
-            want = {"#/scenes": "scenes", "#/boards": "boards", "#/boards/Fixture%20board": "board", "#/build": "build", "#/build/demo": "build-film", "#/assets": "assets", "#/films": None, "#/settings": None}
+            seen = {v: explainer(v) for v in ("#/scenes", "#/boards", "#/boards/Fixture%20board", "#/studio", "#/studio/demo", "#/assets", "#/films", "#/settings")}
+            want = {"#/scenes": "scenes", "#/boards": "boards", "#/boards/Fixture%20board": "board", "#/studio": "build", "#/studio/demo": "build-film", "#/assets": "assets", "#/films": None, "#/settings": None}
             check("each main view explains itself under its heading, once on the page", all((seen[v] or {}).get("key") == k for v, k in want.items()) and all(e["after"] and e["n"] == 1 for e in seen.values() if e), str(seen))
             explainer("#/scenes")
             page.click('#main .explain [data-a="ok"]')
             check("Got it puts that one away for good", explainer("#/boards") is not None and explainer("#/scenes") is None, "")
-            explainer("#/build/demo")
+            explainer("#/studio/demo")
             page.click('#main .explain [data-a="ok"]')
             page.evaluate("h => { location.hash = h }", "#/classic/demo")   # (the Sound panel with its lanes is classic Build's)
             page.reload()
@@ -544,11 +544,11 @@ def main():
             page.evaluate("h => { location.hash = h }", "#/boards")
             page.wait_for_timeout(500)
             page.click('#main .explain [data-a="all"]')
-            check("Hide all of these puts every one away", all(explainer(v) is None for v in ("#/boards", "#/build", "#/assets", "#/build/demo")), "")
+            check("Hide all of these puts every one away", all(explainer(v) is None for v in ("#/boards", "#/studio", "#/assets", "#/studio/demo")), "")
             page.evaluate("h => { location.hash = h }", "#/settings?sec=help")
             page.wait_for_selector('.set [data-a="explainers"]', timeout=5000)
             page.click('.set [data-a="explainers"]')
-            check("Settings brings them back", (explainer("#/scenes") or {}).get("key") == "scenes" and (explainer("#/build") or {}).get("key") == "build", "")
+            check("Settings brings them back", (explainer("#/scenes") or {}).get("key") == "scenes" and (explainer("#/studio") or {}).get("key") == "build", "")
             page.click('#main .explain [data-a="all"]')   # the rest of this pass is someone who has put them away
 
             # a render's frames are one stack in Assets, and each frame is still its own asset
@@ -597,15 +597,15 @@ def main():
             for view, typed, cards, want_shown, want_all, says in (("#/films", "explainer", ".films .film", 1, 2, "1 of 2 films"), ("#/films", "sharpen", ".films .film", 1, 2, "1 of 2"),
                                                               ("#/moves", "whip", ".moves .move", 1, 2, "1 of 2 named"), ("#/boards", "here it is", ".bgrid .bcard", 1, None, "1 of"),
                                                               ("#/film/demo-two", "logo", ".grid > .card", 1, 3, "1 of 3 scenes"), ("#/styles", "dark", ".st-look, .st-move, .st-struct, .st-tier", 1, None, "1 of"),
-                                                              ("#/build", "end card", ".bx-films .bx-film", 1, 2, "1 of 2 films")):
+                                                              ("#/studio", "end card", ".bx-films .bx-film", 1, 2, "1 of 2 films")):
                 r = bar(view, typed, cards)
                 check(f"{view}: searching “{typed}” leaves what matches", r["shown"] == want_shown and (want_all is None or r["all"] == want_all) and says in r["meta"] and not r["none"] and r["focused"] and r["hash"].startswith(view.split("?")[0]), str(r))
-            # Your films: each card says what is going on in the film (the facts), not the five statuses
-            page.evaluate("h => { location.hash = h }", "#/build")
+            # Studio: each card says what is going on in the film (the facts), not the five statuses
+            page.evaluate("h => { location.hash = h }", "#/studio")
             page.wait_for_selector(".bx-films .yf-film .yf-facts", state="attached", timeout=8000)   # (the search above may still hide one)
             yf = page.evaluate("() => [...document.querySelectorAll('.bx-films .yf-film')].map(e => ({ facts: !!e.querySelector('.yf-facts'), strip: !!e.querySelector('.bx-strip'), href: e.getAttribute('href') }))")
-            check("Your films: every card has its facts line, no status strip, and opens the film screen",
-                  yf and all(x["facts"] and not x["strip"] for x in yf) and all((x["href"] or "#/build/").startswith("#/build/") for x in yf), str(yf))
+            check("Studio: every card has its facts line, no status strip, and opens the film screen",
+                  yf and all(x["facts"] and not x["strip"] for x in yf) and all((x["href"] or "#/studio/").startswith("#/studio/") for x in yf), str(yf))
             # New film: a sheet that copies a prompt for the person's AI, with what the film is about in it
             page.click("#yf-new")
             page.wait_for_selector(".nf-sheet textarea", timeout=5000)
@@ -618,7 +618,7 @@ def main():
             page.wait_for_selector(".lb-pop .lb-seg button[data-v='notes']", timeout=5000)
             page.click(".lb-pop .lb-seg button[data-v='notes']")
             page.wait_for_timeout(300)
-            check("Your films' Filter narrows the grid and says it is on", "on" in page.inner_text("#yf-filter") and page.evaluate("() => document.querySelectorAll('.bx-films .yf-film').length") < len(yf) + 1, page.inner_text("#yf-filter"))
+            check("Studio's Filter narrows the grid and says it is on", "on" in page.inner_text("#yf-filter") and page.evaluate("() => document.querySelectorAll('.bx-films .yf-film').length") < len(yf) + 1, page.inner_text("#yf-filter"))
             page.click(".lb-pop .lb-seg button[data-v='all']")
             page.click("#yf-filter")
             # the Library: a card's quiet Copy prompt copies the scene's brief
@@ -711,7 +711,7 @@ def main():
             page.wait_for_selector(".fv-clip", timeout=10000)
             page.wait_for_timeout(600)
             at = page.evaluate("() => ({ hash: location.hash, sel: document.querySelector('.fv-clip.sel')?.dataset.i })")
-            check("and the film screen opens on that scene", at == {"hash": "#/build/demo?beat=end-card", "sel": "2"}, str(at))
+            check("and the film screen opens on that scene", at == {"hash": "#/studio/demo?beat=end-card", "sel": "2"}, str(at))
             groups = find("stem")
             check("a film word is found too", "Words" in groups, str(groups))
             page.keyboard.press("Escape")
@@ -904,7 +904,7 @@ def main():
 
             # a HyperFrames film with no render plays live in classic Build, from the preview's own origin, sandboxed: what its
             # page tries (the app's /api/, cookies, storage, the page around it) all fails
-            page.goto(base + "/app/#/build")
+            page.goto(base + "/app/#/studio")
             page.wait_for_selector("#main .bx-film", timeout=15000)
             page.evaluate("() => { window.__tries = null; addEventListener('message', (e) => { if (e.data && e.data.tries) window.__tries = e.data.tries }) }")
             page.evaluate("h => { location.hash = h }", "#/classic/tries-things")
@@ -965,7 +965,7 @@ def main():
             page.keyboard.press("Escape")
             page.wait_for_timeout(300)
             check("closing the scene takes it out again", "scene" not in page.evaluate("() => SP.context()"), "")
-            cx = here("#/build/demo", "() => SP.context().film?.beat")
+            cx = here("#/studio/demo", "() => SP.context().film?.beat")
             check("on the film screen it names the film, the scene and where the playhead is",
                   cx["film"]["slug"] == "demo" and cx["film"]["beat"]["id"] == "hook" and isinstance(cx["film"]["playhead"], (int, float)) and cx["film"]["notes"] >= 0
                   and "reference" not in cx, str(cx))
@@ -1249,7 +1249,7 @@ def main():
                 empty.wait_for_selector("#main [class]", timeout=30000)
                 empty.wait_for_timeout(600)
                 check("the welcome is shown once", empty.evaluate("() => !document.querySelector('.wl-sheet')"), "")
-                for view in ["#/scenes", "#/films", "#/film/system-moves", "#/moves", "#/styles", "#/moments", "#/boards", "#/build", "#/assets", "#/settings", "#/setup"]:
+                for view in ["#/scenes", "#/films", "#/film/system-moves", "#/moves", "#/styles", "#/moments", "#/boards", "#/studio", "#/assets", "#/settings", "#/setup"]:
                     problems2.clear()
                     empty.evaluate("h => { location.hash = h }", view)
                     empty.wait_for_timeout(600)

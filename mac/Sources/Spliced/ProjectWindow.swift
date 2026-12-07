@@ -91,7 +91,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
 
         let root = NSView(frame: NSRect(origin: .zero, size: window?.contentLayoutRect.size ?? .zero))
         // The web view is sized by its autoresizing mask, never by constraints: a page element going full screen (the
-        // player in Build) moves the web view into WebKit's own window and back, which drops any constraints on it,
+        // player in Studio) moves the web view into WebKit's own window and back, which drops any constraints on it,
         // and a web view left to Auto Layout there draws nothing (a black screen).
         web.frame = root.bounds
         web.autoresizingMask = [.width, .height]

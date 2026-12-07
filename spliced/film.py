@@ -6,7 +6,7 @@
 
 The storyboard is the red thread. Every beat has a window in film time, the library scenes it borrows from, a status
 and the person's review notes, so any render can be cut up beat by beat and laid next to its plan and its references:
-in Spliced's Build view (spliced open) and, for agents, in a pairing sheet.
+in Spliced's Studio (spliced open) and, for agents, in a pairing sheet.
 
   Remotion films   remotion/src/films/<slug>/storyboard.json (the plan) + cues.json (the times: beat id = key in
                    cues.scenes). Renders: remotion/out/<slug>-vN[-<beat>].mp4, each with a .json sidecar that
@@ -42,7 +42,7 @@ usage:
   spliced film render <slug> [--quality draft|looks|delivery] [--variables '{"k": "v"}'] [--batch rows.json]   # HyperFrames
   spliced film sheet <slug> [--beat <id>] [--render <file>] [--out <jpg>]
   spliced film sound-done <slug> <note-id> --done "what changed"   # sound notes (see sound.py)
-  spliced film note <slug> <0:18.66 | beat> "note" [--by chat]    # pin a note to a moment (the Build view's N)
+  spliced film note <slug> <0:18.66 | beat> "note" [--by chat]    # pin a note to a moment (Studio's N)
   spliced film notes <slug> [--all]                                 # the pinned notes, open first
   spliced film note-done <slug> <id> --done "what changed"          # close one (records the render with the fix)
   spliced film done <slug> <id>... --done "what changed"            # close any notes: pinned, beat or sound ids
@@ -1244,7 +1244,7 @@ def beat_changed(p):
 
 def sound_stamp(p):
     """What the film's sound was last written from: the mtimes and sizes of its sound.json and takes.json (Remotion) or
-    index.html (HyperFrames). The Build view polls it and reloads the Sound panel when it changes, so a new mix is heard
+    index.html (HyperFrames). Studio polls it and reloads the Sound panel when it changes, so a new mix is heard
     without a reload."""
     d = os.path.join(ROOT, p["dir"])
     files = ["sound.json", "takes.json"] if p.get("engine") == "remotion" else ["index.html"]
@@ -1738,7 +1738,7 @@ def new_from_board(slug, board_name, items=None, profile=None, folder=None, styl
                       "on_screen": it.get("note", ""), "copy": "", "roles": [], "sound": "", "status": "todo", "review": "", "log": []})
     os.makedirs(d, exist_ok=True)
     sb = {
-        "_note": "The plan, beat by beat: Spliced's Build view pairs it with every render (spliced open, Build). "
+        "_note": "The plan, beat by beat: Spliced's Studio pairs it with every render (spliced open, Build). "
                  "Beat id = its key in cues.json scenes. Statuses: todo, wip, review, changes, approved. "
                  "`review` is the person's open note; resolve it with `spliced film mark <slug> <beat> review --done \"...\"`.",
         "title": board_name or slug, "board": board_name, "style": style, "profile": profile or paths.DEFAULT_PROFILE, "composition": "", "fps": 60,
@@ -2743,7 +2743,7 @@ def hf_render(a):
     print(f"\n{rel(out)}  (v{v}{', beat ' + label if a.beat else ''}, {quality})")
     _after_render(a, name, span)
     _worktree_line()
-    print(f"See it beside its plan in Spliced's Build view ({paths.CLI} open).")
+    print(f"See it beside its plan in Spliced's Studio ({paths.CLI} open).")
 
 
 def cmd_render(a):
@@ -2786,7 +2786,7 @@ def cmd_render(a):
     print(f"\n{rel(out)}  (v{v}{', beat ' + label if a.beat else ''})")
     _after_render(a, name, span)
     _worktree_line()
-    print(f"Pair it with the storyboard: {paths.CLI} film sheet {a.slug}" + (f" --beat {a.beat}" if a.beat and ".." not in a.beat else "") + "   or Spliced's Build view.")
+    print(f"Pair it with the storyboard: {paths.CLI} film sheet {a.slug}" + (f" --beat {a.beat}" if a.beat and ".." not in a.beat else "") + "   or Spliced's Studio.")
 
 
 def _fit(im, W, H):

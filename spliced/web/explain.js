@@ -35,7 +35,7 @@ const VIEWS = {
   board: ["This board is a script", () => [
     `Each row is a ${T("beat")}: the scene it borrows, the words on screen, the line that is spoken, and how many seconds it lasts. The running time adds them up.`,
     `Drag a row to reorder. Type straight into any field; ${esc(SP.ai)} can edit the same board while you watch.`,
-    `<b>Copy build prompt</b> hands the script to ${esc(SP.ai)} to build. <b>Start film</b> turns it into a film in production, which you then follow in Build.`]],
+    `<b>Copy build prompt</b> hands the script to ${esc(SP.ai)} to build. <b>Start film</b> turns it into a film in production, which you then follow in Studio.`]],
   build: ["Every film you are making", () => [
     `Open one to watch it, leave notes and see what changed. The line under each film says where it is.`]],
   "build-film": ["Your film, beside what it borrows from", () => [
@@ -86,7 +86,7 @@ function keyOf() {
   if (v === "scene") return null;
   if (v === "scenes" && new URLSearchParams(location.hash.split("?")[1] || "").get("collection")) return "collection";
   if (v === "boards") return parts[1] ? "board" : "boards";
-  if (v === "build") return parts[1] ? "build-film" : "build";
+  if (v === "studio") return parts[1] ? "build-film" : "build";
   if (v === "profiles") return parts[1] ? null : "profiles";
   if (window.SP?.viewOf?.(v)) return parts[1] ? null : v;   // a plug-in's view: its explainer on its first page
   return v;

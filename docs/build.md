@@ -1,16 +1,16 @@
 ---
-title: Your films
+title: Studio
 description: The films you are making. Open one to watch it large, beside the scene it borrows, and leave notes on the picture.
 section: app
 order: 4
 clip: Build view
 ---
 
-Each film in Build started from a board. Open one to see it next to what it borrows from, beat by beat.
+Each film in Studio started from a board. Open one to see it next to what it borrows from, beat by beat.
 
-## Your films
+## Studio
 
-**Your films**, at the top of the sidebar, shows every film you are making as a picture, newest first, with its length in the corner. Hover a film's picture and it plays a few seconds of three of its beats. Under its name is one line of what is going on in it:
+**Studio**, at the top of the sidebar, shows every film you are making as a picture, newest first, with its length in the corner. Hover a film's picture and it plays a few seconds of three of its beats. Under its name is one line of what is going on in it:
 
 - **Your AI is working**: it is building a scene. The picture says **Building** too.
 - **New since you looked**: scenes that changed since you last watched them in the film.
@@ -22,7 +22,7 @@ With none of these, it says how many scenes the film has and when it was last re
 
 The heading has three controls:
 
-- **Search your films** finds a film by its name, a beat or a note.
+- **Search Studio** finds a film by its name, a beat or a note.
 - **Filter** shows only the films your AI is building, or the ones with notes open. When the project makes films with both engines, it can show one engine's films; when it has [folders](assets-and-folders.md), one folder's.
 - **New film** opens a short sheet: say what the film is about and pick the [profile](profiles.md) it is made in, then **Copy prompt** and paste it to your AI. It plans the film with you and starts it, and the film shows up here. A plug-in can add other ways to start a film to the same sheet.
 
@@ -117,4 +117,4 @@ The page films had before, with the beat bar, timeline zoom, the Beats, Script a
 
 ## Folders and workspaces
 
-Your films groups films by [folder](assets-and-folders.md), and **Filter** shows one folder or everything. A film being made in another git worktree (a Conductor workspace, say) or in your main project folder is listed under **In other workspaces** until its branch is merged; its open button takes you there. See [Render and review](rendering.md).
+Studio groups films by [folder](assets-and-folders.md), and **Filter** shows one folder or everything. A film being made in another git worktree (a Conductor workspace, say) or in your main project folder is listed under **In other workspaces** until its branch is merged; its open button takes you there. See [Render and review](rendering.md).

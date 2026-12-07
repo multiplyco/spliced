@@ -1,6 +1,6 @@
-/* The stand-in plug-in's web file: a button in the sidebar and one in Build's toolbar, a view of its own, a second view
+/* The stand-in plug-in's web file: a button in the sidebar and one in Studio's toolbar, a view of its own, a second view
    the app opens on (at the top of the sidebar), the Welcome sheet off, an error toast, what Spliced allows here, a
-   reference's build brief, and a way to start a film in Build's list. */
+   reference's build brief, and a way to start a film in Studio's list. */
 window.Standin = { loaded: true, beforeApp: !window.CR?.command };
 SP.slot("build.toolbar", ({ film }) => { const b = document.createElement("button"); b.className = "icon-btn sm"; b.dataset.a = "standin"; b.title = `The stand-in's button for ${film}`; b.textContent = "Stand-in";
   b.onclick = () => SP.toast(`The stand-in has nothing to do for ${film}`, { kind: "error" }); return b; });

@@ -93,7 +93,7 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.slot("build.toolbar", fn)` | `fn({film, notes, notesPrompt})` returns a button for the foot of the film screen's Notes tab, beside **Copy notes prompt**. The `sp:build-notes` event says when the number of open notes changes |
 | `SP.slot("build.about", fn)` | A few words about the film, at the top of its ⋯ menu |
 | `SP.slot("build.prompt", fn)` | A sentence every prompt the film screen copies for the film carries |
-| `SP.slot("build.new", fn)` | `fn()` returns `{label, title, icon, onclick}`: a button in Your films' New film sheet, another way to start a film beside copying a prompt or starting one from a board. One whose `fn` fails is left out |
+| `SP.slot("build.new", fn)` | `fn()` returns `{label, title, icon, onclick}`: a button in Studio's New film sheet, another way to start a film beside copying a prompt or starting one from a board. One whose `fn` fails is left out |
 | `SP.view({id, label, icon, title, render, stop, explain, home, top})` | A view of the plug-in's own (below) |
 | `SP.home()` | The view the app opens on: a plug-in's view that asked for it with `home`, or `scenes` (the Library). `SP.homeHash()` is its address |
 | `SP.welcome(false)` | The first-run Welcome sheet never opens by itself. Settings and <kbd>⌘K</kbd> still open it |
@@ -133,7 +133,7 @@ Its `id` is lower case letters and dashes, and never one of the app's own views:
 
 ### The film screen
 
-Opening a film from Your films opens its screen (`#/build/<slug>`, `web/filmview.js`): a rail of foldouts on the
+Opening a film from Studio opens its screen (`#/studio/<slug>`, `web/filmview.js`; the old `#/build` addresses redirect): a rail of foldouts on the
 left (Words, Assets, Music, Profile, then Notes and Versions), the film in the middle with the scene it borrows
 beside it at about half its size, a slim transport right under the film, read-only tracks across the foot, and a column of tabs on the right (Notes and Controls).
 A plug-in adds to both sides, and reads and moves the film through `SP.film`. Call these when the script loads; a

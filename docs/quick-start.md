@@ -66,4 +66,4 @@ In the [Library](library.md), move the pointer across a card to run through a sc
 
 ## 8. Write the board
 
-Open [Boards](boards.md). Each row is a beat: the scene it borrows, the words on screen, the line that is spoken and how many seconds it lasts. When the script is right, **Copy build prompt** hands it to your AI, and **Start film** turns it into a film you follow in [Your films](build.md).
+Open [Boards](boards.md). Each row is a beat: the scene it borrows, the words on screen, the line that is spoken and how many seconds it lasts. When the script is right, **Copy build prompt** hands it to your AI, and **Start film** turns it into a film you follow in [Studio](build.md).

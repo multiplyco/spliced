@@ -1,4 +1,4 @@
-/* Build view: films in production, each storyboard beat paired with its slice of the render and its reference scenes.
+/* Studio: films in production, each storyboard beat paired with its slice of the render and its reference scenes.
    Data comes live from film.py through toolbox.py (/api/productions). Review notes and statuses save into
    the film's own storyboard.json (Remotion) or review.json (HyperFrames), which is where the agents building it read them. */
 window.BuildView = (api) => {
@@ -203,7 +203,7 @@ function filmCardMedia(p) {
   return box;
 }
 function stopListPreviews() { document.querySelectorAll(".bx-media video").forEach((v) => { v.pause(); v.removeAttribute("src"); v.load(); }); }
-/* Your films: one grid. The heading carries a search, a quiet Filter (what is going on in a film, the engine when the
+/* Studio: one grid. The heading carries a search, a quiet Filter (what is going on in a film, the engine when the
    project uses both, the folder when it has folders) and New film. Folders still group the grid, as in Boards and
    Assets; with none, every film is in one grid, newest first. */
 const YF = { show: "all", engine: "" };
@@ -237,7 +237,7 @@ function yfFilter(btn, list, redraw) {
       paint(); redraw();
     }));
   };
-  yfPop = h(`<div class="lb-pop" role="dialog" aria-label="Filter your films"></div>`);
+  yfPop = h(`<div class="lb-pop" role="dialog" aria-label="Filter the films"></div>`);
   document.body.append(yfPop); paint();
   const r = btn.getBoundingClientRect();
   yfPop.style.top = `${r.bottom + 6}px`; yfPop.style.left = `${Math.max(8, Math.min(r.right - yfPop.offsetWidth, innerWidth - yfPop.offsetWidth - 8))}px`;
@@ -255,7 +255,7 @@ function yfMenu(anchor, p) {
     ...(l ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show the render in Finder</span>` }] : []),
     { value: "code", html: `${icon("folder-open")}<span class="lbl">Open the film's folder</span>` },
   ], (v) => {
-    if (v === "open") location.hash = `#/build/${p.slug}`;
+    if (v === "open") location.hash = `#/studio/${p.slug}`;
     else if (v === "classic") location.hash = `#/classic/${p.slug}`;
     else if (v === "finder") reveal(l.file);
     else if (v === "code") reveal(p.dir, "open");
@@ -305,7 +305,7 @@ function newFilmSheet() {
       `${hf ? "/make-film-hf" : "/make-film"} A new film for this project. ${said ? `What it is about: ${said}.` : "Ask me what it is about before anything else."}`,
       p ? `Profile: ${p.name}. Make it in this profile: read \`${SP.cmd("profile", "show", r)}\` first. Its look, its motion (built on \`${p.motion.base}\`) and its rules win over the kit's defaults.`
         : "Profile: none chosen yet. Ask me what it should look like, or borrow the look of scenes in the Spliced Library.",
-      "Follow the skill: the brief, then a storyboard I say yes to, before any code. Start the film the way the skill says, so it shows in Spliced under Your films, where I watch it and leave notes.",
+      "Follow the skill: the brief, then a storyboard I say yes to, before any code. Start the film the way the skill says, so it shows in Spliced under Studio, where I watch it and leave notes.",
     ].join("\n");
     copy(text, `Copied: paste it to ${SP.ai} to start the film`);
     close();
@@ -316,7 +316,7 @@ async function renderList(main, keepFilter = false) {
   stop(); const my = ++gen;
   if (!keepFilter) closeYfPop();   // (a choice in the Filter draws the list again under it, open)
   main.innerHTML = "";
-  const head = h(`<div class="view-head lh"><h1>Your films</h1><span class="meta"></span><span class="spacer"></span></div>`);
+  const head = h(`<div class="view-head lh"><h1>Studio</h1><span class="meta"></span><span class="spacer"></span></div>`);
   main.append(head);
   let list;
   try { list = await call("/api/productions"); }
@@ -327,7 +327,7 @@ async function renderList(main, keepFilter = false) {
   list = list.filter((p) => !p.workspace);
   const byFolder = window.Folders?.any();
   const filterOn = YF.show !== "all" || !!YF.engine || (byFolder && Folders.filter() !== "");
-  const fb = h(`<button class="lb-btn ${filterOn ? "is-active" : ""}" id="yf-filter" title="Filter your films: what is going on in them${byFolder ? ", their folder" : ""}">${icon("sliders")}<span>${filterOn ? "Filter · on" : "Filter"}</span></button>`);
+  const fb = h(`<button class="lb-btn ${filterOn ? "is-active" : ""}" id="yf-filter" title="Filter the films: what is going on in them${byFolder ? ", their folder" : ""}">${icon("sliders")}<span>${filterOn ? "Filter · on" : "Filter"}</span></button>`);
   const nb = h(`<button class="lb-btn primary" id="yf-new" title="New film: copy a prompt for ${esc(SP.ai)} to start one, in the profile you pick">${icon("plus")}New film</button>`);
   head.append(fb, nb);
   fb.onclick = () => yfFilter(fb, list, () => renderList(main, true));
@@ -340,7 +340,7 @@ async function renderList(main, keepFilter = false) {
     : [["", "", shown, null]];
   const card = (p, i, away = false) => {
     const l = p.latest, ws = p.workspace, tag = away ? "div" : "a";
-    const el = h(`<${tag} class="bx-film yf-film ${away ? "bx-away" : ""}" ${away ? `role="button" tabindex="0" title="${esc(l ? `Play ${l.name} (it is in ${l.file.replace(/^@main\//, "")})` : "Not rendered yet")}"` : `href="#/build/${esc(p.slug)}" title="${esc(`${p.title}: open it. Made with ${ENGINES[p.engine] || p.engine}`)}"`} style="animation-delay:${Math.min(i, 20) * 22}ms" data-search="${esc([p.title, p.slug, p.message, p.board, p.profile, p.engine, ...(ws ? [ws.branch, ws.name] : p.beats.map((b) => `${b.id} ${b.title} ${b.review || ""} ${b.status}`))].join(" "))}">
+    const el = h(`<${tag} class="bx-film yf-film ${away ? "bx-away" : ""}" ${away ? `role="button" tabindex="0" title="${esc(l ? `Play ${l.name} (it is in ${l.file.replace(/^@main\//, "")})` : "Not rendered yet")}"` : `href="#/studio/${esc(p.slug)}" title="${esc(`${p.title}: open it. Made with ${ENGINES[p.engine] || p.engine}`)}"`} style="animation-delay:${Math.min(i, 20) * 22}ms" data-search="${esc([p.title, p.slug, p.message, p.board, p.profile, p.engine, ...(ws ? [ws.branch, ws.name] : p.beats.map((b) => `${b.id} ${b.title} ${b.review || ""} ${b.status}`))].join(" "))}">
       <div class="top"><h3>${esc(p.title)}</h3>${ws ? `<span class="bx-eng" title="Being made in the workspace ${esc(ws.name)}, on the branch ${esc(ws.branch)}">${esc(ws.name)}</span>` : ""}</div>
       <div class="k foot">${facts(p)}</div>
     </${tag}>`);
@@ -357,7 +357,7 @@ async function renderList(main, keepFilter = false) {
       const play = () => (l ? reveal(l.file, "open") : toast(`${p.title} has no render yet`));
       el.addEventListener("click", (e) => { if (!e.target.closest(".yf-more")) play(); });
       el.addEventListener("keydown", (e) => { if (e.key === "Enter") play(); });
-      open.addEventListener("click", (e) => { e.stopPropagation(); SP.openIn({ ...ws, label: ws.name }, `#/build/${p.slug}`).catch((er) => toast(er.message, 6000)); });
+      open.addEventListener("click", (e) => { e.stopPropagation(); SP.openIn({ ...ws, label: ws.name }, `#/studio/${p.slug}`).catch((er) => toast(er.message, 6000)); });
     }
     return el;
   };
@@ -386,7 +386,7 @@ async function renderList(main, keepFilter = false) {
     awayShown.forEach((p, i) => grid.append(card(p, i, true)));
     main.append(grid);
   }
-  if (list.length || awayShown.length) ViewSearch.attach(head, "build", { placeholder: "Search your films", cards: ".bx-films .bx-film",
+  if (list.length || awayShown.length) ViewSearch.attach(head, "build", { placeholder: "Search Studio", cards: ".bx-films .bx-film",
     count: (n, total, q) => (head.querySelector(".meta").textContent = q ? `${n} of ${total} films` : ""),
     // a group whose films are all filtered out goes with them (its heading is the grid's own neighbour)
     after: (root, q) => root.querySelectorAll(".bx-films").forEach((g) => { const hd = g.previousElementSibling; if (hd?.matches(".bx-group")) hd.classList.toggle("vs-hide", !!q && !g.querySelector(".bx-film:not(.vs-hide)")); }) });
@@ -397,7 +397,7 @@ async function renderFilm(main, slug) {
   stop(); const my = ++gen;
   if (!P || P.slug !== slug) main.innerHTML = `<div class="empty">Loading ${esc(slug)}…</div>`;
   try { P = await call(`/api/productions/${encodeURIComponent(slug)}`); }
-  catch (e) { if (my === gen) main.innerHTML = `<div class="empty">${esc(e.message)}. <a href="#/build"><b>All films</b></a></div>`; return; }
+  catch (e) { if (my === gen) main.innerHTML = `<div class="empty">${esc(e.message)}. <a href="#/studio"><b>All films</b></a></div>`; return; }
   if (my !== gen) return;
   const m = (memo[slug] ||= { sel: 0, render: P.renders[0]?.file, mode: "play" });
   R = P.renders.find((r) => r.file === m.render) || (m.render === LIVE_FILE && canLive() ? liveRender() : null) || P.renders[0] || (canLive() ? liveRender() : null);
@@ -566,7 +566,7 @@ function paintUpd(writing, ready) {
 
 /* ---------- who picks up the notes: Auto (a chat working on the film fixes them as they come in; spliced film watch wakes it)
    or Manual (they wait until you copy them into a prompt). Per film, kept with the pins (spliced film mode). ---------- */
-const listenPrompt = () => `/make-film Work through my notes on "${P.title}" (${P.dir}/) as I add them in the Build view. Notes are in auto mode: fix the open ones now (\`${SP.cmd("film")} status ${P.slug}\`), then run \`${SP.cmd("film")} watch ${P.slug}\` in the background and pick up the next notes each time it returns.`;
+const listenPrompt = () => `/make-film Work through my notes on "${P.title}" (${P.dir}/) as I add them in Studio. Notes are in auto mode: fix the open ones now (\`${SP.cmd("film")} status ${P.slug}\`), then run \`${SP.cmd("film")} watch ${P.slug}\` in the background and pick up the next notes each time it returns.`;
 function paintMode() {
   const el = document.getElementById("bx-nmode"); if (!el || !P) return;
   const auto = (P.notes_mode || "auto") === "auto", w = P.watcher;
@@ -600,7 +600,7 @@ function paintNotesBtn() {
 }
 /** The film on screen as SP.context() gives it: the beat selected, where the playhead is, the open notes. */
 function here() {
-  if (!P || document.getElementById("main")?.dataset.view !== "build") return null;
+  if (!P || document.getElementById("main")?.dataset.view !== "studio" && document.getElementById("main")?.dataset.view !== "classic") return null;
   const b = P.beats[sel];
   return { slug: P.slug, title: P.title, engine: P.engine, dir: P.dir, profile: P.style || "", motion: P.profile || "", ...(P.board ? { board: P.board } : {}),
     ...(b ? { beat: { n: b.n, id: b.id, title: b.title || "", ...(b.start != null ? { start: b.start, end: b.end } : {}), ...(b.refs?.length ? { refs: b.refs.slice(0, 6) } : {}) } } : {}),
@@ -617,7 +617,7 @@ function draw(main) {
   if (R?.stale) warns.push(`${short(R)} was rendered with different beat times than cues.json has now: render again to see the current cut`);
   else if (R?.code_newer) warns.push(`The film's code changed after ${short(R)} was rendered`);
   const head = h(`<div class="view-head bx-head"><div class="bx-title">
-      <h1><a href="#/build/${esc(P.slug)}" class="crumb" title="Back to the film screen">Classic Build</a><span class="sep">/</span><span class="nm">${esc(P.title)}</span></h1>
+      <h1><a href="#/studio/${esc(P.slug)}" class="crumb" title="Back to the film screen">Classic Build</a><span class="sep">/</span><span class="nm">${esc(P.title)}</span></h1>
       <div class="bx-sub">${P.renders.length || canLive() ? `<button class="bx-rpick" data-a="render" title="${R?.live ? "On screen: the film from its code, as it is now. Pick a render instead" : "The render on screen: pick another, or the live preview"}">${R?.live ? `${icon("radio")}Live` : esc(R ? short(R) : "no render")}<span>${R?.live ? " · from the film's code" : R ? ` · ${esc(ago(R.mtime))}${R.note ? ` · ${esc(R.note)}` : ""}` : ""}</span>${icon("chevron-down")}</button>` : `<span class="dim">Not rendered yet</span>`}
         ${R && !R.live ? `<button class="icon-btn sm ghost bx-finder" data-a="finder" title="Show ${esc(R.file)} in Finder">${icon("folder-open")}Show in Finder</button>` : ""}
         <span class="bx-upd" id="bx-upd" hidden></span>
@@ -1832,7 +1832,7 @@ function onKey(e) {
   return true;
 }
 
-// Export (⌘E, app.js): only while a film is open in Build
+// Export (⌘E, app.js): only while a film is open in Studio
 const exportKey = () => { if (!P || !document.querySelector(".bx-head")) return false; exportFilm(); return true; };
 return { renderList, renderFilm, stop, onKey, scriptFor, exportKey };
 };

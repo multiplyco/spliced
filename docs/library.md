@@ -24,7 +24,7 @@ The Library makes only the cards near the window, so thousands of scenes open as
 
 **Filter**, or <kbd>F</kbd>, opens everything the Library can narrow by, and says **Filter · on** while something is chosen:
 
-- **Show**: **All**, **Favourites**, **With notes** (the scenes you left a note on), and **Your films** once you have rendered one, beat by beat. Your own films stay out of All, so work in progress never crowds your inspiration.
+- **Show**: **All**, **Favourites**, **With notes** (the scenes you left a note on), and **Studio** once you have rendered one, beat by beat. Your own films stay out of All, so work in progress never crowds your inspiration.
 - **Media**: **Video**, **Images** or **GIFs**.
 - **Steal-worthy**: **Any**, **★★ and up** or only **★★★**.
 - Every tag: role, world, motion, transition, camera, type and the rest, and the film. Tags come from the project's own fixed list in `library/TAXONOMY.md`, so scenes from different films can be found together: every `mask-reveal`, every `typewriter`. A long list shows its most used tags first; **more** shows the rest.
@@ -93,7 +93,7 @@ A reference film's page has three things to do with it, under what it is:
 - **Copy prompt** copies the same prompt straight away, in the profile beside it (click the profile to choose another, or **No profile** for a study).
 - **Make a profile from this film** starts a profile from the film's palette, type and moves.
 
-The prompt holds the whole breakdown, every scene with its timing, what is on screen, how it moves and how to recreate it, and the film's palette, type, tempo and signature moves. Your AI starts it as a board of every scene and a film from that board, so [Build](build.md) plays each beat beside the scene it recreates. In a project whose films are made with HyperFrames, the prompt asks for a HyperFrames film written as code, started with `spliced film kit <film> --board "<board>"`, and Build pairs its beats with the scenes the same way.
+The prompt holds the whole breakdown, every scene with its timing, what is on screen, how it moves and how to recreate it, and the film's palette, type, tempo and signature moves. Your AI starts it as a board of every scene and a film from that board, so [Studio](build.md) plays each beat beside the scene it recreates. In a project whose films are made with HyperFrames, the prompt asks for a HyperFrames film written as code, started with `spliced film kit <film> --board "<board>"`, and Build pairs its beats with the scenes the same way.
 
 ## Remove a film
 
@@ -102,7 +102,7 @@ A reference film you no longer want can go, with all its scenes. In **Films**, h
 A sheet says what goes and where the film is still used, before anything happens:
 
 - **What goes**: the film's file in `reference/`, its scenes with their stills, its breakdown and notes, its line in `library/references.tsv`, and the import that brought it in. A file kept anywhere else in the project stays where it is.
-- **Still used**: the boards whose beats borrow its scenes, the films in [Build](build.md) whose plan names them, your moments, favourites and notes on them, the profiles started from it, and `library/STYLES.md` when it names the film.
+- **Still used**: the boards whose beats borrow its scenes, the films in [Studio](build.md) whose plan names them, your moments, favourites and notes on them, the profiles started from it, and `library/STYLES.md` when it names the film.
 
 Press **Remove film** and its scenes leave the Library at once, in every open tab. Boards, films and moments are not changed: a board shows a borrowed scene as missing, and a moment says it is not in the library. `library/STYLES.md` is yours to edit by hand.
 

@@ -245,5 +245,5 @@ watch it in motion or hear it: say so.
 
 Render at full size (`spliced film render <slug> --scale 1`, or 2 for a 4K master; versions count up on their own),
 and report: the file, its length, the profile, which beats borrow which scenes, what you checked and anything
-uncertain. Point the person at the film in Spliced (Your films) to review it. On notes, make the changes, close each one, and send the
+uncertain. Point the person at the film in Spliced (Studio) to review it. On notes, make the changes, close each one, and send the
 next version without re-planning.

@@ -130,7 +130,7 @@ const whole = new Set();   // groups (and films) shown whole this visit (+N)
 const ROW_H = 132, FILM_H = 118, GAP = 8;   // a row's height in a group, and in a film inside Films
 const TITLES = {};   // a film's title by its slug, for the group headings
 const filmName = (slug) => TITLES[slug] || slug;
-const filmLink = (a) => a.film && ["remotion", "hyperframes"].includes(a.engine) ? `#/build/${encodeURIComponent(a.film)}/assets` : "";
+const filmLink = (a) => a.film && ["remotion", "hyperframes"].includes(a.engine) ? `#/studio/${encodeURIComponent(a.film)}/assets` : "";
 /** Whether a file is used, in words: "Used in <film>", "Not used yet", or nothing when nobody knows. */
 const usedText = (a) => a.used === false ? "Not used yet" : a.used ? (a.film ? `Used in ${filmName(a.film)}` : "Used") : "";
 /** A profile's group, said simply: the default, or what it was read from (its websites and how many files). */
@@ -564,7 +564,7 @@ function preview(a, among) {
       ${a.page ? `<dt>Source</dt><dd><a href="${esc(a.page)}" target="_blank" rel="noopener">Open the original</a></dd>` : ""}${a.profile ? "" : `<dt>Used</dt><dd>${a.used == null ? "unknown" : a.used ? "in the film" : "not used"}</dd>`}
       <dt>File</dt><dd class="mono tc-copy" data-copy="${esc(a.file)}" title="Copy the path">${esc(a.file)}</dd><dt>Size</dt><dd>${[size(a.size), ago(a.mtime)].filter(Boolean).join(" · ") || "unknown"}</dd></dl>
       ${a.prompt ? `<h5>Prompt</h5><p class="as-prompt tc-copy" data-copy="${esc(a.prompt)}" title="Copy the prompt">${esc(a.prompt)}</p>` : a.profile ? `<p class="dim">One of the files ${esc(SP.ai)} drafted this profile from.</p>` : `<p class="dim">No prompt recorded for this file.</p>`}
-      ${a.engine === "remotion" ? `<a class="icon-btn sm" href="#/build/${esc(a.film)}/assets" title="Open the film with its assets beside it">${icon("list-video")}Open the film</a>` : ""}</div></div></div>`);
+      ${a.engine === "remotion" ? `<a class="icon-btn sm" href="#/studio/${esc(a.film)}/assets" title="Open the film with its assets beside it">${icon("list-video")}Open the film</a>` : ""}</div></div></div>`);
   document.body.append(box); requestAnimationFrame(() => box.classList.add("in"));
   SP.context.set("asset", () => (box.isConnected ? here(a) : null));
   const close = () => { box.classList.remove("in"); setTimeout(() => box.remove(), 180); document.removeEventListener("keydown", key, true); SP.context.set("asset", null); };

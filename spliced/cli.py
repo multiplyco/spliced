@@ -255,7 +255,7 @@ def setup(args):
         step(4, "A first film")
         print("Spliced has no example HyperFrames film yet. To see what a film here can do, ask your AI for one (below), or:\n"
               f"  {cli} film specimen                 a film of every scene and move the kit has\n"
-              f"  {cli} film render kit-specimen      rendered, then open it in Build")
+              f"  {cli} film render kit-specimen      rendered, then open it in Studio")
     else:
         rendered = _setup_remotion(project, flags, run, step, cli)
 
@@ -268,7 +268,7 @@ def setup(args):
     print("\nNext, say this to your AI in this folder (or do it yourself in the app):\n"
           "  1. \"Add this film as a reference: <a link to a film whose motion you like>\"\n"
           "  2. \"Break it down\" (your AI reads it scene by scene; the import waits for it)\n"
-          "  3. \"Make a film about <your product> that borrows from it\"" + (", then compare it with the example in Build" if rendered else "")
+          "  3. \"Make a film about <your product> that borrows from it\"" + (", then compare it with the example in Studio" if rendered else "")
           + f"\n{cli} with no arguments lists every command.")
 
 

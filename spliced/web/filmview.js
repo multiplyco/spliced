@@ -1,4 +1,4 @@
-/* The film screen (#/build/<slug>): one film, large, with the scene it borrows beside it.
+/* The film screen (#/studio/<slug>): one film, large, with the scene it borrows beside it.
    Left, a rail of foldouts (Words, Assets, Music, Profile; Notes, Versions; and any a plug-in adds, SP.filmFoldout).
    Middle, the film and its reference, a slim transport, and read-only tracks (Scenes, Words, Music) under a ruler.
    Right, a column of tabs: Notes and Controls, and any a plug-in adds (SP.filmTab), such as a chat.
@@ -226,7 +226,7 @@ async function render(main, slug, rest = []) {
   document.body.classList.add("fv-on");
   if (!P || P.slug !== slug) main.innerHTML = `<div class="fv-loading">Loading ${esc(slug)}…</div>`;
   try { P = await call(prodUrl(slug)); }
-  catch (e) { if (my === gen) main.innerHTML = `<div class="empty">${esc(e.message)}. <a href="#/build"><b>Your films</b></a></div>`; return; }
+  catch (e) { if (my === gen) main.innerHTML = `<div class="empty">${esc(e.message)}. <a href="#/studio"><b>Studio</b></a></div>`; return; }
   if (my !== gen) return;
   const m = memo[slug] || {};
   // what plays: the render picked last time, else the live preview of a film made in code, else the newest render

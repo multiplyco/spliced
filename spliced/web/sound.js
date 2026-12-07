@@ -1,4 +1,4 @@
-/* Sound panel for the Build view: the film's sound taken apart into lanes (music, voice, sound effects) on the music's
+/* Sound panel for Studio: the film's sound taken apart into lanes (music, voice, sound effects) on the music's
    beat grid, under the same time axis as the beat bar. Data: /api/sound/<slug> (sound.py). Plays the stems
    with Web Audio in sync with the render, with mute and solo per lane, so one sound can be heard on its own.
    Drag on a lane to select a range (snaps to beats, Alt for free), click a section, a join or an effect to select it,
@@ -159,7 +159,7 @@ function mount(container, player, slug) {
     if (player.wheel) lanesEl.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) own(); if (zoom !== "beat") player.wheel(e, lanesEl, V[0], V[1]); }, { passive: false });
     if (player.pinch) { lanesEl.addEventListener("gesturestart", own); player.pinch(lanesEl, () => V); }
   }
-  // Beat zoom follows the Build view's selected beat (and a loop): redraw when the window moves
+  // Beat zoom follows Studio's selected beat (and a loop): redraw when the window moves
   function follow() {
     if (!S || !lanesEl) return;
     const n = view();

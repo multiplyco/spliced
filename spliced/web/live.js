@@ -1,4 +1,4 @@
-/* The live preview: a HyperFrames film shown from its own code, in Build's render pane, before (or instead of) a render.
+/* The live preview: a HyperFrames film shown from its own code, in Studio's render pane, before (or instead of) a render.
 
    A HyperFrames film is a page an agent wrote, scripts and all, so it never runs on the app's own origin (which holds
    /api/). It is served by the film preview's own server (preview.py, its address in SPLICED.preview) and framed here

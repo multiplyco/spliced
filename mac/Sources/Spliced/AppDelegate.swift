@@ -345,7 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             sep(),
             item("Library", #selector(goRoute), "1", route: "#/scenes"),
             item("Boards", #selector(goRoute), "2", route: "#/boards"),
-            item("Build", #selector(goRoute), "3", route: "#/build"),
+            item("Studio", #selector(goRoute), "3", route: "#/studio"),
             item("Assets", #selector(goRoute), "4", route: "#/assets"),
             sep(),
             item("Reload", #selector(reloadPage), "r"),

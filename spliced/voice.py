@@ -4,7 +4,7 @@
 # ///
 """A film's voice-over, line by line: record only what changed, keep every take, fit the film to the read.
 
-The script is the storyboard: each beat's `vo` (the Build view's Script tab). The film's voice lines are cues.json
+The script is the storyboard: each beat's `vo` (Studio's Script tab). The film's voice lines are cues.json
 `film.voLines` (one clip each, placed on its beat) plus the bridge's `film.vo`. A line whose script text differs from what
 was recorded is "changed"; `record` reads only those (or the ids you name), each with the line before it as context:
 Kai reads the previous line first and it is cut away, so the new line keeps the script's tone and pace and never starts

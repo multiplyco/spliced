@@ -70,7 +70,7 @@ window.SP = {
                       (Build says when the count of open notes changes: the "sp:build-notes" event, {film, notes})
      "build.about"    fn(film) -> a few words for the film's menu ("template feature video"), or ""
      "build.prompt"   fn(film) -> a sentence every prompt Build copies for the film carries, or ""
-     "build.new"      fn() -> {label, title, icon, onclick} for a button in Your films' New film sheet: another
+     "build.new"      fn() -> {label, title, icon, onclick} for a button in Studio's New film sheet: another
                       way to start a film (beside copying a prompt for one), or null
      "who"            fn({kind, id, where}) -> an element saying who added a thing and who changed it last, or null.
                       kind is "film" (a reference film, id its slug), "profile" (id its slug) or "styles" (the
@@ -121,7 +121,7 @@ SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
 // A plug-in's views: each a link in the sidebar's Make group and an address of its own (app.js draws them, explain.js
 // places their explainers, palette.js lists them)
 const OWN_VIEWS = new Set(["scenes", "scene", "moments", "moves", "films", "film", "styles", "collection", "settings", "setup", "boards", "board",
-  "build", "classic", "assets", "profiles", "sound", "recent"]);
+  "studio", "build", "classic", "assets", "profiles", "sound", "recent"]);
 const PLUG_VIEWS = {};
 let HOME = null;   // the plug-in view the app opens on (SP.view's home), or null: the Library
 SP.view = ({ id, label, icon = "", title, render, stop, explain, home = false, top = false } = {}) => {
@@ -244,7 +244,7 @@ SP.person = (p) => { if (p !== undefined) { PERSON = p ? { ...p } : null; docume
    already show. Nothing is fetched for it. Always there:
      view             the view's name, as the address has it: scenes (the Library), scene (a scene open beside the
                       view under it), films, film (a reference film's page), boards, build, assets, profiles, ...
-     hash             the address in the app, "#/build/launch?beat=b2"
+     hash             the address in the app, "#/studio/launch?beat=b2"
      project          the project's name
      default_profile  the profile a new film is made in unless it names another ("" when the project has none, so a
                       film copies its references as they are); default_motion  the motion profile a new board gets

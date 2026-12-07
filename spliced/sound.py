@@ -18,7 +18,7 @@ sound effects (a guess: Demucs can't take effects out of the music).
 
 On the music lane it finds the tempo, beats and bars, and sections (A, B, ...; intro, drop, break, outro by
 energy). Everything goes to .cache/sound/<key>/sound.json with waveform peaks per lane, which Spliced's
-Build view draws and plays (spliced open, Build, a film, Sound).
+Studio draws and plays (spliced open, Build, a film, Sound).
 
 usage:
   spliced sound analyze <slug> [--separate] [--force]   # prints the cache path

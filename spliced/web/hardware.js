@@ -1,4 +1,4 @@
-/* Studio hardware: how the tactile controls of the Build view behave (the look is hardware.css).
+/* Studio hardware: how the tactile controls of Studio behave (the look is hardware.css).
    HW.knob(el, opts) turns an empty element into a knob; HW.slide(el) wires a slide switch whose options are plain
    buttons carrying .on. Both set their own ARIA, take the keyboard only while they have focus, and never take focus
    from a click, so the view's own shortcuts (arrows seek, Space plays) keep working after the mouse has been used.

@@ -17,7 +17,7 @@ Files, per film (remotion/src/films/<slug>/ and remotion/public/films/<slug>/aud
   cues.json `music`           anchor (film s where the take's first hit lands), fade, rms (level), take (the chosen id),
                               arrangement (when each stem comes in and out), takes (id, name, note, arranged)
   sound_events.py             events(C, h): the film's UI sounds, from its own cues (one function per film)
-  sound.json, takes.json      written here; Remotion plays sound.json (lib/sound.tsx), the Build view reads both
+  sound.json, takes.json      written here; Remotion plays sound.json (lib/sound.tsx), Studio reads both
 
 The shared kit (remotion/public/audio/kit/, kit.json): crisp phone-keyboard keys, a tactile tap, soft pops, crisp ticks,
 thuds, slides, air and a soft pass-by, each kind with its level and brightness. Every film starts from the same sounds.

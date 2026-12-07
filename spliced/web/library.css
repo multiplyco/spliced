@@ -1,4 +1,4 @@
-/* Library, Films, a film page, Make one like this, and Your films in the calm app (SPL-94), drawn to the prototype's
+/* Library, Films, a film page, Make one like this, and Studio in the calm app (SPL-94), drawn to the prototype's
    measures: a 26 px heading with its controls at its right, quiet small buttons, one volt button per view, popovers
    and menus on the overlay surface, cards whose picture carries the duration and whose hover carries the actions. */
 
@@ -212,7 +212,7 @@ html:not(.dark) .ml-opt.on { background: var(--splice-bg-app); }
 .ml-sheet .imp-foot { margin-top: 18px; }
 .ml-hint { flex: 1; font-size: 12px; line-height: 1.45; color: var(--lb-text-3); }
 
-/* ---------- Your films: four 16:9 pictures a row, the duration on the picture, a name and one line of facts ---------- */
+/* ---------- Studio: four 16:9 pictures a row, the duration on the picture, a name and one line of facts ---------- */
 .yf-grid.bx-films { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px 16px; margin-top: 28px; }
 .view-head.lh + .yf-grid { margin-top: 28px; }
 .view-head.lh + .bx-group { margin-top: 32px; }

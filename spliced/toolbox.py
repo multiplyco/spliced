@@ -54,7 +54,7 @@ number in /api/boot.js and .cache/server.json, "preview"), sandboxed, and nothin
 Data: .cache/library.json, built by `spliced library` (run it after changing breakdowns) and served as
 /api/library.js; the server builds it itself when it is missing or older than the breakdowns.
 
-The Build view pairs films in production with their renders (storyboard beat <-> render slice <-> reference scenes).
+Studio pairs films in production with their renders (storyboard beat <-> render slice <-> reference scenes).
 Its data comes live from film.py: Remotion films in remotion/src/films/<slug>/storyboard.json and the
 HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in .cache/frames.
   GET  /api/productions, /api/productions/<slug>, /api/frame?file=&t=&w=   POST /api/productions   PATCH .../beats/<id>

@@ -362,7 +362,7 @@ def starter(only=None):
         added = _register(root_tsx, meta)
         print(f"  {slug}: {meta['title']} (composition {meta['composition']})"
               + ("" if added else f"\n    add it to {paths.rel(root_tsx)} yourself:\n      {meta['import']}\n      {meta['composition_tsx']}"))
-    print(f"\nSee it in Build (`{paths.CLI} film status <film>`), or render it: {paths.CLI} film render <film>")
+    print(f"\nSee it in Studio (`{paths.CLI} film status <film>`), or render it: {paths.CLI} film render <film>")
 
 
 def _register(root_tsx, meta):

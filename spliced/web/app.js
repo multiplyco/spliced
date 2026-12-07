@@ -55,7 +55,7 @@ async function loadUploads() {
   FILMS.uploads.scenes = list.slice().reverse().map(uploadScene);   // newest first
   FILMS.uploads.scenes.forEach((x, i) => { x.idx = i; SCENES.push(x); BY_KEY[x.key] = x; });
 }
-/* ---------- your own films: every film in Build with a render of the whole film, its beats as scenes (film.own_films,
+/* ---------- your own films: every film in Studio with a render of the whole film, its beats as scenes (film.own_films,
    /api/own-films). Keyed "@<slug>" so they never meet a reference's slug; each plays its stretch of the render. */
 const OWN = "@";
 function ownScene(f, b, i) {
@@ -299,7 +299,7 @@ function connectLive() {
     else if (m.type === "family") loadElsewhere().then(() => {   // another workspace changed: lists redraw, open pages stay put
       const { view, parts } = route();
       if (view === "boards" && (!parts[1] || awayBoard(decodeURIComponent(parts[1])))) rerender();
-      else if ((view === "build" || view === "profiles") && !parts[1]) rerender();
+      else if ((view === "studio" || view === "profiles") && !parts[1]) rerender();
       paintNavCounts();
     });
     else if (m.type === "focus") {
@@ -540,7 +540,7 @@ function upThumb(s) {
 /* one of your own films: a frame from the middle of the beat, and the beat playing from its render while the pointer is on it */
 function ownThumb(s) {
   const f = FILMS[s.film], mid = (s.start + s.end) / 2;
-  const el = h(`<div class="thumb own" data-key="${esc(s.key)}"><img loading="lazy" alt="" src="${frameThumb(f.file, mid, 480)}"><span class="own-tag" title="A beat of a film you made in Build">Yours</span></div>`);
+  const el = h(`<div class="thumb own" data-key="${esc(s.key)}"><img loading="lazy" alt="" src="${frameThumb(f.file, mid, 480)}"><span class="own-tag" title="A beat of a film you made in Studio">Yours</span></div>`);
   el.addEventListener("mouseenter", () => {
     if (el.querySelector("video") || localStorage.getItem("cr.hoverPlay") === "0") return;
     const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.src = `${fileUrl(f.file)}#t=${s.start.toFixed(2)},${s.end.toFixed(2)}`;
@@ -603,7 +603,7 @@ function matches(s, except) {
   if (ui.verdicts.size && !ui.verdicts.has(r.verdict || "none")) return false;
   if (ui.notes && !r.note) return false;
   if (ui.coll) { if (!collKeys().has(s.key)) return false; }
-  else if (ui.mine !== !!s.own) return false;   // your own films have their own place: All is the inspiration, Your films is what you made
+  else if (ui.mine !== !!s.own) return false;   // your own films have their own place: All is the inspiration, Studio is what you made
   if (s.steal < ui.minSteal) return false;
   for (const [f, set] of Object.entries(ui.filters)) {
     if (f === except || !set.size) continue;
@@ -652,7 +652,10 @@ function syncHash() {
 }
 
 /* ---------- routing ---------- */
+// Studio was "Build" at #/studio: an old address (a link, a kept tab, a plug-in's) goes to the new one
+const studioHash = (h) => String(h || "").replace(/^#\/?build(?=$|[/?])/, "#/studio");
 function route() {
+  if (studioHash(location.hash) !== location.hash && /^#\/?build(?=$|[/?])/.test(location.hash)) history.replaceState(null, "", studioHash(location.hash));
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
   const view = parts[0] || SP.home();   // (no address: the view the app opens on, the Library unless a plug-in's view asked)
@@ -682,6 +685,7 @@ function onHash() {
 }
 let lastPath = null, onFilmScreen = false;
 function renderBase(hash) {
+  hash = studioHash(hash);
   const [path] = hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
   const view = parts[0] || SP.home();
@@ -699,7 +703,7 @@ function renderBase(hash) {
   for (const v of SP.views()) { try { v.stop?.(); } catch (e) { console.error(e); } }   // (a plug-in's view: SP.view)
   filmHero = null;
   // a film gets the whole window: the sidebar folds as one opens and comes back as it closes (as the person left it)
-  const filmScreen = view === "build" && !!parts[1];
+  const filmScreen = view === "studio" && !!parts[1];
   if (filmScreen !== onFilmScreen) { onFilmScreen = filmScreen; setSidebar(filmScreen ? false : localStorage.getItem("cr.sidebar") !== "0", false); }
   SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
   if (view === "scenes") { renderScenes(); loadOwn().then((changed) => { if (changed && route().view === "scenes") renderScenes(); }); }   // a new render shows up the next time the Library is opened
@@ -712,7 +716,7 @@ function renderBase(hash) {
   else if (view === "setup") window.SetupView.render($("#main"));
   else if (view === "boards") parts[1] ? (awayBoard(decodeURIComponent(parts[1])) ? renderAwayBoard(awayBoard(decodeURIComponent(parts[1]))) : renderBoards(decodeURIComponent(parts[1]))) : renderBoardGrid();
   else if (view === "profiles") window.Profiles.render($("#main"), parts[1] ? decodeURIComponent(parts[1]) : "");
-  else if (view === "build") parts[1] ? window.FilmView.render($("#main"), parts[1], parts.slice(2)) : build.renderList($("#main"));
+  else if (view === "studio") parts[1] ? window.FilmView.render($("#main"), parts[1], parts.slice(2)) : build.renderList($("#main"));
   else if (view === "classic") build.renderFilm($("#main"), parts[1]);   // today's Build page for a film, from ⌘K (Open in classic Build)
   else if (view === "assets") { if (window.AssetsView) window.AssetsView.render($("#main")); else $("#main").innerHTML = `<div class="empty">Assets aren't available.</div>`; }
   else if (SP.viewOf(view)) plugView(SP.viewOf(view), parts.slice(1));
@@ -736,8 +740,8 @@ const facetLabel = (f) => (FACETS.find((x) => x[0] === f) || [f, f])[1];
 const valueTitle = (f, v) => f === "film" ? `${FILMS[v].title} (${FILMS[v].brand})` : defn(f, v);
 const MEDIA_L = { video: "Video", image: "Images", gif: "GIFs" };
 const valueLabel = (f, v) => f === "film" ? FILMS[v]?.title || v : f === "media" ? MEDIA_L[v] || v : v;
-const SHOWS = [["all", "All"], ["fav", "Favourites"], ["notes", "With notes"], ["mine", "Your films"]];
-const SHOW_TIPS = { all: "Your inspiration: the reference films and what you uploaded", fav: "The scenes you marked as favourites", notes: "The scenes you wrote a note on", mine: "The films you made in Build, beat by beat. They stay out of All, so work in progress never crowds your inspiration" };
+const SHOWS = [["all", "All"], ["fav", "Favourites"], ["notes", "With notes"], ["mine", "Studio"]];
+const SHOW_TIPS = { all: "Your inspiration: the reference films and what you uploaded", fav: "The scenes you marked as favourites", notes: "The scenes you wrote a note on", mine: "The films you made in Studio, beat by beat. They stay out of All, so work in progress never crowds your inspiration" };
 const showMode = () => ui.fav ? "fav" : ui.notes ? "notes" : ui.mine ? "mine" : "all";
 const FPOP_FEW = 12;   // a tag group shows its most used values first; the rest are one click away
 let fpop = null;
@@ -874,12 +878,12 @@ function card(s) {
 function sceneMenu(anchor, s) {
   if (menuJustClosed(anchor)) return;
   const f = FILMS[s.film], r = rev(s.key), onBoard = board().items.some((i) => i.id === s.key);
-  const film = s.upload ? "" : s.own ? `#/build/${encodeURIComponent(s.own.slug)}` : `#/film/${encodeURIComponent(s.film)}`;
+  const film = s.upload ? "" : s.own ? `#/studio/${encodeURIComponent(s.own.slug)}` : `#/film/${encodeURIComponent(s.film)}`;
   const it = (value, ic, label, hint) => ({ value, hint, html: `${icon(ic)}<span class="lbl">${esc(label)}</span>` });
   const items = [
     it("fav", "heart", r.fav ? "Unfavourite" : "Favourite", "F"),
     it("open", "panel-right", "Open the scene"),
-    ...(film ? [it("film", "film", s.own ? "Open the film in Build" : "Open its film")] : []),
+    ...(film ? [it("film", "film", s.own ? "Open the film in Studio" : "Open its film")] : []),
     ...(onBoard ? [it("unboard", "x", `Take it off ${current}`)] : [it("board", "plus", `Add to ${current}`, "B")]),
     ...(f?.file && !s.upload ? [it("moment", "bookmark-plus", "Save this frame as a moment", "K"), it("time", "history", "Copy the exact time", "T")] : []),
   ];
@@ -1397,13 +1401,13 @@ function renderDetail(s) {
 
   const body = h(`<div class="d-body">
     <h2 class="d-title">${esc(s.title)}</h2>
-    <div class="d-film">${s.own ? `<a href="#/build/${esc(s.own.slug)}" title="Open this film in Build">${esc(f.title)}</a><span>·</span>Beat ${s.own.n}<span>·</span>` : `<a href="#/film/${s.film}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
+    <div class="d-film">${s.own ? `<a href="#/studio/${esc(s.own.slug)}" title="Open this film in Studio">${esc(f.title)}</a><span>·</span>Beat ${s.own.n}<span>·</span>` : `<a href="#/film/${s.film}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
     <textarea class="inl d-note" id="note" rows="1" title="Your note on this scene. It is saved as you type and goes into the brief you copy" placeholder="Add a note: what to steal, what to change"></textarea>
     ${(s.moves || []).length ? `<div class="d-sec"><h5>Signature move</h5><p class="lead">${s.moves.map(esc).join(" · ")}</p></div>` : ""}
     ${s.own ? `${s.on_screen ? `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>` : ""}
       ${s.own.copy ? `<div class="d-sec"><h5>Copy</h5><p class="lead">${esc(s.own.copy)}</p></div>` : ""}${s.own.vo ? `<div class="d-sec"><h5>Voice-over</h5><p>${esc(s.own.vo)}</p></div>` : ""}
       ${s.own.refs?.length ? `<div class="d-sec"><h5>Borrows from</h5><p>${s.own.refs.map((r) => BY_KEY[r] ? `<a href="#/scene/${esc(r)}">${esc(BY_KEY[r].title)}</a>` : esc(r)).join(" · ")}</p></div>` : ""}
-      <div class="d-sec"><a class="icon-btn sm" href="#/build/${esc(s.own.slug)}" title="Open the film, beside what it borrows from">${icon("list-video")}Open the film</a></div>`
+      <div class="d-sec"><a class="icon-btn sm" href="#/studio/${esc(s.own.slug)}" title="Open the film, beside what it borrows from">${icon("list-video")}Open the film</a></div>`
     : `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>
     <div class="d-sec"><h5>How it moves</h5><p>${esc(s.how_it_moves)}</p></div>
     <div class="d-sec"><h5>Recreate</h5><p>${esc(s.recreate)}</p></div>`}
@@ -1603,13 +1607,13 @@ function buildPrompt(name) {
       : `Motion profile: \`${profile}\` (${PROFILES[profile]}). All motion goes through motion('${profile}') from remotion/src/lib/motion (remotion/docs/MOTION-SYSTEMS.md); run npm run check:motion before review.`,
     `The board is the script: use each beat's copy and length as written (lengths may be rounded to the beat grid). Scenes from system-moves are our own kit's moves: use the code in their Recreate field. Where a scene needs footage or photos, look for real footage first (${SP.cmd("stock")} search), then propose a generated clip or still for what real footage can't give.`,
     `The board lives in Spliced; read or edit it with: ${SP.cmd("board")} show "${name}"`,
-    `Start the film with \`${SP.cmd("film")} new <slug> --board "${name}"\` unless it's already started (the Boards view's "start film" does the same): it writes remotion/src/films/<slug>/storyboard.json, the beat-by-beat plan that Spliced's Build view pairs with every render, and a cues.json seeded from these scenes. Keep each beat's status and notes there as you build (\`${SP.cmd("film")} mark\`).`,
+    `Start the film with \`${SP.cmd("film")} new <slug> --board "${name}"\` unless it's already started (the Boards view's "start film" does the same): it writes remotion/src/films/<slug>/storyboard.json, the beat-by-beat plan that Spliced's Studio pairs with every render, and a cues.json seeded from these scenes. Keep each beat's status and notes there as you build (\`${SP.cmd("film")} mark\`).`,
     "Read each scene's section in its breakdown before building that beat. Where a beat names a moment (`film/sNN @ 0:42.51`), that exact frame is what the person means: look at it first.", "", boardMarkdown(name),
   ].join("\n");
 }
 /* A whole reference film as one prompt: recreate it as closely as possible, scene by scene, in its own look rather
    the project's (the make-film skill's "A study of one film"). The board and film it asks for pair every beat with
-   its scene in Build. */
+   its scene in Studio. */
 /* A reference film's build brief: the prompt that has the person's AI rebuild it beat by beat, as a study ("none": as
    it is) or in a profile, for the engine the project's films are made with. SP.filmBrief(slug, profile) gives it to a
    plug-in (core.js). */
@@ -1657,7 +1661,7 @@ async function startFilm(name) {
     const r = await fetch("/api/productions", { method: "POST", body: JSON.stringify({ slug, board: name, items: b.items, profile: b.profile || SPLICED.default_profile, style: b.style || "" }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
-    toast(`Started ${j.dir}`); location.hash = `#/build/${j.slug}`;
+    toast(`Started ${j.dir}`); location.hash = `#/studio/${j.slug}`;
   } catch (e) { toast(`Couldn't start it: ${e.message}`); }
 }
 function download(name, text, type = "text/markdown") {
@@ -1733,7 +1737,7 @@ function renderTray() {
 async function filmScript(f) {
   const main = $("#main"), sb = $(".sb", main);
   if (!sb || main.querySelector(".board-film")) return;
-  const banner = h(`<div class="board-film">${icon("list-video")}<div>This board became the film <b>${esc(f.title)}</b> (${f.beats.length} beats). Its script lives in the film now: edits here save to the film. The board as it was is folded away below.</div><span class="spacer"></span><a class="icon-btn sm" href="#/build/${esc(f.slug)}/script">${icon("scroll-text")}Open in Build</a></div>`);
+  const banner = h(`<div class="board-film">${icon("list-video")}<div>This board became the film <b>${esc(f.title)}</b> (${f.beats.length} beats). Its script lives in the film now: edits here save to the film. The board as it was is folded away below.</div><span class="spacer"></span><a class="icon-btn sm" href="#/studio/${esc(f.slug)}/script">${icon("scroll-text")}Open in Studio</a></div>`);
   const box = h(`<div class="board-script"></div>`);
   const was = h(`<details class="board-was"><summary>The board as it was: ${board().items.length} beats</summary></details>`);
   sb.before(banner, box, was); was.append(sb);
@@ -1744,7 +1748,7 @@ const boardActs = {
   plan: () => copy(boardMarkdown(current), "Board plan copied"),
   md: () => download(`board-${current.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.md`, boardMarkdown(current)),
   prompt: () => copy(buildPrompt(current), `Build prompt copied: paste it into ${SP.ai}`),
-  film: () => (boardFilm ? (location.hash = `#/build/${boardFilm.slug}`) : startFilm(current)),
+  film: () => (boardFilm ? (location.hash = `#/studio/${boardFilm.slug}`) : startFilm(current)),
   rename: () => {
     const n = prompt("New name", current); if (!n || n === current) return;
     if (state.boards[n]) { toast("That name is taken"); return; }
@@ -1850,8 +1854,8 @@ function renderBoardGrid() {
   const paintFilms = (list) => {
     for (const f of list.filter((p) => p.board && p.latest)) {
       const card = main.querySelector(`.bcard[data-name="${CSS.escape(f.board)}"]`); if (!card) continue;
-      const fl = $(".bfilm", card); fl.innerHTML = `${icon("list-video")}${esc(f.slug)}`; fl.title = `Became the film ${f.title}: open it in Build`;
-      fl.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = `#/build/${f.slug}`; };
+      const fl = $(".bfilm", card); fl.innerHTML = `${icon("list-video")}${esc(f.slug)}`; fl.title = `Became the film ${f.title}: open it in Studio`;
+      fl.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = `#/studio/${f.slug}`; };
       const t = f.full || f.latest, mid = (f.duration || 2) * 0.33;
       const cov = $(".bcover", card); cov.className = "bcover film";
       cov.innerHTML = `<img alt="" loading="lazy" src="/api/frame?file=${encodeURIComponent(t.file)}&t=${mid.toFixed(2)}&w=720&v=${Math.round(t.mtime || 0)}">`;
@@ -2328,7 +2332,7 @@ function makeLikeSheet(f) {
 const rmUse = (u) => {
   const what = esc(u.what || "");
   if (u.kind === "board") return `Board <a href="#/boards/${encodeURIComponent(u.name)}" title="Open the board">${esc(u.name)}</a>: ${what}`;
-  if (u.kind === "film") return `Film <a href="#/build/${encodeURIComponent(u.name)}" title="Open the film in Build">${esc(u.title || u.name)}</a>: ${what}`;
+  if (u.kind === "film") return `Film <a href="#/studio/${encodeURIComponent(u.name)}" title="Open the film in Studio">${esc(u.title || u.name)}</a>: ${what}`;
   if (u.kind === "profile") return `Profile <a href="#/profiles" title="Open Profiles">${esc(u.name)}</a>: ${what}`;
   if (u.kind === "doc") return `<code>${esc(u.name)}</code> ${what}`;
   return `${esc(u.name[0].toUpperCase() + u.name.slice(1))}: ${what}`;
@@ -2753,7 +2757,7 @@ function renderSettings() {
     }
   }).catch(() => keyList.append(h(`<p class="dim">Open Spliced with ${esc(SP.cmd("open"))} to manage keys.</p>`)));
 }
-CR.command?.({ id: "app.sounds", title: "Control sounds on / off", hint: "The clicks of the keys, switch and knobs in Build", group: "App", run: () => {
+CR.command?.({ id: "app.sounds", title: "Control sounds on / off", hint: "The clicks of the keys, switch and knobs in Studio", group: "App", run: () => {
   const on = pref("sounds") !== "1"; setPref("sounds", on ? "1" : "0");
   document.querySelectorAll('[data-pref="sounds"] button').forEach((x) => x.classList.toggle("on", x.dataset.v === (on ? "1" : "0")));
   if (on) window.HW?.sound.play("clack");
@@ -2834,7 +2838,7 @@ document.addEventListener("keydown", (e) => {
     if (lib && KB.is(e, "zoomIn")) { e.preventDefault(); setZoom(libZoom + 40); return; }
     if (filmHero && KB.is(e, "moment")) { e.preventDefault(); saveMoment(filmHero.f, filmHero.video.currentTime || 0, $('[data-a="moment"]')); return; }
     if (route().view === "classic" && window.HW && !e.metaKey && !e.ctrlKey && !e.repeat) hwKey(e);
-    if (route().view === "build" && window.FilmView?.onKey(e)) return;   // the film screen's keys (filmview.js)
+    if (route().view === "studio" && window.FilmView?.onKey(e)) return;   // the film screen's keys (filmview.js)
     if (route().view === "assets" && !e.metaKey && !e.ctrlKey && window.AssetsView?.onKey?.(e)) return;
     if (route().view === "classic" && KB.is(e, "export") && build.exportKey()) { e.preventDefault(); return; }   // Export (⌘E)
     if (!e.metaKey && !e.ctrlKey) build.onKey(e); return;
@@ -2864,10 +2868,10 @@ function toggleHelp() {
 }
 
 /* ---------- build view (build.js) ---------- */
-// setBoard(name): the Build view makes the film's board the current one (no navigation), so Scenes adds to the right board
+// setBoard(name): Studio makes the film's board the current one (no navigation), so Scenes adds to the right board
 const setBoard = (name) => { if (name && isBoard(name) && name !== current) setCurrent(name); };
 const build = window.BuildView({ h, esc, $, ts, tsf, toast, copy: (t, m) => copy(t, m), thumb, BY_KEY, FILMS, fileUrl, scrubber, stampAt, stampRange, tcCopy, setBoard });
-// the film screen (filmview.js): #/build/<slug>. Classic Build stays at #/classic/<slug>
+// the film screen (filmview.js): #/studio/<slug>. Classic Build stays at #/classic/<slug>
 window.FilmView = window.FilmScreen({ h, esc, $, tsf, toast, copy: (t, m) => copy(t, m), BY_KEY, FILMS, fileUrl, stampAt, menu: (...a) => menu(...a),
   sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)) });
 
@@ -2875,7 +2879,7 @@ window.FilmView = window.FilmScreen({ h, esc, $, tsf, toast, copy: (t, m) => cop
 function paintNavCounts() { paintCollections(); }   // (no counts in the sidebar: the collections only)
 const view = () => route().view;
 const inDetail = () => !!detailKey;
-const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["boards", "Boards", "#/boards"], ["setup", "Setup", "#/setup"], ["build", "Your films", "#/build"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
+const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["boards", "Boards", "#/boards"], ["setup", "Setup", "#/setup"], ["studio", "Studio", "#/studio"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
 for (const [id, title, hash] of GO) CR.command({ id: `lib.go.${id}`, title: `Go to ${title}`, group: "Go to", run: () => (location.hash = hash) });
 const scenesOnly = () => view() === "scenes";
 for (const c of [
@@ -2925,7 +2929,7 @@ CR.sources.push(() => [
   ...state.moments.map((m) => { const x = BY_KEY[m.key]; return { id: `lib.m.${m.uid}`, title: m.note || x?.title || m.key, sub: `${m.key} @ ${tsf(m.t)}`, group: "Moments", hash: `#/scene/${m.key}?t=${m.t}`, thumb: x && FILMS[x.film]?.file ? frameThumb(FILMS[x.film].file, m.t) : "" }; }),
   ...L.films.map((f) => { const best = [...f.scenes].sort((a, b) => b.steal - a.steal)[0];
     return { id: `lib.f.${f.slug}`, title: f.title, sub: `${f.brand} · ${f.scenes.length} scenes`, text: `${f.title} ${f.brand} ${f.category} ${f.summary || ""}`, group: "Films", hash: `#/film/${f.slug}`, thumb: best ? frameThumb(f.file, (best.start + best.end) / 2) : "" }; }),
-  ...SCENES.map((x) => ({ id: `lib.s.${x.key}`, title: x.title, sub: x.upload ? `Uploaded · ${x.upload.kind}` : x.own ? `${FILMS[x.film]?.title || ""} · beat ${x.own.n}` : `${FILMS[x.film]?.brand || ""} · ${tsf(x.start)}`, text: `${x.key} ${x.text}`, group: x.upload ? "Uploads" : x.own ? "Your films" : "Scenes", hash: `#/scene/${x.key}`, thumb: sceneThumb(x), video: !x.upload || x.upload.kind === "video" })),
+  ...SCENES.map((x) => ({ id: `lib.s.${x.key}`, title: x.title, sub: x.upload ? `Uploaded · ${x.upload.kind}` : x.own ? `${FILMS[x.film]?.title || ""} · beat ${x.own.n}` : `${FILMS[x.film]?.brand || ""} · ${tsf(x.start)}`, text: `${x.key} ${x.text}`, group: x.upload ? "Uploads" : x.own ? "Studio" : "Scenes", hash: `#/scene/${x.key}`, thumb: sceneThumb(x), video: !x.upload || x.upload.kind === "video" })),
 ]);
 // typing in search can also filter the Library itself
 window.CR.filterLibrary = (q) => { ui.q = q.trim(); $("#q").value = ui.q; closeDetail(false); location.hash = "#/scenes" + (filtersToQuery() ? "?" + filtersToQuery() : ""); };
@@ -2939,8 +2943,9 @@ let tabs = (() => { try { const t = JSON.parse(localStorage.getItem(TABS_KEY)); 
 let tabSwitching = false, prodTitles = {}, prodFrames = {};
 const saveTabs = () => localStorage.setItem(TABS_KEY, JSON.stringify(tabs));
 const curTab = () => tabs.list.find((t) => t.id === tabs.active) || tabs.list[0];
-const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], boards: ["Boards", "layout-list"], build: ["Your films", "film"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
+const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], boards: ["Boards", "layout-list"], studio: ["Studio", "film"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
 function tabInfo(hash) {
+  hash = studioHash(hash);
   const [path] = (hash || SP.homeHash()).replace(/^#\/?/, "").split("?");
   const p = path.split("/").filter(Boolean).map(decodeURIComponent), v = p[0] || SP.home();
   if (v === "scene") { const x = BY_KEY[`${p[1]}/${p[2]}`]; return [x ? x.title : `${p[1]}/${p[2]}`, x?.upload ? "image" : "film", x && sceneStill(x)]; }
@@ -2948,7 +2953,7 @@ function tabInfo(hash) {
     return [FILMS[p[1]]?.title || p[1], "film", s1 && sceneStill(s1)]; }
   if (v === "boards" && p[1]) return [p[1], "layout-list"];
   if (v === "profiles" && p[1]) return [window.Profiles.get(p[1])?.name || p[1], "palette"];
-  if ((v === "build" || v === "classic") && p[1]) return [prodTitles[p[1]] || p[1], "list-video", prodFrames[p[1]]];
+  if ((v === "studio" || v === "classic") && p[1]) return [prodTitles[p[1]] || p[1], "list-video", prodFrames[p[1]]];
   if (v === "scenes" && hash.includes("?") && new URLSearchParams(hash.split("?")[1]).get("collection")) return [new URLSearchParams(hash.split("?")[1]).get("collection"), "images"];
   if (v === "scenes" && hash.includes("?")) { const q = new URLSearchParams(hash.split("?")[1]); const bits = [q.get("q"), ...[...q.keys()].filter((k) => !["q", "sort"].includes(k)).map((k) => q.get(k))].filter(Boolean); if (bits.length) return [`Library: ${bits.join(", ")}`.slice(0, 60), "library-big"]; }
   const pv = SP.viewOf(v);   // a plug-in's view: its own name and icon (SP.view)
@@ -3115,7 +3120,7 @@ function recentKind(hash) {
   if (v === "film") return p[1] === "system-moves" ? "View" : "Library film";
   if (v === "boards" && p[1]) return "Board";
   if (v === "profiles" && p[1]) return "Profile";
-  if ((v === "build" || v === "classic") && p[1]) return "Film";
+  if ((v === "studio" || v === "classic") && p[1]) return "Film";
   if (v === "scenes" && hash.includes("?")) return "Search";
   return "View";
 }

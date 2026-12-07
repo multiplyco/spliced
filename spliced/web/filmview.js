@@ -1336,6 +1336,7 @@ function paintSideBody() {
   const body = $(".fv-side-body"); if (!body) return;
   body.innerHTML = ""; body.dataset.t = side;
   const t = TABS().find((x) => x.id === side);
+  SP.filmTabActions($(".fv-side-head"), t, current());
   if (!t) return;
   if (t.render) { try { t.render(body, current()); sideStop = t.stop || null; } catch (e) { console.error(e); body.innerHTML = `<div class="dim">${esc(t.label)} couldn't be shown: ${esc(e.message || e)}</div>`; } return; }
   if (side === "notes") sideNotes(body);

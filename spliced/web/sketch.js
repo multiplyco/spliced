@@ -270,6 +270,7 @@ function paintSide() {
   if (tabStop) { try { tabStop(); } catch (e) { console.error(e); } tabStop = null; }
   const body = $(".sk-screen .fv-side-body"); body.innerHTML = "";
   const t = tabs.find((x) => x.id === sideTab);
+  SP.filmTabActions($(".sk-screen .fv-side-head"), t, current());
   if (t?.render) { try { t.render(body, current()); tabStop = t.stop || null; } catch (e) { console.error(e); body.innerHTML = `<div class="dim">${esc(t.label)} couldn't be shown: ${esc(e.message || e)}</div>`; } return; }
   aiPanel(body);
 }

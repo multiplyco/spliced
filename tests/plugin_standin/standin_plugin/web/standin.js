@@ -28,3 +28,10 @@ SP.view({ id: "standin-home", label: "Start", icon: "layout-grid", title: "The s
     window.Standin.home = { allows: { stock: SP.allows("stock"), voice: SP.allows("voice") }, ref: ref?.slug || "", brief: ref ? SP.filmBrief(ref.slug) : "" };
     main.querySelector(".meta").textContent = `stock ${SP.allows("stock") ? "allowed" : "off"}`;
   } });
+// a tab in the film screen's right column, with its own buttons in the column's header
+SP.filmTab({ id: "standin-chat", label: "Stand-in", title: "The stand-in's tab beside a film", sketch: true,
+  render: (box) => { box.innerHTML = `<p class="dim">The stand-in's tab.</p>`; },
+  actions: (film) => [
+    { icon: "history", label: "Earlier chats", title: "The stand-in's earlier chats", run: () => { window.Standin.acted = film.sketch ? "sketch" : film.slug; } },
+    { label: "New", title: "A new chat with the stand-in", run: (button) => button.classList.add("on") },
+  ] });

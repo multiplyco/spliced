@@ -149,6 +149,10 @@ SP.filmTab({
   replaces: "notes",                 // optional: the screen's own Notes tab gives way (the Notes foldout on the rail stays)
   render: (box, film) => { /* draw into box, the column's body; film is SP.film.current() */ },
   stop: () => { /* another tab took its place, or the screen closed */ },
+  actions: (film) => [               // optional: buttons at the right end of the column's header, while this tab is shown
+    { icon: "history", label: "Earlier chats", title: "Earlier chats about this film", on: false, run: (button, film) => {} },
+  ],
+  sketch: true,                      // optional: also on the empty film (New film), where film is {sketch: true, title, board, scenes, …}
 });
 
 SP.filmFoldout({
@@ -160,6 +164,8 @@ SP.filmFoldout({
 ```
 
 Each returns what it registered, or `null` (and a sentence in the console) when the id is taken or isn't allowed.
+
+A tab's `actions` are asked each time the tab is drawn (`SP.film.openTab(id)` draws it again). A button shows its icon, or its label when it has none; `title` is its tooltip and `on: true` draws it pressed. With one tab in the column, its label reads as the column's heading with the buttons across from it, so nothing needs hiding.
 The right column can be hidden by the person; `SP.film.openTab(id)` shows it again with that tab.
 
 `SP.film` answers for the film on screen, and for nothing (`null`, `0`, `[]`) when no film is open:

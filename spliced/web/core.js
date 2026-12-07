@@ -182,14 +182,17 @@ SP.topItem = ({ id, icon = "", label = "", title, onclick }) => {
 SP.topItems = () => TOP.slice();
 
 /* ---------- the film screen (filmview.js): places a plug-in may add to, and the film on screen ----------
-   SP.filmTab({id, label, icon, title, render(box, film), stop(), first, replaces})
+   SP.filmTab({id, label, icon, title, render(box, film), stop(), first, replaces, actions(film)})
      A tab in the right column, beside the screen's own Notes and Controls. render(box, film) draws into box each
      time the tab is shown and each time the film on screen changes while it is (film is SP.film.current()); stop()
      when it stops being shown. first: true puts it before the screen's own tabs, and it is the tab a film opens on
      until the person picks another. sketch: true shows it on the empty film too (New film), where film is
      {sketch: true, slug: "", title, board, profile, scenes: [{n, id, title, copy, refs}]} and "ai" is the screen's own
      tab that replaces: "notes" takes away there. replaces: "notes" takes the screen's own Notes tab away (a plug-in that lists
-     the waiting notes itself, such as a chat).
+     the waiting notes itself, such as a chat). actions(film) -> [{icon, label, title, on, run(button, film)}] puts
+     buttons at the right end of the column's header while the tab is shown: the icon alone (label says it to a screen
+     reader), or the label when there is no icon. title is its tooltip, on: true draws it pressed. They are asked again
+     each time the tab is drawn; SP.film.openTab(id) draws it again.
    SP.filmFoldout({id, label, icon, title, render(box, film), stop(), after})
      A foldout on the rail at the left: an icon with a short label, and a panel beside the rail. after: the id of the
      foldout it follows ("words", "assets", "music", "profile", "notes", "versions"); with none, after "profile".
@@ -219,6 +222,25 @@ SP.topItems = () => TOP.slice();
 const FILM_TABS = [], FILM_FOLDS = [];
 const okId = (id) => /^[a-z][a-z-]{0,23}$/.test(String(id || ""));
 const FILM_OWN = new Set(["notes", "controls", "words", "assets", "music", "profile", "versions"]);
+/* the buttons a tab asked for (actions), at the right end of the column's header: both screens draw them here */
+SP.filmTabActions = (head, tab, film) => {
+  if (!head) return;
+  head.querySelector(".fv-side-acts")?.remove();
+  if (typeof tab?.actions !== "function") return;
+  let list = [];
+  try { list = (tab.actions(film) || []).filter((a) => a && typeof a.run === "function" && (a.label || a.title)); } catch (e) { console.error(e); }
+  if (!list.length) return;
+  const box = document.createElement("div"); box.className = "fv-side-acts";
+  for (const a of list) {
+    const b = document.createElement("button"), ico = a.icon && window.icon ? window.icon(a.icon) : "";
+    b.type = "button"; b.className = `${ico ? "icon-btn" : "fv-side-act"}${a.on ? " on" : ""}`;
+    b.title = a.title || a.label; b.setAttribute("aria-label", a.label || a.title);
+    if (ico) b.innerHTML = ico; else b.textContent = a.label || a.title;
+    b.onclick = () => { try { a.run(b, film); } catch (e) { console.error(e); } };
+    box.append(b);
+  }
+  head.append(box);
+};
 SP.filmTab = (spec = {}) => {
   if (!okId(spec.id) || FILM_OWN.has(spec.id) || FILM_TABS.some((x) => x.id === spec.id) || typeof spec.render !== "function" || !spec.label) {
     console.error(`SP.filmTab: ${JSON.stringify(spec.id)} can't be a tab (lower case letters and dashes, a label, a render, and not one of the screen's own)`);

@@ -214,6 +214,20 @@ def whats_new_with_a_plugin(browser, tmp, env):
         check("a plug-in's view is a link at the end of the sidebar's Make group, with a title",
               link and link["last"] and link["after"] == "profiles" and link["href"] == "#/standin" and link["title"] and link["text"] == "Stand-in", str(link))
         check("a plug-in can't take one of the app's own views", page.evaluate("() => window.Standin.refused") is True, "")
+        # a plug-in's tab beside the empty film puts its own buttons in the column's header, and only while it is shown
+        page.evaluate("() => { location.hash = '#/new' }")
+        page.wait_for_selector('.sk-screen .fv-sidetabs button[data-t="standin-chat"]', timeout=5000)
+        page.click('.sk-screen .fv-sidetabs button[data-t="standin-chat"]')
+        page.click('.sk-screen .fv-side-acts button[aria-label="Earlier chats"]')
+        page.click('.sk-screen .fv-side-acts button:text("New")')
+        acts = page.evaluate("""() => ({ acted: window.Standin.acted, titles: [...document.querySelectorAll('.fv-side-acts button')].map(b => !!(b.title || b.dataset.tip)),
+            on: document.querySelector('.fv-side-act').classList.contains('on') })""")
+        page.click('.sk-screen .fv-sidetabs button[data-t="ai"]')
+        check("a plug-in's tab has its buttons in the right column's header, and they leave with it",
+              acts == {"acted": "sketch", "titles": [True, True], "on": True} and page.evaluate("() => !document.querySelector('.fv-side-acts')"), str(acts))
+        page.evaluate("() => { location.hash = '#/scenes' }")
+        page.wait_for_selector('#views a[data-view="standin"]', timeout=5000)
+        page.wait_for_timeout(400)
         page.click('#views a[data-view="standin"]')
         page.wait_for_selector("#main .view-head h1:has-text('Stand-in')", timeout=5000)
         page.click("#main .view-head .help-btn")

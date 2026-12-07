@@ -1314,6 +1314,45 @@ CUT_ON_BEAT = 0.035   # within this of a beat, a cut is on it
 CUT_OFF_BEAT = 0.080  # more than this off, a cut is flagged
 
 
+def hf_audio(d):
+    """The sounds a HyperFrames film's page plays: [(the <audio> tag's attributes, the file)], for the ones that have
+    a start and whose file is there."""
+    with open(os.path.join(d, "index.html"), encoding="utf-8") as f:
+        html = re.sub(r"<!--.*?-->", "", f.read(), flags=re.S)
+    out = []
+    for tag in re.findall(r"<audio\s[^>]*>", html):
+        a = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
+        if a.get("src") and "data-start" in a:
+            p = os.path.normpath(os.path.join(d, a["src"]))
+            if os.path.isfile(p):
+                out.append((a, p))
+    return out
+
+
+def full_render(p):
+    """The film's newest render of the whole of it, or None."""
+    for r in p["renders"]:
+        if not r.get("beat") and not (r.get("span") and r["span"][0] > 0.05):
+            return paths.abspath(r["file"])
+    return None
+
+
+def silent_map(slug):
+    """The sound map of a film with nothing to hear yet (one just built from its storyboard: no sound declared and no
+    render), so asking for it is not an error. None when there is something for sound.py to analyse, or no such film."""
+    p = production(slug)
+    if not p or full_render(p):
+        return None
+    d = os.path.join(ROOT, p["dir"])
+    if p["engine"] == "hyperframes":
+        if os.path.isfile(os.path.join(d, "index.html")) and hf_audio(d):
+            return None
+    elif (load_json(os.path.join(d, "sound.json")) or {}).get("tracks"):
+        return None
+    return {"slug": slug, "source": "", "duration": p.get("duration") or 0, "separated": False, "can_separate": False,
+            "tempo": None, "sections": [], "plan": None, "lanes": [], "notes": ["Nothing to hear yet."]}
+
+
 def sound_cuts(p, grid):
     """Each scene cut (every beat's start after the first) against the beat grid of the sound map (sound.py's `tempo`):
     [{n, beat_id, t, off_ms, bar, beat}], off_ms after (+) or before (-) the nearest beat. None without a tempo."""

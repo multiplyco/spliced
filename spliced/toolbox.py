@@ -141,6 +141,9 @@ SOUND_LOCKS = {}
 
 def sound_map(slug, separate=False, force=False):
     """Run sound.py (its own environment: numpy, librosa) and return the cached sound map."""
+    quiet = film.silent_map(slug)   # nothing to analyse yet: no need to run anything
+    if quiet:
+        return quiet
     lock = SOUND_LOCKS.setdefault(slug, threading.Lock())
     with lock:
         cmd = ["uv", "run", "--quiet", paths.tool("sound"), "analyze", slug] + (["--separate"] if separate else []) + (["--force"] if force else [])

@@ -226,9 +226,6 @@ def bar_of(t, grid):
 
 
 # ---------- sources ----------
-ATTR = re.compile(r'([\w-]+)="([^"]*)"')
-
-
 def lane_of(el_id, src):
     s = f"{el_id} {src}".lower()
     if re.search(r"\b(vo|voice|voiceover|narr|narration|tts|speech)\b|[-_/](vo|voice|narration|tts)[-_./]", s):
@@ -239,17 +236,9 @@ def lane_of(el_id, src):
 
 
 def hf_tracks(d):
-    html = open(os.path.join(d, "index.html"), encoding="utf-8").read()
-    html = re.sub(r"<!--.*?-->", "", html, flags=re.S)
     clips = []
-    for tag in re.findall(r"<audio\s[^>]*>", html):
-        a = dict(ATTR.findall(tag))
-        src = a.get("src")
-        if not src or "data-start" not in a:
-            continue
-        p = os.path.normpath(os.path.join(d, src))
-        if not os.path.isfile(p):
-            continue
+    for a, p in film.hf_audio(d):
+        src = a["src"]
         el = a.get("id") or os.path.basename(src)
         clips.append({"id": el, "lane": lane_of(el, src), "path": p, "file": rel(p), "name": os.path.splitext(os.path.basename(src))[0],
                       "start": float(a.get("data-start", 0)), "dur": float(a["data-duration"]) if a.get("data-duration") else None,
@@ -288,13 +277,6 @@ def plan_info(plan):
             if i:
                 out["joins"].append({"t": da, "from": plan["edits"][i - 1][1], "to": sa, "xfade": xf})
     return out
-
-
-def full_render(p):
-    for r in p["renders"]:
-        if not r.get("beat") and not (r.get("span") and r["span"][0] > 0.05):
-            return paths.abspath(r["file"])
-    return None
 
 
 # ---------- separation (Demucs, in its own environment) ----------
@@ -423,7 +405,7 @@ def analyze(slug=None, video=None, want_sep=False, force=False):
             src_desc = "stems from sound.json"
     mix_path = None
     if not clips:
-        mix_path = video or (full_render(p) if p else None)
+        mix_path = video or (film.full_render(p) if p else None)
         if not mix_path:
             raise SystemExit("nothing to analyse: no declared tracks and no full render")
         inputs = [mix_path]

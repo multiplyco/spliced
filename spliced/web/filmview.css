@@ -267,8 +267,8 @@ html:not(.dark) .icon-btn.on.volt { color: var(--splice-text) !important; }
 .fv-pin.range.sent, .fv-pin.range.partly { height: 4px; bottom: 4px; background: transparent; box-shadow: inset 0 0 0 1px var(--splice-text); }
 .fv-pin.range:hover { transform: scaleY(1.6); }
 .fv-row { position: relative; }
-.fv-clip { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 6px; background: var(--splice-bg-raised); box-shadow: inset 0 0 0 1px var(--splice-border-subtle);
-  color: var(--splice-text); font: 500 12px/1 var(--sans); white-space: nowrap; overflow: hidden; cursor: pointer; }
+.fv-clip { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 5px; padding: 0 6px; border-radius: 6px; background: var(--splice-bg-raised); box-shadow: inset 0 0 0 1px var(--splice-border-subtle);
+  color: var(--splice-text); font: 500 12px/1 var(--sans); white-space: nowrap; overflow: hidden; cursor: pointer; justify-content: center; container-type: inline-size; }
 .fv-clip:hover { background: var(--splice-bg-overlay); }
 .fv-clip.sel { background: var(--splice-bg-overlay); box-shadow: inset 0 0 0 1px var(--line3); }
 html:not(.dark) .fv-clip { background: #F1F1EE; box-shadow: inset 0 0 0 1px #E4E4DF; }
@@ -277,7 +277,7 @@ html:not(.dark) .fv-clip.sel { box-shadow: inset 0 0 0 1px var(--line3); }
 .fv-clip.sel .fv-n { color: var(--splice-text-secondary); }
 .fv-clip.looping { overflow: visible; box-shadow: inset 0 0 0 1px var(--line3), 0 0 0 2px var(--splice-accent); }
 html:not(.dark) .fv-clip.looping { box-shadow: inset 0 0 0 1px var(--line3), 0 0 0 2px var(--splice-text); }
-.fv-clip.nar { justify-content: center; gap: 3px; padding: 0 2px; }
+.fv-clip.nar { gap: 3px; padding: 0 2px; }
 .fv-n { flex: none; position: relative; display: inline-grid; place-items: center; min-width: 14px; height: 18px; border-radius: 9px; font-weight: 500; color: var(--splice-text-tertiary); font-variant-numeric: tabular-nums; }
 .fv-n.new { min-width: 18px; padding: 0 3px; color: var(--splice-text) !important; box-shadow: inset 0 0 0 1.5px var(--splice-accent); }
 html:not(.dark) .fv-n.new { background: var(--splice-accent); box-shadow: inset 0 0 0 1px var(--splice-text); }
@@ -286,9 +286,13 @@ html:not(.dark) .fv-n.new { background: var(--splice-accent); box-shadow: inset 
 .fv-borrow { flex: none; display: inline-flex; color: var(--splice-text-tertiary); opacity: 0.85; }
 .fv-borrow .i { width: 12px; height: 12px; }
 .fv-borrow.two::after { content: "2"; font-size: 9px; margin-left: 1px; }
+/* the name comes first: the borrow mark gives up its room, and a name with less than about four letters' room is left to the hover */
+@container (max-width: 111px) { .fv-borrow { display: none; } }
+@container (max-width: 54px) { .fv-nm { display: none; } }
+@container (max-width: 71px) { .fv-clip.locked > .fv-nm { display: none; } }
 .fv-wip { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--amber), transparent); background-size: 50% 100%; animation: fv-wip 1.4s linear infinite; }
 @keyframes fv-wip { from { background-position: -50% 0; } to { background-position: 150% 0; } }
-.fv-clip-more { display: none; width: 22px; height: 22px; margin-right: -4px; place-items: center; border-radius: 6px; background: var(--splice-bg-overlay); color: var(--splice-text-secondary); flex: none; }
+.fv-clip-more { display: none; position: absolute; right: 4px; width: 22px; height: 22px; place-items: center; border-radius: 6px; background: var(--splice-bg-overlay); color: var(--splice-text-secondary); flex: none; }
 .fv-clip-more .i { width: 13px; height: 13px; }
 .fv-clip.sel:hover .fv-clip-more { display: grid; }
 .fv-clip-more:hover { background: var(--splice-border); color: var(--splice-text); }

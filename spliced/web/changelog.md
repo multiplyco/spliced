@@ -5,6 +5,15 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Scene names you can read on the track
+2026-12-08
+*A narrow scene no longer shows one letter of its name.*
+
+On a film's Scenes track the name now comes first: the mark for a borrowed scene makes way for it, and a scene too
+narrow for even a few letters shows its number alone. Point at any scene for its whole name and times. The film's ⋯
+button also says what is really in its menu, and the Mac app's start window calls a workspace's contents its library
+and films.
+
 ## A profile's name shows whole
 2026-12-08
 *The last letter is no longer cut off.*

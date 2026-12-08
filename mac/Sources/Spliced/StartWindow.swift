@@ -44,7 +44,7 @@ struct StartView: View {
                     .font(.system(size: 13)).foregroundColor(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
                 Spacer()
                 VStack(alignment: .leading, spacing: 8) {
-                    StartButton(title: "New workspace…", detail: "Its own library, boards and films", primary: true, action: newProject)
+                    StartButton(title: "New workspace…", detail: "Its own library and films", primary: true, action: newProject)
                     StartButton(title: "Open a folder…", detail: "A workspace made elsewhere (a spliced.json)", primary: false, action: openPanel)
                 }
             }

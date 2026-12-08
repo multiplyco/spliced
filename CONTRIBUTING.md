@@ -27,6 +27,9 @@ python3 -m unittest discover tests     # state, paths, server, library build, im
 uv run tests/smoke.py                  # the app in a real browser, on the fixture project and on an empty one
 ```
 
+The browser test drives Playwright's own Chromium, never yours, and leaves your clipboard alone. Get it once with
+`uv run --with playwright python -m playwright install chromium`.
+
 A change to the app is looked at in a browser too, not only tested. The tests run on `tests/fixture`, a tiny
 project of our own; they never touch a project of yours.
 

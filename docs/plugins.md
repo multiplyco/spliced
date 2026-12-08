@@ -102,11 +102,11 @@ With a row there, the film is always rendered, and what was picked reaches `rend
 | `project` | The project's folder |
 | `batch`, `row` | For a HyperFrames `--batch` render: the folder's project path and the row the video was made from; `None` otherwise (and `version` is `None`) |
 
-`info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `path` is the video's absolute path. The plug-in may change the file: write a new one beside it and `os.replace` it, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and Build's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
+`info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `path` is the video's absolute path. The plug-in may change the file: write a new one beside it and `os.replace` it, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and a film's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
 
 ## A file that isn't here
 
-When a video won't play (a reference film's page, a scene, Build), the app asks the server whether the file is there (`GET /api/media?file=<path>`). With no plug-in, a missing file is said in a sentence: the video isn't on this Mac, and where it belongs. A plug-in with `missing_media` adds what it knows (who added the film, where its video is kept) and, with `can_bring`, the app asks for it at once (`POST /api/media`): Spliced runs `bring_media` in the background and the player shows how far it has come, then plays it. A failure is said with the plug-in's sentence, and the player offers to try again. Nothing is brought unless someone opens that file.
+When a video won't play (a reference film's page, a scene, a film in Studio), the app asks the server whether the file is there (`GET /api/media?file=<path>`). With no plug-in, a missing file is said in a sentence: the video isn't on this Mac, and where it belongs. A plug-in with `missing_media` adds what it knows (who added the film, where its video is kept) and, with `can_bring`, the app asks for it at once (`POST /api/media`): Spliced runs `bring_media` in the background and the player shows how far it has come, then plays it. A failure is said with the plug-in's sentence, and the player offers to try again. Nothing is brought unless someone opens that file.
 
 ## In the app
 

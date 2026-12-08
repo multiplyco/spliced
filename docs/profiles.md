@@ -289,7 +289,7 @@ The whole shape, as a JSON Schema:
 
 ## Choosing one for a brief
 
-One profile can be the default (**Make it the default** in the **⋯** at the top of its page): a brief starts in it. A board, a scene's brief and a whole film's brief each have a profile beside the copy button: pick another, or **No profile** to recreate the reference as it is, in its own look.
+One profile can be the default (**Make it the default** in the **⋯** at the top of its page): a brief starts in it. A scene's brief and a whole film's brief each have a profile beside the copy button: pick another, or **No profile** to recreate the reference as it is, in its own look. A [new film](boards.md) has **Profile** in its left list.
 
 A project that had one brand and house rules before profiles has them as its first profile.
 

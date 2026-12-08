@@ -30,11 +30,13 @@ const VIEWS = {
     `Save one with the pictures button on its card, by dragging the card onto a collection in the sidebar, or with ${K("S")} in an open scene.`,
     `<b>Copy for ${esc(SP.ai)}</b> in the menu hands the collection over as the look to aim for in your next film.`]],
   build: ["Every film you are making", () => [
-    `Open one to watch it, leave notes and see what changed. The line under each film says where it is.`]],
+    `Open one to watch it, leave notes and see what changed. The line under each film says where it is.`,
+    `<b>New film</b> starts an empty one, to lay out scene by scene.`]],
   "build-film": ["Your film, beside what it borrows from", () => [
     `Your film plays in the middle. When a scene borrows from a film in the Library, that ${T("reference")} plays beside it, in step, so you can compare.`,
     `Click the picture to leave a note right there. It is saved on the film at once, so ${esc(SP.ai)} sees it, fixes it and says what changed.`,
-    `The rail on the left has the words, assets, music and profile, then the notes, every version and Controls: speed, loop, what you hear and the keys.`]],
+    `The rail on the left has the words, assets, music and profile, then the notes, every version and Controls: speed, loop, what you hear and the keys.`,
+    `<b>Export</b>, at the top right, saves a finished film as a video.`]],
   new: ["A film, before it is built", () => [
     `Lay the film out scene by scene: what happens, the words on screen, and a scene to borrow from the Library. There is no timing yet.`,
     `Or describe it to ${esc(SP.ai)} on the right, and the scenes appear here.`,

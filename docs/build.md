@@ -6,9 +6,11 @@ order: 4
 clip: Build view
 ---
 
-A film in Studio opens on its screen. Open one to see it next to what it borrows from, beat by beat.
+Studio holds your films. Open one to watch it, see it next to what it borrows from, leave notes and export it.
 
 ## Studio
+
+![Studio: each film as a picture with its length, and a storyboard not built yet](images/studio.jpg)
 
 **Studio**, at the top of the sidebar, shows every film you are making as a picture, newest first, with its length in the corner. Hover a film's picture and it plays a few seconds of three of its beats. Under its name is one line of what is going on in it:
 
@@ -26,7 +28,7 @@ The heading has three controls:
 - **Filter** shows only the films your AI is building, or the ones with notes open. When the project makes films with both engines, it can show one engine's films; when it has [folders](assets-and-folders.md), one folder's.
 - **New film** opens an [empty film](boards.md) you lay out scene by scene, then build. A storyboard you haven't built shows here, marked **Not built**.
 
-The **⋯** on a film's picture opens it, moves it to a folder, shows its render or its folder in Finder, or deletes it.
+The **⋯** on a film's picture opens it, renames it, shows its render or its folder in Finder, or deletes it. Once the project has [folders](assets-and-folders.md), it also moves the film to one.
 
 **Rename…**, there and in an open film's ⋯ menu (or a double-click on the film's tab at the top), changes the film's title: <kbd>Enter</kbd> saves, <kbd>Esc</kbd> keeps the old one. The film's folder keeps its name, so nothing that points at it breaks. `spliced film rename <film> "<title>"` does the same.
 
@@ -34,17 +36,19 @@ The **⋯** on a film's picture opens it, moves it to a folder, shows its render
 
 ## A film, open
 
+![A film open: the list on the left, the film beside the scene it borrows, the tracks below, Notes on the right and Export at the top](images/film.jpg)
+
 Open a film and it plays large in the middle, and the sidebar folds away to give it the room (it comes back when you leave the film; the button at the start of the title row opens it meanwhile). Beside the film, at about half its size, is the scene it borrows from the Library, playing in step, so you see both at the same moment. Right under the film are play, the time and the version. A render is a video file made from the film as it stands, and each new one gets a version number, shown beside the time (**v4**).
 
-A HyperFrames film plays live from its code until it has a render, and **Live** in the version list shows it that way again. See [Watch it live before it is rendered](rendering.md#watch-it-live-before-it-is-rendered).
+A HyperFrames film plays live from its code, as it is now, and **Live** shows beside the time. Pick a render in Versions to play that instead; the film opens on your last choice. See [Watch it live before it is rendered](rendering.md#watch-it-live-before-it-is-rendered).
 
-Across the foot of the screen are its tracks: a ruler, the notes, the **Scenes**, the **Words** on screen, and the **Music**, drawn as its waveform, with a mark at every cut (amber when the cut misses the beat). An **Effects** line shows when the film has sound effects. Click or drag anywhere on the tracks to move through the film. On the left is a rail of foldouts, and on the right the **Notes** and **Controls** tabs. The button at the right end of the title row, beside **Export**, hides that column (<kbd>⌘J</kbd>).
+Across the foot of the screen are its tracks: a ruler, the notes, the **Scenes**, the **Words** on screen, and the **Music**, drawn as its waveform, with a mark at every cut (amber when the cut misses the beat). An **Effects** line shows when the film has sound effects. Click or drag anywhere on the tracks to move through the film. On the left is a rail of foldouts, with [Controls](#controls) at its foot, and on the right is the **Notes** column. The button at the right end of the title row, beside **Export**, hides that column (<kbd>⌘J</kbd>).
 
 ## While it is being made
 
 A film your AI is still making opens like any other, also before there is anything of it. While there is nothing to look at, the picture is a spinner with how far it has come: **Waiting for your AI to start**, **Planning the film**, **Building scene 2 of 5**, **Rendering a first preview**. Its scenes show on the tracks as they are planned and written. As soon as there is something to see (a HyperFrames film's first written scene, or a first render) the picture is the film, and a **Building** pill in its top-right corner says where your AI is; point at it for the whole line. The pill goes when the film is complete, or when nothing has changed for a few minutes. **Export** shows once the film is complete.
 
-A HyperFrames film can be played as soon as all its scenes are written; a Remotion film once it has a render.
+A HyperFrames film is complete once all its scenes are written, a Remotion film once it has a render.
 
 ## The scene it borrows
 
@@ -106,6 +110,7 @@ Remotion films render at any of these sizes. A HyperFrames film renders larger o
 | <kbd>H</kbd> | Show or hide the reference |
 | <kbd>S</kbd> | The reference in step with the scene, or at its own pace |
 | <kbd>B</kbd> | Before: the last version of this scene |
+| <kbd>V</kbd> | With Before open, swap it with the picture |
 | <kbd>N</kbd> | A note at this moment |
 | <kbd>T</kbd> | Copy the exact time |
 | <kbd>M</kbd> | Sound on or off |
@@ -118,7 +123,8 @@ Every key can be changed in Settings.
 
 ## More on the film screen
 
-- **The film's ⋯ menu** has any warnings (a version that is out of date, a scene with no window) and **Move to folder…**. A version whose chip says **out of date** was rendered before the plan's timing or the code changed; its title says which.
+- **The film's ⋯ menu**, under the picture, says what the film is made with and where it is, and lists any warnings (a version that is out of date, a scene with no window). It has **Rename…**, **Copy notes for another AI**, **Copy the exact time**, **Move to folder…**, **Open the film's folder**, the render on screen in Finder and **Delete film…**.
+- A version whose chip says **out of date** was rendered before the plan's timing or the code changed; its title says which.
 - **A scene's ⋯ menu** has **Copy a prompt for this scene**.
 - **The tracks zoom** with <kbd>⌘</kbd>-scroll or a pinch, or <kbd>=</kbd> and <kbd>-</kbd>; **Fit** (or <kbd>0</kbd>) brings back the whole film. A scene the version on screen lacks plays the newest version that has it.
 - **A cut or a sound effect** on the tracks opens a menu: **Note on this cut**, **Put it on the beat**, **Copy the exact time**. Sound notes are listed under Notes. A film with voice has a **Voice** row under Music.

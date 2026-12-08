@@ -338,6 +338,10 @@ def film_delete(a):
     return text(*run("film", "delete", film))
 
 
+def film_rename(a):
+    return text(*run("film", "rename", need(a, "film", SLUG), need(a, "title")))
+
+
 def reference_restore(a):
     return text(*run("reference", "restore", need(a, "film", r"[a-z0-9]+(-[a-z0-9]+)*", "a removed film's slug")))
 
@@ -487,6 +491,8 @@ TOOLS = [
     ("film_new", film_new, "Start a film from a board: writes its storyboard (one beat per board item) so the app can pair every render with it.",
      S({"film": {"type": "string", "description": "A new kebab-case slug"}, "board": {"type": "string", "description": "The board's exact name"},
         "folder": {"type": "string", "description": "One of the project's folders (folders lists them). Default: the board's folder"}}, ["film", "board"])),
+    ("film_rename", film_rename, "Give a film another title, as the app shows it. Its folder and name stay.",
+     S({"film": {"type": "string", "description": "The film's name, as film list shows it"}, "title": {"type": "string", "description": "The new title"}}, ["film", "title"])),
     ("film_delete", film_delete, "Delete a film: its folder, assets, renders and versions move to the Trash. First call with confirm false and tell the "
      "person what goes; call again with confirm true only once they have said yes.",
      S({"film": {"type": "string", "description": "The film's name, as film list shows it"},

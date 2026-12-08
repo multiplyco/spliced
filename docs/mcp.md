@@ -41,6 +41,7 @@ spliced mcp
 | Tool | What it does |
 | --- | --- |
 | `film_new` | Start a film from a board |
+| `film_rename` | Give a film another title (its folder keeps its name) |
 | `film_delete` | Delete a film, to the Mac's Trash. It says what would go first, and deletes only once you've said yes |
 | `film_status` | A film beat by beat: each beat's window, status, references and open notes, and its renders |
 | `film_compile` | Build a HyperFrames film from its `film.json`; with no film, the scene types and moves it can use |

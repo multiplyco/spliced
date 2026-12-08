@@ -2431,6 +2431,42 @@ function toggleHelp() {
 
 /* ---------- deleting a film (Studio's ⋯ and the film screen's): to the Trash, asked first ---------- */
 let delSheet = null;
+let renSheet = null;
+// another title for a film (its folder and slug stay): a small sheet, Enter saves, Escape cancels
+function renameFilm(slug, title, after) {
+  if (renSheet) return;
+  const sheet = renSheet = h(`<div class="imp-scrim ml ren"><div class="imp-sheet lb-sheet ml-sheet" role="dialog" aria-label="Rename the film">
+    <div class="imp-head"><h2>Rename the film</h2></div>
+    <input class="ren-in" data-tip-hover type="text" maxlength="120" value="${esc(title)}" title="The film's title, as Spliced shows it. Its folder keeps its name" aria-label="The film's title" spellcheck="false">
+    <div class="imp-foot"><span class="imp-hint"></span><button class="lb-btn" data-a="no" title="Keep the title (Esc)">Cancel</button>
+      <button class="lb-btn primary" data-a="go" title="Save the title (Enter)">Rename</button></div></div></div>`);
+  document.body.append(sheet);
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const inp = $(".ren-in", sheet), go = $('[data-a="go"]', sheet);
+  inp.focus(); inp.select();
+  const close = () => { if (renSheet !== sheet) return; renSheet = null; removeEventListener("hashchange", close); document.removeEventListener("keydown", key, true); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  const save = async () => {
+    const to = inp.value.replace(/\s+/g, " ").trim();
+    if (!to || to === title) { close(); return; }
+    go.disabled = true;
+    let r, j;
+    try { r = await fetch(`/api/productions/${encodeURIComponent(slug)}/rename`, { method: "POST", body: JSON.stringify({ title: to }) }); j = await r.json(); }
+    catch (e) { r = null; j = { error: e.message }; }
+    if (!r?.ok) { go.disabled = false; toast(`Couldn't rename it: ${j.error}`, 4000, null, "error"); return; }
+    close();
+    prodTitles[slug] = j.title; paintTabs();
+    window.FilmView?.retitle(slug, j.title);
+    document.dispatchEvent(new CustomEvent("sp:film-renamed", { detail: { film: slug, title: j.title, before: j.before } }));
+    for (const fn of SP.slots("film.renamed")) { try { fn({ film: slug, title: j.title, before: j.before }); } catch (e) { console.error(e); } }
+    await loadOwn(true);
+    after?.();
+  };
+  const key = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } else if (e.key === "Enter" && !e.isComposing && e.target === inp) { e.preventDefault(); save(); } e.stopPropagation(); };
+  addEventListener("hashchange", close); document.addEventListener("keydown", key, true);
+  sheet.onmousedown = (e) => { if (e.target === sheet) close(); };
+  $('[data-a="no"]', sheet).onclick = close;
+  go.onclick = save;
+}
 function deleteFilm(slug, title, after) {
   if (delSheet) return;
   const sheet = delSheet = h(`<div class="imp-scrim ml del"><div class="imp-sheet lb-sheet ml-sheet" role="alertdialog" aria-label="Delete the film">
@@ -2479,11 +2515,12 @@ function forgetFilm(slug) {
 /* ---------- Studio's grid (build.js) and New film (sketch.js) ---------- */
 window.SketchView = window.SketchScreen({ h, esc, $, toast, copy: (t, m) => copy(t, m), menu: (...a) => menu(...a), BY_KEY, FILMS, fileUrl,
   send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), flash: ui.flash, retab: () => paintTabs(), moved: (hash) => moved(hash), titled: (slug, title) => (prodTitles[slug] = title) });
-const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl, deleteFilm: (slug, title, after) => deleteFilm(slug, title, after),
+const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl, deleteFilm: (slug, title, after) => deleteFilm(slug, title, after), renameFilm: (slug, title, after) => renameFilm(slug, title, after),
   sketches: (films) => window.SketchView.list(films), away: () => ELSE.boards.filter((x) => !state.boards[x.name]), openAway: (name) => openAway(name) });
 // the film screen (filmview.js): #/studio/<slug>. An old #/classic/<slug> address opens it too
 window.FilmView = window.FilmScreen({ h, esc, $, tsf, toast, copy: (t, m) => copy(t, m), BY_KEY, FILMS, fileUrl, stampAt, menu: (...a) => menu(...a),
-  sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), collections: () => state.collections, deleteFilm: (slug, title) => deleteFilm(slug, title) });
+  sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), collections: () => state.collections, deleteFilm: (slug, title) => deleteFilm(slug, title),
+  renameFilm: (slug, title) => renameFilm(slug, title), titled: (slug, title) => { prodTitles[slug] = title; paintTabs(); } });
 
 /* ---------- the command palette (palette.js): every action and every place ---------- */
 function paintNavCounts() { paintCollections(); }   // (no counts in the sidebar: the collections only)
@@ -2604,6 +2641,8 @@ function paintTabs() {
     const [title, ic, pic] = tabInfo(t.hash);
     const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${esc(t.id)}">${pic ? `<i class="tab-th"><img src="${esc(pic)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></i>` : icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
     el.onclick = (e) => { if (!e.target.closest(".tab-x")) switchTab(t.id); };
+    const own = t.id === tabs.active && /^#\/studio\/([^/?]+)/.exec(t.hash);   // a film's title in the top row: double-click renames it
+    if (own) el.ondblclick = (e) => { const slug = decodeURIComponent(own[1]); if (!e.target.closest(".tab-x") && prodTitles[slug]) renameFilm(slug, prodTitles[slug]); };
     el.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); closeTab(t.id); } };
     $(".tab-x", el).onclick = (e) => { e.stopPropagation(); closeTab(t.id); };
     el.ondragstart = () => { dragTab = t.id; el.classList.add("drag"); };
@@ -2627,8 +2666,21 @@ function topEnd(bar = $("#tabs")) {
   let end = $(".tabs-end", bar);
   if (!end) { end = h(`<span class="tabs-end"></span>`); bar.append(end); }
   const up = $(".upd-pill", bar); if (up) end.prepend(up);   // (Update stays first, beside them)
-  end.append(...items, TOP_VIEW);
+  end.append(...items.filter((b) => !b.dataset.after || !b.isConnected), TOP_VIEW);
+  placeTop();
 }
+// a button that asked to follow one of the view's own (SP.topItem's after) sits right after it while it is there, in
+// the page's order too, so Tab goes the way the eye does; with no such button it stays before the view's
+function placeTop() {
+  const end = $("#tabs .tabs-end"); if (!end) return;
+  const last = {};
+  for (const b of SP.topItems()) {
+    const own = b.dataset.after && $(`[data-a="${b.dataset.after}"]`, TOP_VIEW);
+    if (own) { const prev = last[b.dataset.after] || own; if (prev.nextElementSibling !== b) prev.after(b); last[b.dataset.after] = b; }
+    else if (b.parentNode !== end) end.insertBefore(b, TOP_VIEW);
+  }
+}
+new MutationObserver(placeTop).observe(TOP_VIEW, { childList: true });   // (the view draws its buttons again and again)
 document.addEventListener("sp:top-items", () => topEnd());
 function initTabs() {
   if (!tabs) tabs = { list: [{ id: tabId(), hash: location.hash || SP.homeHash(), base: null, scroll: 0 }] };

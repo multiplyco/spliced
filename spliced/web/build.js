@@ -170,6 +170,7 @@ function yfMenu(anchor, p) {
   ];
   openMenu(anchor, [
     { value: "open", html: `${icon("film")}<span class="lbl">Open the film</span>` },
+    { value: "rename", html: `${icon("pencil")}<span class="lbl">Rename…</span>` },
     ...(window.Folders?.any() ? [{ value: "folder", html: `${icon("folder")}<span class="lbl">Move to folder…</span><span class="c">${esc(Folders.name(p.folder))}</span>` }] : []),
     ...(files.length ? [{ sep: true }, ...files] : []),
     ...(SP.allows("delete") ? [{ sep: true }, { value: "delete", danger: true, html: `${icon("trash-2")}<span class="lbl">Delete film…</span>` }] : []),
@@ -177,6 +178,7 @@ function yfMenu(anchor, p) {
     if (v === "open") location.hash = `#/studio/${p.slug}`;
     else if (v === "finder") reveal(l.file);
     else if (v === "code") reveal(p.dir, "open");
+    else if (v === "rename") api.renameFilm(p.slug, p.title, () => renderList($("#main"), true));
     else if (v === "delete") api.deleteFilm(p.slug, p.title, () => renderList($("#main")));
     else if (v === "folder") openMenu(anchor, Folders.items(p.folder || "", icon, true), async (w) => {
       const to = await Folders.pick(w);

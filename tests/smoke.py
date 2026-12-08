@@ -1019,6 +1019,63 @@ def main():
             left = page.evaluate("() => ({ tabs: localStorage['cr.tabs'] + localStorage['cr.recent'], menu: !!document.querySelector('.bx-films .yf-film[href=\"#/studio/bin-two\"]') })")
             check("deleting the film you are on goes to Studio, and nothing steps back to it", "studio/bin-two" not in left["tabs"] and not left["menu"], str(left)[:300])
 
+            # Rename a film: from a Studio card, the title row's tab and the film screen; Escape keeps the title
+            page.evaluate("h => { location.hash = h }", "#/studio")
+            tile = '.bx-films .yf-film[href="#/studio/demo"]'
+            page.wait_for_selector(tile, timeout=8000)
+            page.evaluate("() => { window.__renamed = []; SP.slot('film.renamed', (o) => window.__renamed.push(o)) }")
+            title = lambda: next(p for p in get(base + "/api/productions") if p["slug"] == "demo")["title"]
+            was = title()
+            page.hover(tile)
+            page.click(tile + " .yf-more")
+            page.click(".menu button[data-v='rename']")
+            page.wait_for_selector(".imp-scrim.ren.in .ren-in", timeout=3000)
+            picked = page.evaluate("() => { const i = document.querySelector('.ren-in'); return [i.value, document.activeElement === i, i.selectionEnd - i.selectionStart] }")
+            page.keyboard.type("Not this one")
+            page.keyboard.press("Escape")
+            page.wait_for_selector(".imp-scrim.ren", state="detached", timeout=3000)
+            check("Rename… opens with the title picked out, and Escape keeps it", picked == [was, True, len(was)] and title() == was, str(picked))
+            page.hover(tile)
+            page.click(tile + " .yf-more")
+            page.click(".menu button[data-v='rename']")
+            page.wait_for_selector(".imp-scrim.ren.in .ren-in", timeout=3000)
+            page.keyboard.type("Launch  film")
+            page.keyboard.press("Enter")
+            page.wait_for_function("t => document.querySelector(t)?.innerText.includes('Launch film')", arg=tile, timeout=8000)
+            told = page.evaluate("() => window.__renamed")
+            check("Enter saves the new title: on its card, in the project, and a plug-in is told", title() == "Launch film" and told == [{"film": "demo", "title": "Launch film", "before": was}], str(told))
+            page.evaluate("h => { location.hash = h }", "#/studio/demo")
+            page.wait_for_selector(".fv-tr [data-a='more']", timeout=15000)
+            page.wait_for_function("() => document.querySelector('#tabs .tab.on span')?.textContent === 'Launch film'", timeout=8000)
+            page.dblclick("#tabs .tab.on span")
+            page.wait_for_selector(".imp-scrim.ren.in .ren-in", timeout=3000)
+            page.keyboard.type(was)
+            page.keyboard.press("Enter")
+            page.wait_for_function("t => document.querySelector('#tabs .tab.on span')?.textContent === t && document.querySelector('.fv-vhead h1')?.textContent === t", arg=was, timeout=8000)
+            page.keyboard.press("Meta+k")
+            page.wait_for_selector(".pal-scrim .pal-in input", timeout=5000)
+            page.keyboard.type(was)
+            page.wait_for_function("t => document.querySelector('.pal-scrim .cmdk')?.innerText.includes(t)", arg=was, timeout=5000)
+            page.keyboard.press("Escape")
+            check("double-click on the film's tab renames it too, and the tab, the screen and ⌘K say the new title", title() == was, title())
+
+            # a plug-in's button after Export: there in the page's order too, so Tab goes from Export to it
+            page.evaluate("() => SP.topItem({ id: 'smoke-after', label: 'After', title: 'A plug-in button after Export', after: 'export' })")
+            page.wait_for_selector("#tabs-view [data-a='export'] + #smoke-after", timeout=5000)
+            page.focus("#tabs-view [data-a='export']")
+            page.keyboard.press("Tab")
+            order = [page.evaluate("() => document.activeElement.id || document.activeElement.dataset.a")]
+            page.keyboard.press("Tab")
+            order.append(page.evaluate("() => document.activeElement.dataset.a"))
+            page.click('#tabs-view [data-a="side"]'); page.click('#tabs-view [data-a="side"]')
+            kept = page.evaluate("() => !!document.querySelector(\"#tabs-view [data-a='export'] + #smoke-after\")")
+            page.evaluate("h => { location.hash = h }", "#/studio")
+            page.wait_for_selector(".bx-films .yf-film", timeout=8000)
+            away = page.evaluate("() => !!document.querySelector('#tabs .tabs-end > #smoke-after')")
+            check("SP.topItem after: 'export' sits right after Export, in Tab order, through redraws, and stays in the row elsewhere",
+                  order == ["smoke-after", "side"] and kept and away, f"{order} {kept} {away}")
+            page.evaluate("() => document.getElementById('smoke-after').style.display = 'none'")
+
             # another site's page: a fetch and a plain form post, both aimed at /api/ops
             other = browser.new_page()
             other.goto(f"http://127.0.0.1:{evil_port}/")
@@ -1065,7 +1122,7 @@ def main():
             fit = page.evaluate("""() => { const f = document.querySelector('.bx-live iframe'), s = document.querySelector('#fv-screen').getBoundingClientRect(), r = f.getBoundingClientRect();
                 return { own: [f.offsetWidth, f.offsetHeight], off: [r.width - Math.min(s.width, s.height * 16 / 9), r.x + r.width / 2 - s.x - s.width / 2, r.y + r.height / 2 - s.y - s.height / 2] } }""")
             check("the live picture is the whole film at its own size, scaled to fit the stage and centred", fit["own"] == [1280, 720] and all(abs(x) < 1.5 for x in fit["off"]), str(fit))
-            page.wait_for_selector("#fv-music .fv-bed", timeout=60000)
+            page.wait_for_function("() => document.querySelector('#fv-music .fv-bed span')?.textContent === 'score'", timeout=60000)
             lanes = page.evaluate("() => [document.querySelector('#fv-music .fv-bed span').textContent, document.querySelector('#fv-words').innerText]")
             check("its Music track shows the score, and its Words track the scene's words", lanes[0] == "score" and "Said by the host / and a second" in lanes[1], str(lanes))
             # a film that draws slowly (180ms a frame) with its sound on: the sound plays through untouched and the picture stays with it

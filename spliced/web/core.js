@@ -99,7 +99,9 @@ window.SP = {
    one of the app's own views,
    SP.welcome(false) keeps the first-run Welcome sheet from opening by itself (Settings and ⌘K still open it),
    SP.toast(message, {kind: "done" | "error", ms, actions}) a toast like the app's own (an error looks like one),
-   SP.topItem({id, icon, label, title, onclick}) one at the right end of the top row (the tab strip), in every view,
+   SP.topItem({id, icon, label, title, onclick, after}) one at the right end of the top row (the tab strip), in every
+   view; after: "export" or "side" puts it right after that button of an open film, "film.renamed" ({film, title, before})
+   is a slot told when the person renames a film,
    and KB.add(group, id, label, bindings) a keyboard shortcut the person sees in the help and can rebind in Settings.
    The "sp:escape" event says Esc was pressed with nothing of the app's own open to close (a menu, the scene). */
 const SLOTS = {};
@@ -173,13 +175,14 @@ SP.welcome = (on) => { if (on !== undefined) WELCOME = !!on; return WELCOME; };
 SP.toast = (msg, { kind, ms, actions } = {}) => window.crToast?.(msg, ms, actions, kind);
 // The top row's own buttons: made once, and put back each time the app draws its tabs (SP.topItems(), app.js)
 const TOP = [];
-SP.topItem = ({ id, icon = "", label = "", title, onclick }) => {
+SP.topItem = ({ id, icon = "", label = "", title, onclick, after = "" }) => {
   if (id && TOP.some((b) => b.id === id)) return null;
   const b = document.createElement("button");
   b.type = "button"; b.className = "top-act" + (label ? "" : " sq"); if (id) b.id = id; b.title = title || label;
   b.innerHTML = `${icon && window.icon ? window.icon(icon) : ""}${label ? `<span>${escHtml(label)}</span>` : ""}`;
   if (!label) b.setAttribute("aria-label", title || id || "");
   if (onclick) b.onclick = onclick;
+  if (after === "export" || after === "side") b.dataset.after = after;
   TOP.push(b);
   document.dispatchEvent(new CustomEvent("sp:top-items"));   // (the app puts it in the tab strip it has drawn)
   return b;

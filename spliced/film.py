@@ -480,7 +480,7 @@ def hf_film(slug):
     renders.sort(key=lambda r: r["mtime"], reverse=True)
     acts(beats)
     return {
-        "slug": slug, "engine": "hyperframes", "title": fm.get("title") or slug.replace("-", " ").capitalize(),
+        "slug": slug, "engine": "hyperframes", "title": review.get("title") or fm.get("title") or slug.replace("-", " ").capitalize(),
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
         "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [own])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": fm.get("board", ""), "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
@@ -2052,6 +2052,33 @@ def delete_film(slug, state):
     return {"slug": slug, "title": p["title"], "trashed": dest, "files": [rel(x) for x in gone], "ops": ops}
 
 
+def rename_film(slug, title):
+    """Give a film another title: what the app and the commands call it. Its folder and slug stay, so nothing that names
+    them breaks. A Remotion film's title is in its storyboard.json; a HyperFrames film's is kept in its review.json,
+    over the one in STORYBOARD.md or film.json. {slug, title, before}"""
+    title = " ".join(str(title or "").split())
+    if not title or len(title) > 120 or not title.isprintable():
+        raise ValueError("A title is 1 to 120 characters")
+    p = production(slug)
+    if not p:
+        raise KeyError(f"no film called {slug}")
+    before = p["title"]
+    if title != before:
+        path, doc = _sound_store(slug, p)
+        doc["title"] = title
+        write_json(path, doc)
+        plugins.renamed(slug, title)
+    return {"slug": slug, "title": title, "before": before}
+
+
+def cmd_rename(a):
+    try:
+        r = rename_film(a.slug, a.title)
+    except (KeyError, ValueError) as e:
+        sys.exit(str(e).strip("'\""))
+    print(f"{r['before']} is now {r['title']} ({r['slug']}: the folder keeps its name)")
+
+
 def cmd_delete(a):
     import board, toolbox_state as ts
     try:
@@ -3509,6 +3536,8 @@ def main():
     s.add_argument("--folder", help="one of the project's folders (default: the board's, or the folder you are in)"); s.set_defaults(fn=cmd_new)
     s = sub.add_parser("move", help="put a film in one of the project's folders (- for none); its renders move with it")
     s.add_argument("slug"); s.add_argument("folder"); s.set_defaults(fn=cmd_move)
+    s = sub.add_parser("rename", help="give a film another title (its folder and slug stay)")
+    s.add_argument("slug"); s.add_argument("title"); s.set_defaults(fn=cmd_rename)
     s = sub.add_parser("delete", help="move a film to the Trash: its folder, assets, renders and versions (--dry-run says what)")
     s.add_argument("slug"); s.add_argument("--dry-run", action="store_true"); s.set_defaults(fn=cmd_delete)
     s = sub.add_parser("mark", help="set a beat's status; approved locks the scene (the person's), any other unlocks it")

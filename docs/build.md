@@ -28,6 +28,8 @@ The heading has three controls:
 
 The **⋯** on a film's picture opens it, moves it to a folder, shows its render or its folder in Finder, or deletes it.
 
+**Rename…**, there and in an open film's ⋯ menu (or a double-click on the film's tab at the top), changes the film's title: <kbd>Enter</kbd> saves, <kbd>Esc</kbd> keeps the old one. The film's folder keeps its name, so nothing that points at it breaks. `spliced film rename <film> "<title>"` does the same.
+
 **Delete film…**, there and in an open film's ⋯ menu, asks first, then moves the film's folder, its renders and its versions to the Mac's Trash. Its storyboard goes with it, and its scenes leave your collections and moments. To take it back, drag the folder out of the Trash: the files inside sit where they were in your project, and `deleted.json` lists what left the boards and collections. A Remotion film's lines in `remotion/src/Root.tsx` are taken out too (the file as it was is in the same folder), and a film whose code another film uses is not deleted. Deleting needs a Mac.
 
 ## A film, open

@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Rename a film
+2026-12-08
+*Give a film the title it should have.*
+
+**Rename…** in a film's ⋯ menu, on its card in Studio or on its screen, or a double-click on its tab at the top. The new title shows everywhere; the film's folder keeps its name, so nothing that points at it breaks.
+
 ## HyperFrames films play properly
 2026-12-08
 *The whole picture, unbroken sound, and the words and music on the tracks.*

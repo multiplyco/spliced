@@ -46,6 +46,8 @@ html:not(.dark) {
 .lb-btn.primary:hover { background: var(--splice-accent-hover); }
 .lb-btn.destroy, .lb-btn.destroy:hover { background: var(--red); color: #fff; font-weight: 600; box-shadow: none; }
 .lb-btn.destroy:hover { filter: brightness(1.08); }
+.ren-in { width: 100%; box-sizing: border-box; margin: 8px 0 2px; height: 36px; padding: 0 10px; border: 1px solid var(--splice-border); border-radius: var(--splice-radius-sm); background: var(--splice-bg); color: var(--splice-text); font: inherit; font-size: 14px; }
+.ren-in:focus-visible { outline: 2px solid var(--splice-accent); outline-offset: 0; border-color: transparent; }
 .del-say { margin: 6px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; }
 .lb-btn.primary:active { background: var(--splice-accent-press); }
 .lb-btn.primary .i { stroke-width: 2.25; }

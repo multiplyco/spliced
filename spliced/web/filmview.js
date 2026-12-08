@@ -220,6 +220,7 @@ async function render(main, slug, rest = []) {
   try { P = await call(prodUrl(slug)); }
   catch (e) { if (my === gen) main.innerHTML = `<div class="empty">${esc(e.message)}. <a href="#/studio"><b>Studio</b></a></div>`; return; }
   if (my !== gen) return;
+  if (soundFor !== slug) { SOUND = null; soundFor = null; }   // never the last film's sound on this one's tracks
   const m = memo[slug] || {};
   // what plays: the render picked last time, else the live preview of a film made in code, else the newest render
   R = P.renders.find((r) => r.file === m.render) || (m.render === LIVE && canLive() ? liveRender() : null) || (canLive() ? liveRender() : P.renders[0]) || null;
@@ -1554,6 +1555,7 @@ function filmMenu(anchor) {
   const items = [
     ...warnings().map((w) => ({ head: true, cls: "warn", html: `${icon("triangle-alert")}<span>${esc(w)}</span>` })),
     { head: true, cls: "about", html: esc(about) },
+    { value: "rename", sep: true, html: `${icon("pencil")}<span class="lbl">Rename…</span>` },
     { value: "copynotes", sep: true, html: `${icon("copy")}<span class="lbl">Copy notes for another AI</span>` },
     { value: "copytime", html: `${icon("copy")}<span class="lbl">Copy the exact time</span>`, hint: KB.get("fvTime").map(KB.label)[0] },
     ...extra.map((x, i) => (x.sep ? null : { value: `x${i}`, sep: !!extra[i - 1]?.sep, html: `${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span>` })).filter(Boolean),
@@ -1568,6 +1570,7 @@ function filmMenu(anchor) {
     else if (v === "move") moveToFolder(anchor);
     else if (v === "finder") reveal(R.file);
     else if (v === "delete") { vid?.pause(); api.deleteFilm(P.slug, P.title); }
+    else if (v === "rename") api.renameFilm(P.slug, P.title);
     else if (v.startsWith("x")) { try { extra[+v.slice(1)].run?.(current()); } catch (e) { console.error(e); toast(e.message || String(e)); } }
   });
 }
@@ -1795,6 +1798,7 @@ function watch() {
     let repaint = false;
     for (const b of P.beats) { const nb = np.beats.find((x) => x.id === b.id); if (nb && (nb.status !== b.status || nb.changed !== b.changed || JSON.stringify(nb.refs) !== JSON.stringify(b.refs) || nb.copy !== b.copy)) { Object.assign(b, { status: nb.status, changed: nb.changed, refs: nb.refs, copy: nb.copy, in_film: nb.in_film, review: nb.review }); repaint = true; } }
     if (repaint) { paintScenes(); paintWords(); if (fold === "words") paintFold(); }
+    if (np.title !== P.title) { retitle(slug, np.title); api.titled(slug, np.title); }   // renamed by the AI or in another window
     if (np.notes_mode !== P.notes_mode || JSON.stringify(np.watcher) !== JSON.stringify(P.watcher)) { P.notes_mode = np.notes_mode; P.watcher = np.watcher; if (side === "notes") paintSideBody(); }
     if (np.code_t && np.code_t !== P.code_t) { P.code_t = np.code_t; if (vid?.live) vid.reload(); }
     const fresh = np.renders.filter((r) => !(r.file in seenRenders) || r.mtime > seenRenders[r.file] + 0.5);
@@ -1819,6 +1823,13 @@ function livePins(np) {
   paintNotes();
   if (closed.length && !added.length) toast(closed.length === 1 ? `Done${closed[0].done_in ? ` in ${closed[0].done_in.replace(new RegExp(`^${P.slug}-`), "").replace(/\.(mp4|mov|webm|m4v)$/i, "")}` : ""}: ${closed[0].done}` : `${closed.length} notes done`, 4200, null, "done");
   if (added.length) toast(added.length === 1 ? `New note at ${fmtT(added[0].t)}${added[0].by !== "person" ? ` from ${byName(added[0].by)}` : ""}: ${added[0].note}` : `${added.length} new notes`, 3600);
+}
+// the film on screen has a new title (renameFilm in app.js)
+function retitle(slug, title) {
+  if (P?.slug !== slug) return;
+  P.title = title;
+  const h1 = $(".fv-vhead h1"); if (h1) h1.textContent = title;
+  announce();
 }
 async function reload() { const t = filmT(); await render($("#main"), P.slug); if (vid) { const go = () => seekFilm(t); vid.readyState >= 1 ? go() : vid.addEventListener("loadedmetadata", go, { once: true }); } }
 
@@ -1850,6 +1861,7 @@ function commands() {
   for (const k of Object.keys(STEM_NAMES)) cmd(`hear-${k}`, `Hear only the ${STEM_NAMES[k].toLowerCase()}`, () => { if (soloOf() !== k) hearOnly(k); }, { when: () => on() && stemKinds().length > 1 && stemKinds().includes(k) });
   cmd("hear-all", "Hear the film's mix again", () => hearAll(), { when: () => on() && stemsOn() });
   cmd("reload", "Reload the plan and renders", () => reload());
+  cmd("rename", "Rename the film…", () => api.renameFilm(P.slug, P.title));
   cmd("folder", "Open the film's folder", () => reveal(P.dir, "open"), { when: () => on() && SP.allows("folder") });
   for (const f of FOLDS()) if (!f.sep) cmd(`fold-${f.id}`, `Show ${f.label}`, () => setFold(f.id));
   for (const t of TABS()) cmd(`tab-${t.id}`, `Show ${t.label} on the right`, () => setSide(t.id));
@@ -1910,5 +1922,5 @@ document.addEventListener("sp:film-places", () => {
   paintRail(); paintSide(); commands();
 });
 
-return { render, stop, onKey, loadSound: () => P && loadSound(), exportKey: () => { if (!P || !$(".fscreen")) return false; exportSheet(); return true; } };
+return { render, stop, onKey, retitle, loadSound: () => P && loadSound(), exportKey: () => { if (!P || !$(".fscreen")) return false; exportSheet(); return true; } };
 };

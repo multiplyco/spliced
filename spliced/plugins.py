@@ -355,6 +355,18 @@ def rendered(path, info):
             print(f"! The plug-in {name!r} couldn't finish with the render: {_FAILED[-1][1]}. The render is kept as it is.", file=sys.stderr)
 
 
+def renamed(slug, title):
+    """Tell every plug-in that a film has a new title (renamed(slug, title)): from the app, the command or an agent.
+    Each one's failure is said on stderr and in the doctor, and the new title stays."""
+    for name, fn in hooks("renamed"):
+        if not callable(fn):
+            continue
+        before = len(_FAILED)
+        _call(name, fn, slug, title)
+        if len(_FAILED) > before:
+            print(f"! The plug-in {name!r} couldn't take the film's new title: {_FAILED[-1][1]}. The title is changed.", file=sys.stderr)
+
+
 def agents_md(cli):
     """The lines plug-ins add to the AGENTS.md section, with {cli} filled in."""
     out = ""

@@ -41,6 +41,7 @@ Every name below is optional. Spliced's own modules are importable by their plai
 | `bring_media(path, progress)` | Bring that file into the project at `path`, calling `progress(done, total)` in bytes as it comes. Raise with a sentence when it can't. Run by Spliced in a thread of its own, one per file, only after `missing_media` said `can_bring` |
 | `allows(capability)` | Whether something Spliced offers may be used here: `"stock"` (pictures and footage from the free libraries), `"voice"` (a voice made by a service), `"delete"` (deleting a film: `False` takes **Delete film…** out of the menus, and `spliced film delete` and its route refuse), `"folder"` (`False` takes **Open the film's folder** out of the Studio card menu, the film's ⋯ menu and ⌘K) or `"finder"` (`False` takes **Show the render in Finder** out of those menus; Export still shows the file it saved). `"folder"` and `"finder"` change only the page. `False` turns it off: `spliced stock` and the `/api/stock/` routes refuse with a sentence, the Assets view searches only the project's own files, Settings and Setup don't offer its keys, and `spliced voice record` (and `voice file` of a read that isn't `--source recording`) refuses. With no plug-in, or a capability it doesn't know, everything is allowed. Asked each time, so the answer may change while Spliced runs. Below |
 | `rendered(path, info)` | A render has finished. Below |
+| `renamed(slug, title)` | A film has a new title, from the app, `spliced film rename` or an agent. `slug` is the same as before: only what the film is called changed. A failure is said, and the title stays |
 | `install_hint(program)` | How to get a program the machine lacks (`"node"`, `"yt-dlp"`, `"ffmpeg"`): a command, or a sentence that starts with a capital. For `node` it is offered where Homebrew isn't there to do it; for `yt-dlp` and `ffmpeg` it comes first, so a plug-in that keeps its own copy first on `PATH` names its own way, in Setup and when an import stops for want of one |
 
 ## What's new
@@ -129,7 +130,7 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.filmBrief(slug, profile)` | A reference film's build brief, the prompt a reference film's **Copy prompt** copies: rebuild the film beat by beat as a study (`profile` left out, or `"none"`) or in a profile. It is written for the engine the project's films are made with (`/make-film` and `film new --board` for Remotion; `/make-film-hf` and `film kit --board` for HyperFrames). Empty when there is no such film |
 | `SP.slot("who", fn)` | `fn({kind, id, where})` returns an element saying who added a thing and who changed it last, or nothing. `kind` is `film` (a reference film; `id` its slug), `profile` (its slug) or `styles` (the library's STYLES.md; `id` is empty). `where` is `card` (a film's card in Films, a profile's card in Profiles) or `page` (the heading of its page, and of Styles). With no plug-in that fills it, nothing is shown |
 | `SP.sidebarItem({...})` | A button in the sidebar's bottom section, after What's new and above the settings: for a status or a panel, not a view |
-| `SP.topItem({id, icon, label, title, onclick})` | A button at the right end of the top row (the tab strip), there in every view. With no `label` it is an icon alone, and its `title` is its name |
+| `SP.topItem({id, icon, label, title, onclick, after})` | A button at the right end of the top row (the tab strip), there in every view. `after: "export"` puts it right after an open film's Export, `after: "side"` after the button that shows the right column, in the page's order too, so <kbd>Tab</kbd> follows the eye; with no film open it stays where it would be. With no `label` it is an icon alone, and its `title` is its name |
 | `KB.add(group, id, label, keys)` | A keyboard shortcut, listed with the app's own and changeable in Settings |
 | `SP.context()` | Where the person is, for anything that acts on "this" (below) |
 | `SP.context.set(part, value)` | Add a part to it while a plug-in's own view is on screen. A `value` may be a function, read each time `SP.context()` is |
@@ -213,6 +214,7 @@ Events on `document`: `sp:film` (the screen opened a film, its `detail` is `curr
 
 | Slot | What it does |
 | --- | --- |
+| `film.renamed` | `fn({film, title, before})` once the person has renamed a film here: `film` is its slug. A rename made elsewhere (the command, an agent) reaches `renamed(slug, title)` on the server |
 | `film.menu` | `fn(film)` returns `[{label, icon, title, run} \| {sep: true}]`: items for the film's ⋯ menu. `run(film)` |
 | `film.scene-menu` | `fn(film, scene)` returns items for a scene's menu (right-click a scene on the track, or its ⋯). `run(film, scene)` |
 | `film.export` | `fn(film)` returns (or promises) `{lock?, rows?, note?}` for the Export sheet, or `null`. See [The Export sheet](#the-export-sheet) |

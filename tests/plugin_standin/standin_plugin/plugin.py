@@ -141,3 +141,11 @@ def rendered(path, info):
         with open(path + ".part", "wb") as f:
             f.write(data + b"standin")
         os.replace(path + ".part", path)
+
+
+def renamed(slug, title):
+    """Each new title a film is given, written down in the project's .cache/standin-renamed.jsonl."""
+    import paths
+    os.makedirs(os.path.join(paths.ROOT, ".cache"), exist_ok=True)
+    with open(os.path.join(paths.ROOT, ".cache", "standin-renamed.jsonl"), "a") as f:
+        f.write(json.dumps([slug, title]) + "\n")

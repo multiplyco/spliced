@@ -41,6 +41,7 @@ function score(text, q) {
 }
 // films in production and every generated asset come from the server; fetched when search opens, kept a minute
 let extra = [], extraAt = 0;
+document.addEventListener("sp:film-renamed", () => (extraAt = 0));   // a new title is found at once
 async function loadExtra() {
   if (Date.now() - extraAt < 60000) return;
   extraAt = Date.now();

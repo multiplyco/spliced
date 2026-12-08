@@ -95,7 +95,7 @@ function aim(el, now) {
 const touch = () => matchMedia("(hover: none)").matches;
 document.addEventListener("mouseover", (e) => { if (!touch()) aim(owner(e.target)); }, true);
 document.addEventListener("mouseout", (e) => { if (target && !target.contains(e.relatedTarget)) hide(); }, true);
-document.addEventListener("focusin", (e) => { const el = owner(e.target); if (el && e.target.matches?.(":focus-visible")) aim(el, true); }, true);
+document.addEventListener("focusin", (e) => { const el = owner(e.target); if (el && e.target.matches?.(":focus-visible:not([data-tip-hover])")) aim(el, true); }, true);   // (a field typed into: its tip on hover only)
 document.addEventListener("focusout", hide, true);
 for (const ev of ["mousedown", "keydown", "wheel"]) document.addEventListener(ev, hide, true);
 addEventListener("scroll", hide, true);

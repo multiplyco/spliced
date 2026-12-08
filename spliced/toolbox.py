@@ -64,6 +64,7 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
        (sent and DELETE also take scene:<beat>, words:<beat>, sound:<id>: a scene's note, changed words, a sound note)
   POST /api/productions/<slug>/seen {beats: {id: epoch}}  (scenes watched; GET /api/productions serves "new" and "looked" per film)
   PATCH .../beats/<id> {status?, review?, copy?, vo?, refs?, by?}   (approved locks the scene: locked_at, locked_by)
+  POST /api/productions/<slug>/rename {title}   another title for a film (spliced film rename)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
   POST /api/assets/upload (raw file; X-Filename, X-Film)   the person's own files into a film (from the computer)
   GET  /api/stock/search?q=&kind=photo|video&source=   POST /api/stock/get {id, film, name?}   free footage (stock.py)
@@ -786,6 +787,17 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, {"folder": f, "folders": paths.FOLDERS})
             except (OSError, ValueError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
+        nm = re.fullmatch(r"/api/productions/([\w.-]+)/rename", urlsplit(self.path).path)
+        if nm:   # another title for a film (film.rename_film); its folder and slug stay
+            try:
+                with LOCK:
+                    paths.reload_folders()
+                    r = film.rename_film(nm.group(1), body.get("title"))
+                return self._json(200, r)
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
         rm = re.fullmatch(r"/api/productions/([\w.-]+)/render", urlsplit(self.path).path)
         if rm:
             # Render the whole film for Export, in the background, at full size: `spliced film render <slug> --background`

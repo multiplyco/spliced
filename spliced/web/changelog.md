@@ -9,7 +9,7 @@ foot of the sidebar.
 2026-12-08
 *The last letter is no longer cut off.*
 
-On a profile's page, a name with wide letters lost the end of its last one. The name now has the room it needs.
+On a profile's page, a name with wide letters, such as an m or a w, lost the end of its last one. The name now has the room it needs, and a long one can use the whole width of the page before it is cut.
 
 <!-- release 1.8.0 2026-12-08 -->
 

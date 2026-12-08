@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## An edition can be HyperFrames only
+2026-12-08
+*Where a plug-in switches Remotion off, every new film is a HyperFrames film.*
+
+Some editions of Spliced make new films with HyperFrames only. There, New film and your AI never start a Remotion film; the Remotion films you already have still open, play, render and export. Spliced itself still offers both.
+
 ## A bigger look at the reference
 2026-12-07
 *Point at the reference and it grows to the film's size; pin it to keep the two side by side.*

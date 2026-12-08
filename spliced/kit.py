@@ -250,6 +250,9 @@ def install_packages(background=False, quiet=False):
 def install(force=False, quiet=False, npm=True):
     """Copy the kit in. The project's own files only when missing; the kit's files unless changed by hand (or --force).
     Then its packages, unless npm is False (--no-npm)."""
+    import plugins
+    if not plugins.allows("remotion") and not os.path.isdir(paths.REMOTION):   # only for Remotion films already here
+        sys.exit(f"spliced kit install: {plugins.refused('remotion')}")
     os.makedirs(paths.REMOTION, exist_ok=True)
     wrote = []
     name = re.sub(r"[^a-z0-9]+", "-", paths.NAME.lower()).strip("-") or "project"
@@ -337,6 +340,9 @@ def starters():
 
 
 def starter(only=None):
+    import plugins
+    if not plugins.allows("remotion"):   # the example films are new Remotion films
+        sys.exit(f"spliced kit starter: {plugins.refused('remotion')}")
     films = starters()
     if not films:
         sys.exit("Spliced: this copy of Spliced carries no example films (a checkout, the npm package and the Mac app do)")
@@ -386,7 +392,9 @@ def set_engine(name):
     """Say in spliced.json what the project's new films are made with."""
     if name not in paths.ENGINES:
         sys.exit(f"spliced kit engine: remotion or hyperframes, not {name!r}")
-    import folders
+    import folders, plugins
+    if name == "remotion" and not plugins.allows("remotion"):
+        sys.exit(f"spliced kit engine: {plugins.refused('remotion')}")
     was = paths.ENGINE
     folders._write_config(lambda c: c.update(engine=name))
     paths.ENGINE = name
@@ -399,8 +407,15 @@ def set_engine(name):
 
 def show():
     """Per engine, what works on this machine (the project's own engine first), then the Remotion kit."""
-    import hfcli
+    import hfcli, plugins
     hf = hfcli.readiness(paths.CLI, brew=sys.platform == "darwin" and bool(shutil.which("brew")))
+    if not plugins.allows("remotion"):
+        print(f"{plugins.refused('remotion')}\n\nHyperFrames {hfcli.VERSION}:\n  {'✓' if hf['state'] == 'ok' else '✗'} {hf['detail']}"
+              + (f"\n      fix: {hf['fix']}" if hf["fix"] else ""))
+        if os.path.isdir(paths.REMOTION):
+            print("\nFor the Remotion films already here:")
+            _show_remotion(status(), paths.rel(paths.REMOTION), examples=False)
+        return
     chosen = paths.ENGINE
     print(f"This project's films are made with {'HyperFrames' if chosen == 'hyperframes' else 'Remotion'} (spliced.json \"engine\"; "
           f"`{paths.CLI} kit engine {'remotion' if chosen == 'hyperframes' else 'hyperframes'}` switches).\n")
@@ -422,7 +437,7 @@ def show():
         print("\n" + "\n".join(hf_lines))
 
 
-def _show_remotion(st, where):
+def _show_remotion(st, where, examples=True):
     if not st["installed"]:
         print(f"No film kit in {where}/ yet. `{paths.CLI} kit install` puts it there: the motion library, its specimens, "
               "the craft and sound docs, and the UI sound kit.")
@@ -438,7 +453,7 @@ def _show_remotion(st, where):
            "missing": f"not installed: `{paths.CLI} kit packages`", "no-npm": "not installed, and npm isn't on this machine (install Node.js)"}
     if pk["state"] in say:
         print(f"Packages (Remotion, React, three.js): {say[pk['state']]}")
-    films = starters()
+    films = starters() if examples else {}
     if films:
         print("Example films: " + ", ".join(films) + f"  (`{paths.CLI} kit starter`)")
 
@@ -460,6 +475,6 @@ if __name__ == "__main__":
         if len(a) > 1:
             set_engine(a[1])
         else:
-            print(paths.ENGINE)
+            print(paths.engine())
     else:
         sys.exit(f"spliced kit: no subcommand {cmd!r}\n\n{__doc__}")

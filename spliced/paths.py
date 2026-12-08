@@ -230,6 +230,13 @@ def _hyperframes_only():
 
 
 ENGINE = CONFIG["engine"] if CONFIG.get("engine") in ENGINES else "hyperframes" if _hyperframes_only() else "remotion"
+
+
+def engine():
+    """What a new film here is made with: ENGINE, or HyperFrames where a plug-in turned Remotion off
+    (plugins.allows("remotion")). A film that exists keeps its own engine, told by its files."""
+    import plugins
+    return ENGINE if plugins.allows("remotion") else "hyperframes"
 FILMS = os.path.join(REMOTION, "src", "films")
 OUT = os.path.join(REMOTION, "out")                 # a Remotion film's renders when it is in no folder
 HOUSE_MD = os.path.join(REMOTION, "docs", "HOUSE.md")   # house rules from before profiles (profiles.py takes them in)

@@ -113,11 +113,22 @@ REMOTION_LICENCE = "https://www.remotion.dev/license"
 def default_engine():
     """What a new project's films are made with when no --engine is given: Spliced's default, or a plug-in's."""
     import plugins
-    return plugins.default_engine() or DEFAULT_ENGINE
+    return (plugins.default_engine() or DEFAULT_ENGINE) if plugins.allows("remotion") else "hyperframes"
+
+
+def _refuse_remotion(engine, command):
+    """--engine remotion where a plug-in turned Remotion off for new films: said, and nothing is made."""
+    import plugins
+    if engine == "remotion" and not plugins.allows("remotion"):
+        sys.exit(f"spliced {command}: {plugins.refused('remotion')}")
 
 
 def _init_help():
-    return INIT_HELP.format(default=default_engine(), licence=REMOTION_LICENCE)
+    import plugins
+    text = INIT_HELP.format(default=default_engine(), licence=REMOTION_LICENCE)
+    if plugins.allows("remotion"):
+        return text
+    return text[:text.index("--engine sets")] + f"{plugins.refused('remotion')}"
 
 
 def init(args, quiet=False):
@@ -148,6 +159,7 @@ def init(args, quiet=False):
     engine = engine or default_engine()
     if engine not in ENGINES:
         sys.exit(f"spliced init: --engine is remotion or hyperframes, not {engine!r}")
+    _refuse_remotion(engine, "init")
     root = os.path.abspath(os.path.expanduser(folder or "."))
     marker = os.path.join(root, locate.MARKER)
     if os.path.exists(marker):
@@ -201,6 +213,7 @@ def setup(args):
     name, engine = opt("--name"), opt("--engine")
     if engine is not None and engine not in ENGINES:
         sys.exit(f"spliced setup: --engine is remotion or hyperframes, not {engine!r}")
+    _refuse_remotion(engine, "setup")
     rest = [x for i, x in enumerate(args) if not x.startswith("--") and not (i and args[i - 1] in ("--name", "--engine"))]
     folder = rest[0] if rest else None
     step = lambda n, what: print(f"\n[{n}/5] {what}", flush=True)
@@ -237,7 +250,7 @@ def setup(args):
     agents(["install"], project, quiet=True)
 
     rendered = False
-    if paths.ENGINE == "hyperframes":
+    if paths.engine() == "hyperframes":
         # 3. HyperFrames: Node.js 22, the pinned command line and its Chrome, ready before the first render
         import hfcli
         step(3, f"What renders a film: HyperFrames {hfcli.VERSION} (Node.js 22, its command line, its Chrome)")
@@ -349,8 +362,7 @@ built from those scenes, and films in production. `spliced.json` holds its setti
 - Adding a reference film: follow `.claude/skills/add-reference/SKILL.md`. An import may be waiting for you: `{cli} imports next`.
 - A folder the person already has (pictures, clips, films): `{cli} import <folder>` says what is in it and what reading it
   will ask of you; tell them, and bring it in with `--go` once they agree.
-{engine}- Making a film: follow `.claude/skills/make-film/SKILL.md`. Films are built on Spliced's film kit in `remotion/`
-  (`{cli} kit` says whether it is in; its files are Spliced's, so don't edit them). A film is made in a profile (its
+{engine}{films} A film is made in a profile (its
   look: `{cli} profile` lists them, `{cli} profile show <profile>` before building in one), or in none, as the reference.
 - A HyperFrames film made from a plan (`videos/<slug>/film.json`): follow
   `.claude/skills/make-film-hf/SKILL.md`. Change the plan with `{cli} film edit`, never the film's code; `{cli} film guide`
@@ -415,12 +427,21 @@ def agents(args, project, quiet=False):
             "  that ship there, never from memory or a screenshot.\n") if code else ""
     os.environ["SPLICED_PROJECT"] = project
     import paths   # the project's engine (spliced.json "engine"): which way a new film is made here
-    engine = ("- New films here are made with HyperFrames (spliced.json `engine`): from a plan, with the make-film-hf skill below.\n"
-              "  Remotion is the other engine, for a person who has its licence: only when they ask for it.\n"
-              if paths.ENGINE == "hyperframes" else
-              "- New films here are made with Remotion (spliced.json `engine`), in the film kit, with the make-film skill below.\n")
-    import plugins   # what installed plug-ins tell an agent (their AGENTS_MD)
-    block = AGENTS_MD.format(begin=BLOCK[0], end=BLOCK[1], cli=cli, code=line, engine=engine, plugins=plugins.agents_md(cli))
+    import plugins
+    films = ("- Making a film: follow `.claude/skills/make-film/SKILL.md`. Films are built on Spliced's film kit in `remotion/`\n"
+             f"  (`{cli} kit` says whether it is in; its files are Spliced's, so don't edit them).")
+    if not plugins.allows("remotion"):
+        engine = ("- New films here are made with HyperFrames, always: follow `.claude/skills/make-film-hf/SKILL.md`. Never start a\n"
+                  "  Remotion film.\n")
+        films = ("- A Remotion film that is already here (`remotion/src/films/<slug>/`) is still worked on and rendered: follow\n"
+                 "  `.claude/skills/make-film/SKILL.md` for it, and for nothing new.")
+    elif paths.ENGINE == "hyperframes":
+        engine = ("- New films here are made with HyperFrames (spliced.json `engine`): from a plan, with the make-film-hf skill below.\n"
+                  "  Remotion is the other engine, for a person who has its licence: only when they ask for it.\n")
+    else:
+        engine = "- New films here are made with Remotion (spliced.json `engine`), in the film kit, with the make-film skill below.\n"
+    # (plugins.agents_md: what installed plug-ins tell an agent, their AGENTS_MD)
+    block = AGENTS_MD.format(begin=BLOCK[0], end=BLOCK[1], cli=cli, code=line, engine=engine, films=films, plugins=plugins.agents_md(cli))
     old = open(p).read() if os.path.exists(p) else ""
     if BLOCK[0] in old and BLOCK[1] in old:
         new = old[:old.index(BLOCK[0])] + block.rstrip("\n") + old[old.index(BLOCK[1]) + len(BLOCK[1]):]

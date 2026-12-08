@@ -157,6 +157,47 @@ class Commands(unittest.TestCase):
             sys.path.remove(GOOD)
             plugins._LOADED, plugins._FAILED[:] = None, []
 
+    def test_remotion_turned_off_for_new_films(self):
+        """allows("remotion"): new films and projects are HyperFrames, Remotion is refused by name, and the project's
+        Remotion films are still its films."""
+        tmp, no = os.path.dirname(self.root), {"STANDIN_DENY": "remotion"}
+        said = "made with HyperFrames, not Remotion."
+        for command in (("init", os.path.join(tmp, "a")), ("setup", os.path.join(tmp, "b"))):
+            code, out, err = cli(*command, "--engine", "remotion", cwd=tmp, **no)
+            self.assertNotEqual(code, 0)
+            self.assertIn(said, err)
+            self.assertNotIn("Traceback", err)
+            self.assertFalse(os.path.exists(command[1]), "nothing is made")
+        code, out, err = cli("init", os.path.join(tmp, "c"), cwd=tmp, **no)
+        self.assertEqual(code, 0, err)
+        code, out, err = cli("--project", os.path.join(tmp, "c"), "doctor", "--json", **no)
+        self.assertFalse({"engine", "kit"} & {r["id"] for r in json.loads(out)["items"]}, "Setup offers no Remotion")
+        code, out, err = cli("--project", os.path.join(tmp, "c"), "kit", "install", **no)
+        self.assertNotEqual(code, 0)
+        self.assertIn(said, err)
+        for command in (("kit", "engine", "remotion"), ("kit", "starter")):
+            code, out, err = cli("--project", self.root, *command, **no)
+            self.assertNotEqual(code, 0, command)
+            self.assertIn(said, err)
+        code, out, err = cli("--project", self.root, "kit", "engine", **no)
+        self.assertEqual(out.strip(), "hyperframes", "though spliced.json says remotion")
+        code, out, err = cli("--project", self.root, "film", "new", "acme-new", "--board", "Fixture board", **no)
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "videos", "acme-new", "index.html")), out)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "remotion", "src", "films", "acme-new")))
+        code, out, err = cli("--project", self.root, "film", "status", "demo", **no)
+        self.assertEqual(code, 0, err)
+        self.assertIn("remotion", out, "the film that was there is still a Remotion film")
+        code, out, err = cli("--project", self.root, "agents", "install", **no)
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(self.root, "AGENTS.md")) as f:
+            md = f.read()
+        self.assertIn("New films here are made with HyperFrames, always", md)
+        self.assertNotIn("New films here are made with Remotion", md)
+        self.assertNotIn("only when they ask", md)
+        with open(os.path.join(self.root, ".claude", "skills", "make-film", "SKILL.md")) as f:
+            self.assertIn("Templates are made from HyperFrames films. This film is\nRemotion; rebuild it in HyperFrames first.", f.read())
+
     def test_agents_md_carries_the_plugins_lines(self):
         code, out, err = cli("--project", self.root, "agents", "install")
         self.assertEqual(code, 0, err)
@@ -302,18 +343,30 @@ class Server(unittest.TestCase):
         self.assertEqual((failed["here"], failed["problem"], failed["can_bring"]), (False, "The stand-in's store is offline.", True))
         self.assertEqual(self.req("GET", "/api/info")[0], 200, "the server is still up")
 
+    def test_remotion_turned_off_reaches_the_app(self):
+        """The page's engine (its prompts) and Build the film both turn to HyperFrames while the server runs."""
+        deny = os.path.join(self.root, ".cache", "standin-deny")
+        os.makedirs(os.path.dirname(deny), exist_ok=True)
+        self.addCleanup(lambda: os.path.exists(deny) and os.remove(deny))
+        self.assertIn(b'"engine": "remotion"', self.req("GET", "/api/boot.js")[2])
+        with open(deny, "w") as f:
+            f.write("remotion")
+        self.assertIn(b'"engine": "hyperframes"', self.req("GET", "/api/boot.js")[2])
+        code, _, out = self.req("POST", "/api/productions", {"slug": "from-the-app", "board": "Fixture board"})
+        self.assertEqual((code, json.loads(out).get("engine")), (200, "hyperframes"), out[:300])
+
     def test_a_capability_a_plugin_turns_off_is_off_in_every_route(self):
         """allows(capability): asked each time, so the stand-in's answer changes while the server runs (.cache/standin-deny)."""
         deny = os.path.join(self.root, ".cache", "standin-deny")
         os.makedirs(os.path.dirname(deny), exist_ok=True)
         self.addCleanup(lambda: os.path.exists(deny) and os.remove(deny))
-        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": True, "voice": True})
-        self.assertIn(b'"allows": {"stock": true, "voice": true}', self.req("GET", "/api/boot.js")[2])
+        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": True, "voice": True, "remotion": True})
+        self.assertIn(b'"allows": {"stock": true, "voice": true, "remotion": true}', self.req("GET", "/api/boot.js")[2])
         self.assertEqual({k["id"] for k in json.loads(self.req("GET", "/api/keys")[2])["keys"]}, {"elevenlabs", "pexels", "pixabay", "unsplash"})
         with open(deny, "w") as f:
             f.write("stock,voice")
-        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": False, "voice": False})
-        self.assertIn(b'"allows": {"stock": false, "voice": false}', self.req("GET", "/api/boot.js")[2])
+        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": False, "voice": False, "remotion": True})
+        self.assertIn(b'"allows": {"stock": false, "voice": false, "remotion": true}', self.req("GET", "/api/boot.js")[2])
         for method, path, body in (("GET", "/api/stock/search?q=city", None), ("GET", "/api/stock/sources", None),
                                    ("POST", "/api/stock/get", {"id": "nasa:photo:x", "film": "demo"}), ("POST", "/api/stock/key", {"source": "pexels", "value": "k" * 20})):
             code, _, out = self.req(method, path, body)
@@ -517,7 +570,7 @@ class NoPlugins(unittest.TestCase):
             self.assertEqual(plugins.agents_md("spliced"), "")
             self.assertEqual(plugins.changelogs(), [], "What's new is Spliced's list alone")
             self.assertIsNone(plugins.missing_media("reference/away.mp4"), "nothing knows a missing file: the app says it isn't here")
-            self.assertEqual(plugins.allowed(), {"stock": True, "voice": True}, "with no plug-in, everything Spliced offers is allowed")
+            self.assertEqual(plugins.allowed(), {"stock": True, "voice": True, "remotion": True}, "with no plug-in, everything Spliced offers is allowed")
             plugins.rendered("/nowhere.mp4", {"slug": "x"})   # nobody to tell: nothing happens
         finally:
             plugins._LOADED = was

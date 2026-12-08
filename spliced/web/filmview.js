@@ -1464,7 +1464,8 @@ function paintNotes() {
 }
 
 /* ---------- a note: click the picture (a spot), or N (the playhead). Saved to the film at once ---------- */
-function closeComposer() { if (composer) { composer.remove(); composer = null; $(".fv-spots .draft")?.remove(); } }
+let placeComposer = null;
+function closeComposer() { if (composer) { removeEventListener("resize", placeComposer); composer.remove(); composer = null; $(".fv-spots .draft")?.remove(); } }
 function compose({ t = filmT(), x = null, y = null, end = null, pin = null, prefill = "" } = {}) {
   if (!P) return;
   if (vid && !vid.paused) vid.pause();
@@ -1477,12 +1478,19 @@ function compose({ t = filmT(), x = null, y = null, end = null, pin = null, pref
   composer = h(`<div class="fv-compose" role="dialog" aria-label="A note">
     <div class="fv-compose-h">${icon("message-square-plus")}<b>${pin ? "Edit the note" : "Note"} ${end != null ? `from ${fmtT(t)} to ${fmtT(end)}` : `at ${fmtT(t)}`}</b>${b ? `<span title="${esc(`${SP.Ai} gets scene ${b.n} at ${tsf(t)}, frame ${Math.round(t * fps())}${R && !R.live ? `, in ${short(R)}` : ""}`)}">Scene ${b.n}</span>` : ""}</div>
     <textarea rows="3" placeholder="What should change here?">${esc(pin?.note || prefill)}</textarea>
-    <div class="fv-compose-f"><span class="dim">Enter saves it on the film. Esc cancels.</span><span class="spacer"></span>${end != null && !pin ? `<button class="icon-btn sm ghost" data-a="loopst" title="Play this stretch over and over">${icon("repeat")}Loop this stretch</button>` : ""}<button class="icon-btn sm ghost" data-a="x" title="Cancel (Esc)">Cancel</button><button class="icon-btn sm primary" data-a="ok" title="Save the note on the film (Enter)">Save</button></div></div>`);
-  film.append(composer);
-  const fr = film.getBoundingClientRect(), cw = 340;
-  const px = x != null ? x * fr.width : fr.width / 2, py = y != null ? y * fr.height : fr.height * 0.6;
-  composer.style.left = `${clamp(px - cw / 2, 8, fr.width - cw - 8)}px`;
-  composer.style.top = `${py + composer.offsetHeight + 24 < fr.height ? py + 18 : Math.max(8, py - composer.offsetHeight - 18)}px`;
+    <span class="fv-compose-hint dim">Enter to save, Esc to cancel</span>
+    <div class="fv-compose-f">${end != null && !pin ? `<button class="icon-btn sm ghost" data-a="loopst" title="Play this stretch over and over">${icon("repeat")}Loop this stretch</button>` : ""}<span class="spacer"></span><button class="icon-btn sm ghost" data-a="x" title="Cancel (Esc)">Cancel</button><button class="icon-btn sm primary" data-a="ok" title="Save the note on the film (Enter)">Save</button></div></div>`);
+  // over the whole window (a narrow picture's neighbours would cover it): by the spot, never past the window's edge
+  (document.fullscreenElement || document.body).append(composer);
+  placeComposer = () => {
+    const fr = film.getBoundingClientRect(), cw = composer.offsetWidth, ch = composer.offsetHeight;
+    const px = fr.left + (x != null ? x * fr.width : fr.width / 2), py = y != null ? y * fr.height : fr.height * 0.6;
+    const left = cw + 16 <= fr.width ? clamp(px - cw / 2, fr.left + 8, fr.right - cw - 8) : fr.left + (fr.width - cw) / 2;
+    const top = fr.top + (py + ch + 24 < fr.height ? py + 18 : Math.max(8, py - ch - 18));
+    composer.style.left = `${clamp(left, 8, innerWidth - cw - 8)}px`;
+    composer.style.top = `${clamp(top, 8, innerHeight - ch - 8)}px`;
+  };
+  placeComposer(); addEventListener("resize", placeComposer);
   const ta = $("textarea", composer); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   const save = async () => {
     const note = ta.value.trim();

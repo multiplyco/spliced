@@ -1048,6 +1048,25 @@ def main():
             w = page.evaluate("() => ({ waiting: SP.film.notes('waiting').map(n => [n.note, n.state, n.x != null]), spot: document.querySelectorAll('.fv-spots .fv-spot').length, prompt: SP.film.notesPrompt() })")
             check("SP.film says it is waiting to be sent, it shows on the picture, and the notes prompt gives its exact place",
                   w["waiting"] == [["The bars could be brighter", "waiting", True]] and w["spot"] == 1 and "(frame " in w["prompt"] and "25% across" in w["prompt"], str(w))
+            # a note on a stretch, in a narrow window: the hint on its own line, the buttons on one row, all of it in view
+            wide = page.viewport_size
+            page.set_viewport_size({"width": 760, "height": 700})
+            page.wait_for_timeout(700)
+            r = page.evaluate("() => { const r = document.querySelector('#fv-ruler').getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width] }")
+            page.mouse.move(r[0] + r[2] * 0.2, r[1]); page.mouse.down(); page.mouse.move(r[0] + r[2] * 0.7, r[1], steps=6); page.mouse.up()
+            page.wait_for_selector(".fv-compose [data-a='loopst']", timeout=3000)
+            page.wait_for_timeout(300)
+            c = page.evaluate("""() => { const box = (e) => e.getBoundingClientRect(), p = box(document.querySelector('.fv-compose')), hint = box(document.querySelector('.fv-compose-hint'));
+                const bs = [...document.querySelectorAll('.fv-compose-f button')].map(box);
+                return { w: p.width, left: p.left, right: p.right, view: innerWidth, hint: hint.height, rows: new Set(bs.map(b => Math.round(b.top))).size, tall: Math.max(...bs.map(b => b.height)), inside: bs.every(b => b.left >= p.left && b.right <= p.right), under: bs.every(b => b.top >= hint.bottom) } }""")
+            c["on_top"] = page.evaluate("() => [...document.querySelectorAll('.fv-compose textarea, .fv-compose-hint, .fv-compose-f button')].every(e => { const r = e.getBoundingClientRect(); return [r.left + 2, r.right - 2].every(x => e.contains(document.elementFromPoint(x, r.top + r.height / 2))) })")
+            check("in a narrow window the note keeps its width and stays in view: the hint on its own line, the buttons on one row",
+                  c["w"] >= 330 and c["left"] >= 0 and c["right"] <= c["view"] and c["hint"] < 24 and c["rows"] == 1 and c["tall"] < 36 and c["inside"] and c["under"] and c["on_top"], str(c))
+            page.keyboard.press("Escape")
+            page.set_viewport_size(wide)
+            page.wait_for_timeout(500)
+            page.keyboard.press("Home")   # (the playhead back at the start, as it was)
+            page.wait_for_timeout(300)
             page.evaluate("() => SP.film.markSent(SP.film.notes('waiting').map(n => n.id))")
             page.wait_for_timeout(300)
             check("markSent marks it as with the AI", page.evaluate("() => SP.film.notes('open').map(n => n.state)") == ["sent"], "")

@@ -361,13 +361,15 @@ html:not(.dark) .fv-rng::-webkit-slider-thumb { background: #FFF; box-shadow: 0 
 html:not(.dark) .fv-switch.on i { background: #FFF; }
 
 /* ---------- popovers: a note, a breakdown, the Library picker ---------- */
-.fv-compose { position: absolute; z-index: 8; width: 340px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--popover); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: pop 0.14s var(--ease) both; }
+.fv-compose { position: fixed; z-index: 70; width: 340px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--popover); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: pop 0.14s var(--ease) both; }
 .fv-compose-h { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .fv-compose-h .i { width: 14px; height: 14px; color: var(--muted-foreground); }
 .fv-compose-h span { margin-left: auto; font-size: 11.5px; color: var(--muted-foreground); }
 .fv-compose textarea { width: 100%; resize: vertical; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--input); background: var(--background); color: var(--foreground); font: 13px/1.45 var(--sans); outline: 0; }
 .fv-compose textarea:focus { border-color: var(--cue); }
+.fv-compose-hint { margin-top: -3px; font-size: 11.5px; }
 .fv-compose-f { display: flex; align-items: center; gap: 6px; font-size: 11.5px; }
+.fv-compose-f button { flex: none; white-space: nowrap; }
 .fv-pop { position: fixed; z-index: 70; width: 360px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--popover); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: pop 0.14s var(--ease) both; font-size: 12.5px; }
 .fv-pop h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
 .fv-bd b { display: block; font-size: 11px; color: var(--muted-foreground); font-weight: 600; margin-bottom: 2px; }

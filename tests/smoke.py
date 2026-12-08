@@ -1094,11 +1094,12 @@ def main():
             import hfkit
             page.evaluate("h => { location.hash = h }", "#/studio/holiday-offer")
             page.wait_for_selector(".mk-screen .mk b", timeout=10000)
+            quiet = page.evaluate("() => document.querySelector('.mk b').textContent")
             page.evaluate("() => { window.__stayed = 1; SP.film.status('holiday-offer', 'Reading the website') }")
             first = page.evaluate("""() => ({ said: document.querySelector('.mk b').textContent, line: document.querySelector('.mk-plug').textContent, rail: document.querySelectorAll('.mk-screen .fv-rail button').length,
                 none: document.querySelector('#main').innerText.includes('no film called'), tab: document.querySelector('#tabs .tab.on span').textContent })""")
-            check("a film not there yet shows the film screen, waiting, with the plug-in's line, never 'no film called'",
-                  first == {"said": "Waiting for your AI to start", "line": "Reading the website", "rail": 6, "none": False, "tab": "Holiday offer"}, str(first))
+            check("a film not there yet shows the film screen, never 'no film called': waiting, until a plug-in's line says it is being made",
+                  quiet == "Waiting for your AI to start" and first == {"said": "Your AI is making the film", "line": "Reading the website", "rail": 6, "none": False, "tab": "Holiday offer"}, f"{quiet} {first}")
             made = os.path.join(root, "videos", "holiday-offer")
             os.makedirs(os.path.join(made, "compositions"))
             says = "t => document.querySelector('.mk b')?.textContent === t"
@@ -1136,8 +1137,17 @@ def main():
             page.evaluate("() => { window.__take = true; window.__handle = SP.newFilm({ prompt: 'Again', template: 'offer', profile: 'none' }) }")
             page.wait_for_function("() => window.__got && document.querySelector('.sk-composer textarea')?.value === ''", timeout=8000)
             check("a plug-in takes the prompt (film.prompt), with the profile and the template", page.evaluate("() => window.__got") == {"prompt": "Again", "profile": "none", "template": "offer"}, str(page.evaluate("() => window.__got")))
+            doing = """() => ({ said: document.querySelector('.sk-frame .mk b')?.textContent || '', line: document.querySelector('.sk-frame .mk-plug')?.textContent || '',
+                void: getComputedStyle(document.querySelector('.sk-void')).visibility })"""
+            before = page.evaluate(doing)
+            page.evaluate("() => SP.film.status(null, 'Reading the website')")
+            during = page.evaluate(doing)
+            check("SP.film.status(null, text) speaks on New film's empty stage",
+                  before == {"said": "", "line": "", "void": "visible"} and during == {"said": "Your AI is making the film", "line": "Reading the website", "void": "hidden"}, f"{before} {during}")
             went = page.evaluate("() => window.__handle.becomes('second-offer')")
             page.wait_for_selector(".mk-screen", timeout=5000)
+            carried = page.evaluate("() => [document.querySelector('.mk b').textContent, document.querySelector('.mk-plug').textContent, SP.film.statusOf(null)]")
+            check("the line goes with New film when it becomes the film", carried == ["Your AI is making the film", "Reading the website", ""], str(carried))
             at = page.evaluate("() => [location.hash, !!document.querySelector('.sk-screen')]")
             page.click('#tabs [data-a="back"]')
             page.wait_for_function("() => location.hash !== '#/studio/second-offer'", timeout=5000)

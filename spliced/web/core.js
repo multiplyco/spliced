@@ -117,6 +117,7 @@ SP.newFilm = (opts) => {
   for (const k of ["prompt", "profile", "template"]) if (typeof opts?.[k] === "string" && opts[k]) o[k] = opts[k];
   for (const fn of SP.slots("film.new")) { try { if (fn(o) === true) return null; } catch (e) { console.error(e); } }
   SP.sketch.pending = Object.keys(o).length ? o : null;
+  SP.film.status(null, "");   // (a new film: nothing is being done to it yet)
   if (location.hash === "#/new") document.dispatchEvent(new CustomEvent("sp:new-film"));
   else location.hash = "#/new";
   return { becomes: (slug) => SP.sketch.becomes(slug) };
@@ -291,9 +292,10 @@ SP.sketch = { save: async () => null, becomes: () => false, pending: null };
 // filled in by filmview.js; until then (and with no film open) every call answers "nothing"
 const STATUS = {};
 SP.film = {
-  // a plug-in's own line under a film being made (making.js): SP.film.status(slug, "Reading the website"); "" takes it away
-  status(slug, text) { STATUS[slug] = String(text || "").slice(0, 200); document.dispatchEvent(new CustomEvent("sp:film-status", { detail: { slug, text: STATUS[slug] } })); },
-  statusOf: (slug) => STATUS[slug] || "",
+  // a plug-in's own line under a film being made (making.js): SP.film.status(slug, "Reading the website"); "" takes it
+  // away. With null for the slug it is New film's, before the film has a name, and goes with it when it becomes one
+  status(slug, text) { const k = slug || ""; STATUS[k] = String(text || "").slice(0, 200); document.dispatchEvent(new CustomEvent("sp:film-status", { detail: { slug: k, text: STATUS[k] } })); },
+  statusOf: (slug) => STATUS[slug || ""] || "",
   current: () => null, scene: () => null, time: () => 0, stamp: () => "", notes: () => [], notesPrompt: () => "",
   markSent: async () => [], seek() {}, play() {}, pause() {}, openTab() {}, openFoldout() {}, refresh() {},
 };

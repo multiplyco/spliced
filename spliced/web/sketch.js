@@ -120,6 +120,7 @@ function render(main, parts) {
   if (!wanted && (name || !draft || start)) { draft = fresh(); said = ""; given = null; }
   if (wanted !== name) given = null;
   if (wanted !== name) { sel = -1; said = ""; saving = null; }
+  if (wanted && wanted !== name) SP.film.status(null, "");   // (another storyboard: what was being done was not to it)
   if (start) { given = start; draft.style = start.profile || ""; said = start.prompt || ""; }
   name = wanted;
   if (sel < 0 || sel >= items().length) sel = items().length ? 0 : -1;
@@ -152,6 +153,9 @@ function handOver(start) {
 // SP.sketch.becomes: the empty film is now this film; its screen takes its place
 SP.sketch.becomes = (slug) => {
   if (!shown() || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(String(slug))) return false;
+  const doing = SP.film.statusOf(null);
+  if (doing && !SP.film.statusOf(String(slug))) SP.film.status(String(slug), doing);
+  SP.film.status(null, "");
   api.becomes(String(slug));
   return true;
 };
@@ -189,6 +193,14 @@ function paintRail() {
   }));
   if (window.Explain) { const q = window.Explain.button("new"); rail.append(q); window.Explain.first(q); }
 }
+function paintDoing() {
+  const box = $(".sk-screen .sk-frame"); if (!box) return;
+  const text = SP.film.statusOf(null);
+  box.querySelector(".mk")?.remove();
+  box.classList.toggle("doing", !!text);
+  if (text) box.append(window.Making.sketch(text, !!items()[sel]));
+}
+document.addEventListener("sp:film-status", (e) => { if (!e.detail.slug) paintDoing(); });
 function paintStage() {
   const box = $(".sk-frame"), it = items()[sel], s = sceneOf(it), pic = still(s, 1280);
   if (!it) {

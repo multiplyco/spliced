@@ -1,12 +1,14 @@
 /* A film being made (#/studio/<slug> before there is anything of it): the film screen's own layout, as New film has it,
    with a calm status read from the film's files (/api/productions/<slug>/making) and its scenes appearing on the track.
    Once the film has scenes the film screen takes over (filmview.js), which shows the same status on its stage until
-   there is something to play. SP.film.status(slug, text) puts a plug-in's own line under it. */
+   there is something to play. SP.film.status(slug, text) puts a plug-in's own line under it, and while there is one the
+   film is being worked on, not waited for. SP.film.status(null, text) is the same on New film, before there is a film. */
 window.Making = (() => {
 "use strict";
 const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const said = (i) => (i.stage === "rendering" ? "Rendering a first preview" : i.stage === "building" ? `Building scene ${i.n} of ${i.m}`
-  : i.stage === "planning" ? "Planning the film" : `Waiting for ${SP.ai} to start`);
+  : i.stage === "planning" ? "Planning the film" : SP.film.statusOf(i.slug) ? working() : `Waiting for ${SP.ai} to start`);
+const working = () => `${SP.Ai} is making the film`;
 const under = (i) => (i.stage === "rendering" ? "It plays here as soon as it is done." : i.stage === "building" ? "Each scene shows on the tracks below as it is written."
   : i.stage === "planning" ? "Its scenes show on the tracks below as they are planned." : "Everything shows here as it is made. You can leave and come back.");
 const html = (i) => `<b>${esc(said(i))}</b><span>${esc(under(i))}</span><span class="mk-plug" ${SP.film.statusOf(i.slug) ? "" : "hidden"}>${esc(SP.film.statusOf(i.slug))}</span>`;
@@ -14,18 +16,29 @@ function box(info) {
   const el = document.createElement("div");
   el.className = "mk"; el.dataset.slug = info.slug; el.setAttribute("role", "status");
   el.innerHTML = `<i class="mk-dot" aria-hidden="true"></i>${html(info)}`;
+  el.info = info;
   return el;
 }
 function update(info) {
   const el = document.querySelector(`.mk[data-slug="${CSS.escape(info.slug)}"]`);
   if (!el) return;
+  el.info = info;
   const now = `<i class="mk-dot" aria-hidden="true"></i>${html(info)}`;
   if (el.dataset.now !== now) { el.innerHTML = now; el.dataset.now = now; }
 }
 document.addEventListener("sp:film-status", (e) => {
-  const el = document.querySelector(`.mk[data-slug="${CSS.escape(e.detail.slug)}"] .mk-plug`);
-  if (el) { el.textContent = e.detail.text; el.hidden = !e.detail.text; }
+  const el = document.querySelector(`.mk[data-slug="${CSS.escape(e.detail.slug)}"]`);
+  if (!el) return;
+  el.querySelector("b").textContent = said(el.info);
+  const line = el.querySelector(".mk-plug"); line.textContent = e.detail.text; line.hidden = !e.detail.text;
 });
+// New film while a plug-in's AI works on it: over the empty stage, or along the foot of a scene being described
+function sketch(text, over) {
+  const el = document.createElement("div");
+  el.className = `mk mk-sk${over ? " mk-foot" : ""}`; el.setAttribute("role", "status");
+  el.innerHTML = `<i class="mk-dot" aria-hidden="true"></i>${over ? "" : `<b>${esc(working())}</b>`}<span class="mk-plug">${esc(text)}</span>`;
+  return el;
+}
 
 /* ---------- the screen while there are no scenes yet ---------- */
 let timer = 0, tabStop = null, expected = "", sideTab = null;
@@ -106,7 +119,7 @@ function stop() {
 }
 document.addEventListener("sp:film-places", () => { const el = document.querySelector(".mk-screen"); if (el) { const slug = el.dataset.slug; fetch(`/api/productions/${encodeURIComponent(slug)}/making`).then((r) => r.json()).then((i) => { if (shown(slug)) side(i); }).catch(() => {}); } });
 
-return { box, update, show, stop, shown,
+return { box, update, show, stop, shown, sketch,
   // New film has become this film: its screen goes up at once, before the server is asked, so nothing blinks
   expect: (slug) => (expected = slug), expecting: (slug) => { const yes = expected === slug; expected = ""; return yes; },
   blank: (slug) => ({ slug, title: slug.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()), engine: window.SPLICED?.engine || "", exists: false, stage: "waiting", n: 0, m: 0, scenes: [] }) };

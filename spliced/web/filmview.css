@@ -164,6 +164,9 @@ html:not(.dark) .fv-frame { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 14px 36px
 .mk-dot { width: 8px; height: 8px; margin-bottom: 6px; border-radius: 50%; background: var(--splice-accent); animation: mk-breathe 2.4s ease-in-out infinite; }
 .mk-plug { margin-top: 6px; max-width: 46ch; color: #ddd; overflow-wrap: anywhere; }
 .mk-plug[hidden] { display: none; }
+.sk-frame.doing .sk-void { visibility: hidden; }
+.mk-sk.mk-foot { inset: auto 0 0 0; flex-direction: row; gap: 10px; padding: 8px 14px; pointer-events: none; }
+.mk-foot .mk-dot, .mk-foot .mk-plug { margin: 0; }
 @keyframes mk-breathe { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .mk-dot { animation: none; } }
 .mk-aside { margin: 0; padding: 16px 14px; color: var(--splice-text-tertiary); font-size: 13px; line-height: 1.55; }

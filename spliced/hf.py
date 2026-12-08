@@ -1637,8 +1637,10 @@ def _find(spec, sid):
     raise SpecError(f"no scene {sid!r} (scenes: {', '.join(s.get('id', '?') for s in spec['scenes'])})")
 
 
-def apply_op(spec, op):
-    """Apply one edit to the spec (in place). Returns what it did, in a few words. SpecError when it can't."""
+def apply_op(spec, op, locked=None, unlock=False, unlocked=None):
+    """Apply one edit to the spec (in place). Returns what it did, in a few words. SpecError when it can't.
+    locked: the scenes the person locked (id -> scene number). An edit that changes one (set, retime, move, remove) is
+    refused unless unlock (or "unlock": true in the edit) says the person said yes; then its id goes into `unlocked`."""
     if not isinstance(op, dict) or op.get("op") not in OPS:
         raise SpecError("an edit is {\"op\": one of " + ", ".join(OPS) + ", ...}")
     kind = op["op"]
@@ -1668,6 +1670,13 @@ def apply_op(spec, op):
         raise SpecError(f"{kind} needs scene: the scene's id")
     i = _find(spec, sid)
     s = spec["scenes"][i]
+    if locked and sid in locked:
+        if not (unlock or op.get("unlock") is True):
+            n = locked[sid] if isinstance(locked, dict) else i + 1
+            raise SpecError(f"scene {n} ({sid}) is locked: the person said it is done. Ask them before changing it; "
+                            f"with their yes, edit it with --unlock (or \"unlock\": true in the edit)")
+        if unlocked is not None:
+            unlocked.append(sid)
     if kind == "remove":
         if len(spec["scenes"]) == 1:
             raise SpecError("a film keeps at least one scene")
@@ -1710,9 +1719,10 @@ def _short(v):
     return t if len(t) <= 40 else t[:37] + "..."
 
 
-def edit_film(film_dir, ops, profile_for=None):
+def edit_film(film_dir, ops, profile_for=None, locked=None, unlock=False, unlocked=None):
     """Apply edits to film_dir/film.json, all or none: the result must still be a good spec. Then compile.
-    profile_for(spec) gives the look to compile in. Returns (what each edit did, the compile result)."""
+    profile_for(spec) gives the look to compile in. locked, unlock, unlocked: see apply_op (a refused edit to a locked
+    scene changes nothing). Returns (what each edit did, the compile result)."""
     spec = load(film_dir)
     if spec is None:
         raise SpecError(f"no film.json in {film_dir}")
@@ -1720,7 +1730,8 @@ def edit_film(film_dir, ops, profile_for=None):
         ops = [ops]
     if not isinstance(ops, list) or not ops:
         raise SpecError("give one edit or a list of them")
-    done = [apply_op(spec, op) for op in ops]
+    touched = []
+    done = [apply_op(spec, op, locked, unlock, touched) for op in ops]
     problems = validate(spec)
     if problems:
         raise SpecError("nothing changed; after these edits film.json would have problems:\n" + "\n".join("  " + p for p in problems))
@@ -1729,6 +1740,8 @@ def edit_film(film_dir, ops, profile_for=None):
         json.dump(spec, f, indent=2, ensure_ascii=False)
         f.write("\n")
     os.replace(p + ".tmp", p)
+    if unlocked is not None:
+        unlocked += touched
     return done, compile_film(film_dir, profile_for(spec) if profile_for else None)
 
 

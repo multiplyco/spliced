@@ -1,6 +1,6 @@
 ---
 title: Quick start
-description: From an empty folder to your first board, in eight steps.
+description: From an empty folder to your first film, in eight steps.
 section: start
 order: 3
 ---
@@ -60,10 +60,10 @@ Pick up the import and break the film down.
 
 It runs `spliced imports next`, writes the breakdown scene by scene, and reports the job done. The film's scenes appear in the Library.
 
-## 7. Borrow scenes
+## 7. Browse scenes
 
-In the [Library](library.md), move the pointer across a card to run through a scene, and click one to open it. Press **+** on a card, or <kbd>B</kbd> while a scene is open, to borrow it for your board.
+In the [Library](library.md), move the pointer across a card to run through a scene, and click one to open it. Save the ones you like to a collection.
 
-## 8. Write the board
+## 8. Make your film
 
-Open [Boards](boards.md). Each row is a beat: the scene it borrows, the words on screen, the line that is spoken and how many seconds it lasts. When the script is right, **Copy build prompt** hands it to your AI, and **Start film** turns it into a film you follow in [Build](build.md).
+In [Studio](build.md), press **New film**. Add a scene, say what happens in it, and borrow a scene from the Library to show how it should look. Then **Build the film**: your AI builds the first version, and you leave notes on it. See [New film](boards.md).

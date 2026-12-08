@@ -19,8 +19,9 @@ what a browser can't do.
 - **Command line tool** (Spliced menu or Settings): links `~/.local/bin/spliced` to the command inside the app.
 - **Imports in the Dock.** The Dock icon counts the imports running in every open project, and a notification says
   when one finishes while you are in another app (click it to go to the project).
-- **No title bar.** The page runs to the top edge; the traffic lights sit over the sidebar's top strip, and the
-  tab strip's empty space moves the window (the page reports where that is, `DragStrip` in `ProjectWindow.swift`).
+- **No title bar.** The page runs to the top edge; its title row (`web/shell.css`) runs across the whole window with
+  the traffic lights at its start, centred on it (`placeLights` in `ProjectWindow.swift`), and its empty space moves
+  the window (the page reports where that is, `DragStrip` in `ProjectWindow.swift`).
   At the start of the tab strip: back, forward (⌘[ ⌘]) and Recently viewed (⌘Y), drawn by the page only in the app
   (`html.in-app`, `SP.native`).
 - **Downloads** go to Downloads; links to other sites open in the browser; `prompt()` and file pickers are native.
@@ -55,7 +56,7 @@ open -a mac/build/Spliced.app ~/films/my-project   # straight into a project
 ```
 
 The app carries a copy of `spliced/` from the checkout it was built from. To run your checkout's live code instead
-(working on Spliced itself), choose "The spliced command on this Mac" in Settings.
+(working on Spliced itself), choose "This Mac's command" in Settings, Mac app (⌘,).
 
 For checks and pictures: start it with `open --env SPLICED_DEBUG=1 -a mac/build/Spliced.app`, then
 `swift mac/scripts/snap.swift out.png` writes the front window (or the page, while part of it is in full screen),

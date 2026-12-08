@@ -751,5 +751,19 @@ class Lint(unittest.TestCase):
         self.assertEqual(out.get("errorCount"), 0, r.stdout[:3000])
 
 
+class Words(unittest.TestCase):
+    def test_a_films_words_are_its_compositions_text_variables(self):
+        """The Words track of a hand-written film: each scene's string variables, under what its host sets."""
+        import film
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "compositions"))
+            with open(os.path.join(d, "compositions", "a.html"), "w") as f:
+                f.write('<html data-composition-variables=\'[{"id": "one", "type": "string", "default": "Hello"}, {"id": "two", "type": "string", "default": "there"}, '
+                        '{"id": "n", "type": "number", "default": 3}]\'><body></body></html>')
+            index = ('<div id="a" data-composition-id="a" data-composition-src="compositions/a.html" data-variable-values=\'{"two": "you > me"}\'></div>'
+                     '<div data-composition-id="b" data-composition-src="../outside.html"></div>')
+            self.assertEqual(film.hf_words(d, index), {"a": "Hello / you > me"})
+
+
 if __name__ == "__main__":
     unittest.main()

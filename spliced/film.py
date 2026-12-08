@@ -6,7 +6,7 @@
 
 The storyboard is the red thread. Every beat has a window in film time, the library scenes it borrows from, a status
 and the person's review notes, so any render can be cut up beat by beat and laid next to its plan and its references:
-in Spliced's Build view (spliced open) and, for agents, in a pairing sheet.
+in Spliced's Studio (spliced open) and, for agents, in a pairing sheet.
 
   Remotion films   remotion/src/films/<slug>/storyboard.json (the plan) + cues.json (the times: beat id = key in
                    cues.scenes). Renders: remotion/out/<slug>-vN[-<beat>].mp4, each with a .json sidecar that
@@ -35,13 +35,14 @@ usage:
   spliced film check <slug>                        # HyperFrames' check, cut to what to fix, each with its scene
   spliced film guide [<topic> [<arg>]]             # one short section: scenes, scene <type>, edits, motion, variables, check, craft, sound
   spliced film move <slug> <folder>                # put a film in one of the project's folders (- for none), renders too
-  spliced film mark <slug> <beat> <status> [--done "what changed"]
+  spliced film mark <slug> <beat> <status> [--done "what changed"]   # approved locks a scene: the person's
+  spliced film refs <slug> <beat> [--set k1,k2 | --add k | --remove k]  # the library scenes a beat borrows
   spliced film render <slug> [--beat <id>] [--scale 0.5] [--note "..."]
   spliced film render <slug> ... --background        # start it and return; then: spliced film render-status <slug>
   spliced film render <slug> [--quality draft|looks|delivery] [--variables '{"k": "v"}'] [--batch rows.json]   # HyperFrames
   spliced film sheet <slug> [--beat <id>] [--render <file>] [--out <jpg>]
   spliced film sound-done <slug> <note-id> --done "what changed"   # sound notes (see sound.py)
-  spliced film note <slug> <0:18.66 | beat> "note" [--by chat]    # pin a note to a moment (the Build view's N)
+  spliced film note <slug> <0:18.66 | beat> "note" [--by chat]    # pin a note to a moment (Studio's N)
   spliced film notes <slug> [--all]                                 # the pinned notes, open first
   spliced film note-done <slug> <id> --done "what changed"          # close one (records the render with the fix)
   spliced film done <slug> <id>... --done "what changed"            # close any notes: pinned, beat or sound ids
@@ -54,8 +55,11 @@ usage:
 
 Statuses: todo -> wip (being built) -> review (rendered, waiting for the person) -> changes (notes left) / approved.
 `mark ... --done` files the open note in the beat's log with what was changed, and clears it.
+An approved scene is locked: the person's "this scene is done". A note on it leaves it locked; ask the person before
+changing it (`film edit ... --unlock` once they say yes).
 """
-import datetime as dt, hashlib, json, os, re, stat, subprocess, sys, time
+import datetime as dt, hashlib, json, os, re, shutil, stat, subprocess, sys, time
+import html as htmllib
 
 import hf
 import paths
@@ -215,6 +219,13 @@ def _film_dir(slug, films_dir=None):
     return d
 
 
+def _lock_fields(b):
+    """A beat whose status is approved is locked: the person's "this scene is done". Who locked it and when, when the
+    app said so (update_beat)."""
+    locked = b.get("status") == "approved"
+    return {"locked": locked, "locked_at": b.get("locked_at") if locked else None, "locked_by": b.get("locked_by") if locked else None}
+
+
 def remotion_film(slug, films_dir=None):
     try:
         d = _film_dir(slug, films_dir)
@@ -236,7 +247,7 @@ def remotion_film(slug, films_dir=None):
             "refs": [r for r in b.get("refs", [])], "missing_refs": [r for r in b.get("refs", []) if r not in lib],
             "on_screen": b.get("on_screen", ""), "copy": b.get("copy", ""), "roles": b.get("roles", []),
             "sound": b.get("sound", ""), "notes": b.get("notes", ""), "cue": b.get("cue") or b["id"], "src": b.get("src", ""),
-            "vo": b.get("vo", ""), "act": b.get("act", ""),
+            "vo": b.get("vo", ""), "act": b.get("act", ""), "transition": b.get("transition", ""), **_lock_fields(b),
         })
     h = cues_hash(cues)
     code_t = max(newest_code(d), newest_code(os.path.dirname(cues_p)) if os.path.dirname(cues_p) != d else 0)
@@ -258,7 +269,7 @@ def remotion_film(slug, films_dir=None):
         "format": sb.get("format", "1920x1080"), "fps": sb.get("fps", 60), "profile": sb.get("profile", paths.DEFAULT_PROFILE), "style": sb.get("style", ""),
         "board": sb.get("board", ""), "composition": sb.get("composition", ""), "cues": rel(cues_p),
         "duration": cues.get("duration") or max([b["end"] or 0 for b in beats] or [0]),
-        "beats": beats, "renders": renders, "editable": True,
+        "beats": beats, "renders": renders, "editable": True, "code_t": code_t,
         "warnings": (lambda miss: [] if not miss else [f"beat {miss[0]} has no window in cues.json scenes"] if len(miss) == 1
                      else [f"{len(miss)} beats have no window in cues.json scenes yet (not built): {', '.join(miss[:3])}, ..."])([b["id"] for b in beats if b["start"] is None])
                     + [f"beat {b['id']}: unknown reference {r}" for b in beats for r in b["missing_refs"]],
@@ -358,8 +369,42 @@ def spec_frames(spec):
         if s.get("items"):
             words.append(" / ".join(map(str, s["items"])))
         frames.append({"n": i, "title": (words[0] if words else s["id"])[:60], "src": src, "prose": s.get("note", ""),
-                       "fields": {"scene": f"{s.get('type')}: " + " | ".join(words), "type": s.get("type", "")}})
+                       "fields": {"scene": f"{s.get('type')}: " + " | ".join(words), "type": s.get("type", ""), "words": " / ".join(words)}})
     return comps, frames
+
+
+HF_VARS = re.compile(r"""data-composition-variables\s*=\s*(?:'([^']*)'|"([^"]*)")""")
+HF_VALUES = re.compile(r"""data-variable-values\s*=\s*(?:'([^']*)'|"([^"]*)")""")
+
+
+def _attr_json(m, d):
+    try:
+        return json.loads(htmllib.unescape(m.group(1) or m.group(2) or "")) if m else d
+    except ValueError:
+        return d
+
+
+def hf_words(d, index_html):
+    """{composition id: the words it puts on screen}: the text variables each sub-composition declares
+    (data-composition-variables), with what its host in index.html sets them to (data-variable-values)."""
+    out = {}
+    for tag in re.findall(r"""<[a-z]+\s(?:[^>"']|"[^"]*"|'[^']*')*data-composition-src=(?:[^>"']|"[^"]*"|'[^']*')*>""", index_html):
+        a = dict(ATTR.findall(tag))
+        src = os.path.normpath(os.path.join(d, a.get("data-composition-src", "")))
+        if not src.startswith(os.path.normpath(d) + os.sep) or not os.path.isfile(src):
+            continue
+        with open(src, encoding="utf-8", errors="replace") as f:
+            declared = _attr_json(HF_VARS.search(f.read()), [])
+        values = _attr_json(HF_VALUES.search(tag), {})
+        words = []
+        for v in declared if isinstance(declared, list) else []:
+            if isinstance(v, dict) and v.get("type") == "string":
+                x = values.get(v.get("id"), v.get("default")) if isinstance(values, dict) else v.get("default")
+                if isinstance(x, str) and x.strip():
+                    words.append(x.strip())
+        if words:
+            out[a.get("data-composition-id") or a.get("id", "")] = " / ".join(words)
+    return out
 
 
 def hf_film(slug):
@@ -393,10 +438,14 @@ def hf_film(slug):
         return None
     root = re.search(r'data-composition-id="main"[^>]*data-duration="([\d.]+)"', html)
     ends = [c["start"] + c["dur"] for c in comps] or [0.0]
+    main = re.search(r"""<[a-z]+\s[^>]*data-composition-id=["']main["'][^>]*>""", html)   # a hand-written page says its size here
+    size = dict(ATTR.findall(main.group(0))) if main else {}
+    own = f'{size["data-width"]}x{size["data-height"]}' if size.get("data-width", "").isdigit() and size.get("data-height", "").isdigit() else ""
     duration = max(ends) if spec is not None or not root else float(root.group(1)) if comps else 0.0
     review = load_json(os.path.join(d, "review.json"), {}) or {}
     has_render = any(os.path.isdir(os.path.join(d, x)) and any(f.lower().endswith(VIDEO_EXT) for f in os.listdir(os.path.join(d, x))) for x in ("renders", "exports"))
-    used, beats = set(), []
+    used, beats, lib = set(), [], library()
+    said = hf_words(d, html) if spec is None else {}
     for i, c in enumerate(comps):
         fr = next((f for f in frames if f["src"] and os.path.basename(f["src"]) == os.path.basename(c["src"])), None)
         if fr is None and len(frames) == len(comps):
@@ -407,14 +456,16 @@ def hf_film(slug):
         f = (fr or {}).get("fields", {})
         rv = review.get("beats", {}).get(c["id"], {})
         built = has_render or f.get("status", "") in ("animated", "built", "done", "rendered")
-        beats.append({
+        in_film = f.get("words") or said.get(c["id"], "")
+        beats.append({**({"in_film": in_film} if in_film else {}),
             "id": c["id"], "n": i + 1, "title": (fr or {}).get("title") or c["id"].replace("-", " "),
             "start": c["start"], "end": nxt, "tail": c["start"] + c["dur"],
             "status": rv.get("status") or ("review" if built else "todo"), "stage": f.get("status", ""),
             "review": rv.get("review", ""), "log": rv.get("log", []), "refs": rv.get("refs", []),
-            "on_screen": f.get("scene", ""), "copy": f.get("voiceover", "").strip('"'), "roles": [x for x in [f.get("type"), f.get("beat")] if x],
+            "on_screen": f.get("scene", ""), "copy": rv.get("copy") or f.get("voiceover", "").strip('"'), "vo": rv.get("vo", ""), "roles": [x for x in [f.get("type"), f.get("beat")] if x],
             "sound": f.get("sfx", ""), "notes": (fr or {}).get("prose", ""), "src": c["src"], "cue": c["id"],
-            "transition_in": f.get("transition_in", ""), "blueprint": f.get("blueprint", ""), "missing_refs": [],
+            "transition_in": f.get("transition_in", ""), "blueprint": f.get("blueprint", ""),
+            "missing_refs": [r for r in rv.get("refs", []) if r not in lib], **_lock_fields(rv),
         })
     code_t = newest_code(d, skip=("review.json",))
     renders = []
@@ -429,9 +480,9 @@ def hf_film(slug):
     renders.sort(key=lambda r: r["mtime"], reverse=True)
     acts(beats)
     return {
-        "slug": slug, "engine": "hyperframes", "title": fm.get("title") or slug.replace("-", " ").capitalize(),
+        "slug": slug, "engine": "hyperframes", "title": review.get("title") or fm.get("title") or slug.replace("-", " ").capitalize(),
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
-        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": fm.get("board", ""), "composition": "main", "duration": duration,
+        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [own])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": fm.get("board", ""), "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
         "brief": brief or {},   # BRIEF.md's front matter, when the film has one
         "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md"])
@@ -535,7 +586,10 @@ def board_lines(beats, board_name):
 # Kept with the plan: storyboard.json "pins" (Remotion) or review.json "pins" (HyperFrames), a list of
 #   {"id", "t": film seconds, "beat": beat id at t, "render": "companion-v33.mp4", "note", "by": "person"|"chat"|"claude",
 #    "at", "status": "open"|"done", "done": "what changed", "done_at", "done_in": "companion-v34.mp4"}
-# "at" and "done_at" are local date and time to the second (the app shows both); a "done_at" from before is a date alone.
+# and, when given: "x", "y" (the spot on the picture, 0..1 from the left and from the top), "end" (a range note's end,
+# film seconds), "sent_at" (when the note was handed to an AI: Send in the app, `film watch`, or filed from the chat).
+# "at", "done_at" and "sent_at" are local date and time to the second (the app shows them); a "done_at" from before is a
+# date alone. As served (served_pins), each pin also says its "frame" (round(t * fps)) and its render's "version".
 def _pin_store(slug, p=None):
     p = p or (remotion_film(slug) or hf_film(slug))
     if not p:
@@ -569,7 +623,34 @@ def parse_time(x):
     return s
 
 
-def add_pin(slug, t, note, by="person", render=None, beat=None):
+def now_iso():
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def _spot(v, what):
+    """A fraction of the picture (0..1), clamped and rounded to 3 decimals."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what} is a fraction of the picture, 0 to 1, not {v!r}")
+    if f != f or isinstance(v, bool):
+        raise ValueError(f"{what} is a fraction of the picture, 0 to 1")
+    return round(max(0.0, min(1.0, f)), 3)
+
+
+def _range_end(p, t, end):
+    """A range note's end: film seconds after its start, held to the film's length."""
+    try:
+        e = float(end)
+    except (TypeError, ValueError):
+        raise ValueError(f"a range note's end is film seconds, not {end!r}")
+    e = round(min(e, p["duration"] or e), 3)
+    if not e > t:
+        raise ValueError(f"a range note ends after it starts ({fmt_t(t).strip()})")
+    return e
+
+
+def add_pin(slug, t, note, by="person", render=None, beat=None, x=None, y=None, end=None):
     p, path, doc = _pin_store(slug)
     if not str(note).strip():
         raise ValueError("a note needs some words")
@@ -577,17 +658,26 @@ def add_pin(slug, t, note, by="person", render=None, beat=None):
     render = render or (p["renders"][0]["name"] if p["renders"] else "")
     beat = beat or _beat_at(p, t, render)
     pin = {"id": note_id(), "t": t, "beat": beat, "render": render, "note": str(note).strip(), "by": by,
-           "at": dt.datetime.now().isoformat(timespec="seconds"), "status": "open"}
+           "at": now_iso(), "status": "open"}
+    if x is not None:
+        pin["x"] = _spot(x, "x")
+    if y is not None:
+        pin["y"] = _spot(y, "y")
+    if end is not None:
+        pin["end"] = _range_end(p, t, end)
+    if by == "chat":   # filed by the AI from the chat: it has the note already
+        pin["sent_at"] = pin["at"]
     doc.setdefault("pins", []).append(pin)
     doc["pins"].sort(key=lambda x: x["t"])
-    # a note on a rendered beat asks for a change, like the beat's own note box
+    # a note on a rendered beat asks for a change, like the beat's own note box. A locked (approved) beat stays
+    # locked: the AI asks the person before changing it.
     if beat and p["engine"] == "remotion":
         b = next((x for x in doc.get("beats", []) if x["id"] == beat), None)
-        if b and b.get("status") in ("review", "approved"):
+        if b and b.get("status") == "review":
             b["status"] = "changes"
     elif beat:
         rb = doc.setdefault("beats", {}).setdefault(beat, {})
-        if rb.get("status", "review") in ("review", "approved"):
+        if rb.get("status", "review") == "review":
             rb["status"] = "changes"
     write_json(path, doc)
     return pin
@@ -604,7 +694,7 @@ def update_pin(slug, pid, patch=None, done=None, done_in=None, delete=False, rep
     elif reply is not None:  # progress on a note that isn't fixed yet ("copy changed, voice pending"): it stays open
         pin.setdefault("replies", []).append({"at": dt.datetime.now().isoformat(timespec="seconds"), "by": by, "text": str(reply).strip()})
     elif done is not None:
-        pin.update({"status": "done", "done": done or "done", "done_at": dt.datetime.now().isoformat(timespec="seconds"),
+        pin.update({"status": "done", "done": done or "done", "done_at": now_iso(),
                     "done_in": done_in or (p["renders"][0]["name"] if p["renders"] else "")})
     else:
         for k, v in (patch or {}).items():
@@ -615,14 +705,173 @@ def update_pin(slug, pid, patch=None, done=None, done_in=None, delete=False, rep
                 pin["beat"] = _beat_at(p, pin["t"], pin.get("render"))
             elif k == "status" and v in ("open", "done"):
                 pin["status"] = v
-                if v == "open":
-                    for x in ("done", "done_at", "done_in"):
+                if v == "open":   # reopened: a new note for the AI again, with what was tried kept in its thread
+                    if pin.get("done"):
+                        dv = render_version(pin.get("done_in"))
+                        was = f" in v{dv}" if isinstance(dv, int) else ""
+                        pin.setdefault("replies", []).append({"at": now_iso(), "by": "person", "reopened": True,
+                                                              "text": f"Reopened: not fixed by \"{_clip(pin['done'], 160)}\"{was}"})
+                    for x in ("done", "done_at", "done_in", "sent_at"):
                         pin.pop(x, None)
+            elif k in ("x", "y"):
+                if v is None:
+                    pin.pop(k, None)
+                else:
+                    pin[k] = _spot(v, k)
+            elif k == "end":
+                if v is None:
+                    pin.pop("end", None)
+                else:
+                    pin["end"] = _range_end(p, pin["t"], v)
+            elif k == "sent":
+                _set_sent(pin, v)
             else:
-                raise ValueError(f"notes have note, t and status, not {k!r}")
+                raise ValueError(f"notes have note, t, status, x, y, end and sent, not {k!r}")
+        if "end" in pin and not pin["end"] > pin["t"]:
+            raise ValueError(f"a range note ends after it starts ({fmt_t(pin['t']).strip()})")
         lst.sort(key=lambda x: x["t"])
     write_json(path, doc)
     return lst
+
+
+def _set_sent(pin, sent):
+    if sent:
+        pin.setdefault("sent_at", now_iso())
+    else:
+        pin.pop("sent_at", None)
+
+
+# Notes that aren't pins have an id by what they are on: scene:<beat> (a note on a scene), words:<beat> (words changed
+# in the app) and sound:<id> (a sound note). What was handed over is kept beside them ("handed": {id: what it said}), so
+# one that changes afterwards is waiting again.
+HANDED = ("scene:", "words:", "sound:")
+
+
+def _said(p, key):
+    """What a note that isn't a pin says now, or None when there is no such note."""
+    kind, _, i = key.partition(":")
+    if kind == "sound":
+        return (sound_notes(p["slug"], p).get(i) or {}).get("note") or None
+    b = next((b for b in p["beats"] if b["id"] == i), None)
+    if not b:
+        return None
+    return (b.get("review") or None) if kind == "scene" else f"{b.get('copy') or ''}\n{b.get('vo') or ''}"
+
+
+def mark_sent(slug, ids, sent=True):
+    """Say that notes were handed to an AI (sent=True), or take that back. All or none: an id that isn't one of the
+    film's notes is said, and nothing is written. Returns the pins."""
+    p, path, doc = _pin_store(slug)
+    lst = doc.get("pins", [])
+    by_id = {x["id"]: x for x in lst}
+    ids = [str(i) for i in (ids or [])]
+    said = {i: _said(p, i) for i in ids if i.startswith(HANDED)}
+    missing = [i for i in ids if (said.get(i) is None if i.startswith(HANDED) else i not in by_id)]
+    if missing:
+        raise KeyError(f"no note {', '.join(missing)} on {slug}: {', '.join(by_id) or 'none yet'}")
+    for i in ids:
+        if i not in said:
+            _set_sent(by_id[i], sent)
+        elif sent:
+            doc.setdefault("handed", {})[i] = said[i]
+        else:
+            doc.get("handed", {}).pop(i, None)
+    if ids:
+        write_json(path, doc)
+    return lst
+
+
+def words_edited(slug, beat_id):
+    """The person changed a scene's words in the app: if the film shows others, that is a note for the AI. (Words an AI
+    planned and hasn't made yet are not.) Returns the production."""
+    p, path, doc = _pin_store(slug)
+    if beat_id not in doc.setdefault("edited", []):
+        doc["edited"].append(beat_id)
+        write_json(path, doc)
+    return production(slug)
+
+
+def drop_note(slug, key):
+    """Take back a note that isn't a pin: a scene's note or a sound note is removed, changed words go back to what the
+    film shows and says."""
+    p = production(slug)
+    if not p or _said(p, key) is None:
+        raise KeyError(f"no note {key} on {slug}")
+    kind, _, i = key.partition(":")
+    if kind == "sound":
+        update_sound_note(slug, i, {"note": ""})
+    elif kind == "scene":
+        update_beat(slug, i, {"review": ""})
+    else:
+        b = next(b for b in p["beats"] if b["id"] == i)
+        update_beat(slug, i, {"copy": b.get("in_film") or "", "vo": " / ".join(x.get("text", "") for x in b.get("spoken") or [])})
+
+
+# ---------- a note as the AI reads it: the exact place, the same everywhere notes are printed ----------
+def render_version(name):
+    """The version of the render a note was seen in: 3 for "demo-v3.mp4" (or "demo-v3-hook.mp4"), "live" for the live
+    preview, None when the name doesn't say."""
+    name = str(name or "")
+    if name.startswith("live"):
+        return "live"
+    m = re.search(r"-v(\d+)(?=[-.]|$)", os.path.basename(name))
+    return int(m.group(1)) if m else None
+
+
+def served_pins(p, lst=None):
+    """The pins as the app and the AI get them: each with its frame and its render's version (worked out, not stored)."""
+    fps = p.get("fps") or 30
+    out = []
+    for x in (p.get("pins", []) if lst is None else lst):
+        y = dict(x)
+        y["frame"] = round(float(x.get("t") or 0) * fps)
+        if x.get("end") is not None:
+            y["end_frame"] = round(float(x["end"]) * fps)
+        y["version"] = render_version(x.get("render"))
+        out.append(y)
+    return out
+
+
+def note_place(p, x):
+    """Where a note is, exactly: scene 2 "Online checkout", 0:07.20 (frame 216) in v4, at 66% across and 42% down."""
+    fps = p.get("fps") or 30
+    b = next((b for b in p["beats"] if b["id"] == x.get("beat")), None)
+    parts = [f"scene {b['n']} \"{_clip(b.get('title') or b['id'], 60)}\"" if b else "before the first scene"]
+    t = float(x.get("t") or 0)
+    if x.get("end") is not None:
+        e = float(x["end"])
+        parts.append(f"{fmt_t(t).strip()} to {fmt_t(e).strip()} (frames {round(t * fps)} to {round(e * fps)})")
+    else:
+        parts.append(f"{fmt_t(t).strip()} (frame {round(t * fps)})")
+    v = render_version(x.get("render"))
+    where = "the live preview" if v == "live" else f"v{v}" if v is not None else x.get("render") or ""
+    out = ", ".join(parts) + (f" in {where}" if where else "")
+    spot = [f"{round(x[k] * 100)}% {w}" for k, w in (("x", "across"), ("y", "down")) if isinstance(x.get(k), (int, float))]
+    if spot:
+        out += ", at " + " and ".join(spot)
+    return out
+
+
+def note_line(p, x, words=None):
+    """One note in the form an AI reads it, its id first so the commands that close it work:
+    [p3] scene 2 "Online checkout", 0:07.20 (frame 216) in v4, at 66% across and 42% down: Make the phone bigger."""
+    note = x.get("note", "") if words is None else words
+    line = f"[{x['id']}] {note_place(p, x)}: {note}"
+    if x.get("by") and x["by"] != "person":
+        line += f"  (from {x['by']})"
+    b = next((b for b in p["beats"] if b["id"] == x.get("beat")), None)
+    if x.get("status") != "done" and b and b.get("status") == "approved":
+        line += f"  Scene {b['n']} is LOCKED: ask the person before changing it."
+    reply = (x.get("replies") or [])[-1:]
+    if reply:
+        r = reply[0]
+        who = "the person" if r.get("by") in (None, "", "person") else r["by"]
+        line += f"  REOPENED by the person: {_clip(str(r.get('text') or '').removeprefix('Reopened: '), 200)}" if r.get("reopened") and x.get("status") != "done" \
+            else f"  last word from {who}: {_clip(r.get('text'), 140)}"
+    if x.get("status") == "done":
+        dv = render_version(x.get("done_in"))
+        line += f"  -> done in {('v' + str(dv)) if isinstance(dv, int) else x.get('done_in') or '?'}: {x.get('done')}"
+    return line
 
 
 def close_notes(slug, ids, done, done_in=None):
@@ -684,7 +933,8 @@ def _watch_file(slug):
 
 
 def watcher(slug):
-    """What a chat watching this film's notes is doing: {state: "waiting"|"working", at, notes} or None.
+    """What a chat watching this film's notes is doing: {state: "waiting"|"working", at, notes, by} or None
+    ("by": who is listening, when the watch said, e.g. "Claude Code in Terminal").
     "waiting" only counts while its heartbeat is fresh (the watch writes it every couple of seconds)."""
     w = load_json(_watch_file(slug), None)
     if not w or not w.get("at"):
@@ -694,7 +944,7 @@ def watcher(slug):
         return None
     if w.get("state") == "working" and age > 3 * 3600:
         return None
-    return {"state": w.get("state"), "at": w["at"], "notes": w.get("notes", [])}
+    return {"state": w.get("state"), "at": w["at"], "notes": w.get("notes", []), "by": str(w.get("by") or "")}
 
 
 def _note_keys(p):
@@ -1033,16 +1283,59 @@ def production(slug):
     p = remotion_film(slug) or hf_film(slug)
     if p:
         p["sound_notes"] = sound_notes(slug, p)
-        p["pins"] = pins(slug, p)
+        doc = _sound_store(slug, p)[1]
+        p["handed"], p["edited"] = doc.get("handed", {}), doc.get("edited", [])
+        p["pins"] = served_pins(p, pins(slug, p))
+        beat_changed(p)
         p["notes_mode"] = notes_mode(slug, p)
         p["watcher"] = watcher(slug)
         p["sound_stamp"] = sound_stamp(p)
     return p
 
 
+def _covers(r, b):
+    """Does this render show this beat? A whole render shows them all; a beat's render its beat; a run its beats."""
+    lab = r.get("beat")
+    if not lab:
+        return True
+    if lab == b["id"]:
+        return True
+    m = re.fullmatch(r"(\d+)-(\d+)", str(lab))
+    return bool(m) and int(m.group(1)) <= b["n"] <= int(m.group(2))
+
+
+def _beat_src(p, src):
+    """A beat's own source file, held inside the project: relative to the film's folder, else to the project."""
+    if not src or "#" in src:   # index.html#scene-x: a scene of a page every scene shares, not a file of its own
+        return None
+    for base in (os.path.join(ROOT, p["dir"]), ROOT):
+        try:
+            f = paths.inside(base, src)
+        except ValueError:
+            continue
+        if f.startswith(os.path.realpath(ROOT) + os.sep) and os.path.isfile(f):
+            return f
+    return None
+
+
+def beat_changed(p):
+    """Each beat's `changed`: epoch seconds of the newest of its own source file and the newest render that shows it,
+    None when neither is there. The app's "new since you looked"."""
+    for b in p["beats"]:
+        ts = []
+        f = _beat_src(p, b.get("src"))
+        if f:
+            ts.append(os.path.getmtime(f))
+        r = next((r for r in p.get("renders", []) if _covers(r, b)), None)   # renders are newest first
+        if r:
+            ts.append(r["mtime"])
+        b["changed"] = max(ts) if ts else None
+    return p
+
+
 def sound_stamp(p):
     """What the film's sound was last written from: the mtimes and sizes of its sound.json and takes.json (Remotion) or
-    index.html (HyperFrames). The Build view polls it and reloads the Sound panel when it changes, so a new mix is heard
+    index.html (HyperFrames). Studio polls it and reads the sound again when it changes, so a new mix is heard
     without a reload."""
     d = os.path.join(ROOT, p["dir"])
     files = ["sound.json", "takes.json"] if p.get("engine") == "remotion" else ["index.html"]
@@ -1054,6 +1347,160 @@ def sound_stamp(p):
         except OSError:
             pass
     return "|".join(out)
+
+
+# ---------- the picture's cuts against the music's beat grid ----------
+CUT_ON_BEAT = 0.035   # within this of a beat, a cut is on it
+CUT_OFF_BEAT = 0.080  # more than this off, a cut is flagged
+
+
+def hf_audio(d):
+    """The sounds a HyperFrames film's page plays: [(the <audio> tag's attributes, the file)], for the ones that have
+    a start and whose file is there."""
+    with open(os.path.join(d, "index.html"), encoding="utf-8") as f:
+        html = re.sub(r"<!--.*?-->", "", f.read(), flags=re.S)
+    out = []
+    for tag in re.findall(r"<audio\s[^>]*>", html):
+        a = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
+        if a.get("src") and "data-start" in a:
+            p = os.path.normpath(os.path.join(d, a["src"]))
+            if os.path.isfile(p):
+                out.append((a, p))
+    return out
+
+
+def full_render(p):
+    """The film's newest render of the whole of it, or None."""
+    for r in p["renders"]:
+        if not r.get("beat") and not (r.get("span") and r["span"][0] > 0.05):
+            return paths.abspath(r["file"])
+    return None
+
+
+# ---------- a film being made: what the app says while there is nothing to play yet ----------
+def _rendering_marker(slug):
+    return os.path.join(RENDER_JOBS, f"{slug}.now")
+
+
+def rendering(slug):
+    """Whether a render of this film is running: one started in the background, or any `film render` just now."""
+    if (render_job(slug) or {}).get("state") == "running":
+        return True
+    try:
+        with open(_rendering_marker(slug)) as f:
+            os.kill(int(f.read().strip()), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _untouched_starter(path, beat_id):
+    """Is this composition still the one `film kit` put there, with nothing written into it?"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return False
+    size = re.search(r'data-width="(\d+)" data-height="(\d+)"', text)
+    h1, line = re.search(r'<h1 id="title">(.*?)</h1>', text, re.S), re.search(r'<p id="line">(.*?)</p>', text, re.S)
+    if not (size and h1 and line):
+        return False
+    import hfkit
+    return text == hfkit.starter_beat("x".join(size.groups()), beat_id, htmllib.unescape(h1.group(1)), htmllib.unescape(line.group(1)))
+
+
+def making(slug, p=None):
+    """How far a film that is being made has come, read from its files: {slug, title, engine, exists, stage, n, m,
+    scenes}. stage is "waiting" (nothing of it yet), "planning" (a folder or a plan, no scene written), "building"
+    (n of m scenes: the one being written), "rendering" (a render is running) or "ready" (there is something to play:
+    a render, or a HyperFrames film whose scenes are all written, which plays from its code). scenes lists the plan's
+    scenes as {n, id, title, built}."""
+    if not isinstance(slug, str) or not SLUG_RE.match(slug) or ".." in slug:
+        raise KeyError(f"{slug!r} is not a film name")
+    p = p or production(slug)
+    d = os.path.join(ROOT, p["dir"]) if p else next((x for x in (hf_dirs().get(slug), os.path.join(FILMS_DIR, slug), os.path.join(VIDEOS_DIR, slug)) if x and os.path.isdir(x)), None)
+    engine = p["engine"] if p else ("remotion" if d and os.path.dirname(d) == os.path.normpath(FILMS_DIR) else "hyperframes" if d else paths.ENGINE)
+    out = {"slug": slug, "title": p["title"] if p else slug.replace("-", " ").capitalize(), "engine": engine,
+           "exists": bool(d), "stage": "waiting", "n": 0, "m": 0, "scenes": []}
+    if p and p["renders"]:
+        return {**out, "stage": "ready"}
+    if not d:
+        return out
+    out["stage"] = "planning"
+    beats = p["beats"] if p else []
+    if engine == "remotion":
+        built = [b["status"] != "todo" for b in beats]
+        scenes = [{"n": b["n"], "id": b["id"], "title": b["title"], "built": x} for b, x in zip(beats, built)]
+        done, total = sum(built), len(beats)
+        if done:
+            out["stage"] = "building"
+    else:
+        md = ""
+        if os.path.isfile(os.path.join(d, "STORYBOARD.md")):
+            with open(os.path.join(d, "STORYBOARD.md"), encoding="utf-8") as f:
+                md = f.read()
+        spec = os.path.isfile(os.path.join(d, "film.json"))
+        written = {}
+        for b in beats:
+            src = os.path.join(d, str(b.get("src") or "").split("#")[0])
+            written[b["id"]] = os.path.isfile(src) and (spec or not _untouched_starter(src, b["id"]))
+        scenes = [{"n": b["n"], "id": b["id"], "title": b["title"], "built": written[b["id"]]} for b in beats]
+        for fr in hf_frames(md)[len(beats):] if not spec else []:   # planned, with no host in the page yet
+            sid = os.path.splitext(os.path.basename(fr["src"] or f"scene-{fr['n']}"))[0]
+            if not any(x["id"] == sid for x in scenes):
+                scenes.append({"n": len(scenes) + 1, "id": sid, "title": fr["title"] or sid, "built": False})
+        done, total = sum(x["built"] for x in scenes), len(scenes)
+        if total and done == total:
+            out["stage"] = "ready"
+        elif done:
+            out["stage"] = "building"
+    out.update(scenes=scenes, m=total, n=min(done + 1, total) if out["stage"] == "building" else done)
+    if rendering(slug):
+        out["stage"] = "rendering"
+    return out
+
+
+def silent_map(slug):
+    """The sound map of a film with nothing to hear yet (one just built from its storyboard: no sound declared and no
+    render), so asking for it is not an error. None when there is something for sound.py to analyse, or no such film."""
+    p = production(slug)
+    if not p or full_render(p):
+        return None
+    d = os.path.join(ROOT, p["dir"])
+    if p["engine"] == "hyperframes":
+        if os.path.isfile(os.path.join(d, "index.html")) and hf_audio(d):
+            return None
+    elif (load_json(os.path.join(d, "sound.json")) or {}).get("tracks"):
+        return None
+    return {"slug": slug, "source": "", "duration": p.get("duration") or 0, "separated": False, "can_separate": False,
+            "tempo": None, "sections": [], "plan": None, "lanes": [], "notes": ["Nothing to hear yet."]}
+
+
+def sound_cuts(p, grid):
+    """Each scene cut (every beat's start after the first) against the beat grid of the sound map (sound.py's `tempo`):
+    [{n, beat_id, t, off_ms, bar, beat}], off_ms after (+) or before (-) the nearest beat. None without a tempo."""
+    import bisect
+    if not grid or not grid.get("beats"):
+        return None
+    beats, bars = grid["beats"], grid.get("bars") or []
+    out = []
+    for b in (p or {}).get("beats", [])[1:]:
+        t = b.get("start")
+        if t is None:
+            continue
+        i = min(range(len(beats)), key=lambda k: abs(beats[k] - t))
+        bar = bisect.bisect_right(bars, beats[i] + 1e-3)   # 1-based bar holding that beat (0: the pickup before bar 1)
+        out.append({"n": b["n"], "beat_id": b["id"], "t": round(float(t), 3), "off_ms": round((t - beats[i]) * 1000),
+                    "bar": bar, "beat": (i - int(grid.get("phase") or 0)) % 4 + 1})
+    return out
+
+
+def cut_line(c):
+    """cut into scene 4 at 0:16.00: 140 ms after the beat (bar 9, beat 1), flagged when more than 80 ms off."""
+    off = c["off_ms"]
+    where = "on the beat" if abs(off) <= CUT_ON_BEAT * 1000 else f"{abs(off)} ms {'after' if off > 0 else 'before'} the beat"
+    flag = "  OFF THE BEAT" if abs(off) > CUT_OFF_BEAT * 1000 else ""
+    return f"cut into scene {c['n']} at {fmt_t(c['t']).strip()}: {where} (bar {c['bar']}, beat {c['beat']}){flag}"
 
 
 # ---------- sound notes: notes on music ranges, voice ranges and single sound effects ----------
@@ -1101,7 +1548,7 @@ def update_sound_note(slug, nid, patch, done=None):
 #   {"tracks": {"music": {"label": "Score", "chosen": "f2-extended",
 #                         "takes": [{"id": "f2-extended", "name": "F2 extended", "file": "remotion/public/...wav",
 #                                    "dur": 69.66, "offset": 0, "note": "..."}]}}}
-# `chosen` is the take the film plays. Choosing one (Spliced Sound panel, Use) writes it into sound.json at once
+# `chosen` is the take the film plays. Choosing one (`film take-use`) writes it into sound.json at once
 # (the track's file and dur; the music track's name too), so the next render uses it, and the film's sound script
 # (remotion/scripts/score_sketch.py sound) keeps it when it rewrites sound.json.
 TAKES_NOTE = ("Alternatives for the film's sound tracks, keyed by sound.json track id. `chosen` is the take the film plays: "
@@ -1252,6 +1699,42 @@ def _mtime(relpath):
         return 0
 
 
+# "New since you looked": when the person last watched each scene, kept on this machine so any view (and a plug-in's Home)
+# can say which films have something new. The film screen reports it; a film never opened has nothing "new" yet.
+def _seen_file():
+    return os.path.join(paths.CACHE, "seen.json")
+
+
+def seen_scenes(slug):
+    d = load_json(_seen_file(), {}) or {}
+    return d.get(slug) if isinstance(d.get(slug), dict) else None
+
+
+def mark_scenes_seen(slug, beats):
+    """beats: {scene id: epoch seconds it was watched}. The later time wins."""
+    if not isinstance(slug, str) or not SLUG_RE.match(slug):
+        raise ValueError(f"{slug!r} is not a film name")
+    if not isinstance(beats, dict) or len(beats) > 2000:
+        raise ValueError("beats is {scene id: the time it was watched}")
+    d = load_json(_seen_file(), {}) or {}
+    have = d.get(slug) if isinstance(d.get(slug), dict) else {}
+    for k, v in beats.items():
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e11:
+            have[str(k)[:120]] = max(float(v), have.get(str(k)[:120], 0))
+    d[slug] = have
+    os.makedirs(paths.CACHE, exist_ok=True)
+    write_json(_seen_file(), d)
+    return have
+
+
+def new_scenes(slug, beats):
+    """The ids of the scenes changed since the person last watched them (not one still being built)."""
+    seen = seen_scenes(slug)
+    if seen is None:
+        return []
+    return [b["id"] for b in beats if b.get("changed") and seen.get(b["id"], 0) < b["changed"] - 0.5 and b.get("status") != "wip"]
+
+
 def summaries():
     out = []
     films = [production(s) for s in slugs()] + workspace_films()
@@ -1261,7 +1744,7 @@ def summaries():
         r0 = p["renders"][0] if p["renders"] else None
         out.append({k: p[k] for k in ("slug", "engine", "title", "dir", "folder", "message", "format", "duration", "board", "profile")} | {
             "beats": [{"id": b["id"], "n": b["n"], "title": b["title"], "start": b["start"], "end": b["end"], "status": b["status"], "review": bool(b["review"]),
-                       "ref": (b.get("refs") or [None])[0]} for b in p["beats"]],
+                       "ref": (b.get("refs") or [None])[0], "changed": b.get("changed")} for b in p["beats"]],
             "renders": len(p["renders"]), "latest": r0 and {"name": r0["name"], "file": r0["file"], "mtime": r0["mtime"], "stale": r0["stale"], "code_newer": r0["code_newer"]},
             # the newest render of the whole film, for the Build list's poster and hover preview; while there is none yet,
             # the newest render of one beat, marked partial (the card says which beat it shows)
@@ -1269,6 +1752,7 @@ def summaries():
                                       **({"partial": True, "beat": f["beat"], "span": f.get("span")} if f.get("beat") else {})})(
                 next((r for r in p["renders"] if not r.get("beat")), None) or next((r for r in p["renders"] if r.get("beat")), None)),
             "pins": len([x for x in p.get("pins", []) if x.get("status") != "done"]),
+            "new": new_scenes(p["slug"], p["beats"]), "looked": max((seen_scenes(p["slug"]) or {}).values(), default=None),
             "updated": max([r0["mtime"] if r0 else 0, _mtime(p["storyboard"])]),
             **({"workspace": p["workspace"]} if p.get("workspace") else {}),
         })
@@ -1333,8 +1817,34 @@ def _sb_path(slug):
     return os.path.join(_film_dir(slug), "storyboard.json")
 
 
-def update_beat(slug, beat_id, patch, done=None):
-    """Set status / review (and the script's copy / vo) on a beat. With `done`, file the open review note in the beat's log first."""
+MAX_REFS = 6   # the scenes one beat borrows, at most
+
+
+def check_refs(refs, had=()):
+    """A beat's references as given: a list of library scene keys (film/sNN or uploads/<id>), each one there (or one the
+    beat had already, so a reference since removed doesn't block the rest), at most MAX_REFS, each once. ValueError with
+    a sentence naming the one that isn't."""
+    if isinstance(refs, str):
+        refs = [x for x in refs.split(",")]
+    if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
+        raise ValueError("refs is a list of library scenes, like [\"acme-launch/s04\", \"uploads/<id>\"]")
+    refs = list(dict.fromkeys(r.strip() for r in refs if r.strip()))
+    if len(refs) > MAX_REFS:
+        raise ValueError(f"a scene borrows at most {MAX_REFS} references, not {len(refs)}")
+    global _LIB
+    _LIB = None   # read the library again: a film may have come in since
+    lib = library()
+    for r in refs:
+        if r not in lib and r not in had:
+            raise ValueError(f"{r} is not a scene in the library or the uploads ({paths.CLI} board find <words> finds one)")
+    return refs
+
+
+def update_beat(slug, beat_id, patch, done=None, by="person"):
+    """Set status / review (and the script's copy / vo, and the scenes it borrows, refs) on a beat. With `done`, file
+    the open review note in the beat's log first. Setting approved locks the beat (locked_at, locked_by: `by`); any
+    other status unlocks it. A note on a locked beat leaves it locked (the AI asks the person before changing it)."""
+    patch = dict(patch)
     if "status" in patch and patch["status"] not in STATUSES:
         raise ValueError(f"status must be one of {', '.join(STATUSES)}")
     p = production(slug)
@@ -1342,6 +1852,8 @@ def update_beat(slug, beat_id, patch, done=None):
         raise KeyError(f"no film called {slug}")
     if not any(b["id"] == beat_id for b in p["beats"]):
         raise KeyError(f"{slug} has no beat {beat_id}: {', '.join(b['id'] for b in p['beats'])}")
+    if "refs" in patch:
+        patch["refs"] = check_refs(patch["refs"], next(x for x in p["beats"] if x["id"] == beat_id).get("refs") or ())
     latest = p["renders"][0]["name"] if p["renders"] else ""
     if p["engine"] == "remotion":
         path = _sb_path(slug)
@@ -1351,12 +1863,21 @@ def update_beat(slug, beat_id, patch, done=None):
         path = os.path.join(ROOT, p["review_file"])
         sb = load_json(path, {}) or {}
         b = sb.setdefault("beats", {}).setdefault(beat_id, {})
+    was = next(x for x in p["beats"] if x["id"] == beat_id)["status"]
+    if was == "approved" and patch.get("status") == "changes" and patch.get("review"):
+        del patch["status"]   # a note on a locked scene doesn't unlock it
     if done is not None:
         b.setdefault("log", []).append({"at": today(), "render": latest, "note": b.get("review", ""), "done": done})
         b["review"] = ""
-    for k in ("status", "review", "copy", "vo"):
+    for k in ("status", "review", "copy", "vo", "refs"):
         if k in patch:
             b[k] = patch[k]
+    if "status" in patch:
+        if patch["status"] == "approved" and not (was == "approved" and b.get("locked_at")):
+            b["locked_at"], b["locked_by"] = now_iso(), str(by or "person")
+        elif patch["status"] != "approved":
+            b.pop("locked_at", None)
+            b.pop("locked_by", None)
     if p["engine"] != "remotion":
         for k in [k for k, v in b.items() if v in ("", [], None)]:
             del b[k]
@@ -1390,21 +1911,32 @@ def board_beats(items):
         while bid in seen:
             bid = f"{bid}-{i + 1}"
         seen.add(bid)
-        out.append({"id": bid, "title": it.get("beat") or (s["title"] if s else bid), "ref": it.get("id") or "", "ref_title": s["title"] if s else "",
-                    "length": round(max(1.0, (s["end"] - s["start"]) if s else 3.0), 1), "note": it.get("note", "")})
+        said = " ".join((it.get("note") or "").split()[:7]).rstrip(".,:;")   # a scene of a sketch is named by what happens
+        out.append({"id": bid, "title": it.get("beat") or said or (s["title"] if s else f"Scene {i + 1}"), "ref": it.get("id") or "", "ref_title": s["title"] if s else "",
+                    "length": round(max(1.0, (s["end"] - s["start"]) if s else 3.0), 1), "note": it.get("note", ""),
+                    "copy": it.get("copy", ""), "vo": it.get("vo", "")})
     return out
 
 
-def new_from_board(slug, board_name, items=None, profile=None, folder=None, style=None):
-    """Start a Remotion film from a board. Its folder: the one given, else the board's, else the one work here belongs in."""
+def new_from_board(slug, board_name, items=None, profile=None, folder=None, style=None, brief=None, unique=False):
+    """Start a film from a board, with the project's engine. Its folder: the one given, else the board's, else the one
+    work here belongs in. unique: take the next free name (<slug>-2) rather than refuse a taken one (the app's Build the
+    film, where the name comes from the storyboard)."""
     slug = slugify(slug, 48)
     if not slug:
         raise ValueError("give the film a slug, e.g. search-launch")
     if folder not in (None, "") and paths.clean_folder(folder) not in paths.FOLDER_NAMES:
         raise ValueError(f"no folder called {folder!r} ({', '.join(sorted(paths.FOLDER_NAMES)) or f'the project has none: {paths.CLI} folders add <folder>'})")
-    d = _film_dir(slug)
-    if os.path.exists(os.path.join(d, "storyboard.json")):
-        raise FileExistsError(f"{rel(d)}/storyboard.json already exists")
+    hyper = paths.ENGINE == "hyperframes"
+    taken = lambda x: (os.path.exists(os.path.join(_film_dir(x), "storyboard.json"))
+                       or any(os.path.exists(os.path.join(hf_dir(x), f)) for f in ("index.html", "film.json", "STORYBOARD.md")))
+    if unique:
+        base, n = slug, 2
+        while taken(slug):
+            slug, n = f"{base[:44]}-{n}", n + 1
+    d = hf_dir(slug) if hyper else _film_dir(slug)
+    if taken(slug):
+        raise FileExistsError(f"{rel(d)} already exists")
     bd = find_board(board_name) if items is None else (load_json(paths.state_file(), {}) or {}).get("boards", {}).get(board_name)
     if items is None:
         if bd is None:
@@ -1415,33 +1947,239 @@ def new_from_board(slug, board_name, items=None, profile=None, folder=None, styl
     if folder is None:
         folder = (bd or {}).get("folder") if (bd or {}).get("folder") in paths.FOLDER_NAMES else paths.here_folder()
     folder = paths.clean_folder(folder)
-    lib = library()
-    beats, seen, t, scenes = [], set(), 0.0, {}
-    for i, it in enumerate(items):
-        s = lib.get(it.get("id"))
-        bid = slugify(it.get("beat") or "") or f"b{i + 1:02d}"
-        while bid in seen:
-            bid = f"{bid}-{i + 1}"
-        seen.add(bid)
-        length = round(max(1.0, (s["end"] - s["start"]) if s else 3.0), 1)
-        scenes[bid] = [round(t, 3), round(t + length, 3)]
-        t += length
-        beats.append({"id": bid, "title": it.get("beat") or (s["title"] if s else bid), "refs": [it["id"]] if it.get("id") else [],
-                      "on_screen": it.get("note", ""), "copy": "", "roles": [], "sound": "", "status": "todo", "review": "", "log": []})
+    brief = brief or (bd or {}).get("brief") or {}
+    fmt = "1080x1920" if str(brief.get("aspect", "")).replace("x", ":") == "9:16" else "1920x1080"
+    scenes = board_beats(items)
+    if hyper:
+        return _new_hf(slug, d, board_name or slug, scenes, style, folder, fmt)
+    beats, windows, t = [], {}, 0.0
+    for b in scenes:
+        windows[b["id"]] = [round(t, 3), round(t + b["length"], 3)]
+        t += b["length"]
+        beats.append({"id": b["id"], "title": b["title"], "refs": [b["ref"]] if b["ref"] else [],
+                      "on_screen": b["note"], "copy": b["copy"], **({"vo": b["vo"]} if b["vo"] else {}),
+                      "roles": [], "sound": "", "status": "todo", "review": "", "log": []})
     os.makedirs(d, exist_ok=True)
     sb = {
-        "_note": "The plan, beat by beat: Spliced's Build view pairs it with every render (spliced open, Build). "
+        "_note": "The plan, beat by beat: Spliced's Studio pairs it with every render (spliced open, Build). "
                  "Beat id = its key in cues.json scenes. Statuses: todo, wip, review, changes, approved. "
                  "`review` is the person's open note; resolve it with `spliced film mark <slug> <beat> review --done \"...\"`.",
         "title": board_name or slug, "board": board_name, "style": style, "profile": profile or paths.DEFAULT_PROFILE, "composition": "", "fps": 60,
-        "format": "1920x1080", "message": "", "beats": beats, **({"folder": folder} if folder else {}),
+        "format": fmt, "message": "", "beats": beats, **({"folder": folder} if folder else {}),
     }
     write_json(os.path.join(d, "storyboard.json"), sb)
     cp = os.path.join(d, "cues.json")
     if not os.path.exists(cp):
         write_json(cp, {"_note": "Every time in the film, in film seconds. Seeded from the reference scenes' lengths: put the cuts on the beat grid. Beat ids in storyboard.json = keys in scenes.",
-                        "duration": round(t, 3), "scenes": scenes})
+                        "duration": round(t, 3), "scenes": windows})
     return production(slug)
+
+
+def _new_hf(slug, d, title, scenes, style, folder, fmt):
+    """A HyperFrames film written as code, one clip per scene of the storyboard, each beside the scene it borrows."""
+    import hfkit
+    if not scenes:
+        raise ValueError(f"the board {title!r} has no beats yet")
+    clips = [{"id": b["id"], "length": b["length"], "heading": b["copy"] or b["title"], "line": b["note"] if b["copy"] else ""} for b in scenes]
+    hfkit.write(d, film_profile({"profile": style}, d), style, fmt, title=title, first=scenes[0]["id"], beats=clips)
+    hf._write(os.path.join(d, "STORYBOARD.md"), hfkit.board_storyboard(title, fmt, style, title, scenes))
+    review = {b["id"]: {**({"refs": [b["ref"]]} if b["ref"] else {}), **{k: b[k] for k in ("copy", "vo") if b[k]}} for b in scenes}
+    write_json(os.path.join(d, "review.json"), {"beats": {k: v for k, v in review.items() if v}})
+    if folder:
+        move_film(slug, folder)
+    return production(slug)
+
+
+# ---------- deleting a film: to the Trash, never a hard delete ----------
+_IMPORTS = re.compile(r"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"](\.[^'"]*)['"]""")
+
+
+def _trash_home():
+    """Where a deleted film goes: the macOS Trash (SPLICED_TRASH names another folder, as the tests do)."""
+    given = paths.env("TRASH")
+    if given:
+        return given
+    if sys.platform != "darwin":
+        raise ValueError("Deleting a film moves it to the macOS Trash, so it works on a Mac only. Elsewhere, remove its folder yourself")
+    return os.path.expanduser("~/.Trash")
+
+
+def _into(text, spec, base, d):
+    """Does the import `spec`, written in a file in `base`, reach into the folder d?"""
+    to = os.path.normpath(os.path.join(base, spec))
+    return to == d or to.startswith(d + os.sep)
+
+
+def _unregistered(slug, d):
+    """remotion/src/Root.tsx without the film's imports and compositions: its new text, or None when it names nothing of
+    the film's. Left in, the import of a folder that is gone would stop every other film from rendering. ValueError when
+    something else needs the film's code."""
+    src = os.path.join(paths.REMOTION, "src")
+    root_tsx = os.path.join(src, "Root.tsx")
+    for dp, dirs, files in os.walk(src):
+        dirs[:] = [x for x in dirs if os.path.join(dp, x) != d and x != "node_modules"]
+        for f in files:
+            p = os.path.join(dp, f)
+            if p != root_tsx and f.endswith((".ts", ".tsx", ".js", ".jsx")):
+                with open(p, encoding="utf-8", errors="replace") as h:
+                    text = h.read()
+                if any(_into(text, m, dp, d) for m in _IMPORTS.findall(text)):
+                    raise ValueError(f"{rel(p)} uses this film's code. Ask your AI to move what it uses out of {rel(d)}/, then delete the film")
+    try:
+        with open(root_tsx, encoding="utf-8") as h:
+            was = h.read()
+    except OSError:
+        return None
+    names, text = set(), was
+    for m in list(re.finditer(r"""^import\s+([^;'"]*?)\s+from\s+['"](\.[^'"]*)['"];?[ \t]*\n""", was, re.M)):
+        if _into(was, m.group(2), src, d):
+            names |= {part.split()[-1] for part in re.sub(r"[{}]", ",", m.group(1)).split(",") if part.strip()}
+            text = text.replace(m.group(0), "")
+    used = lambda s: any(re.search(rf"(?<![\w$.]){re.escape(n)}(?![\w$])", s) for n in names)
+    text = re.sub(r"[ \t]*<(?:Composition|Still)\b(?:(?!<(?:Composition|Still)\b).)*?/>[ \t]*\n?", lambda m: "" if used(m.group(0)) else m.group(0), text, flags=re.S)
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    if used(code) or any(_into(text, m, src, d) for m in _IMPORTS.findall(code)):
+        raise ValueError(f"{rel(root_tsx)} uses this film in a way Spliced can't take out. Ask your AI to remove it there, then delete the film")
+    return None if text == was else text
+
+
+def _delete_plan(slug):
+    """(film, [what goes to the Trash], Root.tsx's new text or None). Changes nothing."""
+    if not isinstance(slug, str) or not SLUG_RE.match(slug) or ".." in slug:
+        raise KeyError(f"no film called {slug}")
+    p = production(slug)
+    if not p:
+        raise KeyError(f"no film called {slug}")
+    if (render_job(slug) or {}).get("state") == "running":
+        raise ValueError(f"{p['title']} is rendering now. Delete it when the render is done")
+    home, root_tsx = paths.render_home(), None
+    gone = []
+    if p["engine"] == "remotion":
+        d = _film_dir(slug)
+        root_tsx = _unregistered(slug, d)
+        gone = [d, os.path.join(paths.PUBLIC_FILMS, slug)]
+        # (a worktree's renders go to the main checkout: they stay there while it has the film too)
+        homes = [ROOT] + ([home] if home != ROOT and not os.path.isdir(os.path.join(home, os.path.relpath(d, ROOT))) else [])
+        longer = [_render_name(x) for x in os.listdir(FILMS_DIR) if x.startswith(slug + "-")]
+        for h in homes:
+            for out in dict.fromkeys(paths.renders_dir(f, h) for f in ["", *sorted(paths.FOLDER_NAMES)]):
+                for f in sorted(os.listdir(out)) if os.path.isdir(out) else []:
+                    side = os.path.join(out, os.path.splitext(f)[0] + ".json")
+                    if not _render_name(slug).match(f):
+                        continue
+                    of = (load_json(side) or {}).get("slug")
+                    if of == slug or (not of and not any(x.match(f) for x in longer)):   # not "demo-two"'s, which "demo" begins
+                        gone += [os.path.join(out, f), side]
+    else:
+        d = hf_dir(slug)
+        gone = [d]
+        there = os.path.join(home, os.path.relpath(d, ROOT))
+        if home != ROOT and not any(os.path.isfile(os.path.join(there, f)) for f in ("index.html", "film.json")):
+            gone.append(there)
+    return p, [x for x in dict.fromkeys(gone) if os.path.lexists(x)], root_tsx
+
+
+def _delete_ops(p, state):
+    """What the project's boards, collections and moments held of the film, as operations that take it out."""
+    mine, board = f"@{p['slug']}/", p.get("board")
+    ops = [{"op": "collection.remove", "name": n, "uid": x["uid"]} for n, c in state["collections"].items() for x in c["items"] if x["key"].startswith(mine)]
+    ops += [{"op": "moment.remove", "uid": m["uid"]} for m in state["moments"] if m["key"].startswith(mine)]
+    ops += [{"op": "review.set", "key": k, "patch": {"fav": None, "verdict": None, "note": None}} for k in state["reviews"] if k.startswith(mine)]
+    # its storyboard goes with it (left, Studio would show the film again as a sketch), unless another film is from it too
+    if board in state["boards"] and not any(x.get("board") == board and x["slug"] != p["slug"] for x in summaries()):
+        ops.append({"op": "board.delete", "name": board})
+    return ops
+
+
+def delete_film(slug, state):
+    """Move a film to the Trash: its folder, assets, renders and versions. {slug, title, trashed, files, ops}: `ops`
+    are for the caller to apply to the project's state. What was taken out of it is written beside the files
+    (deleted.json), so the whole film can be put back by hand."""
+    if not plugins.allows("delete"):
+        raise ValueError(plugins.refused("delete"))
+    p, gone, root_tsx = _delete_plan(slug)
+    ops = _delete_ops(p, state)
+    trash = _trash_home()
+    base = os.path.join(trash, f"{slug} (Spliced film {dt.datetime.now():%Y-%m-%d %H.%M.%S})")
+    dest, n = base, 2
+    while True:
+        try:
+            os.makedirs(dest)
+            break
+        except FileExistsError:
+            dest, n = f"{base} {n}", n + 1
+    main, moved = paths.render_home(), []
+    try:
+        for src in gone:
+            inside = src == ROOT or src.startswith(ROOT + os.sep)
+            to = os.path.join(dest, os.path.relpath(src, ROOT) if inside else os.path.join("main checkout", os.path.relpath(src, main)))
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.move(src, to)
+            moved.append((to, src))
+        keys = f"@{slug}/"
+        write_json(os.path.join(dest, "deleted.json"), {
+            "slug": slug, "title": p["title"], "project": ROOT, "files": [rel(x) for x in gone],
+            "boards": {o["name"]: state["boards"][o["name"]] for o in ops if o["op"] == "board.delete"},
+            "collections": {n: [x for x in c["items"] if x["key"].startswith(keys)] for n, c in state["collections"].items() if any(x["key"].startswith(keys) for x in c["items"])},
+            "moments": [m for m in state["moments"] if m["key"].startswith(keys)],
+            "reviews": {k: v for k, v in state["reviews"].items() if k.startswith(keys)}})
+        if root_tsx is not None:
+            at = os.path.join(paths.REMOTION, "src", "Root.tsx")
+            shutil.copy2(at, os.path.join(dest, "Root.tsx before"))
+            with open(at, "w", encoding="utf-8") as f:
+                f.write(root_tsx)
+    except OSError as e:
+        for to, src in reversed(moved):
+            shutil.move(to, src)
+        raise ValueError(f"the film couldn't be moved to the Trash, and is where it was: {e}")
+    return {"slug": slug, "title": p["title"], "trashed": dest, "files": [rel(x) for x in gone], "ops": ops}
+
+
+def rename_film(slug, title):
+    """Give a film another title: what the app and the commands call it. Its folder and slug stay, so nothing that names
+    them breaks. A Remotion film's title is in its storyboard.json; a HyperFrames film's is kept in its review.json,
+    over the one in STORYBOARD.md or film.json. {slug, title, before}"""
+    title = " ".join(str(title or "").split())
+    if not title or len(title) > 120 or not title.isprintable():
+        raise ValueError("A title is 1 to 120 characters")
+    p = production(slug)
+    if not p:
+        raise KeyError(f"no film called {slug}")
+    before = p["title"]
+    if title != before:
+        path, doc = _sound_store(slug, p)
+        doc["title"] = title
+        write_json(path, doc)
+        plugins.renamed(slug, title)
+    return {"slug": slug, "title": title, "before": before}
+
+
+def cmd_rename(a):
+    try:
+        r = rename_film(a.slug, a.title)
+    except (KeyError, ValueError) as e:
+        sys.exit(str(e).strip("'\""))
+    print(f"{r['before']} is now {r['title']} ({r['slug']}: the folder keeps its name)")
+
+
+def cmd_delete(a):
+    import board, toolbox_state as ts
+    try:
+        if a.dry_run:
+            p, gone, root_tsx = _delete_plan(a.slug)
+            print(f"{p['title']} ({a.slug}) would go to the Trash:\n  " + "\n  ".join(rel(x) for x in gone)
+                  + ("\nand its lines in remotion/src/Root.tsx would be taken out." if root_tsx is not None else ""))
+            return
+        r = delete_film(a.slug, ts.load())
+    except (KeyError, ValueError) as e:
+        sys.exit(str(e).strip("'\"") + ".")
+    if r["ops"]:
+        if board.server():   # the app is running: it makes the change, so every open page follows
+            import urllib.request
+            urllib.request.urlopen(board.URL + "/api/ops", json.dumps({"by": board.BY, "ops": r["ops"]}).encode(), timeout=10).read()
+        else:
+            ts.save(ts.apply(ts.load(), r["ops"], by=board.BY)[0])
+    print(f"{r['title']} is in the Trash: {r['trashed']}")
 
 
 def move_film(slug, folder):
@@ -1538,6 +2276,8 @@ def cmd_status(a):
     print()
     for b in p["beats"]:
         print(f"{b['n']:>2}. [{b['status']:<8}] {b['id']:<22} {fmt_t(b['start'])}-{fmt_t(b['end'])}  {b['title']}")
+        if b.get("locked"):
+            print("       LOCKED: ask the person before changing this scene")
         for r in b["refs"]:
             s = lib.get(r)
             print(f"       ref {r}: {s['title'] if s else 'NOT IN LIBRARY'}")
@@ -1567,11 +2307,9 @@ def cmd_status(a):
         print(f"\nNotes: AUTO. Open notes are yours to fix as they come in. When you're done with them, keep listening: "
               f"run `{paths.CLI} film watch {p['slug']}` in the background; it returns with the next notes.")
     if op:
-        nb = {b["id"]: b for b in p["beats"]}
         print(f"\nOpen notes at a moment ({len(op)}; close each with `{paths.CLI} film note-done {p['slug']} <id> --done \"...\"`):")
         for x in op:
-            b = nb.get(x.get("beat"))
-            print(f"  [{x['id']}] {fmt_t(x['t'])} beat {b['n'] if b else '?'} {x.get('beat') or ''} (seen in {x.get('render') or '?'}, from {x.get('by', 'person')}): {x['note']}")
+            print(f"  {note_line(p, x)}")
     todo = [b for b in p["beats"] if b["status"] in ("changes",)] or [b for b in p["beats"] if b["status"] in ("todo", "wip")]
     if todo:
         print(f"\nNext: beat {todo[0]['n']} `{todo[0]['id']}` ({todo[0]['status']})")
@@ -1733,6 +2471,22 @@ def _assets_lines(slug):
     return out
 
 
+def _plan_line(b, words, lib):
+    """A beat's plan in one line, for an AI that no longer sees it on screen: what is on screen (when the words above
+    aren't it), the motion roles, the change into it, and the scenes it borrows with their titles."""
+    out = []
+    if b.get("on_screen") and b["on_screen"] != words:
+        out.append(f"on screen \"{_clip(b['on_screen'], 140)}\"")
+    if b.get("roles"):
+        out.append("roles " + ", ".join(map(str, b["roles"])))
+    tr = b.get("transition_in") or b.get("transition")
+    if tr:
+        out.append(f"in {_clip(tr, 40)}")
+    if b.get("refs"):
+        out.append("refs " + ", ".join(f"{r} \"{_clip((lib.get(r) or {}).get('title') or 'not in the library', 40)}\"" for r in b["refs"][:MAX_REFS]))
+    return "; ".join(out)
+
+
 def context(slug, limit=CONTEXT_LIMIT):
     """Everything a new session needs to pick a film up, as plain text of about 3k tokens: the plan, open notes by beat,
     the cues, a map of the film's files, its assets and sound, and the next commands. Built from what `film status`
@@ -1781,17 +2535,26 @@ def context(slug, limit=CONTEXT_LIMIT):
         else:
             bid = next((b["id"] for b in reversed(p["beats"]) if b["start"] is not None and t is not None and t >= b["start"] - 0.001), None)
         pin = pin_beat.get(nid) if kind == "note" else None
-        reply = (pin or {}).get("replies", [])[-1:] if pin else []
-        line = (f"[{nid}] {fmt_t(t).strip()} " if kind == "note" else f"[{nid}] beat note: " if kind == "beat" else f"[{nid}] sound {fmt_t(t).strip()}: ")
-        line += _clip(note, 260) + (f"  (in {pin['render']})" if pin and pin.get("render") else "") + (f"  reply: {_clip(reply[0].get('text'), 100)}" if reply else "")
+        if pin:
+            line = note_line(p, pin, _clip(note, 260))
+        else:
+            line = (f"[{nid}] beat note: " if kind == "beat" else f"[{nid}] sound {fmt_t(t).strip()}: ") + _clip(note, 260)
         (under.setdefault(bid, []) if bid in nb else other).append(line)
     n_open = sum(map(len, under.values())) + len(other)
     cues = load_json(os.path.join(ROOT, p["cues"]), {}) or {} if p.get("cues") else {}
     L += ["", f"Beats ({n_open} open note{'s' if n_open != 1 else ''}; ids in [brackets]):"]
-    shown = 0
+    shown, act, lib = 0, None, library()
+    several_acts = len({b.get("act") for b in p["beats"]}) > 1 or any(b.get("act") not in (None, "", "Film") for b in p["beats"])
     for b in p["beats"]:
+        if several_acts and b.get("act") != act:
+            act = b.get("act")
+            L.append(f"  {act}:")
         words = b.get("copy") or b.get("on_screen") or ""
-        L.append(f"{b['n']:>2}. {b['id']}  {fmt_t(b['start']).strip()}-{fmt_t(b['end']).strip()}  [{b['status']}]" + (f"  \"{_clip(words, 140)}\"" if words else ""))
+        L.append(f"{b['n']:>2}. {b['id']}  {fmt_t(b['start']).strip()}-{fmt_t(b['end']).strip()}  [{b['status']}]" + (f"  \"{_clip(words, 140)}\"" if words else "")
+                 + ("  LOCKED: ask the person before changing this scene" if b.get("locked") else ""))
+        plan = _plan_line(b, words, lib)
+        if plan:
+            L.append(f"      plan: {plan}")
         if b.get("vo"):
             L.append(f"      vo: \"{_clip(b['vo'], 120)}\"")
         for c in _beat_cues(cues, b) if cues else []:
@@ -1822,14 +2585,15 @@ def context(slug, limit=CONTEXT_LIMIT):
         L.append(f"  ... {len(files) - 25} more files")
     if p["engine"] == "remotion":
         L += [""] + _assets_lines(slug)
-    first = next((b for b in p["beats"] if under.get(b["id"])), None) or next((b for b in p["beats"] if b["status"] in ("changes", "todo", "wip")), None)
+    first = next((b for b in p["beats"] if under.get(b["id"]) and not b.get("locked")), None) or next((b for b in p["beats"] if b["status"] in ("changes", "todo", "wip")), None)
     bid = first["id"] if first else "<beat>"
     L += ["", "Next:",
           f"  render one beat:     {cli} film render {slug} --beat {bid} --fixes <note ids> --note \"what changed\" --background",
           f"  then:                {cli} film render-status {slug}, and look: {cli} film sheet {slug} --beat {bid}",
           f"  file the person's feedback: {cli} film note {slug} <0:12.50 | beat> \"...\" --by chat",
           f"  close fixed notes:   {cli} film done {slug} <ids> --done \"what changed\"   (partly done: {cli} film note-reply {slug} <id> \"...\")",
-          f"  set a beat's status: {cli} film mark {slug} <beat> wip|review"]
+          f"  set a beat's status: {cli} film mark {slug} <beat> wip|review   (approved is the person's lock: ask before changing a locked scene)",
+          f"  a beat's references: {cli} film refs {slug} <beat> --add <film/sNN>"]
     text = "\n".join(L)
     if len(text) > limit:
         cut = text[:limit].rsplit("\n", 1)[0]
@@ -2065,11 +2829,24 @@ def cmd_edit(a):
                 ops = json.load(f)
         else:
             ops = parse_ops(a.edit)
-        done, r = hf.edit_film(d, ops, lambda spec: film_profile(spec, d))
+        p = hf_film(a.slug)
+        locked = {b["id"]: b["n"] for b in (p or {}).get("beats", []) if b.get("locked")}
+        unlocked = []
+        done, r = hf.edit_film(d, ops, lambda spec: film_profile(spec, d), locked=locked, unlock=a.unlock, unlocked=unlocked)
     except (hf.SpecError, ValueError, OSError) as e:
         sys.exit(f"{a.slug}: {e}")
     print(f"{a.slug}: " + "; ".join(done))
     print(f"{r['scenes']} scenes, {r['duration']:g}s" + (f"; missing media: {', '.join(r['missing'])}" if r["missing"] else ""))
+    for sid in dict.fromkeys(unlocked):   # changed with the person's yes: no longer the scene they locked
+        try:
+            update_beat(a.slug, sid, {"status": "wip"})
+            print(f"unlocked scene {locked[sid]} ({sid}): it is wip now, for the person to look at again")
+        except KeyError:
+            pass
+    film_ops = [o for o in (ops if isinstance(ops, list) else [ops]) if isinstance(o, dict) and o.get("op") == "film"]
+    rest = [sid for sid in locked if sid not in unlocked]
+    if rest and any(set((o.get("set") or {})) & {"theme", "motion", "profile", "format"} for o in film_ops):
+        print(f"! this changes how locked scenes look too ({', '.join(rest)}): tell the person")
 
 
 def cmd_check(a):
@@ -2113,7 +2890,16 @@ def cmd_guide(a):
     print(hfguide.guide(a.topic, a.arg, prof))
 
 
+LOCK_REFUSED = "Only the person locks or unlocks a scene, in the app"
+
+
 def cmd_mark(a):
+    if getattr(a, "agent", False):
+        p = production(a.slug) or sys.exit(f"no film called {a.slug} ({paths.CLI} film list)")
+        b = next((x for x in p["beats"] if x["id"] == a.beat), None)
+        if a.status == "approved" or (b and b["status"] == "approved" and a.status != "approved"):
+            sys.exit(f"{LOCK_REFUSED}" + (f": scene {b['n']} ({b['id']}) is locked; ask the person before changing it." if b and b["status"] == "approved" else
+                                           ". Set todo, wip or review as you work."))
     p = update_beat(a.slug, a.beat, {"status": a.status}, done=a.done)
     b = next(x for x in p["beats"] if x["id"] == a.beat)
     print(f"{a.slug}/{a.beat}: {b['status']}" + (" (note filed in the log)" if a.done is not None else ""))
@@ -2186,6 +2972,102 @@ def render_progress(slug):
             **({"file": made[-1].strip()} if made and j["state"] == "done" else {})}
 
 
+# ---------- the sizes a film exports at (the app's Export sheet, `film render --resolution`) ----------
+def film_size(p):
+    """The film's own size (width, height): its format, else its page's, else 1920x1080."""
+    m = re.match(r"(\d+)x(\d+)", str(p.get("format") or ""))
+    if not m and p["engine"] == "hyperframes":
+        try:
+            with open(os.path.join(hf_dir(p["slug"]), "index.html"), encoding="utf-8", errors="replace") as f:
+                page = f.read()
+            w, h = (re.search(rf'data-{k}="(\d+)"', page) for k in ("width", "height"))
+            return (int(w.group(1)), int(h.group(1))) if w and h else (1920, 1080)
+        except OSError:
+            pass
+    return (int(m.group(1)), int(m.group(2))) if m else (1920, 1080)
+
+
+def _preset(w, h, short):
+    """HyperFrames' name for an output size it can render larger than the page (--resolution), or None."""
+    shape = "landscape" if w * 9 == h * 16 else "portrait" if w * 16 == h * 9 else "square" if w == h else None
+    return shape and {1080: shape, 1440: f"{shape}-1440p", 2160: f"{shape}-4k"}.get(short)
+
+
+def export_sizes(p):
+    """[{id, label, width, height, own}]: 720p, 1080p and 4K where the film's size allows (by its shorter side, the
+    shape kept, even whole pixels), and its own size. Remotion renders any of them. HyperFrames renders larger only by
+    a whole multiple (its --resolution); a smaller one is the full render scaled down."""
+    w, h = film_size(p)
+    short, out = min(w, h), []
+    for side in sorted({720, 1080, 2160, short}):
+        W, H = w * side / short, h * side / short
+        if any(abs(x - round(x)) > 1e-6 or round(x) % 2 for x in (W, H)) and side != short:
+            continue
+        if p["engine"] == "hyperframes" and side > short and (side % short or not _preset(w, h, side)):
+            continue
+        out.append({"id": "4k" if side == 2160 else f"{side}p", "label": "4K" if side == 2160 else f"{side}p", "width": round(W), "height": round(H), "own": side == short})
+    return out
+
+
+def video_size(path):
+    """A video's (width, height), or None when it can't be read."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", path],
+                           capture_output=True, text=True, timeout=30)
+        w, h = r.stdout.strip().split(",")[:2]
+        return int(w), int(h)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def export_info(slug, file=""):
+    """What the Export sheet shows: the sizes, the film's length, and the size of the render on screen (`file`, one of
+    the film's whole renders) when it can be saved as it is."""
+    p = production(slug)
+    if not p:
+        raise KeyError(f"no film called {slug}")
+    r = next((r for r in p["renders"] if r["file"] == file and not r.get("beat")), None)
+    size = None
+    if r:
+        path = paths.media(r["file"])
+        size = video_size(path) if path else None
+    return {"sizes": export_sizes(p), "duration": p.get("duration"), "render": {"file": r["file"], "width": size[0], "height": size[1]} if size else None}
+
+
+def _wanted_size(a, p):
+    """The size `--resolution` names, or None without it."""
+    wanted = str(getattr(a, "resolution", None) or "").lower()
+    if not wanted:
+        return None
+    sizes = export_sizes(p)
+    got = next((x for x in sizes if x["id"] == wanted), None)
+    if not got:
+        sys.exit(f"{a.slug} renders at {', '.join(x['id'] for x in sizes)}, not {wanted!r}")
+    return got
+
+
+def _export_choice(a):
+    """What was chosen in the Export sheet, for plug-ins' rendered(): {resolution, options: {row: choice}} or None."""
+    try:
+        options = json.loads(getattr(a, "export_options", None) or "null")
+    except ValueError:
+        options = None
+    if options is None and not getattr(a, "resolution", None):
+        return None
+    return {"resolution": str(getattr(a, "resolution", None) or "").lower(), "options": options if isinstance(options, dict) else {}}
+
+
+def _scaled_down(out, size):
+    """HyperFrames has no smaller render: the full one, scaled to size in its place."""
+    tmp = out + ".scaled.mp4"
+    print(f"$ (ffmpeg) scaling to {size['width']}x{size['height']}", flush=True)
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out, "-vf", f"scale={size['width']}:{size['height']}:flags=lanczos", "-c:v", "libx264", "-crf", "16",
+                        "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp])
+    if r.returncode or not os.path.exists(tmp):
+        sys.exit("the render couldn't be scaled to that size")
+    os.replace(tmp, out)
+
+
 def render_in_background(a):
     """Start `film render` as its own process and return at once. One at a time per film. Either engine."""
     remotion_film(a.slug) or _hf_known(a.slug) or sys.exit(_no_film(a.slug))
@@ -2196,7 +3078,8 @@ def render_in_background(a):
     args = [a.slug, "--scale", str(a.scale), "--pad", str(a.pad)]
     batch = getattr(a, "batch", None)
     for flag, v in (("--beat", a.beat), ("--note", a.note), ("--fixes", a.fixes), ("--done", a.done), ("--quality", getattr(a, "quality", None)),
-                    ("--variables", getattr(a, "variables", None)), ("--batch", os.path.abspath(batch) if batch else None)):   # (the job runs from the project)
+                    ("--variables", getattr(a, "variables", None)), ("--batch", os.path.abspath(batch) if batch else None),
+                    ("--resolution", getattr(a, "resolution", None)), ("--export-options", getattr(a, "export_options", None))):   # (the job runs from the project)
         if v:
             args += [flag, str(v)]
     jid = hashlib.sha1(f"{a.slug}{time.time()}".encode()).hexdigest()[:6]
@@ -2279,11 +3162,11 @@ def _after_render(a, name, span):
         print(f"  {paths.CLI} film note-reply {a.slug} <id> \"done so far, what's left\"")
 
 
-def _rendered(out, slug, engine, v, label, span, sidecar, batch=None, row=None):
+def _rendered(out, slug, engine, v, label, span, sidecar, batch=None, row=None, export=None):
     """A render is finished: the plug-ins that finish renders get it (plugins.rendered), once, in the process that
     rendered it (a --background render runs this file again in a process of its own, and only that one calls it)."""
     plugins.rendered(os.path.abspath(out), {
-        "slug": slug, "engine": engine, "version": v, "beat": label, "span": list(span) if span else None, "file": rel(out),
+        **({"export": export} if export else {}), "slug": slug, "engine": engine, "version": v, "beat": label, "span": list(span) if span else None, "file": rel(out),
         "sidecar": rel(sidecar) if sidecar else None, "project": ROOT, "batch": batch, "row": row})
 
 
@@ -2328,6 +3211,10 @@ def hf_render(a):
         sys.exit(f"HyperFrames can't run here: it needs Node.js 22 or newer (npx fetches the HyperFrames command line). {paths.CLI} doctor says what to install")
     quality, batch, given = getattr(a, "quality", None) or ("draft" if a.scale < 1 else "looks"), getattr(a, "batch", None), getattr(a, "variables", None)
     span, label = _render_span(p, a.beat, a.pad)
+    size = _wanted_size(a, p)
+    if size and batch:
+        sys.exit("--resolution is for one video, not --batch")
+    own = min(film_size(p))
     out_dir = os.path.join(paths.render_home(), os.path.relpath(d, ROOT), "renders")
     os.makedirs(out_dir, exist_ok=True)
     v = max([r["version"] for r in p["renders"] if r["version"]], default=0) + 1
@@ -2358,6 +3245,8 @@ def hf_render(a):
         args += ["--variables", json.dumps(variables)]
     if batch:
         args += ["--batch", os.path.abspath(batch)]
+    if size and min(size["width"], size["height"]) > own:
+        args += ["--resolution", _preset(*film_size(p), min(size["width"], size["height"]))]
     cmd = hfcli.argv(*args)
     print("$ (hyperframes) " + " ".join(cmd), flush=True)
     r = subprocess.run(cmd, cwd=d, env=hfcli.env())
@@ -2377,22 +3266,38 @@ def hf_render(a):
         return
     if r.returncode or not os.path.exists(out):
         sys.exit("render failed")
+    if size and min(size["width"], size["height"]) < own:
+        _scaled_down(out, size)
     write_json(os.path.join(out_dir, name + ".json"), {
         "slug": a.slug, "version": v, "file": rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"),
+        **({"size": [size["width"], size["height"]]} if size else {}),
         "engine": "hyperframes", "quality": quality, "beat": label, "span": span, "fps": p["fps"], "git": git_rev(),
         "note": a.note or "", "beats": {b["id"]: [b["start"], b["end"]] for b in p["beats"] if b["start"] is not None},
         **({"variables": variables} if variables is not None else {}),
     })
-    _rendered(out, a.slug, "hyperframes", v=v, label=label, span=span, sidecar=os.path.join(out_dir, name + ".json"))
+    _rendered(out, a.slug, "hyperframes", v=v, label=label, span=span, sidecar=os.path.join(out_dir, name + ".json"), export=_export_choice(a))
     print(f"\n{rel(out)}  (v{v}{', beat ' + label if a.beat else ''}, {quality})")
     _after_render(a, name, span)
     _worktree_line()
-    print(f"See it beside its plan in Spliced's Build view ({paths.CLI} open).")
+    print(f"See it beside its plan in Spliced's Studio ({paths.CLI} open).")
 
 
 def cmd_render(a):
     if getattr(a, "background", False):
         return render_in_background(a)
+    mark = _rendering_marker(a.slug) if SLUG_RE.match(str(a.slug)) else None   # so the app can say a render is running
+    try:
+        if mark:
+            os.makedirs(RENDER_JOBS, exist_ok=True)
+            with open(mark, "w") as f:
+                f.write(str(os.getpid()))
+        return _render_now(a)
+    finally:
+        if mark and os.path.isfile(mark):
+            os.remove(mark)
+
+
+def _render_now(a):
     p = remotion_film(a.slug)
     if p is None:
         if _hf_known(a.slug):
@@ -2403,6 +3308,9 @@ def cmd_render(a):
     comp = p["composition"] or sys.exit("set \"composition\" in storyboard.json to the composition id registered in remotion/src/Root.tsx")
     fps = p["fps"]
     span, label = _render_span(p, a.beat, a.pad)
+    size = _wanted_size(a, p)
+    if size:
+        a.scale = min(size["width"], size["height"]) / min(film_size(p))
     import kit   # without its packages npx would fetch whatever Remotion is newest and fail far from the cause: put them in first
     if kit.packages()["state"] != "ok" and not kit.install_packages():
         sys.exit(f"Remotion's packages aren't installed in {rel(paths.REMOTION)}/, so nothing was rendered ({paths.CLI} kit packages)")
@@ -2426,11 +3334,11 @@ def cmd_render(a):
         "scale": a.scale, "beat": label, "span": span, "fps": fps, "cues_hash": cues_hash(cues), "git": git_rev(),
         "note": a.note or "", "beats": {b["id"]: [b["start"], b["end"]] for b in p["beats"] if b["start"] is not None},
     })
-    _rendered(out, a.slug, "remotion", v=v, label=label, span=span, sidecar=os.path.join(out_dir, name + ".json"))
+    _rendered(out, a.slug, "remotion", v=v, label=label, span=span, sidecar=os.path.join(out_dir, name + ".json"), export=_export_choice(a))
     print(f"\n{rel(out)}  (v{v}{', beat ' + label if a.beat else ''})")
     _after_render(a, name, span)
     _worktree_line()
-    print(f"Pair it with the storyboard: {paths.CLI} film sheet {a.slug}" + (f" --beat {a.beat}" if a.beat and ".." not in a.beat else "") + "   or Spliced's Build view.")
+    print(f"Pair it with the storyboard: {paths.CLI} film sheet {a.slug}" + (f" --beat {a.beat}" if a.beat and ".." not in a.beat else "") + "   or Spliced's Studio.")
 
 
 def _fit(im, W, H):
@@ -2581,6 +3489,43 @@ def cmd_takes(a):
     print(f"\n* = chosen. Use another: {paths.CLI} film take-use " + a.slug + " <track> <take id>")
 
 
+def _beat_arg(p, beat):
+    """A beat by its id or its number."""
+    b = next((x for x in p["beats"] if x["id"] == beat or str(x["n"]) == str(beat)), None)
+    if not b:
+        raise KeyError(f"{p['slug']} has no beat {beat}: {', '.join(x['id'] for x in p['beats'])}")
+    return b
+
+
+def refs_lines(p, b, lib=None):
+    lib = lib if lib is not None else library()
+    if not b.get("refs"):
+        return [f"scene {b['n']} ({b['id']}) borrows no reference"]
+    return [f"scene {b['n']} ({b['id']}) borrows:"] + [f"  {r}: {(lib.get(r) or {}).get('title') or 'NOT IN LIBRARY'}" for r in b["refs"]]
+
+
+def cmd_refs(a):
+    """The library scenes a beat borrows: read them, or set, add or remove one (where Build reads them: storyboard.json
+    for Remotion, review.json for HyperFrames)."""
+    p = production(a.slug) or sys.exit(f"no film called {a.slug} ({paths.CLI} film list)")
+    b = _beat_arg(p, a.beat)
+    refs = list(b.get("refs") or [])
+    if a.set is not None:
+        refs = [x.strip() for x in a.set.split(",") if x.strip()]
+    for k in a.add or []:
+        refs += [k.strip()] if k.strip() not in refs else []
+    for k in a.remove or []:
+        if k.strip() not in refs:
+            sys.exit(f"scene {b['n']} ({b['id']}) doesn't borrow {k.strip()}: " + (", ".join(refs) or "it borrows none"))
+        refs.remove(k.strip())
+    if a.set is not None or a.add or a.remove:
+        if b.get("locked"):
+            print(f"! scene {b['n']} is locked: ask the person before changing what it borrows")
+        p = update_beat(a.slug, b["id"], {"refs": refs})
+        b = _beat_arg(p, b["id"])
+    print("\n".join(refs_lines(p, b)))
+
+
 def cmd_note(a):
     p = production(a.slug) or sys.exit(f"no film called {a.slug}")
     try:
@@ -2596,11 +3541,10 @@ def cmd_note(a):
 
 def cmd_notes(a):
     p = production(a.slug) or sys.exit(f"no film called {a.slug}")
-    for x in p.get("pins", []):
+    for x in sorted(p.get("pins", []), key=lambda x: x.get("status") == "done"):   # open first, each in film order
         if x.get("status") == "done" and not a.all:
             continue
-        done = f"  -> done in {x.get('done_in') or '?'}: {x.get('done')}" if x.get("status") == "done" else ""
-        print(f"[{x['id']}] {fmt_t(x['t'])} {x.get('beat') or '?':<28} {x.get('render') or '':<22} {x.get('by', '')}: {x['note']}{done}")
+        print(note_line(p, x))
 
 
 def cmd_note_done(a):
@@ -2622,6 +3566,7 @@ def cmd_watch(a):
     wf = _watch_file(a.slug)
     seen = set((load_json(wf, {}) or {}).get("seen", []))
     t0, last_new, pending = time.time(), None, {}
+    by = " ".join(str(a.by or "").split())[:60]
     while True:
         p = production(a.slug)
         if p["notes_mode"] == "auto":
@@ -2630,18 +3575,25 @@ def cmd_watch(a):
                     pending[key] = (kind, nid, t, text); last_new = time.time()
         if pending and time.time() - last_new >= a.quiet:
             break
-        write_json(wf, {"state": "waiting", "at": time.time(), "pid": os.getpid(), "seen": sorted(seen)})
+        write_json(wf, {"state": "waiting", "at": time.time(), "pid": os.getpid(), "seen": sorted(seen), "by": by})
         if a.timeout and time.time() - t0 > a.timeout:
             print(f"{a.slug}: no new notes in {a.timeout:.0f}s")
             return
         time.sleep(2)
     seen |= set(pending)
-    write_json(wf, {"state": "working", "at": time.time(), "pid": os.getpid(), "seen": sorted(seen), "notes": [v[1] for v in pending.values()]})
+    write_json(wf, {"state": "working", "at": time.time(), "pid": os.getpid(), "seen": sorted(seen), "notes": [v[1] for v in pending.values()], "by": by})
     print(f"{len(pending)} new note{'s' if len(pending) > 1 else ''} on {a.slug} (auto mode):")
+    by_id = {x["id"]: x for x in p.get("pins", [])}
     for kind, nid, t, text in sorted(pending.values(), key=lambda v: v[2] or 0):
-        print(f"  [{nid}] {kind} at {fmt_t(t)}: {text}")
+        print(f"  {note_line(p, by_id[nid])}" if kind == "note" and nid in by_id else f"  [{nid}] {kind} at {fmt_t(t)}: {text}")
+    sent = [v[1] for v in pending.values() if v[0] == "note" and v[1] in by_id and not by_id[v[1]].get("sent_at")]
+    if sent:   # handed to this AI: the app says so
+        try:
+            mark_sent(a.slug, sent)
+        except KeyError:   # one was deleted meanwhile
+            pass
     print(f"\nFix them the /make-film way (`{paths.CLI} film status {a.slug}` for the plan), close each in the render "
-          f"that fixes it (--fixes) or with `{paths.CLI} film done`, then run `{paths.CLI} film watch {a.slug}` in the background again.")
+          f"that fixes it (--fixes) or with `{paths.CLI} film done`, then run `{paths.CLI} film watch {a.slug}{f' --by "{by}"' if by else ''}` in the background again.")
 
 
 def cmd_assets(a):
@@ -2680,14 +3632,27 @@ def main():
     s.add_argument("--folder", help="one of the project's folders (default: the board's, or the folder you are in)"); s.set_defaults(fn=cmd_new)
     s = sub.add_parser("move", help="put a film in one of the project's folders (- for none); its renders move with it")
     s.add_argument("slug"); s.add_argument("folder"); s.set_defaults(fn=cmd_move)
-    s = sub.add_parser("mark"); s.add_argument("slug"); s.add_argument("beat"); s.add_argument("status", choices=STATUSES)
-    s.add_argument("--done", help="what you changed: files the open note in the beat's log and clears it"); s.set_defaults(fn=cmd_mark)
+    s = sub.add_parser("rename", help="give a film another title (its folder and slug stay)")
+    s.add_argument("slug"); s.add_argument("title"); s.set_defaults(fn=cmd_rename)
+    s = sub.add_parser("delete", help="move a film to the Trash: its folder, assets, renders and versions (--dry-run says what)")
+    s.add_argument("slug"); s.add_argument("--dry-run", action="store_true"); s.set_defaults(fn=cmd_delete)
+    s = sub.add_parser("mark", help="set a beat's status; approved locks the scene (the person's), any other unlocks it")
+    s.add_argument("slug"); s.add_argument("beat"); s.add_argument("status", choices=STATUSES)
+    s.add_argument("--done", help="what you changed: files the open note in the beat's log and clears it")
+    s.add_argument("--agent", action="store_true", help="an AI marking as it works: never locks or unlocks a scene (approved)"); s.set_defaults(fn=cmd_mark)
+    s = sub.add_parser("refs", help="the library scenes a beat borrows (at most 6): read them, or --set, --add, --remove")
+    s.add_argument("slug"); s.add_argument("beat", help="the beat's id or number")
+    s.add_argument("--set", help="the whole list, comma-separated (\"\" for none): film/s04,uploads/<id>")
+    s.add_argument("--add", action="append", help="one more scene (film/sNN or uploads/<id>)")
+    s.add_argument("--remove", action="append", help="a scene it no longer borrows"); s.set_defaults(fn=cmd_refs)
     s = sub.add_parser("render"); s.add_argument("slug"); s.add_argument("--beat", help="a beat id, or a run of beats: first..last (ids or numbers, e.g. 1..2)"); s.add_argument("--scale", type=float, default=0.5)
     s.add_argument("--pad", type=float, default=0.5, help="seconds of context either side of a beat"); s.add_argument("--note")
     s.add_argument("--fixes", help="the notes this render fixes (note, beat or sound note ids, comma-separated): closed as done in it")
     s.add_argument("--done", help="what changed, filed with the notes in --fixes (default: --note)")
     s.add_argument("--background", action="store_true", help="start it and return at once (then: render-status)")
     s.add_argument("--quality", choices=HF_QUALITY, help="HyperFrames: draft (fast, the default), looks, or delivery (the final); --scale 1 means looks")
+    s.add_argument("--resolution", help="720p, 1080p, 4k or the film's own, where its size allows (instead of --scale)")
+    s.add_argument("--export-options", help=argparse.SUPPRESS)   # what a plug-in's rows in the Export sheet chose, for its rendered()
     s.add_argument("--variables", help="HyperFrames: a JSON object of the film's variables for this render")
     s.add_argument("--batch", help="HyperFrames: a JSON list of variable rows, one video per row, into renders/<slug>-batch-N/"); s.set_defaults(fn=cmd_render)
     s = sub.add_parser("render-status", help="how the film's background render is going: running, finished or failed, with the end of its log")
@@ -2696,7 +3661,8 @@ def main():
     s.add_argument("slug"); s.add_argument("mode", nargs="?", choices=NOTE_MODES); s.set_defaults(fn=cmd_mode)
     s = sub.add_parser("watch", help="auto mode: wait for the person's next notes, print them and return (run it in the background)")
     s.add_argument("slug"); s.add_argument("--quiet", type=float, default=8, help="seconds without a new note before returning (notes typed in a burst come together)")
-    s.add_argument("--timeout", type=float, default=0, help="give up after this many seconds (0: wait as long as it takes)"); s.set_defaults(fn=cmd_watch)
+    s.add_argument("--timeout", type=float, default=0, help="give up after this many seconds (0: wait as long as it takes)")
+    s.add_argument("--by", default="", help='who is listening, shown to the person, e.g. "Claude Code in Terminal"'); s.set_defaults(fn=cmd_watch)
     s = sub.add_parser("done", help="close the person's notes (pinned, beat or sound note ids) with what changed")
     s.add_argument("slug"); s.add_argument("ids", nargs="+"); s.add_argument("--done", required=True); s.add_argument("--render", help="the render with the fix (default: newest)")
     s.set_defaults(fn=lambda a: (lambda r: (print(f"{a.slug}: closed {', '.join(r[0]) or 'nothing'}"), r[1] and sys.exit(f"no note called {', '.join(r[1])}")))(close_notes(a.slug, a.ids, a.done, a.render)))
@@ -2734,7 +3700,8 @@ def main():
     s.add_argument("--all", action="store_true", help="bring every code film's kit up to date"); s.set_defaults(fn=cmd_kit)
     s = sub.add_parser("edit", help="change a film.json film in small steps, then compile it (JSON edits, or: set|retime|move|remove ...)")
     s.add_argument("slug"); s.add_argument("edit", nargs="*", help="an edit: JSON, or e.g. set fast value=17 / retime fast 2.5 / move fast after open")
-    s.add_argument("--file", help="edits from a JSON file (- for stdin)"); s.set_defaults(fn=cmd_edit)
+    s.add_argument("--file", help="edits from a JSON file (- for stdin)")
+    s.add_argument("--unlock", action="store_true", help="the person said yes: change a locked (approved) scene, and unlock it"); s.set_defaults(fn=cmd_edit)
     s = sub.add_parser("check", help="HyperFrames' check of a film (lint, layout, contrast, timing), in a few lines")
     s.add_argument("slug"); s.add_argument("--limit", type=int, default=8); s.add_argument("--all", action="store_true", help="every finding, also the ones a compiled film always has")
     s.add_argument("--timeout", type=int, default=600); s.set_defaults(fn=cmd_check)

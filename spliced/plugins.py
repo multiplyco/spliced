@@ -16,7 +16,7 @@ is imported when a command, the server or the MCP server needs it, and may defin
   WEB = ["web/acme.js", "web/acme.css"]
       Files the page loads, beside the module: JavaScript and CSS only, served at /app/plugins/<plugin>/<file> with
       the app's own headers and guard, and loaded before app.js (CSS in the head). /api/info lists them. They reach the
-      app through web/core.js: SP.slot (places in Build, "build.new" among them), SP.view (a view of its own, with a
+      app through web/core.js: SP.slot (places in Studio, "build.new" among them), SP.view (a view of its own, with a
       link in the sidebar), SP.sidebarItem, SP.topItem, SP.context, and KB.add in keys.js (docs/plugins.md, In the app).
   MCP_TOOLS = [{"name", "description", "schema", "command": fn(arguments) -> [command, args...], "timeout", "after"}]
       Tools for an agent. Each runs the `spliced` command its function returns, as Spliced's own tools do; a
@@ -316,6 +316,9 @@ def analytics():
 CAPABILITIES = {   # what allows(capability) is asked about, and how a refusal says it
     "stock": "Pictures and footage from the free libraries (stock) aren't available in this copy of Spliced",
     "voice": "A voice made by a service (generated voice-over) isn't available in this copy of Spliced",
+    "delete": "Films can't be deleted in this copy of Spliced",
+    "folder": "A film's folder can't be opened in this copy of Spliced",      # the page only: its menus and ⌘K
+    "finder": "Renders aren't shown in Finder in this copy of Spliced",       # the page only; Export still reveals its file
 }
 
 
@@ -350,6 +353,18 @@ def rendered(path, info):
         _call(name, fn, path, dict(info))
         if len(_FAILED) > before:
             print(f"! The plug-in {name!r} couldn't finish with the render: {_FAILED[-1][1]}. The render is kept as it is.", file=sys.stderr)
+
+
+def renamed(slug, title):
+    """Tell every plug-in that a film has a new title (renamed(slug, title)): from the app, the command or an agent.
+    Each one's failure is said on stderr and in the doctor, and the new title stays."""
+    for name, fn in hooks("renamed"):
+        if not callable(fn):
+            continue
+        before = len(_FAILED)
+        _call(name, fn, slug, title)
+        if len(_FAILED) > before:
+            print(f"! The plug-in {name!r} couldn't take the film's new title: {_FAILED[-1][1]}. The title is changed.", file=sys.stderr)
 
 
 def agents_md(cli):

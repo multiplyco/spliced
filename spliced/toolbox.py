@@ -54,12 +54,18 @@ number in /api/boot.js and .cache/server.json, "preview"), sandboxed, and nothin
 Data: .cache/library.json, built by `spliced library` (run it after changing breakdowns) and served as
 /api/library.js; the server builds it itself when it is missing or older than the breakdowns.
 
-The Build view pairs films in production with their renders (storyboard beat <-> render slice <-> reference scenes).
+Studio pairs films in production with their renders (storyboard beat <-> render slice <-> reference scenes).
 Its data comes live from film.py: Remotion films in remotion/src/films/<slug>/storyboard.json and the
 HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in .cache/frames.
   GET  /api/productions, /api/productions/<slug>, /api/frame?file=&t=&w=   POST /api/productions   PATCH .../beats/<id>
   PATCH /api/productions/<slug> {notes_mode: auto|manual}   (who picks up the notes: spliced film mode / watch)
-  POST /api/productions/<slug>/pins {t, note, render?}   PATCH/DELETE .../pins/<id> {note?, t?, status?, done?}  (notes at a moment)
+  POST /api/productions/<slug>/pins {t, note, render?, x?, y?, end?}   PATCH/DELETE .../pins/<id> {note?, t?, status?, done?,
+       x?, y?, end?, sent?}  (notes at a moment)   POST .../pins/sent {ids, sent}  (notes handed to an AI)
+       (sent and DELETE also take scene:<beat>, words:<beat>, sound:<id>: a scene's note, changed words, a sound note)
+  POST /api/productions/<slug>/seen {beats: {id: epoch}}  (scenes watched; GET /api/productions serves "new" and "looked" per film)
+  PATCH .../beats/<id> {status?, review?, copy?, vo?, refs?, by?}   (approved locks the scene: locked_at, locked_by)
+  GET  /api/productions/<slug>/making   how far a film being made has come, also before there is one
+  POST /api/productions/<slug>/rename {title}   another title for a film (spliced film rename)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
   POST /api/assets/upload (raw file; X-Filename, X-Film)   the person's own files into a film (from the computer)
   GET  /api/stock/search?q=&kind=photo|video&source=   POST /api/stock/get {id, film, name?}   free footage (stock.py)
@@ -137,13 +143,22 @@ SOUND_LOCKS = {}
 
 def sound_map(slug, separate=False, force=False):
     """Run sound.py (its own environment: numpy, librosa) and return the cached sound map."""
+    quiet = film.silent_map(slug)   # nothing to analyse yet: no need to run anything
+    if quiet:
+        return quiet
     lock = SOUND_LOCKS.setdefault(slug, threading.Lock())
     with lock:
         cmd = ["uv", "run", "--quiet", paths.tool("sound"), "analyze", slug] + (["--separate"] if separate else []) + (["--force"] if force else [])
         r = __import__("subprocess").run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1800)
         if r.returncode:
             raise RuntimeError((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else "sound analysis failed")
-        return json.load(open(r.stdout.strip().splitlines()[-1]))
+        with open(r.stdout.strip().splitlines()[-1], encoding="utf-8") as f:
+            m = json.load(f)
+    # the picture's cuts against the beat: worked out now, as a beat's times can change without the sound changing
+    cuts = film.sound_cuts(film.production(slug), m.get("tempo"))
+    if cuts is not None:
+        m["cuts"] = cuts
+    return m
 
 LOCK = threading.Lock()
 LIB_LOCK, LIB_BODY = threading.Lock(), {}  # the library index as last served, by ETag
@@ -383,7 +398,22 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         m = re.fullmatch(r"/api/productions/([\w.-]+)", url.path)
         if m:
             p = film.production(m.group(1))
+            if p and not p["renders"]:   # nothing rendered: how far it has come, for the stage to say
+                p["making"] = film.making(m.group(1), p)
             return self._json(200, p) if p else self._json(404, {"error": f"no film called {m.group(1)}"})
+        m = re.fullmatch(r"/api/productions/([\w.-]+)/making", url.path)
+        if m:   # a film that may not be there yet: how far it has come (film.making)
+            try:
+                paths.reload_folders()
+                return self._json(200, film.making(m.group(1)))
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
+        m = re.fullmatch(r"/api/productions/([\w.-]+)/export", url.path)
+        if m:   # what the Export sheet shows (film.export_info): the sizes, the length, whether the render on screen will do
+            try:
+                return self._json(200, film.export_info(m.group(1), parse_qs(url.query).get("file", [""])[0]))
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
         m = re.fullmatch(r"/api/productions/([\w.-]+)/render", url.path)
         if m:   # how the film's last background render is going (Build's Export follows it): film.render_progress
             return self._json(200, {"job": film.render_progress(m.group(1))})
@@ -600,8 +630,14 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             try:
                 b = self._body() or {}
                 with LOCK:
-                    return self._json(200, film.update_pin(pm.group(1), pm.group(2), {k: v for k, v in b.items() if k in ("note", "t", "status")},
-                                                           done=b.get("done"), done_in=b.get("done_in")))
+                    if b.get("reply"):   # the person's answer on a note the AI replied to: it goes with the next notes sent
+                        film.update_pin(pm.group(1), pm.group(2), reply=str(b["reply"])[:2000], by=str(b.get("by") or "person"))
+                        b = {k: v for k, v in b.items() if k == "sent"}
+                        if not b:
+                            return self._json(200, self._pins(pm.group(1)))
+                    film.update_pin(pm.group(1), pm.group(2), {k: v for k, v in b.items() if k in ("note", "t", "status", "x", "y", "end", "sent")},
+                                    done=b.get("done"), done_in=b.get("done_in"))
+                    return self._json(200, self._pins(pm.group(1)))
             except (KeyError, ValueError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         fm = re.fullmatch(r"/api/productions/([\w.-]+)", urlsplit(self.path).path)
@@ -616,11 +652,20 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if not m:
             return self._json(404, {"error": "not found"})
         try:
-            patch = {k: v for k, v in (self._body() or {}).items() if k in ("status", "review", "copy", "vo")}
+            body = self._body() or {}
+            patch = {k: v for k, v in body.items() if k in ("status", "review", "copy", "vo", "refs")}
             with LOCK:
-                return self._json(200, film.update_beat(m.group(1), m.group(2), patch))
+                p = film.update_beat(m.group(1), m.group(2), patch, by=str(body.get("by") or "person"))
+                if ("copy" in patch or "vo" in patch) and str(body.get("by") or "person") == "person":
+                    p = film.words_edited(m.group(1), m.group(2))
+                return self._json(200, p)
         except (KeyError, ValueError) as e:
             return self._json(400, {"error": str(e).strip("'\"")})
+
+    def _pins(self, slug):
+        """A film's notes as the app gets them: each with its frame and its render's version."""
+        p = film.remotion_film(slug) or film.hf_film(slug)
+        return film.served_pins(p, film.pins(slug, p))
 
     def _uploaded(self, it):
         with LOCK:
@@ -717,13 +762,31 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, {"jobs": importer.add([j["src"]], j.get("slug"), j.get("breakdown", True))})
             except (KeyError, ValueError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
+        sn = re.fullmatch(r"/api/productions/([\w.-]+)/seen", urlsplit(self.path).path)
+        if sn:   # the person watched these scenes: "new since you looked" (summaries' "new") counts from here
+            try:
+                with LOCK:
+                    return self._json(200, {"seen": film.mark_scenes_seen(sn.group(1), (body or {}).get("beats"))})
+            except (KeyError, ValueError, TypeError) as e:
+                return self._json(400, {"error": str(e).strip("'\"")})
+        pm = re.fullmatch(r"/api/productions/([\w.-]+)/pins/sent", urlsplit(self.path).path)
+        if pm:   # notes handed to an AI (Send): {ids, sent: true|false}
+            try:
+                ids = body.get("ids")
+                if not isinstance(ids, list):
+                    raise ValueError("ids is a list of the notes' ids")
+                with LOCK:
+                    film.mark_sent(pm.group(1), ids, body.get("sent", True) is not False)
+                    return self._json(200, self._pins(pm.group(1)))
+            except (KeyError, ValueError, TypeError) as e:
+                return self._json(400, {"error": str(e).strip("'\"")})
         pm = re.fullmatch(r"/api/productions/([\w.-]+)/pins", urlsplit(self.path).path)
         if pm:
             try:
                 with LOCK:
                     film.add_pin(pm.group(1), float(body.get("t", 0)), body.get("note", ""), by=str(body.get("by") or "person"),
-                                 render=body.get("render"))
-                    return self._json(200, film.pins(pm.group(1)))
+                                 render=body.get("render"), x=body.get("x"), y=body.get("y"), end=body.get("end"))
+                    return self._json(200, self._pins(pm.group(1)))
             except (KeyError, ValueError, TypeError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         if urlsplit(self.path).path == "/api/folders":
@@ -734,6 +797,17 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, {"folder": f, "folders": paths.FOLDERS})
             except (OSError, ValueError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
+        nm = re.fullmatch(r"/api/productions/([\w.-]+)/rename", urlsplit(self.path).path)
+        if nm:   # another title for a film (film.rename_film); its folder and slug stay
+            try:
+                with LOCK:
+                    paths.reload_folders()
+                    r = film.rename_film(nm.group(1), body.get("title"))
+                return self._json(200, r)
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
         rm = re.fullmatch(r"/api/productions/([\w.-]+)/render", urlsplit(self.path).path)
         if rm:
             # Render the whole film for Export, in the background, at full size: `spliced film render <slug> --background`
@@ -743,6 +817,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             if not p:
                 return self._json(404, {"error": f"no film called {slug}"})
             args = ["film", "render", slug, "--scale", "1", "--note", "Export", "--background"]
+            wanted, options = body.get("resolution"), body.get("options")
+            if wanted:
+                if wanted not in [x["id"] for x in film.export_sizes(p)]:
+                    return self._json(400, {"error": f"{p['title']} doesn't render at {str(wanted)[:20]}"})
+                args += ["--resolution", wanted]
+            if options:   # what a plug-in's rows chose, told to its rendered(): names only
+                name = lambda x: isinstance(x, str) and re.fullmatch(r"[\w-]{1,40}", x)
+                if not isinstance(options, dict) or len(options) > 10 or not all(name(k) and name(v) for k, v in options.items()):
+                    return self._json(400, {"error": "export options are names: {row: choice}"})
+                args += ["--export-options", json.dumps(options)]
             if p.get("engine") == "hyperframes":
                 args += ["--quality", "delivery"]
             ok, out = cli(*args, root=ROOT, timeout=60)
@@ -759,10 +843,11 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             except (KeyError, ValueError, FileExistsError, OSError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         if urlsplit(self.path).path == "/api/productions":
-            # Start a Remotion film from a board: {slug, board, items, profile, folder?}.
+            # Start a film from a board: {slug, board, items, profile, folder?, style?, brief?, unique?}.
             try:
                 with LOCK:
-                    p = film.new_from_board(body.get("slug", ""), body.get("board", ""), body.get("items"), body.get("profile"), body.get("folder"), body.get("style"))
+                    p = film.new_from_board(body.get("slug", ""), body.get("board", ""), body.get("items"), body.get("profile"), body.get("folder"), body.get("style"),
+                                            body.get("brief"), bool(body.get("unique")))
                 return self._json(200, p)
             except (KeyError, ValueError, FileExistsError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
@@ -992,6 +1077,23 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._uploaded(uploads.remove(um.group(1)))
             except KeyError as e:
                 return self._json(404, {"error": str(e).strip("'\"")})
+        fm = re.fullmatch(r"/api/productions/([\w.-]+)", urlsplit(self.path).path)
+        if fm:   # a film moved to the Trash (film.delete_film), and out of the boards, collections and moments
+            try:
+                with LOCK:
+                    paths.reload_folders()
+                    r = film.delete_film(fm.group(1), STATE[0])
+                    ops = r.pop("ops")
+                    if ops:
+                        new, _, summary = ts.apply(STATE[0], ops, by="browser")
+                        STATE[0] = new
+                        ts.save(new)
+                        publish({"type": "state", "rev": new["rev"], "by": "browser", "client": None, "summary": summary})
+                return self._json(200, r)
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
         rm = re.fullmatch(r"/api/references/([a-z0-9-]+)", urlsplit(self.path).path)
         if rm:   # take a reference film out of the library, with all its scenes (remove_reference.remove; kept to restore)
             try:
@@ -1010,12 +1112,17 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, {"jobs": importer.jobs()})
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
-        pm = re.fullmatch(r"/api/productions/([\w.-]+)/pins/([\w-]+)", urlsplit(self.path).path)
+        # (a pin's id, or a note that isn't a pin: scene:<beat>, words:<beat>, sound:<id>, film.HANDED)
+        pm = re.fullmatch(r"/api/productions/([\w.-]+)/pins/([\w-]+|(?:scene|words|sound):[\w.:@-]+)", unquote(urlsplit(self.path).path))
         if not pm:
             return self._json(404, {"error": "not found"})
         try:
             with LOCK:
-                return self._json(200, film.update_pin(pm.group(1), pm.group(2), delete=True))
+                if pm.group(2).startswith(film.HANDED):
+                    film.drop_note(pm.group(1), pm.group(2))
+                    return self._json(200, self._pins(pm.group(1)))
+                film.update_pin(pm.group(1), pm.group(2), delete=True)
+                return self._json(200, self._pins(pm.group(1)))
         except KeyError as e:
             return self._json(404, {"error": str(e).strip("'\"")})
 

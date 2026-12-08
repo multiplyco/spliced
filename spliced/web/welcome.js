@@ -26,11 +26,11 @@ function steps(doc) {
       html: `Paste a link to a film whose look or motion you like. Spliced downloads it and cuts it into ${SP.term("scene", "scenes")} you can browse, ${SP.term("tag")} and borrow from.`,
       act: "Add a reference", go: () => window.Imports?.open() },
     { n: 2, title: "Connect your AI", done: !!ai?.ready, state: ai?.ready ? "Ready on this machine" : next ? `Next: ${next.label}` : "",
-      html: `Spliced does no AI work itself. Your own AI (Claude Code, Codex or another) reads each film, builds ${SP.term("board", "boards")} with you and makes your film. Setup shows what is ready on this machine.`,
+      html: `Spliced does no AI work itself. Your own AI (Claude Code, Codex or another) reads each film, lays films out with you and makes your film. Setup shows what is ready on this machine.`,
       act: "Open Setup", go: () => (location.hash = "#/setup") },
-    { n: 3, title: "Make your own", done: nb > 0, state: nb ? `${nb} beat${nb === 1 ? "" : "s"} on your boards` : "",
-      html: `Put scenes on a ${SP.term("board")} to write your film's script: one ${SP.term("beat")} per scene, with its words and its length. Then build it beat by beat, your ${SP.term("render")} beside the scene it borrows from.`,
-      act: "Open Boards", go: () => (location.hash = "#/boards") },
+    { n: 3, title: "Make your own", done: nb > 0, state: nb ? `${nb} scene${nb === 1 ? "" : "s"} laid out` : "",
+      html: `Start a New film and lay it out one ${SP.term("beat")} per scene, each borrowing from a film you like, or describe it to ${esc(SP.ai)}. Then build it, your ${SP.term("render")} beside the scene it borrows from.`,
+      act: "New film", go: () => SP.newFilm() },
   ];
 }
 

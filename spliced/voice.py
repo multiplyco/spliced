@@ -4,12 +4,12 @@
 # ///
 """A film's voice-over, line by line: record only what changed, keep every take, fit the film to the read.
 
-The script is the storyboard: each beat's `vo` (the Build view's Script tab). The film's voice lines are cues.json
+The script is the storyboard: each beat's `vo` (Studio's Words). The film's voice lines are cues.json
 `film.voLines` (one clip each, placed on its beat) plus the bridge's `film.vo`. A line whose script text differs from what
 was recorded is "changed"; `record` reads only those (or the ids you name), each with the line before it as context:
 Kai reads the previous line first and it is cut away, so the new line keeps the script's tone and pace and never starts
-soft. Every take is levelled to the same loudness, saved under audio/vo/<line>/, and added to takes.json, where the
-Spliced's Sound panel (or `spliced film take-use`) picks one. `fit` then times the film to the chosen reads: on-screen
+soft. Every take is levelled to the same loudness, saved under audio/vo/<line>/, and added to takes.json, where
+`spliced film take-use` picks one. `fit` then times the film to the chosen reads: on-screen
 word timings follow the voice, the bridge's moments follow its phrases, and a line that no longer fits its beat is flagged.
 
   spliced voice status <slug>                     # every line: script vs recorded, takes, fits its beat?
@@ -241,12 +241,12 @@ def _file_read(slug, x, raw, lead, n, meta):
 
 
 def _choose(slug, x, new):
-    """The crisper of the new reads plays; the person can pick another in the Sound panel."""
+    """The crisper of the new reads plays; the person can ask for another."""
     d, cp, sp, tp, ap = film_paths(slug)
     takes = load(tp, {}); tr = takes["tracks"][x["track"]]
     best = max(new, key=lambda t: float(re.search(r"clarity ([\d.]+)", t["note"]).group(1)))
     tr["chosen"] = best["id"]; tr["label"] = x["script"]; save(tp, takes)
-    print(f"  chosen: {best['id']} (the crisper read; pick another in the Sound panel or with {paths.CLI} film take-use)")
+    print(f"  chosen: {best['id']} (the crisper read; pick another with {paths.CLI} film take-use)")
 
 
 def _next_take(slug, x):
@@ -413,7 +413,7 @@ def fit(slug):
         if norm(" ".join(shown)) != norm(x["recorded"]): print(f"  note: {x['beat']} shows '{' '.join(shown)}' while the voice says '{x['recorded']}'")
     save(cp, c)
     subprocess.run(["uv", "run", os.path.join(REM, "scripts", "score_sketch.py"), "sound"], check=True, env=env)
-    # the script tab: what's recorded is what's planned
+    # the script: what's recorded is what's planned
     sb = load(sp)
     for x in ls:
         for b in sb.get("beats", []):

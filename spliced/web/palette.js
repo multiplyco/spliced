@@ -2,7 +2,7 @@
    screens can stay quiet. Views register what they can do:
      CR.command({ id, title, group, hint?, keys?, when?, run })   when() true = applies to the view on screen
      CR.uncommand(prefix)                                         drop every command whose id starts with prefix
-   Places (scenes, films, boards, films in Build, moments) come from CR.sources: functions returning items. */
+   Places (scenes, films, boards, films in Studio, moments) come from CR.sources: functions returning items. */
 window.CR = window.CR || {};
 CR.commands = CR.commands || new Map();
 CR.sources = CR.sources || [];
@@ -41,6 +41,7 @@ function score(text, q) {
 }
 // films in production and every generated asset come from the server; fetched when search opens, kept a minute
 let extra = [], extraAt = 0;
+document.addEventListener("sp:film-renamed", () => (extraAt = 0));   // a new title is found at once
 async function loadExtra() {
   if (Date.now() - extraAt < 60000) return;
   extraAt = Date.now();
@@ -52,8 +53,8 @@ async function loadExtra() {
       const r = p.full || p.latest;
       for (const b of p.beats)   // each beat of a film in production: found by its name or by the note left on it
         out.push({ id: `build.${p.slug}.${b.id}`, title: b.title || b.id, sub: `${p.title} · beat ${b.n} · ${b.status}${b.review ? " · note: " + b.review : ""}`.slice(0, 120),
-          text: `${b.title} ${b.id} ${b.review || ""} ${p.title} ${p.slug}`, group: "Beats in production", hash: `#/build/${p.slug}?beat=${encodeURIComponent(b.id)}` });
-      out.push({ id: `build.${p.slug}`, title: p.title, sub: `${p.beats.length} beats${p.latest ? "" : " · not rendered yet"}`, text: `${p.title} ${p.slug} ${p.message || ""} ${p.beats.map((b) => b.title).join(" ")}`, group: "In production", hash: `#/build/${p.slug}`, thumb: r ? fr(r.file, (p.duration || 2) * 0.33) : "" });
+          text: `${b.title} ${b.id} ${b.review || ""} ${p.title} ${p.slug}`, group: "Beats in production", hash: `#/studio/${p.slug}?beat=${encodeURIComponent(b.id)}` });
+      out.push({ id: `build.${p.slug}`, title: p.title, sub: `${p.beats.length} beats${p.latest ? "" : " · not rendered yet"}`, text: `${p.title} ${p.slug} ${p.message || ""} ${p.beats.map((b) => b.title).join(" ")}`, group: "In production", hash: `#/studio/${p.slug}`, thumb: r ? fr(r.file, (p.duration || 2) * 0.33) : "" });
     }
   } catch {}
   try {
@@ -74,7 +75,7 @@ function all() {
   return { cmds, places };
 }
 // visual groups (tiles) in this order, then rows (commands, views, sounds)
-const VISUAL = [["Scenes", 8], ["Your films", 8], ["Uploads", 8], ["Films", 4], ["Boards", 4], ["In production", 4], ["Moments", 4], ["Assets", 8]];
+const VISUAL = [["Scenes", 8], ["Studio", 8], ["Uploads", 8], ["Films", 4], ["In production", 4], ["Moments", 4], ["Assets", 8]];
 function results(q) {
   const { cmds, places } = all();
   const qq = q.trim();
@@ -82,8 +83,8 @@ function results(q) {
   if (!qq) {
     const rec = JSON.parse(localStorage.getItem(RECENT) || "[]");
     const recent = rec.map((id) => cmds.find((c) => c.id === id) || places.find((p) => p.id === id)).filter(Boolean).map((x) => ({ ...x, group: "Recent" }));
-    const boards = places.filter((p) => p.group === "Boards").slice(0, 4), builds = places.filter((p) => p.group === "In production").slice(0, 4);
-    return { tiles: [["Boards", boards], ["In production", builds]].filter(([, l]) => l.length),
+    const builds = places.filter((p) => p.group === "In production").slice(0, 4);
+    return { tiles: [["In production", builds]].filter(([, l]) => l.length),
       rows: [...recent.slice(0, 5), ...places.filter((p) => p.group === "Views"), ...cmds.filter((c) => c.group !== "Go to").slice(0, 8)] };
   }
   const rank = (list) => list.map((x) => ({ x, s: score(x.text, qq) })).filter((r) => r.s >= 0).sort((a, b) => b.s - a.s).map((r) => r.x);
@@ -92,7 +93,7 @@ function results(q) {
   const rows = [
     ...(window.CR.filterLibrary ? [{ kind: "cmd", id: "", title: `Filter the Library by “${qq}”`, hint: "Every scene and upload whose text matches", group: "Library", run: () => window.CR.filterLibrary(qq) }] : []),
     ...rank(places.filter((p) => p.group === "Views")),
-    ...["Beats in production", "Board beats", "Moves", "Styles", "Words"].flatMap((g) => rank(places.filter((p) => p.group === g)).slice(0, 5)),
+    ...["Beats in production", "Moves", "Styles", "Words"].flatMap((g) => rank(places.filter((p) => p.group === g)).slice(0, 5)),
     ...rank(cmds).slice(0, 8),
     ...rank(places.filter((p) => p.group === "Sounds")).slice(0, 6),
   ];
@@ -102,7 +103,7 @@ function open() {
   if (box) { close(); return; }
   before = document.activeElement;
   box = h(`<div class="pal-scrim"><div class="cmdk wide" role="dialog" aria-label="Search">
-    <div class="pal-in">${window.icon("search")}<input placeholder="Search everything: scenes, films, boards and their beats, films in production, moves, styles, assets, commands" spellcheck="false" autocomplete="off"><kbd>esc</kbd></div>
+    <div class="pal-in">${window.icon("search")}<input placeholder="Search everything: scenes, films, storyboards, films in production, moves, styles, assets, commands" spellcheck="false" autocomplete="off"><kbd>esc</kbd></div>
     <div class="pal-list" role="listbox"></div>
     <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> move</span><span><kbd>↵</kbd> open</span><span>paste a link to add it</span></div></div></div>`);
   document.body.append(box);
@@ -179,9 +180,8 @@ document.addEventListener("keydown", (e) => {
 }, true);
 CR.openPalette = open;
 // the views every app has
-CR.sources.push(() => [["Library", "#/scenes"], ["Moments", "#/moments"], ["Films", "#/films"], ["Moves", "#/moves"], ["The film kit's moves", "#/film/system-moves"], ["Styles", "#/styles"], ["Boards", "#/boards"], ["Build", "#/build"], ["Assets", "#/assets"], ["Setup", "#/setup"], ["Settings", "#/settings"],
+CR.sources.push(() => [["Library", "#/scenes"], ["Moments", "#/moments"], ["Films", "#/films"], ["Moves", "#/moves"], ["The film kit's moves", "#/film/system-moves"], ["Styles", "#/styles"], ["Studio", "#/studio"], ["Assets", "#/assets"], ["Setup", "#/setup"], ["Settings", "#/settings"],
   ...(SP.views?.() || []).map((v) => [v.label, `#/${v.id}`])]   // (and a plug-in's own: SP.view)
   .map(([t, hash]) => ({ id: `view.${t}`, title: t, group: "Views", hash })));
-CR.command({ id: "app.theme", title: "Change theme (system, light, dark)", group: "App", run: () => document.querySelector('#status [data-a="theme"]')?.click() });
 CR.command({ id: "app.help", title: "Keyboard shortcuts", group: "App", keys: "?", run: () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })) });
 })();

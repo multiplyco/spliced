@@ -17,7 +17,7 @@ Files, per film (remotion/src/films/<slug>/ and remotion/public/films/<slug>/aud
   cues.json `music`           anchor (film s where the take's first hit lands), fade, rms (level), take (the chosen id),
                               arrangement (when each stem comes in and out), takes (id, name, note, arranged)
   sound_events.py             events(C, h): the film's UI sounds, from its own cues (one function per film)
-  sound.json, takes.json      written here; Remotion plays sound.json (lib/sound.tsx), the Build view reads both
+  sound.json, takes.json      written here; Remotion plays sound.json (lib/sound.tsx), Studio reads both
 
 The shared kit (remotion/public/audio/kit/, kit.json): crisp phone-keyboard keys, a tactile tap, soft pops, crisp ticks,
 thuds, slides, air and a soft pass-by, each kind with its level and brightness. Every film starts from the same sounds.
@@ -160,10 +160,10 @@ def cmd_score(slug):
         if tid == M["take"]:
             chosen = (rel(path), T["name"])
         print(f"{tid}: first hit {hit:.2f}s, starts at film {start:.2f}s, {how}")
-    json.dump({"_note": "Alternatives for the film's sound tracks, keyed by sound.json track id (Build, Sound, Takes, Use). Written by soundkit.py score.",
+    json.dump({"_note": "Alternatives for the film's sound tracks, keyed by sound.json track id (`spliced film take-use`). Written by soundkit.py score.",
                "tracks": {"music": {"label": "Score", "chosen": M["take"], "takes": takes}}}, open(os.path.join(D, "takes.json"), "w"), indent=2)
     p = os.path.join(D, "sound.json")
-    S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the Sound panel.", "tracks": []})
+    S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})
     S["tracks"] = [{"id": "music", "lane": "music", "name": f"Score: {chosen[1]}, arranged to the picture", "file": chosen[0],
                     "start": 0.0, "offset": 0.0, "dur": film, "gain": M.get("gain", 0.9)}] + [t for t in S["tracks"] if t["lane"] != "music"]
     json.dump(S, open(p, "w"), indent=2)
@@ -276,7 +276,7 @@ def cmd_sfx(slug):
         sf.write(path, out.astype(np.float32), SR)
         tracks.append({"id": f"sfx-{i}", "lane": "sfx", "name": name, "file": rel(path), "start": round(f0, 4), "offset": 0, "gain": 1})
     p = os.path.join(D, "sound.json")
-    S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the Sound panel.", "tracks": []})
+    S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})
     missing = [f["file"] for f in E.files if not os.path.exists(os.path.join(ROOT, f["file"]))]
     if missing:
         sys.exit("sound_events.py places files that don't exist: " + ", ".join(missing))

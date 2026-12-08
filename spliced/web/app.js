@@ -55,7 +55,7 @@ async function loadUploads() {
   FILMS.uploads.scenes = list.slice().reverse().map(uploadScene);   // newest first
   FILMS.uploads.scenes.forEach((x, i) => { x.idx = i; SCENES.push(x); BY_KEY[x.key] = x; });
 }
-/* ---------- your own films: every film in Build with a render of the whole film, its beats as scenes (film.own_films,
+/* ---------- your own films: every film in Studio with a render of the whole film, its beats as scenes (film.own_films,
    /api/own-films). Keyed "@<slug>" so they never meet a reference's slug; each plays its stretch of the render. */
 const OWN = "@";
 function ownScene(f, b, i) {
@@ -195,11 +195,10 @@ let server = false, live = false;
 // random hex from the browser's own generator: ids for this tab's changes, board items and tabs
 const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 const CLIENT = randomHex(4);
-let current = localStorage.getItem("cr.board") || "";
 const ui = {
   filters: {}, q: "", fav: false, verdicts: new Set(), minSteal: 0, notes: false, mine: false, sort: "best", coll: "",
   closed: new Set(JSON.parse(localStorage.getItem("cr.closed") || "null") || FACETS.map((f) => f[0]).filter((f) => !OPEN_DEFAULT.has(f))),
-  base: "#/scenes", trayOpen: false, briefOpen: false,
+  base: "#/scenes",
   flash: new Set(), pending: false,
 };
 const uid = () => randomHex(3);
@@ -223,23 +222,16 @@ async function loadState() {
   } catch {
     state = normalise(JSON.parse(localStorage.getItem("cr.state") || "null"));
   }
-  if (!Object.keys(state.boards).length) {
-    if (server) await send([{ op: "board.create", name: "First board" }]);
-    else state.boards["First board"] = normalise({ boards: { x: {} } }).boards.x;
-  }
-  if (!isBoard(current)) current = latestBoard();
 }
-/** The board touched last: the default when this browser hasn't picked one (or picked one that's gone). */
-const latestBoard = () => Object.entries(state.boards).sort((a, b) => String(b[1].updated || b[1].created || "").localeCompare(String(a[1].updated || a[1].created || "")))[0]?.[0] || "";
 /** Send operations (already applied locally, optimistically). Field edits are debounced by the caller. */
 async function send(ops) {
   if (!server) { localStorage.setItem("cr.state", JSON.stringify(state)); return; }
   try {
     const r = await fetch("/api/ops", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by: "browser", client: CLIENT, ops }) });
     const j = await r.json();
-    if (!r.ok) { toast(j.error || "Couldn't save"); return pull(); }
+    if (!r.ok) { toast(j.error || "Couldn't save"); await pull(); return false; }
     if (j.rev !== state.rev + 1) await pull(); else state.rev = j.rev;
-  } catch { toast("Couldn't reach the toolbox server"); }
+  } catch { toast("Couldn't reach the toolbox server"); return false; }
 }
 /** Fetch the latest state (after someone else changed it) and re-render, flashing what changed. */
 async function pull(by, summary) {
@@ -250,20 +242,17 @@ async function pull(by, summary) {
   for (const b of Object.values(next.boards)) for (const it of b.items) if (before.get(it.uid) !== JSON.stringify(it)) ui.flash.add(it.uid);
   for (const m of state.moments || []) before.set(m.uid, JSON.stringify(m));
   for (const m of next.moments || []) if (before.get(m.uid) !== JSON.stringify(m)) ui.flash.add(m.uid);
-  const curItems = state.boards[current]?.items.length;
   state = next;
-  if (!isBoard(current)) current = latestBoard();
-  if (by && by !== "browser" && summary) toast(`${SP.who(by)}: ${summary}`, 3200);
+  if (by && by !== "browser" && summary) toast(`${SP.whoName(by)}: ${summary}`, 3200);
   rerender();
   setTimeout(() => { ui.flash.clear(); document.querySelectorAll(".flash").forEach((e) => e.classList.remove("flash")); }, 2200);
-  return curItems;
 }
 /** Re-render whatever is on screen, unless the person is typing in a field (then wait until they leave it). */
 function rerender() {
   const a = document.activeElement;
-  if (a && /input|textarea/i.test(a.tagName) && a.closest("#main, #detail")) { ui.pending = true; renderTray(); return; }
+  if (a && /input|textarea/i.test(a.tagName) && a.closest("#main, #detail")) { ui.pending = true; return; }
   ui.pending = false;
-  render(); renderTray(); paintNavCounts(); if (detailKey) { paintReview(); paintMomentPins(); }
+  render(); paintNavCounts(); if (detailKey) { paintReview(); paintMomentPins(); }
 }
 document.addEventListener("focusout", () => setTimeout(() => { if (ui.pending && !/input|textarea/i.test(document.activeElement?.tagName || "")) rerender(); }, 50));
 /* ---------- the project's other checkouts: a git worktree (a Conductor workspace) or the main checkout ----------
@@ -298,8 +287,7 @@ function connectLive() {
     else if (m.type === "state") { if (m.client !== CLIENT && m.rev !== state.rev) pull(m.by, m.summary); }
     else if (m.type === "family") loadElsewhere().then(() => {   // another workspace changed: lists redraw, open pages stay put
       const { view, parts } = route();
-      if (view === "boards" && (!parts[1] || awayBoard(decodeURIComponent(parts[1])))) rerender();
-      else if ((view === "build" || view === "profiles") && !parts[1]) rerender();
+      if ((view === "studio" || view === "profiles") && !parts[1]) rerender();
       paintNavCounts();
     });
     else if (m.type === "focus") {
@@ -348,11 +336,48 @@ function paintStatus() {
   const down = !(server && live);
   const label = server ? "Reconnecting" : "Browser only";
   const tip = server ? `The app lost its server for a moment and is reconnecting on its own` : `The server isn't answering: reviews and boards save in this browser only. Run ${SP.cmd("open")} to work live.`;
-  st.innerHTML = `<a class="icon-btn ghost sq" href="#/settings" data-a="settings" title="Settings">${icon("settings")}</a><button class="icon-btn ghost sq" data-a="help" title="Keyboard shortcuts (?)">${icon("circle-help")}</button><button class="icon-btn ghost sq" data-a="theme"></button>
+  // the person (a plug-in's account, SP.person) or, with none, the project: Settings, the theme, the keys and Welcome are in its menu
+  const p = SP.person(), name = p?.name || SPLICED.project || "Spliced";
+  const ini = (p?.initials || name.trim()[0] || "S").toUpperCase();
+  st.innerHTML = `<button class="sb-person" data-a="person" title="${esc(`${name}: Settings, appearance, keyboard shortcuts, Welcome${p ? " and your account" : ""}`)}" aria-haspopup="menu">
+      <span class="av">${esc(ini.slice(0, 2))}</span><span class="who"><b>${esc(name)}</b></span>${icon("chevrons-up-down")}</button>
     ${down ? `<span class="state local" title="${esc(tip)}">${label}</span>` : ""}`;
-  $('#status [data-a="help"]').onclick = () => toggleHelp();
-  $('#status [data-a="theme"]').onclick = cycleTheme;
+  $('#status [data-a="person"]').onclick = (e) => { e.stopPropagation(); $(".pm-pop") ? closePersonMenu() : personMenu(e.currentTarget); };
+  // under the logo: the person's team and plan (Pro's SP.person detail); nothing without an account
+  const sub = $("#sb-sub"); if (sub) { sub.textContent = p?.detail || ""; sub.hidden = !p?.detail; }
   applyTheme();
+}
+document.addEventListener("sp:person", () => paintStatus());
+/* the person menu: opens upward from the foot of the sidebar */
+function closePersonMenu() { $(".pm-pop")?.remove(); document.removeEventListener("mousedown", pmOutside, true); $('#status [data-a="person"]')?.classList.remove("on"); }
+function pmOutside(e) { if (!e.target.closest(".pm-pop, [data-a='person']")) closePersonMenu(); }
+function personMenu(anchor) {
+  closePersonMenu();
+  const p = SP.person(), name = p?.name || SPLICED.project || "Spliced";
+  const extra = SP.slots("person.menu").flatMap((fn) => { try { return fn() || []; } catch (e) { console.error(e); return []; } });
+  const m = themeMode();
+  const pop = h(`<div class="pm-pop menu" role="menu">
+    <div class="pm-head"><b>${esc(name)}</b><span>${esc(p ? p.detail || "" : `Spliced ${SPLICED.version || ""}`.trim())}</span></div>
+    <i class="menu-sep"></i>
+    <button role="menuitem" data-a="settings" title="Settings: this project, your AI, keys and services, how the app looks (${esc(KB.get("settings").map(KB.label).join(" or "))})">${icon("settings")}<span class="lbl">Settings</span><kbd class="pm-k">${esc(KB.label(KB.get("settings")[0] || ""))}</kbd></button>
+    <div class="pm-row" title="How Spliced looks: dark, light, or as your Mac is set">${icon("sun-moon")}<span class="lbl">Appearance</span></div>
+    <div class="pm-theme"><div class="seg" role="radiogroup" aria-label="Appearance">${[["dark", "Dark", "Dark", "moon"], ["light", "Light", "Light", "sun"], ["system", "System", "Follow your Mac", "monitor"]].map(([v, l, t, ic]) => `<button data-theme="${v}" class="${m === v ? "on" : ""}" title="${t}" role="radio" aria-checked="${m === v}">${icon(ic)}${l}</button>`).join("")}</div></div>
+    <button role="menuitem" data-a="keys" title="Every keyboard shortcut, and where to change them (${esc(KB.get("help").map(KB.label).join(" or "))})">${icon("keyboard")}<span class="lbl">Keyboard shortcuts</span><kbd class="pm-k">${esc(KB.label(KB.get("help")[0] || ""))}</kbd></button>
+    <button role="menuitem" data-a="welcome" title="The three steps to start, and the introduction film">${icon("circle-help")}<span class="lbl">Welcome</span></button>
+    ${extra.map((x, i) => x.sep ? `<i class="menu-sep"></i>` : `<button role="menuitem" data-x="${i}" title="${esc(x.title || x.label)}">${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span></button>`).join("")}
+  </div>`);
+  $('[data-a="settings"]', pop).onclick = () => { closePersonMenu(); location.hash = "#/settings"; };
+  $('[data-a="keys"]', pop).onclick = () => { closePersonMenu(); toggleHelp(); };
+  $('[data-a="welcome"]', pop).onclick = () => { closePersonMenu(); window.Welcome?.open(); };
+  pop.querySelectorAll("[data-theme]").forEach((b) => (b.onclick = () => { localStorage.setItem("cr.theme", b.dataset.theme); applyTheme();
+    pop.querySelectorAll("[data-theme]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); }); }));
+  pop.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => { closePersonMenu(); try { extra[+b.dataset.x].run?.(); } catch (e) { console.error(e); toast(e.message || String(e)); } }));
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = `${Math.max(8, r.left)}px`; pop.style.width = `${Math.max(248, r.width + 20)}px`;
+  pop.style.top = `${Math.max(8, r.top - pop.offsetHeight - 6)}px`;
+  anchor.classList.add("on");
+  setTimeout(() => document.addEventListener("mousedown", pmOutside, true));
 }
 const rev = (key) => state.reviews[key] || {};
 function setRev(key, patch) {
@@ -361,7 +386,6 @@ function setRev(key, patch) {
   if (Object.keys(r).length) state.reviews[key] = r; else delete state.reviews[key];
   send([{ op: "review.set", key, patch }]); refreshBadges(key);
 }
-const board = () => state.boards[current] || { items: [], profile: SPLICED.default_profile, brief: {} };
 
 /* ---------- theme: system / light / dark ---------- */
 const THEMES = { dark: ["moon", "Theme: dark"], light: ["sun", "Theme: light"], system: ["monitor", "Theme: system"] };
@@ -371,8 +395,6 @@ function applyTheme() {
   const dark = m === "dark" || (m === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  const b = $('#status [data-a="theme"]');
-  if (b) { b.innerHTML = icon(THEMES[m][0]); b.title = `${THEMES[m][1]} (click to change)`; }
 }
 function cycleTheme() {
   const order = Object.keys(THEMES), m = order[(order.indexOf(themeMode()) + 1) % order.length];
@@ -403,13 +425,16 @@ Object.assign(window.CR, { menu: (...a) => menu(...a), copy: (...a) => copy(...a
 /* ---------- overflow menus and popovers ----------
    menu(anchor, items, onPick): items = [{value, html, on?, sep?, danger?, hint?}] (sep draws a line before the item) */
 let menuEl = null;
-function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; document.removeEventListener("mousedown", menuOutside, true); } }
+let lastMenu = { el: null, t: 0 };
+const menuJustClosed = (a) => lastMenu.el === a && performance.now() - lastMenu.t < 400;   // (a click on the button that opened a menu closes it: the mousedown already did)
+function closeMenu() { if (menuEl) { if (menuEl._anchor) { menuEl._anchor.classList.remove("is-open"); lastMenu = { el: menuEl._anchor, t: performance.now() }; } menuEl.remove(); menuEl = null; document.removeEventListener("mousedown", menuOutside, true); } }
 function menuOutside(e) { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }
 function menu(anchor, items, onPick) {
   closeMenu();
-  menuEl = h(`<div class="menu" role="menu">${items.map((it) => `${it.sep ? `<i class="menu-sep"></i>` : ""}<button role="menuitem" data-v="${esc(it.value)}" class="${it.on ? "on" : ""} ${it.danger ? "danger" : ""}">${it.html}${it.hint ? `<kbd>${esc(it.hint)}</kbd>` : ""}${it.on ? icon("check") : ""}</button>`).join("")}</div>`);
+  // an item with `head` is words, not a choice: a line at the top of the menu (what it is about, a warning)
+  menuEl = h(`<div class="menu" role="menu">${items.map((it) => it.head ? `${it.sep ? `<i class="menu-sep"></i>` : ""}<div class="menu-head ${esc(it.cls || "")}" ${it.title ? `title="${esc(it.title)}"` : ""}>${it.html}</div>` : `${it.sep ? `<i class="menu-sep"></i>` : ""}<button role="menuitem" data-v="${esc(it.value)}" class="${it.on ? "on" : ""} ${it.danger ? "danger" : ""}">${it.html}${it.hint ? `<kbd>${esc(it.hint)}</kbd>` : ""}${it.on ? icon("check") : ""}</button>`).join("")}</div>`);
   menuEl.querySelectorAll("button").forEach((b) => (b.onclick = () => { closeMenu(); onPick(b.dataset.v); }));
-  document.body.append(menuEl);
+  (document.fullscreenElement || document.body).append(menuEl);
   const r = anchor.getBoundingClientRect(), w = menuEl.offsetWidth, mh = menuEl.offsetHeight;
   menuEl.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
   menuEl.style.top = `${r.bottom + 6 + mh > innerHeight - 8 ? Math.max(8, r.top - mh - 6) : r.bottom + 6}px`;
@@ -494,7 +519,7 @@ function upThumb(s) {
   const ar = x.width && x.height ? Math.min(2.4, Math.max(0.5, x.width / x.height)) : 16 / 9;
   const el = h(`<div class="thumb up" data-key="${esc(s.key)}" style="aspect-ratio:${ar.toFixed(4)}"><img loading="lazy" alt="" src="${isVid ? `/api/frame?file=${encodeURIComponent(x.file)}&t=0.4&w=480` : fileUrl(x.file)}"><span class="up-kind">${x.kind === "gif" ? "GIF" : isVid ? icon("play") : ""}</span></div>`);
   if (isVid) {
-    el.addEventListener("mouseenter", () => { if (el.querySelector("video")) return; const v = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.src = fileUrl(x.file); el.append(v); v.play().catch(() => {}); });
+    el.addEventListener("mouseenter", () => { if (el.querySelector("video") || localStorage.getItem("cr.hoverPlay") === "0") return; const v = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.src = fileUrl(x.file); el.append(v); v.play().catch(() => {}); });
     el.addEventListener("mouseleave", () => el.querySelector("video")?.remove());
   }
   return el;
@@ -502,9 +527,9 @@ function upThumb(s) {
 /* one of your own films: a frame from the middle of the beat, and the beat playing from its render while the pointer is on it */
 function ownThumb(s) {
   const f = FILMS[s.film], mid = (s.start + s.end) / 2;
-  const el = h(`<div class="thumb own" data-key="${esc(s.key)}"><img loading="lazy" alt="" src="${frameThumb(f.file, mid, 480)}"><span class="own-tag" title="A beat of a film you made in Build">Yours</span></div>`);
+  const el = h(`<div class="thumb own" data-key="${esc(s.key)}"><img loading="lazy" alt="" src="${frameThumb(f.file, mid, 480)}"><span class="own-tag" title="A beat of a film you made in Studio">Yours</span></div>`);
   el.addEventListener("mouseenter", () => {
-    if (el.querySelector("video")) return;
+    if (el.querySelector("video") || localStorage.getItem("cr.hoverPlay") === "0") return;
     const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.src = `${fileUrl(f.file)}#t=${s.start.toFixed(2)},${s.end.toFixed(2)}`;
     v.addEventListener("timeupdate", () => { if (v.currentTime >= s.end - 0.05) v.currentTime = s.start; });
     el.append(v); v.play().catch(() => {});
@@ -565,7 +590,7 @@ function matches(s, except) {
   if (ui.verdicts.size && !ui.verdicts.has(r.verdict || "none")) return false;
   if (ui.notes && !r.note) return false;
   if (ui.coll) { if (!collKeys().has(s.key)) return false; }
-  else if (ui.mine !== !!s.own) return false;   // your own films have their own place: All is the inspiration, Your films is what you made
+  else if (ui.mine !== !!s.own) return false;   // your own films have their own place: All is the inspiration, Studio is what you made
   if (s.steal < ui.minSteal) return false;
   for (const [f, set] of Object.entries(ui.filters)) {
     if (f === except || !set.size) continue;
@@ -614,7 +639,11 @@ function syncHash() {
 }
 
 /* ---------- routing ---------- */
+// Studio was "Build" at #/build (a film also had a #/classic page): an old address (a link, a kept tab, a plug-in's) goes to the new one
+// Boards are a film's sketch now (New film): #/boards is Studio, #/boards/<name> the sketch (or the film it became)
+const studioHash = (h) => String(h || "").replace(/^#\/?(build|classic)(?=$|[/?])/, "#/studio").replace(/^#\/?boards\/(?=[^?])/, "#/new/").replace(/^#\/?boards(?=$|[/?])\/?/, "#/studio");
 function route() {
+  if (/^#\/?(build|classic|boards)(?=$|[/?])/.test(location.hash)) history.replaceState(null, "", studioHash(location.hash));
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
   const view = parts[0] || SP.home();   // (no address: the view the app opens on, the Library unless a plug-in's view asked)
@@ -642,8 +671,9 @@ function onHash() {
   if (r.view === "scenes") queryToFilters(r.qs);
   renderBase(ui.base);
 }
-let lastPath = null;
+let lastPath = null, onFilmScreen = false;
 function renderBase(hash) {
+  hash = studioHash(hash);
   const [path] = hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
   const view = parts[0] || SP.home();
@@ -651,14 +681,18 @@ function renderBase(hash) {
   const navOn = view === "scenes" && ui.coll ? "" : view === "film" ? (kit ? "moves" : "films") : view;
   document.querySelectorAll("#views a[data-view]").forEach((a) => a.classList.toggle("on", a.dataset.view === navOn));
   paintFolds({ lib: ["films", "moves", "styles", "moments"].includes(navOn) || !!(view === "scenes" && ui.coll), colls: !!(view === "scenes" && ui.coll) });
-  document.body.classList.toggle("no-tray", view === "build");
-  if (view === "build" && ui.trayOpen) setTray(false);
   if (view !== "scenes") closeFpop();
   if (path !== lastPath) { $("#main").scrollTop = 0; lastPath = path; }
   $("#main").dataset.view = view;
-  build.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
+  build.stop(); window.FilmView?.stop(); window.Making?.stop(); window.SketchView?.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
   for (const v of SP.views()) { try { v.stop?.(); } catch (e) { console.error(e); } }   // (a plug-in's view: SP.view)
   filmHero = null;
+  // a film gets the whole window: the sidebar folds as one opens and comes back as it closes (as the person left it)
+  const filmScreen = (view === "studio" && !!parts[1]) || view === "new";
+  if (noPeek()) document.documentElement.classList.remove("sb-peek");
+  document.body.classList.toggle("set-on", view === "settings");   // Settings has its own left column
+  if (view !== "settings") lastApp = location.hash;
+  if (filmScreen !== onFilmScreen) { onFilmScreen = filmScreen; setSidebar(filmScreen ? false : localStorage.getItem("cr.sidebar") !== "0", false); }
   SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
   if (view === "scenes") { renderScenes(); loadOwn().then((changed) => { if (changed && route().view === "scenes") renderScenes(); }); }   // a new render shows up the next time the Library is opened
   else if (view === "moments") renderMoments();
@@ -668,9 +702,9 @@ function renderBase(hash) {
   else if (view === "styles") renderStyles();
   else if (view === "settings") renderSettings();
   else if (view === "setup") window.SetupView.render($("#main"));
-  else if (view === "boards") parts[1] ? (awayBoard(decodeURIComponent(parts[1])) ? renderAwayBoard(awayBoard(decodeURIComponent(parts[1]))) : renderBoards(decodeURIComponent(parts[1]))) : renderBoardGrid();
+  else if (view === "new") window.SketchView.render($("#main"), parts);
   else if (view === "profiles") window.Profiles.render($("#main"), parts[1] ? decodeURIComponent(parts[1]) : "");
-  else if (view === "build") parts[1] ? build.renderFilm($("#main"), parts[1]) : build.renderList($("#main"));
+  else if (view === "studio") parts[1] ? window.FilmView.render($("#main"), parts[1], parts.slice(2)) : build.renderList($("#main"));
   else if (view === "assets") { if (window.AssetsView) window.AssetsView.render($("#main")); else $("#main").innerHTML = `<div class="empty">Assets aren't available.</div>`; }
   else if (SP.viewOf(view)) plugView(SP.viewOf(view), parts.slice(1));
   else renderScenes();
@@ -678,6 +712,23 @@ function renderBase(hash) {
   paintCollections();
 }
 function render() { renderBase(ui.base); }
+// the view on screen has a new address without being drawn again (New film, once saved or renamed): everything that
+// remembers where you are takes it, in the same history entry, so Back still goes where you came from
+function moved(hash) {
+  const under = route().view === "scene", t = tabs && curTab();   // (a scene open over it keeps its own address)
+  ui.base = lastApp = hash; lastPath = hash.replace(/^#\/?/, "");
+  if (!under) history.replaceState(null, "", hash);
+  if (!t) return;
+  if (under) t.base = hash; else { t.hash = hash; noteRecent(hash); }
+  saveTabs(); paintTabs();
+}
+// the empty film is now a film (SP.sketch.becomes): its screen takes New film's place in the same history entry, so
+// Back goes where it did from New film
+function becomes(slug) {
+  window.Making.expect(slug);
+  location.replace(`#/studio/${encodeURIComponent(slug)}`);
+  setTimeout(() => { const t = tabs && curTab(); if (!t) return; t.back = (t.back || []).filter((x) => !/^#\/new(?=$|[/?])/.test(x)); saveTabs(); paintTabs(); }, 0);
+}
 // a plug-in's view (SP.view): drawn into the main area; one that fails says so in a sentence and leaves the app as it is
 function plugView(v, parts) {
   const main = $("#main");
@@ -686,59 +737,94 @@ function plugView(v, parts) {
   catch (e) { console.error(e); main.innerHTML = `<div class="view-head"><h1>${esc(v.label)}</h1></div><div class="empty">${esc(v.label)} couldn't be shown: ${esc(e.message || e)}</div>`; }
 }
 
-/* ---------- filters: a Linear-style Filter popover instead of a rail of tags ---------- */
-const STEAL = [[0, "Any"], [2, "★★ and up"], [3, "★★★ only"]];
+/* ---------- filters: one Filter popover (what to show, media, steal-worthy and every tag as chips) ---------- */
+const STEAL = [[0, "Any"], [2, "★★ and up"], [3, "★★★"]];
 const facetValues = (f) => f === "film" ? Object.keys(FILMS) : f === "category" ? Object.keys(L.tags.category) : Object.keys(L.tags[f] || {});
 const facetLabel = (f) => (FACETS.find((x) => x[0] === f) || [f, f])[1];
 const valueTitle = (f, v) => f === "film" ? `${FILMS[v].title} (${FILMS[v].brand})` : defn(f, v);
-let fpop = null, fpopFacet = localStorage.getItem("cr.facet") || "role", fpopQ = "";
-function closeFpop() { if (fpop) { fpop.remove(); fpop = null; document.removeEventListener("mousedown", fpopOutside, true); $("#filter-btn")?.classList.remove("on"); } }
+const MEDIA_L = { video: "Video", image: "Images", gif: "GIFs" };
+const valueLabel = (f, v) => f === "film" ? FILMS[v]?.title || v : f === "media" ? MEDIA_L[v] || v : v;
+const SHOWS = [["all", "All"], ["fav", "Favourites"], ["notes", "With notes"], ["mine", "Studio"]];
+const SHOW_TIPS = { all: "Your inspiration: the reference films and what you uploaded", fav: "The scenes you marked as favourites", notes: "The scenes you wrote a note on", mine: "The films you made in Studio, beat by beat. They stay out of All, so work in progress never crowds your inspiration" };
+const showMode = () => ui.fav ? "fav" : ui.notes ? "notes" : ui.mine ? "mine" : "all";
+const FPOP_FEW = 12;   // a tag group shows its most used values first; the rest are one click away
+let fpop = null;
+const fpopMore = new Set();
+let fpopQ = "";   // the search at the Filter's top: finds a tag in any group
+function closeFpop() { if (fpop) { fpop.remove(); fpop = null; document.removeEventListener("mousedown", fpopOutside, true); $("#filter-btn")?.classList.remove("is-open"); } }
 function fpopOutside(e) { if (fpop && !fpop.contains(e.target) && !e.target.closest("#filter-btn")) closeFpop(); }
 function openFpop() {
   if (fpop) { closeFpop(); return; }
-  const btn = $("#filter-btn"); if (!btn) return;
-  btn.classList.add("on");
-  fpop = h(`<div class="fpop" role="dialog" aria-label="Filter scenes"><div class="fpop-q">${icon("search")}<input placeholder="Filter by tag, film, role…" spellcheck="false"><kbd>Esc</kbd></div><div class="fpop-body"><div class="fpop-facets"></div><div class="fpop-vals"></div></div><div class="fpop-foot"><span>Click to add · <b>Alt</b>-click for only this one</span><span class="gap"></span><button class="fpop-clear">Clear all</button></div></div>`);
+  if (!$("#filter-btn")) return;
+  closeMenu();
+  fpop = h(`<div class="lb-pop lib-fpop" role="dialog" aria-label="Filter scenes"><label class="lb-fp-q">${icon("search")}<input placeholder="Find a tag, film or role" spellcheck="false" aria-label="Find a tag" title="Find a tag, a film or a role in every group"></label><div class="lb-fp"></div>
+    <div class="lb-fp-foot"><span><b>Alt</b>-click a tag for only that one</span><button class="lb-fp-clear" title="Clear every filter">Clear all</button></div></div>`);
   document.body.append(fpop);
-  const r = btn.getBoundingClientRect();
-  fpop.style.top = `${r.bottom + 8}px`; fpop.style.left = `${Math.max(12, Math.min(r.right - 560, innerWidth - 572))}px`;
-  const inp = $("input", fpop); inp.value = fpopQ;
+  $(".lb-fp", fpop).addEventListener("scroll", fpopFade, { passive: true });
+  const inp = $(".lb-fp-q input", fpop); inp.value = fpopQ;
   inp.oninput = () => { fpopQ = inp.value; paintFpop(); };
-  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); closeFpop(); } };
-  $(".fpop-clear", fpop).onclick = () => { clearFilters(); paintFpop(); };
-  paintFpop(); inp.focus();
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); if (inp.value) { inp.value = fpopQ = ""; paintFpop(); } else closeFpop(); } };
+  fpop.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b || !fpop?.contains(b)) return;
+    if (b.classList.contains("lb-fp-clear")) { clearFilters(); }
+    else if (b.dataset.show) { ui.fav = b.dataset.show === "fav"; ui.notes = b.dataset.show === "notes"; ui.mine = b.dataset.show === "mine"; syncHash(); render(); }
+    else if (b.dataset.steal != null) { ui.minSteal = +b.dataset.steal; syncHash(); render(); }
+    else if (b.dataset.more) fpopMore.add(b.dataset.more);
+    else if (b.dataset.f) toggleFilter(b.dataset.f, b.dataset.v, e.altKey);   // Alt-click: only this one
+    paintFpop();
+  };
+  paintFpop(); inp.focus({ preventScroll: true });
   setTimeout(() => document.addEventListener("mousedown", fpopOutside, true));
 }
+function fpopFade() { const b = fpop && $(".lb-fp", fpop); if (b) b.classList.toggle("is-more", b.scrollTop + b.clientHeight < b.scrollHeight - 4); }
 function paintFpop() {
   if (!fpop) return;
-  const facets = $(".fpop-facets", fpop), vals = $(".fpop-vals", fpop), q = fpopQ.trim().toLowerCase();
+  const body = $(".lb-fp", fpop);
   const counts = (f) => { const c = {}; for (const s of SCENES) if (matches(s, f)) for (const v of sceneVal(s, f)) c[v] = (c[v] || 0) + 1; return c; };
-  facets.innerHTML = "";
-  const facetBtn = (f, label, n) => { const b = h(`<button class="${!q && fpopFacet === f ? "on" : ""}">${esc(label)}${n ? `<span class="n">${n}</span>` : ""}</button>`); b.onclick = () => { fpopFacet = f; localStorage.setItem("cr.facet", f); fpopQ = ""; $("input", fpop).value = ""; paintFpop(); }; facets.append(b); };
-  facetBtn("steal", "Steal-worthy", ui.minSteal ? 1 : 0);
-  for (const [f, label] of FACETS) facetBtn(f, label, (ui.filters[f] || new Set()).size);
-  vals.innerHTML = "";
-  const row = (f, v, n, sel) => {
-    const el = h(`<button class="fv ${sel ? "on" : ""} ${n ? "" : "zero"}" title="${esc(valueTitle(f, v))}"><span class="ck">${sel ? icon("check") : ""}</span><span class="v">${esc(v)}</span>${q ? `<span class="f">${esc(facetLabel(f))}</span>` : ""}<span class="c">${n || 0}</span></button>`);
-    el.onclick = (e) => { toggleFilter(f, v, e.altKey); paintFpop(); };
-    vals.append(el);
-  };
-  if (q) {
-    let any = 0;
-    for (const [f] of FACETS) {
+  const sec = (k, inner) => `<div class="lb-fp-sec"><div class="lb-fp-k">${k}</div>${inner}</div>`;
+  const chip = (f, v, n, on, group) => `<button class="lb-chip ${on ? "on" : ""}" data-f="${esc(f)}" data-v="${esc(v)}" aria-pressed="${on}" title="${esc(`${f === "media" ? `Only ${valueLabel(f, v).toLowerCase()}` : valueTitle(f, v) || v}: ${n || 0} scene${n === 1 ? "" : "s"}. Alt-click for only this one`)}">${group ? `<span class="g">${esc(group)}</span>` : ""}${esc(valueLabel(f, v))}<span class="n">${n || 0}</span></button>`;
+  const q = fpopQ.trim().toLowerCase();
+  if (q) {   // a search: the matching tags of every group, each with its group's name
+    const hits = [];
+    for (const [f, label] of FACETS) {
       const c = counts(f), sel = ui.filters[f] || new Set();
-      for (const v of facetValues(f)) if ((v.toLowerCase().includes(q) || (f === "film" && FILMS[v].title.toLowerCase().includes(q))) && (c[v] || sel.has(v)) && any < 80) { row(f, v, c[v], sel.has(v)); any++; }
+      for (const v of facetValues(f)) if ((c[v] || sel.has(v)) && (String(valueLabel(f, v)).toLowerCase().includes(q) || String(v).toLowerCase().includes(q)) && hits.length < 80) hits.push(chip(f, v, c[v], sel.has(v), label));
     }
-    if (!any) vals.append(h(`<div class="fpop-none">No tag matches "${esc(fpopQ)}"</div>`));
-    return;
+    body.innerHTML = hits.length ? sec("Found", `<div class="lb-chips">${hits.join("")}</div>`) : `<div class="lb-fp-none">No tag matches "${esc(fpopQ)}"</div>`;
+    placeFpop(); return;
   }
-  if (fpopFacet === "steal") {
-    for (const [v, l] of STEAL) { const el = h(`<button class="fv ${ui.minSteal === v ? "on" : ""}"><span class="ck">${ui.minSteal === v ? icon("check") : ""}</span><span class="v">${l}</span></button>`); el.onclick = () => { ui.minSteal = v; syncHash(); render(); paintFpop(); }; vals.append(el); }
-    return;
+  const steal = sec("Steal-worthy", `<div class="lb-seg">${STEAL.map(([v, l]) => `<button data-steal="${v}" class="${ui.minSteal === v ? "on" : ""}" title="${v ? `Only the scenes rated ${l} worth borrowing from` : "Every scene, however it was rated"}">${l}</button>`).join("")}</div>`);
+  let out = "";
+  if (!ui.coll) {
+    const mine = SCENES.some((s) => s.own), mode = showMode();
+    const n = { fav: SCENES.filter((x) => rev(x.key).fav).length, notes: SCENES.filter((x) => rev(x.key).note).length, mine: SCENES.filter((x) => x.own).length };
+    out += sec("Show", `<div class="lb-seg">${SHOWS.filter(([v]) => v !== "mine" || mine || mode === "mine").map(([v, l]) => `<button data-show="${v}" class="${mode === v ? "on" : ""}" title="${SHOW_TIPS[v]}">${l}${v in n ? `<span class="n">${n[v]}</span>` : ""}</button>`).join("")}</div>`);
   }
-  const c = counts(fpopFacet), sel = ui.filters[fpopFacet] || new Set();
-  facetValues(fpopFacet).filter((v) => c[v] || sel.has(v)).sort((a, b) => (c[b] || 0) - (c[a] || 0)).forEach((v) => row(fpopFacet, v, c[v], sel.has(v)));
-  if (fpopFacet in L.tags || fpopFacet === "film") { const d = h(`<div class="fpop-def"></div>`); vals.prepend(d); vals.onmouseover = (e) => { const b = e.target.closest(".fv"); d.textContent = b ? b.title : ""; }; }
+  let stealDone = false;
+  for (const [f, label] of FACETS) {
+    const c = counts(f), sel = ui.filters[f] || new Set();
+    let vals = facetValues(f).filter((v) => c[v] || sel.has(v));
+    if (f === "media") vals = ["video", "image", "gif"].filter((v) => c[v] || sel.has(v));
+    else vals.sort((a, b) => (c[b] || 0) - (c[a] || 0));
+    if (vals.length) {
+      const few = f === "media" || fpopMore.has(f) || vals.length <= FPOP_FEW + 2 ? vals : vals.filter((v, i) => i < FPOP_FEW || sel.has(v));
+      const rest = vals.length - few.length;
+      out += sec(esc(label), `<div class="lb-chips">${few.map((v) => chip(f, v, c[v], sel.has(v))).join("")}${rest ? `<button class="lb-chip more" data-more="${esc(f)}" title="Show every ${esc(label.toLowerCase())}">${rest} more</button>` : ""}</div>`);
+    }
+    if (f === "media") { out += steal; stealDone = true; }
+  }
+  if (!stealDone) out += steal;
+  body.innerHTML = out;
+  placeFpop();
+}
+function placeFpop() {
+  const btn = $("#filter-btn");
+  if (btn) {
+    btn.classList.add("is-open");
+    const r = btn.getBoundingClientRect(), w = fpop.offsetWidth;
+    fpop.style.top = `${r.bottom + 6}px`; fpop.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  }
+  fpopFade();
 }
 
 /* ---------- scenes view ---------- */
@@ -760,7 +846,7 @@ const defaultSort = () => (ui.coll ? "new" : "best");
 function card(s) {
   const f = FILMS[s.film];
   const el = h(`<article class="card" data-key="${esc(s.key)}">
-    <div class="quick"><button data-a="fav" title="Favourite (F)" aria-label="Favourite">${icon("heart")}</button><button data-a="coll" title="Save to a collection, or drag the card onto one in the sidebar" aria-label="Save to a collection">${icon("images")}</button><button data-a="board" title="Add to ${esc(current)} (B)" aria-label="Add to board">${icon("plus")}</button></div>
+    <div class="quick"><button data-a="coll" title="Save to a collection, or drag the card onto one in the sidebar" aria-label="Save to a collection">${icon("images")}</button><button data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene, how it moves and how to recreate it, in the profile you last chose" aria-label="Copy prompt">${icon("copy")}</button><button data-a="more" title="More: favourite, save a moment, copy the time" aria-label="More">${icon("ellipsis")}</button></div>
     <div class="cap">
       <div class="title">${esc(s.title)}</div>
       ${s.upload ? `<div class="id"><span>Uploaded <span class="k">${esc(s.key)}</span></span><span>${s.upload.analysis ? "" : `<span class="up-ing" title="Being analysed">${icon("loader")}</span>`}${esc(s.upload.kind === "gif" ? "GIF" : s.upload.kind)}${s.upload.duration ? ` · ${s.upload.duration.toFixed(1)}s` : ""}</span></div>`
@@ -779,11 +865,12 @@ function card(s) {
     c.onclick = (e) => { e.stopPropagation(); toggleFilter(field, v); };
     tags.append(c);
   }
+  th.classList.toggle("has-tags", tags.children.length > 0);
   const open = () => (location.hash = `#/scene/${s.key}`);
   th.onclick = open; $(".title", el).onclick = open;
-  $('[data-a="fav"]', el).onclick = (e) => { e.stopPropagation(); setRev(s.key, { fav: !rev(s.key).fav }); };
-  $('[data-a="board"]', el).onclick = (e) => { e.stopPropagation(); addToBoard(s.key); };
   $('[data-a="coll"]', el).onclick = (e) => { e.stopPropagation(); collectMenu(e.currentTarget, s.key); };
+  $('[data-a="copy"]', el).onclick = (e) => { e.stopPropagation(); copy(window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), `Copied: paste it into ${SP.ai}`); };
+  $('[data-a="more"]', el).onclick = (e) => { e.stopPropagation(); sceneMenu(e.currentTarget, s); };
   el.draggable = true;
   el.ondragstart = (e) => { e.dataTransfer.setData(SCENE_DRAG, s.key); e.dataTransfer.effectAllowed = "copy"; document.body.classList.add("dragging-scene"); };
   el.ondragend = () => document.body.classList.remove("dragging-scene");
@@ -791,12 +878,33 @@ function card(s) {
   if (location.hash === `#/scene/${s.key}`) el.classList.add("sel");
   return el;
 }
+/* a card's ⋯: what the quick buttons used to hold (favourite, the board), and what a scene's page offers (its film, a moment, its time) */
+function sceneMenu(anchor, s) {
+  if (menuJustClosed(anchor)) return;
+  const f = FILMS[s.film], r = rev(s.key);
+  const film = s.upload ? "" : s.own ? `#/studio/${encodeURIComponent(s.own.slug)}` : `#/film/${encodeURIComponent(s.film)}`;
+  const it = (value, ic, label, hint) => ({ value, hint, html: `${icon(ic)}<span class="lbl">${esc(label)}</span>` });
+  const items = [
+    it("fav", "heart", r.fav ? "Unfavourite" : "Favourite", "F"),
+    it("open", "panel-right", "Open the scene"),
+    ...(film ? [it("film", "film", s.own ? "Open the film in Studio" : "Open its film")] : []),
+    ...(f?.file && !s.upload ? [it("moment", "bookmark-plus", "Save this frame as a moment", "K"), it("time", "history", "Copy the exact time", "T")] : []),
+  ];
+  if (!s.upload && !s.own && f) items.push({ ...it("like", "sparkles", "Make one like its film…"), sep: true });
+  menu(anchor, items, (v) => {
+    if (v === "fav") setRev(s.key, { fav: !rev(s.key).fav });
+    else if (v === "open") location.hash = `#/scene/${s.key}`;
+    else if (v === "film") location.hash = film;
+    else if (v === "moment") saveMoment(f, s.start, anchor);
+    else if (v === "time") copy(stampRange(s.key, s.start, s.end), `Copied: ${stampRange(s.key, s.start, s.end)}`);
+    else if (v === "like") makeLikeSheet(f);
+  });
+  menuEl.classList.add("lb-menu"); menuEl._anchor = anchor; anchor.classList.add("is-open");
+}
 function paintBadges(el, key) {
   const b = $(".badges", el); if (!b) return;
   const r = rev(key);
-  b.innerHTML = (r.fav ? `<span class="badge fav" title="Favourite">${icon("heart")}</span>` : "") + (r.note ? `<span class="badge" title="${esc(r.note)}">${icon("message-square")}</span>` : "") +
-    (board().items.some((i) => i.id === key) ? `<span class="badge board" title="On ${esc(current)}">${icon("check")}</span>` : "");
-  $('.quick [data-a="fav"]', el)?.classList.toggle("on", !!r.fav);
+  b.innerHTML = (r.fav ? `<span class="badge fav" title="Favourite">${icon("heart")}</span>` : "") + (r.note ? `<span class="badge" title="${esc(r.note)}">${icon("message-square")}</span>` : "");
   const cs = collectionsWith(key);
   const cb = $('.quick [data-a="coll"]', el);
   if (cb) { cb.classList.toggle("on", cs.length > 0); cb.title = cs.length ? `In ${cs.join(", ")}: click to change` : "Save to a collection, or drag the card onto one in the sidebar"; }
@@ -804,26 +912,6 @@ function paintBadges(el, key) {
 function refreshBadges(key) {
   document.querySelectorAll(`.card[data-key="${CSS.escape(key)}"]`).forEach((el) => paintBadges(el, key));
   if (detailKey === key) paintReview();
-  paintCollect();
-}
-/* the All / Favourites / With notes control and the counts in it */
-function paintCollect() {
-  const seg = $("#collect"); if (!seg) return;
-  const favs = SCENES.filter((s) => rev(s.key).fav).length, noted = SCENES.filter((s) => rev(s.key).note).length, mine = SCENES.filter((s) => s.own).length;
-  const mode = ui.fav ? "fav" : ui.notes ? "notes" : ui.mine ? "mine" : "all";
-  const tips = { all: "Your inspiration: the reference films and what you uploaded", fav: "The scenes you marked as favourites", notes: "The scenes you wrote a note on", mine: "The films you made in Build, beat by beat. They stay out of All, so work in progress never crowds your inspiration" };
-  seg.innerHTML = [["all", "All", ""], ["fav", "Favourites", favs], ["notes", "With notes", noted], ...(mine ? [["mine", "Your films", mine]] : [])].map(([v, l, n]) => `<button data-v="${v}" class="${mode === v ? "on" : ""}" title="${tips[v]}">${l}${n !== "" ? `<span class="n">${n}</span>` : ""}</button>`).join("");
-  seg.querySelectorAll("button").forEach((b) => (b.onclick = () => { ui.fav = b.dataset.v === "fav"; ui.notes = b.dataset.v === "notes"; ui.mine = b.dataset.v === "mine"; syncHash(); render(); }));
-}
-/* the quick Media control in the header: All / Video / Images / GIFs (the same filter as Filter > Media) */
-function paintMedia() {
-  const seg = $("#media-seg"); if (!seg) return;
-  const sel = ui.filters.media || new Set(), cur = sel.size === 1 ? [...sel][0] : sel.size ? "mixed" : "all";
-  const n = (m) => SCENES.filter((x) => mediaOf(x) === m && matches(x, "media")).length;
-  // no "All" here (the next control has one): click a kind to show only it, click it again to show everything
-  const opts = [["video", "Video", n("video")], ["image", "Images", n("image")], ["gif", "GIFs", n("gif")]].filter(([v, , c]) => v === "video" || c || cur === v);
-  seg.innerHTML = opts.map(([v, l, c]) => `<button data-v="${v}" class="${cur === v ? "on" : ""}" title="${cur === v ? "Show everything again" : `Only ${l.toLowerCase()}`}">${l}<span class="n">${c}</span></button>`).join("");
-  seg.querySelectorAll("button").forEach((b) => (b.onclick = () => { if (cur === b.dataset.v) delete ui.filters.media; else ui.filters.media = new Set([b.dataset.v]); syncHash(); render(); }));
 }
 /* the Library as a grid (zoomable: fewer, bigger cards or more, smaller ones) or a list; remembered */
 // card width, continuous from small to extra large
@@ -893,7 +981,7 @@ function dropFilms(slugs) {
     for (const c of grid._cards) { if (gone.has(c.s.film)) { libIO?.unobserve(c.el); c.el.remove(); } else keep.push(c); }
     grid._cards = keep; viewOrder = keep.map((c) => c.s.key);
     if (!keep.length) render(); else { grid._n = null; masonry(grid, colsFor(grid)); }
-    renderTray(); paintNavCounts();
+    paintNavCounts();
   } else rerender();
   return true;
 }
@@ -964,12 +1052,24 @@ function setZoom(z) {
   $("#lib-view .lib-zoom")?.classList.toggle("off", libView === "list");
 }
 function setLibView(v) { libView = v; localStorage.setItem("cr.libView", v); const g = $(".grid.lib"); if (g) { g.classList.toggle("list", v === "list"); g._n = null; masonry(g, colsFor(g)); } paintLibView(); }
+/* in the Sort menu: the grid or the list, and the cards' size */
 function paintLibView() {
   const box = $("#lib-view"); if (!box) return;
-  box.innerHTML = `<div class="seg quiet"><button data-v="grid" class="${libView === "grid" ? "on" : ""}" title="Grid">${icon("layout-grid")}</button><button data-v="list" class="${libView === "list" ? "on" : ""}" title="List">${icon("layout-list")}</button></div>
-    <label class="lib-zoom ${libView === "list" ? "off" : ""}" title="Card size (- and =, or pinch)"><input type="range" min="${ZMIN}" max="${ZMAX}" step="1" value="${libZoom}" aria-label="Card size"></label>`;
-  box.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => setLibView(b.dataset.v)));
-  $("input", box).oninput = (e) => setZoom(+e.target.value);
+  box.innerHTML = `<div class="lb-mrow"><span>Show as</span><div class="lb-seg"><button data-v="grid" class="${libView === "grid" ? "on" : ""}" title="A grid of pictures">${icon("layout-grid")}Grid</button><button data-v="list" class="${libView === "list" ? "on" : ""}" title="A list: each scene with its words beside it">${icon("layout-list")}List</button></div></div>
+    <label class="lb-mrow lib-zoom ${libView === "list" ? "off" : ""}" title="Card size (- and =, or pinch)"><span>Card size</span><input type="range" min="${ZMIN}" max="${ZMAX}" step="1" value="${libZoom}" aria-label="Card size"></label>`;
+  box.querySelectorAll(".lb-seg button").forEach((b) => (b.onclick = () => setLibView(b.dataset.v)));
+  $("input", box).oninput = (e) => { setZoom(+e.target.value); box.querySelectorAll(".lb-seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === libView)); };
+}
+function sortMenu(anchor) {
+  if (menuJustClosed(anchor)) return;
+  closeFpop();
+  menu(anchor, SORTS.map(([v, l]) => ({ value: v, html: `<span class="lbl">${l}</span>`, on: ui.sort === v })), (v) => { ui.sort = v; syncHash(); render(); });
+  menuEl.classList.add("lb-menu", "lb-sort"); menuEl._anchor = anchor; anchor.classList.add("is-open");
+  menuEl.prepend(h(`<div class="lb-menu-h">Sort</div>`));
+  menuEl.append(h(`<i class="menu-sep"></i>`), h(`<div class="lib-view" id="lib-view"></div>`));
+  paintLibView();
+  const r = anchor.getBoundingClientRect(), w = menuEl.offsetWidth;
+  menuEl.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
 }
 // pinch on a trackpad (ctrl + wheel) over the Library zooms the grid; - and = do it from the keyboard
 document.addEventListener("wheel", (e) => {
@@ -977,36 +1077,39 @@ document.addEventListener("wheel", (e) => {
   e.preventDefault();
   setZoom(libZoom - e.deltaY * 1.5);
 }, { passive: false });
-let zoomAcc = 0;
+let zoomAcc = 0, libQT = 0;
 function renderScenes() {
   const main = $("#main");
   const list = sortScenes(SCENES.filter((s) => matches(s)));
+  const typing = document.activeElement?.id === "lib-q" ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   main.innerHTML = "";
-  const nf = Object.values(ui.filters).reduce((a, x) => a + x.size, 0) + (ui.minSteal ? 1 : 0);
+  const shown = !ui.coll && showMode() !== "all";
+  const nf = Object.values(ui.filters).reduce((a, x) => a + x.size, 0) + (ui.minSteal ? 1 : 0) + (shown ? 1 : 0);
   const coll = ui.coll ? state.collections[ui.coll] : null;
-  const head = h(`<div class="view-head">${ui.coll
-      ? `<h1><a class="crumb" href="#/scenes">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="icon-btn sm sq ghost" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
+  const sortName = (SORTS.find((x) => x[0] === ui.sort) || SORTS[0])[1];
+  const head = h(`<div class="view-head lh">${ui.coll
+      ? `<h1><a class="crumb" href="#/scenes">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="lb-icon" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
       : `<h1>Library</h1>`}<span class="spacer"></span>
-    <div class="seg quiet" id="media-seg" title="Video, images or GIFs"></div>
-    ${ui.coll ? "" : `<div class="seg quiet" id="collect"></div>`}
-    <button class="icon-btn sm ${nf ? "on" : "ghost"}" id="filter-btn" title="Filter scenes (F)">${icon("sliders")}Filter${nf ? `<span class="cnt">${nf}</span>` : ""}</button>
-    <div class="lib-view" id="lib-view"></div>
-    <button class="icon-btn sm sq ghost" id="sort-btn" title="Sort: ${esc((SORTS.find((x) => x[0] === ui.sort) || SORTS[0])[1].toLowerCase())}" aria-label="Sort">${icon("arrow-up-down")}</button>
-    ${ui.coll ? "" : `<button class="icon-btn sm primary" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`}</div>`);
+    <label class="vsearch lb-q" title="Search the scenes' words, their films and how they move">${icon("search")}<input id="lib-q" type="search" placeholder="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" spellcheck="false" autocomplete="off" aria-label="Search the library" value="${esc(ui.q)}"></label>
+    <button class="lb-btn ${nf ? "is-active" : ""} ${fpop ? "is-open" : ""}" id="filter-btn" title="Filter scenes: what to show, media, steal-worthy and every tag (F)">${icon("sliders")}Filter${nf ? " · on" : ""}</button>
+    <button class="lb-btn ${ui.sort !== defaultSort() ? "is-active" : ""}" id="sort-btn" title="Sort: ${esc(sortName.toLowerCase())}. Also the grid or the list, and the card size">${icon("arrow-up-down")}Sort</button>
+    ${ui.coll ? "" : `<button class="lb-btn" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`}</div>`);
   main.append(head);
-  paintCollect(); paintMedia();
+  const q = $("#lib-q", head);
+  q.oninput = () => { clearTimeout(libQT); libQT = setTimeout(() => { ui.q = q.value.trim(); $("#q").value = ui.q; syncHash(); render(); }, 160); };
+  q.onkeydown = (e) => { if (e.key === "Escape" && q.value) { e.preventDefault(); e.stopPropagation(); q.value = ""; q.oninput(); } };
+  if (typing) { q.focus(); try { q.setSelectionRange(...typing); } catch {} }
   $("#filter-btn", head).onclick = openFpop;
   if (!ui.coll) $("#add-ref", head).onclick = () => (window.Imports ? window.Imports.open() : pickFiles());
-  if (coll) $("#coll-more", head).onclick = (e) => collectionMenu(e.currentTarget, ui.coll);
+  if (coll) { $("#coll-more", head).onclick = (e) => collectionMenu(e.currentTarget, ui.coll); collectionCommands(ui.coll); }
   window.Imports?.refresh?.();  // its running-jobs badge
-  $("#sort-btn", head).onclick = (e) => menu(e.currentTarget, SORTS.map(([v, l]) => ({ value: v, html: `<span class="lbl">${l}</span>`, on: ui.sort === v })), (v) => { ui.sort = v; syncHash(); render(); });
-  const act = h(`<div class="active-filters"></div>`);
-  for (const [f, set] of Object.entries(ui.filters)) for (const v of set) {
-    const c = h(`<button class="fchip" title="Remove this filter"><span class="f">${esc(facetLabel(f))}</span>${esc(v)}${icon("x")}</button>`); c.onclick = () => { toggleFilter(f, v); paintFpop(); }; act.append(c);
-  }
-  if (ui.minSteal) { const c = h(`<button class="fchip"><span class="f">Steal-worthy</span>${ui.minSteal === 3 ? "★★★" : "★★ and up"}${icon("x")}</button>`); c.onclick = () => { ui.minSteal = 0; syncHash(); render(); paintFpop(); }; act.append(c); }
-  if (ui.q) { const c = h(`<button class="fchip"><span class="f">Search</span>${esc(ui.q)}${icon("x")}</button>`); c.onclick = () => { ui.q = ""; $("#q").value = ""; syncHash(); render(); }; act.append(c); }
-  if (act.children.length > 1) { const c = h(`<button class="fclear">Clear all</button>`); c.onclick = () => { clearFilters(); paintFpop(); }; act.append(c); }
+  $("#sort-btn", head).onclick = (e) => sortMenu(e.currentTarget);
+  const act = h(`<div class="active-filters lb-active"></div>`);
+  const fchip = (k, v, title, off) => { const c = h(`<button class="fchip" title="${esc(title)}"><span class="f">${esc(k)}</span>${v}${icon("x")}</button>`); c.onclick = () => { off(); paintFpop(); }; act.append(c); };
+  if (shown) fchip("Show:", esc(SHOWS.find((x) => x[0] === showMode())[1]), "Show every scene again", () => { ui.fav = ui.notes = ui.mine = false; syncHash(); render(); });
+  if (ui.minSteal) fchip("Steal-worthy", ui.minSteal === 3 ? "★★★" : "★★ and up", "Remove this filter", () => { ui.minSteal = 0; syncHash(); render(); });
+  for (const [f, set] of Object.entries(ui.filters)) for (const v of set) fchip(`${facetLabel(f)}:`, esc(valueLabel(f, v)), "Remove this filter", () => toggleFilter(f, v));
+  if (act.children.length > 1) { const c = h(`<button class="fclear" title="Remove every filter and the search">Clear all</button>`); c.onclick = () => { clearFilters(); paintFpop(); }; act.append(c); }
   if (act.children.length) main.append(act);
   if (!SCENES.length) {
     const e = h(`<div class="empty start"><b>Your library is empty</b><p>Start with one film whose look or motion you like. Paste its link: Spliced downloads it and cuts it into scenes you can browse, tag and borrow from.</p>
@@ -1051,6 +1154,7 @@ let detailKey = null, video = null, videoFile = null, loopRange = [0, 0], rafId 
     setTimeout(() => (busy = false), 3600);
   });
 })();
+let lastApp = "";   // where Settings' Back to app goes
 /* the sidebar folds away (⌘\, the button in its head, or ⌘K); a small button brings it back; remembered */
 function setSidebar(open, save = true) {
   document.documentElement.classList.toggle("sb-off", !open);
@@ -1062,9 +1166,12 @@ function setSidebar(open, save = true) {
    links work as usual, and it slides away when the pointer leaves. Click the sidebar itself (not a link) to keep it open. */
 let sbPeekT = 0;
 const folded = () => document.documentElement.classList.contains("sb-off");
+// on a film (New film too) the drawer never opens by itself: the film's own rail is at the window's edge there, and only
+// the sidebar button opens the sidebar
+const noPeek = () => { const { view, parts } = route(); return view === "new" || (view === "studio" && !!parts[1]); };
 function sbPeek(on) {
   clearTimeout(sbPeekT);
-  if (!folded()) return;
+  if (!folded() || (on && noPeek())) return;
   const fb = document.getElementById("sb-fold");
   if (fb) { fb.innerHTML = icon(on ? "panel-left" : "panel-left-close"); fb.title = on ? "Keep the sidebar open (⌘\\)" : "Hide the sidebar (⌘\\)"; }
   if (on) document.documentElement.classList.add("sb-peek");
@@ -1238,7 +1345,7 @@ function renderUploadDetail(s) {
     tt.append(h(`<div class="k">${label}</div>`), v);
   }
   $('[data-a="del"]', d).onclick = async () => {
-    if (!confirm(`Delete "${x.title}"? The file goes too.${board().items.some((it) => it.id === s.key) ? " It's on a board: remove it there first." : ""}`)) return;
+    if (!confirm(`Delete "${x.title}"? The file goes too.${Object.values(state.boards).some((b) => b.items.some((it) => it.id === s.key)) ? " A storyboard borrows it." : ""}`)) return;
     const r = await fetch(`/api/uploads/${x.id}`, { method: "DELETE" });
     if (!r.ok) { toast("Couldn't delete it"); return; }
     await loadUploads(); closeDetail(); render(); toast("Deleted");
@@ -1298,13 +1405,13 @@ function renderDetail(s) {
 
   const body = h(`<div class="d-body">
     <h2 class="d-title">${esc(s.title)}</h2>
-    <div class="d-film">${s.own ? `<a href="#/build/${esc(s.own.slug)}" title="Open this film in Build">${esc(f.title)}</a><span>·</span>Beat ${s.own.n}<span>·</span>` : `<a href="#/film/${s.film}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
+    <div class="d-film">${s.own ? `<a href="#/studio/${esc(s.own.slug)}" title="Open this film in Studio">${esc(f.title)}</a><span>·</span>Beat ${s.own.n}<span>·</span>` : `<a href="#/film/${s.film}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
     <textarea class="inl d-note" id="note" rows="1" title="Your note on this scene. It is saved as you type and goes into the brief you copy" placeholder="Add a note: what to steal, what to change"></textarea>
     ${(s.moves || []).length ? `<div class="d-sec"><h5>Signature move</h5><p class="lead">${s.moves.map(esc).join(" · ")}</p></div>` : ""}
     ${s.own ? `${s.on_screen ? `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>` : ""}
       ${s.own.copy ? `<div class="d-sec"><h5>Copy</h5><p class="lead">${esc(s.own.copy)}</p></div>` : ""}${s.own.vo ? `<div class="d-sec"><h5>Voice-over</h5><p>${esc(s.own.vo)}</p></div>` : ""}
       ${s.own.refs?.length ? `<div class="d-sec"><h5>Borrows from</h5><p>${s.own.refs.map((r) => BY_KEY[r] ? `<a href="#/scene/${esc(r)}">${esc(BY_KEY[r].title)}</a>` : esc(r)).join(" · ")}</p></div>` : ""}
-      <div class="d-sec"><a class="icon-btn sm" href="#/build/${esc(s.own.slug)}" title="Open this film in Build, beside what it borrows from">${icon("list-video")}Open in Build</a></div>`
+      <div class="d-sec"><a class="icon-btn sm" href="#/studio/${esc(s.own.slug)}" title="Open the film, beside what it borrows from">${icon("list-video")}Open the film</a></div>`
     : `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>
     <div class="d-sec"><h5>How it moves</h5><p>${esc(s.how_it_moves)}</p></div>
     <div class="d-sec"><h5>Recreate</h5><p>${esc(s.recreate)}</p></div>`}
@@ -1402,12 +1509,10 @@ function renderDetail(s) {
 function paintReview() {
   const box = $("#review"); if (!box || !detailKey) return;
   const r = rev(detailKey), key = detailKey, s = BY_KEY[key], f = FILMS[s.film];
-  const onBoard = board().items.some((i) => i.id === key);
   box.innerHTML = `<button class="icon-btn sm sq ghost ${r.fav ? "fav-on" : ""}" data-a="fav" title="${r.fav ? "Favourite: click to remove" : "Favourite"} (F)">${icon("heart")}</button>
     ${s.upload ? "" : `<button class="icon-btn sm sq ghost ${r.note ? "note-on" : ""}" data-a="note" title="${r.note ? "Your note: click to edit" : "Write a note on this scene"} (${esc(KB.get("sceneNote").map(KB.label).join(" or "))})">${icon(r.note ? "message-square" : "message-square-plus")}</button>
     <button class="icon-btn sm sq ghost" data-a="moment" title="Save the frame you're on as a moment (K)">${icon("bookmark-plus")}</button>`}
-    <button class="icon-btn sm sq ghost ${collectionsWith(key).length ? "coll-on" : ""}" data-a="coll" title="${collectionsWith(key).length ? `In ${esc(collectionsWith(key).join(", "))}: click to change` : "Save to a collection"} (S)">${icon("images")}</button>
-    <button class="icon-btn sm sq ghost ${onBoard ? "board-on" : ""}" data-a="board" title="${onBoard ? `On ${esc(current)}: click to remove` : `Add to ${esc(current)}`} (B)">${icon(onBoard ? "check" : "plus")}</button>`;
+    <button class="icon-btn sm sq ghost ${collectionsWith(key).length ? "coll-on" : ""}" data-a="coll" title="${collectionsWith(key).length ? `In ${esc(collectionsWith(key).join(", "))}: click to change` : "Save to a collection"} (S)">${icon("images")}</button>`;
   $('[data-a="fav"]', box).onclick = () => setRev(key, { fav: !r.fav });
   $('[data-a="coll"]', box).onclick = (e) => collectMenu(e.currentTarget, key);
   if (!s.upload) $('[data-a="moment"]', box).onclick = (e) => saveMoment(f, video ? video.currentTime : s.start, e.currentTarget);
@@ -1417,100 +1522,16 @@ function paintReview() {
 function focusNote() {
   const n = $("#detail #note") || $('#detail [data-k="note"]'); if (!n) return;
   n.scrollIntoView({ block: "nearest" }); n.focus(); n.setSelectionRange(n.value.length, n.value.length);
-  $('[data-a="board"]', box).onclick = () => (onBoard ? removeFromBoard(key) : addToBoard(key));
 }
 
-/* ---------- boards ---------- */
-// A board is a script: a brief (news, audience, aspect, target length, notes), a motion profile, and beats.
-// Each beat borrows a scene (reference or system move) and carries its beat name, the on-screen copy or line,
-// its length in seconds (which drives the running timecode) and a note.
-const PROFILES = SPLICED.profiles;   // name -> one line: the project's own (spliced.json) and the kit's
-const BRIEF = [["news", "The news, in one sentence"], ["audience", "Who it's for"], ["aspect", "16:9"], ["length", "Target seconds"], ["notes", "Anything else: tone, must-haves, must-nots"]];
-function addToBoard(key) {
-  const b = board();
-  if (b.items.some((i) => i.id === key)) { toast(`Already on ${current}`); return; }
-  const it = { uid: uid(), id: key, beat: "", copy: "", note: "" };
-  b.items.push(it);
-  send([{ op: "item.add", board: current, id: key, uid: it.uid }]);
-  ui.flash.add(it.uid); setTimeout(() => ui.flash.delete(it.uid), 2200);
-  renderTray(); refreshBadges(key); peekTray();
-  toast(`Added to ${current} · beat ${b.items.length}`, 2600, [{ label: "Undo", run: () => removeFromBoard(it.uid) }, { label: "Open", run: () => (location.hash = `#/boards/${encodeURIComponent(current)}`) }]);
-  boardsRefresh();
-}
-function removeFromBoard(keyOrUid) {
-  const b = board();
-  const it = b.items.find((i) => i.uid === keyOrUid) || b.items.find((i) => i.id === keyOrUid);
-  if (!it) return;
-  b.items = b.items.filter((i) => i !== it);
-  send([{ op: "item.remove", board: current, uid: it.uid }]);
-  renderTray(); refreshBadges(it.id);
-  boardsRefresh();
-}
-function moveItem(uidv, to) {
-  const b = board(), i = b.items.findIndex((x) => x.uid === uidv);
-  if (i < 0 || to < 1 || to > b.items.length) return;
-  b.items.splice(to - 1, 0, b.items.splice(i, 1)[0]);
-  send([{ op: "item.move", board: current, uid: uidv, to }]);
-  renderTray(); boardsRefresh();
-}
+/* ---------- storyboards ----------
+   A board is a film's sketch (New film, sketch.js): its scenes, each with what happens, the words on screen and the
+   Library scene it borrows. The data and its operations are also `spliced board`, so an AI works on the same one. */
 const timers = {};
 function debounced(key, fn, ms = 450) { clearTimeout(timers[key]); timers[key] = setTimeout(fn, ms); }
-function updateItem(it, patch) {
-  Object.assign(it, patch);
-  const boardName = current;
-  debounced(`item:${it.uid}:${Object.keys(patch).join()}`, () => send([{ op: "item.update", board: boardName, uid: it.uid, patch }]));
-}
-function setCurrent(name) {
-  current = name; localStorage.setItem("cr.board", name);
-  renderTray(); if (onBoardPage()) { history.replaceState(null, "", `#/boards/${encodeURIComponent(name)}`); renderBoards(); } else boardsRefresh();
-  if (detailKey) paintReview();
-  document.querySelectorAll(".card").forEach((el) => paintBadges(el, el.dataset.key));
-}
-function newBoard() {
-  const name = prompt("Name the board (e.g. 'Areas launch v1')");
-  if (!name) return;
-  if (state.boards[name]) { toast("A board with that name exists"); return; }
-  state.boards[name] = normalise({ boards: { x: { created: new Date().toISOString().slice(0, 10) } } }).boards.x;
-  const folder = window.Folders && !["", "-"].includes(Folders.filter()) ? Folders.filter() : "";   // made while looking at a folder: it goes there
-  if (folder) state.boards[name].folder = folder;
-  send([{ op: "board.create", name, ...(folder ? { folder } : {}) }]); setCurrent(name);
-}
-const secs = (b) => b.items.reduce((a, it) => a + (+it.seconds || 0), 0);
-const hasT = (it) => it.t != null && it.t !== "";
-function boardMarkdown(name) {
-  const b = state.boards[name], br = b.brief || {};
-  const items = b.items.map((it) => ({ ...it, s: BY_KEY[it.id] })).filter((x) => x.s);
-  let t = 0;
-  const rows = items.map((x, i) => {
-    const span = x.seconds ? `${ts(t)}–${ts(t + +x.seconds)}` : ts(t); t += +x.seconds || 0;
-    return `| ${i + 1} | ${span} | ${x.beat || ""} | \`${x.id}\`${hasT(x) ? ` @ ${tsf(+x.t)}` : ""} ${x.s.title} | ${(x.copy || "").replace(/\n/g, " ")} | ${(x.vo || "").replace(/\n/g, " ")} | ${(x.note || "").replace(/\n/g, " ")} |`;
-  });
-  return [
-    `# Board: ${name}`, "",
-    `${items.length} beats · ${secs(b).toFixed(1)}s scripted${br.length ? ` of ${br.length}s` : ""}${br.aspect ? ` · ${br.aspect}` : ""} · motion profile \`${b.profile || SPLICED.default_profile}\``, "",
-    ...BRIEF.filter(([k]) => br[k] && k !== "length" && k !== "aspect").map(([k]) => `**${k[0].toUpperCase() + k.slice(1)}:** ${br[k]}`), "",
-    "| # | Time | Beat | Scene | On screen | Voice-over | Note |", "| --- | --- | --- | --- | --- | --- | --- |", ...rows,
-    "", ...items.flatMap((x, i) => [`## ${i + 1}. ${x.beat || "Beat " + (i + 1)}`, "", hasT(x) ? `**Moment:** \`${stampAt(x.id, +x.t, FILMS[x.s.film].fps || 30, x.s.start)}\`: borrow this exact frame\n` : "", x.copy ? `**On screen:** ${x.copy}\n` : "", x.vo ? `**Voice-over:** ${x.vo}\n` : "", x.note ? `**Our note:** ${x.note}\n` : "", brief(x.s, true), ""]),
-  ].join("\n");
-}
-function buildPrompt(name) {
-  const b = state.boards[name];
-  const profile = b.profile || SPLICED.default_profile;
-  const style = b.style || "", asIs = window.Profiles.resolve(style) === window.Profiles.NONE;
-  return [
-    `/make-film Build a video from the board "${name}" below, in remotion/.`,
-    window.Profiles.line(style, { many: true }),
-    asIs ? `Motion: each beat moves as its scene does. Write a motion profile for this film in remotion/src/profiles.ts that matches them (the board's \`${profile}\` is only where to start), and build through it; run npm run check:motion before review.`
-      : `Motion profile: \`${profile}\` (${PROFILES[profile]}). All motion goes through motion('${profile}') from remotion/src/lib/motion (remotion/docs/MOTION-SYSTEMS.md); run npm run check:motion before review.`,
-    `The board is the script: use each beat's copy and length as written (lengths may be rounded to the beat grid). Scenes from system-moves are our own kit's moves: use the code in their Recreate field. Where a scene needs footage or photos, look for real footage first (${SP.cmd("stock")} search), then propose a generated clip or still for what real footage can't give.`,
-    `The board lives in Spliced; read or edit it with: ${SP.cmd("board")} show "${name}"`,
-    `Start the film with \`${SP.cmd("film")} new <slug> --board "${name}"\` unless it's already started (the Boards view's "start film" does the same): it writes remotion/src/films/<slug>/storyboard.json, the beat-by-beat plan that Spliced's Build view pairs with every render, and a cues.json seeded from these scenes. Keep each beat's status and notes there as you build (\`${SP.cmd("film")} mark\`).`,
-    "Read each scene's section in its breakdown before building that beat. Where a beat names a moment (`film/sNN @ 0:42.51`), that exact frame is what the person means: look at it first.", "", boardMarkdown(name),
-  ].join("\n");
-}
 /* A whole reference film as one prompt: recreate it as closely as possible, scene by scene, in its own look rather
    the project's (the make-film skill's "A study of one film"). The board and film it asks for pair every beat with
-   its scene in Build. */
+   its scene in Studio. */
 /* A reference film's build brief: the prompt that has the person's AI rebuild it beat by beat, as a study ("none": as
    it is) or in a profile, for the engine the project's films are made with. SP.filmBrief(slug, profile) gives it to a
    plug-in (core.js). */
@@ -1548,116 +1569,11 @@ function filmBrief(slug, choice = window.Profiles.NONE) {
     "", `## Scenes (${f.scenes.length})`, "", ...f.scenes.flatMap((s) => [brief(s, true), ""]),
   ].filter((x, i, a) => x !== "" || a[i - 1] !== "").join("\n");
 }
-async function startFilm(name) {
-  if (!server) { toast(`Run ${SP.cmd("open")} to start a film`); return; }
-  const b = state.boards[name];
-  if (!b.items.length) { toast("The board is empty"); return; }
-  const slug = prompt("Film slug: its folder in remotion/src/films/ (feature-what, e.g. search-launch)", name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
-  if (!slug) return;
-  try {
-    const r = await fetch("/api/productions", { method: "POST", body: JSON.stringify({ slug, board: name, items: b.items, profile: b.profile || SPLICED.default_profile, style: b.style || "" }) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error);
-    toast(`Started ${j.dir}`); location.hash = `#/build/${j.slug}`;
-  } catch (e) { toast(`Couldn't start it: ${e.message}`); }
-}
 function download(name, text, type = "text/markdown") {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-function dragList(container, itemSel, getItems) {
-  let from = null;
-  container.querySelectorAll(itemSel).forEach((el, i) => {
-    el.draggable = true;
-    el.ondragstart = (e) => { if (/input|textarea/i.test(e.target.tagName)) return; from = i; el.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; };
-    el.ondragend = () => { el.classList.remove("drag"); container.querySelectorAll(".over").forEach((x) => x.classList.remove("over")); };
-    el.ondragover = (e) => { e.preventDefault(); el.classList.add("over"); };
-    el.ondragleave = () => el.classList.remove("over");
-    el.ondrop = (e) => { e.preventDefault(); if (from === null || from === i) return; const it = getItems()[from]; from = null; moveItem(it.uid, i + 1); };
-  });
-}
-/* ---------- the tray: the current board, on demand ----------
-   No permanent strip: a pill at the bottom of the sidebar names the current board; it opens the tray as a panel
-   that slides up from the bottom (and peeks open for a moment after "Add to board"). */
-function setTray(open) {
-  ui.trayOpen = open; clearTimeout(peekT); peeking = false;
-  document.body.classList.toggle("tray-open", open);
-  $("#tray").setAttribute("aria-hidden", open ? "false" : "true");
-  paintPill();
-}
-let peekT = 0, peeking = false;
-function peekTray() {
-  if (ui.trayOpen || document.body.classList.contains("no-tray")) return;
-  setTray(true); peeking = true;
-  const t = $("#tray");
-  const later = () => { peekT = setTimeout(() => { if (peeking && !t.matches(":hover")) setTray(false); else if (peeking) later(); }, 2400); };
-  later();
-}
-function paintPill() {
-  const p = $("#board-pill"); if (!p) return;
-  const b = board();
-  p.innerHTML = `${icon("layout-list")}<span class="nm">${esc(current || "No board")}</span><span class="c">${b.items.length}</span>${icon(ui.trayOpen ? "chevron-down" : "chevron-right")}`;
-  p.classList.toggle("on", ui.trayOpen);
-  p.title = document.body.classList.contains("no-tray") ? `Open the board ${current}` : `${ui.trayOpen ? "Hide" : "Show"} the board ${current}`;
-}
-function renderTray() {
-  const tray = $("#tray"); tray.innerHTML = "";
-  paintPill();
-  const names = Object.keys(state.boards);
-  const b = board();
-  const head = h(`<div class="tray-head">
-    <button class="tray-name" title="Switch board">${esc(current)}${icon("chevrons-up-down")}</button><span class="meta">${b.items.length} beats · ${secs(b).toFixed(0)}s</span>
-    <span class="gap"></span>
-    <button class="icon-btn sm ghost" data-a="md" title="Copy the board as a plan">${icon("copy")}Copy plan</button>
-    <a class="icon-btn sm ghost" href="#/boards/${encodeURIComponent(current)}">Open board</a>
-    <button class="icon-btn sm sq ghost" data-a="x" title="Hide (Esc)">${icon("x")}</button></div>`);
-  $(".tray-name", head).onclick = (e) => menu(e.currentTarget, [...names.map((n) => ({ value: n, html: `<span class="lbl">${esc(n)}</span><span class="c">${state.boards[n].items.length}</span>`, on: n === current })), { value: "__new", sep: true, html: `${icon("plus")}<span class="lbl">New board</span>` }], (v) => (v === "__new" ? newBoard() : setCurrent(v)));
-  $('[data-a="md"]', head).onclick = () => copy(boardMarkdown(current), "Board plan copied");
-  $('[data-a="x"]', head).onclick = () => setTray(false);
-  $("a", head).onclick = () => setTray(false);
-  const items = h(`<div class="tray-items"></div>`);
-  if (!b.items.length) items.append(h(`<div class="tray-empty">Empty. Hover a scene and press <b>+</b>, press <kbd>B</kbd> while a scene is open, or ask ${SP.ai} to build the board.</div>`));
-  b.items.forEach((it, i) => {
-    const s = BY_KEY[it.id]; if (!s) return;
-    const el = h(`<div class="t-item ${ui.flash.has(it.uid) ? "flash" : ""}" title="${esc(it.id + "  " + s.title)} (drag to reorder)"><span class="n">${i + 1}</span><button class="x" title="Remove">${icon("x")}</button><div class="beat">${esc(it.beat || s.title)}${it.seconds ? ` · ${it.seconds}s` : ""}</div></div>`);
-    const th = thumb(s); el.insertBefore(th, $(".beat", el));
-    th.onclick = () => (location.hash = `#/scene/${s.key}`);
-    $(".x", el).onclick = () => removeFromBoard(it.uid);
-    items.append(el);
-  });
-  dragList(items, ".t-item", () => board().items);
-  tray.append(head, items);
-  if (ui.flash.size) requestAnimationFrame(() => tray.querySelector(".t-item.flash")?.scrollIntoView({ inline: "nearest", block: "nearest" }));
-}
-/* A board that became a film shows the film's script (build.js), so there's one script, not two that drift apart.
-   The board's own beats, as they were when the film started, fold away underneath. */
-async function filmScript(f) {
-  const main = $("#main"), sb = $(".sb", main);
-  if (!sb || main.querySelector(".board-film")) return;
-  const banner = h(`<div class="board-film">${icon("list-video")}<div>This board became the film <b>${esc(f.title)}</b> (${f.beats.length} beats). Its script lives in the film now: edits here save to the film. The board as it was is folded away below.</div><span class="spacer"></span><a class="icon-btn sm" href="#/build/${esc(f.slug)}/script">${icon("scroll-text")}Open in Build</a></div>`);
-  const box = h(`<div class="board-script"></div>`);
-  const was = h(`<details class="board-was"><summary>The board as it was: ${board().items.length} beats</summary></details>`);
-  sb.before(banner, box, was); was.append(sb);
-  await build.scriptFor(box, f.slug);
-}
-/* board actions, shared by the ⋯ menu and the command palette */
+// every board and review as one file, and back (⌘K)
 const boardActs = {
-  plan: () => copy(boardMarkdown(current), "Board plan copied"),
-  md: () => download(`board-${current.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.md`, boardMarkdown(current)),
-  prompt: () => copy(buildPrompt(current), `Build prompt copied: paste it into ${SP.ai}`),
-  film: () => (boardFilm ? (location.hash = `#/build/${boardFilm.slug}`) : startFilm(current)),
-  rename: () => {
-    const n = prompt("New name", current); if (!n || n === current) return;
-    if (state.boards[n]) { toast("That name is taken"); return; }
-    const old = current; state.boards[n] = state.boards[old]; delete state.boards[old];
-    send([{ op: "board.rename", name: old, to: n }]); setCurrent(n);
-  },
-  del: () => {
-    if (!confirm(`Delete the board "${current}"? Its scenes stay in the library.`)) return;
-    const old = current; delete state.boards[old];
-    send([{ op: "board.delete", name: old }]).then(() => { if (!Object.keys(state.boards).length) loadState().then(() => setCurrent(Object.keys(state.boards)[0])); });
-    if (Object.keys(state.boards).length) setCurrent(latestBoard() || Object.keys(state.boards)[0]);
-  },
-  newb: () => newBoard(),
   exp: () => download("cutting-room-state.json", JSON.stringify(state, null, 1), "application/json"),
   imp: () => {
     const inp = h(`<input type="file" accept=".json">`);
@@ -1666,255 +1582,18 @@ const boardActs = {
         const j = JSON.parse(await inp.files[0].text());
         const ops = Object.entries(j.reviews || {}).map(([key, patch]) => ({ op: "review.set", key, patch }));
         for (const [n, bd] of Object.entries(j.boards || {})) ops.push({ op: "board.create", name: state.boards[n] ? n + " (imported)" : n, profile: bd.profile, brief: bd.brief, items: bd.items });
-        if (server) { await send(ops); await pull(); } else { Object.assign(state.reviews, j.reviews || {}); for (const op of ops) if (op.op === "board.create") state.boards[op.name] = normalise({ boards: { x: { ...op } } }).boards.x; send([]); render(); renderTray(); }
+        if (server) { await send(ops); await pull(); } else { Object.assign(state.reviews, j.reviews || {}); for (const op of ops) if (op.op === "board.create") state.boards[op.name] = normalise({ boards: { x: { ...op } } }).boards.x; send([]); render(); }
         toast("Imported");
       } catch { toast("That file isn't an export"); }
     };
     inp.click();
   },
 };
-let boardFilm = null; // the film this board became, if any (set when the productions list comes back)
-function boardMenu(anchor) {
-  menu(anchor, [
-    { value: "plan", html: `${icon("copy")}<span class="lbl">Copy plan</span>` },
-    { value: "md", html: `${icon("download")}<span class="lbl">Download as .md</span>` },
-    { value: "film", html: `${icon("list-video")}<span class="lbl">${boardFilm ? `Open film: ${esc(boardFilm.slug)}` : "Start a film from this board"}</span>` },
-    { value: "folder", html: `${icon("folder")}<span class="lbl">Move to folder…</span><span class="c">${esc(Folders.name(state.boards[current]?.folder))}</span>` },
-    { value: "rename", sep: true, html: `${icon("pencil")}<span class="lbl">Rename</span>` },
-    { value: "newb", html: `${icon("plus")}<span class="lbl">New board</span>` },
-    { value: "exp", sep: true, html: `${icon("download")}<span class="lbl">Export all boards and reviews</span>` },
-    { value: "imp", html: `${icon("upload")}<span class="lbl">Import from an export</span>` },
-    { value: "del", sep: true, danger: true, html: `${icon("trash-2")}<span class="lbl">Delete board</span>` },
-  ], (v) => (v === "folder" ? boardFolderMenu(anchor) : boardActs[v]()));
-}
-/* a board in one of the project's folders: Boards groups by it, and a film started from the board goes there too */
-function boardFolderMenu(anchor) {
-  const was = state.boards[current]?.folder || "";
-  menu(anchor, Folders.items(was, icon), async (v) => {
-    const to = await Folders.pick(v);
-    if ((v === "+" && !to) || to === was || !state.boards[current]) return;
-    if (to) state.boards[current].folder = to; else delete state.boards[current].folder;
-    send([{ op: "board.set", name: current, folder: to }]);
-    toast(to ? `${current} is in ${Folders.name(to)}` : `${current} is in no folder`);
-    renderBoards();
-  });
-}
-/* ---------- all boards: a grid to browse; a board opens into its script (renderBoards) ---------- */
-const onBoardPage = () => $("#main").dataset.view === "boards" && /^#\/boards\/./.test(location.hash);
-function boardsRefresh() { if ($("#main").dataset.view !== "boards") return; onBoardPage() ? renderBoards() : renderBoardGrid(); }
-let boardFilms = null; // films started from boards (for their posters), fetched once per visit
-function renderBoardGrid() {
-  const main = $("#main"); main.innerHTML = "";
-  const names = Object.keys(state.boards).sort((a, b) => String(state.boards[b].updated || "").localeCompare(String(state.boards[a].updated || "")));
-  const head = h(`<div class="view-head"><h1>Boards</h1><span class="meta">${names.length} board${names.length === 1 ? "" : "s"}${server ? "" : " · saved in this browser"}</span><span class="spacer"></span>
-    <button class="icon-btn sm primary" data-a="new">${icon("plus")}New board</button></div>`);
-  main.append(head);
-  $('[data-a="new"]', head).onclick = () => { const before = new Set(Object.keys(state.boards)); newBoard(); const n = Object.keys(state.boards).find((x) => !before.has(x)); if (n) location.hash = `#/boards/${encodeURIComponent(n)}`; };
-  // with folders: a group per folder, the filter shared with Build and Assets
-  const byFolder = window.Folders?.any(), folderOf = (n) => state.boards[n].folder || "";
-  if (byFolder) main.append(Folders.chips(() => renderBoardGrid(), Folders.count(names, folderOf)));
-  const sets = byFolder ? Folders.groups(names, folderOf).filter((g) => g.items.length || Folders.filter() !== "") : [{ items: names }];
-  const grid = h(`<div class="bgrid"></div>`);   // (the first group's grid; each group gets its own below)
-  const ago = (iso) => { if (!iso) return ""; const d = (Date.now() - new Date(iso).getTime()) / 1000; return d < 3600 ? `${Math.max(1, Math.floor(d / 60))}m ago` : d < 86400 ? `${Math.floor(d / 3600)}h ago` : `${Math.floor(d / 86400)}d ago`; };
-  const grids = sets.map((g, gi) => {
-    if (byFolder) main.append(h(`<h2 class="bx-group" title="${esc(g.folder ? `${g.folder}/` : "Boards in no folder")}">${esc(g.name)}<span>${g.items.length}</span></h2>`));
-    const gr = gi ? h(`<div class="bgrid"></div>`) : grid;
-    if (byFolder && !g.items.length) main.append(h(`<div class="empty">No board in ${esc(g.name)} yet. Press <b>New board</b> while this folder is picked, or move one here from its menu.</div>`));
-    else main.append(gr);
-    return [g, gr];
-  });
-  grids.forEach(([g, gr]) => g.items.forEach((n, i) => {
-    const grid = gr;
-    const b = state.boards[n], br = b.brief || {}, items = b.items.filter((it) => BY_KEY[it.id]);
-    const el = h(`<a class="bcard" href="#/boards/${encodeURIComponent(n)}" data-name="${esc(n)}" style="animation-delay:${Math.min(i, 20) * 30}ms" data-search="${esc([n, br.news, br.audience, br.notes, b.profile, ...b.items.map((it) => `${it.id} ${it.beat} ${it.copy} ${it.vo} ${it.note} ${BY_KEY[it.id]?.title || ""}`)].join(" "))}">
-      <div class="bcover ${items.length ? "" : "empty"}">${items.length ? "" : `<span>${icon("layout-list")}Empty board</span>`}</div>
-      <div class="bbody"><div class="btitle"><b>${esc(n)}</b>${n === current ? `<span class="bcur" title="The board the tray adds to">current</span>` : ""}${newerBadge(n)}</div>
-        ${br.news ? `<p>${esc(br.news)}</p>` : `<p class="dim">No brief yet</p>`}
-        <div class="bmeta"><span>${b.items.length} beat${b.items.length === 1 ? "" : "s"}</span>${secs(b) ? `<span>${secs(b).toFixed(0)}s${br.length ? ` of ${br.length}s` : ""}</span>` : ""}<span>${esc(b.profile || SPLICED.default_profile)}</span><span class="bfilm"></span><span class="spacer"></span><span>${ago(b.updated)}</span></div></div></a>`);
-    // the cover: the first beats' scenes as a mosaic (a film's poster once the board became a film)
-    const cov = $(".bcover", el);
-    items.slice(0, 4).forEach((it) => { const t = thumb(BY_KEY[it.id], { scrub: false }); cov.append(t); });
-    cov.classList.add(`n${Math.min(4, items.length)}`);
-    grid.append(el);
-  }));
-  // what the project's other workspaces made: shown here, brought here to be changed
-  if (ELSE.boards.length) {
-    main.append(h(`<h2 class="bx-group" title="${esc(`Boards made in another copy of this project (a git worktree, such as a Conductor workspace, or the main checkout). Each is kept where it was made and arrives when its branch is merged. Open one to read it; Edit here brings a copy into this workspace.`)}">In other workspaces<span>${ELSE.boards.length}</span></h2>`));
-    const ag = h(`<div class="bgrid"></div>`);
-    ELSE.boards.forEach((x, i) => ag.append(awayBoardCard(x, i)));
-    main.append(ag);
-  }
-  ViewSearch.attach(head, "boards", { placeholder: "Search boards", cards: ".bgrid .bcard",
-    count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} boards` : `${total} board${total === 1 ? "" : "s"}${server ? "" : " · saved in this browser"}`) });
-  if (!names.length) main.append(h(`<div class="empty">No boards yet. A ${SP.term("board")} is your film's script: the ${SP.term("scene", "scenes")} you borrow, each with its words and its length. Press <b>New board</b>, or ask ${SP.ai} to put one together.</div>`));
-  const paintFilms = (list) => {
-    for (const f of list.filter((p) => p.board && p.latest)) {
-      const card = main.querySelector(`.bcard[data-name="${CSS.escape(f.board)}"]`); if (!card) continue;
-      const fl = $(".bfilm", card); fl.innerHTML = `${icon("list-video")}${esc(f.slug)}`; fl.title = `Became the film ${f.title}: open it in Build`;
-      fl.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = `#/build/${f.slug}`; };
-      const t = f.full || f.latest, mid = (f.duration || 2) * 0.33;
-      const cov = $(".bcover", card); cov.className = "bcover film";
-      cov.innerHTML = `<img alt="" loading="lazy" src="/api/frame?file=${encodeURIComponent(t.file)}&t=${mid.toFixed(2)}&w=720&v=${Math.round(t.mtime || 0)}">`;
-    }
-  };
-  if (boardFilms) paintFilms(boardFilms);
-  if (server) fetch("/api/productions").then((r) => r.json()).then((list) => { boardFilms = list; if (!onBoardPage() && $("#main").dataset.view === "boards") paintFilms(list); }).catch(() => {});
-}
-/** "Newer in kelowna": another workspace changed its copy of this board since this one's was saved. */
-function newerBadge(name) {
-  const x = ELSE.newer.find((y) => y.name === name);
-  return x ? `<span class="bcur bnewer" title="${esc(`${x.workspace.label} changed its copy of this board since (${String(x.updated).replace("T", " ")}). Open the board to compare or take that one.`)}">newer in ${esc(x.workspace.name)}</span>` : "";
-}
-/** A board another workspace keeps, as a card: its scenes as the cover where this library has them, and where it is. */
-function awayBoardCard(x, i) {
-  const b = x.board, br = b.brief || {}, items = (b.items || []).filter((it) => BY_KEY[it.id]), ws = x.workspace;
-  const el = h(`<a class="bcard baway" href="#/boards/${encodeURIComponent(x.name)}" data-name="${esc(x.name)}" style="animation-delay:${Math.min(i, 20) * 30}ms" data-search="${esc([x.name, br.news, br.notes, ws.name, ws.branch, ...(b.items || []).map((it) => `${it.beat} ${it.copy}`)].join(" "))}">
-      <div class="bcover ${items.length ? "" : "empty"}">${items.length ? "" : `<span>${icon("layout-list")}${(b.items || []).length ? "Its scenes are in that workspace's library" : "Empty board"}</span>`}</div>
-      <div class="bbody"><div class="btitle"><b>${esc(x.name)}</b><span class="bcur bws" title="${esc(`Kept in ${ws.label}${ws.main ? " (the main checkout)" : ""}`)}">${icon("git-branch")}${esc(ws.name)}</span></div>
-        ${br.news ? `<p>${esc(br.news)}</p>` : `<p class="dim">No brief yet</p>`}
-        <div class="bmeta"><span>${(b.items || []).length} beat${(b.items || []).length === 1 ? "" : "s"}</span>${secs(b) ? `<span>${secs(b).toFixed(0)}s</span>` : ""}<span class="spacer"></span><span>${esc(ws.branch)}</span></div></div></a>`);
-  const cov = $(".bcover", el);
-  items.slice(0, 4).forEach((it) => cov.append(thumb(BY_KEY[it.id], { scrub: false })));
-  cov.classList.add(`n${Math.min(4, items.length)}`);
-  return el;
-}
-/** Bring another workspace's board here (a copy this branch carries; theirs stays as it is), then open it. */
-async function bringBoard(x, replace = false) {
-  try {
-    const r = await fetch("/api/ops", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by: "browser", client: CLIENT, ops: [{ op: "board.bring", name: x.name, from: x.workspace.name, replace }] }) });
-    const j = await r.json();
-    if (!r.ok) return toast(j.error || "Couldn't bring it here", 6000);
-    await pull(); await loadElsewhere();
-    toast(`${x.name} is in this workspace now: changes here go with this branch`, 3600);
-    current = x.name; localStorage.setItem("cr.board", x.name); renderTray();
-    location.hash = `#/boards/${encodeURIComponent(x.name)}`; renderBoards(x.name);
-  } catch { toast("Couldn't reach the toolbox server"); }
-}
-/** A board another workspace keeps, read here: its brief and beats, with Edit here and Open in <workspace>. */
-function renderAwayBoard(x) {
-  const main = $("#main"); main.innerHTML = "";
-  const b = x.board, br = b.brief || {}, ws = x.workspace, items = b.items || [];
-  const head = h(`<div class="view-head"><h1><a class="crumb" href="#/boards" title="All boards">Boards</a><span class="sep">/</span><span>${esc(x.name)}</span></h1>
-    <span class="meta">${items.length} beats · ${secs(b).toFixed(1)}s${br.length ? ` of ${br.length}s` : ""} · in ${esc(ws.label)}</span><span class="spacer"></span>
-    <button class="icon-btn sm ghost" data-a="there" title="${esc(`Open ${ws.label} in Spliced${SP.native ? ", in its own window" : ""}, at this board`)}">${icon("external-link")}Open in ${esc(ws.name)}</button>
-    <button class="icon-btn sm primary" data-a="here" title="${esc(`Copy this board into this workspace to change it here: this branch carries your changes, and ${ws.name}'s board stays as it is`)}">${icon("pencil")}Edit here</button></div>`);
-  main.append(head);
-  $('[data-a="here"]', head).onclick = () => bringBoard(x);
-  $('[data-a="there"]', head).onclick = () => SP.openIn(ws, `#/boards/${encodeURIComponent(x.name)}`).catch((e) => toast(e.message, 6000));
-  main.append(h(`<div class="away-note">${icon("git-branch")}<span>This board is kept in <b>${esc(ws.label)}</b>${ws.main ? ", the main checkout" : ", another workspace of this project"}. You're reading it here; it arrives in this workspace when that branch is merged, or now with <b>Edit here</b>.</span></div>`));
-  if (br.news || br.audience || br.notes) main.append(h(`<div class="away-brief">${["news", "audience", "notes"].filter((k) => br[k]).map((k) => `<p><b>${k[0].toUpperCase() + k.slice(1)}:</b> ${esc(br[k])}</p>`).join("")}</div>`));
-  const list = h(`<div class="away-beats"></div>`);
-  let t = 0;
-  items.forEach((it, i) => {
-    const sc = BY_KEY[it.id], from = t; t += +it.seconds || 0;
-    const row = h(`<div class="away-beat"><span class="n">${i + 1}</span><div class="th"></div>
-      <div class="tx"><div class="k">${esc(it.beat || "")}<span>${tsf(from)}${it.seconds ? `–${tsf(t)}` : ""} · ${esc(it.id)}${sc ? "" : " (in that workspace's library)"}</span></div>
-      ${it.copy ? `<div class="cp">${esc(it.copy)}</div>` : ""}${it.vo ? `<div class="vo">${esc(it.vo)}</div>` : ""}${it.note ? `<div class="nt">${esc(it.note)}</div>` : ""}</div></div>`);
-    if (sc) $(".th", row).append(thumb(sc, { scrub: false }));
-    list.append(row);
-  });
-  main.append(items.length ? list : h(`<div class="empty">No beats yet.</div>`));
-}
-function renderBoards(name) {
-  if (name && isBoard(name) && name !== current) { current = name; localStorage.setItem("cr.board", name); renderTray(); }
-  const main = $("#main"); main.innerHTML = "";
-  const b = board(), br = b.brief || {};
-  const total = secs(b), target = +br.length || 0;
-  boardFilm = null;
-  const head = h(`<div class="view-head"><h1><a class="crumb" href="#/boards" title="All boards">Boards</a><span class="sep">/</span><button class="board-switch" title="Switch board">${esc(current)}${icon("chevrons-up-down")}</button></h1><span class="meta">${b.items.length} beats · ${total.toFixed(1)}s${target ? ` of ${target}s` : ""}${b.folder ? ` · in ${esc(Folders.name(b.folder))}` : ""}${server ? "" : " · saved in this browser"}</span><span class="spacer"></span>
-    <button class="icon-btn sm primary" data-a="prompt" title="A prompt that builds this board in Remotion">${icon("copy")}Copy build prompt</button>
-    <button class="icon-btn sm sq ghost" data-a="more" title="More: plan, film, rename, export…">${icon("ellipsis")}</button></div>`);
-  main.append(head);
-  const here = current;
-  SP.context.set("board", () => { const x = state.boards[here]; return x && { name: here, beats: x.items.length, seconds: +secs(x).toFixed(1), profile: x.style || "", motion: x.profile || "" }; });   // (a board's style is its profile, "" the default)
-  $('[data-a="prompt"]', head).onclick = boardActs.prompt;
-  $('[data-a="more"]', head).onclick = (e) => boardMenu(e.currentTarget);
-  const nw = ELSE.newer.find((y) => y.name === current);
-  if (nw) {   // another workspace changed its copy since: say so, with both ways to settle it
-    const note = h(`<div class="away-note">${icon("git-branch")}<span><b>${esc(nw.workspace.label)}</b> changed its copy of this board since this one was saved (${esc(String(nw.updated).replace("T", " "))}).</span><span class="spacer"></span>
-      <button class="icon-btn sm ghost" data-a="there" title="${esc(`Open ${nw.workspace.label} at this board`)}">Open in ${esc(nw.workspace.name)}</button>
-      <button class="icon-btn sm ghost" data-a="take" title="${esc(`Replace this workspace's board with ${nw.workspace.name}'s (this one is replaced, so its changes go)`)}">Take ${esc(nw.workspace.name)}'s</button></div>`);
-    $('[data-a="there"]', note).onclick = () => SP.openIn(nw.workspace, `#/boards/${encodeURIComponent(current)}`).catch((e) => toast(e.message, 6000));
-    $('[data-a="take"]', note).onclick = () => bringBoard({ name: current, workspace: nw.workspace }, true);
-    main.append(note);
-  }
-  $(".board-switch", head).onclick = (e) => menu(e.currentTarget, [...Object.keys(state.boards).map((n) => ({ value: n, html: `<span class="lbl">${esc(n)}</span><span class="c">${state.boards[n].items.length}</span>`, on: n === current })), { value: "__new", sep: true, html: `${icon("plus")}<span class="lbl">New board</span>` }], (v) => (v === "__new" ? newBoard() : setCurrent(v)));
-  if (server) fetch("/api/productions").then((r) => r.json()).then((list) => {
-    const f = list.find((p) => p.engine === "remotion" && p.board === current);
-    if (f && $("#main").dataset.view === "boards") { boardFilm = f; filmScript(f); }
-  }).catch(() => {});
-
-  // The brief: a calm summary; "Edit brief" opens the form (open by default while the board has no news yet)
-  const open = ui.briefOpen || !br.news;
-  const prof = b.profile || SPLICED.default_profile;
-  const bp = h(`<div class="brief-sum ${open ? "open" : ""}">
-    <p class="news ${br.news ? "" : "dim"}">${esc(br.news || "No brief yet: what's the news, in one sentence?")}</p>
-    ${br.audience ? `<p class="aud" title="Audience">${esc(br.audience)}</p>` : ""}
-    <div class="facts"><button class="pf-style" data-a="style"></button>${[br.aspect && esc(br.aspect), target && `${target}s`, `motion <b>${esc(prof)}</b>`].filter(Boolean).map((x) => `<span>${x}</span>`).join("")}
-      ${target ? `<span class="lenbar" title="${total.toFixed(1)}s scripted of ${target}s"><i style="width:${Math.min(100, (total / target) * 100)}%" class="${total > target * 1.05 ? "over" : ""}"></i></span>` : ""}
-      <button class="icon-btn sm ghost" data-a="edit">${icon(open ? "chevron-down" : "pencil")}${open ? "Done" : "Edit brief"}</button></div>
-    <div class="brief">
-      <div class="brief-grid">${BRIEF.map(([k, ph]) => `<label class="${k}"><span>${k}</span>${k === "news" || k === "notes" ? `<textarea rows="2" data-k="${k}" placeholder="${esc(ph)}">${esc(br[k] ?? "")}</textarea>` : `<input data-k="${k}" ${k === "length" ? 'type="number" min="0" step="1"' : ""} placeholder="${esc(ph)}" value="${esc(br[k] ?? "")}">`}</label>`).join("")}</div>
-      <div class="brief-side"><span class="meta">Motion profile</span>
-        <div class="seg" id="profile">${Object.keys(PROFILES).map((p) => `<button data-v="${p}" class="${prof === p ? "on" : ""}" title="${esc(PROFILES[p])}">${p}</button>`).join("")}</div>
-        <span class="meta">${esc(PROFILES[prof])}. Compare in <a href="#/film/system-moves">the film kit's moves</a> and remotion/docs/media/motion-profiles.mp4</span>
-      </div></div></div>`);
-  $('[data-a="edit"]', bp).onclick = () => { ui.briefOpen = !open; renderBoards(); };
-  // the profile it is built in: a choice of the project's profiles, or none (each beat recreated as its scene is)
-  const sty = $('[data-a="style"]', bp), paintStyle = () => {
-    const P = window.Profiles, own = b.style || "";
-    const r = P.resolve(own), pal = r === P.NONE ? [] : P.get(r).palette;
-    sty.innerHTML = `<span class="pf-dots">${pal.length ? pal.slice(0, 3).map((c) => `<i style="background:${esc(c.hex)}"></i>`).join("") : `<i class="none"></i>`}</span><span>Profile</span><b>${esc(P.name(own))}</b>${own ? "" : `<small>${P.default() ? "default" : "copy as it is"}</small>`}${icon("chevron-down")}`;
-    sty.title = `The profile this board is built in: ${P.name(own)}${own ? "" : " (the project's default)"}. Choose another, or No profile to recreate each scene as it is`;
-  };
-  paintStyle(); window.Profiles.ready.then(paintStyle);
-  sty.onclick = () => window.Profiles.pick(sty, b.style || "", (v) => {
-    const p = window.Profiles.get(v), op = { op: "board.set", name: current, style: v };
-    if (p && p.motion.base in PROFILES) op.profile = b.profile = p.motion.base;   // a profile brings its motion with it; the brief can still change it
-    b.style = v; send([op]); renderBoards();
-  });
-  bp.querySelectorAll("[data-k]").forEach((el) => (el.oninput = () => {
-    const k = el.dataset.k, v = k === "length" ? (el.value === "" ? "" : +el.value) : el.value;
-    br[k] = v; b.brief = br;
-    debounced(`brief:${k}`, () => send([{ op: "board.set", name: current, brief: { [k]: v } }]));
-  }));
-  bp.querySelectorAll("#profile button").forEach((btn) => (btn.onclick = () => { b.profile = btn.dataset.v; send([{ op: "board.set", name: current, profile: btn.dataset.v }]); renderBoards(); }));
-  main.append(bp);
-
-  if (!b.items.length) { main.append(h(`<div class="empty">No beats yet. Browse the <a href="#/scenes"><b>Library</b></a> or <a href="#/film/system-moves"><b>the film kit's moves</b></a> and press <b>+</b> on a scene to borrow it as a ${SP.term("beat")}, or ask ${SP.ai} to put the board together.</div>`)); }
-  const sb = h(`<div class="sb"></div>`);
-  let t = 0;
-  b.items.forEach((it, i) => {
-    const s = BY_KEY[it.id];
-    const t0 = t; t += +it.seconds || 0;
-    if (!s) { sb.append(h(`<div class="sb-item"><span class="sb-n">${i + 1}</span><div class="sb-th"></div><div class="sb-main">Missing scene ${esc(it.id)}</div></div>`)); return; }
-    const el = h(`<div class="sb-item ${ui.flash.has(it.uid) ? "flash" : ""}"><div class="sb-n" title="Drag to reorder">${i + 1}<small>${ts(t0)}</small></div><div class="sb-th"></div>
-      <div class="sb-main">
-        <div class="sb-row"><input class="inl beat" data-f="beat" placeholder="Beat name (hook, headline, use case 1, payoff)" value="${esc(it.beat)}"><input class="inl sec" data-f="seconds" type="number" min="0" step="0.25" placeholder="sec" value="${esc(it.seconds ?? "")}" title="Seconds"></div>
-        <div class="id">${esc(s.title)} · <span class="k">${esc(it.id)}</span>${hasT(it) ? `<span class="sb-moment">${icon("bookmark")}${tcCopy(`@ ${tsf(+it.t)}`, stampAt(it.id, +it.t, FILMS[s.film].fps || 30, s.start), "The moment this beat borrows: click to copy")}<button data-a="clear-t" title="Clear the moment (keep the scene)">${icon("x")}</button></span>` : ""} · ${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</div>
-        <label class="fl"><span>On screen</span><textarea class="inl" data-f="copy" rows="1" placeholder="The exact words shown in this beat">${esc(it.copy)}</textarea></label>
-        <label class="fl vo"><span>Voice-over</span><textarea class="inl" data-f="vo" rows="1" placeholder="What's said over this beat">${esc(it.vo || "")}</textarea></label>
-        <label class="fl"><span>Note</span><textarea class="inl" data-f="note" rows="1" placeholder="Our UI, what changes, what to keep">${esc(it.note)}</textarea></label>
-        <details><summary>How it moves · recreate</summary><p>${esc(s.how_it_moves)}</p><p>${esc(s.recreate)}</p></details></div>
-      <div class="sb-side"><button class="icon-btn sm sq ghost" data-a="up" title="Move up">${icon("arrow-up")}</button><button class="icon-btn sm sq ghost" data-a="down" title="Move down">${icon("arrow-down")}</button><button class="icon-btn sm sq ghost" data-a="brief" title="Copy the scene's brief">${icon("copy")}</button><button class="icon-btn sm sq ghost" data-a="rm" title="Remove from the board">${icon("x")}</button></div></div>`);
-    const th = thumb(s); th.onclick = () => (location.hash = `#/scene/${s.key}${hasT(it) ? `?t=${it.t}` : ""}`); $(".sb-th", el).append(th);
-    $('[data-a="clear-t"]', el)?.addEventListener("click", () => { delete it.t; send([{ op: "item.update", board: current, uid: it.uid, patch: { t: "" } }]); renderBoards(); });
-    el.querySelectorAll("[data-f]").forEach((inp) => (inp.oninput = () => {
-      const f = inp.dataset.f, v = f === "seconds" ? (inp.value === "" ? null : +inp.value) : inp.value;
-      updateItem(it, { [f]: v });
-      if (f === "seconds" || f === "beat") debounced("tray", renderTray, 500);
-    }));
-    $('[data-a="up"]', el).onclick = () => moveItem(it.uid, i);
-    $('[data-a="down"]', el).onclick = () => moveItem(it.uid, i + 2);
-    $('[data-a="brief"]', el).onclick = () => copy(brief(s), "Brief copied");
-    $('[data-a="rm"]', el).onclick = () => removeFromBoard(it.uid);
-    sb.append(el);
-  });
-  main.append(sb);
-  dragList(sb, ".sb-item", () => board().items);
-
-  const log = (state.log || []).slice(-8).reverse();
-  if (log.length) main.append(h(`<details class="activity"><summary>Recent changes</summary>${log.map((l) => `<div><b class="${l.by}">${esc(SP.who(l.by))}</b> ${esc(l.summary)} <span>${esc((l.at || "").replace("T", " ").slice(5, 16))}</span></div>`).join("")}</details>`));
+// another workspace's storyboard, brought here to be worked on
+async function openAway(name) {
+  await send([{ op: "board.bring", name }]);
+  await pull(); await loadElsewhere();
+  location.hash = `#/new/${encodeURIComponent(name)}`;
 }
 
 /* ---------- moves ---------- */
@@ -1949,10 +1628,12 @@ const PREVIEW_SECONDS = 2.4;
 function stopPreviews() {
   document.querySelectorAll(".film-media video").forEach((v) => { v.pause(); v.removeAttribute("src"); v.load(); });
 }
+// a film's length as it is written on its picture: 0:34, 1:02
+const mmss = (d) => { const n = Math.round(d || 0); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
 function filmPreview(f) {
   const picks = [...f.scenes].sort((a, b) => b.steal - a.steal || a.start - b.start).slice(0, 3).sort((a, b) => a.start - b.start);
   const segs = picks.map((s) => { const a = s.start + Math.min(0.15, (s.end - s.start) / 4); return { s, a, e: Math.min(s.end - 0.05, a + PREVIEW_SECONDS) }; });
-  const box = h(`<div class="film-media"><div class="fm-bars">${segs.map(() => "<i><b></b></i>").join("")}</div><span class="fm-tag"></span><span class="fm-dur">${ts(f.duration)}</span></div>`);
+  const box = h(`<div class="film-media"><div class="fm-bars">${segs.map(() => "<i><b></b></i>").join("")}</div><span class="fm-tag"></span><span class="fm-dur">${mmss(f.duration)}</span></div>`);
   // poster: a clean frame from the middle of the best scene (cut by the toolbox server); the scene strip when opened from disk
   const best = [...f.scenes].sort((a, b) => b.steal - a.steal || a.start - b.start)[0];
   if (best) {
@@ -2007,14 +1688,14 @@ function filmPreview(f) {
 function renderFilms() {
   const main = $("#main"); main.innerHTML = "";
   const list = L.films.slice().sort((a, b) => a.category.localeCompare(b.category) || a.slug.localeCompare(b.slug));
-  const head = h(`<div class="view-head"><h1>Films</h1><span class="meta"></span></div>`);
+  const head = h(`<div class="view-head lh"><h1>Films</h1><span class="meta"></span><span class="spacer"></span></div>`);
   main.append(head);
-  const grid = h(`<div class="films"></div>`);
+  const grid = h(`<div class="films lb-films"></div>`);
   list.forEach((f, i) => {
     const pal = (f.style_signature?.palette || []).slice(0, 6);
     const el = h(`<div class="film" style="animation-delay:${Math.min(i, 20) * 20}ms" title="${esc(f.summary)}" data-slug="${esc(f.slug)}" data-search="${esc([f.title, f.brand, f.slug, f.category, f.voice, (f.music_feel || []).join(" "), f.summary, (f.signature_moves || []).map((m) => m.name).join(" ")].join(" "))}">
-      <div class="film-t"><h3>${esc(f.title)}</h3>${server && f.slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: its scenes in Library, remove it from the library">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
-      <div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div></div>`);
+      <div class="film-t"><h3>${esc(f.title)}</h3>${f.slug !== "system-moves" ? `<button class="lb-icon" data-a="more" title="More: make one like this, make a profile from it, its scenes in Library, remove it from the library" aria-label="More">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
+      ${pal.length ? `<div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div>` : ""}</div>`);
     el.prepend(filmPreview(f));
     const who = f.slug !== "system-moves" && SP.who({ kind: "film", id: f.slug, where: "card" });   // (a plug-in's, core.js)
     if (who) $(".film-t h3", el).after(who);
@@ -2024,7 +1705,8 @@ function renderFilms() {
   });
   main.append(grid);
   ViewSearch.attach(head, "films", { placeholder: "Search films", cards: ".films .film",
-    count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} films` : `${total} references · ${SCENES.length} scenes`) });
+    count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} films` : "") });   // (the count only while searching)
+  // Boards left the sidebar; the Library keeps a quiet way to them (and ⌘K, Go to Boards)
 }
 function renderFilm(slug) {
   const f = FILMS[slug], main = $("#main"); main.innerHTML = "";
@@ -2034,38 +1716,72 @@ function renderFilm(slug) {
       : `<div class="empty">No film called ${esc(slug)}. <a href="#/films"><b>All films</b></a></div>`));
     return;
   }
-  const sig = f.style_signature || {};
-  const page = h(`<div class="film-page">
-    <div class="view-head"><h1>${slug === "system-moves" ? `<a class="crumb" href="#/moves">Moves</a>` : `<a class="crumb" href="#/films">Films</a>`}<span class="sep">/</span><span class="nm">${esc(f.title)}</span></h1><span class="meta">${esc(f.brand)} · ${ts(f.duration)} · ${f.scenes.length} scenes</span><span class="spacer"></span>
-      <button class="icon-btn sm sq ghost" data-a="moment" title="Save the frame the film is on as a moment (K)">${icon("bookmark-plus")}</button>
-      <button class="icon-btn sm ghost" data-a="filter">${icon("library-big")}Its scenes in Library</button>
-      <button class="icon-btn sm ghost" data-a="new-profile" title="Start a profile from this film: its palette, type and moves become a look to explore in your own films">${icon("palette")}Start a profile</button>
-      <span class="brief-slot"></span>${server && slug !== "system-moves" ? `<button class="icon-btn sm sq ghost" data-a="more" title="More: remove it from the library">${icon("ellipsis")}</button>` : ""}</div>
-    <div class="hero"><video controls preload="metadata" src="${fileUrl(f.file)}"></video>
-      <div><p class="summary">${esc(f.summary)}</p>
-      ${sig.palette ? `<div class="swatches">${sig.palette.map((p) => `<span class="sw" data-c="${esc(p.hex)}" title="Copy ${esc(p.hex)}"><i style="background:${esc(p.hex)}"></i>${esc(p.name || p.hex)}</span>`).join("")}</div>` : ""}
-      <details class="d-more"><summary>${icon("chevron-right")}Style signature<span>${esc(f.category)}, ${esc(f.voice)}${f.tempo?.bpm ? `, ${Math.round(f.tempo.bpm)} bpm` : ""}</span></summary>
-      <dl class="sig">${Object.entries(sig).filter(([k]) => k !== "palette").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-      ${f.structure ? `<p class="structure">${esc(f.structure)}</p>` : ""}</details></div></div>
-    <div class="bigbar"></div><div class="grid"></div></div>`);
+  const sig = f.style_signature || {}, kit = slug === "system-moves";
+  // what the film is, in a few short lines: its palette, its look, its pace and its named moves; the rest folds away
+  const pace = f.tempo?.avg_shot_s ? `About ${(+f.tempo.avg_shot_s).toFixed(1)} s a scene${f.tempo.bpm ? `, ${Math.round(f.tempo.bpm)} bpm` : ""}` : f.tempo?.bpm ? `${Math.round(f.tempo.bpm)} bpm` : "";
+  const look = sig.layout || sig.type || "";
+  const moves = (f.signature_moves || []).filter((m) => m?.name);
+  const facts = [
+    sig.palette?.length ? `<div><dt>Palette</dt><dd class="lfp-pal">${sig.palette.map((p) => `<button class="sw" data-c="${esc(p.hex)}" style="background:${esc(p.hex)}" title="${esc(`${p.hex}${p.name ? ` ${p.name}` : ""}: click to copy`)}" aria-label="Copy ${esc(p.hex)}"></button>`).join("")}</dd></div>` : "",
+    look ? `<div><dt>Look</dt><dd>${esc(look)}</dd></div>` : "",
+    pace ? `<div><dt>Pace</dt><dd>${esc(pace)}</dd></div>` : "",
+    moves.length ? `<div><dt>Moves</dt><dd class="lb-chips">${moves.map((m) => `<a class="lb-chip" href="#/moves" title="${esc(m.description || `See ${m.name} in Moves`)}">${esc(m.name)}</a>`).join("")}</dd></div>` : "",
+  ].join("");
+  const more = [...Object.entries(sig).filter(([k, v]) => k !== "palette" && v && typeof v !== "object" && v !== look).map(([k, v]) => [k.replace(/_/g, " "), v]),
+    ...(f.category ? [["category", f.category.replace(/-/g, " ")]] : []), ...(f.voice ? [["voice", f.voice]] : []),
+    ...(f.tempo?.notes ? [["tempo", f.tempo.notes]] : []), ...(f.structure ? [["structure", f.structure]] : [])];
+  const page = h(`<div class="film-page lfp-page">
+    <div class="view-head lfp-top"><a class="lb-crumb" href="${kit ? "#/moves" : "#/films"}" title="Back to ${kit ? "Moves" : "Films"}">${icon("chevron-left")}${kit ? "Moves" : "Films"}</a><span class="spacer"></span></div>
+    <div class="lfp">
+      <div class="lfp-left">
+        <div class="lfp-hero" title="Click to play or pause; double-click for full screen"><video preload="metadata" playsinline src="${fileUrl(f.file)}"></video>
+          <button class="lfp-pp" data-a="play" title="Play" aria-label="Play">${icon("play")}</button><span class="lfp-dur">${mmss(f.duration)}</span></div>
+        <div class="bigbar" title="Drag to scrub. Click a scene to open it; shift-click copies the time"></div>
+      </div>
+      <div class="lfp-info">
+        <h1>${esc(f.title)}</h1>
+        <div class="lfp-meta">${esc([f.brand, `${f.scenes.length} ${f.scenes.length === 1 ? "scene" : "scenes"}`, mmss(f.duration)].filter(Boolean).join(" · "))}</div>
+        ${f.summary ? `<p class="summary">${esc(f.summary)}</p>` : ""}
+        ${facts ? `<dl class="lfp-facts">${facts}</dl>` : ""}
+        ${more.length ? `<details class="d-more lfp-sig"><summary title="Show the film's style signature">${icon("chevron-right")}Style signature</summary><dl>${more.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></details>` : ""}
+        <div class="fp-acts">
+          <div class="fp-row"><button class="lb-btn lg primary" data-a="make-like" title="Make one like this: the same scenes, in the same order and lengths, in one of your profiles or as it is">${icon("sparkles")}Make one like this</button>
+          <button class="lb-btn lg outline" data-a="new-profile" title="Make a profile from this film: its palette, type and moves become a look you can use in any film">${icon("palette")}Make a profile from this film</button></div>
+          <div class="fp-row"><span class="brief-slot"></span>
+          <button class="lb-icon" data-a="moment" title="Save the frame the film is on as a moment (K)" aria-label="Save a moment">${icon("bookmark-plus")}</button>
+          <button class="lb-icon" data-a="more" title="More: its scenes in Library${server && !kit ? ", remove it from the library" : ""}" aria-label="More">${icon("ellipsis")}</button></div>
+        </div>
+      </div>
+    </div>
+    <section class="lfp-scenes"><div class="view-head lh lfp-sh"><h2>${kit ? "Moves" : "Scenes"}</h2><span class="lfp-sub">${f.scenes.length}, in film order. Open one to see how it moves.</span><span class="meta"></span><span class="spacer"></span></div>
+      <div class="grid fp-grid"></div></section></div>`);
   main.append(page);
-  const who = slug !== "system-moves" && SP.who({ kind: "film", id: slug, where: "page" });
-  if (who) $(".view-head .spacer", page).before(who);
+  const who = !kit && SP.who({ kind: "film", id: slug, where: "page" });
+  if (who) $(".lfp-top .spacer", page).after(who);
   page.querySelectorAll(".sw").forEach((sw) => (sw.onclick = () => copy(sw.dataset.c, `Copied ${sw.dataset.c}`)));
-  $(".brief-slot", page).replaceWith(window.Profiles.splitCopy({ ctx: "film", fallback: window.Profiles.NONE, text: "Copy build brief",
+  const split = window.Profiles.splitCopy({ ctx: "film", fallback: window.Profiles.NONE, text: "Copy prompt",
     title: `Copy a prompt for ${SP.ai} to rebuild this whole film, scene by scene: as it is, or in one of your profiles`,
-    make: (v) => filmBrief(slug, v), msg: `Copied: paste it to ${SP.ai} to rebuild ${f.title}` }));
+    make: (v) => filmBrief(slug, v), msg: `Copied: paste it to ${SP.ai} to rebuild ${f.title}` });
+  $('[data-a="copy"]', split).classList.replace("primary", "ghost");   // quiet: Make one like this is the page's one next step
+  $(".brief-slot", page).replaceWith(split);
+  $('[data-a="make-like"]', page).onclick = () => makeLikeSheet(f);
   $('[data-a="new-profile"]', page).onclick = () => window.Profiles.create(f);
-  $('[data-a="more"]', page)?.addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
-  $('[data-a="filter"]', page).onclick = () => { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); };
-  const bar = $(".bigbar", page), hero = $(".hero video", page);
+  if (kit) { $('[data-a="make-like"]', page).parentElement.remove(); split.remove(); }   // the kit's moves are not a film to remake
+  $('[data-a="more"]', page).addEventListener("click", (e) => filmMenu(e.currentTarget, f, true));
+  const bar = $(".bigbar", page), box = $(".lfp-hero", page), hero = $("video", box), pp = $(".lfp-pp", box);
   hero.onerror = () => {   // not on this Mac (a teammate's film whose video hasn't come yet): said, and brought when it can be
     if (!hero.isConnected) return;
-    const box = h(`<div class="hero-missing"></div>`);
-    hero.hidden = true; hero.after(box);
-    SP.unplayable(box, f.file, { what: "The video of this film", ready: () => { box.remove(); hero.hidden = false; hero.src = fileUrl(f.file); } });
+    const miss = h(`<div class="hero-missing"></div>`);
+    box.hidden = true; box.after(miss);
+    SP.unplayable(miss, f.file, { what: "The video of this film", ready: () => { miss.remove(); box.hidden = false; hero.src = fileUrl(f.file); } });
   };
-  for (const s of f.scenes) bar.append(h(`<div class="seg-s" style="left:${(s.start / f.duration) * 100}%;width:${((s.end - s.start) / f.duration) * 100}%;background:${ROLE_COL[s.role] || "#777"}">${s.end - s.start > f.duration / 30 ? s.id : ""}</div>`));
+  // the player is the picture: a click plays or pauses, the round button says which, a double-click fills the screen
+  const toggle = () => (hero.paused ? hero.play().catch(() => {}) : hero.pause());
+  const paintPP = () => { const on = !hero.paused; box.classList.toggle("is-playing", on); pp.innerHTML = icon(on ? "pause" : "play"); pp.title = on ? "Pause" : "Play"; pp.setAttribute("aria-label", pp.title); };
+  box.addEventListener("click", toggle);
+  box.addEventListener("dblclick", (e) => { e.preventDefault(); (hero.requestFullscreen || hero.webkitRequestFullscreen)?.call(hero); });
+  hero.addEventListener("play", paintPP); hero.addEventListener("pause", paintPP); hero.addEventListener("ended", paintPP);
+  for (const s of f.scenes) bar.append(h(`<div class="seg-s" style="left:${(s.start / f.duration) * 100}%;width:${((s.end - s.start) / f.duration) * 100}%;background:${ROLE_COL[s.role] || "#777"}"></div>`));
   const bph = h(`<div class="ph"></div>`); bar.append(bph);
   bar.dataset.film = f.slug;
   filmHero = { f, video: hero };
@@ -2074,7 +1790,7 @@ function renderFilm(slug) {
   $('[data-a="moment"]', page).onclick = (e) => saveMoment(f, hero.currentTime || 0, e.currentTarget);
   paintMomentPins();
   const fps = f.fps || 30;
-  const htc = h(`<div class="bigbar-l"><span class="tc-copy" title="Click to copy the time with the scene ID"></span><span>Drag to scrub · click a scene to open it · shift-click copies a time</span></div>`);
+  const htc = h(`<div class="bigbar-l"><span class="tc-copy" title="Click to copy the time with the scene ID"></span><span class="lfp-hint">Drag to scrub</span></div>`);
   bar.after(htc);
   const paint = () => {
     const t = hero.currentTime || 0, x = sceneAt(f, t) || f.scenes[0];
@@ -2095,25 +1811,102 @@ function renderFilm(slug) {
   });
   const grid = $(".grid", page);
   f.scenes.forEach((s) => grid.append(card(s)));
-  const fmeta = $(".view-head .meta", page), fwas = fmeta.textContent;
-  ViewSearch.attach($(".view-head", page), `film.${slug}`, { placeholder: slug === "system-moves" ? "Search the moves" : "Search this film's scenes", root: page, cards: ".grid > .card",
+  const sh = $(".lfp-sh", page), fmeta = $(".meta", sh);
+  ViewSearch.attach(sh, `film.${slug}`, { placeholder: kit ? "Search the moves" : "Search this film's scenes", root: page, cards: ".grid > .card",
     text: (el) => { const s = BY_KEY[el.dataset.key]; return s ? `${s.key} ${s.text} ${[s.role, s.world, ...(s.motion || []), ...(s.camera || []), ...(s.subject || [])].join(" ")}` : ""; },
-    count: (n, total, q) => (fmeta.textContent = q ? `${n} of ${total} scenes` : fwas) });
+    count: (n, total, q) => (fmeta.textContent = q ? `${n} of ${total} scenes` : "") });
 }
 
 /* ---------- removing a reference film: its menu, and a sheet that says what goes and where it is still used ---------- */
+function filmScenes(slug) { ui.filters = { film: new Set([slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); }
+/* a reference film's menu: on its card in Films, and its page's ⋯ (where the page's own buttons make and copy) */
 function filmMenu(anchor, f, onPage = false) {
-  const items = [...(onPage ? [] : [{ value: "scenes", html: `${icon("library-big")}<span class="lbl">Its scenes in Library</span>` }]),
-    { value: "remove", sep: !onPage, danger: true, html: `${icon("trash-2")}<span class="lbl">Remove from library…</span>` }];
+  if (menuJustClosed(anchor)) return;
+  const own = f.slug !== "system-moves";
+  const items = [
+    ...(onPage || !own ? [] : [{ value: "make", html: `${icon("sparkles")}<span class="lbl">Make one like this…</span>` },
+      ...(server ? [{ value: "profile", html: `${icon("palette")}<span class="lbl">Make a profile from this film…</span>` }] : [])]),
+    { value: "scenes", sep: !onPage && own, html: `${icon("library-big")}<span class="lbl">Its scenes in Library</span>` },
+    ...(server && own ? [{ value: "remove", sep: true, danger: true, html: `${icon("trash-2")}<span class="lbl">Remove from library…</span>` }] : [])];
   menu(anchor, items, (v) => {
-    if (v === "scenes") { ui.filters = { film: new Set([f.slug]) }; ui.q = ""; ui.sort = "film"; location.hash = "#/scenes?" + filtersToQuery(); }
+    if (v === "scenes") filmScenes(f.slug);
+    else if (v === "make") makeLikeSheet(f);
+    else if (v === "profile") window.Profiles.create(f);
     else if (v === "remove") removeFilmSheet(f);
   });
+  menuEl.classList.add("lb-menu"); menuEl._anchor = anchor; anchor.classList.add("is-open");
+}
+
+/* ---------- Make one like this: a reference film rebuilt in a profile, or as it is (a study) ----------
+   A plug-in can start the film itself (SP.slot "film.make-like", core.js); with none that does, the sheet copies the
+   prompt for the person's AI: the film's brief (filmBrief) in the chosen profile, or in none. */
+let mlSheet = null;
+function makeLikeSheet(f) {
+  if (mlSheet) return;
+  const P = window.Profiles, profs = P.all(), n = f.scenes.length;
+  let prof = P.get(P.default()) ? P.default() : profs[0]?.slug || "", asIs = !prof;
+  const profHtml = () => { const p = prof && P.get(prof); return p
+    ? `<span class="pf-dots">${(p.palette || []).slice(0, 3).map((c) => `<i style="background:${esc(c.hex)}"></i>`).join("") || `<i class="none"></i>`}</span><span class="nm">${esc(p.name)}</span>${icon("chevron-down")}`
+    : `<span class="nm">Make a profile</span>`; };
+  const sheet = mlSheet = h(`<div class="imp-scrim ml"><div class="imp-sheet lb-sheet ml-sheet" role="dialog" aria-label="Make one like this">
+    <div class="imp-head"><h2>Make one like ${esc(f.title)}</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
+    <div class="ml-opts" role="radiogroup" aria-label="How to make it">
+      <div class="ml-opt" data-v="profile" role="radio" tabindex="0" title="${profs.length ? "Rebuild it in one of your profiles" : "No profile in this project yet: make one first"}">
+        <span class="ml-dot"></span><span class="ml-txt"><b>Rebuild it in a ${SP.term("profile")}</b><span>Same scenes, same order, same lengths. Your profile's look.</span></span>
+        <button type="button" class="pf-for ml-prof" data-a="prof" title="${profs.length ? "The profile it is rebuilt in" : "No profile in this project yet: open Profiles to make one"}">${profHtml()}</button></div>
+      <div class="ml-opt" data-v="study" role="radio" tabindex="0" title="Recreate it as it is, to learn how it works">
+        <span class="ml-dot"></span><span class="ml-txt"><b>As it is (a study)</b><span>Its look too, to learn how it works. Nothing of yours goes in.</span></span></div>
+    </div>
+    <label class="ml-about"><span>What is it about? <i>optional</i></span><input type="text" data-a="about" placeholder="For example: one-tap checkout, for Acme" title="What the new film is about: its words and pictures say this, at the reference's pace"></label>
+    <div class="imp-foot"><span class="imp-hint ml-hint"></span><button class="lb-btn" data-a="no" title="Close (Esc)">Cancel</button>
+      <button class="lb-btn primary" data-a="go"></button></div></div></div>`);
+  document.body.append(sheet);
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const about = $('[data-a="about"]', sheet), go = $('[data-a="go"]', sheet), pb = $('[data-a="prof"]', sheet);
+  const byPlugin = () => SP.slots("film.make-like").length > 0;
+  const paint = () => {
+    sheet.querySelectorAll(".ml-opt").forEach((o) => { const on = (o.dataset.v === "study") === asIs; o.classList.toggle("on", on); o.setAttribute("aria-checked", on); });
+    $('.ml-opt[data-v="profile"]', sheet).classList.toggle("off", !profs.length);
+    pb.innerHTML = profHtml();
+    about.disabled = asIs;
+    about.closest(".ml-about").classList.toggle("off", asIs);
+    $(".ml-hint", sheet).textContent = `${n} ${n === 1 ? "scene" : "scenes"}, ${ts(f.duration)}, ${asIs ? "in its own look." : `in ${P.get(prof)?.name || "your profile"}'s look.`}`;
+    go.innerHTML = byPlugin() ? `${icon("sparkles")}Make it` : `${icon("copy")}Copy prompt`;
+    go.title = byPlugin() ? "Start the new film" : `Copy the prompt for ${SP.ai}: paste it to start the film`;
+  };
+  const close = () => { if (mlSheet !== sheet) return; mlSheet = null; removeEventListener("hashchange", close); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  addEventListener("hashchange", close);   // (Manage profiles, in the picker, goes to Profiles)
+  const choose = (o) => { if (o.dataset.v === "profile" && !profs.length) return; asIs = o.dataset.v === "study"; paint(); };
+  sheet.querySelectorAll(".ml-opt").forEach((o) => {
+    o.addEventListener("click", (e) => { if (!e.target.closest('[data-a="prof"]')) choose(o); });
+    o.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && e.target === o) { e.preventDefault(); choose(o); } });
+  });
+  pb.onclick = (e) => {
+    e.stopPropagation();
+    if (!profs.length) { close(); location.hash = "#/profiles"; return; }
+    asIs = false; paint();
+    P.pick(pb, prof, (v) => { if (v === P.NONE) asIs = true; else prof = v; paint(); });
+  };
+  $('[data-a="x"]', sheet).onclick = close; $('[data-a="no"]', sheet).onclick = close;
+  sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
+  sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } else if (e.key === "Enter" && e.target === about) go.click(); });
+  go.onclick = () => {
+    const profile = asIs ? P.NONE : prof, said = asIs ? "" : about.value.trim();
+    for (const fn of SP.slots("film.make-like")) {
+      try { if (fn({ film: f.slug, profile, about: said, title: f.title }) === true) { close(); return; } } catch (e) { console.error(e); }
+    }
+    let text = filmBrief(f.slug, profile);
+    if (said) { const ls = text.split("\n"); ls.splice(2, 0, `The new film is about: ${said}. Its words and pictures say that, scene by scene, at the reference's lengths.`); text = ls.join("\n"); }
+    copy(text, `Copied: paste it to ${SP.ai} to make one like ${f.title}`);
+    close();
+  };
+  paint();
+  (asIs ? go : about).focus();
 }
 const rmUse = (u) => {
   const what = esc(u.what || "");
-  if (u.kind === "board") return `Board <a href="#/boards/${encodeURIComponent(u.name)}" title="Open the board">${esc(u.name)}</a>: ${what}`;
-  if (u.kind === "film") return `Film <a href="#/build/${encodeURIComponent(u.name)}" title="Open the film in Build">${esc(u.title || u.name)}</a>: ${what}`;
+  if (u.kind === "board") return `Storyboard <a href="#/new/${encodeURIComponent(u.name)}" title="Open the storyboard">${esc(u.name)}</a>: ${what}`;
+  if (u.kind === "film") return `Film <a href="#/studio/${encodeURIComponent(u.name)}" title="Open the film in Studio">${esc(u.title || u.name)}</a>: ${what}`;
   if (u.kind === "profile") return `Profile <a href="#/profiles" title="Open Profiles">${esc(u.name)}</a>: ${what}`;
   if (u.kind === "doc") return `<code>${esc(u.name)}</code> ${what}`;
   return `${esc(u.name[0].toUpperCase() + u.name.slice(1))}: ${what}`;
@@ -2141,7 +1934,7 @@ async function removeFilmSheet(f) {
     <p class="imp-lead">Its ${n} ${scenesW} leave the Library. Nothing is deleted for good: Spliced keeps it in <code>.cache/removed/</code>, and Undo, or <code>${esc(SP.cmd("reference", "restore", p.slug))}</code>, puts it back.</p>
     <h3 class="rm-h">What goes</h3><ul class="rm-list">${goes.map((x) => `<li>${x}</li>`).join("")}</ul>
     <h3 class="rm-h">Still used</h3>${used.length ? `<p class="rm-note">These stay as they are, and show its scenes as missing until it is back.</p><ul class="rm-list used">${used.map((u) => `<li>${rmUse(u)}</li>`).join("")}</ul>`
-      : `<p class="rm-note">No ${SP.term("board")}, film, ${SP.term("moment")} or ${SP.term("profile")} uses its scenes.</p>`}
+      : `<p class="rm-note">No ${SP.term("board", "storyboard")}, film, ${SP.term("moment")} or ${SP.term("profile")} uses its scenes.</p>`}
     ${p.busy.length ? `<p class="rm-warn">${icon("triangle-alert")}It is still being imported. Cancel the import first, under Add reference.</p>` : ""}
     <div class="imp-foot"><span class="imp-hint"></span><button class="icon-btn" data-a="no" title="Keep the film (Esc)">Cancel</button>
       <button class="icon-btn rm-go" data-a="go" title="Take the film and its scenes out of the library" ${p.busy.length ? "disabled" : ""}>${icon("trash-2")}Remove film</button></div></div></div>`);
@@ -2218,21 +2011,13 @@ function paintMomentPins() {
     for (const m of state.moments) if (m.key.split("/")[0] === f.slug) bar.append(h(`<i class="mo-pin" style="left:${(m.t / f.duration) * 100}%"></i>`));
   });
 }
-function addMomentToBoard(m) {
-  const b = board();
-  if (b.items.some((i) => i.id === m.key && +i.t === m.t)) { toast(`Already on ${current}`); return; }
-  const it = { uid: uid(), id: m.key, t: m.t, beat: "", copy: "", vo: "", note: m.note || "" };
-  b.items.push(it);
-  send([{ op: "item.add", board: current, id: m.key, uid: it.uid, t: m.t, ...(m.note ? { note: m.note } : {}) }]);
-  renderTray(); toast(`Added ${m.key} @ ${tsf(m.t)} to ${current}`);
-}
 function renderMoments() {
   const main = $("#main"); main.innerHTML = "";
   const q = ui.q.toLowerCase();
   const all = [...state.moments].reverse();
   const list = all.filter((m) => !q || [m.key, m.note, BY_KEY[m.key]?.title].join(" ").toLowerCase().includes(q));
   main.append(h(`<div class="view-head"><h1>Moments</h1><span class="meta">${list.length}${list.length !== all.length ? ` of ${all.length}` : ""} saved frame${all.length === 1 ? "" : "s"}${q ? ` matching "${esc(ui.q)}"` : ""}</span><span class="spacer"></span><span class="meta hint">Press <kbd>K</kbd> in a scene or a film to save the frame you're on</span></div>`));
-  if (!all.length) { main.append(h(`<div class="empty">No moments yet. Open a scene (or a film) and press <b>K</b>, or <b>Save moment</b>, at the frame you mean. It saves the scene and the exact time, so you can point at it, open it there, or put it on a board.</div>`)); return; }
+  if (!all.length) { main.append(h(`<div class="empty">No moments yet. Open a scene (or a film) and press <b>K</b>, or <b>Save moment</b>, at the frame you mean. It saves the scene and the exact time, so you can point at it, open it there, or save it to a collection.</div>`)); return; }
   const grid = h(`<div class="mo-grid"></div>`);
   list.forEach((m, i) => {
     const s = BY_KEY[m.key], f = s && FILMS[s.film];
@@ -2242,7 +2027,6 @@ function renderMoments() {
         <div class="t">${esc(s ? s.title : "Not in the library")}</div>${f ? `<div class="from">${esc(f.title)} · ${esc(f.brand)}</div>` : ""}
         <textarea class="inl" rows="1" placeholder="Add a note: what to take from this frame">${esc(m.note || "")}</textarea>
         <div class="btns"><a class="icon-btn sm ghost" href="#/scene/${esc(m.key)}?t=${m.t}" title="Open the scene at this frame">${icon("play")}Open</a>
-          <button class="icon-btn sm ghost" data-a="board" title="Add it to ${esc(current)}, at this moment">${icon("plus")}Add to board</button>
           <button class="icon-btn sm sq ghost" data-a="coll" title="Save this frame to a collection">${icon("images")}</button>
           <span class="gap"></span><button class="icon-btn sm sq ghost" data-a="rm" title="Delete the moment">${icon("trash-2")}</button></div></div></div>`);
     const img = $(".mo-frame img", el);
@@ -2251,7 +2035,6 @@ function renderMoments() {
     $(".mo-frame", el).onclick = () => (location.hash = `#/scene/${m.key}?t=${m.t}`);
     const ta = $("textarea", el);
     ta.oninput = () => { m.note = ta.value; debounced(`moment:${m.uid}`, () => send([{ op: "moment.update", uid: m.uid, patch: { note: ta.value.trim() } }])); };
-    $('[data-a="board"]', el).onclick = () => addMomentToBoard(m);
     $('[data-a="coll"]', el).onclick = (e) => collectMenu(e.currentTarget, m.key, m.t);
     $('[data-a="rm"]', el).onclick = () => { state.moments = state.moments.filter((x) => x !== m); send([{ op: "moment.remove", uid: m.uid }]); renderMoments(); paintNavCounts(); };
     grid.append(el);
@@ -2356,11 +2139,26 @@ function collectionPrompt(name) {
     `Read it with ${SP.cmd("board", "collection", name)} (each scene, what it shows and how it moves), and open a scene's breakdown with ${SP.cmd("board", "scene")} <id>.`,
     `Its scenes: ${c.items.map((x) => x.t != null ? `${x.key} @ ${tsf(x.t)}` : x.key).join(", ")}.`].join("\n");
 }
+/* what a plug-in adds for a collection (SP.slot "collection.menu"): at the top of its ⋯ menu, and in ⌘K while it is on screen */
+function collectionExtras(name) {
+  const c = state.collections[name]; if (!c) return [];
+  const about = { name, scenes: c.items.map((x) => ({ key: x.key, ...(x.t != null ? { t: x.t } : {}) })), prompt: collectionPrompt(name) };
+  const out = [];
+  for (const fn of SP.slots("collection.menu")) { try { out.push(...(fn(about) || []).filter((x) => x && x.label && typeof x.run === "function")); } catch (e) { console.error(e); } }
+  return out;
+}
+function collectionCommands(name) {
+  CR.uncommand("coll.plug.");
+  collectionExtras(name).forEach((x, i) => CR.command({ id: `coll.plug.${i}`, title: x.label, hint: x.title, group: "Library", when: () => view() === "scenes" && ui.coll === name, run: x.run }));
+}
 function collectionMenu(anchor, name) {
-  menu(anchor, [{ value: "ai", html: `<span class="lbl">Copy for ${esc(SP.ai)}</span>` }, { value: "rename", html: `<span class="lbl">Rename</span>` },
+  const extras = collectionExtras(name);
+  menu(anchor, [...extras.map((x, i) => ({ value: `x${i}`, html: `${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span>` })),
+    { value: "ai", html: `<span class="lbl">Copy for ${esc(SP.ai)}</span>`, sep: extras.length > 0 }, { value: "rename", html: `<span class="lbl">Rename</span>` },
     { value: "delete", html: `<span class="lbl">Delete the collection</span>`, danger: true, sep: true }], (v) => {
     const c = state.collections[name]; if (!c) return;
-    if (v === "ai") copy(collectionPrompt(name), `Copied: paste it into ${SP.ai}`);
+    if (v[0] === "x") extras[+v.slice(1)]?.run();
+    else if (v === "ai") copy(collectionPrompt(name), `Copied: paste it into ${SP.ai}`);
     else if (v === "rename") {
       const to = askCollectionName(name); if (!to) return;
       state.collections = Object.fromEntries(Object.entries(state.collections).map(([k, x]) => [k === name ? to : k, x]));
@@ -2380,7 +2178,10 @@ function paintCollections() {
   const box = $("#nav-colls"); if (!box) return;
   const r = route(), cur = r.view === "scenes" ? ui.coll : "";
   const names = Object.keys(state.collections || {});
-  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(collHash(n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${icon("images")}<span class="nm">${esc(n)}</span><span class="n">${state.collections[n].items.length || ""}</span></a>`).join("")
+  // each collection with a still of its first scene (the prototype's thumbnail), or its icon when it has none
+  const pic = (n) => { const it = (state.collections[n]?.items || [])[0], k = typeof it === "string" ? it : it?.key, x = k ? BY_KEY[k] : null; const u = x && sceneStill(x);
+    return u ? `<i class="nav-thumb"><img src="${esc(u)}" alt="" loading="lazy"></i>` : icon("images"); };
+  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(collHash(n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${pic(n)}<span class="nm">${esc(n)}</span></a>`).join("")
     : `<button class="nav-coll-empty" title="New collection: a set of scenes you gather as inspiration">New collection</button>`;
   $(".nav-coll-empty", box)?.addEventListener("click", newCollection);
   box.querySelectorAll("a[data-coll]").forEach((a) => {
@@ -2395,8 +2196,8 @@ $("#new-coll")?.addEventListener("click", newCollection);
 const PREFS = {
   cardDetails: ["cr.cardDetails", "hover"],   // "hover" (details on hover) or "always" (title and meta under each card)
   hoverPlay: ["cr.hoverPlay", "1"],
+  explainFirst: ["cr.explainFirst", "0"],
   grain: ["cr.grain", "1"],
-  sounds: ["cr.uiSound", "0"],                // the clicks of Build's keys, switch and knobs (hardware.js): off unless turned on
 };
 const pref = (k) => localStorage.getItem(PREFS[k][0]) ?? PREFS[k][1];
 function setPref(k, v) { localStorage.setItem(PREFS[k][0], v); applyPrefs(); }
@@ -2408,42 +2209,52 @@ function applyPrefs() {
 applyPrefs();
 function renderSettings() {
   const main = $("#main"); main.innerHTML = "";
-  main.append(h(`<div class="view-head"><h1>Settings</h1></div>`));
   const seg = (k, opts) => `<div class="seg" data-pref="${k}">${opts.map(([v, l]) => `<button data-v="${v}" class="${pref(k) === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const theme = themeMode();
+  const sw = (k, label) => `<button class="set-switch ${pref(k) === "1" ? "on" : ""}" role="switch" aria-checked="${pref(k) === "1"}" data-sw="${k}" title="${esc(label)}" aria-label="${esc(label)}"><i></i></button>`;
+  // Settings takes the window: its own left column (Back to app, search, the sections) and one section at a time
+  // (#/settings?sec=appearance): a title, a line, and a card of rows
   const page = h(`<div class="set">
-    <section class="set-ws"><h2>Workspace</h2><p class="set-lead">Each workspace has its own library, boards and films: one per client, for instance, keeps their work apart.</p></section>
-    <section><h2>Spliced</h2>
-      <div class="set-row"><div><b>Version ${esc(window.Changelog?.version() || "")}</b><span>What changed is under What's new, at the foot of the sidebar</span></div><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button></div>
-    </section>
-    <section><h2>This machine</h2>
-      <div class="set-row"><div><b>Setup</b><span>What Spliced can do here now, and the step that unlocks the next thing</span></div><a class="icon-btn sm" href="#/setup">Open Setup</a></div>
-      <div class="set-row"><div><b>Welcome</b><span>How Spliced works, in three steps</span></div><button class="icon-btn sm" data-a="welcome">Show it</button></div>
-      <div class="set-row"><div><b>Glossary</b><span>Beat, board, take, bed, stem and the rest, in plain terms</span></div><button class="icon-btn sm" data-a="glossary">Open it</button></div>
-      <div class="set-row"><div><b>View explainers</b><span>The few lines under a view's heading the first time you open it</span></div><button class="icon-btn sm" data-a="explainers">Show them again</button></div>
-    </section>
-    <section><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file.${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-apikeys"></div></section>
-    <section><h2>Links</h2><p class="set-lead set-signin-what"></p>
-      <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
-    </section>
-    <section><h2>Usage analytics</h2><div class="set-usage"></div></section>
-    <section><h2>Appearance</h2>
-      <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg" data-theme>${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([v, l]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
-      <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${seg("grain", [["1", "On"], ["0", "Off"]])}</div>
-      <div class="set-row"><div><b>Panel sizes</b><span>The sidebar and the scene panel are resized by dragging their edge</span></div><button class="icon-btn sm" data-a="reset-sizes">Reset sizes</button></div>
-    </section>
-    <section><h2>Library</h2>
+    <nav class="set-nav" aria-label="Settings sections">
+      <button class="set-back" data-a="back" title="Leave Settings and go back to where you were">${icon("chevron-left")}Back to app</button>
+      <label class="set-find">${icon("search")}<input type="search" placeholder="Search settings" aria-label="Search settings" title="Find a setting by a word in it" autocomplete="off" spellcheck="false"></label>
+      <div class="set-secs"></div>
+    </nav>
+    <div class="set-main">
+    <section class="set-ws" data-sec="workspace" data-icon="folder"><h2>Workspace</h2><p class="set-lead">Each workspace has its own library and films: one per client, for instance, keeps their work apart.</p><div class="set-card"></div></section>
+    <section data-sec="appearance" data-icon="sun-moon"><h2>Appearance</h2><p class="set-lead">How Spliced looks and behaves in this browser.</p><div class="set-card">
+      <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg seg-theme" data-theme>${[["dark", "Dark", "moon"], ["light", "Light", "sun"], ["system", "System", "monitor"]].map(([v, l, i]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}" title="${l}">${icon(i)}${l}</button>`).join("")}</div></div>
+      <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${sw("grain", "Film grain over the app's surfaces")}</div>
+      <div class="set-row"><div><b>Play clips when I hover them</b><span>A scene's clip loops while the pointer is on it, in the Library and the Films grid</span></div>${sw("hoverPlay", "Play clips on hover")}</div>
       <div class="set-row"><div><b>Card details</b><span>Title, brand and time on hover, or always under the picture</span></div>${seg("cardDetails", [["hover", "On hover"], ["always", "Always"]])}</div>
-      <div class="set-row"><div><b>Play clips on hover</b><span>A scene's clip loops while the pointer is on it</span></div>${seg("hoverPlay", [["1", "On"], ["0", "Off"]])}</div>
-    </section>
-    <section><h2>Build</h2>
-      <div class="set-row"><div><b>Control sounds</b><span>Soft clicks when you press the keys, slide the switch or turn the knobs in the transport bar. Quiet while a film plays with its sound on</span></div>${seg("sounds", [["1", "On"], ["0", "Off"]])}</div>
-    </section>
-    <section><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-keys"></div>
-      <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></section>
+      <div class="set-row"><div><b>Panel sizes</b><span>The sidebar and the scene panel are resized by dragging their edge</span></div><button class="icon-btn sm" data-a="reset-sizes">Reset sizes</button></div>
+    </div></section>
+    <section data-sec="keys" data-icon="keyboard"><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-card"><div class="set-keys"></div>
+      <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></div></section>
+    <section data-sec="service-keys" data-icon="lock"><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file.${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-card set-apikeys"></div></section>
+    <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p><div class="set-card">
+      <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
+    </div></section>
+    <section data-sec="usage" data-icon="sliders"><h2>Usage analytics</h2><p class="set-lead">What Spliced may tell its makers about how it is used.</p><div class="set-card set-usage"></div></section>
+    ${SP.native ? `<section data-sec="mac" data-icon="monitor"><h2>Mac app</h2><p class="set-lead">What belongs to the app itself, not to this workspace.</p><div class="set-card set-mac"></div></section>` : ""}
+    <section data-sec="help" data-icon="circle-help"><h2>Help</h2><p class="set-lead">How Spliced works, and which version this is.</p><div class="set-card">
+      <div class="set-row"><div><b>Setup</b><span>What Spliced can do on this machine now, and the step that unlocks the next thing</span></div><a class="icon-btn sm" href="#/setup">Open Setup</a></div>
+      <div class="set-row"><div><b>Welcome</b><span>How Spliced works, in three steps</span></div><button class="icon-btn sm" data-a="welcome">Show it</button></div>
+      <div class="set-row"><div><b>Glossary</b><span>Beat, storyboard, take, bed, stem and the rest, in plain terms</span></div><button class="icon-btn sm" data-a="glossary">Open it</button></div>
+      <div class="set-row"><div><b>Show explainers the first time I open a view</b><span>Otherwise each view keeps its "?" until you open it</span></div>${sw("explainFirst", "Show explainers the first time")}</div>
+      <div class="set-row"><div><b>Version ${esc(window.Changelog?.version() || "")}</b><span>What changed is under What's new, at the foot of the sidebar</span></div><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button></div>
+    </div></section>
+    </div>
   </div>`);
   main.append(page);
+  settingsNav(page);
+  new MutationObserver(() => settingsNav(page)).observe($(".set-main", page), { childList: true });   // a section added later gets its entry
+  $('[data-a="back"]', page).onclick = () => (location.hash = lastApp || SP.homeHash());
+  const find = $(".set-find input", page);
+  find.oninput = () => settingsFind(page, find.value);
+  find.onkeydown = (e) => { if (e.key === "Escape" && find.value) { e.preventDefault(); e.stopPropagation(); find.value = ""; settingsFind(page, ""); } };
   workspaceSection(page);
+  macSection(page);
   $('[data-a="welcome"]', page).onclick = () => window.Welcome?.open();
   const upd = $('[data-a="upd"]', page);
   if (upd && !SP.native) {   // a browser: the server asks, and says how this copy is updated
@@ -2468,8 +2279,8 @@ function renderSettings() {
     };
   }
   $('[data-a="glossary"]', page).onclick = () => window.Tips?.glossary();
-  $('[data-a="explainers"]', page).onclick = () => { window.Explain?.reset(); toast("Each view explains itself again, once"); };
   page.querySelectorAll("[data-pref]").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => { setPref(g.dataset.pref, b.dataset.v); g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); if (g.dataset.pref === "sounds" && b.dataset.v === "1") window.HW?.sound.play("clack"); })));   // turning the sounds on lets you hear one
+  page.querySelectorAll("[data-sw]").forEach((b) => (b.onclick = () => { const on = pref(b.dataset.sw) !== "1"; setPref(b.dataset.sw, on ? "1" : "0"); b.classList.toggle("on", on); b.setAttribute("aria-checked", on); if (b.dataset.sw === "sounds" && on) window.HW?.sound.play("clack"); }));
   page.querySelectorAll(".seg[data-theme] button").forEach((b) => (b.onclick = () => { localStorage.setItem("cr.theme", b.dataset.v); applyTheme(); page.querySelectorAll(".seg[data-theme] button").forEach((x) => x.classList.toggle("on", x === b)); }));
   $('[data-a="reset-sizes"]', page).onclick = () => { ["cr.sidebarW", "cr.detailW"].forEach((k) => localStorage.removeItem(k)); document.documentElement.style.removeProperty("--sidebar-w"); document.documentElement.style.removeProperty("--detail"); toast("Panel sizes reset"); };
   $('[data-a="reset-keys"]', page).onclick = () => { KB.reset(); paintKeys(); toast("Shortcuts reset"); };
@@ -2524,7 +2335,7 @@ function renderSettings() {
   // service keys (apikeys.py): pasted here, saved in .env, never shown again
   const keyList = $(".set-apikeys", page);
   window.ApiKeys.list().then((keys) => {
-    if (!keys.length) { keyList.closest("section")?.remove(); return; }   // every service is turned off here (a plug-in: SP.allows)
+    if (!keys.length) { keyList.closest("section")?.remove(); settingsNav(page); return; }   // every service is turned off here (a plug-in: SP.allows)
     for (const k of keys) {
       const row = h(`<div class="set-row"><div><b>${esc(k.name)}</b><span>${esc(k.what)}</span></div></div>`);
       row.append(window.ApiKeys.control(k));
@@ -2532,12 +2343,6 @@ function renderSettings() {
     }
   }).catch(() => keyList.append(h(`<p class="dim">Open Spliced with ${esc(SP.cmd("open"))} to manage keys.</p>`)));
 }
-CR.command?.({ id: "app.sounds", title: "Control sounds on / off", hint: "The clicks of the keys, switch and knobs in Build", group: "App", run: () => {
-  const on = pref("sounds") !== "1"; setPref("sounds", on ? "1" : "0");
-  document.querySelectorAll('[data-pref="sounds"] button').forEach((x) => x.classList.toggle("on", x.dataset.v === (on ? "1" : "0")));
-  if (on) window.HW?.sound.play("clack");
-  toast(on ? "Control sounds on" : "Control sounds off");
-} });
 // What's new, in the sidebar's bottom section: the list of changes, marked while there is news this browser hasn't opened
 (() => {
   const b = $("#nav-whatsnew"); if (!b) return;
@@ -2554,7 +2359,7 @@ $("#nav-feedback")?.addEventListener("click", () => window.Feedback?.open());
 CR.command?.({ id: "app.feedback", title: "Share feedback", hint: "Tell us what went wrong, or what would make Spliced better", group: "App", run: () => window.Feedback?.open() });
 CR.command?.({ id: "app.whatsnew", title: "What's new in Spliced", hint: "The version that is running, and what changed", group: "App", run: () => window.Changelog?.open() });
 CR.command?.({ id: "app.explain", title: "About this view", hint: "What it is for, and what to try", group: "App", when: () => !!window.Explain?.has(), run: () => window.Explain?.show() });
-CR.command?.({ id: "app.glossary", title: "Glossary: the words Spliced uses", hint: "Beat, board, take, bed, stem and the rest, in plain terms", group: "App", run: () => window.Tips?.glossary() });
+CR.command?.({ id: "app.glossary", title: "Glossary: the words Spliced uses", hint: "Beat, storyboard, take, bed, stem and the rest, in plain terms", group: "App", run: () => window.Tips?.glossary() });
 CR.command?.({ id: "app.welcome", title: "Welcome: how Spliced works", hint: "The three steps: collect, connect your AI, make", group: "App", run: () => window.Welcome?.open() });
 CR.command?.({ id: "app.settings", title: "Settings", hint: "Theme, Library, keyboard shortcuts, service keys (ElevenLabs, footage)", group: "App", run: () => (location.hash = "#/settings") });
 
@@ -2576,21 +2381,6 @@ function neighbour(key, dir) {
   const f = FILMS[s.film]; return f.scenes[f.scenes.indexOf(s) + dir] || null;
 }
 const goScene = (s) => s && (location.hash = `#/scene/${s.key}`);
-/* Build's shortcuts work the transport's hardware the way a hand would: the key on screen goes down with its click
-   on the press and comes up with its own on the release; L slides the switch with its clack (hardware.js sounds,
-   which stay off unless Control sounds is on, and quiet while a film plays with its sound on). */
-const HW_KEYS = [["bPlay", "play"], ["bFrameBack", "back"], ["bFrameFwd", "fwd"], ["sound", "mute"]];
-function hwKey(e) {
-  if (!document.querySelector(".bx-stage") || document.querySelector(".bx-compose, .imp-scrim")) return;
-  const hit = HW_KEYS.find(([id]) => KB.is(e, id));
-  if (hit) {
-    const k = document.querySelector(`.bx-tr .hw-key[data-a="${hit[1]}"]`); if (!k || k.disabled) return;
-    k.classList.add("is-active"); HW.sound.play("down");
-    let t = 0;
-    const up = (u) => { if (u && u.code !== e.code) return; removeEventListener("keyup", up, true); clearTimeout(t); k.classList.remove("is-active"); HW.sound.play("up"); };
-    t = setTimeout(up, 700); addEventListener("keyup", up, true);
-  } else if (KB.is(e, "loop") && document.querySelector(".bx-tr #bx-mode")) HW.sound.play("clack");
-}
 // Esc with nothing of the app's own open to close: said once every listener has had it (a sheet that closes on Esc says so
 // with preventDefault), so a plug-in's panel can close on it ("sp:escape", core.js)
 let escNothing = null;
@@ -2601,26 +2391,25 @@ window.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   const typing = /input|textarea|select/i.test(e.target.tagName);
-  if (e.key === "Escape") { if (typing) e.target.blur(); else if (menuEl) closeMenu(); else if (fpop) closeFpop(); else if ($(".help")) $(".help").remove(); else if (detailKey) closeDetail(); else if (ui.trayOpen) setTray(false); else escNothing = e; return; }
+  if (e.key === "Escape") { if (typing) e.target.blur(); else if (menuEl) closeMenu(); else if (fpop) closeFpop(); else if ($(".help")) $(".help").remove(); else if (detailKey) closeDetail(); else escNothing = e; return; }
   if (typing || KB.recording) return;
   if (KB.is(e, "search")) { e.preventDefault(); CR.openPalette?.(); return; }
   if (KB.is(e, "help")) { e.preventDefault(); toggleHelp(); return; }
+  if (KB.is(e, "settings")) { e.preventDefault(); location.hash = "#/settings"; return; }
   if (!detailKey) {
     const lib = route().view === "scenes";
     if (lib && KB.is(e, "filter")) { e.preventDefault(); openFpop(); return; }
     if (lib && KB.is(e, "zoomOut")) { e.preventDefault(); setZoom(libZoom - 40); return; }
     if (lib && KB.is(e, "zoomIn")) { e.preventDefault(); setZoom(libZoom + 40); return; }
     if (filmHero && KB.is(e, "moment")) { e.preventDefault(); saveMoment(filmHero.f, filmHero.video.currentTime || 0, $('[data-a="moment"]')); return; }
-    if (route().view === "build" && window.HW && !e.metaKey && !e.ctrlKey && !e.repeat) hwKey(e);
+    if (route().view === "studio" && window.FilmView?.onKey(e)) return;   // the film screen's keys (filmview.js)
     if (route().view === "assets" && !e.metaKey && !e.ctrlKey && window.AssetsView?.onKey?.(e)) return;
-    if (route().view === "build" && KB.is(e, "export") && build.exportKey()) { e.preventDefault(); return; }   // Export (⌘E)
-    if (!e.metaKey && !e.ctrlKey) build.onKey(e); return;
+    return;
   }
   const s = BY_KEY[detailKey], f = FILMS[s.film];
   if (KB.is(e, "next")) { e.preventDefault(); goScene(neighbour(s.key, 1)); }
   else if (KB.is(e, "prev")) { e.preventDefault(); goScene(neighbour(s.key, -1)); }
   else if (KB.is(e, "fav")) setRev(s.key, { fav: !rev(s.key).fav });
-  else if (KB.is(e, "board")) addToBoard(s.key);
   else if (KB.is(e, "collect")) { e.preventDefault(); collectMenu($('#review [data-a="coll"]') || $("#detail"), s.key); }
   else if (KB.is(e, "brief")) copy(window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), `Brief copied: paste it into ${SP.ai}`);
   else if (KB.is(e, "sceneNote")) { e.preventDefault(); focusNote(); }
@@ -2631,26 +2420,126 @@ document.addEventListener("keydown", (e) => {
   else if (KB.is(e, "time")) $("#tc")?.click();
   else if (KB.is(e, "seekBack") || KB.is(e, "seekFwd")) { e.preventDefault(); video.currentTime = clampN(video.currentTime + (KB.is(e, "seekBack") ? -1 : 1) * (e.shiftKey ? 0.1 : 1), loopRange[0], loopRange[1] - 0.001); }
 });
-// the shortcuts sheet (?) shows the bindings as they are now
+// the shortcuts sheet (?) shows the bindings as they are now. A click anywhere closes it, on it too, unless the click
+// is on a control in it; Escape closes it as well
+function helpClick(e) {
+  const el = $(".help");
+  if (el?.contains(e.target) && e.target.closest("a, button, input, select, textarea")) return;
+  el?.remove();
+  document.removeEventListener("click", helpClick, true);   // (closed by Escape or ?: the next click clears this)
+}
 function toggleHelp() {
   const x = $(".help"); if (x) { x.remove(); return; }
   const groups = [...new Set(KB.DEFS.map((d) => d[0]))];
-  const el = h(`<div class="help">${groups.map((g) => `<h3>${esc(g)}</h3><dl>${KB.DEFS.filter((d) => d[0] === g).map((d) => `<dt>${KB.keycaps(d[1])}</dt><dd>${esc(d[2])}</dd>`).join("")}</dl>`).join("")}<p class="help-foot"><a href="#/settings">Change them in Settings</a></p></div>`);
+  const el = h(`<div class="help">${groups.map((g) => `<h3>${esc(g)}</h3><dl>${KB.DEFS.filter((d) => d[0] === g).map((d) => `<dt>${KB.keycaps(d[1])}</dt><dd>${esc(d[2])}</dd>`).join("")}</dl>`).join("")}<p class="help-foot"><a href="#/settings?sec=keys">Change them in Settings</a></p></div>`);
   $("a", el).onclick = () => el.remove();
   document.body.append(el);
+  document.addEventListener("click", helpClick, true);   // (capture: the click that opened it has already passed)
 }
 
-/* ---------- build view (build.js) ---------- */
-// setBoard(name): the Build view makes the film's board the current one (no navigation), so Scenes adds to the right board
-const setBoard = (name) => { if (name && isBoard(name) && name !== current) setCurrent(name); };
-const build = window.BuildView({ h, esc, $, ts, tsf, toast, copy: (t, m) => copy(t, m), thumb, BY_KEY, FILMS, fileUrl, scrubber, stampAt, stampRange, tcCopy, setBoard });
+/* ---------- deleting a film (Studio's ⋯ and the film screen's): to the Trash, asked first ---------- */
+let delSheet = null;
+let renSheet = null;
+// another title for a film (its folder and slug stay): a small sheet, Enter saves, Escape cancels
+function renameFilm(slug, title, after) {
+  if (renSheet) return;
+  const sheet = renSheet = h(`<div class="imp-scrim ml ren"><div class="imp-sheet lb-sheet ml-sheet" role="dialog" aria-label="Rename the film">
+    <div class="imp-head"><h2>Rename the film</h2></div>
+    <input class="ren-in" data-tip-hover type="text" maxlength="120" value="${esc(title)}" title="The film's title, as Spliced shows it. Its folder keeps its name" aria-label="The film's title" spellcheck="false">
+    <div class="imp-foot"><span class="imp-hint"></span><button class="lb-btn" data-a="no" title="Keep the title (Esc)">Cancel</button>
+      <button class="lb-btn primary" data-a="go" title="Save the title (Enter)">Rename</button></div></div></div>`);
+  document.body.append(sheet);
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const inp = $(".ren-in", sheet), go = $('[data-a="go"]', sheet);
+  inp.focus(); inp.select();
+  const close = () => { if (renSheet !== sheet) return; renSheet = null; removeEventListener("hashchange", close); document.removeEventListener("keydown", key, true); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  const save = async () => {
+    const to = inp.value.replace(/\s+/g, " ").trim();
+    if (!to || to === title) { close(); return; }
+    go.disabled = true;
+    let r, j;
+    try { r = await fetch(`/api/productions/${encodeURIComponent(slug)}/rename`, { method: "POST", body: JSON.stringify({ title: to }) }); j = await r.json(); }
+    catch (e) { r = null; j = { error: e.message }; }
+    if (!r?.ok) { go.disabled = false; toast(`Couldn't rename it: ${j.error}`, 4000, null, "error"); return; }
+    close();
+    prodTitles[slug] = j.title; paintTabs();
+    window.FilmView?.retitle(slug, j.title);
+    document.dispatchEvent(new CustomEvent("sp:film-renamed", { detail: { film: slug, title: j.title, before: j.before } }));
+    for (const fn of SP.slots("film.renamed")) { try { fn({ film: slug, title: j.title, before: j.before }); } catch (e) { console.error(e); } }
+    await loadOwn(true);
+    after?.();
+  };
+  const key = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } else if (e.key === "Enter" && !e.isComposing && e.target === inp) { e.preventDefault(); save(); } e.stopPropagation(); };
+  addEventListener("hashchange", close); document.addEventListener("keydown", key, true);
+  sheet.onmousedown = (e) => { if (e.target === sheet) close(); };
+  $('[data-a="no"]', sheet).onclick = close;
+  go.onclick = save;
+}
+function deleteFilm(slug, title, after) {
+  if (delSheet) return;
+  const sheet = delSheet = h(`<div class="imp-scrim ml del"><div class="imp-sheet lb-sheet ml-sheet" role="alertdialog" aria-label="Delete the film">
+    <div class="imp-head"><h2>Delete ${esc(title)}?</h2></div>
+    <p class="del-say">The film's folder, its renders and its versions move to the Trash. You can take them back from there.</p>
+    <div class="imp-foot"><span class="imp-hint"></span><button class="lb-btn" data-a="no" title="Keep the film (Esc)">Cancel</button>
+      <button class="lb-btn destroy" data-a="go" title="Delete the film: move it to the Trash">Move to Trash</button></div></div></div>`);
+  document.body.append(sheet);
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const go = $('[data-a="go"]', sheet);
+  const key = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } e.stopPropagation(); };   // (the keys behind the sheet wait)
+  const close = () => { if (delSheet !== sheet) return; delSheet = null; removeEventListener("hashchange", close); document.removeEventListener("keydown", key, true); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  addEventListener("hashchange", close); document.addEventListener("keydown", key, true);
+  sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
+  $('[data-a="no"]', sheet).onclick = close;
+  $('[data-a="no"]', sheet).focus();
+  go.onclick = async () => {
+    go.disabled = true;
+    let r, j;
+    try { r = await fetch(`/api/productions/${encodeURIComponent(slug)}`, { method: "DELETE" }); j = await r.json(); }
+    catch { r = null; }
+    if (!r?.ok) { go.disabled = false; toast(j?.error || "Couldn't reach the toolbox server"); return; }
+    close();
+    forgetFilm(slug);
+    toast(`${title} is in the Trash`, 3200, null, "done");
+    await pull(); await loadOwn(true);
+    if (route().view === "studio") after?.();
+  };
+}
+// a film that is gone: its tabs close, no tab steps back to it, and the page you are on moves to Studio
+function forgetFilm(slug) {
+  const of = (hash) => { const p = String(hash || "").split("?")[0]; return p === `#/studio/${slug}` || p.startsWith(`#/studio/${slug}/`) || p.startsWith(`#/scene/@${slug}/`); };
+  delete prodTitles[slug]; delete prodFrames[slug];
+  localStorage.removeItem(`cr.fvSeen.${slug}`);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(recentList().filter((r) => !of(r.hash))));
+  if (!tabs) return;
+  tabs.list = tabs.list.filter((t) => t.id === tabs.active || !of(t.hash));
+  for (const t of tabs.list) { t.back = (t.back || []).filter((x) => !of(x)); t.fwd = (t.fwd || []).filter((x) => !of(x)); }
+  if (of(location.hash)) {
+    location.replace("#/studio");
+    setTimeout(() => { const t = curTab(); t.back = (t.back || []).filter((x) => !of(x)); saveTabs(); paintTabs(); }, 0);   // (leaving it noted it as the way back)
+  }
+  saveTabs(); paintTabs();
+}
+
+/* ---------- Studio's grid (build.js) and New film (sketch.js) ---------- */
+window.SketchView = window.SketchScreen({ h, esc, $, toast, copy: (t, m) => copy(t, m), menu: (...a) => menu(...a), BY_KEY, FILMS, fileUrl,
+  becomes: (slug) => becomes(slug), send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), flash: ui.flash, retab: () => paintTabs(), moved: (hash) => moved(hash), titled: (slug, title) => (prodTitles[slug] = title) });
+const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl, deleteFilm: (slug, title, after) => deleteFilm(slug, title, after), renameFilm: (slug, title, after) => renameFilm(slug, title, after),
+  sketches: (films) => window.SketchView.list(films), away: () => ELSE.boards.filter((x) => !state.boards[x.name]), openAway: (name) => openAway(name) });
+// the film screen (filmview.js): #/studio/<slug>. An old #/classic/<slug> address opens it too
+window.FilmView = window.FilmScreen({ h, esc, $, tsf, toast, copy: (t, m) => copy(t, m), BY_KEY, FILMS, fileUrl, stampAt, menu: (...a) => menu(...a),
+  sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), collections: () => state.collections, deleteFilm: (slug, title) => deleteFilm(slug, title),
+  renameFilm: (slug, title) => renameFilm(slug, title), titled: (slug, title) => { prodTitles[slug] = title; paintTabs(); } });
 
 /* ---------- the command palette (palette.js): every action and every place ---------- */
-function paintNavCounts() { const n = $("#nav-moments"); if (n) n.textContent = state.moments.length || ""; paintCollections(); }
+function paintNavCounts() { paintCollections(); }   // (no counts in the sidebar: the collections only)
 const view = () => route().view;
 const inDetail = () => !!detailKey;
-const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["boards", "Boards", "#/boards"], ["setup", "Setup", "#/setup"], ["build", "Build", "#/build"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
+const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["setup", "Setup", "#/setup"], ["studio", "Studio", "#/studio"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
 for (const [id, title, hash] of GO) CR.command({ id: `lib.go.${id}`, title: `Go to ${title}`, group: "Go to", run: () => (location.hash = hash) });
+CR.command({ id: "film.new", title: "New film", group: "Go to", run: () => SP.newFilm() });
+CR.command({ id: "profile.new", title: "New profile", group: "Go to", run: () => { location.hash = "#/profiles"; window.Profiles.create(); } });
+CR.command({ id: "coll.copy", title: `Copy this collection for ${SP.ai}`, hint: "The look to aim for", group: "Library",
+  when: () => view() === "scenes" && !!state.collections[ui.coll], run: () => copy(collectionPrompt(ui.coll), `Copied: paste it into ${SP.ai}`) });
 const scenesOnly = () => view() === "scenes";
 for (const c of [
   { id: "lib.filter", title: "Filter scenes…", group: "Library", keys: "F", when: scenesOnly, run: () => openFpop() },
@@ -2662,20 +2551,10 @@ for (const c of [
   { id: "lib.id", title: "Copy the scene ID", group: "Scene", when: inDetail, run: () => copy(detailKey, `Copied ${detailKey}`) },
   { id: "lib.fav", title: "Favourite the scene", group: "Scene", keys: "F", when: inDetail, run: () => setRev(detailKey, { fav: !rev(detailKey).fav }) },
   { id: "lib.moment", title: "Save this frame as a moment", group: "Scene", keys: "K", when: () => inDetail() || !!filmHero, run: () => { if (detailKey) { const s = BY_KEY[detailKey]; saveMoment(FILMS[s.film], video.currentTime, $('#review [data-a="moment"]')); } else saveMoment(filmHero.f, filmHero.video.currentTime || 0, $('[data-a="moment"]')); } },
-  { id: "lib.add", title: "Add the scene to the board", group: "Scene", keys: "B", when: inDetail, run: () => addToBoard(detailKey) },
   { id: "lib.ctx", title: "Play 1s either side of the scene", group: "Scene", when: inDetail, run: () => $('#detail [data-a="ctx"]')?.click() },
-  { id: "lib.filmscenes", title: "Show this film's scenes in Library", group: "Film", when: () => view() === "film", run: () => $('[data-a="filter"]')?.click() },
-  { id: "lib.tray", title: "Show or hide the board tray", group: "Board", run: () => (document.body.classList.contains("no-tray") ? (location.hash = `#/boards/${encodeURIComponent(current)}`) : setTray(!ui.trayOpen)) },
-  { id: "lib.prompt", title: "Copy the board's build prompt", group: "Board", run: () => boardActs.prompt() },
-  { id: "lib.plan", title: "Copy the board as a plan", group: "Board", run: () => boardActs.plan() },
-  { id: "lib.md", title: "Download the board as .md", group: "Board", run: () => boardActs.md() },
-  { id: "lib.film", title: "Start a film from the board (or open it)", group: "Board", when: () => view() === "boards", run: () => boardActs.film() },
-  { id: "lib.editbrief", title: "Edit the board's brief", group: "Board", when: () => view() === "boards", run: () => { ui.briefOpen = true; renderBoards(); } },
-  { id: "lib.rename", title: "Rename the board", group: "Board", when: () => view() === "boards", run: () => boardActs.rename() },
-  { id: "lib.delete", title: "Delete the board", group: "Board", when: () => view() === "boards", run: () => boardActs.del() },
-  { id: "lib.new", title: "New board", group: "Board", run: () => boardActs.newb() },
-  { id: "lib.export", title: "Export all boards and reviews", group: "Board", run: () => boardActs.exp() },
-  { id: "lib.import", title: "Import boards from an export", group: "Board", run: () => boardActs.imp() },
+  { id: "lib.filmscenes", title: "Show this film's scenes in Library", group: "Film", when: () => view() === "film", run: () => filmHero && filmScenes(filmHero.f.slug) },
+  { id: "lib.export", title: "Export all storyboards and reviews", group: "App", run: () => boardActs.exp() },
+  { id: "lib.import", title: "Import storyboards and reviews from an export", group: "App", run: () => boardActs.imp() },
   { id: "lib.theme", title: "Change theme (system, light, dark)", group: "App", run: () => cycleTheme() },
   { id: "lib.help", title: "Keyboard shortcuts", group: "App", keys: "?", run: () => toggleHelp() },
 ]) CR.command(c);
@@ -2685,8 +2564,6 @@ const sceneThumb = (x) => x.upload ? (x.upload.kind === "video" ? frameThumb(x.u
 // What the global search can land on beyond scenes, films and boards: a line on a board, a named move, a look
 // or structure from Styles, a film word. Each opens the place it lives, with that view's own search set to it.
 CR.sources.push(() => [
-  ...Object.keys(state.boards).flatMap((n) => state.boards[n].items.map((it, i) => ({ id: `lib.bb.${n}.${it.uid}`, title: it.copy || it.vo || it.beat || BY_KEY[it.id]?.title || it.id,
-    sub: `${n} · beat ${i + 1}${it.beat ? " · " + it.beat : ""}`, text: `${it.copy} ${it.vo} ${it.note} ${it.beat} ${it.id} ${n}`, group: "Board beats", hash: `#/boards/${encodeURIComponent(n)}` }))),
   ...L.films.flatMap((f) => (f.signature_moves || []).map((m) => ({ id: `lib.mv.${f.slug}.${m.name}`, title: m.name, sub: `${f.title} · ${m.description || ""}`.slice(0, 110),
     text: `${m.name} ${m.description || ""} ${f.title} ${f.brand}`, group: "Moves", hash: `#/moves?q=${encodeURIComponent(m.name)}` }))),
   ...(L.styles?.sections || []).flatMap((sec) => (sec.kind === "looks" ? sec.items.map((it) => it.title) : sec.kind === "table" ? sec.rows.map((r) => r.plain?.[0]) : []).filter(Boolean)
@@ -2694,12 +2571,11 @@ CR.sources.push(() => [
   ...Object.entries(window.Tips?.TERMS || {}).map(([k, [name, means]]) => ({ id: `word.${k}`, title: name, sub: means, text: `${name} ${means} glossary word meaning`, group: "Words", run: () => window.Tips.glossary() })),
 ]);
 CR.sources.push(() => [
-  ...Object.keys(state.boards).map((n) => { const b = state.boards[n], first = b.items.map((it) => BY_KEY[it.id]).filter(Boolean).slice(0, 4);
-    return { id: `lib.b.${n}`, title: n, sub: `${b.items.length} beats${b.brief?.news ? " · " + b.brief.news : ""}`, text: [n, b.brief?.news, ...b.items.map((it) => `${it.beat} ${it.copy} ${it.vo}`)].join(" "), group: "Boards", hash: `#/boards/${encodeURIComponent(n)}`, thumbs: first.map(sceneThumb) }; }),
+  ...window.SketchView.list([]).map((b) => ({ id: `lib.b.${b.name}`, title: b.name, sub: `Storyboard · ${b.scenes} scene${b.scenes === 1 ? "" : "s"}`, group: "Films", hash: `#/new/${encodeURIComponent(b.name)}`, thumb: b.picture })),
   ...state.moments.map((m) => { const x = BY_KEY[m.key]; return { id: `lib.m.${m.uid}`, title: m.note || x?.title || m.key, sub: `${m.key} @ ${tsf(m.t)}`, group: "Moments", hash: `#/scene/${m.key}?t=${m.t}`, thumb: x && FILMS[x.film]?.file ? frameThumb(FILMS[x.film].file, m.t) : "" }; }),
   ...L.films.map((f) => { const best = [...f.scenes].sort((a, b) => b.steal - a.steal)[0];
     return { id: `lib.f.${f.slug}`, title: f.title, sub: `${f.brand} · ${f.scenes.length} scenes`, text: `${f.title} ${f.brand} ${f.category} ${f.summary || ""}`, group: "Films", hash: `#/film/${f.slug}`, thumb: best ? frameThumb(f.file, (best.start + best.end) / 2) : "" }; }),
-  ...SCENES.map((x) => ({ id: `lib.s.${x.key}`, title: x.title, sub: x.upload ? `Uploaded · ${x.upload.kind}` : x.own ? `${FILMS[x.film]?.title || ""} · beat ${x.own.n}` : `${FILMS[x.film]?.brand || ""} · ${tsf(x.start)}`, text: `${x.key} ${x.text}`, group: x.upload ? "Uploads" : x.own ? "Your films" : "Scenes", hash: `#/scene/${x.key}`, thumb: sceneThumb(x), video: !x.upload || x.upload.kind === "video" })),
+  ...SCENES.map((x) => ({ id: `lib.s.${x.key}`, title: x.title, sub: x.upload ? `Uploaded · ${x.upload.kind}` : x.own ? `${FILMS[x.film]?.title || ""} · beat ${x.own.n}` : `${FILMS[x.film]?.brand || ""} · ${tsf(x.start)}`, text: `${x.key} ${x.text}`, group: x.upload ? "Uploads" : x.own ? "Studio" : "Scenes", hash: `#/scene/${x.key}`, thumb: sceneThumb(x), video: !x.upload || x.upload.kind === "video" })),
 ]);
 // typing in search can also filter the Library itself
 window.CR.filterLibrary = (q) => { ui.q = q.trim(); $("#q").value = ui.q; closeDetail(false); location.hash = "#/scenes" + (filtersToQuery() ? "?" + filtersToQuery() : ""); };
@@ -2710,22 +2586,31 @@ window.CR.filterLibrary = (q) => { ui.q = q.trim(); $("#q").value = ui.q; closeD
    Kept in this browser: localStorage cr.tabs. */
 const TABS_KEY = "cr.tabs";
 let tabs = (() => { try { const t = JSON.parse(localStorage.getItem(TABS_KEY)); if (t && t.list?.length) return t; } catch {} return null; })();
-let tabSwitching = false, prodTitles = {};
+let tabSwitching = false, prodTitles = {}, prodFrames = {};
 const saveTabs = () => localStorage.setItem(TABS_KEY, JSON.stringify(tabs));
 const curTab = () => tabs.list.find((t) => t.id === tabs.active) || tabs.list[0];
-const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], boards: ["Boards", "layout-list"], build: ["Build", "list-video"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
+const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], studio: ["Studio", "film"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
 function tabInfo(hash) {
+  hash = studioHash(hash);
   const [path] = (hash || SP.homeHash()).replace(/^#\/?/, "").split("?");
   const p = path.split("/").filter(Boolean).map(decodeURIComponent), v = p[0] || SP.home();
-  if (v === "scene") { const x = BY_KEY[`${p[1]}/${p[2]}`]; return [x ? x.title : `${p[1]}/${p[2]}`, x?.upload ? "image" : "film"]; }
-  if (v === "film") return p[1] === "system-moves" ? ["Kit moves", "sparkles"] : [FILMS[p[1]]?.title || p[1], "film"];
-  if (v === "boards" && p[1]) return [p[1], "layout-list"];
+  if (v === "scene") { const x = BY_KEY[`${p[1]}/${p[2]}`]; return [x ? x.title : `${p[1]}/${p[2]}`, x?.upload ? "image" : "film", x && sceneStill(x)]; }
+  if (v === "film") { if (p[1] === "system-moves") return ["Kit moves", "sparkles"]; const s1 = Object.values(BY_KEY).find((x) => x.film === p[1] && !x.upload);
+    return [FILMS[p[1]]?.title || p[1], "film", s1 && sceneStill(s1)]; }
+  if (v === "new") return [(p[1] && p.slice(1).join("/")) || window.SketchView.title() || "Untitled film", "film"];
   if (v === "profiles" && p[1]) return [window.Profiles.get(p[1])?.name || p[1], "palette"];
-  if (v === "build" && p[1]) return [prodTitles[p[1]] || p[1], "list-video"];
+  if (v === "studio" && p[1]) return [prodTitles[p[1]] || p[1], "list-video", prodFrames[p[1]]];
   if (v === "scenes" && hash.includes("?") && new URLSearchParams(hash.split("?")[1]).get("collection")) return [new URLSearchParams(hash.split("?")[1]).get("collection"), "images"];
   if (v === "scenes" && hash.includes("?")) { const q = new URLSearchParams(hash.split("?")[1]); const bits = [q.get("q"), ...[...q.keys()].filter((k) => !["q", "sort"].includes(k)).map((k) => q.get(k))].filter(Boolean); if (bits.length) return [`Library: ${bits.join(", ")}`.slice(0, 60), "library-big"]; }
   const pv = SP.viewOf(v);   // a plug-in's view: its own name and icon (SP.view)
   return VIEW_TAB[v] || (pv ? [pv.label, pv.icon || "sparkles"] : ["Spliced", "library-big"]);
+}
+// a tab's picture: a frame of the film or scene it shows (a Library scene's still; a film of yours, a frame of its newest render)
+function sceneStill(x) { const f = x.upload ? x.upload.file : x.own ? null : `library/references/${x.film}/scenes/${x.id}.jpg`; return f && /\.(jpe?g|png|webp|gif)$/i.test(f) ? fileUrl(f) : null; }
+function prodFrame(p) {
+  const r = p.full || p.latest; if (!r?.file) return null;
+  const b = (p.beats || []).find((x) => x.start != null), t = b ? (b.start + Math.min(b.end - b.start, 2) / 2) : Math.min(1, (p.duration || 2) / 2);
+  return `/api/frame?file=${encodeURIComponent(r.file)}&t=${Math.max(0, t - (r.offset || 0)).toFixed(2)}&w=96&v=${Math.round(r.mtime || 0)}`;
 }
 function tabId() { return randomHex(3); }
 function openTab(hash, { background = false } = {}) {
@@ -2756,14 +2641,17 @@ function closeTab(id) {
 }
 function stepTab(d) { const i = tabs.list.findIndex((x) => x.id === tabs.active); switchTab(tabs.list[(i + d + tabs.list.length) % tabs.list.length].id); }
 let dragTab = null;
+window.Profiles?.onChange(() => { if (tabs?.list.some((t) => /^#\/profiles\/./.test(t.hash || ""))) paintTabs(); });   // a profile tab is named once profiles load
 function paintTabs() {
   const bar = $("#tabs"); if (!bar || !tabs) return;
   bar.innerHTML = "";
   bar.append(navCluster());
   for (const t of tabs.list) {
-    const [title, ic] = tabInfo(t.hash);
-    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${esc(t.id)}">${icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
+    const [title, ic, pic] = tabInfo(t.hash);
+    const el = h(`<div class="tab ${t.id === tabs.active ? "on" : ""}" draggable="true" title="${esc(title)}" data-id="${esc(t.id)}">${pic ? `<i class="tab-th"><img src="${esc(pic)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></i>` : icon(ic)}<span>${esc(title)}</span><button class="tab-x" title="Close tab (${esc(KB.get("closeTab").map(KB.label).join(" or "))})" aria-label="Close tab">${icon("x")}</button></div>`);
     el.onclick = (e) => { if (!e.target.closest(".tab-x")) switchTab(t.id); };
+    const own = t.id === tabs.active && /^#\/studio\/([^/?]+)/.exec(t.hash);   // a film's title in the top row: double-click renames it
+    if (own) el.ondblclick = (e) => { const slug = decodeURIComponent(own[1]); if (!e.target.closest(".tab-x") && prodTitles[slug]) renameFilm(slug, prodTitles[slug]); };
     el.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); closeTab(t.id); } };
     $(".tab-x", el).onclick = (e) => { e.stopPropagation(); closeTab(t.id); };
     el.ondragstart = () => { dragTab = t.id; el.classList.add("drag"); };
@@ -2780,13 +2668,28 @@ function paintTabs() {
   bar.querySelector(".tab.on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
 }
 // a plug-in's buttons in the top row (SP.topItem), at its right end, the same elements each time the tabs are drawn
+// and the view's own (the film screen's Export and its right column), kept in #tabs-view across redraws
+const TOP_VIEW = h(`<span class="tabs-view" id="tabs-view"></span>`);
 function topEnd(bar = $("#tabs")) {
-  const items = SP.topItems(); if (!bar || !items.length) return;
+  const items = SP.topItems(); if (!bar) return;
   let end = $(".tabs-end", bar);
   if (!end) { end = h(`<span class="tabs-end"></span>`); bar.append(end); }
   const up = $(".upd-pill", bar); if (up) end.prepend(up);   // (Update stays first, beside them)
-  end.append(...items);
+  end.append(...items.filter((b) => !b.dataset.after || !b.isConnected), TOP_VIEW);
+  placeTop();
 }
+// a button that asked to follow one of the view's own (SP.topItem's after) sits right after it while it is there, in
+// the page's order too, so Tab goes the way the eye does; with no such button it stays before the view's
+function placeTop() {
+  const end = $("#tabs .tabs-end"); if (!end) return;
+  const last = {};
+  for (const b of SP.topItems()) {
+    const own = b.dataset.after && $(`[data-a="${b.dataset.after}"]`, TOP_VIEW);
+    if (own) { const prev = last[b.dataset.after] || own; if (prev.nextElementSibling !== b) prev.after(b); last[b.dataset.after] = b; }
+    else if (b.parentNode !== end) end.insertBefore(b, TOP_VIEW);
+  }
+}
+new MutationObserver(placeTop).observe(TOP_VIEW, { childList: true });   // (the view draws its buttons again and again)
 document.addEventListener("sp:top-items", () => topEnd());
 function initTabs() {
   if (!tabs) tabs = { list: [{ id: tabId(), hash: location.hash || SP.homeHash(), base: null, scroll: 0 }] };
@@ -2794,7 +2697,7 @@ function initTabs() {
   const t = curTab();
   if (location.hash && location.hash !== t.hash) t.hash = location.hash; else if (!location.hash) history.replaceState(null, "", t.hash);
   saveTabs(); paintTabs();
-  fetch("/api/productions").then((r) => r.json()).then((l) => { for (const p of l) prodTitles[p.slug] = p.title; paintTabs(); }).catch(() => {});
+  fetch("/api/productions").then((r) => r.json()).then((l) => { for (const p of l) { prodTitles[p.slug] = p.title; prodFrames[p.slug] = prodFrame(p); } paintTabs(); }).catch(() => {});
 }
 // the tab you're in follows where you go, and remembers where it has been: back and forward are each tab's own
 window.addEventListener("hashchange", () => {
@@ -2875,10 +2778,10 @@ setTimeout(() => noteRecent(location.hash || SP.homeHash()), 0);
 function recentKind(hash) {
   const p = hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean), v = p[0] || "scenes";
   if (v === "scene") return p[1] === "uploads" ? "Upload" : "Scene";
-  if (v === "film") return p[1] === "system-moves" ? "View" : "Film";
+  if (v === "film") return p[1] === "system-moves" ? "View" : "Library film";
   if (v === "boards" && p[1]) return "Board";
   if (v === "profiles" && p[1]) return "Profile";
-  if (v === "build" && p[1]) return "In production";
+  if (v === "studio" && p[1]) return "Film";
   if (v === "scenes" && hash.includes("?")) return "Search";
   return "View";
 }
@@ -2887,14 +2790,21 @@ function navCluster() {
   const name = (list) => (list?.length ? `: ${tabInfo(list[list.length - 1])[0]}` : "");
   // the shortcuts are the Mac app's menu's: in a browser those keys are the browser's own, so the buttons stand alone
   const key = (k) => (SP.native ? ` (${k})` : "");
+  const start = SP.viewOf(SP.home());   // a plug-in's start view, or the Library
   const el = h(`<div class="tab-nav">
+    <button class="tb-unfold" data-a="unfold" title="Show the sidebar (${esc(KB.get("sidebar").map(KB.label).join(" or "))})" aria-label="Show the sidebar">${icon("panel-left")}</button>
+    <button data-a="home" title="Home: ${esc(start?.label || "Library")}" aria-label="Home">${icon("house")}</button>
     <button data-a="recent" title="Recently viewed${key("⌘Y")}" aria-label="Recently viewed">${icon("history")}</button>
     <button data-a="back" title="${esc("Back" + name(t?.back) + key("⌘["))}" aria-label="Back" ${can.back ? "" : "disabled"}>${icon("chevron-left")}</button>
     <button data-a="fwd" title="${esc("Forward" + name(t?.fwd) + key("⌘]"))}" aria-label="Forward" ${can.fwd ? "" : "disabled"}>${icon("chevron-right")}</button></div>`);
+  $('[data-a="unfold"]', el).onclick = () => setSidebar(true);
+  $('[data-a="unfold"]', el).onmouseenter = () => sbPeek(true);
+  $('[data-a="home"]', el).onclick = () => (location.hash = SP.homeHash());
   $('[data-a="recent"]', el).onclick = (e) => { e.stopPropagation(); $(".rv-pop") ? closeRecent() : openRecent(); };
   $('[data-a="back"]', el).onclick = () => navStep("back");
   $('[data-a="fwd"]', el).onclick = () => navStep("fwd");
-  SP.native?.ask("navState", can);   // the View menu's Back and Forward follow the page
+  // a plug-in's start view comes first in the Mac app's View menu, on ⌘1
+  SP.native?.ask("navState", { ...can, home: start && { label: start.label, route: SP.homeHash() } });   // the View menu follows the page
   return el;
 }
 function closeRecent() { const p = $(".rv-pop"); if (!p) return; p.remove(); $('.tab-nav [data-a="recent"]')?.classList.remove("on"); }
@@ -3060,18 +2970,66 @@ if (SP.native) {
 // list is its own menu (SP.native "projects"); a browser lists them from the server (/api/projects), and choosing one
 // starts its app if it isn't running and takes this tab there.
 CR.command?.({ id: "app.projects", title: "Switch workspace", hint: "Go to another workspace, or make a new one", group: "App", run: () => (location.hash = "#/settings") });
+// Settings' nav: a button per section (its h2 and data-icon), one section shown, the choice kept in the hash (?sec=)
+/* The Mac app's own settings, as a section of the page's (⌘ , opens the page's Settings there too) */
+async function macSection(page) {
+  const box = $(".set-mac", page); if (!box || !SP.native) return;
+  const paint = (a) => {
+    if (!a || !box.isConnected) return;
+    box.innerHTML = `<div class="set-row"><div><b>Run projects with</b><span>Built in: ${esc(a.builtIn)}. On this Mac: ${esc(a.system)}. The command on this Mac is for people working on Spliced itself. A change applies to projects opened after it</span></div><div class="seg" data-m="engine">${[["builtin", "Built into the app"], ["system", "This Mac's command"]].map(([v, l]) => `<button data-v="${v}" class="${a.engine === v ? "on" : ""}" title="Run projects with ${v === "builtin" ? "the engine inside the app" : "the spliced command on this Mac"}">${l}</button>`).join("")}</div></div>
+      <div class="set-row"><div><b>Reopen projects</b><span>Open what was open when Spliced quit</span></div><button class="set-switch ${a.reopen ? "on" : ""}" role="switch" aria-checked="${a.reopen}" data-m="reopen" title="Reopen the projects that were open when Spliced quit" aria-label="Reopen projects"><i></i></button></div>
+      <div class="set-row"><div><b>Command line tool</b><span>${esc(a.cli)}</span></div>${a.canInstall ? `<button class="icon-btn sm" data-m="cli" title="Put the spliced command at ~/.local/bin/spliced">Install</button>` : ""}</div>`;
+    const set = async (body) => paint(await SP.native.ask("appSettings", body));
+    box.querySelectorAll('[data-m="engine"] button').forEach((b) => (b.onclick = () => set({ engine: b.dataset.v })));
+    $('[data-m="reopen"]', box).onclick = () => set({ reopen: !a.reopen });
+    $('[data-m="cli"]', box)?.addEventListener("click", () => set({ install: true }));
+  };
+  box.innerHTML = `<p class="dim">Asking the app…</p>`;
+  paint(await SP.native.ask("appSettings"));
+}
+/* search: the sections with the word in them, and in a section only the rows that have it (all of them when the word is
+   the section's own) */
+function settingsFind(page, words) {
+  const q = words.trim().toLowerCase(), has = (el) => el.textContent.toLowerCase().includes(q);
+  const found = [...page.querySelectorAll(".set-main > section[data-sec]")].filter((sec) => {
+    const named = !q || [...sec.querySelectorAll(":scope > h2, :scope > .set-lead")].some(has);
+    const rows = [...sec.querySelectorAll(".set-row, .set-key")];
+    for (const r of rows) r.hidden = !named && !has(r);
+    for (const x of sec.querySelectorAll(".set-keys h3, .set-foot, .ws-new")) x.hidden = !named;
+    return named || rows.some((r) => !r.hidden);
+  });
+  const buttons = [...page.querySelectorAll(".set-secs button")];
+  for (const b of buttons) b.hidden = !found.some((s) => s.dataset.sec === b.dataset.sec);
+  const on = buttons.find((b) => b.classList.contains("on") && !b.hidden);
+  if (!on) buttons.find((b) => !b.hidden)?.click();
+  page.classList.toggle("none", !found.length);
+}
+function settingsNav(page) {
+  const nav = $(".set-secs", page), secs = [...page.querySelectorAll(".set-main > section[data-sec]")];
+  const want = nav.querySelector("button.on")?.dataset.sec || new URLSearchParams(location.hash.split("?")[1] || "").get("sec");
+  const show = (k) => {
+    const on = secs.find((x) => x.dataset.sec === k) || secs[0];
+    secs.forEach((x) => (x.hidden = x !== on));
+    nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.sec === on.dataset.sec));
+    return on.dataset.sec;
+  };
+  nav.innerHTML = secs.map((x) => { const l = $("h2", x).textContent; return `<button data-sec="${x.dataset.sec}" title="${esc(l)}">${icon(x.dataset.icon || "settings")}${esc(l)}</button>`; }).join("");
+  nav.querySelectorAll("button").forEach((b) => (b.onclick = () => { const k = show(b.dataset.sec); history.replaceState(null, "", `#/settings?sec=${k}`); }));
+  show(want);
+}
 function workspaceSection(page) {
   const sec = $(".set-ws", page); if (!sec) return;
   const name = SPLICED.project || "This workspace";
   const initial = (n) => esc((String(n || "?").trim()[0] || "?").toUpperCase());
+  const card = $(".set-card", sec);
   const here = `<div class="set-row"><span class="ws-av">${initial(name)}</span><div><b>${esc(name)}</b><span>The workspace you are in</span></div>`;
   if (SP.native) {
-    sec.insertAdjacentHTML("beforeend", `${here}<button class="icon-btn sm" data-a="ws-switch" title="Switch this window to another workspace, make a new one, or close this one">Switch workspace…</button></div>`);
+    card.insertAdjacentHTML("beforeend", `${here}<button class="icon-btn sm" data-a="ws-switch" title="Switch this window to another workspace, make a new one, or close this one">Switch workspace…</button></div>`);
     const b = $('[data-a="ws-switch"]', sec);
     b.onclick = async () => { const r = b.getBoundingClientRect(); await SP.native.ask("projects", r.width ? { at: [r.left, r.bottom + 4] } : {}); };
     return;
   }
-  sec.insertAdjacentHTML("beforeend", `<div class="ws-list">${here}<span class="ws-here">Current</span></div></div>
+  card.insertAdjacentHTML("beforeend", `<div class="ws-list">${here}<span class="ws-here">Current</span></div></div>
     <form class="ws-new"><input type="text" placeholder="A new workspace's name, like Acme" aria-label="The new workspace's name" maxlength="60" autocomplete="off" spellcheck="false"><button class="icon-btn sm" type="submit" title="Make a new workspace with this name and open it. Spliced keeps its folder, in ~/Spliced">New workspace</button></form>`);
   const list = $(".ws-list", sec);
   fetch("/api/projects", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => j?.projects || []).catch(() => []).then((all) => {
@@ -3300,8 +3258,7 @@ $("#q").addEventListener("input", (e) => {
   await loadState();
   if (server) await Promise.all([loadUploads(), loadOwn(true), loadElsewhere()]);
   paintStatus();
-  renderTray(); paintNavCounts();
-  $("#board-pill").onclick = () => (document.body.classList.contains("no-tray") ? (location.hash = `#/boards/${encodeURIComponent(current)}`) : setTray(!ui.trayOpen));
+  paintNavCounts();
   window.addEventListener("hashchange", onHash);
   initTabs();
   if (!location.hash) history.replaceState(null, "", SP.homeHash());   // the view the app opens on (SP.home)

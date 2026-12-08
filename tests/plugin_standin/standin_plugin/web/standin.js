@@ -1,6 +1,6 @@
-/* The stand-in plug-in's web file: a button in the sidebar and one in Build's toolbar, a view of its own, a second view
+/* The stand-in plug-in's web file: a button in the sidebar and one in Studio's toolbar, a view of its own, a second view
    the app opens on (at the top of the sidebar), the Welcome sheet off, an error toast, what Spliced allows here, a
-   reference's build brief, and a way to start a film in Build's list. */
+   reference's build brief, and a way to start a film in Studio's list. */
 window.Standin = { loaded: true, beforeApp: !window.CR?.command };
 SP.slot("build.toolbar", ({ film }) => { const b = document.createElement("button"); b.className = "icon-btn sm"; b.dataset.a = "standin"; b.title = `The stand-in's button for ${film}`; b.textContent = "Stand-in";
   b.onclick = () => SP.toast(`The stand-in has nothing to do for ${film}`, { kind: "error" }); return b; });
@@ -28,3 +28,20 @@ SP.view({ id: "standin-home", label: "Start", icon: "layout-grid", title: "The s
     window.Standin.home = { allows: { stock: SP.allows("stock"), voice: SP.allows("voice") }, ref: ref?.slug || "", brief: ref ? SP.filmBrief(ref.slug) : "" };
     main.querySelector(".meta").textContent = `stock ${SP.allows("stock") ? "allowed" : "off"}`;
   } });
+// a tab in the film screen's right column, with its own buttons in the column's header
+SP.filmTab({ id: "standin-chat", label: "Stand-in", title: "The stand-in's tab beside a film", sketch: true,
+  render: (box) => { box.innerHTML = `<p class="dim">The stand-in's tab.</p>`; },
+  actions: (film) => [
+    { icon: "history", label: "Earlier chats", title: "The stand-in's earlier chats", run: () => { window.Standin.acted = film.sketch ? "sketch" : film.slug; } },
+    { label: "New", title: "A new chat with the stand-in", run: (button) => button.classList.add("on") },
+  ] });
+// its own entry for a collection, and its own way to take a job that waits for an AI
+SP.slot("collection.menu", (c) => [{ label: "Stand-in: a film in this look", icon: "sparkles", title: "Make a film in this collection's look", run: () => { window.Standin.collection = `${c.name}:${c.scenes.length}`; } }]);
+SP.slot("job.ai", (j) => (j.type === "standin" ? { label: "Give it to the stand-in", title: "Hand the waiting job to the stand-in", run: () => {} } : null));
+// the Export sheet: a locked size, a row of cards and a line of text (only once a test asks, so Export elsewhere is as it is)
+SP.slot("film.export", async (film) => (!window.Standin.exportExtras ? null : {
+  lock: { "4k": { reason: "On the stand-in's paid plan", url: "https://example.com/plans", link: "See plans" } },
+  rows: [{ id: "watermark", label: "Watermark", options: [
+    { id: "marked", label: "With watermark", note: "Free" },
+    { id: "clean", label: "Clean", note: "Paid plan", lock: { reason: `${film.title}: clean exports are on the paid plan` } }] }],
+  note: { text: "3 of 3 exports left.", url: "javascript:alert(1)" } }));

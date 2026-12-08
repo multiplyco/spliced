@@ -44,7 +44,7 @@ Turn it off with **Off** in **Settings**, **Links**, or `spliced reference cooki
 
 ## Pictures, GIFs and clips
 
-Drop files anywhere in the app, or paste an image. They become uploaded references, shown in the Library as `uploads/<id>`, and can be favourited, noted and put on boards like any scene.
+Drop files anywhere in the app, or paste an image. They become uploaded references, shown in the Library as `uploads/<id>`, and can be favourited, noted and borrowed like any scene.
 
 ```bash
 spliced uploads add <file-or-image-url> --title "..." --tags "a, b"
@@ -70,4 +70,4 @@ Looking, copying and cutting films into shots happen on your machine and cost no
 
 ## What happens next
 
-Each import is a job in a queue. The Add references sheet lists your recent imports, and **Hide history** puts the finished ones out of sight. A film that is downloaded and analysed waits as "needs your AI". [Imports and breakdowns](imports.md) says how that hand-over works.
+Each import is a job in a queue. The Add references sheet lists your recent imports, and **Hide history** puts the finished ones out of sight. A film that is downloaded and analysed waits as "needs your AI", with **Copy for your AI** beside it; while something waits, <kbd>⌘K</kbd> offers the same. [Imports and breakdowns](imports.md) says how that hand-over works.

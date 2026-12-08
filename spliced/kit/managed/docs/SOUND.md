@@ -93,7 +93,7 @@ In `cues.json` `music`:
 - **fade:** into the last frame. **rms:** takes are level-matched, so switching takes changes the style, not the
   loudness.
 
-`soundkit.py score` writes every take (the person auditions them in Build, Sound, Takes) and puts `take` in the
+`soundkit.py score` writes every take (the person auditions them in Studio, Sound, Takes) and puts `take` in the
 music lane of `sound.json`.
 
 ## 5. UI sounds: the shared kit on the film's cues

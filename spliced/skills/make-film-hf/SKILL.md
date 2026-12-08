@@ -46,7 +46,8 @@ spliced film kit <slug> --profile <profile> [--format 1080x1920]   # 1. the fold
 spliced film check <slug>                                           # HyperFrames' check, a few lines: fix what it lists
 spliced film render <slug> --beat <id>                              # just that beat; the whole film without --beat
 spliced film sheet <slug> --beat <id>                               # the plan beside the render, as one picture
-spliced film mark <slug> <beat> wip|review                          # the person sets changes and approved in Build
+spliced film mark <slug> <beat> wip|review                          # only the person locks (approved)
+spliced film refs <slug> <beat> --set <film/sNN>,...                # what a beat borrows
 ```
 
 **1. Brief.** Know the news in one sentence, who it's for, where it runs (format) and how long. A board's build prompt
@@ -54,7 +55,7 @@ has the beats (`spliced board show "<name>" --md`); otherwise ask in one message
 sources (the product, its docs, the person), never guesses. A board names the reference scenes each beat borrows: read
 their breakdowns (`library/references/<film>/breakdown.md`: how it moves, recreate) and borrow their grammar.
 
-**2. Storyboard.** `STORYBOARD.md` is the plan Build shows: front matter (title, format, profile, message), then one
+**2. Storyboard.** `STORYBOARD.md` is the plan Spliced shows: front matter (title, format, profile, message), then one
 `## Frame N: Title (compositions/<beat>.html)` per beat with `- status:`, `- scene:` (what's on screen and how it
 moves) and `- voiceover:` lines, and prose under it for the detail. Write it for the whole film before code, and get
 a yes from the person when they're there to give one.
@@ -74,7 +75,7 @@ just that beat, read its sheet: does it do what the storyboard says, in the prof
 ## A film from a reference
 
 A reference's build brief starts it with `spliced film kit <slug> --board "<board>"`: one STORYBOARD.md frame per
-scene, naming its composition and the scene it borrows, and Build plays each beat beside that scene. Keep the ids and
+scene, naming its composition and the scene it borrows, and the app plays each beat beside that scene. Keep the ids and
 lengths. In a profile, keep the structure, cuts and pacing in the profile's look. A study (`--profile none`) matches
 the reference: its colours and type from the breakdown and frames, as CSS variables on each beat's root. Compare with
 `spliced film sheet <slug> --beat <id>` and fix what differs before marking review.
@@ -145,8 +146,10 @@ A film of plain type on colour looks like a template. Every film should have:
 
 ## Notes from the person
 
-They pin notes to a moment in the Build view; `spliced film notes <slug>` lists them with ids, open first. Each note is
+They pin notes to a moment of the film; `spliced film notes <slug>` lists them with ids, open first. Each note is
 about the beat playing at that moment: fix it (in its composition, or with `film edit` for a plan), check, render, and
 close the notes the render fixes (`film render <slug> --fixes <id>,<id> --note "what changed"`). A note you can't do
 yet: `film note-reply <slug> <id> "what's left"`. Feedback in the chat: file it on its moment first (`film note <slug>
 0:12.5 "..." --by chat`), so it is in the film's history.
+
+**A locked scene is the person's** (LOCKED in `film status`): ask before changing it.

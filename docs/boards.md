@@ -1,65 +1,58 @@
 ---
-title: Boards
-description: A board is one film, written down. The scenes it borrows, in order, each with its words and its length.
+title: New film
+description: An empty film you lay out scene by scene, before anything is built. What happens, the words on screen and the scenes it borrows.
 section: app
 order: 3
 clip: Board it
 ---
 
-A board is your film's script. Each row is a beat: the scene it borrows, the words on screen, the line that is spoken, and how many seconds it lasts. The running time adds them up.
+**New film**, in [Studio](build.md), opens an empty film. It looks like any film on its screen, with nothing in it yet: the list on the left, the picture in the middle, the tracks below and your AI on the right.
 
-## Start one
+![An empty film: Add a scene on the Scenes track, and a box on the right to describe the film](images/new-film.jpg)
 
-Press **New board**, or ask your AI to put one together from a sentence about what the film should say. A board has a brief: what the film announces, who it is for, its aspect and its length, and the motion profile it uses.
+## Lay it out
 
-## Write the script
+- **Add a scene** on the Scenes track. In the middle, say what happens in it and, if you like, the words on screen.
+- **Borrow from the Library** shows how a scene should look and move. The scene it borrows plays no part in the timing; it sits beside yours to compare.
+- **A whole film**, in the same window, lays yours out like a film you like: one scene for each of its scenes, each borrowing it.
+- A scene's **⋯** duplicates it, moves it earlier or later, or deletes it.
+- The **⋯** under the picture names the film, copies the storyboard or deletes it.
 
-- Add scenes from the [Library](library.md) with **+** on a card, or <kbd>B</kbd> while a scene is open.
-- Drag a row to reorder.
-- Type straight into any field.
+There is no timing yet: every scene is the same width, and your AI times them when it builds.
 
-Your AI can edit the same board while you watch. With the app open, a change it makes appears at once. When it shows you a board or a scene, the app opens it.
+Or describe the film in the box on the right and press **Copy prompt**. Paste it to your AI, and the scenes appear as it writes them.
 
-## Hand it over
+## Build the film
 
-| Action | What it does |
-| --- | --- |
-| Copy build prompt | Hands the script to your AI to build |
-| Start film | Turns the board into a film in production, which you then follow in [Build](build.md) |
-| Copy the board as a plan | The script as Markdown, on the clipboard |
-| Download the board as .md | The script as a Markdown file |
-| Export all boards and reviews | One file to keep or move, and **Import boards from an export** to bring it back |
+**Build the film**, at the top right, makes the film from your scenes, opens it, and copies a prompt for your AI to build the first version. The scenes stay as the film's plan.
 
-All of these are in <kbd>⌘K</kbd>.
+A storyboard you haven't built is in Studio, marked **Not built**.
 
 ## From the command line
 
-Boards are the part of Spliced your AI works on most, so every edit has a command.
+A storyboard is kept as a board, in `library/state.json`, so your AI works on the same one with these commands. With the app open, a change appears at once.
 
 ```bash
-spliced board boards                                   # list boards
-spliced board show "Launch"                            # the board as a script
+spliced board boards                                   # list them
+spliced board show "Launch"                            # one, as a script
 spliced board new "Launch" --profile soft --length 40
-spliced board add "Launch" launch-film/s05 --beat hook --copy "On-screen words" --seconds 3
-spliced board edit "Launch" 3 --copy "New words" --seconds 2.5
-spliced board mv "Launch" 3 1                          # move beat 3 to the top
+spliced board add "Launch" --note "The inbox opens" --copy "Too much to read"
+spliced board add "Launch" launch-film/s05 --beat hook # borrowing a scene
+spliced board edit "Launch" 3 --copy "New words"
+spliced board mv "Launch" 3 1                          # move scene 3 to the top
 spliced board rm "Launch" 3
 spliced board show-in-app "Launch"                     # point the open app at it
 ```
 
-If the app is running, changes go through it and appear in every open tab at once. Otherwise they are written to `library/state.json` and show the next time the app loads.
+<kbd>⌘K</kbd> has **Export all storyboards and reviews**, one file to keep or move, and **Import storyboards and reviews from an export** to bring it back.
 
 ## Git worktrees
 
-A project in git can have several checkouts: your main project folder and its git worktrees (each Conductor workspace is one). Each keeps its own boards, and its branch carries them home when it is merged.
+A project in git can have several checkouts: your main project folder and its git worktrees (each Conductor workspace is one). Each keeps its own storyboards, and its branch carries them home when it is merged.
 
-Every checkout also shows what the others made. **Boards** lists their boards under **In other workspaces**, each marked with the workspace that keeps it. Open one to read its script; **Edit here** copies it into this workspace to change it (the other workspace's stays as it is), and **Open in** takes you to the workspace that keeps it. A board you have that another workspace has changed since is marked **newer in** that workspace, with a way to take its copy.
-
-Your AI does the same from the command line. Any change to a board another workspace keeps brings a copy here first, and says so:
+Studio shows the others' under **In other workspaces**. Opening one copies it into this workspace; the other workspace's stays as it is.
 
 ```bash
-spliced board boards                                    # this workspace's boards, then the others'
-spliced board show "Launch"                             # reads it wherever it is
 spliced board bring "Launch"                            # copy it here now
 spliced board bring "Launch" --from lisbon --replace    # take that workspace's copy over this one's
 ```

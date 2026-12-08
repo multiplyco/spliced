@@ -374,18 +374,18 @@ function ask({ title, text = "", input = null, ok = "OK", danger = false }) {
 /* New profile: three ways in, each a click or a drop. Files a person drops, and a website they give, are read by their
    AI, which fills the profile in; a film from the library gives its palette, type and moves; blank is for setting it up
    by hand. */
-function newSheet({ film = null, files = null, site = "" } = {}) {
+function newSheet({ film = null, files = null, site = "", how: way = "" } = {}) {
   const films = CR.films();
-  let how = files || site ? "files" : film ? "film" : "files", chosen = files ? [...files] : [], pick = film?.slug || "", named = "";
+  let how = files || site ? "files" : film ? "film" : way === "film" && !films.length ? "files" : way || "files", chosen = files ? [...files] : [], pick = film?.slug || "", named = "";
   const scrim = h(`<div class="pf-scrim"><div class="pf-sheet pf-new" role="dialog" aria-label="New profile">
     <div class="pf-sheet-h"><b>New profile</b><span class="spacer"></span><button class="icon-btn sm ghost" data-a="close" title="Close (Esc)">${icon("x")}</button></div>
     <div class="pf-new-body">
-      <label class="pf-new-name"><span>Name</span><input placeholder="Your company, or the look you want" aria-label="Name" title="What the app and ${esc(SP.ai)} call it"></label>
       <div class="pf-new-ways">
-        <button data-how="files" title="${esc(SP.Ai)} reads a brand book, logo, screenshots, a film or your website and fills the profile in">${icon("upload")}<b>From files or a website</b><small>A brand book, logo, screenshots, a film, or a website. ${esc(SP.Ai)} fills it in.</small></button>
+        <button data-how="files" title="${esc(SP.Ai)} reads a brand book, logo, screenshots, a film or your website and fills the profile in">${icon("link-2")}<b>From a site or files</b><small>A brand book, logo, screenshots, a film, or a website. ${esc(SP.Ai)} fills it in.</small></button>
         <button data-how="film" title="Take a film's palette, type and moves from your library" ${films.length ? "" : "disabled"}>${icon("film")}<b>From a film</b><small>${films.length ? "Its palette, type and moves, from your library." : "Add a reference film first."}</small></button>
         <button data-how="blank" title="Set the colours, typefaces and motion yourself">${icon("plus")}<b>Blank</b><small>Choose everything yourself, or ask ${esc(SP.ai)} later.</small></button>
       </div>
+      <label class="pf-new-name"><span>Name</span><input placeholder="Your company, or the look you want" aria-label="Name" title="What the app and ${esc(SP.ai)} call it"></label>
       <div class="pf-new-pane"></div>
     </div>
     <div class="pf-new-foot"><span class="meta pf-new-hint"></span><button class="icon-btn primary" data-a="go" title="Make the profile">Create</button></div></div></div>`);
@@ -462,7 +462,49 @@ async function jobFor(slug) {
 /* ---------- the list ---------- */
 const thumbs = (keys, n) => keys.slice(0, n).map((k) => { const s = CR.scene(k); return s ? `<img alt="" loading="lazy" src="${esc(CR.sceneThumb(s))}">` : ""; }).join("");
 
-const create = (film) => newSheet({ film });
+/** Make a profile from a film in the Library: the film's page calls this with the film (its library entry, with its
+    style_signature and signature_moves). A film without a breakdown opens the New profile sheet on it instead. */
+const create = (film) => film && (film.style_signature || film.signature_moves) ? fromFilm(film) : newSheet({ film });
+/* The sheet: a name, the film's colours (click one to drop it), its type and its moves as read, then Save. The profile is
+   made from the film by the server (profiles.create from_film: palette, type, pace, the moves' scenes and its words); a
+   dropped colour is taken out after. It stays on the film's page and says where the profile is. */
+function fromFilm(film) {
+  const sig = film.style_signature || {}, pal = (sig.palette || []).filter((c) => c && /^#[0-9a-f]{3,8}$/i.test(c.hex || ""));
+  const moves = (film.signature_moves || []).map((m) => m && m.name).filter(Boolean), dropped = new Set(), base = film.brand || film.title || film.slug;
+  const scrim = h(`<div class="pf-scrim"><form class="pf-sheet pf-from" role="dialog" aria-label="${esc(`Make a profile from ${film.title}`)}">
+    <div class="pf-sheet-h"><b>Make a profile from ${esc(film.title)}</b><span class="spacer"></span><button type="button" class="icon-btn sm sq ghost" data-a="close" title="Close (Esc)">${icon("x")}</button></div>
+    <div class="pf-from-body">
+      <label class="pf-from-row"><span>Name</span><input value="${esc(`Like ${base}`)}" aria-label="Name" title="What the app and ${esc(SP.ai)} call it" spellcheck="false"></label>
+      <div class="pf-from-row"><span>Colours</span><div>${pal.length ? `<div class="pf-from-sw">${pal.map((c, i) => `<button type="button" data-i="${i}" style="--c:${esc(c.hex)}" title="${esc(`${c.name ? `${c.name}, ` : ""}${c.hex}: click to drop it from the profile`)}"></button>`).join("")}</div><small>from the film; click one to drop it</small>` : `<small>The film's breakdown names no colours. Add them on the profile's page.</small>`}</div></div>
+      <div class="pf-from-row"><span>Type</span><div>${sig.type ? `${esc(sig.type)} <small>read from the film</small>` : `<small>Not read from the film. Choose typefaces on the profile's page.</small>`}</div></div>
+      ${moves.length ? `<div class="pf-from-row"><span>Moves</span><div class="pf-from-moves">${moves.map((m) => `<span class="pf-from-move" title="A move the film is known for: its scenes come along as scenes that show the look">${esc(m)}</span>`).join("")}</div></div>` : ""}
+      <p class="meta" title="Its pace, the scenes that show its moves and a few lines in its own words come along. You can change everything on the profile's page">The rest comes from the film's breakdown: its pace, the scenes that show its moves, and its own words.</p>
+    </div>
+    <div class="pf-new-foot"><span class="spacer"></span><button type="button" class="icon-btn sm ghost" data-a="cancel" title="Close without making a profile (Esc)">Cancel</button><button class="icon-btn sm primary" data-a="go" title="Make the profile">Save profile</button></div></form></div>`);
+  document.body.append(scrim);
+  const form = scrim.querySelector("form"), nameEl = scrim.querySelector(".pf-from-row input"), go = scrim.querySelector('[data-a="go"]');
+  scrim.querySelectorAll(".pf-from-sw button").forEach((b) => (b.onclick = () => { const i = +b.dataset.i, off = !dropped.has(i); off ? dropped.add(i) : dropped.delete(i); b.classList.toggle("off", off);
+    b.title = `${pal[i].name ? `${pal[i].name}, ` : ""}${pal[i].hex}: ${off ? "dropped. Click to keep it" : "click to drop it from the profile"}`; }));
+  const close = () => { scrim.remove(); document.removeEventListener("keydown", key, true); };
+  const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  document.addEventListener("keydown", key, true);
+  scrim.addEventListener("mousedown", (e) => { if (e.target === scrim) close(); });
+  scrim.querySelector('[data-a="close"]').onclick = close;
+  scrim.querySelector('[data-a="cancel"]').onclick = close;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const n = nameEl.value.trim();
+    if (!n) { nameEl.focus(); nameEl.placeholder = "Give it a name first"; return; }
+    go.disabled = true;
+    try {
+      const j = await post({ op: "new", name: n, from_film: film.slug });
+      if (dropped.size) await post({ op: "set", profile: j.profile, palette: pal.filter((_, i) => !dropped.has(i)) });
+      close();
+      window.crToast?.(`Saved: ${n}. Use it from any film's Profile panel.`, 4200, [{ label: "Open", run: () => (location.hash = `#/profiles/${j.profile}`) }]);
+    } catch (er) { toast(er.message); go.disabled = false; }
+  };
+  nameEl.focus(); nameEl.select();
+}
 const dropZone = (label) => h(`<label class="pf-drop" title="Drop a brand book, a logo, screenshots, a film or a link to a website, or click to choose files. ${esc(SP.Ai)} reads them and fills the profile in">
   ${icon("upload")}<span><b>${label}</b><small>A brand book (PDF), a logo, screenshots, a film, a deck, or a link to a website. ${esc(SP.Ai)} reads them and fills in the palette, typefaces, motion and rules.</small></span>
   <input type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.svg,.mp4,.mov,.m4v,.webm,.txt,.md,.key,.pptx,.json,.html,.htm"></label>`);
@@ -485,8 +527,8 @@ async function render(main, slug) {
   document.body.dataset.dropProfile = "a new profile";
   if (slug) return detail(main, slug);
   main.innerHTML = "";
-  const head = h(`<div class="view-head"><h1>Profiles</h1><span class="meta">${list.length ? `${list.length} profile${list.length > 1 ? "s" : ""}` : ""}</span><span class="spacer"></span>
-    <button class="icon-btn sm primary" data-a="new" title="A new profile: a look your films can be made in">${icon("plus")}New profile</button></div>`);
+  const head = h(`<div class="view-head pf-list-head"><div class="pf-titles"><h1>Profiles</h1><p>The looks your films are made in. Each keeps its colours, type, motion and the rules ${esc(SP.ai)} learned.</p></div><span class="spacer"></span>
+    <button class="pf-new-btn" data-a="new" title="A new profile: from a website or files, from a film in the Library, or blank. Or drop a brand book or a link anywhere here">${icon("plus")}New profile</button></div>`);
   head.querySelector('[data-a="new"]').onclick = () => newSheet();
   main.append(head);
   const dz = dropZone("Drop a brand book, a film or a link to your website to draft a profile");
@@ -500,27 +542,37 @@ async function render(main, slug) {
     main.append(e, dz);
     return;
   }
-  const grid = h(`<div class="pf-grid"></div>`), away = h(`<div class="pf-grid"></div>`);
+  const grid = h(`<div class="pf-grid pf-cards"></div>`), away = h(`<div class="pf-grid pf-cards"></div>`);
   for (const p of list) {
-    const c = h(`<a class="pf-card" href="#/profiles/${esc(p.slug)}" title="Open ${esc(p.name)}">
+    const learned = p.rules.length ? `${p.rules.length} rule${p.rules.length === 1 ? "" : "s"} learned` : "No rules yet";
+    const c = h(`<a class="pf-card" href="#/profiles/${esc(p.slug)}" title="${esc(`Open ${p.name}${p.about ? `: ${p.about}` : ""}`)}">
       <div class="pf-cover"></div>
-      <div class="pf-body"><div class="pf-t"><b>${esc(p.name)}</b>${p.slug === def ? `<span class="pf-badge on" title="Briefs start in this profile">${icon("check")}Default</span>` : ""}${p.local ? `<span class="pf-badge" title="Kept in this worktree's own profiles/ only, so other workspaces don't see it. ${esc(SP.cmd("profile", "move-home", p.slug))} moves it to the main checkout, where every workspace shares it">Local</span>` : ""}${awayBadge(p)}</div>
-      ${p.about ? `<p>${esc(p.about)}</p>` : ""}
-      <div class="pf-meta"><span class="pf-dots">${dots(p.palette, 6)}</span>${p.font ? `<span style="font-family:${esc(faceCss(p.font))}">${esc(p.font)}</span>` : ""}<span>${p.scenes.length} scene${p.scenes.length === 1 ? "" : "s"}</span><span>${p.rules.length} rule${p.rules.length === 1 ? "" : "s"}</span></div></div></a>`);
+      <div class="pf-body"><div class="pf-t"><b>${esc(p.name)}</b>${p.slug === def ? `<span class="pf-badge on" title="Briefs start in this profile">Default</span>` : ""}${p.local ? `<span class="pf-badge" title="Kept in this worktree's own profiles/ only, so other workspaces don't see it. ${esc(SP.cmd("profile", "move-home", p.slug))} moves it to the main checkout, where every workspace shares it">Local</span>` : ""}${awayBadge(p)}</div>
+      <div class="pf-meta"><span class="pf-pal">${(p.palette || []).slice(0, 6).map((c) => `<i style="background:${esc(c.hex)}" title="${esc(`${c.hex}${c.name ? ` ${c.name}` : ""}`)}"></i>`).join("")}</span><span class="pf-meta-font" title="${esc(p.font ? `Headlines in ${p.font}` : "No typeface chosen yet")}">${esc(p.font || "")}</span></div>
+      <div class="pf-learned" title="${esc(`${learned}. It also keeps ${p.scenes.length} scene${p.scenes.length === 1 ? "" : "s"} that show the look`)}">${esc(learned)}</div></div></a>`);
     if (p.font_source === "google") googleFace(p.font);
     const who = SP.who({ kind: "profile", id: p.slug, where: "card" });   // (a plug-in's, core.js)
     if (who) c.querySelector(".pf-t").append(who);
-    const cover = c.querySelector(".pf-cover");
-    if (p.scenes.length >= 3) { cover.classList.add("scenes"); cover.innerHTML = thumbs(p.scenes, 3); }
-    else cover.append(stage(p));
+    c.querySelector(".pf-cover").append(cover(p, c));
     (p.away ? away : grid).append(c);
   }
   main.append(grid);
-  if (away.children.length) main.append(h(`<h2 class="bx-group" title="Profiles another copy of this project keeps (a git worktree, such as a Conductor workspace, or the main checkout). A film here can be made in one; changing one brings a copy into this workspace first, and this branch carries it">In other workspaces<span>${away.children.length}</span></h2>`), away);
-  main.append(dz);
-  main.append(h(`<p class="pf-foot">Every brief you copy can choose a profile, or <b>No profile</b> to copy the reference as it is. Briefs start in the default.</p>`));
+  if (away.children.length) main.append(h(`<h2 class="bx-group" title="Profiles another copy of this project keeps (a git worktree, such as a Conductor workspace, or the main checkout). A film here can be made in one; changing one brings a copy into this workspace first, and this branch carries it">In other workspaces</h2>`), away);
 }
-
+/** A profile's logo, when one of its sources is named as one (acme-logo.png, Logo.svg). */
+const logoOf = (p) => (p.sources || []).find((x) => x.kind === "image" && /(^|[^a-z])logo/i.test(x.name));
+/* A card's cover: its logo, when it was drafted from one; else three scenes that show the look; else the profile's name
+   in its own typeface on its own background. A cover without a picture plays the look while the pointer is on the card. */
+function cover(p, card) {
+  const logo = logoOf(p);
+  if (logo) return h(`<div class="pf-cover-in logo" style="--bg:${esc(roles(p.palette).bg)}"><img alt="" src="${esc(SP.fileUrl(logo.file))}"></div>`);
+  if (p.scenes.length >= 3) { const el = h(`<div class="pf-cover-in scenes">${thumbs(p.scenes, 3)}</div>`); return el; }
+  const r = roles(p.palette), el = h(`<div class="pf-cover-in still" style="--bg:${esc(r.bg)};--ink:${esc(r.ink)};--ac:${esc(r.accent)}"><span class="pf-cover-n" ${p.font ? `style="font-family:${esc(faceCss(p.font))}"` : ""}>${esc(p.name)}</span><span class="pf-cover-dots">${(p.palette || []).slice(1, 6).map((c) => `<i style="background:${esc(c.hex)}"></i>`).join("")}</span></div>`);
+  let st = null;
+  card.addEventListener("mouseenter", () => { st?.remove(); st = stage(p); el.append(st); el.classList.add("playing"); });
+  card.addEventListener("mouseleave", () => { el.classList.remove("playing"); st?.remove(); st = null; });   // a stage stops once it is out of the page
+  return el;
+}
 /* ---------- motion, seen ---------- */
 const curveOf = (m) => `cubic-bezier(${baseOf(m).curve.join(",")})`;
 const easeOf = (m) => { const b = val(m, "bounce"); return b > 0.01 ? `cubic-bezier(0.34, ${(1 + b * 2.4).toFixed(2)}, 0.64, 1)` : curveOf(m); };
@@ -603,74 +655,118 @@ function detail(main, slug) {
   const later = (k, fn, ms = 450) => { clearTimeout(timers[k]); timers[k] = setTimeout(fn, ms); };
   const save = (patch, msg) => post({ op: "set", profile: slug, ...patch }).then(() => { p = get(slug); msg && toast(msg); }).catch((e) => toast(e.message));
   const isDef = p.slug === def;
-  const head = h(`<div class="view-head"><h1><a class="crumb" href="#/profiles" title="All profiles">Profiles</a><span class="sep">/</span><span class="nm">${esc(p.name)}</span></h1><span class="spacer"></span>
-    <label class="pf-switch" title="Briefs start in the default profile. Turn it off and briefs start with No profile, copying the reference as it is">
-      <span>Default profile</span><button role="switch" aria-checked="${isDef}" aria-label="Default profile" class="${isDef ? "on" : ""}"><i></i></button></label>
-    <button class="icon-btn sm" data-a="show" title="Copy the line that tells ${esc(SP.ai)} to read this profile">${icon("copy")}Copy for ${esc(SP.ai)}</button>
-    <button class="icon-btn sm sq ghost" data-a="more" title="More: remove">${icon("ellipsis")}</button></div>`);
+  /* The crumb back to Profiles, the name (click to change it) with its Default badge, the about line under it; Copy for
+     the AI and the ⋯ menu (make it the default, or stop; remove) at the right. */
+  const head = h(`<div class="pf-page-head"><a class="pf-crumb" href="#/profiles" title="Back to Profiles">${icon("chevron-left")}Profiles</a>
+    <div class="view-head pf-head"><div class="pf-titles"><div class="pf-name-row"><h1><input class="pf-name" data-k="name" value="${esc(p.name)}" title="The profile's name: click to change it" aria-label="Name" spellcheck="false"></h1>
+      <span class="pf-badge pf-def" ${isDef ? "" : "hidden"} title="Briefs start in this profile. Change it in the ⋯ menu">Default</span></div>
+      <input class="pf-about" data-k="about" value="${esc(p.about)}" placeholder="One line: what this look is" title="One line about this look: click to change it" aria-label="About"></div>
+      <span class="spacer"></span>
+      <button class="pf-ghost" data-a="show" title="Copy the line that tells ${esc(SP.ai)} to read this profile">${icon("copy")}Copy for ${esc(SP.ai)}</button>
+      <button class="pf-ghost sq" data-a="more" title="More: make it the default, remove">${icon("ellipsis")}</button></div></div>`);
   main.append(head);
   const who = SP.who({ kind: "profile", id: slug, where: "page" });
   if (who) head.querySelector(".spacer").before(who);
   const note = whereNote(p);
   if (note) main.append(note);
-  const sw = head.querySelector('[role="switch"]');
-  sw.onclick = async () => {
-    const on = sw.getAttribute("aria-checked") !== "true";
-    try { await post({ op: "default", profile: on ? slug : NONE }); sw.setAttribute("aria-checked", on); sw.classList.toggle("on", on); toast(on ? `Briefs start in ${p.name}` : "No default: briefs start with No profile"); } catch (e) { toast(e.message); }
+  const badge = head.querySelector(".pf-def");
+  const setDefault = async (on) => {
+    try { await post({ op: "default", profile: on ? slug : NONE }); badge.hidden = !on; toast(on ? `Briefs start in ${p.name}` : "No default: briefs start with No profile"); } catch (e) { toast(e.message); }
   };
   head.querySelector('[data-a="show"]').onclick = () => CR.copy(`Read this profile before building a film in it: ${SP.cmd("profile", "show", slug)}`, `Copied: paste it to ${SP.ai}`);
-  head.querySelector('[data-a="more"]').onclick = (e) => CR.menu(e.currentTarget, [{ value: "rm", danger: true, html: `${icon("trash-2")}<span class="lbl">Remove profile</span>` }], async () => {
-    if (!(await ask({ title: `Remove ${p.name}?`, text: "Briefs can't use it any more. Its folder is kept in .cache/profiles-removed/, so nothing is lost.", ok: "Remove", danger: true }))) return;
-    try { await post({ op: "remove", profile: slug }); toast(`Removed ${p.name}`); location.hash = "#/profiles"; } catch (e2) { toast(e2.message); }
-  });
+  head.querySelector('[data-a="more"]').onclick = (e) => {
+    const on = !badge.hidden;
+    CR.menu(e.currentTarget, [
+      { value: "default", html: `${icon("star")}<span class="lbl" title="${on ? "Briefs start with No profile, copying the reference as it is" : "Briefs start in this profile"}">${on ? "Stop being the default" : "Make it the default"}</span>` },
+      { value: "rm", danger: true, sep: true, html: `${icon("trash-2")}<span class="lbl">Remove profile</span>` }], async (v) => {
+      if (v === "default") return setDefault(!on);
+      if (!(await ask({ title: `Remove ${p.name}?`, text: "Briefs can't use it any more. Its folder is kept in .cache/profiles-removed/, so nothing is lost.", ok: "Remove", danger: true }))) return;
+      try { await post({ op: "remove", profile: slug }); toast(`Removed ${p.name}`); location.hash = "#/profiles"; } catch (e2) { toast(e2.message); }
+    });
+  };
 
+  /* The look (its stage, palette and typefaces) beside what it is (its own words, then the rules it learned); the ask
+     bar, the scenes pinned to its look, its motion and what it was drafted from below. */
   const page = h(`<div class="pf-page">
     <div class="pf-drafting" hidden></div>
-    <section class="pf-hero"><div class="pf-hero-stage"></div>
-      <div class="pf-hero-side">
-        <input class="pf-name" data-k="name" value="${esc(p.name)}" title="The profile's name" aria-label="Name">
-        <input class="pf-about" data-k="about" value="${esc(p.about)}" placeholder="One line: what this look is" title="One line about this look" aria-label="About">
-        <div class="pf-block"><div class="pf-lab"><span>Palette</span><span class="pf-acts"></span></div><div class="pf-found-pal"></div><div class="pf-pal"></div></div>
-        <div class="pf-block"><div class="pf-lab"><span>Typefaces</span></div><div class="pf-faces"></div><div class="pf-found-type"></div></div>
+    <section class="pf-top">
+      <div class="pf-look"><h3 class="pf-h">Look</h3><div class="pf-hero-stage"></div>
+        <div class="pf-block"><div class="pf-found-pal"></div><div class="pf-pal"></div><span class="pf-acts"></span></div>
+        <div class="pf-block"><div class="pf-faces"></div><div class="pf-found-type"></div></div></div>
+      <div class="pf-side">
+        <section class="pf-words-sec"><h3 class="pf-h">In its own words</h3><div class="pf-said" hidden role="button" tabindex="0" title="In its own words, as PROFILE.md says it: click to write. ${esc(SP.Ai)} reads this first"></div>
+          <textarea class="pf-md" data-k="md" rows="9" placeholder="Write it like a brief to a designer: what this look is, what its films always do and never do" title="The profile in your own words: the voice, the stage, what its films always do and never do. ${esc(SP.Ai)} reads this first. Saved as you type, in profiles/${esc(slug)}/PROFILE.md" aria-label="In its own words">${esc(p.md)}</textarea></section>
+        <section class="pf-rules-sec"><h3 class="pf-h" title="What came up while making films: ${esc(SP.ai)} offers to keep a lasting preference here, and you can add your own">Rules learned</h3>
+          <ol class="pf-rules"></ol>
+          <div class="pf-add">${icon("plus")}<input placeholder="Add a rule. For example: never centre the logo" title="Add a rule to this profile (Enter)" aria-label="New rule"><button class="pf-ghost" data-a="learn" title="Keep this rule in the profile (Enter)">Add</button></div></section>
       </div></section>
-    <form class="pf-askbar" title="Tell ${esc(SP.ai)} what to change in this profile, in your own words">${icon("message-square")}
+    <form class="pf-askbar" title="Tell ${esc(SP.ai)} what to change in this profile, in your own words">${icon("sparkles")}
       <input placeholder="Tell ${esc(SP.ai)} what to change: warmer colours, calmer motion, the logo never on white…" aria-label="Tell ${esc(SP.ai)} what to change">
-      <button class="icon-btn sm primary" title="${esc(SP.Ai)} makes the change in this profile">Ask ${esc(SP.ai)}</button></form>
-    <section class="pf-sec"><div class="pf-sec-h"><h3>Scenes that show the look</h3><button class="icon-btn sm" data-a="add-scenes" title="Choose scenes from the library that show this look">${icon("plus")}Add scenes</button></div>
-      <p class="meta">A mood board ${esc(SP.ai)} looks at before building. Add from here, or from a scene's page (Shows the look of).</p><div class="pf-mood"></div></section>
-    <section class="pf-sec"><div class="pf-sec-h"><h3>Motion</h3><span class="pf-mhead"></span></div>
-      <p class="meta">Pick a motion, then change what this look does differently. The preview at the top plays it.</p>
+      <button class="pf-ghost" title="${esc(SP.Ai)} makes the change in this profile">Ask ${esc(SP.ai)}</button></form>
+    <section class="pf-sec"><div class="pf-sec-h"><h3>Scenes pinned to its look</h3><p>${esc(SP.Ai)} looks at these before it builds in ${esc(p.name)}.</p><button class="pf-ghost" data-a="add-scenes" title="Choose scenes from the library that show this look. A scene's page can pin it too (Shows the look of)">${icon("plus")}Add scenes</button></div>
+      <div class="pf-mood"></div></section>
+    <section class="pf-sec"><div class="pf-sec-h"><h3>Motion</h3><p>Pick a motion, then change what this look does differently. The preview under Look plays it.</p><span class="pf-mhead"></span></div>
       <div class="pf-starts"></div><div class="pf-motion"></div></section>
-    <section class="pf-sec"><h3>In its own words</h3><p class="meta">The voice, the stage, what its films always do and never do. ${esc(SP.Ai)} reads this first. Saved as you type, in profiles/${esc(slug)}/PROFILE.md.</p>
-      <textarea class="pf-md" data-k="md" rows="9" placeholder="Write it like a brief to a designer: what this look is, and what it never does" title="The profile in your own words" aria-label="In its own words">${esc(p.md)}</textarea></section>
-    <section class="pf-sec"><h3>Rules learned</h3><p class="meta">What came up while making films: ${esc(SP.ai)} offers to keep a lasting preference here, and you can add your own.</p>
-      <ol class="pf-rules"></ol>
-      <div class="pf-add"><input placeholder="A rule, in a sentence: never bounce the logo" title="Add a rule to this profile" aria-label="New rule"><button class="icon-btn sm" data-a="learn" title="Keep this rule in the profile">Add rule</button></div></section>
-    <section class="pf-sec"><div class="pf-sec-h"><h3>Drafted from</h3><button class="icon-btn sm" data-a="redraft" hidden title="Have ${esc(SP.ai)} read the sources again and fill the profile in">${icon("rotate-cw")}Draft again</button></div>
-      <p class="meta">Drop a brand book, a logo, screenshots, a film or a link to a website here, or anywhere on this page, or type a website's address. ${esc(SP.Ai)} reads them and fills the profile in.</p>
+    <section class="pf-sec"><div class="pf-sec-h"><h3>Drafted from</h3><p>Drop files or a link to a website here, or anywhere on this page. ${esc(SP.Ai)} reads them and fills the profile in.</p><button class="pf-ghost" data-a="redraft" hidden title="Have ${esc(SP.ai)} read the sources again and fill the profile in">${icon("rotate-cw")}Draft again</button></div>
       <div class="pf-sources"></div></section>
   </div>`);
   main.append(page);
   const st = stage(p, { big: true });
   page.querySelector(".pf-hero-stage").append(st);
   const live = () => st.update(p);
+  const nameEl = head.querySelector(".pf-name"), sizeName = () => { nameEl.style.width = `${Math.max(4, (nameEl.value || slug).length + 1)}ch`; };
+  sizeName();
+  nameEl.onkeydown = (e) => { if (e.key === "Enter" || e.key === "Escape") nameEl.blur(); };
 
-  page.querySelectorAll("input[data-k], textarea[data-k]").forEach((el) => (el.oninput = () => {
+  [...head.querySelectorAll("input[data-k]"), ...page.querySelectorAll("input[data-k], textarea[data-k]")].forEach((el) => (el.oninput = () => {
     const k = el.dataset.k; p = { ...p, [k]: el.value };
-    if (k === "name") head.querySelector(".nm").textContent = el.value || slug;
+    if (k === "name") sizeName();
     if (["name", "about"].includes(k)) later("live", live, 250);
     later(k, () => save({ [k]: el.value }));
   }));
+
+  /* In its own words: a text that is only a title, a few lines and its Always and Never lists reads as those two lists
+     side by side; click them to write. Any other shape stays the text to write in. */
+  const wordsEl = page.querySelector(".pf-said"), mdEl = page.querySelector(".pf-md");
+  const parseWords = (t) => {
+    const lines = String(t || "").split("\n"), w = { intro: [], always: null, never: null };
+    let sec = null, para = [];
+    const flush = () => { if (para.length) w.intro.push(para.join(" ")); para = []; };
+    for (const [i, raw] of lines.entries()) {
+      const l = raw.trim();
+      if (!l) { flush(); continue; }
+      const hd = l.match(/^#{1,3}\s+(.+?)\s*:?$/);
+      if (hd && hd[0].startsWith("# ") && !sec && !w.intro.length && !para.length && lines.slice(0, i).every((x) => !x.trim())) continue;   // its title
+      if (hd) { flush(); sec = hd[1].toLowerCase(); if (!["always", "never"].includes(sec) || w[sec]) return null; w[sec] = []; continue; }
+      if (sec) { const it = l.match(/^[-*•]\s+(.+)$/); if (!it) return null; w[sec].push(it[1]); }
+      else para.push(l);
+    }
+    flush();
+    return w.always || w.never ? w : null;
+  };
+  const paintWords = () => {
+    const w = parseWords(mdEl.value);
+    wordsEl.hidden = !w; mdEl.hidden = !!w;
+    if (!w) return;
+    const col = (k, xs) => `<div><span class="pf-k">${k}</span>${(xs || []).map((x) => `<p>${esc(x)}</p>`).join("") || `<p class="pf-quiet">Nothing yet</p>`}</div>`;
+    wordsEl.innerHTML = `${w.intro.map((x) => `<p class="pf-w-intro">${esc(x)}</p>`).join("")}<div class="pf-aw">${col("Always", w.always)}${col("Never", w.never)}</div>`;
+  };
+  const writeWords = () => { wordsEl.hidden = true; mdEl.hidden = false; mdEl.focus(); };
+  wordsEl.onclick = writeWords;
+  wordsEl.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); writeWords(); } };
+  mdEl.addEventListener("blur", paintWords);
+  paintWords();
 
   // palette
   const pal = page.querySelector(".pf-pal"), palActs = page.querySelector(".pf-acts");
   const savePal = (next) => { p = { ...p, palette: next }; paintPal(); live(); later("palette", () => save({ palette: next })); };
   const paintPal = () => {
     pal.innerHTML = p.palette.map((c, i) => `<span class="pf-sw" style="--c:${esc(c.hex)}"><label title="Change this colour"><input type="color" value="${esc(c.hex.length === 4 ? "#" + [...c.hex.slice(1)].map((x) => x + x).join("") : c.hex.slice(0, 7))}" data-i="${i}" aria-label="Colour ${i + 1}"></label>
-      <input class="pf-sw-n" data-n="${i}" value="${esc(c.name || "")}" placeholder="${esc(c.hex)}" title="This colour's name, ${esc(c.hex)}" aria-label="Name of colour ${i + 1}"><button data-x="${i}" title="Take this colour out">${icon("x")}</button></span>`).join("")
+      <input class="pf-sw-n" data-n="${i}" value="${esc(c.name || "")}" placeholder="${esc(c.hex)}" title="This colour's name, ${esc(c.hex)}" aria-label="Name of colour ${i + 1}"><button class="pf-sw-copy" data-c="${esc(c.hex)}" title="Copy ${esc(c.hex)}" aria-label="Copy ${esc(c.hex)}">${icon("copy")}</button><button data-x="${i}" title="Take this colour out">${icon("x")}</button></span>`).join("")
       + `<button class="pf-sw-add" title="Add a colour">${icon("plus")}</button>`;
     pal.querySelectorAll("input[type=color]").forEach((inp) => (inp.oninput = () => { const next = p.palette.map((c, i) => (i === +inp.dataset.i ? { ...c, hex: inp.value.toUpperCase() } : c)); p = { ...p, palette: next }; inp.closest(".pf-sw").style.setProperty("--c", inp.value); live(); later("palette", () => save({ palette: next })); }));
     pal.querySelectorAll("[data-n]").forEach((inp) => (inp.oninput = () => { const next = p.palette.map((c, i) => (i === +inp.dataset.n ? { ...c, name: inp.value } : c)); p = { ...p, palette: next }; later("palette", () => save({ palette: next })); }));
+    pal.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { const hex = p.palette[[...pal.querySelectorAll("[data-c]")].indexOf(b)]?.hex || b.dataset.c; navigator.clipboard.writeText(hex).then(() => toast(`Copied ${hex}`), () => toast(hex)); }));
     pal.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => savePal(p.palette.filter((_, i) => i !== +b.dataset.x))));
     pal.querySelector(".pf-sw-add").onclick = () => savePal([...p.palette, { hex: p.palette.length ? roles(p.palette).accent : "#151517" }]);
     palActs.innerHTML = p.scenes.length ? `<button class="pf-link" data-a="from" title="Take the colours from this profile's scenes">From its scenes</button>` : "";
@@ -682,13 +778,12 @@ function detail(main, slug) {
   // typefaces: headlines and text, each chosen from this Mac or Google Fonts
   const faces = page.querySelector(".pf-faces");
   const paintFaces = () => {
-    const slot = (role, label, f, src) => `<button class="pf-face" data-role="${role}" title="Choose the ${label.toLowerCase()} typeface, from this Mac or Google Fonts">
-      <span class="pf-aa" style="${f ? `font-family:${esc(faceCss(f))}` : ""}">Aa</span>
-      <span class="pf-face-t"><small>${label}</small><b style="${f ? `font-family:${esc(faceCss(f))}` : ""}">${esc(f || (role === "text" ? "As headlines" : "Choose one"))}</b>
-      <small>${f ? (src === "google" ? "Google Fonts" : "On this Mac") : ""}</small></span>${icon("chevron-down")}</button>`;
+    // a row each: the typeface in its own face (headlines larger), its role at the right; where it comes from in the title
+    const slot = (role, label, f, src) => `<button class="pf-trow${f ? "" : " none"}" data-role="${role}" title="${esc(`${f ? `${f}, ${src === "google" ? "from Google Fonts" : "on this Mac"}. ` : ""}Choose the ${label.toLowerCase()} typeface, from this Mac or Google Fonts`)}">
+      <b style="${f || (role === "text" && p.font) ? `font-family:${esc(faceCss(f || p.font))}` : ""}">${esc(f || (role === "text" ? (p.font || "As headlines") : "Choose a typeface"))}</b><span>${label}</span></button>`;
     faces.innerHTML = slot("font", "Headlines", p.font, p.font_source) + slot("text", "Text", p.text_font, p.text_font_source);
     [[p.font, p.font_source], [p.text_font, p.text_font_source]].forEach(([f, s]) => s === "google" && googleFace(f));
-    faces.querySelectorAll(".pf-face").forEach((b) => (b.onclick = () => {
+    faces.querySelectorAll(".pf-trow").forEach((b) => (b.onclick = () => {
       const text = b.dataset.role === "text";
       fontPicker({ title: text ? "Typeface for text" : "Typeface for headlines", current: text ? p.text_font : p.font, source: text ? p.text_font_source : p.font_source,
         sample: text ? "The quick brown fox jumps over the lazy dog" : p.name, allowSame: text,
@@ -825,13 +920,17 @@ function detail(main, slug) {
   // rules
   const rules = page.querySelector(".pf-rules");
   const paintRules = () => {
-    rules.innerHTML = p.rules.map((r, i) => `<li><span>${esc(r.text)}${r.from ? `<small>from ${esc(r.from)}</small>` : ""}</span><button class="icon-btn sm sq ghost" data-n="${i + 1}" title="Forget this rule">${icon("x")}</button></li>`).join("") || `<li class="pf-none">None yet.</li>`;
+    const when = (at) => { const d = at && new Date(at); return d && !isNaN(d) ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""; };
+    rules.innerHTML = p.rules.map((r, i) => { const said = [r.from && `from ${r.from}`, when(r.at)].filter(Boolean).join(", ");
+      return `<li><span>${esc(r.text)}${said ? `<small>${esc(said)}</small>` : ""}</span><button class="icon-btn sm sq ghost" data-n="${i + 1}" title="Forget this rule">${icon("x")}</button></li>`; }).join("")
+      || `<li class="pf-none">None yet. When ${esc(SP.ai)} learns a lasting preference on a film, it offers to keep it here.</li>`;
     rules.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => post({ op: "forget", profile: slug, n: +b.dataset.n }).then(() => { p = get(slug); paintRules(); }).catch((e) => toast(e.message))));
   };
   paintRules();
-  const add = page.querySelector(".pf-add input"), learn = () => { const v = add.value.trim(); if (!v) return add.focus(); post({ op: "learn", profile: slug, text: v, from: "the person" }).then(() => { p = get(slug); add.value = ""; paintRules(); }).catch((e) => toast(e.message)); };
+  const add = page.querySelector(".pf-add input"), learn = () => { const v = add.value.trim(); if (!v) return add.focus(); post({ op: "learn", profile: slug, text: v, from: "the person" }).then(() => { p = get(slug); add.value = ""; add.parentElement.classList.remove("has"); paintRules(); }).catch((e) => toast(e.message)); };
   page.querySelector('[data-a="learn"]').onclick = learn;
   add.onkeydown = (e) => { if (e.key === "Enter") learn(); };
+  add.oninput = () => add.parentElement.classList.toggle("has", !!add.value.trim());   // Add shows once there is a rule to add
 
   // drafted from: the sources, and the reading of them by the person's AI
   const srcEl = page.querySelector(".pf-sources"), banner = page.querySelector(".pf-drafting"), redraft = page.querySelector('[data-a="redraft"]');
@@ -926,5 +1025,5 @@ function scenePicker(p, toggle) {
   q.oninput = paint; paint(); q.focus();
 }
 
-return { ready, load, get, resolve, name, line, pick, splitCopy, briefFor, pinRow, render, create, drop, dropSite, googleFace, remembered, remember, NONE, all: () => list, default: () => def, onChange: (fn) => listeners.add(fn) };
+return { ready, load, get, resolve, name, line, pick, splitCopy, briefFor, pinRow, render, create, fromFilm, drop, dropSite, googleFace, remembered, remember, NONE, all: () => list, default: () => def, onChange: (fn) => listeners.add(fn) };
 })();

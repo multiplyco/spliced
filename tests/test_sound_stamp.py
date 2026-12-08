@@ -1,4 +1,4 @@
-"""The Build view polls a film's sound_stamp and reloads its Sound panel when the sound is written again (film.py)."""
+"""Studio polls a film's sound_stamp and reloads its Sound panel when the sound is written again (film.py)."""
 import json, os, subprocess, sys, time, unittest
 
 import support
@@ -27,7 +27,7 @@ class SoundStamp(unittest.TestCase):
         d = json.loads(r.stdout)
         self.assertEqual(d["none"], "", "no sound.json yet: an empty stamp")
         self.assertTrue(d["written"] and d["same"], "a stamp once written, the same while nothing changes")
-        self.assertTrue(d["changed"], "sound.json written again: a new stamp, so the open Build view reads the sound again")
+        self.assertTrue(d["changed"], "sound.json written again: a new stamp, so the open Studio reads the sound again")
 
 
 if __name__ == "__main__":

@@ -168,7 +168,7 @@ STATE = {
             {"uid": "b00004", "id": f"{SLUG}/s20", "t": 1.2, "beat": "feature-demo", "copy": "Find it in seconds.", "vo": "", "seconds": 4.0, "note": "the search field grows"},
             {"uid": "b00005", "id": f"{SLUG}/s25", "beat": "use-case", "copy": "Borrow the move. Write the script.", "vo": "", "seconds": 5.0, "note": "two cursors, us and the AI"},
             {"uid": "b00006", "id": f"{SLUG}/s23", "beat": "use-case", "copy": "Your AI works with you.", "vo": "", "seconds": 4.0, "note": ""},
-            {"uid": "b00007", "id": f"{SLUG}/s11", "beat": "feature-demo", "copy": "Every beat, beside its reference.", "vo": "", "seconds": 5.0, "note": "a row opens into the Build view"},
+            {"uid": "b00007", "id": f"{SLUG}/s11", "beat": "feature-demo", "copy": "Every beat, beside its reference.", "vo": "", "seconds": 5.0, "note": "a row opens into Studio"},
             {"uid": "b00008", "id": f"{SLUG}/s28", "beat": "end-card", "copy": "Study it. Name it. Make it.", "vo": "", "seconds": 4.4, "note": "hold it"},
         ]}},
 }
@@ -279,7 +279,7 @@ def main():
 
         port = free_port()
         env = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
-        env.update({"SPLICED_PROJECT": root, "SPLICED_NO_UPDATE_CHECK": "1", "SPLICED_PICKER": "false", "XDG_CONFIG_HOME": os.path.join(tmp, "config")})
+        env.update({"SPLICED_PROJECT": root, "SPLICED_NO_UPDATE_CHECK": "1", "SPLICED_NO_ANALYTICS": "1", "SPLICED_PICKER": "false", "XDG_CONFIG_HOME": os.path.join(tmp, "config")})
         log = open(os.path.join(tmp, "server.log"), "w")
         server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
                                   env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -313,8 +313,8 @@ def main():
             print("photographing the app")
             take("#/scenes", "library.jpg", settle=2.5)
             take(f"#/scene/{SLUG}/s25", "scene.jpg", settle=2.5)
-            take(f"#/boards/{urllib.parse.quote(BOARD)}", "board.jpg", settle=2.5)
-            take(f"#/build/{FILM}", "build.jpg", settle=3.0, before=lambda: (page.evaluate("() => { const v = document.querySelector('video'); if (v) { v.currentTime = 29.6; } }"), time.sleep(1.2)))
+            take(f"#/new/{urllib.parse.quote(BOARD)}", "new-film.jpg", settle=2.5)   # the empty film, laid out
+            take(f"#/studio/{FILM}", "build.jpg", settle=3.0, before=lambda: (page.evaluate("() => { const v = document.querySelector('video'); if (v) { v.currentTime = 29.6; } }"), time.sleep(1.2)))
 
             def search():
                 page.keyboard.press("/")

@@ -1,6 +1,6 @@
 ---
 name: make-film
-description: Build a launch, feature, explainer or social film in Remotion with Spliced's film kit, from a Spliced board's build prompt or from a brief. Use when the person wants to make, storyboard, animate or render a film in a Spliced project ("make a launch film for X", "build this board", a pasted prompt starting with /make-film, notes on a render from the Build view). Covers brief, motion profile, storyboard, screen rebuilds, build, sound, checks and render. Not for adding reference films (/add-reference).
+description: Build a launch, feature, explainer or social film in Remotion with Spliced's film kit, from a Spliced board's build prompt or from a brief. Use when the person wants to make, storyboard, animate or render a film in a Spliced project ("make a launch film for X", "build this board", a pasted prompt starting with /make-film, notes on a film in Spliced). Covers brief, motion profile, storyboard, screen rebuilds, build, sound, checks and render. Not for adding reference films (/add-reference).
 ---
 
 # Make a film
@@ -39,47 +39,55 @@ to read before building one.
 
 **The red thread is `remotion/src/films/<slug>/storyboard.json`.** Every beat in it has an id (= its key in the film's
 `cues.json` scenes), its reference scenes, what's on screen, the copy, a status and the person's open review note. The
-person reviews in Spliced's Build view, which plays each beat of the render next to its reference and saves their
+person reviews in Spliced's film screen, which plays the render next to the reference each scene borrows and saves their
 notes into that file. Read it at the start of every session and keep it true:
 
 ```bash
 spliced film status <slug>                  # the plan beat by beat, open notes, renders, what's next
-spliced film mark <slug> <beat> wip         # todo → wip → review; the person sets changes / approved
+spliced film mark <slug> <beat> wip         # todo → wip → review; the person sets changes / approved (a lock)
+spliced film refs <slug> <beat> --add <film/sNN>   # the library scenes a beat borrows (--set, --remove; at most 6)
 spliced film render <slug> [--beat <id>]    # <slug>-vN[-beat].mp4 + a sidecar of the beat times, in remotion/out/ or the film's folder's renders/
 spliced film sheet <slug> [--beat <id>]     # storyboard | reference frames | render frames, per beat, as a JPEG
 spliced film mark <slug> <beat> review --done "what you changed"   # files the person's note in the beat's log
 spliced sound show <slug>                   # sound: beat grid, music sections, every effect on the grid
 spliced film sound-done <slug> <note-id> --done "what you changed" # closes a sound note
 spliced film note <slug> <0:18.66 | beat> "the note" --by chat       # file the person's chat feedback on its frame
-spliced film notes <slug>                   # notes pinned to moments (the Build view's N key), open first
+spliced film notes <slug>                   # notes pinned to moments (a click on the film's picture, or N), open first
 spliced film render <slug> --beat <id> --fixes <ids> --note "what changed"  # render and close the notes it fixes
 spliced film done <slug> <ids> --done "what you changed"         # close notes (pinned, beat or sound) after the fact
 spliced film note-reply <slug> <id> "copy changed, voice pending" # partly done: say what's left, it stays open
 spliced film assets <slug>                  # every still and clip, where it's used, generated or not
-spliced film mode <slug> [auto|manual]      # who picks up the person's notes (the Build view's Auto / Manual)
-spliced film watch <slug>                   # auto mode: wait for the next notes, print them, return (run in the background)
+spliced film mode <slug> [auto|manual]      # who picks up the person's notes (the Notes tab's Auto / Manual)
+spliced film watch <slug> --by "<who>"      # auto mode: wait for the next notes, print them, return (run in the background)
 ```
 
 (If `spliced` isn't on the PATH, use the command the project's `AGENTS.md` names, for example `npx -y <package>`.)
 
-**Notes at a moment.** The person pins notes to a frame in the Build view (key N); they're in storyboard.json `pins`
+**Notes at a moment.** The person pins notes to a frame on the film screen (a click on the picture, or N); they're in storyboard.json `pins`
 with the film time, the beat and the render they saw. When they give feedback in the chat instead ("at 0:18.66 in v29
 the words should burst"), file it the same way with `spliced film note ... --by chat`, so every note lives on the film
 and shows on its frame.
 
-**Auto or manual notes.** Each film has a notes mode, set by the person in the Build view and printed by `status`.
+**Auto or manual notes.** Each film has a notes mode, set by the person in the Notes tab and printed by `status`.
 *Auto:* open notes are yours to fix as they arrive. Once you've closed the ones you have, run `spliced film watch
-<slug>` in the background; it returns with the next notes, and the Build view shows that you are listening while it
+<slug> --by "<what you are and where>"` in the background (the person sees that name, e.g. "Claude Code in Terminal"); it returns with the next notes, and the Notes tab shows that you are listening while it
 waits. Fix those, close them, start `watch` again. *Manual:* work only on the notes a pasted prompt names; leave other
 open notes alone and don't start `watch`.
+
+**A locked scene is the person's.** A scene they approved is locked (`status` and `context` print LOCKED): ask
+before changing it, even when a note is on it, and change it only with their yes.
 
 **Close what you fix, every time.** The person sees each note turn done, with what changed and the render that has it,
 so a fixed note left open reads as ignored. Close notes in the render that fixes them (`render ... --fixes <ids>`) or
 right after (`spliced film done`). If a note is only partly done, leave it open and `note-reply` with what's done and
 what's left.
 
-**The script.** Each beat's on-screen words and voice-over line are `copy` and `vo` in storyboard.json; the Build
-view's Script tab shows them next to a frame of the render. When you change the words in the film, update `copy` /
+A note says exactly where it is: the scene, the time and frame, the version the person watched, and the spot on the
+picture (% across, % down); one with two times covers that stretch. REOPENED on a note means your last fix didn't do
+it: read what was tried and do something else.
+
+**The script.** Each beat's on-screen words and voice-over line are `copy` and `vo` in storyboard.json; the film's
+Words foldout shows them, and the person edits them there. When you change the words in the film, update `copy` /
 `vo` too. When you generate a still or clip, or pull stock footage, record it in the film's `assets.json` so the
 Assets view shows it.
 
@@ -104,9 +112,9 @@ Assets view shows it.
   (`spliced folders`), the film goes in the board's folder, or the one you were opened in; `--folder` picks another.
 - **A film brief from Spliced** (a reference film's "Copy build brief", or "recreate this film"): a study, not a new
   film. Make the board and the film from the reference (`spliced board new "Study: <title>" --from-film <ref>`, then
-  `spliced film new <slug> --board "Study: <title>"`), so each beat is one of its scenes and the Build view plays it
+  `spliced film new <slug> --board "Study: <title>"`), so each beat is one of its scenes and the film screen plays it
   beside that scene. Then the goal is the reference, not a profile: see "A study of one film" below.
-- **A beat prompt or notes prompt from the Build view:** the film exists. Run `spliced film status <slug>`, then do
+- **A beat prompt or notes prompt from the film screen:** the film exists. Run `spliced film status <slug>`, then do
   just that beat or those notes (step 4's loop).
 - **Only a brief or an idea:** ask for what's missing in one message: the feature or message, who it's for, where it
   runs (aspect ratio) and roughly how long. Then build the board with the person, live: `spliced board new "<name>"
@@ -149,9 +157,9 @@ the company's documentation, launch material, or the person. Find the moments th
 ## 2. Storyboard (get a yes before code)
 
 Fill in `storyboard.json`, one entry per beat: `id` (its key in `cues.json` scenes, where its time on the beat grid
-lives), `title`, `refs` (the borrowed scene and system-move IDs), `on_screen`, exact `copy`, `roles` (which profile
+lives), `title`, `refs` (the borrowed scene and system-move IDs; `spliced film refs` sets them), `on_screen`, exact `copy`, `roles` (which profile
 roles carry the motion: enter, move, ui, emphasis, camera, textReveal, viewChange), `sound`, `status` and `review`.
-Set `composition` once it's registered in `remotion/src/Root.tsx`. The person reads and approves it in the Build view
+Set `composition` once it's registered in `remotion/src/Root.tsx`. The person reads and approves it on the film screen
 (it shows each beat next to its references before anything is rendered). For each borrowed scene, read its section in
 `library/references/<film>/breakdown.md` (how it moves, recreate). Rules for copy, type, stage, camera and sound:
 `remotion/docs/CRAFT.md` (§2 to §5, §8), then the film's profile.
@@ -215,7 +223,7 @@ spliced soundkit sfx <slug>       # the film's sound_events.py on the shared kit
 spliced soundkit loudness <render>   # about -16 LUFS
 ```
 
-All takes are level-matched in the Sound panel's Takes, so the person picks by ear. Sound notes close with
+All takes are level-matched. The app doesn't list them: offer them to the person and switch with `spliced film take-use`. Sound notes close with
 `spliced film sound-done`; a retimed beat needs `score` and `sfx` run again.
 
 ## 5. Check (say what you checked and what you couldn't)
@@ -237,5 +245,5 @@ watch it in motion or hear it: say so.
 
 Render at full size (`spliced film render <slug> --scale 1`, or 2 for a 4K master; versions count up on their own),
 and report: the file, its length, the profile, which beats borrow which scenes, what you checked and anything
-uncertain. Point the person at the Build view to review it. On notes, make the changes, close each one, and send the
+uncertain. Point the person at the film in Spliced (Studio) to review it. On notes, make the changes, close each one, and send the
 next version without re-planning.

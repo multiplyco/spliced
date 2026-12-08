@@ -21,7 +21,7 @@ picks up the file within ~2s). SPLICED_OFFLINE=1 forces the file path.
   spliced board new "Study: Plan it together" --from-film acme-launch
                                                         a board of a whole reference film: one beat per scene, in order, each its length
   spliced board brief "Areas launch v1" [--news ..] [--audience ..] [--aspect ..] [--length ..] [--notes ..] [--style ..] [--motion ..]
-  spliced board add "Areas launch v1" film/s05 [--time 0:21.40] [--beat hook] [--copy "On-screen words"] [--vo "Voice-over line"] [--seconds 3] [--note ..] [--at 2]
+  spliced board add "Areas launch v1" [film/s05] [--time 0:21.40] [--beat hook] [--copy "On-screen words"] [--vo "Voice-over line"] [--seconds 3] [--note ..] [--at 2]
   spliced board edit "Areas launch v1" 3 [--scene film/s07] [--time 0:21.40 | --time none] [--beat ..] [--copy ..] [--vo ..] [--seconds ..] [--note ..]
       --time is the moment inside the scene the beat borrows (seconds or m:ss.xx in the reference film); --at is the beat's position.
   spliced board rm "Areas launch v1" 3
@@ -225,12 +225,12 @@ def show(name, md=False):
     L += ["", "| # | Time | Beat | Scene | On screen | Voice-over | Note |", "| --- | --- | --- | --- | --- | --- | --- |"]
     t = 0.0
     for i, it in enumerate(b["items"], 1):
-        sc = lib.get(it["id"], {})
+        sc = lib.get(it.get("id"), {})
         sec = it.get("seconds")
         span = f"{tc(t)}–{tc(t + sec)}" if sec else f"{tc(t)}"
         t += sec or 0
         at = f" @ {tcf(it['t'])}" if it.get("t") is not None else ""
-        L.append(f"| {i} | {span} | {it.get('beat', '')} | `{it['id']}`{at} {sc.get('title', '?')[:48]} | {it.get('copy', '')} | {it.get('vo', '')} | {it.get('note', '')} |")
+        L.append(f"| {i} | {span} | {it.get('beat', '')} | {f"`{it['id']}`{at} {sc.get('title', '?')[:48]}" if it.get('id') else ''} | {it.get('copy', '')} | {it.get('vo', '')} | {it.get('note', '')} |")
     vo = " ".join(it.get("vo", "") for it in b["items"] if it.get("vo"))
     if vo:
         words = len(vo.split())
@@ -298,7 +298,7 @@ def main():
         x.add_argument("--length", type=float)
         if name == "new":
             x.add_argument("--from-film", metavar="SLUG", help="fill it with every scene of this reference film, in order")
-    x = sub.add_parser("add"); x.add_argument("board"); x.add_argument("scene")
+    x = sub.add_parser("add"); x.add_argument("board"); x.add_argument("scene", nargs="?", default="", help="the Library scene it borrows, if any")
     for f in ("beat", "copy", "vo", "note"):
         x.add_argument(f"--{f}")
     x.add_argument("--seconds", type=float); x.add_argument("--at", type=int, help="position on the board (1-based)")
@@ -384,7 +384,7 @@ def main():
                 op["folder"] = "" if a.folder == "-" else a.folder
         run((pre if a.cmd == "brief" else []) + [op] + [{"op": "item.add", "board": a.board, **it} for it in items])
     elif a.cmd == "add":
-        op = {"op": "item.add", "board": a.board, "id": a.scene}
+        op = {"op": "item.add", "board": a.board, **({"id": a.scene} if a.scene else {})}
         for f in ("beat", "copy", "vo", "note", "seconds", "at"):
             if getattr(a, f) is not None:
                 op[f] = getattr(a, f)

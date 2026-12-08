@@ -10,7 +10,7 @@ For our own films the stems are known, so nothing is guessed:
                source sections it was cut from and where they join.
   Remotion     remotion/src/films/<slug>/sound.json if the film declares its tracks (same shape as below),
                otherwise the newest full render's audio. Alternatives for a track (music sketches, voice takes) live in
-               takes.json next to it (spliced film takes): the Sound panel auditions them under the picture, and Use
+               takes.json next to it (spliced film takes): `film take-use` picks one, and Use
                writes the chosen file into sound.json, which changes this map's fingerprint so it is read again.
 A finished mix only (a render, or any video with --video) is split with Demucs when asked (--separate): vocals
 become the voice lane, drums + bass + other the music lane, and loud hits off the beat grid are listed as likely
@@ -18,11 +18,12 @@ sound effects (a guess: Demucs can't take effects out of the music).
 
 On the music lane it finds the tempo, beats and bars, and sections (A, B, ...; intro, drop, break, outro by
 energy). Everything goes to .cache/sound/<key>/sound.json with waveform peaks per lane, which Spliced's
-Build view draws and plays (spliced open, Build, a film, Sound).
+Studio draws and plays (spliced open, Build, a film, Sound).
 
 usage:
   spliced sound analyze <slug> [--separate] [--force]   # prints the cache path
-  spliced sound show <slug>                              # the sound map as text, with open sound notes
+  spliced sound show <slug>                              # the sound map as text: tempo, sections, effects and each
+                                                         # scene cut against the beat, with open sound notes
   spliced sound analyze --video <file> [--separate]      # any video or audio file (e.g. a reference)
 """
 import hashlib, json, os, re, subprocess, sys, warnings
@@ -225,30 +226,29 @@ def bar_of(t, grid):
 
 
 # ---------- sources ----------
-ATTR = re.compile(r'([\w-]+)="([^"]*)"')
-
-
 def lane_of(el_id, src):
     s = f"{el_id} {src}".lower()
     if re.search(r"\b(vo|voice|voiceover|narr|narration|tts|speech)\b|[-_/](vo|voice|narration|tts)[-_./]", s):
         return "voice"
-    if re.search(r"bgm|music|bed|track", s) and "sfx" not in s:
+    if re.search(r"bgm|music|bed|track|score|song|soundtrack", s) and "sfx" not in s:
         return "music"
     return "sfx"
 
 
+def name_the_bed(clips, dur):
+    """With no clip named as music, the longest one that runs under half the film or more is its music (a score can be
+    called anything); a voice-over and anything named sfx are never taken for it."""
+    if not dur or any(c["lane"] == "music" for c in clips):
+        return
+    long = [c for c in clips if c["lane"] == "sfx" and (c["dur"] or 0) >= max(10, dur / 2) and "sfx" not in f"{c['id']} {c['file']}".lower()]
+    if long:
+        max(long, key=lambda c: c["dur"])["lane"] = "music"
+
+
 def hf_tracks(d):
-    html = open(os.path.join(d, "index.html"), encoding="utf-8").read()
-    html = re.sub(r"<!--.*?-->", "", html, flags=re.S)
     clips = []
-    for tag in re.findall(r"<audio\s[^>]*>", html):
-        a = dict(ATTR.findall(tag))
-        src = a.get("src")
-        if not src or "data-start" not in a:
-            continue
-        p = os.path.normpath(os.path.join(d, src))
-        if not os.path.isfile(p):
-            continue
+    for a, p in film.hf_audio(d):
+        src = a["src"]
         el = a.get("id") or os.path.basename(src)
         clips.append({"id": el, "lane": lane_of(el, src), "path": p, "file": rel(p), "name": os.path.splitext(os.path.basename(src))[0],
                       "start": float(a.get("data-start", 0)), "dur": float(a["data-duration"]) if a.get("data-duration") else None,
@@ -287,13 +287,6 @@ def plan_info(plan):
             if i:
                 out["joins"].append({"t": da, "from": plan["edits"][i - 1][1], "to": sa, "xfade": xf})
     return out
-
-
-def full_render(p):
-    for r in p["renders"]:
-        if not r.get("beat") and not (r.get("span") and r["span"][0] > 0.05):
-            return paths.abspath(r["file"])
-    return None
 
 
 # ---------- separation (Demucs, in its own environment) ----------
@@ -422,12 +415,12 @@ def analyze(slug=None, video=None, want_sep=False, force=False):
             src_desc = "stems from sound.json"
     mix_path = None
     if not clips:
-        mix_path = video or (full_render(p) if p else None)
+        mix_path = video or (film.full_render(p) if p else None)
         if not mix_path:
             raise SystemExit("nothing to analyse: no declared tracks and no full render")
         inputs = [mix_path]
         src_desc = f"mix of {os.path.basename(mix_path)}" + (" (separated)" if want_sep else "")
-    fp = fingerprint(inputs, f"sep={want_sep}")
+    fp = fingerprint(inputs, f"sep={want_sep} lanes=2")   # (bump when what counts as music changes: an old map is redone)
     jp = os.path.join(out, "sound.json")
     old = film.load_json(jp)
     if old and old.get("fingerprint") == fp and not force:
@@ -439,6 +432,7 @@ def analyze(slug=None, video=None, want_sep=False, force=False):
                 y = cache.setdefault(c["path"], decode(c["path"]))
                 c["dur"] = round(len(y) / SR - c["offset"], 3) if y is not None else 0
         dur = dur or max(c["start"] + c["dur"] for c in clips)
+        name_the_bed(clips, dur)
         for lid, label in (("voice", "Voice"), ("music", "Music"), ("sfx", "Sound effects")):
             cs = [c for c in clips if c["lane"] == lid]
             if not cs:
@@ -512,6 +506,12 @@ def cmd_show(slug):
         else:
             print(f"\n{ln['label']}: " + ", ".join(f"{c['name']} {t(c['start'])}-{t(c['start'] + (c['dur'] or 0))}" for c in ln["clips"]))
     p = film.production(slug)
+    cuts = film.sound_cuts(p, g) if p else None
+    if cuts:
+        off = [c for c in cuts if abs(c["off_ms"]) > film.CUT_OFF_BEAT * 1000]
+        print(f"\nCuts against the beat ({len(cuts)}" + (f", {len(off)} more than {film.CUT_OFF_BEAT * 1000:.0f} ms off" if off else "") + "):")
+        for c in cuts:
+            print("  " + film.cut_line(c))
     sn = film.sound_notes(slug) if p else {}
     open_ = [(k, v) for k, v in sn.items() if v.get("note")]
     if open_:

@@ -16,8 +16,8 @@ Spliced does no AI work itself. Your own agent reads the films, writes the break
 
 1. **Study.** Paste a link to a film. Spliced downloads it and runs the machine pass: cuts, tempo, palette and contact sheets, before any AI reads a frame. See [Add references](add-references.md).
 2. **Name.** Your AI writes the breakdown scene by scene: what is on screen, how it moves and how to recreate it, tagged from one fixed list. See [Imports and breakdowns](imports.md).
-3. **Collect.** Browse the [Library](library.md) and put the scenes you want on a [board](boards.md). A board is your film's script: one beat per scene, with its words and its length.
-4. **Make.** Start a film from the board. Your AI builds it with the [film kit](film-kit.md), and you review each render in [Build](build.md), beside the scenes it borrows from.
+3. **Collect.** Browse the [Library](library.md) and keep the scenes you like in collections.
+4. **Make.** Press **New film**, lay it out scene by scene and **Build the film**. Your AI builds it with the [film kit](film-kit.md), and you review each render in [Studio](build.md), beside the scenes it borrows from.
 
 ## The shapes it comes in
 

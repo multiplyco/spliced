@@ -307,13 +307,13 @@ class Server(unittest.TestCase):
         deny = os.path.join(self.root, ".cache", "standin-deny")
         os.makedirs(os.path.dirname(deny), exist_ok=True)
         self.addCleanup(lambda: os.path.exists(deny) and os.remove(deny))
-        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": True, "voice": True})
-        self.assertIn(b'"allows": {"stock": true, "voice": true}', self.req("GET", "/api/boot.js")[2])
+        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": True, "voice": True, "delete": True, "folder": True, "finder": True})
+        self.assertIn(b'"allows": {"stock": true, "voice": true, "delete": true, "folder": true, "finder": true}', self.req("GET", "/api/boot.js")[2])
         self.assertEqual({k["id"] for k in json.loads(self.req("GET", "/api/keys")[2])["keys"]}, {"elevenlabs", "pexels", "pixabay", "unsplash"})
         with open(deny, "w") as f:
             f.write("stock,voice")
-        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": False, "voice": False})
-        self.assertIn(b'"allows": {"stock": false, "voice": false}', self.req("GET", "/api/boot.js")[2])
+        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": False, "voice": False, "delete": True, "folder": True, "finder": True})
+        self.assertIn(b'"allows": {"stock": false, "voice": false, "delete": true, "folder": true, "finder": true}', self.req("GET", "/api/boot.js")[2])
         for method, path, body in (("GET", "/api/stock/search?q=city", None), ("GET", "/api/stock/sources", None),
                                    ("POST", "/api/stock/get", {"id": "nasa:photo:x", "film": "demo"}), ("POST", "/api/stock/key", {"source": "pexels", "value": "k" * 20})):
             code, _, out = self.req(method, path, body)
@@ -474,6 +474,17 @@ class Rendered(unittest.TestCase):
         self.assertEqual(code, 0, out + err)
         self.assertEqual([g["info"]["beat"] for g in self.seen()], [None, beat])
 
+    def test_an_export_choice_reaches_the_plugin(self):
+        code, out, err = cli("--project", self.root, "film", "render", "teaser", "--resolution", "4k", "--export-options", '{"watermark": "clean"}', **self.extra)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.seen()[0]["info"]["export"], {"resolution": "4k", "options": {"watermark": "clean"}})
+        with open(self.extra["HF_LOG"]) as f:
+            asked = json.loads(f.read().splitlines()[-1])["args"]
+        self.assertEqual(asked[asked.index("--resolution") + 1], "landscape-4k", "HyperFrames renders larger itself")
+        code, out, err = cli("--project", self.root, "film", "render", "teaser", "--resolution", "8k", **self.extra)
+        self.assertNotEqual(code, 0)
+        self.assertIn("renders at 720p, 1080p, 4k", err)
+
     def test_each_video_of_a_batch(self):
         rows = os.path.join(os.path.dirname(self.root), "rows.json")
         with open(rows, "w") as f:
@@ -517,7 +528,7 @@ class NoPlugins(unittest.TestCase):
             self.assertEqual(plugins.agents_md("spliced"), "")
             self.assertEqual(plugins.changelogs(), [], "What's new is Spliced's list alone")
             self.assertIsNone(plugins.missing_media("reference/away.mp4"), "nothing knows a missing file: the app says it isn't here")
-            self.assertEqual(plugins.allowed(), {"stock": True, "voice": True}, "with no plug-in, everything Spliced offers is allowed")
+            self.assertEqual(plugins.allowed(), {"stock": True, "voice": True, "delete": True, "folder": True, "finder": True}, "with no plug-in, everything Spliced offers is allowed")
             plugins.rendered("/nowhere.mp4", {"slug": "x"})   # nobody to tell: nothing happens
         finally:
             plugins._LOADED = was

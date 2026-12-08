@@ -1,0 +1,177 @@
+/* The shell, as the design prototype draws it: one title row across the whole window (the sidebar's toggle when it
+   is folded, Recently viewed, Back, Forward, then the tabs, each film's with a frame of it), the sidebar under it
+   (the logo with the team and plan, Search, the views, then What's new, Share feedback and the person at the foot,
+   under a line), and the person menu. In the Mac app the title row starts after the traffic lights. Loaded last. */
+
+:root { --tabs-h: 44px; --sidebar-w: 232px; }
+@media (max-width: 1200px) { :root { --sidebar-w: 224px; } }
+
+/* ---------- the title row ---------- */
+.tabs {
+  left: 0; right: 0; top: 0; height: var(--tabs-h); z-index: 25; gap: 2px; padding: 0 10px;
+  background: var(--splice-bg-surface); border-bottom: 1px solid var(--splice-border-subtle);
+}
+html.sb-off .tabs { left: 0; padding-left: 10px; }
+html.in-app .tabs, html.in-app.sb-off .tabs { padding-left: 84px; }
+.sb-unfold { display: none !important; }
+.tab-nav { position: sticky; left: -10px; margin: 0 0 0 -10px; padding: 0 0 0 10px; gap: 2px; background: var(--splice-bg-surface); }
+html.in-app .tab-nav { left: -84px; margin-left: -84px; padding-left: 84px; }
+.tab-nav::after { content: ""; flex: none; width: 1px; height: 16px; margin: 0 8px 0 6px; background: var(--splice-border); }
+.tab-nav button { width: 30px; height: 30px; border-radius: 8px; }
+.tab-nav .i { width: 16px; height: 16px; }
+.tab-nav .tb-unfold { width: 0; opacity: 0; overflow: hidden; margin-right: -2px; transition: width 0.24s var(--ease), opacity 0.2s, margin 0.24s var(--ease); }
+html.sb-off .tab-nav .tb-unfold { width: 30px; opacity: 1; margin-right: 4px; }
+/* Home is the sidebar's while it is open: the title row's shows only with the sidebar folded away (or Settings, which hides it) */
+.tab-nav button[data-a="home"] { transition: width 0.24s var(--ease), opacity 0.2s, margin 0.24s var(--ease), visibility 0.24s; }
+html:not(.sb-off) body:not(.set-on) .tab-nav button[data-a="home"] { width: 0; opacity: 0; overflow: hidden; margin-right: -2px; visibility: hidden; }
+
+.tab {
+  flex: none; min-width: 0; max-width: 220px; height: 30px; gap: 8px; padding: 0 10px; border-radius: 8px;
+  color: var(--splice-text-tertiary); font: 500 12.5px/1 var(--sans);
+}
+.tab span { flex: 0 1 auto; }
+.tab .i { width: 15px; height: 15px; }
+.tab:hover { background: var(--splice-bg-hover); color: var(--splice-text-secondary); }
+.tab.on { background: var(--splice-bg-raised); color: var(--splice-text); box-shadow: inset 0 0 0 1px var(--splice-border); padding-right: 5px; }
+.tab:not(.on) .tab-x { display: none; }
+.tab-x { opacity: 1; width: 18px; height: 18px; margin-left: 2px; }
+.tab-th { flex: none; display: block; width: 22px; height: 13px; border-radius: 3px; overflow: hidden; background: var(--splice-bg-raised); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.tab-th img { display: block; width: 100%; height: 100%; object-fit: cover; }
+html:not(.dark) .tab-th { box-shadow: 0 0 0 1px rgba(11, 11, 12, 0.12); }
+.tab-add { width: 30px; height: 30px; border-radius: 8px; margin-left: 2px; }
+.tab-add .i { width: 16px; height: 16px; }
+
+/* ---------- the sidebar, under the title row ---------- */
+.sidebar { top: var(--tabs-h); padding: 14px 10px 12px; background: var(--splice-bg-surface); border-right: 1px solid var(--splice-border-subtle); }
+html.in-app .sidebar { padding-top: 14px; }
+.sb-edge { top: var(--tabs-h); }
+.sb-head, html.in-app .sb-head { padding: 0; align-items: flex-start; gap: 4px; }
+.sb-brand { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px 10px 0; }
+.sb-brand .brand { padding: 0; border-radius: 4px; align-self: flex-start; }
+.sb-brand .brand .lockup { width: 96px; height: auto; }
+.sb-sub { font: 400 12px/1 var(--sans); color: var(--splice-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-fold { width: 28px; height: 28px; border-radius: 8px; }
+
+.sidebar .search {
+  margin: 18px 0 10px; height: 32px; gap: 8px; padding: 0 8px 0 10px; border: 0; border-radius: 9px;
+  background: var(--splice-bg-app); box-shadow: inset 0 0 0 1px var(--splice-border-subtle); color: var(--splice-text-tertiary);
+}
+.sidebar .search input { font-size: 13px; }
+.sidebar .search input::placeholder { color: var(--splice-text-tertiary); }
+.sidebar .search kbd { border: 0; background: none; padding: 0; font: 500 11.5px/1 var(--sans); color: var(--splice-text-tertiary); letter-spacing: 0.02em; }
+.sidebar .search .i { width: 16px; height: 16px; }
+
+.views { padding: 0; gap: 1px; }
+.views a, .nav-act, .nav-fold {
+  height: 32px; gap: 10px; padding: 0 10px; border-radius: 8px; font: 500 13px/1 var(--sans); color: var(--splice-text-secondary);
+}
+.views a .i, .nav-act .i, .nav-fold > .i { color: var(--splice-text-tertiary); }
+.views a:hover, .nav-act:hover, .nav-fold:hover { background: var(--splice-bg-hover); color: var(--splice-text); }
+.views a.on, .nav-act.on { background: var(--splice-bg-raised); color: var(--splice-text); box-shadow: none; }
+.views a.on .i { color: var(--splice-text); }
+.nav-line > a { padding-right: 34px; }
+.nav-caret, .nav-line .nav-add { right: 4px; width: 24px; height: 24px; border-radius: 6px; color: var(--splice-text-disabled); opacity: 1; }
+.nav-caret:hover, .nav-add:hover { background: var(--splice-bg-hover); color: var(--splice-text); }
+.nav-sub { padding-left: 0; }
+.views .nav-sub a, .nav-sub .nav-fold { height: 30px; padding-left: 30px; gap: 9px; font-size: 12.5px; color: var(--splice-text-tertiary); }
+.views .nav-sub a .i, .nav-sub .nav-fold > .i { width: 14px; height: 14px; }
+.views .nav-sub a:hover, .views .nav-sub a.on, .nav-sub .nav-fold:hover { color: var(--splice-text); }
+.views .nav-sub a.on { background: var(--splice-bg-raised); }
+.nav-chev .i { width: 12px; height: 12px; }
+.nav-fold .nav-chev { margin-left: -4px; }
+.views .nav-colls a { padding-left: 44px; gap: 8px; }
+.nav-thumb { position: relative; flex: none; display: block; width: 18px; height: 12px; border-radius: 3px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.nav-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.nav-coll-empty { padding-left: 44px; }
+
+/* the foot: a line, then What's new and Share feedback, then the person (or, without an account, the project) */
+.sb-end { gap: 1px; margin-top: 8px; padding: 10px 0 0; border-top: 1px solid var(--splice-border-subtle); }
+.nav-act .nav-new { margin-left: auto; padding: 0; width: 5px; height: 5px; border-radius: 50%; font-size: 0; background: var(--splice-accent); }
+html:not(.dark) .nav-act .nav-new { box-shadow: 0 0 0 1px #8DA300; }
+.sb-foot { padding: 1px 0 0; }
+.sb-person { height: 36px; gap: 10px; padding: 0 8px; border-radius: 8px; font: 500 13px/1 var(--sans); }
+.sb-person:hover, .sb-person.on { background: var(--splice-bg-hover); }
+.sb-person .av {
+  width: 24px; height: 24px; background: #3A3A3E; color: #F4F4F1; font: 600 11px/1 var(--sans); letter-spacing: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+html:not(.dark) .sb-person .av { background: var(--splice-bg-raised); color: var(--splice-text); box-shadow: inset 0 0 0 1px var(--splice-border); }
+.sb-person .who b { font-size: 13px; font-weight: 500; }
+.sb-person > .i { margin-left: auto; width: 14px; height: 14px; color: var(--splice-text-tertiary); }
+
+/* ---------- the person menu ---------- */
+.pm-pop.menu { padding: 6px; border-radius: 12px; background: var(--splice-bg-overlay); box-shadow: var(--splice-shadow-pop), 0 0 0 1px var(--splice-border); }
+.pm-pop .pm-head { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 6px; }
+.pm-pop .pm-head b { font: 600 13px/1.2 var(--sans); color: var(--splice-text); }
+.pm-pop .pm-head span { font: 400 12px/1 var(--sans); color: var(--splice-text-tertiary); }
+.pm-pop .pm-head span:empty { display: none; }
+.pm-pop .menu-sep { display: block; height: 1px; margin: 5px 4px; background: var(--splice-border); }
+.pm-pop > button, .pm-pop .pm-row {
+  width: 100%; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; text-align: left;
+  font: 500 13px/1 var(--sans); color: var(--splice-text-secondary);
+}
+.pm-pop > button:hover { background: var(--splice-bg-hover); color: var(--splice-text); }
+.pm-pop > button .i, .pm-pop .pm-row .i { width: 15px; height: 15px; color: var(--splice-text-tertiary); }
+.pm-pop .lbl { flex: 1; }
+.pm-pop .pm-row { cursor: default; }
+.pm-pop .pm-k { border: 0; background: none; padding: 0; font: 500 11.5px/1 var(--sans); color: var(--splice-text-disabled); }
+.pm-theme { padding: 2px 6px 8px; }
+.pm-theme .seg { width: 100%; display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--splice-bg-app); box-shadow: inset 0 0 0 1px var(--splice-border-subtle); }
+.pm-theme .seg button {
+  flex: 1; height: 24px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 8px; border-radius: 7px;
+  color: var(--splice-text-tertiary); font: 500 12px/1 var(--sans);
+}
+.pm-theme .seg button:hover { color: var(--splice-text-secondary); }
+.pm-theme .seg button.on { background: var(--splice-bg-raised); color: var(--splice-text); box-shadow: inset 0 0 0 1px var(--splice-border); }
+.pm-theme .seg .i { width: 12px; height: 12px; }
+
+/* ---------- Settings (app.js renderSettings): the whole window. A left column (Back to app, search, the sections) in
+   place of the sidebar, and a centred column: the section's title, a line, one card of rows with thin dividers ---------- */
+body.set-on .sidebar, body.set-on .sb-edge, body.set-on .sb-grip, body.set-on .tab-nav .tb-unfold { display: none; }
+html body.set-on .tabs { left: 0; }
+html:not(.in-app) body.set-on .tabs { padding-left: 10px; }
+html body.set-on .main { left: 0; padding: 0; overflow: hidden; transition: none; }
+.set { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100%; }
+.set-nav { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 12px 10px; background: var(--splice-bg-app); border-right: 1px solid var(--splice-border-subtle); }
+.set-nav button { display: flex; align-items: center; gap: 9px; flex: none; height: 32px; padding: 0 10px; border-radius: 8px; text-align: left; font: 500 13px/1 var(--sans); color: var(--splice-text-secondary); }
+.set-nav button:hover { background: var(--splice-bg-hover); color: var(--splice-text); }
+.set-nav button.on { background: var(--splice-bg-raised); color: var(--splice-text); }
+.set-nav button[hidden] { display: none; }
+.set-nav .i { width: 15px; height: 15px; flex: none; color: var(--splice-text-tertiary); }
+.set-secs { display: flex; flex-direction: column; gap: 2px; }
+.set-find { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; background: var(--splice-bg-surface); box-shadow: inset 0 0 0 1px var(--splice-border-subtle); }
+.set-find:focus-within { box-shadow: inset 0 0 0 1px var(--splice-border-strong); }
+.set-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 13px; color: var(--splice-text); }
+.set-main { min-width: 0; overflow-y: auto; padding: 64px 32px 80px; background: var(--splice-bg-surface); }
+.set section { max-width: 770px; margin: 0 auto; }
+.set section[hidden], .set .set-row[hidden], .set .set-key[hidden], .set h3[hidden], .set .set-foot[hidden], .set .ws-new[hidden] { display: none; }
+.set.none .set-main::before { content: "No setting has that word."; display: block; max-width: 770px; margin: 0 auto; font-size: 13.5px; color: var(--splice-text-tertiary); }
+.set h2 { margin: 0 0 6px; font: 600 20px/1.3 var(--sans); letter-spacing: -0.015em; text-transform: none; color: var(--splice-text); }
+.set .set-lead { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--splice-text-tertiary); }
+.set .set-card { margin-top: 20px; padding: 2px 18px; border-radius: 14px; border: 1px solid var(--splice-border-subtle); }
+.set .set-card > * + * { border-top: 1px solid var(--splice-border-subtle); }
+.set .set-card > :empty { display: none; }
+.set .set-row { gap: 24px; min-height: 68px; padding: 14px 0; margin: 0; border: 0; border-radius: 0; background: none; }
+.set .set-row:not([hidden]) ~ .set-row { border-top: 1px solid var(--splice-border-subtle); }
+.set .set-row b { font-size: 13.5px; line-height: 1.3; }
+.set .set-row > div:first-child span, .set .set-row .ws-av + div span { margin-top: 1px; font-size: 13px; line-height: 1.45; color: var(--splice-text-tertiary); }
+.set .set-card > p { margin: 0; padding: 16px 0; font-size: 13px; }
+.set .seg { flex: none; padding: 2px; background: var(--splice-bg-app); box-shadow: inset 0 0 0 1px var(--splice-border-subtle); }
+.set .seg button { height: 26px; font-size: 12px; }
+.set .seg button.on { background: var(--splice-bg-raised); box-shadow: inset 0 0 0 1px var(--splice-border); }
+.set .seg-theme button { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; }
+.set .seg-theme .i { width: 12px; height: 12px; }
+.set .set-keys { padding: 6px 0 10px; }
+.set .set-key { padding: 5px 0; border-bottom: 0; font-size: 13px; }
+.set .set-keys h3 { margin: 18px 0 4px; font: 500 12px/1 var(--sans); color: var(--splice-text-tertiary); }
+.set .set-keys h3:first-child { margin-top: 6px; }
+.set .set-foot { margin: 0; padding: 14px 0; }
+.set .ws-new { width: auto; margin: 0; }
+.set .ws-new input { width: min(340px, 100%); flex: none; }
+.set-switch { position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--splice-border-strong); transition: background 0.2s; }
+.set-switch i { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--splice-text-secondary); transition: transform 0.2s var(--ease), background 0.2s; }
+.set-switch.on { background: var(--splice-text); }
+.set-switch.on i { transform: translateX(14px); background: var(--splice-bg-app); }
+html:not(.dark) .set-switch.on i { background: #FFF; }
+@media (max-width: 760px) { .set { grid-template-columns: 180px minmax(0, 1fr); } .set-main { padding: 28px 18px 60px; } .set .set-row { flex-wrap: wrap; gap: 10px; } }
+html:not(.dark) .set .seg button.on { background: var(--splice-bg-surface); box-shadow: inset 0 0 0 1px var(--splice-border), 0 1px 2px rgba(0, 0, 0, 0.04); }

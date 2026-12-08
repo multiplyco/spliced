@@ -86,7 +86,7 @@ def _hyperframes():
     """Can HyperFrames films render here (hfcli.readiness). What a HyperFrames project needs; an extra beside Remotion."""
     r = hfcli.readiness(paths.CLI, ask=_version, brew=BREW)
     return ("hyperframes", "make", "HyperFrames", r["state"], r["detail"],
-            f"Render HyperFrames films ({paths.CLI} film render) and preview them live in Build" + ("" if paths.ENGINE == "hyperframes" else
+            f"Render HyperFrames films ({paths.CLI} film render) and preview them live in Studio" + ("" if paths.ENGINE == "hyperframes" else
             f". This project makes its films with Remotion; HyperFrames is the open-source alternative (`{paths.CLI} kit engine hyperframes` switches)"),
             r["fix"], paths.ENGINE != "hyperframes")
 
@@ -183,7 +183,7 @@ def check(fresh=False):
     elif not hf:   # the engine this project's films are made with: its licence, said plainly on the row, whatever its state
         engine = (engine[0], f"{engine[1]}. {film_kit.LICENCE}. HyperFrames is the open-source alternative", engine[2])
     add("engine", "make", "Remotion, the other engine" if hf else "A render engine in the project", engine[0], engine[1],
-        "The Build view: your film beside its references, rendered beat by beat" + (", for films made in Remotion" if hf else ""), engine[2], optional=hf)
+        "Studio: your film beside its references, rendered beat by beat" + (", for films made in Remotion" if hf else ""), engine[2], optional=hf)
     ks = film_kit.status()
     add("kit", "make", "Spliced's film kit", "ok" if ks["installed"] and ks["current"] else "missing" if ks["installed"] else "off",
         (f"Version {ks['version']}, current" if ks["current"] else f"Version {ks['version']}: {len(ks['stale']) + len(ks['missing'])} file(s) older than this Spliced")

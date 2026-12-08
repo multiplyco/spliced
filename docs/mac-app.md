@@ -40,7 +40,9 @@ The browser has its own versions of most of these: **Add a folder** opens your s
 
 ## The command line tool
 
-**Command line tool**, in the Spliced menu or in Settings, links `~/.local/bin/spliced` to the command inside the app, so the same Spliced works in a terminal.
+**Settings** (<kbd>⌘,</kbd>) opens the app's Settings, where **Mac app** holds which engine runs projects, whether they reopen at launch, and the command line tool. With no workspace open, a small window has the same.
+
+**Command line tool**, in the Spliced menu or in Settings, Mac app, links `~/.local/bin/spliced` to the command inside the app, so the same Spliced works in a terminal.
 
 ## Updates
 

@@ -7,17 +7,19 @@ order: 7
 
 ## Search
 
-<kbd>⌘K</kbd>, <kbd>/</kbd> or the Search field in the sidebar opens one search for everything: scenes, films, boards, a single line on a board, a beat of a film in production, a named move, a look from Styles, a film word. Choosing a result opens the place it lives, already narrowed to it.
+<kbd>⌘K</kbd>, <kbd>/</kbd> or the Search field in the sidebar opens one search for everything: scenes, films, storyboards, a beat of a film in production, a named move, a look from Styles, a film word. Choosing a result opens the place it lives, already narrowed to it.
 
-The same box runs every action in the app: Go to Boards, Filter scenes, Copy the board's build prompt, Change theme. Paste a link into it to add a film.
+The same box runs every action in the app: New film, Filter scenes, Copy notes prompt on a film. Paste a link into it to add a film.
 
-Each view that lists things also has its own search bar, top right. It looks further than titles: boards are found by a line of their script, and films in production by a beat or by a note you left. Leaving the view empties its bar.
+Each view that lists things also has its own search bar, top right. It looks further than titles: films in production by a beat or by a note you left. Leaving the view empties its bar.
 
 ## Workspaces
 
-A workspace has its own library, boards and films: one per client, for instance, keeps their work apart. **Settings, Workspace** lists the one you are in and the others you have opened: **Switch** takes you to one. To make a new one, type its name and press **New workspace**: Spliced makes it and opens it. Its folder is Spliced's to keep, in `~/Spliced`; there is no folder to choose. Under the hood a workspace is a project folder, so `spliced projects` lists them and `spliced open` in a workspace's folder opens it. <kbd>⌘K</kbd>, **Switch workspace** goes to the same place.
+A workspace has its own library and films: one per client, for instance, keeps their work apart. **Settings, Workspace** lists the one you are in and the others you have opened: **Switch** takes you to one. To make a new one, type its name and press **New workspace**: Spliced makes it and opens it. Its folder is Spliced's to keep, in `~/Spliced`; there is no folder to choose. Under the hood a workspace is a project folder, so `spliced projects` lists them and `spliced open` in a workspace's folder opens it. <kbd>⌘K</kbd>, **Switch workspace** goes to the same place.
 
 ## Tabs
+
+The title row has Recently viewed, Back and Forward. With the sidebar hidden, two buttons come before them: one shows the sidebar again, and **Home** (the house) goes to the view the app opens on, the Library or a plug-in's start view. With the sidebar hidden, anywhere but on a film (or New film), pointing at the window's left edge also slides it out for a moment.
 
 Several places can be open at once, each keeping its own route and scroll. <kbd>⌘</kbd>-click or middle-click a card or a link to open it in a new tab.
 
@@ -32,20 +34,26 @@ Several places can be open at once, each keeping its own route and scroll. <kbd>
 
 - **Tooltips.** Every control has one. The first waits a moment, and moving from one control to the next they are instant.
 - **Film words.** A word with a dotted underline shows its meaning when you point at it. The whole list is the [Glossary](glossary.md), which opens from Settings or <kbd>⌘K</kbd>.
-- **View explainers.** The first time you open Library, Boards, Build, Sound or Assets, a few lines say what the view is for. **Got it** puts that one away. **Hide all of these** puts every one away. Settings brings them back, and <kbd>⌘K</kbd>, **About this view** shows the one for the view you are in.
+- **View explainers.** The **?** in a view's heading (at the foot of the left list on a film) says what the view is for. It carries a dot until you have opened it, and <kbd>⌘K</kbd>, **About this view** opens it too. To have each one open by itself the first time, turn on **Settings**, **Help**, **Show explainers the first time I open a view**.
 - **The welcome.** <kbd>⌘K</kbd>, **Welcome** opens it again.
 - **What's new.** At the foot of the sidebar: the list of changes, newest first. While there is something you have not seen, it says how much is new. With a plug-in that has a list of its own, its changes are in the same list, each entry says where it comes from, and a filter at the top shows one or both. A plug-in's own buttons, such as a status, sit beside it.
 - **Share feedback.** Below What's new, in <kbd>⌘K</kbd>, and in the Mac app's Help menu. Write what happened or what would make Spliced better, and add your email if you'd like an answer. Spliced adds where you are, its version, how it was installed and the page's recent errors. The Mac app also adds macOS, where the app is, the end of its logs and a picture of the window, which you can leave out. **What's included** shows every line before anything goes. Home folders are written `~`, and anything that looks like a key is blanked. **Send** sends it to the people who make Spliced, through spliced.video, and nothing else from your project goes with it. If it can't be sent (offline, say), **Copy the report** copies it instead. When an update fails, the message offers **Share feedback** too.
 
 ## Settings
 
-| Setting | What it is |
+The row at the foot of the sidebar, under What's new and Share feedback, is you (or, with no one signed in, the project). Its menu has **Settings** (<kbd>⌘</kbd> <kbd>,</kbd>), **Appearance** (Dark, Light or System), **Keyboard shortcuts** and **Welcome**. In the Mac app, <kbd>⌘</kbd> <kbd>,</kbd> opens the app's own settings instead.
+
+Settings takes the whole window. Its left column has **Back to app**, a search (type a word and only the settings with it are listed) and the sections; the one you pick is a card in the middle. Each setting is a row: what it is, a line on what it does, and its control at the right. Switches turn a setting on or off.
+
+| Section | What is in it |
 | --- | --- |
-| Theme | System, light or dark |
+| Workspace | The workspace you are in and the others you have opened, and a new one by its name. Above |
+| Appearance | Theme (Dark, Light or System), film grain, playing clips when you hover them, card details, the soft sounds of the transport bar's controls, and **Reset sizes** for the panels |
 | Keyboard shortcuts | Click a shortcut, then press the key you want. Stored in this browser. **Reset all shortcuts** puts them back |
 | Service keys | Paste a key for voice-over or a footage library. See [Setup](setup.md) |
+| Links | Whether Spliced may use a browser's sign-in for links whose video only shows to a signed-in account. Off until you pick a browser |
 | Usage analytics | Whether anonymous usage is shared with Spliced's makers. Off until you choose. Below |
-| Version | Which Spliced is running, and the exact build when it runs from a checkout. **Check for updates** asks whether a newer one is out |
+| Help | Setup, the welcome, the [Glossary](glossary.md), whether explainers open by themselves, and the version: which Spliced is running, with **Check for updates** |
 
 ## Usage analytics
 

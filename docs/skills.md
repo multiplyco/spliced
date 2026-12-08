@@ -25,7 +25,7 @@ What it does, in order:
 
 ## make-film
 
-Builds a launch, feature, explainer or social film in Remotion with Spliced's [film kit](film-kit.md), from a board's build prompt or from a brief. Your AI uses it when you ask it to make, storyboard, animate or render a film, or when you leave notes on a render in Build.
+Builds a launch, feature, explainer or social film in Remotion with Spliced's [film kit](film-kit.md), from a board's build prompt or from a brief. Your AI uses it when you ask it to make, storyboard, animate or render a film, or when you leave notes on a film in Studio.
 
 What it covers:
 

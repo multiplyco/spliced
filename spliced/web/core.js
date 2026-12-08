@@ -30,8 +30,8 @@ window.SP = {
   native: NATIVE,
   ai: AI || "your AI",
   Ai: AI || "Your AI",
-  /** Who made a change, as shown beside it: a change is signed "claude", "agent" (over MCP), "browser" or a name. */
-  who: (by) => (by === "claude" ? "Claude" : by === "agent" ? AI || "Your AI" : by),
+  /** Who made a change, as shown beside it: a change is signed "claude", "agent" (over MCP), "chat", "browser" or a name. */
+  whoName: (by) => (by === "claude" ? "Claude" : by === "agent" || by === "chat" ? AI || "Your AI" : by),
   /** A Spliced command as the person or their AI would type it: SP.cmd("film", "status", slug) -> "spliced film status <slug>".
       Every command the app shows or copies goes through here, so the day the tool is installed on its own they all change at once. */
   cmd: (...a) => [SPLICED.cli, ...a].join(" "),
@@ -70,8 +70,18 @@ window.SP = {
                       (Build says when the count of open notes changes: the "sp:build-notes" event, {film, notes})
      "build.about"    fn(film) -> a few words for the film's menu ("template feature video"), or ""
      "build.prompt"   fn(film) -> a sentence every prompt Build copies for the film carries, or ""
-     "build.new"      fn() -> {label, title, icon, onclick} for a button at the top of Build's list of films: another
-                      way to start a film (beside starting one from a board), or null
+     "build.new"      fn() -> {label, title, icon, onclick} for a button on the empty film, beside its other ways
+                      to start (New film), or null
+     "film.new"       fn() -> true when the plug-in takes New film itself (Studio's button, ⌘K): the app then
+                      opens nothing. SP.newFilm() is what the app calls
+     "film.build"     fn({film, title, board, engine, dir, prompt}) -> true when the plug-in hands Build the film's
+                      prompt to its own AI (a chat): film is the new film's slug, board the storyboard it was made
+                      from. The film is already open; with nothing taking it, the prompt is copied
+     "collection.menu" fn({name, scenes: [{key, t}], prompt}) -> [{label, icon, title, run}] for a collection: at the
+                      top of its ⋯ menu and in ⌘K while it is on screen. prompt is what Copy for your AI copies
+     "job.ai"         fn({job, type, title, prompt}) -> {label, icon, title, run} when the plug-in hands a job that
+                      waits for an AI (an import, an upload's analysis, a profile draft) to its own, or null: it takes
+                      the place of Copy for your AI in Add reference and in ⌘K
      "who"            fn({kind, id, where}) -> an element saying who added a thing and who changed it last, or null.
                       kind is "film" (a reference film, id its slug), "profile" (id its slug) or "styles" (the
                       library's STYLES.md, id ""); where is "card" (a film's card in Films, a profile's in Profiles)
@@ -84,17 +94,34 @@ window.SP = {
    the Library), its address #/<id> (and #/<id>/<more>, given to render as parts), a Go to command and a place in ⌘K,
    and its own name and icon on its tab. home: true makes it the view the app opens on (SP.home()): with no address,
    in a new tab and when the last tab is closed; the first plug-in to ask has it. render(main, parts) draws it into
-   the main area, as the app's views draw theirs (a .view-head first, so its explainer, `explain`, sits under the
-   heading); stop() is called when another view takes its place. Its id is lower case letters and dashes, and never
+   the main area, as the app's views draw theirs (a .view-head first, which takes the "?" that opens its
+   explainer, `explain`); stop() is called when another view takes its place. Its id is lower case letters and dashes, and never
    one of the app's own views,
    SP.welcome(false) keeps the first-run Welcome sheet from opening by itself (Settings and ⌘K still open it),
    SP.toast(message, {kind: "done" | "error", ms, actions}) a toast like the app's own (an error looks like one),
-   SP.topItem({id, icon, label, title, onclick}) one at the right end of the top row (the tab strip), in every view,
+   SP.topItem({id, icon, label, title, onclick, after}) one at the right end of the top row (the tab strip), in every
+   view; after: "export" or "side" puts it right after that button of an open film, "film.renamed" ({film, title, before})
+   is a slot told when the person renames a film,
    and KB.add(group, id, label, bindings) a keyboard shortcut the person sees in the help and can rebind in Settings.
    The "sp:escape" event says Esc was pressed with nothing of the app's own open to close (a menu, the scene). */
 const SLOTS = {};
 SP.slot = (name, fn) => { (SLOTS[name] ||= []).push(fn); };
 SP.slots = (name) => (SLOTS[name] || []).slice();
+/** New film: an empty film to lay out scene by scene (#/new, sketch.js), unless a plug-in takes it ("film.new").
+    SP.newFilm({prompt, profile, template}) starts it with those: they go to the "film.prompt" slot, fn({prompt,
+    profile, template, becomes}) -> true when taken (a chat sends the prompt); else the prompt waits in the screen's
+    own composer. Returns {becomes(slug)} ("this empty film is now film <slug>": the screen turns into that film's),
+    or null when a plug-in took New film. */
+SP.newFilm = (opts) => {
+  const o = {};
+  for (const k of ["prompt", "profile", "template"]) if (typeof opts?.[k] === "string" && opts[k]) o[k] = opts[k];
+  for (const fn of SP.slots("film.new")) { try { if (fn(o) === true) return null; } catch (e) { console.error(e); } }
+  SP.sketch.pending = Object.keys(o).length ? o : null;
+  SP.film.status(null, "");   // (a new film: nothing is being done to it yet)
+  if (location.hash === "#/new") document.dispatchEvent(new CustomEvent("sp:new-film"));
+  else location.hash = "#/new";
+  return { becomes: (slug) => SP.sketch.becomes(slug) };
+};
 /* SP.who({kind, id, where}): what the "who" slot fills in for a thing, in one <span class="sp-who">, or null when
    nothing does (with no plug-in, the app shows nothing there). */
 SP.who = (spec) => {
@@ -121,7 +148,7 @@ SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
 // A plug-in's views: each a link in the sidebar's Make group and an address of its own (app.js draws them, explain.js
 // places their explainers, palette.js lists them)
 const OWN_VIEWS = new Set(["scenes", "scene", "moments", "moves", "films", "film", "styles", "collection", "settings", "setup", "boards", "board",
-  "build", "assets", "profiles", "sound", "recent"]);
+  "studio", "new", "build", "classic", "assets", "profiles", "sound", "recent"]);
 const PLUG_VIEWS = {};
 let HOME = null;   // the plug-in view the app opens on (SP.view's home), or null: the Library
 SP.view = ({ id, label, icon = "", title, render, stop, explain, home = false, top = false } = {}) => {
@@ -158,24 +185,135 @@ SP.welcome = (on) => { if (on !== undefined) WELCOME = !!on; return WELCOME; };
 SP.toast = (msg, { kind, ms, actions } = {}) => window.crToast?.(msg, ms, actions, kind);
 // The top row's own buttons: made once, and put back each time the app draws its tabs (SP.topItems(), app.js)
 const TOP = [];
-SP.topItem = ({ id, icon = "", label = "", title, onclick }) => {
+SP.topItem = ({ id, icon = "", label = "", title, onclick, after = "" }) => {
   if (id && TOP.some((b) => b.id === id)) return null;
   const b = document.createElement("button");
   b.type = "button"; b.className = "top-act" + (label ? "" : " sq"); if (id) b.id = id; b.title = title || label;
   b.innerHTML = `${icon && window.icon ? window.icon(icon) : ""}${label ? `<span>${escHtml(label)}</span>` : ""}`;
   if (!label) b.setAttribute("aria-label", title || id || "");
   if (onclick) b.onclick = onclick;
+  if (after === "export" || after === "side") b.dataset.after = after;
   TOP.push(b);
   document.dispatchEvent(new CustomEvent("sp:top-items"));   // (the app puts it in the tab strip it has drawn)
   return b;
 };
 SP.topItems = () => TOP.slice();
 
+/* ---------- the film screen (filmview.js): places a plug-in may add to, and the film on screen ----------
+   SP.filmTab({id, label, icon, title, render(box, film), stop(), first, replaces, actions(film)})
+     A tab in the right column, beside the screen's own Notes and Controls. render(box, film) draws into box each
+     time the tab is shown and each time the film on screen changes while it is (film is SP.film.current()); stop()
+     when it stops being shown. first: true puts it before the screen's own tabs, and it is the tab a film opens on
+     until the person picks another. sketch: true shows it on the empty film too (New film), where film is
+     {sketch: true, slug: "", title, board, profile, scenes: [{n, id, title, copy, refs}]} and "ai" is the screen's own
+     tab that replaces: "notes" takes away there. replaces: "notes" takes the screen's own Notes tab away (a plug-in that lists
+     the waiting notes itself, such as a chat). actions(film) -> [{icon, label, title, on, run(button, film)}] puts
+     buttons at the right end of the column's header while the tab is shown: the icon alone (label says it to a screen
+     reader), or the label when there is no icon. title is its tooltip, on: true draws it pressed. They are asked again
+     each time the tab is drawn; SP.film.openTab(id) draws it again.
+   SP.filmFoldout({id, label, icon, title, render(box, film), stop(), after})
+     A foldout on the rail at the left: an icon with a short label, and a panel beside the rail. after: the id of the
+     foldout it follows ("words", "assets", "music", "profile", "notes", "versions"); with none, after "profile".
+   Both return the spec, or null with a sentence in the console (an id taken, or not lower case letters and dashes).
+   SP.film: the film on screen, filled in by the screen (each function is safe to call with no film open):
+     current()        {slug, title, engine, dir, profile, motion, duration, fps, render, scenes: [...]} or null.
+                      A scene: {n, id, title, start, end, status, locked, building, refs, copy}
+     scene()          the scene under the playhead;  time()  the playhead in seconds;  stamp(t)  the exact place, as
+                      "<slug>/<scene> @ 0:07.20 (f216) in <render>"
+     notes(which)     the film's notes: "waiting" (saved, not handed to an AI yet), "open" (waiting or with an AI),
+                      "done". A note: {id, t, end, frame, version, scene, x, y, note, by, at, sent, status, replies,
+                      done, done_in}. With them, what else waits for an AI, each with kind and an id by what it is
+                      on: "scene:<beat>" (a note on a scene), "words:<beat>" (words changed here), "sound:<id>" (a
+                      sound note); their n is 0, and DELETE /api/productions/<slug>/pins/<id> takes one back
+     notesPrompt(ids) the prompt Copy notes prompt copies, for those notes (all open ones when left out)
+     markSent(ids)    Promise: the notes are with an AI now (their pins turn hollow)
+     seek(t), play(), pause(), openTab(id), openFoldout(id), refresh()
+   Events on document: "sp:film" (detail: current(), or null when the screen closes), "sp:film-notes" (detail:
+   {slug, waiting, open}) when the notes change, "sp:film-scene" (detail: the scene) when the playhead enters another.
+   Slots: "film.menu" fn(film) -> [{label, icon, title, run} | {sep: true}], items for the film's ⋯ menu;
+          "film.scene-menu" fn(film, scene) -> items for a scene's menu;
+          "film.export" fn(film) -> {lock: {sizeId: {reason, url, link}}, rows: [{id, label, options: [{id, label, note, image,
+            selected, lock}]}], note: text or {text, url, link}} (or a promise of it, or null): the Export sheet;
+          "film.compose" fn({film, t, scene, x, y}) -> true when the plug-in takes the new note into its own composer
+          (the screen then opens none; the plug-in saves it, POST /api/productions/<slug>/pins);
+          "film.make-like" fn({film, profile, about, title}) -> true when the plug-in starts the new film itself: film is
+          the reference's slug, profile a profile's slug or "none" for a study, about what the person wrote (may be
+          empty), title the reference's title (with none, Make one like this copies the prompt for the person's AI). */
+const FILM_TABS = [], FILM_FOLDS = [];
+const okId = (id) => /^[a-z][a-z-]{0,23}$/.test(String(id || ""));
+const FILM_OWN = new Set(["notes", "controls", "words", "assets", "music", "profile", "versions"]);
+/* the buttons a tab asked for (actions), at the right end of the column's header: both screens draw them here */
+SP.filmTabActions = (head, tab, film) => {
+  if (!head) return;
+  head.querySelector(".fv-side-acts")?.remove();
+  if (typeof tab?.actions !== "function") return;
+  let list = [];
+  try { list = (tab.actions(film) || []).filter((a) => a && typeof a.run === "function" && (a.label || a.title)); } catch (e) { console.error(e); }
+  if (!list.length) return;
+  const box = document.createElement("div"); box.className = "fv-side-acts";
+  for (const a of list) {
+    const b = document.createElement("button"), ico = a.icon && window.icon ? window.icon(a.icon) : "";
+    b.type = "button"; b.className = `${ico ? "icon-btn" : "fv-side-act"}${a.on ? " on" : ""}`;
+    b.title = a.title || a.label; b.setAttribute("aria-label", a.label || a.title);
+    if (ico) b.innerHTML = ico; else b.textContent = a.label || a.title;
+    b.onclick = () => { try { a.run(b, film); } catch (e) { console.error(e); } };
+    box.append(b);
+  }
+  head.append(box);
+};
+SP.filmTab = (spec = {}) => {
+  if (!okId(spec.id) || FILM_OWN.has(spec.id) || FILM_TABS.some((x) => x.id === spec.id) || typeof spec.render !== "function" || !spec.label) {
+    console.error(`SP.filmTab: ${JSON.stringify(spec.id)} can't be a tab (lower case letters and dashes, a label, a render, and not one of the screen's own)`);
+    return null;
+  }
+  const t = { icon: "", title: spec.label, first: false, replaces: "", ...spec };
+  FILM_TABS.push(t);
+  document.dispatchEvent(new CustomEvent("sp:film-places"));
+  return t;
+};
+SP.filmFoldout = (spec = {}) => {
+  if (!okId(spec.id) || FILM_OWN.has(spec.id) || FILM_FOLDS.some((x) => x.id === spec.id) || typeof spec.render !== "function" || !spec.label) {
+    console.error(`SP.filmFoldout: ${JSON.stringify(spec.id)} can't be a foldout (lower case letters and dashes, a label, a render, and not one of the screen's own)`);
+    return null;
+  }
+  const f = { icon: "", title: spec.label, after: "profile", ...spec };
+  FILM_FOLDS.push(f);
+  document.dispatchEvent(new CustomEvent("sp:film-places"));
+  return f;
+};
+SP.filmTabs = () => FILM_TABS.slice();
+SP.filmFoldouts = () => FILM_FOLDS.slice();
+/* SP.sketch.save({title, brief}) -> Promise: the empty film's storyboard (a board), saved now if nothing has been put
+   in it yet, so a plug-in's AI can write into it with `spliced board add`. Resolves with the board's name once the
+   server has it; null when the empty film is not on screen; rejects when it couldn't be saved. title (the name, made
+   unique) and brief (a board's brief, such as {notes}) are used only when this call is what saves it. The screen stays,
+   its address becomes #/new/<name>, and the right column's tab is drawn again with the board. (Filled in by sketch.js.) */
+SP.sketch = { save: async () => null, becomes: () => false, pending: null };
+// filled in by filmview.js; until then (and with no film open) every call answers "nothing"
+const STATUS = {};
+SP.film = {
+  // a plug-in's own line under a film being made (making.js): SP.film.status(slug, "Reading the website"); "" takes it
+  // away: the work has stopped. With null for the slug it is New film's, before the film has a name, and goes with it
+  // when it becomes one
+  status(slug, text) { const k = slug || ""; STATUS[k] = { text: String(text || "").slice(0, 200), at: Date.now() }; document.dispatchEvent(new CustomEvent("sp:film-status", { detail: { slug: k, text: STATUS[k].text } })); },
+  statusOf: (slug) => STATUS[slug || ""]?.text || "",
+  statusEntry: (slug) => STATUS[slug || ""] || null,   // ({text, at}; null when none was ever set)
+  current: () => null, scene: () => null, time: () => 0, stamp: () => "", notes: () => [], notesPrompt: () => "",
+  markSent: async () => [], seek() {}, play() {}, pause() {}, openTab() {}, openFoldout() {}, refresh() {},
+};
+
+/* ---------- the person at the foot of the sidebar: whose app this is, and a menu (Settings, the theme, the keys,
+   Welcome). With no plug-in it is the project: its name, and "Settings and appearance". SP.person({name, detail, initials}) puts a
+   person there instead (an account); the "person.menu" slot adds rows to the menu:
+   fn() -> [{label, icon, title, run} | {sep: true}]. ---------- */
+let PERSON = null;
+SP.person = (p) => { if (p !== undefined) { PERSON = p ? { ...p } : null; document.dispatchEvent(new CustomEvent("sp:person")); } return PERSON; };
+
 /* Where the person is, for anything that acts on "this": SP.context() is a plain object the views fill with what they
    already show. Nothing is fetched for it. Always there:
      view             the view's name, as the address has it: scenes (the Library), scene (a scene open beside the
                       view under it), films, film (a reference film's page), boards, build, assets, profiles, ...
-     hash             the address in the app, "#/build/launch?beat=b2"
+     hash             the address in the app, "#/studio/launch?beat=b2"
      project          the project's name
      default_profile  the profile a new film is made in unless it names another ("" when the project has none, so a
                       film copies its references as they are); default_motion  the motion profile a new board gets
@@ -183,9 +321,9 @@ SP.topItems = () => TOP.slice();
      scene            the scene open beside the view: {key, film, film_title, n, title, start, end, at, still}
      reference        the reference film on its page: {film, title, brand, duration, scenes, at}
      library          the Library's filters and search, when there are any: {query, shown}
-     board            the board on its page: {name, beats, seconds, profile ("" for the default, none), motion}
-     film             the film open in Build: {slug, title, engine, dir, profile, motion, board, beat: {n, id, title,
-                      start, end, refs}, playhead, render, notes (how many are open)}
+     board            the storyboard on a new film: {name, beats, profile ("" for the default)}
+     film             the film open on the film screen: {slug, title, engine, dir, profile, motion, board, beat: {n,
+                      id, title, start, end, refs, locked}, playhead, frame, render, notes (how many are open)}
      asset            the asset open or playing in Assets: {file, name, kind, film}
      profile          the profile open in Profiles: {slug, name, default}
    A value may be a function, read each time SP.context() is: the time a video is at, without an event for every frame.

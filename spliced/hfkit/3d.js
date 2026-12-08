@@ -23,7 +23,7 @@
 //   </script>
 //
 // t is seconds into the composition the canvas is in (the same clock as its GSAP timeline). Nothing here reads a
-// clock: a render (hf-seek), a scrub in Build's preview (the timeline) and a still all show the same frame. Models,
+// clock: a render (hf-seek), a scrub in Studio's preview (the timeline) and a still all show the same frame. Models,
 // textures and SVGs are files in the film's folder; the render waits for them before the first frame.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";

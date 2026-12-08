@@ -81,8 +81,13 @@ class Ops(unittest.TestCase):
         self.assertEqual([i["id"] for i in items], ["demo-one/s02", "demo-one/s01", "demo-two/s02", "uploads/f1x7u0", "demo-two/s03"])
         self.assertEqual((results[0]["n"], results[1]["n"], items[0]["t"]), (1, 5, 2.5))
 
+    def test_a_scene_of_a_sketch_borrows_nothing_or_stops_borrowing(self):
+        new, results, summary = self.run_ops({"op": "item.add", "board": "Fixture board", "uid": "new111", "note": "The inbox opens"})
+        self.assertNotIn("id", new["boards"]["Fixture board"]["items"][-1])
+        new, _, _ = self.run_ops({"op": "item.update", "board": "Fixture board", "uid": "bbb222", "patch": {"id": ""}})
+        self.assertNotIn("id", next(i for i in new["boards"]["Fixture board"]["items"] if i["uid"] == "bbb222"))
+
     def test_item_add_refuses(self):
-        self.refuses({"op": "item.add", "board": "Fixture board"})
         self.refuses({"op": "item.add", "board": "Fixture board", "id": "nope/s09"})
         self.refuses({"op": "item.add", "board": "Fixture board", "id": "demo-one/s01", "uid": "aaa111"})
         self.refuses({"op": "item.add", "board": "Fixture board", "id": "demo-one/s01", "mood": "warm"})

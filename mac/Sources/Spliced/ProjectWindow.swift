@@ -7,7 +7,7 @@ import WebKit
 /// downloads, Finder.
 final class ProjectWindowController: NSWindowController, NSWindowDelegate {
     let project: URL
-    /// Where the page opens first (a route such as "#/boards/Launch"), when another window sent this one here.
+    /// Where the page opens first (a route such as "#/new/Launch"), when another window sent this one here.
     var startRoute: String?
     let server: Server
     private var web: SplicedWebView!
@@ -17,6 +17,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
     private var origin: URL?
     private let drag = DragStrip()
     private var nav = (back: false, forward: false)   // what the page last said about the tab you're in
+    private(set) var home: (label: String, route: String)?   // a plug-in's start view, for the View menu
     private var updateWatch: NSObjectProtocol?
     var importsRunning = 0
     var onClose: ((ProjectWindowController) -> Void)?
@@ -35,8 +36,8 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
         win.titleVisibility = .hidden
         win.titlebarAppearsTransparent = true
         win.tabbingMode = .disallowed
-        // an empty toolbar in the compact style makes the title bar as tall as the page's top row, so the traffic
-        // lights sit centred on it
+        // an empty toolbar in the compact style makes the title bar about as tall as the page's top row; placeLights()
+        // then centres the traffic lights on that row
         let bar = NSToolbar(identifier: "spliced.window")
         bar.showsBaselineSeparator = false
         bar.allowsUserCustomization = false
@@ -45,6 +46,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
         win.backgroundColor = NSColor(red: 0.043, green: 0.043, blue: 0.047, alpha: 1)   // the app's dark ground: no white flash
         super.init(window: win)
         win.delegate = self
+        placeLights()
         win.setFrameAutosaveName("project:" + project.path)
         if !win.setFrameUsingName("project:" + project.path) { win.center() }
         build()
@@ -90,7 +92,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
 
         let root = NSView(frame: NSRect(origin: .zero, size: window?.contentLayoutRect.size ?? .zero))
         // The web view is sized by its autoresizing mask, never by constraints: a page element going full screen (the
-        // player in Build) moves the web view into WebKit's own window and back, which drops any constraints on it,
+        // player in Studio) moves the web view into WebKit's own window and back, which drops any constraints on it,
         // and a web view left to Auto Layout there draws nothing (a black screen).
         web.frame = root.bounds
         web.autoresizingMask = [.width, .height]
@@ -261,6 +263,26 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate {
         p.beginSheetModal(for: w) { r in done(r == .OK ? p.url : nil) }
     }
 
+    // MARK: the traffic lights
+
+    /// The page's title row (`--tabs-h` in web/shell.css) is taller than the compact title bar, so the traffic lights are
+    /// moved down to sit centred on it, beside the tabs. AppKit lays them out again on resize, key changes and full
+    /// screen, so this runs after each of those.
+    static let titleRow: CGFloat = 44
+    func placeLights() {
+        guard let win = window else { return }
+        for t in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            guard let b = win.standardWindowButton(t), let bar = b.superview else { continue }
+            let h = b.frame.height, row = Self.titleRow
+            let y = bar.isFlipped ? (row - h) / 2 : bar.bounds.height - (row + h) / 2
+            if abs(b.frame.origin.y - y) > 0.5 { b.setFrameOrigin(NSPoint(x: b.frame.origin.x, y: y)) }
+        }
+    }
+    func windowDidResize(_ notification: Notification) { placeLights() }
+    func windowDidBecomeKey(_ notification: Notification) { placeLights() }
+    func windowDidResignKey(_ notification: Notification) { placeLights() }
+    func windowDidExitFullScreen(_ notification: Notification) { placeLights() }
+
     // MARK: NSWindowDelegate
 
     func windowWillClose(_ notification: Notification) {
@@ -411,9 +433,23 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
             default: break
             }
             answer(Updates.shared.summary)
-        case "navState":   // the tab you're in: can it go back or forward (for the View menu)
+        case "navState":   // the tab you're in: can it go back or forward, and the start view (for the View menu)
+            home = (body["home"] as? [String: Any]).flatMap { h in
+                guard let label = h["label"] as? String, let route = h["route"] as? String, route.hasPrefix("#/") else { return nil }
+                return (label, route)
+            }
             nav = (back: body["back"] as? Bool ?? false, forward: body["fwd"] as? Bool ?? false)
             answer(true)
+        case "appSettings":   // the page's Settings, Mac app: read them, and change one ({engine}, {reopen}, {install})
+            if let e = body["engine"] as? String, let c = Engine.Choice(rawValue: e) { Engine.choice = c }
+            if let r = body["reopen"] as? Bool { Projects.reopen = r }
+            if body["install"] as? Bool == true { CommandLineTool.install() }
+            let b = Engine.bundled, s = Engine.system, engine = Engine.choice.rawValue, reopen = Projects.reopen, cli = CommandLineTool.status
+            DispatchQueue.global(qos: .userInitiated).async {
+                let bv = b == nil ? "not in this build" : Engine.version(of: b)
+                let sv = s.map { "\(Engine.version(of: $0)) (\(($0.path as NSString).abbreviatingWithTildeInPath))" } ?? "not found"
+                DispatchQueue.main.async { answer(["engine": engine, "reopen": reopen, "builtIn": bv, "system": sv, "cli": cli.label, "canInstall": cli.canInstall] as [String: Any]) }
+            }
         case "connect":
             connectAI()
             answer(true)

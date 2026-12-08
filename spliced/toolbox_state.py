@@ -197,6 +197,9 @@ def _clean_item(patch, known=None):
                 continue
         elif f == "id":
             v = str(v)
+            if not v:   # a scene of a sketch that borrows nothing (any more)
+                out[f] = None
+                continue
             if known is not None and v not in known:
                 raise OpError(f"unknown scene {v!r}")
         else:
@@ -305,19 +308,19 @@ def apply(state, ops, by="someone", known=None):
             notes.append(f"updated {op['name']!r}")
         elif kind == "item.add":
             b = _board(s, op["board"])
-            if not op.get("id"):
-                raise OpError("item.add needs a scene id")
             _only(op, ["op", "board", "uid", "at"] + ITEM_FIELDS, "items")
             given = op.get("uid")
             if given and any(x["uid"] == given for x in b["items"]):
                 raise OpError(f"item uid {given} already on this board")
             it = {"uid": str(given or uid()), "beat": "", "copy": "", "vo": "", "note": "", **_clean_item(op, known)}
+            if not it.get("id"):
+                it.pop("id", None)
             at = op.get("at")
             pos = len(b["items"]) if at is None else max(0, min(len(b["items"]), int(at) - 1))
             b["items"].insert(pos, it)
             b["updated"] = now()
             results.append({"uid": it["uid"], "n": pos + 1})
-            notes.append(f"added {it['id']} to {op['board']!r}")
+            notes.append(f"added {it.get('id') or 'a scene'} to {op['board']!r}")
         elif kind == "item.update":
             b = _board(s, op["board"])
             i = _index(b, op)
@@ -335,7 +338,7 @@ def apply(state, ops, by="someone", known=None):
             i = _index(b, op)
             gone = b["items"].pop(i)
             b["updated"] = now()
-            notes.append(f"removed {gone['id']} from {op['board']!r}")
+            notes.append(f"removed {gone.get('id') or 'a scene'} from {op['board']!r}")
         elif kind == "item.move":
             b = _board(s, op["board"])
             i = _index(b, op)

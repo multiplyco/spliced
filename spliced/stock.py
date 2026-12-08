@@ -360,15 +360,25 @@ def _record(film, path, entry):
 
 def add_file(film, data, filename, page="", label=""):
     """Put a file of the person's own (a design export, a clip, a sound) into the film's uploads/ folder and record it."""
-    if not re.fullmatch(r"[\w.-]+", film or "") or not os.path.isdir(_film("src", film)):
-        raise ValueError(f"no Remotion film called {film!r}")
+    if not re.fullmatch(r"[\w.-]+", film or ""):
+        raise ValueError(f"no film called {film!r}")
+    hf = None
+    try:
+        remotion = os.path.isdir(_film("src", film))
+    except ValueError:
+        remotion = False
+    if not remotion:   # a HyperFrames film keeps its files in its own folder, assets/
+        import film as _films
+        hf = _films.hf_dirs().get(film)
+        if not hf:
+            raise ValueError(f"no film called {film!r}")
     base, ext = os.path.splitext(os.path.basename(filename or "file"))
     ext = ext.lower()
     if ext not in MEDIA_EXT:
         raise ValueError(f"{filename} isn't an image, clip or sound ({', '.join(MEDIA_EXT)})")
     if len(data) > MAX_FILE:
         raise ValueError(f"{len(data) / 1e6:.0f} MB is too big for the repo (under 95 MB, please)")
-    out_dir = os.path.join(_film("public", film), "uploads")
+    out_dir = os.path.join(hf, "assets", "uploads") if hf else os.path.join(_film("public", film), "uploads")
     os.makedirs(out_dir, exist_ok=True)
     name = (slugify(base, 60) or "upload") + (".jpg" if ext == ".jpeg" else ext)
     path, i = paths.inside(out_dir, name), 2
@@ -377,6 +387,8 @@ def add_file(film, data, filename, page="", label=""):
     with open(path, "wb") as f:
         f.write(data)
     shrink(path)
+    if hf:
+        return {"file": os.path.relpath(path, ROOT), "path": os.path.relpath(path, hf)}
     under = _record(film, path, {"source": "upload", "label": (label or base.replace("-", " ").replace("_", " ")).strip()[:120],
                                  **({"page": page} if page else {}), "added": datetime.date.today().isoformat()})
     return {"file": os.path.relpath(path, ROOT), "path": under}

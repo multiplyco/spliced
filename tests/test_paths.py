@@ -1,5 +1,5 @@
 """spliced/paths.py and locate.py: which folder is the project, and which of its files may be handed to the app."""
-import json, os, subprocess, sys, unittest
+import json, os, shutil, subprocess, sys, unittest
 from unittest import mock
 
 import support
@@ -185,6 +185,36 @@ class Inside(unittest.TestCase):
         for no in ("..", ".", away):
             with self.assertRaises(ValueError, msg=no):
                 stock.add_file(no, b"x", "a.png")   # (".." passed the name check and wrote remotion/src/assets.json)
+
+    def test_a_file_can_be_added_to_a_hyperframes_film(self):
+        import stock
+        d = os.path.join(paths.VIDEOS, "acme-hf")
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, "film.json"), "w").write("{}")
+        try:
+            r = stock.add_file("acme-hf", b"x", "Logo.png")
+            self.assertEqual(r["path"], "assets/uploads/logo.png")
+            self.assertTrue(os.path.isfile(os.path.join(d, r["path"])))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_new_since_you_looked(self):
+        import film
+        beats = [{"id": "a", "changed": 100.0}, {"id": "b", "changed": 100.0, "status": "wip"}]
+        had = os.path.isdir(film.paths.CACHE)
+        try:
+            self.assertEqual(film.new_scenes("demo", beats), [], "a film never opened has nothing new")
+            film.mark_scenes_seen("demo", {"a": 50, "b": 50})
+            self.assertEqual(film.new_scenes("demo", beats), ["a"])
+            film.mark_scenes_seen("demo", {"a": 200})
+            self.assertEqual(film.new_scenes("demo", beats), [])
+            with self.assertRaises(ValueError):
+                film.mark_scenes_seen("../x", {})
+        finally:
+            if os.path.exists(film._seen_file()):
+                os.remove(film._seen_file())
+            if not had and os.path.isdir(film.paths.CACHE) and not os.listdir(film.paths.CACHE):
+                os.rmdir(film.paths.CACHE)
 
 
 class Layout(unittest.TestCase):

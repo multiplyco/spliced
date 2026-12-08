@@ -1,7 +1,7 @@
 /* A film being made (#/studio/<slug> before there is anything of it): the film screen's own layout, as New film has it,
-   with a calm status read from the film's files (/api/productions/<slug>/making) and its scenes appearing on the track.
-   Once the film has scenes the film screen takes over (filmview.js), which shows the same status on its stage until
-   there is something to play. SP.film.status(slug, text) puts a plug-in's own line under it, and while there is one the
+   with a spinner, a calm status read from the film's files (/api/productions/<slug>/making) and its scenes appearing on
+   the track. Once the film has scenes the film screen takes over (filmview.js), which shows the same on its stage until
+   there is something to look at, and then the film itself with a small "Building" pill over it. SP.film.status(slug, text) puts a plug-in's own line under it, and while there is one the
    film is being worked on, not waited for. SP.film.status(null, text) is the same on New film, before there is a film. */
 window.Making = (() => {
 "use strict";
@@ -15,7 +15,7 @@ const html = (i) => `<b>${esc(said(i))}</b><span>${esc(under(i))}</span><span cl
 function box(info) {
   const el = document.createElement("div");
   el.className = "mk"; el.dataset.slug = info.slug; el.setAttribute("role", "status");
-  el.innerHTML = `<i class="mk-dot" aria-hidden="true"></i>${html(info)}`;
+  el.innerHTML = `<i class="mk-spin" aria-hidden="true"></i>${html(info)}`;
   el.info = info;
   return el;
 }
@@ -23,7 +23,7 @@ function update(info) {
   const el = document.querySelector(`.mk[data-slug="${CSS.escape(info.slug)}"]`);
   if (!el) return;
   el.info = info;
-  const now = `<i class="mk-dot" aria-hidden="true"></i>${html(info)}`;
+  const now = `<i class="mk-spin" aria-hidden="true"></i>${html(info)}`;
   if (el.dataset.now !== now) { el.innerHTML = now; el.dataset.now = now; }
 }
 document.addEventListener("sp:film-status", (e) => {
@@ -36,8 +36,34 @@ document.addEventListener("sp:film-status", (e) => {
 function sketch(text, over) {
   const el = document.createElement("div");
   el.className = `mk mk-sk${over ? " mk-foot" : ""}`; el.setAttribute("role", "status");
-  el.innerHTML = `<i class="mk-dot" aria-hidden="true"></i>${over ? "" : `<b>${esc(working())}</b>`}<span class="mk-plug">${esc(text)}</span>`;
+  el.innerHTML = `<i class="mk-spin" aria-hidden="true"></i>${over ? "" : `<b>${esc(working())}</b>`}<span class="mk-plug">${esc(text)}</span>`;
   return el;
+}
+
+/* ---------- over a film that can already be looked at ---------- */
+// what is being done to it, for the pill; null when nothing is: the plug-in cleared its line, the film is complete and
+// nobody says otherwise, or neither the line nor the film's code has changed for a while
+function doing(slug, info, written) {
+  const s = SP.film.statusEntry(slug);
+  if (s ? !s.text : !info) return null;
+  if (info?.stage !== "rendering" && Date.now() - Math.max(s?.at || 0, (written || 0) * 1000) > api.quiet) return null;
+  if (s) return s.text;
+  return info.stage === "rendering" ? "Rendering a preview" : info.stage === "building" ? `Scene ${info.n} of ${info.m}` : "";
+}
+function pill(frame, slug, info, written) {
+  let el = frame.querySelector(".mk-pill");
+  const text = doing(slug, info, written);
+  if (text === null) return el?.remove();
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "mk-pill"; el.setAttribute("role", "status");
+    el.innerHTML = `<i class="mk-spin" aria-hidden="true"></i><b>Building</b><span></span>`;
+    frame.append(el);
+  }
+  if (el.dataset.text === text) return;
+  el.dataset.text = text;
+  el.querySelector("span").textContent = text;
+  el.title = text || `${SP.Ai} is still making this film`;
 }
 
 /* ---------- the screen while there are no scenes yet ---------- */
@@ -119,8 +145,9 @@ function stop() {
 }
 document.addEventListener("sp:film-places", () => { const el = document.querySelector(".mk-screen"); if (el) { const slug = el.dataset.slug; fetch(`/api/productions/${encodeURIComponent(slug)}/making`).then((r) => r.json()).then((i) => { if (shown(slug)) side(i); }).catch(() => {}); } });
 
-return { box, update, show, stop, shown, sketch,
+const api = { box, update, show, stop, shown, sketch, pill, quiet: 180000,
   // New film has become this film: its screen goes up at once, before the server is asked, so nothing blinks
   expect: (slug) => (expected = slug), expecting: (slug) => { const yes = expected === slug; expected = ""; return yes; },
   blank: (slug) => ({ slug, title: slug.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()), engine: window.SPLICED?.engine || "", exists: false, stage: "waiting", n: 0, m: 0, scenes: [] }) };
+return api;
 })();

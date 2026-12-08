@@ -1115,17 +1115,32 @@ def main():
             check("once planned, it is the film screen with its scenes on the tracks, still planning", plan == ["Planning the film", True, "Reading the website"], str(plan))
             written = lambda i: f'<template><div data-composition-id="{i}" data-width="1280" data-height="720"><h1>Written {i}</h1></div><script>window.__timelines["{i}"] = {{ seek() {{}}, duration() {{ return 2; }} }};</script></template>'
             put("compositions/one.html", written("one"))
-            page.wait_for_function(says, arg="Building scene 2 of 2", timeout=8000)
+            pill = "() => { const p = document.querySelector('.fv-film .mk-pill'); return p ? [p.querySelector('b').textContent, p.querySelector('span').textContent, p.title || p.dataset.tip] : null; }"
+            page.wait_for_selector("#fv-screen .bx-live iframe", timeout=10000)
+            page.wait_for_selector(".fv-film .mk-pill", timeout=10000)
+            live_ = page.evaluate("() => ({ spinner: !!document.querySelector('#fv-screen .mk'), export: !!document.querySelector('#tabs-view [data-a=\"export\"]'), t: SP.film.time(), failed: !document.querySelector('.fv-label').hidden })")
+            check("the first written scene puts the film on the stage, live and inside that scene, with the plug-in's line in a Building pill",
+                  not live_["spinner"] and not live_["export"] and not live_["failed"] and 0 < live_["t"] < 2 and page.evaluate(pill) == ["Building", "Reading the website", "Reading the website"], f"{live_} {page.evaluate(pill)}")
+            page.evaluate("() => SP.film.status('holiday-offer', '')")
+            gone = page.evaluate(pill)
+            page.evaluate("() => SP.film.status('holiday-offer', 'Writing the shop, a scene with a rather long description of what is going on in it right now')")
+            cut = page.evaluate("() => { const s = document.querySelector('.mk-pill span'), p = document.querySelector('.mk-pill').getBoundingClientRect(), f = document.querySelector('.fv-film .fv-frame').getBoundingClientRect(); return [s.scrollWidth > s.clientWidth, Math.round(f.right - p.right), Math.round(p.top - f.top)]; }")
+            check("clearing the line takes the pill away; a long one is cut short, in the picture's top-right corner", gone is None and cut == [True, 10, 10], f"{gone} {cut}")
+            page.evaluate("() => { Making.quiet = 1; SP.film.status('holiday-offer', 'Reading the website') }")
+            page.wait_for_function("() => !document.querySelector('.mk-pill')", timeout=8000)
+            page.evaluate("() => { Making.quiet = 180000; delete window.__x }")
             os.makedirs(os.path.join(root, ".cache", "renders"), exist_ok=True)
             mark = os.path.join(root, ".cache", "renders", "holiday-offer.now")
             with open(mark, "w") as f:
                 f.write(str(os.getpid()))
-            page.wait_for_function(says, arg="Rendering a first preview", timeout=8000)
+            page.evaluate("() => SP.film.status('holiday-offer', 'Rendering')")
+            page.wait_for_function("() => document.querySelector('.mk-pill span')?.textContent === 'Rendering'", timeout=8000)
             os.remove(mark)
             put("compositions/two.html", written("two"))
-            page.wait_for_selector("#fv-screen .bx-live iframe", timeout=10000)
-            check("it says which scene is being written and when it renders, then becomes the film, without a reload",
-                  page.evaluate("() => window.__stayed === 1 && !document.querySelector('.mk') && !!document.querySelector('#tabs-view [data-a=\"export\"]')"), "")
+            page.wait_for_selector('#tabs-view [data-a="export"]', timeout=10000)
+            page.evaluate("() => SP.film.status('holiday-offer', '')")
+            check("once every scene is written it is the film, with Export and no pill, without a reload",
+                  page.evaluate("() => window.__stayed === 1 && !document.querySelector('.mk') && !document.querySelector('.mk-pill') && !!document.querySelector('#fv-screen .bx-live iframe')"), "")
 
             # New film started with a prompt, and becoming a film
             page.evaluate("h => { location.hash = h }", "#/moments")
@@ -1144,6 +1159,18 @@ def main():
             during = page.evaluate(doing)
             check("SP.film.status(null, text) speaks on New film's empty stage",
                   before == {"said": "", "line": "", "void": "visible"} and during == {"said": "Your AI is making the film", "line": "Reading the website", "void": "hidden"}, f"{before} {during}")
+            built = "() => !!document.querySelector('#tabs-view [data-a=\"build\"]')"
+            during_ = page.evaluate(built)
+            page.evaluate("() => SP.film.status(null, '')")
+            after_ = page.evaluate(built)
+            page.evaluate("() => SP.film.status(null, 'Reading the website')")
+            check("Build the film is hidden while New film is being built, and back when that stops with nothing made", not during_ and after_, f"{during_} {after_}")
+            spin = "() => getComputedStyle(document.querySelector('.sk-frame .mk-spin')).animationName"
+            moving = page.evaluate(spin)
+            page.emulate_media(reduced_motion="reduce")
+            still_ = page.evaluate(spin)
+            page.emulate_media(reduced_motion="no-preference")
+            check("the spinner turns, and holds still with reduced motion", moving == "mk-turn" and still_ == "none", f"{moving} {still_}")
             went = page.evaluate("() => window.__handle.becomes('second-offer')")
             page.wait_for_selector(".mk-screen", timeout=5000)
             carried = page.evaluate("() => [document.querySelector('.mk b').textContent, document.querySelector('.mk-plug').textContent, SP.film.statusOf(null)]")

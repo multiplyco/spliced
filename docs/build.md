@@ -42,7 +42,7 @@ Across the foot of the screen are its tracks: a ruler, the notes, the **Scenes**
 
 ## While it is being made
 
-A film your AI is still making opens like any other, also before there is anything of it. The picture says how far it has come: **Waiting for your AI to start**, **Planning the film**, **Building scene 2 of 5**, **Rendering a first preview**. Its scenes show on the tracks as they are planned and written. When there is something to play it takes the status's place by itself; **Export** shows then.
+A film your AI is still making opens like any other, also before there is anything of it. While there is nothing to look at, the picture is a spinner with how far it has come: **Waiting for your AI to start**, **Planning the film**, **Building scene 2 of 5**, **Rendering a first preview**. Its scenes show on the tracks as they are planned and written. As soon as there is something to see (a HyperFrames film's first written scene, or a first render) the picture is the film, and a **Building** pill in its top-right corner says where your AI is; point at it for the whole line. The pill goes when the film is complete, or when nothing has changed for a few minutes. **Export** shows once the film is complete.
 
 A HyperFrames film can be played as soon as all its scenes are written; a Remotion film once it has a render.
 

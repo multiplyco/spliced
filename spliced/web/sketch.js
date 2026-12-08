@@ -200,7 +200,7 @@ function paintDoing() {
   box.classList.toggle("doing", !!text);
   if (text) box.append(window.Making.sketch(text, !!items()[sel]));
 }
-document.addEventListener("sp:film-status", (e) => { if (!e.detail.slug) paintDoing(); });
+document.addEventListener("sp:film-status", (e) => { if (!e.detail.slug) { paintDoing(); paintTop(); } });
 function paintStage() {
   const box = $(".sk-frame"), it = items()[sel], s = sceneOf(it), pic = still(s, 1280);
   if (!it) {
@@ -299,6 +299,7 @@ function layout() {
 // Build the film sits in the title row, where a film's Export does
 function paintTop() {
   const end = document.getElementById("tabs-view"); if (!end || !shown()) return;
+  if (SP.film.statusOf(null)) { end.innerHTML = ""; return; }   // (it is being built: nothing to start)
   const on = filled() && !building;
   end.innerHTML = `<button class="icon-btn sm sk-build ${on ? "primary" : ""}" data-a="build" ${on ? "" : "disabled"} title="${on ? `${esc(SP.Ai)} builds the first version from these scenes` : "Add a scene first, and say what happens in it"}">${icon("sparkles")}${building ? "Starting…" : "Build the film"}</button>`;
   $('[data-a="build"]', end).onclick = build;

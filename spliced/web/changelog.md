@@ -15,7 +15,7 @@ foot of the sidebar.
 2026-12-08
 *Open it while your AI is still on it.*
 
-A film that isn't there yet, or has nothing to play, now opens on the film screen and says how far it has come: waiting, planning, building scene by scene, rendering the first preview. The scenes appear on the tracks as they are written, and the film takes over by itself.
+A film that isn't there yet, or has nothing to play, now opens on the film screen and says how far it has come: waiting, planning, building scene by scene, rendering the first preview. The scenes appear on the tracks as they are written. As soon as one is written (HyperFrames) the film plays from its code, with a small **Building** pill in the corner until it is done.
 
 ## Rename a film
 2026-12-08

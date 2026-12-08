@@ -235,7 +235,7 @@ async function render(main, slug, rest = []) {
   if (soundFor !== slug) { SOUND = null; soundFor = null; }   // never the last film's sound on this one's tracks
   const m = memo[slug] || {};
   // what plays: the render picked last time, else the live preview of a film made in code, else the newest render
-  R = P.making ? null : P.renders.find((r) => r.file === m.render) || (m.render === LIVE && canLive() ? liveRender() : null) || (canLive() ? liveRender() : P.renders[0]) || null;
+  R = P.making ? (drawable() ? liveRender() : null) : P.renders.find((r) => r.file === m.render) || (m.render === LIVE && canLive() ? liveRender() : null) || (canLive() ? liveRender() : P.renders[0]) || null;
   sel = 0;   // a film opens at its start (or on the scene the address names)
   const wantBeat = new URLSearchParams(location.hash.split("?")[1] || "").get("beat");
   if (wantBeat) { const i = P.beats.findIndex((b) => b.id === wantBeat); if (i >= 0) sel = i; }
@@ -246,7 +246,23 @@ async function render(main, slug, rest = []) {
   if (!localStorage.getItem(seenKey())) store.set(seenKey(), Object.fromEntries(P.beats.map((b) => [b.id, Date.now() / 1000])));
   tellSeen(seen());
   draw(main);
+  if (P.making && R) lookAtMade();
 }
+// a film being made can be looked at from its code as soon as one of its scenes is written
+const drawable = () => canLive() && !!P.making?.scenes?.some((s) => s.built);
+function lookAtMade() {
+  const i = P.beats.findIndex((b) => P.making.scenes.some((s) => s.id === b.id && s.built));
+  if (i < 0) return;
+  select(i, { seek: false });
+  const [a, e] = win(P.beats[i]);
+  if (a != null) seekFilm((a + e) / 2);   // (inside it: a scene's first frame is often still empty)
+}
+function paintPill() {
+  const frame = $(".fv-film .fv-frame"); if (!frame || !P) return;
+  if (!vid || $("#fv-screen .mk")) frame.querySelector(".mk-pill")?.remove();
+  else window.Making.pill(frame, P.slug, P.making, P.code_t);
+}
+document.addEventListener("sp:film-status", (e) => { if (P && e.detail.slug === P.slug) paintPill(); });
 function draw(main) {
   main.innerHTML = "";
   SP.context.set("film", here);
@@ -290,7 +306,10 @@ function mountFilm() {
   if (R?.live) {
     const [w, hh] = (P.format || "1920x1080").split("x").map(Number);
     vid = window.LivePreview.mount(box, { src: window.SPLICED.preview + P.dir.split("/").map(encodeURIComponent).join("/") + "/index.html", width: w || 1920, height: hh || 1080, duration: P.duration });
-    vid.addEventListener("problem", () => { lab.hidden = false; lab.className = "fv-label warn"; lab.textContent = `The film's code failed: ${vid.problem}`; lab.title = vid.problem; });
+    // (still being written, its code may fail or not draw yet: the spinner stays over it until it does)
+    if (P.making) box.append(window.Making.box(P.making));
+    vid.addEventListener("loadedmetadata", () => { box.querySelector(".mk")?.remove(); paintPill(); });
+    vid.addEventListener("problem", () => { if (P.making) return; lab.hidden = false; lab.className = "fv-label warn"; lab.textContent = `The film's code failed: ${vid.problem}`; lab.title = vid.problem; });
     vid.addEventListener("loadedmetadata", () => { if (lab.classList.contains("warn")) lab.className = "fv-label"; lab.hidden = true; });
     // too slow to play from its code on this machine: offer the whole render, which plays like any video
     const live = vid;
@@ -318,6 +337,7 @@ function mountFilm() {
     const paintPlay = () => { const b = $('.fv-tr [data-a="play"]'); if (b) { b.innerHTML = icon(vid.paused ? "play" : "pause"); b.title = `${vid.paused ? "Play" : "Pause"} (${KB.get("fvPlay").map(KB.label).join(" or ")})`; } };
     vid.onplay = paintPlay; vid.onpause = () => { paintPlay(); stopPreview(); };
   }
+  paintPill();
   const hit = $(".fv-hit");
   hit.onclick = (e) => { if (!vid) return; const r = hit.getBoundingClientRect(); compose({ t: filmT(), x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }); };
   hit.ondblclick = (e) => { e.preventDefault(); closeComposer(); toggleFull(); };
@@ -1809,7 +1829,8 @@ function watch() {
     let np; try { np = await call(prodUrl(slug)); } catch { return; }
     if (!P || P.slug !== slug) return;
     livePins(np);
-    if (P.making) { keepMaking(np); pollT = setTimeout(poll, 1200); return; }
+    if (P.making) { keepMaking(np); paintPill(); pollT = setTimeout(poll, 1200); return; }
+    paintPill();   // (a line nobody has touched for a while goes)
     let repaint = false;
     for (const b of P.beats) { const nb = np.beats.find((x) => x.id === b.id); if (nb && (nb.status !== b.status || nb.changed !== b.changed || JSON.stringify(nb.refs) !== JSON.stringify(b.refs) || nb.copy !== b.copy)) { Object.assign(b, { status: nb.status, changed: nb.changed, refs: nb.refs, copy: nb.copy, in_film: nb.in_film, review: nb.review }); repaint = true; } }
     if (repaint) { paintScenes(); paintWords(); if (fold === "words") paintFold(); }
@@ -1830,17 +1851,20 @@ function watch() {
   pollT = setTimeout(poll, P.making ? 1200 : 4000);
 }
 // a film being made, drawn again where it changed and nowhere else (a plug-in's chat beside it is left alone): its
-// scenes as they are written, the status on the stage, and the film itself once there is something to play
+// scenes as they are written, the status on the stage until there is something to look at, then the film itself
 function keepMaking(np) {
-  const was = JSON.stringify([P.making, P.beats.map((b) => [b.id, b.title, b.start, b.end, b.copy, b.in_film])]);
+  const state = (m, f) => JSON.stringify([m, f.code_t, f.beats.map((b) => [b.id, b.title, b.start, b.end, b.copy, b.in_film])]);
   const now = np.making?.stage === "ready" ? null : np.making || null;
-  if (was === JSON.stringify([now, np.beats.map((b) => [b.id, b.title, b.start, b.end, b.copy, b.in_film])]) && now) return;
+  if (state(P.making, P) === state(now, np) && now) return;
+  const resized = np.format !== P.format;
   Object.assign(P, { beats: np.beats, duration: np.duration, format: np.format, renders: np.renders, code_t: np.code_t, title: np.title, warnings: np.warnings, making: now });
   seenRenders = Object.fromEntries(P.renders.map((r) => [r.file, r.mtime]));
   sel = Math.min(sel, Math.max(0, P.beats.length - 1));
   $(".fscreen")?.style.setProperty("--ar", aspect());
-  if (!now) { R = canLive() ? liveRender() : P.renders[0] || null; mountFilm(); loadSound(); }
-  else if (vid) { if (vid.live) vid.reload(); }   // (the person chose to play what there is)
+  if (vid?.live && !resized) { if (!now) $("#fv-screen .mk")?.remove(); else if ($("#fv-screen .mk")) window.Making.update(now); vid.reload(); if (!now) loadSound(); }
+  else if (!now) { R = canLive() ? liveRender() : P.renders[0] || null; mountFilm(); loadSound(); }
+  else if (vid && !resized) {}   // (a render the person chose to play stays)
+  else if (drawable()) { R = liveRender(); mountFilm(); lookAtMade(); }
   else if ($("#fv-screen .mk")) window.Making.update(now);
   else mountFilm();
   paintTracks(); paintTransport(); paintStage(); paintTop(); layoutStage(); if (fold === "words" || fold === "versions") paintFold();

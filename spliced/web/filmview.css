@@ -161,14 +161,20 @@ html:not(.dark) .fv-frame { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 14px 36px
 /* a film being made (making.js): the status on the stage */
 .mk { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: #bbb; font-size: 13px; line-height: 1.45; background: #141415; }
 .mk b { color: #fff; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.mk-dot { width: 8px; height: 8px; margin-bottom: 6px; border-radius: 50%; background: var(--splice-accent); animation: mk-breathe 2.4s ease-in-out infinite; }
+.mk-spin { flex: none; width: 22px; height: 22px; margin-bottom: 8px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 0.16); border-top-color: var(--splice-accent); animation: mk-turn 0.9s linear infinite; }
 .mk-plug { margin-top: 6px; max-width: 46ch; color: #ddd; overflow-wrap: anywhere; }
 .mk-plug[hidden] { display: none; }
 .sk-frame.doing .sk-void { visibility: hidden; }
 .mk-sk.mk-foot { inset: auto 0 0 0; flex-direction: row; gap: 10px; padding: 8px 14px; pointer-events: none; }
-.mk-foot .mk-dot, .mk-foot .mk-plug { margin: 0; }
-@keyframes mk-breathe { 50% { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { .mk-dot { animation: none; } }
+.mk-foot .mk-spin { width: 12px; height: 12px; }
+.mk-foot .mk-spin, .mk-foot .mk-plug { margin: 0; }
+@keyframes mk-turn { to { transform: rotate(360deg); } }
+.mk-pill { position: absolute; top: 10px; right: 10px; z-index: 5; display: inline-flex; align-items: center; gap: 7px; max-width: min(360px, calc(100% - 20px)); height: 26px; padding: 0 11px 0 8px; border-radius: 13px; background: rgb(11 11 12 / 0.72); color: #F4F4F1; font: 500 12px/1 var(--sans); backdrop-filter: blur(8px); }
+.mk-pill b { font-weight: 600; }
+.mk-pill span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #C9C9C5; line-height: 1.4; }
+.mk-pill span:empty { display: none; }
+.mk-pill .mk-spin { width: 12px; height: 12px; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .mk-spin { animation: none; } }
 .mk-aside { margin: 0; padding: 16px 14px; color: var(--splice-text-tertiary); font-size: 13px; line-height: 1.55; }
 .mk-screen .fv-rail button[disabled], .mk-screen .fv-tr [disabled] { opacity: 0.35; cursor: default; }
 .mk-screen .mk-frame { position: relative; }

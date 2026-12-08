@@ -21,6 +21,9 @@ html.in-app .tab-nav { left: -84px; margin-left: -84px; padding-left: 84px; }
 .tab-nav .i { width: 16px; height: 16px; }
 .tab-nav .tb-unfold { width: 0; opacity: 0; overflow: hidden; margin-right: -2px; transition: width 0.24s var(--ease), opacity 0.2s, margin 0.24s var(--ease); }
 html.sb-off .tab-nav .tb-unfold { width: 30px; opacity: 1; margin-right: 4px; }
+/* Home is the sidebar's while it is open: the title row's shows only with the sidebar folded away (or Settings, which hides it) */
+.tab-nav button[data-a="home"] { transition: width 0.24s var(--ease), opacity 0.2s, margin 0.24s var(--ease), visibility 0.24s; }
+html:not(.sb-off) body:not(.set-on) .tab-nav button[data-a="home"] { width: 0; opacity: 0; overflow: hidden; margin-right: -2px; visibility: hidden; }
 
 .tab {
   flex: none; min-width: 0; max-width: 220px; height: 30px; gap: 8px; padding: 0 10px; border-radius: 8px;

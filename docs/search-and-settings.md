@@ -19,7 +19,7 @@ A workspace has its own library and films: one per client, for instance, keeps t
 
 ## Tabs
 
-The title row starts with **Home** (the house), which goes to the view the app opens on: the Library, or a plug-in's start view. Beside it are Recently viewed, Back and Forward. With the sidebar hidden, the button before them shows it again; elsewhere than Studio and a film, pointing at the window's left edge also slides it out for a moment.
+The title row has Recently viewed, Back and Forward. With the sidebar hidden, two buttons come before them: one shows the sidebar again, and **Home** (the house) goes to the view the app opens on, the Library or a plug-in's start view. With the sidebar hidden, elsewhere than Studio and a film, pointing at the window's left edge also slides it out for a moment.
 
 Several places can be open at once, each keeping its own route and scroll. <kbd>⌘</kbd>-click or middle-click a card or a link to open it in a new tab.
 

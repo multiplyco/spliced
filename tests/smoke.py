@@ -368,6 +368,17 @@ def plugin_seams(browser, tmp, env):
         page.click('#tabs [data-a="home"]')
         page.wait_for_function("() => location.hash === SP.homeHash()", timeout=5000)
         check("on a film the left edge opens nothing, and Home in the title row goes to the start view", not peek, "")
+        # Home in the title row is there only while the sidebar is away
+        home = """() => { const b = document.querySelector('#tabs [data-a="home"]'); return b.getBoundingClientRect().width > 0 && getComputedStyle(b).visibility === 'visible' }"""
+        seen = []
+        for hash_, open_ in (("#/scenes", True), ("#/scenes", False), ("#/studio/demo", False), ("#/studio/demo", True), ("#/settings", None), ("#/scenes", True)):
+            page.evaluate("h => { location.hash = h }", hash_)
+            page.wait_for_timeout(250)
+            if open_ is not None and page.evaluate("() => document.documentElement.classList.contains('sb-off')") == open_:
+                page.keyboard.press("Meta+Backslash")
+            page.wait_for_timeout(400)
+            seen.append(page.evaluate(home))
+        check("the title row's Home shows only with the sidebar closed or hidden", seen == [False, True, True, False, True, False], str(seen))
         # the shortcuts sheet closes on any click that isn't on a control in it, and on Escape
         gone = []
         for close in (lambda: page.click(".help dd >> nth=0"), lambda: page.mouse.click(5, 450), lambda: page.keyboard.press("Escape"), lambda: page.click(".help-foot a")):

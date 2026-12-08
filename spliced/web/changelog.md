@@ -25,7 +25,7 @@ Settings takes the whole window now. The sections are listed at the left, with *
 
 ## A Home button, and a quieter left edge
 2026-12-07
-*The house in the title row goes to where the app opens; on a film the sidebar opens only when you ask.*
+*With the sidebar closed, a house in the title row goes to where the app opens.*
 
 In Studio and on a film, the sidebar no longer slides out when the pointer reaches the left edge: the button at the start of the title row opens it. **Export** is just the word now, with its shortcut in the tooltip. The list of keyboard shortcuts closes with a click anywhere.
 

@@ -1159,8 +1159,9 @@ function setSidebar(open, save = true) {
    links work as usual, and it slides away when the pointer leaves. Click the sidebar itself (not a link) to keep it open. */
 let sbPeekT = 0;
 const folded = () => document.documentElement.classList.contains("sb-off");
-// in Studio and on a film (New film too) the drawer never opens by itself: only the sidebar button opens the sidebar
-const noPeek = () => ["studio", "new"].includes($("#main")?.dataset.view);
+// on a film (New film too) the drawer never opens by itself: the film's own rail is at the window's edge there, and only
+// the sidebar button opens the sidebar
+const noPeek = () => { const { view, parts } = route(); return view === "new" || (view === "studio" && !!parts[1]); };
 function sbPeek(on) {
   clearTimeout(sbPeekT);
   if (!folded() || (on && noPeek())) return;

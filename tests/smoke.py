@@ -370,6 +370,19 @@ def plugin_seams(browser, tmp, env):
         page.click('#tabs [data-a="home"]')
         page.wait_for_function("() => location.hash === SP.homeHash()", timeout=5000)
         check("on a film the left edge opens nothing, and Home in the title row goes to the start view", not peek, "")
+        # with the sidebar hidden, the left edge opens it everywhere but on a film and New film
+        peeked = []
+        for hash_ in ("#/studio", "#/studio/demo", "#/new", "#/scenes"):
+            page.evaluate("h => { location.hash = '#/moments'; document.documentElement.classList.add('sb-off'); location.hash = h }", hash_)
+            page.mouse.move(700, 400)
+            page.wait_for_timeout(900)
+            page.evaluate("() => { document.documentElement.classList.add('sb-off'); document.documentElement.classList.remove('sb-peek') }")
+            page.mouse.move(3, 400)
+            page.wait_for_timeout(500)
+            peeked.append(page.evaluate("() => document.documentElement.classList.contains('sb-peek')"))
+        page.mouse.move(700, 400)
+        page.evaluate("() => { location.hash = '#/moments'; document.documentElement.classList.remove('sb-off', 'sb-peek') }")
+        check("hidden, the sidebar opens on hover in Studio and the Library, never on a film or New film", peeked == [True, False, False, True], str(peeked))
         # Home in the title row is there only while the sidebar is away
         home = """() => { const b = document.querySelector('#tabs [data-a="home"]'); return b.getBoundingClientRect().width > 0 && getComputedStyle(b).visibility === 'visible' }"""
         seen = []

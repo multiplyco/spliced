@@ -328,6 +328,16 @@ def reference_remove(a):
     return text(*run("reference", "remove", film, "--yes"))
 
 
+def film_delete(a):
+    film = need(a, "film", SLUG)
+    if not isinstance(a.get("confirm"), bool):
+        raise Bad("`confirm` is needed: false to see what would go, true once the person has said yes")
+    if a["confirm"] is not True:
+        ok, out = run("film", "delete", film, "--dry-run")
+        return text(ok, out + ("\n\nNothing was deleted. Tell the person what goes; call again with confirm: true only once they have said yes." if ok else ""))
+    return text(*run("film", "delete", film))
+
+
 def reference_restore(a):
     return text(*run("reference", "restore", need(a, "film", r"[a-z0-9]+(-[a-z0-9]+)*", "a removed film's slug")))
 
@@ -477,6 +487,10 @@ TOOLS = [
     ("film_new", film_new, "Start a film from a board: writes its storyboard (one beat per board item) so the app can pair every render with it.",
      S({"film": {"type": "string", "description": "A new kebab-case slug"}, "board": {"type": "string", "description": "The board's exact name"},
         "folder": {"type": "string", "description": "One of the project's folders (folders lists them). Default: the board's folder"}}, ["film", "board"])),
+    ("film_delete", film_delete, "Delete a film: its folder, assets, renders and versions move to the Trash. First call with confirm false and tell the "
+     "person what goes; call again with confirm true only once they have said yes.",
+     S({"film": {"type": "string", "description": "The film's name, as film list shows it"},
+        "confirm": {"type": "boolean", "description": "true deletes it, once the person has agreed. false only says what would go"}}, ["film", "confirm"])),
     ("folders", folders_tool, "The project's folders: how its films, boards and assets are sorted (say one per kind of video, or per client). "
      "list: each folder with its films and boards. add: make one. move: put a film in a folder (no folder: out of its folder); its renders move with it. "
      "A board's folder is set with board_edit (board.create / board.set with folder). The library is shared by every folder.",

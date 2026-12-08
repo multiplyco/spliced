@@ -44,6 +44,9 @@ html:not(.dark) {
 .lb-btn.lg { height: 32px; padding: 0 14px; border-radius: 10px; font-size: 13px; gap: 7px; }
 .lb-btn.primary, .lb-btn.primary:hover { background: var(--splice-accent); color: var(--splice-on-accent); font-weight: 600; box-shadow: none; }
 .lb-btn.primary:hover { background: var(--splice-accent-hover); }
+.lb-btn.destroy, .lb-btn.destroy:hover { background: var(--red); color: #fff; font-weight: 600; box-shadow: none; }
+.lb-btn.destroy:hover { filter: brightness(1.08); }
+.del-say { margin: 6px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; }
 .lb-btn.primary:active { background: var(--splice-accent-press); }
 .lb-btn.primary .i { stroke-width: 2.25; }
 .lb-icon { flex: none; width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 8px; color: var(--lb-text-3); cursor: pointer; }
@@ -77,6 +80,7 @@ html:not(.dark) .lb-chip.on { color: #FFF; }
 .menu.lb-menu button.on > .i:last-child { width: 13px; height: 13px; margin-left: 4px; color: var(--lb-text); }
 .menu.lb-menu button.danger, .menu.lb-menu button.danger .i { color: var(--lb-text-2); }
 .menu.lb-menu button.danger:hover, .menu.lb-menu button.danger:hover .i { color: #FF8A7E; }
+.menu.lb-menu button.danger[data-v="delete"], .menu.lb-menu button.danger[data-v="delete"] .i { color: var(--red); }   /* Delete film…: in the danger colour at rest */
 .menu.lb-menu .menu-sep { margin: 5px 4px; background: var(--lb-line-2); }
 .menu.lb-menu button .c { color: var(--lb-text-4); font-size: 11.5px; }
 .menu.lb-menu kbd { background: none; box-shadow: none; padding: 0; font: 500 11.5px/1 var(--sans); color: var(--lb-text-4); }

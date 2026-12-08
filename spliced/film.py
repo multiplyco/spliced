@@ -58,7 +58,7 @@ Statuses: todo -> wip (being built) -> review (rendered, waiting for the person)
 An approved scene is locked: the person's "this scene is done". A note on it leaves it locked; ask the person before
 changing it (`film edit ... --unlock` once they say yes).
 """
-import datetime as dt, hashlib, json, os, re, stat, subprocess, sys, time
+import datetime as dt, hashlib, json, os, re, shutil, stat, subprocess, sys, time
 
 import hf
 import paths
@@ -1867,6 +1867,171 @@ def _new_hf(slug, d, title, scenes, style, folder, fmt):
     return production(slug)
 
 
+# ---------- deleting a film: to the Trash, never a hard delete ----------
+_IMPORTS = re.compile(r"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"](\.[^'"]*)['"]""")
+
+
+def _trash_home():
+    """Where a deleted film goes: the macOS Trash (SPLICED_TRASH names another folder, as the tests do)."""
+    given = paths.env("TRASH")
+    if given:
+        return given
+    if sys.platform != "darwin":
+        raise ValueError("Deleting a film moves it to the macOS Trash, so it works on a Mac only. Elsewhere, remove its folder yourself")
+    return os.path.expanduser("~/.Trash")
+
+
+def _into(text, spec, base, d):
+    """Does the import `spec`, written in a file in `base`, reach into the folder d?"""
+    to = os.path.normpath(os.path.join(base, spec))
+    return to == d or to.startswith(d + os.sep)
+
+
+def _unregistered(slug, d):
+    """remotion/src/Root.tsx without the film's imports and compositions: its new text, or None when it names nothing of
+    the film's. Left in, the import of a folder that is gone would stop every other film from rendering. ValueError when
+    something else needs the film's code."""
+    src = os.path.join(paths.REMOTION, "src")
+    root_tsx = os.path.join(src, "Root.tsx")
+    for dp, dirs, files in os.walk(src):
+        dirs[:] = [x for x in dirs if os.path.join(dp, x) != d and x != "node_modules"]
+        for f in files:
+            p = os.path.join(dp, f)
+            if p != root_tsx and f.endswith((".ts", ".tsx", ".js", ".jsx")):
+                with open(p, encoding="utf-8", errors="replace") as h:
+                    text = h.read()
+                if any(_into(text, m, dp, d) for m in _IMPORTS.findall(text)):
+                    raise ValueError(f"{rel(p)} uses this film's code. Ask your AI to move what it uses out of {rel(d)}/, then delete the film")
+    try:
+        with open(root_tsx, encoding="utf-8") as h:
+            was = h.read()
+    except OSError:
+        return None
+    names, text = set(), was
+    for m in list(re.finditer(r"""^import\s+([^;'"]*?)\s+from\s+['"](\.[^'"]*)['"];?[ \t]*\n""", was, re.M)):
+        if _into(was, m.group(2), src, d):
+            names |= {part.split()[-1] for part in re.sub(r"[{}]", ",", m.group(1)).split(",") if part.strip()}
+            text = text.replace(m.group(0), "")
+    used = lambda s: any(re.search(rf"(?<![\w$.]){re.escape(n)}(?![\w$])", s) for n in names)
+    text = re.sub(r"[ \t]*<(?:Composition|Still)\b(?:(?!<(?:Composition|Still)\b).)*?/>[ \t]*\n?", lambda m: "" if used(m.group(0)) else m.group(0), text, flags=re.S)
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    if used(code) or any(_into(text, m, src, d) for m in _IMPORTS.findall(code)):
+        raise ValueError(f"{rel(root_tsx)} uses this film in a way Spliced can't take out. Ask your AI to remove it there, then delete the film")
+    return None if text == was else text
+
+
+def _delete_plan(slug):
+    """(film, [what goes to the Trash], Root.tsx's new text or None). Changes nothing."""
+    if not isinstance(slug, str) or not SLUG_RE.match(slug) or ".." in slug:
+        raise KeyError(f"no film called {slug}")
+    p = production(slug)
+    if not p:
+        raise KeyError(f"no film called {slug}")
+    if (render_job(slug) or {}).get("state") == "running":
+        raise ValueError(f"{p['title']} is rendering now. Delete it when the render is done")
+    home, root_tsx = paths.render_home(), None
+    gone = []
+    if p["engine"] == "remotion":
+        d = _film_dir(slug)
+        root_tsx = _unregistered(slug, d)
+        gone = [d, os.path.join(paths.PUBLIC_FILMS, slug)]
+        # (a worktree's renders go to the main checkout: they stay there while it has the film too)
+        homes = [ROOT] + ([home] if home != ROOT and not os.path.isdir(os.path.join(home, os.path.relpath(d, ROOT))) else [])
+        longer = [_render_name(x) for x in os.listdir(FILMS_DIR) if x.startswith(slug + "-")]
+        for h in homes:
+            for out in dict.fromkeys(paths.renders_dir(f, h) for f in ["", *sorted(paths.FOLDER_NAMES)]):
+                for f in sorted(os.listdir(out)) if os.path.isdir(out) else []:
+                    side = os.path.join(out, os.path.splitext(f)[0] + ".json")
+                    if not _render_name(slug).match(f):
+                        continue
+                    of = (load_json(side) or {}).get("slug")
+                    if of == slug or (not of and not any(x.match(f) for x in longer)):   # not "demo-two"'s, which "demo" begins
+                        gone += [os.path.join(out, f), side]
+    else:
+        d = hf_dir(slug)
+        gone = [d]
+        there = os.path.join(home, os.path.relpath(d, ROOT))
+        if home != ROOT and not any(os.path.isfile(os.path.join(there, f)) for f in ("index.html", "film.json")):
+            gone.append(there)
+    return p, [x for x in dict.fromkeys(gone) if os.path.lexists(x)], root_tsx
+
+
+def _delete_ops(p, state):
+    """What the project's boards, collections and moments held of the film, as operations that take it out."""
+    mine, board = f"@{p['slug']}/", p.get("board")
+    ops = [{"op": "collection.remove", "name": n, "uid": x["uid"]} for n, c in state["collections"].items() for x in c["items"] if x["key"].startswith(mine)]
+    ops += [{"op": "moment.remove", "uid": m["uid"]} for m in state["moments"] if m["key"].startswith(mine)]
+    ops += [{"op": "review.set", "key": k, "patch": {"fav": None, "verdict": None, "note": None}} for k in state["reviews"] if k.startswith(mine)]
+    # its storyboard goes with it (left, Studio would show the film again as a sketch), unless another film is from it too
+    if board in state["boards"] and not any(x.get("board") == board and x["slug"] != p["slug"] for x in summaries()):
+        ops.append({"op": "board.delete", "name": board})
+    return ops
+
+
+def delete_film(slug, state):
+    """Move a film to the Trash: its folder, assets, renders and versions. {slug, title, trashed, files, ops}: `ops`
+    are for the caller to apply to the project's state. What was taken out of it is written beside the files
+    (deleted.json), so the whole film can be put back by hand."""
+    if not plugins.allows("delete"):
+        raise ValueError(plugins.refused("delete"))
+    p, gone, root_tsx = _delete_plan(slug)
+    ops = _delete_ops(p, state)
+    trash = _trash_home()
+    base = os.path.join(trash, f"{slug} (Spliced film {dt.datetime.now():%Y-%m-%d %H.%M.%S})")
+    dest, n = base, 2
+    while True:
+        try:
+            os.makedirs(dest)
+            break
+        except FileExistsError:
+            dest, n = f"{base} {n}", n + 1
+    main, moved = paths.render_home(), []
+    try:
+        for src in gone:
+            inside = src == ROOT or src.startswith(ROOT + os.sep)
+            to = os.path.join(dest, os.path.relpath(src, ROOT) if inside else os.path.join("main checkout", os.path.relpath(src, main)))
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.move(src, to)
+            moved.append((to, src))
+        keys = f"@{slug}/"
+        write_json(os.path.join(dest, "deleted.json"), {
+            "slug": slug, "title": p["title"], "project": ROOT, "files": [rel(x) for x in gone],
+            "boards": {o["name"]: state["boards"][o["name"]] for o in ops if o["op"] == "board.delete"},
+            "collections": {n: [x for x in c["items"] if x["key"].startswith(keys)] for n, c in state["collections"].items() if any(x["key"].startswith(keys) for x in c["items"])},
+            "moments": [m for m in state["moments"] if m["key"].startswith(keys)],
+            "reviews": {k: v for k, v in state["reviews"].items() if k.startswith(keys)}})
+        if root_tsx is not None:
+            at = os.path.join(paths.REMOTION, "src", "Root.tsx")
+            shutil.copy2(at, os.path.join(dest, "Root.tsx before"))
+            with open(at, "w", encoding="utf-8") as f:
+                f.write(root_tsx)
+    except OSError as e:
+        for to, src in reversed(moved):
+            shutil.move(to, src)
+        raise ValueError(f"the film couldn't be moved to the Trash, and is where it was: {e}")
+    return {"slug": slug, "title": p["title"], "trashed": dest, "files": [rel(x) for x in gone], "ops": ops}
+
+
+def cmd_delete(a):
+    import board, toolbox_state as ts
+    try:
+        if a.dry_run:
+            p, gone, root_tsx = _delete_plan(a.slug)
+            print(f"{p['title']} ({a.slug}) would go to the Trash:\n  " + "\n  ".join(rel(x) for x in gone)
+                  + ("\nand its lines in remotion/src/Root.tsx would be taken out." if root_tsx is not None else ""))
+            return
+        r = delete_film(a.slug, ts.load())
+    except (KeyError, ValueError) as e:
+        sys.exit(str(e).strip("'\"") + ".")
+    if r["ops"]:
+        if board.server():   # the app is running: it makes the change, so every open page follows
+            import urllib.request
+            urllib.request.urlopen(board.URL + "/api/ops", json.dumps({"by": board.BY, "ops": r["ops"]}).encode(), timeout=10).read()
+        else:
+            ts.save(ts.apply(ts.load(), r["ops"], by=board.BY)[0])
+    print(f"{r['title']} is in the Trash: {r['trashed']}")
+
+
 def move_film(slug, folder):
     """Put a film in one of the project's folders ("" for none). A Remotion film's storyboard names it and its renders
     move to the folder's renders/; a HyperFrames film's whole folder moves (videos/<slug>/ <-> <folder>/<slug>/)."""
@@ -3195,6 +3360,8 @@ def main():
     s.add_argument("--folder", help="one of the project's folders (default: the board's, or the folder you are in)"); s.set_defaults(fn=cmd_new)
     s = sub.add_parser("move", help="put a film in one of the project's folders (- for none); its renders move with it")
     s.add_argument("slug"); s.add_argument("folder"); s.set_defaults(fn=cmd_move)
+    s = sub.add_parser("delete", help="move a film to the Trash: its folder, assets, renders and versions (--dry-run says what)")
+    s.add_argument("slug"); s.add_argument("--dry-run", action="store_true"); s.set_defaults(fn=cmd_delete)
     s = sub.add_parser("mark", help="set a beat's status; approved locks the scene (the person's), any other unlocks it")
     s.add_argument("slug"); s.add_argument("beat"); s.add_argument("status", choices=STATUSES)
     s.add_argument("--done", help="what you changed: files the open note in the beat's log and clears it")

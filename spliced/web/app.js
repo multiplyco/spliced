@@ -2429,14 +2429,61 @@ function toggleHelp() {
   document.addEventListener("click", helpClick, true);   // (capture: the click that opened it has already passed)
 }
 
+/* ---------- deleting a film (Studio's ⋯ and the film screen's): to the Trash, asked first ---------- */
+let delSheet = null;
+function deleteFilm(slug, title, after) {
+  if (delSheet) return;
+  const sheet = delSheet = h(`<div class="imp-scrim ml del"><div class="imp-sheet lb-sheet ml-sheet" role="alertdialog" aria-label="Delete the film">
+    <div class="imp-head"><h2>Delete ${esc(title)}?</h2></div>
+    <p class="del-say">The film's folder, its renders and its versions move to the Trash. You can take them back from there.</p>
+    <div class="imp-foot"><span class="imp-hint"></span><button class="lb-btn" data-a="no" title="Keep the film (Esc)">Cancel</button>
+      <button class="lb-btn destroy" data-a="go" title="Delete the film: move it to the Trash">Move to Trash</button></div></div></div>`);
+  document.body.append(sheet);
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const go = $('[data-a="go"]', sheet);
+  const key = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } e.stopPropagation(); };   // (the keys behind the sheet wait)
+  const close = () => { if (delSheet !== sheet) return; delSheet = null; removeEventListener("hashchange", close); document.removeEventListener("keydown", key, true); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  addEventListener("hashchange", close); document.addEventListener("keydown", key, true);
+  sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
+  $('[data-a="no"]', sheet).onclick = close;
+  $('[data-a="no"]', sheet).focus();
+  go.onclick = async () => {
+    go.disabled = true;
+    let r, j;
+    try { r = await fetch(`/api/productions/${encodeURIComponent(slug)}`, { method: "DELETE" }); j = await r.json(); }
+    catch { r = null; }
+    if (!r?.ok) { go.disabled = false; toast(j?.error || "Couldn't reach the toolbox server"); return; }
+    close();
+    forgetFilm(slug);
+    toast(`${title} is in the Trash`, 3200, null, "done");
+    await pull(); await loadOwn(true);
+    if (route().view === "studio") after?.();
+  };
+}
+// a film that is gone: its tabs close, no tab steps back to it, and the page you are on moves to Studio
+function forgetFilm(slug) {
+  const of = (hash) => { const p = String(hash || "").split("?")[0]; return p === `#/studio/${slug}` || p.startsWith(`#/studio/${slug}/`) || p.startsWith(`#/scene/@${slug}/`); };
+  delete prodTitles[slug]; delete prodFrames[slug];
+  localStorage.removeItem(`cr.fvSeen.${slug}`);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(recentList().filter((r) => !of(r.hash))));
+  if (!tabs) return;
+  tabs.list = tabs.list.filter((t) => t.id === tabs.active || !of(t.hash));
+  for (const t of tabs.list) { t.back = (t.back || []).filter((x) => !of(x)); t.fwd = (t.fwd || []).filter((x) => !of(x)); }
+  if (of(location.hash)) {
+    location.replace("#/studio");
+    setTimeout(() => { const t = curTab(); t.back = (t.back || []).filter((x) => !of(x)); saveTabs(); paintTabs(); }, 0);   // (leaving it noted it as the way back)
+  }
+  saveTabs(); paintTabs();
+}
+
 /* ---------- Studio's grid (build.js) and New film (sketch.js) ---------- */
 window.SketchView = window.SketchScreen({ h, esc, $, toast, copy: (t, m) => copy(t, m), menu: (...a) => menu(...a), BY_KEY, FILMS, fileUrl,
   send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), flash: ui.flash, retab: () => paintTabs(), moved: (hash) => moved(hash), titled: (slug, title) => (prodTitles[slug] = title) });
-const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl,
+const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl, deleteFilm: (slug, title, after) => deleteFilm(slug, title, after),
   sketches: (films) => window.SketchView.list(films), away: () => ELSE.boards.filter((x) => !state.boards[x.name]), openAway: (name) => openAway(name) });
 // the film screen (filmview.js): #/studio/<slug>. An old #/classic/<slug> address opens it too
 window.FilmView = window.FilmScreen({ h, esc, $, tsf, toast, copy: (t, m) => copy(t, m), BY_KEY, FILMS, fileUrl, stampAt, menu: (...a) => menu(...a),
-  sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), collections: () => state.collections });
+  sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), collections: () => state.collections, deleteFilm: (slug, title) => deleteFilm(slug, title) });
 
 /* ---------- the command palette (palette.js): every action and every place ---------- */
 function paintNavCounts() { paintCollections(); }   // (no counts in the sidebar: the collections only)

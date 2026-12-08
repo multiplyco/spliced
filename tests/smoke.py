@@ -464,6 +464,7 @@ def main():
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
     env["XDG_CONFIG_HOME"] = os.path.join(tmp, "config")   # the list of opened projects (projects.py): the test's own, not the person's
     env["DO_NOT_TRACK"] = "1"   # usage analytics (analytics.py) never leave a test: the one-time ask stays away too
+    env["SPLICED_TRASH"] = os.path.join(tmp, "Trash")   # a deleted film never goes to the Trash of whoever runs this
     env["SPLICED_PICKER"] = "false"   # the system's folder picker never opens on the screen of whoever runs this: it answers "cancelled"
     # Share feedback goes to a stand-in that keeps what it was sent (feedback.py), never to the real place
     class Feedback(http.server.BaseHTTPRequestHandler):
@@ -901,6 +902,47 @@ def main():
             page.evaluate("h => { location.hash = h }", "#/new/Made%20in%20the%20page")
             page.wait_for_selector(".sk-screen .sk-add", timeout=5000)
             check("and the open tab shows it", True)
+
+            # Delete film: from a Studio card and from the film screen, asked first, to the Trash
+            for n in ("Bin one", "Bin two"):
+                page.evaluate("""n => fetch('/api/productions', { method: 'POST', body: JSON.stringify({ slug: n.toLowerCase().replace(' ', '-'), board: n, items: [{ uid: 'a', note: 'One' }] }) })""", n)
+                page.evaluate("n => fetch('/api/ops', { method: 'POST', body: JSON.stringify({ ops: [{ op: 'board.create', name: n }] }) })", n)
+            page.evaluate("h => { location.hash = h }", "#/studio/bin-two")
+            page.wait_for_selector(".fv-tr [data-a='more']", timeout=15000)
+            page.evaluate("h => { location.hash = h }", "#/studio")
+            card = '.bx-films .yf-film[href="#/studio/bin-one"]'
+            page.wait_for_selector(card, timeout=8000)
+
+            def card_delete():
+                page.hover(card)
+                page.click(card + " .yf-more")
+                look = page.evaluate("""() => { const b = document.querySelector(".menu button[data-v='delete']"), rgb = getComputedStyle(b).color.match(/[0-9]+/g).map(Number);
+                    return { last: b === b.parentElement.lastElementChild, sep: b.previousElementSibling.classList.contains('menu-sep'), red: rgb[0] > rgb[1] + 60 && rgb[0] > rgb[2] + 60 } }""")
+                assert look == {"last": True, "sep": True, "red": True}, f"Delete film… is last, after a divider, in red: {look}"
+                page.click(".menu button[data-v='delete']")
+                page.wait_for_selector(".imp-scrim.del.in", timeout=3000)
+            card_delete()
+            asked = page.evaluate("() => document.querySelector('.imp-scrim.del').innerText")
+            page.keyboard.press("Escape")
+            page.wait_for_selector(".imp-scrim.del", state="detached", timeout=3000)
+            check("Delete film… asks first, naming the film and the Trash, and Escape cancels",
+                  "Bin one" in asked and "Trash" in asked and any(p["slug"] == "bin-one" for p in get(base + "/api/productions")), asked)
+            card_delete()
+            page.click(".imp-scrim.del [data-a='go']")
+            page.wait_for_selector(card, state="detached", timeout=8000)
+            binned = sorted(x.split(" ")[0] for x in os.listdir(os.path.join(tmp, "Trash")))
+            check("Move to Trash takes it out of Studio and into the Trash, with its storyboard",
+                  binned == ["bin-one"] and "Bin one" not in get(base + "/api/state")["boards"]
+                  and not any(p["slug"] == "bin-one" for p in get(base + "/api/productions")), str(binned))
+            page.evaluate("h => { location.hash = h }", "#/studio/bin-two")
+            page.wait_for_selector(".fv-tr [data-a='more']", timeout=15000)
+            page.click(".fv-tr [data-a='more']")
+            page.click(".menu button[data-v='delete']")
+            page.click(".imp-scrim.del [data-a='go']")
+            page.wait_for_function("() => location.hash === '#/studio'", timeout=8000)
+            page.wait_for_timeout(600)
+            left = page.evaluate("() => ({ tabs: localStorage['cr.tabs'] + localStorage['cr.recent'], menu: !!document.querySelector('.bx-films .yf-film[href=\"#/studio/bin-two\"]') })")
+            check("deleting the film you are on goes to Studio, and nothing steps back to it", "studio/bin-two" not in left["tabs"] and not left["menu"], str(left)[:300])
 
             # another site's page: a fetch and a plain form post, both aimed at /api/ops
             other = browser.new_page()

@@ -26,7 +26,9 @@ The heading has three controls:
 - **Filter** shows only the films your AI is building, or the ones with notes open. When the project makes films with both engines, it can show one engine's films; when it has [folders](assets-and-folders.md), one folder's.
 - **New film** opens an [empty film](boards.md) you lay out scene by scene, then build. A storyboard you haven't built shows here, marked **Not built**.
 
-The **⋯** on a film's picture opens it, moves it to a folder, or shows its render or its folder in Finder.
+The **⋯** on a film's picture opens it, moves it to a folder, shows its render or its folder in Finder, or deletes it.
+
+**Delete film…**, there and in an open film's ⋯ menu, asks first, then moves the film's folder, its renders and its versions to the Mac's Trash. Its storyboard goes with it, and its scenes leave your collections and moments. To take it back, drag the folder out of the Trash: the files inside sit where they were in your project, and `deleted.json` lists what left the boards and collections. A Remotion film's lines in `remotion/src/Root.tsx` are taken out too (the file as it was is in the same folder), and a film whose code another film uses is not deleted. Deleting needs a Mac.
 
 ## A film, open
 

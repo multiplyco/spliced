@@ -41,6 +41,7 @@ spliced mcp
 | Tool | What it does |
 | --- | --- |
 | `film_new` | Start a film from a board |
+| `film_delete` | Delete a film, to the Mac's Trash. It says what would go first, and deletes only once you've said yes |
 | `film_status` | A film beat by beat: each beat's window, status, references and open notes, and its renders |
 | `film_compile` | Build a HyperFrames film from its `film.json`; with no film, the scene types and moves it can use |
 | `film_edit` | Change a `film.json` film in small steps (set, retime, move, add, remove), all or none, then rebuild it. A locked scene is refused until you say yes |

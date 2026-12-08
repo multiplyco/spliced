@@ -316,6 +316,7 @@ def analytics():
 CAPABILITIES = {   # what allows(capability) is asked about, and how a refusal says it
     "stock": "Pictures and footage from the free libraries (stock) aren't available in this copy of Spliced",
     "voice": "A voice made by a service (generated voice-over) isn't available in this copy of Spliced",
+    "delete": "Films can't be deleted in this copy of Spliced",
 }
 
 

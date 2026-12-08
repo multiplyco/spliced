@@ -13,7 +13,7 @@ function menuKey(e) { if (menu && e.key === "Escape") { e.stopPropagation(); e.p
 function outside(e) { if (menu && !menu.contains(e.target)) closeMenu(); }
 function openMenu(anchor, items, onPick) {
   closeMenu();
-  menu = h(`<div class="menu" role="menu">${items.map((it) => it.sep ? `<hr class="menu-sep">` : it.value === "" && !it.on && /class="lbl dim"/.test(it.html) ? `<div class="menu-info">${it.html}</div>` : `<button role="menuitem" data-v="${esc(it.value)}" class="${it.on ? "on" : ""}">${it.html}${it.on ? icon("check") : ""}</button>`).join("")}</div>`);
+  menu = h(`<div class="menu" role="menu">${items.map((it) => it.sep ? `<hr class="menu-sep">` : it.value === "" && !it.on && /class="lbl dim"/.test(it.html) ? `<div class="menu-info">${it.html}</div>` : `<button role="menuitem" data-v="${esc(it.value)}" class="${it.on ? "on" : ""}${it.danger ? " danger" : ""}">${it.html}${it.on ? icon("check") : ""}</button>`).join("")}</div>`);
   const r = anchor.getBoundingClientRect();
   menu.style.top = `${Math.min(r.bottom + 6, innerHeight - 220)}px`; menu.style.left = `${Math.min(r.left, innerWidth - 220)}px`;
   menu.querySelectorAll("button").forEach((b) => (b.onclick = () => { closeMenu(); onPick(b.dataset.v); }));
@@ -170,10 +170,12 @@ function yfMenu(anchor, p) {
     { sep: true },
     ...(l ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show the render in Finder</span>` }] : []),
     { value: "code", html: `${icon("folder-open")}<span class="lbl">Open the film's folder</span>` },
+    ...(SP.allows("delete") ? [{ sep: true }, { value: "delete", danger: true, html: `${icon("trash-2")}<span class="lbl">Delete film…</span>` }] : []),
   ], (v) => {
     if (v === "open") location.hash = `#/studio/${p.slug}`;
     else if (v === "finder") reveal(l.file);
     else if (v === "code") reveal(p.dir, "open");
+    else if (v === "delete") api.deleteFilm(p.slug, p.title, () => renderList($("#main")));
     else if (v === "folder") openMenu(anchor, Folders.items(p.folder || "", icon, true), async (w) => {
       const to = await Folders.pick(w);
       if ((w === "+" && !to) || (to || "") === (p.folder || "")) return;

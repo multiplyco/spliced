@@ -1039,6 +1039,23 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._uploaded(uploads.remove(um.group(1)))
             except KeyError as e:
                 return self._json(404, {"error": str(e).strip("'\"")})
+        fm = re.fullmatch(r"/api/productions/([\w.-]+)", urlsplit(self.path).path)
+        if fm:   # a film moved to the Trash (film.delete_film), and out of the boards, collections and moments
+            try:
+                with LOCK:
+                    paths.reload_folders()
+                    r = film.delete_film(fm.group(1), STATE[0])
+                    ops = r.pop("ops")
+                    if ops:
+                        new, _, summary = ts.apply(STATE[0], ops, by="browser")
+                        STATE[0] = new
+                        ts.save(new)
+                        publish({"type": "state", "rev": new["rev"], "by": "browser", "client": None, "summary": summary})
+                return self._json(200, r)
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
         rm = re.fullmatch(r"/api/references/([a-z0-9-]+)", urlsplit(self.path).path)
         if rm:   # take a reference film out of the library, with all its scenes (remove_reference.remove; kept to restore)
             try:

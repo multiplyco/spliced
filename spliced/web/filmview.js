@@ -1547,6 +1547,7 @@ function filmMenu(anchor) {
     ...(window.Folders ? [{ value: "move", html: `${icon("folder")}<span class="lbl">Move to folder…</span>${window.Folders.any?.() ? `<span class="c">${esc(Folders.name(P.folder))}</span>` : ""}` }] : []),
     { value: "folder", sep: true, html: `${icon("folder-open")}<span class="lbl">Open the film's folder</span>` },
     ...(R && !R.live ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show ${esc(short(R))} in Finder</span>` }] : []),
+    ...(SP.allows("delete") ? [{ value: "delete", sep: true, danger: true, html: `${icon("trash-2")}<span class="lbl">Delete film…</span>` }] : []),
   ];
   menu(anchor, items, (v) => {
     if (v === "copynotes") { const o = [...openNotes(), ...extras()]; if (!o.length) { toast("No open notes to copy"); return; } copy(notesPrompt(), `Copied ${o.length} open note${o.length === 1 ? "" : "s"}. Paste ${o.length === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(waiting().map((x) => x.id)); }
@@ -1554,6 +1555,7 @@ function filmMenu(anchor) {
     else if (v === "folder") reveal(P.dir, "open");
     else if (v === "move") moveToFolder(anchor);
     else if (v === "finder") reveal(R.file);
+    else if (v === "delete") { vid?.pause(); api.deleteFilm(P.slug, P.title); }
     else if (v.startsWith("x")) { try { extra[+v.slice(1)].run?.(current()); } catch (e) { console.error(e); toast(e.message || String(e)); } }
   });
 }

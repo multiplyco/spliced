@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Delete a film
+2026-12-08
+*A film you no longer want goes to the Trash, from its ⋯ menu.*
+
+**Delete film…** is at the bottom of the ⋯ menu on a film in Studio and on the film itself. It asks first, then moves the film's folder, renders and versions to the Mac's Trash, so you can take it back.
+
 ## A bigger look at the reference
 2026-12-07
 *Point at the reference and it grows to the film's size; pin it to keep the two side by side.*

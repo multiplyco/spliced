@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Watch a film being made
+2026-12-08
+*Open it while your AI is still on it.*
+
+A film that isn't there yet, or has nothing to play, now opens on the film screen and says how far it has come: waiting, planning, building scene by scene, rendering the first preview. The scenes appear on the tracks as they are written, and the film takes over by itself.
+
 ## Rename a film
 2026-12-08
 *Give a film the title it should have.*

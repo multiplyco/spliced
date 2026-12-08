@@ -40,6 +40,12 @@ A HyperFrames film plays live from its code until it has a render, and **Live** 
 
 Across the foot of the screen are its tracks: a ruler, the notes, the **Scenes**, the **Words** on screen, and the **Music**, drawn as its waveform, with a mark at every cut (amber when the cut misses the beat). An **Effects** line shows when the film has sound effects. Click or drag anywhere on the tracks to move through the film. On the left is a rail of foldouts, and on the right the **Notes** and **Controls** tabs. The button at the right end of the title row, beside **Export**, hides that column (<kbd>⌘J</kbd>).
 
+## While it is being made
+
+A film your AI is still making opens like any other, also before there is anything of it. The picture says how far it has come: **Waiting for your AI to start**, **Planning the film**, **Building scene 2 of 5**, **Rendering a first preview**. Its scenes show on the tracks as they are planned and written. When there is something to play it takes the status's place by itself; **Export** shows then.
+
+A HyperFrames film can be played as soon as all its scenes are written; a Remotion film once it has a render.
+
 ## The scene it borrows
 
 Under the reference is its film and scene, **Breakdown** (what the scene does, shot by shot), **Swap** (pick another scene from the Library), a pin and a button to hide it (<kbd>H</kbd>). Point at the reference's picture for a moment and it grows to the film's size until the pointer leaves it; the pin keeps the film and the reference the same size, side by side, on every film until you unpin it. A scene that borrows from more than one has a tab for each; the x on a tab stops borrowing it. A scene that borrows nothing says so and offers **Borrow a scene**.

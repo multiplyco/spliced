@@ -107,10 +107,19 @@ window.SP = {
 const SLOTS = {};
 SP.slot = (name, fn) => { (SLOTS[name] ||= []).push(fn); };
 SP.slots = (name) => (SLOTS[name] || []).slice();
-/** New film: an empty film to lay out scene by scene (#/new, sketch.js), unless a plug-in takes it ("film.new"). */
-SP.newFilm = () => {
-  for (const fn of SP.slots("film.new")) { try { if (fn() === true) return; } catch (e) { console.error(e); } }
-  location.hash = "#/new";
+/** New film: an empty film to lay out scene by scene (#/new, sketch.js), unless a plug-in takes it ("film.new").
+    SP.newFilm({prompt, profile, template}) starts it with those: they go to the "film.prompt" slot, fn({prompt,
+    profile, template, becomes}) -> true when taken (a chat sends the prompt); else the prompt waits in the screen's
+    own composer. Returns {becomes(slug)} ("this empty film is now film <slug>": the screen turns into that film's),
+    or null when a plug-in took New film. */
+SP.newFilm = (opts) => {
+  const o = {};
+  for (const k of ["prompt", "profile", "template"]) if (typeof opts?.[k] === "string" && opts[k]) o[k] = opts[k];
+  for (const fn of SP.slots("film.new")) { try { if (fn(o) === true) return null; } catch (e) { console.error(e); } }
+  SP.sketch.pending = Object.keys(o).length ? o : null;
+  if (location.hash === "#/new") document.dispatchEvent(new CustomEvent("sp:new-film"));
+  else location.hash = "#/new";
+  return { becomes: (slug) => SP.sketch.becomes(slug) };
 };
 /* SP.who({kind, id, where}): what the "who" slot fills in for a thing, in one <span class="sp-who">, or null when
    nothing does (with no plug-in, the app shows nothing there). */
@@ -278,9 +287,13 @@ SP.filmFoldouts = () => FILM_FOLDS.slice();
    server has it; null when the empty film is not on screen; rejects when it couldn't be saved. title (the name, made
    unique) and brief (a board's brief, such as {notes}) are used only when this call is what saves it. The screen stays,
    its address becomes #/new/<name>, and the right column's tab is drawn again with the board. (Filled in by sketch.js.) */
-SP.sketch = { save: async () => null };
+SP.sketch = { save: async () => null, becomes: () => false, pending: null };
 // filled in by filmview.js; until then (and with no film open) every call answers "nothing"
+const STATUS = {};
 SP.film = {
+  // a plug-in's own line under a film being made (making.js): SP.film.status(slug, "Reading the website"); "" takes it away
+  status(slug, text) { STATUS[slug] = String(text || "").slice(0, 200); document.dispatchEvent(new CustomEvent("sp:film-status", { detail: { slug, text: STATUS[slug] } })); },
+  statusOf: (slug) => STATUS[slug] || "",
   current: () => null, scene: () => null, time: () => 0, stamp: () => "", notes: () => [], notesPrompt: () => "",
   markSent: async () => [], seek() {}, play() {}, pause() {}, openTab() {}, openFoldout() {}, refresh() {},
 };

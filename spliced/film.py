@@ -1377,6 +1377,89 @@ def full_render(p):
     return None
 
 
+# ---------- a film being made: what the app says while there is nothing to play yet ----------
+def _rendering_marker(slug):
+    return os.path.join(RENDER_JOBS, f"{slug}.now")
+
+
+def rendering(slug):
+    """Whether a render of this film is running: one started in the background, or any `film render` just now."""
+    if (render_job(slug) or {}).get("state") == "running":
+        return True
+    try:
+        with open(_rendering_marker(slug)) as f:
+            os.kill(int(f.read().strip()), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _untouched_starter(path, beat_id):
+    """Is this composition still the one `film kit` put there, with nothing written into it?"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return False
+    size = re.search(r'data-width="(\d+)" data-height="(\d+)"', text)
+    h1, line = re.search(r'<h1 id="title">(.*?)</h1>', text, re.S), re.search(r'<p id="line">(.*?)</p>', text, re.S)
+    if not (size and h1 and line):
+        return False
+    import hfkit
+    return text == hfkit.starter_beat("x".join(size.groups()), beat_id, htmllib.unescape(h1.group(1)), htmllib.unescape(line.group(1)))
+
+
+def making(slug, p=None):
+    """How far a film that is being made has come, read from its files: {slug, title, engine, exists, stage, n, m,
+    scenes}. stage is "waiting" (nothing of it yet), "planning" (a folder or a plan, no scene written), "building"
+    (n of m scenes: the one being written), "rendering" (a render is running) or "ready" (there is something to play:
+    a render, or a HyperFrames film whose scenes are all written, which plays from its code). scenes lists the plan's
+    scenes as {n, id, title, built}."""
+    if not isinstance(slug, str) or not SLUG_RE.match(slug) or ".." in slug:
+        raise KeyError(f"{slug!r} is not a film name")
+    p = p or production(slug)
+    d = os.path.join(ROOT, p["dir"]) if p else next((x for x in (hf_dirs().get(slug), os.path.join(FILMS_DIR, slug), os.path.join(VIDEOS_DIR, slug)) if x and os.path.isdir(x)), None)
+    engine = p["engine"] if p else ("remotion" if d and os.path.dirname(d) == os.path.normpath(FILMS_DIR) else "hyperframes" if d else paths.ENGINE)
+    out = {"slug": slug, "title": p["title"] if p else slug.replace("-", " ").capitalize(), "engine": engine,
+           "exists": bool(d), "stage": "waiting", "n": 0, "m": 0, "scenes": []}
+    if p and p["renders"]:
+        return {**out, "stage": "ready"}
+    if not d:
+        return out
+    out["stage"] = "planning"
+    beats = p["beats"] if p else []
+    if engine == "remotion":
+        built = [b["status"] != "todo" for b in beats]
+        scenes = [{"n": b["n"], "id": b["id"], "title": b["title"], "built": x} for b, x in zip(beats, built)]
+        done, total = sum(built), len(beats)
+        if done:
+            out["stage"] = "building"
+    else:
+        md = ""
+        if os.path.isfile(os.path.join(d, "STORYBOARD.md")):
+            with open(os.path.join(d, "STORYBOARD.md"), encoding="utf-8") as f:
+                md = f.read()
+        spec = os.path.isfile(os.path.join(d, "film.json"))
+        written = {}
+        for b in beats:
+            src = os.path.join(d, str(b.get("src") or "").split("#")[0])
+            written[b["id"]] = os.path.isfile(src) and (spec or not _untouched_starter(src, b["id"]))
+        scenes = [{"n": b["n"], "id": b["id"], "title": b["title"], "built": written[b["id"]]} for b in beats]
+        for fr in hf_frames(md)[len(beats):] if not spec else []:   # planned, with no host in the page yet
+            sid = os.path.splitext(os.path.basename(fr["src"] or f"scene-{fr['n']}"))[0]
+            if not any(x["id"] == sid for x in scenes):
+                scenes.append({"n": len(scenes) + 1, "id": sid, "title": fr["title"] or sid, "built": False})
+        done, total = sum(x["built"] for x in scenes), len(scenes)
+        if total and done == total:
+            out["stage"] = "ready"
+        elif done:
+            out["stage"] = "building"
+    out.update(scenes=scenes, m=total, n=min(done + 1, total) if out["stage"] == "building" else done)
+    if rendering(slug):
+        out["stage"] = "rendering"
+    return out
+
+
 def silent_map(slug):
     """The sound map of a film with nothing to hear yet (one just built from its storyboard: no sound declared and no
     render), so asking for it is not an error. None when there is something for sound.py to analyse, or no such film."""
@@ -3202,6 +3285,19 @@ def hf_render(a):
 def cmd_render(a):
     if getattr(a, "background", False):
         return render_in_background(a)
+    mark = _rendering_marker(a.slug) if SLUG_RE.match(str(a.slug)) else None   # so the app can say a render is running
+    try:
+        if mark:
+            os.makedirs(RENDER_JOBS, exist_ok=True)
+            with open(mark, "w") as f:
+                f.write(str(os.getpid()))
+        return _render_now(a)
+    finally:
+        if mark and os.path.isfile(mark):
+            os.remove(mark)
+
+
+def _render_now(a):
     p = remotion_film(a.slug)
     if p is None:
         if _hf_known(a.slug):

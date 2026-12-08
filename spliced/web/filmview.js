@@ -216,14 +216,26 @@ const announce = () => document.dispatchEvent(new CustomEvent("sp:film", { detai
 async function render(main, slug, rest = []) {
   stop(); const my = ++gen;
   document.body.classList.add("fv-on");
-  if (!P || P.slug !== slug) main.innerHTML = `<div class="fv-loading">Loading ${esc(slug)}…</div>`;
-  try { P = await call(prodUrl(slug)); }
-  catch (e) { if (my === gen) main.innerHTML = `<div class="empty">${esc(e.message)}. <a href="#/studio"><b>Studio</b></a></div>`; return; }
+  const into = () => { if (my === gen) render(main, slug, rest); };
+  if (window.Making.expecting(slug)) window.Making.show(main, window.Making.blank(slug), into);   // New film became this one
+  else if ((!P || P.slug !== slug) && !window.Making.shown(slug)) main.innerHTML = `<div class="fv-loading">Loading ${esc(slug)}…</div>`;
+  let got = null, failed = "";
+  try { got = await call(prodUrl(slug)); } catch (e) { failed = e.message; }
   if (my !== gen) return;
+  if (!got || !got.beats.length) {   // no film yet, or one with no scenes: it is being made
+    let info = null; try { info = await call(`${prodUrl(slug)}/making`); } catch {}
+    if (my !== gen) return;
+    if (info && (info.stage !== "ready" || !got)) { P = null; api.titled(slug, info.title); window.Making.show(main, info, into); return; }
+    if (!got) { window.Making.stop(); main.innerHTML = `<div class="empty">${esc(failed)}. <a href="#/studio"><b>Studio</b></a></div>`; return; }
+  }
+  window.Making.stop();
+  document.body.classList.add("fv-on");
+  P = got;
+  if (P.making?.stage === "ready") delete P.making;
   if (soundFor !== slug) { SOUND = null; soundFor = null; }   // never the last film's sound on this one's tracks
   const m = memo[slug] || {};
   // what plays: the render picked last time, else the live preview of a film made in code, else the newest render
-  R = P.renders.find((r) => r.file === m.render) || (m.render === LIVE && canLive() ? liveRender() : null) || (canLive() ? liveRender() : P.renders[0]) || null;
+  R = P.making ? null : P.renders.find((r) => r.file === m.render) || (m.render === LIVE && canLive() ? liveRender() : null) || (canLive() ? liveRender() : P.renders[0]) || null;
   sel = 0;   // a film opens at its start (or on the scene the address names)
   const wantBeat = new URLSearchParams(location.hash.split("?")[1] || "").get("beat");
   if (wantBeat) { const i = P.beats.findIndex((b) => b.id === wantBeat); if (i >= 0) sel = i; }
@@ -294,6 +306,8 @@ function mountFilm() {
     vid.muted = true; vid.playsInline = true; vid.preload = "auto"; vid.src = fileUrl(R.file);
     vid.onerror = () => SP.unplayable?.(box, R.file, { what: "This render", ready: () => box.isConnected && draw($("#main")) });
     box.append(vid);
+  } else if (P.making) {
+    box.append(window.Making.box(P.making));
   } else {
     box.append(h(`<div class="fv-nofile"><b>Nothing to show yet</b><span>${esc(SP.Ai)} hasn't rendered ${esc(P.title)}. <code>${esc(SP.cmd("film", "render", P.slug))}</code></span></div>`));
   }
@@ -1365,8 +1379,8 @@ function setSideOpen(on) { sideOpen = on; store.set("cr.fvSide", on); $(".fscree
 function paintTop() {
   const end = document.getElementById("tabs-view"); if (!end || !P || !$(".fscreen")) return;
   const names = TABS().map((t) => t.label).join(" and ");
-  end.innerHTML = `<button class="fv-xbtn" data-a="export"></button><button class="fv-colbtn ${sideOpen ? "on" : ""}" data-a="side" title="${sideOpen ? "Hide" : "Show"} ${esc(names)} (${KB.get("fvSide").map(KB.label).join(" or ")})">${icon("panel-right")}</button>`;
-  $('[data-a="export"]', end).onclick = () => exportSheet();
+  end.innerHTML = `${P.making ? "" : `<button class="fv-xbtn" data-a="export"></button>`}<button class="fv-colbtn ${sideOpen ? "on" : ""}" data-a="side" title="${sideOpen ? "Hide" : "Show"} ${esc(names)} (${KB.get("fvSide").map(KB.label).join(" or ")})">${icon("panel-right")}</button>`;
+  $('[data-a="export"]', end)?.addEventListener("click", () => exportSheet());
   $('[data-a="side"]', end).onclick = () => setSideOpen(!sideOpen);
   paintExport();
 }
@@ -1689,7 +1703,7 @@ function download(file) {
 let xSheet = null;
 const webLink = (x) => (x?.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="Open ${esc(x.url)}">${esc(x.link || "Learn more")}</a>` : "");
 async function exportSheet() {
-  if (!P || exporting || xSheet) return;
+  if (!P || P.making || exporting || xSheet) return;
   const slug = P.slug, film = current(), onScreen = R && !R.live ? R.file : "";
   const sheet = xSheet = h(`<div class="imp-scrim ml xp"><div class="imp-sheet lb-sheet xp-sheet" role="dialog" aria-label="Export">
     <div class="imp-head"><h2>Export</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
@@ -1795,6 +1809,7 @@ function watch() {
     let np; try { np = await call(prodUrl(slug)); } catch { return; }
     if (!P || P.slug !== slug) return;
     livePins(np);
+    if (P.making) { keepMaking(np); pollT = setTimeout(poll, 1200); return; }
     let repaint = false;
     for (const b of P.beats) { const nb = np.beats.find((x) => x.id === b.id); if (nb && (nb.status !== b.status || nb.changed !== b.changed || JSON.stringify(nb.refs) !== JSON.stringify(b.refs) || nb.copy !== b.copy)) { Object.assign(b, { status: nb.status, changed: nb.changed, refs: nb.refs, copy: nb.copy, in_film: nb.in_film, review: nb.review }); repaint = true; } }
     if (repaint) { paintScenes(); paintWords(); if (fold === "words") paintFold(); }
@@ -1812,7 +1827,24 @@ function watch() {
       paintTransport();
     }
   };
-  pollT = setTimeout(poll, 4000);
+  pollT = setTimeout(poll, P.making ? 1200 : 4000);
+}
+// a film being made, drawn again where it changed and nowhere else (a plug-in's chat beside it is left alone): its
+// scenes as they are written, the status on the stage, and the film itself once there is something to play
+function keepMaking(np) {
+  const was = JSON.stringify([P.making, P.beats.map((b) => [b.id, b.title, b.start, b.end, b.copy, b.in_film])]);
+  const now = np.making?.stage === "ready" ? null : np.making || null;
+  if (was === JSON.stringify([now, np.beats.map((b) => [b.id, b.title, b.start, b.end, b.copy, b.in_film])]) && now) return;
+  Object.assign(P, { beats: np.beats, duration: np.duration, format: np.format, renders: np.renders, code_t: np.code_t, title: np.title, warnings: np.warnings, making: now });
+  seenRenders = Object.fromEntries(P.renders.map((r) => [r.file, r.mtime]));
+  sel = Math.min(sel, Math.max(0, P.beats.length - 1));
+  $(".fscreen")?.style.setProperty("--ar", aspect());
+  if (!now) { R = canLive() ? liveRender() : P.renders[0] || null; mountFilm(); loadSound(); }
+  else if (vid) { if (vid.live) vid.reload(); }   // (the person chose to play what there is)
+  else if ($("#fv-screen .mk")) window.Making.update(now);
+  else mountFilm();
+  paintTracks(); paintTransport(); paintStage(); paintTop(); layoutStage(); if (fold === "words" || fold === "versions") paintFold();
+  announce();
 }
 function livePins(np) {
   const key = (l) => JSON.stringify((l || []).map((x) => [x.id, x.status, x.note, x.t, x.sent_at, (x.replies || []).length]));

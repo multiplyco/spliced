@@ -12,6 +12,7 @@ let name = "";            // the board's name; "" while nothing is in it yet
 let draft = null;         // the unsaved sketch
 let sel = -1, stageObs = null, tabStop = null, sideTab = null, said = "", building = false;
 let saving = null;        // the request that makes the board, until the screen moves to another sketch
+let given = null;         // what this empty film was started with (SP.newFilm({prompt, profile, template}))
 
 const fresh = () => ({ items: [], style: "", brief: {} });
 const board = () => (name ? boards()[name] || fresh() : draft);
@@ -114,8 +115,12 @@ function render(main, parts) {
     main.innerHTML = `<div class="empty">No storyboard called <b>${esc(wanted)}</b> here. <a href="#/studio"><b>Studio</b></a></div>`;
     return;
   }
-  if (!wanted && (name || !draft)) { draft = fresh(); said = ""; }
+  const start = !wanted && SP.sketch.pending;
+  SP.sketch.pending = null;
+  if (!wanted && (name || !draft || start)) { draft = fresh(); said = ""; given = null; }
+  if (wanted !== name) given = null;
   if (wanted !== name) { sel = -1; said = ""; saving = null; }
+  if (start) { given = start; draft.style = start.profile || ""; said = start.prompt || ""; }
   name = wanted;
   if (sel < 0 || sel >= items().length) sel = items().length ? 0 : -1;
   document.body.classList.add("fv-on");
@@ -137,7 +142,20 @@ function render(main, parts) {
   paint(); paintSide();
   stageObs = new ResizeObserver(layout); stageObs.observe($(".fv-stage", el));
   if (name) madeAlready(name);
+  if (start) handOver(start);
 }
+// what New film was started with goes to a plug-in's AI ("film.prompt"); with none taking it, it waits in the composer
+function handOver(start) {
+  const detail = { prompt: start.prompt || "", profile: start.profile || "", template: start.template || "", becomes: (slug) => SP.sketch.becomes(slug) };
+  for (const fn of SP.slots("film.prompt")) { try { if (fn(detail) === true) { said = ""; const ta = $(".sk-screen .sk-composer textarea"); if (ta) ta.value = ""; return; } } catch (e) { console.error(e); } }
+}
+// SP.sketch.becomes: the empty film is now this film; its screen takes its place
+SP.sketch.becomes = (slug) => {
+  if (!shown() || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(String(slug))) return false;
+  api.becomes(String(slug));
+  return true;
+};
+document.addEventListener("sp:new-film", () => { if (shown()) render($("#main"), ["new"]); });
 // a storyboard that has become a film opens as the film
 async function madeAlready(of) {
   let films = []; try { films = await (await fetch("/api/productions")).json(); } catch { return; }
@@ -275,7 +293,7 @@ function paintTop() {
 }
 
 /* ---------- the right column: your AI, or a plug-in's tab made for a sketch (SP.filmTab with sketch: true) ---------- */
-const current = () => ({ sketch: true, slug: "", title: title(), board: name, profile: board().style || "", scenes: items().map((it, i) => ({ n: i + 1, id: it.uid, title: clipName(it), copy: it.copy || "", refs: it.id ? [it.id] : [] })) });
+const current = () => ({ sketch: true, slug: "", title: title(), board: name, profile: board().style || "", prompt: given?.prompt || "", template: given?.template || "", scenes: items().map((it, i) => ({ n: i + 1, id: it.uid, title: clipName(it), copy: it.copy || "", refs: it.id ? [it.id] : [] })) });
 function paintSide() {
   const own = { id: "ai", label: "Your AI", title: `Describe the film to ${SP.ai}` };
   const plugs = SP.filmTabs().filter((t) => t.sketch);

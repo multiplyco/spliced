@@ -684,7 +684,7 @@ function renderBase(hash) {
   if (view !== "scenes") closeFpop();
   if (path !== lastPath) { $("#main").scrollTop = 0; lastPath = path; }
   $("#main").dataset.view = view;
-  build.stop(); window.FilmView?.stop(); window.SketchView?.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
+  build.stop(); window.FilmView?.stop(); window.Making?.stop(); window.SketchView?.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
   for (const v of SP.views()) { try { v.stop?.(); } catch (e) { console.error(e); } }   // (a plug-in's view: SP.view)
   filmHero = null;
   // a film gets the whole window: the sidebar folds as one opens and comes back as it closes (as the person left it)
@@ -721,6 +721,13 @@ function moved(hash) {
   if (!t) return;
   if (under) t.base = hash; else { t.hash = hash; noteRecent(hash); }
   saveTabs(); paintTabs();
+}
+// the empty film is now a film (SP.sketch.becomes): its screen takes New film's place in the same history entry, so
+// Back goes where it did from New film
+function becomes(slug) {
+  window.Making.expect(slug);
+  location.replace(`#/studio/${encodeURIComponent(slug)}`);
+  setTimeout(() => { const t = tabs && curTab(); if (!t) return; t.back = (t.back || []).filter((x) => !/^#\/new(?=$|[/?])/.test(x)); saveTabs(); paintTabs(); }, 0);
 }
 // a plug-in's view (SP.view): drawn into the main area; one that fails says so in a sentence and leaves the app as it is
 function plugView(v, parts) {
@@ -2515,7 +2522,7 @@ function forgetFilm(slug) {
 
 /* ---------- Studio's grid (build.js) and New film (sketch.js) ---------- */
 window.SketchView = window.SketchScreen({ h, esc, $, toast, copy: (t, m) => copy(t, m), menu: (...a) => menu(...a), BY_KEY, FILMS, fileUrl,
-  send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), flash: ui.flash, retab: () => paintTabs(), moved: (hash) => moved(hash), titled: (slug, title) => (prodTitles[slug] = title) });
+  becomes: (slug) => becomes(slug), send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), flash: ui.flash, retab: () => paintTabs(), moved: (hash) => moved(hash), titled: (slug, title) => (prodTitles[slug] = title) });
 const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl, deleteFilm: (slug, title, after) => deleteFilm(slug, title, after), renameFilm: (slug, title, after) => renameFilm(slug, title, after),
   sketches: (films) => window.SketchView.list(films), away: () => ELSE.boards.filter((x) => !state.boards[x.name]), openAway: (name) => openAway(name) });
 // the film screen (filmview.js): #/studio/<slug>. An old #/classic/<slug> address opens it too

@@ -64,6 +64,7 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
        (sent and DELETE also take scene:<beat>, words:<beat>, sound:<id>: a scene's note, changed words, a sound note)
   POST /api/productions/<slug>/seen {beats: {id: epoch}}  (scenes watched; GET /api/productions serves "new" and "looked" per film)
   PATCH .../beats/<id> {status?, review?, copy?, vo?, refs?, by?}   (approved locks the scene: locked_at, locked_by)
+  GET  /api/productions/<slug>/making   how far a film being made has come, also before there is one
   POST /api/productions/<slug>/rename {title}   another title for a film (spliced film rename)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
   POST /api/assets/upload (raw file; X-Filename, X-Film)   the person's own files into a film (from the computer)
@@ -397,7 +398,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         m = re.fullmatch(r"/api/productions/([\w.-]+)", url.path)
         if m:
             p = film.production(m.group(1))
+            if p and not p["renders"]:   # nothing rendered: how far it has come, for the stage to say
+                p["making"] = film.making(m.group(1), p)
             return self._json(200, p) if p else self._json(404, {"error": f"no film called {m.group(1)}"})
+        m = re.fullmatch(r"/api/productions/([\w.-]+)/making", url.path)
+        if m:   # a film that may not be there yet: how far it has come (film.making)
+            try:
+                paths.reload_folders()
+                return self._json(200, film.making(m.group(1)))
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
         m = re.fullmatch(r"/api/productions/([\w.-]+)/export", url.path)
         if m:   # what the Export sheet shows (film.export_info): the sizes, the length, whether the render on screen will do
             try:

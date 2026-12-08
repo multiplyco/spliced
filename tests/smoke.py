@@ -1089,6 +1089,64 @@ def main():
                   order == ["smoke-after", "side"] and kept and away, f"{order} {kept} {away}")
             page.evaluate("() => document.getElementById('smoke-after').style.display = 'none'")
 
+            # a film being made: opened before there is anything of it, then its files appear one by one
+            sys.path.insert(0, os.path.join(REPO, "spliced"))
+            import hfkit
+            page.evaluate("h => { location.hash = h }", "#/studio/holiday-offer")
+            page.wait_for_selector(".mk-screen .mk b", timeout=10000)
+            page.evaluate("() => { window.__stayed = 1; SP.film.status('holiday-offer', 'Reading the website') }")
+            first = page.evaluate("""() => ({ said: document.querySelector('.mk b').textContent, line: document.querySelector('.mk-plug').textContent, rail: document.querySelectorAll('.mk-screen .fv-rail button').length,
+                none: document.querySelector('#main').innerText.includes('no film called'), tab: document.querySelector('#tabs .tab.on span').textContent })""")
+            check("a film not there yet shows the film screen, waiting, with the plug-in's line, never 'no film called'",
+                  first == {"said": "Waiting for your AI to start", "line": "Reading the website", "rail": 6, "none": False, "tab": "Holiday offer"}, str(first))
+            made = os.path.join(root, "videos", "holiday-offer")
+            os.makedirs(os.path.join(made, "compositions"))
+            says = "t => document.querySelector('.mk b')?.textContent === t"
+            page.wait_for_function(says, arg="Planning the film", timeout=8000)
+            beats = [{"id": "one", "length": 2}, {"id": "two", "length": 2}]
+            put = lambda name, text: open(os.path.join(made, name), "w").write(text)
+            for b in beats:
+                put(f"compositions/{b['id']}.html", hfkit.starter_beat("1280x720", b["id"]))
+            put("index.html", hfkit.starter_index("1280x720", "Holiday offer", "", beats=beats))
+            put("STORYBOARD.md", "---\ntitle: Holiday offer\nformat: 1280x720\n---\n\n## Frame 1: The offer (compositions/one.html)\n- status: todo\n\n## Frame 2: The shop (compositions/two.html)\n- status: todo\n")
+            page.wait_for_function("() => document.querySelectorAll('#fv-trk .fv-sn, .fv-tracks .fv-clip, .fv-tracks [data-i]').length >= 2 && !!document.querySelector('#fv-screen .mk')", timeout=10000)
+            plan = page.evaluate("() => [document.querySelector('.mk b').textContent, document.querySelector('.fv-tracks').innerText.includes('The shop'), document.querySelector('.mk-plug').textContent]")
+            check("once planned, it is the film screen with its scenes on the tracks, still planning", plan == ["Planning the film", True, "Reading the website"], str(plan))
+            written = lambda i: f'<template><div data-composition-id="{i}" data-width="1280" data-height="720"><h1>Written {i}</h1></div><script>window.__timelines["{i}"] = {{ seek() {{}}, duration() {{ return 2; }} }};</script></template>'
+            put("compositions/one.html", written("one"))
+            page.wait_for_function(says, arg="Building scene 2 of 2", timeout=8000)
+            os.makedirs(os.path.join(root, ".cache", "renders"), exist_ok=True)
+            mark = os.path.join(root, ".cache", "renders", "holiday-offer.now")
+            with open(mark, "w") as f:
+                f.write(str(os.getpid()))
+            page.wait_for_function(says, arg="Rendering a first preview", timeout=8000)
+            os.remove(mark)
+            put("compositions/two.html", written("two"))
+            page.wait_for_selector("#fv-screen .bx-live iframe", timeout=10000)
+            check("it says which scene is being written and when it renders, then becomes the film, without a reload",
+                  page.evaluate("() => window.__stayed === 1 && !document.querySelector('.mk') && !!document.querySelector('#tabs-view [data-a=\"export\"]')"), "")
+
+            # New film started with a prompt, and becoming a film
+            page.evaluate("h => { location.hash = h }", "#/moments")
+            page.wait_for_timeout(300)
+            page.evaluate("() => { window.__handle = SP.newFilm({ prompt: 'A holiday offer for the newsletter' }) }")
+            page.wait_for_selector(".sk-screen .sk-composer textarea", timeout=8000)
+            check("SP.newFilm({prompt}) opens New film with the prompt in its composer", page.input_value(".sk-composer textarea") == "A holiday offer for the newsletter", page.input_value(".sk-composer textarea"))
+            page.evaluate("() => { SP.slot('film.prompt', (o) => { if (!window.__take) return false; window.__got = { prompt: o.prompt, profile: o.profile, template: o.template }; window.__becomes = o.becomes; return true }) }")
+            page.evaluate("() => { window.__take = true; window.__handle = SP.newFilm({ prompt: 'Again', template: 'offer', profile: 'none' }) }")
+            page.wait_for_function("() => window.__got && document.querySelector('.sk-composer textarea')?.value === ''", timeout=8000)
+            check("a plug-in takes the prompt (film.prompt), with the profile and the template", page.evaluate("() => window.__got") == {"prompt": "Again", "profile": "none", "template": "offer"}, str(page.evaluate("() => window.__got")))
+            went = page.evaluate("() => window.__handle.becomes('second-offer')")
+            page.wait_for_selector(".mk-screen", timeout=5000)
+            at = page.evaluate("() => [location.hash, !!document.querySelector('.sk-screen')]")
+            page.click('#tabs [data-a="back"]')
+            page.wait_for_function("() => location.hash !== '#/studio/second-offer'", timeout=5000)
+            back = page.evaluate("() => location.hash")
+            check("becomes(slug) turns New film into that film's screen, and Back goes where it did from New film",
+                  went is True and at == ["#/studio/second-offer", False] and back == "#/moments" and page.evaluate("() => window.__becomes('x')") is False, f"{went} {at} {back}")
+            page.evaluate("() => { window.__take = false }")
+            shutil.rmtree(made)
+
             # another site's page: a fetch and a plain form post, both aimed at /api/ops
             other = browser.new_page()
             other.goto(f"http://127.0.0.1:{evil_port}/")

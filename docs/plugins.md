@@ -63,6 +63,10 @@ def allows(capability):
 
 Any plug-in that says `False` turns the capability off, for every command, route and view; a capability nobody turns off stays on. An answer that fails counts as `True`, and is said in Setup. The page reads the answers from `/api/boot.js` and `/api/info` (`SP.allows("stock")`), so a plug-in's own view can say what is missing and why. A person's own files are never affected: uploads, a voice-over they recorded (`voice file ... --source recording`), and a film's words on screen.
 
+## A film being made
+
+Opening a film with nothing to play shows how far it has come, read from its files (`GET /api/productions/<slug>/making`: `{stage, n, m, scenes}`, `stage` being `waiting`, `planning`, `building`, `rendering` or `ready`). Before the film has scenes, the right column's tabs are drawn with `film = {making: true, slug, title, engine, stage, scenes: [{n, id, title, built}]}` and are not drawn again as it changes; the `sp:film-making` event carries the new one. Once it has scenes the film screen takes over and the tabs get the usual `film`.
+
 ## The Export sheet
 
 `SP.slot("film.export", fn)` adds to the sheet Export opens on a film. `fn(film)` gets what `SP.film.current()` gives, is called each time the sheet opens, and returns (or promises) any of these; **Export** in the sheet waits for it:
@@ -117,7 +121,11 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.slot("build.about", fn)` | A few words about the film, at the top of its ⋯ menu |
 | `SP.slot("build.prompt", fn)` | A sentence every prompt the film screen copies for the film carries |
 | `SP.slot("build.new", fn)` | `fn()` returns `{label, title, icon, onclick}`: a button on the empty film (**New film**), another way to start one |
-| `SP.slot("film.new", fn)` | `fn()` returns `true` when the plug-in takes **New film** itself; the app then opens nothing. `SP.newFilm()` is what the app calls |
+| `SP.slot("film.new", fn)` | `fn({prompt, profile, template})` returns `true` when the plug-in takes **New film** itself; the app then opens nothing. The values are what `SP.newFilm` was given, so it is empty from the app's own buttons |
+| `SP.newFilm({prompt, profile, template})` | Opens **New film**, with any of these. Returns `{becomes(slug)}`, or `null` when `film.new` took it |
+| `SP.slot("film.prompt", fn)` | `fn({prompt, profile, template, becomes})`, once New film that was started with any of them is on screen; return `true` to take the prompt (a chat sends it). With nothing taking it, the prompt waits in the screen's own composer. `template` is passed through untouched; the right column's tab also gets `film.prompt` and `film.template` |
+| `SP.sketch.becomes(slug)` | The empty film on screen is now film `<slug>` (also `becomes(slug)` above): its screen takes New film's place at once, in the same history entry, whether or not there is anything of the film yet. `false` when New film is not on screen |
+| `SP.film.status(slug, text)` | Your own line under a film being made (what your AI is doing now), up to 200 characters; `""` takes it away. Kept while the app is open, so it can be set before the film is on screen |
 | `SP.sketch.save({title, brief})` | Saves the empty film's storyboard now, so the plug-in's AI can write into it (`spliced board add`). A promise of the board's name; `null` when New film is not on screen; rejects when it couldn't be saved. `title` (made unique) and `brief` (such as `{notes}`) count only when this call is what saves it. The right column's tab is drawn again with the board |
 | `SP.slot("film.build", fn)` | `fn({film, title, board, engine, dir, prompt})` returns `true` when the plug-in hands **Build the film**'s prompt to its own AI. The film is already made and open; with nothing taking it, the prompt is copied |
 | `SP.slot("collection.menu", fn)` | `fn({name, scenes, prompt})` returns `[{label, icon, title, run}]` for a collection: at the top of its **⋯** menu, and in <kbd>⌘K</kbd> while the collection is on screen. `scenes` is `[{key, t}]`, `prompt` what **Copy for your AI** copies |

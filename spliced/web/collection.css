@@ -171,8 +171,11 @@ a.as-fn:hover { color: var(--splice-text); }
 .pf-page-head .pf-head { align-items: flex-end; flex-wrap: nowrap; gap: 8px; margin-bottom: 28px; }
 .pf-page-head .pf-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pf-name-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.pf-name-row h1 { margin: 0; min-width: 0; }
-.pf-head .pf-name { font: 600 26px/1.15 var(--splice-font-ui); letter-spacing: -0.025em; padding: 0 6px; margin: 0 0 0 -7px; min-width: 4ch; max-width: 100%; border-radius: 7px; }
+.pf-name-row h1 { margin: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, auto); }
+/* the name's field is as wide as the name set in the same type: an unseen copy of it holds the column open */
+.pf-name-row h1::after { content: attr(data-name); grid-area: 1 / 1; height: 0; overflow: hidden; visibility: hidden; white-space: pre; padding: 0 9px; font: 600 26px/1.15 var(--splice-font-ui); letter-spacing: -0.025em; }
+.pf-page-head .pf-head .spacer { display: none; }
+.pf-head .pf-name { font: 600 26px/1.15 var(--splice-font-ui); letter-spacing: -0.025em; padding: 0 6px; margin: 0 0 0 -7px; grid-area: 1 / 1; width: 100%; min-width: 4ch; border-radius: 7px; }
 .pf-head .pf-def { flex: none; padding: 3px 6px; border-radius: 5px; background: var(--splice-bg-raised); box-shadow: inset 0 0 0 1px var(--splice-border); color: var(--splice-text-secondary); font: 500 11px/1 var(--splice-font-ui); }
 .pf-head .pf-def[hidden] { display: none; }
 .pf-head .pf-about { width: min(620px, 100%); margin: 6px 0 0 -7px; padding: 2px 6px; border-radius: 6px; font: 400 13.5px/1.45 var(--splice-font-ui); color: var(--splice-text-tertiary); }

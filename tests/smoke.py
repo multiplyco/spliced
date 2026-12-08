@@ -1591,6 +1591,10 @@ def main():
             page.fill(".pf-add input", "Never bounce the logo")
             page.press(".pf-add input", "Enter")
             page.wait_for_function("() => document.querySelector('.pf-rules li > span')?.innerText.startsWith('Never bounce the logo')", timeout=5000)
+            whole = page.evaluate("""async () => { const i = document.querySelector('.pf-name'), was = i.value, out = [];
+                for (const name of ['Acme', 'Mmmmmmmm', 'il', was]) { i.value = name; i.dispatchEvent(new Event('input', { bubbles: true })); await document.fonts.ready; out.push(i.scrollWidth <= i.clientWidth); }
+                return out; }""")
+            check("a profile's name has room for all of it, wide letters too", whole == [True] * 4, str(whole))
             check("a rule added on the profile's page is kept in the profile", [r["text"] for r in next(x for x in get(base + "/api/profiles")["profiles"] if x["slug"] == "smoke-look")["rules"]] == ["Never bounce the logo"])
             page.hover(".pf-rules li")
             page.click('.pf-rules li [title="Forget this rule"]')

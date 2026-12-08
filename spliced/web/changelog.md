@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.8.0 2026-12-08 -->
+
 ## New profile in one step
 2026-12-08
 *The sheet opens at once.*

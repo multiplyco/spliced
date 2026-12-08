@@ -456,6 +456,40 @@ def plugin_seams(browser, tmp, env):
         check("an error toast looks different from a done toast", t["err"] and t["text"].startswith("The stand-in has nothing to do") and t["dot"] != done, str(t) + " vs " + done)
         page.evaluate("() => window.crToast(\"Couldn't open it: gone\")")
         check("a toast that says it couldn't is an error without being told", page.evaluate("() => document.querySelector('#toast').classList.contains('err')"), "")
+        # allows("folder") and allows("finder"): the film's folder and its renders in Finder leave the menus and ⌘K
+        def files_offered():
+            page.reload()
+            page.wait_for_selector('#tabs-view [data-a="export"]', timeout=10000)
+            page.wait_for_selector('[data-a="more"]', timeout=10000)
+            page.wait_for_timeout(800)
+            page.click('#tabs-view [data-a="more"], .fv-tr [data-a="more"]')
+            page.wait_for_selector(".menu button", timeout=3000)
+            screen = page.evaluate("() => document.querySelector('.menu').innerText")
+            page.keyboard.press("Escape")
+            page.keyboard.press("Meta+k")
+            page.keyboard.type("folder")
+            page.wait_for_timeout(300)
+            palette = page.evaluate("() => document.querySelector('.pal-scrim .cmdk').innerText.includes(\"Open the film's folder\")")
+            page.keyboard.press("Escape")
+            page.evaluate("() => { location.hash = '#/studio' }")
+            tile = '.bx-films .yf-film[href="#/studio/demo"]'
+            page.wait_for_selector(tile, timeout=8000)
+            page.hover(tile)
+            page.click(tile + " .yf-more")
+            page.wait_for_selector(".menu button", timeout=3000)
+            card = page.evaluate("() => document.querySelector('.menu').innerText")
+            page.keyboard.press("Escape")
+            page.evaluate("() => { location.hash = '#/studio/demo' }")
+            said = [("film's folder" in m, "in Finder" in m) for m in (screen, card)]
+            return said + [palette]
+        page.evaluate("() => { location.hash = '#/studio/demo' }")
+        before = files_offered()
+        with open(os.path.join(root, ".cache", "standin-deny"), "w") as f:
+            f.write("folder,finder")
+        after = files_offered()
+        os.remove(os.path.join(root, ".cache", "standin-deny"))
+        check("a plug-in can take the film's folder and Finder out of the menus and ⌘K",
+              before == [(True, True), (True, True), True] and after == [(False, False), (False, False), False], f"{before} then {after}")
         film = ("sandboxed and lacks the 'allow-same-origin'", "Content Security policy")   # the HyperFrames film's own page, in its sandbox (preview.py), not the app
         app_errs = [e for e in errs if not any(x in e for x in film)]
         check("no errors with a plug-in's seams", not app_errs, "; ".join(app_errs[:3]))

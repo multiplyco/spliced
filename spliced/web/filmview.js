@@ -1538,6 +1538,10 @@ function moveToFolder(anchor) {
 function filmMenu(anchor) {
   const extra = SP.slots("film.menu").flatMap((fn) => { try { return fn(current()) || []; } catch (e) { console.error(e); return []; } });
   const about = [P.engine === "hyperframes" ? "HyperFrames" : "Remotion", P.dir, `${P.beats.length} scenes`, P.style ? (P.style === "none" ? "no profile" : `profile ${window.Profiles?.get(P.style)?.name || P.style}`) : "", ...plugged("build.about")].filter(Boolean).join(" · ");
+  const files = [
+    ...(SP.allows("folder") ? [{ value: "folder", html: `${icon("folder-open")}<span class="lbl">Open the film's folder</span>` }] : []),
+    ...(R && !R.live && SP.allows("finder") ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show ${esc(short(R))} in Finder</span>` }] : []),
+  ];
   const items = [
     ...warnings().map((w) => ({ head: true, cls: "warn", html: `${icon("triangle-alert")}<span>${esc(w)}</span>` })),
     { head: true, cls: "about", html: esc(about) },
@@ -1545,8 +1549,7 @@ function filmMenu(anchor) {
     { value: "copytime", html: `${icon("copy")}<span class="lbl">Copy the exact time</span>`, hint: KB.get("fvTime").map(KB.label)[0] },
     ...extra.map((x, i) => (x.sep ? null : { value: `x${i}`, sep: !!extra[i - 1]?.sep, html: `${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span>` })).filter(Boolean),
     ...(window.Folders ? [{ value: "move", html: `${icon("folder")}<span class="lbl">Move to folder…</span>${window.Folders.any?.() ? `<span class="c">${esc(Folders.name(P.folder))}</span>` : ""}` }] : []),
-    { value: "folder", sep: true, html: `${icon("folder-open")}<span class="lbl">Open the film's folder</span>` },
-    ...(R && !R.live ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show ${esc(short(R))} in Finder</span>` }] : []),
+    ...files.map((x, i) => (i ? x : { ...x, sep: true })),
     ...(SP.allows("delete") ? [{ value: "delete", sep: true, danger: true, html: `${icon("trash-2")}<span class="lbl">Delete film…</span>` }] : []),
   ];
   menu(anchor, items, (v) => {
@@ -1838,7 +1841,7 @@ function commands() {
   for (const k of Object.keys(STEM_NAMES)) cmd(`hear-${k}`, `Hear only the ${STEM_NAMES[k].toLowerCase()}`, () => { if (soloOf() !== k) hearOnly(k); }, { when: () => on() && stemKinds().length > 1 && stemKinds().includes(k) });
   cmd("hear-all", "Hear the film's mix again", () => hearAll(), { when: () => on() && stemsOn() });
   cmd("reload", "Reload the plan and renders", () => reload());
-  cmd("folder", "Open the film's folder", () => reveal(P.dir, "open"));
+  cmd("folder", "Open the film's folder", () => reveal(P.dir, "open"), { when: () => on() && SP.allows("folder") });
   for (const f of FOLDS()) if (!f.sep) cmd(`fold-${f.id}`, `Show ${f.label}`, () => setFold(f.id));
   for (const t of TABS()) cmd(`tab-${t.id}`, `Show ${t.label} on the right`, () => setSide(t.id));
 }

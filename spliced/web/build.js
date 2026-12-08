@@ -164,12 +164,14 @@ function yfFilter(btn, list, redraw) {
 /* A film card's ⋯: what can be done to a film from the list (the film screen has the rest) */
 function yfMenu(anchor, p) {
   const l = p.latest;
+  const files = [
+    ...(l && SP.allows("finder") ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show the render in Finder</span>` }] : []),
+    ...(SP.allows("folder") ? [{ value: "code", html: `${icon("folder-open")}<span class="lbl">Open the film's folder</span>` }] : []),
+  ];
   openMenu(anchor, [
     { value: "open", html: `${icon("film")}<span class="lbl">Open the film</span>` },
     ...(window.Folders?.any() ? [{ value: "folder", html: `${icon("folder")}<span class="lbl">Move to folder…</span><span class="c">${esc(Folders.name(p.folder))}</span>` }] : []),
-    { sep: true },
-    ...(l ? [{ value: "finder", html: `${icon("folder-open")}<span class="lbl">Show the render in Finder</span>` }] : []),
-    { value: "code", html: `${icon("folder-open")}<span class="lbl">Open the film's folder</span>` },
+    ...(files.length ? [{ sep: true }, ...files] : []),
     ...(SP.allows("delete") ? [{ sep: true }, { value: "delete", danger: true, html: `${icon("trash-2")}<span class="lbl">Delete film…</span>` }] : []),
   ], (v) => {
     if (v === "open") location.hash = `#/studio/${p.slug}`;

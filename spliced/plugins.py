@@ -317,6 +317,8 @@ CAPABILITIES = {   # what allows(capability) is asked about, and how a refusal s
     "stock": "Pictures and footage from the free libraries (stock) aren't available in this copy of Spliced",
     "voice": "A voice made by a service (generated voice-over) isn't available in this copy of Spliced",
     "delete": "Films can't be deleted in this copy of Spliced",
+    "folder": "A film's folder can't be opened in this copy of Spliced",      # the page only: its menus and ⌘K
+    "finder": "Renders aren't shown in Finder in this copy of Spliced",       # the page only; Export still reveals its file
 }
 
 

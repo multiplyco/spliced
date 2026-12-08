@@ -55,6 +55,8 @@ spliced uploads list
 
 In the Add references sheet, **Add a folder** takes a folder's path, looks inside and tells you what is there before anything happens: how many pictures and GIFs, how many videos. Then one button brings it in.
 
+![A folder of films added: Spliced cuts the film into scenes, your AI writes each one down, and its scenes are in the Library](videos/add-reference.mp4)
+
 - Pictures and GIFs become uploaded references.
 - Videos up to 15 seconds become clips: one moment to borrow.
 - Longer videos become films, cut into scenes like a link you paste.

@@ -7,8 +7,9 @@
 A real library's thumbnails are frames of other people's films, so the README never shows one. This builds a small
 project in a temporary folder from what is ours: the reference film is "Plan it together", the made-up Acme film the
 example film studies (its frames drawn in code by starter/films/splice-explainer/src/demo_frames.py, here animated
-and cut into a video), and the film in production is the example film itself, with the app's own intro.mp4 as its
-render. Then it opens the app on that project in a browser and photographs each view.
+and cut into a video), and the film in production is the example film itself, with its own render (the app's
+intro.mp4 until the Welcome film replaced it, taken from git history and kept in ~/.cache/spliced/). Then it opens the
+app on that project in a browser and photographs each view.
 
   uv run scripts/readme_shots.py               # writes docs/readme/*.jpg and the app's pictures in docs/images/
   uv run scripts/readme_shots.py --keep <dir>  # also leaves the made-up project in <dir>, to open with `spliced open`
@@ -35,6 +36,9 @@ SAVE_W = 1800
 BOARD = "Explainer: borrowed moves"
 END_CARD = 34.6   # a frame of the example film that shows no screen of the app, so it never dates
 FILM = "splice-explainer"
+# The example film's own render: spliced/web/intro.mp4 in the last commit that had it (the Welcome film replaced it
+# after). Read from git, never shipped again; cached outside the repo.
+EXAMPLE_RENDER = ("723ace1", "spliced/web/intro.mp4")
 
 ACME, TEAL, DEEP, CREAM, INK, CORAL, MINT = "#FFB703", "#12A594", "#0E3B43", "#FBF7EF", "#10201F", "#FB6F5C", "#DFF3EE"
 
@@ -235,13 +239,29 @@ def make_project(root, browser):
     write(root, f"remotion/src/films/{FILM}/cues.json", cues)
     render = f"remotion/out/{FILM}-v1.mp4"
     os.makedirs(os.path.join(root, "remotion", "out"), exist_ok=True)
-    shutil.copy(os.path.join(REPO, "spliced", "web", "intro.mp4"), os.path.join(root, render))
+    shutil.copy(example_render(), os.path.join(root, render))
     write(root, f"remotion/out/{FILM}-v1.json", {"slug": FILM, "version": 1, "file": render, "created": "2026-11-20T10:00:00", "scale": 1280 / 1920,
                                                  "beat": None, "span": [0.0, cues["duration"]], "fps": cues["fps"], "note": "first cut",
                                                  "beats": cues["scenes"]})
     subprocess.run(["uv", "run", "-q", os.path.join(REPO, "spliced", "build_library.py")], env={**os.environ, "SPLICED_PROJECT": root},
                    check=True, stdout=subprocess.DEVNULL)
     return frames
+
+
+def example_render():
+    """The example film's render, from git history the first time, then from the cache."""
+    commit, path = EXAMPLE_RENDER
+    cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "spliced", f"example-film-{commit}.mp4")
+    if not os.path.isfile(cache):
+        got = subprocess.run(["git", "-C", REPO, "show", f"{commit}:{path}"], capture_output=True)
+        if got.returncode or not got.stdout:
+            sys.exit(f"The example film's render comes from this repo's history (commit {commit}), and this checkout doesn't "
+                     "have it. Fetch the full history (git fetch --unshallow) and run this again.")
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        with open(cache + ".part", "wb") as fh:
+            fh.write(got.stdout)
+        os.replace(cache + ".part", cache)
+    return cache
 
 
 def free_port():

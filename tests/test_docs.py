@@ -52,6 +52,10 @@ class Docs(unittest.TestCase):
                 self.assertTrue(os.path.isfile(os.path.join(DOCS, path)), f"docs/{name}: {target} is not in docs/")
                 if path.startswith("images/"):
                     self.assertLess(os.path.getsize(os.path.join(DOCS, path)), 250_000, f"docs/{path}: a picture stays below 250 KB")
+                if path.endswith(".mp4"):
+                    self.assertTrue(path.startswith("videos/") or path.startswith("../spliced/web/explainers/"),
+                                    f"docs/{name}: {target}: a clip is in docs/videos/ or is a view's loop in spliced/web/explainers/")
+                    self.assertLess(os.path.getsize(os.path.join(DOCS, path)), 1_000_000, f"docs/{name}: {target}: a clip stays below 1 MB")
 
     def test_every_command_a_page_names_is_one_the_tool_has(self):
         named = re.compile(r"(?<![\w./-])spliced[ \t]+([a-z][a-z-]*)")

@@ -29,6 +29,8 @@ At the top, the profile's name (click it to change it), **Default** beside it wh
 
 Then tell your AI what to change in your own words, and it does; then **Scenes pinned to its look**, which your AI looks at before it builds in the profile, its motion, and what it was drafted from.
 
+![A profile's page: its look, its colours and type, and a rule added for every film made in it](../spliced/web/explainers/profiles.mp4)
+
 ## From a website
 
 Type a website's address under **From a site or files** (or under **Drafted from** on a profile's page), drag a link from your browser onto Profiles, or paste one there. Spliced opens that one page and reads:

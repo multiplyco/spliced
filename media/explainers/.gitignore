@@ -1,0 +1,6 @@
+# Made by the scripts here, never kept: the recordings, the HyperFrames projects written from them, and their renders.
+footage/
+build/
+welcome/*
+!welcome/SPEC.md
+__pycache__/

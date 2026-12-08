@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+  <body>
+    <template>
+      <style>
+        #root { position: absolute; inset: 0; background: var(--cream); font-family: var(--font); color: var(--ink); }
+        #root .card { position: absolute; left: 170px; top: 110px; width: 940px; padding: 34px 44px 26px; box-sizing: border-box; background: #fff; border-radius: 22px;
+                      box-shadow: 0 30px 80px rgba(16,32,31,0.12); }
+        #root .head { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 18px; }
+        #root .row { display: grid; grid-template-columns: 54px 1fr 170px 210px; align-items: center; height: 82px; border-top: 1px solid #EEE9DF; font-size: 28px; }
+        #root .av { width: 40px; height: 40px; border-radius: 50%; color: #fff; font-size: 18px; font-weight: 700; display: grid; place-items: center; }
+        #root .st { font-size: 22px; font-weight: 600; padding: 6px 14px; border-radius: 16px; justify-self: start; }
+        #root .bar { height: 10px; border-radius: 5px; background: #EEE9DF; overflow: hidden; }
+        #root .fill { height: 100%; border-radius: 5px; transform-origin: left center; }
+      </style>
+      <div id="root" data-composition-id="product-reveal" data-width="1280" data-height="720">
+        <div class="card" id="card">
+          <div class="head">Spring launch</div>
+          <div class="row"><i class="av" style="background:var(--teal)">A</i><span>Write the brief</span><span class="st" style="background:#DFF3EE;color:#0E6B5F">Done</span><div class="bar"><div class="fill" data-to="1" style="background:var(--teal)"></div></div></div>
+          <div class="row"><i class="av" style="background:var(--coral)">S</i><span>Book the studio</span><span class="st" style="background:#FFF1D6;color:#8A5A00">This week</span><div class="bar"><div class="fill" data-to="0.7" style="background:var(--amber)"></div></div></div>
+          <div class="row"><i class="av" style="background:var(--amber)">M</i><span>Cut the film</span><span class="st" style="background:#FFF1D6;color:#8A5A00">Next</span><div class="bar"><div class="fill" data-to="0.35" style="background:var(--amber)"></div></div></div>
+          <div class="row"><i class="av" style="background:var(--deep)">J</i><span>Send for review</span><span class="st" style="background:#F1EEE8;color:#5B6664">Planned</span><div class="bar"><div class="fill" data-to="0.1" style="background:var(--coral)"></div></div></div>
+        </div>
+      </div>
+      <script>
+        (() => {
+          const L = Spliced.look, C = L.colors, M = Spliced.motion, root = document.querySelector('[data-composition-id="product-reveal"]');
+          for (const [k, v] of Object.entries({ cream: C.cream, ink: C.ink, teal: C.teal, amber: C.amber, coral: C.coral, deep: C.deep, font: L.font })) root.style.setProperty("--" + k, v);
+          const tl = gsap.timeline({ paused: true });
+          M.enter(tl, root.querySelector("#card"), 0, { move: "rise", build: true });
+          M.enter(tl, root.querySelectorAll(".row"), 0.25, { move: "rise", role: "ui", stagger: true });
+          root.querySelectorAll(".fill").forEach((f, i) => M.tween(tl, f, { scaleX: 0 }, { scaleX: Number(f.dataset.to) }, 0.6 + i * 0.12, "ui"));
+          M.camera(tl, root.querySelector("#card"), { scale: 1 }, { scale: 1.04 }, 0.4, 3.1);
+          window.__timelines["product-reveal"] = tl;
+        })();
+      </script>
+    </template>
+  </body>
+</html>

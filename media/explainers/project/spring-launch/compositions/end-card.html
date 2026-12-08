@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+  <body>
+    <template>
+      <style>
+        #root { position: absolute; inset: 0; background: var(--cream); overflow: hidden; font-family: var(--font); }
+        #root .sweep { position: absolute; left: -10%; top: 0; width: 120%; height: 100%; background: linear-gradient(100deg, transparent 20%, var(--coral) 50%, transparent 80%); opacity: 0.0; }
+        #root h1 { position: absolute; left: 0; right: 0; top: 268px; margin: 0; text-align: center; color: var(--ink); font-size: 96px; font-weight: 700; letter-spacing: -0.04em; }
+        #root .lock { position: absolute; left: 0; right: 0; top: 410px; display: flex; justify-content: center; align-items: center; gap: 14px; font-size: 40px; font-weight: 700; color: var(--ink); letter-spacing: -0.03em; }
+        #root .gem { width: 26px; height: 26px; border-radius: 5px; background: var(--amber); transform: rotate(45deg); }
+      </style>
+      <div id="root" data-composition-id="end-card" data-width="1280" data-height="720">
+        <div class="sweep" id="sweep"></div>
+        <h1 id="title">Plan it together.</h1>
+        <div class="lock" id="lock"><i class="gem"></i>acme</div>
+      </div>
+      <script>
+        (() => {
+          const L = Spliced.look, C = L.colors, M = Spliced.motion, root = document.querySelector('[data-composition-id="end-card"]');
+          for (const [k, v] of Object.entries({ cream: C.cream, ink: C.ink, amber: C.amber, coral: C.coral, font: L.font })) root.style.setProperty("--" + k, v);
+          const tl = gsap.timeline({ paused: true });
+          M.tween(tl, root.querySelector("#sweep"), { x: -900, opacity: 0.55 }, { x: 900, opacity: 0.25 }, 0, "camera");
+          M.enter(tl, root.querySelector("#title"), 0.1, { move: "blur" });
+          M.enter(tl, root.querySelector("#lock"), 0.7, { move: "rise" });
+          window.__timelines["end-card"] = tl;
+        })();
+      </script>
+    </template>
+  </body>
+</html>

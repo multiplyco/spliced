@@ -22,6 +22,8 @@ Studio holds your films. Open one to watch it, see it next to what it borrows fr
 
 With none of these, it says how many scenes the film has and when it was last rendered (hover the line for that, and the render's file, when there is more to say).
 
+![Studio: every film you are making, and one your AI is still building](../spliced/web/explainers/build.mp4)
+
 The heading has three controls:
 
 - **Search Studio** finds a film by its name, a beat or a note.
@@ -40,6 +42,8 @@ The **⋯** on a film's picture opens it, renames it, shows its render or its fo
 
 Open a film and it plays large in the middle, and the sidebar folds away to give it the room (it comes back when you leave the film; the button at the start of the title row opens it meanwhile). Beside the film, at about half its size, is the scene it borrows from the Library, playing in step, so you see both at the same moment. Right under the film are play, the time and the version. A render is a video file made from the film as it stands, and each new one gets a version number, shown beside the time (**v4**).
 
+![A film open beside the scene it borrows; a click on a scene goes straight to it](../spliced/web/explainers/build-film.mp4)
+
 A HyperFrames film plays live from its code, as it is now, and **Live** shows beside the time. Pick a render in Versions to play that instead; the film opens on your last choice. See [Watch it live before it is rendered](rendering.md#watch-it-live-before-it-is-rendered).
 
 Across the foot of the screen are its tracks: a ruler, the notes, the **Scenes**, the **Words** on screen, and the **Music**, drawn as its waveform, with a mark at every cut (amber when the cut misses the beat). An **Effects** line shows when the film has sound effects. Click or drag anywhere on the tracks to move through the film. On the left is a rail of foldouts, with [Controls](#controls) at its foot, and on the right is the **Notes** column. The button at the right end of the title row, beside **Export**, hides that column (<kbd>⌘J</kbd>).
@@ -47,6 +51,8 @@ Across the foot of the screen are its tracks: a ruler, the notes, the **Scenes**
 ## While it is being made
 
 A film your AI is still making opens like any other, also before there is anything of it. While there is nothing to look at, the picture is a spinner with how far it has come: **Waiting for your AI to start**, **Planning the film**, **Building scene 2 of 5**, **Rendering a first preview**. Its scenes show on the tracks as they are planned and written. As soon as there is something to see (a HyperFrames film's first written scene, or a first render) the picture is the film, and a **Building** pill in its top-right corner says where your AI is; point at it for the whole line. The pill goes when the film is complete, or when nothing has changed for a few minutes. **Export** shows once the film is complete.
+
+![Build the film: Planning, then each scene showing as it is written, then the film plays](videos/building.mp4)
 
 A HyperFrames film is complete once all its scenes are written, a Remotion film once it has a render.
 
@@ -59,6 +65,8 @@ Under the reference is its film and scene, **Breakdown** (what the scene does, s
 ## Leave a note
 
 Click the picture: a note at that spot and that moment. Write it and press <kbd>Enter</kbd>; it is saved on the film at once, with its scene, frame, version and spot, so your AI knows exactly where you mean. Its number sits on the picture while that moment plays, and as a dot above the scene. <kbd>N</kbd> leaves one at the playhead. Drag across the ruler to leave one on a stretch of time.
+
+![A click on the picture, a note typed, and it is saved on the film](videos/notes.mp4)
 
 Drag a picture from the Assets foldout onto the film to leave a note that uses it there.
 
@@ -95,6 +103,8 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 **Export**, at the right end of the title row while a film is open, or <kbd>⌘E</kbd>, asks which size you want: **720p**, **1080p** or **4K** where the film's size allows, and the film's own, each with its pixels. The film's own is picked. Under them is how long the film is.
 
 Press **Export** in the sheet to save the video. If the render on screen is already that size it is saved as it is; otherwise the whole film is rendered first, and the button in the title row shows how far it has come while you keep working. In the Mac app the file goes into your Downloads folder and is shown in Finder; in a browser it downloads. <kbd>Esc</kbd> closes the sheet.
+
+![Export: pick a size, and the film renders, then downloads](videos/export.mp4)
 
 Remotion films render at any of these sizes. A HyperFrames film renders larger only by a whole multiple, so one made at 720p has no 1080p, and a shape other than 16:9, 9:16 or square has no larger size; a smaller size is the full render scaled down.
 

@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## See it done
+2026-12-08
+*A new welcome film, and a short loop in each "?".*
+
+The welcome now plays a minute of the app itself: a film added and cut into scenes, a scene studied and kept, a new film laid out, built by your AI, compared with what it borrows, given a note and exported. The **?** beside a view's title now shows that view doing its one thing, in a short silent loop above the words.
+
 ## A profile's name shows whole
 2026-12-08
 *The last letter is no longer cut off.*

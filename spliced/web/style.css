@@ -1801,6 +1801,7 @@ html:not(.dark) .su-row.s-missing .su-state { color: #9A5B00; }
 .explain p b { color: var(--foreground); font-weight: 500; }
 .explain > .linkish { font-size: 12.5px; }
 .ex-loop { display: block; width: 100%; aspect-ratio: 16 / 9; margin-bottom: 12px; border-radius: 8px; }
+.explain:has(.ex-loop) { width: 440px; }
 
 /* ---------- stacks: the frames of one render as one card (assets.js, build.js) ---------- */
 .as-tile.stack .th { overflow: visible; box-shadow: 5px -5px 0 -1px var(--background), 5px -5px 0 0 var(--border-strong), 10px -10px 0 -1px var(--background), 10px -10px 0 0 var(--border); margin: 10px 10px 0 0; }

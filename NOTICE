@@ -7,8 +7,9 @@ spliced/web/icons.js, licensed under the ISC License:
   Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
   All other copyright (c) for Lucide are held by Lucide Contributors 2022.
 
-The introduction film (spliced/web/intro.mp4) and the example film in starter/ show Spliced itself, rebuilt in
-code, and the frames of a made-up film drawn for the example; no frame of a real film is in them. They are
+The introduction film (spliced/web/intro.mp4), the explainer loops (spliced/web/explainers/, docs/videos/) and the
+example film in starter/ show Spliced itself, recorded or rebuilt in code, and the frames of a made-up film drawn for
+the example; no frame of a real film is in them. They are
 included to introduce Spliced and to learn from, and are not covered by the code's licence for other uses. Their
 music and sound effects were made with ElevenLabs.
 

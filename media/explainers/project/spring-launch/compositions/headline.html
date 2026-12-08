@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+  <body>
+    <template>
+      <style>
+        #root { position: absolute; inset: 0; background: #05080A; overflow: hidden; font-family: var(--font); }
+        #root .glow { position: absolute; width: 760px; height: 760px; border-radius: 50%; filter: blur(110px); opacity: 0; }
+        #root .g1 { background: var(--teal); left: -120px; top: 420px; }
+        #root .g2 { background: var(--amber); left: 330px; top: 470px; }
+        #root .g3 { background: var(--coral); left: 720px; top: 430px; }
+        #root h1 { position: absolute; left: 0; right: 0; top: 250px; margin: 0; text-align: center; color: #fff; font-size: 84px; line-height: 1.02; font-weight: 700; letter-spacing: -0.035em; }
+      </style>
+      <div id="root" data-composition-id="headline" data-width="1280" data-height="720">
+        <div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div>
+        <h1 id="title">Launch day,<br>planned together</h1>
+      </div>
+      <script>
+        (() => {
+          const L = Spliced.look, C = L.colors, M = Spliced.motion, root = document.querySelector('[data-composition-id="headline"]');
+          for (const [k, v] of Object.entries({ teal: C.teal, amber: C.amber, coral: C.coral, font: L.font })) root.style.setProperty("--" + k, v);
+          const tl = gsap.timeline({ paused: true });
+          M.words(tl, root.querySelector("#title"), 0.05);
+          M.tween(tl, root.querySelectorAll(".glow"), { y: 220, opacity: 0 }, { y: 0, opacity: 0.85 }, 0.2, "camera");
+          M.camera(tl, root.querySelectorAll(".glow"), { x: 0 }, { x: -60 }, 0.2, 3.3);
+          window.__timelines["headline"] = tl;
+        })();
+      </script>
+    </template>
+  </body>
+</html>

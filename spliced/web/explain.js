@@ -6,7 +6,7 @@
    film word is marked with SP.term so its meaning is one hover away.
 
    A short loop can sit beside the words: when the app ships web/explainers/<key>.mp4 the server names it in
-   SPLICED.explainers and it plays, silent and looping. None ships yet.
+   SPLICED.explainers and it plays, silent and looping. They are made by media/explainers/ (its README.md).
 
    Views don't call this (the film screen draws its own rail, so it asks for the button). It watches the main area
    and puts the "?" in whatever heading the view drew, so a new view needs only an entry in VIEWS. */

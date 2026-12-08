@@ -1,0 +1,157 @@
+{
+ "_note": "The Welcome film. Each scene: a take in footage/, the spans of it kept (seconds into the take), and its words (a line, and a quieter line under it). Scenes overlap by 0.4 s. The score is the example film's, cut on its bar lines (2 s at 120 BPM): its final hit, 16 s into the last part, lands on the end card, so the scenes' lengths add up to 79.5 s (see README.md).",
+ "scenes": [
+  {
+   "id": "hook",
+   "take": "scenes",
+   "spans": [
+    [
+     0.3,
+     6.7
+    ]
+   ],
+   "morph": 1.6,
+   "words": [
+    "Films you love, cut into scenes.",
+    "Spliced is where you study them and make your own."
+   ]
+  },
+  {
+   "id": "add",
+   "take": "add-reference",
+   "spans": [
+    [
+     0.6,
+     9.4
+    ],
+    [
+     12.4,
+     13.8
+    ],
+    [
+     17.7,
+     21.9
+    ]
+   ],
+   "words": [
+    "Add a film you like.",
+    "It is cut into scenes, and your AI writes each one down."
+   ]
+  },
+  {
+   "id": "study",
+   "take": "scene",
+   "spans": [
+    [
+     0.9,
+     9.3
+    ]
+   ],
+   "words": [
+    "Study any scene.",
+    "What is on screen, how it moves, and how to make it."
+   ]
+  },
+  {
+   "id": "keep",
+   "take": "collection",
+   "spans": [
+    [
+     1.4,
+     8.9
+    ]
+   ],
+   "words": [
+    "Keep the ones you like.",
+    "A collection is a mood board."
+   ]
+  },
+  {
+   "id": "layout",
+   "take": "new",
+   "spans": [
+    [
+     2.6,
+     12.8
+    ]
+   ],
+   "whoosh": true,
+   "words": [
+    "Lay out your film.",
+    "Borrow a scene from the Library for each one."
+   ]
+  },
+  {
+   "id": "build",
+   "take": "building",
+   "spans": [
+    [
+     0.6,
+     12.8
+    ]
+   ],
+   "words": [
+    "Your AI builds it.",
+    "Each scene shows as it is written."
+   ]
+  },
+  {
+   "id": "beside",
+   "take": "building",
+   "spans": [
+    [
+     14.2,
+     20.4
+    ]
+   ],
+   "whoosh": true,
+   "words": [
+    "Every scene beside the one it borrows.",
+    "In step, so you can compare them."
+   ]
+  },
+  {
+   "id": "note",
+   "take": "notes",
+   "spans": [
+    [
+     4.4,
+     13.6
+    ]
+   ],
+   "words": [
+    "Click the picture to leave a note.",
+    "It goes straight to your AI."
+   ]
+  },
+  {
+   "id": "export",
+   "take": "export",
+   "spans": [
+    [
+     0.6,
+     5.6
+    ]
+   ],
+   "words": [
+    "Then export it.",
+    "A video file, ready to share."
+   ]
+  }
+ ],
+ "end": 4.4,
+ "score": [
+  [
+   0,
+   32
+  ],
+  [
+   0,
+   28
+  ],
+  [
+   16,
+   36.4
+  ]
+ ]
+}

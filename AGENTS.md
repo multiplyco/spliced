@@ -47,6 +47,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `starter/films/` | Example films `spliced kit starter` adds to a project (outside the package: a checkout, the npm package and the Mac app carry it). Each has a `starter.json` |
 | `package.json`, `bin/spliced.js` | The npm package `spliced-app`: the `spliced/` package plus a Node launcher that finds a Python (or uv) and runs it. Under npx it sets `SPLICED_VIA`, so what Spliced writes for agents names `npx -y spliced-app` |
 | `mac/` | The Mac app: a native window per project around the same server and page (`mac/README.md`). Swift, built by `mac/build.sh` |
+| `media/explainers/` | The sources of the Welcome film, the "?" loops and the docs' clips: the real app recorded on a made-up project, then composed with HyperFrames (`README.md` there) |
 | `tests/` | Unit tests, `smoke.py` (a real browser), and `fixture/`, the tiny project they run on. `perf.py` measures the app on a synthetic library of 600 and 5,000 scenes |
 | `scripts/readme_shots.py`, `docs/readme/` | The README's and the docs' pictures of the app, taken on a made-up project (the example film's made-up Acme film), never a real library |
 | `docs/` | The docs: how to use Spliced, one Markdown page per file, pictures in `docs/images/` (`docs/README.md`). spliced.video/docs renders this folder at the released version |
@@ -99,10 +100,11 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   someone who has never edited a film; a plug-in's view brings its own, `SP.view`'s `explain`). Views don't call it; it puts a "?" in the view's heading (the film screen's on its rail) that opens it. A loop can
   sit beside the words when `web/explainers/<key>.mp4` exists.
 - **The introduction film ships with the app**: `spliced/web/intro.mp4`, with `intro.jpg` as its first frame. The welcome
-  plays it beside the three steps. It is the example film (`starter/films/splice-explainer`) rendered and scaled to
-  1280 wide, near 2 MB. It shows only what is made up or ours: the app rebuilt in code, the frames of a film that
-  doesn't exist (`demo_frames.py` draws them), and the kit's own moves. No frame of a real film, no real company.
-  A change to the example film means a new cut of this file.
+  plays it beside the three steps. It is the real app, recorded on a made-up project and composed with HyperFrames
+  (`media/explainers/`, whose README says how to make it again), 1280 wide, under 4 MB. The "?" loops
+  (`web/explainers/`) and the docs' clips (`docs/videos/`) are made there too. They show only what is made up or ours:
+  the made-up Acme project, the frames of a film that doesn't exist (`demo_frames.py` draws them), and the example
+  film's score. No frame of a real film, no real company. A change to a view they show means a new cut.
 - **Nothing in the repo is one company's.** No brand, product word, person, private path or link into someone's
   account, in the tool, the kit, the example film, the tests or the docs; examples use made-up names (Acme, Globex).
   The names it must not hold are hashes in `tests/support.py` (`named`), and `tests/test_guard.py` checks every

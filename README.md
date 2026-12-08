@@ -142,7 +142,7 @@ Library: Moves, From the film kit), recipes for craft and sound, and a set of UI
 ```bash
 spliced kit install              # into remotion/, with its packages (Remotion, React) from npm
 spliced kit packages             # a clone without them: install them (opening the project in Spliced does it too)
-spliced kit starter              # the example film (Spliced's own introduction), to read, render and borrow from
+spliced kit starter              # the example film (a film about Spliced), to read, render and borrow from
 spliced kit update               # after updating Spliced: its files replaced with the new ones
 ```
 

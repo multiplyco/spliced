@@ -30,7 +30,7 @@ Spliced's film kit lives in your project's `remotion/` folder. A film asks for a
 
 ```bash
 spliced kit install      # into remotion/, with its packages (Remotion, React, three.js) from npm
-spliced kit starter      # the example film (Spliced's own introduction), to read, render and borrow from
+spliced kit starter      # the example film (a film about Spliced), to read, render and borrow from
 spliced kit update       # after updating Spliced: its files replaced with the new ones
 spliced kit packages     # a clone without the packages: install them
 spliced kit              # what is installed, and whether it is current

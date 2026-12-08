@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+  <body>
+    <template>
+      <style>
+        #root { position: absolute; inset: 0; background: var(--night); display: flex; align-items: center; justify-content: center; font-family: var(--font); }
+        #root .lock { display: flex; align-items: center; gap: 26px; }
+        #root .gem { width: 74px; height: 74px; background: var(--amber); border-radius: 14px; transform: rotate(45deg) scale(0.5); opacity: 0; }
+        #root .word { font-size: 118px; font-weight: 700; letter-spacing: -0.04em; color: #fff; opacity: 0; }
+      </style>
+      <div id="root" data-composition-id="cold-open" data-width="1280" data-height="720">
+        <div class="lock"><div class="gem" id="gem"></div><div class="word" id="word">acme</div></div>
+      </div>
+      <script>
+        (() => {
+          const L = Spliced.look, C = L.colors, M = Spliced.motion, root = document.querySelector('[data-composition-id="cold-open"]');
+          root.style.setProperty("--night", "#0C1114"); root.style.setProperty("--amber", C.amber); root.style.setProperty("--font", L.font);
+          const tl = gsap.timeline({ paused: true });
+          tl.set(root.querySelector("#gem"), { rotation: 45 }, 0);
+          M.tween(tl, root.querySelector("#gem"), { scale: 0.5, opacity: 0 }, { scale: 1, opacity: 1 }, 0.1, "emphasis");
+          M.enter(tl, root.querySelector("#word"), 0.45, { move: "slide-left" });
+          M.idle(tl, root.querySelector(".lock"), 1.2, 2.5);
+          window.__timelines["cold-open"] = tl;
+        })();
+      </script>
+    </template>
+  </body>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+  <body>
+    <template>
+      <style>
+        #root { position: absolute; inset: 0; overflow: hidden; font-family: var(--font); background: linear-gradient(135deg, var(--deep) 0%, #145F5A 60%, var(--teal) 130%); }
+        #root h2 { position: absolute; left: 116px; top: 262px; margin: 0; width: 460px; color: #fff; font-size: 64px; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; }
+        #root .pills { position: absolute; left: 700px; top: 150px; display: flex; flex-direction: column; gap: 18px; }
+        #root .pill { display: flex; align-items: center; gap: 18px; width: 420px; height: 66px; padding: 0 26px; box-sizing: border-box; border-radius: 33px;
+                      background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.28); color: #fff; font-size: 30px; font-weight: 600; }
+        #root .dot { width: 22px; height: 22px; border-radius: 50%; background: var(--amber); flex: none; }
+        #root .pill:nth-child(2) .dot { background: var(--coral); } #root .pill:nth-child(3) .dot { background: #fff; }
+        #root .pill:nth-child(4) .dot { background: var(--teal); } #root .pill:nth-child(5) .dot { background: var(--amber); }
+      </style>
+      <div id="root" data-composition-id="feature-demo" data-width="1280" data-height="720">
+        <h2 id="title">Every task in one place</h2>
+        <div class="pills">
+          <div class="pill"><i class="dot"></i>The brief</div>
+          <div class="pill"><i class="dot"></i>The script</div>
+          <div class="pill"><i class="dot"></i>Footage</div>
+          <div class="pill"><i class="dot"></i>Review</div>
+          <div class="pill"><i class="dot"></i>Ship it</div>
+        </div>
+      </div>
+      <script>
+        (() => {
+          const L = Spliced.look, C = L.colors, M = Spliced.motion, root = document.querySelector('[data-composition-id="feature-demo"]');
+          for (const [k, v] of Object.entries({ deep: C.deep, teal: C.teal, amber: C.amber, coral: C.coral, font: L.font })) root.style.setProperty("--" + k, v);
+          const tl = gsap.timeline({ paused: true });
+          M.words(tl, root.querySelector("#title"), 0.05);
+          M.enter(tl, root.querySelectorAll(".pill"), 0.35, { move: "slide-left", role: "ui", stagger: true });
+          M.idle(tl, root.querySelectorAll(".pill"), 1.6, 4);
+          window.__timelines["feature-demo"] = tl;
+        })();
+      </script>
+    </template>
+  </body>
+</html>

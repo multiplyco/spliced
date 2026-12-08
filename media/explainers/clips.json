@@ -1,0 +1,142 @@
+{
+ "scenes": {
+  "title": "The Library",
+  "out": "spliced/web/explainers/scenes.mp4"
+ },
+ "scene": {
+  "title": "Open a scene",
+  "out": "docs/videos/scene.mp4"
+ },
+ "collection": {
+  "title": "Collections",
+  "out": "spliced/web/explainers/collection.mp4"
+ },
+ "add-reference": {
+  "title": "Add a reference",
+  "out": "docs/videos/add-reference.mp4",
+  "cuts": [
+   [
+    0.7,
+    2.6
+   ],
+   [
+    3.6,
+    6.6
+   ],
+   [
+    7.7,
+    9.6
+   ],
+   [
+    12.4,
+    13.6
+   ],
+   [
+    17.7,
+    21.8
+   ]
+  ]
+ },
+ "build": {
+  "title": "Studio",
+  "out": "spliced/web/explainers/build.mp4"
+ },
+ "build-film": {
+  "title": "The film screen",
+  "out": "spliced/web/explainers/build-film.mp4",
+  "cuts": [
+   [
+    0,
+    1.7
+   ],
+   [
+    3.7,
+    14.0
+   ]
+  ]
+ },
+ "notes": {
+  "title": "Leave a note",
+  "out": "docs/videos/notes.mp4",
+  "cuts": [
+   [
+    1.7,
+    13.65
+   ]
+  ]
+ },
+ "export": {
+  "title": "Export",
+  "out": "docs/videos/export.mp4",
+  "cuts": [
+   [
+    0.6,
+    7.0
+   ],
+   [
+    10.7,
+    16.26
+   ]
+  ],
+  "focus": [
+   {
+    "t": 2.15,
+    "rect": [
+     330,
+     70,
+     780,
+     270
+    ]
+   },
+   {
+    "t": 4.98,
+    "rect": [
+     540,
+     0,
+     900,
+     506
+    ]
+   }
+  ]
+ },
+ "new": {
+  "title": "New film",
+  "out": "spliced/web/explainers/new.mp4",
+  "cuts": [
+   [
+    0.7,
+    1.8
+   ],
+   [
+    3.0,
+    13.9
+   ]
+  ]
+ },
+ "building": {
+  "title": "While it is being made",
+  "out": "docs/videos/building.mp4",
+  "cuts": [
+   [
+    0.6,
+    5.2
+   ],
+   [
+    7.6,
+    9.6
+   ],
+   [
+    13.4,
+    18.8
+   ]
+  ]
+ },
+ "assets": {
+  "title": "Assets",
+  "out": "spliced/web/explainers/assets.mp4"
+ },
+ "profiles": {
+  "title": "Profiles",
+  "out": "spliced/web/explainers/profiles.mp4"
+ }
+}

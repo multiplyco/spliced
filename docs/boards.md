@@ -12,6 +12,8 @@ clip: Board it
 
 ## Lay it out
 
+![A new film laid out scene by scene, each borrowing a scene from the Library, then Build the film](../spliced/web/explainers/new.mp4)
+
 - **Add a scene** on the Scenes track. In the middle, say what happens in it and, if you like, the words on screen.
 - **Borrow from the Library** shows how a scene should look and move. The scene it borrows plays no part in the timing; it sits beside yours to compare.
 - **A whole film**, in the same window, lays yours out like a film you like: one scene for each of its scenes, each borrowing it.

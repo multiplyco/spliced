@@ -33,6 +33,10 @@ The page, in Markdown.
 - Pictures go in `images/`, linked as `![what it shows](images/build.jpg)`: the app's own screenshots, taken by
   `uv run scripts/readme_shots.py` on a made-up project or an empty one, never on a real library (a real library's thumbnails are frames of other people's
   films). A JPEG below 250 KB.
+- Short clips of the app go in as a picture does, and the site plays them silent and looping:
+  `![what it shows](videos/notes.mp4)` for a clip only the docs use, or `../spliced/web/explainers/<view>.mp4` for
+  a view's "?" loop, so no clip is kept twice. Both are made in `media/explainers/` (its README says how), on a made-up
+  project: H.264, silent, 1280 by 720, 12 seconds at most, below 1 MB.
 - `readme/` holds the README's pictures, not the docs'.
 
 ## What a page says

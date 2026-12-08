@@ -9,6 +9,8 @@ order: 6
 
 Assets lists every still, clip and sound across your films and profiles, with what made each one and whether it is used.
 
+![Assets: every picture, clip and sound your films use, found by name or by where it is from](../spliced/web/explainers/assets.mp4)
+
 Pictures and video are grouped by where they come from: each [profile](profiles.md) (what it was drafted from, the default profile first), then **Films**, with each film's own files under its name, then **Uploads**, **Made for the films** (generated, rendered in Blender, or made in code) and **Stock footage**. Each group shows two rows; **+** and the number shows the rest. Click a group's name to fold it, and Assets remembers. **Open profile** beside a profile's group takes you to it, and a film's name opens the film with its assets beside it.
 
 Every tile keeps its own shape, and each row fills the width. Point at a tile for its name, where it is used and where it comes from; a clip plays, and its length shows in its corner. Click one to open it with everything known about it: the prompt, the model, the author and licence, the file. Its **⋯** copies the path or opens its film or profile.

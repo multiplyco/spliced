@@ -377,7 +377,9 @@ def plugin_seams(browser, tmp, env):
             page.mouse.move(700, 400)
             page.wait_for_timeout(900)
             page.evaluate("() => { document.documentElement.classList.add('sb-off'); document.documentElement.classList.remove('sb-peek') }")
-            page.mouse.move(3, 400)
+            # (the drawer must have slid right out, and the pointer travel to the edge as a hand does: else it catches the drawer on its way)
+            page.wait_for_function("() => document.querySelector('.sidebar').getBoundingClientRect().right <= 0", timeout=5000)
+            page.mouse.move(3, 400, steps=8)
             page.wait_for_timeout(500)
             peeked.append(page.evaluate("() => document.documentElement.classList.contains('sb-peek')"))
         page.mouse.move(700, 400)
@@ -489,7 +491,12 @@ def plugin_seams(browser, tmp, env):
             page.evaluate("() => { location.hash = '#/studio' }")
             tile = '.bx-films .yf-film[href="#/studio/demo"]'
             page.wait_for_selector(tile, timeout=8000)
-            page.hover(tile)
+            for _ in range(10):   # (the cards rise into place: one can move from under a pointer that has stopped)
+                page.mouse.move(1, 1)
+                page.hover(tile)
+                if page.is_visible(tile + " .yf-more"):
+                    break
+                page.wait_for_timeout(300)
             page.click(tile + " .yf-more")
             page.wait_for_selector(".menu button", timeout=3000)
             card = page.evaluate("() => document.querySelector('.menu').innerText")

@@ -297,6 +297,12 @@ def whats_new_with_a_plugin(browser, tmp, env):
         log.close()
 
 
+def card_menu(page, tile):
+    """Open a Studio card's ⋯ menu. The button shows only while the card is hovered, and a card still rising into place
+    or drawn again leaves a pointer that has stopped behind, so the click is sent to the button itself."""
+    page.dispatch_event(tile + " .yf-more", "click")
+
+
 def plugin_seams(browser, tmp, env):
     """What a plug-in may change about the app (the stand-in): the view the app opens on, at the top of the sidebar,
     with its own name on its tab; no Welcome sheet; stock and a generated voice turned off; an error toast that looks
@@ -491,13 +497,7 @@ def plugin_seams(browser, tmp, env):
             page.evaluate("() => { location.hash = '#/studio' }")
             tile = '.bx-films .yf-film[href="#/studio/demo"]'
             page.wait_for_selector(tile, timeout=8000)
-            for _ in range(10):   # (the cards rise into place: one can move from under a pointer that has stopped)
-                page.mouse.move(1, 1)
-                page.hover(tile)
-                if page.is_visible(tile + " .yf-more"):
-                    break
-                page.wait_for_timeout(300)
-            page.click(tile + " .yf-more")
+            card_menu(page, tile)
             page.wait_for_selector(".menu button", timeout=3000)
             card = page.evaluate("() => document.querySelector('.menu').innerText")
             page.keyboard.press("Escape")
@@ -1009,8 +1009,7 @@ def main():
             page.wait_for_selector(card, timeout=8000)
 
             def card_delete():
-                page.hover(card)
-                page.click(card + " .yf-more")
+                card_menu(page, card)
                 look = page.evaluate("""() => { const b = document.querySelector(".menu button[data-v='delete']"), rgb = getComputedStyle(b).color.match(/[0-9]+/g).map(Number);
                     return { last: b === b.parentElement.lastElementChild, sep: b.previousElementSibling.classList.contains('menu-sep'), red: rgb[0] > rgb[1] + 60 && rgb[0] > rgb[2] + 60 } }""")
                 assert look == {"last": True, "sep": True, "red": True}, f"Delete film… is last, after a divider, in red: {look}"
@@ -1046,8 +1045,7 @@ def main():
             page.evaluate("() => { window.__renamed = []; SP.slot('film.renamed', (o) => window.__renamed.push(o)) }")
             title = lambda: next(p for p in get(base + "/api/productions") if p["slug"] == "demo")["title"]
             was = title()
-            page.hover(tile)
-            page.click(tile + " .yf-more")
+            card_menu(page, tile)
             page.click(".menu button[data-v='rename']")
             page.wait_for_selector(".imp-scrim.ren.in .ren-in", timeout=3000)
             picked = page.evaluate("() => { const i = document.querySelector('.ren-in'); return [i.value, document.activeElement === i, i.selectionEnd - i.selectionStart] }")
@@ -1055,8 +1053,7 @@ def main():
             page.keyboard.press("Escape")
             page.wait_for_selector(".imp-scrim.ren", state="detached", timeout=3000)
             check("Rename… opens with the title picked out, and Escape keeps it", picked == [was, True, len(was)] and title() == was, str(picked))
-            page.hover(tile)
-            page.click(tile + " .yf-more")
+            card_menu(page, tile)
             page.click(".menu button[data-v='rename']")
             page.wait_for_selector(".imp-scrim.ren.in .ren-in", timeout=3000)
             page.keyboard.type("Launch  film")

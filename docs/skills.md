@@ -46,7 +46,7 @@ Makes a film with HyperFrames: a launch film, an explainer, a product video, a s
 What it covers:
 
 1. **The profile.** It reads the look the film is made in once.
-2. **The storyboard.** One frame per beat in `STORYBOARD.md`, the plan Build shows beside the render.
+2. **The storyboard.** One frame per beat in `STORYBOARD.md`, the plan Studio shows beside the film.
 3. **Beats in code.** Each beat written as code on Spliced's film kit: the profile's motion, its look and [3D](3d.md), and anything else code can draw (see [Render and review](rendering.md#a-hyperframes-film-in-code)). Checked and rendered beat by beat.
 4. **Or a plan.** For a quick draft, or one film made many times with variables: `film.json`, the film's scenes with their words and lengths, and Spliced writes the film from it. Every change is a small edit to the plan.
 5. **Check and render.** HyperFrames' own check, cut to what to fix, before every render; a draft in the background, then a look at it beside the storyboard.

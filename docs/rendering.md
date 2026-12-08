@@ -5,7 +5,7 @@ section: make
 order: 2
 ---
 
-A film in production has a storyboard: one beat per board item, each with its window in film time, the scenes it borrows, a status and your notes. Every render is cut up beat by beat and laid next to that plan in [Studio](build.md).
+A film in production has a storyboard: one beat per scene of its plan, each with its window in film time, the scenes it borrows, a status and your notes. Every render is cut up beat by beat and laid next to that plan in [Studio](build.md).
 
 ## Start a film
 
@@ -36,7 +36,7 @@ spliced film refs launch hook --remove acme-launch/s04  # one less
 spliced film refs launch hook --set acme-launch/s04,uploads/<id>   # the whole list ("" for none)
 ```
 
-Each one must be a scene in your library or an upload. Build shows them beside the render.
+Each one must be a scene in your library or an upload. Studio shows them beside the film.
 
 ## Render
 
@@ -100,7 +100,7 @@ The sheet is how an agent that cannot watch video checks its own work.
 
 ## Git worktrees
 
-A film rendered in a git worktree lands in your main project folder, where Spliced shows it. Opened on your main project or any other workspace, Build lists the film under **In other workspaces**, with the workspace's name and branch, until the branch is merged. Its open button takes you to that workspace, to review it and leave notes there.
+A film rendered in a git worktree lands in your main project folder, where Spliced shows it. Opened on your main project or any other workspace, Studio lists the film under **In other workspaces**, with the workspace's name and branch, until the branch is merged. Its open button takes you to that workspace, to review it and leave notes there.
 
 While a film has no render of the whole film yet, its card in Studio shows the newest render of one beat and says which.
 
@@ -112,11 +112,11 @@ To keep renders with the branch instead, so they travel with it when you commit 
 
 ## Other render engines
 
-Build also reads HyperFrames films, kept in `videos/<slug>/` (or in one of the project's folders). Their storyboard is `STORYBOARD.md`, or the `film.json` they are written from, and their renders go to `videos/<slug>/renders/`.
+Studio also reads HyperFrames films, kept in `videos/<slug>/` (or in one of the project's folders). Their storyboard is `STORYBOARD.md`, or the `film.json` they are written from, and their renders go to `videos/<slug>/renders/`.
 
 ### A HyperFrames film in code
 
-Your AI can write a HyperFrames film as code, beat by beat, the way it builds a Remotion film: anything code can draw, from your product's screens rebuilt in code to a whole film in [3D](3d.md). It builds on Spliced's film kit, copied into the film's own `kit/` folder: your profile's motion, so the film moves the way the profile says, its colours, typefaces and logo, and the 3D. `STORYBOARD.md` is the plan Build shows, one frame per beat.
+Your AI can write a HyperFrames film as code, beat by beat, the way it builds a Remotion film: anything code can draw, from your product's screens rebuilt in code to a whole film in [3D](3d.md). It builds on Spliced's film kit, copied into the film's own `kit/` folder: your profile's motion, so the film moves the way the profile says, its colours, typefaces and logo, and the 3D. `STORYBOARD.md` is the plan Studio shows, one frame per beat.
 
 ```
 spliced film kit <slug> [--profile <name>] [--format 1080x1920]   # start one: its folder, the kit, a first beat, the storyboard

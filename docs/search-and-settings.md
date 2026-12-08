@@ -62,7 +62,7 @@ once, after the welcome, a small card asks, and **Share usage** or **No thanks**
 analytics, changes it any time, and so does `spliced analytics on` or `off` in your terminal. The choice is yours on
 this machine, for every project.
 
-What is shared: the name of each view you open (Library, Build, Settings), the name of each command you or your AI run
+What is shared: the name of each view you open (Library, Studio, Settings), the name of each command you or your AI run
 (`film`, `reference`) and whether an agent ran it, the commands you pick from ⌘K, and with each the version of
 Spliced, how it was installed, your system and the project's engine. Never your films, files, boards, words, links or
 keys, and nothing that names you or your project. Your machine is one random id, made when you start sharing and

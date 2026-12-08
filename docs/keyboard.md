@@ -48,7 +48,6 @@ order: 8
 | <kbd>→</kbd> | Forward one second. With <kbd>Shift</kbd>, a tenth |
 | <kbd>F</kbd> | Favourite |
 | <kbd>K</kbd> | Save the frame as a moment |
-| <kbd>B</kbd> | Add to the current board |
 | <kbd>S</kbd> | Save to a collection |
 | <kbd>N</kbd> | Write a note on the scene |
 | <kbd>C</kbd> | Copy the brief |
@@ -95,5 +94,9 @@ order: 8
 | --- | --- |
 | <kbd>⌘</kbd> <kbd>[</kbd> and <kbd>⌘</kbd> <kbd>]</kbd> | Back and forward, for the tab you are in |
 | <kbd>⌘Y</kbd> | Recently viewed |
-| <kbd>⌘O</kbd> | Open a project |
-| <kbd>⇧⌘W</kbd> | Close the project |
+| <kbd>⌘1</kbd>, <kbd>⌘2</kbd>, <kbd>⌘3</kbd> | Library, Studio, Assets. A plug-in's start view takes <kbd>⌘1</kbd> and moves these down |
+| <kbd>⇧⌘N</kbd> | New workspace |
+| <kbd>⌘O</kbd> | Open a folder |
+| <kbd>⇧⌘0</kbd> | The list of workspaces |
+| <kbd>⇧⌘I</kbd> and <kbd>⌥⌘I</kbd> | Add references, add a folder |
+| <kbd>⇧⌘W</kbd> | Close the workspace |

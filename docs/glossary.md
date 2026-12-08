@@ -19,6 +19,7 @@ In the app, a word with a dotted underline shows its meaning when you point at i
 | Tag | A word from the project's own fixed list that describes a scene, so scenes from different films can be found together |
 | Move | A named piece of motion a film is known for, like a whip between scenes or words sharpening into focus |
 | Moment | One exact frame you saved, so you can point at it later or save it to a collection |
+| Collection | Scenes you gathered because they share a look, a client or a mood, like a mood board. Your AI can read one as the look to aim for |
 | Strip | A scene's frames side by side, so you can see what happens in it without playing it |
 
 ## In a film of your own
@@ -31,6 +32,7 @@ In the app, a word with a dotted underline shows its meaning when you point at i
 | Motion profile | How everything in one film moves: how fast things arrive, whether they bounce. One per film, so it feels made by one hand |
 | Storyboard | A film's plan, scene by scene: what happens, the words, and the scene each one borrows |
 | Render | A video file made from the film as it stands. Each new one gets a version number, so you can compare |
+| Live preview | A film played straight from its code, before anything is rendered. It shows the film as it is right now; a render makes the video file to keep and share |
 | Cue | A time in the film where something happens, written down once so picture and sound agree |
 
 ## In sound

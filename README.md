@@ -26,7 +26,7 @@ answers your notes. Everything stays in a folder on your machine.
   </tr>
   <tr>
     <td><b>Lay it out.</b> Start a new film and add its scenes one by one, borrowing from the films you like, or have your AI do it.</td>
-    <td><b>Build it.</b> Your film, beat by beat, next to the reference each beat came from. Leave a note on a frame and your AI picks it up.</td>
+    <td><b>Build it.</b> Studio plays your film next to the reference each beat came from. Click the picture to leave a note and your AI picks it up. Export it when it is done.</td>
   </tr>
 </table>
 
@@ -136,8 +136,8 @@ renders it with Node.js 22 and a Chrome of its own. `spliced setup --engine hype
 HyperFrames films. `spliced kit` says, for each engine, what works on this machine.
 
 Spliced's film kit is a Remotion setup for making product films from your storyboards: a motion library where a film asks
-for roles (enter, move, camera) and a **motion profile** decides the curves, every move as a specimen (the Systems
-view), recipes for craft and sound, and a set of UI sounds.
+for roles (enter, move, camera) and a **motion profile** decides the curves, every move as a specimen (in the
+Library: Moves, From the film kit), recipes for craft and sound, and a set of UI sounds.
 
 ```bash
 spliced kit install              # into remotion/, with its packages (Remotion, React) from npm
@@ -179,7 +179,7 @@ It downloads nothing, unless you add `--fetch`: then it fetches the picture addr
 
 Briefs start in the default profile. Every brief you copy (a storyboard's build prompt, a scene, a whole reference film) can
 choose another, or **No profile**: then the film recreates its references as they are, in their own look. In the app:
-Profiles, under Make. A project from before profiles keeps its brand and `remotion/docs/HOUSE.md`; `spliced setup`
+Profiles, in the sidebar. A project from before profiles keeps its brand and `remotion/docs/HOUSE.md`; `spliced setup`
 makes them its first profile.
 
 ## Commands
@@ -192,7 +192,7 @@ makes them its first profile.
 | `spliced doctor` | What is set up, level by level: browse, collect, analyse, make films, generate |
 | `spliced open` | The app. `--background` starts it and gives the terminal back; `--stop` stops it |
 | `spliced update` | Whether a newer Spliced is out, and the command that gets it |
-| `spliced projects` | The projects you have opened on this machine, and which are running (in the app: the project's name in the sidebar) |
+| `spliced projects` | The projects you have opened on this machine, and which are running (in the app: Settings, Workspace) |
 | `spliced reference add <link or file>` | Add a reference film |
 | `spliced import <folder>`, `--go` | Look at a folder of pictures, clips and films you already have; bring it in, each thing once |
 | `spliced imports list`, `next`, `done <id>` | The import queue, and an agent picking a job up |
@@ -204,7 +204,7 @@ makes them its first profile.
 
 ## Services are extras
 
-Nothing outside your machine is needed to study films, build boards and make a film: the motion library, the UI
+Nothing outside your machine is needed to study films, lay out new ones and make a film: the motion library, the UI
 sounds and free footage (NASA, Openverse) come with Spliced. Services give your AI more to work with, and each is
 optional:
 

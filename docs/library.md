@@ -92,7 +92,7 @@ A reference film's page has three things to do with it, under what it is:
 - **Copy prompt** copies the same prompt straight away, in the profile beside it (click the profile to choose another, or **No profile** for a study).
 - **Make a profile from this film** starts a profile from the film's palette, type and moves.
 
-The prompt holds the whole breakdown, every scene with its timing, what is on screen, how it moves and how to recreate it, and the film's palette, type, tempo and signature moves. Your AI starts it as a board of every scene and a film from that board, so [Studio](build.md) plays each beat beside the scene it recreates. In a project whose films are made with HyperFrames, the prompt asks for a HyperFrames film written as code, started with `spliced film kit <film> --board "<board>"`, and Build pairs its beats with the scenes the same way.
+The prompt holds the whole breakdown, every scene with its timing, what is on screen, how it moves and how to recreate it, and the film's palette, type, tempo and signature moves. Your AI starts it as a board of every scene and a film from that board, so [Studio](build.md) plays each beat beside the scene it recreates. In a project whose films are made with HyperFrames, the prompt asks for a HyperFrames film written as code, started with `spliced film kit <film> --board "<board>"`, and Studio pairs its beats with the scenes the same way.
 
 ## Remove a film
 

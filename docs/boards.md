@@ -16,7 +16,8 @@ clip: Board it
 - **Borrow from the Library** shows how a scene should look and move. The scene it borrows plays no part in the timing; it sits beside yours to compare.
 - **A whole film**, in the same window, lays yours out like a film you like: one scene for each of its scenes, each borrowing it.
 - A scene's **⋯** duplicates it, moves it earlier or later, or deletes it.
-- The **⋯** under the picture names the film, copies the storyboard or deletes it.
+- **Profile**, in the list on the left, picks the [look](profiles.md) the film is made in.
+- The **⋯** under the picture borrows a whole film, names the film, copies the storyboard or deletes it.
 
 There is no timing yet: every scene is the same width, and your AI times them when it builds.
 

@@ -38,10 +38,10 @@ When a render lands as numbered frames (`f_0001.png`, `f_0002.png` and so on), A
 
 ## Folders
 
-Sort your work into folders, one per kind of video or one per client. Studio groups by folder, Assets says each film's folder beside its name, and the filter above them shows one folder or everything. The filter stays the same as you move between the three.
+Sort your work into folders, one per kind of video or one per client. Studio groups films by folder, and Assets says each film's folder beside its name. **Filter** in Studio, and a row of folder names on Assets, show one folder or everything. The choice stays the same as you move between the two.
 
-- Make a folder with the **+** beside the folder filter. It is a real folder inside your project.
-- Open a film's menu and choose **Move to folder**.
+- Make your first folder from an open film's ⋯ menu: **Move to folder…**, then **New folder…**. After that, Studio's **Filter** and the **+** on Assets make more. A folder is a real folder inside your project.
+- Move a film with **Move to folder…**, in its ⋯ menu.
 - A new film made while a folder is picked goes into it.
 - A film's renders go into its folder's `renders/`, so you find them where you expect them.
 - Pictures, clips and sounds you put straight into a folder show under it in Assets.

@@ -7,7 +7,7 @@ order: 9
 
 Spliced for Mac is a window around the same Spliced you know from the browser. Everything Spliced needs to run is inside the app: the engine and uv. It runs with your own Python 3.10 or newer if there is one, and otherwise has uv fetch one, once. Rendering films needs Node.js 22 or newer on the Mac: [Setup](setup.md) gives the command for it.
 
-![The Spliced start window: recent projects, New project and Open a project](images/mac-app.jpg)
+![The Spliced start window: New workspace, Open a folder and your recent workspaces](images/mac-app.jpg)
 
 ## Get it
 
@@ -15,11 +15,12 @@ Download `Spliced-<version>.dmg` from the [latest release](https://github.com/mu
 
 The app is not signed with a Developer ID or notarised, so macOS refuses it the first time you open it. Open it once, then in **System Settings, Privacy & Security** choose **Open Anyway** for Spliced. After that it opens like any app, and its updates don't ask again.
 
-## Projects as windows
+## Workspaces as windows
 
-- The start window lists your recent workspaces, makes a new one, or opens a folder that is already one. A new workspace starts empty: run `spliced setup` in its folder (see The command line tool, below) for your AI's skills and tools, the film kit and the example film.
-- Each project opens in its own window, and the projects open when you quit open again at launch.
-- Drop a project folder on Spliced in the Dock to open it.
+- The start window lists your recent workspaces, makes one (**New workspace…**), or opens a folder that is already one (**Open a folder…**). A new workspace starts empty: run `spliced setup` in its folder (see The command line tool, below) for your AI's skills and tools, the film kit and the example film.
+- Each workspace opens in its own window, and the ones open when you quit open again at launch.
+- Drop a workspace's folder on Spliced in the Dock to open it.
+- The **View** menu goes to the Library (<kbd>⌘1</kbd>), Studio (<kbd>⌘2</kbd>) and Assets (<kbd>⌘3</kbd>).
 - **Settings, Workspace, Switch workspace** opens the menu of workspaces: switch this window to another, make a new one (you give it a name; Spliced keeps its folder in `~/Spliced`) or close this one. **File, Open Folder** (<kbd>⌘O</kbd>) opens a workspace made elsewhere, and <kbd>⇧⌘W</kbd> closes the workspace.
 
 ## What the window adds
@@ -29,7 +30,7 @@ The app is not signed with a Developer ID or notarised, so macOS refuses it the 
 | Folders | A folder dropped anywhere on the window opens Add references on it, and **Add a folder** is a native folder picker |
 | Imports in the Dock | The Dock icon counts the imports running in every open project. A notification says when one finishes while you are in another app |
 | Keys for the tab strip | <kbd>⌘</kbd> <kbd>[</kbd> and <kbd>⌘</kbd> <kbd>]</kbd> for back and forward, or a two-finger swipe, and <kbd>⌘Y</kbd> for Recently viewed |
-| Downloads | Go to Downloads, and are shown in Finder (Build's **Export**, say). Links to other sites open in your browser |
+| Downloads | Go to Downloads, and are shown in Finder (a film's **Export**, say). Links to other sites open in your browser |
 | Updates | The app installs a new version itself (below) |
 
 The browser has its own versions of most of these: **Add a folder** opens your system's folder picker, the tab's title counts the imports that are running, a notification says when one finishes if you allow it, and the tab strip has the same back, forward and Recently viewed.

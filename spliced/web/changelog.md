@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A profile's name shows whole
+2026-12-08
+*The last letter is no longer cut off.*
+
+On a profile's page, a name with wide letters, such as an m or a w, lost the end of its last one. The name now has the room it needs, and a long one can use the whole width of the page before it is cut.
+
 <!-- release 1.8.0 2026-12-08 -->
 
 ## New profile in one step

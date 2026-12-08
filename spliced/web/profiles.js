@@ -658,7 +658,7 @@ function detail(main, slug) {
   /* The crumb back to Profiles, the name (click to change it) with its Default badge, the about line under it; Copy for
      the AI and the ⋯ menu (make it the default, or stop; remove) at the right. */
   const head = h(`<div class="pf-page-head"><a class="pf-crumb" href="#/profiles" title="Back to Profiles">${icon("chevron-left")}Profiles</a>
-    <div class="view-head pf-head"><div class="pf-titles"><div class="pf-name-row"><h1><input class="pf-name" data-k="name" value="${esc(p.name)}" title="The profile's name: click to change it" aria-label="Name" spellcheck="false"></h1>
+    <div class="view-head pf-head"><div class="pf-titles"><div class="pf-name-row"><h1><input class="pf-name" size="1" data-k="name" value="${esc(p.name)}" title="The profile's name: click to change it" aria-label="Name" spellcheck="false"></h1>
       <span class="pf-badge pf-def" ${isDef ? "" : "hidden"} title="Briefs start in this profile. Change it in the ⋯ menu">Default</span></div>
       <input class="pf-about" data-k="about" value="${esc(p.about)}" placeholder="One line: what this look is" title="One line about this look: click to change it" aria-label="About"></div>
       <span class="spacer"></span>
@@ -714,7 +714,7 @@ function detail(main, slug) {
   const st = stage(p, { big: true });
   page.querySelector(".pf-hero-stage").append(st);
   const live = () => st.update(p);
-  const nameEl = head.querySelector(".pf-name"), sizeName = () => { nameEl.style.width = `${Math.max(4, (nameEl.value || slug).length + 1)}ch`; };
+  const nameEl = head.querySelector(".pf-name"), sizeName = () => { nameEl.parentElement.dataset.name = nameEl.value || slug; };   // (the heading takes the words' own width: collection.css)
   sizeName();
   nameEl.onkeydown = (e) => { if (e.key === "Enter" || e.key === "Escape") nameEl.blur(); };
 

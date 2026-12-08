@@ -59,6 +59,7 @@ An approved scene is locked: the person's "this scene is done". A note on it lea
 changing it (`film edit ... --unlock` once they say yes).
 """
 import datetime as dt, hashlib, json, os, re, shutil, stat, subprocess, sys, time
+import html as htmllib
 
 import hf
 import paths
@@ -368,8 +369,42 @@ def spec_frames(spec):
         if s.get("items"):
             words.append(" / ".join(map(str, s["items"])))
         frames.append({"n": i, "title": (words[0] if words else s["id"])[:60], "src": src, "prose": s.get("note", ""),
-                       "fields": {"scene": f"{s.get('type')}: " + " | ".join(words), "type": s.get("type", "")}})
+                       "fields": {"scene": f"{s.get('type')}: " + " | ".join(words), "type": s.get("type", ""), "words": " / ".join(words)}})
     return comps, frames
+
+
+HF_VARS = re.compile(r"""data-composition-variables\s*=\s*(?:'([^']*)'|"([^"]*)")""")
+HF_VALUES = re.compile(r"""data-variable-values\s*=\s*(?:'([^']*)'|"([^"]*)")""")
+
+
+def _attr_json(m, d):
+    try:
+        return json.loads(htmllib.unescape(m.group(1) or m.group(2) or "")) if m else d
+    except ValueError:
+        return d
+
+
+def hf_words(d, index_html):
+    """{composition id: the words it puts on screen}: the text variables each sub-composition declares
+    (data-composition-variables), with what its host in index.html sets them to (data-variable-values)."""
+    out = {}
+    for tag in re.findall(r"""<[a-z]+\s(?:[^>"']|"[^"]*"|'[^']*')*data-composition-src=(?:[^>"']|"[^"]*"|'[^']*')*>""", index_html):
+        a = dict(ATTR.findall(tag))
+        src = os.path.normpath(os.path.join(d, a.get("data-composition-src", "")))
+        if not src.startswith(os.path.normpath(d) + os.sep) or not os.path.isfile(src):
+            continue
+        with open(src, encoding="utf-8", errors="replace") as f:
+            declared = _attr_json(HF_VARS.search(f.read()), [])
+        values = _attr_json(HF_VALUES.search(tag), {})
+        words = []
+        for v in declared if isinstance(declared, list) else []:
+            if isinstance(v, dict) and v.get("type") == "string":
+                x = values.get(v.get("id"), v.get("default")) if isinstance(values, dict) else v.get("default")
+                if isinstance(x, str) and x.strip():
+                    words.append(x.strip())
+        if words:
+            out[a.get("data-composition-id") or a.get("id", "")] = " / ".join(words)
+    return out
 
 
 def hf_film(slug):
@@ -403,10 +438,14 @@ def hf_film(slug):
         return None
     root = re.search(r'data-composition-id="main"[^>]*data-duration="([\d.]+)"', html)
     ends = [c["start"] + c["dur"] for c in comps] or [0.0]
+    main = re.search(r"""<[a-z]+\s[^>]*data-composition-id=["']main["'][^>]*>""", html)   # a hand-written page says its size here
+    size = dict(ATTR.findall(main.group(0))) if main else {}
+    own = f'{size["data-width"]}x{size["data-height"]}' if size.get("data-width", "").isdigit() and size.get("data-height", "").isdigit() else ""
     duration = max(ends) if spec is not None or not root else float(root.group(1)) if comps else 0.0
     review = load_json(os.path.join(d, "review.json"), {}) or {}
     has_render = any(os.path.isdir(os.path.join(d, x)) and any(f.lower().endswith(VIDEO_EXT) for f in os.listdir(os.path.join(d, x))) for x in ("renders", "exports"))
     used, beats, lib = set(), [], library()
+    said = hf_words(d, html) if spec is None else {}
     for i, c in enumerate(comps):
         fr = next((f for f in frames if f["src"] and os.path.basename(f["src"]) == os.path.basename(c["src"])), None)
         if fr is None and len(frames) == len(comps):
@@ -417,7 +456,8 @@ def hf_film(slug):
         f = (fr or {}).get("fields", {})
         rv = review.get("beats", {}).get(c["id"], {})
         built = has_render or f.get("status", "") in ("animated", "built", "done", "rendered")
-        beats.append({
+        in_film = f.get("words") or said.get(c["id"], "")
+        beats.append({**({"in_film": in_film} if in_film else {}),
             "id": c["id"], "n": i + 1, "title": (fr or {}).get("title") or c["id"].replace("-", " "),
             "start": c["start"], "end": nxt, "tail": c["start"] + c["dur"],
             "status": rv.get("status") or ("review" if built else "todo"), "stage": f.get("status", ""),
@@ -442,7 +482,7 @@ def hf_film(slug):
     return {
         "slug": slug, "engine": "hyperframes", "title": fm.get("title") or slug.replace("-", " ").capitalize(),
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
-        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [""])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": fm.get("board", ""), "composition": "main", "duration": duration,
+        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [own])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": fm.get("board", ""), "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
         "brief": brief or {},   # BRIEF.md's front matter, when the film has one
         "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md"])

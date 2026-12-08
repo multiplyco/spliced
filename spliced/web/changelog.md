@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## HyperFrames films play properly
+2026-12-08
+*The whole picture, unbroken sound, and the words and music on the tracks.*
+
+A HyperFrames film playing live now fills the stage instead of showing a corner of itself, and its sound plays straight through while a heavy picture keeps up as well as it can. 3D scenes no longer go missing, the **Words** and **Music** tracks show what the film holds, and when your machine can't keep up the screen offers the render.
+
 ## Export asks the size
 2026-12-08
 *Pick 720p, 1080p or 4K before a film is exported.*

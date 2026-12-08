@@ -9,7 +9,7 @@ A film's sound is on its screen in [Studio](build.md): the tracks under the pict
 
 ## On the tracks
 
-**Music** is drawn as the film's waveform, with a mark at every cut, amber where a cut misses the beat. A film with voice has a **Voice** row under it. A cut or a sound effect opens a menu: **Note on this cut**, **Put it on the beat**, **Copy the exact time**. A note on the sound is listed with the film's [notes](build.md#leave-a-note).
+**Music** is drawn as the film's waveform, with a mark at every cut, amber where a cut misses the beat. A film with voice has a **Voice** row under it. In a HyperFrames film the music is the `<audio>` named as such (`music`, `bed`, `score`, `soundtrack`), or else a long one that isn't a voice or an effect. A cut or a sound effect opens a menu: **Note on this cut**, **Put it on the beat**, **Copy the exact time**. A note on the sound is listed with the film's [notes](build.md#leave-a-note).
 
 ## The Music foldout
 

@@ -8,8 +8,12 @@
      - mounts hand-written sub-compositions (data-composition-src) from the copies the server put in the page
      - shows the frame at the film time Build sends: seeks every registered timeline, shows each clip only inside
        its window (data-start, data-duration), and keeps <video> and <audio> on the same clock
-   Build keeps the clock. Messages in: {spliced: "preview", t, playing, rate, muted, volume}. Messages out (to the
-   parent only): {spliced: "preview", type: "ready", duration, width, height} and {type: "error", message}. */
+   Build keeps the clock, and while a film's sound plays it follows the sound: the sound is only moved when the person
+   moves (a play, a seek, a loop), never to chase the picture. Only the newest time is drawn, so a film that draws
+   slowly drops frames instead of falling behind.
+   Messages in: {spliced: "preview", t, playing, rate, muted, volume, jump} (jump counts the person's moves). Messages
+   out (to the parent only): {spliced: "preview", type: "ready", duration, width, height}, {type: "clock", t, at, jump}
+   (where the sound is), {type: "pace", fps} (how fast it draws while playing) and {type: "error", message}. */
 (() => {
   "use strict";
   if (window.__splicedPreview) return;
@@ -35,29 +39,52 @@
     return t;
   }
 
+  // what HyperFrames gives each sub-composition: its declared defaults, under what its host sets
+  function variables(id, parsed, host) {
+    const out = {};
+    const json = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
+    for (const v of json(parsed.documentElement.getAttribute("data-composition-variables"), [])) if (v && typeof v.id === "string") out[v.id] = v.default;
+    Object.assign(out, json(host.getAttribute("data-variable-values"), {}));
+    (window.__hfVariablesByComp = window.__hfVariablesByComp || {})[id] = out;
+  }
+
   async function mount(host, copies, depth) {
     const src = host.getAttribute("data-composition-src"), id = host.getAttribute("data-composition-id") || "";
     const text = copies[src];
     if (typeof text !== "string") { tell({ type: "error", message: `${src}: not in the film's folder` }); return; }
     const parsed = new DOMParser().parseFromString(text, "text/html");
+    variables(id, parsed, host);
     const tpl = parsed.querySelector("template");
     const nodes = tpl ? [...tpl.content.childNodes] : [...parsed.body.childNodes];
     Object.assign(host.style, { position: "absolute", left: "0", top: "0", width: `${num(host, "data-width", 1920)}px`, height: `${num(host, "data-height", 1080)}px` });
-    for (const n of nodes) host.appendChild(document.importNode(n, true));
+    // Markup brought in from a <template> would run its scripts as it lands, in no set order: hold each one (a type the
+    // browser doesn't run) and run it once below. A script run twice draws the scene twice (and a 3D one takes two of
+    // the browser's few WebGL contexts).
+    for (const n of nodes) {
+      const copy = document.importNode(n, true);
+      if (copy.nodeType === 1) for (const s of [...(copy.matches("script") ? [copy] : []), ...copy.querySelectorAll("script")]) {
+        if (s.hasAttribute("type")) s.setAttribute("data-held-type", s.getAttribute("type"));
+        s.setAttribute("type", "spliced/held");
+      }
+      host.appendChild(copy);
+    }
     const scope = `[data-composition-src][data-composition-id="${CSS.escape(id)}"] > [data-composition-id="${CSS.escape(id)}"]`;
     host.querySelectorAll("style").forEach((s) => (s.textContent = s.textContent.replace(/#root\b/g, scope)));
-    for (const old of [...host.querySelectorAll("script")]) {   // scripts that arrive as markup don't run: run each in turn
+    for (const old of [...host.querySelectorAll('script[type="spliced/held"]')]) {   // each held script, once, in turn
       const s = document.createElement("script");
-      for (const a of old.attributes) s.setAttribute(a.name, a.value);
+      for (const a of old.attributes) if (a.name !== "type" && a.name !== "data-held-type") s.setAttribute(a.name, a.value);
+      if (old.hasAttribute("data-held-type")) s.setAttribute("type", old.getAttribute("data-held-type"));
       s.textContent = old.textContent;
       await new Promise((done) => { if (s.src) s.onload = s.onerror = done; old.replaceWith(s); if (!s.src) done(); });
     }
     if (depth < 4) for (const inner of [...host.querySelectorAll("[data-composition-src]")]) await mount(inner, copies, depth + 1);
   }
 
-  let root = null, clips = [], media = [], state = { t: 0, playing: false, rate: 1, muted: true, volume: 1 };
-  function frame() {
-    const t = state.t;
+  let root = null, clips = [], media = [], state = { t: 0, playing: false, rate: 1, muted: true, volume: 1, jump: 0 };
+  let got = 0, drawing = 0, moved = -1, reported = 0, draws = 0, since = 0;
+  // the film time now: what Build last said, carried on while it plays (a message may have waited behind a slow frame)
+  const now = () => (state.playing ? state.t + ((performance.now() - got) / 1000) * state.rate : state.t);
+  function picture(t) {
     for (const [id, tl] of Object.entries(window.__timelines)) {
       if (!tl || typeof tl.seek !== "function") continue;
       const host = id === root.getAttribute("data-composition-id") ? root : document.querySelector(`[data-composition-src][data-composition-id="${CSS.escape(id)}"]`);
@@ -69,28 +96,57 @@
       const on = t >= c.start && t < c.end;
       if (on !== c.on) { c.on = on; c.el.style.visibility = on ? c.vis : "hidden"; }
     }
+  }
+  // The <video>s and <audio>s on the film's clock. A playing one is left to play: it is moved when the person moved
+  // (jump), when it starts, or when it is far off (a second for sound, a quarter for a silent picture).
+  function sound(t, jumped) {
     for (const m of media) {
-      const local = t - m.start, inside = local >= 0 && t < m.end;
-      m.el.muted = state.muted || m.silent;
-      m.el.volume = Math.max(0, Math.min(1, state.volume * m.gain));
-      m.el.playbackRate = state.rate * m.speed;
+      const local = t - m.start, inside = local >= 0 && t < m.end, el = m.el;
+      el.muted = state.muted || m.silent;
+      el.volume = Math.max(0, Math.min(1, state.volume * m.gain));
+      el.playbackRate = state.rate * m.speed;
       const want = m.from + local * m.speed;
-      if (!inside) { if (!m.el.paused) m.el.pause(); continue; }
-      if (state.playing) {
-        if (Math.abs(m.el.currentTime - want) > 0.25) try { m.el.currentTime = want; } catch {}
-        if (m.el.paused) m.el.play().catch(() => {});
-      } else {
-        if (!m.el.paused) m.el.pause();
-        if (Math.abs(m.el.currentTime - want) > 0.02) try { m.el.currentTime = want; } catch {}
-      }
+      if (!inside) { if (!el.paused) el.pause(); continue; }
+      const off = Math.abs(el.currentTime - want);
+      const move = !state.playing ? off > 0.02 : jumped || el.paused ? off > 0.05 : !el.seeking && off > (el.tagName === "AUDIO" ? 1 : 0.25);
+      if (move) try { el.currentTime = want; } catch {}
+      if (state.playing) { if (el.paused) el.play().catch(() => {}); }
+      else if (!el.paused) el.pause();
     }
+  }
+  // where the sound is, told to Build a few times a second so the picture follows it
+  function clock() {
+    if (!state.playing || performance.now() - reported < 200) return;
+    const m = media.filter((x) => x.el.tagName === "AUDIO" && !x.el.paused && !x.el.seeking && x.el.readyState >= 3)
+      .sort((a, b) => (b.end - b.start) - (a.end - a.start))[0];
+    if (!m) return;
+    reported = performance.now();
+    tell({ type: "clock", t: m.start + (m.el.currentTime - m.from) / m.speed, at: performance.timeOrigin + performance.now(), jump: state.jump });
+  }
+  function draw() {
+    drawing = 0;
+    const t = now();
+    picture(t);
+    if (!state.playing) { since = 0; return; }
+    sound(t, false);
+    clock();
+    if (!since) { since = performance.now(); draws = 0; return; }
+    draws++;
+    const spent = performance.now() - since;
+    if (spent >= 2000) { tell({ type: "pace", fps: (draws * 1000) / spent }); since = performance.now(); draws = 0; }
   }
 
   window.addEventListener("message", (e) => {
     if (e.source !== window.parent || !e.data || e.data.spliced !== "preview" || !root) return;
     const d = e.data, n = (v, x) => (typeof v === "number" && Number.isFinite(v) ? v : x);
-    state = { t: Math.max(0, n(d.t, state.t)), playing: !!d.playing, rate: n(d.rate, 1), muted: d.muted !== false, volume: n(d.volume, 1) };
-    frame();
+    const was = state;
+    state = { t: Math.max(0, n(d.t, state.t)), playing: !!d.playing, rate: n(d.rate, 1), muted: d.muted !== false, volume: n(d.volume, 1), jump: n(d.jump, 0) };
+    got = performance.now();
+    // the sound at once for anything the person did (play, pause, seek, volume); the picture on the next frame
+    const jumped = state.jump !== moved;
+    moved = state.jump;
+    if (jumped || !state.playing || !was.playing || state.muted !== was.muted || state.volume !== was.volume || state.rate !== was.rate) sound(state.t, jumped);
+    if (!drawing) drawing = requestAnimationFrame(draw);
   });
 
   async function start() {
@@ -115,7 +171,7 @@
       }
       if (el.tagName !== "AUDIO") clips.push({ el, start, end: start + dur, on: null, vis: el.style.visibility });
     }
-    frame();
+    picture(0);
     const main = window.__timelines[root.getAttribute("data-composition-id")];
     const tlDur = main && typeof main.duration === "function" ? main.duration() : 0;
     tell({ type: "ready", duration: num(root, "data-duration", tlDur), width: w, height: h });

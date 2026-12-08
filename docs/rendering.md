@@ -169,4 +169,8 @@ If the film's `film.json` changed since its code was written, Spliced writes the
 
 A HyperFrames film needs no render to be seen. A film with no render plays live from its code, and **Live** in the Versions foldout shows it again once it has renders. Playing, the tracks, loops and notes work on it as on a render, and when your AI changes the film the live view picks the change up. Stills under each beat come with a render.
 
+While it plays, the sound plays straight through and the picture follows it: a film that is heavy to draw (several 3D scenes, large video) shows fewer pictures a second, and never falls behind its sound. If it can't manage a dozen a second and there is a render of the whole film, the screen offers **Play the render**.
+
+For a film written by hand, three things help the live view and the tracks: give each scene's words as text variables on its composition (`data-composition-variables`), which is what the **Words** track shows; give the page its size on its main composition (`data-width`, `data-height`); and keep to about fifteen 3D scenes, since a browser keeps only so many 3D canvases in one page.
+
 A HyperFrames film is a web page your AI wrote, scripts and all, so Spliced keeps it away from the app: the live view is served from a second address of its own that holds only the films' folders, and played in a sealed frame. The film's scripts run, but they can't reach the app, read what it keeps in your browser, or connect anywhere.

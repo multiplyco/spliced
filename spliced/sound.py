@@ -230,9 +230,19 @@ def lane_of(el_id, src):
     s = f"{el_id} {src}".lower()
     if re.search(r"\b(vo|voice|voiceover|narr|narration|tts|speech)\b|[-_/](vo|voice|narration|tts)[-_./]", s):
         return "voice"
-    if re.search(r"bgm|music|bed|track", s) and "sfx" not in s:
+    if re.search(r"bgm|music|bed|track|score|song|soundtrack", s) and "sfx" not in s:
         return "music"
     return "sfx"
+
+
+def name_the_bed(clips, dur):
+    """With no clip named as music, the longest one that runs under half the film or more is its music (a score can be
+    called anything); a voice-over and anything named sfx are never taken for it."""
+    if not dur or any(c["lane"] == "music" for c in clips):
+        return
+    long = [c for c in clips if c["lane"] == "sfx" and (c["dur"] or 0) >= max(10, dur / 2) and "sfx" not in f"{c['id']} {c['file']}".lower()]
+    if long:
+        max(long, key=lambda c: c["dur"])["lane"] = "music"
 
 
 def hf_tracks(d):
@@ -410,7 +420,7 @@ def analyze(slug=None, video=None, want_sep=False, force=False):
             raise SystemExit("nothing to analyse: no declared tracks and no full render")
         inputs = [mix_path]
         src_desc = f"mix of {os.path.basename(mix_path)}" + (" (separated)" if want_sep else "")
-    fp = fingerprint(inputs, f"sep={want_sep}")
+    fp = fingerprint(inputs, f"sep={want_sep} lanes=2")   # (bump when what counts as music changes: an old map is redone)
     jp = os.path.join(out, "sound.json")
     old = film.load_json(jp)
     if old and old.get("fingerprint") == fp and not force:
@@ -422,6 +432,7 @@ def analyze(slug=None, video=None, want_sep=False, force=False):
                 y = cache.setdefault(c["path"], decode(c["path"]))
                 c["dur"] = round(len(y) / SR - c["offset"], 3) if y is not None else 0
         dur = dur or max(c["start"] + c["dur"] for c in clips)
+        name_the_bed(clips, dur)
         for lid, label in (("voice", "Voice"), ("music", "Music"), ("sfx", "Sound effects")):
             cs = [c for c in clips if c["lane"] == lid]
             if not cs:

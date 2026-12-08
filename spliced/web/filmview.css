@@ -141,7 +141,10 @@ html:not(.dark) .fv-cell:not(.none), html:not(.dark) .fv-bed { box-shadow: inset
 .fv-ref .fv-frame { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 60px rgb(0 0 0 / 0.45); }
 html:not(.dark) .fv-frame { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 14px 36px rgb(0 0 0 / 0.14); }
 .fv-screen { position: absolute; inset: 0; background: #000; }
-.fv-screen video, .fv-screen img, .fv-screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border: 0; background: #000; }
+.fv-screen video, .fv-screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border: 0; background: #000; }
+/* the live preview's frame keeps the film's own size (1920x1080 and so on) and is scaled to fit (live.js) */
+.fv-screen .bx-live { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.fv-screen .bx-live iframe { position: absolute; left: 0; top: 0; max-width: none; border: 0; transform-origin: 0 0; }
 .fv-hit { position: absolute; inset: 0; cursor: crosshair; z-index: 2; }
 .fv-spots { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .fv-spot { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; font: 600 11.5px/1 var(--sans);
@@ -149,6 +152,8 @@ html:not(.dark) .fv-frame { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 14px 36px
 .fv-spot.sent, .fv-spot.partly { background: rgb(11 11 12 / 0.7); color: #F4F4F1; box-shadow: 0 0 0 1.5px #F4F4F1, 0 4px 14px rgb(0 0 0 / 0.35); backdrop-filter: blur(4px); }
 .fv-spot.draft { background: var(--splice-accent); color: var(--splice-on-accent); box-shadow: 0 0 0 1.5px var(--splice-accent), 0 4px 14px rgb(0 0 0 / 0.35); animation: pop 0.14s var(--ease) both; }
 .fv-label { position: absolute; left: 12px; bottom: 12px; z-index: 4; max-width: calc(100% - 24px); height: 26px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 7px; background: rgb(11 11 12 / 0.72); color: #F4F4F1; font: 500 12px/1 var(--sans); backdrop-filter: blur(8px); }
+.fv-label.slow { gap: 8px; }
+.fv-label.slow button { color: inherit; font: inherit; text-decoration: underline; white-space: nowrap; }
 .fv-label.warn { background: color-mix(in srgb, var(--red) 82%, black); }
 .fv-nofile { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: #bbb; font-size: 13px; }
 .fv-nofile b { color: #fff; font-size: 14px; }

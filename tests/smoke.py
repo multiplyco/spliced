@@ -12,7 +12,7 @@ the page reaches the project's state, and another site's page can change nothing
 It starts its own server on a free port with a throwaway copy of tests/fixture, so the project you are working
 on (and the toolbox you have open) are never touched. Exit code 0 when everything passed.
 """
-import http.server, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
+import http.server, json, math, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request, wave
 
 from playwright.sync_api import sync_playwright
 
@@ -29,9 +29,11 @@ fails, checks = [], [0]
 TRIES_THINGS = """<!doctype html><html><head><meta charset="utf-8"><title>A film that tries things</title></head><body>
 <div id="root" data-composition-id="main" data-start="0" data-width="1280" data-height="720" data-duration="4" style="background:#123;color:#fff">
   <section class="clip" data-start="0" data-duration="4"><h1 id="t">t=0.00</h1></section>
-  <div id="scene" data-composition-id="scene" data-composition-src="compositions/scene.html" data-start="0" data-duration="4" data-width="1280" data-height="720"></div></div>
+  <div id="scene" data-composition-id="scene" data-composition-src="compositions/scene.html" data-start="0" data-duration="4" data-width="1280" data-height="720" data-variable-values='{"line": "Said by the host"}'></div>
+  <audio id="score" src="assets/score.wav" data-start="0" data-duration="4"></audio></div>
 <script>
-  window.__timelines["main"] = { seek(t) { document.getElementById("t").textContent = "t=" + t.toFixed(2); }, duration() { return 4; } };
+  // window.__burn (the test sets it): every frame of this film takes that many milliseconds longer to draw
+  window.__timelines["main"] = { seek(t) { const e = performance.now() + (window.__burn || 0); while (performance.now() < e); document.getElementById("t").textContent = "t=" + t.toFixed(2); }, duration() { return 4; } };
   (async () => {
     const r = {};
     try { r.cookie = typeof document.cookie; } catch (e) { r.cookie = "blocked"; }
@@ -525,8 +527,13 @@ def main():
     with open(os.path.join(root, "videos", "tries-things", "index.html"), "w") as f:
         f.write(TRIES_THINGS.replace("APP", base))
     with open(os.path.join(root, "videos", "tries-things", "compositions", "scene.html"), "w") as f:
-        f.write('<template><div data-composition-id="scene"><p id="sub">a scene written by hand</p></div>'
-                '<script>window.__timelines["scene"] = { seek(t) { document.getElementById("sub").dataset.t = t.toFixed(2); }, duration() { return 4; } };</script></template>')
+        f.write('<html data-composition-variables=\'[{"id": "line", "type": "string", "default": "Declared"}, {"id": "more", "type": "string", "default": "and a second"}]\'><body>'
+                '<template><div data-composition-id="scene"><p id="sub">a scene written by hand</p></div>'
+                '<script>window.__runs = (window.__runs || 0) + 1; window.__timelines["scene"] = { seek(t) { document.getElementById("sub").dataset.t = t.toFixed(2); }, duration() { return 4; } };</script></template></body></html>')
+    os.makedirs(os.path.join(root, "videos", "tries-things", "assets"))
+    with wave.open(os.path.join(root, "videos", "tries-things", "assets", "score.wav"), "wb") as w:   # a quiet tone, as long as the film
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+        w.writeframes(b"".join(int(600 * math.sin(i / 8)).to_bytes(2, "little", signed=True) for i in range(22050 * 4)))
     log = open(os.path.join(tmp, "server.log"), "w")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
     env["XDG_CONFIG_HOME"] = os.path.join(tmp, "config")   # the list of opened projects (projects.py): the test's own, not the person's
@@ -1048,6 +1055,37 @@ def main():
             page.click('.fv-tr [data-a="play"]')
             shown = film.evaluate("() => [document.getElementById('t').textContent, document.getElementById('sub')?.dataset.t]")
             check("the transport plays the film in the frame, its hand-written scene too", shown[0] != "t=0.00" and float(shown[0][2:]) > 0.3 and float(shown[1] or 0) > 0.3, str(shown))
+            got = film.evaluate("() => [window.__runs, (window.__hfVariablesByComp || {}).scene]")
+            check("a scene's script runs once, and gets its variables: the declared ones under what its host sets",
+                  got == [1, {"line": "Said by the host", "more": "and a second"}], str(got))
+            fit = page.evaluate("""() => { const f = document.querySelector('.bx-live iframe'), s = document.querySelector('#fv-screen').getBoundingClientRect(), r = f.getBoundingClientRect();
+                return { own: [f.offsetWidth, f.offsetHeight], off: [r.width - Math.min(s.width, s.height * 16 / 9), r.x + r.width / 2 - s.x - s.width / 2, r.y + r.height / 2 - s.y - s.height / 2] } }""")
+            check("the live picture is the whole film at its own size, scaled to fit the stage and centred", fit["own"] == [1280, 720] and all(abs(x) < 1.5 for x in fit["off"]), str(fit))
+            page.wait_for_selector("#fv-music .fv-bed", timeout=60000)
+            lanes = page.evaluate("() => [document.querySelector('#fv-music .fv-bed span').textContent, document.querySelector('#fv-words').innerText]")
+            check("its Music track shows the score, and its Words track the scene's words", lanes[0] == "score" and "Said by the host / and a second" in lanes[1], str(lanes))
+            # a film that draws slowly (180ms a frame) with its sound on: the sound plays through untouched and the picture stays with it
+            renders = os.path.join(root, "videos", "tries-things", "renders")
+            os.makedirs(renders)
+            shutil.copy(os.path.join(root, "reference", "demo-one.mp4"), os.path.join(renders, "tries-things.mp4"))
+            page.reload()
+            page.wait_for_selector(".bx-live iframe", timeout=15000)
+            page.wait_for_selector('.fv-tr [data-a="play"]:not([disabled])', timeout=10000)
+            page.wait_for_timeout(1500)
+            film = next(f for f in page.frames if "/videos/tries-things/" in f.url)
+            film.evaluate("() => { window.__burn = 180; window.__seeks = 0; document.getElementById('score').addEventListener('seeking', () => window.__seeks++) }")
+            page.evaluate("() => { const b = document.querySelector('.fv-tr [data-a=\"sound\"]'); if (/off/i.test(b.title || b.dataset.tip)) b.click() }")
+            page.click('.fv-tr [data-a="play"]')
+            page.wait_for_timeout(3000)
+            sync = film.evaluate("() => ({ seeks: window.__seeks, sound: document.getElementById('score').currentTime, picture: +document.getElementById('t').textContent.slice(2) })")
+            check("a film that draws slowly keeps its sound unbroken, the picture with it", sync["seeks"] <= 1 and sync["sound"] > 1.5 and abs(sync["sound"] - sync["picture"]) < 0.6, str(sync))
+            film.evaluate("() => { window.__burn = 0 }")
+            page.click('.fv-tr [data-a="play"]')
+            film.evaluate("() => { for (const fps of [4, 4]) parent.postMessage({ spliced: 'preview', type: 'pace', fps }, '*') }")
+            page.wait_for_selector(".fv-label.slow button", timeout=3000)
+            page.click(".fv-label.slow button")
+            page.wait_for_selector("#fv-screen video", timeout=8000)
+            check("when live can't keep up, the film screen offers the render, and plays it", "tries-things.mp4" in page.evaluate("() => document.querySelector('#fv-screen video').src"), "")
 
             # what a plug-in can rely on (docs/plugins.md): where the person is, a button in the top row, Esc with nothing open
             def here(view, wait="() => true"):

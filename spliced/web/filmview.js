@@ -279,6 +279,15 @@ function mountFilm() {
     vid = window.LivePreview.mount(box, { src: window.SPLICED.preview + P.dir.split("/").map(encodeURIComponent).join("/") + "/index.html", width: w || 1920, height: hh || 1080, duration: P.duration });
     vid.addEventListener("problem", () => { lab.hidden = false; lab.className = "fv-label warn"; lab.textContent = `The film's code failed: ${vid.problem}`; lab.title = vid.problem; });
     vid.addEventListener("loadedmetadata", () => { if (lab.classList.contains("warn")) lab.className = "fv-label"; lab.hidden = true; });
+    // too slow to play from its code on this machine: offer the whole render, which plays like any video
+    const live = vid;
+    live.addEventListener("slow", () => {
+      const r = P.renders.find((x) => !x.beat && !(x.span && x.span[0] > 0.05));
+      if (vid !== live || !r || lab.classList.contains("warn") || !lab.hidden) return;
+      lab.hidden = false; lab.className = "fv-label slow"; lab.title = "";
+      lab.innerHTML = `<span>The live preview can't keep up here.</span><button class="linkish" data-a="render" title="Play the newest whole render instead${r.code_newer ? ". The film's code has changed since it was made" : ""}">Play the render${r.code_newer ? " (older than the code)" : ""}</button>`;
+      lab.querySelector("button").onclick = () => { lab.hidden = true; playRender(r, null, !live.paused); };
+    });
   } else if (R) {
     vid = document.createElement("video");
     vid.muted = true; vid.playsInline = true; vid.preload = "auto"; vid.src = fileUrl(R.file);

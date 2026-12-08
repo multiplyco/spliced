@@ -80,7 +80,11 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 
 ## Export
 
-**Export**, at the right end of the title row while a film is open, saves the render on screen as a file: in the Mac app it goes into your Downloads folder and is shown in Finder; in a browser it downloads. With no render on screen (none yet, or the live preview), Export renders the whole film first, at full size, and the button shows how far it has come; you can keep working meanwhile. <kbd>⌘E</kbd> does the same.
+**Export**, at the right end of the title row while a film is open, or <kbd>⌘E</kbd>, asks which size you want: **720p**, **1080p** or **4K** where the film's size allows, and the film's own, each with its pixels. The film's own is picked. Under them is how long the film is.
+
+Press **Export** in the sheet to save the video. If the render on screen is already that size it is saved as it is; otherwise the whole film is rendered first, and the button in the title row shows how far it has come while you keep working. In the Mac app the file goes into your Downloads folder and is shown in Finder; in a browser it downloads. <kbd>Esc</kbd> closes the sheet.
+
+Remotion films render at any of these sizes. A HyperFrames film renders larger only by a whole multiple, so one made at 720p has no 1080p, and a shape other than 16:9, 9:16 or square has no larger size; a smaller size is the full render scaled down.
 
 ## Keys on a film
 

@@ -2822,6 +2822,102 @@ def render_progress(slug):
             **({"file": made[-1].strip()} if made and j["state"] == "done" else {})}
 
 
+# ---------- the sizes a film exports at (the app's Export sheet, `film render --resolution`) ----------
+def film_size(p):
+    """The film's own size (width, height): its format, else its page's, else 1920x1080."""
+    m = re.match(r"(\d+)x(\d+)", str(p.get("format") or ""))
+    if not m and p["engine"] == "hyperframes":
+        try:
+            with open(os.path.join(hf_dir(p["slug"]), "index.html"), encoding="utf-8", errors="replace") as f:
+                page = f.read()
+            w, h = (re.search(rf'data-{k}="(\d+)"', page) for k in ("width", "height"))
+            return (int(w.group(1)), int(h.group(1))) if w and h else (1920, 1080)
+        except OSError:
+            pass
+    return (int(m.group(1)), int(m.group(2))) if m else (1920, 1080)
+
+
+def _preset(w, h, short):
+    """HyperFrames' name for an output size it can render larger than the page (--resolution), or None."""
+    shape = "landscape" if w * 9 == h * 16 else "portrait" if w * 16 == h * 9 else "square" if w == h else None
+    return shape and {1080: shape, 1440: f"{shape}-1440p", 2160: f"{shape}-4k"}.get(short)
+
+
+def export_sizes(p):
+    """[{id, label, width, height, own}]: 720p, 1080p and 4K where the film's size allows (by its shorter side, the
+    shape kept, even whole pixels), and its own size. Remotion renders any of them. HyperFrames renders larger only by
+    a whole multiple (its --resolution); a smaller one is the full render scaled down."""
+    w, h = film_size(p)
+    short, out = min(w, h), []
+    for side in sorted({720, 1080, 2160, short}):
+        W, H = w * side / short, h * side / short
+        if any(abs(x - round(x)) > 1e-6 or round(x) % 2 for x in (W, H)) and side != short:
+            continue
+        if p["engine"] == "hyperframes" and side > short and (side % short or not _preset(w, h, side)):
+            continue
+        out.append({"id": "4k" if side == 2160 else f"{side}p", "label": "4K" if side == 2160 else f"{side}p", "width": round(W), "height": round(H), "own": side == short})
+    return out
+
+
+def video_size(path):
+    """A video's (width, height), or None when it can't be read."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", path],
+                           capture_output=True, text=True, timeout=30)
+        w, h = r.stdout.strip().split(",")[:2]
+        return int(w), int(h)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def export_info(slug, file=""):
+    """What the Export sheet shows: the sizes, the film's length, and the size of the render on screen (`file`, one of
+    the film's whole renders) when it can be saved as it is."""
+    p = production(slug)
+    if not p:
+        raise KeyError(f"no film called {slug}")
+    r = next((r for r in p["renders"] if r["file"] == file and not r.get("beat")), None)
+    size = None
+    if r:
+        path = paths.media(r["file"])
+        size = video_size(path) if path else None
+    return {"sizes": export_sizes(p), "duration": p.get("duration"), "render": {"file": r["file"], "width": size[0], "height": size[1]} if size else None}
+
+
+def _wanted_size(a, p):
+    """The size `--resolution` names, or None without it."""
+    wanted = str(getattr(a, "resolution", None) or "").lower()
+    if not wanted:
+        return None
+    sizes = export_sizes(p)
+    got = next((x for x in sizes if x["id"] == wanted), None)
+    if not got:
+        sys.exit(f"{a.slug} renders at {', '.join(x['id'] for x in sizes)}, not {wanted!r}")
+    return got
+
+
+def _export_choice(a):
+    """What was chosen in the Export sheet, for plug-ins' rendered(): {resolution, options: {row: choice}} or None."""
+    try:
+        options = json.loads(getattr(a, "export_options", None) or "null")
+    except ValueError:
+        options = None
+    if options is None and not getattr(a, "resolution", None):
+        return None
+    return {"resolution": str(getattr(a, "resolution", None) or "").lower(), "options": options if isinstance(options, dict) else {}}
+
+
+def _scaled_down(out, size):
+    """HyperFrames has no smaller render: the full one, scaled to size in its place."""
+    tmp = out + ".scaled.mp4"
+    print(f"$ (ffmpeg) scaling to {size['width']}x{size['height']}", flush=True)
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out, "-vf", f"scale={size['width']}:{size['height']}:flags=lanczos", "-c:v", "libx264", "-crf", "16",
+                        "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp])
+    if r.returncode or not os.path.exists(tmp):
+        sys.exit("the render couldn't be scaled to that size")
+    os.replace(tmp, out)
+
+
 def render_in_background(a):
     """Start `film render` as its own process and return at once. One at a time per film. Either engine."""
     remotion_film(a.slug) or _hf_known(a.slug) or sys.exit(_no_film(a.slug))
@@ -2832,7 +2928,8 @@ def render_in_background(a):
     args = [a.slug, "--scale", str(a.scale), "--pad", str(a.pad)]
     batch = getattr(a, "batch", None)
     for flag, v in (("--beat", a.beat), ("--note", a.note), ("--fixes", a.fixes), ("--done", a.done), ("--quality", getattr(a, "quality", None)),
-                    ("--variables", getattr(a, "variables", None)), ("--batch", os.path.abspath(batch) if batch else None)):   # (the job runs from the project)
+                    ("--variables", getattr(a, "variables", None)), ("--batch", os.path.abspath(batch) if batch else None),
+                    ("--resolution", getattr(a, "resolution", None)), ("--export-options", getattr(a, "export_options", None))):   # (the job runs from the project)
         if v:
             args += [flag, str(v)]
     jid = hashlib.sha1(f"{a.slug}{time.time()}".encode()).hexdigest()[:6]
@@ -2915,11 +3012,11 @@ def _after_render(a, name, span):
         print(f"  {paths.CLI} film note-reply {a.slug} <id> \"done so far, what's left\"")
 
 
-def _rendered(out, slug, engine, v, label, span, sidecar, batch=None, row=None):
+def _rendered(out, slug, engine, v, label, span, sidecar, batch=None, row=None, export=None):
     """A render is finished: the plug-ins that finish renders get it (plugins.rendered), once, in the process that
     rendered it (a --background render runs this file again in a process of its own, and only that one calls it)."""
     plugins.rendered(os.path.abspath(out), {
-        "slug": slug, "engine": engine, "version": v, "beat": label, "span": list(span) if span else None, "file": rel(out),
+        **({"export": export} if export else {}), "slug": slug, "engine": engine, "version": v, "beat": label, "span": list(span) if span else None, "file": rel(out),
         "sidecar": rel(sidecar) if sidecar else None, "project": ROOT, "batch": batch, "row": row})
 
 
@@ -2964,6 +3061,10 @@ def hf_render(a):
         sys.exit(f"HyperFrames can't run here: it needs Node.js 22 or newer (npx fetches the HyperFrames command line). {paths.CLI} doctor says what to install")
     quality, batch, given = getattr(a, "quality", None) or ("draft" if a.scale < 1 else "looks"), getattr(a, "batch", None), getattr(a, "variables", None)
     span, label = _render_span(p, a.beat, a.pad)
+    size = _wanted_size(a, p)
+    if size and batch:
+        sys.exit("--resolution is for one video, not --batch")
+    own = min(film_size(p))
     out_dir = os.path.join(paths.render_home(), os.path.relpath(d, ROOT), "renders")
     os.makedirs(out_dir, exist_ok=True)
     v = max([r["version"] for r in p["renders"] if r["version"]], default=0) + 1
@@ -2994,6 +3095,8 @@ def hf_render(a):
         args += ["--variables", json.dumps(variables)]
     if batch:
         args += ["--batch", os.path.abspath(batch)]
+    if size and min(size["width"], size["height"]) > own:
+        args += ["--resolution", _preset(*film_size(p), min(size["width"], size["height"]))]
     cmd = hfcli.argv(*args)
     print("$ (hyperframes) " + " ".join(cmd), flush=True)
     r = subprocess.run(cmd, cwd=d, env=hfcli.env())
@@ -3013,13 +3116,16 @@ def hf_render(a):
         return
     if r.returncode or not os.path.exists(out):
         sys.exit("render failed")
+    if size and min(size["width"], size["height"]) < own:
+        _scaled_down(out, size)
     write_json(os.path.join(out_dir, name + ".json"), {
         "slug": a.slug, "version": v, "file": rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"),
+        **({"size": [size["width"], size["height"]]} if size else {}),
         "engine": "hyperframes", "quality": quality, "beat": label, "span": span, "fps": p["fps"], "git": git_rev(),
         "note": a.note or "", "beats": {b["id"]: [b["start"], b["end"]] for b in p["beats"] if b["start"] is not None},
         **({"variables": variables} if variables is not None else {}),
     })
-    _rendered(out, a.slug, "hyperframes", v=v, label=label, span=span, sidecar=os.path.join(out_dir, name + ".json"))
+    _rendered(out, a.slug, "hyperframes", v=v, label=label, span=span, sidecar=os.path.join(out_dir, name + ".json"), export=_export_choice(a))
     print(f"\n{rel(out)}  (v{v}{', beat ' + label if a.beat else ''}, {quality})")
     _after_render(a, name, span)
     _worktree_line()
@@ -3039,6 +3145,9 @@ def cmd_render(a):
     comp = p["composition"] or sys.exit("set \"composition\" in storyboard.json to the composition id registered in remotion/src/Root.tsx")
     fps = p["fps"]
     span, label = _render_span(p, a.beat, a.pad)
+    size = _wanted_size(a, p)
+    if size:
+        a.scale = min(size["width"], size["height"]) / min(film_size(p))
     import kit   # without its packages npx would fetch whatever Remotion is newest and fail far from the cause: put them in first
     if kit.packages()["state"] != "ok" and not kit.install_packages():
         sys.exit(f"Remotion's packages aren't installed in {rel(paths.REMOTION)}/, so nothing was rendered ({paths.CLI} kit packages)")
@@ -3062,7 +3171,7 @@ def cmd_render(a):
         "scale": a.scale, "beat": label, "span": span, "fps": fps, "cues_hash": cues_hash(cues), "git": git_rev(),
         "note": a.note or "", "beats": {b["id"]: [b["start"], b["end"]] for b in p["beats"] if b["start"] is not None},
     })
-    _rendered(out, a.slug, "remotion", v=v, label=label, span=span, sidecar=os.path.join(out_dir, name + ".json"))
+    _rendered(out, a.slug, "remotion", v=v, label=label, span=span, sidecar=os.path.join(out_dir, name + ".json"), export=_export_choice(a))
     print(f"\n{rel(out)}  (v{v}{', beat ' + label if a.beat else ''})")
     _after_render(a, name, span)
     _worktree_line()
@@ -3377,6 +3486,8 @@ def main():
     s.add_argument("--done", help="what changed, filed with the notes in --fixes (default: --note)")
     s.add_argument("--background", action="store_true", help="start it and return at once (then: render-status)")
     s.add_argument("--quality", choices=HF_QUALITY, help="HyperFrames: draft (fast, the default), looks, or delivery (the final); --scale 1 means looks")
+    s.add_argument("--resolution", help="720p, 1080p, 4k or the film's own, where its size allows (instead of --scale)")
+    s.add_argument("--export-options", help=argparse.SUPPRESS)   # what a plug-in's rows in the Export sheet chose, for its rendered()
     s.add_argument("--variables", help="HyperFrames: a JSON object of the film's variables for this render")
     s.add_argument("--batch", help="HyperFrames: a JSON list of variable rows, one video per row, into renders/<slug>-batch-N/"); s.set_defaults(fn=cmd_render)
     s = sub.add_parser("render-status", help="how the film's background render is going: running, finished or failed, with the end of its log")

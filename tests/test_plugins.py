@@ -474,6 +474,17 @@ class Rendered(unittest.TestCase):
         self.assertEqual(code, 0, out + err)
         self.assertEqual([g["info"]["beat"] for g in self.seen()], [None, beat])
 
+    def test_an_export_choice_reaches_the_plugin(self):
+        code, out, err = cli("--project", self.root, "film", "render", "teaser", "--resolution", "4k", "--export-options", '{"watermark": "clean"}', **self.extra)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.seen()[0]["info"]["export"], {"resolution": "4k", "options": {"watermark": "clean"}})
+        with open(self.extra["HF_LOG"]) as f:
+            asked = json.loads(f.read().splitlines()[-1])["args"]
+        self.assertEqual(asked[asked.index("--resolution") + 1], "landscape-4k", "HyperFrames renders larger itself")
+        code, out, err = cli("--project", self.root, "film", "render", "teaser", "--resolution", "8k", **self.extra)
+        self.assertNotEqual(code, 0)
+        self.assertIn("renders at 720p, 1080p, 4k", err)
+
     def test_each_video_of_a_batch(self):
         rows = os.path.join(os.path.dirname(self.root), "rows.json")
         with open(rows, "w") as f:

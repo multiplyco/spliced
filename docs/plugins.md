@@ -62,6 +62,28 @@ def allows(capability):
 
 Any plug-in that says `False` turns the capability off, for every command, route and view; a capability nobody turns off stays on. An answer that fails counts as `True`, and is said in Setup. The page reads the answers from `/api/boot.js` and `/api/info` (`SP.allows("stock")`), so a plug-in's own view can say what is missing and why. A person's own files are never affected: uploads, a voice-over they recorded (`voice file ... --source recording`), and a film's words on screen.
 
+## The Export sheet
+
+`SP.slot("film.export", fn)` adds to the sheet Export opens on a film. `fn(film)` gets what `SP.film.current()` gives, is called each time the sheet opens, and returns (or promises) any of these; **Export** in the sheet waits for it:
+
+```js
+SP.slot("film.export", (film) => ({
+  // sizes that can't be picked: by id, "720p", "1080p", "4k" or the film's own ("180p")
+  lock: { "4k": { reason: "On Pro", url: "https://example.com/plans", link: "See plans" } },
+  // rows of cards under Resolution
+  rows: [{ id: "watermark", label: "Watermark", options: [
+    { id: "marked", label: "With watermark", note: "Free", image: "/plugin/acme/marked.png" },
+    { id: "clean", label: "Clean", note: "On Pro", selected: true, lock: { reason: "On Pro", url: "https://example.com/plans" } },
+  ] }],
+  // a line above the foot: text, or {text, url, link}
+  note: "3 of 3 exports left",
+}));
+```
+
+A locked card has a lock; pointing at it or clicking it says `reason`, with the link when `url` is a web address. A row's first card that isn't locked is picked, unless one says `selected`. Row and option `id`s are letters, digits, `-` and `_`, up to 40.
+
+With a row there, the film is always rendered, and what was picked reaches `rendered()` as `info["export"]`: `{"resolution": "1080p", "options": {"watermark": "clean"}}`. A lock is what the person sees, not a guard: check in `rendered()` that the choice is theirs to make.
+
 ## After each render
 
 `rendered(path, info)` is called once for every video a render makes, in either engine, after its sidecar is written:
@@ -75,7 +97,7 @@ Any plug-in that says `False` turns the capability off, for every command, route
 | `project` | The project's folder |
 | `batch`, `row` | For a HyperFrames `--batch` render: the folder's project path and the row the video was made from; `None` otherwise (and `version` is `None`) |
 
-`path` is the video's absolute path. The plug-in may change the file: write a new one beside it and `os.replace` it, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and Build's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
+`info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `path` is the video's absolute path. The plug-in may change the file: write a new one beside it and `os.replace` it, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and Build's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
 
 ## A file that isn't here
 
@@ -193,6 +215,7 @@ Events on `document`: `sp:film` (the screen opened a film, its `detail` is `curr
 | --- | --- |
 | `film.menu` | `fn(film)` returns `[{label, icon, title, run} \| {sep: true}]`: items for the film's ⋯ menu. `run(film)` |
 | `film.scene-menu` | `fn(film, scene)` returns items for a scene's menu (right-click a scene on the track, or its ⋯). `run(film, scene)` |
+| `film.export` | `fn(film)` returns (or promises) `{lock?, rows?, note?}` for the Export sheet, or `null`. See [The Export sheet](#the-export-sheet) |
 | `film.compose` | `fn({film, t, scene, x, y, end})` returns `true` when the plug-in takes a new note into its own composer; the screen then opens none. The plug-in saves the note itself, `POST /api/productions/<slug>/pins` with `{t, note, render, by, x, y, end}` |
 | `film.make-like` | `fn({film, profile, about, title})` returns `true` when the plug-in starts the new film itself from a reference film's **Make one like this**: `film` is the reference's slug, `profile` the chosen profile's slug or `"none"` for a study, `about` what the person wrote the new film is about (may be empty), `title` the reference's title. With any such slot, the sheet's button reads **Make it**. With none that takes it, the app copies the prompt for the person's AI |
 

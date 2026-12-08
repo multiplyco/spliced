@@ -54,7 +54,7 @@ spliced film render launch --background
 spliced film render-status launch
 ```
 
-Each render gets a version number, so you can play one beside another with **Before** on the film. **Export** on a film saves a render as a file, and renders the whole film first when there is none on screen: see [Export](build.md#export).
+Each render gets a version number, so you can play one beside another with **Before** on the film. **Export** on a film asks which size, then saves a render as a file, rendering the whole film first when it needs to: see [Export](build.md#export). `spliced film render <film> --resolution 720p` (or `1080p`, `4k`) renders at one of those sizes.
 
 ## Notes, and closing them
 

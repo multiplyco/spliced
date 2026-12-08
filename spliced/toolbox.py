@@ -397,6 +397,12 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if m:
             p = film.production(m.group(1))
             return self._json(200, p) if p else self._json(404, {"error": f"no film called {m.group(1)}"})
+        m = re.fullmatch(r"/api/productions/([\w.-]+)/export", url.path)
+        if m:   # what the Export sheet shows (film.export_info): the sizes, the length, whether the render on screen will do
+            try:
+                return self._json(200, film.export_info(m.group(1), parse_qs(url.query).get("file", [""])[0]))
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
         m = re.fullmatch(r"/api/productions/([\w.-]+)/render", url.path)
         if m:   # how the film's last background render is going (Build's Export follows it): film.render_progress
             return self._json(200, {"job": film.render_progress(m.group(1))})
@@ -789,6 +795,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             if not p:
                 return self._json(404, {"error": f"no film called {slug}"})
             args = ["film", "render", slug, "--scale", "1", "--note", "Export", "--background"]
+            wanted, options = body.get("resolution"), body.get("options")
+            if wanted:
+                if wanted not in [x["id"] for x in film.export_sizes(p)]:
+                    return self._json(400, {"error": f"{p['title']} doesn't render at {str(wanted)[:20]}"})
+                args += ["--resolution", wanted]
+            if options:   # what a plug-in's rows chose, told to its rendered(): names only
+                name = lambda x: isinstance(x, str) and re.fullmatch(r"[\w-]{1,40}", x)
+                if not isinstance(options, dict) or len(options) > 10 or not all(name(k) and name(v) for k, v in options.items()):
+                    return self._json(400, {"error": "export options are names: {row: choice}"})
+                args += ["--export-options", json.dumps(options)]
             if p.get("engine") == "hyperframes":
                 args += ["--quality", "delivery"]
             ok, out = cli(*args, root=ROOT, timeout=60)

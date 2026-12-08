@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Export asks the size
+2026-12-08
+*Pick 720p, 1080p or 4K before a film is exported.*
+
+**Export** (or ⌘E) now opens a sheet with the sizes your film can be saved at, each with its pixels, and how long it is. A render that is already that size is saved at once; otherwise the film is rendered first while you keep working.
+
 ## Delete a film
 2026-12-08
 *A film you no longer want goes to the Trash, from its ⋯ menu.*

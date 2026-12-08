@@ -1356,7 +1356,7 @@ function paintTop() {
   const end = document.getElementById("tabs-view"); if (!end || !P || !$(".fscreen")) return;
   const names = TABS().map((t) => t.label).join(" and ");
   end.innerHTML = `<button class="fv-xbtn" data-a="export"></button><button class="fv-colbtn ${sideOpen ? "on" : ""}" data-a="side" title="${sideOpen ? "Hide" : "Show"} ${esc(names)} (${KB.get("fvSide").map(KB.label).join(" or ")})">${icon("panel-right")}</button>`;
-  $('[data-a="export"]', end).onclick = exportFilm;
+  $('[data-a="export"]', end).onclick = () => exportSheet();
   $('[data-a="side"]', end).onclick = () => setSideOpen(!sideOpen);
   paintExport();
 }
@@ -1653,7 +1653,7 @@ function picker(b) {
   $('[data-a="use"]', sheet).onclick = () => { close(); if (JSON.stringify(staged) !== JSON.stringify(b.refs || [])) setRefs(b, staged); };
 }
 
-/* ---------- Export: the render on screen saved as a file; with none (or Live), the whole film is rendered first ---------- */
+/* ---------- Export: the sheet asks the size, then the render on screen is saved if it is that size, else the film is rendered ---------- */
 let exporting = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function paintExport() {
@@ -1671,13 +1671,78 @@ function download(file) {
   document.body.append(a); a.click(); a.remove();
   toast(SP.native ? `Saving ${name} to Downloads` : `Downloading ${name}`, 2600, null, "done");
 }
-async function exportFilm() {
+let xSheet = null;
+const webLink = (x) => (x?.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="Open ${esc(x.url)}">${esc(x.link || "Learn more")}</a>` : "");
+async function exportSheet() {
+  if (!P || exporting || xSheet) return;
+  const slug = P.slug, film = current(), onScreen = R && !R.live ? R.file : "";
+  const sheet = xSheet = h(`<div class="imp-scrim ml xp"><div class="imp-sheet lb-sheet xp-sheet" role="dialog" aria-label="Export">
+    <div class="imp-head"><h2>Export</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
+    <p class="xp-say"></p><div class="xp-rows"></div><div class="xp-note" hidden></div>
+    <div class="imp-foot"><span class="xp-dur"></span><span class="spacer"></span><button class="lb-btn primary" data-a="go" disabled title="Export the film">Export</button></div></div></div>`);
+  document.body.append(sheet);
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const go = $('[data-a="go"]', sheet);
+  const close = () => { if (xSheet !== sheet) return; xSheet = null; removeEventListener("hashchange", close); document.removeEventListener("keydown", key, true); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  const key = (e) => {   // the film's keys wait behind the sheet
+    e.stopPropagation();
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (e.key === "Enter" && !e.target.closest("button, a")) { e.preventDefault(); go.click(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key === "e") e.preventDefault();
+  };
+  addEventListener("hashchange", close); document.addEventListener("keydown", key, true);
+  sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
+  $('[data-a="x"]', sheet).onclick = close;
+  let info;
+  try { info = await call(`${prodUrl(slug)}/export?file=${encodeURIComponent(onScreen)}`); }
+  catch (e) { close(); toast(`Couldn't export the film: ${e.message}`, 6000, null, "error"); return; }
+  if (xSheet !== sheet) return;
+  // what plug-ins add (SP.slot "film.export"): locks on sizes, rows of cards, a line of text. Export waits for them
+  const plug = (await Promise.all(SP.slots("film.export").map(async (fn) => { try { return await fn(film); } catch (e) { console.error(e); return null; } }))).filter(Boolean);
+  if (xSheet !== sheet) return;
+  const locks = Object.assign({}, ...plug.map((x) => x.lock || {}));
+  const rows = plug.flatMap((x) => x.rows || []).filter((r) => r?.id && r.options?.length);
+  const notes = plug.map((x) => (typeof x.note === "string" ? { text: x.note } : x.note)).filter((x) => x?.text);
+  const sizes = info.sizes.map((s) => ({ ...s, lock: locks[s.id] }));
+  const free = sizes.filter((s) => !s.lock), mine = sizes.findIndex((s) => s.own);
+  let size = (free.filter((s) => sizes.indexOf(s) <= mine).pop() || free[0])?.id;
+  const chosen = Object.fromEntries(rows.map((r) => [r.id, (r.options.find((o) => o.selected && !o.lock) || r.options.find((o) => !o.lock))?.id]));
+  let why = null;   // the locked card last clicked: {row, lock}
+  const reuse = () => { const s = sizes.find((x) => x.id === size), r = info.render; return !rows.length && r && s && r.width === s.width && r.height === s.height ? r.file : null; };
+  const card = (row, o, on, body) => `<button class="xp-card ${on ? "on" : ""} ${o.lock ? "locked" : ""}" data-row="${esc(row)}" data-id="${esc(o.id)}" aria-pressed="${on}" title="${esc(o.lock ? o.lock.reason || "Locked" : o.title || `Export ${o.label}`)}">${o.lock ? `<i class="xp-mark">${icon("lock")}</i>` : on ? `<i class="xp-mark xp-dot"></i>` : ""}${body}</button>`;
+  const said = (row) => (why?.row === row ? `<div class="xp-why" role="status">${icon("lock")}<span>${esc(why.lock.reason || "Locked")}</span>${webLink(why.lock)}</div>` : "");
+  const paint = () => {
+    $(".xp-say", sheet).textContent = reuse() ? "Save the render on screen as a video file." : "The film is rendered first. It takes a few minutes, and you can keep working.";
+    $(".xp-rows", sheet).innerHTML = `<div class="xp-k">Resolution</div><div class="xp-cards">${sizes.map((s) => card("", s, s.id === size, `<b>${esc(s.label)}</b><span>${s.width}x${s.height}</span>`)).join("")}</div>${said("")}`
+      + rows.map((r) => `<div class="xp-k">${esc(r.label || "")}</div><div class="xp-cards wide">${r.options.map((o) => card(r.id, o, o.id === chosen[r.id], `${o.image ? `<img src="${esc(o.image)}" alt="">` : ""}<span class="xp-t"><b>${esc(o.label)}</b>${o.note ? `<span>${esc(o.note)}</span>` : ""}</span>`)).join("")}</div>${said(r.id)}`).join("");
+    sheet.querySelectorAll(".xp-card").forEach((b) => (b.onclick = () => {
+      const row = b.dataset.row, o = (row ? rows.find((r) => r.id === row).options : sizes).find((x) => String(x.id) === b.dataset.id);
+      if (o.lock) why = { row, lock: o.lock };
+      else { why = null; if (row) chosen[row] = o.id; else size = o.id; }
+      paint();
+      sheet.querySelector(`.xp-card[data-row="${CSS.escape(row)}"][data-id="${CSS.escape(String(o.id))}"]`)?.focus();
+    }));
+    go.disabled = !size || rows.some((r) => !chosen[r.id]);
+  };
+  const line = $(".xp-note", sheet);
+  line.hidden = !notes.length;
+  line.innerHTML = notes.map((x) => `<span>${esc(x.text)} ${webLink(x)}</span>`).join("");
+  $(".xp-dur", sheet).innerHTML = info.duration ? `${icon("play")}Total duration: <b>${fmtT(info.duration)}</b>` : "";
+  paint();
+  go.focus();
+  go.onclick = () => {
+    if (go.disabled) return;
+    const file = reuse(), choice = { resolution: size, ...(rows.length ? { options: { ...chosen } } : {}) };
+    close();
+    if (file) download(file); else exportFilm(choice);
+  };
+}
+async function exportFilm(choice) {
   if (!P || exporting) return;
-  if (R && !R.live) return download(R.file);
   const slug = P.slug;
   exporting = { slug, title: P.title, progress: null }; paintExport();
   try {
-    let j = (await call(`${prodUrl(slug)}/render`, { method: "POST" })).job;
+    let j = (await call(`${prodUrl(slug)}/render`, { method: "POST", body: JSON.stringify(choice || {}) })).job;
     toast(`Rendering ${exporting.title} to export it. It takes a few minutes; you can keep working`, 3600);
     while (j && j.state === "running") { await sleep(1500); j = (await call(`${prodUrl(slug)}/render`)).job; exporting.progress = j?.progress ?? null; paintExport(); }
     if (!j || j.state !== "done" || !j.file) throw new Error(j?.said || "the render stopped without finishing");
@@ -1764,7 +1829,7 @@ function commands() {
   cmd("before", "Before: the last version of this scene", () => showBefore(), { keys: "B" });
   for (const v of SPEEDS) cmd(`speed-${v}`, v === 1 ? "Normal speed" : `Play at ${v}× speed`, () => setSpeed(v));
   cmd("instep", "The reference: in step, or at its own pace", () => setInStep(!inStep), { keys: "S", when: () => on() && borrows() });
-  cmd("export", "Export: save the film as a file", () => exportFilm(), { keys: "⌘E", when: () => on() && !exporting });
+  cmd("export", "Export: save the film as a file", () => exportSheet(), { keys: "⌘E", when: () => on() && !exporting });
   cmd("script", "Copy the script as a table", () => copy(scriptMarkdown(), "Script copied as a table"));
   cmd("zoomin", "Zoom the tracks in", () => setZoom(zoom * 1.6), { keys: "=" });
   cmd("zoomout", "Zoom the tracks out", () => setZoom(zoom / 1.6), { keys: "-" });
@@ -1784,7 +1849,7 @@ function onKey(e) {
   if (document.querySelector(".fv-picker, .imp-scrim")) return false;
   const K = KB, b = K.of(e), exact = (id) => K.get(id).includes(b);
   // exact bindings first: KB.is counts Shift+Arrow as the plain arrow, and here they are different actions
-  if (K.is(e, "export")) { exportFilm(); }
+  if (K.is(e, "export")) { exportSheet(); }
   else if (K.is(e, "fvSide")) setSideOpen(!sideOpen);
   else if (exact("fvFrameBack")) stepFrames(-1);
   else if (exact("fvFrameFwd")) stepFrames(1);
@@ -1833,5 +1898,5 @@ document.addEventListener("sp:film-places", () => {
   paintRail(); paintSide(); commands();
 });
 
-return { render, stop, onKey, loadSound: () => P && loadSound(), exportKey: () => { if (!P || !$(".fscreen")) return false; exportFilm(); return true; } };
+return { render, stop, onKey, loadSound: () => P && loadSound(), exportKey: () => { if (!P || !$(".fscreen")) return false; exportSheet(); return true; } };
 };

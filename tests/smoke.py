@@ -391,11 +391,43 @@ def plugin_seams(browser, tmp, env):
               gone == [True] * 4 and page.evaluate("() => location.hash") == "#/settings?sec=keys", str(gone))
         page.evaluate("() => { location.hash = '#/studio/demo' }")
         page.wait_for_selector('#tabs-view [data-a="export"]', timeout=10000)
+        # the Export sheet: the sizes the film's allows, its own picked, its length; Escape closes it
+        page.click('#tabs-view [data-a="export"]')
+        page.wait_for_selector(".imp-scrim.xp .xp-card", timeout=5000)
+        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card')].map(c => c.innerText.replace(/\s+/g, ' ').trim()), on: document.querySelector('.xp-card.on b').textContent,
+            dur: document.querySelector('.xp-dur').textContent, rows: document.querySelectorAll('.xp-k').length, note: document.querySelector('.xp-note').hidden })""")
+        check("Export opens a sheet with the sizes, each in pixels, the film's own picked, and its length",
+              x["cards"] == ["180p 320x180", "720p 1280x720", "1080p 1920x1080", "4K 3840x2160"] and x["on"] == "180p" and "0:06" in x["dur"] and x["rows"] == 1 and x["note"], str(x))
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=3000)
+        # what a plug-in adds: a locked size and why, a row of cards, a line; its choice goes with the render
+        sent = []
+        page.route("**/api/productions/demo/render", lambda r: (sent.append(r.request.post_data), r.fulfill(json={"job": {"state": "failed", "said": "stand-in"}})))
+        page.evaluate("() => { window.Standin.exportExtras = true }")
+        page.click('#tabs-view [data-a="export"]')
+        page.wait_for_selector(".imp-scrim.xp .xp-card[data-row='watermark']", timeout=5000)
+        page.click(".xp-card[data-row=''][data-id='4k']")
+        why = page.evaluate("() => ({ why: document.querySelector('.xp-why')?.innerText, href: document.querySelector('.xp-why a')?.href, on: document.querySelector('.xp-card.on b').textContent, locks: document.querySelectorAll('.xp-card.locked').length })")
+        check("a locked card says why, with its link, and isn't picked", "paid plan" in (why["why"] or "") and why["href"] == "https://example.com/plans" and why["on"] == "180p" and why["locks"] == 2, str(why))
+        extra = page.evaluate("() => ({ keys: [...document.querySelectorAll('.xp-k')].map(e => e.textContent), line: document.querySelector('.xp-note').innerText, links: document.querySelectorAll('.xp-note a').length })")
+        check("a plug-in's row and line are there, and a link that isn't a web address is left out",
+              extra["keys"] == ["Resolution", "Watermark"] and "3 of 3 exports left." in extra["line"] and extra["links"] == 0, str(extra))
+        page.click(".xp-card[data-row=''][data-id='720p']")
+        page.click(".imp-scrim.xp [data-a='go']")
+        page.wait_for_timeout(800)
+        check("with a plug-in's row the film is rendered with the choices", [json.loads(x or "{}") for x in sent] == [{"resolution": "720p", "options": {"watermark": "marked"}}], str(sent))
+        page.evaluate("() => { window.Standin.exportExtras = false }")
+        page.unroute("**/api/productions/demo/render")
+        page.wait_for_selector('#tabs-view [data-a="export"]:not([disabled])', timeout=5000)
+        go = ".imp-scrim.xp.in [data-a='go']:not([disabled])"
         with page.expect_download(timeout=10000) as dl4:
             page.click('#tabs-view [data-a="export"]')
+            page.click(go)
         check("and it downloads the render on screen", dl4.value.suggested_filename == "demo-v1.mp4", dl4.value.suggested_filename)
+        page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=3000)
         with page.expect_download(timeout=10000) as dl5:
             page.keyboard.press("Meta+e")
+            page.click(go)
         check("⌘E exports on the film screen too", dl5.value.suggested_filename == "demo-v1.mp4", "")
         # a film with no render: Export renders it first (in the background, with progress), then saves it
         page.evaluate("() => { location.hash = '#/studio/teaser' }")
@@ -406,6 +438,7 @@ def plugin_seams(browser, tmp, env):
         check("with no render on screen, Export says it renders first", "render the whole film" in t0[0], str(t0))
         with page.expect_download(timeout=60000) as dl3:
             page.click('#tabs-view [data-a="export"]')
+            page.click(".imp-scrim.xp.in [data-a='go']:not([disabled])")
             page.wait_for_function("() => /Rendering/.test(document.querySelector('#tabs-view [data-a=\"export\"]')?.textContent || '')", timeout=5000)
         check("it renders the film, then saves the new render", dl3.value.suggested_filename == "teaser-v1.mp4", dl3.value.suggested_filename)
         with open(os.path.join(tmp, "hf-standin.log")) as f:

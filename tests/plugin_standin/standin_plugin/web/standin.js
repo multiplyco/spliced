@@ -38,3 +38,10 @@ SP.filmTab({ id: "standin-chat", label: "Stand-in", title: "The stand-in's tab b
 // its own entry for a collection, and its own way to take a job that waits for an AI
 SP.slot("collection.menu", (c) => [{ label: "Stand-in: a film in this look", icon: "sparkles", title: "Make a film in this collection's look", run: () => { window.Standin.collection = `${c.name}:${c.scenes.length}`; } }]);
 SP.slot("job.ai", (j) => (j.type === "standin" ? { label: "Give it to the stand-in", title: "Hand the waiting job to the stand-in", run: () => {} } : null));
+// the Export sheet: a locked size, a row of cards and a line of text (only once a test asks, so Export elsewhere is as it is)
+SP.slot("film.export", async (film) => (!window.Standin.exportExtras ? null : {
+  lock: { "4k": { reason: "On the stand-in's paid plan", url: "https://example.com/plans", link: "See plans" } },
+  rows: [{ id: "watermark", label: "Watermark", options: [
+    { id: "marked", label: "With watermark", note: "Free" },
+    { id: "clean", label: "Clean", note: "Paid plan", lock: { reason: `${film.title}: clean exports are on the paid plan` } }] }],
+  note: { text: "3 of 3 exports left.", url: "javascript:alert(1)" } }));

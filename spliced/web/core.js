@@ -219,6 +219,8 @@ SP.topItems = () => TOP.slice();
    {slug, waiting, open}) when the notes change, "sp:film-scene" (detail: the scene) when the playhead enters another.
    Slots: "film.menu" fn(film) -> [{label, icon, title, run} | {sep: true}], items for the film's ⋯ menu;
           "film.scene-menu" fn(film, scene) -> items for a scene's menu;
+          "film.export" fn(film) -> {lock: {sizeId: {reason, url, link}}, rows: [{id, label, options: [{id, label, note, image,
+            selected, lock}]}], note: text or {text, url, link}} (or a promise of it, or null): the Export sheet;
           "film.compose" fn({film, t, scene, x, y}) -> true when the plug-in takes the new note into its own composer
           (the screen then opens none; the plug-in saves it, POST /api/productions/<slug>/pins);
           "film.make-like" fn({film, profile, about, title}) -> true when the plug-in starts the new film itself: film is

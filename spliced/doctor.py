@@ -86,9 +86,9 @@ def _hyperframes():
     """Can HyperFrames films render here (hfcli.readiness). What a HyperFrames project needs; an extra beside Remotion."""
     r = hfcli.readiness(paths.CLI, ask=_version, brew=BREW)
     return ("hyperframes", "make", "HyperFrames", r["state"], r["detail"],
-            f"Render HyperFrames films ({paths.CLI} film render) and preview them live in Studio" + ("" if paths.engine() == "hyperframes" else
+            f"Render HyperFrames films ({paths.CLI} film render) and preview them live in Studio" + ("" if paths.ENGINE == "hyperframes" else
             f". This project makes its films with Remotion; HyperFrames is the open-source alternative (`{paths.CLI} kit engine hyperframes` switches)"),
-            r["fix"], paths.engine() != "hyperframes")
+            r["fix"], paths.ENGINE != "hyperframes")
 
 
 def check(fresh=False):
@@ -163,10 +163,9 @@ def check(fresh=False):
 
     # ---- make films
     # what renders the films is the project's engine (spliced.json "engine"): that one is needed, the other is an extra
-    hf = paths.engine() == "hyperframes"
-    remotion = plugins.allows("remotion")   # off: Remotion is only said about a project that already has it
+    hf = paths.ENGINE == "hyperframes"
     node_fix = _install("node", plugins.install_hint("node") or "https://nodejs.org/en/download")
-    add("node", "make", "Node.js", "ok" if shutil.which("node") else "missing", _version(["node", "--version"]) or "Not found", "Remotion and HyperFrames both run on it" if remotion else "HyperFrames runs on it", node_fix)
+    add("node", "make", "Node.js", "ok" if shutil.which("node") else "missing", _version(["node", "--version"]) or "Not found", "Remotion and HyperFrames both run on it", node_fix)
     add(*_hyperframes())
     pk = film_kit.packages()
     n_films = len([d for d in os.listdir(paths.FILMS) if os.path.isfile(os.path.join(paths.FILMS, d, "storyboard.json"))]) if os.path.isdir(paths.FILMS) else 0
@@ -179,19 +178,18 @@ def check(fresh=False):
         "no-npm": ("missing", f"{where}/ is there but its packages are not installed, and npm comes with Node.js", f"Install Node.js, then {paths.CLI} kit packages"),
         "none": ("off", "None yet. `kit install` brings Spliced's film kit and its packages (Remotion, React, three.js)", f"{paths.CLI} kit install"),
     }[pk["state"]]
-    if remotion or os.path.isdir(paths.REMOTION):
-        if hf and pk["state"] == "none":
-            engine = ("off", f"Not used: this project's films are made with HyperFrames. {film_kit.LICENCE}", f"{paths.CLI} kit engine remotion, then {paths.CLI} kit install")
-        elif not hf:   # the engine this project's films are made with: its licence, said plainly on the row, whatever its state
-            engine = (engine[0], f"{engine[1]}. {film_kit.LICENCE}. HyperFrames is the open-source alternative", engine[2])
-        add("engine", "make", "Remotion, the other engine" if hf else "A render engine in the project", engine[0], engine[1],
-            "Studio: your film beside its references, rendered beat by beat" + (", for films made in Remotion" if hf else ""), engine[2], optional=hf)
-        ks = film_kit.status()
-        add("kit", "make", "Spliced's film kit", "ok" if ks["installed"] and ks["current"] else "missing" if ks["installed"] else "off",
-            (f"Version {ks['version']}, current" if ks["current"] else f"Version {ks['version']}: {len(ks['stale']) + len(ks['missing'])} file(s) older than this Spliced")
-            + (f"; changed by hand: {', '.join(ks['edited'][:3])}" if ks["edited"] else "") if ks["installed"] else "Not installed" + (" (it is for Remotion films)" if hf else ""),
-            "Motion profiles, the moves in Systems, the craft and sound recipes, UI sounds, and example films to start from",
-            f"{paths.CLI} kit update" if ks["installed"] else f"{paths.CLI} kit engine remotion, then {paths.CLI} kit install" if hf and remotion else f"{paths.CLI} kit install", optional=True)
+    if hf and pk["state"] == "none":
+        engine = ("off", f"Not used: this project's films are made with HyperFrames. {film_kit.LICENCE}", f"{paths.CLI} kit engine remotion, then {paths.CLI} kit install")
+    elif not hf:   # the engine this project's films are made with: its licence, said plainly on the row, whatever its state
+        engine = (engine[0], f"{engine[1]}. {film_kit.LICENCE}. HyperFrames is the open-source alternative", engine[2])
+    add("engine", "make", "Remotion, the other engine" if hf else "A render engine in the project", engine[0], engine[1],
+        "Studio: your film beside its references, rendered beat by beat" + (", for films made in Remotion" if hf else ""), engine[2], optional=hf)
+    ks = film_kit.status()
+    add("kit", "make", "Spliced's film kit", "ok" if ks["installed"] and ks["current"] else "missing" if ks["installed"] else "off",
+        (f"Version {ks['version']}, current" if ks["current"] else f"Version {ks['version']}: {len(ks['stale']) + len(ks['missing'])} file(s) older than this Spliced")
+        + (f"; changed by hand: {', '.join(ks['edited'][:3])}" if ks["edited"] else "") if ks["installed"] else "Not installed" + (" (it is for Remotion films)" if hf else ""),
+        "Motion profiles, the moves in Systems, the craft and sound recipes, UI sounds, and example films to start from",
+        f"{paths.CLI} kit update" if ks["installed"] else f"{paths.CLI} kit engine remotion, then {paths.CLI} kit install" if hf else f"{paths.CLI} kit install", optional=True)
 
     # the product's real code: what a film's UI is rebuilt from
     remote = lambda c: bool(__import__("re").match(r"(https?://|git@|github\.com/)", c))

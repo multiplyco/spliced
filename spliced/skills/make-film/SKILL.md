@@ -1,6 +1,6 @@
 ---
 name: make-film
-description: Build a launch, feature, explainer or social film in Remotion with Spliced's film kit, from a Spliced board's build prompt or from a brief. Use when the person wants to make, storyboard, animate or render a film in a Spliced project ("make a launch film for X", "build this board", a pasted prompt starting with /make-film, notes on a film in Spliced). Covers brief, motion profile, storyboard, screen rebuilds, build, sound, checks and render. Where new films are made with HyperFrames only, it is for the Remotion films that already exist. Not for adding reference films (/add-reference).
+description: Build a launch, feature, explainer or social film in Remotion with Spliced's film kit, from a Spliced board's build prompt or from a brief. Use when the person wants to make, storyboard, animate or render a film in a Spliced project ("make a launch film for X", "build this board", a pasted prompt starting with /make-film, notes on a film in Spliced). Covers brief, motion profile, storyboard, screen rebuilds, build, sound, checks and render. Not for adding reference films (/add-reference).
 ---
 
 # Make a film
@@ -8,14 +8,6 @@ description: Build a launch, feature, explainer or social film in Remotion with 
 The pipeline: **references and system moves** (the library) → **a board** (ordered beats) → **brief with a motion
 profile** → **storyboard** → **build in Remotion, beat by beat** → **sound** → **checks** → **render**. Read only what
 each step names; don't preload the docs.
-
-**Remotion may be switched off for new films** (the project's AGENTS.md then says new films are HyperFrames, and
-`spliced film new` makes one). There, use this skill only for a Remotion film that already exists; anything new follows
-make-film-hf.
-
-**Templates are never made from a Remotion film.** Where this copy of Spliced makes templates (`spliced template`) and
-the person asks for one from a Remotion film, tell them: "Templates are made from HyperFrames films. This film is
-Remotion; rebuild it in HyperFrames first." Offer to port it. Never write a template file by hand.
 
 **Before anything, know which profile the film is made in.** A profile is a look the project keeps (its brand, or a
 look to try): palette, typeface, its own words on stage and sound, its motion (a base motion profile and what it

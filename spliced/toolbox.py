@@ -331,7 +331,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     "preview": PREVIEW[0].url if PREVIEW[0] else None,   # where the film preview serves (preview.py, its secret in the address): Build frames HyperFrames films from there
                     "folders": paths.reload_folders(),   # how the project sorts its films, boards and assets (spliced folders)
                     "allows": plugins.allowed(),   # what a plug-in may have turned off: stock, a generated voice (SP.allows)
-                    "engine": paths.engine()}   # what a new film here is made with: a reference's build brief says how (SP.filmBrief)
+                    "engine": paths.ENGINE}   # what the project's films are made with: a reference's build brief says how (SP.filmBrief)
             if os.path.isfile(os.path.join(WEB_REAL, "intro.mp4")):  # the introduction film, when the app ships one: the welcome plays it
                 boot["intro"] = "/app/intro.mp4"
                 if os.path.isfile(os.path.join(WEB_REAL, "intro.jpg")):   # the frame it shows before it plays
@@ -1161,7 +1161,7 @@ def watch_uploads():
 
 def send_usage():
     """Send the usage queue now and then, when the person shares usage (analytics.py). Offline, it waits."""
-    common = {"version": paths.VERSION, "install": updates.kind(), "engine": paths.engine()}
+    common = {"version": paths.VERSION, "install": updates.kind(), "engine": paths.ENGINE}
     while True:
         time.sleep(45)
         try:

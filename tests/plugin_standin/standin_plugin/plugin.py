@@ -117,7 +117,7 @@ def _denied():
         import paths
         with open(os.path.join(paths.ROOT, ".cache", "standin-deny")) as f:
             said += "," + f.read()
-    except (OSError, ImportError, AttributeError, SystemExit):   # (SystemExit: asked with no project, as by `init`)
+    except (OSError, ImportError, AttributeError):
         pass
     return {x.strip() for x in said.split(",") if x.strip()}
 

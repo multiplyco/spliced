@@ -1804,7 +1804,7 @@ def new_from_board(slug, board_name, items=None, profile=None, folder=None, styl
         raise ValueError("give the film a slug, e.g. search-launch")
     if folder not in (None, "") and paths.clean_folder(folder) not in paths.FOLDER_NAMES:
         raise ValueError(f"no folder called {folder!r} ({', '.join(sorted(paths.FOLDER_NAMES)) or f'the project has none: {paths.CLI} folders add <folder>'})")
-    hyper = paths.engine() == "hyperframes"
+    hyper = paths.ENGINE == "hyperframes"
     taken = lambda x: (os.path.exists(os.path.join(_film_dir(x), "storyboard.json"))
                        or any(os.path.exists(os.path.join(hf_dir(x), f)) for f in ("index.html", "film.json", "STORYBOARD.md")))
     if unique:
@@ -2300,18 +2300,15 @@ def cmd_new(a):
     ways = plugins.film_new()   # other ways to start a film, from installed plug-ins (FILM_NEW)
     given = [o for o in ways if getattr(a, "with_" + o.replace("-", "_"), None)]
     if bool(a.board) + len(given) != 1:
-        sys.exit("film new needs --board \"<board>\" (a film from a board)"
+        sys.exit("film new needs --board \"<board>\" (a Remotion film from a board)"
                  + "".join(f", or --{o} {w.get('metavar') or '<value>'} ({w.get('help') or 'from the plug-in ' + w['plugin']})" for o, w in ways.items()))
     if given:
         o = given[0]
         return ways[o]["start"](a.slug, getattr(a, "with_" + o.replace("-", "_")), a.folder)
     p = new_from_board(a.slug, a.board, folder=a.folder)
     print(f"Started {p['dir']}: {len(p['beats'])} beats from the board {a.board!r}.")
-    if p["engine"] == "remotion":
-        print(f"  {p['storyboard']}  (the plan: fill in on_screen, copy, roles; set composition once it's registered in Root.tsx)")
-        print(f"  {p['dir']}/cues.json  (times seeded from the references' lengths: put them on the beat grid)")
-    else:
-        print(f"  {p['dir']}/STORYBOARD.md  (the plan, one frame per scene)\n  {p['dir']}/index.html  (the film, written as code: follow the make-film-hf skill)")
+    print(f"  {p['storyboard']}  (the plan: fill in on_screen, copy, roles; set composition once it's registered in Root.tsx)")
+    print(f"  {p['dir']}/cues.json  (times seeded from the references' lengths: put them on the beat grid)")
     if p["folder"]:
         print(f"  in the folder {p['folder']}/: its renders go to {p['renders_dir']}/")
     print("Open it in Spliced: spliced open, then Build.")
@@ -3191,8 +3188,8 @@ def main():
     s = sub.add_parser("status"); s.add_argument("slug"); s.set_defaults(fn=cmd_status)
     s = sub.add_parser("context", help="a new session's brief of a film (about 3k tokens): plan, open notes by beat, cues, file map, assets, sound, next commands")
     s.add_argument("slug"); s.set_defaults(fn=cmd_context)
-    s = sub.add_parser("new", help="start a film from a board, with the project's engine" + "".join(f", or {w.get('help') or o}" for o, w in plugins.film_new().items()))
-    s.add_argument("slug"); s.add_argument("--board", help="a film from this board")
+    s = sub.add_parser("new", help="start a film: a Remotion film from a board" + "".join(f", or {w.get('help') or o}" for o, w in plugins.film_new().items()))
+    s.add_argument("slug"); s.add_argument("--board", help="a Remotion film from this board")
     for o, w in plugins.film_new().items():
         s.add_argument("--" + o, dest="with_" + o.replace("-", "_"), metavar=w.get("metavar") or None, help=w.get("help"))
     s.add_argument("--folder", help="one of the project's folders (default: the board's, or the folder you are in)"); s.set_defaults(fn=cmd_new)

@@ -193,7 +193,7 @@ def _call(name, fn, *args, default=None):
     """A plug-in's function, run so that its failure is said and never stops Spliced."""
     try:
         return fn(*args)
-    except (Exception, SystemExit) as e:  # noqa: BLE001  (importing paths with no project exits)
+    except Exception as e:  # noqa: BLE001
         _FAILED.append((name, f"{getattr(fn, '__name__', 'a hook')} failed ({_say(e)})"))
         return default
 
@@ -316,7 +316,6 @@ def analytics():
 CAPABILITIES = {   # what allows(capability) is asked about, and how a refusal says it
     "stock": "Pictures and footage from the free libraries (stock) aren't available in this copy of Spliced",
     "voice": "A voice made by a service (generated voice-over) isn't available in this copy of Spliced",
-    "remotion": "New films in this copy of Spliced are made with HyperFrames, not Remotion",
 }
 
 

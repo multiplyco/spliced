@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## New profile in one step
+2026-12-08
+*The sheet opens at once.*
+
+**New profile** no longer asks which way in before it opens: the sheet comes up directly, with **From a site or files**, **From a film** and **Blank** at its top. It is in ⌘K too.
+
 ## Watch a film being made
 2026-12-08
 *Open it while your AI is still on it.*

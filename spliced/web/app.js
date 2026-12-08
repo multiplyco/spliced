@@ -2537,6 +2537,7 @@ const inDetail = () => !!detailKey;
 const GO = [["scenes", "Library", "#/scenes"], ["films", "Films", "#/films"], ["moves", "Moves", "#/moves"], ["kit", "The film kit's moves", "#/film/system-moves"], ["styles", "Styles", "#/styles"], ["moments", "Moments", "#/moments"], ["setup", "Setup", "#/setup"], ["studio", "Studio", "#/studio"], ["assets", "Assets", "#/assets"], ["profiles", "Profiles", "#/profiles"]];
 for (const [id, title, hash] of GO) CR.command({ id: `lib.go.${id}`, title: `Go to ${title}`, group: "Go to", run: () => (location.hash = hash) });
 CR.command({ id: "film.new", title: "New film", group: "Go to", run: () => SP.newFilm() });
+CR.command({ id: "profile.new", title: "New profile", group: "Go to", run: () => { location.hash = "#/profiles"; window.Profiles.create(); } });
 CR.command({ id: "coll.copy", title: `Copy this collection for ${SP.ai}`, hint: "The look to aim for", group: "Library",
   when: () => view() === "scenes" && !!state.collections[ui.coll], run: () => copy(collectionPrompt(ui.coll), `Copied: paste it into ${SP.ai}`) });
 const scenesOnly = () => view() === "scenes";

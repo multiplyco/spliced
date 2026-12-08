@@ -380,12 +380,12 @@ function newSheet({ film = null, files = null, site = "", how: way = "" } = {}) 
   const scrim = h(`<div class="pf-scrim"><div class="pf-sheet pf-new" role="dialog" aria-label="New profile">
     <div class="pf-sheet-h"><b>New profile</b><span class="spacer"></span><button class="icon-btn sm ghost" data-a="close" title="Close (Esc)">${icon("x")}</button></div>
     <div class="pf-new-body">
-      <label class="pf-new-name"><span>Name</span><input placeholder="Your company, or the look you want" aria-label="Name" title="What the app and ${esc(SP.ai)} call it"></label>
       <div class="pf-new-ways">
         <button data-how="files" title="${esc(SP.Ai)} reads a brand book, logo, screenshots, a film or your website and fills the profile in">${icon("link-2")}<b>From a site or files</b><small>A brand book, logo, screenshots, a film, or a website. ${esc(SP.Ai)} fills it in.</small></button>
         <button data-how="film" title="Take a film's palette, type and moves from your library" ${films.length ? "" : "disabled"}>${icon("film")}<b>From a film</b><small>${films.length ? "Its palette, type and moves, from your library." : "Add a reference film first."}</small></button>
         <button data-how="blank" title="Set the colours, typefaces and motion yourself">${icon("plus")}<b>Blank</b><small>Choose everything yourself, or ask ${esc(SP.ai)} later.</small></button>
       </div>
+      <label class="pf-new-name"><span>Name</span><input placeholder="Your company, or the look you want" aria-label="Name" title="What the app and ${esc(SP.ai)} call it"></label>
       <div class="pf-new-pane"></div>
     </div>
     <div class="pf-new-foot"><span class="meta pf-new-hint"></span><button class="icon-btn primary" data-a="go" title="Make the profile">Create</button></div></div></div>`);
@@ -529,7 +529,7 @@ async function render(main, slug) {
   main.innerHTML = "";
   const head = h(`<div class="view-head pf-list-head"><div class="pf-titles"><h1>Profiles</h1><p>The looks your films are made in. Each keeps its colours, type, motion and the rules ${esc(SP.ai)} learned.</p></div><span class="spacer"></span>
     <button class="pf-new-btn" data-a="new" title="A new profile: from a website or files, from a film in the Library, or blank. Or drop a brand book or a link anywhere here">${icon("plus")}New profile</button></div>`);
-  head.querySelector('[data-a="new"]').onclick = (e) => newMenu(e.currentTarget);
+  head.querySelector('[data-a="new"]').onclick = () => newSheet();
   main.append(head);
   const dz = dropZone("Drop a brand book, a film or a link to your website to draft a profile");
   wireDrop(dz, draftNew, dropSite);
@@ -573,16 +573,6 @@ function cover(p, card) {
   card.addEventListener("mouseleave", () => { el.classList.remove("playing"); st?.remove(); st = null; });   // a stage stops once it is out of the page
   return el;
 }
-/* New profile: a menu of the three ways in, each opening the sheet on its own way. */
-function newMenu(anchor) {
-  const films = CR.films();
-  CR.menu(anchor, [
-    { value: "files", html: `${icon("link-2")}<span class="lbl">From a site or files…</span>` },
-    { value: "film", html: `${icon("film")}<span class="lbl">From a film in the Library…</span>${films.length ? "" : `<span class="c">add one first</span>`}` },
-    { value: "blank", html: `${icon("plus")}<span class="lbl">Blank…</span>` },
-  ], (v) => newSheet({ how: v }));
-}
-
 /* ---------- motion, seen ---------- */
 const curveOf = (m) => `cubic-bezier(${baseOf(m).curve.join(",")})`;
 const easeOf = (m) => { const b = val(m, "bounce"); return b > 0.01 ? `cubic-bezier(0.34, ${(1 + b * 2.4).toFixed(2)}, 0.64, 1)` : curveOf(m); };

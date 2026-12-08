@@ -11,7 +11,7 @@ Each card shows the profile's logo, when what it was drafted from holds one (a f
 
 ## Make one
 
-**New profile** offers three ways in:
+**New profile**, on Profiles or in <kbd>⌘K</kbd>, opens one sheet. Pick the way in at the top of it:
 
 - **From a site or files**: drop a brand book, a logo, screenshots, a film or a JSON or HTML export of a site on it, and your AI fills it in from them: palette, typefaces, motion, its own words and its rules. Or give it a website: type its address, or drag a link onto Profiles. Spliced reads what the site really uses, and your AI drafts the profile from that (see [From a website](#from-a-website)).
 - **From a film in the Library**, which brings its palette, type and moves.

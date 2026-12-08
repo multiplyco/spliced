@@ -1147,6 +1147,28 @@ def main():
             page.evaluate("() => { window.__take = false }")
             shutil.rmtree(made)
 
+            # New profile: straight to its sheet, the three ways in at the top of it; from the button and from ⌘K
+            page.evaluate("h => { location.hash = h }", "#/profiles")
+            page.wait_for_selector(".pf-new-btn", timeout=8000)
+            page.click(".pf-new-btn")
+            page.wait_for_selector(".pf-new .pf-new-ways", timeout=3000)
+            sheet = page.evaluate("""() => ({ menu: !!document.querySelector('.menu'), first: document.querySelector('.pf-new-body').firstElementChild.className,
+                ways: [...document.querySelectorAll('.pf-new-ways button')].map(b => [b.dataset.how, b.classList.contains('on')]) })""")
+            page.keyboard.press("Escape")
+            page.wait_for_selector(".pf-new", state="detached", timeout=3000)
+            page.evaluate("h => { location.hash = h }", "#/moments")
+            page.wait_for_timeout(300)
+            page.keyboard.press("Meta+k")
+            page.wait_for_selector(".pal-scrim .pal-in input", timeout=5000)
+            page.keyboard.type("New profile")
+            page.wait_for_timeout(400)
+            page.click('.pal-scrim .pal-it:has(.t:text-is("New profile"))')
+            page.wait_for_selector(".pf-new .pf-new-ways", timeout=5000)
+            from_k = page.evaluate("() => location.hash")
+            page.keyboard.press("Escape")
+            check("New profile opens its sheet at once, from the button and ⌘K, with the ways in at the top of it",
+                  sheet == {"menu": False, "first": "pf-new-ways", "ways": [["files", True], ["film", False], ["blank", False]]} and from_k == "#/profiles", f"{sheet} {from_k}")
+
             # another site's page: a fetch and a plain form post, both aimed at /api/ops
             other = browser.new_page()
             other.goto(f"http://127.0.0.1:{evil_port}/")

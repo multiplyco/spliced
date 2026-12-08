@@ -539,7 +539,7 @@ function paintTransport() {
     <button class="icon-btn ghost sm sq ${refShown() ? "on" : ""}" data-a="ref" ${borrows() ? "" : "disabled"} title="${borrows() ? `${refShown() ? "Hide" : "Show"} the reference (${kk("fvRef")})` : "No scene of this film borrows from the Library yet"}">${icon("git-compare")}</button>
     <button class="icon-btn ghost sm sq" data-a="sound" title="${soundOn ? "Sound on" : "Sound off"} (${kk("fvSound")})">${icon(soundOn ? "volume-2" : "volume-x")}</button>
     <button class="icon-btn ghost sm sq" data-a="full" title="Full screen (${kk("fvFull")})">${icon(document.fullscreenElement ? "minimize" : "maximize")}</button>
-    <button class="icon-btn ghost sm sq" data-a="more" title="More: copy the notes for another AI, the exact time, Export">${icon("ellipsis")}</button>`;
+    <button class="icon-btn ghost sm sq" data-a="more" title="More: rename, copy the notes or the exact time, move to a folder, the film's files${SP.allows("delete") ? ", delete" : ""}">${icon("ellipsis")}</button>`;
   $('[data-a="play"]', tr).onclick = togglePlay;
   $('[data-a="tc"]', tr).onclick = (e) => { if (e.shiftKey) copy(stamp(), `Copied the exact time. Paste it to any AI.`); else { tcFrames = !tcFrames; store.set("cr.fvFrames", tcFrames); lastTc = ""; } };
   $('[data-a="ver"]', tr)?.addEventListener("click", () => setFold("versions"));
@@ -754,8 +754,8 @@ function paintScenes() {
     const refs = (b.refs || []).map((k) => BY_KEY[k]).filter(Boolean);
     const refT = refs.length ? `Borrows ${refs.map((s) => `${FILMS[s.film]?.title || s.film}, scene ${+((s.id || "").replace(/\D/g, "")) || s.id}`).join(" and ")}` : "";
     const facts = [building(b) ? `${SP.Ai} is building this scene` : "", isNew(b) ? "Changed since you last watched it. Play it to clear this." : "", locked(b) ? `Locked: ${SP.ai} asks before changing this scene.` : "", refT].filter(Boolean);
-    return `<div class="fv-clip ${i === sel ? "sel" : ""} ${loop && i === sel ? "looping" : ""} ${nar ? "nar" : ""}" data-i="${i}" style="${span(a, e)}" title="${esc(`${b.n}. ${b.title}, ${tsf(a)} to ${tsf(e)}${facts.length ? `\n${facts.join("\n")}` : ""}`)}">
-      ${building(b) ? `<i class="fv-wip"></i>` : ""}${locked(b) ? icon("lock") : ""}<span class="fv-n ${isNew(b) ? "new" : ""}">${b.n}</span>${nar ? "" : `<span class="fv-nm">${esc(b.title)}</span>`}${refs.length && !nar ? `<span class="fv-borrow ${refs.length > 1 ? "two" : ""}">${icon("git-compare")}</span>` : ""}
+    return `<div class="fv-clip ${i === sel ? "sel" : ""} ${locked(b) ? "locked" : ""} ${loop && i === sel ? "looping" : ""} ${nar ? "nar" : ""}" data-i="${i}" style="${span(a, e)}" title="${esc(`${b.n}. ${b.title}, ${tsf(a)} to ${tsf(e)}${facts.length ? `\n${facts.join("\n")}` : ""}`)}">
+      ${building(b) ? `<i class="fv-wip"></i>` : ""}${locked(b) ? icon("lock") : ""}<span class="fv-n ${isNew(b) ? "new" : ""}">${b.n}</span><span class="fv-nm">${esc(b.title)}</span>${refs.length ? `<span class="fv-borrow ${refs.length > 1 ? "two" : ""}">${icon("git-compare")}</span>` : ""}
       ${nar ? "" : `<button class="fv-clip-more" title="More for this scene: note, loop, what it borrows, lock">${icon("ellipsis")}</button>`}</div>`;
   }).join("");
   row.querySelectorAll(".fv-clip").forEach((c) => {

@@ -33,6 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import make_fixture as fx   # its taxonomy and the shape of a scene
+from own_browser import own_browser
 
 PROSE = ("The headline sits centred on a near-white stage in a geometric grotesk at about nine percent of frame height, ink on paper, "
          "with a hairline grid behind it that fades toward the edges. Each word arrives out of a twelve pixel blur over a third of a second, "
@@ -103,10 +104,7 @@ def measure(scenes):
         raw = get(base + "/api/library.js")
         out["index_kb"], out["index_sent_kb"] = round(len(raw) / 1024), round(len(gzip.compress(raw, 6)) / 1024)
         with sync_playwright() as p:
-            try:
-                browser = p.chromium.launch(headless=True, channel="chrome")
-            except Exception:  # noqa: BLE001
-                browser = p.chromium.launch(headless=True)
+            browser = own_browser(p)
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.add_init_script("localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1'); localStorage.setItem('cr.hoverPlay', '0')")
             page.goto(base + "/app/#/scenes", wait_until="commit")

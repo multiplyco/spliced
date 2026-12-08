@@ -5,7 +5,7 @@
 """The app in a real browser, against the fixture project: every view loads clean, media plays, a change made in
 the page reaches the project's state, and another site's page can change nothing.
 
-  uv run tests/smoke.py                # headless; uses the installed Chrome, or Playwright's own Chromium
+  uv run tests/smoke.py                # headless, in Playwright's own Chromium; the Mac's clipboard is never touched
   uv run tests/smoke.py --show         # watch it
   uv run tests/smoke.py --shots <dir>  # also keep screenshots of the views a project in git shows (In other workspaces)
 
@@ -18,6 +18,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import support  # noqa: E402  (named(): the names the app must never show)
+from own_browser import own_browser  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -479,6 +480,13 @@ def plugin_seams(browser, tmp, env):
         check("an error toast looks different from a done toast", t["err"] and t["text"].startswith("The stand-in has nothing to do") and t["dot"] != done, str(t) + " vs " + done)
         page.evaluate("() => window.crToast(\"Couldn't open it: gone\")")
         check("a toast that says it couldn't is an error without being told", page.evaluate("() => document.querySelector('#toast').classList.contains('err')"), "")
+        # a scene's name on the track: room for about four letters at least, or it is left to the hover
+        page.wait_for_selector(".fv-clip", timeout=10000)
+        names = page.evaluate("""() => { const c = document.querySelector('.fv-clip'), n = c.querySelector('.fv-nm'), was = c.style.width;
+          const at = (w) => { c.style.width = `${w}px`; return n.offsetParent ? n.clientWidth : 0; };
+          const out = { wide: at(130), narrow: at(40), full: c.title.includes(n.textContent) }; c.style.width = was; return out; }""")
+        check("a scene's name on the track shows with room to read it, or not at all, and hovering gives it whole",
+              names["wide"] >= 36 and names["narrow"] == 0 and names["full"], str(names))
         # allows("folder") and allows("finder"): the film's folder and its renders in Finder leave the menus and ⌘K
         def files_offered():
             page.reload()
@@ -597,10 +605,7 @@ def main():
         check("the server serves the fixture, not this repo", os.path.realpath(info["root"]) == root, info["root"])
 
         with sync_playwright() as p:
-            try:
-                browser = p.chromium.launch(headless=not show, channel="chrome")
-            except Exception:  # noqa: BLE001  (no Chrome installed: Playwright's own, after `playwright install chromium`)
-                browser = p.chromium.launch(headless=not show)
+            browser = own_browser(p, headless=not show)
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.add_init_script("localStorage.setItem('cr.welcomed', '1')")   # this pass is someone who has been here before
             problems, bodies = [], []
@@ -751,8 +756,8 @@ def main():
             page.click(".sk-ai [data-c]")
             page.click('.sk-ai [data-a="go"]')
             page.wait_for_timeout(500)
-            said = page.evaluate("() => navigator.clipboard.readText().catch(() => '')")
-            check("Copy prompt asks the AI to lay it out on this storyboard", not said or ("/make-film" in said and "board add" in said and "Untitled film" in said), said[:160])
+            said = page.evaluate("() => navigator.clipboard.readText()")
+            check("Copy prompt asks the AI to lay it out on this storyboard", ("/make-film" in said and "board add" in said and "Untitled film" in said), said[:160])
             page.click(".sk-add")
             page.fill(".sk-what", "The inbox opens")
             page.fill(".sk-words", "Too much to read")
@@ -1681,7 +1686,6 @@ def main():
                 check("Setup names GitHub as where your app's real code is", "GitHub" in setup and "Your app's real code" in setup, setup[-300:].replace("\n", " | "))
                 check("Setup names the next step the doctor does", bool(nxt) and f"Next: {nxt['label']}" in setup and all(l["label"].upper() in setup.upper() for l in doc["levels"]),
                       (nxt or {}).get("label", "no next step") + " | " + setup[:160].replace("\n", " | "))
-                empty.context.grant_permissions(["clipboard-read", "clipboard-write"])
                 empty.click('[data-a="prompt"]')
                 empty.wait_for_timeout(300)
                 clip = empty.evaluate("() => navigator.clipboard.readText()")

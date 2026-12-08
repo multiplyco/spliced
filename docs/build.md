@@ -42,7 +42,7 @@ Open a film and it plays large in the middle, and the sidebar folds away to give
 
 A HyperFrames film plays live from its code, as it is now, and **Live** shows beside the time. Pick a render in Versions to play that instead; the film opens on your last choice. See [Watch it live before it is rendered](rendering.md#watch-it-live-before-it-is-rendered).
 
-Across the foot of the screen are its tracks: a ruler, the notes, the **Scenes**, the **Words** on screen, and the **Music**, drawn as its waveform, with a mark at every cut (amber when the cut misses the beat). An **Effects** line shows when the film has sound effects. Click or drag anywhere on the tracks to move through the film. On the left is a rail of foldouts, with [Controls](#controls) at its foot, and on the right is the **Notes** column. The button at the right end of the title row, beside **Export**, hides that column (<kbd>⌘J</kbd>).
+Across the foot of the screen are its tracks: a ruler, the notes, the **Scenes**, the **Words** on screen, and the **Music**, drawn as its waveform, with a mark at every cut (amber when the cut misses the beat). An **Effects** line shows when the film has sound effects. A scene too narrow for its name shows its number; point at it for the whole name and its times. Click or drag anywhere on the tracks to move through the film. On the left is a rail of foldouts, with [Controls](#controls) at its foot, and on the right is the **Notes** column. The button at the right end of the title row, beside **Export**, hides that column (<kbd>⌘J</kbd>).
 
 ## While it is being made
 

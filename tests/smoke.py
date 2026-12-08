@@ -529,7 +529,8 @@ def main():
     with open(os.path.join(root, "videos", "tries-things", "compositions", "scene.html"), "w") as f:
         f.write('<html data-composition-variables=\'[{"id": "line", "type": "string", "default": "Declared"}, {"id": "more", "type": "string", "default": "and a second"}]\'><body>'
                 '<template><div data-composition-id="scene"><p id="sub">a scene written by hand</p></div>'
-                '<script>window.__runs = (window.__runs || 0) + 1; window.__timelines["scene"] = { seek(t) { document.getElementById("sub").dataset.t = t.toFixed(2); }, duration() { return 4; } };</script></template></body></html>')
+                '<script>window.__runs = (window.__runs || 0) + 1; window.__said = [window.__hyperframes.getVariables(), __hyperframes.getVariables()];'
+                'window.__timelines["scene"] = { seek(t) { document.getElementById("sub").dataset.t = t.toFixed(2); window.__later = window.__hyperframes.getVariables(); }, duration() { return 4; } };</script></template></body></html>')
     os.makedirs(os.path.join(root, "videos", "tries-things", "assets"))
     with wave.open(os.path.join(root, "videos", "tries-things", "assets", "score.wav"), "wb") as w:   # a quiet tone, as long as the film
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
@@ -1058,6 +1059,9 @@ def main():
             got = film.evaluate("() => [window.__runs, (window.__hfVariablesByComp || {}).scene]")
             check("a scene's script runs once, and gets its variables: the declared ones under what its host sets",
                   got == [1, {"line": "Said by the host", "more": "and a second"}], str(got))
+            said = film.evaluate("() => [...window.__said, window.__later, window.__hyperframes.getVariables()]")
+            check("in a scene's script, __hyperframes.getVariables() is the scene's own values, at once and later; the page's is still the page's",
+                  said == [got[1]] * 3 + [{}], str(said))
             fit = page.evaluate("""() => { const f = document.querySelector('.bx-live iframe'), s = document.querySelector('#fv-screen').getBoundingClientRect(), r = f.getBoundingClientRect();
                 return { own: [f.offsetWidth, f.offsetHeight], off: [r.width - Math.min(s.width, s.height * 16 / 9), r.x + r.width / 2 - s.x - s.width / 2, r.y + r.height / 2 - s.y - s.height / 2] } }""")
             check("the live picture is the whole film at its own size, scaled to fit the stage and centred", fit["own"] == [1280, 720] and all(abs(x) < 1.5 for x in fit["off"]), str(fit))

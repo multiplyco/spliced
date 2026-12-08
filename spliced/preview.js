@@ -48,6 +48,15 @@
     (window.__hfVariablesByComp = window.__hfVariablesByComp || {})[id] = out;
   }
 
+  // In a scene's own script, __hyperframes.getVariables() is that scene's values, as in a render (HyperFrames gives
+  // each composition's script its own __hyperframes). A script that names it is run with the scene's bound to it.
+  window.__splicedScope = (id) => Object.assign(Object.create(window.__hyperframes), { getVariables: () => ({ ...((window.__hfVariablesByComp || {})[id] || {}) }) });
+  function scoped(code, id, type) {
+    if (!code.includes("__hyperframes") || !/^$|javascript|^module$/i.test(type)) return code;
+    const own = code.replace(/\b(?:window|globalThis|self)\s*\.\s*__hyperframes\b/g, "__hyperframes"), scope = `window.__splicedScope(${JSON.stringify(id)})`;
+    return type === "module" ? `const __hyperframes = ${scope};\n${own}` : `(function (__hyperframes) {\n${own}\n})(${scope});`;
+  }
+
   async function mount(host, copies, depth) {
     const src = host.getAttribute("data-composition-src"), id = host.getAttribute("data-composition-id") || "";
     const text = copies[src];
@@ -74,7 +83,7 @@
       const s = document.createElement("script");
       for (const a of old.attributes) if (a.name !== "type" && a.name !== "data-held-type") s.setAttribute(a.name, a.value);
       if (old.hasAttribute("data-held-type")) s.setAttribute("type", old.getAttribute("data-held-type"));
-      s.textContent = old.textContent;
+      s.textContent = scoped(old.textContent, id, s.getAttribute("type") || "");
       await new Promise((done) => { if (s.src) s.onload = s.onerror = done; old.replaceWith(s); if (!s.src) done(); });
     }
     if (depth < 4) for (const inner of [...host.querySelectorAll("[data-composition-src]")]) await mount(inner, copies, depth + 1);

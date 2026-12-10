@@ -13,6 +13,7 @@ import paths, plugins
 URL = paths.env("FEEDBACK_URL") or "https://spliced.video/api/feedback"
 LIMITS = {"text": 20_000, "title": 200, "where": 500, "detail": 2_000, "error": 500, "log": 30_000}
 MAX_SHOT = 3_000_000   # a data URL; the Mac app sends a JPEG of a few hundred KB
+TIMEOUT = 45   # seconds where reports go may take to answer (the page gives up on this server after 90: web/feedback.js)
 EMAIL = re.compile(r"^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[A-Za-z]{2,24}$")
 
 
@@ -65,11 +66,13 @@ def send(body):
     req = urllib.request.Request(URL, data=json.dumps(r).encode(), method="POST", headers={
         "Content-Type": "application/json", "Accept": "application/json", "User-Agent": f"spliced/{paths.VERSION}"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
             status, raw = resp.status, resp.read()
     except urllib.error.HTTPError as e:
         status, raw = e.code, e.read()
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError) as e:
+        if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
+            return 504, {"error": "It took too long to send. Send it again in a moment, or copy it instead"}
         return 502, {"error": "It couldn't be sent: this Mac seems to be offline. Copy it instead, or send it again later"}
     try:
         answer = json.loads(raw or b"{}")

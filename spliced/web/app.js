@@ -3063,34 +3063,61 @@ function workspaceSection(page) {
   };
 }
 
-/* ---------- @ references in notes: type @ in any note to pick scenes or uploads to draw from ----------
-   The note keeps "@film/sNN" (or "@uploads/<id>"), shown as a chip with the picture wherever the note is shown, and
-   every prompt copied for Claude lists the referenced scenes with their breakdowns. */
-const MENTION_RE = /@([a-z0-9][\w-]*\/(?:s\d+|[a-f0-9]{6}))\b/gi;
-const mentionKeys = (text) => [...new Set([...String(text || "").matchAll(MENTION_RE)].map((m) => m[1]).filter((k) => BY_KEY[k]))];
-let mpop = null; // {ta, at, items, sel, el}
+/* ---------- @ references in notes: type @ in any note to pick scenes, uploads or whole films to draw from ----------
+   The note keeps "@film/sNN" (or "@uploads/<id>", or "@film/film" for a whole reference film), shown as a chip with the
+   picture wherever the note is shown, and every prompt copied for Claude lists the referenced scenes with their breakdowns. */
+const MENTION_RE = /@([a-z0-9][\w-]*\/(?:s\d+|[a-f0-9]{6}|film))\b/gi;
+// a whole reference film, as a reference: "<slug>/film" (no scene id is "film"); never Uploads or a film of your own
+function filmMention(k) {
+  const m = /^([a-z0-9][\w-]*)\/film$/i.exec(k || ""), f = m && FILMS[m[1]];
+  if (!f || f.slug === "uploads" || f.own || !f.scenes?.length) return null;
+  return { whole: true, key: k, film: f.slug, id: "film", title: f.title || f.slug, start: 0, end: f.duration || f.scenes[f.scenes.length - 1].end || 0,
+    text: [f.title, f.brand, f.slug, f.category, "film whole"].join(" ").toLowerCase() };
+}
+const mentioned = (k) => BY_KEY[k] || filmMention(k);
+const mentionKeys = (text) => [...new Set([...String(text || "").matchAll(MENTION_RE)].map((m) => m[1]).filter(mentioned))];
+let mpop = null; // {ta, at, items, sel, el, sig}
 function closeMention() { mpop?.el.remove(); mpop = null; }
 function mentionResults(q) {
   q = q.toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
+  const films = Object.values(FILMS).map((f) => filmMention(`${f.slug}/film`)).filter(Boolean);
+  // films first: the ones whose name has every word typed (with nothing typed, the two added last)
+  const wholes = q ? films.filter((x) => words.every((w) => x.text.includes(w))).slice(0, 3)
+    : films.sort((a, b) => String(FILMS[b.film].added || "").localeCompare(String(FILMS[a.film].added || ""))).slice(0, 2);
   const pool = q ? SCENES.filter((x) => words.every((w) => x.key.toLowerCase().includes(w) || x.text.includes(w))) : [
     ...SCENES.filter((x) => rev(x.key).fav),           // nothing typed yet: favourites first, then the best
     ...SCENES.filter((x) => !rev(x.key).fav && x.steal >= 3),
   ];
   const score = (x) => (x.key.toLowerCase().startsWith(words[0] || "") ? 3 : 0) + (words.every((w) => x.title.toLowerCase().includes(w)) ? 2 : 0) + (rev(x.key).fav ? 1 : 0) + x.steal / 10;
-  return (q ? pool.sort((a, b) => score(b) - score(a)) : pool).slice(0, 8);
+  return [...wholes, ...(q ? pool.sort((a, b) => score(b) - score(a)) : pool)].slice(0, 8);
 }
 // the picker's second line: where it comes from, in words
-const mentionFrom = (x) => x.upload ? `Upload · ${x.upload.kind === "video" ? "clip" : x.upload.kind || "image"}` : `${FILMS[x.film]?.title || x.film} · ${x.id}`;
+const mentionFrom = (x) => x.whole ? `Whole film · ${FILMS[x.film].scenes.length} scenes${FILMS[x.film].brand ? ` · ${FILMS[x.film].brand}` : ""}`
+  : x.upload ? `Upload · ${x.upload.kind === "video" ? "clip" : x.upload.kind || "image"}` : `${FILMS[x.film]?.title || x.film} · ${x.id}`;
+/* The list is drawn only when what it lists changes: the highlight moves by a class, and a scroll anywhere only moves
+   it, so its pictures are never made again while it is open (each redraw reloaded them, and it flickered) */
 function paintMention() {
-  const { ta, items } = mpop;
-  const r = ta.getBoundingClientRect();
-  mpop.el.innerHTML = items.length ? items.map((x, i) => `<button class="mn-it ${i === mpop.sel ? "on" : ""}" data-i="${i}"><img loading="lazy" alt="" src="${esc(sceneThumb(x))}"><span class="t">${esc(mlabel(x))}</span><span class="k">${esc(mentionFrom(x))}</span></button>`).join("")
-    : `<div class="mn-empty">No scene or upload matches</div>`;
-  mpop.el.querySelectorAll(".mn-it").forEach((b) => { b.onmousedown = (e) => { e.preventDefault(); pickMention(+b.dataset.i); }; b.onmousemove = () => { if (mpop.sel !== +b.dataset.i) { mpop.sel = +b.dataset.i; paintMention(); } }; });
-  const below = r.bottom + 6, h0 = mpop.el.offsetHeight || 320;
-  mpop.el.style.left = `${Math.min(r.left, innerWidth - 380)}px`;
-  mpop.el.style.top = `${below + h0 > innerHeight - 8 ? Math.max(8, r.top - h0 - 6) : below}px`;
+  const { items } = mpop, sig = items.map((x) => x.key).join("|");
+  if (mpop.sig !== sig) {
+    mpop.sig = sig;
+    mpop.el.innerHTML = items.length ? items.map((x, i) => `<button class="mn-it${x.whole ? " whole" : ""}" data-i="${i}" title="${esc(x.whole ? `The whole film: ${x.title}` : `${x.key}: ${x.title}`)}"><img alt="" src="${esc(sceneThumb(x))}"><span class="t">${esc(mlabel(x))}</span><span class="k">${esc(mentionFrom(x))}</span></button>`).join("")
+      : `<div class="mn-empty">No scene, film or upload matches</div>`;
+    mpop.el.querySelectorAll(".mn-it").forEach((b) => { b.onmousedown = (e) => { e.preventDefault(); pickMention(+b.dataset.i); }; b.onmousemove = () => { if (mpop.sel !== +b.dataset.i) { mpop.sel = +b.dataset.i; markMention(false); } }; });
+    mpop.el.scrollTop = 0;
+  }
+  markMention(true);
+  placeMention();
+}
+function markMention(reveal) {
+  mpop.el.querySelectorAll(".mn-it").forEach((b) => b.classList.toggle("on", +b.dataset.i === mpop.sel));
+  if (reveal) mpop.el.querySelector(".mn-it.on")?.scrollIntoView({ block: "nearest" });
+}
+function placeMention() {
+  const r = mpop.ta.getBoundingClientRect(), below = r.bottom + 6, h0 = mpop.el.offsetHeight || 320, s = mpop.el.style;
+  const left = `${Math.min(r.left, innerWidth - 380)}px`, top = `${below + h0 > innerHeight - 8 ? Math.max(8, r.top - h0 - 6) : below}px`;
+  if (s.left !== left) s.left = left;
+  if (s.top !== top) s.top = top;
 }
 
 /* In the box: the note's value keeps "@film/sNN" / "@uploads/<id>" (every save path reads ta.value and gets keys),
@@ -3111,7 +3138,7 @@ function mranges(ta, text = nget(ta)) {
 }
 function toKeys(ta, text) { let out = "", last = 0; for (const r of mranges(ta, text)) { out += text.slice(last, r.start) + "@" + r.key; last = r.end; } return out + text.slice(last); }
 function toLabels(ta, v) {
-  return String(v ?? "").replace(MENTION_RE, (all, k) => { const x = BY_KEY[k]; if (!x) return all; const l = mlabel(x); ta._mn.map.set(l, k); return "@" + l; });
+  return String(v ?? "").replace(MENTION_RE, (all, k) => { const x = mentioned(k); if (!x) return all; const l = mlabel(x); ta._mn.map.set(l, k); return "@" + l; });
 }
 function richTa(ta) {
   if (ta._mn) return;
@@ -3130,7 +3157,7 @@ function paintRich(ta) {
   if (!ov || !ov.isConnected || ov.previousElementSibling !== ta) { ov?.remove(); ov = ta._mnOv = h(`<div class="mn-mirror" aria-hidden="true"></div>`); ta.after(ov); }
   const text = nget(ta); let last = 0; ov.textContent = "";
   for (const r of rs) {
-    const x = BY_KEY[r.key];
+    const x = mentioned(r.key);
     ov.append(text.slice(last, r.start));
     const tok = document.createElement("span"), at = document.createElement("span");
     tok.className = "mn-tok"; at.className = "mn-at"; at.textContent = "@"; at.style.backgroundImage = `url(${JSON.stringify(sceneThumb(x))})`;
@@ -3208,7 +3235,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeMention(); }
 }, true);
 document.addEventListener("focusout", (e) => { if (mpop && e.target === mpop.ta) setTimeout(() => { if (mpop && document.activeElement !== mpop.ta) closeMention(); }, 120); });
-addEventListener("scroll", () => mpop && paintMention(), true);
+addEventListener("scroll", (e) => { if (mpop && !mpop.el.contains(e.target)) placeMention(); }, true);   // (its own list scrolling: nothing moves)
 // shown notes: @keys become chips with the picture; click opens the scene
 function decorateMentions(root) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement?.closest("textarea, .mn-chip, .mn-mirror, script, style") || !/@[\w-]+\//.test(n.nodeValue) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
@@ -3216,9 +3243,9 @@ function decorateMentions(root) {
   for (const n of nodes) {
     const t = n.nodeValue; let last = 0, frag = document.createDocumentFragment(), hit = false;
     for (const m of t.matchAll(MENTION_RE)) {
-      const x = BY_KEY[m[1]]; if (!x) continue; hit = true;
+      const x = mentioned(m[1]); if (!x) continue; hit = true;
       frag.append(t.slice(last, m.index));
-      const c = h(`<a class="mn-chip" href="#/scene/${esc(x.key)}" title="${esc(`${x.key}: ${x.title}`)}"><img alt="" src="${esc(sceneThumb(x))}"><span>${esc(mlabel(x))}</span></a>`);
+      const c = h(`<a class="mn-chip" href="${x.whole ? `#/film/${esc(x.film)}` : `#/scene/${esc(x.key)}`}" title="${esc(x.whole ? `The whole film: ${x.title}` : `${x.key}: ${x.title}`)}"><img alt="" src="${esc(sceneThumb(x))}"><span>${esc(mlabel(x))}</span></a>`);
       c.onclick = (ev) => ev.stopPropagation();
       frag.append(c); last = m.index + m[0].length;
     }
@@ -3232,8 +3259,9 @@ const _copy = copy;
 copy = async (text, msg) => {
   const keys = mentionKeys(text);
   if (keys.length && !String(text).includes("References named with @")) {
-    text += "\n\nReferences named with @ in the notes (look at each before changing anything):\n" + keys.map((k) => { const x = BY_KEY[k];
-      return x.upload ? `- \`@${k}\` ${x.title}: the uploaded file ${x.upload.file}${x.upload.analysis?.recreate ? `. Recreate: ${x.upload.analysis.recreate}` : ""}`
+    text += "\n\nReferences named with @ in the notes (look at each before changing anything):\n" + keys.map((k) => { const x = mentioned(k);
+      return x.whole ? `- \`@${k}\` ${x.title}: the whole film (library/references/${x.film}/breakdown.md, all ${FILMS[x.film].scenes.length} scenes)`
+        : x.upload ? `- \`@${k}\` ${x.title}: the uploaded file ${x.upload.file}${x.upload.analysis?.recreate ? `. Recreate: ${x.upload.analysis.recreate}` : ""}`
         : `- \`@${k}\` ${x.title} (library/references/${x.film}/breakdown.md#${x.id}, ${ts(x.start)} to ${ts(x.end)})`; }).join("\n");
   }
   return _copy(text, msg);

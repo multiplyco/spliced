@@ -258,7 +258,9 @@ const AWAY = "cr.dockAway";
 const away = new Set((() => { try { return JSON.parse(localStorage.getItem(AWAY) || "[]"); } catch { return []; } })());
 const keepDone = (id) => { if (away.has(id)) return; finished.set(id, Date.now()); saveKeep(); };
 const putAway = (id) => { finished.delete(id); saveKeep(); away.add(id); localStorage.setItem(AWAY, JSON.stringify([...away].slice(-200))); };
-let dockEl = null, dockMin = localStorage.getItem("cr.dockMin") === "1", dockClosed = false, closedIds = new Set(), rowsSig = [];
+// a row that waits for the person's AI is put away as "<id>:waiting": the row goes, and its news when the AI is done still shows
+const waitKey = (id) => `${id}:waiting`;
+let dockEl = null, dockMin = localStorage.getItem("cr.dockMin") === "1", dockClosed = false, closedIds = new Set(), rowsSig = [], waitingSig = [];
 const analysing = () => up && jobs.some((j) => j.type === "uploads" && new Date(j.created).getTime() >= up.id - 5000);
 const dockUps = () => up && (!up.ended || (!up.away && !(analysing() && Date.now() - up.ended > 6000)));
 const dockShown = () => !!dockEl && !dockEl.hidden;
@@ -281,7 +283,7 @@ function paintDock() {
       bar: up.ended ? null : up.fetching ? -1 : frac,
       strip: up.ended ? [] : up.files.slice(0, 8).map((x, i) => ({ src: x.url, kind: x.kind, cur: i === up.i, done: i < doneN })) });
   }
-  const shownJobs = jobs.filter((j) => j.status === "running" || j.status === "queued" || finished.has(j.id) || (j.status === "waiting" && watched.has(j.id)));
+  const shownJobs = jobs.filter((j) => j.status === "running" || j.status === "queued" || finished.has(j.id) || (j.status === "waiting" && watched.has(j.id) && !away.has(waitKey(j.id))));
   for (const j of shownJobs) {
     const run = j.status === "running" || j.status === "queued", el = j.started ? since(j.started) : "";
     if (j.status === "waiting") { rows.push({ st: "off", job: j, t: `${jobTitle(j)}: ready for your AI`, sub: handOver(j).own ? "Add reference hands it over" : "Ask it to pick up the import (Add reference has the line to copy)" }); continue; }
@@ -323,7 +325,7 @@ function paintDock() {
       const b = e.target.closest("[data-a]"); if (!b) return;
       if (b.dataset.a === "min") { dockMin = !dockMin; localStorage.setItem("cr.dockMin", dockMin ? "1" : "0"); paintDock(); }
       else if (b.dataset.a === "x") {
-        if (!rowsSig.length) { for (const id of [...finished.keys()]) putAway(id); if (up?.ended) up.away = true; }   // nothing running: put it all away
+        if (!rowsSig.length) { for (const id of [...finished.keys()]) putAway(id); for (const id of waitingSig) putAway(waitKey(id)); if (up?.ended) up.away = true; }   // nothing running: put it all away, what waits for the AI too
         else { dockClosed = true; closedIds = new Set(rowsSig); }
         paintDock();
       }
@@ -333,10 +335,10 @@ function paintDock() {
       else if (b.dataset.a === "more") open();
     });
   }
-  rowsSig = sig;
+  rowsSig = sig; waitingSig = rows.filter((r) => r.job?.status === "waiting").map((r) => r.job.id);
   const running = rows.filter((r) => r.st === "run").length;
   dockEl.hidden = false; dockEl.classList.toggle("min", dockMin); document.body.classList.add("has-dock");
-  const head = running ? `Adding references${running > 1 ? ` · ${running} running` : ""}` : "All done";
+  const head = running ? `Adding references${running > 1 ? ` · ${running} running` : ""}` : waitingSig.length ? "Ready for your AI" : "All done";
   /* patched in place, never rebuilt: a loader that's replaced starts its animation over (it repaints every second),
      and a bar that's replaced can't ease to its new width */
   if (!dockEl.firstChild) dockEl.innerHTML = `<div class="dk-head"><span class="dk-hm"></span><b></b>
@@ -361,7 +363,7 @@ function paintDock() {
     set(el, "className", `dk-row s-${r.st}`);
     const mk = $(".dk-mk", el); if (mk.dataset.st !== r.st) { mk.dataset.st = r.st; mk.innerHTML = mark(r.st); }
     if (r.cancel) cancels.set(k, r.cancel); else cancels.delete(k);
-    const l1 = `<b>${esc(r.t)}</b>${r.right ? `<span class="dk-r">${esc(r.right)}</span>` : ""}${r.open ? `<button class="dk-open" data-a="open" data-h="${esc(r.open)}" title="Go to what came in">Open</button>` : ""}${r.cancel ? `<button class="dk-open dk-cancel" data-a="cancel" data-k="${esc(k)}" title="Stop it">Cancel</button>` : ""}${r.st !== "run" && (finished.has(k) || k.startsWith("up")) ? `<button class="dk-away" data-a="away" data-k="${esc(k)}" title="Put this away">${icon("x")}</button>` : ""}`;
+    const l1 = `<b>${esc(r.t)}</b>${r.right ? `<span class="dk-r">${esc(r.right)}</span>` : ""}${r.open ? `<button class="dk-open" data-a="open" data-h="${esc(r.open)}" title="Go to what came in">Open</button>` : ""}${r.cancel ? `<button class="dk-open dk-cancel" data-a="cancel" data-k="${esc(k)}" title="Stop it">Cancel</button>` : ""}${r.st !== "run" && (finished.has(k) || k.startsWith("up") || r.job?.status === "waiting") ? `<button class="dk-away" data-a="away" data-k="${esc(r.job?.status === "waiting" ? waitKey(k) : k)}" title="Put this away">${icon("x")}</button>` : ""}`;
     set($(".dk-l1", el), "innerHTML", l1);
     const sub = $(".dk-sub", el); set(sub, "textContent", r.sub || ""); sub.hidden = !r.sub;
     const st = $(".dk-steps", el), stH = (r.steps || []).map((x) => `<i class="st-${esc(x)}"></i>`).join(""); if (st.dataset.h !== stH) { st.dataset.h = stH; st.innerHTML = stH; } st.hidden = !r.steps;

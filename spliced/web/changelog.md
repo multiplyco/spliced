@@ -5,6 +5,17 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Name a whole film with @, and a steadier @ menu
+2026-12-10
+*Type @ and a film's name to point your AI at all of it, not one scene.*
+
+Wherever you type @, the films in your library are there beside their scenes: pick one and your AI reads the whole
+film. The menu no longer flickers while a chat beside it is writing, or as you move over it.
+
+The panel at the bottom right closes again while a profile waits for your AI: its × puts the row away, and the
+profile still says when it is drafted. Share feedback no longer stays on Sending: if it gets no answer, it says so
+and offers Send again and Copy the report.
+
 ## Scene names you can read on the track
 2026-12-08
 *A narrow scene no longer shows one letter of its name.*

@@ -708,11 +708,12 @@ function uploadPop(anchor, main) {
   $('[data-a="pick"]', upPop).focus();
   document.addEventListener("pointerdown", upOutside, true); document.addEventListener("keydown", upEsc, true);
 }
-function sendAsset(file, film, onProgress, onXhr) {
+function sendAsset(file, film, onProgress, onXhr, kind) {
   return new Promise((res, rej) => {
     const x = new XMLHttpRequest(); onXhr?.(x);
     x.onabort = () => rej(new Error("cancelled"));
     x.open("POST", "/api/assets/upload"); x.setRequestHeader("X-Filename", encodeURIComponent(file.name)); x.setRequestHeader("X-Film", encodeURIComponent(film));
+    if (kind) x.setRequestHeader("X-Kind", kind);   // a sound: music or an effect (app.js soundKind), so it is listed as one
     x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status < 300 ? res(j) : rej(new Error(j.error || x.statusText)); };
     x.onerror = () => rej(new Error("the toolbox didn't answer")); x.send(file);
@@ -726,7 +727,7 @@ async function uploadAssets(files, main) {
   for (const [i, file] of files.entries()) {
     if (stop) break;
     dock?.file(i, file.name);
-    try { await sendAsset(file, film, (p) => dock?.progress(p), (x) => (xhr = x)); ok++; dock?.done(true); }
+    try { const kind = window.CR?.isSound?.(file) ? await window.CR.soundKind(file) : ""; await sendAsset(file, film, (p) => dock?.progress(p), (x) => (xhr = x), kind); ok++; dock?.done(true); }
     catch (e) { if (stop) break; dock?.done(false); window.crToast?.(`Couldn't upload ${file.name}: ${e.message}`, 4200); }
   }
   dock?.end({ cancelled: stop });

@@ -1651,6 +1651,8 @@ html:not(.dark) .as-up { background: var(--splice-bg-surface); }
 
 /* in Assets, dropped files go into a film: the overlay says which */
 body.dropping[data-drop-film]::after { content: "Drop to add to " attr(data-drop-film) "\2019s assets"; }
+body.dropping[data-drop-sound="film"]::after { content: "Drop to add to this film\2019s music and sound effects"; }
+body.dropping[data-drop-sound="elsewhere"]::after { content: "Music and sound effects go into a film: open one and drop them there"; }
 .as-up-hd { display: flex; align-items: center; justify-content: space-between; margin: -4px -4px -2px 2px; }
 .as-up-hd b { font-size: 13px; font-weight: 600; }
 .dk-hm, .dk-mk { display: inline-grid; place-items: center; min-width: 22px; }

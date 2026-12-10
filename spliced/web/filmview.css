@@ -501,6 +501,7 @@ html:not(.dark) .fv-asset { background: #0B0B0C; }
 .fv-muse { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted-foreground); }
 .fv-muse .i { width: 12px; height: 12px; color: var(--green); }
 .fv-mlist { display: flex; flex-direction: column; gap: 2px; }
+.fv-mnew { margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: var(--muted); color: var(--foreground); font: 600 10px var(--sans); font-style: normal; vertical-align: 1px; }
 .fv-prof-sw { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--muted-foreground); }
 .fv-prof-sw .icon-btn { gap: 4px; }
 .fv-logo { display: grid; place-items: center; height: 72px; border-radius: 9px; background: var(--muted); padding: 10px; }

@@ -80,9 +80,55 @@ async function loadOwn(force) {
   }
   return true;
 }
+/* Sounds of the person's own (music, effects): they go into a film's assets, never the Library, which reads pictures.
+   Whether one is music or an effect is told from its name, else its length: a track runs on, an effect is over in
+   seconds. The server files it by that (uploads/music/, uploads/sfx/), so the film screen and the AI read it so. */
+const SOUND_EXT = /\.(mp3|wav|m4a|aac|ogg)$/i, EFFECT_MAX = 20;
+const isSound = (f) => SOUND_EXT.test(f?.name || "") || /^audio\//.test(f?.type || "");
+function soundKind(f) {
+  const words = new Set((f.name || "").toLowerCase().replace(SOUND_EXT, "").split(/[^a-z]+/));
+  const has = (list) => list.some((w) => words.has(w));
+  if (has(["sfx", "fx", "effect", "effects", "whoosh", "swoosh", "swish", "impact", "riser", "click", "pop", "hit", "ding", "boom", "stinger", "transition"])) return Promise.resolve("effect");
+  if (has(["music", "song", "track", "bed", "theme", "score", "soundtrack", "instrumental"])) return Promise.resolve("music");
+  return new Promise((res) => {
+    const a = new Audio(), u = URL.createObjectURL(f), done = (k) => { URL.revokeObjectURL(u); res(k); };
+    a.preload = "metadata";
+    a.onloadedmetadata = () => done(isFinite(a.duration) && a.duration < EFFECT_MAX ? "effect" : "music");
+    a.onerror = () => done("music"); setTimeout(() => done("music"), 4000);
+    a.src = u;
+  });
+}
+/** One file into a film's assets (uploads/), with its progress; a sound says its kind (music or effect). */
+function sendToFilm(f, film, kind, onProgress, onXhr) {
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest(); onXhr?.(x);
+    x.onabort = () => rej(new Error("cancelled"));
+    x.open("POST", "/api/assets/upload"); x.setRequestHeader("X-Filename", encodeURIComponent(f.name)); x.setRequestHeader("X-Film", encodeURIComponent(film));
+    if (kind) x.setRequestHeader("X-Kind", kind);
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status < 300 ? res({ ...j, kind }) : rej(new Error(j.error || x.statusText)); };
+    x.onerror = () => rej(new Error("the toolbox didn't answer")); x.send(f);
+  });
+}
+/** Sounds into one film's assets, shown in the upload dock: [{file, path, kind}] for those that went in. */
+async function uploadSounds(files, film, title) {
+  files = [...files].filter(isSound); if (!files.length || !film) return [];
+  if (!server) { toast(`Run ${SP.cmd("open")} to upload`); return []; }
+  const dock = window.Imports?.upload, done = [];
+  let xhr = null, stop = false;
+  dock?.start(files, { after: `In ${title || film}'s music and sound effects`, cancel: () => { stop = true; xhr?.abort(); } });
+  for (const [i, f] of files.entries()) {
+    if (stop) break;
+    dock?.file(i, f.name);
+    try { done.push(await sendToFilm(f, film, await soundKind(f), (p) => dock?.progress(p), (x) => (xhr = x))); dock?.done(true); }
+    catch (e) { if (stop) break; dock?.done(false); toast(`Couldn't add ${f.name}: ${e.message}`, 4200); }
+  }
+  dock?.end({ cancelled: stop });
+  return done;
+}
 async function uploadFiles(files) {
   files = [...files].filter((f) => UP_EXT.test(f.name) || /^(image|video)\//.test(f.type));
-  if (!files.length) { toast("Drop images, GIFs or clips (png, jpg, webp, gif, mp4, mov, webm)"); return; }
+  if (!files.length) { toast("Drop images, GIFs or clips (png, jpg, webp, gif, mp4, mov, webm). Music and sound effects go into a film: drop them on its screen"); return; }
   if (!server) { toast(`Run ${SP.cmd("open")} to upload`); return; }
   let last = null;
   const dock = window.Imports?.upload;   // the dock at the bottom shows each file's progress, then the analysis
@@ -124,6 +170,7 @@ async function uploadUrl(url, { stay = false } = {}) {
   } catch (e) { dock?.done(false); dock?.end(); toast(`Couldn't add it: ${e.message}`, 4000); }
 }
 window.CR = window.CR || {}; CR.uploadUrl = uploadUrl; CR.uploadFiles = (f) => uploadFiles(f); CR.isMediaUrl = (u) => UP_EXT.test(u);
+CR.isSound = isSound; CR.soundKind = soundKind; CR.uploadSounds = uploadSounds;
 function pickFiles() {
   const inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "image/*,video/*,.gif";
   inp.onchange = () => uploadFiles(inp.files); inp.click();
@@ -139,8 +186,15 @@ document.addEventListener("dragend", () => { dragInside = false; });
 // the overlay lives only while files are being dragged over the page: dragover fires many times a second, so when it
 // stops (the drag left the window, or was let go somewhere the counting missed) the overlay goes too
 let dragT = 0;
-const endDrag = () => { clearTimeout(dragT); dragN = 0; document.body.classList.remove("dropping"); delete document.body.dataset.dropLink; };
-document.addEventListener("dragenter", (e) => { if (!isDrop(e)) return; e.preventDefault(); if (isLinkDrag(e)) document.body.dataset.dropLink = "1"; if (++dragN === 1) document.body.classList.add("dropping"); });
+const endDrag = () => { clearTimeout(dragT); dragN = 0; document.body.classList.remove("dropping"); delete document.body.dataset.dropLink; delete document.body.dataset.dropSound; };
+// what is being dragged can be seen (its kind, not its name) before it is let go: only sounds, and the overlay says where they go
+const onlySounds = (e) => { const it = [...(e.dataTransfer?.items || [])].filter((i) => i.kind === "file"); return it.length > 0 && it.every((i) => /^audio\//.test(i.type)); };
+const onFilm = () => { const { view, parts } = route(); return view === "studio" && !!parts[1]; };
+document.addEventListener("dragenter", (e) => {
+  if (!isDrop(e)) return; e.preventDefault(); if (isLinkDrag(e)) document.body.dataset.dropLink = "1";
+  if (isFileDrag(e) && route().view !== "assets" && route().view !== "profiles" && onlySounds(e)) document.body.dataset.dropSound = onFilm() ? "film" : "elsewhere";
+  if (++dragN === 1) document.body.classList.add("dropping");
+});
 document.addEventListener("dragover", (e) => { if (!isDrop(e)) return; e.preventDefault(); document.body.classList.add("dropping"); clearTimeout(dragT); dragT = setTimeout(endDrag, 350); });
 ["dragend", "blur"].forEach((t) => addEventListener(t, endDrag));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("dropping")) endDrag(); }, true);
@@ -156,7 +210,12 @@ document.addEventListener("drop", (e) => {
   endDrag();
   if (route().view === "assets" && window.AssetsView?.drop) { window.AssetsView.drop(e.dataTransfer.files); return; }   // into a film's assets
   if (route().view === "profiles" && window.Profiles?.drop) { window.Profiles.drop(e.dataTransfer.files); return; }   // a profile drafted from them
-  uploadFiles(e.dataTransfer.files);
+  const all = [...e.dataTransfer.files], sounds = all.filter(isSound), rest = all.filter((f) => !isSound(f));
+  if (sounds.length) {   // music and effects go into the film on screen; anywhere else, the person is told where they can go
+    if (onFilm() && window.FilmView?.dropSounds) window.FilmView.dropSounds(sounds);
+    else toast("Music and sound effects go into a film. Open the film and drop them on it, or add them in Assets", 5200, [{ label: "Open Assets", run: () => (location.hash = "#/assets?view=sound") }]);
+  }
+  if (rest.length || !sounds.length) uploadFiles(rest);
 });
 document.addEventListener("paste", (e) => {
   if (/input|textarea|select/i.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable) return;

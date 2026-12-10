@@ -67,7 +67,7 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
   GET  /api/productions/<slug>/making   how far a film being made has come, also before there is one
   POST /api/productions/<slug>/rename {title}   another title for a film (spliced film rename)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
-  POST /api/assets/upload (raw file; X-Filename, X-Film)   the person's own files into a film (from the computer)
+  POST /api/assets/upload (raw file; X-Filename, X-Film, X-Kind for a sound: music|effect)   the person's own files into a film
   GET  /api/stock/search?q=&kind=photo|video&source=   POST /api/stock/get {id, film, name?}   free footage (stock.py)
   GET  /api/uploads   POST /api/uploads (raw file, X-Filename)   POST /api/uploads/url {url}   PATCH/DELETE /api/uploads/<id>
                                          uploaded references: images, GIFs, clips (uploads.py), shown in Scenes as uploads/<id>
@@ -685,7 +685,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             if len(data) < n:   # the browser stopped sending (the upload was cancelled): keep nothing
                 return self._json(400, {"error": "the upload was cancelled"})
             try:
-                return self._json(200, stock.add_file(unquote(self.headers.get("X-Film", "")), data, unquote(self.headers.get("X-Filename", "file"))))
+                return self._json(200, stock.add_file(unquote(self.headers.get("X-Film", "")), data, unquote(self.headers.get("X-Filename", "file")),
+                                                       kind=self.headers.get("X-Kind", "")))
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
         sm = re.fullmatch(r"/api/profiles/([a-z0-9][a-z0-9-]{0,47})/sources", urlsplit(self.path).path)

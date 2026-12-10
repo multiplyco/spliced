@@ -5,6 +5,15 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Your own music and sound effects
+2026-12-10
+*Drop a track or a sound on a film, and it is there to use.*
+
+Drag audio files (mp3, wav, m4a, aac or ogg) onto a film's screen, or click **Add** in its Music foldout. Long ones
+land in **Your music** and short ones in the new **Your sound effects**, marked **New**. Play one to hear it, then
+**Use** asks your AI to make a track the film's music, and **Use here** asks it to put an effect where the playhead
+is. Dropped anywhere else, the app says where sounds go instead of turning them away as pictures.
+
 ## Name a whole film with @, and a steadier @ menu
 2026-12-10
 *Type @ and a film's name to point your AI at all of it, not one scene.*

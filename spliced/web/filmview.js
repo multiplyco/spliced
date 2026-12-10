@@ -980,7 +980,7 @@ function driveBefore(t) {
 const OWN_FOLDS = [
   { id: "words", label: "Words", glyph: "Aa", title: "The words on screen, scene by scene: change them here" },
   { id: "assets", label: "Assets", icon: "images", title: "The pictures, clips and logos this film uses, and what you can add" },
-  { id: "music", label: "Music", icon: "audio-lines", title: "The film's music, and what else it could use" },
+  { id: "music", label: "Music", icon: "audio-lines", title: "The film's music, and your own music and sound effects to add (drop them anywhere on the film screen)" },
   { id: "profile", label: "Profile", icon: "palette", title: "The look this film is made in: its logo, colours, type and the rules it learned" },
   { sep: true },
   { id: "notes", label: "Notes", icon: "message-square", title: "Every note on this film: what is open, and what was done in which version" },
@@ -1138,10 +1138,12 @@ async function foldAssets(body) {
 // the person's own files into this film (the same upload as Assets' Add): kept in the film's folder, where the AI finds them
 function addFiles() {
   const inp = document.createElement("input");
-  inp.type = "file"; inp.multiple = true; inp.accept = "image/*,video/*";
+  inp.type = "file"; inp.multiple = true; inp.accept = "image/*,video/*,audio/*";
   inp.onchange = async () => {
     let n = 0;
-    for (const f of inp.files) {
+    const all = [...inp.files], sounds = all.filter((f) => window.CR?.isSound?.(f));
+    if (sounds.length) dropSounds(sounds);   // a sound goes to Music, where it is heard and used
+    for (const f of all.filter((x) => !sounds.includes(x))) {
       try { await fetch("/api/assets/upload", { method: "POST", headers: { "X-Filename": encodeURIComponent(f.name), "X-Film": P.slug }, body: f }).then((r) => { if (!r.ok) throw new Error(r.statusText); }); n++; }
       catch (e) { toast(`Couldn't add ${f.name}: ${e.message}`); }
     }
@@ -1149,8 +1151,28 @@ function addFiles() {
   };
   inp.click();
 }
-/* Music: the film's music (its tempo, the cuts against its beat) and the project's other music to try. A preview plays
-   under the film, in step with it; Use leaves a note for the AI to put it in (the film's mix is the AI's to change). */
+/* The person's own music and sound effects, dropped on the film screen or picked with Music's Add: into the film's
+   assets (uploads/music/, uploads/sfx/, app.js uploadSounds), then Music opens with them at the top, marked new. */
+let freshSounds = new Set();
+async function dropSounds(files) {
+  if (!P || !window.CR?.uploadSounds) return;
+  const done = await window.CR.uploadSounds(files, P.slug, P.title);
+  if (!done.length) return;
+  freshSounds = new Set(done.map((d) => d.file));
+  const nm = done.filter((d) => d.kind === "music").length, ne = done.length - nm;
+  const what = [nm && `${nm === 1 ? "a track" : `${nm} tracks`} to Your music`, ne && `${ne === 1 ? "an effect" : `${ne} effects`} to Your sound effects`].filter(Boolean).join(" and ");
+  toast(`Added ${what}. Use puts one in the film, through a note for ${SP.ai}.`, 4200, null, "done");
+  if (fold === "music") paintFold(); else setFold("music");
+}
+function addSounds() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.multiple = true; inp.accept = "audio/*,.mp3,.wav,.m4a,.aac,.ogg";
+  inp.onchange = () => dropSounds(inp.files);
+  inp.click();
+}
+/* Music: the film's music (its tempo, the cuts against its beat), the project's other music to try, and its sound
+   effects. A track's preview plays under the film, in step with it; an effect plays alone. Use leaves a note for the
+   AI to put it in (the film's mix is the AI's to change): a track as the film's music, an effect where the playhead is. */
 let preview = null;
 function stopPreview() { if (preview) { preview.a.pause(); preview = null; document.querySelectorAll(".fv-mrow.playing").forEach((x) => x.classList.remove("playing")); } }
 async function foldMusic(body) {
@@ -1165,16 +1187,43 @@ async function foldMusic(body) {
     ${cuts.length ? `<div class="fv-kv"><b>Cuts</b><span>${miss.length ? `${miss.length} of ${cuts.length} miss the beat by more than 80 ms: ${miss.map((c) => `scene ${c.n}`).join(", ")}` : `All ${cuts.length} land on the beat`}</span></div>` : ""}
     ${effects.length ? `<div class="fv-kv"><b>Effects</b><span>${effects.length}</span></div>` : ""}
     <p class="fv-hint">This changes the film. For what you hear while reviewing, use Controls.</p>
-    <h3>Your music</h3><div class="fv-mlist"><p class="dim">Looking…</p></div></div>`));
-  let all = [];
-  try { const j = await call("/api/assets"); all = (j.assets || []).filter((a) => a.type === "audio" && (a.role === "music" || /music|bed|song|track/i.test(`${a.role} ${a.file}`))); } catch {}
+    <h3>Your music</h3><div class="fv-mlist"><p class="dim">Looking…</p></div>
+    <h3>Your sound effects</h3><div class="fv-mlist fv-elist"><p class="dim">Looking…</p></div></div>`));
+  const addB = h(`<button class="fv-fold-extra" data-a="add" title="Add music or sound effects to this film from your computer (or drop them anywhere on the film screen)">${icon("plus")}Add</button>`);
+  addB.onclick = addSounds; $(".fv-fold-head [data-a=\"fold-x\"]")?.before(addB);
+  let audio = [];
+  try { const j = await call("/api/assets"); audio = (j.assets || []).filter((a) => a.type === "audio"); } catch {}
   if (fold !== "music") return;
+  // what was just added first, then this film's own, then the person's uploads, then the rest
+  const rank = (a) => (freshSounds.has(a.file) ? 0 : a.film === P.slug ? 1 : a.source === "upload" ? 2 : 3);
+  const order = (xs) => xs.map((a, i) => [a, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map(([a]) => a);
+  const all = order(audio.filter((a) => a.role === "music" || (a.role !== "effect" && a.role !== "voice" && /music|bed|song|track/i.test(`${a.role} ${a.file}`))));
+  const fx = order(audio.filter((a) => a.role === "effect" && !a.raw));
+  const from = (a) => (a.film === P.slug ? (a.source === "upload" ? "Yours, in this film" : "In this film") : a.film ? `From ${a.film}` : a.dir || "");
+  const fresh = (a) => (freshSounds.has(a.file) ? `<em class="fv-mnew" title="Just added">New</em>` : "");
   const using = new Set(inFilm.map((m) => m.file));
+  const elist = $(".fv-elist", body), erows = fx.slice(0, 40);
+  elist.innerHTML = erows.length ? "" : `<p class="fv-empty">No sound effects yet. Drop one on the film screen, or ask ${esc(SP.ai)} for one.</p>`;
+  for (const a of erows) {
+    const el = h(`<div class="fv-mrow" data-file="${esc(a.file)}"><button class="fv-mplay" title="Hear it">${icon("play")}</button><span class="fv-mt"><b>${esc(a.label || a.name)}${fresh(a)}</b><small>${esc(from(a))}</small></span><button class="icon-btn ghost sm" data-a="use" title="Leave a note for ${esc(SP.ai)} to put this sound where the playhead is">Use here</button></div>`);
+    $(".fv-mplay", el).onclick = () => {
+      const on = preview?.file === a.file; stopPreview(); if (on) return;
+      const au = new Audio(fileUrl(a.file)); au.volume = vol * vol; au.play().catch(() => toast(`Can't play ${a.name}`));
+      preview = { a: au, file: a.file }; el.classList.add("playing"); au.onended = stopPreview;
+    };
+    $('[data-a="use"]', el).onclick = async () => {
+      const t = filmT();
+      try { P.pins = await call(`${prodUrl(P.slug)}/pins`, { method: "POST", body: JSON.stringify({ t, note: `Add the sound effect ${a.file} here, at ${tsf(t)}`, render: R && !R.live ? R.name : undefined, by: "person" }) });
+        paintNotes(); toast(`A note at ${tsf(t)} asks ${SP.ai} to add ${a.label || a.name}. It waits with your other notes.`, 2600, null, "done"); }
+      catch (e) { toast(`Couldn't leave the note: ${e.message}`); }
+    };
+    elist.append(el);
+  }
   const list = $(".fv-mlist", body);
   const rows = all.filter((a) => !using.has(a.file)).slice(0, 40);
-  list.innerHTML = rows.length ? "" : `<p class="fv-empty">No other music in this project. Ask ${esc(SP.ai)} for a bed, or add one in Assets.</p>`;
+  list.innerHTML = rows.length ? "" : `<p class="fv-empty">No other music in this project. Drop a track on the film screen, or ask ${esc(SP.ai)} for a bed.</p>`;
   for (const a of rows) {
-    const el = h(`<div class="fv-mrow" data-file="${esc(a.file)}"><button class="fv-mplay" title="Play it under the film, from where the playhead is">${icon("play")}</button><span class="fv-mt"><b>${esc(a.label || a.name)}</b><small>${esc(a.film ? `From ${a.film}` : a.dir || "")}</small></span><button class="icon-btn ghost sm" data-a="use" title="Leave a note for ${esc(SP.ai)} to use this as the film's music">Use</button></div>`);
+    const el = h(`<div class="fv-mrow" data-file="${esc(a.file)}"><button class="fv-mplay" title="Play it under the film, from where the playhead is">${icon("play")}</button><span class="fv-mt"><b>${esc(a.label || a.name)}${fresh(a)}</b><small>${esc(from(a))}</small></span><button class="icon-btn ghost sm" data-a="use" title="Leave a note for ${esc(SP.ai)} to use this as the film's music">Use</button></div>`);
     $(".fv-mplay", el).onclick = () => {
       const on = preview?.file === a.file; stopPreview(); if (on) return;
       const au = new Audio(fileUrl(a.file)); au.volume = vol * vol; au.currentTime = filmT(); au.play().catch(() => toast(`Can't play ${a.name}`));
@@ -1978,5 +2027,5 @@ document.addEventListener("sp:film-places", () => {
   paintRail(); paintSide(); commands();
 });
 
-return { render, stop, onKey, retitle, loadSound: () => P && loadSound(), exportKey: () => { if (!P || !$(".fscreen")) return false; exportSheet(); return true; } };
+return { render, stop, onKey, retitle, dropSounds, loadSound: () => P && loadSound(), exportKey: () => { if (!P || !$(".fscreen")) return false; exportSheet(); return true; } };
 };

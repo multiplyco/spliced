@@ -1,6 +1,6 @@
 ---
 title: Sound
-description: A film's sound on its screen. The music against the cuts, other music to try, and each track on its own.
+description: A film's sound on its screen. The music against the cuts, other music and your own sounds to try, and each track on its own.
 section: app
 order: 5
 ---
@@ -14,6 +14,14 @@ A film's sound is on its screen in [Studio](build.md): the tracks under the pict
 ## The Music foldout
 
 The film's music with its tempo, which cuts miss the beat, and your project's other music to play under the film; **Use** leaves a note asking your AI to put it in.
+
+Under it, **Your sound effects** lists the project's effects. Play one to hear it alone; **Use here** leaves a note at the playhead asking your AI to put the sound there.
+
+## Add your own music and sound effects
+
+Drop audio files (mp3, wav, m4a, aac or ogg) anywhere on a film's screen, or click **Add** at the top of the Music foldout. They go into the film's assets, and Music opens with them at the top, marked **New**. A long sound is filed as music and a short one (under 20 seconds) as an effect, unless its name says which (`theme`, `song`, `sfx`, `whoosh` and the like). Each one is kept in the film's `uploads/music/` or `uploads/sfx/` folder, which is how [Assets](assets-and-folders.md) and your AI tell them apart. Nothing changes in the film until you click **Use** or **Use here**.
+
+Dropped anywhere else in the app, a sound isn't added: the app says to open a film and drop it there. On **Assets**, **Add files** and a drop put sounds into the film you pick, sorted the same way.
 
 For anything else (another take of a voice line or the music, separating voice and music, listening to the film again), ask your AI in a note or a chat.
 

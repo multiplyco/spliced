@@ -15,7 +15,7 @@ Every tile keeps its own shape, and each row fills the width. Point at a tile fo
 
 The row at the top picks **All**, **Pictures**, **Video** or **Sound**. **From** narrows it to one place: a profile, a film, Uploads, Made for the films, Stock footage, or what made it (Higgsfield, ElevenLabs and the like). **Show drafts**, at the foot of the same menu, adds placeholders and raw takes.
 
-**Add files** puts your own pictures, clips and sounds into a film from this computer; you can also drop them anywhere on Assets.
+**Add files** puts your own pictures, clips and sounds into a film from this computer; you can also drop them anywhere on Assets. A sound is filed as music or an effect by its name or its length ([Sound](sound.md#add-your-own-music-and-sound-effects)).
 
 The search also looks in free footage libraries. **Add** pulls a clip or photo into a film and writes down its author and licence, so you can see later where it came from.
 

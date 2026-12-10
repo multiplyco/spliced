@@ -358,8 +358,13 @@ def _record(film, path, entry):
     return under
 
 
-def add_file(film, data, filename, page="", label=""):
-    """Put a file of the person's own (a design export, a clip, a sound) into the film's uploads/ folder and record it."""
+SOUND_KINDS = {"music": "music", "effect": "sfx"}   # a sound's kind, and the folder under uploads/ that says it (film._audio_role)
+
+
+def add_file(film, data, filename, page="", label="", kind=""):
+    """Put a file of the person's own (a design export, a clip, a sound) into the film's uploads/ folder and record it.
+    A sound can say what it is: kind "music" puts it in uploads/music/, "effect" in uploads/sfx/, so the asset list
+    and the person's AI read it as that whatever its name."""
     if not re.fullmatch(r"[\w.-]+", film or ""):
         raise ValueError(f"no film called {film!r}")
     hf = None
@@ -378,7 +383,11 @@ def add_file(film, data, filename, page="", label=""):
         raise ValueError(f"{filename} isn't an image, clip or sound ({', '.join(MEDIA_EXT)})")
     if len(data) > MAX_FILE:
         raise ValueError(f"{len(data) / 1e6:.0f} MB is too big for the repo (under 95 MB, please)")
+    if kind and kind not in SOUND_KINDS:
+        raise ValueError(f"a sound is music or an effect, not {kind!r}")
     out_dir = os.path.join(hf, "assets", "uploads") if hf else os.path.join(_film("public", film), "uploads")
+    if kind and ext in (".mp3", ".wav", ".m4a", ".aac", ".ogg"):
+        out_dir = os.path.join(out_dir, SOUND_KINDS[kind])
     os.makedirs(out_dir, exist_ok=True)
     name = (slugify(base, 60) or "upload") + (".jpg" if ext == ".jpeg" else ext)
     path, i = paths.inside(out_dir, name), 2

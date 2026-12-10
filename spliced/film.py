@@ -1055,6 +1055,10 @@ SKIP_DIRS = {"brand", "icons", "fonts", "node_modules", "renders", "snapshots", 
 
 def _audio_role(rel_path):
     p = rel_path.lower()
+    if p.startswith("uploads/music/"):   # the person said what their own sound is (stock.add_file's kind)
+        return "music"
+    if p.startswith("uploads/sfx/"):
+        return "effect"
     if re.search(r"(^|/)(vo|voice)[/-]|vo-|voice|narrat|kai|lauren|nick", p):
         return "voice"
     if re.search(r"(^|/)(fx|sfx|sfx-el|sfx-raw)/|flick|note-|typing|impact|whoosh|click|swoosh|pop|riser", p):
@@ -1064,6 +1068,8 @@ def _audio_role(rel_path):
 
 def _source(rel_path, typ, film_engine):
     p = "/" + rel_path.lower()
+    if p.startswith("/uploads/"):
+        return "upload"       # the person's own files, added from Spliced's Assets or the film screen (stock.add_file)
     if typ == "audio":
         if "/fx/" in p and film_engine == "remotion":
             return "code"

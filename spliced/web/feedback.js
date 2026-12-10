@@ -23,6 +23,7 @@ function scrub(s) {
     .replace(/\b(Bearer|Basic)\s+[-A-Za-z0-9._~+/=]{12,}/g, "$1 [hidden]")
     .replace(/\b(\w*(?:key|token|secret|password|passwd|cookie|auth)\w*)(["']?\s*[=:]\s*["']?)[^\s"',;&]{6,}/gi, "$1$2[hidden]");
 }
+const SEND_WAIT = 90_000;   // the longest Send waits for this server's answer
 const tail = (text, n) => String(text || "").replace(/\s+$/, "").split("\n").slice(-n).join("\n");
 
 /** What goes with what the person writes: [[label, value]], the page's errors, the logs ({name: text}), the picture. */
@@ -118,11 +119,18 @@ async function open({ about = "" } = {}) {
     if (!ta.value.trim()) return ta.focus();
     if (mail && mail.value.trim() && !mail.checkValidity()) { noteEl.textContent = "That email address doesn't look right. Fix it, or leave it empty."; noteEl.classList.add("bad"); return mail.focus(); }
     go.disabled = true; go.textContent = "Sending…"; noteEl.classList.remove("bad");
-    const res = await fetch("/api/feedback", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(make()) }).catch(() => null);
-    const a = res ? await res.json().catch(() => ({})) : {};
+    // never Sending… for good: the server gives up on where reports go well before this (feedback.py, TIMEOUT), so this
+    // only ends a request that hangs on the way (a network that drops it without a word)
+    const stop = new AbortController(), late = setTimeout(() => stop.abort(), SEND_WAIT);
+    let res = null, a = {};
+    try {
+      res = await fetch("/api/feedback", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(make()), signal: stop.signal });
+      a = await res.json().catch(() => ({}));
+    } catch { res = null; } finally { clearTimeout(late); }
     if (res?.ok && a.ok) { close(); say(a.message || "Sent. Thank you"); return; }
+    if (!scrim.isConnected) return say("Your feedback couldn't be sent. Share feedback again to retry", 6000);   // closed while it went
     go.disabled = false; go.textContent = "Send again";
-    noteEl.textContent = a.error || "It couldn't be sent just now. Send it again, or copy it."; noteEl.classList.add("bad");
+    noteEl.textContent = a.error || (stop.signal.aborted ? "It took too long to send. Send it again, or copy it." : "It couldn't be sent just now. Send it again, or copy it."); noteEl.classList.add("bad");
     copyB.hidden = false;
   };
   document.body.append(scrim);

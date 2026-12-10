@@ -62,6 +62,21 @@ class Feedback(unittest.TestCase):
         self.assertIn("offline", answer["error"])
         self.assertEqual(self.fb.send({"text": ""})[0], 400)
 
+    def test_where_reports_go_taking_too_long_is_said_as_that_and_never_hangs(self):
+        import socket, time
+        held = socket.socket(); held.bind(("127.0.0.1", 0)); held.listen(1)   # takes the connection, never answers
+        self.addCleanup(held.close)
+        self.fb.URL = f"http://127.0.0.1:{held.getsockname()[1]}/api/feedback"
+        old = self.fb.TIMEOUT
+        self.fb.TIMEOUT = 0.5
+        self.addCleanup(setattr, self.fb, "TIMEOUT", old)
+        t = time.monotonic()
+        code, answer = self.fb.send({"text": "x"})
+        self.assertLess(time.monotonic() - t, 5)
+        self.assertEqual(code, 504)
+        self.assertIn("too long", answer["error"])
+        self.assertNotIn("offline", answer["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

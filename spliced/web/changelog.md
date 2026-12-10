@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.9.0 2026-12-10 -->
+
 ## Your own music and sound effects
 2026-12-10
 *Drop a track or a sound on a film, and it is there to use.*

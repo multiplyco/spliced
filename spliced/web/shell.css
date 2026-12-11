@@ -132,6 +132,13 @@ html body.set-on .tabs { left: 0; }
 html:not(.in-app) body.set-on .tabs { padding-left: 10px; }
 html body.set-on .main { left: 0; padding: 0; overflow: hidden; transition: none; }
 .set { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100%; }
+/* Setup (#/setup) is a page of the same rows, not Settings' two columns: one column, as wide as a Settings section */
+.set.su { display: block; height: auto; }
+.set.su section, .set.su > .su-next { margin-left: 0; }   /* under the heading, where the page starts */
+.set.su > .su-next { max-width: 770px; margin-bottom: 36px; box-sizing: border-box; }
+.set.su section + section { margin-top: 44px; }
+.set.su .su-row > div:first-child { min-width: 0; }
+.set.su .su-row span { overflow-wrap: anywhere; }
 .set-nav { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 12px 10px; background: var(--splice-bg-app); border-right: 1px solid var(--splice-border-subtle); }
 .set-nav button { display: flex; align-items: center; gap: 9px; flex: none; height: 32px; padding: 0 10px; border-radius: 8px; text-align: left; font: 500 13px/1 var(--sans); color: var(--splice-text-secondary); }
 .set-nav button:hover { background: var(--splice-bg-hover); color: var(--splice-text); }

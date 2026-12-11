@@ -5,6 +5,14 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## New icons, and Setup in one column
+2026-12-11
+*Every icon in the app is now from Hugeicons, and Setup reads top to bottom again.*
+
+The app's icons are redrawn from Hugeicons: lighter lines with rounded ends, the same in the sidebar, the menus, the
+player and every button. Setup, opened from Settings or the sidebar, had split its rows into two columns that ran
+into each other; it is one column again, under its heading, with each row's state beside it.
+
 <!-- release 1.10.0 2026-12-11 -->
 
 ## One Spliced in the Claude app, when a plug-in gives it

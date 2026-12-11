@@ -50,7 +50,7 @@ html:not(.dark) {
 .ren-in:focus-visible { outline: 2px solid var(--splice-accent); outline-offset: 0; border-color: transparent; }
 .del-say { margin: 6px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; }
 .lb-btn.primary:active { background: var(--splice-accent-press); }
-.lb-btn.primary .i { stroke-width: 2.25; }
+.lb-btn.primary .i { stroke-width: 1.75; }
 .lb-icon { flex: none; width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 8px; color: var(--lb-text-3); cursor: pointer; }
 .lb-icon:hover, .lb-icon.is-open { background: var(--lb-hover); color: var(--lb-text); }
 .lb-icon .i { width: 15px; height: 15px; vertical-align: 0; }

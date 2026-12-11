@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.10.0 2026-12-11 -->
+
 ## One Spliced in the Claude app, when a plug-in gives it
 2026-12-11
 *A plug-in can give the Claude app its own Spliced, in place of one per project.*

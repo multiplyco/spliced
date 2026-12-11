@@ -5,6 +5,14 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## One Spliced in the Claude app, when a plug-in gives it
+2026-12-11
+*A plug-in can give the Claude app its own Spliced, in place of one per project.*
+
+When a plug-in offers its own Spliced for a chat app, **Connect your AI** and `spliced connect` add that one and take
+out the entries each project added before, so the Claude desktop app (or Cursor, or Codex) has one Spliced to pick.
+Without such a plug-in, nothing changes: each project still adds its own.
+
 <!-- release 1.9.0 2026-12-10 -->
 
 ## Your own music and sound effects

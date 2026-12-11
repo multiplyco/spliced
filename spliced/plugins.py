@@ -49,6 +49,11 @@ is imported when a command, the server or the MCP server needs it, and may defin
   feedback() -> {"details": {label: value}, "from": "an email address"}
       What a report from Share feedback (feedback.py) says about who sent it: lines such as the account or the edition,
       and the address an answer goes to. The sheet shows them before anything is sent.
+  chat_entry(app) -> {"name", "command", "args", "env"} or None
+      What a chat app ("claude-desktop", "cursor", "codex": connect.py) runs for Spliced's tools, in place of this
+      project's own MCP server: one entry under the plug-in's name, the same for every project. `spliced connect <app>`
+      then writes that entry and takes every project's own (spliced-<project>) out. None: the project's own, as with no
+      plug-in. The first plug-in that gives one decides.
   install_hint(program) -> str or None
       How to get a program this machine lacks: a command, or a sentence that starts with a capital. For "node" it is
       asked when Homebrew isn't here to do it; for "yt-dlp" and "ffmpeg" before Homebrew (paths.get_program), so a
@@ -253,6 +258,23 @@ def feedback():
             if isinstance(got.get("from"), str) and got["from"] and not out["from"]:
                 out["from"] = got["from"]
     return out
+
+
+def chat_entry(app):
+    """{"name", "command", "args", "env"} a plug-in gives for a chat app's Spliced entry, or None (connect.py)."""
+    for name, fn in hooks("chat_entry"):
+        e = _call(name, fn, app)
+        if not isinstance(e, dict):
+            continue
+        key, command, args, env = e.get("name"), e.get("command"), e.get("args", []), e.get("env", {})
+        if (isinstance(key, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key) and isinstance(command, str) and command
+                and isinstance(args, list) and all(isinstance(a, str) for a in args)
+                and isinstance(env, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in env.items())):
+            return {"name": key, "entry": {"command": command, "args": args, **({"env": env} if env else {})}}
+        why = "its chat_entry isn't {name, command, args, env} with a name of lower-case letters, digits and -, so it was left out"
+        if (name, why) not in _FAILED:
+            _FAILED.append((name, why))
+    return None
 
 
 def install_hint(program):

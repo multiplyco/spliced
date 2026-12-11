@@ -2,7 +2,7 @@
 rows, a way to start a film and lines for agents, through the same doors as Spliced's own. The stand-in plug-ins are
 in tests/plugin_standin (one of everything) and tests/plugin_broken (one that can't be loaded): each folder is a
 place on the path with a package and its .dist-info, which is how importlib.metadata finds an installed entry point."""
-import http.client, json, os, re, socket, subprocess, sys, time, unittest
+import http.client, json, os, re, shutil, socket, subprocess, sys, tempfile, time, unittest
 from unittest import mock
 
 import support
@@ -108,6 +108,36 @@ class Commands(unittest.TestCase):
         rows = {i["id"]: i for i in json.loads(out)["items"]}
         self.assertIn("plugin:broken", rows)
         self.assertEqual((rows["plugin:broken"]["state"], rows["plugin:broken"]["optional"]), ("missing", True))
+
+    def test_a_plugins_chat_entry_takes_the_projects_place(self):
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, True)
+        cfg = os.path.join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json") if sys.platform == "darwin" \
+            else os.path.join(home, "Claude", "claude_desktop_config.json")
+        code, out, err = cli("--project", self.root, "connect", "claude-desktop", HOME=home, APPDATA=home)
+        self.assertEqual(code, 0, err)
+        with open(cfg) as f:
+            data = json.load(f)
+        self.assertEqual(set(data["mcpServers"]), {"spliced-fixture"})   # no chat_entry: the project's own
+        data["mcpServers"]["spliced-other"] = {"command": "/x/spliced", "args": ["--project", "/elsewhere", "mcp"]}   # another project's
+        data["mcpServers"]["spliced-notes"] = {"command": "notes", "args": []}                                         # not Spliced's
+        with open(cfg, "w") as f:
+            json.dump(data, f)
+        code, out, err = cli("--project", self.root, "connect", "claude-desktop", HOME=home, APPDATA=home, STANDIN_CHAT="1")
+        self.assertEqual(code, 0, err)
+        self.assertIn("in place of spliced-fixture, spliced-other", out)
+        with open(cfg) as f:
+            servers = json.load(f)["mcpServers"]
+        self.assertEqual(servers, {"standin": {"command": "/opt/standin/bin/standin", "args": ["mcp"], "env": {"STANDIN": "1"}},
+                                   "spliced-notes": {"command": "notes", "args": []}})
+        code, out, err = cli("--project", self.root, "connect", "--json", HOME=home, APPDATA=home, STANDIN_CHAT="1")
+        apps = {a["id"]: a for a in json.loads(out)["apps"]}
+        self.assertTrue(apps["claude-desktop"]["connected"])
+        self.assertEqual(json.loads(out)["key"], "standin")
+        code, out, err = cli("--project", self.root, "connect", "claude-desktop", "--remove", HOME=home, APPDATA=home, STANDIN_CHAT="1")
+        self.assertEqual(code, 0, err)
+        with open(cfg) as f:
+            self.assertEqual(set(json.load(f)["mcpServers"]), {"spliced-notes"})
 
     def test_doctor_rows_and_how_to_get_a_program(self):
         code, out, err = cli("--project", self.root, "doctor", "--json")

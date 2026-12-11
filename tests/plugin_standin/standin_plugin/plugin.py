@@ -81,6 +81,13 @@ def feedback():
     return {"details": {"Edition": "stand-in"}, "from": "someone@example.com"}
 
 
+def chat_entry(app):
+    """With STANDIN_CHAT set, the stand-in's own entry in a chat app, for every project (test_plugins.py)."""
+    if os.environ.get("STANDIN_CHAT") and app == "claude-desktop":
+        return {"name": "standin", "command": "/opt/standin/bin/standin", "args": ["mcp"], "env": {"STANDIN": "1"}}
+    return None
+
+
 def install_hint(program):
     return {"node": "the stand-in's way to get node", "yt-dlp": "Open the stand-in and let it get ready"}.get(program)
 

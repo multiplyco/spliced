@@ -19,6 +19,7 @@ import json, os, re, shlex, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
+import plugins
 
 HOME = os.path.expanduser("~")
 APPS = {
@@ -55,6 +56,21 @@ def entry():
     return {"command": os.path.abspath(uv) if uv != "uv" else uv, "args": ["run", paths.tool("cli"), "--project", paths.ROOT, "mcp"], "env": env}
 
 
+def target(app):
+    """(name, entry) Spliced writes into the app: a plug-in's own entry when one gives it (plugins.chat_entry), else
+    this project's."""
+    given = plugins.chat_entry(app)
+    return (given["name"], given["entry"]) if given else (key(), entry())
+
+
+def projects(servers):
+    """The names of the entries Spliced wrote for its projects (spliced-<project>, running `... --project <folder> mcp`)."""
+    def ours(n, e):
+        args = e.get("args") if isinstance(e, dict) else None
+        return n.startswith("spliced-") and isinstance(args, list) and args[-1:] == ["mcp"] and "--project" in args
+    return [n for n, e in servers.items() if ours(n, e)]
+
+
 def _read_json(path):
     try:
         with open(path) as f:
@@ -86,16 +102,17 @@ def present(app):
     return os.path.isdir(os.path.dirname(APPS[app]["file"]))
 
 
-def connected(app):
-    """This project's entry in the app, if there is one."""
+def connected(app, name=None):
+    """The entry Spliced writes into the app (target()), or `name`'s, if it is there."""
+    name = name or target(app)[0]
     if app == "codex":
         try:
             with open(APPS[app]["file"]) as f:
                 text = f.read()
         except OSError:
             return None
-        return {"name": key()} if re.search(r"^\[mcp_servers\.\"?" + re.escape(key()) + r"\"?\]", text, re.M) else None
-    return (_read_json(APPS[app]["file"]).get("mcpServers") or {}).get(key())
+        return {"name": name} if re.search(r"^\[mcp_servers\.\"?" + re.escape(name) + r"\"?\]", text, re.M) else None
+    return (_read_json(APPS[app]["file"]).get("mcpServers") or {}).get(name)
 
 
 def status():
@@ -103,8 +120,10 @@ def status():
 
 
 def change(app, remove=False, dry=False):
-    """Add (or take out) this project's entry. Returns what happened, in a sentence."""
-    meta, name, e = APPS[app], key(), entry()
+    """Add (or take out) Spliced's entry: this project's, or a plug-in's in its place (target()), which also takes this
+    project's own out. Returns what happened, in a sentence."""
+    meta, (name, e) = APPS[app], target(app)
+    plugin = name != key()   # a plug-in's entry replaces every project's own (projects())
     if app == "codex":
         codex = shutil.which("codex")
         env = [f"--env={k}={v}" for k, v in e.get("env", {}).items()]
@@ -118,6 +137,8 @@ def change(app, remove=False, dry=False):
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode:
             sys.exit(f"Spliced: {' '.join(cmd)} failed:\n{(r.stdout + r.stderr).strip()}")
+        if plugin and not remove and connected(app, key()):
+            subprocess.run([codex, "mcp", "remove", key()], capture_output=True, text=True)
         return f"{'Took' if remove else 'Added'} {name} {'out of' if remove else 'to'} {meta['name']}. " + ("" if remove else meta["after"])
     data = _read_json(meta["file"])
     servers = data.setdefault("mcpServers", {})
@@ -131,13 +152,17 @@ def change(app, remove=False, dry=False):
         del servers[name]
         _write_json(meta["file"], data)
         return f"Took {name} out of {meta['name']}."
-    if servers.get(name) == e:
+    replaced = projects(servers) if plugin else []
+    if servers.get(name) == e and not replaced:
         return f"{meta['name']} already has {name}."
     if dry:
-        return f"would write into {meta['file']}:\n" + json.dumps({"mcpServers": {name: e}}, indent=2)
+        return f"would write into {meta['file']}:\n" + json.dumps({"mcpServers": {name: e}}, indent=2) + (f"\nand take {', '.join(replaced)} out" if replaced else "")
     servers[name] = e
+    for old in replaced:
+        del servers[old]
     _write_json(meta["file"], data)
-    return f"Added {name} to {meta['name']} ({meta['file']}). {meta['after']}"
+    instead = f", in place of {', '.join(replaced)}" if replaced else ""
+    return f"Added {name} to {meta['name']} ({meta['file']}){instead}. {meta['after']}"
 
 
 def main(argv):
@@ -146,8 +171,9 @@ def main(argv):
     if not args:
         s = status()
         if "--json" in flags:
-            return print(json.dumps({"key": key(), "entry": entry(), "apps": s}))
-        print(f"AI apps and this project ({paths.NAME}, as {key()}):")
+            name, e = target("claude-desktop")
+            return print(json.dumps({"key": name, "entry": e, "apps": s}))
+        print(f"AI apps and this project ({paths.NAME}, as {target('claude-desktop')[0]}):")
         for a in s:
             mark = "✓ connected" if a["connected"] else "· not connected" if a["present"] else "  not on this machine"
             print(f"  {mark:22} {a['name']:20} {paths.CLI} connect {a['id']}")

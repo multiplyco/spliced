@@ -2,6 +2,8 @@
 
 Thank you for wanting to make Spliced better. This is how to get a change in.
 
+Everyone who takes part, in issues, reviews and pull requests, agrees to the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Before you start
 
 - A bug or a small fix: open a pull request directly.

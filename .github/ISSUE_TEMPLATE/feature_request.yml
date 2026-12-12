@@ -1,0 +1,25 @@
+name: An idea
+description: Something Spliced could do, or do better.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Before building something large, it helps to agree here first that it fits.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do
+      description: The film, the task or the moment where Spliced gets in your way. The need matters more than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you imagine it working, in the app or for your AI.
+  - type: textarea
+    id: else
+    attributes:
+      label: Anything else
+      description: How you work around it today, or a tool that does it well.

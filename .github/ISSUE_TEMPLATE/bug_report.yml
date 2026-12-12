@@ -1,0 +1,52 @@
+name: Something doesn't work
+description: Spliced did something it shouldn't, or didn't do something it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Please leave out anything private: keys from `.env`, links to someone's account, frames of films you can't share.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what Spliced did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1. In Studio, open a film
+        2. Click Render
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`spliced --version`, or the app's Settings."
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How you run it
+      options:
+        - npx or npm
+        - uv tool install
+        - The Mac app
+        - A checkout
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: macOS 26.1, Apple silicon
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What `spliced doctor` says
+      description: Paste its output if the problem is about setting up, adding films or rendering.
+      render: text

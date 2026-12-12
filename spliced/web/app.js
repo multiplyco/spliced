@@ -2648,7 +2648,7 @@ let tabs = (() => { try { const t = JSON.parse(localStorage.getItem(TABS_KEY)); 
 let tabSwitching = false, prodTitles = {}, prodFrames = {};
 const saveTabs = () => localStorage.setItem(TABS_KEY, JSON.stringify(tabs));
 const curTab = () => tabs.list.find((t) => t.id === tabs.active) || tabs.list[0];
-const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "film"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], studio: ["Studio", "film"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
+const VIEW_TAB = { setup: ["Setup", "check"], scenes: ["Library", "library-big"], films: ["Films", "list-video"], moves: ["Moves", "sparkles"], styles: ["Styles", "swatch-book"], moments: ["Moments", "bookmark"], studio: ["Studio", "film-slate"], assets: ["Assets", "image"], profiles: ["Profiles", "palette"], settings: ["Settings", "settings"] };
 function tabInfo(hash) {
   hash = studioHash(hash);
   const [path] = (hash || SP.homeHash()).replace(/^#\/?/, "").split("?");

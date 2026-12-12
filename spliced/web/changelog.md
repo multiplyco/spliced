@@ -11,7 +11,7 @@ foot of the sidebar.
 
 The sidebar's icons are two pixels larger, so their fine lines read clearly beside the names. Studio, where your own
 films are made, and Films, the reference films in your library, both showed the same film strip: Studio now has a
-clapper slate and Films a playlist, in the sidebar and on their tabs.
+clapper slate and Films a playlist, in the sidebar and on their tabs. Share feedback has a speech bubble with a question mark.
 
 <!-- release 1.11.0 2026-12-11 -->
 

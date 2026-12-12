@@ -1,7 +1,43 @@
-# Spliced
+<p align="center">
+  <a href="https://spliced.video">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="spliced/web/brand/splice-lockup-horizontal-white.svg">
+      <img src="spliced/web/brand/splice-lockup-horizontal-black.svg" alt="Spliced" width="340">
+    </picture>
+  </a>
+</p>
 
-A workshop for motion design. Study the films you love scene by scene, name their moves, collect the scenes
-you want into a new film, and build your own film from them, with your own AI doing the work beside you.
+<h3 align="center">A workshop for motion design.</h3>
+
+<p align="center">
+  Study the films you love scene by scene, name their moves, and build your own films from them,<br>
+  with your own AI doing the work beside you.
+</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/spliced-app"><img src="https://img.shields.io/npm/v/spliced-app?style=flat-square&logo=npm&label=npm&labelColor=111111&color=DFFF1A" alt="The latest version on npm"></a>
+  <a href="https://www.npmjs.com/package/spliced-app"><img src="https://img.shields.io/npm/dm/spliced-app?style=flat-square&label=downloads&labelColor=111111&color=DFFF1A" alt="Downloads a month from npm"></a>
+  <a href="https://github.com/multiplyco/spliced/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/multiplyco/spliced/ci.yml?branch=main&style=flat-square&logo=github&label=checks&labelColor=111111" alt="The checks on main"></a>
+  <a href="https://github.com/multiplyco/spliced/stargazers"><img src="https://img.shields.io/github/stars/multiplyco/spliced?style=flat-square&logo=github&labelColor=111111&color=DFFF1A" alt="Stars on GitHub"></a>
+  <a href="https://github.com/multiplyco/spliced/commits/main"><img src="https://img.shields.io/github/last-commit/multiplyco/spliced/main?style=flat-square&label=last%20commit&labelColor=111111&color=444444" alt="The last commit on main"></a>
+  <br>
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-444444?style=flat-square&label=runs%20on&labelColor=111111" alt="Runs on macOS and Linux">
+  <a href="https://nodejs.org/en/download"><img src="https://img.shields.io/node/v/spliced-app?style=flat-square&logo=nodedotjs&logoColor=white&label=node&labelColor=111111&color=444444" alt="The Node.js it needs"></a>
+  <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-server%20included-444444?style=flat-square&labelColor=111111" alt="An MCP server for your AI is included"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/multiplyco/spliced?style=flat-square&label=licence&labelColor=111111&color=444444" alt="Apache 2.0"></a>
+</p>
+
+<p align="center">
+  <a href="https://spliced.video"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="https://spliced.video/docs"><b>Docs</b></a> &nbsp;·&nbsp;
+  <a href="#start"><b>Start</b></a> &nbsp;·&nbsp;
+  <a href="spliced/web/intro.mp4"><b>Watch the introduction</b></a> &nbsp;·&nbsp;
+  <a href="docs/mac-app.md"><b>Mac app</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/multiplyco/spliced/releases"><b>Releases</b></a> &nbsp;·&nbsp;
+  <a href="CONTRIBUTING.md"><b>Contributing</b></a>
+</p>
+
+<br>
 
 Spliced is a local app, a set of pipelines and a few skills. It does no AI work itself: your agent (Claude Code
 today; others through the same plain commands) reads the films, writes the breakdowns, builds the film and
@@ -258,7 +294,9 @@ python3 -m unittest discover tests     # state, paths, server, library build, im
 uv run tests/smoke.py                  # the app in a real browser, on the fixture project and on an empty one
 ```
 
-`AGENTS.md` has the rules for changing the tool. The tests run on `tests/fixture`, a tiny project made by
+`AGENTS.md` has the rules for changing the tool, [CONTRIBUTING.md](CONTRIBUTING.md) how to get a change in, and
+[SECURITY.md](SECURITY.md) how to tell us about a problem privately. Everyone who takes part agrees to the
+[code of conduct](CODE_OF_CONDUCT.md). The tests run on `tests/fixture`, a tiny project made by
 `tests/make_fixture.py`; they never touch a project of yours.
 
 A package installed beside Spliced can add to it without changing it: commands, routes, files the app loads, tools
@@ -299,3 +337,27 @@ Apache 2.0. See `LICENSE` and `NOTICE`. Remotion, which renders a new project's 
 `spliced kit install` fetches it from npm, and it is free for individuals and small teams and needs a company licence
 of your own above that ([remotion.dev/license](https://www.remotion.dev/license)). HyperFrames, the open-source
 alternative, is Apache 2.0.
+
+## Star history
+
+<p align="center">
+  <a href="https://star-history.com/#multiplyco/spliced&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=multiplyco/spliced&type=Date&theme=dark">
+      <img src="https://api.star-history.com/svg?repos=multiplyco/spliced&type=Date" alt="Stars on GitHub over time" width="640">
+    </picture>
+  </a>
+</p>
+
+<br>
+<br>
+
+<p align="center">
+  <a href="https://github.com/multiplyco/spliced/stargazers"><img src="https://img.shields.io/github/stars/multiplyco/spliced?style=social&label=Star%20Spliced" alt="Star Spliced on GitHub" height="28"></a>
+  <br>
+  <sub>If Spliced is useful to you, a star helps others find it.</sub>
+</p>
+
+<p align="center">
+  <sub><a href="https://spliced.video">spliced.video</a> &nbsp;·&nbsp; <a href="https://spliced.video/docs">Docs</a> &nbsp;·&nbsp; <a href="https://github.com/multiplyco/spliced/issues">Issues</a> &nbsp;·&nbsp; <a href="CODE_OF_CONDUCT.md">Code of conduct</a> &nbsp;·&nbsp; <a href="#readme">Back to the top</a></sub>
+</p>

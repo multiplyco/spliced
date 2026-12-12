@@ -65,7 +65,7 @@ html.in-app .sidebar { padding-top: 14px; }
 .views a, .nav-act, .nav-fold {
   height: 32px; gap: 10px; padding: 0 10px; border-radius: 8px; font: 500 13px/1 var(--sans); color: var(--splice-text-secondary);
 }
-.views a .i, .nav-act .i, .nav-fold > .i { color: var(--splice-text-tertiary); }
+.views a .i, .nav-act .i, .nav-fold > .i { width: 18px; height: 18px; color: var(--splice-text-tertiary); }   /* (18px, so their 1.5 lines on a 24 grid read beside 13px text) */
 .views a:hover, .nav-act:hover, .nav-fold:hover { background: var(--splice-bg-hover); color: var(--splice-text); }
 .views a.on, .nav-act.on { background: var(--splice-bg-raised); color: var(--splice-text); box-shadow: none; }
 .views a.on .i { color: var(--splice-text); }
@@ -74,7 +74,7 @@ html.in-app .sidebar { padding-top: 14px; }
 .nav-caret:hover, .nav-add:hover { background: var(--splice-bg-hover); color: var(--splice-text); }
 .nav-sub { padding-left: 0; }
 .views .nav-sub a, .nav-sub .nav-fold { height: 30px; padding-left: 30px; gap: 9px; font-size: 12.5px; color: var(--splice-text-tertiary); }
-.views .nav-sub a .i, .nav-sub .nav-fold > .i { width: 14px; height: 14px; }
+.views .nav-sub a .i, .nav-sub .nav-fold > .i { width: 16px; height: 16px; }
 .views .nav-sub a:hover, .views .nav-sub a.on, .nav-sub .nav-fold:hover { color: var(--splice-text); }
 .views .nav-sub a.on { background: var(--splice-bg-raised); }
 .nav-chev .i { width: 12px; height: 12px; }

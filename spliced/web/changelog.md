@@ -5,6 +5,14 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Clearer sidebar icons, and Studio and Films apart
+2026-12-12
+*The sidebar's icons are a little larger and easier to read, and Studio and Films no longer share one.*
+
+The sidebar's icons are two pixels larger, so their fine lines read clearly beside the names. Studio, where your own
+films are made, and Films, the reference films in your library, both showed the same film strip: Studio now has a
+clapper slate and Films a playlist, in the sidebar and on their tabs. Share feedback has a speech bubble with a question mark.
+
 <!-- release 1.11.0 2026-12-11 -->
 
 ## New icons, and Setup in one column

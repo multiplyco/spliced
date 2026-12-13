@@ -580,7 +580,7 @@ select {
 .tl-ticks i.M { height: 8px; opacity: 1; }
 .tl-ticks i span { position: absolute; left: 4px; top: 5px; font: 10.5px/14px var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Popover menu (dropdown) */
-.menu { position: fixed; z-index: 60; min-width: 200px; padding: 4px; background: var(--popover); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); animation: pop 0.14s var(--ease) both; }
+.menu { position: fixed; z-index: 100; min-width: 200px; padding: 4px; background: var(--popover); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); animation: pop 0.14s var(--ease) both; }
 @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 .menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border-radius: 6px; font-size: 13px; text-align: left; color: var(--foreground); }
 .menu button:hover { background: var(--accent); }

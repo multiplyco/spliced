@@ -1609,6 +1609,26 @@ def main():
             page.wait_for_selector(".pf-card", timeout=5000)
             card = page.inner_text('.pf-card[href="#/profiles/smoke-look"]')
             check("Profiles shows each profile's look and how many rules it learned", "Smoke look" in card and "No rules yet" in card, card.replace("\n", " | "))
+            # Make one like this, with a profile to pick: its menu opens over the sheet (not under its scrim), with No
+            # profile, and Esc closes the menu, not the sheet
+            page.evaluate("h => { location.hash = h }", "#/film/demo-two")
+            page.wait_for_selector('.film-page [data-a="make-like"]', timeout=10000)
+            page.click('.film-page [data-a="make-like"]')
+            page.wait_for_selector(".ml-sheet", timeout=5000)
+            page.click('.ml-sheet [data-a="prof"]')
+            page.wait_for_selector("body > .menu", timeout=5000)
+            pm = page.evaluate("""() => { const m = document.querySelector('body > .menu'), r = m.getBoundingClientRect();
+                return { h: document.querySelector('.ml-sheet h2').textContent, over: m.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 8)),
+                         none: !!m.querySelector('[data-v="none"]') } }""")
+            if "--shots" in sys.argv:
+                page.wait_for_timeout(300)   # (the menu pops in)
+                page.screenshot(path=os.path.join(sys.argv[sys.argv.index("--shots") + 1], "make-like-menu.png"))
+            page.keyboard.press("Escape")
+            pm["after"] = page.evaluate("() => [!!document.querySelector('body > .menu'), !!document.querySelector('.ml-sheet')]")
+            check("Make one like this: titled so, its profile menu opens over the sheet with No profile, and Esc closes the menu first",
+                  pm == {"h": "Make one like this", "over": True, "none": True, "after": [False, True]}, str(pm))
+            page.keyboard.press("Escape")
+            page.wait_for_function("() => !document.querySelector('.ml-sheet')", timeout=5000)
 
             # a stranger's first run: a project made by `spliced init`, with nothing in it yet
             fresh = os.path.join(tmp, "my films")

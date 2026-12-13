@@ -5,6 +5,12 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## One Home icon
+2026-12-13
+*The Home button at the top uses the same house as Home in the sidebar.*
+
+The Home button beside the history arrows showed an older house than the sidebar's Home. Both are the same now.
+
 ## Fewer approvals in ChatGPT and Codex
 2026-12-13
 *Spliced's tools now say which ones only read, so ChatGPT and Codex stop asking before every search.*

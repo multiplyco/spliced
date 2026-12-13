@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.12.0 2026-12-13 -->
+
 ## Clearer sidebar icons, and Studio and Films apart
 2026-12-12
 *The sidebar's icons are a little larger and easier to read, and Studio and Films no longer share one.*

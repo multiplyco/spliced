@@ -7,11 +7,11 @@ foot of the sidebar.
 
 ## Storyboards with timings, and fixes one at a time
 2026-12-13
-*Your AI now times every beat to the second, builds the hardest one first, and fixes your notes one kind at a time.*
+*Your AI now times every beat to the second, shows you a still before animating, and fixes your notes one kind at a time.*
 
 In a HyperFrames film, each frame of the storyboard now says when every element arrives and settles, and how long
-the beat holds, so beats no longer linger. Your AI shows you a still of each beat before animating it, and builds
-the hardest beat first (a 3D shot, a dense product screen) so the film is shaped around what works. When it fixes
+the beat holds, so beats no longer linger. Your AI shows you a still of each beat before animating it, and checks
+that a hard part (a 3D model, a product screen) can be made before the storyboard promises it. When it fixes
 your notes, it changes one thing at a time (camera, pacing, light, material, type or sound) and leaves what you
 approved as it is.
 

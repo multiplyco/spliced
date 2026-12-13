@@ -61,12 +61,11 @@ Fixed: copy, profile, length, format. Yours: staging, line breaks, moves. Turn "
 moves), `- time:` (when each element arrives and settles, and the hold: `title 0-0.8; chart 0.8-2.4; hold to 3.5`;
 without times beats drag) and `- voiceover:` lines, and prose under it for the detail. Write it for the whole
 film before code, and get a yes from the person when they're there, with a still of each beat's layout before
-you animate it.
+you animate it. Plan only what you can build: try an unsure model or screen first.
 
 **3. Beats.** Each beat is `compositions/<id>.html` and a host in `index.html` (`film guide code` has the shape; the
 first beat, `compositions/open.html`, is a working example). Keep hosts in order, each starting where the last ends,
-and the root's `data-duration` the film's length. **Hardest beat first** (the 3D shot, the dense screen),
-then the rest. Take a beat, mark it wip, write it, `film check`, render just that beat, read its sheet:
+and the root's `data-duration` the film's length. Take the next beat, mark it wip, write it, `film check`, render just that beat, read its sheet:
 does it do what the storyboard says, at its times, in the profile? Then mark it review.
 - **Motion comes from the profile.** `M.words`, `M.enter`, `M.tween(..., role)`, `M.count`, `M.camera`,
   `M.change`; in frame code `M.at(role, t, start)`. No hand-written eases or durations.

@@ -5,6 +5,15 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Fewer approvals in ChatGPT and Codex
+2026-12-13
+*Spliced's tools now say which ones only read, so ChatGPT and Codex stop asking before every search.*
+
+Apps that ask before your AI uses a tool asked before every Spliced call, even a search of the library, and a long
+request could stall on approvals that expired while you waited. Each tool now says what it does: the ones that only
+read (searching the library, reading a scene, a board or a film's notes) can run without asking, and the app needs
+to ask only before a change, a deletion, or anything that goes online.
+
 <!-- release 1.12.0 2026-12-13 -->
 
 ## Clearer sidebar icons, and Studio and Films apart

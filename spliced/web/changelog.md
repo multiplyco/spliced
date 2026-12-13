@@ -13,6 +13,12 @@ The profile button in Make one like this opened its list behind the sheet, so it
 now always open on top. The sheet's title is now just Make one like this, and Esc closes an open menu before it
 closes the sheet. The ⌘K beside Search in the sidebar no longer has a cramped outline around it.
 
+## One Home icon
+2026-12-13
+*The Home button at the top uses the same house as Home in the sidebar.*
+
+The Home button beside the history arrows showed an older house than the sidebar's Home. Both are the same now.
+
 ## Fewer approvals in ChatGPT and Codex
 2026-12-13
 *Spliced's tools now say which ones only read, so ChatGPT and Codex stop asking before every search.*

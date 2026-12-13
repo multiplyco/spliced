@@ -14,6 +14,7 @@ this is the rest, a few hundred words at a time, so a session's context stays sm
   illustration         drawing an SVG the kit animates (objects, products, diagrams)
   3d                   a model from Blender, or a logo made solid, in a "model" scene
   check                what `film check` findings mean, and the edit that fixes each
+  revise               a round of fixes: notes as moment, element, change; one axis per pass
   craft [<section>]    the film kit's craft (CRAFT.md), section by section
   sound [<section>]    the film kit's sound (SOUND.md), section by section
 """
@@ -186,6 +187,23 @@ ILLUSTRATION = """Draw the moments words can't show (a product, an object, a dia
   size, the sky, the shadow), not only the caption; one SVG per state is fine."""
 
 
+REVISE = """A round of fixes, on notes from the person, a reviewer or your own look at a render.
+
+Write a note as moment, element, change, so it can be done without asking:
+  0:03.2 headline: arrive after the chart finishes, 0.4 s later; keep the beat's length
+  0:11.0 phone: the camera pushes in too fast; ease it over the whole beat, end on the same framing
+Reviewing a render yourself, file at most three: the ones that matter most. File them on their moments
+(`film note <slug> <time> "..."`), so they are in the film's history.
+
+One axis per pass. Name what each note is about: camera, pacing, light, material, type or sound. A pass changes
+only that axis, so everything the person approved stays as it is. Pacing passes keep each beat's length unless the
+note asks otherwise; a light pass leaves the camera alone.
+
+Close what the render fixes and say what changed and what you put back:
+  film render <slug> --beat <id> --fixes <id>,<id> --note "pacing: headline after the chart; reverted the slower push-in"
+A note you can't do yet gets a reply (`film note-reply <slug> <id> "what's left"`), not silence."""
+
+
 CODE = """A film written as code (`spliced film kit <slug>` starts one): index.html is the film, one clip per beat; each beat
 is a composition, compositions/<beat>.html; STORYBOARD.md is the plan (a "## Frame N: Title (compositions/<beat>.html)"
 per beat, with - status, - scene, - voiceover lines), which Build shows beside the render.
@@ -316,6 +334,8 @@ def guide(topic=None, arg=None, film_profile=None):
         return TYPE
     if t in ("illustration", "illustrations", "svg", "draw"):
         return ILLUSTRATION
+    if t in ("revise", "revision", "revisions", "fixes", "pass"):
+        return REVISE
     if t in ("code", "html", "compositions", "kit"):
         return CODE
     if t in ("3d", "three", "model", "models", "blender", "glb"):

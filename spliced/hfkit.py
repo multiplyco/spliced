@@ -172,6 +172,7 @@ index.html); Build reads this as the film's plan and shows each beat beside its 
 ## Frame 1: Opening (compositions/open.html)
 - status: todo
 - scene: what is on screen, and how it moves
+- time: when each element arrives and settles, in seconds from the beat's start; how long it holds
 - voiceover: ""
 """
 
@@ -184,6 +185,7 @@ def board_storyboard(title, fmt, profile_name, board, beats):
         borrow = f"Borrows {b['ref']}" + (f" ({b['ref_title']}, {b['length']:g} s): read its breakdown and frames first, "
                                           f"and keep its length" if b.get("ref_title") else "") if b.get("ref") else ""
         frames.append(f"## Frame {n}: {b['title']} (compositions/{b['id']}.html)\n- status: todo\n- scene: {b.get('note') or 'what is on screen, and how it moves'}\n"
+                      f"- time: when each element arrives and settles; keep the beat's length\n"
                       f"- voiceover: \"\"\n" + (f"\n{borrow}.\n" if borrow else ""))
     return f"""---
 title: {title}

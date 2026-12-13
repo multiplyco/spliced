@@ -548,6 +548,7 @@ class Guide(unittest.TestCase):
         self.assertIn("apple:", hfguide.guide("motion", "apple"))
         self.assertIn('"in": "none"', hfguide.guide("check", "first_frame_empty"))
         self.assertIn("no topic 'nope'", hfguide.guide("nope"))
+        self.assertIn("One axis per pass", hfguide.guide("revise"))
 
     def test_the_skill_is_short_and_names_only_real_commands(self):
         path = os.path.join(support.TOOLS, "skills", "make-film-hf", "SKILL.md")

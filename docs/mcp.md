@@ -13,6 +13,8 @@ spliced mcp
 
 `spliced agents install` registers it in the project's `.mcp.json`, and in `.gemini/settings.json` for Gemini CLI. `spliced connect` adds it to a chat app. See [Connect your AI](connect-your-ai.md).
 
+Each tool tells the app whether it only reads, changes something, deletes something or goes online. An app that asks you before a call, as ChatGPT and Codex do, can then run the tools that only read (searching the library, reading a board or a film's notes) without asking, and ask only before a change.
+
 ## The tools
 
 ### The project and the library

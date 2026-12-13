@@ -5,6 +5,14 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## The profile menu opens over Make one like this
+2026-12-13
+*In Make one like this, the list of profiles opens over the sheet, where you can read it and pick one.*
+
+The profile button in Make one like this opened its list behind the sheet, so it was dimmed and half hidden. Menus
+now always open on top. The sheet's title is now just Make one like this, and Esc closes an open menu before it
+closes the sheet. The ⌘K beside Search in the sidebar no longer has a cramped outline around it.
+
 ## Fewer approvals in ChatGPT and Codex
 2026-12-13
 *Spliced's tools now say which ones only read, so ChatGPT and Codex stop asking before every search.*

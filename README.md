@@ -17,6 +17,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/spliced-app"><img src="https://img.shields.io/npm/v/spliced-app?style=flat-square&logo=npm&label=npm&labelColor=111111&color=DFFF1A" alt="The latest version on npm"></a>
   <a href="https://www.npmjs.com/package/spliced-app"><img src="https://img.shields.io/npm/dm/spliced-app?style=flat-square&label=downloads&labelColor=111111&color=DFFF1A" alt="Downloads a month from npm"></a>
+  <a href="https://sourceforge.net/projects/spliced/"><img src="https://img.shields.io/badge/download-SourceForge-DFFF1A?style=flat-square&logo=sourceforge&logoColor=white&labelColor=111111" alt="Download Spliced from SourceForge"></a>
   <a href="https://github.com/multiplyco/spliced/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/multiplyco/spliced/ci.yml?branch=main&style=flat-square&logo=github&label=checks&labelColor=111111" alt="The checks on main"></a>
   <a href="https://github.com/multiplyco/spliced/stargazers"><img src="https://img.shields.io/github/stars/multiplyco/spliced?style=flat-square&logo=github&labelColor=111111&color=DFFF1A" alt="Stars on GitHub"></a>
   <a href="https://github.com/multiplyco/spliced/commits/main"><img src="https://img.shields.io/github/last-commit/multiplyco/spliced/main?style=flat-square&label=last%20commit&labelColor=111111&color=444444" alt="The last commit on main"></a>

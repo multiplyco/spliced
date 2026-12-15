@@ -1,0 +1,163 @@
+"""A film made as a cut (cut.py): scenes that each play a take (a clip or a frame folder), takes kept with what made
+them, the cut in film time, the check, putting it together, and Blender scenes rendered by the queue. Blender here is
+always the stand-in in tests/blender_standin (no GPU, no window), and ffmpeg runs only where it is installed."""
+import json, os, shutil, struct, subprocess, sys, unittest, zlib
+
+import support
+
+STANDIN = os.path.join(support.HERE, "blender_standin", "blender")
+HAS_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+
+
+def png(path, w=32, h=18):
+    raw = b"".join(b"\x00" + b"\x30\x60\x90" * w for _ in range(h))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+class Cut(unittest.TestCase):
+    def setUp(self):
+        self.root = support.project(self)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_", "STANDIN_"))}
+        self.env.update(SPLICED_PROJECT=self.root, PYTHONPATH=support.TOOLS, SPLICED_BLENDER=STANDIN, SPLICED_NO_CAFFEINATE="1",
+                        SPLICED_NO_UPDATE_CHECK="1", STANDIN_SPF="0.01")
+        self.d = os.path.join(self.root, "videos", "station")
+
+    def cli(self, *args, ok=True, env=None):
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "film", *map(str, args)],
+                           env={**self.env, **(env or {})}, capture_output=True, text=True, timeout=120)
+        if ok:
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r
+
+    def frames(self, rel, n, first=1, w=32, h=18):
+        d = os.path.join(self.root, rel)
+        os.makedirs(d, exist_ok=True)
+        for k in range(first, first + n):
+            png(os.path.join(d, f"{k:04d}.png"), w, h)
+        return rel
+
+    def doc(self, name="cut.json"):
+        with open(os.path.join(self.d, name)) as f:
+            return json.load(f)
+
+    def py(self, code):
+        r = subprocess.run([sys.executable, "-c", "import json, os, film, cut\n" + code], env=self.env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    def start(self):
+        self.cli("new", "station", "--cut", "--title", "The station", "--format", "32x18", "--fps", "24")
+        self.cli("cut", "station", "street", "--title", "Street")
+        self.cli("cut", "station", "hall", "--title", "Hall", "--after", "street")
+
+    def test_scenes_takes_and_the_cut_in_film_time(self):
+        self.start()
+        self.cli("take", "station", "street", self.frames("videos/station/shots/street", 48), "--model", "model-a", "--via", "codex",
+                 "--tokens", "412000", "--brief", "briefs/round-1.md")
+        self.cli("take", "station", "hall", self.frames("videos/station/shots/hall-1", 24), "--name", "Pass 1")
+        self.cli("take", "station", "hall", self.frames("videos/station/shots/hall-2", 72), "--name", "Pass 2")
+        self.assertEqual(self.doc()["scenes"][1]["take"], "t1", "a scene plays its first take until another is chosen")
+        self.cli("take-use", "station", "hall", "t2")
+        self.cli("cut", "station", "hall", "--out", "60f")
+        self.cli("cut", "station", "arcade", "--after", "street", "--len", "2", "--prompt", "the arcade, between the street and the hall")
+        tk = self.doc("takes.json")["scenes"]["street"]["takes"][0]
+        self.assertEqual({k: tk[k] for k in ("id", "kind", "fps", "first", "count", "dur", "size", "brief", "by", "tokens")},
+                         {"id": "t1", "kind": "frames", "fps": 24, "first": 1, "count": 48, "dur": 2.0, "size": "32x18",
+                          "brief": "briefs/round-1.md", "by": {"model": "model-a", "via": "codex"}, "tokens": 412000})
+        got = self.py("p = film.production('station'); print(json.dumps([p['engine'], p['duration'], [[b['id'], b['start'], b['end'], b['take'], b['gap']] for b in p['beats']],"
+                      " [[x['id'], x['in'], x['out'], x['gap']] for x in p['play']]]))")
+        self.assertEqual(got, ["cut", 6.5, [["street", 0.0, 2.0, "t1", False], ["arcade", 2.0, 4.0, None, True], ["hall", 4.0, 6.5, "t2", False]],
+                               [["street", 0.0, 2.0, False], ["arcade", 0.0, 2.0, True], ["hall", 0.0, 2.5, False]]])
+        out = self.cli("cut", "station").stdout
+        self.assertIn("2. arcade  0:02.00-0:04.00  GAP (2 s): the arcade", out)
+        self.assertIn("3. hall  0:04.00-0:06.50  take t2 \"Pass 2\" of 2 (frames, 0-2.5 s of 3)", out)
+        listed = self.cli("takes", "station").stdout
+        self.assertIn("by model-a codex  412,000 tokens", listed)
+        self.cli("cut", "station", "arcade", "--drop")
+        self.assertEqual([s["id"] for s in self.doc()["scenes"]], ["street", "hall"])
+
+    def test_what_a_scene_and_a_take_may_be(self):
+        self.start()
+        bad = [self.cli("cut", "station", "No Spaces", ok=False), self.cli("take", "station", "street", "/etc", ok=False),
+               self.cli("take", "station", "street", "videos/station", ok=False), self.cli("cut", "station", "street", "--in", "3", "--out", "2", ok=False),
+               self.cli("cut", "station", "street", "--blend", "nothing.blend", ok=False)]
+        for r in bad:
+            self.assertNotEqual(r.returncode, 0)
+            self.assertNotIn("Traceback", r.stderr, "said in a sentence")
+        self.assertIn("outside the project", bad[1].stderr)
+        self.assertIn("no numbered pictures", bad[2].stderr)
+
+    def test_the_check_says_what_stops_the_cut(self):
+        self.start()
+        r = self.cli("check", "station", ok=False)
+        self.assertIn("error street: a gap: no take yet", r.stdout)
+        rel = self.frames("videos/station/shots/street", 10)
+        self.cli("take", "station", "street", rel)
+        self.cli("take", "station", "hall", self.frames("videos/station/shots/hall", 10, w=64, h=18))
+        os.remove(os.path.join(self.root, rel, "0005.png"))
+        with open(os.path.join(self.root, rel, "0010.png"), "r+b") as f:
+            f.truncate(20)
+        r = self.cli("check", "station", ok=False)
+        self.assertIn("1 frame missing in videos/station/shots/street (first 5)", r.stdout)
+        self.assertIn("the last frame (0010.png) is cut off", r.stdout)
+        self.assertIn("take t1 is 64x18, the film 32x18: scaled and cropped to fill", r.stdout)
+
+    def test_a_blender_scene_renders_goes_on_after_a_stop_and_never_twice(self):
+        self.start()
+        os.makedirs(os.path.join(self.root, "assets"))
+        blend = os.path.join(self.root, "assets", "hall.blend")
+        with open(blend, "w") as f:
+            f.write("one")
+        self.cli("cut", "station", "hall", "--blend", "assets/hall.blend", "--frames", "1-12")
+        r = self.cli("render", "station", "--no-assemble", ok=False, env={"STANDIN_STOP_AT": "5", "STANDIN_CUT_LAST": "1"})
+        self.assertIn("Blender stopped (exit 1) with 5 of 12 frames", r.stderr)
+        with open(os.path.join(self.root, ".cache", "renders", "station-queue.json")) as f:
+            q = json.load(f)
+        self.assertEqual(q["state"], "stopped")
+        r = self.cli("render", "station", "--no-assemble")
+        self.assertIn("1 frame cut off by the last stop, made again", r.stdout)
+        self.assertIn("hall: take t1, 12 frames", r.stdout)
+        takes = self.doc("takes.json")["scenes"]["hall"]["takes"]
+        self.assertEqual(len(takes), 1, "the stopped take was finished, not started again")
+        self.assertNotIn("partial", takes[0])
+        self.assertEqual(takes[0]["deps"], ["assets/hall.blend"], "the files the .blend links, as the render listed them")
+        self.assertEqual(self.doc()["scenes"][1]["take"], "t1")
+        r = self.cli("render", "station", "--no-assemble")
+        self.assertIn("hall: unchanged since take t1, not rendered again", r.stdout)
+        with open(blend, "w") as f:
+            f.write("two")
+        r = self.cli("render", "station", "--no-assemble")
+        self.assertIn("hall: take t2, 12 frames", r.stdout)
+        self.assertEqual(self.doc()["scenes"][1]["take"], "t2", "a new render of a scene is what it plays")
+        r = self.cli("render", "station", "--beat", "hall", "--test")
+        self.assertIn("hall: 0.01 s a frame on the test frames", r.stdout)
+        self.assertEqual(self.doc()["scenes"][1]["take"], "t2", "test frames never become what the film plays")
+        status = self.cli("render-status", "station").stdout
+        self.assertIn("hall: done, take t3", status)
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg")
+    def test_the_film_is_put_together_from_the_chosen_takes(self):
+        self.start()
+        self.cli("take", "station", "street", self.frames("videos/station/shots/street", 48))
+        clip = os.path.join(self.d, "hall.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x36:r=24:d=3", "-pix_fmt", "yuv420p", clip], check=True)
+        self.cli("take", "station", "hall", "videos/station/hall.mp4")
+        self.cli("cut", "station", "hall", "--in", "0.5", "--out", "2")
+        self.assertTrue(os.path.isfile(os.path.join(self.d, "takes", "street", "t1.mp4")), "a frame folder gets a clip the app can play")
+        r = self.cli("render", "station")
+        self.assertIn("(v1, 2 scenes, 3.50 s)", r.stdout)
+        out = os.path.join(self.d, "renders", "station-v1.mp4")
+        n = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames,width,height",
+                            "-of", "csv=p=0", out], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(n, "32,18,84", "48 frames of the street and 36 of the hall, at the film's size")
+        with open(os.path.join(self.d, "renders", "station-v1.json")) as f:
+            side = json.load(f)
+        self.assertEqual((side["beats"], side["takes"]), ({"street": [0.0, 2.0], "hall": [2.0, 3.5]}, {"street": "t1", "hall": "t1"}))
+        got = self.py("p = film.production('station'); print(json.dumps([len(p['renders']), p['renders'][0]['code_newer']]))")
+        self.assertEqual(got, [1, False])
+
+
+if __name__ == "__main__":
+    unittest.main()

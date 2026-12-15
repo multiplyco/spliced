@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""A stand-in for Blender in the tests (SPLICED_BLENDER): never Blender itself, so no GPU and no window are touched.
+It takes the arguments Spliced's render.py takes after "--", lists the .blend as its one linked file, and writes a
+small PNG for each frame that isn't there yet, STANDIN_SPF seconds apart. STANDIN_STOP_AT=N stops it (exit 1) once
+frame N is written, the way a render that was stopped would; STANDIN_CUT_LAST leaves that last frame cut off."""
+import json, os, struct, sys, time, zlib
+
+argv = sys.argv
+blend = next(a for a in argv if a.endswith(".blend"))
+rest = argv[argv.index("--") + 1:]
+arg = lambda n, d=None: rest[rest.index(n) + 1] if n in rest else d
+out, deps = arg("--out"), arg("--deps")
+first, last = int(arg("--first", 1)), int(arg("--last", 4))
+test = "--test" in rest
+stop_at = int(os.environ.get("STANDIN_STOP_AT", "0") or 0)
+spf = float(os.environ.get("STANDIN_SPF", "0.05"))
+
+
+def png(w=4, h=4):
+    raw = b"".join(b"\x00" + b"\x80\x40\x20" * w for _ in range(h))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+frames = sorted({first, (first + last) // 2, last}) if test else range(first, last + 1)
+info = {"deps": [os.path.abspath(blend)], "total": len(frames), "device": "stand-in", "frames": [first, last]}
+json.dump(info, open(deps, "w"))
+times = []
+for k in frames:
+    p = os.path.join(out, f"{k:04d}.png")
+    if os.path.exists(p):
+        continue
+    time.sleep(spf)
+    data = png()
+    if stop_at and k == stop_at and os.environ.get("STANDIN_CUT_LAST"):
+        data = data[:-12]
+    open(p, "wb").write(data)
+    times.append(spf)
+    if stop_at and k == stop_at:
+        sys.exit(1)
+if times:
+    info["spf"] = round(sum(times) / len(times), 3)
+json.dump(info, open(deps, "w"))

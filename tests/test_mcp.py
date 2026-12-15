@@ -79,7 +79,7 @@ class Mcp(unittest.TestCase):
     def test_tools_are_described_well_enough_to_call(self):
         tools = self.call("tools/list")["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], ["project_info", "library_search", "library_scene", "board_read", "collection_read", "board_edit", "show_in_app", "film_status", "film_context", "film_compile", "film_edit", "film_check", "film_guide", "film_notes",
-                                                     "film_note", "film_mark", "film_refs", "film_new", "film_rename", "film_delete", "folders", "profile", "film_sheet", "film_render", "film_voice", "reference_add", "reference_remove", "reference_restore", "film_kit", "film_model", "import_folder", "imports", "uploads", "agents_context", "library_build"])
+                                                     "film_note", "film_mark", "film_refs", "film_new", "film_cut", "film_take", "film_rename", "film_delete", "folders", "profile", "film_sheet", "film_render", "film_voice", "reference_add", "reference_remove", "reference_restore", "film_kit", "film_model", "import_folder", "imports", "uploads", "agents_context", "library_build"])
         for t in tools:
             self.assertGreater(len(t["description"]), 40, t["name"])
             self.assertEqual(t["inputSchema"]["type"], "object", t["name"])
@@ -256,6 +256,20 @@ class Mcp(unittest.TestCase):
         with open(os.path.join(self.root, "remotion", "src", "films", "second", "storyboard.json")) as f:
             sb = json.load(f)
         self.assertEqual((sb["board"], sb["profile"], len(sb["beats"])), ("Fixture board", "soft", 3))
+
+    def test_a_film_made_as_a_cut(self):
+        err, text, _ = self.tool("film_new", film="station", cut=True, title="The station", fps=24)
+        self.assertFalse(err, text)
+        err, text, _ = self.tool("film_cut", film="station", scene="arcade", len=7, prompt="the arcade, between the street and the hall")
+        self.assertFalse(err, text)
+        self.assertIn("GAP (7 s): the arcade", text)
+        err, text, _ = self.tool("film_take", film="station", scene="arcade", action="add", file="--force")
+        self.assertTrue(err)
+        self.assertIn("can't start with a dash", text)
+        err, text, _ = self.tool("film_take", film="station", scene="arcade", action="add", file="videos/station")
+        self.assertTrue(err, "a folder with no frames is no take")
+        err, text, _ = self.tool("film_cut", film="station")
+        self.assertIn("1. arcade", text)
 
     def test_a_render_is_started_and_then_asked_about(self):
         err, text, _ = self.tool("film_render", film="demo", action="status")

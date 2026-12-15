@@ -5,6 +5,19 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Films made of clips and frames
+2026-12-15
+*A film can now be a cut of finished clips or rendered frames, which Studio plays as it is now, and renders scene by scene in Blender.*
+
+Not every film is code. A cut is a film of scenes rendered in Blender, filmed or generated: each scene plays the
+take you chose, a clip or a folder of frames, from where it starts to where it ends. Every new version of a scene
+is another take, kept with the brief and the model that made it. Changing the cut needs no render: Studio plays it
+at once, and a scene with no take yet shows as a gap with what should go there.
+
+A scene made in Blender renders from Spliced, on the GPU, with the Mac kept awake. Studio shows each scene filling
+in with the time left, a render that stopped goes on where it stopped, and a scene that hasn't changed is never
+rendered again. The film is put together straight from the frames, with no editing by hand.
+
 ## Storyboards with timings, and fixes one at a time
 2026-12-13
 *Your AI now times every beat to the second, shows you a still before animating, and fixes your notes one kind at a time.*

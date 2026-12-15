@@ -23,7 +23,7 @@ film_notes.)
 
 **Read only what you need, when you need it.** `spliced film guide <topic>` gives one short section: `code` (the page, a
 beat and the kit), `3d`, `motion`, `craft <section>`, `sound <section>`, `check <code>`, `revise`, and for
-plans `scenes`, `scene <type>`, `edits`, `variables`. Don't open the kit's own files (`kit/*.js`) to learn its API: the guide has it.
+plans `scenes`, `scene <type>`, `edits`, `variables`; `cut` for Blender renders or clips. Don't read `kit/*.js` for its API.
 
 ## The profile
 

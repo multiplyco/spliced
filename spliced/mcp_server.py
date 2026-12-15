@@ -199,8 +199,63 @@ def film_refs(a):
 
 
 def film_new(a):
-    return text(*run("film", "new", need(a, "film", r"[a-z0-9][a-z0-9-]*", "a short kebab-case name"), "--board", need(a, "board"),
-                     *(["--folder", str(a["folder"])] if a.get("folder") else [])))
+    film = need(a, "film", r"[a-z0-9][a-z0-9-]*", "a short kebab-case name")
+    folder = ["--folder", str(a["folder"])] if a.get("folder") else []
+    if a.get("cut"):
+        return text(*run("film", "new", film, "--cut", *folder, *(["--title", str(a["title"])] if a.get("title") else []),
+                         *(["--format", need(a, "format", r"\d+x\d+", "WIDTHxHEIGHT")] if a.get("format") else []),
+                         *(["--fps", float(a["fps"])] if a.get("fps") else [])))
+    return text(*run("film", "new", film, "--board", need(a, "board", what="the board's name (or cut: true for a film made as a cut)"), *folder))
+
+
+SCENE_ID = r"[a-z0-9][a-z0-9-]{0,39}"
+
+
+def film_cut(a):
+    film = need(a, "film", SLUG)
+    if not a.get("scene"):
+        return text(*run("film", "cut", film))
+    args = ["film", "cut", film, need(a, "scene", SCENE_ID, "a scene id: lowercase letters, digits and dashes")]
+    for k, flag in (("title", "--title"), ("after", "--after"), ("in", "--in"), ("out", "--out"), ("prompt", "--prompt"),
+                    ("blend", "--blend"), ("frames", "--frames"), ("note", "--note")):
+        if a.get(k) is not None:
+            v = str(a[k])
+            if v.startswith("-"):
+                raise Bad(f"`{k}` can't start with a dash")
+            args += [flag, v]
+    if a.get("len") is not None:
+        args += ["--len", float(a["len"])]
+    if a.get("refs") is not None:
+        args += ["--refs", ",".join(map(str, a["refs"]))]
+    for k in ("first", "drop"):
+        if a.get(k):
+            args.append("--" + k)
+    return text(*run(*args))
+
+
+def film_take(a):
+    film = need(a, "film", SLUG)
+    scene = need(a, "scene", r"[\w][\w.-]*", "a scene of the cut, or a sound track")
+    action = a.get("action") or "list"
+    if action == "list":
+        return text(*run("film", "takes", film))
+    if action == "use":
+        return text(*run("film", "take-use", film, scene, need(a, "take", r"[\w][\w.-]*", "a take id, as list shows them")))
+    if action != "add":
+        raise Bad("`action` is list, add or use")
+    file = need(a, "file", what="a clip or a folder of frames in the project")
+    if file.startswith("-"):
+        raise Bad("`file` can't start with a dash")
+    args = ["film", "take", film, scene, file]
+    for k in ("name", "note", "brief", "model", "via"):
+        if a.get(k):
+            args += ["--" + k, str(a[k])]
+    for k in ("fps", "tokens", "seconds"):
+        if a.get(k) is not None:
+            args += ["--" + k, a[k] if k != "tokens" else int(a[k])]
+    if a.get("use"):
+        args.append("--use")
+    return text(*run(*args, timeout=600))
 
 
 def profile_tool(a):
@@ -304,6 +359,10 @@ def film_render(a):
         args += ["--variables", json.dumps(a["variables"])]
     if a.get("batch"):
         args += ["--batch", str(a["batch"])]
+    if a.get("test"):
+        args.append("--test")
+    if a.get("assemble") is False:
+        args.append("--no-assemble")
     return text(*run(*args))
 
 
@@ -488,9 +547,30 @@ TOOLS = [
      S({"film": FILM, "beat": {"type": "string", "description": "The beat's id or number"},
         "set": {"type": "array", "items": STR, "description": "The whole list, e.g. [\"acme-launch/s04\", \"uploads/<id>\"]"},
         "add": {"type": "array", "items": STR, "description": "Scenes to add"}, "remove": {"type": "array", "items": STR, "description": "Scenes to remove"}}, ["film", "beat"])),
-    ("film_new", film_new, "Start a film from a board: writes its storyboard (one beat per board item) so the app can pair every render with it.",
+    ("film_new", film_new, "Start a film from a board: writes its storyboard (one beat per board item) so the app can pair every render with it. "
+     "Or, with cut: true, a film made as a cut: scenes that each play a take (a rendered clip or a folder of frames: Blender, footage, a generated clip), "
+     "built with film_cut and film_take.",
      S({"film": {"type": "string", "description": "A new kebab-case slug"}, "board": {"type": "string", "description": "The board's exact name"},
-        "folder": {"type": "string", "description": "One of the project's folders (folders lists them). Default: the board's folder"}}, ["film", "board"])),
+        "cut": BOOL, "title": {"type": "string", "description": "cut: the film's title"}, "format": {"type": "string", "description": "cut: WIDTHxHEIGHT (default 1920x1080)"},
+        "fps": {"type": "number", "description": "cut: frames a second (default 24)"},
+        "folder": {"type": "string", "description": "One of the project's folders (folders lists them). Default: the board's folder"}}, ["film"])),
+    ("film_cut", film_cut, "A film made as a cut: with only `film`, the cut as text (each scene, the take it plays, its in and out, where it sits). With `scene`, "
+     "add that scene or change it: title, place (after, first), in and out (seconds into its take, m:ss, or frames like 132f), a gap's len and prompt "
+     "(what should go there), a Blender source (blend, frames 1-168: film_render renders it), refs, or drop. The app plays every change at once; nothing is rendered.",
+     S({"film": FILM, "scene": {"type": "string", "description": "The scene's id (lowercase, digits, dashes)"}, "title": STR,
+        "after": {"type": "string", "description": "Put it after this scene"}, "first": BOOL,
+        "in": {"type": "string", "description": "Where it starts in its take"}, "out": {"type": "string", "description": "Where it ends in its take (\"\" for the take's end)"},
+        "len": {"type": "number", "description": "A gap: seconds"}, "prompt": {"type": "string", "description": "A gap: what should go there"},
+        "blend": {"type": "string", "description": "Made in Blender: the .blend in the project"}, "frames": {"type": "string", "description": "The frames to render, e.g. 1-168"},
+        "note": STR, "refs": {"type": "array", "items": STR, "description": "Library scenes it borrows (film/sNN)"}, "drop": BOOL}, ["film"])),
+    ("film_take", film_take, "A scene's takes in a film made as a cut (or a sound track's). list: every take, the one the film plays marked. add: a clip or a "
+     "folder of frames in the project as a new take, with what made it (brief, model, via, tokens, seconds); use: true to play it. use: make a take the one the film plays.",
+     S({"film": FILM, "scene": {"type": "string", "description": "A scene of the cut (or a sound track)"}, "action": {"type": "string", "enum": ["list", "add", "use"]},
+        "file": {"type": "string", "description": "add: a clip or a folder of frames, in the project"}, "take": {"type": "string", "description": "use: the take's id"},
+        "name": STR, "note": STR, "brief": {"type": "string", "description": "add: the brief that made it (a file in the project, or the words)"},
+        "model": {"type": "string", "description": "add: the model that made it"}, "via": {"type": "string", "description": "add: what ran it (codex, claude, blender)"},
+        "tokens": INT, "seconds": {"type": "number"}, "fps": {"type": "number", "description": "add: a folder of frames' frame rate (default the film's)"},
+        "use": BOOL}, ["film", "scene"])),
     ("film_rename", film_rename, "Give a film another title, as the app shows it. Its folder and name stay.",
      S({"film": {"type": "string", "description": "The film's name, as film list shows it"}, "title": {"type": "string", "description": "The new title"}}, ["film", "title"])),
     ("film_delete", film_delete, "Delete a film: its folder, assets, renders and versions move to the Trash. First call with confirm false and tell the "
@@ -543,7 +623,8 @@ TOOLS = [
     ("film_sheet", film_sheet, "See a film's newest render against its plan: storyboard, reference frames and render frames, beat by beat, as one picture. Ask for one beat to see it larger.",
      S({"film": FILM, "beat": {"type": "string", "description": "One beat's id"}}, ["film"])),
     ("film_render", film_render, "Render a film, or one beat of it, in the background (a render takes minutes): a Remotion film with Remotion, a HyperFrames film "
-     "with the HyperFrames command line (its film.json compiled first when it changed). start returns at once; ask again with action status until it has "
+     "with the HyperFrames command line (its film.json compiled first when it changed), a cut by rendering its Blender scenes that changed (in order, "
+     "going on from where a stopped one stopped; beat: only these scenes, comma-separated) and putting it together from the chosen takes. start returns at once; ask again with action status until it has "
      "finished, then look at it with film_sheet. `fixes` closes the notes this render fixes. HyperFrames only: `quality`, `variables` for this render, "
      "`batch` for one video per row.",
      S({"film": FILM, "action": {"type": "string", "enum": ["start", "status"]}, "beat": {"type": "string", "description": "One beat's id, or a run: first..last"},
@@ -551,7 +632,9 @@ TOOLS = [
         "fixes": {"type": "array", "items": STR, "description": "Ids of the notes this render fixes"},
         "quality": {"type": "string", "enum": ["draft", "looks", "delivery"], "description": "HyperFrames: draft (the default), looks, or delivery for the final"},
         "variables": {"type": "object", "description": "HyperFrames: values for the film's variables in this render"},
-        "batch": {"type": "string", "description": "HyperFrames: a JSON file of variable rows in the project, one video per row (renders/<film>-batch-N/)"}}, ["film"])),
+        "batch": {"type": "string", "description": "HyperFrames: a JSON file of variable rows in the project, one video per row (renders/<film>-batch-N/)"},
+        "test": {"type": "boolean", "description": "A cut: only the first, middle and last frame of its Blender scenes (or beat's), to time them"},
+        "assemble": {"type": "boolean", "description": "A cut: false renders the Blender scenes that changed and stops there"}}, ["film"])),
     ("film_voice", film_voice, "A film's voice-over, read with a voice service you are connected to (ElevenLabs or another; no key in the project needed). status: every line, script against what was recorded. "
      "lines: the changed lines (or the ones named) with the provider, the exact prompt and the voice to generate each with; read the prompt as written (for ElevenLabs it starts with the "
      "line before as a lead-in, and comes with voice_id and model_id). file: give it the reads you downloaded for one line, with the arguments the line's `then` names; each is levelled "

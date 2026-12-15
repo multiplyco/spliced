@@ -34,11 +34,12 @@ In the app, a word with a dotted underline shows its meaning when you point at i
 | Render | A video file made from the film as it stands. Each new one gets a version number, so you can compare |
 | Live preview | A film played straight from its code, before anything is rendered. It shows the film as it is right now; a render makes the video file to keep and share |
 | Cue | A time in the film where something happens, written down once so picture and sound agree |
+| Cut | A film made of finished clips or frames (rendered in Blender, filmed, generated), each scene playing the take you chose from where it starts to where it ends. Changing it needs no render. See [A film made as a cut](rendering.md#a-film-made-as-a-cut) |
 
 ## In sound
 
 | Word | What it means |
 | --- | --- |
-| Take | One of several versions of a sound: a voice line read again, or another try at the music. You choose which one plays |
+| Take | One of several versions of a scene or a sound: another render of a scene, a voice line read again, another try at the music. You choose which one plays |
 | Bed | The music that runs under a film |
 | Stem | One part of the music on its own, such as the drums or the bass, so each can be heard and cut separately |

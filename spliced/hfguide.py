@@ -13,6 +13,8 @@ this is the rest, a few hundred words at a time, so a session's context stays sm
   type                 *accent words*, [boxed words], display and stacked type, backdrops
   illustration         drawing an SVG the kit animates (objects, products, diagrams)
   3d                   a model from Blender, or a logo made solid, in a "model" scene
+  cut                  a film made as a cut: scenes that each play a take (a clip or a frame folder), no code
+  blender              a scene rendered in Blender for a cut: setting it up, the GPU, a budget, test frames, its caches
   check                what `film check` findings mean, and the edit that fixes each
   revise               a round of fixes: notes as moment, element, change; one axis per pass
   craft [<section>]    the film kit's craft (CRAFT.md), section by section
@@ -314,6 +316,43 @@ THEME = """The film's look, in the plan's "theme" (a profile's palette and typef
 Per scene: "bg" (a colour, or a picture in the film folder), "fg", "accent". Keep to the theme unless a scene needs to stand out."""
 
 
+CUT = """A film made as a cut: its scenes in order, each playing one take (a rendered clip, or a folder of numbered frames)
+from its in point to its out point. For films that aren't code: Blender renders, footage, generated clips. Nothing is
+rendered to change the cut; the person sees every change at once in Studio.
+  spliced film new <film> --cut [--title ... --format 1920x1080 --fps 24]   cut.json in videos/<film>/
+  spliced film cut <film>                                  the cut as text: scenes, takes, in and out, film times
+  spliced film cut <film> arcade --title "Arcade" --after street            add a scene (or change one)
+  spliced film cut <film> arcade --len 7 --prompt "the arcade, between the street and the waiting room"   a gap
+  spliced film cut <film> concourse --in 0 --out 132f      trim: seconds, m:ss, or frames (132f, at the film's rate)
+  spliced film cut <film> flag --drop                      out of the cut; its takes are kept
+  spliced film take <film> arcade renders/arcade-pass2/ --brief briefs/round-2.md --model <model> --via codex --tokens 410000
+  spliced film take-use <film> arcade t1                   which take the scene plays
+  spliced film takes <film>                                every scene's takes, what made each, the one that plays
+  spliced film check <film>; spliced film render <film>    put together from the frames, in one encode
+Every new version of a scene is a new take, never written over an old one: the person compares them and picks.
+Say what made it (--brief, --model, --via, --tokens) so the take carries its own story. A Blender scene renders into
+its own takes: `film guide blender`."""
+
+BLENDER = """A scene rendered in Blender (Cycles or Eevee), in a film made as a cut (`film guide cut`).
+Set up: one .blend per scene, holding its camera, frame range, fps and resolution (the film's). Spliced sets where
+the frames go (a take of their own, numbered PNGs) and keeps the frames already written.
+  spliced film cut <film> platform --title Platform --blend assets/platform.blend --frames 1-192
+Links: keep every file the .blend uses (textures, caches, motion, volumes) in the project with relative paths (//),
+and never in /tmp. Blender runs with --factory-startup: nothing may depend on an add-on. Spliced lists the files each
+render read, so a scene whose .blend and links haven't changed is never rendered again.
+GPU: Spliced picks it for the render's process only (Metal on a Mac, else OptiX, CUDA, HIP or oneAPI). Blender
+started inside an agent's sandbox finds no GPU and crawls; `film render --background` hands the render to the app
+when it is open, and the log names the device.
+Budget: time it before promising it. Test frames first: the first, middle and last frame, with seconds per frame:
+  spliced film render <film> --beat platform --test
+Then frames x seconds a frame is the render (192 x 17 s is about 55 min). Keep a scene under about 25 s a frame;
+cut samples, use denoising, and turn off what the camera never sees before asking for hours.
+The queue: `spliced film render <film> --background` renders every changed Blender scene in the cut's order, keeps
+the Mac awake, and puts the film together. Studio shows each scene filling in, frames and time left. A render that
+stopped (a restart, a crash) goes on from its last whole frame when it is run again. Ask the person before
+starting anything over an hour."""
+
+
 def guide(topic=None, arg=None, film_profile=None):
     t = (topic or "").lower()
     if not t:
@@ -338,8 +377,12 @@ def guide(topic=None, arg=None, film_profile=None):
         return REVISE
     if t in ("code", "html", "compositions", "kit"):
         return CODE
-    if t in ("3d", "three", "model", "models", "blender", "glb"):
+    if t in ("3d", "three", "model", "models", "glb"):
         return THREE_D
+    if t in ("blender", "cycles"):
+        return BLENDER
+    if t in ("cut", "cuts", "takes", "take", "clips", "frames"):
+        return CUT
     if t == "check":
         if arg:
             return CHECK.get(arg, f"no note on {arg!r}; the finding's own message says what is wrong")

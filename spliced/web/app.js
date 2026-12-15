@@ -1907,8 +1907,8 @@ function makeLikeSheet(f) {
   const profHtml = () => { const p = prof && P.get(prof); return p
     ? `<span class="pf-dots">${(p.palette || []).slice(0, 3).map((c) => `<i style="background:${esc(c.hex)}"></i>`).join("") || `<i class="none"></i>`}</span><span class="nm">${esc(p.name)}</span>${icon("chevron-down")}`
     : `<span class="nm">Make a profile</span>`; };
-  const sheet = mlSheet = h(`<div class="imp-scrim ml"><div class="imp-sheet lb-sheet ml-sheet" role="dialog" aria-label="Make one like this">
-    <div class="imp-head"><h2>Make one like ${esc(f.title)}</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
+  const sheet = mlSheet = h(`<div class="imp-scrim ml"><div class="imp-sheet lb-sheet ml-sheet" role="dialog" aria-label="Make one like ${esc(f.title)}">
+    <div class="imp-head"><h2>Make one like this</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
     <div class="ml-opts" role="radiogroup" aria-label="How to make it">
       <div class="ml-opt" data-v="profile" role="radio" tabindex="0" title="${profs.length ? "Rebuild it in one of your profiles" : "No profile in this project yet: make one first"}">
         <span class="ml-dot"></span><span class="ml-txt"><b>Rebuild it in a ${SP.term("profile")}</b><span>Same scenes, same order, same lengths. Your profile's look.</span></span>
@@ -1948,7 +1948,7 @@ function makeLikeSheet(f) {
   };
   $('[data-a="x"]', sheet).onclick = close; $('[data-a="no"]', sheet).onclick = close;
   sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
-  sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } else if (e.key === "Enter" && e.target === about) go.click(); });
+  sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); if (menuEl) closeMenu(); else close(); } else if (e.key === "Enter" && e.target === about) go.click(); });
   go.onclick = () => {
     const profile = asIs ? P.NONE : prof, said = asIs ? "" : about.value.trim();
     for (const fn of SP.slots("film.make-like")) {

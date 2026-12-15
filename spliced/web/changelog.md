@@ -15,6 +15,29 @@ that a hard part (a 3D model, a product screen) can be made before the storyboar
 your notes, it changes one thing at a time (camera, pacing, light, material, type or sound) and leaves what you
 approved as it is.
 
+## The profile menu opens over Make one like this
+2026-12-13
+*In Make one like this, the list of profiles opens over the sheet, where you can read it and pick one.*
+
+The profile button in Make one like this opened its list behind the sheet, so it was dimmed and half hidden. Menus
+now always open on top. The sheet's title is now just Make one like this, and Esc closes an open menu before it
+closes the sheet. The ⌘K beside Search in the sidebar no longer has a cramped outline around it.
+
+## One Home icon
+2026-12-13
+*The Home button at the top uses the same house as Home in the sidebar.*
+
+The Home button beside the history arrows showed an older house than the sidebar's Home. Both are the same now.
+
+## Fewer approvals in ChatGPT and Codex
+2026-12-13
+*Spliced's tools now say which ones only read, so ChatGPT and Codex stop asking before every search.*
+
+Apps that ask before your AI uses a tool asked before every Spliced call, even a search of the library, and a long
+request could stall on approvals that expired while you waited. Each tool now says what it does: the ones that only
+read (searching the library, reading a scene, a board or a film's notes) can run without asking, and the app needs
+to ask only before a change, a deletion, or anything that goes online.
+
 <!-- release 1.12.0 2026-12-13 -->
 
 ## Clearer sidebar icons, and Studio and Films apart

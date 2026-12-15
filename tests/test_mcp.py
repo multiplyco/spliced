@@ -88,6 +88,27 @@ class Mcp(unittest.TestCase):
         edit = next(t for t in tools if t["name"] == "board_edit")
         self.assertIn("item.add", edit["description"], "the operations are spelled out for the agent")
 
+    def test_each_tool_says_whether_it_only_reads(self):
+        # a chat app asks the person before any call it can't tell is harmless; reads shouldn't ask
+        tools = {t["name"]: t for t in self.call("tools/list")["result"]["tools"]}
+        self.assertEqual({n for n, t in tools.items() if t["annotations"]["readOnlyHint"]},
+                         {"project_info", "library_search", "library_scene", "board_read", "collection_read", "film_status", "film_context",
+                          "film_check", "film_guide", "film_notes", "film_sheet", "film_model", "agents_context"})
+        for t in tools.values():
+            a = t["annotations"]
+            self.assertTrue(a["title"], t["name"])
+            for hint in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
+                self.assertIsInstance(a[hint], bool, (t["name"], hint))
+            self.assertFalse(a["readOnlyHint"] and a["destructiveHint"], t["name"])
+        for name in ("project_info", "library_search", "library_scene", "board_read", "film_status", "film_notes"):
+            self.assertTrue(tools[name]["annotations"]["readOnlyHint"], name)
+        for name in ("board_edit", "film_edit", "film_note", "profile", "folders", "imports", "film_render"):
+            self.assertFalse(tools[name]["annotations"]["readOnlyHint"], name)
+        for name in ("film_delete", "reference_remove"):
+            self.assertTrue(tools[name]["annotations"]["destructiveHint"], name)
+        self.assertTrue(tools["reference_add"]["annotations"]["openWorldHint"])
+        self.assertFalse(tools["library_search"]["annotations"]["openWorldHint"])
+
     def test_what_is_not_a_request_gets_a_protocol_error_and_the_server_lives(self):
         self.assertEqual(self.call("frobnicate")["error"]["code"], -32601)
         self.assertEqual(self.call("tools/call", {"name": "nope", "arguments": {}})["error"]["code"], -32602)

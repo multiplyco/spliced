@@ -606,6 +606,21 @@ TOOLS = [
 ]
 
 
+# What each tool may do, said to the agent's app as MCP annotations (tools/list). An app asks the person before a call
+# it can't tell is harmless: without these, a chat app asked before every search. A tool that reads or writes by
+# its `action` (profile, folders, imports, a render's status) counts as a write.
+READ_ONLY = {"project_info", "library_search", "library_scene", "board_read", "collection_read", "film_status", "film_context",
+             "film_check", "film_guide", "film_notes", "film_sheet", "film_model", "agents_context"}
+ADDS_ONLY = {"show_in_app", "film_new", "film_render", "reference_add", "reference_restore", "import_folder", "library_build"}  # changes nothing already there
+ONLINE = {"reference_add", "profile", "film_kit"}   # may reach the web: downloads, a website read, packages installed
+
+
+def annotations(name):
+    ro = name in READ_ONLY
+    return {"title": name.replace("_", " ").capitalize(), "readOnlyHint": ro, "destructiveHint": not ro and name not in ADDS_ONLY,
+            "idempotentHint": ro, "openWorldHint": name in ONLINE}
+
+
 def _plugin_tool(spec):
     """An installed plug-in's tool (plugins.mcp_tools): the `spliced` command its function names, run like every other."""
     def call(a):
@@ -625,6 +640,7 @@ def _with_plugins(tools):
     return tools + [(n, _plugin_tool(spec), d, s) for n, d, s, spec in plugins.mcp_tools(taken={t[0] for t in tools})]
 
 
+OURS = {t[0] for t in TOOLS}   # a plug-in's tools carry no annotations: the app asks before each, as for any write
 TOOLS = _with_plugins(TOOLS)
 BY_NAME = {name: fn for name, fn, _, _ in TOOLS}
 
@@ -639,7 +655,7 @@ def handle(msg):
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = {"tools": [{"name": n, "description": d, "inputSchema": s} for n, _, d, s in TOOLS]}
+        result = {"tools": [{"name": n, "description": d, "inputSchema": s, **({"annotations": annotations(n)} if n in OURS else {})} for n, _, d, s in TOOLS]}
     elif method == "tools/call":
         fn = BY_NAME.get(params.get("name"))
         if not fn:

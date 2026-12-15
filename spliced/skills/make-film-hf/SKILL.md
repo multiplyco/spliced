@@ -22,8 +22,8 @@ MCP the same commands are tools: film_kit, film_compile, film_edit, film_check, 
 film_notes.)
 
 **Read only what you need, when you need it.** `spliced film guide <topic>` gives one short section: `code` (the page, a
-beat and the kit), `3d`, `motion`, `craft <section>`, `sound <section>`, `check <code>`, and for plans `scenes`,
-`scene <type>`, `edits`, `variables`. Don't open the kit's own files (`kit/*.js`) to learn its API: the guide has it.
+beat and the kit), `3d`, `motion`, `craft <section>`, `sound <section>`, `check <code>`, `revise`, and for
+plans `scenes`, `scene <type>`, `edits`, `variables`. Don't open the kit's own files (`kit/*.js`) to learn its API: the guide has it.
 
 ## The profile
 
@@ -54,16 +54,19 @@ spliced film refs <slug> <beat> --set <film/sNN>,...                # what a bea
 has the beats (`spliced board show "<name>" --md`); otherwise ask in one message for what's missing. Facts come from
 sources (the product, its docs, the person), never guesses. A board names the reference scenes each beat borrows: read
 their breakdowns (`library/references/<film>/breakdown.md`: how it moves, recreate) and borrow their grammar.
+Fixed: copy, profile, length, format. Yours: staging, line breaks, moves. Turn "premium" into choices you can see.
 
 **2. Storyboard.** `STORYBOARD.md` is the plan Spliced shows: front matter (title, format, profile, message), then one
 `## Frame N: Title (compositions/<beat>.html)` per beat with `- status:`, `- scene:` (what's on screen and how it
-moves) and `- voiceover:` lines, and prose under it for the detail. Write it for the whole film before code, and get
-a yes from the person when they're there to give one.
+moves), `- time:` (when each element arrives and settles, and the hold: `title 0-0.8; chart 0.8-2.4; hold to 3.5`;
+without times beats drag) and `- voiceover:` lines, and prose under it for the detail. Write it for the whole
+film before code, and get a yes from the person when they're there, with a still of each beat's layout before
+you animate it. Plan only what you can build: try an unsure model or screen first.
 
 **3. Beats.** Each beat is `compositions/<id>.html` and a host in `index.html` (`film guide code` has the shape; the
 first beat, `compositions/open.html`, is a working example). Keep hosts in order, each starting where the last ends,
-and the root's `data-duration` the film's length. Take the next beat, mark it wip, write it, `film check`, render
-just that beat, read its sheet: does it do what the storyboard says, in the profile? Then mark it review.
+and the root's `data-duration` the film's length. Take the next beat, mark it wip, write it, `film check`, render just that beat, read its sheet:
+does it do what the storyboard says, at its times, in the profile? Then mark it review.
 - **Motion comes from the profile.** `M.words`, `M.enter`, `M.tween(..., role)`, `M.count`, `M.camera`,
   `M.change`; in frame code `M.at(role, t, start)`. No hand-written eases or durations.
 - **Every frame renders on its own.** Everything moves on the beat's paused timeline, or is drawn from its time.
@@ -89,14 +92,7 @@ spliced film compile <slug>                # Spliced writes the film; it prints 
 spliced film edit <slug> set fast value=17 label="faster checkout"   # every change is an edit; film guide edits
 ```
 
-```json
-{"title": "Acme Pay for {{merchant}}", "format": "1920x1080", "profile": "acme",
- "variables": [{"id": "merchant", "type": "text", "default": "Globex"}],
- "scenes": [
-   {"id": "open", "type": "title", "dur": 3, "in": "none", "kicker": "For {{merchant}}", "title": "Checkout, done"},
-   {"id": "app", "type": "device", "dur": 3.5, "src": "assets/dashboard.png", "frame": "browser", "heading": "One screen, every payment"},
-   {"id": "end", "type": "endcard", "dur": 3, "title": "Try it at {{merchant}}", "cta": "Start free", "url": "acme.example"}]}
-```
+A plan is `{"title", "format", "profile", "variables", "scenes": [...]}`; `film guide scene <type>` has examples.
 
 Scenes play one after another (`dur` in seconds): title, text, stat, list, quote, media, split, device, logo, compare,
 chart, illustration (an SVG drawn on), model (3D), endcard, html (a composition you write, on the kit). `in`, `out` and
@@ -151,5 +147,7 @@ about the beat playing at that moment: fix it (in its composition, or with `film
 close the notes the render fixes (`film render <slug> --fixes <id>,<id> --note "what changed"`). A note you can't do
 yet: `film note-reply <slug> <id> "what's left"`. Feedback in the chat: file it on its moment first (`film note <slug>
 0:12.5 "..." --by chat`), so it is in the film's history.
+
+Before a round of fixes, read `film guide revise`: one axis per pass.
 
 **A locked scene is the person's** (LOCKED in `film status`): ask before changing it.

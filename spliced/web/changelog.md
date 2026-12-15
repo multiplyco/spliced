@@ -5,6 +5,16 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Storyboards with timings, and fixes one at a time
+2026-12-13
+*Your AI now times every beat to the second, shows you a still before animating, and fixes your notes one kind at a time.*
+
+In a HyperFrames film, each frame of the storyboard now says when every element arrives and settles, and how long
+the beat holds, so beats no longer linger. Your AI shows you a still of each beat before animating it, and checks
+that a hard part (a 3D model, a product screen) can be made before the storyboard promises it. When it fixes
+your notes, it changes one thing at a time (camera, pacing, light, material, type or sound) and leaves what you
+approved as it is.
+
 ## The profile menu opens over Make one like this
 2026-12-13
 *In Make one like this, the list of profiles opens over the sheet, where you can read it and pick one.*

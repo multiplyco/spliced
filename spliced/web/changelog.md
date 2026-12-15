@@ -5,6 +5,15 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Films made of clips pass their check
+2026-12-15
+*A HyperFrames film whose scenes play video clips now passes its check and renders, each clip from its first frame.*
+
+A media scene that plays a clip (a Blender render, footage, a generated shot) used to fail the film's check, so a
+film made of rendered clips couldn't be checked or rendered in Spliced. Each clip now starts at the top of its
+scene. A full-frame picture or clip smaller than the film also fills the frame now, instead of sitting small in the
+middle.
+
 ## Storyboards with timings, and fixes one at a time
 2026-12-13
 *Your AI now times every beat to the second, shows you a still before animating, and fixes your notes one kind at a time.*

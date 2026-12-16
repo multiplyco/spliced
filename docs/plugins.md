@@ -117,7 +117,7 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | --- | --- |
 | `SP.filmTab({...})`, `SP.filmFoldout({...})` | A tab in the film screen's right column (a chat, say), and a foldout on its rail (below) |
 | `SP.film` | The film on screen: what it is, where the playhead is, its notes, and a way to move it (below) |
-| `SP.person({name, detail, initials})` | Who is using the app, at the foot of the sidebar, in place of the project's name. `SP.person(null)` puts the project back. The `person.menu` slot adds rows to its menu: `fn()` returns `[{label, icon, title, run} \| {sep: true}]` |
+| `SP.person({name, detail, initials})` | Who is using the app, at the foot of the sidebar, in place of the project's name. `SP.person(null)` puts the project back. The `person.menu` slot adds rows to its menu: `fn()` returns `[{label, icon, run} \| {sep: true}]`. The rows show no hover tip |
 | `SP.slot("build.toolbar", fn)` | `fn({film, notes, notesPrompt})` returns a button for the foot of the film screen's Notes tab, beside **Copy notes prompt**. The `sp:build-notes` event says when the number of open notes changes |
 | `SP.slot("build.about", fn)` | A few words about the film, at the top of its ⋯ menu |
 | `SP.slot("build.prompt", fn)` | A sentence every prompt the film screen copies for the film carries |

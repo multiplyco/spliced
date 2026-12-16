@@ -75,6 +75,15 @@ def _write(p, obj):
     os.replace(tmp, p)
 
 
+def _render_cache(slug, what):
+    """A film's own file in the renders cache: <slug>-<what>, held inside it whatever the slug holds."""
+    base = os.path.realpath(os.path.join(paths.CACHE, "renders"))
+    p = os.path.realpath(os.path.join(base, f"{slug}-{what}"))
+    if not p.startswith(base + os.sep) or os.sep in p[len(base) + 1:]:   # a slug is a plain name, never a path
+        raise CutError(f"{slug!r} is not a film name")
+    return p
+
+
 def is_cut(d):
     return bool(d) and os.path.isfile(os.path.join(d, CUT))
 
@@ -613,7 +622,7 @@ def source_hash(src, deps=()):
 
 
 def _state_file(slug):
-    return os.path.join(paths.CACHE, "renders", f"{slug}-queue.json")
+    return _render_cache(slug, "queue.json")
 
 
 def queue_state(slug):
@@ -837,11 +846,7 @@ def stale_proxies(d):
 
 
 def _lock(slug):
-    base = os.path.realpath(os.path.join(paths.CACHE, "renders"))
-    lock = os.path.realpath(os.path.join(base, f"{slug}-proxies.pid"))
-    if os.path.dirname(lock) != base:   # a slug is a plain name, never a path
-        raise CutError(f"{slug!r} is not a film name")
-    return lock
+    return _render_cache(slug, "proxies.pid")
 
 
 def proxies_in_background(d, slug, film_py):

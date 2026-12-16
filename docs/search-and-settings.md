@@ -48,6 +48,7 @@ Settings takes the whole window. Its left column has **Back to app**, a search (
 | Section | What is in it |
 | --- | --- |
 | Workspace | The workspace you are in and the others you have opened, and a new one by its name. Above |
+| Skills | The skills in this workspace, and the ways to bring one in: a file, GitHub, this computer, skills.sh, or made with your AI. See [Skills](skills.md) |
 | Appearance | Theme (Dark, Light or System), film grain, playing clips when you hover them, card details, the soft sounds of the transport bar's controls, and **Reset sizes** for the panels |
 | Keyboard shortcuts | Click a shortcut, then press the key you want. Stored in this browser. **Reset all shortcuts** puts them back |
 | Service keys | Paste a key for voice-over or a footage library. See [Setup](setup.md) |

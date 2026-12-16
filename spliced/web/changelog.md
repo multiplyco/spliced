@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.15.0 2026-12-16 -->
+
 ## Remove a scene's reference
 2026-12-16
 *A scene that borrows from the Library can stop borrowing it, without picking another or deleting the scene.*
@@ -12,6 +14,22 @@ foot of the sidebar.
 **Remove** sits beside the reference: next to Change on a new film, and next to Swap on a built film. The scene's
 **⋯** has it too. The scene stays as it is, with nothing borrowed, and its place beside the film asks for a reference
 again.
+
+## Films made of clips and frames
+2026-12-15
+*A film can now be a cut of finished clips or rendered frames, which Studio plays as it is now, and renders scene by scene in Blender.*
+
+Not every film is code. A cut is a film of scenes rendered in Blender, filmed or generated: each scene plays the
+take you chose, a clip or a folder of frames, from where it starts to where it ends. Every new version of a scene
+is another take, kept with the brief and the model that made it. Changing the cut needs no render: Studio plays it
+at once, and a scene with no take yet shows as a gap with what should go there.
+
+A scene made in Blender renders from Spliced, on the GPU, with the Mac kept awake. While it renders, the film
+screen shows how far it has come and the time left, under the picture and on the scene itself. A render that
+stopped goes on where it stopped, and a scene that hasn't changed is never rendered again. The film is put together
+straight from the frames, with no editing by hand.
+
+![A Blender scene rendering, with its progress and the time left](changelog/cut-rendering.jpg)
 
 <!-- release 1.14.0 2026-12-16 -->
 
@@ -49,22 +67,6 @@ ones from people you trust. **Create skill** asks what it should do and has your
 
 Each row in the menu showed a long tip when you hovered it, and the tip hid most of the other rows. The rows say
 what they do, so the tips are gone. The keyboard shortcuts still show beside Settings and Keyboard shortcuts.
-
-## Films made of clips and frames
-2026-12-15
-*A film can now be a cut of finished clips or rendered frames, which Studio plays as it is now, and renders scene by scene in Blender.*
-
-Not every film is code. A cut is a film of scenes rendered in Blender, filmed or generated: each scene plays the
-take you chose, a clip or a folder of frames, from where it starts to where it ends. Every new version of a scene
-is another take, kept with the brief and the model that made it. Changing the cut needs no render: Studio plays it
-at once, and a scene with no take yet shows as a gap with what should go there.
-
-A scene made in Blender renders from Spliced, on the GPU, with the Mac kept awake. While it renders, the film
-screen shows how far it has come and the time left, under the picture and on the scene itself. A render that
-stopped goes on where it stopped, and a scene that hasn't changed is never rendered again. The film is put together
-straight from the frames, with no editing by hand.
-
-![A Blender scene rendering, with its progress and the time left](changelog/cut-rendering.jpg)
 
 ## Films made of clips pass their check
 2026-12-15

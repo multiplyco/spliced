@@ -16,7 +16,7 @@ foot of the sidebar.
 again.
 
 ## Films made of clips and frames
-2026-12-15
+2026-12-16
 *A film can now be a cut of finished clips or rendered frames, which Studio plays as it is now, and renders scene by scene in Blender.*
 
 Not every film is code. A cut is a film of scenes rendered in Blender, filmed or generated: each scene plays the

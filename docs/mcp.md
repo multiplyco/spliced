@@ -42,7 +42,9 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 
 | Tool | What it does |
 | --- | --- |
-| `film_new` | Start a film from a board |
+| `film_new` | Start a film from a board, or a film made as a cut |
+| `film_cut` | A film made as a cut: see it, or add, trim, move or drop a scene |
+| `film_take` | A scene's takes in a cut (or a sound track's): list them, add one with what made it, choose the one that plays |
 | `film_rename` | Give a film another title (its folder keeps its name) |
 | `film_delete` | Delete a film, to the Mac's Trash. It says what would go first, and deletes only once you've said yes |
 | `film_status` | A film beat by beat: each beat's window, status, references and open notes, and its renders |
@@ -56,7 +58,7 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 | `film_mark` | Set a beat's status as the agent works. It never locks or unlocks a scene (`approved`): only you do, in the app |
 | `film_refs` | The library scenes a beat borrows: read them, or set, add or remove one (at most six) |
 | `film_sheet` | A film's newest render against its plan, beat by beat, as one picture |
-| `film_render` | Render a film, or one beat of it, in the background: a Remotion film with Remotion, a HyperFrames film with HyperFrames (its quality, its variables, or one video per row) |
+| `film_render` | Render a film, or one beat of it, in the background: a Remotion film with Remotion, a HyperFrames film with HyperFrames (its quality, its variables, or one video per row), a cut by rendering its Blender scenes that changed and putting it together |
 | `film_voice` | A film's voice-over, read with the agent's own ElevenLabs connector |
 | `film_kit` | The film kit: is it installed and current; with `film`, start a HyperFrames film in code (from a board with `board`), or bring its kit up to date |
 | `film_model` | A 3D model's parts, animations and size, and what to fix in Blender |

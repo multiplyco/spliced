@@ -331,11 +331,12 @@ def hf_frontmatter(md):
 
 
 def hf_dirs():
-    """slug -> the folder of each HyperFrames film: videos/<slug>/, or <folder>/<slug>/ in one of the project's folders."""
+    """slug -> the folder of each HyperFrames film (or cut, cut.json): videos/<slug>/, or <folder>/<slug>/ in one of the
+    project's folders."""
     out = {}
     for base in [VIDEOS_DIR] + [paths.folder_path(f["folder"]) for f in paths.FOLDERS]:
         for s in sorted(os.listdir(base)) if os.path.isdir(base) else []:
-            if s not in out and not s.startswith(".") and any(os.path.isfile(os.path.join(base, s, f)) for f in ("index.html", "film.json")):
+            if s not in out and not s.startswith(".") and any(os.path.isfile(os.path.join(base, s, f)) for f in ("index.html", "film.json", "cut.json")):
                 out[s] = os.path.join(base, s)
     return out
 
@@ -412,6 +413,8 @@ def hf_film(slug):
         d = hf_dir(slug)
     except KeyError:
         return None
+    if os.path.isfile(os.path.join(d, "cut.json")):
+        return cut_film(slug, d)
     idx = os.path.join(d, "index.html")
     try:
         spec = hf.load(d)
@@ -489,6 +492,61 @@ def hf_film(slug):
                     + ([] if md or not comps else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),
+    }
+
+
+def cut_film(slug, d):
+    """A film made as a cut (cut.json, cut.py): its scenes are the cut's, each playing its chosen take from its in to
+    its out. Read like any other film, plus `play` (what the app plays, scene by scene, with no render) and `queue`
+    (a Blender render under way)."""
+    import cut
+    try:
+        doc = cut.load(d)
+        tl = cut.timeline(d, doc)
+    except cut.CutError as e:
+        return {"slug": slug, "engine": "cut", "title": slug, "dir": rel(d), "folder": paths.folder_of(d), "beats": [], "renders": [],
+                "duration": 0, "fps": 24, "format": "1920x1080", "warnings": [str(e)], "storyboard": rel(os.path.join(d, "cut.json")),
+                "renders_dir": rel(os.path.join(d, "renders")), "message": "", "spec": False, "profile": "", "style": "", "board": "",
+                "composition": "", "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": 0, "brief": {}, "play": [], "queue": None}
+    review = load_json(os.path.join(d, "review.json"), {}) or {}
+    lib = library()
+    beats, play = [], []
+    for s in tl:
+        rv = review.get("beats", {}).get(s["id"], {})
+        tk = s["take"]
+        refs = rv.get("refs") if "refs" in rv else s["refs"]
+        beats.append({"id": s["id"], "n": s["n"], "title": s["title"], "start": s["start"], "end": s["end"], "tail": s["end"],
+                      "status": rv.get("status") or ("todo" if s["gap"] else "review"), "stage": "gap" if s["gap"] else "take",
+                      "review": rv.get("review", ""), "log": rv.get("log", []), "refs": refs or [], "on_screen": s["prompt"] if s["gap"] else "",
+                      "copy": "", "vo": "", "roles": [], "sound": "", "notes": s["note"], "src": tk["file"] if tk else "", "cue": s["id"],
+                      "transition_in": "", "blueprint": "", "missing_refs": [r for r in refs or [] if r not in lib],
+                      "take": tk["id"] if tk else None, "takes": s["takes"], "in": s["in"], "out": s["out"], "gap": s["gap"],
+                      "prompt": s["prompt"], "source": s["source"], **_lock_fields(rv)})
+        play.append({"id": s["id"], "start": s["start"], "end": s["end"], "in": s["in"], "out": s["out"], "gap": s["gap"],
+                     "title": s["title"], "prompt": s["prompt"], "file": cut.playable(tk), "kind": tk["kind"] if tk else "",
+                     "take": tk["id"] if tk else None})
+    code_t = max([os.path.getmtime(os.path.join(d, f)) for f in ("cut.json", "takes.json") if os.path.isfile(os.path.join(d, f))] or [0])
+    renders = []
+    for sd in hf_render_dirs(d):
+        if os.path.isdir(sd):
+            for f in os.listdir(sd):
+                if f.lower().endswith(VIDEO_EXT) and not f.endswith(".part.mp4"):
+                    r = render_entry(os.path.join(sd, f), side=load_json(os.path.join(sd, os.path.splitext(f)[0] + ".json")))
+                    r["stale"] = False
+                    r["code_newer"] = code_t > r["mtime"] + 1
+                    renders.append(r)
+    renders.sort(key=lambda r: r["mtime"], reverse=True)
+    q = cut.queue_state(slug)
+    if q and q.get("state") == "running" and not _pid_alive(q.get("pid")):
+        q["state"] = "stopped"
+    making_clips = cut.proxies_in_background(d, slug, os.path.abspath(__file__))   # a take whose frames changed gets a clip the app can play
+    return {
+        "slug": slug, "engine": "cut", "title": review.get("title") or doc.get("title") or slug.replace("-", " ").capitalize(),
+        "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "cut.json")),
+        "message": doc.get("message", ""), "spec": False, "format": doc.get("format", "1920x1080"), "fps": doc.get("fps", 24),
+        "profile": "", "style": str(doc.get("profile") or ""), "board": "", "composition": "", "duration": tl[-1]["end"] if tl else 0.0,
+        "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
+        "brief": {}, "play": play, "queue": q, "making_clips": making_clips, "warnings": [] if beats else ["no scenes yet: spliced film cut " + slug + " <scene> --title ..."],
     }
 
 
@@ -1434,7 +1492,11 @@ def making(slug, p=None):
         return out
     out["stage"] = "planning"
     beats = p["beats"] if p else []
-    if engine == "remotion":
+    if engine == "cut":
+        scenes = [{"n": b["n"], "id": b["id"], "title": b["title"], "built": not b.get("gap")} for b in beats]
+        done, total = sum(x["built"] for x in scenes), len(scenes)
+        out["stage"] = "ready" if done else "planning"   # anything to play plays: a gap shows on the tracks, not as a scene being built
+    elif engine == "remotion":
         built = [b["status"] != "todo" for b in beats]
         scenes = [{"n": b["n"], "id": b["id"], "title": b["title"], "built": x} for b, x in zip(beats, built)]
         done, total = sum(built), len(beats)
@@ -1761,8 +1823,24 @@ def summaries():
             "new": new_scenes(p["slug"], p["beats"]), "looked": max((seen_scenes(p["slug"]) or {}).values(), default=None),
             "updated": max([r0["mtime"] if r0 else 0, _mtime(p["storyboard"])]),
             **({"workspace": p["workspace"]} if p.get("workspace") else {}),
+            **({"queue": _queue_brief(p)} if p.get("queue") else {}),
         })
     return out
+
+
+def _queue_brief(p):
+    """A cut's render queue in a few words for the Studio card: {state, scene, n, m, done, total, eta}."""
+    q = p["queue"]
+    rows = list((q.get("scenes") or {}).items())
+    now = next(((i, sid, r) for i, (sid, r) in enumerate(rows) if r.get("state") == "rendering"), None) or \
+        next(((i, sid, r) for i, (sid, r) in enumerate(rows) if r.get("state") == "queued"), None)
+    if q.get("state") not in ("running", "stopped") or not now:
+        return {"state": "done" if q.get("state") == "done" else q.get("state")}
+    i, sid, r = now
+    left = sum((x.get("total") or 0) - (x.get("done") or 0) for _, x in rows[i:] if x.get("state") in ("rendering", "queued"))
+    title = next((b["title"] for b in p["beats"] if b["id"] == sid), sid)
+    return {"state": q["state"], "scene": title, "n": i + 1, "m": len([x for _, x in rows if x.get("state") != "unchanged"]) or len(rows),
+            "done": r.get("done") or 0, "total": r.get("total"), "eta": round(r["spf"] * left) if r.get("spf") else None}
 
 
 _LENGTHS = {}
@@ -2618,6 +2696,8 @@ def cmd_move(a):
 
 
 def cmd_new(a):
+    if getattr(a, "cut", False):
+        return cut_new(a)
     ways = plugins.film_new()   # other ways to start a film, from installed plug-ins (FILM_NEW)
     given = [o for o in ways if getattr(a, "with_" + o.replace("-", "_"), None)]
     if bool(a.board) + len(given) != 1:
@@ -2633,6 +2713,88 @@ def cmd_new(a):
     if p["folder"]:
         print(f"  in the folder {p['folder']}/: its renders go to {p['renders_dir']}/")
     print("Open it in Spliced: spliced open, then Build.")
+
+
+def cut_new(a):
+    import cut
+    if not SLUG_RE.match(a.slug) or ".." in a.slug:
+        sys.exit(f"{a.slug!r} is not a film name: letters, digits, dots, dashes and underscores")
+    if a.slug in slugs():
+        sys.exit(f"there is already a film called {a.slug}")
+    if not re.match(r"^\d+x\d+$", a.format or ""):
+        sys.exit("--format is WIDTHxHEIGHT, like 1920x1080")
+    folder = paths.clean_folder(a.folder) if a.folder else ""
+    d = os.path.join(paths.folder_path(folder) if folder else VIDEOS_DIR, a.slug)
+    try:
+        cut.new(d, title=a.title or "", fmt=a.format, fps=int(a.fps) if float(a.fps).is_integer() else a.fps)
+    except cut.CutError as e:
+        sys.exit(str(e))
+    print(f"Started {rel(d)}/cut.json: a film made as a cut, {a.format} at {a.fps:g} fps.")
+    print(f"  Add a scene: {paths.CLI} film cut {a.slug} <scene> --title \"...\" [--blend file.blend --frames 1-168] [--prompt \"...\" --len 6]")
+    print(f"  Give it a take: {paths.CLI} film take {a.slug} <scene> <clip.mp4 or a folder of frames>")
+
+
+def _secs(x, fps):
+    """A time into a take: seconds (5.5), m:ss (0:05.5) or frames (132f, at the film's frame rate)."""
+    x = str(x).strip()
+    if x == "":
+        return ""
+    if x.endswith("f") and x[:-1].isdigit():
+        return int(x[:-1]) / float(fps)
+    return parse_time(x)
+
+
+def cmd_cut(a):
+    import cut
+    d = _hf_known(a.slug)
+    if not d or not os.path.isfile(os.path.join(d, "cut.json")):
+        sys.exit(f"{a.slug} is not a film made as a cut ({paths.CLI} film new {a.slug} --cut starts one)")
+    if not a.scene:
+        print(cut.text(d, a.slug))
+        return
+    try:
+        fps = cut.load(d).get("fps") or 24
+        tracks = set(((load_json(os.path.join(d, "takes.json"), {}) or {}).get("tracks") or {}).keys())
+        msg = cut.set_scene(d, a.scene, title=a.title, after=a.after, first=a.first, start=_secs(a.start, fps) if a.start is not None else None,
+                            end=_secs(a.end, fps) if a.end is not None else None, length=a.len, prompt=a.prompt, blend=a.blend,
+                            frames=a.frames, note=a.note, refs=[x.strip() for x in a.refs.split(",") if x.strip()] if a.refs is not None else None,
+                            drop=a.drop, sound_tracks=tracks)
+    except (cut.CutError, ValueError) as e:
+        sys.exit(f"{a.slug}: {e}")
+    print(f"{a.slug}: {msg}")
+    print(cut.text(d, a.slug))
+
+
+def cmd_take(a):
+    """A take for a cut's scene (a clip or a frame folder), or for a sound track (sound.json)."""
+    import cut
+    d = _hf_known(a.slug)
+    if d and os.path.isfile(os.path.join(d, "cut.json")) and any(x["id"] == a.track for x in cut.load(d)["scenes"]):
+        try:
+            t = cut.add_take(d, a.track, a.file, fps=a.fps, name=a.name, note=a.note, brief=a.brief, model=a.model, via=a.via,
+                             tokens=a.tokens, seconds=a.seconds, use=a.use)
+        except cut.CutError as e:
+            sys.exit(f"{a.slug}: {e}")
+        plays = cut.load(d)
+        now = next(x for x in plays["scenes"] if x["id"] == a.track).get("take") == t["id"]
+        print(f"{a.slug} {a.track}: added take {t['id']} ({t['kind']}, {t['dur']:g} s)" + (", and the film plays it" if now else
+              f". Play it: {paths.CLI} film take-use {a.slug} {a.track} {t['id']}"))
+        return
+    t = add_take(a.slug, a.track, a.file, a.name, a.note, a.offset, a.label)
+    print(f"{a.slug} {a.track}: added take {t['id']}")
+
+
+def cmd_take_use(a):
+    import cut
+    d = _hf_known(a.slug)
+    if d and os.path.isfile(os.path.join(d, "cut.json")) and any(x["id"] == a.track for x in cut.load(d)["scenes"]):
+        try:
+            t = cut.use_take(d, a.track, a.take)
+        except cut.CutError as e:
+            sys.exit(f"{a.slug}: {e}")
+        print(f"{a.slug} {a.track}: now plays {t['id']} \"{t.get('name', '')}\"")
+        return
+    print(f"{a.slug} {a.track}: now plays {a.take}" + ("" if use_take(a.slug, a.track, a.take)["applied"] else " (recorded; wire it into the mix by hand)"))
 
 
 def film_profile(spec, film_dir):
@@ -2857,6 +3019,8 @@ def cmd_edit(a):
 
 def cmd_check(a):
     import hfcli
+    if _hf_known(a.slug) and os.path.isfile(os.path.join(hf_dir(a.slug), "cut.json")):
+        return cut_check(a)
     d = _compiled_dir(a.slug) if os.path.isfile(os.path.join(hf_dir(a.slug), "film.json")) else hf_dir(a.slug)
     if not os.path.isfile(os.path.join(d, "index.html")):
         sys.exit(f"no HyperFrames film called {a.slug}")
@@ -2881,6 +3045,22 @@ def cmd_check(a):
     if saved and os.path.isfile(saved):
         print(f"  full report: {rel(saved)}")
     if not report.get("ok"):
+        sys.exit(1)
+
+
+def cut_check(a):
+    import cut
+    try:
+        found = cut.check(hf_dir(a.slug))
+    except cut.CutError as e:
+        sys.exit(f"{a.slug}: {e}")
+    errors = [x for x in found if x[0] == "error"]
+    shown = found if a.all else found[:a.limit] if a.limit else found
+    print(f"{a.slug}: " + (f"NOT OK: {len(errors)} error{'s' if len(errors) != 1 else ''}" if errors else "ok")
+          + f", {sum(x[0] == 'warning' for x in found)} warnings")
+    for level, sid, msg in shown:
+        print(f"  {level} {sid + ': ' if sid else ''}{msg}")
+    if errors:
         sys.exit(1)
 
 
@@ -3080,6 +3260,8 @@ def render_in_background(a):
     j = render_job(a.slug)
     if j and j["state"] == "running":
         sys.exit(f"a render of {a.slug} is already running (started {j['started']}): {paths.CLI} film render-status {a.slug}")
+    if _hand_to_app(a):
+        return
     os.makedirs(RENDER_JOBS, exist_ok=True)
     args = [a.slug, "--scale", str(a.scale), "--pad", str(a.pad)]
     batch = getattr(a, "batch", None)
@@ -3088,6 +3270,7 @@ def render_in_background(a):
                     ("--resolution", getattr(a, "resolution", None)), ("--export-options", getattr(a, "export_options", None))):   # (the job runs from the project)
         if v:
             args += [flag, str(v)]
+    args += [f for f, on in (("--test", getattr(a, "test", False)), ("--no-assemble", getattr(a, "no_assemble", False))) if on]
     jid = hashlib.sha1(f"{a.slug}{time.time()}".encode()).hexdigest()[:6]
     job, log = os.path.join(RENDER_JOBS, f"{a.slug}.json"), os.path.join(RENDER_JOBS, f"{a.slug}-{jid}.log")
     write_json(job, {"id": jid, "slug": a.slug, "started": dt.datetime.now().isoformat(timespec="seconds"), "args": args[1:], "log": rel(log), "pid": None})
@@ -3101,8 +3284,71 @@ def render_in_background(a):
           f"See how it is going: {paths.CLI} film render-status {a.slug}")
 
 
+def queue_lines(slug):
+    """A cut's render queue, a line a scene: rendering 74 of 168 frames, 23.7 s a frame, about 37 min left."""
+    import cut
+    q = cut.queue_state(slug)
+    if not q:
+        return []
+    state = q.get("state")
+    if state == "running" and not _pid_alive(q.get("pid")):
+        state = "stopped"
+    out = [f"Blender scenes ({'test frames, ' if q.get('test') else ''}{ {'running': 'rendering', 'done': 'finished', 'stopped': 'stopped'}.get(state, state)}, started {q.get('started', '')}):"]
+    for sid, r in q.get("scenes", {}).items():
+        st = r.get("state")
+        if st == "rendering" and state == "stopped":
+            st = "stopped"
+        bits = {"unchanged": f"unchanged, take {r.get('take')}", "queued": "waiting its turn", "done": f"done, take {r.get('take')}",
+                "rendering": f"rendering take {r.get('take')}: {r.get('done', 0)} of {r.get('total') or '?'} frames",
+                "stopped": f"stopped at {r.get('done', 0)} of {r.get('total') or '?'} frames (render again to go on)"}.get(st, st)
+        if st == "rendering" and r.get("spf"):
+            bits += f", {r['spf']:g} s a frame" + (f", about {_dur_words(r['eta'])} left" if r.get("eta") else "")
+        out.append(f"  {sid}: {bits}")
+    if q.get("error") and state == "stopped":
+        out.append(f"  {q['error']}")
+    return out
+
+
+def _dur_words(s):
+    s = int(s or 0)
+    return f"{s // 3600} h {s % 3600 // 60} min" if s >= 3600 else f"{max(1, s // 60)} min" if s >= 60 else f"{s} s"
+
+
+def _hand_to_app(a):
+    """A cut with Blender scenes to render, while this project's app is running: the app starts the render, so it runs
+    outside whatever this command was started in (an agent's sandbox gives Blender no GPU) and goes on after the
+    session that asked for it ends. Not for test frames, or a render the app itself asked for."""
+    import cut, projects, urllib.request
+    d = _hf_known(a.slug)
+    if not d or not cut.is_cut(d) or getattr(a, "test", False) or getattr(a, "no_assemble", False) or a.beat or os.environ.get("SPLICED_RENDER_HERE"):
+        return False
+    try:
+        if not any(what != "unchanged" for _, what, _, _ in cut.plan(d)):
+            return False
+    except (cut.CutError, OSError):
+        return False
+    live = projects.running(ROOT)
+    if not live or live.get("pid") in (os.getpid(), os.getppid()):
+        return False
+    req = urllib.request.Request(f"http://127.0.0.1:{int(live['port'])}/api/productions/{a.slug}/render", data=b"{}",
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            r.read()
+    except (OSError, ValueError):
+        return False   # (the app couldn't take it: rendered from here instead)
+    print(f"{a.slug}: the app started the render, so Blender runs outside this session, on the GPU. It takes a while.\n"
+          f"See how it is going: {paths.CLI} film render-status {a.slug}   or in Studio.")
+    return True
+
+
 def cmd_render_status(a):
     j = render_job(a.slug)
+    q = queue_lines(a.slug)
+    if q and (not j or j["state"] != "running"):
+        print("\n".join(q))
+    if j and j["state"] == "running" and q:
+        print("\n".join(q) + "\n")
     if not j:
         print(f"{a.slug}: no background render has been started ({paths.CLI} film render {a.slug} --background)")
         return
@@ -3129,7 +3375,7 @@ def _hf_known(slug):
         d = hf_dir(slug)
     except KeyError:
         return None
-    return d if any(os.path.isfile(os.path.join(d, f)) for f in ("index.html", "film.json")) else None
+    return d if any(os.path.isfile(os.path.join(d, f)) for f in ("index.html", "film.json", "cut.json")) else None
 
 
 def _render_span(p, beat, pad):
@@ -3203,6 +3449,8 @@ def hf_render(a):
     its folder. A beat (or a run of beats) is the window --start/--end; --variables and --batch go to the CLI."""
     import hfcli
     d = hf_dir(a.slug)
+    if os.path.isfile(os.path.join(d, "cut.json")):
+        return cut_render(a, d)
     spec_p, idx = os.path.join(d, "film.json"), os.path.join(d, "index.html")
     if os.path.isfile(spec_p) and (not os.path.isfile(idx) or os.path.getmtime(spec_p) > os.path.getmtime(idx) + 0.5):
         try:
@@ -3286,6 +3534,36 @@ def hf_render(a):
     _after_render(a, name, span)
     _worktree_line()
     print(f"See it beside its plan in Spliced's Studio ({paths.CLI} open).")
+
+
+def cut_render(a, d):
+    """Render a cut film: first every Blender scene whose source changed (the queue, in the cut's order; --beat: only
+    those scenes; --test: only their first, middle and last frame, to time them), then the film from the chosen takes
+    in one encode (cut.py). --no-assemble renders the scenes and stops there."""
+    import cut
+    only = [x.strip() for x in a.beat.split(",")] if a.beat else None
+    try:
+        cut.run_queue(d, a.slug, only=only, test=getattr(a, "test", False), progress=lambda m: print(m, flush=True))
+        if getattr(a, "test", False) or getattr(a, "no_assemble", False):
+            return
+        p = hf_film(a.slug)
+        out_dir = os.path.join(paths.render_home(), os.path.relpath(d, ROOT), "renders")
+        v = max([r["version"] for r in p["renders"] if r["version"]], default=0) + 1
+        name = _render_file(a.slug, v, None, "")
+        out = os.path.join(out_dir, name + ".mp4")
+        tl = cut.assemble(d, out, progress=lambda m: print(m, flush=True))
+    except cut.CutError as e:
+        sys.exit(f"{a.slug}: {e}")
+    span = [0.0, tl[-1]["end"]]
+    write_json(os.path.join(out_dir, name + ".json"), {
+        "slug": a.slug, "version": v, "file": rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"),
+        "engine": "cut", "span": span, "fps": p["fps"], "git": git_rev(), "note": a.note or "",
+        "beats": {s["id"]: [s["start"], s["end"]] for s in tl}, "takes": {s["id"]: s["take"]["id"] for s in tl},
+    })
+    _rendered(out, a.slug, "cut", v=v, label="", span=span, sidecar=os.path.join(out_dir, name + ".json"), export=_export_choice(a))
+    print(f"\n{rel(out)}  (v{v}, {len(tl)} scenes, {tl[-1]['end']:.2f} s)")
+    _after_render(a, name, span)
+    _worktree_line()
 
 
 def cmd_render(a):
@@ -3482,6 +3760,22 @@ def cmd_sheet(a):
 
 
 def cmd_takes(a):
+    import cut
+    fd = _hf_known(a.slug)
+    if fd and os.path.isfile(os.path.join(fd, "cut.json")):
+        doc, tdoc = cut.load(fd), cut.takes_doc(fd)
+        print(f"# Scenes and their takes, {a.slug}  ({rel(os.path.join(fd, 'takes.json'))})")
+        for sc in doc["scenes"]:
+            ts = cut.scene_takes(fd, sc["id"], tdoc)
+            print(f"\n{sc['id']}  {sc.get('title', '')}" + ("" if ts else "  (a gap: no take yet)"))
+            for t in ts:
+                by = " ".join(x for x in ((t.get("by") or {}).get("model"), (t.get("by") or {}).get("via")) if x)
+                print(f"  {'*' if t['id'] == sc.get('take') else ' '} {t['id']:<5} {t.get('dur', 0):>6.2f}s  {t['kind']:<6} {t.get('name', '')}"
+                      + (f"  by {by}" if by else "") + (f"  {t['tokens']:,} tokens" if t.get("tokens") else "")
+                      + ("  (stopped partway)" if t.get("partial") else "") + ("  (test frames)" if t.get("test") else "") + f"  {t['file']}")
+        print(f"\n* = the one the film plays. Play another: {paths.CLI} film take-use {a.slug} <scene> <take id>")
+        if not (takes_doc := load_json(os.path.join(fd, "takes.json"), {}) or {}).get("tracks"):
+            return
     d = takes(a.slug)
     if not d["tracks"]:
         print(f"No takes yet ({d['file']}). Add one: {paths.CLI} film take {a.slug} <track> <file> --name \"...\"")
@@ -3635,6 +3929,9 @@ def main():
     s.add_argument("slug"); s.add_argument("--board", help="a Remotion film from this board")
     for o, w in plugins.film_new().items():
         s.add_argument("--" + o, dest="with_" + o.replace("-", "_"), metavar=w.get("metavar") or None, help=w.get("help"))
+    s.add_argument("--cut", action="store_true", help="a film made as a cut: scenes that each play a take (a rendered clip or a frame folder), in cut.json")
+    s.add_argument("--title", help="--cut: the film's title"); s.add_argument("--format", default="1920x1080", help="--cut: WIDTHxHEIGHT")
+    s.add_argument("--fps", type=float, default=24, help="--cut: frames a second")
     s.add_argument("--folder", help="one of the project's folders (default: the board's, or the folder you are in)"); s.set_defaults(fn=cmd_new)
     s = sub.add_parser("move", help="put a film in one of the project's folders (- for none); its renders move with it")
     s.add_argument("slug"); s.add_argument("folder"); s.set_defaults(fn=cmd_move)
@@ -3660,7 +3957,10 @@ def main():
     s.add_argument("--resolution", help="720p, 1080p, 4k or the film's own, where its size allows (instead of --scale)")
     s.add_argument("--export-options", help=argparse.SUPPRESS)   # what a plug-in's rows in the Export sheet chose, for its rendered()
     s.add_argument("--variables", help="HyperFrames: a JSON object of the film's variables for this render")
-    s.add_argument("--batch", help="HyperFrames: a JSON list of variable rows, one video per row, into renders/<slug>-batch-N/"); s.set_defaults(fn=cmd_render)
+    s.add_argument("--batch", help="HyperFrames: a JSON list of variable rows, one video per row, into renders/<slug>-batch-N/")
+    s.add_argument("--test", action="store_true", help="a cut: render only the first, middle and last frame of its Blender scenes (or --beat's), to time them")
+    s.add_argument("--no-assemble", action="store_true", help="a cut: render the Blender scenes that changed, and don't put the film together yet")
+    s.set_defaults(fn=cmd_render)
     s = sub.add_parser("render-status", help="how the film's background render is going: running, finished or failed, with the end of its log")
     s.add_argument("slug"); s.set_defaults(fn=cmd_render_status)
     s = sub.add_parser("mode", help="who picks up the person's notes: auto (chats fix them as they come) or manual (only notes handed over in a prompt)")
@@ -3682,10 +3982,28 @@ def main():
     s = sub.add_parser("take", help="add a take (an alternative file) to a sound track")
     s.add_argument("slug"); s.add_argument("track", help="sound.json track id, e.g. music or voice"); s.add_argument("file"); s.add_argument("--name", default="")
     s.add_argument("--note", default=""); s.add_argument("--offset", type=float, default=0.0); s.add_argument("--label", default="", help="the track's label, e.g. Score")
-    s.set_defaults(fn=lambda a: print(f"{a.slug} {a.track}: added take {add_take(a.slug, a.track, a.file, a.name, a.note, a.offset, a.label)['id']}"))
-    s = sub.add_parser("take-use", help="make a take the one the film plays (writes sound.json)")
-    s.add_argument("slug"); s.add_argument("track"); s.add_argument("take")
-    s.set_defaults(fn=lambda a: print(f"{a.slug} {a.track}: now plays {a.take}" + ("" if use_take(a.slug, a.track, a.take)["applied"] else " (recorded; wire it into the mix by hand)")))
+    s.add_argument("--fps", type=float, help="a cut's scene: the frame rate of a folder of frames (default: the film's)")
+    s.add_argument("--brief", default="", help="a cut's scene: the brief that made it (a file in the project, or the words)")
+    s.add_argument("--model", default="", help="a cut's scene: the model that made it"); s.add_argument("--via", default="", help="a cut's scene: what ran it (codex, claude, blender)")
+    s.add_argument("--tokens", type=int, help="a cut's scene: tokens it took"); s.add_argument("--seconds", type=float, help="a cut's scene: seconds it took")
+    s.add_argument("--use", action="store_true", help="a cut's scene: the film plays this take from now on")
+    s.set_defaults(fn=cmd_take)
+    s = sub.add_parser("take-use", help="make a take the one the film plays: a cut's scene, or a sound track (writes sound.json)")
+    s.add_argument("slug"); s.add_argument("track", help="a scene of a cut, or a sound track"); s.add_argument("take")
+    s.set_defaults(fn=cmd_take_use)
+    s = sub.add_parser("proxies", help=argparse.SUPPRESS); s.add_argument("slug")   # (started by the app: the clips a cut's frame folders play as)
+    s.set_defaults(fn=lambda a: __import__("cut").make_proxies(hf_dir(a.slug), a.slug))
+    s = sub.add_parser("cut", help="a film made as a cut: show it, or add, trim, move or drop a scene")
+    s.add_argument("slug"); s.add_argument("scene", nargs="?", help="the scene to add or change (an id: lowercase letters, digits, dashes)")
+    s.add_argument("--title"); s.add_argument("--after", help="put it after this scene"); s.add_argument("--first", action="store_true", help="put it first")
+    s.add_argument("--in", dest="start", help="where it starts in its take: seconds, m:ss or frames (132f)")
+    s.add_argument("--out", dest="end", help="where it ends in its take (\"\" for the take's end)")
+    s.add_argument("--len", type=float, help="a gap (a scene with no take yet): how long it lasts")
+    s.add_argument("--prompt", help="a gap: what should go there, for whoever makes it")
+    s.add_argument("--blend", help="made in Blender: the .blend (its scene, camera and output settings)"); s.add_argument("--frames", help="the frames to render, e.g. 1-168")
+    s.add_argument("--note"); s.add_argument("--refs", help="the library scenes it borrows, comma-separated (film/s03)")
+    s.add_argument("--drop", action="store_true", help="take the scene out of the cut (its takes are kept)")
+    s.set_defaults(fn=cmd_cut)
     s = sub.add_parser("note", help="pin a note to a moment of the film (the person's feedback, from the app or the chat)")
     s.add_argument("slug"); s.add_argument("at", help="film time (0:18.66 or 18.66), or a beat id / number (its start)"); s.add_argument("note")
     s.add_argument("--by", default="chat", choices=["person", "chat", "claude"]); s.add_argument("--render", help="the render it was seen in (default: the newest)")

@@ -165,6 +165,42 @@ spliced film render teaser --background                 # then: spliced film ren
 
 If the film's `film.json` changed since its code was written, Spliced writes the code first. A render is named and versioned like any other (`teaser-v3.mp4`, `teaser-v4-stat.mp4`) and keeps a note of what it covers, so the film lines it up with its scenes and `--fixes` closes the notes it fixes. A batch goes into a folder of its own, `renders/teaser-batch-1/`, one video per row and a `manifest.json` that says which row made which.
 
+## A film made as a cut
+
+Some films aren't code at all: scenes rendered in Blender, filmed, or generated. A cut is that kind of film. Each scene plays a **take**, a finished clip or a folder of numbered frames (`0001.png`, `0002.png`, ...), from where it starts in the take to where it ends. Every new version of a scene is another take, kept beside the others with what made it: the brief, the model, the tokens. The film plays whichever take you chose.
+
+Nothing is rendered to change a cut. Choose another take, trim a scene, move it or drop it, and Studio plays the new cut at once: **Cut** under the picture, and in the Versions foldout. A scene with no take yet is a gap on the tracks, with what should go there.
+
+```bash
+spliced film new station --cut --title "The station" --fps 24        # videos/station/cut.json
+spliced film cut station street --title "The street"                 # add a scene (or change one)
+spliced film cut station hall --after street --len 7 --prompt "the waiting room, from the east doors"   # a gap
+spliced film take station street videos/station/renders/street/ --model <model> --via codex --tokens 410000
+spliced film take station street videos/station/street-pass2.mp4 --use   # another take, played from now on
+spliced film take-use station street t1                              # back to the first
+spliced film cut station street --in 0 --out 132f                    # trim: seconds, 0:05.5, or frames (132f)
+spliced film cut station flag --drop                                 # out of the cut; its takes are kept
+spliced film cut station                                             # the cut as text
+spliced film takes station                                           # every scene's takes, and which one plays
+spliced film check station                                           # what would stop it: gaps, missing frames, sizes
+spliced film render station                                          # the film, put together from the chosen takes
+```
+
+A folder of frames plays in Studio from a clip Spliced makes of it, and is made again when the frames change. The film itself is put together straight from the frames, in one encode, at the film's size and frame rate, and versioned like any render (`station-v3.mp4`).
+
+### Scenes rendered in Blender
+
+A scene can say how it is made: a `.blend` and its frames. `film render` then renders, in the cut's order, every Blender scene whose file changed, each into a take of its own that the scene then plays, and puts the film together. A scene whose `.blend` and the files it links haven't changed is never rendered again.
+
+```bash
+spliced film cut station platform --blend assets/platform.blend --frames 1-192
+spliced film render station --beat platform --test      # the first, middle and last frame, and the seconds a frame
+spliced film render station --background                # then: spliced film render-status station
+spliced film render station --no-assemble               # render the scenes that changed, and stop there
+```
+
+Spliced picks the GPU for the render (Metal on a Mac) and keeps the Mac awake while it runs. While it renders, the film screen says so whatever is on screen: a line under the picture with the scene, a progress bar and the time left (click it to go to the scene), and the scene itself shows the same on its picture and fills in on the tracks. The film's card in Studio says **Rendering** and the time left. A render that stopped (a restart, a crash) goes on from its last whole frame when you render again. Blender started inside an AI's sandbox finds no GPU, so while the app is open `--background` hands the render to the app. Blender comes from blender.org; `SPLICED_BLENDER` points Spliced at another copy. `spliced film guide blender` is how your AI sets a scene up.
+
 ## Watch it live before it is rendered
 
 A HyperFrames film needs no render to be seen. A film with no render plays live from its code, and **Live** in the Versions foldout shows it again once it has renders. Playing, the tracks, loops and notes work on it as on a render, and when your AI changes the film the live view picks the change up. Stills under each beat come with a render.

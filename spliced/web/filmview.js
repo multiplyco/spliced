@@ -40,9 +40,10 @@ let side = null;       // the right column's tab
 let sideOpen = store.get("cr.fvSide", true);
 let composer = null, pollT = 0, seenRenders = {}, scrubbing = false, tcFrames = store.get("cr.fvFrames", false);
 const LIVE = "@live";
-const canLive = () => !!(P && P.engine === "hyperframes" && window.SPLICED?.preview && window.LivePreview);
-const liveRender = () => ({ live: true, file: LIVE, name: "live preview", mtime: Date.now() / 1000, note: "", offset: 0, span: null, beats: null, beat: null });
-const short = (r) => (r ? (r.live ? "Live" : r.version ? `v${r.version}` : r.name.replace(new RegExp(`^${P.slug}-`), "").replace(/\.(mp4|mov|webm|m4v)$/i, "")) : "");
+const isCut = () => P?.engine === "cut";   // a film made as a cut (cut.py): it plays its chosen takes, nothing rendered (cut.js)
+const canLive = () => !!(P && ((P.engine === "hyperframes" && window.SPLICED?.preview && window.LivePreview) || (isCut() && window.CutPlayer && P.play?.length)));
+const liveRender = () => ({ live: true, file: LIVE, name: isCut() ? "the cut" : "live preview", mtime: Date.now() / 1000, note: "", offset: 0, span: null, beats: null, beat: null });
+const short = (r) => (r ? (r.live ? (isCut() ? "Cut" : "Live") : r.version ? `v${r.version}` : r.name.replace(new RegExp(`^${P.slug}-`), "").replace(/\.(mp4|mov|webm|m4v)$/i, "")) : "");
 const memo = store.get("cr.fvMemo", {});
 const remember = () => { if (!P) return; memo[P.slug] = { render: R?.file, fold, side }; store.set("cr.fvMemo", memo); };
 
@@ -55,7 +56,7 @@ function seekFilm(t) { if (vid && R) try { vid.currentTime = Math.max(0, t - (R.
 function beatAt(t) { if (!P) return -1; for (let i = P.beats.length - 1; i >= 0; i--) { const [a] = win(P.beats[i]); if (a != null && t >= a - 0.001) return i; } return -1; }
 const covered = (b) => { if (!R || b.start == null) return false; if (R.live) return true; const [a, e] = win(b), [s0, s1] = R.span || [0, Infinity]; return a >= s0 - 0.01 && e <= s1 + 0.01; };
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-const stamp = (t = filmT()) => { if (!P) return ""; const b = P.beats[beatAt(t)], pl = typeof placeLabel === "function" ? placeLabel(t) : ""; return `${P.slug}${b ? ` / scene ${b.n} "${b.title}"` : ""} @ ${tsf(t)} (f${Math.round(t * fps())}${pl ? `, ${pl}` : ""}${b ? `, ${Math.max(0, t - win(b)[0]).toFixed(2)}s into the scene` : ""})${R ? (R.live ? " in the live preview" : R.version ? ` in v${R.version}` : ` in ${R.name}`) : ""}`; };
+const stamp = (t = filmT()) => { if (!P) return ""; const b = P.beats[beatAt(t)], pl = typeof placeLabel === "function" ? placeLabel(t) : ""; return `${P.slug}${b ? ` / scene ${b.n} "${b.title}"` : ""} @ ${tsf(t)} (f${Math.round(t * fps())}${pl ? `, ${pl}` : ""}${b ? `, ${Math.max(0, t - win(b)[0]).toFixed(2)}s into the scene` : ""})${R ? (R.live ? (isCut() ? " in the cut as it is now" : " in the live preview") : R.version ? ` in v${R.version}` : ` in ${R.name}`) : ""}`; };
 
 /* ---------- what each scene is, as people see it: Building, New since you looked, Open notes, Locked ---------- */
 const locked = (b) => b.status === "approved";
@@ -201,7 +202,7 @@ function here() {
   const t = filmT(), b = P.beats[beatAt(t)] || P.beats[sel];
   return { slug: P.slug, title: P.title, engine: P.engine, dir: P.dir, profile: P.style || "", motion: P.profile || "", ...(P.board ? { board: P.board } : {}),
     ...(b ? { beat: { n: b.n, id: b.id, title: b.title || "", ...(b.start != null ? { start: win(b)[0], end: win(b)[1] } : {}), ...(b.refs?.length ? { refs: b.refs.slice(0, 6) } : {}), ...(locked(b) ? { locked: true } : {}) } } : {}),
-    playhead: +t.toFixed(2), frame: Math.round(t * fps()), ...(R ? { render: R.live ? "live preview" : R.name } : {}), notes: openNotes().length };
+    playhead: +t.toFixed(2), frame: Math.round(t * fps()), ...(R ? { render: R.live ? (isCut() ? "the cut" : "live preview") : R.name } : {}), notes: openNotes().length };
 }
 Object.assign(SP.film, {
   current, scene: () => (P ? sceneOut(P.beats[beatAt(filmT())] || P.beats[sel]) : null), time: () => filmT(), stamp: (t) => stamp(t ?? filmT()),
@@ -303,7 +304,10 @@ function mountFilm() {
   if (vid?.live) vid.destroy();
   vid = null; box.innerHTML = "";
   const lab = $(".fv-label");
-  if (R?.live) {
+  if (R?.live && isCut()) {
+    vid = window.CutPlayer.mount(box, { segments: P.play, duration: P.duration, fileUrl,
+      status: (id) => { const b = P.beats.find((x) => x.id === id), q = b && rendering(b); return q ? { pct: q.pct, stopped: q.stopped, text: q.short, title: q.title } : null; } });
+  } else if (R?.live) {
     const [w, hh] = (P.format || "1920x1080").split("x").map(Number);
     vid = window.LivePreview.mount(box, { src: window.SPLICED.preview + P.dir.split("/").map(encodeURIComponent).join("/") + "/index.html", width: w || 1920, height: hh || 1080, duration: P.duration });
     // (still being written, its code may fail or not draw yet: the spinner stays over it until it does)
@@ -527,12 +531,14 @@ function paintTransport() {
   const tr = $(".fv-tr"); if (!tr || !P) return;
   const kk = (id) => KB.get(id).map(KB.label).join(" or ");
   const stale = staleWhy(R);
-  const versionChip = R ? (R.live ? `<button class="fv-chip" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}Live</button>`
+  const versionChip = R ? (R.live ? (isCut() ? `<button class="fv-chip" data-a="ver" title="On screen: the film as it is cut now, each scene's chosen take. Open Versions">${icon("film")}Cut</button>`
+    : `<button class="fv-chip" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}Live</button>`)
     : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}">${esc(short(R))}${stale ? " · out of date" : ""}</button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
   tr.innerHTML = `<button class="icon-btn ghost sm sq" data-a="play" title="Play (${kk("fvPlay")})" ${vid ? "" : "disabled"}>${icon(vid && !vid.paused ? "pause" : "play")}</button>
     <span class="fv-tc tc" data-a="tc" title="Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
     <span class="fv-now"></span>
     ${versionChip}
+    ${(() => { const q = renderLine(); return q ? `<button class="fv-chip fv-rendering ${q.stopped ? "stopped" : ""}" data-a="rendering" title="${esc(q.title)}">${q.stopped ? "" : `<span class="spl-loader"></span>`}${esc(q.text)}<span class="fv-rbar"><i style="width:${q.pct}%"></i></span>${q.after ? `<span class="fv-rleft">${esc(q.after)}</span>` : ""}</button>` : ""; })()}
     <span class="spacer"></span>
     ${speed !== 1 ? `<button class="fv-chip" data-a="speed1" title="Playing at ${speed}× speed. Click for normal speed">${speed}×</button>` : ""}
     ${loop ? `<button class="icon-btn ghost sm sq on volt" data-a="loop" title="${loopSpan ? `Looping ${fmtT(loopSpan[0])} to ${fmtT(loopSpan[1])}` : `Looping scene ${P.beats[sel]?.n || ""}`}. Click to stop (${kk("fvLoop")})">${icon("repeat")}</button>` : ""}
@@ -544,6 +550,7 @@ function paintTransport() {
   $('[data-a="tc"]', tr).onclick = (e) => { if (e.shiftKey) copy(stamp(), `Copied the exact time. Paste it to any AI.`); else { tcFrames = !tcFrames; store.set("cr.fvFrames", tcFrames); lastTc = ""; } };
   $('[data-a="ver"]', tr)?.addEventListener("click", () => setFold("versions"));
   $('[data-a="newest"]', tr)?.addEventListener("click", () => playRender(P.renders[0]));
+  $('[data-a="rendering"]', tr)?.addEventListener("click", () => { const q = renderLine(); if (q && q.i >= 0) select(q.i, { seek: true }); });
   $('[data-a="speed1"]', tr)?.addEventListener("click", () => setSpeed(1));
   $('[data-a="loop"]', tr)?.addEventListener("click", () => setLoop(false));
   $('[data-a="ref"]', tr).onclick = () => setRefShown(!refShown());
@@ -746,6 +753,34 @@ function rangeDrag(e, tAt, was) {
 }
 /* where a clip sits on a lane: its stretch of the film, less a pixel each side so neighbours stand apart */
 const span = (a, e) => `left:calc(${(a / D()) * 100}% + 1px);width:calc(${((e - a) / D()) * 100}% - 2px)`;
+/* a cut's scene that Blender is rendering (or stopped rendering): how far, and how long it has to go */
+function rendering(b) {
+  const r = isCut() && P.queue?.scenes?.[b.id];
+  if (!r || !["rendering", "queued"].includes(r.state) || !["running", "stopped"].includes(P.queue.state)) return null;
+  const stopped = P.queue.state === "stopped", pct = r.total ? Math.min(100, (100 * (r.done || 0)) / r.total) : 0;
+  const left = r.eta > 3600 ? `${Math.floor(r.eta / 3600)} h ${Math.round((r.eta % 3600) / 60)} min` : r.eta > 60 ? `${Math.round(r.eta / 60)} min` : r.eta ? `${r.eta} s` : "";
+  const title = r.state === "queued" ? (stopped ? "Waiting to render (the render stopped)" : "Waiting its turn to render")
+    : `${stopped ? "Render stopped at" : "Rendering"} ${r.done || 0} of ${r.total || "?"} frames${r.spf ? `, ${r.spf} s a frame` : ""}${left && !stopped ? `, about ${left} left` : ""}${stopped ? ". Render again to go on from there" : ""}`;
+  const short = r.state === "queued" ? (stopped ? "Waiting to render" : "Waiting its turn to render")
+    : stopped ? `Stopped at ${r.done || 0} of ${r.total || "?"} frames · render again to go on`
+    : `${r.done || 0} of ${r.total || "?"} frames · ${left ? `about ${left} left` : "timing the first frames"}`;
+  return { pct, stopped, title, short, left };
+}
+/* a cut whose Blender scenes are rendering (or stopped part-way): one line under the picture, whatever is on screen */
+function renderLine() {
+  if (!isCut() || !P.queue || !["running", "stopped"].includes(P.queue.state)) return null;
+  const ids = Object.keys(P.queue.scenes || {});
+  const id = ids.find((k) => P.queue.scenes[k].state === "rendering") || ids.find((k) => P.queue.scenes[k].state === "queued");
+  if (!id) return null;
+  const r = P.queue.scenes[id], b = P.beats.find((x) => x.id === id), stopped = P.queue.state === "stopped";
+  const more = ids.filter((k) => k !== id && P.queue.scenes[k].state === "queued").length;
+  const left = r.eta > 3600 ? `${Math.floor(r.eta / 3600)} h ${Math.round((r.eta % 3600) / 60)} min` : r.eta > 60 ? `${Math.round(r.eta / 60)} min` : r.eta ? `${r.eta} s` : "";
+  const name = b?.title || id;
+  const pct = r.total ? Math.min(100, (100 * (r.done || 0)) / r.total) : 0;
+  const text = stopped ? `Render stopped · ${name}` : `Rendering ${name}`;
+  const after = stopped ? "" : left ? `${left} left` : r.state === "rendering" ? "timing it" : "";
+  return { id, i: b ? P.beats.indexOf(b) : -1, stopped, text, after, pct, title: `${rendering(b)?.title || text}${more ? `. Then ${more} more scene${more > 1 ? "s" : ""}` : ""}. Click to go to the scene` };
+}
 function paintScenes() {
   const row = $("#fv-scenes"); if (!row || !P) return;
   const dur = D();
@@ -753,9 +788,11 @@ function paintScenes() {
     const [a, e] = win(b), i = P.beats.indexOf(b), w = ((e - a) / dur) * 100, nar = w < 5;
     const refs = (b.refs || []).map((k) => BY_KEY[k]).filter(Boolean);
     const refT = refs.length ? `Borrows ${refs.map((s) => `${FILMS[s.film]?.title || s.film}, scene ${+((s.id || "").replace(/\D/g, "")) || s.id}`).join(" and ")}` : "";
-    const facts = [building(b) ? `${SP.Ai} is building this scene` : "", isNew(b) ? "Changed since you last watched it. Play it to clear this." : "", locked(b) ? `Locked: ${SP.ai} asks before changing this scene.` : "", refT].filter(Boolean);
-    return `<div class="fv-clip ${i === sel ? "sel" : ""} ${locked(b) ? "locked" : ""} ${loop && i === sel ? "looping" : ""} ${nar ? "nar" : ""}" data-i="${i}" style="${span(a, e)}" title="${esc(`${b.n}. ${b.title}, ${tsf(a)} to ${tsf(e)}${facts.length ? `\n${facts.join("\n")}` : ""}`)}">
-      ${building(b) ? `<i class="fv-wip"></i>` : ""}${locked(b) ? icon("lock") : ""}<span class="fv-n ${isNew(b) ? "new" : ""}">${b.n}</span><span class="fv-nm">${esc(b.title)}</span>${refs.length ? `<span class="fv-borrow ${refs.length > 1 ? "two" : ""}">${icon("git-compare")}</span>` : ""}
+    const q = rendering(b);
+    const facts = [building(b) ? `${SP.Ai} is building this scene` : "", isNew(b) ? "Changed since you last watched it. Play it to clear this." : "", locked(b) ? `Locked: ${SP.ai} asks before changing this scene.` : "", refT,
+      b.gap ? `No take yet${b.prompt ? `: ${b.prompt}` : ""}` : "", isCut() && !b.gap ? `Plays take ${b.take}${b.takes > 1 ? ` of ${b.takes}` : ""}` : "", q ? q.title : ""].filter(Boolean);
+    return `<div class="fv-clip ${i === sel ? "sel" : ""} ${locked(b) ? "locked" : ""} ${loop && i === sel ? "looping" : ""} ${nar ? "nar" : ""} ${b.gap ? "gap" : ""}" data-i="${i}" style="${span(a, e)}" title="${esc(`${b.n}. ${b.title}, ${tsf(a)} to ${tsf(e)}${facts.length ? `\n${facts.join("\n")}` : ""}`)}">
+      ${building(b) ? `<i class="fv-wip"></i>` : ""}${q ? `<i class="fv-prog ${q.stopped ? "stopped" : ""}" style="width:${q.pct}%"></i>` : ""}${locked(b) ? icon("lock") : ""}<span class="fv-n ${isNew(b) ? "new" : ""}">${b.n}</span><span class="fv-nm">${esc(b.title)}</span>${refs.length ? `<span class="fv-borrow ${refs.length > 1 ? "two" : ""}">${icon("git-compare")}</span>` : ""}
       ${nar ? "" : `<button class="fv-clip-more" title="More for this scene: note, loop, what it borrows, lock">${icon("ellipsis")}</button>`}</div>`;
   }).join("");
   row.querySelectorAll(".fv-clip").forEach((c) => {
@@ -1360,8 +1397,9 @@ function foldVersions(body) {
   seg.querySelectorAll("button").forEach((x) => (x.onclick = () => { versTab = x.dataset.v; paintFold(); }));
   body.append(seg);
   if (versTab === "film") {
-    if (canLive()) body.append(versionRow(liveRender(), "Live", "The film from its code, as it is now. Nothing to render."));
-    if (!P.renders.length) body.append(h(`<p class="fv-empty">No rendered version yet.${canLive() ? " Live shows the film as its code is now." : ""}</p>`));
+    if (canLive()) body.append(isCut() ? versionRow(liveRender(), "Cut", "The film as it is cut now, from each scene's chosen take. Nothing to render.")
+      : versionRow(liveRender(), "Live", "The film from its code, as it is now. Nothing to render."));
+    if (!P.renders.length) body.append(h(`<p class="fv-empty">No rendered version yet.${canLive() ? (isCut() ? " Cut plays the chosen takes as they are now." : " Live shows the film as its code is now.") : ""}</p>`));
     P.renders.slice(0, 60).forEach((r, i) => body.append(versionRow(r, i === 0 ? "Newest" : "")));
   } else if (b) {
     const vs = P.renders.filter((r) => { const w = r.beats?.[b.id], sp = r.span || [0, Infinity]; return w && w[0] >= sp[0] - 0.01 && w[1] <= sp[1] + 0.01; }).slice(0, 18);
@@ -1885,7 +1923,15 @@ function watch() {
     if (repaint) { paintScenes(); paintWords(); if (fold === "words") paintFold(); }
     if (np.title !== P.title) { retitle(slug, np.title); api.titled(slug, np.title); }   // renamed by the AI or in another window
     if (np.notes_mode !== P.notes_mode || JSON.stringify(np.watcher) !== JSON.stringify(P.watcher)) { P.notes_mode = np.notes_mode; P.watcher = np.watcher; if (side === "notes") paintSideBody(); }
-    if (np.code_t && np.code_t !== P.code_t) { P.code_t = np.code_t; if (vid?.live) vid.reload(); }
+    if (isCut()) {   // a take chosen, a trim, a scene added, a render under way: the new cut plays at once
+      const cutState = (f) => JSON.stringify([f.play, f.queue, f.beats.map((b) => [b.id, b.title, b.takes, b.take])]);
+      if (cutState(np) !== cutState(P)) {
+        Object.assign(P, { beats: np.beats, play: np.play, queue: np.queue, duration: np.duration, code_t: np.code_t, warnings: np.warnings });
+        sel = Math.min(sel, Math.max(0, P.beats.length - 1));
+        if (vid?.cut) vid.reload(P.play, P.duration); else if (R?.live || (!vid && canLive())) { R = liveRender(); mountFilm(); }
+        paintTracks(); paintTransport();
+      }
+    } else if (np.code_t && np.code_t !== P.code_t) { P.code_t = np.code_t; if (vid?.live) vid.reload(); }
     const fresh = np.renders.filter((r) => !(r.file in seenRenders) || r.mtime > seenRenders[r.file] + 0.5);
     if (fresh.length && fresh.every((r) => Date.now() / 1000 - r.mtime > 3)) {
       for (const r of fresh) seenRenders[r.file] = r.mtime;

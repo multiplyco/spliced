@@ -49,7 +49,10 @@ function facts(p) {
   const notes = p.beats.filter((b) => b.review).length + (p.pins || 0);
   const locks = p.beats.filter((b) => b.status === "approved").length;
   const l = p.latest, scenes = sc(p.beats.length);
+  const q = p.queue, mins = (x) => (x >= 3600 ? `${Math.floor(x / 3600)} h ${Math.round((x % 3600) / 60)} min` : `${Math.max(1, Math.round(x / 60))} min`);
   const out = [
+    q?.state === "running" ? `<span class="yf-fact yf-wip" title="${esc(`Blender is rendering ${q.scene}: ${q.done} of ${q.total || "?"} frames${q.eta ? `, about ${mins(q.eta)} left for the scenes waiting` : ""}`)}"><i></i>Rendering ${q.m > 1 ? `${q.n} of ${q.m}` : esc(q.scene)}${q.eta ? ` · ${mins(q.eta)} left` : ""}</span>` : "",
+    q?.state === "stopped" ? `<span class="yf-fact yf-stale" title="${esc(`The render stopped at ${q.done} of ${q.total || "?"} frames of ${q.scene}. Rendering again goes on from there`)}"><i></i>Render stopped</span>` : "",
     wip ? `<span class="yf-fact yf-wip" title="${esc(`${SP.Ai} is building ${sc(wip)}`)}"><i></i>${esc(SP.Ai)} is working</span>` : "",
     fresh ? `<span class="yf-fact yf-new" title="${esc(`${sc(fresh)} changed since you last watched ${fresh === 1 ? "it" : "them"}`)}"><i></i>${fresh} new since you looked</span>` : "",
     notes ? `<span class="yf-fact yf-notes" title="${esc(`${notes} open ${notes === 1 ? "note" : "notes"} on this film`)}"><i></i>${notes} ${notes === 1 ? "note" : "notes"} open</span>` : "",
@@ -124,7 +127,7 @@ function stopListPreviews() { document.querySelectorAll(".bx-media video").forEa
    project uses both, the folder when it has folders) and New film. Folders still group the grid, as in Boards and
    Assets; with none, every film is in one grid, newest first. */
 const YF = { show: "all", engine: "" };
-const ENGINES = { remotion: "Remotion", hyperframes: "HyperFrames" };
+const ENGINES = { remotion: "Remotion", hyperframes: "HyperFrames", cut: "Clips and frames" };
 function yfShows(p) {
   if (YF.engine && p.engine !== YF.engine) return false;
   if (YF.show === "wip") return p.beats.some((b) => b.status === "wip");

@@ -880,7 +880,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 args += ["--export-options", json.dumps(options)]
             if p.get("engine") == "hyperframes":
                 args += ["--quality", "delivery"]
-            ok, out = cli(*args, root=ROOT, timeout=60)
+            # (SPLICED_RENDER_HERE: this is the app starting it, so `film render --background` must not hand it back to the app)
+            ok, out = cli(*args, root=ROOT, timeout=60, env={"SPLICED_RENDER_HERE": "1"})
             if not ok:
                 return self._json(409, {"error": out.strip().splitlines()[-1] if out.strip() else "The render couldn't start"})
             return self._json(200, {"job": film.render_progress(slug)})
@@ -1222,9 +1223,10 @@ def pick_folder(what):
     return (path.rstrip("/") or "/") if r.returncode == 0 and path else ""
 
 
-def cli(*args, root=None, timeout=300):
-    """Run a `spliced` command on a project as its own process, as the Mac app does: (ok, what it printed)."""
-    env = {k: v for k, v in os.environ.items() if k not in ("SPLICED_RESTARTED", "SPLICED_PORT", "SPLICED_PARENT_PID", "SPLICED_FOLDER", "SPLICED_PROJECT")}
+def cli(*args, root=None, timeout=300, env=None):
+    """Run a `spliced` command on a project as its own process, as the Mac app does: (ok, what it printed). env adds to
+    the environment it runs in."""
+    env = {**{k: v for k, v in os.environ.items() if k not in ("SPLICED_RESTARTED", "SPLICED_PORT", "SPLICED_PARENT_PID", "SPLICED_FOLDER", "SPLICED_PROJECT")}, **(env or {})}
     try:
         r = subprocess.run([sys.executable, paths.tool("cli"), *(["--project", root] if root else []), *args], env=env, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as e:

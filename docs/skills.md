@@ -1,6 +1,6 @@
 ---
 title: Skills
-description: What your AI follows. Three skills, copied into your project, written for an agent that opens the folder and runs commands.
+description: What your AI follows. Spliced's three, the ones you bring in from a file, GitHub, your computer or skills.sh, and the ones you make with your AI, all in Settings, Skills.
 section: ai
 order: 2
 ---
@@ -8,6 +8,42 @@ order: 2
 `spliced agents install` copies Spliced's skills into your project's `.claude/skills/`, and tells every agent where they are in the project's `AGENTS.md`. Running it again after you update Spliced (or running `spliced setup`) brings them up to the newest ones.
 
 Spliced remembers what it put there, so a skill file you changed is yours: it is left alone and named. `spliced agents install --force` replaces it and keeps your version in `.cache/skills-kept/`. Files you add to a skill's folder are never touched.
+
+## Settings, Skills
+
+**Settings, Skills** (<kbd>⌘K</kbd>, **Skills**) shows every skill in the workspace as a card: what it does, where it came from, and whether it brings scripts. Click one to read what it tells your AI and see its files, with **Remove** and **Show in Finder**. A search box at the top finds one by a word.
+
+| Tab | What is in it |
+| --- | --- |
+| Installed | The skills you brought in or made, each with where it came from |
+| Discover | Skills others publish, to bring in. A plug-in can list a repository's skills here. **From skills.sh** searches [skills.sh](https://skills.sh), an open directory, with the box at the top |
+| Built-in | Spliced's own three, below, and whether each is the newest. **Put it back** brings one you don't have back, as `spliced agents install` does |
+
+A plug-in can add a tab of its own.
+
+### Bring one in
+
+**Import skill** has three ways:
+
+- **Upload a .zip or .skill file.** One or more skill folders in an archive, or a `SKILL.md` on its own. Dropping the file on the section does the same.
+- **Import from GitHub.** A repository (`owner/repo`), a link to one, a link to a folder in one, or a skills.sh page. Spliced downloads it and reads its skills; with several, you tick the ones you want.
+- **Find skills on this computer.** The skills your agents keep (`~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills`, `~/.cursor/skills`), Claude Code's plug-ins, and your other workspaces. Installing one copies it.
+
+Nothing goes in straight away. First you see each skill's description, how many files it has, and every script it brings that your AI could run, with **Read it** to look first. You tick that you trust where it comes from, and only **Install** copies it into `.claude/skills/<name>/`. A skill of the same name that is already there is replaced, and the old one kept in `.cache/skills-removed/`. Spliced writes where each came from in `.claude/skills/.sources.json`, which the cards show.
+
+Spliced goes online for this only when you ask: a GitHub download (kept ten minutes) and a skills.sh search.
+
+### Make one with your AI
+
+**Create skill** asks what the skill should do, in your words, and gives that to your AI (with no plug-in that takes it, **Copy for your AI** copies what to say). Your AI asks what it needs, writes the skill into `.claude/skills/` and shows it to you. You can also write one yourself: a folder there with a `SKILL.md` that starts with a `name` and a `description`. Either shows up under Installed.
+
+### Remove one
+
+**Remove**, on a card's **⋯** or in its sheet, takes it out of the workspace and keeps it in `.cache/skills-removed/`. Spliced's own can't be removed: your films need them.
+
+### Install safely
+
+A skill tells your AI what to do, and can bring code it runs with all the access it has on your computer. Nobody checks the skills you bring in: not Spliced, and not GitHub or skills.sh, which only list what people publish. skills.sh also lists copies of popular skills under other names. Look at who published a skill, read it, and look at its scripts before you install it, and install only skills from people you trust. You install them at your own risk (see [Safety and responsibility](responsibility.md)).
 
 ## add-reference
 

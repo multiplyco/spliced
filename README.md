@@ -325,6 +325,8 @@ yours to answer for:
 - Do not reuse anyone's footage, music, design or likeness without permission. A breakdown is for learning a move,
   not for lifting the work.
 - Before you publish a film, check that you hold the rights to everything in it.
+- Install only skills from people you trust. A skill can tell your AI to run code on your computer, and nobody checks
+  the ones you bring in from GitHub, skills.sh or elsewhere (Settings, Skills shows what one is before it goes in).
 
 Spliced is provided as is, without warranty of any kind, and you use it at your own risk (sections 7 and 8 of
 `LICENSE`). Multiply Potential AB, which makes Spliced, does not condone copyright infringement or the use of

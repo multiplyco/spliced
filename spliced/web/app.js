@@ -407,7 +407,8 @@ function paintStatus() {
   applyTheme();
 }
 document.addEventListener("sp:person", () => paintStatus());
-/* the person menu: opens upward from the foot of the sidebar */
+/* the person menu: opens upward from the foot of the sidebar. Its items carry no hover tips: the labels say enough, and a tip
+   would cover the items beside it */
 function closePersonMenu() { $(".pm-pop")?.remove(); document.removeEventListener("mousedown", pmOutside, true); $('#status [data-a="person"]')?.classList.remove("on"); }
 function pmOutside(e) { if (!e.target.closest(".pm-pop, [data-a='person']")) closePersonMenu(); }
 function personMenu(anchor) {
@@ -418,12 +419,12 @@ function personMenu(anchor) {
   const pop = h(`<div class="pm-pop menu" role="menu">
     <div class="pm-head"><b>${esc(name)}</b><span>${esc(p ? p.detail || "" : `Spliced ${SPLICED.version || ""}`.trim())}</span></div>
     <i class="menu-sep"></i>
-    <button role="menuitem" data-a="settings" title="Settings: this project, your AI, keys and services, how the app looks (${esc(KB.get("settings").map(KB.label).join(" or "))})">${icon("settings")}<span class="lbl">Settings</span><kbd class="pm-k">${esc(KB.label(KB.get("settings")[0] || ""))}</kbd></button>
-    <div class="pm-row" title="How Spliced looks: dark, light, or as your Mac is set">${icon("sun-moon")}<span class="lbl">Appearance</span></div>
-    <div class="pm-theme"><div class="seg" role="radiogroup" aria-label="Appearance">${[["dark", "Dark", "Dark", "moon"], ["light", "Light", "Light", "sun"], ["system", "System", "Follow your Mac", "monitor"]].map(([v, l, t, ic]) => `<button data-theme="${v}" class="${m === v ? "on" : ""}" title="${t}" role="radio" aria-checked="${m === v}">${icon(ic)}${l}</button>`).join("")}</div></div>
-    <button role="menuitem" data-a="keys" title="Every keyboard shortcut, and where to change them (${esc(KB.get("help").map(KB.label).join(" or "))})">${icon("keyboard")}<span class="lbl">Keyboard shortcuts</span><kbd class="pm-k">${esc(KB.label(KB.get("help")[0] || ""))}</kbd></button>
-    <button role="menuitem" data-a="welcome" title="The three steps to start, and the introduction film">${icon("circle-help")}<span class="lbl">Welcome</span></button>
-    ${extra.map((x, i) => x.sep ? `<i class="menu-sep"></i>` : `<button role="menuitem" data-x="${i}" title="${esc(x.title || x.label)}">${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span></button>`).join("")}
+    <button role="menuitem" data-a="settings">${icon("settings")}<span class="lbl">Settings</span><kbd class="pm-k">${esc(KB.label(KB.get("settings")[0] || ""))}</kbd></button>
+    <div class="pm-row">${icon("sun-moon")}<span class="lbl">Appearance</span></div>
+    <div class="pm-theme"><div class="seg" role="radiogroup" aria-label="Appearance">${[["dark", "Dark", "moon"], ["light", "Light", "sun"], ["system", "System", "monitor"]].map(([v, l, ic]) => `<button data-theme="${v}" class="${m === v ? "on" : ""}" role="radio" aria-checked="${m === v}">${icon(ic)}${l}</button>`).join("")}</div></div>
+    <button role="menuitem" data-a="keys">${icon("keyboard")}<span class="lbl">Keyboard shortcuts</span><kbd class="pm-k">${esc(KB.label(KB.get("help")[0] || ""))}</kbd></button>
+    <button role="menuitem" data-a="welcome">${icon("circle-help")}<span class="lbl">Welcome</span></button>
+    ${extra.map((x, i) => x.sep ? `<i class="menu-sep"></i>` : `<button role="menuitem" data-x="${i}">${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span></button>`).join("")}
   </div>`);
   $('[data-a="settings"]', pop).onclick = () => { closePersonMenu(); location.hash = "#/settings"; };
   $('[data-a="keys"]', pop).onclick = () => { closePersonMenu(); toggleHelp(); };

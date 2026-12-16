@@ -837,7 +837,11 @@ def stale_proxies(d):
 
 
 def _lock(slug):
-    return os.path.join(paths.CACHE, "renders", f"{slug}-proxies.pid")
+    base = os.path.realpath(os.path.join(paths.CACHE, "renders"))
+    lock = os.path.realpath(os.path.join(base, f"{slug}-proxies.pid"))
+    if os.path.dirname(lock) != base:   # a slug is a plain name, never a path
+        raise CutError(f"{slug!r} is not a film name")
+    return lock
 
 
 def proxies_in_background(d, slug, film_py):

@@ -12,6 +12,15 @@ foot of the sidebar.
 Each row in the menu showed a long tip when you hovered it, and the tip hid most of the other rows. The rows say
 what they do, so the tips are gone. The keyboard shortcuts still show beside Settings and Keyboard shortcuts.
 
+## Films made of clips pass their check
+2026-12-15
+*A HyperFrames film whose scenes play video clips now passes its check and renders, each clip from its first frame.*
+
+A media scene that plays a clip (a Blender render, footage, a generated shot) used to fail the film's check, so a
+film made of rendered clips couldn't be checked or rendered in Spliced. Each clip now starts at the top of its
+scene. A full-frame picture or clip smaller than the film also fills the frame now, instead of sitting small in the
+middle.
+
 ## Storyboards with timings, and fixes one at a time
 2026-12-13
 *Your AI now times every beat to the second, shows you a still before animating, and fixes your notes one kind at a time.*

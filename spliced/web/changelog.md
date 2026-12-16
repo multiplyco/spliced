@@ -5,6 +5,18 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Skills, in Settings
+2026-12-16
+*See the skills your AI follows, bring one in from a file, GitHub, your computer or skills.sh, or make one with your AI.*
+
+**Settings, Skills** shows every skill in the workspace as a card: what it does, where it came from, and whether it
+brings scripts. **Import skill** takes a .zip or .skill file, a GitHub repository, or a skill already on your
+computer, and **Discover** searches skills.sh. Before anything is installed you see what it is, its files and every
+script your AI could run, and you say you trust where it comes from: nobody checks these skills, so install only
+ones from people you trust. **Create skill** asks what it should do and has your AI write it with you.
+
+![Settings, Skills, with four skills installed](changelog/skills.jpg)
+
 ## No tips over the menu at the foot of the sidebar
 2026-12-16
 *Hovering a row in the menu with Settings, Appearance and Keyboard shortcuts no longer covers the rows around it.*

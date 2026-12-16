@@ -42,6 +42,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/web/sketch.js` | New film (`#/new`, `#/new/<board>`): the film screen, empty. A storyboard is a board in `library/state.json`; Build the film makes the film from it (`film.new_from_board`) |
 | `spliced/web/welcome.js` | The first-run welcome (three steps; plays `web/intro.mp4` when the app ships one) |
 | `spliced/skills/`, `skillset.py` | What an agent follows; `spliced agents install` copies them into a project. `skillset.py` remembers what it put there, so a file the person changed is kept |
+| `spliced/skillstore.py`, `web/skills.js` | Settings, Skills: the skills in a project's `.claude/skills/`, and the ways one comes in (a .zip, .skill or SKILL.md; GitHub; skills.sh; a folder on this computer; written with the person's AI). Everything from outside is staged in `.cache/skills-staging/` and shown (its files, its scripts, a word on trust) before Install copies it; removed or replaced ones go to `.cache/skills-removed/`. Plug-in slots `skills.tab`, `skills.discover`, `skills.note` |
 | `spliced/templates/project/` | What `spliced init` writes |
 | `spliced/kit.py`, `spliced/kit/` | Which engine a project's films are made with (spliced.json `engine`, `paths.ENGINE`, written by `spliced init`: `remotion` for a new project unless `--engine hyperframes` or a plug-in's `DEFAULT_ENGINE`; with none named, `remotion` unless the project has only HyperFrames films), and what works here per engine (`spliced kit`, `kit engine`). The Remotion film kit: `managed/` is copied into a project's `remotion/` and replaced on `spliced kit update` (the motion library, specimens, CRAFT/MOTION-SYSTEMS/SOUND docs, UI sounds); `project/` is written once if missing (package.json, Root.tsx, `src/profiles.ts`) and is the project's from then on |
 | `starter/films/` | Example films `spliced kit starter` adds to a project (outside the package: a checkout, the npm package and the Mac app carry it). Each has a `starter.json` |
@@ -141,7 +142,8 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 - **A person's change to a skill is theirs.** `skillset.py` records what each skill file held when Spliced put it in
   a project (`.claude/skills/.spliced.json`). A file unchanged since then is replaced by a newer version; one changed
   by hand is left and named, unless `--force`, and then the old one is kept in `.cache/skills-kept/`. Never copy a
-  skill into a project any other way.
+  skill into a project any other way. Skills a person brings in are `skillstore.py`'s: staged and shown first, never
+  under one of Spliced's own names, and never installed until the person says they trust where it comes from.
 - **What a browser can't do, the server does, and the tests never see it.** The system's folder picker
   (`/api/pick-folder`), a new project from the page (`/api/projects/new`), Connect your AI (`/api/connect`): each is
   the Mac app's extra offered to a browser, and each runs a `spliced` command or a system dialog on this machine. A

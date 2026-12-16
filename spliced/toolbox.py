@@ -68,6 +68,10 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
   POST /api/productions/<slug>/rename {title}   another title for a film (spliced film rename)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
   POST /api/assets/upload (raw file; X-Filename, X-Film, X-Kind for a sound: music|effect)   the person's own files into a film
+  GET  /api/skills   GET /api/skill/<name>   DELETE /api/skill/<name>   the project's skills (skillstore.py; Settings, Skills)
+  POST /api/skills/upload (raw .zip, .skill or SKILL.md; X-Filename)   POST /api/skills/stage {github, skill?} | {folder}
+       staged, never installed: what it is, its files and scripts   POST /api/skills/install {token, names, replace?}
+  GET  /api/skills/local   skills on this computer   GET /api/skills/search?q=   skills.sh   POST /api/skills/builtin
   GET  /api/stock/search?q=&kind=photo|video&source=   POST /api/stock/get {id, film, name?}   free footage (stock.py)
   GET  /api/uploads   POST /api/uploads (raw file, X-Filename)   POST /api/uploads/url {url}   PATCH/DELETE /api/uploads/<id>
                                          uploaded references: images, GIFs, clips (uploads.py), shown in Scenes as uploads/<id>
@@ -102,7 +106,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -124,6 +128,7 @@ import analytics
 import updates
 import projects
 import skillset
+import skillstore
 import connect
 import preview
 import handoff
@@ -365,6 +370,23 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, doctor.check(fresh="fresh=1" in url.query))
         if url.path == "/api/projects":  # the projects this person has opened, for the sidebar's menu (projects.py)
             return self._json(200, {"current": ROOT, "projects": [{**p, "here": os.path.realpath(p["root"]) == os.path.realpath(ROOT)} for p in projects.recent()]})
+        if url.path == "/api/skills":  # the project's skills, Spliced's own first (skillstore.py; Settings, Skills)
+            return self._json(200, {"skills": skillstore.listing(ROOT), "folder": plugins.allows("folder")})
+        if url.path == "/api/skills/local":  # skills already on this computer, to bring in (never where nobody may look)
+            if not plugins.allows("folder"):
+                return self._json(403, {"error": "Looking for skills on this computer is off here"})
+            return self._json(200, {"found": skillstore.find_local(ROOT)})
+        if url.path == "/api/skills/search":  # skills.sh, asked only when the person searches
+            try:
+                return self._json(200, {"results": skillstore.search(parse_qs(url.query).get("q", [""])[0])})
+            except skillstore.Refused as e:
+                return self._json(502, {"error": str(e)})
+        skm = re.fullmatch(r"/api/skill/([a-z0-9][a-z0-9-]{0,63})", url.path)
+        if skm:
+            try:
+                return self._json(200, skillstore.detail(ROOT, skm.group(1)))
+            except KeyError:
+                return self._json(404, {"error": "There is no skill of that name here"})
         if url.path == "/api/connect":  # the Connect your AI sheet: what is connected now (connect.py, skillset.py)
             return self._json(200, connect_status())
         if url.path == "/api/update":  # is a newer Spliced out, and how this copy gets it (updates.py; asked once a day at most)
@@ -705,6 +727,18 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, {"file": f, "sources": profiles.sources(sm.group(1))})
             except (KeyError, ValueError, OSError) as e:
                 return self._json(400, {"error": str(e.args[0]) if e.args else str(e)})
+        if urlsplit(self.path).path == "/api/skills/upload":
+            # A skill the person brought as a file (.zip, .skill or SKILL.md): staged, never installed (skillstore.py)
+            n = int(self.headers.get("Content-Length", 0))
+            if n > skillstore.MAX_ARCHIVE:
+                return self._json(413, {"error": "That file is too big to be a skill (over 100 MB)"})
+            data = self.rfile.read(n)
+            if len(data) < n:
+                return self._json(400, {"error": "the upload was cancelled"})
+            try:
+                return self._json(200, skillstore.stage_file(ROOT, data, unquote(self.headers.get("X-Filename", "skill"))))
+            except skillstore.Refused as e:
+                return self._json(400, {"error": str(e)})
         if urlsplit(self.path).path == "/api/uploads":
             # Upload a reference: the raw file as the body, its name in X-Filename (url-encoded), optional X-Title / X-Note
             n = int(self.headers.get("Content-Length", 0))
@@ -723,6 +757,22 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         body = self._body()
         if body is None:
             return self._json(400, {"error": "expected JSON"})
+        if urlsplit(self.path).path in ("/api/skills/stage", "/api/skills/install", "/api/skills/builtin"):
+            # Skills from outside: staged first ({github, skill?} or {folder}), installed only when the person says (skillstore.py)
+            try:
+                if self.path.endswith("/builtin"):
+                    return self._json(200, {**skillstore.restore_builtin(ROOT), "skills": skillstore.listing(ROOT)})
+                if self.path.endswith("/install"):
+                    with LOCK:
+                        r = skillstore.install(ROOT, body.get("token"), body.get("names") or [], replace=body.get("replace") is True)
+                    return self._json(200, {**r, "skills": skillstore.listing(ROOT)})
+                if body.get("folder"):
+                    if not plugins.allows("folder"):
+                        return self._json(403, {"error": "Bringing skills from this computer is off here"})
+                    return self._json(200, skillstore.stage_folder(ROOT, str(body["folder"])))
+                return self._json(200, skillstore.stage_github(ROOT, str(body.get("github") or ""), body.get("skill") or None))
+            except skillstore.Refused as e:
+                return self._json(400, {"error": str(e)})
         if urlsplit(self.path).path == "/api/feedback":
             # Share feedback: {text, title, email?, where, details, errors, logs, screenshot?}, sent on (feedback.py)
             import feedback
@@ -1074,6 +1124,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
     def do_DELETE(self):
         if not self._guard():
             return
+        skm = re.fullmatch(r"/api/skill/([a-z0-9][a-z0-9-]{0,63})", urlsplit(self.path).path)
+        if skm:   # a skill out of the project, kept in .cache/skills-removed/ (skillstore.remove; never one of Spliced's own)
+            try:
+                with LOCK:
+                    r = skillstore.remove(ROOT, skm.group(1))
+                return self._json(200, {**r, "skills": skillstore.listing(ROOT)})
+            except KeyError:
+                return self._json(404, {"error": "There is no skill of that name here"})
+            except skillstore.Refused as e:
+                return self._json(400, {"error": str(e)})
         um = re.fullmatch(r"/api/uploads/(\w+)", urlsplit(self.path).path)
         if um:
             try:

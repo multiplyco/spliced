@@ -369,6 +369,7 @@ def main():
             take("#/studio", "studio.jpg", settle=2.5, to=DOCS)
             take(f"#/studio/{FILM}", "film.jpg", settle=3.0, to=DOCS, before=lambda: (page.evaluate(f"() => {{ const v = document.querySelector('video'); if (v) v.currentTime = {END_CARD}; }}"), time.sleep(1.2)))
             take("#/new", "new-film.jpg", settle=2.5, to=DOCS)
+            take("#/new", "borrow.jpg", settle=2.5, to=DOCS, before=lambda: (page.click('.fv-tr [data-a="ref"]'), time.sleep(2.0)))   # the Library, to borrow from
         finally:
             server.terminate()
             server.wait()

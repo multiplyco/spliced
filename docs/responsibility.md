@@ -22,6 +22,10 @@ order: 4
 
 By default nothing starts on its own. A background session, if you ask for one, may read, edit files in the project and run Spliced's own commands, nothing else. See [Imports and breakdowns](imports.md).
 
+## Skills you install
+
+A skill tells your AI what to do, and can bring scripts your AI runs on your computer with all the access it has: your files, your accounts, your keys. Nobody checks the skills you bring in from GitHub, skills.sh, a file or anywhere else: not Spliced, and not the sites that list them. Settings, Skills shows what a skill is, its files and its scripts before anything is installed, and asks you to say you trust where it comes from. Install only skills from people you trust, and read one before you use it. You install them at your own risk, and Spliced's makers aren't responsible for what a skill you install does. See [Skills](skills.md).
+
 ## Your responsibility
 
 Spliced is for studying how films are made, not for copying them. What you download, study and make with it is yours to answer for.

@@ -5,6 +5,34 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## References beside every scene of a new film
+2026-12-16
+*A new film has a place for a reference beside each scene, and the Library to borrow from fills the window.*
+
+On a new film, the reference button under the picture always works: with no reference yet, it opens the Library to
+pick one. Beside each scene is a place for its reference, so you can storyboard a film scene by scene, what happens
+on the left and how it should look on the right. A scene that borrows one shows its picture on the Scenes track.
+
+The Library opens as large as the window, with every scene to scroll through, each playing when you hover it. Search
+finds every word you type in what is on screen, how it moves, the film and its brand, and the chips narrow it to
+hooks, end cards, any other part of a film, or the scenes you saved.
+
+![Borrowing from the Library on a new film](changelog/borrow-library.jpg)
+
+<!-- release 1.13.0 2026-12-16 -->
+
+## Skills, in Settings
+2026-12-16
+*See the skills your AI follows, bring one in from a file, GitHub, your computer or skills.sh, or make one with your AI.*
+
+**Settings, Skills** shows every skill in the workspace as a card: what it does, where it came from, and whether it
+brings scripts. **Import skill** takes a .zip or .skill file, a GitHub repository, or a skill already on your
+computer, and **Discover** searches skills.sh. Before anything is installed you see what it is, its files and every
+script your AI could run, and you say you trust where it comes from: nobody checks these skills, so install only
+ones from people you trust. **Create skill** asks what it should do and has your AI write it with you.
+
+![Settings, Skills, with four skills installed](changelog/skills.jpg)
+
 ## No tips over the menu at the foot of the sidebar
 2026-12-16
 *Hovering a row in the menu with Settings, Appearance and Keyboard shortcuts no longer covers the rows around it.*

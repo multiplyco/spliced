@@ -48,6 +48,7 @@ Settings takes the whole window. Its left column has **Back to app**, a search (
 | Section | What is in it |
 | --- | --- |
 | Workspace | The workspace you are in and the others you have opened, and a new one by its name. Above |
+| Skills | The skills in this workspace, and the ways to bring one in: a file, GitHub, this computer, skills.sh, or made with your AI. See [Skills](skills.md) |
 | Appearance | Theme (Dark, Light or System), film grain, playing clips when you hover them, card details, the soft sounds of the transport bar's controls, and **Reset sizes** for the panels |
 | Keyboard shortcuts | Click a shortcut, then press the key you want. Stored in this browser. **Reset all shortcuts** puts them back |
 | Service keys | Paste a key for voice-over or a footage library. See [Setup](setup.md) |
@@ -70,7 +71,8 @@ forgotten when you stop. It goes to PostHog, on its servers in the EU, a few eve
 
 It stays off, whatever was chosen, with `DO_NOT_TRACK=1`, `SPLICED_NO_ANALYTICS=1` or `SPLICED_OFFLINE=1`, and for
 everyone who opens a project whose `spliced.json` says `"analytics": false`. A plug-in can word the question its own
-way, never turn sharing on.
+way. An edition sold with analytics on (its plug-in says so) shares until you turn it off: instead of the question,
+a small card says so once, with **Settings** to turn it off. A **No thanks** you gave before stays.
 
 Apart from usage, the daily check for a newer version asks spliced.video, which counts how many copies of Spliced are
 in use: the version, how it was installed, your system and whether this machine has asked before. No id, and nothing

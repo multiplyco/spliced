@@ -2282,6 +2282,7 @@ function renderSettings() {
     </nav>
     <div class="set-main">
     <section class="set-ws" data-sec="workspace" data-icon="folder"><h2>Workspace</h2><p class="set-lead">Each workspace has its own library and films: one per client, for instance, keeps their work apart.</p><div class="set-card"></div></section>
+    <section data-sec="skills" data-icon="sparkles"><h2>Skills</h2><p class="set-lead">What your AI follows: import, discover or create skills for this workspace.</p></section>
     <section data-sec="appearance" data-icon="sun-moon"><h2>Appearance</h2><p class="set-lead">How Spliced looks and behaves in this browser.</p><div class="set-card">
       <div class="set-row"><div><b>Theme</b><span>Spliced is dark by default</span></div><div class="seg seg-theme" data-theme>${[["dark", "Dark", "moon"], ["light", "Light", "sun"], ["system", "System", "monitor"]].map(([v, l, i]) => `<button data-v="${v}" class="${theme === v ? "on" : ""}" title="${l}">${icon(i)}${l}</button>`).join("")}</div></div>
       <div class="set-row"><div><b>Film grain</b><span>A fine noise over the app's surfaces</span></div>${sw("grain", "Film grain over the app's surfaces")}</div>
@@ -2315,6 +2316,7 @@ function renderSettings() {
   find.onkeydown = (e) => { if (e.key === "Escape" && find.value) { e.preventDefault(); e.stopPropagation(); find.value = ""; settingsFind(page, ""); } };
   workspaceSection(page);
   macSection(page);
+  window.Skills?.render($('.set-main > section[data-sec="skills"]', page));   // (web/skills.js: draws its own heading, tabs and cards)
   $('[data-a="welcome"]', page).onclick = () => window.Welcome?.open();
   const upd = $('[data-a="upd"]', page);
   if (upd && !SP.native) {   // a browser: the server asks, and says how this copy is updated
@@ -2421,7 +2423,7 @@ CR.command?.({ id: "app.whatsnew", title: "What's new in Spliced", hint: "The ve
 CR.command?.({ id: "app.explain", title: "About this view", hint: "What it is for, and what to try", group: "App", when: () => !!window.Explain?.has(), run: () => window.Explain?.show() });
 CR.command?.({ id: "app.glossary", title: "Glossary: the words Spliced uses", hint: "Beat, storyboard, take, bed, stem and the rest, in plain terms", group: "App", run: () => window.Tips?.glossary() });
 CR.command?.({ id: "app.welcome", title: "Welcome: how Spliced works", hint: "The three steps: collect, connect your AI, make", group: "App", run: () => window.Welcome?.open() });
-CR.command?.({ id: "app.settings", title: "Settings", hint: "Theme, Library, keyboard shortcuts, service keys (ElevenLabs, footage)", group: "App", run: () => (location.hash = "#/settings") });
+CR.command?.({ id: "app.settings", title: "Settings", hint: "Skills, theme, keyboard shortcuts, service keys (ElevenLabs, footage)", group: "App", run: () => (location.hash = "#/settings") });
 
 /* ---------- styles ---------- */
 function renderStyles() {
@@ -2582,7 +2584,7 @@ function forgetFilm(slug) {
 
 /* ---------- Studio's grid (build.js) and New film (sketch.js) ---------- */
 window.SketchView = window.SketchScreen({ h, esc, $, toast, copy: (t, m) => copy(t, m), menu: (...a) => menu(...a), BY_KEY, FILMS, fileUrl,
-  becomes: (slug) => becomes(slug), send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), flash: ui.flash, retab: () => paintTabs(), moved: (hash) => moved(hash), titled: (slug, title) => (prodTitles[slug] = title) });
+  becomes: (slug) => becomes(slug), send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), hoverLoop: (el, s) => hoverLoop(el, s), collections: () => state.collections, flash: ui.flash, retab: () => paintTabs(), moved: (hash) => moved(hash), titled: (slug, title) => (prodTitles[slug] = title) });
 const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl, deleteFilm: (slug, title, after) => deleteFilm(slug, title, after), renameFilm: (slug, title, after) => renameFilm(slug, title, after),
   sketches: (films) => window.SketchView.list(films), away: () => ELSE.boards.filter((x) => !state.boards[x.name]), openAway: (name) => openAway(name) });
 // the film screen (filmview.js): #/studio/<slug>. An old #/classic/<slug> address opens it too

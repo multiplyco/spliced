@@ -16,11 +16,11 @@ const h = (html) => { const t = document.createElement("template"); t.innerHTML 
 const icon = (n) => window.icon(n);
 const toast = (m, ms) => window.crToast?.(m, ms);
 
-const TRUST_SHORT = "Install skills only from people you trust. A skill tells your AI what to do, and can bring code it runs on this computer.";
+const TRUST_SHORT = "Install skills only from people you trust: a skill can make your AI read your files, use your keys or run its own code.";
 const TRUST = [
-  "Nobody checks the skills you bring in: not Spliced, and not GitHub or skills.sh, which only list what people publish.",
-  "A skill can tell your AI to read your files, use your accounts and keys, or run the code it brings, with all the access your AI has on this computer.",
-  "Read a skill before you install it, and install only skills from people you trust. You install them at your own risk: Spliced and its makers aren't responsible for what a skill you install does.",
+  "Nobody reviews the skills you bring in: not Spliced, GitHub or skills.sh.",
+  "A skill can make your AI read your files, use your accounts and keys, or run code it brings.",
+  "Install only from people you trust. You do so at your own risk: Spliced and its makers aren't responsible for what a skill does.",
 ];
 const SUGGEST = ["video", "motion design", "brand voice", "copywriting", "storyboard", "design system"];
 
@@ -63,9 +63,9 @@ function render(sec) {
   sec.innerHTML = `<div class="sk-head"><h2>Skills</h2><span class="spacer"></span>
       <button class="icon-btn sm" data-a="import" title="Bring in a skill: a file, a GitHub repository, or one already on this computer">${icon("download")}Import skill${icon("chevron-down")}</button>
       <button class="icon-btn sm primary" data-a="create" title="Describe a skill, and ${esc(SP.ai)} writes it with you">${icon("plus")}Create skill</button></div>
-    <p class="set-lead">Skills teach ${esc(SP.ai)} how to do something your way: a voice, a kind of film, a house rule. Each is a folder of instructions in this workspace, which ${esc(SP.ai)} reads when it fits the task.</p>
-    <p class="sk-trust" title="${esc(TRUST.join(" "))}">${icon("triangle-alert")}<span>${esc(TRUST_SHORT)}</span><button class="sk-link" data-a="trust" title="What installing a skill means">Read more</button></p>
+    <p class="set-lead">How ${esc(SP.ai)} does things your way in this workspace.</p>
     <div class="sk-bar"><div class="sk-tabs" role="tablist"></div><span class="spacer"></span>
+      <button class="sk-safe" data-a="trust" title="${esc(TRUST_SHORT)}">${icon("shield-check")}Install safely</button>
       <label class="sk-find">${icon("search")}<input type="search" placeholder="Search skills" aria-label="Search skills" title="Find a skill by a word in its name or what it does. In Discover, also searches skills.sh" autocomplete="off" spellcheck="false"></label></div>
     <div class="sk-body"></div>`;
   $('[data-a="import"]', sec).onclick = (e) => importMenu(e.currentTarget);
@@ -129,7 +129,7 @@ function paint() {
 function card(s, { act, onOpen } = {}) {
   const el = h(`<article class="sk-card" tabindex="0" title="${esc(s.title)}: open it">
     <div class="sk-top">${avatar(s.name)}<b class="sk-name">${esc(s.title)}</b><span class="sk-who"></span>${s.installed && !act ? `<button class="icon-btn sm ghost sq" data-a="more" title="More for ${esc(s.title)}" aria-label="More">${icon("ellipsis")}</button>` : ""}</div>
-    <p class="sk-desc">${s.description === null ? `<span class="sk-dim">Listed on skills.sh. What it says and the files it brings are shown before anything is installed.</span>` : esc(s.description || "No description: its SKILL.md doesn't say what it does.")}</p>
+    <p class="sk-desc">${s.description === null ? `<span class="sk-dim">You see what it does and its files before it installs.</span>` : esc(s.description || "No description: its SKILL.md doesn't say what it does.")}</p>
     <div class="sk-metas">${sourceLine(s)}${scriptsLine(s)}${s.builtin ? `<span class="sk-meta" title="Whether it is the newest Spliced has">${icon(s.state === "current" ? "check" : "info")}${esc(STATE[s.state] || s.state)}</span>` : ""}${s.installs ? `<span class="sk-meta" title="How many times skills.sh says it was installed">${icon("download")}${Number(s.installs).toLocaleString()} installs</span>` : ""}</div>
     <div class="sk-act"></div></article>`);
   const who = s.installed ? SP.who?.({ kind: "skill", id: s.name, where: "card" }) : null;
@@ -208,7 +208,7 @@ function discover(body) {
     repoPart(d, $(".sk-grid", part));
   }
   const ss = h(`<div class="sk-part"><div class="sk-part-head"><h3>From skills.sh</h3><span class="spacer"></span><a class="sk-link" href="https://skills.sh" target="_blank" rel="noopener noreferrer" title="skills.sh, an open directory of skills">${icon("globe")}skills.sh</a></div>
-    <p class="sk-lead2">An open directory of skills anyone can publish, and copies of each other's under other names. Install counts are what the site says. Look at who published a skill before you trust it.</p><div class="sk-grid sk-ss"></div></div>`);
+    <p class="sk-lead2">Anyone can publish here, copies included. Check who made a skill before you install it.</p><div class="sk-grid sk-ss"></div></div>`);
   body.append(ss);
   searchPart($(".sk-ss", ss));
 }
@@ -333,7 +333,7 @@ function confirmInstall(j) {
     <div class="sk-pick">${j.skills.map((s) => `<label class="sk-row ${s.problem ? "bad" : ""}">${many ? `<input type="checkbox" data-n="${esc(s.name)}" ${s.problem ? "disabled" : ok.length <= 3 ? "checked" : ""} title="Install ${esc(s.title)}">` : ""}${avatar(s.name, 28)}<div><b>${esc(s.title)}</b><span>${esc(s.problem || s.description || "No description: its SKILL.md doesn't say what it does.")}</span>
       <span class="sk-facts">${s.count} file${s.count === 1 ? "" : "s"}${s.scripts.length ? ` · <em title="${esc(s.scripts.join(", "))}">${icon("terminal")}${s.scripts.length} script${s.scripts.length === 1 ? "" : "s"} ${esc(SP.ai)} may run: ${esc(s.scripts.slice(0, 3).join(", "))}${s.scripts.length > 3 ? "…" : ""}</em>` : " · no scripts"}${s.exists ? ` · <em>a skill of this name is here: it will be replaced, and the old one kept</em>` : ""}</span></div>
       <button type="button" class="icon-btn sm ghost" data-read="${esc(s.name)}" title="Read its SKILL.md before you decide">Read it</button></label>`).join("")}</div>
-    <div class="sk-warnbox">${icon("triangle-alert")}<div>${TRUST.map((t) => `<p>${esc(t)}</p>`).join("")}${extra ? `<p><b>${esc(extra)}</b></p>` : ""}</div></div>
+    <div class="sk-warnbox">${icon("shield-check")}<div><p>${esc(TRUST_SHORT)} <button type="button" class="sk-link" data-a="trust" title="What installing a skill means">More</button></p>${extra ? `<p>${esc(extra)}</p>` : ""}</div></div>
     <label class="sk-agree"><input type="checkbox" data-a="agree" title="Say you trust where it comes from"><span>I trust ${esc(j.source.label)} and install ${many ? "these skills" : "this skill"} at my own risk</span></label>
     <div class="fb-foot"><span class="spacer"></span><button type="button" class="icon-btn sm ghost" data-a="x" title="Install nothing">Cancel</button><button type="button" class="icon-btn sm primary" data-a="go" title="Tick that you trust it first" disabled>Install</button></div>`, { wide: true });
   el.querySelectorAll('[data-a="x"]').forEach((b) => (b.onclick = close));
@@ -341,6 +341,7 @@ function confirmInstall(j) {
   const chosen = () => (many ? [...el.querySelectorAll("input[data-n]:checked")].map((x) => x.dataset.n) : ok.map((s) => s.name));
   const sync = () => { const n = chosen().length; go.disabled = !agree.checked || !n; go.textContent = many && n > 1 ? `Install ${n}` : "Install"; go.title = !agree.checked ? "Tick that you trust it first" : n ? "Copy it into this workspace" : "Pick one first"; };
   el.querySelectorAll("input[type=checkbox]").forEach((c) => (c.onchange = sync)); sync();
+  $('[data-a="trust"]', el).onclick = () => trustSheet();
   el.querySelectorAll("[data-read]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); staged(j, j.skills.find((s) => s.name === b.dataset.read)); }));
   go.onclick = async () => {
     go.disabled = true; go.textContent = "Installing…";
@@ -411,8 +412,8 @@ function create() {
 }
 
 function trustSheet() {
-  sheet("Installing skills safely", `<div class="sk-warnbox">${icon("triangle-alert")}<div>${TRUST.map((t) => `<p>${esc(t)}</p>`).join("")}</div></div>
-    <p class="sk-lead2">Before you install one: look at who published it and how long they have, read its SKILL.md, and look at any script it brings. Spliced shows you all of that first, and keeps a copy of anything it removes or replaces in .cache/skills-removed.</p>`);
+  sheet("Installing skills safely", `<ul class="sk-safe-list">${TRUST.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+    <p class="sk-lead2">Before installing, Spliced shows you each skill's files and scripts. Anything removed or replaced is kept in .cache/skills-removed.</p>`);
 }
 
 // The palette: straight to the section, and its two ways in

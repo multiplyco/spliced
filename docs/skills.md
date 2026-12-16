@@ -43,7 +43,7 @@ Spliced goes online for this only when you ask: a GitHub download (kept ten minu
 
 ### Install safely
 
-A skill tells your AI what to do, and can bring code it runs with all the access it has on your computer. Nobody checks the skills you bring in: not Spliced, and not GitHub or skills.sh, which only list what people publish. skills.sh also lists copies of popular skills under other names. Look at who published a skill, read it, and look at its scripts before you install it, and install only skills from people you trust. You install them at your own risk (see [Safety and responsibility](responsibility.md)).
+**Install safely**, beside the search, says this in short, and the install sheet says it again. A skill tells your AI what to do, and can bring code it runs with all the access it has on your computer. Nobody checks the skills you bring in: not Spliced, and not GitHub or skills.sh, which only list what people publish. skills.sh also lists copies of popular skills under other names. Look at who published a skill, read it, and look at its scripts before you install it, and install only skills from people you trust. You install them at your own risk (see [Safety and responsibility](responsibility.md)).
 
 ## add-reference
 

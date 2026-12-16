@@ -324,11 +324,14 @@ def default_engine():
 
 
 def analytics():
-    """{"notice": str, "properties": {name: value}} when a plug-in words usage analytics its own way (ANALYTICS), else {}."""
+    """{"notice": str, "properties": {name: value}, "default_on": bool} when a plug-in words usage analytics its own way
+    (ANALYTICS), else {}. default_on: its "default" is "on", so sharing is on until the person says no, and the notice
+    is told once instead of asked."""
     for name, value in hooks("ANALYTICS"):
         if isinstance(value, dict):
             props = value.get("properties")
-            return {"notice": str(value.get("notice") or "")[:600], "properties": props if isinstance(props, dict) else {}}
+            return {"notice": str(value.get("notice") or "")[:600], "properties": props if isinstance(props, dict) else {},
+                    "default_on": value.get("default") == "on"}
         why = "its ANALYTICS isn't a table, so it was left out"
         if (name, why) not in _FAILED:
             _FAILED.append((name, why))

@@ -13,9 +13,11 @@ board, a word typed, a link, a key, or anything that names the person or the pro
 made when sharing starts and thrown away when it stops. Events go to PostHog (EU), a few at a time, from the running
 server; a command only adds a line to a small queue beside the setting.
 
-Who decides: off until the person chooses, in Spliced and with any plug-in. The app asks once (Share usage, or No
-thanks), and Settings changes it. A plug-in may word the ask its own way and add a fixed name to each event (its
-edition: plugins.analytics(), ANALYTICS), never turn sharing on. Always off, whatever was chosen: DO_NOT_TRACK=1,
+Who decides: in Spliced, off until the person chooses. The app asks once (Share usage, or No thanks), and Settings
+changes it. A plug-in may word the ask its own way and add a fixed name to each event (its edition: plugins.analytics(),
+ANALYTICS). A plug-in whose ANALYTICS says "default": "on" (an edition sold with analytics on) has sharing on until the
+person says no: the app tells them once, in the plug-in's words, with the way to turn it off, instead of asking. A
+"no" already given stays no. Always off, whatever was chosen: DO_NOT_TRACK=1,
 SPLICED_NO_ANALYTICS=1, SPLICED_OFFLINE=1, or "analytics": false in a project's spliced.json (for everyone who opens
 that project).
 
@@ -135,15 +137,20 @@ def counted():
 
 
 def status(project_config=None):
-    """{on, chosen, ask, notice, blocked, about, counted}: what the app's Settings shows and whether it asks.
-    chosen: True/False as the person chose, None before they have. ask: the app should ask now. counted: whether the
-    daily check for a newer version is counted (count_on)."""
+    """{on, chosen, ask, tell, notice, blocked, about, counted}: what the app's Settings shows and whether it asks.
+    chosen: True/False as the person chose, None before they have. ask: the app should ask now. tell: sharing is on by
+    a plug-in's default and the app should say so once (told() after). counted: whether the daily check for a newer
+    version is counted (count_on)."""
     p = _plugin()
-    chosen = _read().get("analytics")
+    d = _read()
+    chosen = d.get("analytics")
     chosen = chosen if isinstance(chosen, bool) else None
+    default = bool(p.get("default_on"))
     why = blocked(project_config)
     counted = count_on(project_config)
-    return {"on": bool(chosen and not why), "chosen": chosen, "ask": chosen is None and not why,
+    on = (default if chosen is None else chosen) and not why
+    return {"on": bool(on), "chosen": chosen, "ask": chosen is None and not why and not default,
+            "tell": chosen is None and not why and default and not d.get("analytics_told"),
             "notice": str(p.get("notice") or "").strip() or ASK, "blocked": why, "counted": counted,
             "about": ABOUT + (" " + COUNTED if counted else "")}
 
@@ -167,6 +174,14 @@ def choose(on, everything=False):
                 pass
     _write(d)
     return on
+
+
+def told():
+    """The person has seen a plug-in's notice that sharing is on (status()["tell"]): it isn't shown again. Not a
+    choice: without that plug-in, sharing is off until they choose."""
+    d = _read()
+    d["analytics_told"] = True
+    _write(d)
 
 
 def _id():

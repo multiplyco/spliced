@@ -13,8 +13,11 @@ clip: Board it
 ## Lay it out
 
 - **Add a scene** on the Scenes track. In the middle, say what happens in it and, if you like, the words on screen.
-- **Borrow from the Library** shows how a scene should look and move. The scene it borrows plays no part in the timing; it sits beside yours to compare.
-- **A whole film**, in the same window, lays yours out like a film you like: one scene for each of its scenes, each borrowing it.
+- **Add a reference**, beside the picture, borrows a scene from the Library to show how yours should look and move. The reference button under the picture does the same while the scene borrows nothing, and shows or hides the reference once it does. The scene it borrows plays no part in the timing; it sits beside yours to compare, and its picture shows on the Scenes track. **Change** picks another.
+- The Library opens as large as the window. Scroll through every scene, hover one to play it, and search: every word you type must match what is on screen, how it moves, the film or its brand. The chips narrow it to one part of a film (hooks, end cards and the rest) or to the scenes you saved in a collection.
+- **Whole films**, in the same window, lays yours out like a film you like: one scene for each of its scenes, each borrowing it.
+
+![The Library, opened to borrow a scene: a search box, chips for each part of a film, and a grid of scenes](images/borrow.jpg)
 - A scene's **⋯** duplicates it, moves it earlier or later, or deletes it.
 - **Profile**, in the list on the left, picks the [look](profiles.md) the film is made in.
 - The **⋯** under the picture borrows a whole film, names the film, copies the storyboard or deletes it.

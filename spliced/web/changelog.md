@@ -5,6 +5,20 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## References beside every scene of a new film
+2026-12-16
+*A new film has a place for a reference beside each scene, and the Library to borrow from fills the window.*
+
+On a new film, the reference button under the picture always works: with no reference yet, it opens the Library to
+pick one. Beside each scene is a place for its reference, so you can storyboard a film scene by scene, what happens
+on the left and how it should look on the right. A scene that borrows one shows its picture on the Scenes track.
+
+The Library opens as large as the window, with every scene to scroll through, each playing when you hover it. Search
+finds every word you type in what is on screen, how it moves, the film and its brand, and the chips narrow it to
+hooks, end cards, any other part of a film, or the scenes you saved.
+
+![Borrowing from the Library on a new film](changelog/borrow-library.jpg)
+
 <!-- release 1.13.0 2026-12-16 -->
 
 ## Skills, in Settings

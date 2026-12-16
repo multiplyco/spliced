@@ -2584,7 +2584,7 @@ function forgetFilm(slug) {
 
 /* ---------- Studio's grid (build.js) and New film (sketch.js) ---------- */
 window.SketchView = window.SketchScreen({ h, esc, $, toast, copy: (t, m) => copy(t, m), menu: (...a) => menu(...a), BY_KEY, FILMS, fileUrl,
-  becomes: (slug) => becomes(slug), send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), flash: ui.flash, retab: () => paintTabs(), moved: (hash) => moved(hash), titled: (slug, title) => (prodTitles[slug] = title) });
+  becomes: (slug) => becomes(slug), send, boards: () => state.boards, uid, normalise, debounced, sceneStill: (x) => sceneStill(x), hoverLoop: (el, s) => hoverLoop(el, s), collections: () => state.collections, flash: ui.flash, retab: () => paintTabs(), moved: (hash) => moved(hash), titled: (slug, title) => (prodTitles[slug] = title) });
 const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl, deleteFilm: (slug, title, after) => deleteFilm(slug, title, after), renameFilm: (slug, title, after) => renameFilm(slug, title, after),
   sketches: (films) => window.SketchView.list(films), away: () => ELSE.boards.filter((x) => !state.boards[x.name]), openAway: (name) => openAway(name) });
 // the film screen (filmview.js): #/studio/<slug>. An old #/classic/<slug> address opens it too

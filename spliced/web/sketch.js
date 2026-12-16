@@ -222,12 +222,14 @@ function paintStage() {
   ref.hidden = !on;
   if (on && s) {
     $(".sk-ref", ref).innerHTML = pic ? `<img class="sk-bg" alt="" src="${esc(pic)}">` : "";
-    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span><a href="#/scene/${esc(s.key)}" title="Open the scene it borrows"><b>${esc(s.upload ? s.title || "An upload" : `${filmOf(s)}, scene ${numOf(s)}`)}</b></a></span></span><button class="linkish" data-a="swap" title="Borrow another scene for scene ${sel + 1}">Change</button>`;
+    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span><a href="#/scene/${esc(s.key)}" title="Open the scene it borrows"><b>${esc(s.upload ? s.title || "An upload" : `${filmOf(s)}, scene ${numOf(s)}`)}</b></a></span></span><button class="linkish" data-a="swap" title="Borrow another scene for scene ${sel + 1}">Change</button><button class="linkish" data-a="unref" title="Stop borrowing it: scene ${sel + 1} borrows nothing">Remove</button>`;
     $('[data-a="swap"]', ref).onclick = () => borrow(sel);
+    $('[data-a="unref"]', ref).onclick = () => { change(sel, { id: "" }); paint(); };
   } else if (on) {
     const what = it ? `scene ${sel + 1}` : "a new scene";
     $(".sk-ref", ref).innerHTML = `<button class="sk-slot" data-a="find" title="Browse the Library for a scene that shows how ${what} should look and move">${icon("library-big")}<b>Add a reference</b><span>A scene from the Library: how ${esc(what)} should look and move</span></button>`;
-    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span>${it?.id ? `Borrows ${esc(it.id)}, which is not in the Library` : "No reference yet"}</span></span><button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference beside the film">${icon("x")}</button>`;
+    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span>${it?.id ? `Borrows ${esc(it.id)}, which is not in the Library` : "No reference yet"}</span></span>${it?.id ? `<button class="linkish" data-a="unref" title="Stop borrowing it">Remove</button>` : ""}<button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference beside the film">${icon("x")}</button>`;
+    $('[data-a="unref"]', ref)?.addEventListener("click", () => { change(sel, { id: "" }); paint(); });
     $('[data-a="find"]', ref).onclick = () => borrow(it ? sel : -1);
     $('[data-a="hide"]', ref).onclick = () => { localStorage.setItem("cr.skRef", "0"); paint(); };
   }
@@ -285,7 +287,8 @@ const focus = (q) => setTimeout(() => { const t = $(q); if (t) { t.focus(); t.se
 function sceneMenu(anchor, i) {
   menu(anchor, [
     { value: "describe", html: `${icon("pencil")}<span class="lbl">Describe it</span>` },
-    { value: "borrow", html: `${icon("library-big")}<span class="lbl">Borrow from the Library…</span>` },
+    { value: "borrow", html: `${icon("library-big")}<span class="lbl">${items()[i]?.id ? "Change the reference…" : "Borrow from the Library…"}</span>` },
+    ...(items()[i]?.id ? [{ value: "unref", html: `${icon("x")}<span class="lbl">Remove the reference</span>` }] : []),
     { value: "dup", html: `${icon("copy")}<span class="lbl">Duplicate</span>` },
     ...(i > 0 ? [{ value: "up", html: `${icon("chevron-left")}<span class="lbl">Move earlier</span>` }] : []),
     ...(i < items().length - 1 ? [{ value: "down", html: `${icon("chevron-right")}<span class="lbl">Move later</span>` }] : []),
@@ -293,6 +296,7 @@ function sceneMenu(anchor, i) {
   ], (v) => {
     if (v === "describe") { sel = i; paint(); focus(".sk-what"); }
     else if (v === "borrow") borrow(i);
+    else if (v === "unref") { change(i, { id: "" }); sel = i; paint(); }
     else if (v === "dup") { const it = { ...items()[i], uid: uid() }; items().splice(i + 1, 0, it); sel = i + 1; if (name) send([{ op: "item.add", board: name, ...clean(it), at: i + 2 }]); else keep(); paint(); }
     else if (v === "up") move(i, i - 1);
     else if (v === "down") move(i, i + 1);

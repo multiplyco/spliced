@@ -5,6 +5,14 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Remove a scene's reference
+2026-12-16
+*A scene that borrows from the Library can stop borrowing it, without picking another or deleting the scene.*
+
+**Remove** sits beside the reference: next to Change on a new film, and next to Swap on a built film. The scene's
+**⋯** has it too. The scene stays as it is, with nothing borrowed, and its place beside the film asks for a reference
+again.
+
 <!-- release 1.14.0 2026-12-16 -->
 
 ## References beside every scene of a new film

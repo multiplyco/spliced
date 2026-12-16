@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.13.0 2026-12-16 -->
+
 ## Skills, in Settings
 2026-12-16
 *See the skills your AI follows, bring one in from a file, GitHub, your computer or skills.sh, or make one with your AI.*

@@ -305,7 +305,7 @@ SP.film = {
 /* ---------- the person at the foot of the sidebar: whose app this is, and a menu (Settings, the theme, the keys,
    Welcome). With no plug-in it is the project: its name, and "Settings and appearance". SP.person({name, detail, initials}) puts a
    person there instead (an account); the "person.menu" slot adds rows to the menu:
-   fn() -> [{label, icon, title, run} | {sep: true}]. ---------- */
+   fn() -> [{label, icon, run} | {sep: true}]. The rows carry no hover tip, so a title is not shown. ---------- */
 let PERSON = null;
 SP.person = (p) => { if (p !== undefined) { PERSON = p ? { ...p } : null; document.dispatchEvent(new CustomEvent("sp:person")); } return PERSON; };
 

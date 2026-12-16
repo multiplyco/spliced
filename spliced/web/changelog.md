@@ -18,6 +18,13 @@ A scene made in Blender renders from Spliced, on the GPU, with the Mac kept awak
 in with the time left, a render that stopped goes on where it stopped, and a scene that hasn't changed is never
 rendered again. The film is put together straight from the frames, with no editing by hand.
 
+## No tips over the menu at the foot of the sidebar
+2026-12-16
+*Hovering a row in the menu with Settings, Appearance and Keyboard shortcuts no longer covers the rows around it.*
+
+Each row in the menu showed a long tip when you hovered it, and the tip hid most of the other rows. The rows say
+what they do, so the tips are gone. The keyboard shortcuts still show beside Settings and Keyboard shortcuts.
+
 ## Films made of clips pass their check
 2026-12-15
 *A HyperFrames film whose scenes play video clips now passes its check and renders, each clip from its first frame.*

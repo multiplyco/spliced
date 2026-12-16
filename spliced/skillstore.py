@@ -50,7 +50,7 @@ def front(text):
     for line in lines:
         if line.strip() == "---":
             break
-        m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
+        m = re.match(r"^([A-Za-z_][\w-]*):(.*)$", line)   # (no \s* before .*: that runs slow on a long line of spaces)
         if m:
             key, v = m.group(1).lower(), m.group(2).strip()
             out[key] = "" if v in (">", "|", ">-", "|-") else v.strip("'\"")
@@ -188,6 +188,7 @@ def detail(project, name):
     one = next((x for x in listing(project) if x["name"] == name), None)
     if not one:
         raise KeyError(name)
+    name = one["name"]   # the name as the folder has it, not as it was asked for
     folder = os.path.join(_dir(project), name) if one["installed"] else os.path.join(skillset.SKILLS, name)
     files = _files(folder)
     return {**one, "text": _read(os.path.join(folder, "SKILL.md")), "files": [{"path": r, "size": s} for r, s in files]}
@@ -210,7 +211,8 @@ def remove(project, name):
         raise KeyError(name)
     if name in _shipped():
         raise Refused(f"{title(name)} is one of Spliced's own skills: your films need it")
-    if not os.path.isfile(os.path.join(_dir(project), name, "SKILL.md")):
+    name = next((n for n in (os.listdir(_dir(project)) if os.path.isdir(_dir(project)) else []) if n == name), None)   # as the folder has it
+    if not name or not os.path.isfile(os.path.join(_dir(project), name, "SKILL.md")):
         raise KeyError(name)
     kept = _put_away(project, name)
     src = _sources(project)
@@ -477,10 +479,11 @@ def _other_workspaces(project):
 
 def stage_folder(project, folder, home=None, others=None):
     """A skill find_local found, copied into staging. Only a folder it found: a page can't name any folder at all."""
-    real = os.path.realpath(str(folder or ""))
-    hit = next((x for x in find_local(project, home, others) if x["path"] == real), None)
+    asked = os.path.realpath(str(folder or ""))
+    hit = next((x for x in find_local(project, home, others) if x["path"] == asked), None)
     if not hit:
         raise Refused("That folder isn't one of the skills found on this computer")
+    real = hit["path"]   # the folder as Spliced found it, never as it was asked for
     token, stage = _new_stage(project)
     try:
         dst = os.path.join(stage, "src", hit["name"])
@@ -502,7 +505,11 @@ def install(project, token, names, replace=False):
     kept in .cache/skills-removed/ first. Returns {installed: [names], skipped: [{name, why}]}."""
     if not re.fullmatch(r"[0-9a-f]{16}", str(token or "")):
         raise Refused("Nothing is waiting to be installed: try again")
-    stage = os.path.join(_stage_root(project), token)
+    root = _stage_root(project)
+    token = next((t for t in (os.listdir(root) if os.path.isdir(root) else []) if t == token), None)   # one Spliced made
+    if not token:
+        raise Refused("That was a while ago: bring the skill again")
+    stage = os.path.join(root, token)
     try:
         with open(os.path.join(stage, "stage.json")) as f:
             st = json.load(f)

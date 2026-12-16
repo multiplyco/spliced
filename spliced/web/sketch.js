@@ -210,27 +210,39 @@ function paintStage() {
       <span class="sk-n">Scene ${sel + 1}</span>
       <textarea class="sk-what" rows="2" placeholder="What happens in this scene? For example: the app opens on a busy inbox" title="What happens in scene ${sel + 1}">${esc(it.note || "")}</textarea>
       <input class="sk-words" placeholder="Words on screen (optional)" value="${esc(it.copy || "")}" title="The words on screen in scene ${sel + 1}">
-      <div class="sk-acts"><button class="lb-btn outline" data-a="borrow" title="Borrow a scene or a whole film from the Library: it shows how this should look">${icon("library-big")}${it.id ? "Borrow another" : "Borrow from the Library"}</button>
+      <div class="sk-acts">${!refOn() ? `<button class="lb-btn outline" data-a="borrow" title="Borrow a scene or a whole film from the Library: it shows how this should look">${icon("library-big")}${it.id ? "Borrow another" : "Borrow from the Library"}</button>` : ""}
         ${it.id ? `<span class="sk-borrowed">${icon("git-compare")}${esc(s ? borrowLine(s) : `Borrows ${it.id}, which is not in the Library`)}</span><button class="linkish" data-a="unref" title="Stop borrowing it">Remove</button>` : ""}</div></div>`;
     $(".sk-what", box).oninput = (e) => { change(sel, { note: e.target.value }, true); paintTracks(); paintTop(); };
     $(".sk-words", box).oninput = (e) => { change(sel, { copy: e.target.value }, true); paintTracks(); paintTop(); };
-    $('[data-a="borrow"]', box).onclick = () => borrow(sel);
+    $('[data-a="borrow"]', box)?.addEventListener("click", () => borrow(sel));
     $('[data-a="unref"]', box)?.addEventListener("click", () => { change(sel, { id: "" }); paint(); });
   }
-  const ref = $(".sk-screen .fv-ref"), on = !!s && refOn();
+  // the reference sits beside the scene; while it borrows none, its place asks for one (a storyboard: what happens, and how it looks)
+  const ref = $(".sk-screen .fv-ref"), on = refOn();
   ref.hidden = !on;
-  if (on) {
+  if (on && s) {
     $(".sk-ref", ref).innerHTML = pic ? `<img class="sk-bg" alt="" src="${esc(pic)}">` : "";
-    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span><a href="#/scene/${esc(s.key)}" title="Open the scene it borrows"><b>${esc(s.upload ? s.title || "An upload" : `${filmOf(s)}, scene ${numOf(s)}`)}</b></a></span></span>`;
+    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span><a href="#/scene/${esc(s.key)}" title="Open the scene it borrows"><b>${esc(s.upload ? s.title || "An upload" : `${filmOf(s)}, scene ${numOf(s)}`)}</b></a></span></span><button class="linkish" data-a="swap" title="Borrow another scene for scene ${sel + 1}">Change</button>`;
+    $('[data-a="swap"]', ref).onclick = () => borrow(sel);
+  } else if (on) {
+    const what = it ? `scene ${sel + 1}` : "a new scene";
+    $(".sk-ref", ref).innerHTML = `<button class="sk-slot" data-a="find" title="Browse the Library for a scene that shows how ${what} should look and move">${icon("library-big")}<b>Add a reference</b><span>A scene from the Library: how ${esc(what)} should look and move</span></button>`;
+    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span>${it?.id ? `Borrows ${esc(it.id)}, which is not in the Library` : "No reference yet"}</span></span><button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference beside the film">${icon("x")}</button>`;
+    $('[data-a="find"]', ref).onclick = () => borrow(it ? sel : -1);
+    $('[data-a="hide"]', ref).onclick = () => { localStorage.setItem("cr.skRef", "0"); paint(); };
   }
 }
 const refOn = () => localStorage.getItem("cr.skRef") !== "0";
 function paintTransport() {
   const tr = $(".sk-screen .fv-tr"), n = items().length, has = !!sceneOf(items()[sel]);
   tr.innerHTML = `<button class="icon-btn ghost sq" disabled title="Nothing to play yet">${icon("play")}</button><span class="sk-count">${n} scene${n === 1 ? "" : "s"}</span><span class="sk-chip" title="Not built yet: Build the film makes the first version">Not built</span><span class="spacer"></span>
-    <button class="icon-btn ghost sq ${has && refOn() ? "on" : ""}" data-a="ref" ${has ? "" : "disabled"} title="${has ? "The reference beside the film" : "The reference shows beside the film when the picked scene borrows one"}">${icon("git-compare")}</button>
+    <button class="icon-btn ghost sq ${refOn() ? "on" : ""}" data-a="ref" title="${has ? `${refOn() ? "Hide" : "Show"} the reference beside the film` : `Add a reference from the Library${sel >= 0 ? ` for scene ${sel + 1}` : ""}`}">${icon("git-compare")}</button>
     <button class="icon-btn ghost sq" data-a="more" title="More: borrow a whole film, name this film">${icon("ellipsis")}</button>`;
-  $('[data-a="ref"]', tr).onclick = () => { localStorage.setItem("cr.skRef", refOn() ? "0" : "1"); paint(); };
+  // with a reference, it shows or hides it; without one, it opens the Library to pick one
+  $('[data-a="ref"]', tr).onclick = () => {
+    if (has) { localStorage.setItem("cr.skRef", refOn() ? "0" : "1"); paint(); return; }
+    localStorage.setItem("cr.skRef", "1"); paint(); borrow(items()[sel] ? sel : -1);
+  };
   $('[data-a="more"]', tr).onclick = (e) => filmMenu(e.currentTarget);
 }
 function filmMenu(anchor) {
@@ -253,7 +265,7 @@ function paintTracks() {
     <div class="fv-trk-sc"><div class="sk-trk">
       <div class="sk-ruler" title="No timing yet: ${esc(SP.ai)} times the scenes when it builds the film, then you adjust them">Sketch: no timing yet</div>
       <div class="sk-lane sk-scenes">${list.map((it, i) => { const s = sceneOf(it), nm = clipName(it);
-        return `<div class="sk-clip ${i === sel ? "sel" : ""} ${nm || it.id ? "" : "blank"} ${flash.has(it.uid) ? "flash" : ""}" data-i="${i}" title="${esc(`Scene ${i + 1}${nm ? `: ${nm}` : ""}`)}"><span class="fv-n">${i + 1}</span><span class="sk-nm">${esc(nm || "Describe it")}</span>${it.id ? `<span class="fv-borrow" title="${esc(s ? borrowLine(s) : it.id)}">${icon("git-compare")}</span>` : ""}<button class="sk-more" data-a="more" title="More for scene ${i + 1}">${icon("ellipsis")}</button></div>`; }).join("")}
+        return `<div class="sk-clip ${i === sel ? "sel" : ""} ${nm || it.id ? "" : "blank"} ${flash.has(it.uid) ? "flash" : ""}" data-i="${i}" title="${esc(`Scene ${i + 1}${nm ? `: ${nm}` : ""}`)}"><span class="fv-n">${i + 1}</span>${s && still(s, 160) ? `<img class="sk-thumb" alt="" loading="lazy" src="${esc(still(s, 160))}">` : ""}<span class="sk-nm">${esc(nm || "Describe it")}</span>${it.id ? `<span class="fv-borrow" title="${esc(s ? borrowLine(s) : it.id)}">${icon("git-compare")}</span>` : ""}<button class="sk-more" data-a="more" title="More for scene ${i + 1}">${icon("ellipsis")}</button></div>`; }).join("")}
         <button class="sk-add ${n ? "" : "wide"}" data-a="add" title="Add a scene">${icon("plus")}${n ? "" : "Add a scene"}</button></div>
       <div class="sk-lane sk-wordsrow">${list.map((it, i) => `<div class="sk-clip sk-cell ${i === sel ? "sel" : ""}" data-i="${i}" title="${esc(it.copy || `No words on screen in scene ${i + 1} yet`)}"><span class="sk-nm">${esc(it.copy || "")}</span></div>`).join("")}</div>
       <div class="sk-lane sk-music"><div class="fv-music-none" title="Music: ${esc(SP.ai)} picks some when it builds the film">No music yet</div></div>
@@ -395,47 +407,94 @@ async function build() {
   finally { building = false; paintTop(); }
 }
 
-/* ---------- borrow from the Library: a scene for one of yours, or a whole film laid out scene by scene ---------- */
+/* ---------- borrow from the Library: a scene for one of yours, or a whole film laid out scene by scene ----------
+   A browser as large as the window: every scene, a page at a time as it scrolls, each playing on hover. Search takes
+   several words and finds them in everything the Library knows of a scene (what is on screen, how it moves, its film,
+   its brand, its tags); the chips narrow it to a part of a film or to the scenes saved in a collection. */
 const libScenes = () => Object.values(BY_KEY).filter((s) => !s.own && s.film !== "system-moves");
 const libFilms = () => Object.values(FILMS).filter((f) => f.slug !== "system-moves" && f.scenes?.length);
+const STORY = ["cold-open", "hook", "problem", "headline", "product-reveal", "feature-demo", "use-case", "proof", "montage", "bridge", "payoff", "end-card"];
+const PAGE = 96;
+const hayOf = (s) => (s._hay ||= `${s.key} ${s.text || [s.title, s.on_screen, s.how_it_moves, FILMS[s.film]?.title, FILMS[s.film]?.brand].join(" ")} ${[s.role, s.world, s.pace, s.energy, s.transition_in, ...[].concat(s.motion || [], s.camera || [], s.subject || [], s.type_treatment || [])].join(" ")}`.toLowerCase().replace(/-/g, " "));
+const filmHay = (f) => [f.slug, f.title, f.brand, f.category, f.summary, f.structure].join(" ").toLowerCase().replace(/-/g, " ");
+const hits = (hay, words) => words.every((w) => hay.includes(w));
+const secs = (s) => (s.end > s.start ? `${(s.end - s.start).toFixed(1)} s` : "");
+let pickChip = "";   // kept while the app is open: the next scene is often borrowed from the same part of a film
 function borrow(i, tab = "scenes") {
   document.querySelector(".sk-borrow")?.remove();
-  const sheet = h(`<div class="imp-scrim sk-borrow in"><div class="imp-sheet lb-sheet" role="dialog" aria-label="Borrow from the Library">
-    <div class="imp-head"><h2>${i >= 0 ? `Borrow for scene ${i + 1}` : "Borrow from the Library"}</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
-    <p class="lb-sheet-sub"></p>
-    <div class="seg sk-seg">${[["scenes", "A scene", "One scene: how yours should look and move"], ["films", "A whole film", "A whole film: yours laid out scene by scene"]].map(([k, l, t]) => `<button data-v="${k}" title="${t}">${l}</button>`).join("")}</div>
-    <input class="sk-find" type="search" title="Narrow what is shown">
-    <div class="sk-pick"></div></div></div>`);
-  document.body.append(sheet);
-  const close = () => { sheet.remove(); removeEventListener("hashchange", close); document.removeEventListener("keydown", key, true); };
-  const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  const it = items()[i], target = i >= 0 && it ? `scene ${i + 1}` : "a new scene";
+  const sheet = h(`<div class="imp-scrim sk-borrow"><div class="imp-sheet bl-sheet" role="dialog" aria-label="Borrow from the Library">
+    <div class="imp-head"><h2>${i >= 0 && it ? `Borrow for scene ${i + 1}` : "Borrow from the Library"}${it?.note ? `<small>${esc(it.note)}</small>` : ""}</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
+    <div class="bl-tools"><div class="seg bl-seg">${[["scenes", "Scenes", `One scene: how ${target} should look and move`], ["films", "Whole films", "A whole film: yours laid out scene by scene"]].map(([k, l, tt]) => `<button data-v="${k}" title="${tt}">${l}</button>`).join("")}</div>
+      <label class="bl-q">${icon("search")}<input class="bl-find" type="search" data-tip-hover title="Search by what is on screen, how it moves, a film, a brand or a tag: every word must match"></label><span class="bl-n"></span></div>
+    <div class="bl-chips"></div>
+    <div class="bl-grid"></div>
+    <p class="bl-sub"></p></div></div>`);
+  document.body.append(sheet); requestAnimationFrame(() => sheet.classList.add("in"));
+  const close = () => { obs.disconnect(); sheet.remove(); removeEventListener("hashchange", close); document.removeEventListener("keydown", key, true); };
+  const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } };
   addEventListener("hashchange", close); document.addEventListener("keydown", key, true);
   $('[data-a="x"]', sheet).onclick = close;
   sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
-  const find = $(".sk-find", sheet), grid = $(".sk-pick", sheet);
-  const fill = () => {
-    const scenes = tab === "scenes", words = find.value.trim().toLowerCase();
-    $(".lb-sheet-sub", sheet).textContent = scenes ? `A scene shows how yours should look and move. ${SP.Ai} follows it, in this film's profile.` : "A whole film lays yours out scene by scene, each borrowing one of its scenes.";
-    sheet.querySelectorAll(".sk-seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === tab));
-    find.placeholder = scenes ? "Search scenes" : "Search films";
-    const list = (scenes ? libScenes() : libFilms()).filter((x) => !words || [x.title, x.brand, x.on_screen, FILMS[x.film]?.title].join(" ").toLowerCase().includes(words))
-      .sort((a, b) => (scenes ? (b.steal || 0) - (a.steal || 0) : String(a.title).localeCompare(b.title))).slice(0, 60);
-    grid.innerHTML = list.length ? list.map((x) => {
-      const s = scenes ? x : BY_KEY[`${x.slug}/${x.scenes[0].id || x.scenes[0]}`] || libScenes().find((y) => y.film === x.slug);
-      const label = scenes ? (x.upload ? x.title || "Upload" : `${filmOf(x)} ${numOf(x)}`) : x.title;
-      const pic = still(s, 320);
-      return `<button class="sk-pickc" data-k="${esc(scenes ? x.key : x.slug)}" title="${esc(scenes ? `${label}: ${x.title || ""}` : `Lay yours out like ${x.title}`)}">${pic ? `<img alt="" loading="lazy" src="${esc(pic)}">` : "<i></i>"}<span>${esc(label)}</span></button>`;
-    }).join("") : `<p class="fv-empty">${words ? "Nothing matches." : `The Library is empty. <a href="#/films">Add a film</a> you like first.`}</p>`;
-    grid.querySelectorAll(".sk-pickc").forEach((b) => (b.onclick = () => {
-      close();
-      if (tab === "films") likeFilm(b.dataset.k);
-      else if (i >= 0 && items()[i]) { change(i, { id: b.dataset.k }); sel = i; paint(); }
-      else { add([blank({ id: b.dataset.k })]); paint(); }
-    }));
+  const find = $(".bl-find", sheet), grid = $(".bl-grid", sheet), chips = $(".bl-chips", sheet);
+  let list = [], shown = 0;
+  const saved = () => new Set(Object.values(api.collections?.() || {}).flatMap((c) => (c.items || []).map((x) => x.key)));
+  const pick = (k) => {
+    close();
+    if (tab === "films") likeFilm(k);
+    else if (i >= 0 && items()[i]) { change(i, { id: k }); sel = i; paint(); }
+    else { add([blank({ id: k })]); paint(); }
   };
-  sheet.querySelectorAll(".sk-seg button").forEach((b) => (b.onclick = () => { tab = b.dataset.v; fill(); }));
+  const card = (x) => {
+    const scenes = tab === "scenes";
+    const s = scenes ? x : BY_KEY[`${x.slug}/${x.scenes[0].id || x.scenes[0]}`] || libScenes().find((y) => y.film === x.slug);
+    const where = scenes ? (x.upload ? "Your upload" : `${filmOf(x)}, scene ${numOf(x)}`) : [x.brand, `${x.scenes.length} scene${x.scenes.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+    const name_ = scenes ? x.title || where : x.title;
+    const pic = still(s, 480);
+    const c = h(`<button class="bl-card" data-k="${esc(scenes ? x.key : x.slug)}" title="${esc(scenes ? `${where}: ${x.title || ""}. Borrow it for ${target}` : `Lay yours out like ${x.title}`)}"><span class="bl-pv">${pic ? `<img alt="" loading="lazy" src="${esc(pic)}">` : ""}${scenes && x.role ? `<em>${esc(x.role.replace(/-/g, " "))}</em>` : ""}${scenes && secs(x) ? `<small>${secs(x)}</small>` : ""}</span><b>${esc(name_)}</b><span>${esc(where)}</span></button>`);
+    c.onclick = () => pick(c.dataset.k);
+    if (s && api.hoverLoop) api.hoverLoop($(".bl-pv", c), s);
+    return c;
+  };
+  const more = () => {
+    const end = Math.min(list.length, shown + PAGE);
+    grid.querySelector(".bl-more")?.remove();
+    for (const x of list.slice(shown, end)) grid.append(card(x));
+    shown = end;
+    if (shown < list.length) { const m = h(`<div class="bl-more">${list.length - shown} more</div>`); grid.append(m); obs.observe(m); }
+  };
+  const obs = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { root: grid, rootMargin: "600px" });
+  const paintChips = () => {
+    if (tab !== "scenes") { chips.innerHTML = ""; chips.hidden = true; return; }
+    chips.hidden = false;
+    const count = {}; for (const s of libScenes()) if (s.role) count[s.role] = (count[s.role] || 0) + 1;
+    const roles = Object.keys(count).sort((a, b) => ((STORY.indexOf(a) + 1 || 99) - (STORY.indexOf(b) + 1 || 99)) || a.localeCompare(b));
+    const keep = saved().size;
+    if (pickChip && !(pickChip === "saved" ? keep : count[pickChip])) pickChip = "";
+    chips.innerHTML = [`<button data-c="" title="Every scene in the Library">All</button>`,
+      ...(keep ? [`<button data-c="saved" title="Scenes you saved to a collection">${icon("bookmark")}Saved</button>`] : []),
+      ...roles.map((r) => `<button data-c="${esc(r)}" title="${esc(`${count[r]} scene${count[r] === 1 ? "" : "s"} the Library marks as ${r.replace(/-/g, " ")}`)}">${esc(r.replace(/-/g, " "))}<span>${count[r]}</span></button>`)].join("");
+    chips.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.c === pickChip); b.onclick = () => { pickChip = b.dataset.c; paintChips(); fill(); }; });
+  };
+  const fill = () => {
+    const scenes = tab === "scenes", words = find.value.trim().toLowerCase().replace(/-/g, " ").split(/\s+/).filter(Boolean);
+    sheet.querySelectorAll(".bl-seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === tab));
+    find.placeholder = scenes ? "Search scenes: what is on screen, how it moves, a film, a brand" : "Search films by title, brand or kind";
+    $(".bl-sub", sheet).textContent = scenes ? `A scene shows how ${target} should look and move. ${SP.Ai} follows it, in this film's profile. Hover a scene to play it.` : "A whole film lays yours out scene by scene, each borrowing one of its scenes.";
+    const keep = scenes && pickChip === "saved" ? saved() : null;
+    list = scenes
+      ? libScenes().filter((s) => (!pickChip || (keep ? keep.has(s.key) : s.role === pickChip)) && hits(hayOf(s), words))
+        .sort((a, b) => (b.steal || 0) - (a.steal || 0) || String(a.film).localeCompare(b.film) || a.start - b.start)
+      : libFilms().filter((f) => hits(filmHay(f), words)).sort((a, b) => String(a.title).localeCompare(b.title));
+    $(".bl-n", sheet).textContent = `${list.length.toLocaleString()} ${scenes ? "scene" : "film"}${list.length === 1 ? "" : "s"}`;
+    obs.disconnect(); grid.innerHTML = ""; grid.scrollTop = 0; shown = 0;
+    if (!list.length) grid.innerHTML = `<p class="fv-empty">${words.length || pickChip ? "Nothing matches. Try fewer words, or All." : `The Library is empty. <a href="#/films">Add a film</a> you like first.`}</p>`;
+    else more();
+  };
+  sheet.querySelectorAll(".bl-seg button").forEach((b) => (b.onclick = () => { tab = b.dataset.v; paintChips(); fill(); find.focus(); }));
   find.oninput = fill;
-  fill();
+  paintChips(); fill();
+  setTimeout(() => find.focus(), 30);
 }
 function likeFilm(slug) {
   const f = FILMS[slug]; if (!f) return;

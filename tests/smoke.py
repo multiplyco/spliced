@@ -761,16 +761,26 @@ def main():
             page.click(".sk-add")
             page.fill(".sk-what", "The inbox opens")
             page.fill(".sk-words", "Too much to read")
-            page.click('.sk-frame [data-a="borrow"]')
-            page.wait_for_selector(".sk-borrow .sk-pickc", timeout=5000)
-            tabs = page.evaluate("() => [...document.querySelectorAll('.sk-seg button')].map(b => b.textContent)")
-            page.click(".sk-borrow .sk-pickc")
+            slot = page.evaluate("() => ({ slot: !!document.querySelector('.sk-screen .fv-ref:not([hidden]) .sk-slot'), ref: !document.querySelector('.fv-tr [data-a=\"ref\"]').disabled })")
+            check("a scene that borrows nothing has a place for its reference beside it, and the reference button works",
+                  slot["slot"] and slot["ref"], str(slot))
+            page.click('.fv-tr [data-a="ref"]')
+            page.wait_for_selector(".sk-borrow .bl-card", timeout=5000)
+            tabs = page.evaluate("() => [...document.querySelectorAll('.bl-seg button')].map(b => b.textContent)")
+            lib = page.evaluate("""() => { const g = document.querySelector('.sk-borrow .bl-grid'), s = getComputedStyle(g);
+              return { cols: s.gridTemplateColumns.split(' ').length, all: g.querySelectorAll('.bl-card').length, sheet: document.querySelector('.sk-borrow .bl-sheet').getBoundingClientRect().width } }""")
+            page.fill(".sk-borrow .bl-find", "whip interface")
+            found = page.evaluate("() => [...document.querySelectorAll('.sk-borrow .bl-card')].map(c => c.dataset.k)")
+            check("the Library to borrow from is a wide grid, and search finds every word in what the Library knows of a scene",
+                  lib["cols"] >= 3 and lib["sheet"] > 900 and found == ["demo-two/s02"] and lib["all"] > 1, str((lib, found)))
+            page.fill(".sk-borrow .bl-find", "")
+            page.click(".sk-borrow .bl-card")
             page.click(".sk-add")
             page.wait_for_timeout(900)
             new = [n for n in get(base + "/api/state")["boards"] if n not in before]
             items = get(base + "/api/state")["boards"][new[0]]["items"] if new else []
             check("its scenes are saved as a board: what happens, the words, the scene it borrows",
-                  tabs == ["A scene", "A whole film"] and new == ["Untitled film"] and len(items) == 2 and items[0]["note"] == "The inbox opens" and items[0]["copy"] == "Too much to read" and items[0].get("id") and not items[1].get("id"), str((tabs, new, items)))
+                  tabs == ["Scenes", "Whole films"] and new == ["Untitled film"] and len(items) == 2 and items[0]["note"] == "The inbox opens" and items[0]["copy"] == "Too much to read" and items[0].get("id") and not items[1].get("id"), str((tabs, new, items)))
             widths = page.evaluate("() => [...document.querySelectorAll('.sk-scenes .sk-clip')].map(c => Math.round(c.getBoundingClientRect().width))")
             check("the scenes are clips of one width", len(widths) == 2 and widths[0] == widths[1], str(widths))
             page.evaluate("() => SP.slot('film.build', (x) => { window.__built = x; return true })")

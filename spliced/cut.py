@@ -630,6 +630,49 @@ def queue_state(slug):
     return _load(_state_file(slug))
 
 
+def _hold_queue(slug):
+    """One render of a film's Blender scenes at a time: a lock file with this process's id, taken atomically. A lock
+    whose process is gone is taken over. Raises CutError while another render of the film is alive."""
+    lock = _render_cache(slug, "queue.lock")
+    os.makedirs(os.path.dirname(lock), exist_ok=True)
+    for _ in range(3):
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                with open(lock) as f:
+                    pid = int(f.read().strip() or 0)
+            except (OSError, ValueError):
+                pid = 0
+            if pid and pid != os.getpid():
+                try:
+                    os.kill(pid, 0)
+                    raise CutError(f"{slug} is already rendering (process {pid}): {paths.CLI} film render-status {slug}")
+                except ProcessLookupError:
+                    pass
+                except PermissionError:
+                    raise CutError(f"{slug} is already rendering (process {pid}): {paths.CLI} film render-status {slug}")
+            try:
+                os.remove(lock)
+            except OSError:
+                pass
+            continue
+        with os.fdopen(fd, "w") as f:
+            f.write(str(os.getpid()))
+        return lock
+    raise CutError(f"{slug}: couldn't start its render (another one keeps starting): {paths.CLI} film render-status {slug}")
+
+
+def _let_go(lock):
+    try:
+        with open(lock) as f:
+            mine = f.read().strip() == str(os.getpid())
+        if mine:
+            os.remove(lock)
+    except OSError:
+        pass
+
+
 def _save_state(slug, st):
     os.makedirs(os.path.dirname(_state_file(slug)), exist_ok=True)
     _write(_state_file(slug), st)
@@ -788,6 +831,7 @@ def run_queue(d, slug, only=None, test=False, progress=print):
     if only and not todo:
         raise CutError(f"no Blender scene called {', '.join(only)} in the cut (a scene renders from Blender once it has "
                        f"a source: {paths.CLI} film cut {slug} <scene> --blend <file.blend> --frames 1-168)")
+    lock = _hold_queue(slug)
     keep_awake()
     st = {"state": "running", "started": dt.datetime.now().isoformat(timespec="seconds"), "pid": os.getpid(), "test": test,
           "scenes": {s["id"]: {"state": "unchanged" if what == "unchanged" and not test else "queued", "take": t["id"] if t else None,
@@ -830,6 +874,7 @@ def run_queue(d, slug, only=None, test=False, progress=print):
     finally:
         st["ended"] = dt.datetime.now().isoformat(timespec="seconds")
         _save_state(slug, st)
+        _let_go(lock)
     return done
 
 

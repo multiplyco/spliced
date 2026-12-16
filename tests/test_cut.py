@@ -159,5 +159,30 @@ class Cut(unittest.TestCase):
         self.assertEqual(got, [1, False])
 
 
+    def test_one_render_of_a_film_at_a_time(self):
+        # a second render of the same film is refused while the first is alive; a lock whose process is gone is taken over
+        got = self.py("""
+import subprocess, sys
+lock = cut._hold_queue('station')
+held = open(lock).read().strip() == str(os.getpid())
+other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
+cut._let_go(lock)
+with open(lock, 'w') as f: f.write(str(other.pid))
+try:
+    cut._hold_queue('station'); refused = False
+except cut.CutError as e:
+    refused = 'already rendering' in str(e)
+other.kill(); other.wait()
+taken = cut._hold_queue('station') == lock and open(lock).read().strip() == str(os.getpid())
+cut._let_go(lock)
+print(json.dumps([held, refused, taken, os.path.exists(lock)]))""")
+        self.assertEqual(got, [True, True, True, False])
+
+    def test_the_app_starting_a_render_never_hands_it_back_to_itself(self):
+        # the app's Export runs `film render --background` with SPLICED_RENDER_HERE, so it renders instead of asking the app again
+        with open(os.path.join(support.TOOLS, "toolbox.py")) as f:
+            src = f.read()
+        self.assertIn('cli(*args, root=ROOT, timeout=60, env={"SPLICED_RENDER_HERE": "1"})', src)
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,2 +1,2 @@
 """Spliced: study the films you love, name their moves, make your own."""
-__version__ = "1.12.0"
+__version__ = "1.13.0"

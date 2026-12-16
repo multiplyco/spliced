@@ -459,8 +459,9 @@ function paneFor(b, key, force) {
   const film = FILMS[s.film];
   if (s.missing || !film) {
     if (rvid) rvid.pause(); rvid = null;
-    box.innerHTML = `<div class="fv-borrows-none"><span>${esc(s.key)} isn't in the Library.</span><button class="linkish" data-a="swap" title="Pick another scene for this one to borrow">Swap it</button></div>`;
+    box.innerHTML = `<div class="fv-borrows-none"><span>${esc(s.key)} isn't in the Library.</span><button class="linkish" data-a="swap" title="Pick another scene for this one to borrow">Swap it</button><button class="linkish" data-a="unref" title="Stop borrowing it">Remove</button></div>`;
     $('[data-a="swap"]', box).onclick = () => picker(b);
+    $('[data-a="unref"]', box).onclick = () => setRefs(b, (b.refs || []).filter((k) => k !== s.key));
     cap.innerHTML = ""; return;
   }
   if (s.upload) {
@@ -478,8 +479,9 @@ function paneFor(b, key, force) {
   applyRefSound();
   const n = +((s.id || "").replace(/\D/g, "")) || s.id;
   cap.innerHTML = `<span class="fv-cap-t">${icon("git-compare")}<span>${s.upload ? `<b>${esc(s.title || "An upload")}</b>` : `<a href="#/film/${esc(s.film)}" title="Open ${esc(film.title)} in the Library"><b>${esc(film.title)}</b></a>`}<small title="${esc(`${s.upload ? "Your upload" : `${film.title}, scene ${n}`}${s.title ? `: ${s.title}` : ""}${s.end != null ? `, ${tsf(s.start)} to ${tsf(s.end)}` : ""}`)}">${s.upload ? "Your upload" : `Scene ${esc(n)}`}${s.end != null ? `, ${(s.end - s.start).toFixed(1)} s` : ""} · <button class="linkish" data-a="bd" title="How this scene moves and how to recreate it">Breakdown</button></small></span></span>
-    <span class="spacer"></span><button class="icon-btn ghost sm" data-a="swap" title="Pick a different scene, or add one to mix (opens the Library)">${icon("arrow-left-right")}Swap</button>${pinButton()}<button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference (${KB.get("fvRef").map(KB.label).join(" or ")})">${icon("eye-off")}</button>`;
+    <span class="spacer"></span><button class="icon-btn ghost sm" data-a="swap" title="Pick a different scene, or add one to mix (opens the Library)">${icon("arrow-left-right")}Swap</button><button class="icon-btn ghost sm" data-a="unref" title="Stop borrowing it: scene ${b.n} borrows ${(b.refs || []).length > 1 ? "only the others" : "nothing"}">${icon("x")}Remove</button>${pinButton()}<button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference (${KB.get("fvRef").map(KB.label).join(" or ")})">${icon("eye-off")}</button>`;
   $('[data-a="swap"]', cap).onclick = () => picker(b);
+  $('[data-a="unref"]', cap).onclick = () => setRefs(b, (b.refs || []).filter((k) => k !== s.key));
   $('[data-a="hide"]', cap).onclick = () => setRefShown(false);
   bindPin(cap);
   $('[data-a="bd"]', cap).onclick = (e) => breakdown(e.currentTarget, s);
@@ -1702,6 +1704,7 @@ function sceneMenu(anchor, b) {
     { value: "note", html: `${icon("message-square-plus")}<span class="lbl">Note on this scene</span>`, hint: KB.get("fvNote").map(KB.label)[0] },
     { value: "loop", html: `${icon("repeat")}<span class="lbl">${loop && P.beats[sel] === b ? "Stop looping" : "Loop this scene"}</span>`, hint: KB.get("fvLoop").map(KB.label)[0] },
     { value: "borrow", html: `${icon("git-compare")}<span class="lbl">${has ? "Swap what it borrows…" : "Borrow a scene…"}</span>` },
+    ...(has ? [{ value: "unref", html: `${icon("x")}<span class="lbl">Stop borrowing</span>` }] : []),
     { value: "versions", html: `${icon("history")}<span class="lbl">See its versions</span>` },
     { value: "prompt", html: `${icon("copy")}<span class="lbl">Copy a prompt for this scene</span>` },
     { value: "lock", sep: true, html: `${icon(locked(b) ? "lock-open" : "lock")}<span class="lbl">${locked(b) ? "Unlock this scene" : `Lock this scene <span class="dim">${esc(SP.Ai)} asks before changing it</span>`}</span>` },
@@ -1713,6 +1716,7 @@ function sceneMenu(anchor, b) {
     if (v === "note") { select(i, { seek: true }); setTimeout(() => compose({ t: win(b)[0] + 0.01 }), 30); }
     else if (v === "loop") { select(i, { seek: true }); setLoop(!(loop && sel === i)); if (loop) vid?.play().catch(() => {}); }
     else if (v === "borrow") picker(b);
+    else if (v === "unref") setRefs(b, []);
     else if (v === "versions") { select(i, { seek: true }); versTab = "scene"; setFold("versions"); }
     else if (v === "prompt") askScene(b);
     else if (v === "lock") setLock(b, !locked(b));

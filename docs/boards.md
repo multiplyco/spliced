@@ -13,7 +13,7 @@ clip: Board it
 ## Lay it out
 
 - **Add a scene** on the Scenes track. In the middle, say what happens in it and, if you like, the words on screen.
-- **Add a reference**, beside the picture, borrows a scene from the Library to show how yours should look and move. The reference button under the picture does the same while the scene borrows nothing, and shows or hides the reference once it does. The scene it borrows plays no part in the timing; it sits beside yours to compare, and its picture shows on the Scenes track. **Change** picks another.
+- **Add a reference**, beside the picture, borrows a scene from the Library to show how yours should look and move. The reference button under the picture does the same while the scene borrows nothing, and shows or hides the reference once it does. The scene it borrows plays no part in the timing; it sits beside yours to compare, and its picture shows on the Scenes track. **Change** picks another, and **Remove** stops borrowing it (so does **Remove the reference** in the scene's **⋯**).
 - The Library opens as large as the window. Scroll through every scene, hover one to play it, and search: every word you type must match what is on screen, how it moves, the film or its brand. The chips narrow it to one part of a film (hooks, end cards and the rest) or to the scenes you saved in a collection.
 - **Whole films**, in the same window, lays yours out like a film you like: one scene for each of its scenes, each borrowing it.
 

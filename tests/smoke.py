@@ -781,6 +781,18 @@ def main():
             items = get(base + "/api/state")["boards"][new[0]]["items"] if new else []
             check("its scenes are saved as a board: what happens, the words, the scene it borrows",
                   tabs == ["Scenes", "Whole films"] and new == ["Untitled film"] and len(items) == 2 and items[0]["note"] == "The inbox opens" and items[0]["copy"] == "Too much to read" and items[0].get("id") and not items[1].get("id"), str((tabs, new, items)))
+            page.click(".sk-scenes .sk-clip >> nth=0")
+            page.click('.sk-screen .fv-ref [data-a="unref"]')
+            page.wait_for_timeout(600)
+            gone = get(base + "/api/state")["boards"][new[0]]["items"][0] if new else {}
+            slot = page.locator(".sk-screen .fv-ref .sk-slot").count()
+            page.click(".sk-screen .fv-ref .sk-slot")
+            page.wait_for_selector(".sk-borrow .bl-card", timeout=5000)
+            page.click(".sk-borrow .bl-card")
+            page.wait_for_timeout(600)
+            back = get(base + "/api/state")["boards"][new[0]]["items"][0] if new else {}
+            check("Remove, beside the reference, stops a scene borrowing it; its place then borrows another",
+                  not gone.get("id") and slot == 1 and back.get("id"), str((gone, slot, back)))
             widths = page.evaluate("() => [...document.querySelectorAll('.sk-scenes .sk-clip')].map(c => Math.round(c.getBoundingClientRect().width))")
             check("the scenes are clips of one width", len(widths) == 2 and widths[0] == widths[1], str(widths))
             page.evaluate("() => SP.slot('film.build', (x) => { window.__built = x; return true })")

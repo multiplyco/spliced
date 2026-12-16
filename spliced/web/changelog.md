@@ -21,9 +21,12 @@ take you chose, a clip or a folder of frames, from where it starts to where it e
 is another take, kept with the brief and the model that made it. Changing the cut needs no render: Studio plays it
 at once, and a scene with no take yet shows as a gap with what should go there.
 
-A scene made in Blender renders from Spliced, on the GPU, with the Mac kept awake. Studio shows each scene filling
-in with the time left, a render that stopped goes on where it stopped, and a scene that hasn't changed is never
-rendered again. The film is put together straight from the frames, with no editing by hand.
+A scene made in Blender renders from Spliced, on the GPU, with the Mac kept awake. While it renders, the film
+screen shows how far it has come and the time left, under the picture and on the scene itself. A render that
+stopped goes on where it stopped, and a scene that hasn't changed is never rendered again. The film is put together
+straight from the frames, with no editing by hand.
+
+![A Blender scene rendering, with its progress and the time left](changelog/cut-rendering.jpg)
 
 ## Films made of clips pass their check
 2026-12-15

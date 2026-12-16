@@ -9,7 +9,7 @@
 window.CutPlayer = (() => {
   "use strict";
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  function mount(box, { segments = [], duration = 0, fileUrl = (p) => p }) {
+  function mount(box, { segments = [], duration = 0, fileUrl = (p) => p, status = () => null }) {
     const wrap = document.createElement("div");
     wrap.className = "bx-cut";
     const A = document.createElement("video"), Bv = document.createElement("video");
@@ -35,7 +35,13 @@ window.CutPlayer = (() => {
     };
     const say = (s) => {   // a gap, or a frame folder whose clip isn't made yet
       card.innerHTML = s.gap
-        ? `<b>${esc(s.title)}</b><span>No take yet · ${(s.end - s.start).toFixed(1)} s</span>${s.prompt ? `<p>${esc(s.prompt)}</p>` : ""}`
+        ? (() => {   // a gap Blender is filling: the loader, how far, and how long to go
+            const r = status(s.id);
+            if (!r) return `<b>${esc(s.title)}</b><span>No take yet · ${(s.end - s.start).toFixed(1)} s</span>${s.prompt ? `<p>${esc(s.prompt)}</p>` : ""}`;
+            return `${r.stopped ? "" : `<span class="spl-loader bx-cut-load" aria-hidden="true"></span>`}<b>${esc(s.title)}</b>
+              <div class="bx-cut-bar ${r.stopped ? "stopped" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(r.pct)}" title="${esc(r.title || "")}"><i style="width:${r.pct}%"></i></div>
+              <span>${esc(r.text)}</span>`;
+          })()
         : `<b>${esc(s.title)}</b><span>Making a clip of these frames to play here…</span>`;
       card.hidden = false;
     };

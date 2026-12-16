@@ -305,7 +305,8 @@ function mountFilm() {
   vid = null; box.innerHTML = "";
   const lab = $(".fv-label");
   if (R?.live && isCut()) {
-    vid = window.CutPlayer.mount(box, { segments: P.play, duration: P.duration, fileUrl });
+    vid = window.CutPlayer.mount(box, { segments: P.play, duration: P.duration, fileUrl,
+      status: (id) => { const b = P.beats.find((x) => x.id === id), q = b && rendering(b); return q ? { pct: q.pct, stopped: q.stopped, text: q.short, title: q.title } : null; } });
   } else if (R?.live) {
     const [w, hh] = (P.format || "1920x1080").split("x").map(Number);
     vid = window.LivePreview.mount(box, { src: window.SPLICED.preview + P.dir.split("/").map(encodeURIComponent).join("/") + "/index.html", width: w || 1920, height: hh || 1080, duration: P.duration });
@@ -537,6 +538,7 @@ function paintTransport() {
     <span class="fv-tc tc" data-a="tc" title="Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
     <span class="fv-now"></span>
     ${versionChip}
+    ${(() => { const q = renderLine(); return q ? `<button class="fv-chip fv-rendering ${q.stopped ? "stopped" : ""}" data-a="rendering" title="${esc(q.title)}">${q.stopped ? "" : `<span class="spl-loader"></span>`}${esc(q.text)}<span class="fv-rbar"><i style="width:${q.pct}%"></i></span>${q.after ? `<span class="fv-rleft">${esc(q.after)}</span>` : ""}</button>` : ""; })()}
     <span class="spacer"></span>
     ${speed !== 1 ? `<button class="fv-chip" data-a="speed1" title="Playing at ${speed}× speed. Click for normal speed">${speed}×</button>` : ""}
     ${loop ? `<button class="icon-btn ghost sm sq on volt" data-a="loop" title="${loopSpan ? `Looping ${fmtT(loopSpan[0])} to ${fmtT(loopSpan[1])}` : `Looping scene ${P.beats[sel]?.n || ""}`}. Click to stop (${kk("fvLoop")})">${icon("repeat")}</button>` : ""}
@@ -548,6 +550,7 @@ function paintTransport() {
   $('[data-a="tc"]', tr).onclick = (e) => { if (e.shiftKey) copy(stamp(), `Copied the exact time. Paste it to any AI.`); else { tcFrames = !tcFrames; store.set("cr.fvFrames", tcFrames); lastTc = ""; } };
   $('[data-a="ver"]', tr)?.addEventListener("click", () => setFold("versions"));
   $('[data-a="newest"]', tr)?.addEventListener("click", () => playRender(P.renders[0]));
+  $('[data-a="rendering"]', tr)?.addEventListener("click", () => { const q = renderLine(); if (q && q.i >= 0) select(q.i, { seek: true }); });
   $('[data-a="speed1"]', tr)?.addEventListener("click", () => setSpeed(1));
   $('[data-a="loop"]', tr)?.addEventListener("click", () => setLoop(false));
   $('[data-a="ref"]', tr).onclick = () => setRefShown(!refShown());
@@ -758,7 +761,25 @@ function rendering(b) {
   const left = r.eta > 3600 ? `${Math.floor(r.eta / 3600)} h ${Math.round((r.eta % 3600) / 60)} min` : r.eta > 60 ? `${Math.round(r.eta / 60)} min` : r.eta ? `${r.eta} s` : "";
   const title = r.state === "queued" ? (stopped ? "Waiting to render (the render stopped)" : "Waiting its turn to render")
     : `${stopped ? "Render stopped at" : "Rendering"} ${r.done || 0} of ${r.total || "?"} frames${r.spf ? `, ${r.spf} s a frame` : ""}${left && !stopped ? `, about ${left} left` : ""}${stopped ? ". Render again to go on from there" : ""}`;
-  return { pct, stopped, title };
+  const short = r.state === "queued" ? (stopped ? "Waiting to render" : "Waiting its turn to render")
+    : stopped ? `Stopped at ${r.done || 0} of ${r.total || "?"} frames · render again to go on`
+    : `${r.done || 0} of ${r.total || "?"} frames · ${left ? `about ${left} left` : "timing the first frames"}`;
+  return { pct, stopped, title, short, left };
+}
+/* a cut whose Blender scenes are rendering (or stopped part-way): one line under the picture, whatever is on screen */
+function renderLine() {
+  if (!isCut() || !P.queue || !["running", "stopped"].includes(P.queue.state)) return null;
+  const ids = Object.keys(P.queue.scenes || {});
+  const id = ids.find((k) => P.queue.scenes[k].state === "rendering") || ids.find((k) => P.queue.scenes[k].state === "queued");
+  if (!id) return null;
+  const r = P.queue.scenes[id], b = P.beats.find((x) => x.id === id), stopped = P.queue.state === "stopped";
+  const more = ids.filter((k) => k !== id && P.queue.scenes[k].state === "queued").length;
+  const left = r.eta > 3600 ? `${Math.floor(r.eta / 3600)} h ${Math.round((r.eta % 3600) / 60)} min` : r.eta > 60 ? `${Math.round(r.eta / 60)} min` : r.eta ? `${r.eta} s` : "";
+  const name = b?.title || id;
+  const pct = r.total ? Math.min(100, (100 * (r.done || 0)) / r.total) : 0;
+  const text = stopped ? `Render stopped · ${name}` : `Rendering ${name}`;
+  const after = stopped ? "" : left ? `${left} left` : r.state === "rendering" ? "timing it" : "";
+  return { id, i: b ? P.beats.indexOf(b) : -1, stopped, text, after, pct, title: `${rendering(b)?.title || text}${more ? `. Then ${more} more scene${more > 1 ? "s" : ""}` : ""}. Click to go to the scene` };
 }
 function paintScenes() {
   const row = $("#fv-scenes"); if (!row || !P) return;

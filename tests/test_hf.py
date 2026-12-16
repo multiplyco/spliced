@@ -292,6 +292,28 @@ class Compile(unittest.TestCase):
         self.assertEqual(r["duration"], 6, "the film is no longer")
         self.assertNotRegex(idx, r'tl\.to\("\[data-scene=\\"a\\"\] > \.stage"', "under a blur the old scene isn't faded too")
 
+    def test_a_clip_in_a_scene_is_timed_on_the_video_and_starts_with_its_scene(self):
+        open(os.path.join(self.d, "assets", "clip.mp4"), "wb").close()
+        self.write({"scenes": [{"id": "a", "type": "media", "dur": 2, "src": "assets/shot.png", "change": "cut"},
+                               {"id": "b", "type": "media", "dur": 3, "src": "assets/clip.mp4", "change": "cut"},
+                               {"id": "c", "type": "media", "dur": 2, "src": "assets/clip.mp4", "fit": "framed", "change": "cut"}]})
+        hf.compile_film(self.d)
+        idx = self.read("index.html")
+        self.assertIn('<section id="scene-a" class="clip scene" data-scene="a" data-start="0" data-duration="2"', idx, "a picture's scene is timed as before")
+        videos = re.findall(r'<video id="([a-z0-9-]+)" data-start="([\d.]+)" data-duration="([\d.]+)"[^>]* src="assets/clip.mp4"[^>]* muted', idx)
+        self.assertEqual(videos, [("b-clip1", "2", "3"), ("c-clip1", "5", "2")], "each clip has an id and plays from the top of its scene")
+        self.assertIn('<section id="scene-b" class="scene" data-scene="b" style="visibility:hidden">', idx,
+                      "never timed twice: HyperFrames rejects a timed <video> inside a timed element")
+        self.assertIn('tl.set("[data-scene=\\"b\\"]",{visibility:"visible"},2);', idx)
+        self.assertIn('tl.set("[data-scene=\\"b\\"]",{visibility:"hidden"},5);', idx)
+        self.assertNotIn("<video class=", idx, "no clip left untimed")
+
+    def test_a_full_frame_picture_fills_the_frame(self):
+        hf.compile_film(self.d)
+        style = self.read("index.html").split("<style>")[1]
+        self.assertIn(":not(.gl3d):not(.cover) {", style, "the rule for the stage's children leaves a full-frame picture alone")
+        self.assertRegex(style, r"\.stage > \.frame\.cover \{ position:absolute; inset:0;")
+
     def test_an_emphasis_waits_for_the_arrival(self):
         spec = {"scenes": [{"id": "s", "type": "stat", "dur": 3, "value": 5, "label": "x", "in": "pop"}]}
         self.write(spec)

@@ -1138,7 +1138,7 @@ def scene_css(sc):
            f"justify-content:{'flex-start' if tall else 'center'}; align-items:{'flex-start' if left else 'center'}; text-align:{'left' if left else 'center'}; "
            f"padding:{f.safe_padding()}; box-sizing:border-box; gap:{px(0.026)};" + ("" if local_path(bg) and not COLOR.match(bg) else f" background:{color(bg)};"))
     r(".bgimg", "position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;")
-    r(".stage > *:not(.bgimg):not(.bd):not(.gl3d)", "position:relative; z-index:1;")
+    r(".stage > *:not(.bgimg):not(.bd):not(.gl3d):not(.cover)", "position:relative; z-index:1;")
     r(".gl3d", "position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; display:block;")
     r(".col.space", "flex:1 1 0;")
     r("&", f"--accent:{accent}; --fg:{fg}; --bg:{color(bg) if COLOR.match(bg) or _whole_var(bg) else L.bg}; --muted:{muted};")
@@ -1172,6 +1172,7 @@ def scene_css(sc):
     r(".dot", f"width:{px(0.018)}; height:{px(0.018)}; border-radius:50%; background:{accent}; flex:none;")
     r(".quote", f"margin:0; font-size:{px(0.072)}; line-height:1.15; font-weight:650; max-width:min({round(w * 0.82)}px, 100%);")
     r(".frame", "position:absolute; inset:0; overflow:hidden;")
+    r(".stage > .frame.cover", "position:absolute; inset:0; z-index:0;")   # full frame: not a flex item (the rule for the stage's children is wider)
     r(".frame.framed", f"position:relative; inset:auto; width:{round(w * 0.72)}px; height:{round(f.h * 0.62)}px; border-radius:{px(0.02)}; box-shadow:0 {px(0.02)} {px(0.06)} rgba(0,0,0,.45);")
     r(".frame.contain", f"position:relative; inset:auto; width:{round(w * 0.82)}px; height:{round(f.h * 0.7)}px;")
     r(".pic", "width:100%; height:100%; display:block;")
@@ -1306,6 +1307,18 @@ def _change(film, s):
     return (kind, secs) if kind != "cut" else None
 
 
+def _timed_videos(markup, sid, start, span):
+    """Give each <video> in a scene's markup the timing HyperFrames plays it by: an id, and the scene's start and length
+    in film time (a clip starts at the top of its scene). Returns (markup, whether there was a video)."""
+    n = [0]
+
+    def one(m):
+        n[0] += 1
+        return f'<video id="{sid}-clip{n[0]}" data-start="{start:g}" data-duration="{span:g}" '
+    out = [re.sub(r"<video ", one, m) for m in markup]
+    return out, n[0] > 0
+
+
 def index_file(film, slots):
     spec, L = film.spec, film.look
     parts, css, tl = [], [], []
@@ -1321,9 +1334,21 @@ def index_file(film, slots):
         change_in = _change(film, s) if i > 0 and slots[i - 1][0]["type"] != "html" else None
         change_out = _change(film, nxt) if nxt is not None and nxt["type"] != "html" else None
         sc = build_scene(film, s, start, i, change_in, change_out)
-        parts.append(f'      <section id="scene-{s["id"]}" class="clip scene" data-scene="{s["id"]}" data-start="{start:g}" '
-                     f'data-duration="{s["dur"] + (change_out[1] if change_out else 0):g}" data-track-index="1">\n        <div class="stage" data-layout-allow-overlap>\n'
-                     + "\n".join("          " + m for m in sc.markup) + "\n        </div>\n      </section>")
+        span = s["dur"] + (change_out[1] if change_out else 0)
+        markup, timed = _timed_videos(sc.markup, s["id"], start, span)
+        if timed:   # a clip is timed on its <video>, so its scene is not (HyperFrames: never both); the timeline shows and hides it
+            sel = json.dumps(f'[data-scene="{s["id"]}"]')
+            shown = [f"tl.set({sel},{{visibility:\"visible\"}},{start:g});"] if start > 0 else []
+            tl_vis = shown + [f"tl.set({sel},{{visibility:\"hidden\"}},{start + span:g});"]
+            head = (f'      <section id="scene-{s["id"]}" class="scene" data-scene="{s["id"]}"'
+                    + (' style="visibility:hidden"' if start > 0 else "") + ">")
+        else:
+            tl_vis = []
+            head = (f'      <section id="scene-{s["id"]}" class="clip scene" data-scene="{s["id"]}" data-start="{start:g}" '
+                    f'data-duration="{span:g}" data-track-index="1">')
+        parts.append(head + '\n        <div class="stage" data-layout-allow-overlap>\n'
+                     + "\n".join("          " + m for m in markup) + "\n        </div>\n      </section>")
+        sc.tl[:0] = tl_vis
         css += sc.css
         tl.append(f"      // {s['id']} ({s['type']}), {start:g}s\n" + "\n".join("      " + x for x in sc.tl))
     for a in spec.get("audio") or []:

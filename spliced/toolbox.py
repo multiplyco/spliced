@@ -46,7 +46,7 @@ API:
                              their pictures at /api/changelogs/<plugin>/pictures/<n>
   GET  /api/analytics        whether usage is shared from this machine, and what it holds (analytics.py)
   POST /api/analytics {event, props}   one usage event, kept only when the person shares usage
-  POST /api/analytics/choice {on: bool}   the person's choice (Settings, or the one-time ask)
+  POST /api/analytics/choice {on: bool}   the person's choice (Settings, or the one-time ask); {told: true}: a plug-in's notice was seen
   GET  /api/feedback   what goes with a report from this copy   POST /api/feedback {text, email?, ...}   Share feedback, sent on (feedback.py)
   GET  /api/fonts            the font families on this machine, and whether Google Fonts may be offered (spliced.json "google_fonts")
 Film previews: HyperFrames films are pages an agent wrote, so they are served by preview.py on a second port (its
@@ -927,9 +927,11 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, {"ok": True})
         if self.path == "/api/analytics/choice":
             # the person's choice, from Settings or the one-time ask: {on: true|false}. Theirs on this machine
-            # (~/.config/spliced/settings.json)
+            # (~/.config/spliced/settings.json). {told: true}: they saw a plug-in's notice that it is on (not a choice)
             if isinstance(body, dict) and isinstance(body.get("on"), bool):
                 analytics.choose(body["on"])
+            elif isinstance(body, dict) and body.get("told") is True:
+                analytics.told()
             return self._json(200, analytics.status(paths.CONFIG))
         if self.path == "/api/link-signin":
             # Settings, Links: {browser: "chrome"} turns a browser's sign-in on for links that need one, {browser: "off"} turns it off.

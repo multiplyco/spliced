@@ -106,6 +106,25 @@ class Analytics(unittest.TestCase):
             self.assertEqual(self.sent()[0]["properties"]["edition"], "acme")
             self.assertEqual(self.sent()[0]["properties"]["command"], "push", "a plug-in's command by its name")
 
+    def test_a_plugin_on_by_default_tells_once_and_a_no_stays_no(self):
+        hook = {"notice": "We collect anonymous analytics. Turn it off in Settings.", "properties": {"edition": "acme"}, "default_on": True}
+        with mock.patch.object(plugins, "analytics", lambda: hook):
+            s = analytics.status()
+            self.assertEqual((s["on"], s["chosen"], s["ask"], s["tell"]), (True, None, False, True), "on, and told rather than asked")
+            self.assertTrue(analytics.note("command", {"command": "push"}))
+            self.assertEqual(analytics.flush(), 1)
+            analytics.told()
+            s = analytics.status()
+            self.assertEqual((s["on"], s["tell"], s["chosen"]), (True, False, None), "told once; seeing it is not a choice")
+            for env in ({"DO_NOT_TRACK": "1"}, {"SPLICED_NO_ANALYTICS": "1"}, {"SPLICED_OFFLINE": "1"}):
+                with mock.patch.dict(os.environ, env):
+                    self.assertEqual((analytics.status()["on"], analytics.status()["tell"]), (False, False), env)
+            self.assertFalse(analytics.status({"analytics": False})["on"])
+            analytics.choose(False)
+            self.assertFalse(analytics.status()["on"], "a no is kept, default or not")
+            self.assertFalse(analytics.note("command", {"command": "push"}))
+        self.assertFalse(analytics.status()["on"], "without the plug-in, nothing was chosen to share")
+
     def test_the_count_of_copies_and_how_to_leave_it(self):
         self.assertTrue(analytics.count_on(), "counted unless a switch says no, whatever was chosen about usage")
         analytics.choose(False)

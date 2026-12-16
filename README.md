@@ -281,7 +281,8 @@ version runs on which system. Never your films, files, boards, words, links or k
 your project. It is off until you choose: the app asks once, and Settings, Usage analytics, or
 `spliced analytics on` / `off` changes it. It goes to PostHog's EU servers from the running app, under a random id
 that is forgotten when you stop. `DO_NOT_TRACK=1`, `SPLICED_NO_ANALYTICS=1` or `"analytics": false` in `spliced.json`
-keeps it off whatever was chosen. See [Settings](docs/search-and-settings.md).
+keeps it off whatever was chosen. An edition built on Spliced may have it on until you turn it off, and says so
+once. See [Settings](docs/search-and-settings.md).
 
 No analytics at all: `npx -y spliced-app setup my-films --no-analytics` (or `spliced setup --no-analytics`). Usage is
 never shared, the app doesn't ask, and the daily check for a newer version isn't counted. `spliced analytics off --all`

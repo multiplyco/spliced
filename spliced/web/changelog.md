@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.14.0 2026-12-16 -->
+
 ## References beside every scene of a new film
 2026-12-16
 *A new film has a place for a reference beside each scene, and the Library to borrow from fills the window.*

@@ -167,13 +167,19 @@ def cues_hash(cues):
 
 
 def newest_code(d, skip=("storyboard.json", "review.json")):
+    """When the film's code last changed. Hidden folders aren't its code: HyperFrames' .hyperframes/ (its lock files
+    come and go while Live preview runs) and anything a tool keeps beside the film (an agent's .venv). A file gone
+    between the listing and the look is passed by, so the film's screen and Share never fail on it."""
     t = 0
     for dp, dn, fn in os.walk(d):
-        dn[:] = [x for x in dn if x not in ("node_modules", "renders", "snapshots", "exports", "out", ".cache")]
+        dn[:] = [x for x in dn if not x.startswith(".") and x not in ("node_modules", "renders", "snapshots", "exports", "out")]
         for f in fn:
             if f in skip or f.startswith("."):
                 continue
-            t = max(t, os.path.getmtime(os.path.join(dp, f)))
+            try:
+                t = max(t, os.path.getmtime(os.path.join(dp, f)))
+            except OSError:
+                continue
     return t
 
 

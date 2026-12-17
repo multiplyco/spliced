@@ -37,5 +37,42 @@ print(json.dumps([a, b]))""")
         self.assertEqual(got, ["ready", "refused"])
 
 
+class NewestCode(unittest.TestCase):
+    """When a film's code last changed: its own files, never a hidden folder beside them, and never a crash when a file
+    goes while it is looked at (HyperFrames' lock files under .hyperframes/ come and go while Live preview runs)."""
+    def setUp(self):
+        import tempfile, shutil
+        self.d = tempfile.mkdtemp(prefix="spliced-newest-")
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+        sys.path.insert(0, support.TOOLS)
+        import film
+        self.film = film
+
+    def put(self, rel, t):
+        p = os.path.join(self.d, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, "w").close()
+        os.utime(p, (t, t))
+
+    def test_hidden_folders_are_not_the_film(self):
+        self.put("index.html", 1000)
+        self.put("compositions/open.html", 2000)
+        self.put(".hyperframes/video-state-lock/owner.pid-1.tmp", 9000)
+        self.put(".speech/.venv/lib/site.py", 9000)
+        self.assertEqual(self.film.newest_code(self.d), 2000)
+
+    def test_a_file_that_goes_mid_look_is_passed_by(self):
+        self.put("index.html", 1000)
+        self.put("compositions/gone.html", 5000)
+        real = os.path.getmtime
+        def flaky(p):
+            if p.endswith("gone.html"):
+                raise FileNotFoundError(p)
+            return real(p)
+        from unittest import mock
+        with mock.patch("os.path.getmtime", flaky):
+            self.assertEqual(self.film.newest_code(self.d), 1000)
+
+
 if __name__ == "__main__":
     unittest.main()

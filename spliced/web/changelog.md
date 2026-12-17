@@ -5,6 +5,15 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Share and the film screen stay up while a film plays Live
+2026-12-17
+*Share no longer says "Load failed", and the film screen no longer loses its film, while Live preview or your AI is busy in the film's folder.*
+
+The film screen asks Spliced about the film every few seconds. Spliced used to look through every file in the
+film's folder to answer, hidden ones included, and failed when one disappeared as it looked: Live preview's own
+working files come and go all the time. Now it looks only at the film's own files, so Share, the tracks and the
+Chat get their answer.
+
 <!-- release 1.15.0 2026-12-16 -->
 
 ## Remove a scene's reference

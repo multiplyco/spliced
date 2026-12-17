@@ -495,6 +495,13 @@ class Places(Base):
         line = next(l for l in out.splitlines() if "made/images/a-plate.png" in l)
         self.assertIn("made by Acme Images acme-2, $0.04", line)
         self.assertTrue(line.startswith("generated"))
+        self.make("image", "--file", self.sample("image"), "--prompt", "a shared plate")
+        # the Assets view's list (film.library_assets): the connector's file is generated, a file the person brought is not
+        r = subprocess.run([sys.executable, "-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import film; "
+                            "print(json.dumps([[a['file'], a['generated'], a['made']['provider']] for a in film.library_assets()['assets'] if 'made' in a]))",
+                            support.TOOLS], capture_output=True, text=True, timeout=60, env={**environ(), "SPLICED_PROJECT": self.root})
+        self.assertEqual(sorted(json.loads(r.stdout)), [["assets/made/images/a-shared-plate.png", False, "file"],
+                                                         ["remotion/public/films/demo/made/images/a-plate.png", True, "connector"]], r.stderr)
 
 
 # ---------------------------------------------------------------- money

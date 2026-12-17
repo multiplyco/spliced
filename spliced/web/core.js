@@ -183,6 +183,32 @@ SP.welcome = (on) => { if (on !== undefined) WELCOME = !!on; return WELCOME; };
 /** A toast like the app's own: {kind: "error"} for something that went wrong, "done" for something finished (the
     app tells most apart by their words when no kind is given), ms how long, actions [{label, run}]. */
 SP.toast = (msg, { kind, ms, actions } = {}) => window.crToast?.(msg, ms, actions, kind);
+/* Saving a file in the Mac app (a render, an export): the app saves it into Downloads and says how it went (SP.saved,
+   called by mac/Sources/Spliced/ProjectWindow.swift). macOS may not let the app into Downloads (Privacy & Security,
+   Files and Folders): that is said with the way to allow it, Save somewhere else, and the file where it is in the
+   project. SP.saving(name, file) tells it which project file a save is, for Show the file. In a browser the browser
+   saves it and none of this runs. */
+const SAVING = new Map();   // name -> the project file being saved
+SP.saving = (name, file) => { if (name && file) SAVING.set(name, file); };
+const privacy = { label: "Open Privacy Settings", title: "Privacy & Security, Files and Folders: let the app into your Downloads folder", run: () => NATIVE?.ask("openPrivacy") };
+SP.saved = (r = {}) => {
+  const file = SAVING.get(r.name);
+  SAVING.delete(r.name);
+  if (r.ok) { SP.toast(`Saved ${r.saved || r.name} to ${r.folder || "Downloads"}`, { kind: "done", ms: 3200 }); return; }
+  const actions = [...(r.why === "permission" ? [privacy] : []),
+    ...(r.url ? [{ label: "Save somewhere else…", title: "Choose a folder to save it in", run: () => NATIVE?.ask("saveAs", { url: r.url, name: r.name }) }] : []),
+    ...(file ? [{ label: "Show the file", title: `Show ${file} in Finder: it is in your project`, run: () => fetch("/api/reveal", { method: "POST", body: JSON.stringify({ path: file }) }) }] : [])];
+  SP.toast(r.why === "permission" ? `Couldn't save ${r.name || "the file"}: macOS hasn't let ${r.app || "the app"} into your Downloads folder`
+    : `Couldn't save ${r.name || "the file"}: ${r.message || "it stopped"}`, { kind: "error", ms: 20000, actions });
+};
+/** Before a save that comes later (Export renders first): may the app save into Downloads? Asking now brings macOS's
+    question up while the person is here, not minutes later; a no is said now, with the way to allow it. */
+SP.canSave = async () => {
+  if (!NATIVE) return true;
+  const r = await NATIVE.ask("downloadsAccess");
+  if (r && r.ok === false) SP.toast(`macOS hasn't let ${r.app || "the app"} into your Downloads folder. Allow it, or choose where to save when the film is ready`, { kind: "error", ms: 12000, actions: [privacy] });
+  return !r || r.ok !== false;
+};
 // The top row's own buttons: made once, and put back each time the app draws its tabs (SP.topItems(), app.js)
 const TOP = [];
 SP.topItem = ({ id, icon = "", label = "", title, onclick, after = "" }) => {

@@ -371,12 +371,19 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
         a.beginSheetModal(for: w) { completionHandler($0 == .alertFirstButtonReturn ? field.stringValue : nil) }
     }
 
-    // downloads (a render, an export): into Downloads, then shown in Finder
+    // downloads (a render, an export): into Downloads (or where the person chose, Save somewhere else), then shown in
+    // Finder, and the page told how it went (SP.saved in web/core.js): a save that fails is said, never left at "Saving…"
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
-        let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        if let from = download.originalRequest?.url, let picked = chosen.removeValue(forKey: from) {   // Save somewhere else: the Save panel already asked about replacing
+            try? FileManager.default.removeItem(at: picked)
+            downloads[ObjectIdentifier(download)] = picked
+            names[ObjectIdentifier(download)] = suggestedFilename
+            return completionHandler(picked)
+        }
+        let dir = Self.downloadsFolder
         var dest = dir.appendingPathComponent(suggestedFilename)
         let stem = dest.deletingPathExtension().lastPathComponent, ext = dest.pathExtension
         var n = 2
@@ -384,11 +391,50 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
             dest = dir.appendingPathComponent("\(stem) \(n)" + (ext.isEmpty ? "" : ".\(ext)")); n += 1
         }
         downloads[ObjectIdentifier(download)] = dest
+        names[ObjectIdentifier(download)] = suggestedFilename   // (the page knows a save by this name, SP.saving)
         completionHandler(dest)
     }
 
     func downloadDidFinish(_ download: WKDownload) {
-        if let dest = downloads.removeValue(forKey: ObjectIdentifier(download)) { NSWorkspace.shared.activateFileViewerSelecting([dest]) }
+        let name = names.removeValue(forKey: ObjectIdentifier(download))
+        guard let dest = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        if Self.standInDownloads == nil { NSWorkspace.shared.activateFileViewerSelecting([dest]) }
+        saved(["ok": true, "name": name ?? dest.lastPathComponent, "saved": dest.lastPathComponent, "folder": dest.deletingLastPathComponent().lastPathComponent])
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        let dest = downloads.removeValue(forKey: ObjectIdentifier(download))
+        let name = names.removeValue(forKey: ObjectIdentifier(download)) ?? dest?.lastPathComponent ?? download.originalRequest?.url?.lastPathComponent ?? ""
+        let intoDownloads = dest == nil || dest?.deletingLastPathComponent().standardizedFileURL == Self.downloadsFolder.standardizedFileURL
+        DispatchQueue.global(qos: .userInitiated).async {
+            let refused = intoDownloads && !Self.downloadsWritable()   // (macOS said no to the folder, rather than the file going wrong)
+            DispatchQueue.main.async {
+                self.saved(["ok": false, "name": name, "why": refused ? "permission" : "other", "message": error.localizedDescription,
+                            "url": download.originalRequest?.url?.absoluteString ?? "", "app": Self.appName])
+            }
+        }
+    }
+
+    /// The page hears how a save went: SP.saved({ok, name, saved, folder} or {ok: false, name, why, message, url, app}).
+    private func saved(_ result: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: result) else { return }
+        js("SP.saved?.(\(String(decoding: data, as: UTF8.self)))")
+    }
+
+    /// Downloads, or SPLICED_DOWNLOADS: a stand-in folder, for checks of this code (and nothing is shown in Finder then).
+    static var downloadsFolder: URL {
+        if let d = standInDownloads { return URL(fileURLWithPath: d, isDirectory: true) }
+        return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+    }
+    static let standInDownloads = ProcessInfo.processInfo.environment["SPLICED_DOWNLOADS"]
+    static var appName: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName")) as? String ?? "Spliced"
+    }
+    /// Whether this app may write into Downloads. macOS asks the person the first time (Privacy & Security, Files and
+    /// Folders), and waits for their answer here, so it is called off the main thread.
+    static func downloadsWritable() -> Bool {
+        let probe = downloadsFolder.appendingPathComponent(".spliced-\(UUID().uuidString)")
+        do { try Data().write(to: probe); try FileManager.default.removeItem(at: probe); return true } catch { return false }
     }
 
     /// Whether a message comes from the app's own page: its top frame, on this project's server. A frame inside it (a
@@ -473,6 +519,25 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
             answer(true)
         case "feedback":   // Share feedback (web/feedback.js): the app's side of a report, and a picture of the window now
             feedbackDetails { answer($0) }
+        case "downloadsAccess":   // Export pressed: may the app save into Downloads? Asked now, so macOS's question comes while the person is here
+            DispatchQueue.global(qos: .userInitiated).async {
+                let ok = Self.downloadsWritable()
+                DispatchQueue.main.async { answer(["ok": ok, "app": Self.appName]) }
+            }
+        case "openPrivacy":   // Privacy & Security, Files and Folders, where the person lets the app into Downloads
+            if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") { NSWorkspace.shared.open(u) }
+            answer(true)
+        case "saveAs":   // Save somewhere else: the same download (the one that failed), into a place the person picks
+            guard let w = window, let s = body["url"] as? String, let u = URL(string: s), u.scheme == "http", isOurs(u) else { return answer(false) }
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = (body["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? u.lastPathComponent
+            panel.canCreateDirectories = true
+            panel.beginSheetModal(for: w) { [weak self] r in
+                guard let self, r == .OK, let dest = panel.url else { return answer(false) }
+                chosen[u] = dest   // (decideDestination finds it by the request's address)
+                self.web.startDownload(using: URLRequest(url: u)) { [weak self] d in d.delegate = self }
+                answer(true)
+            }
         case "reveal":
             if let rel = body["path"] as? String {
                 let u = project.appendingPathComponent(rel).standardizedFileURL
@@ -486,6 +551,8 @@ extension ProjectWindowController: WKNavigationDelegate, WKUIDelegate, WKDownloa
 }
 
 private var downloads: [ObjectIdentifier: URL] = [:]
+private var names: [ObjectIdentifier: String] = [:]   // each download's own name, as the page asked for it
+private var chosen: [URL: URL] = [:]   // Save somewhere else: where the person chose, by the address being saved
 
 /// The page holds its message handler strongly; this keeps that from holding the window.
 private final class WeakHandler: NSObject, WKScriptMessageHandler {

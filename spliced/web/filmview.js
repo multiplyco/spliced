@@ -1808,8 +1808,9 @@ function paintExport() {
 function download(file) {
   const name = file.split("/").pop(), a = document.createElement("a");
   a.href = SP.downloadUrl(file); a.download = name; a.hidden = true;
+  SP.saving(name, file);   // (the app says where it went, or why it couldn't: SP.saved)
   document.body.append(a); a.click(); a.remove();
-  toast(SP.native ? `Saving ${name} to Downloads` : `Downloading ${name}`, 2600, null, "done");
+  toast(SP.native ? `Saving ${name}…` : `Downloading ${name}`, 2600);
 }
 let xSheet = null;
 const webLink = (x) => (x?.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="Open ${esc(x.url)}">${esc(x.link || "Learn more")}</a>` : "");
@@ -1874,6 +1875,7 @@ async function exportSheet() {
     if (go.disabled) return;
     const file = reuse(), choice = { resolution: size, ...(rows.length ? { options: { ...chosen } } : {}) };
     close();
+    SP.canSave();   // (in the app: macOS asks about Downloads now, while the person is here)
     if (file) download(file); else exportFilm(choice);
   };
 }

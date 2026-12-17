@@ -472,7 +472,7 @@ function toast(msg, ms = 1600, actions = null, kind = null) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   t.classList.toggle("err", kind ? kind === "error" : TOAST_ERR.test(String(msg)));
   t.classList.toggle("has-act", !!(actions && actions.length));
-  for (const a of actions || []) { const b = h(`<button>${esc(a.label)}</button>`); b.onclick = () => { t.classList.remove("show"); a.run(); }; t.append(b); }
+  for (const a of actions || []) { const b = h(`<button title="${esc(a.title || a.label)}">${esc(a.label)}</button>`); b.onclick = () => { t.classList.remove("show"); a.run(); }; t.append(b); }
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), actions && actions.length ? Math.max(ms, 4200) : ms);
 }
 window.crToast = (msg, ms, actions, kind) => toast(msg, ms, actions, kind);

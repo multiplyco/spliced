@@ -189,12 +189,13 @@ def spent_today(day=None):
 
 
 def money(v):
-    """$0.075, $1.50; "free"; "unknown"."""
+    """$0.075, $0.50, $1.50; "free"; "unknown"."""
     if v is None:
         return "unknown"
     if v == 0:
         return "free"
-    return "$" + (f"{v:.4f}".rstrip("0") if v < 1 else f"{v:.2f}")
+    s = f"{v:.4f}".rstrip("0") if v < 1 else f"{v:.2f}"
+    return "$" + (f"{v:.2f}" if len(s.split(".")[1]) < 2 else s)
 
 
 def gate(estimate, go_ahead):

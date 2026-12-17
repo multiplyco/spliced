@@ -160,7 +160,7 @@ class Listing(Base):
         self.assertIn("needs ELEVENLABS_API_KEY", out)
         self.assertIn("needs AI_GATEWAY_API_KEY", out)
         self.assertIn("always: your AI makes it, Spliced files it", out)
-        self.assertIn("A call is refused above $0.5", out)
+        self.assertIn("A call is refused above $0.50 unless the person says go ahead (--go-ahead); calls stop for the day at $5.00", out)
         code, out, err = self.make("list", "music", "--json")
         self.assertEqual(code, 0, err)
         data = json.loads(out)
@@ -516,7 +516,7 @@ class Money(Base):
         env = {"ELEVENLABS_API_KEY": EL_KEY, "SPLICED_MAKE_HOST_ELEVENLABS": s.url}
         code, out, err = self.make("music", "an epic score", "--seconds", "600", **env)
         self.assertEqual(code, 1)
-        self.assertIn("estimated at $1.50, above this project's ceiling of $0.5 for one call", err)
+        self.assertIn("estimated at $1.50, above this project's ceiling of $0.50 for one call", err)
         self.assertIn("--go-ahead", err)
         self.assertEqual(s.seen, [])
         code, out, err = self.make("music", "an epic score", "--seconds", "600", "--dry-run", **env)

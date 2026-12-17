@@ -273,14 +273,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
 
     def _hosted_why(self):
         """Hosted, the guard's question: "" to answer, or why not. The engine's own processes show the per-run key
-        (from this machine's own address only); everything else is shown to the plug-in's verifier
+        (from this machine's own address, sent straight to its own name: hosted.direct); everything else is shown to the plug-in's verifier
         (plugins.verify), whose identity is then who sent it (hosted.begin) for the length of the request. A film's
         page (the preview's origin, or none) still gets nothing, and a change or /api/ read must still come from the
         app's own page (SPLICED_PUBLIC_URL's origin, when set) or from no page at all."""
         if from_preview(self.headers):
             return "A film's page can't talk to Spliced"
         key = self.headers.get(hosted.LOCAL_HEADER) or ""
-        if key and LOCAL_KEY[0] and hosted.loopback(self.client_address[0]) and secrets.compare_digest(key.encode(), LOCAL_KEY[0].encode()):
+        own = {f"{n}:{self.server.server_port}" for n in LOCAL_NAMES}
+        if (key and LOCAL_KEY[0] and hosted.loopback(self.client_address[0]) and hosted.direct(self.headers, own)
+                and secrets.compare_digest(key.encode(), LOCAL_KEY[0].encode())):
             hosted.begin(None)
             return ""
         who = plugins.verify(hosted.request("app", self))

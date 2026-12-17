@@ -223,7 +223,10 @@ offers the switch, the settings and one plug-in point, and a hosting plug-in doe
 **The engine's own processes** (`spliced board`, `film render` handing a render to the app, `open --stop`) carry no
 signature. The server writes a key for its run into `.cache/server.json` (`local_key`, owner-only, kept across a
 restart) and lets in a request that shows it in `X-Spliced-Local` from this machine's own address
-(`hosted.local_headers`). Anything new that talks to the running server sends it the same way.
+(`hosted.local_headers`), sent straight to `127.0.0.1:<port>` or `localhost:<port>` (`hosted.direct`): one that names
+another `Host`, or that a proxy passed on (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `Via`), goes to the verifier
+like any other, key or not, so a host's proxy on the same machine can't make an outside request the engine's own.
+Anything new that talks to the running server sends the key the same way.
 
 **Who did something** (`by` in the state's log, a note's author, a scene approved) is the verified identity's name
 for the length of the request (`hosted.by`, `Handler._by`), whatever the page says. A request with the run key keeps

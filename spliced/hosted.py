@@ -155,6 +155,20 @@ def loopback(addr):
         return False
 
 
+# What a proxy adds to a request it passes on. The engine's own processes ask this machine themselves, and send none.
+PASSED_ON = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "Via")
+
+
+def direct(headers, names):
+    """Did this request come straight to one of this machine's own names (names: {"127.0.0.1:8765", ...}), with no
+    proxy in between? The engine's own processes ask http://127.0.0.1:<port> themselves. A host whose proxy reaches
+    the server over this machine's own address would look local by its peer alone: its requests name the public
+    address, or say they were passed on, so they never count as the engine's own, run key or not."""
+    if (headers.get("Host") or "").strip().lower() not in names:
+        return False
+    return not any(headers.get(h) for h in PASSED_ON)
+
+
 def local_headers(info):
     """The header the engine's own processes send to the running server, from .cache/server.json as read (a dict):
     {LOCAL_HEADER: key} when the server is hosted, else {}."""

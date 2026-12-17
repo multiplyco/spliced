@@ -199,8 +199,16 @@ class Signed(Hosted):
         self.assertTrue(key and len(key) >= 32)
         mode = stat.S_IMODE(os.stat(os.path.join(self.root, ".cache", "server.json")).st_mode)
         self.assertEqual(mode, 0o600, "only the server's own user can read the key")
-        self.assertEqual(self.req("GET", "/api/info", headers={"X-Spliced-Local": key}, gate=None)[0], 200)
-        self.assertEqual(self.req("GET", "/api/info", headers={"X-Spliced-Local": key[:-1] + "x"}, gate=None)[0], 403)
+        local = {"Host": f"127.0.0.1:{self.port}"}   # the engine's own processes ask this machine by its own name
+        self.assertEqual(self.req("GET", "/api/info", headers={**local, "X-Spliced-Local": key}, gate=None)[0], 200)
+        self.assertEqual(self.req("GET", "/api/info", headers={**local, "X-Spliced-Local": key[:-1] + "x"}, gate=None)[0], 403)
+        # a host's proxy on this machine reaches the server over its own address too: what it passes on is never the
+        # engine's own, even with the key (sent to the public name, or marked as passed on)
+        self.assertEqual(self.req("GET", "/api/info", headers={"X-Spliced-Local": key}, gate=None)[0], 403, "the public name")
+        for passed in ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "Via"):
+            self.assertEqual(self.req("GET", "/api/info", headers={**local, "X-Spliced-Local": key, passed: "203.0.113.9"}, gate=None)[0], 403, passed)
+        # with the host's signature it is the signed person's request, key or not
+        self.assertEqual(self.req("GET", "/api/info", headers={"X-Spliced-Local": key, "X-Forwarded-For": "203.0.113.9"})[0], 200)
         r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "board", "boards"],
                            capture_output=True, text=True, timeout=60,
                            env={**{k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}, "SPLICED_HOSTED": "1"})
@@ -276,7 +284,7 @@ class Restart(Hosted):
         self.assertEqual((now["pid"], now["port"], now["local_key"]), (pid, self.port, key), "the same process (exec), port and key")
         self.assertEqual(json.loads(boot[len("window.SPLICED = "):].rstrip().rstrip(";"))["preview"], before, "the preview keeps its address")
         self.assertEqual(self.req("GET", "/api/info", gate=None)[0], 403)
-        self.assertEqual(self.req("GET", "/api/info", headers={"X-Spliced-Local": key}, gate=None)[0], 200)
+        self.assertEqual(self.req("GET", "/api/info", headers={"Host": f"127.0.0.1:{self.port}", "X-Spliced-Local": key}, gate=None)[0], 200)
 
 
 class NoPublicUrl(Hosted):

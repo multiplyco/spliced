@@ -8,6 +8,7 @@ SPLICED_PICKER is a stand-in, and the desktop endpoints are refused before they 
 import http.client, io, json, os, socket, stat, subprocess, sys, tempfile, time, unittest
 from contextlib import redirect_stderr
 from unittest import mock
+from urllib.parse import quote
 
 import support
 
@@ -168,10 +169,14 @@ class Signed(Hosted):
         code, h, _ = self.req("GET", "/api/events")
         self.assertEqual((code, h.get("content-type")), (200, "text/event-stream"))
         self.assertEqual(self.req("GET", "/api/events", gate=None)[0], 403)
-        video = next(os.path.join(dp, f)[len(self.root) + 1:] for dp, _, fs in os.walk(os.path.join(self.root, "reference")) for f in fs if f.endswith(".mp4"))
-        code, h, body = self.req("GET", "/project/" + video, headers={"Range": "bytes=0-9"})
-        self.assertEqual((code, len(body)), (206, 10))
-        self.assertEqual(self.req("GET", "/project/" + video, headers={"Range": "bytes=0-9"}, gate=None)[0], 403)
+        # every video in reference/, as a browser asks for one (a name with spaces and brackets is percent-encoded)
+        videos = sorted(os.path.join(dp, f)[len(self.root) + 1:] for dp, _, fs in os.walk(os.path.join(self.root, "reference")) for f in fs if f.endswith(".mp4"))
+        self.assertTrue(videos)
+        for video in videos:
+            at = "/project/" + quote(video)
+            code, h, body = self.req("GET", at, headers={"Range": "bytes=0-9"})
+            self.assertEqual((code, len(body)), (206, 10), video)
+            self.assertEqual(self.req("GET", at, headers={"Range": "bytes=0-9"}, gate=None)[0], 403, video)
         self.assertEqual(self.req("POST", "/api/uploads", b"GIF89a", headers={"X-Filename": "a.gif"}, gate=None)[0], 403)
 
     def test_each_desktop_endpoint_says_it_is_off(self):

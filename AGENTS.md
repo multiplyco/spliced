@@ -20,6 +20,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/projects.py` | The projects this person has opened (kept with their settings, `~/.config/spliced/`): `spliced projects`, and the app's Settings, Workspace (`/api/projects`; the app calls a project a workspace, and New workspace makes one by name in `~/Spliced`, `projects.place_for`) |
 | `spliced/locate.py`, `paths.py` | Which folder is the project, and where everything in it is. The only place that knows |
 | `spliced/toolbox.py` | The server: `/app/` (the web app), `/project/<path>` (media only), `/api/` |
+| `spliced/hosted.py` | Hosted mode (`SPLICED_HOSTED=1`): the settings, what is off, the verified identity of the request being answered. Section "Hosted mode and extension points" below |
 | `spliced/bring.py`, `web/missing.js` | A video the app can't play, said for what it is (`/api/media`): not on this machine, and where it belongs, or here but unreadable. A plug-in that keeps the file elsewhere (`missing_media`, `bring_media`) brings it when it is opened, with its progress in the player |
 | `spliced/handoff.py` | The server restarting in place (new code, or `spliced.json` changed): the requests it took are answered first, and its ports stay open across it, so none is cut or refused |
 | `spliced/toolbox_state.py`, `board.py` | Boards, reviews, moments: named operations on `library/state.json` |
@@ -180,6 +181,73 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 - **Check before you say it works:** `python3 -m unittest discover tests` and `uv run tests/smoke.py`. A change
   to the app is looked at in a browser, not only tested.
 - No em dashes in any copy or docs.
+
+## Hosted mode and extension points
+
+Spliced can be served to a team from a machine that isn't any of theirs (a container per team, its ports on public
+addresses), behind a host whose gateway signs every request it forwards. The engine names no host and no vendor: it
+offers the switch, the settings and one plug-in point, and a hosting plug-in does the rest. Everything is in
+`spliced/hosted.py`; with the switch off, nothing changes and `tests/` runs as before.
+
+**The switch.** `SPLICED_HOSTED=1`, read like every `SPLICED_*` setting (`paths.env`; `hosted.on()`).
+
+**The settings** (only read when hosted):
+
+| Setting | What |
+| --- | --- |
+| `SPLICED_HOST` | The address the app's server binds. Default `127.0.0.1`; `0.0.0.0` for every address. The engine's own processes reach it on `127.0.0.1`, so a bind must include it |
+| `SPLICED_PORT` | The app's port, from the first start (locally it is only read across a restart). `--port` still wins |
+| `SPLICED_PUBLIC_URL` | Where the person's browser reaches the app (`https://team.example.com/`). The page's address in `.cache/server.json`, the only page that may frame a film, and the only `Origin` a change may come from. Unset: any `Origin` the browser marks same-origin |
+| `SPLICED_PREVIEW_HOST` | The address the film preview binds. Default: `SPLICED_HOST` |
+| `SPLICED_PREVIEW_PORT` | The film preview's port, from the first start. It is never moved to another port when taken: previews are off instead |
+| `SPLICED_PREVIEW_URL` | Where the browser reaches the film preview, on another origin than the app's (a same-origin address is ignored). The page is given `<SPLICED_PREVIEW_URL><token>/`. Without it, or without `SPLICED_PUBLIC_URL`, live previews are off and the app works on |
+| `SPLICED_TRASH` | As before, where a deleted film goes. Hosted and unset: `.cache/deleted-films/` in the project |
+
+**The verifier** is the plug-in point `verify(request)` (`plugins.verify`, `docs/plugins.md`):
+
+- `request` is `{"server": "app" | "preview", "method", "path"` (with its query, as sent)`, "headers"` (lower-case
+  names; a header sent twice is joined with `", "`)`, "client"` (the peer's address)`}`. It is a copy; the body is
+  never read before it is asked, so a signature over the body is the gateway's to check.
+- It returns the identity of who sent it: a table with at least `"name"` (cleaned to one line of up to 80
+  characters). Other fields are kept for the length of the request (`hosted.who()`). `None`, `False`, anything
+  without a name, or an exception: refused with 403.
+- Fail closed. Hosted with no plug-in that defines it, or more than one, every request is refused (said once on the
+  server's error output). Nothing of a request or an answer is logged, only the kind of trouble (`its verify failed
+  (RuntimeError)`).
+- It replaces the localhost `Host` and `Origin` rules, it doesn't stack on them: the `Host` is a public name. Still
+  refused after it says yes: anything from a film's page (`Origin: null`, the preview's origin), a cross-site
+  `Sec-Fetch-Site`, and a change or `/api/` read whose `Origin` isn't `SPLICED_PUBLIC_URL`'s.
+- It is asked for every request to both servers: the page, its scripts, event streams, uploads, a video's byte
+  ranges, `/project/` media and every plug-in route. Keep it quick.
+
+**The engine's own processes** (`spliced board`, `film render` handing a render to the app, `open --stop`) carry no
+signature. The server writes a key for its run into `.cache/server.json` (`local_key`, owner-only, kept across a
+restart) and lets in a request that shows it in `X-Spliced-Local` from this machine's own address
+(`hosted.local_headers`). Anything new that talks to the running server sends it the same way.
+
+**Who did something** (`by` in the state's log, a note's author, a scene approved) is the verified identity's name
+for the length of the request (`hosted.by`, `Handler._by`), whatever the page says. A request with the run key keeps
+what it says (`claude`, `browser`).
+
+**Switched off when hosted**, each with a short JSON answer (403, `{"error": "...", "hosted": true}`, `hosted.OFF`):
+`/api/pick-folder`, `/api/reveal`, `/api/projects/new`, `/api/projects/open`, `/api/connect`, `/api/fonts` (this
+machine's font families; Google Fonts still work), `/api/link-signin`. `plugins.allows("folder")` and `"finder"` are
+`False` (skills from this computer's folders, Open the film's folder, Show in Finder). The doctor leaves out what
+belongs to a person's computer: chat apps, lean Claude Code sessions, the app's code folders and the GitHub sign-in.
+The page is told (`/api/info` and `/api/boot.js` say `"hosted": true`, `SP.hosted`) and hides those controls: Show
+in Finder, Add a folder, Connect your AI, Links, the workspace switcher. A browser is never opened. Deleting a film
+moves it to `.cache/deleted-films/` in the project, never a hard delete.
+
+**Keys.** Hosted, a key in the environment wins over one in the project's `.env` (`apikeys.value`, which every tool
+that calls a service reads through: voice, stock). Locally each reads as before (voice: `.env` first; stock: the
+environment first).
+
+**What a hosting plug-in must do:** define `verify(request)` and check the gateway's signature in it (and that the
+`Host` is the one it expects); start the server with `SPLICED_HOSTED=1`, `SPLICED_HOST`, `SPLICED_PORT`,
+`SPLICED_PUBLIC_URL`, and for live previews `SPLICED_PREVIEW_PORT` and `SPLICED_PREVIEW_URL` on a separate origin
+whose requests the gateway signs too; put the team's service keys in the environment; keep `.cache/server.json`
+readable only inside the container; and set `SPLICED_NO_UPDATE_CHECK` if the engine's version is pinned. The engine
+never needs a private key: only the plug-in holds what checks a signature.
 
 ## The Spliced brand (the app)
 

@@ -32,6 +32,7 @@ class Hosted(unittest.TestCase):
     stand-in verifier answers."""
     WHERE = (GATE, STANDIN)
     MODE = "header"
+    DROP = ()   # settings left out
 
     @classmethod
     def setUpClass(cls):
@@ -50,6 +51,8 @@ class Hosted(unittest.TestCase):
                     "SPLICED_HOST": "127.0.0.1", "SPLICED_PORT": str(cls.port), "SPLICED_PREVIEW_PORT": str(cls.pport),
                     "SPLICED_PUBLIC_URL": APP_URL, "SPLICED_PREVIEW_URL": PREVIEW_URL, "SPLICED_PICKER": "false",
                     "GATE_MODE": cls.MODE, "GATE_LOG": cls.log})
+        for k in cls.DROP:
+            env.pop(k, None)
         # no --port: hosted, SPLICED_PORT names it
         cls.proc = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "toolbox.py"), "--no-open"], env=env,
                                     stdout=subprocess.DEVNULL, stderr=cls.err)
@@ -238,6 +241,19 @@ class Restart(Hosted):
         self.assertEqual(json.loads(boot[len("window.SPLICED = "):].rstrip().rstrip(";"))["preview"], before, "the preview keeps its address")
         self.assertEqual(self.req("GET", "/api/info", gate=None)[0], 403)
         self.assertEqual(self.req("GET", "/api/info", headers={"X-Spliced-Local": key}, gate=None)[0], 200)
+
+
+class NoPublicUrl(Hosted):
+    """Without SPLICED_PUBLIC_URL the app's own page is the name the request was sent to; another site's is refused."""
+    DROP = ("SPLICED_PUBLIC_URL",)
+
+    def test_another_sites_page_is_still_refused(self):
+        op = {"ops": []}
+        self.assertEqual(self.req("POST", "/api/ops", op, headers={"Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(self.req("GET", "/api/state", headers={"Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(self.req("POST", "/api/ops", op, headers={"Origin": "http://app.example.test"})[0], 200)
+        boot = self.req("GET", "/api/boot.js")[2].decode()
+        self.assertIn('"preview": null', boot, "no live previews without the app's public address to frame them")
 
 
 class NoVerifier(Hosted):

@@ -288,8 +288,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return "Spliced only answers requests its host has signed"
         if self.command not in ("GET", "HEAD") or self.path.startswith("/api/"):
             origin, site = self.headers.get("Origin"), (self.headers.get("Sec-Fetch-Site") or "").lower()
-            mine = hosted.origin(hosted.public_url())
-            if (origin is not None and mine and origin.strip().lower() != mine) or site not in ("", "same-origin", "none"):
+            # the app's own page: SPLICED_PUBLIC_URL's origin, or else the name the request was sent to
+            public = hosted.origin(hosted.public_url())
+            ok = lambda o: o.strip().lower() == public if public else urlsplit(o.strip()).netloc.lower() == (self.headers.get("Host") or "").strip().lower()
+            if (origin is not None and not ok(origin)) or site not in ("", "same-origin", "none"):
                 return "Spliced only takes requests from its own page"
         hosted.begin(who)
         return ""

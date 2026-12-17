@@ -1,0 +1,2 @@
+[spliced.plugins]
+maker = maker_plugin.plugin

@@ -1,0 +1,4 @@
+Metadata-Version: 2.1
+Name: maker-plugin
+Version: 0.0.0
+Summary: A made-up Spliced plug-in for the tests of spliced make (tests/test_make.py)

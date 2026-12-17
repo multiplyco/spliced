@@ -79,7 +79,7 @@ class Mcp(unittest.TestCase):
     def test_tools_are_described_well_enough_to_call(self):
         tools = self.call("tools/list")["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], ["project_info", "library_search", "library_scene", "board_read", "collection_read", "board_edit", "show_in_app", "film_status", "film_context", "film_compile", "film_edit", "film_check", "film_guide", "film_notes",
-                                                     "film_note", "film_mark", "film_refs", "film_new", "film_cut", "film_take", "film_rename", "film_delete", "folders", "profile", "film_sheet", "film_render", "film_voice", "reference_add", "reference_remove", "reference_restore", "film_kit", "film_model", "import_folder", "imports", "uploads", "agents_context", "library_build"])
+                                                     "film_note", "film_mark", "film_refs", "film_new", "film_cut", "film_take", "film_rename", "film_delete", "folders", "profile", "film_sheet", "film_render", "film_voice", "make_list", "make", "make_file", "reference_add", "reference_remove", "reference_restore", "film_kit", "film_model", "import_folder", "imports", "uploads", "agents_context", "library_build"])
         for t in tools:
             self.assertGreater(len(t["description"]), 40, t["name"])
             self.assertEqual(t["inputSchema"]["type"], "object", t["name"])
@@ -93,7 +93,7 @@ class Mcp(unittest.TestCase):
         tools = {t["name"]: t for t in self.call("tools/list")["result"]["tools"]}
         self.assertEqual({n for n, t in tools.items() if t["annotations"]["readOnlyHint"]},
                          {"project_info", "library_search", "library_scene", "board_read", "collection_read", "film_status", "film_context",
-                          "film_check", "film_guide", "film_notes", "film_sheet", "film_model", "agents_context"})
+                          "film_check", "film_guide", "film_notes", "film_sheet", "film_model", "agents_context", "make_list"})
         for t in tools.values():
             a = t["annotations"]
             self.assertTrue(a["title"], t["name"])

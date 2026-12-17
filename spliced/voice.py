@@ -143,10 +143,9 @@ def status(slug):
 
 # ---------- record ----------
 def api_key():
-    for line in open(os.path.join(ROOT, ".env")) if os.path.exists(os.path.join(ROOT, ".env")) else []:
-        m = re.match(r"\s*ELEVENLABS_API_KEY\s*=\s*['\"]?([^'\"\s]+)", line)
-        if m: return m.group(1)
-    return os.environ.get("ELEVENLABS_API_KEY")
+    """The ElevenLabs key: the project's .env first, then the environment; hosted, the environment first (apikeys.value)."""
+    import apikeys
+    return apikeys.value("ELEVENLABS_API_KEY", env_first=False) or None
 
 
 def tts(text, voice, seed):

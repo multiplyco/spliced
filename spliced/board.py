@@ -45,6 +45,7 @@ picks up the file within ~2s). SPLICED_OFFLINE=1 forces the file path.
 import argparse, json, os, sys, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hosted
 import paths
 import profiles
 import toolbox_state as ts
@@ -60,6 +61,13 @@ def _url():
 
 
 URL = _url()
+
+
+def open_url(path, data=None, timeout=10):
+    """A request to the running app, as urlopen would make it: hosted, with the per-run key the server wrote into
+    .cache/server.json (hosted.local_headers), since the engine's own commands carry no signature."""
+    heads = {**({"Content-Type": "application/json"} if data is not None else {}), **hosted.local_headers(hosted.local_info())}
+    return urllib.request.urlopen(urllib.request.Request(URL + path, data=data, headers=heads, method="POST" if data is not None else "GET"), timeout=timeout)
 BY = paths.env("BY", "claude")                     # SPLICED_BY: who the changes are signed as
 
 
@@ -72,7 +80,7 @@ def server():
     if paths.env("OFFLINE"):  # SPLICED_OFFLINE=1: never talk to a running toolbox, work on state.json
         return None
     try:
-        with urllib.request.urlopen(URL + "/api/info", timeout=1.5) as r:
+        with open_url("/api/info", timeout=1.5) as r:
             info = json.load(r)
     except (urllib.error.URLError, OSError, ValueError):
         return None
@@ -104,9 +112,8 @@ def bring_first(name):
 
 
 def post(path, payload):
-    req = urllib.request.Request(URL + path, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with open_url(path, json.dumps(payload).encode(), timeout=10) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
         sys.exit(f"error: {json.load(e).get('error', e)}")
@@ -114,7 +121,7 @@ def post(path, payload):
 
 def state():
     if server():
-        with urllib.request.urlopen(URL + "/api/state", timeout=5) as r:
+        with open_url("/api/state", timeout=5) as r:
             return ts.normalise(json.load(r))
     return ts.load()
 

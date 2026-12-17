@@ -106,7 +106,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -132,7 +132,9 @@ import skillstore
 import connect
 import preview
 import handoff
+import hosted
 import remove_reference
+import secrets
 import shlex
 import shutil
 import socket
@@ -185,6 +187,7 @@ def publish(payload):
 
 LOCAL_NAMES = ("localhost", "127.0.0.1", "[::1]")
 PREVIEW = [None]   # the film preview's server (preview.py), on its own port
+LOCAL_KEY = [None]   # hosted: the key the engine's own processes show (hosted.LOCAL_HEADER), in .cache/server.json
 
 
 def from_preview(headers):
@@ -194,9 +197,12 @@ def from_preview(headers):
     origin = (headers.get("Origin") or "").strip().lower()
     if origin == "null":
         return True
-    if not PREVIEW[0]:
+    if hosted.on():   # the preview's public address (hosted.preview_url), whether or not it is serving
+        there = {hosted.origin(hosted.preview_url())} - {""}
+    elif not PREVIEW[0]:
         return False
-    there = {f"http://{n}:{PREVIEW[0].server_port}" for n in LOCAL_NAMES}
+    else:
+        there = {f"http://{n}:{PREVIEW[0].server_port}" for n in LOCAL_NAMES}
     ref = urlsplit(headers.get("Referer") or "")
     return origin in there or f"{ref.scheme}://{ref.netloc}".lower() in there
 WEB_REAL = os.path.realpath(paths.WEB)
@@ -242,10 +248,14 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         """Only this machine's own Spliced pages and command line may talk to the server; called first in every do_*.
         Host must be localhost on our port (so a web page can't reach us through a domain it points at 127.0.0.1).
         Anything that changes something, and every /api/ read, must also come from our own page or from no page at
-        all (board.py, curl): another site's page sends its Origin and a cross-site Sec-Fetch-Site, and is refused."""
+        all (board.py, curl): another site's page sends its Origin and a cross-site Sec-Fetch-Site, and is refused.
+        Hosted (hosted.py), the localhost rules are replaced by the plug-in's verifier: _hosted_why."""
+        hosted.end()   # (this thread's last request said nothing about this one)
         own = {f"{n}:{self.server.server_port}" for n in LOCAL_NAMES}
         why = ""
-        if (self.headers.get("Host") or "").strip().lower() not in own:
+        if hosted.on():
+            why = self._hosted_why()
+        elif (self.headers.get("Host") or "").strip().lower() not in own:
             why = "Spliced only answers on localhost"
         elif from_preview(self.headers):
             why = "A film's page can't talk to Spliced"   # the film preview's origin (preview.py) gets nothing here, not even a picture
@@ -260,6 +270,40 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         else:
             self._json(403, {"error": why})
         return False
+
+    def _hosted_why(self):
+        """Hosted, the guard's question: "" to answer, or why not. The engine's own processes show the per-run key
+        (from this machine's own address only); everything else is shown to the plug-in's verifier
+        (plugins.verify), whose identity is then who sent it (hosted.begin) for the length of the request. A film's
+        page (the preview's origin, or none) still gets nothing, and a change or /api/ read must still come from the
+        app's own page (SPLICED_PUBLIC_URL's origin, when set) or from no page at all."""
+        if from_preview(self.headers):
+            return "A film's page can't talk to Spliced"
+        key = self.headers.get(hosted.LOCAL_HEADER) or ""
+        if key and LOCAL_KEY[0] and hosted.loopback(self.client_address[0]) and secrets.compare_digest(key.encode(), LOCAL_KEY[0].encode()):
+            hosted.begin(None)
+            return ""
+        who = plugins.verify(hosted.request("app", self))
+        if not who:
+            return "Spliced only answers requests its host has signed"
+        if self.command not in ("GET", "HEAD") or self.path.startswith("/api/"):
+            origin, site = self.headers.get("Origin"), (self.headers.get("Sec-Fetch-Site") or "").lower()
+            mine = hosted.origin(hosted.public_url())
+            if (origin is not None and mine and origin.strip().lower() != mine) or site not in ("", "same-origin", "none"):
+                return "Spliced only takes requests from its own page"
+        hosted.begin(who)
+        return ""
+
+    def _desktop(self):
+        """Hosted, a desktop endpoint (hosted.OFF) answers with a short sentence instead: True when it did."""
+        said = hosted.refusal(urlsplit(self.path).path)
+        if said:
+            self._json(*said)
+        return bool(said)
+
+    def _by(self, body, default):
+        """Who did this, as the change records it: the verified identity when hosted, else what the page said."""
+        return hosted.by(body.get("by") if isinstance(body, dict) else None, default)
 
     def list_directory(self, path):  # no folder listings: the app never asks for one
         self.send_error(404)
@@ -317,7 +361,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return None
 
     def do_GET(self):
-        if not self._guard() or self._moved():
+        if not self._guard() or self._moved() or self._desktop():
             return
         if self.path == "/api/state":
             with LOCK:
@@ -326,7 +370,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             with LOCK:
                 return self._json(200, {"root": ROOT, "rev": STATE[0]["rev"], "live_tabs": LIVE[0], "boards": list(STATE[0]["boards"]),
                                         "plugins": {"loaded": [n for n, _ in plugins.loaded()], "web": plugins.web(), "problems": plugins.problems()},
-                                        "allows": plugins.allowed()})
+                                        "allows": plugins.allowed(), "hosted": hosted.on()})
         if self.path == "/api/feedback":   # what goes with a report from this copy, shown before it is sent (feedback.py)
             import feedback
             return self._json(200, feedback.about())
@@ -338,7 +382,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     "preview": PREVIEW[0].url if PREVIEW[0] else None,   # where the film preview serves (preview.py, its secret in the address): Build frames HyperFrames films from there
                     "folders": paths.reload_folders(),   # how the project sorts its films, boards and assets (spliced folders)
                     "allows": plugins.allowed(),   # what a plug-in may have turned off: stock, a generated voice (SP.allows)
-                    "engine": paths.ENGINE}   # what the project's films are made with: a reference's build brief says how (SP.filmBrief)
+                    "engine": paths.ENGINE,
+                    "hosted": hosted.on()}   # served to a team from elsewhere (hosted.py): what only a person's own computer has is hidden   # what the project's films are made with: a reference's build brief says how (SP.filmBrief)
             if os.path.isfile(os.path.join(WEB_REAL, "intro.mp4")):  # the introduction film, when the app ships one: the welcome plays it
                 boot["intro"] = "/app/intro.mp4"
                 if os.path.isfile(os.path.join(WEB_REAL, "intro.jpg")):   # the frame it shows before it plays
@@ -653,7 +698,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 b = self._body() or {}
                 with LOCK:
                     if b.get("reply"):   # the person's answer on a note the AI replied to: it goes with the next notes sent
-                        film.update_pin(pm.group(1), pm.group(2), reply=str(b["reply"])[:2000], by=str(b.get("by") or "person"))
+                        film.update_pin(pm.group(1), pm.group(2), reply=str(b["reply"])[:2000], by=self._by(b, "person"))
                         b = {k: v for k, v in b.items() if k == "sent"}
                         if not b:
                             return self._json(200, self._pins(pm.group(1)))
@@ -677,7 +722,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             body = self._body() or {}
             patch = {k: v for k, v in body.items() if k in ("status", "review", "copy", "vo", "refs")}
             with LOCK:
-                p = film.update_beat(m.group(1), m.group(2), patch, by=str(body.get("by") or "person"))
+                p = film.update_beat(m.group(1), m.group(2), patch, by=self._by(body, "person"))
                 if ("copy" in patch or "vo" in patch) and str(body.get("by") or "person") == "person":
                     p = film.words_edited(m.group(1), m.group(2))
                 return self._json(200, p)
@@ -696,7 +741,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         return self._json(200, it)
 
     def do_POST(self):
-        if not self._guard():
+        if not self._guard() or self._desktop():
             return
         if urlsplit(self.path).path == "/api/assets/upload":
             # A file of the person's own into a film (Assets' Upload): the raw file as the body, X-Filename and X-Film (url-encoded)
@@ -835,7 +880,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if pm:
             try:
                 with LOCK:
-                    film.add_pin(pm.group(1), float(body.get("t", 0)), body.get("note", ""), by=str(body.get("by") or "person"),
+                    film.add_pin(pm.group(1), float(body.get("t", 0)), body.get("note", ""), by=self._by(body, "person"),
                                  render=body.get("render"), x=body.get("x"), y=body.get("y"), end=body.get("end"))
                     return self._json(200, self._pins(pm.group(1)))
             except (KeyError, ValueError, TypeError) as e:
@@ -905,7 +950,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(400, {"error": str(e).strip("'\"")})
         if self.path == "/api/ops":
             ops = body.get("ops") or []
-            by, client = str(body.get("by") or "browser"), body.get("client")
+            by, client = self._by(body, "browser"), body.get("client")
             with LOCK:
                 try:
                     ops = ts.expand_bring(ops, STATE[0])   # (board.bring: another workspace's board, brought here)
@@ -1102,7 +1147,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             if not target.startswith("#/"):
                 return self._json(400, {"error": "target is an app route like #/boards/<name> or #/scene/<film>/<sNN>"})
             with LOCK:
-                publish({"type": "focus", "target": target, "by": str(body.get("by") or "claude"), "note": body.get("note", "")})
+                publish({"type": "focus", "target": target, "by": self._by(body, "claude"), "note": body.get("note", "")})
             return self._json(200, {"ok": True})
         rm = re.fullmatch(r"/api/references/([a-z0-9-]+)/restore", urlsplit(self.path).path)
         if rm:   # put back a film removed from the library (remove_reference.restore): open tabs reload with it
@@ -1149,10 +1194,11 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     r = film.delete_film(fm.group(1), STATE[0])
                     ops = r.pop("ops")
                     if ops:
-                        new, _, summary = ts.apply(STATE[0], ops, by="browser")
+                        by = self._by(None, "browser")
+                        new, _, summary = ts.apply(STATE[0], ops, by=by)
                         STATE[0] = new
                         ts.save(new)
-                        publish({"type": "state", "rev": new["rev"], "by": "browser", "client": None, "summary": summary})
+                        publish({"type": "state", "rev": new["rev"], "by": by, "client": None, "summary": summary})
                 return self._json(200, r)
             except KeyError as e:
                 return self._json(404, {"error": str(e).strip("'\"")})
@@ -1161,7 +1207,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         rm = re.fullmatch(r"/api/references/([a-z0-9-]+)", urlsplit(self.path).path)
         if rm:   # take a reference film out of the library, with all its scenes (remove_reference.remove; kept to restore)
             try:
-                r = remove_reference.remove(rm.group(1), by="browser")
+                r = remove_reference.remove(rm.group(1), by=self._by(None, "browser"))
                 with LOCK:
                     library_changed()
                 return self._json(200, r)
@@ -1226,7 +1272,7 @@ def pick_folder(what):
 def cli(*args, root=None, timeout=300, env=None):
     """Run a `spliced` command on a project as its own process, as the Mac app does: (ok, what it printed). env adds to
     the environment it runs in."""
-    env = {**{k: v for k, v in os.environ.items() if k not in ("SPLICED_RESTARTED", "SPLICED_PORT", "SPLICED_PARENT_PID", "SPLICED_FOLDER", "SPLICED_PROJECT")}, **(env or {})}
+    env = {**{k: v for k, v in os.environ.items() if k not in ("SPLICED_RESTARTED", "SPLICED_PORT", "SPLICED_PARENT_PID", "SPLICED_FOLDER", "SPLICED_PROJECT", "SPLICED_LOCAL_KEY")}, **(env or {})}
     try:
         r = subprocess.run([sys.executable, paths.tool("cli"), *(["--project", root] if root else []), *args], env=env, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as e:
@@ -1402,7 +1448,8 @@ def running():
         if int(info["pid"]) == os.getpid():
             return None
         os.kill(int(info["pid"]), 0)
-        with urllib.request.urlopen(f"http://127.0.0.1:{int(info['port'])}/api/info", timeout=1.5) as r:
+        req = urllib.request.Request(f"http://127.0.0.1:{int(info['port'])}/api/info", headers=hosted.local_headers(info))   # (hosted: the per-run key)
+        with urllib.request.urlopen(req, timeout=1.5) as r:
             return info if os.path.realpath(str(json.load(r).get("root") or "")) == os.path.realpath(ROOT) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -1412,8 +1459,12 @@ def announce(port, url):
     """Say where this project is served, so its command line (spliced board) and the Mac app find it on any port."""
     os.makedirs(paths.CACHE, exist_ok=True)
     tmp = paths.SERVER_FILE + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump({"port": port, "url": url, "pid": os.getpid(), "root": ROOT, "preview": PREVIEW[0].server_port if PREVIEW[0] else None}, f)
+    info = {"port": port, "url": url, "pid": os.getpid(), "root": ROOT, "preview": PREVIEW[0].server_port if PREVIEW[0] else None}
+    if LOCAL_KEY[0]:   # hosted: what the engine's own processes show the server (hosted.local_headers)
+        info["local_key"] = LOCAL_KEY[0]
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # owner only, from the first byte
+    with os.fdopen(fd, "w") as f:
+        json.dump(info, f)
     os.replace(tmp, paths.SERVER_FILE)
 
     def gone():
@@ -1453,6 +1504,8 @@ def restart():
     if HTTPD[0]:
         os.environ["SPLICED_PORT"] = str(HTTPD[0].server_address[1])   # come back on the port the tabs are on
         handoff.pass_on(HTTPD[0], "SPLICED_LISTEN_FD")
+    if LOCAL_KEY[0]:   # hosted: the same key, so a command that read .cache/server.json still gets in
+        os.environ["SPLICED_LOCAL_KEY"] = LOCAL_KEY[0]
     if PREVIEW[0]:   # and the film previews where the tabs' frames are
         os.environ["SPLICED_PREVIEW_PORT"], os.environ["SPLICED_PREVIEW_TOKEN"] = str(PREVIEW[0].server_port), PREVIEW[0].token
         handoff.pass_on(PREVIEW[0], "SPLICED_PREVIEW_FD")
@@ -1471,7 +1524,7 @@ PORT_FILE = os.path.join(paths.CACHE, "port")
 def port_free(port):
     """Nothing answers on this port and it can be bound: free for us."""
     try:
-        with socket.create_connection(("127.0.0.1", port), timeout=0.25):
+        with socket.create_connection(("127.0.0.1", port), timeout=0.25):   # (hosted on every address: 127.0.0.1 answers too)
             return False   # something is listening (on this address or on every address)
     except OSError:
         pass
@@ -1480,7 +1533,7 @@ def port_free(port):
             # as the server itself binds: a port just let go (this project stopped a moment ago) counts as free,
             # so a quick stop and start comes back on the same port and the page keeps what it remembers
             t.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            t.bind(("127.0.0.1", port))
+            t.bind((hosted.host(), port))
         return True
     except OSError:
         return False
@@ -1648,6 +1701,13 @@ if __name__ == "__main__":
     threading.Thread(target=watch_uploads, daemon=True).start()
     threading.Thread(target=watch_code, daemon=True).start()
     threading.Thread(target=send_usage, daemon=True).start()
+    if hosted.on():   # served to a team from elsewhere (hosted.py): no browser is opened here, and requests are signed
+        a = a + ["--no-open"]
+        LOCAL_KEY[0] = (paths.env("LOCAL_KEY") if restarted else None) or secrets.token_urlsafe(32)
+        os.environ.pop("SPLICED_LOCAL_KEY", None)
+        if len(plugins.verifiers()) != 1:
+            print("Spliced: hosted mode is on, but " + ("no plug-in verifies requests" if not plugins.verifiers() else "more than one plug-in verifies requests")
+                  + ": every request will be refused.", file=sys.stderr, flush=True)
     live = running()
     if live and not restarted:   # this project is already served (the Mac app, another terminal): use that one
         print(f"Spliced: already running for this project at {live['url']}", flush=True)
@@ -1656,11 +1716,12 @@ if __name__ == "__main__":
         sys.exit(0)
     # the port: the one asked for, the one a restart came from, or this project's own (the last it had, else a free one)
     named = int(a[a.index("--port") + 1]) if "--port" in a and a.index("--port") + 1 < len(a) and a[a.index("--port") + 1].isdigit() else None
-    port = named or (int(paths.env("PORT")) if restarted and str(paths.env("PORT") or "").isdigit() else None) or pick_port()
-    url = f"http://localhost:{port}/app/"
+    # (hosted: SPLICED_PORT from the first start, the port the host forwards)
+    port = named or (int(paths.env("PORT")) if restarted and str(paths.env("PORT") or "").isdigit() else None) or hosted.port("PORT") or pick_port()
+    url = (hosted.public_url() + "app/") if hosted.public_url() else f"http://localhost:{port}/app/"
     for tries in range(40):  # after a self-restart the old socket can take a moment to let go
         try:
-            httpd = handoff.adopt(Server, ("127.0.0.1", port), Handler, "SPLICED_LISTEN_FD")   # (after a restart: the same socket)
+            httpd = handoff.adopt(Server, (hosted.host(), port), Handler, "SPLICED_LISTEN_FD")   # (after a restart: the same socket)
             break
         except OSError:
             if restarted and tries < 39:
@@ -1671,7 +1732,7 @@ if __name__ == "__main__":
     refresh_skills()
     HTTPD[0] = httpd
     # the film preview's own origin: HyperFrames films run there, never beside /api/ (preview.py)
-    PREVIEW[0] = preview.start(port, int(paths.env("PREVIEW_PORT")) if restarted and str(paths.env("PREVIEW_PORT") or "").isdigit() else 0,
+    PREVIEW[0] = preview.start(port, int(paths.env("PREVIEW_PORT")) if restarted and str(paths.env("PREVIEW_PORT") or "").isdigit() else hosted.port("PREVIEW_PORT") or 0,
                                paths.env("PREVIEW_TOKEN") if restarted else None)
     announce(port, url)
     projects.note(ROOT)   # so another project's app can offer this one (the sidebar's menu of projects)

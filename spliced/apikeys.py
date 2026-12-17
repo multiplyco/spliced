@@ -48,6 +48,26 @@ def _allowed(x):
     return plugins.allows(x["for"]) if x.get("for") else True
 
 
+def _from_file(env):
+    """A key's value in the project's .env, or "" (quotes and `export ` taken off)."""
+    for l in _lines():
+        k, eq, v = l.strip().partition("=")
+        if eq and not l.lstrip().startswith("#") and k.strip().removeprefix("export ").strip() == env:
+            return v.strip().strip("'\"")
+    return ""
+
+
+def value(env, env_first=None):
+    """A key's value, for the tool that calls the service: from the environment or the project's .env. Which one
+    wins: hosted (hosted.py), always the environment, where the host puts the team's keys; otherwise env_first says
+    (True: the environment, as stock does; False: .env, as voice does). Never printed, logged or answered."""
+    import hosted
+    if hosted.on() or env_first is None:
+        env_first = hosted.on() or bool(env_first)
+    got = [os.environ.get(env, ""), _from_file(env)]
+    return next((v for v in (got if env_first else got[::-1]) if v), "")
+
+
 def status():
     """Every key Spliced knows and may use here, and whether this project has it: names and state only."""
     have = _names()

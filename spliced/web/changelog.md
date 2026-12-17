@@ -5,6 +5,16 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Export says where your film went, or why it couldn't save it
+2026-12-17
+*In the Mac app, a film that can't be saved into Downloads is said at once, with the way to fix it, never left at "Saving".*
+
+macOS asks before an app may save into your Downloads folder. The Mac app now asks the moment you press **Export**,
+so the question comes while you're there, not minutes later when the render is done. If the app isn't allowed in,
+it says so and offers **Open Privacy Settings**. If a save fails anyway, the message says why, with **Save somewhere
+else…** to pick a folder yourself and **Show the file** to find the film where it already is, in your project. When
+it works, it says **Saved** and the folder.
+
 ## Share and the film screen stay up while a film plays Live
 2026-12-17
 *Share no longer says "Load failed", and the film screen no longer loses its film, while Live preview or your AI is busy in the film's folder.*

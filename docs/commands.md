@@ -63,6 +63,7 @@ A [plug-in](plugins.md) you have installed beside Spliced can add commands of it
 | `spliced motion` | Check that a film's motion comes from its motion profile |
 | `spliced moves` | Rebuild the library's film of the kit's own moves |
 | `spliced model [<file>]` | [3D models](3d.md) for films (a `.glb` from Blender): what one holds (its parts, animations and size) and what to fix before it renders. With no file, every model in the project |
+| `spliced make` | [Generated media](make.md), one way: a voice-over, music, a sound effect, a picture, a video clip or a 3D model from whichever provider the project can use (a service with a key, your AI's connector, a tool on this machine, a file you bring), filed in the film with what made it. `list`, `--dry-run` for the estimate, `--file` to file one |
 | `spliced voice` | Voice-over line by line |
 | `spliced sound` | A film's sound taken apart: music, voice and effects on the beat grid |
 | `spliced soundkit` | Make a film's sound: stems, score, UI sounds, loudness |

@@ -41,6 +41,10 @@ Every name below is optional. Spliced's own modules are importable by their plai
 | `bring_media(path, progress)` | Bring that file into the project at `path`, calling `progress(done, total)` in bytes as it comes. Raise with a sentence when it can't. Run by Spliced in a thread of its own, one per file, only after `missing_media` said `can_bring` |
 | `allows(capability)` | Whether something Spliced offers may be used here: `"stock"` (pictures and footage from the free libraries), `"voice"` (a voice made by a service), `"delete"` (deleting a film: `False` takes **Delete film…** out of the menus, and `spliced film delete` and its route refuse), `"folder"` (`False` takes **Open the film's folder** out of the Studio card menu, the film's ⋯ menu and ⌘K) or `"finder"` (`False` takes **Show the render in Finder** out of those menus; Export still shows the file it saved). `"folder"` and `"finder"` change only the page. `False` turns it off: `spliced stock` and the `/api/stock/` routes refuse with a sentence, the Assets view searches only the project's own files, Settings and Setup don't offer its keys, and `spliced voice record` (and `voice file` of a read that isn't `--source recording`) refuses. With no plug-in, or a capability it doesn't know, everything is allowed. Asked each time, so the answer may change while Spliced runs. Below |
 | `rendered(path, info)` | A render has finished. Below |
+| `MAKE_PROVIDERS` | More providers for [`spliced make`](make.md), in the shape of Spliced's own: one with the same kind and id as Spliced's replaces it. Below |
+| `make_order(kind, ids)` | The order a kind's providers are tried and offered in (`"connector"` and `"file"` among them). An id left out isn't offered. Below |
+| `before_make(info)` | Asked before `spliced make` makes or files anything: a sentence refuses it, `None` lets it go on. Below |
+| `made(info)` | `spliced make` filed a file: what, from where, and its estimated cost. Below |
 | `renamed(slug, title)` | A film has a new title, from the app, `spliced film rename` or an agent. `slug` is the same as before: only what the film is called changed. A failure is said, and the title stays |
 | `chat_entry(app)` | What a chat app (`"claude-desktop"`, `"cursor"`, `"codex"`) runs for Spliced's tools, in place of the project's own MCP server: `{"name": "acme", "command": "/path/to/acme", "args": ["mcp"], "env": {}}`, one entry for every project, such as a bridge to the plug-in's own hosted tools. `spliced connect <app>` (and the app's Connect your AI) then writes that entry and takes every project's own (`spliced-<project>`) out, so the chat app has one Spliced. `None` keeps the project's own. The first plug-in that gives one decides |
 | `install_hint(program)` | How to get a program the machine lacks (`"node"`, `"yt-dlp"`, `"ffmpeg"`): a command, or a sentence that starts with a capital. For `node` it is offered where Homebrew isn't there to do it; for `yt-dlp` and `ffmpeg` it comes first, so a plug-in that keeps its own copy first on `PATH` names its own way, in Setup and when an import stops for want of one |
@@ -104,6 +108,48 @@ With a row there, the film is always rendered, and what was picked reaches `rend
 | `batch`, `row` | For a HyperFrames `--batch` render: the folder's project path and the row the video was made from; `None` otherwise (and `version` is `None`) |
 
 `info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `path` is the video's absolute path. The plug-in may change the file: write a new one beside it and `os.replace` it, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and a film's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
+
+## Generated media
+
+[`spliced make`](make.md) tries a kind's providers in order. A plug-in can add one, replace one, reorder or drop them, be asked before each one is used, and hear what was made. A host that runs Spliced for a team uses these to put its own keys and meter in front of every call.
+
+A provider is a table (Spliced's own are in `spliced/makers.py`):
+
+```python
+def compose(req, send):
+    ans = send("POST", "/v2/compose", body={"description": req["prompt"], "seconds": req.get("seconds") or 10})
+    return {"data": ans["body"], "model": "acme-composer-1", "seed": None, "amount": {"seconds": req.get("seconds") or 10}}
+
+MAKE_PROVIDERS = [{
+    "id": "acme-music", "kind": "music", "tier": "service", "name": "Acme Music",
+    "service": "acme-music", "key": "ACME_MUSIC_KEY",
+    "host": "https://music.acme.example", "auth": ("Authorization", "Bearer {key}"),
+    "model": "acme-composer-1", "licence": "Acme's terms",
+    "estimate": lambda req: (0.01, "a flat cent a piece"),   # US dollars, or None when unknown
+    "make": compose,
+}]
+```
+
+- `kind` is `voice`, `music`, `effect`, `image`, `video` or `3d`; `tier` is `service` (Spliced calls it) or `local` (it runs on this machine). Your AI's connector and a file you bring are Spliced's own, for every kind.
+- A provider with a `key` names the https `host` its key goes to, and `auth`, how it is sent. `make(req, send)` never sees the key: `send(method, path, body=None, query=None, headers=None, timeout=180)` sends one request to that host only, adds the key in its header, follows no redirect, and raises with a sentence when the provider refuses. One with a key and no https host is left out and said on the error output of `spliced make`; a request that sets the key's own header is refused.
+- `SPLICED_MAKE_HOST_<SERVICE>` in the environment (`SPLICED_MAKE_HOST_ACME_MUSIC`) sends a service's requests to another address, such as a host's own proxy that swaps in the real key and meters the call. It is https, or http on this machine only.
+- `estimate(req)` says what a call costs before it is made: `(0.01, "how")`, or `None` for unknown. `ready(req)`, when there is one, returns why it can't be used here, or `None`.
+- `make` returns `{"data": bytes, "model", "seed", "voice", "amount": {"seconds": 30}}`. Spliced checks the bytes are the kind's sort of file, files them and writes the record.
+
+`make_order(kind, ids)` gets the ids in Spliced's order and returns them in the plug-in's: `["acme-music", "connector", "file"]`. An answer that isn't a list of the ids it was given is left out and said.
+
+`before_make(info)` is asked before anything is made or filed, a `--dry-run` too:
+
+| Key | What it holds |
+| --- | --- |
+| `kind`, `provider`, `tier`, `service`, `model` | What is about to be used |
+| `estimate_usd`, `basis` | What Spliced estimates it costs, and how (`None` when unknown; for a file brought in, what `--cost` said) |
+| `film` | The film it is for, or `""` |
+| `dry_run` | `True` for `--dry-run`: nothing will be made |
+
+Return a sentence to refuse it ("Your team's budget for pictures is used up this month."): the person and their AI see it as it is. `None` lets it go on. A `before_make` that fails refuses too, with a sentence that names the plug-in: a host that can't say yes to spending says no. Spliced's own ceiling for one call and for a day still apply.
+
+`made(info)` is told after a file is filed: the same keys without `dry_run`, plus `amount` (`{"seconds": 30}`, `{"characters": 120}` or `{"images": 1}`) and `file`, its project path. A failure is said on the command's error output, and the file stays. The prompt is not passed to either hook.
 
 ## A file that isn't here
 

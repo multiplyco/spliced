@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.16.0 2026-12-17 -->
+
 ## Export says where your film went, or why it couldn't save it
 2026-12-17
 *In the Mac app, a film that can't be saved into Downloads is said at once, with the way to fix it, never left at "Saving".*

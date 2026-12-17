@@ -146,7 +146,7 @@ class Base(unittest.TestCase):
         return self.register("remotion", "src", "films", "demo", "assets.json")
 
     def made(self, kind="images", film="demo"):
-        d = self.p("remotion", "public", "films", film, "made", kind)
+        d = self.p("remotion", "public", "films", film, *(("audio", "takes") if kind == "music" else ("made", kind)))
         return sorted(os.listdir(d)) if os.path.isdir(d) else []
 
 
@@ -267,7 +267,7 @@ class Requests(Base):
         self.assertEqual((r["method"], r["path"], r["headers"]["xi-api-key"]), ("POST", "/v1/music", EL_KEY))
         self.assertEqual(s.json(), {"prompt": "a calm piano bed", "music_length_ms": 12000, "model_id": "music_v1", "force_instrumental": True})
         self.assertIn("takes no seed here", out)
-        m = self.demo_register()["films/demo/made/music/a-calm-piano-bed.mp3"]["made"]
+        m = self.demo_register()["films/demo/audio/takes/a-calm-piano-bed.mp3"]["made"]
         self.assertEqual((m["seed"], m["amount"], m["estimate_usd"]), (None, {"seconds": 12.0}, 0.03))
 
     def test_elevenlabs_effect(self):
@@ -604,7 +604,7 @@ class Plugin(Base):
         self.assertEqual((r["path"], r["headers"]["authorization"]), ("/v2/compose", f"Bearer {ACME_KEY}"))
         self.assertNotIn("xi-api-key", r["headers"])
         self.assertEqual(acme.json(), {"description": "a jingle", "seconds": 8.0})
-        e = self.demo_register()["films/demo/made/music/a-jingle.mp3"]
+        e = self.demo_register()["films/demo/audio/takes/a-jingle.mp3"]
         self.assertEqual((e["source"], e["model"], e["made"]["provider"], e["made"]["estimate_usd"]), ("acme-music", "acme-composer-1", "elevenlabs-music", 0.01))
 
     def test_a_recipe_that_would_send_its_key_in_the_clear_is_left_out(self):
@@ -662,7 +662,7 @@ class Plugin(Base):
         self.assertEqual(before["hook"], "before_make")
         self.assertFalse(before["dry_run"])
         self.assertEqual((after["hook"], after["kind"], after["provider"], after["tier"], after["model"], after["amount"], after["file"]),
-                         ("made", "music", "elevenlabs-music", "service", "music_v1", {"seconds": 20.0}, "remotion/public/films/demo/made/music/calm.mp3"))
+                         ("made", "music", "elevenlabs-music", "service", "music_v1", {"seconds": 20.0}, "remotion/public/films/demo/audio/takes/calm.mp3"))
         self.assertAlmostEqual(after["estimate_usd"], 0.05)
         self.assertNotIn(EL_KEY, json.dumps(self.log()))
         code, out, err = self.pmake("image", "--file", self.sample("image"), "--from", "Acme Images", "--cost", "0.02")
@@ -700,8 +700,8 @@ class Bring(Base):
                 self.assertEqual((e["made"]["kind"], e["made"]["tier"], e["made"]["provider"], e["made"]["seed"], e["made"]["estimate_usd"], e["made"]["cost_basis"]),
                                  (kind, "connector", "connector", 5, 0.2, "said by whoever filed it"))
                 self.assertEqual(self.demo_register()[res["key"]], e)
-                folder = make.KINDS[kind]["folder"]
-                self.assertTrue(res["file"].startswith(f"remotion/public/films/demo/made/{folder}/"))
+                folder = "audio/takes" if kind == "music" else "made/" + make.KINDS[kind]["folder"]
+                self.assertTrue(res["file"].startswith(f"remotion/public/films/demo/{folder}/"), res["file"])
                 if kind == "3d":
                     self.assertIsInstance(res["model_problems"], list)
                 code, out, err = self.make(kind, "--file", self.sample(kind), "--json")

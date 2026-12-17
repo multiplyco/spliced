@@ -49,10 +49,10 @@ spliced make voice --file ~/Desktop/line-3.wav --film launch      # your own rec
 
 ## What made it
 
-The file lands in the film's folder, under `made/<kind>/` (with no `--film`, in the project's `assets/made/`). Nothing is ever replaced: a new file gets a name of its own. Its record goes into the film's `assets.json`, the same list `spliced film assets` and the Assets view read, so there is one place that says what made each file:
+The file lands in the film's folder, under `made/<kind>/` (with no `--film`, in the project's `assets/made/`). Music for a Remotion film goes to `audio/takes/`, where `spliced soundkit` reads music takes: give it the take's id with `--name`. Nothing is ever replaced: a new file gets a name of its own. Its record goes into the film's `assets.json`, the same list `spliced film assets` and the Assets view read, so there is one place that says what made each file:
 
 ```json
-"films/launch/made/music/a-calm-piano-bed.mp3": {
+"films/launch/audio/takes/a-calm-piano-bed.mp3": {
   "source": "elevenlabs",
   "label": "a calm piano bed",
   "model": "music_v1",

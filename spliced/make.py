@@ -421,7 +421,7 @@ def place(kind, film):
 
 def _place(kind, film):
     """(folder for the file, the register (assets.json), its key for a file, film label). A film is a Remotion film
-    (remotion/public/films/<slug>/made/<kind>/, register remotion/src/films/<slug>/assets.json, keys under
+    (remotion/public/films/<slug>/made/<kind>/, music in audio/takes/ where soundkit reads takes, register remotion/src/films/<slug>/assets.json, keys under
     remotion/public) or a HyperFrames film or cut (<its folder>/assets/made/<kind>/, register <its folder>/assets.json,
     keys inside assets/). No film: the project's assets/made/<kind>/, register assets/assets.json."""
     sub = ("made", KINDS[kind]["folder"])
@@ -437,6 +437,8 @@ def _place(kind, film):
         src = ""
     if src and os.path.dirname(src) == os.path.realpath(paths.FILMS) and os.path.isdir(src):
         pub = os.path.realpath(paths.PUBLIC)
+        if kind == "music":   # a Remotion film's music takes are where `spliced soundkit` reads them (the kit's SOUND.md)
+            sub = ("audio", "takes")
         return (paths.inside(paths.PUBLIC_FILMS, film, *sub), os.path.join(src, "assets.json"),
                 lambda p: os.path.relpath(p, pub).replace(os.sep, "/"), film, NOTE)
     import film as films

@@ -91,7 +91,7 @@ on its own, and labels and data can be set to tell the beat.
 
 ## 7. Footage and generated images
 
-- **Real footage first** (`spliced stock search`), generated only where nothing real fits, and never for anything
+- **Real footage first** (`spliced stock search`), generated (`spliced make`) only where nothing real fits, and never for anything
   with words, patterns or a graphic style (those are code, 3D or a script).
 - **3D is code too**: an object, a product or a logo in space is three.js on the film's clock (`docs/THREE.md`), from a
   model made in Blender or shapes made in code. A film can be 3D throughout when the brief asks; in a mostly flat

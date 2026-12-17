@@ -88,8 +88,8 @@ it: read what was tried and do something else.
 
 **The script.** Each beat's on-screen words and voice-over line are `copy` and `vo` in storyboard.json; the film's
 Words foldout shows them, and the person edits them there. When you change the words in the film, update `copy` /
-`vo` too. When you generate a still or clip, or pull stock footage, record it in the film's `assets.json` so the
-Assets view shows it.
+`vo` too. A generated still, clip, sound or model comes in through `spliced make` and stock through `spliced stock
+get`: both record it in the film's `assets.json`, which the Assets view shows.
 
 ## Sessions (every call re-reads the whole conversation)
 
@@ -192,9 +192,11 @@ with timings always from the film's motion profile.
   progress from the profile (`m.camera`, `m.move`), like everything else.
 - **Real footage first** for what code can't draw (places, hands at work, nature): `spliced stock search "<query>"
   --kind video|photo`, then `spliced stock get <id> --film <slug>`, which records author and licence. Avoid shots
-  where a recognisable person or brand is the subject. Generate only when nothing real fits and the person has a
-  generator connected (any image or video model your AI can reach), never anything with words or a graphic style, and
-  propose the prompts before spending credits. With no generator, code and real footage are the whole palette.
+  where a recognisable person or brand is the subject. Generate only when nothing real fits, never anything with
+  words or a graphic style, and propose the prompts first: `spliced make image|video "<prompt>" --film <slug>
+  --dry-run` says the provider and cost, or, with no service, the choices (your own connector, then `spliced make
+  <kind> --file <f> --from <service> --prompt "..." --film <slug>`). `--go-ahead` only with the person's yes. Never
+  stock in place of what they asked to be generated. With no generator, code and real footage are the whole palette.
 - **Voice-over is optional.** A film with no voice carries its words on screen: say so and go on, never block on it.
   When there is one, the board's `vo` lines are the script. Keep about 150 words a minute; time beats to the read
   (`spliced voice`). Three ways to get the reads, whichever the person has:
@@ -205,6 +207,7 @@ with timings always from the film's motion profile.
     `film_voice` action `file`), which levels them (and, for ElevenLabs, cuts the lead-in away).
   - *The person reads it themselves:* one audio file a line, filed with
     `spliced voice file <slug> <line> <file> --plain --source recording`.
+  - A single read outside the script (a scratch line, a tag): `spliced make voice "<line>" --film <slug>`.
 
   Then `spliced voice fit <slug>`. The project's voice is spliced.json `"voice"` (`provider`, `name`, and for
   ElevenLabs `voice_id` and `model_id`).
@@ -213,8 +216,8 @@ with timings always from the film's motion profile.
 
 Follow `remotion/docs/SOUND.md`: ask for the direction first (or take it from the film's profile), then music takes split into
 stems and arranged to the cuts (drums alone from the first click, then bass, then the band), and the shared UI kit
-placed on the film's cues. Music can come from any generator your AI is connected to, from a track the person has the
-rights to, or be left out: SOUND.md section 2 says how each is filed. The UI kit ships with Spliced and needs no service.
+placed on the film's cues. Music can come from `spliced make music` (a key, or your own connector and `--file`), from
+a track the person has the rights to, or be left out: SOUND.md section 2 says how each is filed. The UI kit ships with Spliced and needs no service.
 
 ```bash
 spliced soundkit takes <slug>     # measure the takes, split stems, flag vocals or quiet drums

@@ -367,7 +367,11 @@ built from those scenes, and films in production. `spliced.json` holds its setti
 - Tags come only from `library/TAXONOMY.md`. `INDEX.md` and every `breakdown.md` are generated: edit `breakdown.json`,
   then run `{cli} library`.
 - Without a shell, the same is offered as MCP tools: the server is `spliced`, registered in `.mcp.json`.
-{plugins}- Service keys (ElevenLabs, footage libraries) are the person's: they add them in Spliced's Settings, Service keys, or with
+- Generated media (a voice-over line, music, a sound effect, a picture, a clip, a 3D model) comes in one way:
+  `{cli} make <kind> "<what>" --film <slug> --dry-run` says the provider and cost (or the choices, with none), and the
+  same without `--dry-run` files it with what made it; what your own connector made is filed with `--file --from`.
+  `--go-ahead` only with the person's yes.
+{plugins}- Service keys (ElevenLabs, AI Gateway, footage libraries) are the person's: they add them in Spliced's Settings, Service keys, or with
   `{cli} keys set <service>` in their own terminal. Never open, print, copy or ask for `.env` or a key; `{cli} keys`
   says which are set.
 {code}{end}

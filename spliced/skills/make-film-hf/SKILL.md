@@ -73,7 +73,8 @@ does it do what the storyboard says, at its times, in the profile? Then mark it 
 - **3D** is `Spliced.three` (`film guide 3d`): models from Blender (`spliced model <file>` says their parts and clips),
   SVGs made solid, finishes, camera shots. One stage can be a whole world, and a film can be 3D throughout.
 - **Pictures, clips, models, music** are files in the film's folder (`assets/...`). No URLs: put the file there first
-  (stock: `spliced stock`; the person's own: ask them to drop it in, or `spliced uploads`).
+  (generated: `spliced make <kind> "<prompt>" --film <slug>`, `--dry-run` first, which also files what your own
+  connector made with `--file`; stock: `spliced stock`; the person's own: ask them to drop it in, or `spliced uploads`).
 
 ## A film from a reference
 

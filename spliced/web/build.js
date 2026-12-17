@@ -258,7 +258,7 @@ async function renderList(main, keepFilter = false) {
     const here = sketched.filter((b) => !byFolder || (b.folder || "") === (folder || ""));
     if (byFolder && !items.length && !here.length && Folders.filter() === "") continue;   // (an empty folder shows when it's the one asked for)
     if (byFolder) {
-      main.append(h(`<h2 class="bx-group" title="${esc(tip)}">${esc(label)}<span>${items.length + here.length}</span>${folder ? `<button class="bx-gfinder" title="Show ${esc(folder)}/ in Finder">${icon("folder-open")}</button>` : ""}</h2>`));
+      main.append(h(`<h2 class="bx-group" title="${esc(tip)}">${esc(label)}<span>${items.length + here.length}</span>${folder && SP.allows("finder") ? `<button class="bx-gfinder" title="Show ${esc(folder)}/ in Finder">${icon("folder-open")}</button>` : ""}</h2>`));
       main.lastElementChild.querySelector(".bx-gfinder")?.addEventListener("click", () => reveal(folder, "open"));
     }
     if (!items.length && !here.length) {

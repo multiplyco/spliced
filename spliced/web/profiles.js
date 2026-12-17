@@ -262,6 +262,7 @@ function googleFace(family, text) {
   document.head.append(l);
 }
 async function fontLists() {
+  if (!fonts && SP.hosted) fonts = { installed: [], google: SPLICED.google_fonts };   // hosted: the server's own fonts aren't the person's
   if (!fonts) { try { fonts = await (await fetch("/api/fonts")).json(); } catch { fonts = { installed: [], google: false }; } }
   if (!gfList && googleOK()) { try { gfList = (await (await fetch("google-fonts.json")).json()).families; } catch { gfList = []; } }
   return { installed: fonts.installed || [], google: googleOK() ? gfList || [] : null };

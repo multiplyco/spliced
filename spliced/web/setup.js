@@ -125,7 +125,7 @@ function paint(main, d) {
   main.innerHTML = "";
   const head = h(`<div class="view-head"><h1>Setup</h1><span class="meta">What Spliced can do on this machine, for ${esc(d.project)}</span><span class="spacer"></span>
     <button class="icon-btn sm" data-a="again" title="Run the checks again">${icon("rotate-cw")}Check again</button>
-    <button class="icon-btn sm" data-a="connect" title="Give the agents that open this folder, and the chat apps on this machine, Spliced's tools">${icon("link-2")}Connect your AI…</button>
+    ${SP.hosted ? "" : `<button class="icon-btn sm" data-a="connect" title="Give the agents that open this folder, and the chat apps on this machine, Spliced's tools">${icon("link-2")}Connect your AI…</button>`}
     <button class="icon-btn sm ${next ? "primary" : ""}" data-a="prompt" title="Copy a request for your AI: it does the installing, one step at a time">${icon("sparkles")}Copy for your AI</button></div>`);
   const page = h(`<div class="set su"></div>`);
   page.append(h(next

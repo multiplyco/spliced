@@ -315,6 +315,9 @@ def sender(r, limit=MAX_BYTES):
         if body is not None:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
             h["Content-Type"] = "application/json"
+        cap = os.environ.get("SPLICED_MAKE_TIMEOUT", "")   # a host (or a test) may hold every call to fewer seconds
+        if cap.replace(".", "", 1).isdigit() and float(cap) > 0:
+            timeout = min(timeout, float(cap))
         req = urllib.request.Request(url, data=data, headers=h, method=method)
         try:
             with _OPENER.open(req, timeout=timeout) as resp:
@@ -326,13 +329,15 @@ def sender(r, limit=MAX_BYTES):
                 said = e.read(20_000)
             except Exception:  # noqa: BLE001
                 said = b""
+            finally:
+                e.close()
             raise MakeError(hide(_refusal(r, e.code, said))) from None
         except (socket.timeout, TimeoutError):
-            raise MakeError(f"{r['name']} didn't answer within {timeout} s. Nothing was filed (the service may still count the call).") from None
+            raise MakeError(f"{r['name']} didn't answer within {timeout:g} s. Nothing was filed (the service may still count the call).") from None
         except (urllib.error.URLError, ConnectionError, OSError) as e:
             why = getattr(e, "reason", e)
             if isinstance(why, (socket.timeout, TimeoutError)):
-                raise MakeError(f"{r['name']} didn't answer within {timeout} s. Nothing was filed (the service may still count the call).") from None
+                raise MakeError(f"{r['name']} didn't answer within {timeout:g} s. Nothing was filed (the service may still count the call).") from None
             raise MakeError(hide(f"{r['name']} couldn't be reached ({type(why).__name__}). Nothing was filed.")) from None
     return send
 
@@ -408,6 +413,13 @@ def check_file(kind, data, ext_hint=None, who="that file"):
 
 # ---------- where a file goes, and its record ----------
 def place(kind, film):
+    try:
+        return _place(kind, film)
+    except ValueError as e:   # (paths.inside: a name, or a link on the way, that would lead out of the project)
+        raise MakeError(f"Spliced won't write there: {e}") from None
+
+
+def _place(kind, film):
     """(folder for the file, the register (assets.json), its key for a file, film label). A film is a Remotion film
     (remotion/public/films/<slug>/made/<kind>/, register remotion/src/films/<slug>/assets.json, keys under
     remotion/public) or a HyperFrames film or cut (<its folder>/assets/made/<kind>/, register <its folder>/assets.json,
@@ -502,7 +514,10 @@ def file_it(kind, film, stem, ext, data, entry):
             n = 1
             while True:
                 name = f"{stem}{'-' + str(n) if n > 1 else ''}{ext}"
-                p = paths.inside(folder, name)
+                try:
+                    p = paths.inside(folder, name)
+                except ValueError as e:
+                    raise MakeError(f"Spliced won't write there: {e}") from None
                 k = key_of(p)
                 n += 1
                 if os.path.lexists(p) or k in meta:
@@ -645,8 +660,8 @@ def run(kind, req, provider=None, dry=False, go_ahead=False):
                        + (f" --film {req['film']}" if req.get("film") else "")])
     why = why_not(r, req)
     if why:
-        raise MakeError(f"{r['name']} can't be used here: {why}.")
-    place(kind, req.get("film"))   # (a film that isn't there is said before anything is spent)
+        raise MakeError(f"{r['name']} can't be used here: {why.rstrip('.')}.")
+    _load_register(place(kind, req.get("film"))[1])   # (a film that isn't there, or a register that can't be read, is said before anything is spent)
     estimate, basis = _amount(r, req)
     refusal = gate(estimate, go_ahead) if r["tier"] == "service" else None
     asked = plugins.before_make(_info(r, req, estimate, basis, dry_run=bool(dry)))
@@ -693,14 +708,15 @@ def bring(kind, req, path):
         raise MakeError(f"{r['name']} isn't offered in this copy of Spliced.")
     if r["tier"] == "connector" and kind == "voice" and not plugins.allows("voice"):
         raise MakeError(plugins.refused("voice") + f" A recording of a person is filed without --from: {paths.CLI} make voice --file <the file>")
-    place(kind, req.get("film"))
+    _load_register(place(kind, req.get("film"))[1])
     cost = req.get("cost")
     asked = plugins.before_make(_info(r, req, cost, "said by whoever filed it" if cost is not None else "", dry_run=False))
     if asked:
         raise MakeError(asked)
     result = {"model": req.get("model") or "", "seed": req.get("seed"), "licence": req.get("licence") or "", "licence_url": req.get("licence_url") or ""}
     entry = record(r, req, result, cost, "said by whoever filed it" if cost is not None else "")
-    stem = name_for(kind, req.get("name") or req.get("prompt") or os.path.splitext(os.path.basename(src))[0])
+    stem = next((name_for(kind, w) for w in (req.get("name"), req.get("prompt")) if w and name_for(kind, w) != name_for(kind, "")),
+                name_for(kind, os.path.splitext(os.path.basename(src))[0]))   # (words with no Latin letters give no name: the file's own)
     path_, key = file_it(kind, req.get("film"), stem, ext, data, entry)
     plugins.made(_info(r, req, cost, "", model=req.get("model") or "", file=paths.rel(path_)))
     out = {"kind": kind, "provider": r["id"], "name": r["name"], "tier": r["tier"], "model": req.get("model") or "", "estimate_usd": cost,
@@ -793,6 +809,13 @@ def _say(res):
         print(f"  ! {p}")
 
 
+def _warn():
+    """A plug-in's part in making that was left out, in a sentence on stderr (the command line said the rest)."""
+    for line in plugins.problems():
+        if " make" in line or "before_make" in line or "made" in line:
+            print(line, file=sys.stderr)
+
+
 def main(argv):
     if argv[:1] in (["-h"], ["--help"], ["help"]):
         return print(__doc__)
@@ -801,6 +824,7 @@ def main(argv):
         if not pos or pos[0] == "list":
             kinds = [kind_of(pos[1])] if len(pos) > 1 else list(KINDS)
             data = listing(kinds)
+            _warn()
             return print(json.dumps(data, indent=1)) if o.get("json") else _print_list(data)
         kind = kind_of(pos[0])
         prompt = o.get("prompt") if o.get("prompt") is not None else " ".join(pos[1:])
@@ -819,7 +843,9 @@ def main(argv):
             print("\n".join(h.lines))
         sys.exit(3)
     except MakeError as e:
+        _warn()
         sys.exit(f"Spliced: {e}")
+    _warn()
     if o.get("json"):
         return print(json.dumps(res, ensure_ascii=False, indent=1))
     _say(res)

@@ -73,6 +73,23 @@ is imported when a command, the server or the MCP server needs it, and may defin
       made by a service: `spliced voice record`, `voice file` of a read that isn't a recording, the ElevenLabs key).
       False from any plug-in turns it off; with none, or a capability it doesn't know, everything is allowed. Asked
       each time, so an answer may change while Spliced runs. The page reads it from /api/info (SP.allows).
+  MAKE_PROVIDERS = [{"id", "kind", "tier", "name", "service", "key", "host", "auth", "model", "licence", "licence_url",
+                    "estimate": fn(req), "ready": fn(req), "make": fn(req, send)}]
+      Providers for `spliced make` (make.py), in the shape of Spliced's own recipes (makers.py): a kind (voice, music,
+      effect, image, video, 3d), a tier (service or local), and functions to estimate, check and make. One with the
+      kind and id of one of Spliced's replaces it. A recipe with a key names the https host its key goes to and how
+      it is sent (auth = (header, "Bearer {key}")); make() gets send(), which carries the key there and nowhere else.
+  make_order(kind, ids) -> ids
+      The order a kind's providers are tried and offered in ("connector" and "file" among them); an id left out isn't
+      offered. Each plug-in's answer goes to the next; one that isn't a list of known ids is left out and said.
+  before_make(info) -> None or a sentence
+      Asked before `spliced make` makes or files anything (and for a --dry-run, with dry_run true): info {kind,
+      provider, tier, service, model, estimate_usd (None: unknown), basis, film, dry_run}. A sentence refuses it and is
+      what the person sees (a budget used up, a kind this team has off); None lets it go on. A failing hook refuses.
+  made(info)
+      Told after `spliced make` filed a file: info {kind, provider, tier, service, model, estimate_usd, basis,
+      amount ({"seconds"}, {"characters"} or {"images"}), film, file (its project path)}. Its failure is said; the
+      file stays.
   rendered(path, info)
       A render has finished: path is the video (absolute), info {slug, engine, version, beat, span, file (project
       path), sidecar (project path, or None), project, batch (the folder's project path, for each video of a
@@ -390,6 +407,65 @@ def renamed(slug, title):
         _call(name, fn, slug, title)
         if len(_FAILED) > before:
             print(f"! The plug-in {name!r} couldn't take the film's new title: {_FAILED[-1][1]}. The title is changed.", file=sys.stderr)
+
+
+# ---------- spliced make ----------
+def left_out(name, why):
+    """Say that part of a plug-in was left out (the doctor, stderr), once."""
+    if (name, why) not in _FAILED:
+        _FAILED.append((name, why))
+
+
+def make_providers():
+    """[(plug-in name, recipe)] from every plug-in's MAKE_PROVIDERS (make.py checks each)."""
+    out = []
+    for name, rs in hooks("MAKE_PROVIDERS"):
+        if not isinstance(rs, (list, tuple)):
+            left_out(name, "its MAKE_PROVIDERS isn't a list of recipes, so it was left out")
+            continue
+        out += [(name, r) for r in rs]
+    return out
+
+
+def make_order(kind, ids):
+    """A kind's provider ids in the order plug-ins give (make_order(kind, ids)), each answer handed to the next."""
+    ids = list(ids)
+    for name, fn in hooks("make_order"):
+        if not callable(fn):
+            continue
+        got = _call(name, fn, kind, list(ids), default=None)
+        if isinstance(got, (list, tuple)) and all(isinstance(i, str) and i in ids for i in got):
+            ids = list(dict.fromkeys(got))
+        else:
+            left_out(name, f"its make_order for {kind} wasn't a list of the ids it was given, so it was left out")
+    return ids
+
+
+def before_make(info):
+    """The first sentence a plug-in refuses `spliced make` with (before_make(info)), or None. A hook that fails
+    refuses: a host that can't say yes to spending says no."""
+    for name, fn in hooks("before_make"):
+        if not callable(fn):
+            continue
+        try:
+            said = fn(dict(info))
+        except Exception as e:  # noqa: BLE001
+            left_out(name, f"before_make failed ({_say(e)})")
+            return f"This can't be made now: a check this copy of Spliced runs first failed ({name})."
+        if said:
+            return str(said).strip().splitlines()[0][:400]
+    return None
+
+
+def made(info):
+    """Tell every plug-in what `spliced make` filed (made(info)). A failure is said on stderr; the file stays."""
+    for name, fn in hooks("made"):
+        if not callable(fn):
+            continue
+        before = len(_FAILED)
+        _call(name, fn, dict(info))
+        if len(_FAILED) > before:
+            print(f"! The plug-in {name!r} couldn't take what was made: {_FAILED[-1][1]}. The file is kept.", file=sys.stderr)
 
 
 def agents_md(cli):

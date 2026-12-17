@@ -6,7 +6,7 @@ usage:
   spliced keys set <service>       paste a key; it isn't shown or echoed, and goes straight into .env
   spliced keys remove <service>    take one out of .env
 
-services: elevenlabs, pexels, pixabay, unsplash. Settings in the app (Keys) does the same.
+services: elevenlabs, ai-gateway, pexels, pixabay, unsplash. Settings in the app (Keys) does the same.
 `set` asks the person at the keyboard: run by an agent, or with the key on the command line, it refuses, so a key
 never passes through an agent's transcript or a shell's history.
 """
@@ -18,7 +18,9 @@ import paths
 # What Spliced reads, by the name it reads it under. `what` is what the key unlocks, in the person's terms.
 KEYS = [
     {"id": "elevenlabs", "name": "ElevenLabs", "env": "ELEVENLABS_API_KEY", "for": "voice", "url": "https://elevenlabs.io/app/settings/api-keys",
-     "what": "Voice-over recorded by Spliced itself. Optional: without a key, your AI can use a voice service it is connected to, or you can record the lines"},
+     "what": "Voice-over, music and sound effects made by Spliced itself (spliced make). Optional: without a key, your AI can use a service it is connected to, or you can bring your own files"},
+    {"id": "ai-gateway", "name": "Vercel AI Gateway", "env": "AI_GATEWAY_API_KEY", "url": "https://vercel.com/docs/ai-gateway",
+     "what": "Pictures and voice made by Spliced itself through one account (spliced make). Optional, like every service"},
     {"id": "pexels", "for": "stock", "name": "Pexels", "env": "PEXELS_API_KEY", "url": "https://www.pexels.com/api/",
      "what": "Free photos and video in the Assets search"},
     {"id": "pixabay", "for": "stock", "name": "Pixabay", "env": "PIXABAY_API_KEY", "url": "https://pixabay.com/api/docs/",
@@ -46,6 +48,19 @@ def _allowed(x):
     """Whether what a key is for may be used here: a plug-in can turn stock or a generated voice off (plugins.allows)."""
     import plugins
     return plugins.allows(x["for"]) if x.get("for") else True
+
+
+def value(env):
+    """A key's value, for the tool that calls the service: from the environment first, else the project's .env. The
+    one place a service's key is read. Its shape is never checked (a host may put a stand-in there and swap the real
+    key in on the way out), and it is never printed, logged, written into a record or answered."""
+    if os.environ.get(env):
+        return os.environ[env]
+    for l in _lines():
+        k, eq, v = l.strip().partition("=")
+        if eq and not l.lstrip().startswith("#") and k.strip().removeprefix("export ").strip() == env:
+            return v.strip().strip("'\"")
+    return ""
 
 
 def status():

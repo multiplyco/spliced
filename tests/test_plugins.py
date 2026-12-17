@@ -339,7 +339,7 @@ class Server(unittest.TestCase):
         self.addCleanup(lambda: os.path.exists(deny) and os.remove(deny))
         self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": True, "voice": True, "delete": True, "folder": True, "finder": True})
         self.assertIn(b'"allows": {"stock": true, "voice": true, "delete": true, "folder": true, "finder": true}', self.req("GET", "/api/boot.js")[2])
-        self.assertEqual({k["id"] for k in json.loads(self.req("GET", "/api/keys")[2])["keys"]}, {"elevenlabs", "pexels", "pixabay", "unsplash"})
+        self.assertEqual({k["id"] for k in json.loads(self.req("GET", "/api/keys")[2])["keys"]}, {"elevenlabs", "ai-gateway", "pexels", "pixabay", "unsplash"})
         with open(deny, "w") as f:
             f.write("stock,voice")
         self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": False, "voice": False, "delete": True, "folder": True, "finder": True})
@@ -349,7 +349,8 @@ class Server(unittest.TestCase):
             code, _, out = self.req(method, path, body)
             self.assertEqual((code, json.loads(out).get("capability")), (403, "stock"), path)
             self.assertIn("aren't available in this copy of Spliced", json.loads(out)["error"])
-        self.assertEqual(json.loads(self.req("GET", "/api/keys")[2])["keys"], [], "Settings, Service keys: nothing to offer")
+        self.assertEqual([k["id"] for k in json.loads(self.req("GET", "/api/keys")[2])["keys"]], ["ai-gateway"],
+                         "Settings, Service keys: only the key for what is still on (pictures)")
         code, _, out = self.req("POST", "/api/keys", {"id": "elevenlabs", "value": "k" * 30})
         self.assertEqual(code, 400)
         self.assertIn("generated voice-over", json.loads(out)["error"])

@@ -124,6 +124,8 @@ def verify(request):
 
 Every request is shown to it: the page, its scripts, event streams, uploads, a video's byte ranges and every plug-in route, on the app's server and on the film preview's. A table with a `"name"` serves the request, and that name is who did whatever it changes (`by`). Anything else, an exception, no plug-in that defines it, or two that do: the request is refused, and nothing is served. Its words never reach a log, only the kind of trouble. The settings, what is switched off, and the whole contract are in the repository's AGENTS.md, under Hosted mode and extension points.
 
+Service keys come from the host's environment, which wins over the project's `.env`. The app and the command line can't save or remove one when hosted, and the page shows no key field: a plug-in that lets a team manage its keys adds its own, through its own routes.
+
 ## In the app
 
 A plug-in's script reaches the app through a few places it leaves open (`web/core.js`):

@@ -94,6 +94,15 @@ OFF = {
 }
 
 
+# Service keys: the host puts them in the environment (apikeys.value), so the app and the command line don't write them
+KEYS = "Service keys are set by the host here, not in the workspace"
+
+
+def keys_refusal():
+    """(status, answer) for a request to save or remove a service key in a hosted engine, or None when not hosted."""
+    return (403, {"error": KEYS, "hosted": True}) if on() else None
+
+
 def refusal(path):
     """(status, answer) for a desktop endpoint asked of a hosted engine, or None when the path isn't one."""
     said = OFF.get(path)

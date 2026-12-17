@@ -1010,7 +1010,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                                     "brought": list(profiles.BROUGHT)})
         if self.path == "/api/keys":
             # Save or remove a service key: {id: "elevenlabs", value} or {id, remove: true} -> .env (owner-only, git ignores it).
-            # The answer says what changed and never carries the value back.
+            # The answer says what changed and never carries the value back. Hosted, the host sets keys (GET still answers).
+            if hosted.keys_refusal():
+                return self._json(*hosted.keys_refusal())
             try:
                 k = str(body.get("id", ""))
                 r = apikeys.remove_key(k) if body.get("remove") else apikeys.set_key(k, str(body.get("value", "")))
@@ -1042,7 +1044,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if self.path == "/api/stock/key":
             if not plugins.allows("stock"):
                 return self._json(403, {"error": plugins.refused("stock"), "capability": "stock"})
-            # Save a library's API key: {source: "unsplash", value} -> .env (git ignores it)
+            # Save a library's API key: {source: "unsplash", value} -> .env (git ignores it). Hosted, the host sets keys.
+            if hosted.keys_refusal():
+                return self._json(*hosted.keys_refusal())
             try:
                 return self._json(200, stock.set_key(str(body.get("source", "")), str(body.get("value", ""))))
             except ValueError as e:
@@ -1465,6 +1469,7 @@ def announce(port, url):
     if LOCAL_KEY[0]:   # hosted: what the engine's own processes show the server (hosted.local_headers)
         info["local_key"] = LOCAL_KEY[0]
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # owner only, from the first byte
+    os.fchmod(fd, 0o600)   # (a leftover .tmp keeps its old mode through O_CREAT: make it owner only too)
     with os.fdopen(fd, "w") as f:
         json.dump(info, f)
     os.replace(tmp, paths.SERVER_FILE)

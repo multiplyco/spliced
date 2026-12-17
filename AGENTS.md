@@ -241,6 +241,9 @@ moves it to `.cache/deleted-films/` in the project, never a hard delete.
 **Keys.** Hosted, a key in the environment wins over one in the project's `.env` (`apikeys.value`, which every tool
 that calls a service reads through: voice, stock). Locally each reads as before (voice: `.env` first; stock: the
 environment first).
+Hosted, nothing in the engine writes a key: `POST /api/keys`, `POST /api/stock/key` and `spliced keys set/remove`
+refuse (403, `hosted: true`, "Service keys are set by the host here"), `GET /api/keys` still says which are set, and
+the page shows no key field (a plug-in may add its own).
 
 **What a hosting plug-in must do:** define `verify(request)` and check the gateway's signature in it (and that the
 `Host` is the one it expects); start the server with `SPLICED_HOSTED=1`, `SPLICED_HOST`, `SPLICED_PORT`,

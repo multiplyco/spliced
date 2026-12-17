@@ -97,8 +97,16 @@ def _drop(lines, env):
     return [l for l in lines if l.split("=", 1)[0].strip().removeprefix("export ").strip() != env]
 
 
+def _not_hosted():
+    """Hosted (hosted.py), keys come from the host's environment: nothing here writes one."""
+    import hosted
+    if hosted.on():
+        raise ValueError(hosted.KEYS)
+
+
 def set_key(service, value):
     """Put one key in .env, replacing the one there. Returns {id, env}; never the value."""
+    _not_hosted()
     k = _key(service)
     value = (value or "").strip().strip('"\'')
     if not SHAPE.fullmatch(value):
@@ -108,6 +116,7 @@ def set_key(service, value):
 
 
 def remove_key(service):
+    _not_hosted()
     k = _key(service, use=False)   # (a key for something turned off can still be taken out)
     lines = _lines()
     left = _drop(lines, k["env"])
@@ -127,6 +136,8 @@ def main(a):
     if cmd in ("set", "remove") and len(a) < 2:
         sys.exit(f"usage: {paths.CLI} keys {cmd} <service>   ({', '.join(BY_ID)})")
     try:
+        if cmd in ("set", "remove"):
+            _not_hosted()   # before asking for a key that would not be kept
         if cmd == "remove":
             r = remove_key(a[1])
             return print(f"{r['env']} {'taken out of' if r['removed'] else 'was not in'} {paths.rel(paths.ENV)}")

@@ -16,6 +16,10 @@ window.ApiKeys = (() => {
   /** The controls for one key: Add key, or Set with Replace and Remove; pasting opens in place. done() after a change. */
   function control(k, done) {
     const box = h(`<div class="key-ctl"></div>`);
+    if (window.SP?.hosted) {   // hosted: the host sets keys, so there is nothing to paste here (a plug-in may add its own)
+      box.innerHTML = k.set ? `<span class="set-ok" title="The host set this key">${window.icon("check")}Set by the host</span>` : `<span class="dim" title="Keys are set by the host here">Not set</span>`;
+      return box;
+    }
     const idle = () => {
       box.innerHTML = k.set
         ? `<span class="set-ok">${window.icon("check")}Set</span><button class="icon-btn ghost sm" data-a="edit" title="Paste a new ${esc(k.name)} key in place of this one">Replace</button><button class="icon-btn ghost sm" data-a="rm" title="Take the ${esc(k.name)} key out of this project's .env">Remove</button>`

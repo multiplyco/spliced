@@ -53,6 +53,7 @@ class Hosted(unittest.TestCase):
                     "GATE_MODE": cls.MODE, "GATE_LOG": cls.log})
         for k in cls.DROP:
             env.pop(k, None)
+        cls.before()
         # no --port: hosted, SPLICED_PORT names it
         cls.proc = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "toolbox.py"), "--no-open"], env=env,
                                     stdout=subprocess.DEVNULL, stderr=cls.err)
@@ -66,6 +67,10 @@ class Hosted(unittest.TestCase):
             raise RuntimeError("the server didn't start")
         with open(os.path.join(cls.root, ".cache", "server.json")) as f:
             cls.info = json.load(f)
+
+    @classmethod
+    def before(cls):
+        """What a subclass leaves in the project before the server starts."""
 
     @classmethod
     def addCleanup(cls, fn, *a, **kw):
@@ -90,6 +95,37 @@ class Hosted(unittest.TestCase):
 
 class Signed(Hosted):
     """The stand-in verifier answers by the X-Gate header: good (Ada Lovelace), grace (Grace Hopper), else no."""
+    @classmethod
+    def before(cls):
+        # a leftover server.json.tmp that anyone can read: announce() must still leave the run key owner only
+        os.makedirs(os.path.join(cls.root, ".cache"), exist_ok=True)
+        tmp = os.path.join(cls.root, ".cache", "server.json.tmp")
+        with open(tmp, "w") as f:
+            f.write("{}")
+        os.chmod(tmp, 0o644)
+
+    def test_service_keys_are_the_hosts(self):
+        env = os.path.join(self.root, ".env")
+        with open(env, "rb") as f:
+            was = f.read()
+        for path, body in (("/api/keys", {"id": "pexels", "value": "abcdefghijklmnop1234"}), ("/api/keys", {"id": "pexels", "remove": True}),
+                           ("/api/keys", {"id": "unsplash", "remove": True}), ("/api/stock/key", {"source": "pexels", "value": "abcdefghijklmnop1234"})):
+            code, _, raw = self.req("POST", path, body)
+            said = json.loads(raw)
+            self.assertEqual((code, said.get("hosted")), (403, True), (path, body))
+            self.assertIn("set by the host", said["error"])
+        code, _, raw = self.req("GET", "/api/keys")
+        self.assertEqual(code, 200, "which keys are set still answers")
+        self.assertTrue(json.loads(raw)["keys"])
+        self.assertNotIn(b"SENTINEL", raw, "and never a value")
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "keys", "remove", "unsplash"],
+                           capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+                           env={**{k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}, "SPLICED_HOSTED": "1"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("set by the host", r.stderr)
+        with open(env, "rb") as f:
+            self.assertEqual(f.read(), was, ".env is untouched")
+
 
     def test_a_signed_request_is_served_on_its_public_name(self):
         code, _, body = self.req("GET", "/app/")

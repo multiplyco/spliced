@@ -216,7 +216,8 @@ offers the switch, the settings and one plug-in point, and a hosting plug-in doe
   (RuntimeError)`).
 - It replaces the localhost `Host` and `Origin` rules, it doesn't stack on them: the `Host` is a public name. Still
   refused after it says yes: anything from a film's page (`Origin: null`, the preview's origin), a cross-site
-  `Sec-Fetch-Site`, and a change or `/api/` read whose `Origin` isn't `SPLICED_PUBLIC_URL`'s.
+  `Sec-Fetch-Site`, and a change or `/api/` read that carries an `Origin` other than `SPLICED_PUBLIC_URL`'s. One
+  with no `Origin` at all passes, as it does locally: a browser sends none with its own page's reads.
 - It is asked for every request to both servers: the page, its scripts, event streams, uploads, a video's byte
   ranges, `/project/` media and every plug-in route. Keep it quick.
 
@@ -226,7 +227,10 @@ restart) and lets in a request that shows it in `X-Spliced-Local` from this mach
 (`hosted.local_headers`), sent straight to `127.0.0.1:<port>` or `localhost:<port>` (`hosted.direct`): one that names
 another `Host`, or that a proxy passed on (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `Via`), goes to the verifier
 like any other, key or not, so a host's proxy on the same machine can't make an outside request the engine's own.
-Anything new that talks to the running server sends the key the same way.
+Anything new that talks to the running server sends the key the same way. An agent started on that machine runs as
+the engine's own user: it can read the key and it runs `spliced` commands, so to the server it is one of the
+engine's own processes, with no person and no role. What a role must keep from an agent is held outside the
+machine, or the host runs the agent as another user.
 
 **Who did something** (`by` in the state's log, a note's author, a scene approved) is the verified identity's name
 for the length of the request (`hosted.by`, `Handler._by`), whatever the page says. A request with the run key keeps
@@ -248,12 +252,13 @@ Hosted, nothing in the engine writes a key: `POST /api/keys`, `POST /api/stock/k
 refuse (403, `hosted: true`, "Service keys are set by the host here"), `GET /api/keys` still says which are set, and
 the page shows no key field (a plug-in may add its own).
 
-**What a hosting plug-in must do:** define `verify(request)` and check the gateway's signature in it (and that the
-`Host` is the one it expects); start the server with `SPLICED_HOSTED=1`, `SPLICED_HOST`, `SPLICED_PORT`,
-`SPLICED_PUBLIC_URL`, and for live previews `SPLICED_PREVIEW_PORT` and `SPLICED_PREVIEW_URL` on a separate origin
-whose requests the gateway signs too; put the team's service keys in the environment; keep `.cache/server.json`
-readable only inside the container; and set `SPLICED_NO_UPDATE_CHECK` if the engine's version is pinned. The engine
-never needs a private key: only the plug-in holds what checks a signature.
+**What a hosting plug-in must do:** define `verify(request)` and check the gateway's signature in it, and the
+`Host` with it (against the name it expects, or as part of what the gateway signs); start the server with
+`SPLICED_HOSTED=1`, `SPLICED_HOST`, `SPLICED_PORT`, `SPLICED_PUBLIC_URL`, and for live previews
+`SPLICED_PREVIEW_PORT` and `SPLICED_PREVIEW_URL` on a separate origin whose requests the gateway signs too; put the
+team's service keys in the environment; keep `.cache/server.json` readable only inside the container; and set
+`SPLICED_NO_UPDATE_CHECK` if the engine's version is pinned. The engine never needs a private key: only the plug-in
+holds what checks a signature.
 
 ## The Spliced brand (the app)
 

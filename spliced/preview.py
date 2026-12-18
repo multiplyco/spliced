@@ -18,13 +18,18 @@ server does, on another port of 127.0.0.1, and it serves nothing else.
     hand-written sub-compositions, so the page can be seeked without fetching anything.
 
 The app's server (toolbox.py) starts it beside itself and writes its port into .cache/server.json ("preview").
+Hosted (hosted.py), it binds SPLICED_PREVIEW_HOST on SPLICED_PREVIEW_PORT, the page reaches it at SPLICED_PREVIEW_URL
+(another origin than the app's), only the app at SPLICED_PUBLIC_URL may frame it, and the Host check is replaced by
+the plug-in's verifier (plugins.verify, told the request is the preview's). Without both addresses it doesn't start.
 Standard library only.
 """
-import http.server, json, os, re, secrets, socketserver, threading
+import http.server, json, os, re, secrets, socketserver, sys, threading
 from urllib.parse import unquote, urlsplit
 
 import paths
 import handoff
+import hosted
+import plugins
 
 PLAYER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview.js")
 PLAYER_URL = "__spliced/player.js"   # under the token, like everything served
@@ -48,6 +53,8 @@ FONT_CSS, FONT_FILES = "https://fonts.googleapis.com", "https://fonts.gstatic.co
 def policy(app_port):
     """The Content-Security-Policy every answer carries."""
     app = " ".join(f"http://{n}:{app_port}" for n in NAMES) if app_port else "'none'"
+    if hosted.on():   # only the app's public page may frame a film (hosted.public_url)
+        app = hosted.origin(hosted.public_url()) or "'none'"
     return "; ".join([
         "sandbox allow-scripts", "default-src 'none'", f"script-src 'self' 'unsafe-inline' {CDN_SCRIPTS} {CDN_THREE}",
         f"style-src 'self' 'unsafe-inline' {FONT_CSS}", f"font-src 'self' data: {FONT_FILES}", "img-src 'self' data: blob:",
@@ -101,7 +108,10 @@ class Handler(handoff.Handler, http.server.BaseHTTPRequestHandler):
             super().log_message(fmt, *args)
 
     def _allowed(self):
-        """Host must be this port on this machine (so a domain pointed at 127.0.0.1 gets nothing)."""
+        """Host must be this port on this machine (so a domain pointed at 127.0.0.1 gets nothing). Hosted, the
+        plug-in's verifier decides instead (plugins.verify), told the request is the preview's."""
+        if hosted.on():
+            return bool(plugins.verify(hosted.request("preview", self)))
         return (self.headers.get("Host") or "").strip().lower() in {f"{n}:{self.server.server_port}" for n in NAMES}
 
     def _refuse(self, code, why):
@@ -207,9 +217,15 @@ def start(app_port, port=0, token=None):
     """Serve the preview beside the app on 127.0.0.1 (port 0: any free one) under a new secret token (or the one a
     restart kept). Returns the server: server.url is where films are, http://127.0.0.1:<port>/<token>/. None if it
     can't bind (the app works on, without live previews)."""
-    for p in dict.fromkeys([port, 0]):
+    public = hosted.preview_url()
+    if hosted.on() and not (public and hosted.public_url()):
+        print("Spliced: hosted, the film preview needs SPLICED_PUBLIC_URL and SPLICED_PREVIEW_URL (another origin than the app's): "
+              "live previews are off.", file=sys.stderr, flush=True)
+        return None
+    # (hosted: only the port asked for, the one the host forwards to SPLICED_PREVIEW_URL)
+    for p in dict.fromkeys([port] if hosted.on() and port else [port, 0]):
         try:
-            srv = handoff.adopt(Server, ("127.0.0.1", p), Handler, "SPLICED_PREVIEW_FD")   # (after a restart: the same socket)
+            srv = handoff.adopt(Server, (hosted.preview_host(), p), Handler, "SPLICED_PREVIEW_FD")   # (after a restart: the same socket)
             break
         except OSError:
             continue
@@ -217,6 +233,6 @@ def start(app_port, port=0, token=None):
         return None
     srv.app_port = app_port
     srv.token = token if token and re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token) else secrets.token_urlsafe(18)
-    srv.url = f"http://127.0.0.1:{srv.server_port}/{srv.token}/"
+    srv.url = f"{public}{srv.token}/" if hosted.on() else f"http://127.0.0.1:{srv.server_port}/{srv.token}/"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

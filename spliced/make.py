@@ -197,7 +197,7 @@ def key_for(r):
     handed the person's key by doing so."""
     if not r.get("key"):
         return ""
-    return apikeys.from_environment(r["key"]) if _elsewhere(r) else apikeys.value(r["key"])
+    return apikeys.from_environment(r["key"]) if _elsewhere(r) else apikeys.value(r["key"], env_first=True)
 
 
 def key_trouble(r):
@@ -209,7 +209,7 @@ def key_trouble(r):
     how = f"{paths.CLI} keys set {k['id']}, or Settings, Service keys" if k else "in the environment or the project's .env"
     if key:
         return f"{r['key']} holds a character no key has (a space, a line break, or something that came with a paste). Set it again ({how})"
-    if _elsewhere(r) and apikeys.value(r["key"]):
+    if _elsewhere(r) and apikeys.value(r["key"], env_first=True):
         own = urllib.parse.urlsplit(own_host(r)).hostname or "its own address"
         return (f"this project's key is only sent to {own}, and {host_env(r)} names an address of its own. Put {r['key']} in the "
                 f"environment beside it, or take {host_env(r)} out")

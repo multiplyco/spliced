@@ -1,0 +1,2 @@
+[spliced.plugins]
+gate = gate_plugin.plugin

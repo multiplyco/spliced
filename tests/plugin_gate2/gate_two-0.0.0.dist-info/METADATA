@@ -1,0 +1,4 @@
+Metadata-Version: 2.1
+Name: gate-two
+Version: 0.0.0
+Summary: A second verifier, for the tests (tests/test_hosted.py): two verifiers refuse everything

@@ -35,15 +35,9 @@ LICENSES = {
 
 
 def env(name):
-    if os.environ.get(name):
-        return os.environ[name]
-    p = paths.ENV
-    if os.path.exists(p):
-        for line in open(p):
-            k, _, v = line.strip().partition("=")
-            if k.strip() == name:
-                return v.strip().strip('"\'')
-    return ""
+    """A library's key: the environment first, then the project's .env (apikeys.value)."""
+    import apikeys
+    return apikeys.value(name, env_first=True)
 
 
 KEYS = {"pexels": "PEXELS_API_KEY", "pixabay": "PIXABAY_API_KEY", "unsplash": "UNSPLASH_ACCESS_KEY"}

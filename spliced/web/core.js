@@ -58,6 +58,9 @@ window.SP = {
   /** Whether something Spliced offers may be used here: "stock" or "voice" (a voice made by a service). A plug-in can
       turn one off (plugins.py allows); with none, everything is allowed. */
   allows: (capability) => window.SPLICED.allows?.[capability] !== false,
+  /** Served to a team from elsewhere (hosted mode, the server's hosted.py): there is no Finder, folder picker, other
+      workspace on this machine or chat app to connect, so controls for them are hidden. */
+  hosted: window.SPLICED.hosted === true,
   /** A scene's strip of frames (library/references/<film>/scenes/<id>.jpg, cut by the library build). */
   stripUrl: (film, id) => SP.fileUrl(`library/references/${film}/scenes/${id}.jpg`),
   /** One frame of a video, cut by the server and cached: v is anything that changes when the file does (its mtime). */
@@ -197,7 +200,7 @@ SP.saved = (r = {}) => {
   if (r.ok) { SP.toast(`Saved ${r.saved || r.name} to ${r.folder || "Downloads"}`, { kind: "done", ms: 3200 }); return; }
   const actions = [...(r.why === "permission" ? [privacy] : []),
     ...(r.url ? [{ label: "Save somewhere else…", title: "Choose a folder to save it in", run: () => NATIVE?.ask("saveAs", { url: r.url, name: r.name }) }] : []),
-    ...(file ? [{ label: "Show the file", title: `Show ${file} in Finder: it is in your project`, run: () => fetch("/api/reveal", { method: "POST", body: JSON.stringify({ path: file }) }) }] : [])];
+    ...(file && !SP.hosted ? [{ label: "Show the file", title: `Show ${file} in Finder: it is in your project`, run: () => fetch("/api/reveal", { method: "POST", body: JSON.stringify({ path: file }) }) }] : [])];
   SP.toast(r.why === "permission" ? `Couldn't save ${r.name || "the file"}: macOS hasn't let ${r.app || "the app"} into your Downloads folder`
     : `Couldn't save ${r.name || "the file"}: ${r.message || "it stopped"}`, { kind: "error", ms: 20000, actions });
 };

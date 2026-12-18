@@ -2086,11 +2086,19 @@ def _new_hf(slug, d, title, scenes, style, folder, fmt):
 _IMPORTS = re.compile(r"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"](\.[^'"]*)['"]""")
 
 
+DELETED = os.path.join(paths.CACHE, "deleted-films")   # hosted: where a deleted film is kept, in the project, never listed
+
+
 def _trash_home():
-    """Where a deleted film goes: the macOS Trash (SPLICED_TRASH names another folder, as the tests do)."""
+    """Where a deleted film goes: the macOS Trash (SPLICED_TRASH names another folder, as the tests do). Hosted
+    (hosted.py) there is no Trash: it is kept in the project's .cache/deleted-films/, as a removed reference is kept
+    in .cache/removed/. Never a hard delete."""
     given = paths.env("TRASH")
     if given:
         return given
+    import hosted
+    if hosted.on():
+        return DELETED
     if sys.platform != "darwin":
         raise ValueError("Deleting a film moves it to the macOS Trash, so it works on a Mac only. Elsewhere, remove its folder yourself")
     return os.path.expanduser("~/.Trash")
@@ -2224,7 +2232,8 @@ def delete_film(slug, state):
         for to, src in reversed(moved):
             shutil.move(to, src)
         raise ValueError(f"the film couldn't be moved to the Trash, and is where it was: {e}")
-    return {"slug": slug, "title": p["title"], "trashed": dest, "files": [rel(x) for x in gone], "ops": ops}
+    kept = trash == DELETED   # (hosted: kept in the project, so said by its project path, never this machine's)
+    return {"slug": slug, "title": p["title"], "trashed": rel(dest) if kept else dest, "kept": kept, "files": [rel(x) for x in gone], "ops": ops}
 
 
 def rename_film(slug, title):
@@ -2267,11 +2276,10 @@ def cmd_delete(a):
         sys.exit(str(e).strip("'\"") + ".")
     if r["ops"]:
         if board.server():   # the app is running: it makes the change, so every open page follows
-            import urllib.request
-            urllib.request.urlopen(board.URL + "/api/ops", json.dumps({"by": board.BY, "ops": r["ops"]}).encode(), timeout=10).read()
+            board.open_url("/api/ops", json.dumps({"by": board.BY, "ops": r["ops"]}).encode(), timeout=10).read()
         else:
             ts.save(ts.apply(ts.load(), r["ops"], by=board.BY)[0])
-    print(f"{r['title']} is in the Trash: {r['trashed']}")
+    print(f"{r['title']} is kept aside in the project, not deleted outright: {r['trashed']}" if r.get("kept") else f"{r['title']} is in the Trash: {r['trashed']}")
 
 
 def move_film(slug, folder):
@@ -3338,8 +3346,9 @@ def _hand_to_app(a):
     live = projects.running(ROOT)
     if not live or live.get("pid") in (os.getpid(), os.getppid()):
         return False
+    import hosted
     req = urllib.request.Request(f"http://127.0.0.1:{int(live['port'])}/api/productions/{a.slug}/render", data=b"{}",
-                                 headers={"Content-Type": "application/json"}, method="POST")
+                                 headers={"Content-Type": "application/json", **hosted.local_headers(live)}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             r.read()

@@ -97,7 +97,7 @@ function open(prefill = "") {
     <p class="imp-lead">Paste links, drop files, or add a whole folder you already have. A film link (YouTube, Vimeo, X…) is downloaded and broken down scene by scene; images, GIFs and clips are added as they are and analysed. Everything lands in the Library.</p>
     <div class="imp-drop" tabindex="-1">
       <textarea rows="3" placeholder="Paste links, one per line" spellcheck="false">${esc(prefill)}</textarea>
-      <div class="imp-files"><span>${icon("upload")}Drop images, GIFs or clips here, or</span><button class="icon-btn sm" data-a="pick">Choose files…</button><button class="icon-btn sm" data-a="folder" title="Bring in a whole folder of pictures, clips and films you already have">Add a folder…</button></div>
+      <div class="imp-files"><span>${icon("upload")}Drop images, GIFs or clips here, or</span><button class="icon-btn sm" data-a="pick">Choose files…</button>${SP.hosted ? "" : `<button class="icon-btn sm" data-a="folder" title="Bring in a whole folder of pictures, clips and films you already have">Add a folder…</button>`}</div>
     </div>
     <div class="imp-folder" hidden>
       <label class="imp-slug"><span>Folder</span><input placeholder="~/Movies/references" spellcheck="false" aria-label="The folder's path on this computer"></label>
@@ -145,7 +145,8 @@ function open(prefill = "") {
   };
   // A folder: look first (how many of what), bring it in only when the person says so
   const fbox = $(".imp-folder", sheet), fin = $("input", fbox), found = $(".imp-found", fbox), lookBtn = $('[data-a="look"]', fbox);
-  $('[data-a="folder"]', sheet).onclick = async () => {
+  const folderBtn = $('[data-a="folder"]', sheet);   // (none when hosted: a folder on the host's machine isn't yours)
+  if (folderBtn) folderBtn.onclick = async () => {
     if (SP.native) {   // the Mac app: a real folder picker, then straight to looking inside
       const path = await SP.native.ask("pickFolder");
       if (path) { fbox.hidden = false; fin.value = path; look(); }

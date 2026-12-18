@@ -5,6 +5,7 @@
   MAKER_BREAK     "1": before_make raises
   MAKER_DROP      ids make_order leaves out, comma-separated
   MAKER_MUSIC     "1": its own music provider (acme-music) replaces ElevenLabs Music
+  MAKER_CRASH     "1": that provider's recipe raises after its order was taken, with the prompt in the error's words
   MAKER_BAD       "1": a provider whose key would go over plain http (left out, and said)
   MAKER_DENY      capabilities allows() turns off, comma-separated
 """
@@ -43,6 +44,8 @@ def allows(capability):
 
 def _music(req, send):
     ans = send("POST", "/v2/compose", body={"description": req["prompt"], "seconds": req.get("seconds") or 10})
+    if os.environ.get("MAKER_CRASH") == "1":
+        raise KeyError(req["prompt"])
     return {"data": ans["body"], "model": "acme-composer-1", "seed": None, "amount": {"seconds": req.get("seconds") or 10}}
 
 

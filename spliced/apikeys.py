@@ -50,12 +50,18 @@ def _allowed(x):
     return plugins.allows(x["for"]) if x.get("for") else True
 
 
+def from_environment(env):
+    """A key's value when the environment holds it, else "": never the project's .env. For a request that goes to an
+    address the environment names (make.sender): such an address only ever gets a key that came the same way."""
+    return os.environ.get(env, "").strip()
+
+
 def value(env):
-    """A key's value, for the tool that calls the service: from the environment first, else the project's .env. The
-    one place a service's key is read. Its shape is never checked (a host may put a stand-in there and swap the real
-    key in on the way out), and it is never printed, logged, written into a record or answered."""
-    if os.environ.get(env):
-        return os.environ[env]
+    """A key's value, for the tool that calls the service: from the environment first, else the project's .env, with
+    the white space around it taken off. Its shape is not checked here (a host may put a stand-in there and swap the
+    real key in on the way out), and it is never printed, logged, written into a record or answered."""
+    if from_environment(env):
+        return from_environment(env)
     for l in _lines():
         k, eq, v = l.strip().partition("=")
         if eq and not l.lstrip().startswith("#") and k.strip().removeprefix("export ").strip() == env:

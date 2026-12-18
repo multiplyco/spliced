@@ -21,7 +21,7 @@ No service is required. With no key and no connector, `spliced make` makes nothi
 
 Each kind has its providers in an order of preference:
 
-1. **A service Spliced calls**, with a key in the project's `.env` (Settings, Service keys, or `spliced keys set`).
+1. **A service Spliced calls**, with a key in the project's `.env` (Settings, Service keys, or `spliced keys set`). That key is sent to the service's own address and nowhere else.
 2. **Your AI's own connector.** Your AI makes it with a service it is connected to, then files it here with what made it.
 3. **A tool on this machine**, such as HyperFrames' own speech, or Blender for 3D.
 4. **A file you bring.**
@@ -36,6 +36,14 @@ Each kind has its providers in an order of preference:
 | `3d` | None | Blender: Spliced says how to build and export the model, then checks it as it is filed |
 
 Your AI's connector and a file you bring work for every kind. `spliced make list <kind>` shows the order here and why a provider isn't ready. Without `--provider`, the first service that is ready is used. Stock footage is never used in place of something generated: that is `spliced stock`, and only when you ask for it.
+
+Vercel AI Gateway has a second address, for an account whose requests must stay in the EU. Such an account is refused at the usual address, and Spliced then says to pick the other one in `spliced.json`:
+
+```json
+"make": {"hosts": {"ai-gateway": "eu"}}
+```
+
+A project can only pick among a provider's own addresses, by name, so its key still goes to that provider and nowhere else.
 
 ## File one your AI made, or your own
 
@@ -72,7 +80,7 @@ The file lands in the film's folder, under `made/<kind>/` (with no `--film`, in 
 A call that costs money shows its estimate before it is made, from the provider's list price. `--dry-run` shows only that: the provider, the model, the estimate and whether it would be refused.
 
 - **One call** above the project's ceiling is refused until you say go ahead (`--go-ahead`). The ceiling is $0.50. That covers a voice-over of about 6,000 characters, three minutes of music, the longest sound effect and any listed picture, and stops anything bigger, such as a long piece of music, until you have seen its price.
-- **A call whose price Spliced doesn't know** (a model it has no price for) is refused until you say go ahead.
+- **A call whose price Spliced doesn't know** (a model it has no price for) is refused until you say go ahead. Once made, it counts towards the day as one call at the ceiling ($0.50, and never less), so calls nobody can price stop at the day's limit too.
 - **A day** stops at $5 of estimates, across every kind, whatever `--go-ahead` says. Only you raise it.
 
 Both are set in `spliced.json`:
@@ -81,7 +89,7 @@ Both are set in `spliced.json`:
 "make": {"ceiling": 0.5, "daily": 5}
 ```
 
-Each paid call is counted in the project's `.cache/make/spend.jsonl`. The estimate is what Spliced worked out beforehand; what your account is charged is the provider's own figure, and a plan's credits may differ.
+Each paid call a service took is counted in the project's `.cache/make/spend.jsonl`, also when what it sent back couldn't be filed: the service has likely charged for it. A call the service refused, or that got no answer, isn't counted. The estimate is what Spliced worked out beforehand; what your account is charged is the provider's own figure, and a plan's credits may differ.
 
 ## For your AI
 

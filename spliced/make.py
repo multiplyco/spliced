@@ -14,7 +14,9 @@ kinds: voice, music, effect (a sound effect), image, video, 3d.
 Each kind has providers in an order of preference: a service Spliced calls with a key in the project's .env, your AI's
 own connector (your AI makes it, then files it here with --file and --from), a tool on this machine, and a file you
 bring (--file). With no --provider, the first service that is ready is used; with none ready, nothing is made and
-the choices are said. No service is ever required.
+the choices are said. No service is ever required. A key goes to its service's own address only; where a service has
+a second one (Vercel AI Gateway's for the EU), the project picks it by name: spliced.json "make": {"hosts":
+{"ai-gateway": "eu"}}.
 
 A call that costs money shows its estimate first (--dry-run shows only that). A call above the project's ceiling
 for one call (spliced.json "make": {"ceiling": 0.5}, in US dollars) is refused unless --go-ahead, which is for the
@@ -25,7 +27,7 @@ The file lands in the film's folder (no --film: the project's assets/made/), and
 assets.json, the register `spliced film assets` and the app's Assets view read: source, model, prompt, licence,
 and under "made" the kind, provider, seed, the estimate and when.
 """
-import base64, datetime, hashlib, json, os, re, shlex, socket, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import base64, datetime, hashlib, http.client, json, math, os, re, shlex, socket, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -49,6 +51,8 @@ TIER_WORDS = {"service": "a service Spliced calls", "connector": "your AI's own 
 MAX_BYTES = 95_000_000            # what a project keeps in one file (stock.MAX_FILE: GitHub refuses over 100 MB)
 DEFAULT_CEILING = 0.50            # US dollars for one call: see docs/make.md, "What it costs"
 DEFAULT_DAILY = 5.00              # US dollars of estimates in one day, across every kind
+HOST_ENV = "SPLICED_MAKE_HOST_"   # + a service's name, in the environment: the address a host running this engine names for it
+KEY_OK = re.compile(r"[\x21-\x7e]+")   # what a key is made of: printable characters and no space (anything else can't go in a header)
 UA = "Spliced (spliced make)"
 NOTE = ("What made each asset: source, model or author, prompt, credits, licence. Keys are paths under remotion/public "
         "(what staticFile() takes). Spliced's Assets view reads this.")
@@ -75,6 +79,15 @@ def _spine(kind):
             {"id": "file", "kind": kind, "tier": "file", "name": "A file you bring", "builtin": True}]
 
 
+def _https_host(url):
+    """Whether this is an https host and nothing more (no path, no query, no name and password)."""
+    try:
+        u = urllib.parse.urlsplit(str(url or ""))
+        return bool(u.scheme == "https" and u.hostname and u.path in ("", "/") and not u.query and not u.fragment and "@" not in u.netloc)
+    except ValueError:
+        return False
+
+
 def _valid(r):
     """Why a recipe (a plug-in's) can't be used, or None."""
     if not isinstance(r, dict):
@@ -87,9 +100,12 @@ def _valid(r):
         return "its tier is service or local (your AI's connector and a file you bring are Spliced's own)"
     if not callable(r.get("make")) or not callable(r.get("estimate")):
         return "it has no make or estimate"
+    if r.get("hosts") is not None:
+        hs = r["hosts"]
+        if not isinstance(hs, dict) or not all(isinstance(n, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,19}", n) and _https_host(u) for n, u in hs.items()):
+            return 'its other addresses are "hosts": {"<a short lower-case name>": "<an https host>"}'
     if r.get("key"):
-        u = urllib.parse.urlsplit(str(r.get("host") or ""))
-        if u.scheme != "https" or not u.hostname or u.path not in ("", "/") or u.query:
+        if not _https_host(r.get("host")):
             return "a recipe with a key names the https host its key goes to, and only that"
         a = r.get("auth")
         if not (isinstance(a, (list, tuple)) and len(a) == 2 and all(isinstance(x, str) for x in a) and "{key}" in a[1]
@@ -132,15 +148,84 @@ def kind_of(word):
     return k
 
 
+def host_env(r):
+    """The name a host sets to send a recipe's service to an address of its own: SPLICED_MAKE_HOST_<SERVICE>."""
+    return HOST_ENV + re.sub(r"[^A-Z0-9]", "_", str(r.get("service") or r["id"]).upper())
+
+
+def _elsewhere(r):
+    """The address the environment names for a recipe's service, or ""."""
+    return os.environ.get(host_env(r), "").strip()
+
+
+def _picked(r):
+    """The name this project picks among a service's own addresses (spliced.json "make": {"hosts": {"<service>":
+    "<name>"}}), lower-case, or "" for its usual one."""
+    cfg = paths.CONFIG.get("make") if isinstance(paths.CONFIG.get("make"), dict) else {}
+    picks = cfg.get("hosts") if isinstance(cfg.get("hosts"), dict) else {}
+    said = picks.get(str(r.get("service") or r["id"]))
+    return "" if said is None else str(said).strip().lower()
+
+
+def own_host(r):
+    """A recipe's own address here: its host, or the one of its other addresses (its "hosts": a provider's own, by
+    name, such as the one for an account that keeps its requests in a region) this project picks. A project's files
+    only ever choose among the addresses the recipe itself names; "" when it picks one the recipe doesn't have."""
+    name = _picked(r)
+    others = r.get("hosts") if isinstance(r.get("hosts"), dict) else {}
+    return str(others.get(name) or "") if name else str(r.get("host") or "")
+
+
+def host_trouble(r):
+    """Why the address this project picks for a recipe's service can't be used, in a few words, or None. An address
+    the environment names is used instead of the pick, so a pick is not looked at then."""
+    name = _picked(r)
+    if not name or _elsewhere(r) or own_host(r):
+        return None
+    service = str(r.get("service") or r["id"])
+    others = sorted(str(n) for n in r["hosts"]) if isinstance(r.get("hosts"), dict) else []
+    said = ascii(name[:40])
+    if not others:
+        return f'spliced.json picks an address called {said} for {service}, which has only its own. Take it out of "make": {{"hosts": ...}}'
+    return f'spliced.json picks an address called {said} for {service}, which has: {", ".join(others)} ("make": {{"hosts": {{"{service}": "{others[0]}"}}}})'
+
+
+def key_for(r):
+    """A recipe's key, for where its requests go here. The project's own key (the one in its .env) goes to the recipe's
+    own host (or the one of its own other addresses the project picks) and nowhere else. An address the environment
+    names gets only a key the environment holds too: whoever can run a command can name an address, and must not be
+    handed the person's key by doing so."""
+    if not r.get("key"):
+        return ""
+    return apikeys.from_environment(r["key"]) if _elsewhere(r) else apikeys.value(r["key"])
+
+
+def key_trouble(r):
+    """Why a recipe's key can't be sent, in a few words (the names of settings, never a value), or None."""
+    key = key_for(r)
+    if key and KEY_OK.fullmatch(key):
+        return None
+    k = next((x for x in apikeys.KEYS if x["env"] == r["key"]), None)
+    how = f"{paths.CLI} keys set {k['id']}, or Settings, Service keys" if k else "in the environment or the project's .env"
+    if key:
+        return f"{r['key']} holds a character no key has (a space, a line break, or something that came with a paste). Set it again ({how})"
+    if _elsewhere(r) and apikeys.value(r["key"]):
+        own = urllib.parse.urlsplit(own_host(r)).hostname or "its own address"
+        return (f"this project's key is only sent to {own}, and {host_env(r)} names an address of its own. Put {r['key']} in the "
+                f"environment beside it, or take {host_env(r)} out")
+    return f"needs {r['key']} " + (f"({how})" if k else how)
+
+
 def why_not(r, req=None):
     """None when a provider can be used here now, else why not in a few words."""
     if r["tier"] in ("connector", "file"):
         return None
     if r["kind"] == "voice" and not plugins.allows("voice"):
         return plugins.refused("voice")
-    if r.get("key") and not apikeys.value(r["key"]):
-        k = next((x for x in apikeys.KEYS if x["env"] == r["key"]), None)
-        return f"needs {r['key']}" + (f" ({paths.CLI} keys set {k['id']}, or Settings, Service keys)" if k else " in the environment or the project's .env")
+    if host_trouble(r):
+        return host_trouble(r)
+    if r.get("key") and key_trouble(r):
+        return key_trouble(r)
     ready = r.get("ready")
     if callable(ready):
         try:
@@ -156,7 +241,7 @@ def why_not(r, req=None):
 def limits():
     """(ceiling for one call, ceiling for a day), in US dollars, from spliced.json "make"."""
     cfg = paths.CONFIG.get("make") if isinstance(paths.CONFIG.get("make"), dict) else {}
-    num = lambda v, d: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else d
+    num = lambda v, d: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0 else d
     return num(cfg.get("ceiling"), DEFAULT_CEILING), num(cfg.get("daily"), DEFAULT_DAILY)
 
 
@@ -167,11 +252,11 @@ def _cache(*parts):
     return p
 
 
-LEDGER = ("spend.jsonl",)   # .cache/make/spend.jsonl: one line per paid call Spliced made (when, what, the estimate, the file)
+LEDGER = ("spend.jsonl",)   # .cache/make/spend.jsonl: one line per paid call a service answered (when, what, the estimate or what it counts as, the file)
 
 
 def spent_today(day=None):
-    """The estimates of today's paid calls, added up (US dollars)."""
+    """What today's paid calls count for, added up (US dollars): each one's estimate, or counts_as() with no known price."""
     day = day or datetime.date.today().isoformat()
     total = 0.0
     try:
@@ -181,8 +266,11 @@ def spent_today(day=None):
                     e = json.loads(line)
                 except ValueError:
                     continue
-                if str(e.get("at", ""))[:10] == day and isinstance(e.get("estimate_usd"), (int, float)):
-                    total += e["estimate_usd"]
+                if not isinstance(e, dict) or str(e.get("at", ""))[:10] != day:
+                    continue
+                v = e.get("counts_usd", e.get("estimate_usd"))
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0:   # (a line nobody's call wrote never lowers the count)
+                    total += v
     except FileNotFoundError:
         pass
     return round(total, 4)
@@ -198,19 +286,27 @@ def money(v):
     return "$" + (f"{v:.2f}" if len(s.split(".")[1]) < 2 else s)
 
 
+def counts_as(estimate):
+    """What a paid call counts for towards the day: its estimate, or, with no known price, the ceiling for one call
+    (never less than the usual one), so that calls nobody can price still stop at the day's limit."""
+    return max(limits()[0], DEFAULT_CEILING) if estimate is None else estimate
+
+
 def gate(estimate, go_ahead):
-    """The sentence that refuses a paid call (the ceiling for one call, or the day's), or None."""
+    """The sentence that refuses a paid call (the day's limit, or the ceiling for one call), or None. The day's limit
+    is said first: no go-ahead lifts it."""
     ceiling, daily = limits()
-    today = spent_today()
+    today, counts = spent_today(), counts_as(estimate)
+    if counts > 0 and today + counts > daily:
+        this = f"this one to {money(estimate)}" if estimate is not None else f"a call with no known price counts as {money(counts)}"
+        return (f"Today's calls come to {money(today) if today else '$0'} and {this}, past this project's {money(daily)} "
+                f"for a day. Only the person raises that, in spliced.json (\"make\": {{\"daily\": ...}}).")
     if estimate is None and not go_ahead:
         return ("Spliced doesn't know what this costs, so it asks first. Ask the person; with their yes, run it again "
                 "with --go-ahead.")
     if estimate is not None and estimate > ceiling and not go_ahead:
         return (f"This is estimated at {money(estimate)}, above this project's ceiling of {money(ceiling)} for one call "
                 f"(spliced.json \"make\": {{\"ceiling\": ...}}). Ask the person; with their yes, run it again with --go-ahead.")
-    if (estimate or 0) > 0 and today + (estimate or 0) > daily:
-        return (f"Today's calls come to {money(today)} and this one to {money(estimate)}, past this project's {money(daily)} "
-                f"for a day. Only the person raises that, in spliced.json (\"make\": {{\"daily\": ...}}).")
     return None
 
 
@@ -226,10 +322,10 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def base_url(r):
-    """Where a recipe's requests go: its own host, or the address a host running this engine names for that service
-    in the environment (SPLICED_MAKE_HOST_<SERVICE>, never in a project's files): https, or http on this machine."""
-    over = os.environ.get("SPLICED_MAKE_HOST_" + re.sub(r"[^A-Z0-9]", "_", str(r.get("service") or r["id"]).upper()), "").strip()
-    base = (over or str(r.get("host") or "")).rstrip("/")
+    """Where a recipe's requests go: its own host (own_host: a project's files pick only among the recipe's own
+    addresses), or the address a host running this engine names for that service in the environment
+    (SPLICED_MAKE_HOST_<SERVICE>, never in a project's files): https, or http on this machine."""
+    base = (_elsewhere(r) or own_host(r)).rstrip("/")
     u = urllib.parse.urlsplit(base)
     local = u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost", "::1")
     if not u.hostname or not (u.scheme == "https" or local) or u.query or u.fragment or "@" in u.netloc:
@@ -237,16 +333,20 @@ def base_url(r):
     return base
 
 
-def _read(resp, limit, what):
+def _read(resp, limit, what, whole=True):
     chunks, n = [], 0
     while True:
         b = resp.read(1 << 20)
         if not b:
-            return b"".join(chunks)
+            break
         n += len(b)
         if n > limit:
             raise MakeError(f"{what} sent back more than {limit // 1_000_000} MB, which is more than a file here may be. Nothing was filed.")
         chunks.append(b)
+    said = str(resp.headers.get("Content-Length") or "").strip()
+    if whole and said.isdigit() and n < int(said):   # (http.client hands over an answer that was cut short as if it were all of it)
+        raise MakeError(f"{what} stopped part way through its answer ({n} of {said} bytes). Nothing was filed (the service may still count the call).")
+    return b"".join(chunks)
 
 
 def _message(body):
@@ -272,6 +372,13 @@ def _refusal(r, code, body):
     tail = f": {msg}" if msg else ""
     low = msg.lower()
     if code in (401, 403):
+        # a provider that says which of its own other addresses the account must use (one that keeps its requests in a
+        # region): that is a setting, not a wrong key. Only an address the recipe itself names is ever offered.
+        others = r.get("hosts") if isinstance(r.get("hosts"), dict) and not _elsewhere(r) else {}
+        there = next((n for n, u in sorted(others.items()) if n != _picked(r) and (urllib.parse.urlsplit(str(u)).hostname or "\0") in low), None)
+        if there:
+            return (f"{name} says this account's requests go to its {there} address ({code}){tail}. Set that in spliced.json "
+                    f"(\"make\": {{\"hosts\": {{\"{r.get('service') or r['id']}\": \"{there}\"}}}}), then run it again. Nothing was made.")
         return f"{name} refused the key ({code}){tail}. Check {r.get('key') or 'its key'} (Settings, Service keys). Nothing was made."
     if code == 402 or (code == 429 and re.search(r"quota|credit|balance|limit reached|insufficient", low)):
         return f"{name} says the account is out of credit or over its quota ({code}){tail}. Nothing was filed."
@@ -287,10 +394,12 @@ def _refusal(r, code, body):
 def sender(r, limit=MAX_BYTES):
     """send(method, path, body=None, query=None, headers=None, timeout=180) -> {status, type, body, headers}: one
     request to the recipe's own host, with its key in its own header (the recipe never sees the key), no redirect
-    followed, the answer held to `limit` bytes. Raises MakeError with a sentence; the key is never in one."""
-    key = apikeys.value(r["key"]) if r.get("key") else ""
-    if r.get("key") and not key:
-        raise MakeError(f"{r['name']} needs {r['key']}, and this project has none")
+    followed, the answer held to `limit` bytes. Raises MakeError with a sentence; the key is never in one. send.took
+    turns True once the service has answered a request that isn't a GET with a 2xx: it took an order."""
+    key = key_for(r)
+    for trouble in (host_trouble(r), key_trouble(r) if r.get("key") else None):   # (run() says these first; here for whoever calls the sender itself)
+        if trouble:
+            raise MakeError(f"{r['name']} can't be used here: {trouble}.")
     base = base_url(r) if r.get("key") or r.get("host") else ""
     host = urllib.parse.urlsplit(base).netloc
 
@@ -300,15 +409,18 @@ def sender(r, limit=MAX_BYTES):
     def send(method, path, body=None, query=None, headers=None, timeout=180):
         if not base:
             raise MakeError(f"{r['name']} has no host to send to")
-        if not str(path).startswith("/") or "//" in str(path) or "@" in str(path) or "\\" in str(path):
+        if not str(path).startswith("/") or "//" in str(path) or "@" in str(path) or "\\" in str(path) or re.search(r"[^\x21-\x7e]", str(path)):
             raise MakeError(f"{r['name']} asked for {path!r}, which isn't a path on its own host")
         url = base + str(path) + ("?" + urllib.parse.urlencode(query) if query else "")
         if urllib.parse.urlsplit(url).netloc != host:   # (the guard: nothing a recipe builds reaches another host)
             raise MakeError(f"{r['name']} asked for another host than its own")
         h = {"User-Agent": UA, "Accept": "*/*"}
         for k, v in (headers or {}).items():
-            if r.get("auth") and k.lower() == r["auth"][0].lower():
+            if r.get("auth") and str(k).lower() == r["auth"][0].lower():
                 raise MakeError(f"{r['name']} tried to set its own key header")
+            if not re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+", str(k)) or not re.fullmatch(r"[\x20-\x7e]*", str(v)):
+                raise MakeError(f"{r['name']} was given something that can't be sent: its {ascii(str(k))[1:-1][:40]} header takes plain "
+                                f"letters, digits and signs only (check --model and --voice). Nothing was made.")
             h[str(k)] = str(v)
         if key:
             h[r["auth"][0]] = r["auth"][1].replace("{key}", key)
@@ -320,9 +432,13 @@ def sender(r, limit=MAX_BYTES):
         if cap.replace(".", "", 1).isdigit() and float(cap) > 0:
             timeout = min(timeout, float(cap))
         req = urllib.request.Request(url, data=data, headers=h, method=method)
+        began = False   # the answer's first line came: what goes wrong after that is an answer cut short, not a host that can't be reached
         try:
             with _OPENER.open(req, timeout=timeout) as resp:
-                got = _read(resp, limit, r["name"])
+                began = True
+                if str(method).upper() not in ("GET", "HEAD"):
+                    send.took = True   # the service took an order: run() counts it towards the day, whatever comes back
+                got = _read(resp, limit, r["name"], whole=str(method).upper() != "HEAD")
                 return {"status": resp.status, "type": resp.headers.get("Content-Type", ""), "body": got,
                         "headers": {k.lower(): v for k, v in resp.headers.items()}}
         except urllib.error.HTTPError as e:
@@ -335,11 +451,17 @@ def sender(r, limit=MAX_BYTES):
             raise MakeError(hide(_refusal(r, e.code, said))) from None
         except (socket.timeout, TimeoutError):
             raise MakeError(f"{r['name']} didn't answer within {timeout:g} s. Nothing was filed (the service may still count the call).") from None
+        except http.client.HTTPException as e:
+            what = "stopped part way through its answer" if began else "sent back an answer Spliced couldn't read"
+            raise MakeError(f"{r['name']} {what} ({type(e).__name__}). Nothing was filed (the service may still count the call).") from None
         except (urllib.error.URLError, ConnectionError, OSError) as e:
             why = getattr(e, "reason", e)
             if isinstance(why, (socket.timeout, TimeoutError)):
                 raise MakeError(f"{r['name']} didn't answer within {timeout:g} s. Nothing was filed (the service may still count the call).") from None
+            if began:
+                raise MakeError(f"{r['name']} stopped part way through its answer ({type(why).__name__}). Nothing was filed (the service may still count the call).") from None
             raise MakeError(hide(f"{r['name']} couldn't be reached ({type(why).__name__}). Nothing was filed.")) from None
+    send.took = False
     return send
 
 
@@ -627,13 +749,16 @@ def say_choices(kind, rs=None, req=None, prompt=""):
 def _amount(r, req):
     try:
         got = r["estimate"](req)
+    except MakeError as e:   # what was asked for is something it can't make (a length out of range): its own sentence, before any price
+        raise MakeError(f"{r['name']}: {e}") from None
     except Exception:  # noqa: BLE001
         return None, "its price couldn't be worked out"
     if isinstance(got, tuple):
         usd, basis = (got + ("",))[:2]
     else:
         usd, basis = got, ""
-    return (round(float(usd), 4) if isinstance(usd, (int, float)) and not isinstance(usd, bool) and usd >= 0 else None), str(basis or "")
+    known = isinstance(usd, (int, float)) and not isinstance(usd, bool) and math.isfinite(usd) and usd >= 0
+    return (round(float(usd), 4) if known else None), str(basis or "")
 
 
 def run(kind, req, provider=None, dry=False, go_ahead=False):
@@ -676,18 +801,31 @@ def run(kind, req, provider=None, dry=False, go_ahead=False):
         raise MakeError(asked)
     if refusal:
         raise MakeError(refusal)
-    result = r["make"](req, sender(r)) if r["tier"] == "service" else r["make"](req, None)
-    if not isinstance(result, dict) or not isinstance(result.get("data"), (bytes, bytearray)):
-        raise MakeError(f"{r['name']} gave nothing to file.")
-    data = bytes(result["data"])
-    ext = check_file(kind, data, who=f"What {r['name']} sent back")
-    result = {"model": out["model"], "licence": r.get("licence"), "licence_url": r.get("licence_url"), **result}
-    entry = record(r, req, result, estimate, basis)
-    path, key = file_it(kind, req.get("film"), name_for(kind, req.get("name") or req.get("prompt")), ext, data, entry)
-    if r["tier"] == "service":
-        _ledger({"at": entry["made"]["at"], "kind": kind, "provider": r["id"], "model": result.get("model") or "", "estimate_usd": estimate, "file": paths.rel(path)})
-    plugins.made(_info(r, req, estimate, basis, amount=result.get("amount"), model=result.get("model") or "", file=paths.rel(path)))
-    return {**out, "model": result.get("model") or out["model"], "file": paths.rel(path), "key": key, "record": entry, "spent_today": spent_today(),
+    send = sender(r) if r["tier"] == "service" else None
+    filed, result = "", None
+    try:
+        try:
+            result = r["make"](req, send)
+        except (MakeError, Handoff):
+            raise
+        except Exception as e:  # noqa: BLE001  (a recipe's own mistake: a sentence with none of the error's words, which can quote what was sent)
+            raise MakeError(f"{r['name']} failed in a way Spliced didn't expect ({type(e).__name__}). Nothing was filed.") from None
+        if not isinstance(result, dict) or not isinstance(result.get("data"), (bytes, bytearray)):
+            raise MakeError(f"{r['name']} gave nothing to file.")
+        data = bytes(result["data"])
+        ext = check_file(kind, data, who=f"What {r['name']} sent back")
+        result = {"model": out["model"], "licence": r.get("licence"), "licence_url": r.get("licence_url"), **result}
+        entry = record(r, req, result, estimate, basis)
+        path, key = file_it(kind, req.get("film"), name_for(kind, req.get("name") or req.get("prompt")), ext, data, entry)
+        filed = paths.rel(path)
+    finally:
+        if send is not None and (filed or send.took):   # a service that took the order is counted towards the day, also when what it sent back couldn't be filed
+            _ledger({"at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "kind": kind, "provider": r["id"],
+                     "model": (result.get("model") if isinstance(result, dict) else "") or out["model"], "estimate_usd": estimate,
+                     **({"counts_usd": counts_as(estimate)} if estimate is None else {}), "file": filed})
+    plugins.made(_info(r, req, estimate, basis, amount=result.get("amount"), model=result.get("model") or "", file=filed))
+    return {**out, "model": result.get("model") or out["model"], "file": filed, "key": key, "record": entry, "spent_today": spent_today(),
+            **({"counts_usd": counts_as(estimate)} if r["tier"] == "service" and estimate is None else {}),
             **({"notes": req["notes"]} if req.get("notes") else {})}
 
 
@@ -778,10 +916,13 @@ def parse(argv):
         i += 1
     for k, conv in (("seconds", float), ("seed", int), ("cost", float)):
         if k in o:
+            said = o[k]
             try:
-                o[k] = conv(o[k])
+                o[k] = conv(said)
             except ValueError:
-                raise MakeError(f"--{k} is a number, not {o[k]!r}") from None
+                raise MakeError(f"--{k} is a number, not {said!r}") from None
+            if isinstance(o[k], float) and not math.isfinite(o[k]):   # (float() takes nan and inf: in a record they would make the register JSON no browser reads)
+                raise MakeError(f"--{k} is a number, not {said!r}")
     if o.get("seed") is not None and not 0 <= o["seed"] <= 4294967295:
         raise MakeError("--seed is a whole number from 0 to 4294967295")
     if o.get("cost") is not None and o["cost"] < 0:
@@ -804,7 +945,8 @@ def _say(res):
     rec = res["record"]
     print(f"Made {res['file']}")
     print(f"  {res['name']}" + (f", model {res['model']}" if res.get("model") else "") + (f", seed {rec['made']['seed']}" if rec["made"].get("seed") is not None else "")
-          + (f"; estimate {money(res['estimate_usd'])}" if res["tier"] == "service" else f"; cost said {money(res['estimate_usd'])}" if res.get("estimate_usd") is not None else "") + (f"; licence: {rec['license']}" if rec.get("license") else ""))
+          + (f"; estimate {money(res['estimate_usd'])}" if res["tier"] == "service" else f"; cost said {money(res['estimate_usd'])}" if res.get("estimate_usd") is not None else "")
+          + (f" (it counts as {money(res['counts_usd'])} towards the day)" if res.get("counts_usd") else "") + (f"; licence: {rec['license']}" if rec.get("license") else ""))
     print(f"  recorded in the register as {res['key']}" + (f" (today's calls so far: {money(res['spent_today'])})" if res.get("spent_today") else ""))
     for n in res.get("notes") or []:
         print(f"  ({n})")

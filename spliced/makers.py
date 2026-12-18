@@ -3,6 +3,8 @@
 A recipe is a table (a plug-in's MAKE_PROVIDERS take the same shape, plugins.py):
   id, kind, tier ("service" or "local"), name, service (the account: its key, and SPLICED_MAKE_HOST_<SERVICE>),
   key (the environment name of its key, or None), host (the https address its key goes to, and only there),
+  hosts ({name: the provider's own other https address}, one a project picks by name in spliced.json "make":
+  {"hosts": {service: name}}: an account that keeps its requests in a region), or none,
   auth ((header, "... {key}"): how the key is sent), model (its default), licence, licence_url, docs,
   estimate(req) -> (US dollars or None for unknown, "how that was worked out"),
   ready(req) -> None, or why it can't be used here,
@@ -22,6 +24,9 @@ import paths
 
 ELEVENLABS = "https://api.elevenlabs.io"
 GATEWAY = "https://ai-gateway.vercel.sh"
+# The Gateway's address for an account whose requests must stay in the EU. Its usual address refuses such an
+# account with a 403 that names this one ("... require Regional Hosting, so it must be sent to ..."), read 17 Dec 2026.
+GATEWAY_REGIONS = {"eu": "https://eu.ai-gateway.vercel.sh"}
 EL_AUTH = ("xi-api-key", "{key}")
 BEARER = ("Authorization", "Bearer {key}")
 EL_LICENCE = ("ElevenLabs' terms: commercial use on a paid plan, not on the free plan",
@@ -256,7 +261,7 @@ RECIPES = [
      "host": ELEVENLABS, "auth": EL_AUTH, "model": "eleven_multilingual_v2", "licence": EL_LICENCE[0], "licence_url": EL_LICENCE[1],
      "docs": "https://elevenlabs.io/docs/api-reference/text-to-speech/convert", "estimate": _el_voice_estimate, "ready": _el_voice_ready, "make": _el_voice},
     {"id": "gateway-speech", "kind": "voice", "tier": "service", "name": "Vercel AI Gateway (speech)", "service": "ai-gateway", "key": "AI_GATEWAY_API_KEY",
-     "host": GATEWAY, "auth": BEARER, "model": "elevenlabs/eleven-v4", "licence": "the model maker's terms, through Vercel AI Gateway",
+     "host": GATEWAY, "hosts": GATEWAY_REGIONS, "auth": BEARER, "model": "elevenlabs/eleven-v4", "licence": "the model maker's terms, through Vercel AI Gateway",
      "licence_url": "https://vercel.com/docs/ai-gateway", "docs": "https://vercel.com/docs/ai-gateway/modalities/text-to-speech",
      "estimate": _gw_speech_estimate, "ready": _gw_speech_ready, "make": _gw_speech},
     {"id": "hyperframes-speech", "kind": "voice", "tier": "local", "name": "HyperFrames' speech (Kokoro, on this machine)", "service": "hyperframes",
@@ -269,7 +274,7 @@ RECIPES = [
      "host": ELEVENLABS, "auth": EL_AUTH, "model": "eleven_text_to_sound_v2", "licence": EL_LICENCE[0], "licence_url": EL_LICENCE[1],
      "docs": "https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert", "estimate": _el_effect_estimate, "make": _el_effect},
     {"id": "gateway-image", "kind": "image", "tier": "service", "name": "Vercel AI Gateway (pictures)", "service": "ai-gateway", "key": "AI_GATEWAY_API_KEY",
-     "host": GATEWAY, "auth": BEARER, "model": "bfl/flux-3.1-image", "licence": "the model maker's terms (for Flux, Black Forest Labs'), through Vercel AI Gateway",
+     "host": GATEWAY, "hosts": GATEWAY_REGIONS, "auth": BEARER, "model": "bfl/flux-3.1-image", "licence": "the model maker's terms (for Flux, Black Forest Labs'), through Vercel AI Gateway",
      "licence_url": "https://vercel.com/docs/ai-gateway", "docs": "https://vercel.com/docs/ai-gateway/modalities/image-generation/openai",
      "estimate": _gw_image_estimate, "make": _gw_image},
     {"id": "blender", "kind": "3d", "tier": "local", "name": "Blender, on this machine", "service": "blender", "model": "Blender",

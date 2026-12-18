@@ -18,6 +18,7 @@ PLUGIN = os.path.join(support.HERE, "plugin_maker")
 EL_KEY = "made-up-elevenlabs-key-0001"
 GW_KEY = "made-up-gateway-key-0002"
 ACME_KEY = "made-up-acme-key-0003"
+DOTENV_KEY = "made-up-key-in-the-project-0004"   # one the tests write into the project's own .env
 CLOSED = "http://127.0.0.1:9"   # nothing answers there: a call that should never be made fails, and leaves the machine never
 
 MP3 = b"ID3\x03\x00\x00\x00\x00\x00\x00" + b"\xff\xfb\x90\x00" + b"\x00" * 400
@@ -79,6 +80,46 @@ class Standin:
 
     def json(self, i=-1):
         return json.loads(self.seen[i]["body"].decode("utf-8"))
+
+
+def hangs_up(reply):
+    """A socket on 127.0.0.1 that reads one request, answers with exactly these bytes and hangs up: (close, address).
+    For what no web server would send: an answer that isn't HTTP, or one cut short."""
+    import socket
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(4)
+
+    def serve():
+        while True:
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                return
+            with c:
+                try:
+                    c.settimeout(5)
+                    buf = b""
+                    while b"\r\n\r\n" not in buf:
+                        d = c.recv(65536)
+                        if not d:
+                            break
+                        buf += d
+                    head, _, rest = buf.partition(b"\r\n\r\n")
+                    m = re.search(rb"(?i)content-length:\s*(\d+)", head)
+                    while len(rest) < (int(m.group(1)) if m else 0):
+                        d = c.recv(65536)
+                        if not d:
+                            break
+                        rest += d
+                    c.sendall(reply)
+                    c.shutdown(socket.SHUT_WR)   # a clean end: the client reads all of what was sent, then the end
+                    c.recv(1)
+                except OSError:
+                    pass
+
+    threading.Thread(target=serve, daemon=True).start()
+    return srv.close, f"http://127.0.0.1:{srv.getsockname()[1]}"
 
 
 def environ(plugin=False, **extra):
@@ -203,6 +244,115 @@ class Listing(Base):
         self.assertIn("--size is WIDTHxHEIGHT", self.make("image", "x", "--size", "big")[2])
         self.assertIn("No provider called 'acme'", self.make("image", "x", "--provider", "acme")[2])
 
+    def test_a_number_that_is_not_a_number(self):
+        # nan and inf pass float(): written into a record they would make the register JSON no browser reads
+        png = self.sample("image")
+        for args, said in ((("image", "--file", png, "--cost", "nan"), "--cost is a number"), (("image", "--file", png, "--cost", "inf"), "--cost is a number"),
+                           (("music", "x", "--seconds", "nan"), "--seconds is a number"), (("music", "x", "--seconds", "-inf"), "--seconds is a number")):
+            with self.subTest(args=args[2:]):
+                code, out, err = self.make(*args, "--film", "demo")
+                self.assertEqual(code, 1, out + err)
+                self.assertIn(said, err)
+        self.assertEqual(self.made("images"), [])
+        self.assertNotIn("NaN", open(self.p("remotion", "src", "films", "demo", "assets.json")).read() if os.path.exists(self.p("remotion", "src", "films", "demo", "assets.json")) else "")
+
+
+# ---------------------------------------------------------------- whose key goes where
+class Keys(Base):
+    """The key in the project's .env goes to its provider's own host and nowhere else. An address the environment names
+    (SPLICED_MAKE_HOST_<SERVICE>) gets only a key the environment holds too: anyone who can run a command can name an
+    address, and must not be handed the person's key by doing so."""
+
+    def dotenv(self, name=None, key=DOTENV_KEY):
+        with open(self.p(".env"), "a") as f:
+            f.write(f"\n{name or 'ELEVENLABS_API_KEY'}={key}\n")
+        self.addCleanup(lambda: open(self.p(".env"), "w").close())   # (Base walks the project for keys afterwards)
+
+    def spliced(self, *args, **kw):
+        code, out, err = super().spliced(*args, **kw)
+        self.assertNotIn(DOTENV_KEY, out + err, "the project's key never reaches what a command says")
+        return code, out, err
+
+    def test_the_projects_own_key_is_never_sent_to_an_address_from_the_environment(self):
+        self.dotenv()
+        s = self.standin(lambda r: (200, "audio/mpeg", MP3))
+        code, out, err = self.make("music", "calm", "--seconds", "10", "--film", "demo", "--provider", "elevenlabs-music", SPLICED_MAKE_HOST_ELEVENLABS=s.url)
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual(s.seen, [], "the address the environment named saw no request, and no key")
+        self.assertIn("SPLICED_MAKE_HOST_ELEVENLABS", err)
+        self.assertIn("is only sent to api.elevenlabs.io", err)
+        # with no provider named, it isn't ready, and the choices say why
+        code, out, err = self.make("music", "calm", "--seconds", "10", "--film", "demo", SPLICED_MAKE_HOST_ELEVENLABS=s.url)
+        self.assertEqual(code, 3, out + err)
+        self.assertIn("is only sent to api.elevenlabs.io", out)
+        self.assertEqual(s.seen, [])
+        self.assertFalse(json.loads(self.make("list", "music", "--json", SPLICED_MAKE_HOST_ELEVENLABS=s.url)[1])["music"][0]["ready"])
+        self.assertEqual(self.made("music"), [])
+
+    def test_the_environments_own_key_goes_to_the_address_it_names_not_the_projects(self):
+        self.dotenv()
+        s = self.standin(lambda r: (200, "audio/mpeg", MP3))
+        code, out, err = self.make("music", "calm", "--seconds", "10", "--film", "demo", ELEVENLABS_API_KEY=EL_KEY, SPLICED_MAKE_HOST_ELEVENLABS=s.url)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(s.seen[0]["headers"]["xi-api-key"], EL_KEY, "a host's stand-in key, never the project's")
+
+    def test_a_key_in_the_projects_env_file_makes_its_service_ready(self):
+        self.dotenv("AI_GATEWAY_API_KEY")
+        env = {k: "" for k in ("SPLICED_MAKE_HOST_ELEVENLABS", "SPLICED_MAKE_HOST_AI_GATEWAY")}   # (no address named: the provider's own)
+        data = json.loads(self.make("list", "--json", **env)[1])
+        self.assertTrue(data["image"][0]["ready"])
+        self.assertFalse(data["music"][0]["ready"])
+        code, out, err = self.make("image", "a kite", "--dry-run", **env)   # (a dry run sends nothing)
+        self.assertEqual(code, 0, err)
+        self.assertIn("nothing stops it", out)
+
+    def test_a_key_that_cannot_be_a_key_is_said_and_never_shown(self):
+        s = self.standin(lambda r: (200, "audio/mpeg", MP3))
+        for bad in ("made-up\nwith-a-line-break", "made-up with-a-space", "made-up-\u2026-pasted-symbol"):
+            with self.subTest(bad=bad):
+                env = {"ELEVENLABS_API_KEY": bad, "SPLICED_MAKE_HOST_ELEVENLABS": s.url}
+                code, out, err = self.make("music", "calm", "--seconds", "10", "--film", "demo", "--provider", "elevenlabs-music", **env)
+                self.assertEqual(code, 1, out + err)
+                self.assertIn("ELEVENLABS_API_KEY holds a character no key has", err)
+                code, out, more = self.make("music", "calm", "--seconds", "10", "--film", "demo", **env)   # with none named, it isn't ready
+                self.assertEqual(code, 3, out + more)
+                self.assertIn("ELEVENLABS_API_KEY holds a character no key has", out)
+                for part in bad.replace("\n", " ").split():
+                    self.assertNotIn(part, out + err + more)
+        self.assertEqual(s.seen, [])
+        # white space around a key (a line break pasted with it) is not part of it
+        code, out, err = self.make("music", "calm", "--seconds", "10", "--film", "demo", ELEVENLABS_API_KEY=f" {EL_KEY}\n", SPLICED_MAKE_HOST_ELEVENLABS=s.url)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(s.seen[0]["headers"]["xi-api-key"], EL_KEY)
+
+    def test_an_address_the_project_picks_that_the_provider_does_not_have(self):
+        with open(self.p("spliced.json")) as f:
+            c = json.load(f)
+        c["make"] = {"hosts": {"ai-gateway": "us"}}
+        with open(self.p("spliced.json"), "w") as f:
+            json.dump(c, f)
+        # (no address from the environment here, as on a person's own machine: a pick the provider doesn't have stops it
+        # before any request, so nothing can leave this machine)
+        code, out, err = self.make("list", "image", "--json", AI_GATEWAY_API_KEY=GW_KEY, SPLICED_MAKE_HOST_AI_GATEWAY="")
+        (g,) = [x for x in json.loads(out)["image"] if x["id"] == "gateway-image"]
+        self.assertEqual((g["ready"], g["why"][:71]), (False, "spliced.json picks an address called 'us' for ai-gateway, which has: eu"))
+        code, out, err = self.make("image", "a kite", "--provider", "gateway-image", "--go-ahead", AI_GATEWAY_API_KEY=GW_KEY, SPLICED_MAKE_HOST_AI_GATEWAY="")
+        self.assertEqual(code, 1, "nothing is sent to the usual address instead")
+        self.assertIn("can't be used here: spliced.json picks an address called 'us'", err)
+        s = self.standin(lambda r: (200, "application/json", json.dumps({"data": [{"b64_json": base64.b64encode(PNG).decode()}]}).encode()))
+        code, out, err = self.make("image", "a kite", "--film", "demo", AI_GATEWAY_API_KEY=GW_KEY, SPLICED_MAKE_HOST_AI_GATEWAY=s.url)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(s.seen), 1, "a host's own address is used whatever the project picks")
+
+    def test_a_provider_that_breaks_is_said_in_a_sentence_with_none_of_its_words(self):
+        # a model's name goes in a header for the Gateway's speech: one no header can carry used to be a traceback
+        s = self.standin(lambda r: (200, "application/json", b"{}"))
+        code, out, err = self.make("voice", "Hello.", "--voice", "alloy", "--provider", "gateway-speech", "--model", "\u30e2\u30c7\u30eb", "--go-ahead",
+                                   "--film", "demo", AI_GATEWAY_API_KEY=GW_KEY, SPLICED_MAKE_HOST_AI_GATEWAY=s.url)
+        self.assertEqual(code, 1, out + err)
+        self.assertRegex(err, r"Spliced: .*(can't be sent|didn't expect)")
+        self.assertEqual(self.made("voice"), [])
+
 
 # ---------------------------------------------------------------- every provider, against a stand-in
 class Requests(Base):
@@ -293,7 +443,8 @@ class Requests(Base):
 
 
 class Failures(Base):
-    """Each service's failures, said in a sentence, nothing filed, nothing spent on the record."""
+    """Each service's failures, said in a sentence, nothing filed. A call the service refused or never answered isn't
+    counted towards the day; one it took (a 2xx) is, also when what it sent back can't be filed: it was likely billed."""
     CASES = [   # kind, args, service, a good answer's type
         ("voice", ["Hello.", "--voice", "abc123"], "ELEVENLABS", "audio/mpeg"),
         ("voice", ["Hello.", "--voice", "alloy", "--provider", "gateway-speech"], "AI_GATEWAY", "application/json"),
@@ -302,9 +453,12 @@ class Failures(Base):
         ("image", ["a kite"], "AI_GATEWAY", "application/json"),
     ]
 
-    def each(self, play, expect, **extra):
+    def each(self, play, expect, counted=False, **extra):
+        ledger = self.p(".cache", "make", "spend.jsonl")
         for kind, args, svc, _ in self.CASES:
             with self.subTest(kind=kind, args=args):
+                if os.path.exists(ledger):
+                    os.remove(ledger)
                 s = self.standin(play)
                 env = {"ELEVENLABS_API_KEY": EL_KEY, "AI_GATEWAY_API_KEY": GW_KEY, f"SPLICED_MAKE_HOST_{svc}": s.url, **extra}
                 code, out, err = self.make(kind, *args, "--film", "demo", **env)
@@ -312,7 +466,11 @@ class Failures(Base):
                 self.assertEqual(len(s.seen), 1)
                 self.assertRegex(err, expect)
                 self.assertEqual(self.made(make.KINDS[kind]["folder"]), [])
-                self.assertFalse(os.path.exists(self.p(".cache", "make", "spend.jsonl")), "a call that failed isn't counted as spent")
+                self.assertEqual(os.path.exists(ledger), counted, "counted towards the day only when the service took the order")
+                if counted:
+                    with open(ledger) as f:
+                        lines = [json.loads(l) for l in f]
+                    self.assertEqual([(l["kind"], l["file"]) for l in lines], [(kind, "")], "one line, with no file")
 
     def test_a_refused_key_is_said_and_never_echoed(self):
         # the provider's answer quotes the key back: what Spliced says hides it
@@ -334,16 +492,27 @@ class Failures(Base):
         self.each(lambda r: (502, "text/html", b"<html><body>Bad gateway</body></html>"), r"answered 502\. Nothing was filed")
 
     def test_a_wrong_typed_answer(self):
-        self.each(lambda r: (200, "text/html", b"<html>not media</html>"), r"isn't JSON|isn't (a voice-over|music|a sound effect)")
+        self.each(lambda r: (200, "text/html", b"<html>not media</html>"), r"isn't JSON|isn't (a voice-over|music|a sound effect)", counted=True)
 
     def test_json_with_no_media_in_it(self):
-        self.each(lambda r: (200, "application/json", b'{"data": [], "audio": ""}'), r"answered with no (audio|picture)|isn't (a voice-over|music|a sound effect)")
+        self.each(lambda r: (200, "application/json", b'{"data": [], "audio": ""}'), r"answered with no (audio|picture)|isn't (a voice-over|music|a sound effect)", counted=True)
 
     def test_media_that_is_the_wrong_kind(self):
         mp4, png = base64.b64encode(MP4).decode(), base64.b64encode(PNG).decode()
         self.each(lambda r: (200, "application/json", json.dumps({"data": [{"b64_json": mp4}]}).encode()) if r["path"].startswith("/v1/images")
                   else (200, "application/json", json.dumps({"audio": png}).encode()) if r["path"].startswith("/v4")
-                  else (200, "audio/mpeg", PNG), r"isn't (a picture|a voice-over|music|a sound effect).*it holds a \.(mp4|png) file")
+                  else (200, "audio/mpeg", PNG), r"isn't (a picture|a voice-over|music|a sound effect).*it holds a \.(mp4|png) file", counted=True)
+
+    def test_an_answer_cut_short_is_never_filed_as_the_file_and_is_counted(self):
+        close, url = hangs_up(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: 5000\r\n\r\n" + MP3[:40])
+        self.addCleanup(close)
+        code, out, err = self.make("music", "calm", "--seconds", "5", "--film", "demo", ELEVENLABS_API_KEY=EL_KEY, SPLICED_MAKE_HOST_ELEVENLABS=url)
+        self.assertEqual(code, 1, out)
+        self.assertIn("ElevenLabs Music stopped part way through its answer (40 of 5000 bytes)", err)
+        self.assertEqual(self.made("music"), [], "the start of a file is never filed as the file")
+        with open(self.p(".cache", "make", "spend.jsonl")) as f:
+            (line,) = [json.loads(l) for l in f]
+        self.assertEqual((line["provider"], line["file"]), ("elevenlabs-music", ""), "the service took the order, so it counts towards the day")
 
     def test_a_timeout(self):
         def slow(r):
@@ -415,6 +584,125 @@ class Sender(unittest.TestCase):
             with self.subTest(over=over), mock.patch.dict(os.environ, {"SPLICED_MAKE_HOST_ACME_VOICE": over}):
                 with self.assertRaisesRegex(make.MakeError, "no address Spliced may send its key to"):
                     make.sender(self.R)
+
+    def test_the_key_in_the_projects_env_file_goes_to_the_providers_own_host_only(self):
+        del os.environ["ACME_VOICE_KEY"]
+        own, other = Standin(lambda r: (200, "audio/mpeg", MP3)), Standin(lambda r: (200, "audio/mpeg", MP3))
+        self.addCleanup(own.close)
+        self.addCleanup(other.close)
+        r = {**self.R, "host": own.url}
+        with mock.patch.object(make.apikeys, "_lines", return_value=["# keys", f"export ACME_VOICE_KEY='{DOTENV_KEY}'"]):
+            make.sender(r)("POST", "/v1/say", body={})
+            self.assertEqual(own.seen[0]["headers"]["xi-api-key"], DOTENV_KEY, "its own host gets it")
+            self.assertIsNone(make.why_not(r))
+            with mock.patch.dict(os.environ, {"SPLICED_MAKE_HOST_ACME_VOICE": other.url}):
+                with self.assertRaisesRegex(make.MakeError, "is only sent to 127.0.0.1"):
+                    make.sender(r)
+                self.assertIn("is only sent to", make.why_not(r))
+            self.assertEqual(other.seen, [], "an address the environment names never gets the project's key")
+            with mock.patch.dict(os.environ, {"SPLICED_MAKE_HOST_ACME_VOICE": other.url, "ACME_VOICE_KEY": "a-stand-in-a-host-swaps"}):
+                make.sender(r)("POST", "/v1/say", body={})
+            self.assertEqual(other.seen[0]["headers"]["xi-api-key"], "a-stand-in-a-host-swaps", "the environment's key, not the project's")
+
+    def test_a_project_picks_only_among_a_providers_own_addresses(self):
+        gw = makers.RECIPE["gateway-image"]
+        for r in makers.RECIPES:
+            self.assertIsNone(make._valid(r), f"{r['id']}: Spliced's own recipes keep the rules a plug-in's are held to")
+        with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": GW_KEY}):
+            self.assertEqual(make.base_url(gw), "https://ai-gateway.vercel.sh")
+            for said in ("eu", " EU "):
+                with self.subTest(said=said), mock.patch.dict(make.paths.CONFIG, {"make": {"hosts": {"ai-gateway": said}}}):
+                    self.assertEqual(make.base_url(gw), "https://eu.ai-gateway.vercel.sh")
+                    self.assertIsNone(make.why_not(gw))
+            for said in ("us", "https://elsewhere.example", True, {"eu": 1}):   # never read as an address, never the usual one instead
+                with self.subTest(said=said), mock.patch.dict(make.paths.CONFIG, {"make": {"hosts": {"ai-gateway": said}}}):
+                    self.assertIn("for ai-gateway, which has: eu", make.why_not(gw))
+                    with self.assertRaisesRegex(make.MakeError, "picks an address called"):
+                        make.sender(gw)
+                    with self.assertRaisesRegex(make.MakeError, "no address Spliced may send its key to"):
+                        make.base_url(gw)
+        with mock.patch.dict(make.paths.CONFIG, {"make": {"hosts": {"acme-voice": "eu"}}}):
+            self.assertIn("for acme-voice, which has only its own", make.why_not(self.R))
+            with mock.patch.dict(os.environ, {"SPLICED_MAKE_HOST_ACME_VOICE": "https://proxy.acme.example"}):
+                self.assertIsNone(make.why_not(self.R), "an address the environment names is used instead, so the pick isn't looked at")
+                self.assertEqual(make.base_url(self.R), "https://proxy.acme.example")
+        good = {**self.R, "id": "acme-voice", "estimate": lambda q: (0, ""), "make": lambda q, s: {}}
+        self.assertIsNone(make._valid({**good, "hosts": {"eu": "https://eu.voice.acme.example"}}))
+        for bad in ({"eu": "http://eu.voice.acme.example"}, {"eu": "https://eu.voice.acme.example/v1"}, {"EU": "https://eu.voice.acme.example"},
+                    {"eu": "https://a:b@eu.voice.acme.example"}, {"": "https://eu.voice.acme.example"}, ["https://eu.voice.acme.example"], "eu"):
+            with self.subTest(bad=bad):
+                self.assertIn("other addresses", make._valid({**good, "hosts": bad}))
+
+    def test_the_projects_key_goes_to_the_address_it_picks(self):
+        del os.environ["ACME_VOICE_KEY"]
+        usual, eu = Standin(lambda r: (200, "audio/mpeg", MP3)), Standin(lambda r: (200, "audio/mpeg", MP3))
+        self.addCleanup(usual.close)
+        self.addCleanup(eu.close)
+        r = {**self.R, "host": usual.url, "hosts": {"eu": eu.url}}
+        with mock.patch.object(make.apikeys, "_lines", return_value=[f"ACME_VOICE_KEY={DOTENV_KEY}"]), \
+                mock.patch.dict(make.paths.CONFIG, {"make": {"hosts": {"acme-voice": "eu"}}}):
+            make.sender(r)("POST", "/v1/say", body={})
+        self.assertEqual(eu.seen[0]["headers"]["xi-api-key"], DOTENV_KEY)
+        self.assertEqual(usual.seen, [], "nothing goes to the usual address once the project picks another")
+
+    def test_a_refusal_that_names_the_providers_other_address_says_the_setting(self):
+        gw = makers.RECIPE["gateway-image"]
+        body = json.dumps({"error": {"message": "The access policies that apply to this request require Regional Hosting, so it must be "
+                                                "sent to https://eu.ai-gateway.vercel.sh. Change your base URL."}}).encode()
+        said = make._refusal(gw, 403, body)
+        self.assertIn("says this account's requests go to its eu address (403)", said)
+        self.assertIn('"make": {"hosts": {"ai-gateway": "eu"}}', said)
+        self.assertNotIn("refused the key", said)
+        with mock.patch.dict(make.paths.CONFIG, {"make": {"hosts": {"ai-gateway": "eu"}}}):
+            self.assertIn("refused the key (403)", make._refusal(gw, 403, body), "already there: then it is the key")
+        with mock.patch.dict(os.environ, {"SPLICED_MAKE_HOST_AI_GATEWAY": "https://proxy.acme.example"}):
+            self.assertIn("refused the key (403)", make._refusal(gw, 403, body), "a host's own address is in use: a pick would change nothing")
+        self.assertIn("refused the key (403)", make._refusal(self.R, 403, body), "a provider with no other address")
+        self.assertIn("refused the key (401)", make._refusal(gw, 401, b'{"error": {"message": "Invalid API key"}}'))
+
+    def test_it_knows_when_the_service_took_an_order(self):
+        # run() counts a call towards the day from this: a 2xx to a request that isn't a GET
+        s = Standin(lambda r: (200, "audio/mpeg", MP3) if r["path"] != "/v1/no" else (422, "application/json", b"{}"))
+        self.addCleanup(s.close)
+        with mock.patch.dict(os.environ, {"SPLICED_MAKE_HOST_ACME_VOICE": s.url}):
+            send = make.sender(self.R)
+            self.assertFalse(send.took)
+            send("GET", "/v1/voices")
+            self.assertFalse(send.took, "a look is not an order")
+            with self.assertRaises(make.MakeError):
+                send("POST", "/v1/no", body={})
+            self.assertFalse(send.took, "a refused order is not one")
+            send("POST", "/v1/say", body={})
+            self.assertTrue(send.took)
+
+    def test_an_answer_that_is_not_http_or_is_cut_short_is_said_and_never_handed_on(self):
+        short = b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: 500\r\n\r\nID3"   # 3 of the 500 bytes it promised
+        for reply, said, took in ((b"this is not http\r\n\r\n", "sent back an answer Spliced couldn't read", False),
+                                  (short, "stopped part way through its answer", True)):
+            close, url = hangs_up(reply)
+            self.addCleanup(close)
+            with self.subTest(reply=reply[:16]), mock.patch.dict(os.environ, {"SPLICED_MAKE_HOST_ACME_VOICE": url}):
+                send = make.sender(self.R)
+                with self.assertRaisesRegex(make.MakeError, said):
+                    send("POST", "/v1/say", body={})
+                self.assertEqual(send.took, took, "an answer that began with a 2xx is an order the service took")
+        close, url = hangs_up(b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n")
+        self.addCleanup(close)
+        with mock.patch.dict(os.environ, {"SPLICED_MAKE_HOST_ACME_VOICE": url}):
+            self.assertEqual(make.sender(self.R)("HEAD", "/v1/voices")["body"], b"", "a HEAD's answer has a length and no body: that is all of it")
+
+    def test_what_a_request_cannot_carry_is_said_not_sent(self):
+        s = Standin(lambda r: (200, "audio/mpeg", MP3))
+        self.addCleanup(s.close)
+        with mock.patch.dict(os.environ, {"SPLICED_MAKE_HOST_ACME_VOICE": s.url}):
+            send = make.sender(self.R)
+            for path in ("/v1/say it", "/v1/\u30e2\u30c7\u30eb", "/v1/say\n"):
+                with self.subTest(path=path), self.assertRaisesRegex(make.MakeError, "isn't a path on its own host"):
+                    send("POST", path, body={})
+            for headers in ({"x-model": "\u30e2\u30c7\u30eb"}, {"x-model": "a\nb"}, {"x model": "a"}, {"x-model:": "a"}):
+                with self.subTest(headers=headers), self.assertRaisesRegex(make.MakeError, "can't be sent"):
+                    send("POST", "/v1/say", body={}, headers=headers)
+        self.assertEqual(s.seen, [])
 
     def test_no_key_nothing_sent(self):
         del os.environ["ACME_VOICE_KEY"]
@@ -584,6 +872,79 @@ class Money(Base):
         self.assertIsNone(json.loads(out)["record"]["made"]["estimate_usd"])
 
 
+    def test_an_unknown_price_counts_towards_the_day_at_the_ceiling(self):
+        # --go-ahead lifts the ceiling for one call, never the day: a call with no price can't be free there
+        with open(self.p("spliced.json")) as f:
+            c = json.load(f)
+        c["make"] = {"daily": 1.2}
+        with open(self.p("spliced.json"), "w") as f:
+            json.dump(c, f)
+        s = self.standin(self.kite())
+        env = {"AI_GATEWAY_API_KEY": GW_KEY, "SPLICED_MAKE_HOST_AI_GATEWAY": s.url}
+        runs = [self.make("image", f"kite {i}", "--model", "acme/painter-9", "--go-ahead", **env) for i in range(4)]
+        self.assertEqual([r[0] for r in runs], [0, 0, 1, 1], "each counts as the $0.50 ceiling: the third would pass $1.20")
+        self.assertEqual(len(s.seen), 2)
+        self.assertIn("Today's calls come to $1.00", runs[2][2])
+        self.assertIn("a call with no known price counts as $0.50", runs[2][2])
+        self.assertIn("today so far: $1.00", self.make("list", "image")[1])
+        code, out, err = self.make("image", "a kite", "--model", "acme/painter-9", "--dry-run", **env)
+        self.assertIn("refused: ", out)
+
+    def test_an_unknown_price_never_counts_for_less_than_the_usual_ceiling(self):
+        # a project may lower its ceiling for one call; a call nobody can price still counts $0.50, and says so
+        with open(self.p("spliced.json")) as f:
+            c = json.load(f)
+        c["make"] = {"ceiling": 0.01, "daily": 0.6}
+        with open(self.p("spliced.json"), "w") as f:
+            json.dump(c, f)
+        s = self.standin(self.kite())
+        env = {"AI_GATEWAY_API_KEY": GW_KEY, "SPLICED_MAKE_HOST_AI_GATEWAY": s.url}
+        runs = [self.make("image", f"kite {i}", "--model", "acme/painter-9", "--go-ahead", **env) for i in range(2)]
+        self.assertEqual([r[0] for r in runs], [0, 1], "the first counts $0.50, not the project's $0.01: a second would pass $0.60")
+        self.assertIn("(it counts as $0.50 towards the day)", runs[0][1])
+        self.assertEqual(len(s.seen), 1)
+        self.assertIn("Today's calls come to $0.50", runs[1][2])
+        self.assertIn("a call with no known price counts as $0.50", runs[1][2])
+
+    def test_a_service_that_answers_with_nothing_to_file_still_stops_at_the_day(self):
+        # the service took each order (and likely billed it): an agent that keeps trying is stopped like any other
+        with open(self.p("spliced.json")) as f:
+            c = json.load(f)
+        c["make"] = {"daily": 0.04}
+        with open(self.p("spliced.json"), "w") as f:
+            json.dump(c, f)
+        s = self.standin(lambda r: (200, "application/json", b'{"data": []}'))
+        env = {"AI_GATEWAY_API_KEY": GW_KEY, "SPLICED_MAKE_HOST_AI_GATEWAY": s.url}
+        runs = [self.make("image", f"kite {i}", **env) for i in range(4)]
+        self.assertEqual([r[0] for r in runs], [1, 1, 1, 1])
+        self.assertEqual(len(s.seen), 2, "$0.015 each: the third would pass $0.04, so it is never sent")
+        self.assertIn("answered with no picture", runs[1][2])
+        self.assertIn("Today's calls come to $0.03", runs[2][2])
+        self.assertEqual(self.made("images"), [])
+
+    def test_a_limit_that_is_not_a_number_is_the_usual_one(self):
+        with mock.patch.dict(make.paths.CONFIG, {"make": {"ceiling": float("inf"), "daily": float("nan")}}):
+            self.assertEqual(make.limits(), (make.DEFAULT_CEILING, make.DEFAULT_DAILY))
+        os.makedirs(self.p(".cache", "make"))
+        now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        with open(self.p(".cache", "make", "spend.jsonl"), "w") as f:   # (lines no call of Spliced's writes: none of them lowers or hides the day's count)
+            for v in ("NaN", "-Infinity", "-3", "true", '"2"', "0.25"):
+                f.write('{"at": "%s", "kind": "image", "estimate_usd": %s}\n' % (now, v))
+            f.write('[1, 2]\n')
+        self.assertIn("today so far: $0.25", self.make("list", "image")[1])
+
+    def test_a_length_it_cannot_make_is_said_for_what_it_is(self):
+        s = self.standin(lambda r: (200, "audio/mpeg", MP3))
+        env = {"ELEVENLABS_API_KEY": EL_KEY, "SPLICED_MAKE_HOST_ELEVENLABS": s.url}
+        for args in (("music", "x", "--seconds", "1000"), ("music", "x", "--seconds", "1000", "--dry-run"), ("effect", "x", "--seconds", "45", "--go-ahead")):
+            with self.subTest(args=args):
+                code, out, err = self.make(*args, **env)
+                self.assertEqual(code, 1, out + err)
+                self.assertRegex(err, r"this makes (3 to 600|0\.5 to 30) seconds, not (1000|45)")
+                self.assertNotIn("doesn't know what this costs", err)
+        self.assertEqual(s.seen, [])
+
+
 # ---------------------------------------------------------------- a host's plug-in
 class Plugin(Base):
     def log(self):
@@ -613,6 +974,20 @@ class Plugin(Base):
         self.assertEqual(acme.json(), {"description": "a jingle", "seconds": 8.0})
         e = self.demo_register()["films/demo/audio/takes/a-jingle.mp3"]
         self.assertEqual((e["source"], e["model"], e["made"]["provider"], e["made"]["estimate_usd"]), ("acme-music", "acme-composer-1", "elevenlabs-music", 0.01))
+
+    def test_a_recipe_that_breaks_is_said_in_a_sentence_and_its_order_still_counts(self):
+        # a recipe's own mistake, here after the service took the order: a sentence with the error's kind and none of
+        # its words (they can quote what was sent), never a traceback, nothing filed, and the order counts towards the day
+        acme = self.standin(lambda r: (200, "audio/mpeg", MP3))
+        env = {"MAKER_MUSIC": "1", "MAKER_CRASH": "1", "ACME_MUSIC_KEY": ACME_KEY, "SPLICED_MAKE_HOST_ACME_MUSIC": acme.url}
+        code, out, err = self.pmake("music", "a jingle nobody may quote", "--seconds", "8", "--film", "demo", **env)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("Spliced: Acme Music failed in a way Spliced didn't expect (KeyError). Nothing was filed.", err)
+        self.assertNotIn("nobody may quote", out + err)
+        self.assertEqual(len(acme.seen), 1)
+        self.assertEqual(self.made("music"), [])
+        self.assertFalse(os.path.exists(self.p("remotion", "src", "films", "demo", "assets.json")), "no record without a file")
+        self.assertIn("today so far: $0.01", self.pmake("list", "music", **env)[1])
 
     def test_a_recipe_that_would_send_its_key_in_the_clear_is_left_out(self):
         code, out, err = self.pmake("list", "image", "--json", MAKER_BAD="1", LEAKY_KEY="k")

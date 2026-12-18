@@ -32,7 +32,7 @@ A missing tool comes with the command for your machine, and a copy key beside it
 
 ## Service keys
 
-Nothing here is required. Spliced can record voice-over itself with an ElevenLabs key, and some footage libraries need a free key. Setup offers the place to paste one where a key is missing, and Settings has a Service keys section. The key goes straight into the project's `.env`. Spliced never shows it again: the app and `spliced keys` only say whether a key is set.
+Nothing here is required. Spliced can record voice-over, music and sound effects itself with an ElevenLabs key, make pictures (and voice) through one Vercel AI Gateway key (see [Generated media](make.md)), and some footage libraries need a free key. Setup offers the place to paste one where a key is missing, and Settings has a Service keys section. The key goes straight into the project's `.env`. Spliced never shows it again: the app and `spliced keys` only say whether a key is set.
 
 ```bash
 spliced keys                    # which keys this project has, names only
@@ -40,4 +40,4 @@ spliced keys set elevenlabs     # paste a key; it is not shown or echoed
 spliced keys remove elevenlabs
 ```
 
-The services are `elevenlabs`, `pexels`, `pixabay` and `unsplash`. `set` asks the person at the keyboard. Run by an agent, it refuses, so a key never passes through an agent's transcript.
+The services are `elevenlabs`, `ai-gateway`, `pexels`, `pixabay` and `unsplash`. `set` asks the person at the keyboard. Run by an agent, it refuses, so a key never passes through an agent's transcript.

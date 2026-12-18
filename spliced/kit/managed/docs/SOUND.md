@@ -26,8 +26,11 @@ A take is one piece of music, about as long as the film. Everything after this s
 the cuts, levelling) works the same on any audio file, so where a take comes from is a choice, and no service is
 required. Ask the person which of these they have, in this order:
 
-1. **A music generator your AI is connected to** (ElevenLabs Music, or any other that returns an audio file). Two
-   takes per direction. Its recipe is below if it is ElevenLabs; for another, read that connector's own guide first.
+1. **A music generator**: `spliced make music "<prompt>" --seconds <n> --film <slug> --name <id>` with an ElevenLabs
+   key in the project (`--dry-run` first: it says the cost), or one your AI is connected to (ElevenLabs Music, or any
+   other that returns an audio file), filed with `spliced make music --file <take> --from <service> --prompt "..."
+   --film <slug> --name <id>`. Either puts the take where step 4 reads it and records it. Two takes per direction.
+   Its connector recipe is below if it is ElevenLabs; for another, read that connector's own guide first.
 2. **A track the person has the rights to:** their own music, a licensed library track, something a composer made for
    them. Ask for the file.
 3. **Free music under an open licence**, when they have neither: public domain or CC0, or CC BY with the credit they

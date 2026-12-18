@@ -5,7 +5,7 @@ section: make
 order: 3
 ---
 
-Spliced generates nothing itself. Voice and music come from your own services, and Spliced does the bookkeeping: which line changed, which take is chosen, where each sound lands.
+Voice and music come from your own services, and Spliced does the bookkeeping: which line changed, which take is chosen, where each sound lands. To make one file (a voice-over line, a music take, a sound effect, a picture) from whichever provider you have, use [`spliced make`](make.md).
 
 ## Voice-over
 
@@ -51,7 +51,7 @@ spliced soundkit sfx launch         # places the film's UI sounds on its cues
 spliced soundkit loudness <file>    # a render's loudness; aim for about -16 LUFS
 ```
 
-A music take is an audio file from anywhere: a music generator your AI is connected to, a track you have the rights to, or none. The UI sounds come with the film kit and need no service. The kit's `docs/SOUND.md` has the whole recipe, and says how each kind of take is filed.
+A music take is an audio file from anywhere: `spliced make music` (with an ElevenLabs key, or a music generator your AI is connected to, filed with what made it), a track you have the rights to, or none. See [Generated media](make.md). The UI sounds come with the film kit and need no service. The kit's `docs/SOUND.md` has the whole recipe, and says how each kind of take is filed.
 
 ## A film's sound, taken apart
 

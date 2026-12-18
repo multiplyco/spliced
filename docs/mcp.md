@@ -60,6 +60,9 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 | `film_sheet` | A film's newest render against its plan, beat by beat, as one picture |
 | `film_render` | Render a film, or one beat of it, in the background: a Remotion film with Remotion, a HyperFrames film with HyperFrames (its quality, its variables, or one video per row), a cut by rendering its Blender scenes that changed and putting it together |
 | `film_voice` | A film's voice-over, read with the agent's own ElevenLabs connector |
+| `make_list` | What each kind of generated media can be made with here, in order, and why one isn't ready |
+| `make` | Make a voice-over, music, a sound effect, a picture, a video clip or a 3D model with the first service that is ready, filed in the film with what made it. `dry_run` says the estimate; a call above the project's ceiling waits for the person's yes (`go_ahead`) |
+| `make_file` | File media the agent made with its own connector (`from`), or a file the person brings, with what made it |
 | `film_kit` | The film kit: is it installed and current; with `film`, start a HyperFrames film in code (from a board with `board`), or bring its kit up to date |
 | `film_model` | A 3D model's parts, animations and size, and what to fix in Blender |
 

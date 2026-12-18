@@ -6,7 +6,7 @@ usage:
   spliced keys set <service>       paste a key; it isn't shown or echoed, and goes straight into .env
   spliced keys remove <service>    take one out of .env
 
-services: elevenlabs, pexels, pixabay, unsplash. Settings in the app (Keys) does the same.
+services: elevenlabs, ai-gateway, pexels, pixabay, unsplash. Settings in the app (Keys) does the same.
 `set` asks the person at the keyboard: run by an agent, or with the key on the command line, it refuses, so a key
 never passes through an agent's transcript or a shell's history.
 """
@@ -18,7 +18,9 @@ import paths
 # What Spliced reads, by the name it reads it under. `what` is what the key unlocks, in the person's terms.
 KEYS = [
     {"id": "elevenlabs", "name": "ElevenLabs", "env": "ELEVENLABS_API_KEY", "for": "voice", "url": "https://elevenlabs.io/app/settings/api-keys",
-     "what": "Voice-over recorded by Spliced itself. Optional: without a key, your AI can use a voice service it is connected to, or you can record the lines"},
+     "what": "Voice-over, music and sound effects made by Spliced itself (spliced make). Optional: without a key, your AI can use a service it is connected to, or you can bring your own files"},
+    {"id": "ai-gateway", "name": "Vercel AI Gateway", "env": "AI_GATEWAY_API_KEY", "url": "https://vercel.com/docs/ai-gateway",
+     "what": "Pictures and voice made by Spliced itself through one account (spliced make). Optional, like every service"},
     {"id": "pexels", "for": "stock", "name": "Pexels", "env": "PEXELS_API_KEY", "url": "https://www.pexels.com/api/",
      "what": "Free photos and video in the Assets search"},
     {"id": "pixabay", "for": "stock", "name": "Pixabay", "env": "PIXABAY_API_KEY", "url": "https://pixabay.com/api/docs/",
@@ -48,6 +50,12 @@ def _allowed(x):
     return plugins.allows(x["for"]) if x.get("for") else True
 
 
+def from_environment(env):
+    """A key's value when the environment holds it, else "": never the project's .env. For a request that goes to an
+    address the environment names (make.sender): such an address only ever gets a key that came the same way."""
+    return os.environ.get(env, "").strip()
+
+
 def _from_file(env):
     """A key's value in the project's .env, or "" (quotes and `export ` taken off)."""
     for l in _lines():
@@ -58,13 +66,15 @@ def _from_file(env):
 
 
 def value(env, env_first=None):
-    """A key's value, for the tool that calls the service: from the environment or the project's .env. Which one
-    wins: hosted (hosted.py), always the environment, where the host puts the team's keys; otherwise env_first says
-    (True: the environment, as stock does; False: .env, as voice does). Never printed, logged or answered."""
+    """A key's value, for the tool that calls the service: from the environment or the project's .env, with the white
+    space around it taken off. Which one wins: hosted (hosted.py), always the environment, where the host puts the
+    team's keys; otherwise env_first says (True: the environment, as stock and `spliced make` do; False: .env, as voice
+    does). Its shape is not checked here (a host may put a stand-in there and swap the real key in on the way out), and
+    it is never printed, logged, written into a record or answered."""
     import hosted
     if hosted.on() or env_first is None:
         env_first = hosted.on() or bool(env_first)
-    got = [os.environ.get(env, ""), _from_file(env)]
+    got = [from_environment(env), _from_file(env)]
     return next((v for v in (got if env_first else got[::-1]) if v), "")
 
 

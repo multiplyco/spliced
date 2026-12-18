@@ -494,6 +494,51 @@ def film_voice(a):
     raise Bad("`action` is status, lines, file or fit")
 
 
+MAKE_KINDS = ["voice", "music", "effect", "image", "video", "3d"]
+
+
+def _make_args(a, keys):
+    """The options `spliced make` takes, from a call's arguments: strings as they are (a value is never read as an
+    option), numbers checked."""
+    args = []
+    for k, flag in keys:
+        v = a.get(k)
+        if v is None or v == "":
+            continue
+        if k in ("seconds", "cost"):
+            if not isinstance(v, (int, float)) or isinstance(v, bool):
+                raise Bad(f"`{k}` is a number")
+        if k == "seed" and (not isinstance(v, int) or isinstance(v, bool)):
+            raise Bad("`seed` is a whole number")
+        args += [flag, str(v)]
+    return args
+
+
+def make_list(a):
+    kind = a.get("kind")
+    return text(*run("make", "list", *([need(a, "kind", "|".join(MAKE_KINDS), "one of " + ", ".join(MAKE_KINDS))] if kind else [])))
+
+
+def make_tool(a):
+    kind = need(a, "kind", "|".join(MAKE_KINDS), "one of " + ", ".join(MAKE_KINDS))
+    args = ["make", kind, "--prompt", need(a, "prompt", what="what to make, in words")]
+    args += _make_args(a, (("film", "--film"), ("provider", "--provider"), ("name", "--name"), ("model", "--model"), ("voice", "--voice"),
+                           ("seconds", "--seconds"), ("size", "--size"), ("seed", "--seed")))
+    for k, flag in (("instrumental", "--instrumental"), ("dry_run", "--dry-run"), ("go_ahead", "--go-ahead")):
+        if a.get(k) is True:
+            args.append(flag)
+    ok, out = run(*args, timeout=900)
+    return text(ok, out)
+
+
+def make_file(a):
+    kind = need(a, "kind", "|".join(MAKE_KINDS), "one of " + ", ".join(MAKE_KINDS))
+    args = ["make", kind, "--file", os.path.expanduser(need(a, "file", what="the file to file, an absolute path"))]
+    args += _make_args(a, (("film", "--film"), ("from", "--from"), ("name", "--name"), ("prompt", "--prompt"), ("model", "--model"),
+                           ("seed", "--seed"), ("licence", "--licence"), ("licence_url", "--licence-url"), ("cost", "--cost")))
+    return text(*run(*args, timeout=300))
+
+
 def S(props=None, required=()):
     return {"type": "object", "properties": props or {}, "required": list(required), "additionalProperties": False}
 
@@ -647,6 +692,28 @@ TOOLS = [
         "files": {"type": "array", "items": STR, "description": "file: the downloaded reads, absolute paths"},
         "plain": {"type": "boolean", "description": "file: the reads are the line alone, with no lead-in to cut"},
         "source": {"type": "string", "description": "file: where the reads came from when it isn't the project's voice provider: a service's name, or \"recording\""}}, ["film"])),
+    ("make_list", make_list, "What each kind of generated media can be made with here, in the order they are tried (a service with a key, your own connector, "
+     "a tool on this machine, a file the person brings), and why one isn't ready. Kinds: voice, music, effect (a sound effect), image, video, 3d.",
+     S({"kind": {"type": "string", "enum": MAKE_KINDS}})),
+    ("make", make_tool, "The one way to get a voice-over, music, a sound effect, a picture, a video clip or a 3D model: Spliced makes it with the first service "
+     "that is ready (or `provider`) and files it in the film's folder with what made it. Use dry_run first to see the provider and the estimate. "
+     "A call above the project's ceiling, or one whose price is unknown, is refused: ask the person, and set go_ahead only with their yes. "
+     "When no service is ready it makes nothing and says the choices: make it with your own connector and file it with make_file, or ask "
+     "the person for a file. Never use stock footage in place of what was asked for.",
+     S({"kind": {"type": "string", "enum": MAKE_KINDS}, "prompt": {"type": "string", "description": "What to make, in words (for voice: the exact words to read)"},
+        "film": FILM, "provider": {"type": "string", "description": "A provider's id, as make_list shows them (default: the first service that is ready)"},
+        "name": {"type": "string", "description": "A name for the file (default: from the prompt)"}, "model": STR,
+        "voice": {"type": "string", "description": "voice: the voice's id (default: the project's)"},
+        "seconds": {"type": "number", "description": "music and effect: how long"}, "size": {"type": "string", "description": "image: WIDTHxHEIGHT"},
+        "seed": INT, "instrumental": {"type": "boolean", "description": "music: no vocals"},
+        "dry_run": {"type": "boolean", "description": "Only say the provider, the estimate and whether it would be refused"},
+        "go_ahead": {"type": "boolean", "description": "Only once the person has said yes to this cost"}}, ["kind", "prompt"])),
+    ("make_file", make_file, "File media you made with your own connector (from: the service's name), or a file the person brings (no from), into the film's "
+     "folder with what made it: model, prompt, seed, licence and what it cost, as the service said. A 3D model is checked as it is filed.",
+     S({"kind": {"type": "string", "enum": MAKE_KINDS}, "file": {"type": "string", "description": "The file, an absolute path"}, "film": FILM,
+        "from": {"type": "string", "description": "The service your connector used (leave out for the person's own file)"},
+        "name": STR, "prompt": STR, "model": STR, "seed": INT, "licence": {"type": "string", "description": "The terms it comes under"},
+        "licence_url": STR, "cost": {"type": "number", "description": "What it cost in US dollars, as the service said"}}, ["kind", "file"])),
     ("reference_add", reference_add, "Queue reference films to add to the library from links (YouTube, Vimeo, X, LinkedIn) or file paths. Spliced downloads and analyses them; follow with imports to see progress.",
      S({"links": {"type": "array", "items": STR}, "name": {"type": "string", "description": "For one link: its slug, kebab-case brand-what"},
         "breakdown": {"type": "boolean", "description": "false: download and analyse only"}}, ["links"])),
@@ -692,10 +759,10 @@ TOOLS = [
 # What each tool may do, said to the agent's app as MCP annotations (tools/list). An app asks the person before a call
 # it can't tell is harmless: without these, a chat app asked before every search. A tool that reads or writes by
 # its `action` (profile, folders, imports, a render's status) counts as a write.
-READ_ONLY = {"project_info", "library_search", "library_scene", "board_read", "collection_read", "film_status", "film_context",
+READ_ONLY = {"make_list", "project_info", "library_search", "library_scene", "board_read", "collection_read", "film_status", "film_context",
              "film_check", "film_guide", "film_notes", "film_sheet", "film_model", "agents_context"}
-ADDS_ONLY = {"show_in_app", "film_new", "film_render", "reference_add", "reference_restore", "import_folder", "library_build"}  # changes nothing already there
-ONLINE = {"reference_add", "profile", "film_kit"}   # may reach the web: downloads, a website read, packages installed
+ADDS_ONLY = {"make", "make_file", "show_in_app", "film_new", "film_render", "reference_add", "reference_restore", "import_folder", "library_build"}  # changes nothing already there
+ONLINE = {"reference_add", "profile", "film_kit", "make"}   # may reach the web: downloads, a website read, packages installed
 
 
 def annotations(name):

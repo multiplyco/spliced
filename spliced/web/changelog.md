@@ -5,6 +5,20 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## One way to make voice, music, sound, pictures and 3D
+2026-12-17
+*`spliced make` gets generated media from whichever provider you have, and files it in the film with what made it and what it cost.*
+
+Ask for a voice-over line, a music bed, a sound effect, a picture, a video clip or a 3D model, and say which film it
+is for. Spliced uses the first service this project has a key for (ElevenLabs for voice, music and sound effects;
+Vercel AI Gateway for pictures), or says plainly what else you can do: make it with your AI's own connector, use a
+tool on this machine, or bring a file. Either way the file lands in the film's folder, and the film's Assets list
+says what made it: the provider, the model, the prompt, the licence and the estimated cost. No service is required.
+
+A call that costs money shows its estimate first. One above $0.50 waits for your yes, and the day stops at $5; both
+are yours to change in `spliced.json`. Your AI gets the same as three tools, and is told to ask you before spending
+more. The docs page Generated media has the details.
+
 <!-- release 1.16.0 2026-12-17 -->
 
 ## Export says where your film went, or why it couldn't save it

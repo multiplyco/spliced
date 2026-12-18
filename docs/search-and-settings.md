@@ -51,7 +51,7 @@ Settings takes the whole window. Its left column has **Back to app**, a search (
 | Skills | The skills in this workspace, and the ways to bring one in: a file, GitHub, this computer, skills.sh, or made with your AI. See [Skills](skills.md) |
 | Appearance | Theme (Dark, Light or System), film grain, playing clips when you hover them, card details, the soft sounds of the transport bar's controls, and **Reset sizes** for the panels |
 | Keyboard shortcuts | Click a shortcut, then press the key you want. Stored in this browser. **Reset all shortcuts** puts them back |
-| Service keys | Paste a key for voice-over or a footage library. See [Setup](setup.md) |
+| Service keys | Paste a key for voice-over, music and sound effects, pictures, or a footage library. See [Setup](setup.md) and [Generated media](make.md) |
 | Links | Whether Spliced may use a browser's sign-in for links whose video only shows to a signed-in account. Off until you pick a browser |
 | Usage analytics | Whether anonymous usage is shared with Spliced's makers. Off until you choose. Below |
 | Help | Setup, the welcome, the [Glossary](glossary.md), whether explainers open by themselves, and the version: which Spliced is running, with **Check for updates** |

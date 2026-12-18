@@ -35,7 +35,8 @@ COMMANDS = {
     "library": ("build_library.py", "Rebuild the library from the breakdowns; --check, --links, --index-only, --moves"),
     "analyze": ("analyze_reference.py", "The machine pass on one film; `strip` for a dense look at a moment"),
     "uploads": ("uploads.py", "Uploaded images, GIFs and clips: list, add, edit, pending, set an analysis"),
-    "keys": ("apikeys.py", "Service keys in .env (ElevenLabs, footage libraries): which are set; set one by pasting it"),
+    "make": ("make.py", "Generated media, one way: voice, music, a sound effect, a picture, video or 3D, from any provider, filed in the film with what made it"),
+    "keys": ("apikeys.py", "Service keys in .env (ElevenLabs, AI Gateway, footage libraries): which are set; set one by pasting it"),
     "stock": ("stock.py", "Free footage and photos: search, and get one into a film with its licence"),
     "sound": ("sound.py", "A film's sound taken apart: music, voice and effects on the beat grid"),
     "soundkit": ("soundkit.py", "Make a film's sound: stems, score, UI sounds, loudness"),
@@ -366,7 +367,11 @@ built from those scenes, and films in production. `spliced.json` holds its setti
 - Tags come only from `library/TAXONOMY.md`. `INDEX.md` and every `breakdown.md` are generated: edit `breakdown.json`,
   then run `{cli} library`.
 - Without a shell, the same is offered as MCP tools: the server is `spliced`, registered in `.mcp.json`.
-{plugins}- Service keys (ElevenLabs, footage libraries) are the person's: they add them in Spliced's Settings, Service keys, or with
+- Generated media (a voice-over line, music, a sound effect, a picture, a clip, a 3D model) comes in one way:
+  `{cli} make <kind> "<what>" --film <slug> --dry-run` says the provider and cost (or the choices, with none), and the
+  same without `--dry-run` files it with what made it; what your own connector made is filed with `--file --from`.
+  `--go-ahead` only with the person's yes.
+{plugins}- Service keys (ElevenLabs, AI Gateway, footage libraries) are the person's: they add them in Spliced's Settings, Service keys, or with
   `{cli} keys set <service>` in their own terminal. Never open, print, copy or ask for `.env` or a key; `{cli} keys`
   says which are set.
 {code}{end}

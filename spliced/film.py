@@ -1099,9 +1099,10 @@ def assets(slug):
                     uses.append({"file": name, "where": "", "label": "", "beats": []})   # (a render's frames are named by their prefix or folder)
             out.append({"file": rel(full), "path": under, "name": f, "dir": os.path.relpath(dp, base),
                         "type": "video" if f.lower().endswith(VIDEO_EXT) else "image",
-                        "kind": m.get("source") and ("generated" if m["source"] in ("higgsfield", "generated") else m["source"]) or KIND_BY_DIR.get(top, "other"),
+                        "kind": ("generated" if (m.get("made") or {}).get("tier") in ("service", "connector", "local") else None)
+                        or m.get("source") and ("generated" if m["source"] in ("higgsfield", "generated") else m["source"]) or KIND_BY_DIR.get(top, "other"),
                         "size": os.path.getsize(full), "mtime": os.path.getmtime(full), "uses": uses,
-                        **{k: m[k] for k in ("source", "model", "prompt", "credits", "note", "job") if k in m}})
+                        **{k: m[k] for k in ("source", "model", "prompt", "credits", "note", "job", "license", "made") if k in m}})
     out.sort(key=lambda a: (a["dir"], a["name"]))
     return {"slug": slug, "dir": rel(base), "meta": rel(os.path.join(src_dir, "assets.json")), "assets": out, "stacks": stack_assets(out)}
 
@@ -1288,7 +1289,8 @@ def library_assets():
         return _ASSETS[1]
     out, films = [], []
     for slug, engine, base, src, folder in roots:
-        meta = load_json(os.path.join(src, "assets.json"), {}) if src else {}
+        # what made each file: the film's assets.json; the project's own assets/ keeps one too (spliced make with no film)
+        meta = load_json(os.path.join(src, "assets.json"), {}) if src else load_json(os.path.join(base, "assets.json"), {}) if engine == "shared" else {}
         labels = {}  # a readable name for a file: the line a voice track speaks, a take's name, a shot's label
         if src:
             for t in (load_json(os.path.join(src, "sound.json"), {}) or {}).get("tracks", []):
@@ -1330,14 +1332,14 @@ def library_assets():
                     "file": rel(full), "name": f, "label": m.get("label") or labels.get(rel(full), ""), "film": slug, "engine": engine, "dir": os.path.dirname(inner) or ".",
                     "folder": folder,
                     "type": typ, "role": _audio_role(inner) if typ == "audio" else ("clip" if typ == "video" else "still"),
-                    "source": source, "generated": source in ("higgsfield", "elevenlabs"),
+                    "source": source, "generated": source in ("higgsfield", "elevenlabs") or (m.get("made") or {}).get("tier") in ("service", "connector", "local"),
                     "stock": source in STOCK_SOURCES or source == "stock",
                     # a frame sequence is named by its folder or its prefix ("…/sunrise/s_"), not by each frame
                     "used": None if not text else (f in text or inner in text or (_seq_prefix(pub_rel) is not None and (
                         _seq_prefix(pub_rel) in text or os.path.dirname(pub_rel) + "/" in text))),
                     "raw": bool(re.search(r"-raw\b|/sfx-raw/|/raw/", inner)),
                     "size": st.st_size, "mtime": st.st_mtime,
-                    **{k: m[k] for k in ("model", "prompt", "credits", "note", "job", "voice", "author", "author_url", "page", "license", "license_url", "credit") if k in m},
+                    **{k: m[k] for k in ("model", "prompt", "credits", "note", "job", "voice", "author", "author_url", "page", "license", "license_url", "credit", "made") if k in m},
                 })
                 n += 1
         if n and slug:
@@ -3927,7 +3929,10 @@ def cmd_assets(a):
             path = os.path.relpath(os.path.join(ROOT, st["pattern"]), paths.PUBLIC).replace("#" * width, f"[{st['first']:0{width}d}..{st['last']:0{width}d}]")
             print(f"{x['kind']:<11} {path:<58} {st['count']} frames  {use_line([u for y in frames for u in y['uses']])}")
             continue
-        print(f"{x['kind']:<11} {x['path']:<58} {use_line(x['uses'])}{('  prompt: ' + x['prompt'][:60]) if x.get('prompt') else ''}")
+        made = x.get("made") if isinstance(x.get("made"), dict) else {}
+        by = (f"  made by {x.get('source')}" + (f" {x['model']}" if x.get("model") else "")
+              + (f", ${made['estimate_usd']:g}" if isinstance(made.get("estimate_usd"), (int, float)) else "")) if made else ""
+        print(f"{x['kind']:<11} {x['path']:<58} {use_line(x['uses'])}{by}{('  prompt: ' + x['prompt'][:60]) if x.get('prompt') else ''}")
     if said:
         print(f"\n{len(said)} stack{'s' if len(said) > 1 else ''} shown as one line each ([first..last] is the frame number). Every frame: {paths.CLI} film assets {a.slug} --frames")
 

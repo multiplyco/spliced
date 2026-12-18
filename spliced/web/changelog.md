@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.17.0 2026-12-18 -->
+
 ## One way to make voice, music, sound, pictures and 3D
 2026-12-17
 *`spliced make` gets generated media from whichever provider you have, and files it in the film with what made it and what it cost.*

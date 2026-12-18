@@ -125,7 +125,9 @@ def check(fresh=False):
 
     # ---- analyse: an agent, and how it reaches Spliced
     # any of the agents `agents install` and `connect` set up: the command line ones by their command, the apps by being installed
-    apps = [a for a in connect.status() if a["present"]]
+    import hosted
+    far = hosted.on()   # hosted (hosted.py): this machine is the host's, so its chat apps, Claude Code settings and GitHub sign-in aren't the person's
+    apps = [] if far else [a for a in connect.status() if a["present"]]
     agents = [label for cmd, label in AGENTS if shutil.which(cmd)]
     agents += [a["name"] for a in apps if a["name"].split()[0] not in " ".join(agents)]
     add("agent", "analyse", "An AI agent", "ok" if agents else "missing", ", ".join(agents) + " on this machine" if agents else "None of Claude Code, Codex, Cursor or Gemini CLI found",
@@ -142,11 +144,12 @@ def check(fresh=False):
         "Registered in .mcp.json" if _mcp_registered() else "Not registered. Your agent can still use the `spliced` command in a shell",
         "An agent that opens this folder can search the library, edit boards and read a film's notes without a shell", f"{paths.CLI} agents install", optional=True)
     linked = [a["name"] for a in apps if a["connected"]]
-    add("apps", "analyse", "AI apps connected to this project", "ok" if linked else "off",
-        ("Connected: " + ", ".join(linked)) if linked else ("Not yet: " + ", ".join(a["name"] for a in apps) + " on this machine") if apps else "None of the Claude desktop app, Cursor or Codex found",
-        "Ask about your library, boards and films from a chat app, without opening the folder", f"{paths.CLI} connect", optional=True)
+    if not far:
+        add("apps", "analyse", "AI apps connected to this project", "ok" if linked else "off",
+            ("Connected: " + ", ".join(linked)) if linked else ("Not yet: " + ", ".join(a["name"] for a in apps) + " on this machine") if apps else "None of the Claude desktop app, Cursor or Codex found",
+            "Ask about your library, boards and films from a chat app, without opening the folder", f"{paths.CLI} connect", optional=True)
     lean = None
-    if shutil.which("claude"):   # a suggestion, never a fault: what a Claude Code session here carries besides Spliced (sessions.py)
+    if shutil.which("claude") and not far:   # a suggestion, never a fault: what a Claude Code session here carries besides Spliced (sessions.py)
         import sessions
         try:
             lean, what = sessions.summary()
@@ -191,18 +194,19 @@ def check(fresh=False):
         "Motion profiles, the moves in Systems, the craft and sound recipes, UI sounds, and example films to start from",
         f"{paths.CLI} kit update" if ks["installed"] else f"{paths.CLI} kit engine remotion, then {paths.CLI} kit install" if hf else f"{paths.CLI} kit install", optional=True)
 
-    # the product's real code: what a film's UI is rebuilt from
-    remote = lambda c: bool(__import__("re").match(r"(https?://|git@|github\.com/)", c))
-    gone = [c for c in paths.APP_CODE if not remote(c) and not os.path.isdir(os.path.expanduser(c if os.path.isabs(os.path.expanduser(c)) else os.path.join(paths.ROOT, c)))]
-    gh = "The GitHub CLI is signed in here, so your AI can read your repositories" if _signed_in_to_github() else "Sign the GitHub CLI in (`gh auth login`) and your AI can read your repositories"
-    here = [c for c in paths.APP_CODE if c not in gone]   # a list means any of them: a teammate without the folder still has the address
-    gone = gone if not here else []
-    away = [c for c in paths.APP_CODE if c not in here]
-    add("app-code", "make", "Your app's real code", "missing" if gone else "ok" if paths.APP_CODE else "off",
-        (f"{', '.join(gone)} isn't on this machine" if gone else ", ".join(here) + (f" ({', '.join(away)} isn't on this machine)" if away else "") if here else f"Not set. {gh}"),
-        "The film's UI is rebuilt from the components, styles and copy that really ship, not from memory or a screenshot",
-        ("Clone it, or correct \"app\": {\"code\"} in spliced.json" if gone else
-         'spliced.json: "app": {"code": "~/code/your-app"} (a folder on this machine, or a GitHub address your AI can read)'), optional=not gone)
+    # the product's real code: what a film's UI is rebuilt from (hosted: not asked of this machine)
+    if not far:
+        remote = lambda c: bool(__import__("re").match(r"(https?://|git@|github\.com/)", c))
+        gone = [c for c in paths.APP_CODE if not remote(c) and not os.path.isdir(os.path.expanduser(c if os.path.isabs(os.path.expanduser(c)) else os.path.join(paths.ROOT, c)))]
+        gh = "The GitHub CLI is signed in here, so your AI can read your repositories" if _signed_in_to_github() else "Sign the GitHub CLI in (`gh auth login`) and your AI can read your repositories"
+        here = [c for c in paths.APP_CODE if c not in gone]   # a list means any of them: a teammate without the folder still has the address
+        gone = gone if not here else []
+        away = [c for c in paths.APP_CODE if c not in here]
+        add("app-code", "make", "Your app's real code", "missing" if gone else "ok" if paths.APP_CODE else "off",
+            (f"{', '.join(gone)} isn't on this machine" if gone else ", ".join(here) + (f" ({', '.join(away)} isn't on this machine)" if away else "") if here else f"Not set. {gh}"),
+            "The film's UI is rebuilt from the components, styles and copy that really ship, not from memory or a screenshot",
+            ("Clone it, or correct \"app\": {\"code\"} in spliced.json" if gone else
+             'spliced.json: "app": {"code": "~/code/your-app"} (a folder on this machine, or a GitHub address your AI can read)'), optional=not gone)
 
     # ---- generate: services, by the keys the project holds (names only) or the connectors the agent has
     keys = _env_keys()
@@ -240,7 +244,11 @@ def check(fresh=False):
 
     # what installed plug-ins check (plugins.py), and a plug-in that couldn't be loaded, in one sentence
     items += plugins.checks()
+    return _summary(items)
 
+
+def _summary(items):
+    """The doctor's answer from its rows: each level ready or not, and the next thing to fix."""
     # each level stands on its own: making films doesn't wait for an agent, an agent doesn't wait for a render engine
     levels = [{"id": k, "label": l, "what": w, "ready": all(i["state"] == "ok" for i in items if i["level"] == k and not i["optional"])} for k, l, w in LEVELS]
     need = [i for i in items if not i["optional"] and i["state"] != "ok"]

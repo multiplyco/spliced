@@ -1383,7 +1383,7 @@ function renderUploadDetail(s) {
       : `<div class="up-pending">${icon("loader")}<div><b>Being analysed</b><span>${SP.Ai} is reading it like a film scene: style, colours, motion and how we'd recreate it. It takes a minute or two.</span></div><button class="icon-btn sm ghost" data-a="analyse">Queue again</button></div>`}
     <div class="d-sec"><h5>Your tags</h5><input class="inl" data-k="tags" value="${esc((x.tags || []).join(", "))}" placeholder="e.g. kinetic type, grain, split screen" spellcheck="false"></div>
     <div class="d-sec"><h5>Source</h5><input class="inl" data-k="source" value="${esc(x.source || "")}" placeholder="Where it's from (a link or a name)" spellcheck="false">${/^https?:/.test(x.source || "") ? `<a class="up-src" href="${esc(x.source)}" target="_blank" rel="noopener">${icon("external-link")}Open</a>` : ""}</div>
-    <div class="up-acts">${x.analysis ? `<button class="icon-btn sm ghost" data-a="reanalyse" title="Analyse it again">${icon("rotate-cw")}Analyse again</button>` : ""}<button class="icon-btn sm ghost" data-a="finder">${icon("folder-open")}Show in Finder</button><button class="icon-btn sm ghost danger" data-a="del">${icon("trash-2")}Delete</button></div>
+    <div class="up-acts">${x.analysis ? `<button class="icon-btn sm ghost" data-a="reanalyse" title="Analyse it again">${icon("rotate-cw")}Analyse again</button>` : ""}${SP.allows("finder") ? `<button class="icon-btn sm ghost" data-a="finder" title="Show the file in Finder">${icon("folder-open")}Show in Finder</button>` : ""}<button class="icon-btn sm ghost danger" data-a="del">${icon("trash-2")}Delete</button></div>
     <div class="nav-row">${prev ? `<a href="#/scene/${prev.key}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${next.key}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div></div>`);
   d.append(body);
   body.querySelectorAll("[data-k]").forEach((el) => {
@@ -1392,7 +1392,8 @@ function renderUploadDetail(s) {
   $('[data-a="close"]', d).onclick = () => closeDetail();
   $('[data-a="id"]', d).onclick = () => copy(s.key, `Copied ${s.key}`);
   $(".brief-slot", d).replaceWith(sceneCopy(s));
-  $('[data-a="finder"]', d).onclick = () => fetch("/api/reveal", { method: "POST", body: JSON.stringify({ path: x.file }) });
+  const finder = $('[data-a="finder"]', d);
+  if (finder) finder.onclick = () => fetch("/api/reveal", { method: "POST", body: JSON.stringify({ path: x.file }) });
   const queue = async (ids) => { await fetch("/api/uploads/analyse", { method: "POST", body: JSON.stringify({ ids }) }); toast(`Queued: ${SP.ai} will analyse it`); };
   $('[data-a="analyse"]', d)?.addEventListener("click", () => queue([]));
   $('[data-a="reanalyse"]', d)?.addEventListener("click", () => queue([x.id]));
@@ -2292,7 +2293,7 @@ function renderSettings() {
     </div></section>
     <section data-sec="keys" data-icon="keyboard"><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-card"><div class="set-keys"></div>
       <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></div></section>
-    <section data-sec="service-keys" data-icon="lock"><h2>Service keys</h2><p class="set-lead">Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file.${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-card set-apikeys"></div></section>
+    <section data-sec="service-keys" data-icon="lock"><h2>Service keys</h2><p class="set-lead">${SP.hosted ? "Keys for the services Spliced calls itself. They are set by the host, not here, and never shown." : "Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file."}${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-card set-apikeys"></div></section>
     <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p><div class="set-card">
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </div></section>
@@ -2376,7 +2377,8 @@ function renderSettings() {
   paintKeys();
   // a browser's sign-in for links that need one (signin.py): off until the person picks a browser and says yes
   const sel = $(".set-signin", page), what = $(".set-signin-what", page);
-  fetch("/api/link-signin", { cache: "no-store" }).then((r) => r.json()).then((st) => {
+  if (SP.hosted) { sel.closest("section")?.remove(); settingsNav(page); }   // a browser's sign-in on this machine isn't the person's when hosted
+  else fetch("/api/link-signin", { cache: "no-store" }).then((r) => r.json()).then((st) => {
     what.textContent = st.notice;
     sel.innerHTML = `<option value="off">Off</option>` + st.browsers.map((b) => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("");
     sel.value = st.browser || "off"; sel.disabled = false;
@@ -2541,9 +2543,9 @@ function deleteFilm(slug, title, after) {
   if (delSheet) return;
   const sheet = delSheet = h(`<div class="imp-scrim ml del"><div class="imp-sheet lb-sheet ml-sheet" role="alertdialog" aria-label="Delete the film">
     <div class="imp-head"><h2>Delete ${esc(title)}?</h2></div>
-    <p class="del-say">The film's folder, its renders and its versions move to the Trash. You can take them back from there.</p>
+    <p class="del-say">${SP.hosted ? "The film's folder, its renders and its versions are set aside in the workspace, never deleted outright, so they can be put back." : "The film's folder, its renders and its versions move to the Trash. You can take them back from there."}</p>
     <div class="imp-foot"><span class="imp-hint"></span><button class="lb-btn" data-a="no" title="Keep the film (Esc)">Cancel</button>
-      <button class="lb-btn destroy" data-a="go" title="Delete the film: move it to the Trash">Move to Trash</button></div></div></div>`);
+      ${SP.hosted ? `<button class="lb-btn destroy" data-a="go" title="Delete the film: it is set aside in the workspace">Delete film</button>` : `<button class="lb-btn destroy" data-a="go" title="Delete the film: move it to the Trash">Move to Trash</button>`}</div></div></div>`);
   document.body.append(sheet);
   requestAnimationFrame(() => sheet.classList.add("in"));
   const go = $('[data-a="go"]', sheet);
@@ -2561,7 +2563,7 @@ function deleteFilm(slug, title, after) {
     if (!r?.ok) { go.disabled = false; toast(j?.error || "Couldn't reach the toolbox server"); return; }
     close();
     forgetFilm(slug);
-    toast(`${title} is in the Trash`, 3200, null, "done");
+    toast(SP.hosted ? `${title} is deleted` : `${title} is in the Trash`, 3200, null, "done");
     await pull(); await loadOwn(true);
     if (route().view === "studio") after?.();
   };
@@ -3085,6 +3087,10 @@ function workspaceSection(page) {
   const initial = (n) => esc((String(n || "?").trim()[0] || "?").toUpperCase());
   const card = $(".set-card", sec);
   const here = `<div class="set-row"><span class="ws-av">${initial(name)}</span><div><b>${esc(name)}</b><span>The workspace you are in</span></div>`;
+  if (SP.hosted) {   // workspaces are the host's to make and open (hosted.py)
+    card.insertAdjacentHTML("beforeend", `${here}</div>`);
+    return;
+  }
   if (SP.native) {
     card.insertAdjacentHTML("beforeend", `${here}<button class="icon-btn sm" data-a="ws-switch" title="Switch this window to another workspace, make a new one, or close this one">Switch workspace…</button></div>`);
     const b = $('[data-a="ws-switch"]', sec);

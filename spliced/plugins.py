@@ -79,6 +79,14 @@ is imported when a command, the server or the MCP server needs it, and may defin
       --batch render), row (its number in the batch)}. The plug-in may change the file in place (write a new one
       beside it and os.replace it). Called once per video, by the process that rendered it: a --background render is
       called in its own process, never twice. Its failure is said and the render is kept as it is.
+  verify(request) -> {"name": "Ada", ...} or None
+      Hosted mode only (SPLICED_HOSTED=1, hosted.py): whether a request may be answered, in place of the localhost
+      check. request is {"server": "app" | "preview", "method", "path" (with its query), "headers" {lower-case
+      name: value}, "client" (the peer's address)}; the body is never read before it is asked. An answer is the
+      identity who sent it: a table with at least "name" (shown as who did something, `by`), and any other fields
+      (kept for the length of the request, hosted.who()). None, False, anything without a name, or an exception: the
+      request is refused. Exactly one plug-in may define it: with none, or two, every request is refused. Asked for
+      every request (the page, event streams, uploads, a video's byte ranges, plug-in routes), so keep it quick.
 
 Spliced's tools that need packages of their own (film.py, toolbox.py: a `# /// script` header) run in an environment
 uv makes for them, where the plug-in isn't installed. prepare() names where the loaded plug-ins are in
@@ -347,9 +355,17 @@ CAPABILITIES = {   # what allows(capability) is asked about, and how a refusal s
 }
 
 
+HOSTED_OFF = ("folder", "finder")   # what is this computer's, so never there when hosted (hosted.py)
+
+
 def allows(capability):
     """Whether a capability may be used here: False when any plug-in's allows(capability) says False. True with no
-    plug-in, and when a plug-in's answer fails (said in the doctor): a plug-in never stops what Spliced does."""
+    plug-in, and when a plug-in's answer fails (said in the doctor): a plug-in never stops what Spliced does.
+    Hosted, a folder on this computer and Finder are off whatever a plug-in says."""
+    if capability in HOSTED_OFF:
+        import hosted
+        if hosted.on():
+            return False
     for name, fn in hooks("allows"):
         if not callable(fn):
             continue
@@ -404,6 +420,46 @@ def agents_md(cli):
 
 
 # ---------- the server ----------
+_VERIFY_SAID = set()   # what verify() has said on stderr already: once per kind of trouble, never per request
+
+
+def _verify_trouble(name, why):
+    """Say a verifier's trouble once (stderr, the doctor): only its kind, never what it was shown or said."""
+    if (name, why) in _VERIFY_SAID:
+        return
+    _VERIFY_SAID.add((name, why))
+    _FAILED.append((name, why))
+    print(f"Spliced: hosted mode refuses requests: {why}.", file=sys.stderr, flush=True)
+
+
+def verifiers():
+    """[(plug-in, verify)] of the loaded plug-ins that define one."""
+    return [(n, f) for n, f in hooks("verify") if callable(f)]
+
+
+def verify(request):
+    """Hosted mode's check of one request (see verify in the list above): the identity, or None to refuse.
+    Fails closed: no verifier, two, one that raises or answers anything but a table with a name, all refuse.
+    Nothing of the request or the answer is logged: a signed header is a secret."""
+    found = verifiers()
+    if len(found) != 1:
+        _verify_trouble("hosted", "no plug-in verifies requests" if not found else
+                        f"{len(found)} plug-ins ({', '.join(n for n, _ in found)}) each verify requests, and only one may")
+        return None
+    name, fn = found[0]
+    try:
+        said = fn(dict(request))
+    except Exception as e:  # noqa: BLE001
+        _verify_trouble(name, f"its verify failed ({type(e).__name__})")   # the type only: its message may hold the header
+        return None
+    if not isinstance(said, dict):
+        return None
+    who = " ".join(str(said.get("name") or "").split())[:80]
+    if not who or not who.isprintable():
+        return None
+    return {**said, "name": who}
+
+
 def routes():
     """[(method, compiled pattern, handler, plug-in)] for the server: only under /api/."""
     out = []

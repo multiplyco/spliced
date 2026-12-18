@@ -41,6 +41,7 @@ Every name below is optional. Spliced's own modules are importable by their plai
 | `bring_media(path, progress)` | Bring that file into the project at `path`, calling `progress(done, total)` in bytes as it comes. Raise with a sentence when it can't. Run by Spliced in a thread of its own, one per file, only after `missing_media` said `can_bring` |
 | `allows(capability)` | Whether something Spliced offers may be used here: `"stock"` (pictures and footage from the free libraries), `"voice"` (a voice made by a service), `"delete"` (deleting a film: `False` takes **Delete film…** out of the menus, and `spliced film delete` and its route refuse), `"folder"` (`False` takes **Open the film's folder** out of the Studio card menu, the film's ⋯ menu and ⌘K) or `"finder"` (`False` takes **Show the render in Finder** out of those menus; Export still shows the file it saved). `"folder"` and `"finder"` change only the page. `False` turns it off: `spliced stock` and the `/api/stock/` routes refuse with a sentence, the Assets view searches only the project's own files, Settings and Setup don't offer its keys, and `spliced voice record` (and `voice file` of a read that isn't `--source recording`) refuses. With no plug-in, or a capability it doesn't know, everything is allowed. Asked each time, so the answer may change while Spliced runs. Below |
 | `rendered(path, info)` | A render has finished. Below |
+| `verify(request)` | Hosted mode only (`SPLICED_HOSTED=1`): whether a request to the app or the film preview may be answered, in place of the localhost check. Returns who sent it (`{"name": "Ada", ...}`) or `None`. Below |
 | `renamed(slug, title)` | A film has a new title, from the app, `spliced film rename` or an agent. `slug` is the same as before: only what the film is called changed. A failure is said, and the title stays |
 | `chat_entry(app)` | What a chat app (`"claude-desktop"`, `"cursor"`, `"codex"`) runs for Spliced's tools, in place of the project's own MCP server: `{"name": "acme", "command": "/path/to/acme", "args": ["mcp"], "env": {}}`, one entry for every project, such as a bridge to the plug-in's own hosted tools. `spliced connect <app>` (and the app's Connect your AI) then writes that entry and takes every project's own (`spliced-<project>`) out, so the chat app has one Spliced. `None` keeps the project's own. The first plug-in that gives one decides |
 | `install_hint(program)` | How to get a program the machine lacks (`"node"`, `"yt-dlp"`, `"ffmpeg"`): a command, or a sentence that starts with a capital. For `node` it is offered where Homebrew isn't there to do it; for `yt-dlp` and `ffmpeg` it comes first, so a plug-in that keeps its own copy first on `PATH` names its own way, in Setup and when an import stops for want of one |
@@ -109,6 +110,22 @@ With a row there, the film is always rendered, and what was picked reaches `rend
 
 When a video won't play (a reference film's page, a scene, a film in Studio), the app asks the server whether the file is there (`GET /api/media?file=<path>`). With no plug-in, a missing file is said in a sentence: the video isn't on this Mac, and where it belongs. A plug-in with `missing_media` adds what it knows (who added the film, where its video is kept) and, with `can_bring`, the app asks for it at once (`POST /api/media`): Spliced runs `bring_media` in the background and the player shows how far it has come, then plays it. A failure is said with the plug-in's sentence, and the player offers to try again. Nothing is brought unless someone opens that file.
 
+## Hosted mode
+
+A plug-in can serve Spliced to a team from a machine that isn't theirs: the host starts the server with `SPLICED_HOSTED=1`, puts a gateway in front that signs every request it forwards, and the plug-in checks the signature in `verify(request)`:
+
+```python
+def verify(request):
+    # request: {"server": "app" | "preview", "method": "GET", "path": "/api/info?x=1",
+    #           "headers": {"host": "...", "x-acme-signature": "..."}, "client": "10.0.0.5"}
+    who = check_signature(request)          # your own code
+    return {"name": who.display_name, "id": who.id} if who else None
+```
+
+Every request is shown to it: the page, its scripts, event streams, uploads, a video's byte ranges and every plug-in route, on the app's server and on the film preview's. A table with a `"name"` serves the request, and that name is who did whatever it changes (`by`). Anything else, an exception, no plug-in that defines it, or two that do: the request is refused, and nothing is served. Its words never reach a log, only the kind of trouble. The settings, what is switched off, and the whole contract are in the repository's AGENTS.md, under Hosted mode and extension points.
+
+Service keys come from the host's environment, which wins over the project's `.env`. The app and the command line can't save or remove one when hosted, and the page shows no key field: a plug-in that lets a team manage its keys adds its own, through its own routes.
+
 ## In the app
 
 A plug-in's script reaches the app through a few places it leaves open (`web/core.js`):
@@ -138,7 +155,8 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.view({id, label, icon, title, render, stop, explain, home, top})` | A view of the plug-in's own (below) |
 | `SP.home()` | The view the app opens on: a plug-in's view that asked for it with `home`, or `scenes` (the Library). `SP.homeHash()` is its address |
 | `SP.welcome(false)` | The first-run Welcome sheet never opens by itself. Settings and <kbd>⌘K</kbd> still open it |
-| `SP.allows(capability)` | `false` when a plug-in turned `"stock"`, `"voice"`, `"delete"`, `"folder"` or `"finder"` off (`allows` above) |
+| `SP.allows(capability)` | `false` when a plug-in turned `"stock"`, `"voice"`, `"delete"`, `"folder"` or `"finder"` off (`allows` above); hosted, `"folder"` and `"finder"` are always off |
+| `SP.hosted` | `true` when Spliced is hosted (`SPLICED_HOSTED=1`): there is no Finder, folder picker or other workspace on this machine |
 | `SP.toast(message, {kind, ms, actions})` | A toast like the app's own. `kind: "error"` for something that went wrong (its dot is red), `"done"` for something finished. With no `kind`, a message that starts by saying it couldn't or failed is an error |
 | `SP.filmBrief(slug, profile)` | A reference film's build brief, the prompt a reference film's **Copy prompt** copies: rebuild the film beat by beat as a study (`profile` left out, or `"none"`) or in a profile. It is written for the engine the project's films are made with (`/make-film` and `film new --board` for Remotion; `/make-film-hf` and `film kit --board` for HyperFrames). Empty when there is no such film |
 | `SP.slot("who", fn)` | `fn({kind, id, where})` returns an element saying who added a thing and who changed it last, or nothing. `kind` is `film` (a reference film; `id` its slug), `profile` (its slug), `styles` (the library's STYLES.md; `id` is empty) or `skill` (its name). `where` is `card` (a film's card in Films, a profile's card in Profiles, a skill's in Settings, Skills) or `page` (the heading of its page, and of Styles, and a skill's sheet). With no plug-in that fills it, nothing is shown |

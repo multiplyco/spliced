@@ -228,6 +228,18 @@ def whats_new_with_a_plugin(browser, tmp, env):
         page.click('.cl-only button[data-v=""]')
         spl = page.evaluate("() => [...document.querySelectorAll('.cl-list > *')].filter(x => !x.hidden).map(x => x.querySelector('.cl-src, h4').textContent)")
         check("and Spliced's alone", spl and all(x == "Spliced" or x.startswith("Spliced ") for x in spl), str(spl[:5]))
+        # the whole list has a way back to the short one, in the header; and See every update brings it back whole, at All
+        back = page.evaluate("() => { const b = document.querySelector('.cl-head .cl-back'); return !!b && !!b.offsetParent && !!b.title }")
+        page.click(".cl-head .cl-back")
+        page.wait_for_timeout(200)
+        again = page.evaluate(CL_SHORT)
+        again["back"] = page.evaluate("() => !!document.querySelector('.cl-back')?.offsetParent")
+        page.evaluate("() => document.querySelector('.cl-list [data-a=\"every\"]')?.click()")
+        page.wait_for_timeout(200)
+        whole = page.evaluate("() => ({ heads: document.querySelectorAll('.cl-list .cl-rel').length, on: document.querySelector('.cl-only button.on')?.dataset.v, filter: !!document.querySelector('.cl-only')?.offsetParent, back: !!document.querySelector('.cl-back')?.offsetParent, hidden: document.querySelectorAll('.cl-list [hidden]').length })")
+        check("the whole list has a way back to the short one, and opens again with its headings and filter, at All",
+              back and again["n"] == 5 and not again["all"] and again["every"] and not again["back"]
+              and whole["heads"] > 2 and whole["on"] == "*" and whole["filter"] and whole["back"] and whole["hidden"] == 0, f"{back} {again} {whole}")
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
         check("once opened, neither list is news", page.evaluate("() => document.querySelector('#nav-whatsnew .nav-new').hidden") and page.evaluate("() => Changelog.unseen()") == 0, "")
@@ -1032,6 +1044,12 @@ def main():
                 leads: l.querySelectorAll('.cl-lead').length, raw: l.innerText.includes('![') || l.innerText.includes('##'), imgs: [...l.querySelectorAll('img')].length } }""")
             check("with no plug-in, What's new is Spliced's list alone: no labels, release headings or filter",
                   page.evaluate("() => document.querySelectorAll('.cl-src, .cl-rel, .cl-only, .cl-list [data-src]').length") == 0, "")
+            page.click(".cl-head .cl-back")
+            page.wait_for_timeout(200)
+            check("with no plug-in too, the whole list's back arrow brings the short list", page.evaluate(CL_SHORT)["n"] == 5
+                  and not page.evaluate("() => !!document.querySelector('.cl-back')?.offsetParent"), "")
+            page.evaluate("() => document.querySelector('.cl-list [data-a=\"every\"]')?.click()")
+            page.wait_for_timeout(300)
             check("What's new lists the changes, newest first, and scrolls inside the window", cl["n"] >= 5 and cl["leads"] == cl["n"] and all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in cl["dates"])
                   and cl["scrolls"] and cl["fits"] and not cl["raw"] and cl["imgs"] >= 1 and re.search(r"Spliced \d+\.\d+", cl["head"]), str(cl))
             for _ in range(200):   # a window at a time, past every picture in turn: they load as they come near

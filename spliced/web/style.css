@@ -1762,6 +1762,8 @@ html:not(.dark) .su-row.s-missing .su-state { color: #9A5B00; }
 /* with a plug-in's list beside Spliced's: where each entry comes from, each release a heading, and a filter */
 .cl-only { flex: none; }
 .cl-only[hidden] { display: none; }
+.cl-back { margin: 0 2px 0 -8px; }
+.cl-back[hidden] { display: none; }
 .cl-every { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 18px -10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--foreground); }
 .cl-every:hover { background: var(--splice-bg-hover); }
 .cl-every .i { width: 14px; height: 14px; color: var(--muted-foreground); }

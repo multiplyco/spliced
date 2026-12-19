@@ -140,7 +140,7 @@ async function open() {
       ${e.lead ? `<p class="cl-lead">${inline(e.lead)}</p>` : ""}${e.body.map((p) => `<p>${p}</p>`).join("")}
       ${e.image ? `<figure><img loading="lazy" alt="${esc(e.image.alt)}" src="${esc(e.image.src)}"></figure>` : ""}</article>`;
   sheet = h(`<div class="imp-scrim cl"><div class="imp-sheet cl-sheet" role="dialog" aria-label="What's new in Spliced">
-    <div class="imp-head cl-head"><h2>What's new</h2><span class="cl-ver">Spliced ${esc(version())}</span>${many ? `<div class="seg quiet cl-only" role="group" aria-label="Show" hidden>${
+    <div class="imp-head cl-head"><button class="icon-btn ghost sm sq cl-back" data-a="latest" title="Back to the latest" aria-label="Back to the latest" hidden>${window.icon("chevron-left")}</button><h2>What's new</h2><span class="cl-ver">Spliced ${esc(version())}</span>${many ? `<div class="seg quiet cl-only" role="group" aria-label="Show" hidden>${
       [["*", "All", "Everything, newest first"], ...ls.map((l) => [l.src, l.name, `Only what is new in ${l.name}`])].map(([v, label, title], i) => `<button data-v="${esc(v)}" class="${i ? "" : "on"}" title="${esc(title)}">${esc(label)}</button>`).join("")}</div>` : ""}<button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${window.icon("x")}</button></div>
     <div class="cl-list" tabindex="-1"></div></div></div>`);
   const box = $(".cl-list", sheet);
@@ -149,9 +149,13 @@ async function open() {
     box.innerHTML = list.map((e) => entry(e, all)).join("") || (every.length ? "" : `<p class="cl-lead">The list of changes couldn't be read.</p>`);
     if (!all && every.length > short.length) box.append(h(`<button type="button" class="cl-every" data-a="every" title="The whole list of changes, small ones too, newest first">See every update${window.icon("chevron-right")}</button>`));
     $('[data-a="every"]', box)?.addEventListener("click", () => { draw(true); box.focus(); });
+    // the whole list has its filter (back at All) and, in the header, the way back to the short one
     const only = $(".cl-only", sheet); if (only) only.hidden = !all;
+    sheet.querySelectorAll(".cl-only button").forEach((x, i) => x.classList.toggle("on", !i));
+    $(".cl-back", sheet).hidden = !all;
     box.scrollTop = 0;
   };
+  $(".cl-back", sheet).onclick = () => { draw(false); box.focus(); };
   draw(false);
   if (many) $(".cl-only", sheet).onclick = (ev) => {
     const b = ev.target.closest("button[data-v]");

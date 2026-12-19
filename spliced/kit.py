@@ -126,7 +126,7 @@ THREE_JS = "0.187.0"
 def kit_packages(pkg):
     """{section: {name: version}} the kit needs, for a project whose package.json is `pkg`."""
     deps = pkg.get("dependencies") or {}
-    remotion = re.sub(r"^[\^~=v]+", "", str(deps.get("remotion") or "4.0.527"))
+    remotion = re.sub(r"^[\^~=v]+", "", str(deps.get("remotion") or "4.0.550"))
     react = re.match(r"[\^~=v]*(\d+)", str(deps.get("react") or "19"))
     fiber = "9.8.2" if not react or int(react.group(1)) >= 19 else "8.18.0"   # fiber 9 is React 19's, 8 is React 18's
     return {"dependencies": {"@react-three/fiber": fiber, "@remotion/three": remotion, "three": THREE_JS},

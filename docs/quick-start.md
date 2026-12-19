@@ -42,6 +42,8 @@ The app opens in your browser. The server stays up until you press <kbd>Ctrl</kb
 
 `setup` gave the project's AI Spliced's skills, a section in the project's `AGENTS.md` and Spliced's MCP server. Open your AI in the project folder; if it was already open, restart it once so it finds them. See [Connect your AI](connect-your-ai.md).
 
+If you have Spliced Pro and want to ask for films in a Claude chat, see [Use Spliced from Claude](claude-connector.md).
+
 ## 5. Add a film
 
 ```bash

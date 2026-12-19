@@ -116,7 +116,7 @@ class Setup(unittest.TestCase):
             self.assertFalse(support.named(json.dumps(b)), name)
             self.assertNotIn(chr(0x2014), b["brief"])   # no em dash in copy
             p = bench.prompt(b)
-            for words in ("ask no questions", "draft quality", "`out.mp4`", "usage note is no", "npx hyperframes@0.10.0",
+            for words in ("ask no questions", "draft quality", "`out.mp4`", "usage note is no", f"npx {bench.HF}",
                           f"{b['seconds']} seconds"):
                 self.assertIn(words, p, name)
         self.assertEqual(sorted(b["format"] for b in briefs.values()), ["16:9", "16:9", "9:16"])

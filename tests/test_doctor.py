@@ -30,6 +30,25 @@ class Doctor(unittest.TestCase):
         d = json.loads(self.doctor("--json", **kw))
         return d, {i["id"]: i for i in d["items"]}
 
+    def test_an_older_remotion_than_the_kits_is_said_with_the_command(self):
+        with open(os.path.join(support.TOOLS, "kit", "project", "package.json")) as f:
+            kit = json.load(f)["dependencies"]["remotion"]
+        p = os.path.join(self.root, "remotion", "package.json")
+        for version, said in (("4.0.400", True), ("^4.0.400", True), (kit, False), ("99.0.0", False), ("latest", False)):
+            with open(p, "w") as f:
+                json.dump({"dependencies": {"remotion": version}}, f)
+            _, items = self.items()
+            if not said:
+                self.assertNotIn("remotion-version", items, version)
+                continue
+            i = items["remotion-version"]
+            self.assertEqual((i["state"], i["optional"], i["level"]), ("off", True, "make"), "a nudge, not a fault")
+            self.assertEqual(i["detail"], f"4.0.400 in remotion/package.json, older than the {kit} Spliced's film kit brings, so its films render with an older Chrome")
+            self.assertEqual(i["fix"], f"cd remotion && npx remotion upgrade --version={kit} --skip-skills")
+            self.assertIn(i["fix"], self.doctor())
+        os.remove(p)
+        self.assertNotIn("remotion-version", self.items()[1], "no package.json: nothing to compare")
+
     def test_every_item_says_what_it_unlocks_and_how_to_get_it(self):
         d, items = self.items()
         self.assertEqual([l["id"] for l in d["levels"]], ["browse", "collect", "analyse", "make", "generate"])

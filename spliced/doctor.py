@@ -191,6 +191,11 @@ def check(fresh=False):
         engine = (engine[0], f"{engine[1]}. {film_kit.LICENCE}. HyperFrames is the open-source alternative", engine[2])
     add("engine", "make", "Remotion, the other engine" if hf else "A render engine in the project", engine[0], engine[1],
         "Studio: your film beside its references, rendered beat by beat" + (", for films made in Remotion" if hf else ""), engine[2], optional=hf)
+    old = film_kit.remotion_behind()
+    if old:   # the project's own Remotion, older than the kit's: said, never upgraded for them
+        add("remotion-version", "make", "Remotion's version", "off",
+            f"{old['project']} in {where}/package.json, older than the {old['kit']} Spliced's film kit brings, so its films render with an older Chrome",
+            "A newer Chrome for Remotion films. Spliced leaves your package.json as it is", old["fix"], optional=True)
     ks = film_kit.status()
     add("kit", "make", "Spliced's film kit", "ok" if ks["installed"] and ks["current"] else "missing" if ks["installed"] else "off",
         (f"Version {ks['version']}, current" if ks["current"] else f"Version {ks['version']}: {len(ks['stale']) + len(ks['missing'])} file(s) older than this Spliced")

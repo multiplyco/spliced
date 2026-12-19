@@ -8,8 +8,8 @@ Every run has its telemetry, update check and skill installs switched off.
 """
 import glob, os, re, shutil, subprocess
 
-VERSION = "0.10.0"
-CHROME = "158.0.8127.88"   # the Chrome headless shell hyperframes@VERSION pins (its managedChromeVersion): moves with VERSION
+VERSION = "0.10.52"
+CHROME = "158.0.8127.107"   # the Chrome headless shell hyperframes@VERSION pins (its managedChromeVersion): moves with VERSION
 QUIET = {"HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1", "HYPERFRAMES_SKIP_SKILLS": "1"}
 
 

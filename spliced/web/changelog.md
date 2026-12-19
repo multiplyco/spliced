@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.17.1 2026-12-19 -->
+
 ## A plug-in can answer for a stock library
 2026-12-19
 *Search on Pexels, Pixabay and Unsplash can now go through a plug-in, for someone with no key of their own.*
@@ -26,8 +28,6 @@ docs page for plug-ins has the details.
 With Spliced by itself nothing changes: you bring your own keys, each call shows its estimate, and the limits for one
 call and for a day still stop it. A plug-in whose own service counts what is used can now turn those off, so the people
 making films aren't asked about money. The docs page for plug-ins has the details.
-
-<!-- release 1.17.1 2026-12-19 -->
 
 ## A plug-in can turn off your own service keys
 2026-12-19

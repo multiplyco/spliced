@@ -90,7 +90,7 @@ A new film usually takes a few minutes. The chat shows how it is going and plays
 
 A film is changed in the project it was made in. Before you ask for a change, open that project in Spliced on the Mac that has it.
 
-To delete something, use Spliced itself, not the connector. It can't delete your films, boards, collections or reference films. It can edit them.
+To delete something, use Spliced itself, not the connector. It has no tool to delete your films, boards, collections or reference films.
 
 ## If it doesn't work
 

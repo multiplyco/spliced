@@ -14,9 +14,10 @@ Two steps, because every change to main is reviewed:
             where the release begins (a `<!-- release 0.2.0 2026-12-01 -->` line above the entries it contains).
             It touches no git. Commit that on a branch and open a pull request as usual.
   publish   once that is merged and you are on it: checks the number, the mark and the tag agree, tags vX.Y.Z,
-            pushes the tag and creates the GitHub release, with the changelog entries as its notes. The release is as
-            private as the repository. The Mac app is built and attached by running .github/workflows/release.yml
-            by hand. Nothing is published to npm or PyPI: both packages refuse to be (see "Going public" in README.md).
+            pushes the tag and creates the GitHub release, with the changelog entries as its notes. The Mac app is
+            built and attached by running .github/workflows/release.yml by hand. The npm package `spliced-app` is
+            published by a person from the tag (`npm publish`): no script or workflow does it. Spliced is not on PyPI
+            (see "How Spliced is published" in README.md).
 
 Before a release, `python3 scripts/chrome_check.py` says whether the Chrome that renders films is behind; README.md,
 "Keeping its Chrome current", says how to bump it.

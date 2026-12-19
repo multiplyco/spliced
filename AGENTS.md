@@ -91,7 +91,8 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   like any change; after the merge, `publish` tags it and makes the GitHub release. Below 1.0 until the repo is public.
 - **The Chrome that renders films is kept current.** `hfcli.VERSION` and `hfcli.CHROME` move together, and the kit's
   `remotion` with every `@remotion/*` beside it. `.github/workflows/chrome.yml` runs `scripts/chrome_check.py` every
-  Monday and keeps one issue open while a pin is behind Chrome's stable release; the steps to bump one are in README.md,
+  Monday and keeps one issue open while a pin is behind by its rule (HyperFrames against Chrome's stable release,
+  Remotion against what Remotion ships); the steps to bump one are in README.md,
   "Keeping its Chrome current". The check only reads: never give it a token that can push.
 - **A folder import copies, and takes each thing once** (`spliced/folder.py`). Files come into the project (uploads and
   `reference/`), never served from where they were; what is already in the library is told by what a file holds

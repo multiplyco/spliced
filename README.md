@@ -329,11 +329,19 @@ Films render in a headless Chrome, and two pins choose which one:
 
 Every Monday `.github/workflows/chrome.yml` runs `python3 scripts/chrome_check.py --issue`. It reads the pins from
 those files and compares each one's Chrome with Chrome's stable release (Chrome for Testing), and each package with its
-newest on npm. A pin is **behind** when its Chrome is a major version older than stable, or older than a stable release
-that has been out for more than 14 days: Chrome ships security fixes in nearly every stable update, and its public
-release data doesn't say which ones do, so every newer stable release counts. Then it opens one issue, updates the open
-one, or closes it when every pin is current. It reads only and bumps nothing. Run it by hand any time:
-`python3 scripts/chrome_check.py` (exit 1 when a pin is behind).
+newest on npm. Each pin has its own rule:
+
+- **HyperFrames** is behind when its Chrome is a major version older than stable, or older than a stable release that
+  has been out for more than 14 days. Chrome ships security fixes in nearly every stable update, and its public release
+  data doesn't say which ones do, so every newer stable release counts.
+- **Remotion** is behind when a newer `remotion` brings a newer Chrome major, or when its Chrome is more than one major
+  version behind stable. Remotion downloads an early build of each Chrome version, made before that version's first
+  stable release, so it has none of the stable fixes of its own version: "current" for Remotion means as new as
+  Remotion ships, not patched.
+
+Then it opens one issue, with a line and a state for each pin, updates the open one, or closes it when both are current.
+It reads only, from those three sources over https (a package's tarball from the npm registry only), and bumps nothing.
+Run it by hand any time: `python3 scripts/chrome_check.py` (exit 1 when a pin is behind).
 
 When it says a pin is behind, the owner or whoever releases the engine bumps it:
 
@@ -357,8 +365,9 @@ When it says a pin is behind, the owner or whoever releases the engine bumps it:
 6. Release as always (`scripts/release.py prepare patch`, its pull request, then `publish`), and publish to npm from
    the tag. The Mac app built from that release carries the new pins.
 7. Anything that runs a pinned release of the engine (a hosted copy, a container image) moves its pin to the new
-   release, the same day: it renders with the Chrome that release names. The issue closes on the next Monday, or at
-   once with Run workflow.
+   release, the same day: it renders with the Chrome that release names. It also updates its own list of what it pins
+   (the engine's version, and the HyperFrames and Remotion versions that come with it), so that list says what really
+   runs. The issue closes on the next Monday, or at once with Run workflow.
 
 The check can't see a Chrome chosen outside these pins: HyperFrames renders with an older Chrome on macOS 12, a
 `hyperframes` of another version on the PATH (or in `HYPERFRAMES_CLI`) renders with its own, and so does a project that

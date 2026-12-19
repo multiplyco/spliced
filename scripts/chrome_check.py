@@ -13,16 +13,23 @@ Two pins choose the Chrome a film renders with, and both are read from the files
   Remotion     the kit's `remotion` in spliced/kit/project/package.json. The headless shell is the one
                @remotion/renderer at that version downloads: its TESTED_VERSION.
 
-A pin is behind when the Chrome it renders with is
-  - older than Chrome's stable release by a major version (159 against 158), or
-  - older than a stable release that has been out for more than GRACE_DAYS days.
-Chrome ships security fixes in nearly every stable update, and its public release data doesn't say which ones do
-(nor how severe), so every newer stable release counts as a security release; the days give HyperFrames and Remotion
-time to ship it. Stable is Chrome for Testing's last-known-good Stable; when each stable release came out is
-Chromium Dash's record for Linux (one entry per update; the Mac's also lists early rollouts).
+Each pin has its own rule, and its own line in the one issue:
+  HyperFrames  behind when the Chrome it renders with is older than Chrome's stable release by a major version (159
+               against 158), or older than a stable release that has been out for more than GRACE_DAYS days. Chrome
+               ships security fixes in nearly every stable update, and its public release data doesn't say which ones
+               do (nor how severe), so every newer stable release counts as a security release; the days give
+               HyperFrames time to ship it.
+  Remotion     behind when a newer `remotion` on npm brings a newer Chrome major, or when its Chrome is more than one
+               major version behind stable. Remotion downloads an early build of each Chrome version (149.0.7790.0,
+               158.0.8127.2), older than every stable release of that version, so the stable rule could never be met.
+               Its build has none of the stable fixes of its own version: "current" means as new as Remotion ships,
+               not patched.
+Stable is Chrome for Testing's last-known-good Stable; when each stable release came out is Chromium Dash's record for
+Linux (one entry per update; the Mac's also lists early rollouts).
 
 The sources are public and asked nothing about anyone: Chrome for Testing, Chromium Dash, the npm registry (each
-package's manifest, and its tarball, checked against the registry's own sha512, to read the Chrome it names). README.md,
+package's manifest, and its tarball, checked against the registry's own sha512, to read the Chrome it names). Only
+those hosts are read, over https, and a tarball only from the registry itself (HOSTS, TARBALLS), redirects included. README.md,
 "Keeping its Chrome current", says how to bump a pin. Standard library only.
 """
 import base64, datetime, hashlib, io, json, os, re, sys, tarfile, urllib.parse, urllib.request
@@ -37,6 +44,11 @@ NPM = "https://registry.npmjs.org/"
 NOTES = "https://chromereleases.googleblog.com/search/label/Stable%20updates"
 CHANGES = "https://chromium.googlesource.com/chromium/src/+log/{old}..{new}?pretty=fuller&n=10000"
 GRACE_DAYS = 14
+HOSTS = {"googlechromelabs.github.io", "chromiumdash.appspot.com", "registry.npmjs.org"}   # all it reads
+TARBALLS = "https://registry.npmjs.org/"   # where a package's tarball may come from, whatever its manifest says
+REMOTION_NOTE = ("Remotion renders with an early build of each Chrome version, made before that version's first stable "
+                 "release: it has none of the stable fixes of its own version. \"Current\" for Remotion means as new as "
+                 "Remotion ships, not patched.")
 MARKER = "<!-- chrome-pin-check -->"
 TITLE = "The Chrome that renders films is behind Chrome's stable release"
 HF_CHROME = re.compile(r"""\bCHROME_VERSION\s*=\s*["'](\d+\.\d+\.\d+\.\d+)["']""")
@@ -163,12 +175,53 @@ def assess(chrome, current, history, now, grace=GRACE_DAYS):
     return out
 
 
+def assess_remotion(chrome, latest_chrome, current):
+    """Remotion's rule: behind when the newest remotion brings a newer Chrome major, or when its Chrome is more than
+    one major version behind `current` stable."""
+    pin, latest, cur = version(chrome), version(latest_chrome), version(current)
+    majors = max(0, cur[0] - pin[0])
+    why = []
+    if latest[0] > pin[0]:
+        why.append(f"a newer remotion brings Chrome {latest[0]}")
+    if majors > 1:
+        why.append(f"{majors} major versions behind stable")
+    if why:
+        return {"chrome": chrome, "stable": current, "majors": majors, "since": None, "days": None, "at_least": False,
+                "behind": True, "why": "; ".join(why)}
+    return {"chrome": chrome, "stable": current, "majors": majors, "since": None, "days": None, "at_least": False,
+            "behind": False, "why": "as new as Remotion ships" + (f"; {majors} major version behind stable" if majors else "")}
+
+
 # ---------- fetching ----------
 
+def allowed(url, prefix=None):
+    """Is `url` one this check may read: https, one of HOSTS, no user or port of its own, and under `prefix` if given."""
+    u = urllib.parse.urlsplit(url or "")
+    try:
+        port = u.port
+    except ValueError:
+        return False
+    return (u.scheme == "https" and u.hostname in HOSTS and not u.username and not u.password and port in (None, 443)
+            and u.netloc == u.hostname and (prefix is None or url.startswith(prefix)))
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only to a URL this check may read."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not allowed(newurl):
+            raise SourceError(f"{urllib.parse.urlsplit(req.full_url).netloc} redirected elsewhere")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_Stay)
+
+
 def fetch(url, timeout=60):
+    if not allowed(url):
+        raise SourceError(f"{urllib.parse.urlsplit(url or '').scheme or 'no'}://{urllib.parse.urlsplit(url or '').netloc} is not a source this check reads")
     req = urllib.request.Request(url, headers={"User-Agent": "spliced-chrome-check", "Accept": "application/json, */*"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _OPENER.open(req, timeout=timeout) as r:
             return r.read()
     except OSError as e:
         raise SourceError(f"{urllib.parse.urlsplit(url).netloc} couldn't be read ({e})")
@@ -189,7 +242,10 @@ def manifest(name, which, get=fetch):
 def package_chrome(name, ver, pattern, only=None, get=fetch):
     m = manifest(name, ver, get)
     dist = m.get("dist") or {}
-    return chrome_in(verified(get(dist.get("tarball") or ""), dist.get("integrity")), pattern, only)
+    url = dist.get("tarball") or ""
+    if not allowed(url, TARBALLS):
+        raise SourceError(f"{name} {ver}'s tarball is not on {TARBALLS}")
+    return chrome_in(verified(get(url), dist.get("integrity")), pattern, only)
 
 
 def remotion_renderer(ver, get=fetch):
@@ -216,10 +272,10 @@ def gather(get=fetch, repo=REPO, now=None):
     if hf_said != hf["chrome"]:
         problems.append(f"spliced/hfcli.py says CHROME = \"{hf['chrome']}\", but hyperframes {hf['version']} fetches {hf_said}: they move together")
     pinned = [
-        {"name": "HyperFrames", "package": "hyperframes", "file": "spliced/hfcli.py", "version": hf["version"],
+        {"name": "HyperFrames", "rule": f"behind at a major version older than stable, or older than a stable release out more than {GRACE_DAYS} days", "package": "hyperframes", "file": "spliced/hfcli.py", "version": hf["version"],
          "latest": hf_latest, "latest_chrome": hf_latest_chrome, **assess(hf_said, current, history, now)},
-        {"name": "Remotion", "package": "remotion", "file": "spliced/kit/project/package.json", "version": rm["version"],
-         "latest": rm_latest, "latest_chrome": rm_latest_chrome, **assess(rm_chrome, current, history, now)},
+        {"name": "Remotion", "rule": "behind when a newer remotion brings a newer Chrome major, or at more than one major version behind stable", "package": "remotion", "file": "spliced/kit/project/package.json", "version": rm["version"],
+         "latest": rm_latest, "latest_chrome": rm_latest_chrome, **assess_remotion(rm_chrome, rm_latest_chrome, current)},
     ]
     for x in pinned:
         x["bump_helps"] = version(x["latest_chrome"]) > version(x["chrome"])
@@ -230,28 +286,31 @@ def gather(get=fetch, repo=REPO, now=None):
 # ---------- what it says ----------
 
 def summary(report):
-    """One line per pin that is behind, and per problem: what an update to the issue is about (not the days)."""
-    lines = [f"- {x['name']} {x['version']} renders with Chrome {x['chrome']}; stable is {report['stable']}"
-             for x in report["pins"] if x["behind"]]
+    """One line per pin, with its state, and one per problem: what an update to the issue is about (not the days)."""
+    lines = [f"- {x['name']} {x['version']}: Chrome {x['chrome']}, {'behind' if x['behind'] else 'current'}; stable is {report['stable']}"
+             for x in report["pins"]]
     return lines + [f"- {p}" for p in report["problems"]]
+
+
+def _against(x, report):
+    return x["why"] + (f"; first newer stable {x['since']}" if x["since"] and x["chrome"] != report["stable"] else "")
 
 
 def body(report, run_url=None):
     rows = []
     for x in report["pins"]:
-        behind = x["why"] + (f"; first newer stable {x['since']}" if x["since"] and x["chrome"] != report["stable"] else "")
         up = f"{x['package']} {x['latest']} brings Chrome {x['latest_chrome']}" if x["latest"] != x["version"] \
             else f"{x['version']} is the newest {x['package']}"
         if x["latest"] != x["version"] and not x["bump_helps"]:
             up += " (no newer Chrome)"
-        rows.append(f"| {'**' if x['behind'] else ''}{x['name']} {x['version']}{'**' if x['behind'] else ''} (`{x['file']}`) "
-                    f"| {x['chrome']} | {behind} | {up} |")
+        rows.append(f"| {x['name']} {x['version']} (`{x['file']}`) | {'**Behind**' if x['behind'] else 'Current'} "
+                    f"| {x['chrome']} | {_against(x, report)} | {up} |")
     ready = [x for x in report["pins"] if x["behind"] and x["bump_helps"]]
     waiting = [x for x in report["pins"] if x["behind"] and not x["bump_helps"]]
     out = [MARKER, f"<!-- summary\n{chr(10).join(summary(report))}\n-->",
-           f"Chrome's stable release is **{report['stable']}**. A pin is behind when the Chrome it renders with is a "
-           f"major version older, or older than a stable release out for more than {report['grace_days']} days.",
-           "", "| Pin | Chrome it renders with | Against stable | Newest upstream |", "| --- | --- | --- | --- |", *rows, ""]
+           f"Chrome's stable release is **{report['stable']}**. Each pin has its own rule and its own state below.",
+           "", "| Pin | State | Chrome it renders with | Against its rule | Newest upstream |", "| --- | --- | --- | --- | --- |",
+           *rows, "", *[f"- **{x['name']}** is {x['rule']}." for x in report["pins"]], "", REMOTION_NOTE, ""]
     if report["problems"]:
         out += ["Also:", *[f"- {p}" for p in report["problems"]], ""]
     if ready:
@@ -271,13 +330,14 @@ def body(report, run_url=None):
 
 
 def text(report):
-    out = [f"Chrome stable: {report['stable']} (behind: a major version, or a newer stable out more than {report['grace_days']} days)"]
+    out = [f"Chrome stable: {report['stable']}"]
     for x in report["pins"]:
-        out.append(f"  {x['name']} {x['version']} ({x['file']}): Chrome {x['chrome']}: {'BEHIND, ' if x['behind'] else ''}{x['why']}"
-                   + (f"; first newer stable {x['since']}" if x["since"] and x["chrome"] != report["stable"] else ""))
+        out.append(f"  {x['name']} {x['version']} ({x['file']}): Chrome {x['chrome']}: {'BEHIND' if x['behind'] else 'current'}, {_against(x, report)}")
+        out.append(f"    rule: {x['rule']}")
         out.append(f"    newest {x['package']}: {x['latest']}, Chrome {x['latest_chrome']}"
                    + ("" if x["latest"] == x["version"] else ("  (a bump brings a newer Chrome)" if x["bump_helps"] else "  (no newer Chrome)")))
     out += [f"  problem: {p}" for p in report["problems"]]
+    out.append("  " + REMOTION_NOTE)
     return "\n".join(out)
 
 
@@ -301,8 +361,8 @@ def plan(report, open_issues, run_url=None):
         return steps
     if not issue:
         return []
-    said = f"Every pin is current: Chrome's stable release is {report['stable']}, and " + \
-        " and ".join(f"{x['name']} {x['version']} renders with {x['chrome']}" for x in report["pins"]) + f" (checked {report['checked']})."
+    said = f"Every pin is current by its rule: Chrome's stable release is {report['stable']}, and " + \
+        " and ".join(f"{x['name']} {x['version']} renders with {x['chrome']}" for x in report["pins"]) + f" (checked {report['checked']}).\n\n" + REMOTION_NOTE
     return [("POST", f"issues/{issue['number']}/comments", {"body": said}),
             ("PATCH", f"issues/{issue['number']}", {"state": "closed", "state_reason": "completed"})]
 
@@ -313,9 +373,17 @@ def github(method, path, payload=None, token=None, repo=None):
     req = urllib.request.Request(url, method=method, data=json.dumps(payload).encode() if payload is not None else None, headers={
         "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "spliced-chrome-check", **({"Content-Type": "application/json"} if payload is not None else {})})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.build_opener(_GitHubOnly).open(req, timeout=60) as r:
         data = r.read()
     return json.loads(data) if data else None
+
+
+class _GitHubOnly(urllib.request.HTTPRedirectHandler):
+    """The token goes to api.github.com only: no redirect anywhere else."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.startswith("https://api.github.com/"):
+            raise SourceError("the GitHub API redirected elsewhere")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def issue(report, api, run_url=None):

@@ -73,6 +73,75 @@ class TheRule(unittest.TestCase):
         self.assertIsNone(a["days"])
 
 
+class RemotionsOwnRule(unittest.TestCase):
+    """Remotion downloads an early build of each Chrome version, older than every stable release of it: it is held to
+    what Remotion ships, and to stable within one major version."""
+
+    def test_as_new_as_remotion_ships_and_one_major_behind_is_current(self):
+        a = cc.assess_remotion("158.0.8127.2", "158.0.8127.2", "159.0.8154.112")
+        self.assertFalse(a["behind"])
+        self.assertEqual(a["why"], "as new as Remotion ships; 1 major version behind stable")
+        self.assertFalse(cc.assess_remotion("159.0.8100.0", "159.0.8100.0", "159.0.8154.112")["behind"],
+                         "an early build of stable's own major: current, though older than every stable 159")
+
+    def test_a_newer_remotion_with_a_newer_chrome_major_is_behind(self):
+        a = cc.assess_remotion("158.0.8127.2", "159.0.8100.0", "159.0.8154.112")
+        self.assertTrue(a["behind"])
+        self.assertEqual(a["why"], "a newer remotion brings Chrome 159")
+        self.assertFalse(cc.assess_remotion("158.0.8127.2", "158.0.8127.50", "159.0.8154.112")["behind"],
+                         "a newer build of the same major is not a reason")
+
+    def test_more_than_one_major_behind_stable_is_behind(self):
+        a = cc.assess_remotion("158.0.8127.2", "158.0.8127.2", "160.0.1.1")
+        self.assertTrue(a["behind"])
+        self.assertEqual(a["why"], "2 major versions behind stable")
+
+    def test_today(self):
+        a = cc.assess_remotion("149.0.7790.0", "158.0.8127.2", "159.0.8154.112")
+        self.assertEqual((a["behind"], a["majors"]), (True, 10))
+        self.assertEqual(a["why"], "a newer remotion brings Chrome 158; 10 major versions behind stable")
+
+
+class OnlyItsOwnSources(unittest.TestCase):
+    def test_only_https_on_the_hosts_it_means_to_read(self):
+        for url in (cc.CFT, cc.DASH, cc.NPM + "hyperframes/latest", "https://registry.npmjs.org/hyperframes/-/hyperframes-0.10.52.tgz"):
+            self.assertTrue(cc.allowed(url), url)
+        for url in ("file:///etc/hosts", "http://registry.npmjs.org/x", "https://example.com/x.tgz", "ftp://registry.npmjs.org/x",
+                    "https://user@registry.npmjs.org/x", "https://registry.npmjs.org:8443/x", "https://registry.npmjs.org.example.com/x",
+                    "https://localhost/x", "", None):
+            self.assertFalse(cc.allowed(url), url)
+        self.assertFalse(cc.allowed("https://chromiumdash.appspot.com/x.tgz", cc.TARBALLS), "a tarball from the registry only")
+
+    def test_fetch_refuses_a_file_before_opening_anything(self):
+        for url in ("file:///etc/hosts", "https://example.com/"):
+            with self.assertRaisesRegex(cc.SourceError, "not a source this check reads"):
+                cc.fetch(url)
+
+    def test_a_manifest_that_names_a_tarball_elsewhere_is_never_fetched(self):
+        asked = []
+
+        def get(url):
+            asked.append(url)
+            if url.endswith("/0.10.0"):
+                return json.dumps({"dist": {"tarball": "file:///etc/hosts", "integrity": "sha512-x"}}).encode()
+            raise AssertionError(f"fetched {url}")
+        with self.assertRaisesRegex(cc.SourceError, "tarball is not on https://registry.npmjs.org/"):
+            cc.package_chrome("hyperframes", "0.10.0", cc.HF_CHROME, get=get)
+        self.assertEqual(asked, [cc.NPM + "hyperframes/0.10.0"])
+
+    def test_a_redirect_elsewhere_is_refused(self):
+        import urllib.request
+        req = urllib.request.Request(cc.CFT)
+        stay = cc._Stay()
+        with self.assertRaises(cc.SourceError):
+            stay.redirect_request(req, None, 302, "Found", {}, "file:///etc/hosts")
+        with self.assertRaises(cc.SourceError):
+            stay.redirect_request(req, None, 302, "Found", {}, "https://example.com/")
+        self.assertIsNotNone(stay.redirect_request(req, None, 302, "Found", {}, "https://googlechromelabs.github.io/other.json"))
+        with self.assertRaises(cc.SourceError):
+            cc._GitHubOnly().redirect_request(urllib.request.Request("https://api.github.com/repos/a/b/issues"), None, 301, "Moved", {}, "https://example.com/")
+
+
 class TheSources(unittest.TestCase):
     def test_the_pins_are_read_from_the_real_files(self):
         p = cc.read_pins()
@@ -172,7 +241,8 @@ class TheReport(unittest.TestCase):
         self.assertEqual((rm["chrome"], rm["majors"], rm["latest_chrome"]), ("149.0.7790.0", 10, "158.0.8127.2"))
         b = cc.body(r, "https://example.com/run/1")
         self.assertTrue(b.startswith(cc.MARKER))
-        for words in ("159.0.8154.112", "HyperFrames 0.10.0", "`spliced/hfcli.py`", "hyperframes 0.10.52 brings Chrome 158.0.8127.107",
+        self.assertEqual(rm["why"], "a newer remotion brings Chrome 158; 10 major versions behind stable")
+        for words in (cc.REMOTION_NOTE, "| HyperFrames 0.10.0 (`spliced/hfcli.py`) | **Behind** |", "159.0.8154.112", "HyperFrames 0.10.0", "`spliced/hfcli.py`", "hyperframes 0.10.52 brings Chrome 158.0.8127.107",
                       "10 major versions behind", cc.NOTES, "+log/149.0.7790.0..159.0.8154.112", "[this run](https://example.com/run/1)",
                       "Keeping its Chrome current"):
             self.assertIn(words, b)
@@ -184,7 +254,7 @@ class TheReport(unittest.TestCase):
                        rm_latest=("4.0.527", "159.0.8154.112"))
         r = cc.gather(get, self.repo, NOW)
         self.assertFalse(r["behind"])
-        self.assertEqual(cc.summary(r), [])
+        self.assertTrue(all("current" in l for l in cc.summary(r)))
 
     def test_a_chrome_pin_that_doesnt_match_its_hyperframes_is_a_problem(self):
         self.write('VERSION = "0.10.0"\nCHROME = "157.0.1.1"\n', '{"dependencies": {"remotion": "4.0.527"}}')
@@ -192,6 +262,20 @@ class TheReport(unittest.TestCase):
         self.assertTrue(r["behind"])
         self.assertTrue(r["problems"] and "move together" in r["problems"][0])
         self.assertIn("Also:", cc.body(r))
+
+    def test_each_pin_has_its_own_line_and_state(self):
+        # after a bump: HyperFrames still a major behind stable, Remotion as new as it ships
+        self.write('VERSION = "0.10.0"\nCHROME = "158.0.8127.88"\n', '{"dependencies": {"remotion": "4.0.527"}}')
+        r = cc.gather(registry(hf_latest=("0.10.0", "158.0.8127.88"), rm_pinned="158.0.8127.2", rm_latest=("4.0.527", "158.0.8127.2")), self.repo, NOW)
+        hf, rm = r["pins"]
+        self.assertEqual((hf["behind"], rm["behind"], r["behind"]), (True, False, True))
+        b = cc.body(r)
+        self.assertIn("| HyperFrames 0.10.0 (`spliced/hfcli.py`) | **Behind** |", b)
+        self.assertIn("| Remotion 4.0.527 (`spliced/kit/project/package.json`) | Current | 158.0.8127.2 | as new as Remotion ships; 1 major version behind stable |", b)
+        self.assertIn(cc.REMOTION_NOTE, b, "nobody reads Remotion's current as patched")
+        self.assertIn("- **Remotion** is behind when a newer remotion brings a newer Chrome major", b)
+        self.assertNotIn("+log/158.0.8127.2..", b, "no Chromium log for a pin that is current")
+        self.assertEqual(cc.summary(r)[1], "- Remotion 4.0.527: Chrome 158.0.8127.2, current; stable is 159.0.8154.112")
 
     def test_no_bump_yet_says_it_waits(self):
         r = cc.gather(registry(hf_latest=("0.10.0", "158.0.8127.88")), self.repo, NOW)
@@ -206,7 +290,7 @@ class TheReport(unittest.TestCase):
 
 class TheOneIssue(unittest.TestCase):
     def report(self, behind=True, stable="159.0.8154.112"):
-        pin = {"name": "HyperFrames", "package": "hyperframes", "file": "spliced/hfcli.py", "version": "0.10.0", "latest": "0.10.52",
+        pin = {"name": "HyperFrames", "rule": "behind at a major version older than stable", "package": "hyperframes", "file": "spliced/hfcli.py", "version": "0.10.0", "latest": "0.10.52",
                "latest_chrome": "158.0.8127.107", "bump_helps": True, "chrome": "158.0.8127.88", "stable": stable, "majors": int(behind),
                "since": "2026-12-01", "days": 18, "at_least": False, "behind": behind, "why": "1 major version behind" if behind else "current"}
         return {"checked": "2026-12-19", "stable": stable, "grace_days": 14, "pins": [pin], "problems": [], "behind": behind}
@@ -248,6 +332,7 @@ class TheOneIssue(unittest.TestCase):
         self.assertEqual([(m, p) for m, p, _ in steps], [("POST", "issues/9/comments"), ("PATCH", "issues/9")])
         self.assertEqual(steps[1][2], {"state": "closed", "state_reason": "completed"})
         self.assertIn("Every pin is current", steps[0][2]["body"])
+        self.assertIn(cc.REMOTION_NOTE, steps[0][2]["body"])
 
     def test_current_with_none_open_does_nothing(self):
         self.assertEqual(cc.plan(self.report(behind=False), [{"number": 4, "body": "x"}]), [])

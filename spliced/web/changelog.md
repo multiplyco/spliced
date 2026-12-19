@@ -5,6 +5,39 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.17.1 2026-12-19 -->
+
+## A plug-in can answer for a stock library
+2026-12-19
+*Search on Pexels, Pixabay and Unsplash can now go through a plug-in, for someone with no key of their own.*
+
+With Spliced by itself nothing changes: add a free key in Settings and Spliced searches with it. The docs page for plug-ins
+has the details.
+
+## A plug-in's voice can read a film's lines
+2026-12-19
+*`spliced voice record` can now read through a voice service a plug-in brings, for someone with no ElevenLabs key.*
+
+With Spliced by itself nothing changes: `record` reads through ElevenLabs with your key, or hands the lines to your AI. The
+docs page for plug-ins has the details.
+
+## A plug-in can make media with no prices shown
+2026-12-19
+*A company that runs its own service for voice, music and pictures can now leave prices out of `spliced make`.*
+
+With Spliced by itself nothing changes: you bring your own keys, each call shows its estimate, and the limits for one
+call and for a day still stop it. A plug-in whose own service counts what is used can now turn those off, so the people
+making films aren't asked about money. The docs page for plug-ins has the details.
+
+## A plug-in can turn off your own service keys
+2026-12-19
+*A copy of Spliced that comes with its own services never asks you for a key. Without such a plug-in, nothing changes.*
+
+Spliced by itself works as before: add a key in Settings, Service keys, or with `spliced keys set`, and Spliced uses it
+for voice, music, sound effects, pictures and footage. A plug-in may now say that keys of your own aren't used. Then
+nothing in the app, the help or what your AI is told asks for one, and a key already saved stays in the project's
+`.env`, unread.
+
 <!-- release 1.17.0 2026-12-18 -->
 
 ## One way to make voice, music, sound, pictures and 3D

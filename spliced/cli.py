@@ -15,7 +15,7 @@ production. Run commands from inside it. Each command has its own help: spliced 
 
 Not installed? From a checkout, `uv run spliced/cli.py <command>` is the same thing.
 """
-import json, os, shlex, shutil, sys
+import json, os, re, shlex, shutil, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -72,9 +72,15 @@ def usage(project):
             name = ""
         where = project + (f"  ({name})" if name else "")
     return (__doc__.strip() + f"\n\nProject: {where}\n\nCommands:\n"
-            + "\n".join(f"  {n:<{w}}  {what}" for n, (_, what) in COMMANDS.items())
+            + "\n".join(f"  {n:<{w}}  {what}" for n, (_, what) in COMMANDS.items() if n != "keys" or _own_keys())
             + "\n" + "\n".join(f"  {n:<{w}}  {what}" for n, what in BUILT_IN.items())
             + ("\n\nFrom plug-ins:\n" + "\n".join(f"  {n:<{w}}  {what}" for n, what in added.items()) if added else ""))
+
+
+def _own_keys():
+    """Whether a person's own service keys may be used here (plugins.allows("keys")): off, nothing here names one."""
+    import plugins
+    return plugins.allows("keys")
 
 
 def plugin_commands():
@@ -85,7 +91,7 @@ def plugin_commands():
 
 def version():
     """ "0.3.0", and the build when this is a git checkout: asked without needing a project. """
-    import re, subprocess
+    import subprocess
     try:
         with open(os.path.join(HERE, "__init__.py")) as f:
             number = (re.search(r'__version__\s*=\s*"([^"]+)"', f.read()) or [None, "?"])[1]
@@ -371,11 +377,36 @@ built from those scenes, and films in production. `spliced.json` holds its setti
   `{cli} make <kind> "<what>" --film <slug> --dry-run` says the provider and cost (or the choices, with none), and the
   same without `--dry-run` files it with what made it; what your own connector made is filed with `--file --from`.
   `--go-ahead` only with the person's yes.
-{plugins}- Service keys (ElevenLabs, AI Gateway, footage libraries) are the person's: they add them in Spliced's Settings, Service keys, or with
+{plugins}{keys}{code}{end}
+"""
+KEYS_MD = """- Service keys (ElevenLabs, AI Gateway, footage libraries) are the person's: they add them in Spliced's Settings, Service keys, or with
   `{cli} keys set <service>` in their own terminal. Never open, print, copy or ask for `.env` or a key; `{cli} keys`
   says which are set.
-{code}{end}
 """
+NO_KEYS_MD = "- Never open, print or copy `.env`, and never ask the person for a key to a service: this copy of Spliced uses none of theirs.\n"
+KEYS_WAS = re.compile(r"^- Service keys \([^\n]*\) are the person's[^\n]*\n(?:  [^\n]*\n)*", re.M)   # that line as every version so far wrote it: the bullet and its indented lines
+
+
+def keys_md(project):
+    """With own keys off, the line about them in the section an earlier version wrote into this project's AGENTS.md is
+    replaced (toolbox.refresh_skills, as the app starts): the rest of the section waits for `agents install`, as ever.
+    True when it changed something."""
+    p = os.path.join(project, "AGENTS.md")
+    if _own_keys() or not os.path.isfile(p):
+        return False
+    with open(p, encoding="utf-8") as f:
+        old = f.read()
+    if BLOCK[0] not in old or BLOCK[1] not in old:
+        return False
+    a, b = old.index(BLOCK[0]), old.index(BLOCK[1])
+    new = old[:a] + KEYS_WAS.sub(lambda m: NO_KEYS_MD, old[a:b], count=1) + old[b:]
+    if new == old:
+        return False
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(new)
+    os.replace(tmp, p)
+    return True
 
 
 def agents(args, project, quiet=False):
@@ -425,7 +456,8 @@ def agents(args, project, quiet=False):
               if paths.ENGINE == "hyperframes" else
               "- New films here are made with Remotion (spliced.json `engine`), in the film kit, with the make-film skill below.\n")
     import plugins   # what installed plug-ins tell an agent (their AGENTS_MD)
-    block = AGENTS_MD.format(begin=BLOCK[0], end=BLOCK[1], cli=cli, code=line, engine=engine, plugins=plugins.agents_md(cli))
+    block = AGENTS_MD.format(begin=BLOCK[0], end=BLOCK[1], cli=cli, code=line, engine=engine, plugins=plugins.agents_md(cli),
+                             keys=KEYS_MD.format(cli=cli) if _own_keys() else NO_KEYS_MD)
     old = open(p).read() if os.path.exists(p) else ""
     if BLOCK[0] in old and BLOCK[1] in old:
         new = old[:old.index(BLOCK[0])] + block.rstrip("\n") + old[old.index(BLOCK[1]) + len(BLOCK[1]):]

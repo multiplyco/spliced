@@ -64,7 +64,11 @@ def _install(name, other=""):
 
 
 def _env_keys():
-    """Names (never values) of the keys set in the environment or the project's .env."""
+    """Names (never values) of the keys set in the environment or the project's .env. With own keys off (apikeys.own),
+    only the ones a host set in the environment."""
+    import apikeys
+    if not apikeys.own():
+        return {k["env"] for k in apikeys.KEYS if apikeys.from_environment(k["env"])}
     names = {k for k in os.environ if k.endswith(("_API_KEY", "_ACCESS_KEY"))}
     try:
         with open(paths.ENV) as f:
@@ -209,11 +213,13 @@ def check(fresh=False):
              'spliced.json: "app": {"code": "~/code/your-app"} (a folder on this machine, or a GitHub address your AI can read)'), optional=not gone)
 
     # ---- generate: services, by the keys the project holds (names only) or the connectors the agent has
-    keys = _env_keys()
-    stock = [n for n, k in (("Pexels", "PEXELS_API_KEY"), ("Pixabay", "PIXABAY_API_KEY"), ("Unsplash", "UNSPLASH_ACCESS_KEY")) if k in keys]
+    import apikeys
+    keys, own = _env_keys(), apikeys.own()
+    served = plugins.stock_libraries()
+    stock = [n for n, k in (("Pexels", "PEXELS_API_KEY"), ("Pixabay", "PIXABAY_API_KEY"), ("Unsplash", "UNSPLASH_ACCESS_KEY")) if k in keys or n.lower() in served]
     if plugins.allows("stock"):
-        add("stock", "generate", "Free footage and photos", "ok", "NASA and Openverse need no key" + (f"; {', '.join(stock)} connected" if stock else ""),
-            "Real footage for a film, with its author and licence recorded", "Settings, Service keys in the app: paste a free key for Pexels, Pixabay or Unsplash", optional=True)
+        add("stock", "generate", "Free footage and photos", "ok", ("NASA and Openverse need no key" if own else "NASA and Openverse") + (f"; {', '.join(stock)} connected" if stock else ""),
+            "Real footage for a film, with its author and licence recorded", "Settings, Service keys in the app: paste a free key for Pexels, Pixabay or Unsplash" if own else "", optional=True)
     else:   # turned off by a plug-in (plugins.allows)
         add("stock", "generate", "Free footage and photos", "off", plugins.refused("stock"), "Real footage for a film, with its author and licence recorded", "", optional=True)
     # A film needs no voice or music. When it has them: Spliced calls ElevenLabs with the project's key, or the person's AI
@@ -225,14 +231,14 @@ def check(fresh=False):
     key = "ELEVENLABS_API_KEY" in keys
     add("voice", "generate", "Voice-over", "ok" if key or (other and voice_set) else "off",
         (f"Read by {voice.get('provider')}, through your AI" if other and voice_set else
-         "ElevenLabs key set" + ("" if voice_set else ', but no "voice" in spliced.json yet') if key else
+         ("ElevenLabs key set" if own else "Set up by the host") + ("" if voice_set else ', but no "voice" in spliced.json yet') if key else
          "Not set up, and not needed: a film can carry its words on screen. Your AI can read the lines with a voice service it is connected to, or you can record them"),
         "`spliced voice` records a film's lines take by take, or files reads made elsewhere",
-        f"Any one of: an ElevenLabs key (Settings, Service keys, or {paths.CLI} keys set elevenlabs); a voice service connected in your AI app, then {paths.CLI} voice record <film> --agent; "
+        "Any one of: " + (f"an ElevenLabs key (Settings, Service keys, or {paths.CLI} keys set elevenlabs); " if own else "") + f"a voice service connected in your AI app, then {paths.CLI} voice record <film> --agent; "
         f"or your own recording, {paths.CLI} voice file <film> <line> <audio> --plain --source recording"
         + ("" if voice_set else '. Name the voice in spliced.json "voice"'), optional=True)
     if plugins.allows("voice"):
-        items[-1]["key"] = "elevenlabs"   # Setup offers to add it in place
+        items[-1].update({"key": "elevenlabs"} if own else {})   # Setup offers to add it in place
     else:   # a voice made by a service is turned off by a plug-in: a recording still works
         items[-1].update(state="off", detail=plugins.refused("voice") + " A film can carry its words on screen, or you can record them",
                          fix=f"Your own recording: {paths.CLI} voice file <film> <line> <audio> --plain --source recording")

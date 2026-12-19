@@ -45,7 +45,22 @@ KINDS = {"pexels": ("photo", "video"), "pixabay": ("photo", "video"), "unsplash"
 
 
 def sources():
-    return [{"id": s, "kinds": list(KINDS[s]), "ready": not KEYS.get(s) or bool(env(KEYS[s])), "key": KEYS.get(s, "")} for s in KINDS]
+    """Each library, and whether it is ready: it needs no key, or has one, or a plug-in answers for it
+    (plugins.stock_libraries). With own keys off (apikeys.own), one that isn't ready isn't listed."""
+    import apikeys, plugins
+    served = plugins.stock_libraries()
+    out = [{"id": s, "kinds": list(KINDS[s]), "ready": not KEYS.get(s) or bool(env(KEYS[s])) or s in served, "key": KEYS.get(s, "")} for s in KINDS]
+    return out if apikeys.own() else [s for s in out if s["ready"]]
+
+
+def usage():
+    """The help above, without the libraries that can't be used here."""
+    import apikeys
+    if apikeys.own():
+        return __doc__
+    here = {s["id"] for s in sources()}
+    lines = [l for l in __doc__.splitlines() if not (l.split()[:1] and l.split()[0] in KINDS and l.startswith("  ") and l.split()[0] not in here)]
+    return re.sub(r" +(?:no key|key [A-Z_]+) +", "   ", "\n".join(lines)).replace('Sources (free; the ones marked "key" need a free API key in the environment or in .env at the repo root):', "Sources (free):")
 
 
 def set_key(source, value):
@@ -62,6 +77,25 @@ def get_json(url, headers=None):
         return json.loads(r.read().decode())
 
 
+# Where each library with a key is asked, and how its key is sent.
+APIS = {"pexels": ("https://api.pexels.com", lambda k: {"Authorization": k}), "pixabay": ("https://pixabay.com", None),
+        "unsplash": ("https://api.unsplash.com", lambda k: {"Authorization": f"Client-ID {k}", "Accept-Version": "v1"})}
+
+
+def ask(source, path, params=None):
+    """A library's own answer (JSON) to one request: with the person's key when there is one, else from the plug-in that
+    answers for that library (plugins.stock_libraries). The key is never handed to a plug-in."""
+    import plugins
+    params, key = dict(params or {}), env(KEYS[source])
+    served = None if key else plugins.stock_libraries().get(source)
+    if served:
+        return served(path, {k: v for k, v in params.items() if v not in (None, "")})
+    host, auth = APIS[source]
+    if not auth:
+        params = {"key": key, **params}
+    return get_json(f"{host}{path}" + (f"?{q(params)}" if params else ""), auth(key) if auth else None)
+
+
 def q(params):
     return urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, "")})
 
@@ -73,9 +107,8 @@ def item(**kw):
 
 # ---------- providers: each returns normalised items ----------
 def pexels(query, kind, n):
-    h = {"Authorization": env("PEXELS_API_KEY")}
     if kind == "video":
-        d = get_json(f"https://api.pexels.com/v1/videos/search?{q({'query': query, 'per_page': n})}", h)
+        d = ask("pexels", "/v1/videos/search", {"query": query, "per_page": n})
         out = []
         for v in d.get("videos", []):
             files = sorted([f for f in v.get("video_files", []) if f.get("width")], key=lambda f: f["width"])
@@ -88,16 +121,15 @@ def pexels(query, kind, n):
                             thumb=v.get("image"), preview=small and small["link"], download=best["link"], ext="mp4",
                             width=best["width"], height=best.get("height"), duration=v.get("duration")))
         return out
-    d = get_json(f"https://api.pexels.com/v1/search?{q({'query': query, 'per_page': n})}", h)
+    d = ask("pexels", "/v1/search", {"query": query, "per_page": n})
     return [item(id=f"pexels:photo:{p['id']}", source="pexels", kind="photo", title=p.get("alt") or "", author=p.get("photographer", ""),
                  author_url=p.get("photographer_url", ""), page=p.get("url", ""), thumb=p["src"]["medium"], download=p["src"]["original"], ext="jpg",
                  width=p.get("width"), height=p.get("height")) for p in d.get("photos", [])]
 
 
 def pixabay(query, kind, n):
-    key = env("PIXABAY_API_KEY")
     if kind == "video":
-        d = get_json(f"https://pixabay.com/api/videos/?{q({'key': key, 'q': query, 'per_page': max(3, n), 'safesearch': 'true'})}")
+        d = ask("pixabay", "/api/videos/", {"q": query, "per_page": max(3, n), "safesearch": "true"})
         out = []
         for v in d.get("hits", []):
             vs = v.get("videos", {})
@@ -108,7 +140,7 @@ def pixabay(query, kind, n):
                             thumb=(small or {}).get("thumbnail") or "", preview=(small or {}).get("url"), download=best["url"], ext="mp4",
                             width=best.get("width"), height=best.get("height"), duration=v.get("duration")))
         return out
-    d = get_json(f"https://pixabay.com/api/?{q({'key': key, 'q': query, 'per_page': max(3, n), 'safesearch': 'true', 'image_type': 'photo'})}")
+    d = ask("pixabay", "/api/", {"q": query, "per_page": max(3, n), "safesearch": "true", "image_type": "photo"})
     return [item(id=f"pixabay:photo:{p['id']}", source="pixabay", kind="photo", title=p.get("tags", ""), author=p.get("user", ""),
                  author_url=f"https://pixabay.com/users/{p.get('user')}-{p.get('user_id')}/", page=p.get("pageURL", ""), thumb=p.get("webformatURL"),
                  download=p.get("largeImageURL"), ext="jpg", width=p.get("imageWidth"), height=p.get("imageHeight")) for p in d.get("hits", [])]
@@ -117,7 +149,7 @@ def pixabay(query, kind, n):
 def unsplash(query, kind, n):
     if kind == "video":
         return []
-    d = get_json(f"https://api.unsplash.com/search/photos?{q({'query': query, 'per_page': n})}", {"Authorization": f"Client-ID {env('UNSPLASH_ACCESS_KEY')}", "Accept-Version": "v1"})
+    d = ask("unsplash", "/search/photos", {"query": query, "per_page": n})
     return [item(id=f"unsplash:photo:{p['id']}", source="unsplash", kind="photo", title=p.get("alt_description") or p.get("description") or "",
                  author=p["user"]["name"], author_url=p["user"]["links"]["html"] + "?utm_source=cutting_room&utm_medium=referral",
                  page=p["links"]["html"] + "?utm_source=cutting_room&utm_medium=referral", thumb=p["urls"]["small"],
@@ -185,6 +217,8 @@ def zip_longest(*lists):
 def resolve(sid):
     """A result again from its id (source:kind:id), with a download URL."""
     src, kind, ident = sid.split(":", 2)
+    if KEYS.get(src) and src not in {s["id"] for s in sources()}:   # (own keys are off: apikeys.own)
+        raise ValueError(f"{src} isn't one of the libraries here: {', '.join(s['id'] for s in sources())}")
     if src == "nasa":
         files = get_json(f"https://images-api.nasa.gov/asset/{urllib.parse.quote(ident, safe='')}")["collection"]["items"]
         hrefs = [f["href"] for f in files]
@@ -197,22 +231,19 @@ def resolve(sid):
                     page=f"https://images.nasa.gov/details/{urllib.parse.quote(ident)}", thumb="", download=pick[0].replace("http://", "https://"),
                     ext="mp4" if kind == "video" else "jpg", width=None, height=None)
     if src == "pexels":
-        h = {"Authorization": env("PEXELS_API_KEY")}
         if kind == "video":
-            v = get_json(f"https://api.pexels.com/v1/videos/videos/{ident}", h)
-            return pexels_one_video(v)
-        p = get_json(f"https://api.pexels.com/v1/photos/{ident}", h)
+            return pexels_one_video(ask("pexels", f"/v1/videos/videos/{ident}"))
+        p = ask("pexels", f"/v1/photos/{ident}")
         return item(id=sid, source="pexels", kind="photo", title=p.get("alt") or "", author=p.get("photographer", ""), author_url=p.get("photographer_url", ""),
                     page=p.get("url", ""), thumb=p["src"]["medium"], download=p["src"]["original"], ext="jpg", width=p.get("width"), height=p.get("height"))
     if src == "pixabay":
-        key = env("PIXABAY_API_KEY")
-        d = get_json(f"https://pixabay.com/api/{'videos/' if kind == 'video' else ''}?{q({'key': key, 'id': ident})}")
+        d = ask("pixabay", "/api/videos/" if kind == "video" else "/api/", {"id": ident})
         hit = d["hits"][0]
         return (pixabay_hits_video(hit) if kind == "video" else
                 item(id=sid, source="pixabay", kind="photo", title=hit.get("tags", ""), author=hit.get("user", ""), author_url="", page=hit.get("pageURL", ""),
                      thumb=hit.get("webformatURL"), download=hit.get("largeImageURL"), ext="jpg", width=hit.get("imageWidth"), height=hit.get("imageHeight")))
     if src == "unsplash":
-        p = get_json(f"https://api.unsplash.com/photos/{ident}", {"Authorization": f"Client-ID {env('UNSPLASH_ACCESS_KEY')}", "Accept-Version": "v1"})
+        p = ask("unsplash", f"/photos/{ident}")
         return item(id=sid, source="unsplash", kind="photo", title=p.get("alt_description") or "", author=p["user"]["name"],
                     author_url=p["user"]["links"]["html"], page=p["links"]["html"], thumb=p["urls"]["small"],
                     download=p["urls"]["raw"] + "&w=2560&q=85&fm=jpg", ext="jpg", width=p.get("width"), height=p.get("height"), track=p["links"].get("download_location"))
@@ -311,9 +342,10 @@ def get(sid, film, name=None):
                 f.write(chunk)
         os.replace(path + ".part", path)
         shrink(path)
-        if it.get("track") and env("UNSPLASH_ACCESS_KEY"):  # Unsplash asks apps to report downloads
+        track = urllib.parse.urlsplit(it.get("track") or "")
+        if track.netloc == "api.unsplash.com":  # Unsplash asks apps to report downloads
             try:
-                get_json(it["track"], {"Authorization": f"Client-ID {env('UNSPLASH_ACCESS_KEY')}"})
+                ask("unsplash", track.path, dict(urllib.parse.parse_qsl(track.query)))
             except Exception:  # noqa: BLE001
                 pass
     under = os.path.relpath(path, os.path.join(ROOT, "remotion", "public"))
@@ -400,7 +432,7 @@ def add_file(film, data, filename, page="", label="", kind=""):
 def main():
     a = sys.argv[1:]
     if not a:
-        sys.exit(__doc__)
+        sys.exit(usage())
     import plugins
     if not plugins.allows("stock"):   # a plug-in may turn the free libraries off (plugins.allows)
         sys.exit(plugins.refused("stock") + " Use the project's own pictures and footage, or ones made in code.")
@@ -424,7 +456,7 @@ def main():
         r = get(a[1], film, name)
         print(f"{r['file']}  ({r['item']['license']}, {r['item']['author']})")
     else:
-        sys.exit(__doc__)
+        sys.exit(usage())
 
 
 if __name__ == "__main__":

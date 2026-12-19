@@ -680,7 +680,7 @@ TOOLS = [
         "batch": {"type": "string", "description": "HyperFrames: a JSON file of variable rows in the project, one video per row (renders/<film>-batch-N/)"},
         "test": {"type": "boolean", "description": "A cut: only the first, middle and last frame of its Blender scenes (or beat's), to time them"},
         "assemble": {"type": "boolean", "description": "A cut: false renders the Blender scenes that changed and stops there"}}, ["film"])),
-    ("film_voice", film_voice, "A film's voice-over, read with a voice service you are connected to (ElevenLabs or another; no key in the project needed). status: every line, script against what was recorded. "
+    ("film_voice", film_voice, "A film's voice-over, read with a voice service you are connected to (ElevenLabs or another). status: every line, script against what was recorded. "
      "lines: the changed lines (or the ones named) with the provider, the exact prompt and the voice to generate each with; read the prompt as written (for ElevenLabs it starts with the "
      "line before as a lead-in, and comes with voice_id and model_id). file: give it the reads you downloaded for one line, with the arguments the line's `then` names; each is levelled "
      "(the lead-in cut away when there is one) and becomes a take (the crisper plays). fit: once every line is in, time the film to the reads.",
@@ -692,7 +692,7 @@ TOOLS = [
         "files": {"type": "array", "items": STR, "description": "file: the downloaded reads, absolute paths"},
         "plain": {"type": "boolean", "description": "file: the reads are the line alone, with no lead-in to cut"},
         "source": {"type": "string", "description": "file: where the reads came from when it isn't the project's voice provider: a service's name, or \"recording\""}}, ["film"])),
-    ("make_list", make_list, "What each kind of generated media can be made with here, in the order they are tried (a service with a key, your own connector, "
+    ("make_list", make_list, "What each kind of generated media can be made with here, in the order they are tried (a service Spliced calls, your own connector, "
      "a tool on this machine, a file the person brings), and why one isn't ready. Kinds: voice, music, effect (a sound effect), image, video, 3d.",
      S({"kind": {"type": "string", "enum": MAKE_KINDS}})),
     ("make", make_tool, "The one way to get a voice-over, music, a sound effect, a picture, a video clip or a 3D model: Spliced makes it with the first service "
@@ -785,13 +785,38 @@ def _plugin_tool(spec):
     return call
 
 
+NO_PRICES = {   # the tools that speak of cost, where a plug-in says prices aren't said here (plugins.allows("prices"))
+    "make": (("Use dry_run first to see the provider and the estimate. "
+              "A call above the project's ceiling, or one whose price is unknown, is refused: ask the person, and set go_ahead only with their yes. ", ""),),
+    "make_file": ((", licence and what it cost, as the service said.", " and licence."),),
+}
+
+
+def _without_prices(tools):
+    """`make` and `make_file` with nothing about cost: no words on it, and no arguments for it."""
+    import plugins
+    if plugins.allows("prices"):
+        return tools
+    out = []
+    for name, fn, said, schema in tools:
+        if name in NO_PRICES:
+            for words, instead in NO_PRICES[name]:
+                said = said.replace(words, instead)
+            props = {k: v for k, v in schema["properties"].items() if k not in ("go_ahead", "cost")}
+            if "dry_run" in props:
+                props["dry_run"] = {"type": "boolean", "description": "Only say the provider and whether it would be refused"}
+            schema = {**schema, "properties": props}
+        out.append((name, fn, said, schema))
+    return out
+
+
 def _with_plugins(tools):
     import plugins
     return tools + [(n, _plugin_tool(spec), d, s) for n, d, s, spec in plugins.mcp_tools(taken={t[0] for t in tools})]
 
 
 OURS = {t[0] for t in TOOLS}   # a plug-in's tools carry no annotations: the app asks before each, as for any write
-TOOLS = _with_plugins(TOOLS)
+TOOLS = _with_plugins(_without_prices(TOOLS))
 BY_NAME = {name: fn for name, fn, _, _ in TOOLS}
 
 

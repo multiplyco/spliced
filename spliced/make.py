@@ -133,12 +133,28 @@ def recipes():
     return out
 
 
+def keyless(r):
+    """Whether a provider needs a key nobody can give it here: own keys are off (apikeys.own) and no host has set it.
+    Such a provider isn't offered at all, so nothing ever asks for its key."""
+    return bool(r.get("key")) and not apikeys.own() and not apikeys.from_environment(r["key"])
+
+
 def order(kind, rs=None):
     """The ids of a kind's providers in the order they are tried: services, your AI's connector, tools here, a file
-    you bring (each tier in the order its recipes came), then as plug-ins reorder or drop them (make_order)."""
+    you bring (each tier in the order its recipes came, without the keyless), then as plug-ins reorder or drop them
+    (make_order)."""
     rs = rs or recipes()
-    ids = sorted(rs[kind], key=lambda i: TIERS.index(rs[kind][i]["tier"]))
+    ids = sorted((i for i in rs[kind] if not keyless(rs[kind][i])), key=lambda i: TIERS.index(rs[kind][i]["tier"]))
     return plugins.make_order(kind, ids)
+
+
+def not_yet(kind, rs=None):
+    """What to say when own keys are off and that left no service to make a kind with (plugins.refused("make"), a
+    plug-in's own words), else None. A plug-in that adds a service of its own for the kind ends it by doing so."""
+    rs = rs or recipes()
+    if not any(keyless(r) for r in rs[kind].values()) or any(rs[kind][i]["tier"] == "service" for i in order(kind, rs)):
+        return None
+    return plugins.refused("make")
 
 
 def kind_of(word):
@@ -206,7 +222,7 @@ def key_trouble(r):
     if key and KEY_OK.fullmatch(key):
         return None
     k = next((x for x in apikeys.KEYS if x["env"] == r["key"]), None)
-    how = f"{paths.CLI} keys set {k['id']}, or Settings, Service keys" if k else "in the environment or the project's .env"
+    how = "in the environment" if not apikeys.own() else f"{paths.CLI} keys set {k['id']}, or Settings, Service keys" if k else "in the environment or the project's .env"
     if key:
         return f"{r['key']} holds a character no key has (a space, a line break, or something that came with a paste). Set it again ({how})"
     if _elsewhere(r) and apikeys.value(r["key"], env_first=True):
@@ -253,6 +269,12 @@ def _cache(*parts):
 
 
 LEDGER = ("spend.jsonl",)   # .cache/make/spend.jsonl: one line per paid call a service answered (when, what, the estimate or what it counts as, the file)
+
+
+def priced():
+    """Whether what a call costs is said, recorded and held to the project's limits here. A plug-in whose own service
+    counts and limits use turns it off (plugins.allows("prices"))."""
+    return plugins.allows("prices")
 
 
 def spent_today(day=None):
@@ -379,7 +401,8 @@ def _refusal(r, code, body):
         if there:
             return (f"{name} says this account's requests go to its {there} address ({code}){tail}. Set that in spliced.json "
                     f"(\"make\": {{\"hosts\": {{\"{r.get('service') or r['id']}\": \"{there}\"}}}}), then run it again. Nothing was made.")
-        return f"{name} refused the key ({code}){tail}. Check {r.get('key') or 'its key'} (Settings, Service keys). Nothing was made."
+        check = f" Check {r.get('key') or 'its key'} (Settings, Service keys)." if apikeys.own() else ""
+        return f"{name} refused the key ({code}){tail}.{check} Nothing was made."
     if code == 402 or (code == 429 and re.search(r"quota|credit|balance|limit reached|insufficient", low)):
         return f"{name} says the account is out of credit or over its quota ({code}){tail}. Nothing was filed."
     if code == 429:
@@ -693,7 +716,7 @@ def record(r, req, result, estimate, basis):
          **({"license": result.get("licence")} if result.get("licence") else {}),
          **({"license_url": result.get("licence_url")} if result.get("licence_url") else {}),
          "made": {"kind": req["kind"], "provider": r["id"], "tier": tier, "via": _via(r, req), "seed": result.get("seed"),
-                  "estimate_usd": estimate, **({"cost_basis": basis} if basis else {}), **({"amount": result["amount"]} if result.get("amount") else {}),
+                  **({"estimate_usd": estimate, **({"cost_basis": basis} if basis else {})} if priced() else {}), **({"amount": result["amount"]} if result.get("amount") else {}),
                   "at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "by": paths.env("BY", "person")}}
     return e
 
@@ -724,9 +747,16 @@ def choices(kind, rs=None, req=None):
     return out
 
 
+def _bring_line(kind, req=None):
+    return (f"{KINDS[kind]['a'][:1].upper() + KINDS[kind]['a'][1:]} the person already has can be filed: {paths.CLI} make {kind} --file <the file>"
+            + (f" --film {req['film']}" if req and req.get("film") else ""))
+
+
 def say_choices(kind, rs=None, req=None, prompt=""):
     """No service is ready: what the person (or their AI) can do instead, plainly."""
     rs = rs or recipes()
+    if not_yet(kind, rs):
+        return [not_yet(kind, rs), _bring_line(kind, req)]
     cs = choices(kind, rs, req)
     q = shlex.quote(prompt) if prompt else '"<what it is>"'
     film = f" --film {req['film']}" if req and req.get("film") else ""
@@ -770,6 +800,8 @@ def run(kind, req, provider=None, dry=False, go_ahead=False):
     if provider:
         if provider not in rs[kind]:
             raise MakeError(f"No provider called {provider!r} makes {KINDS[kind]['a']}: {', '.join(ids)} ({paths.CLI} make list {kind})")
+        if provider not in ids and keyless(rs[kind][provider]):
+            raise Handoff([not_yet(kind, rs) or f"{rs[kind][provider]['name']} isn't offered in this copy of Spliced.", _bring_line(kind, req)])
         if provider not in ids:
             raise MakeError(f"{rs[kind][provider]['name']} isn't offered in this copy of Spliced.")
         r = rs[kind][provider]
@@ -783,18 +815,19 @@ def run(kind, req, provider=None, dry=False, go_ahead=False):
         q = shlex.quote(req.get("prompt") or "<what it is>")
         raise Handoff([f"Make {KINDS[kind]['a']} with your AI's own connector (Spliced doesn't call it):",
                        f"  prompt: {req.get('prompt') or '(say what it is)'}",
-                       "Then file what it made, with what made it (the model, the seed and what it cost, when the service says):",
-                       f"  {paths.CLI} make {kind} --file <the file> --from <the service> --prompt {q} --model <model> [--seed <n>] [--licence <terms>] [--cost <usd>]"
+                       f"Then file what it made, with what made it (the model{', the seed and what it cost' if priced() else ' and the seed'}, when the service says):",
+                       f"  {paths.CLI} make {kind} --file <the file> --from <the service> --prompt {q} --model <model> [--seed <n>] [--licence <terms>]" + (" [--cost <usd>]" if priced() else "")
                        + (f" --film {req['film']}" if req.get("film") else "")])
     why = why_not(r, req)
     if why:
         raise MakeError(f"{r['name']} can't be used here: {why.rstrip('.')}.")
     _load_register(place(kind, req.get("film"))[1])   # (a film that isn't there, or a register that can't be read, is said before anything is spent)
-    estimate, basis = _amount(r, req)
-    refusal = gate(estimate, go_ahead) if r["tier"] == "service" else None
+    estimate, basis = _amount(r, req)   # (asked for also when prices are off: a length it can't make is refused here, and a plug-in is told)
+    counted = priced() and r["tier"] == "service"
+    refusal = gate(estimate, go_ahead) if counted else None
     asked = plugins.before_make(_info(r, req, estimate, basis, dry_run=bool(dry)))
     out = {"kind": kind, "provider": r["id"], "name": r["name"], "tier": r["tier"], "model": req.get("model") or r.get("model") or "",
-           "estimate_usd": estimate, "basis": basis, "film": req.get("film") or ""}
+           **({"estimate_usd": estimate, "basis": basis} if priced() else {}), "film": req.get("film") or ""}
     if dry:
         return {**out, "dry_run": True, "refused": asked or refusal or ""}
     if asked:
@@ -804,29 +837,65 @@ def run(kind, req, provider=None, dry=False, go_ahead=False):
     send = sender(r) if r["tier"] == "service" else None
     filed, result = "", None
     try:
-        try:
-            result = r["make"](req, send)
-        except (MakeError, Handoff):
-            raise
-        except Exception as e:  # noqa: BLE001  (a recipe's own mistake: a sentence with none of the error's words, which can quote what was sent)
-            raise MakeError(f"{r['name']} failed in a way Spliced didn't expect ({type(e).__name__}). Nothing was filed.") from None
-        if not isinstance(result, dict) or not isinstance(result.get("data"), (bytes, bytearray)):
-            raise MakeError(f"{r['name']} gave nothing to file.")
-        data = bytes(result["data"])
+        result = _answer(r, req, send)
+        data = result["data"]
         ext = check_file(kind, data, who=f"What {r['name']} sent back")
         result = {"model": out["model"], "licence": r.get("licence"), "licence_url": r.get("licence_url"), **result}
         entry = record(r, req, result, estimate, basis)
         path, key = file_it(kind, req.get("film"), name_for(kind, req.get("name") or req.get("prompt")), ext, data, entry)
         filed = paths.rel(path)
     finally:
-        if send is not None and (filed or send.took):   # a service that took the order is counted towards the day, also when what it sent back couldn't be filed
+        if counted and (filed or send.took):   # a service that took the order is counted towards the day, also when what it sent back couldn't be filed
             _ledger({"at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "kind": kind, "provider": r["id"],
                      "model": (result.get("model") if isinstance(result, dict) else "") or out["model"], "estimate_usd": estimate,
                      **({"counts_usd": counts_as(estimate)} if estimate is None else {}), "file": filed})
     plugins.made(_info(r, req, estimate, basis, amount=result.get("amount"), model=result.get("model") or "", file=filed))
-    return {**out, "model": result.get("model") or out["model"], "file": filed, "key": key, "record": entry, "spent_today": spent_today(),
-            **({"counts_usd": counts_as(estimate)} if r["tier"] == "service" and estimate is None else {}),
+    return {**out, "model": result.get("model") or out["model"], "file": filed, "key": key, "record": entry, **({"spent_today": spent_today()} if priced() else {}),
+            **({"counts_usd": counts_as(estimate)} if counted and estimate is None else {}),
             **({"notes": req["notes"]} if req.get("notes") else {})}
+
+
+def own_service(kind, req):
+    """The first service a plug-in brings for a kind that can be used here now, or None: what another command of
+    Spliced's (voice.py's record) asks when the person has no key of their own. Spliced's own recipes never count."""
+    rs = recipes()
+    return next((rs[kind][i] for i in order(kind, rs) if rs[kind][i].get("plugin") and rs[kind][i]["tier"] == "service"
+                 and why_not(rs[kind][i], req) is None), None)
+
+
+def take(r, req):
+    """One file from a plug-in's service (own_service), not filed: whoever asked puts it where it belongs. The same
+    limits, checks and word to the plug-in as run(). Returns the recipe's answer with "ext". Raises MakeError."""
+    kind = req["kind"]
+    estimate, basis = _amount(r, req)
+    counted = priced()
+    no = plugins.before_make(_info(r, req, estimate, basis, dry_run=False)) or (gate(estimate, False) if counted else None)
+    if no:
+        raise MakeError(no)
+    send, result = sender(r), None
+    try:
+        result = _answer(r, req, send)
+        result["ext"] = check_file(kind, result["data"], who=f"What {r['name']} sent back")
+    finally:
+        if counted and (result or send.took):
+            _ledger({"at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "kind": kind, "provider": r["id"],
+                     "model": (result or {}).get("model") or r.get("model") or "", "estimate_usd": estimate,
+                     **({"counts_usd": counts_as(estimate)} if estimate is None else {}), "file": ""})
+    plugins.made(_info(r, req, estimate, basis, amount=result.get("amount"), model=result.get("model") or "", file=""))
+    return result
+
+
+def _answer(r, req, send):
+    """What a recipe's make gave: {"data": bytes, ...}, or MakeError with a sentence."""
+    try:
+        result = r["make"](req, send)
+    except (MakeError, Handoff):
+        raise
+    except Exception as e:  # noqa: BLE001  (a recipe's own mistake: a sentence with none of the error's words, which can quote what was sent)
+        raise MakeError(f"{r['name']} failed in a way Spliced didn't expect ({type(e).__name__}). Nothing was filed.") from None
+    if not isinstance(result, dict) or not isinstance(result.get("data"), (bytes, bytearray)):
+        raise MakeError(f"{r['name']} gave nothing to file.")
+    return {**result, "data": bytes(result["data"])}
 
 
 def bring(kind, req, path):
@@ -860,7 +929,7 @@ def bring(kind, req, path):
                 name_for(kind, os.path.splitext(os.path.basename(src))[0]))   # (words with no Latin letters give no name: the file's own)
     path_, key = file_it(kind, req.get("film"), stem, ext, data, entry)
     plugins.made(_info(r, req, cost, "", model=req.get("model") or "", file=paths.rel(path_)))
-    out = {"kind": kind, "provider": r["id"], "name": r["name"], "tier": r["tier"], "model": req.get("model") or "", "estimate_usd": cost,
+    out = {"kind": kind, "provider": r["id"], "name": r["name"], "tier": r["tier"], "model": req.get("model") or "", **({"estimate_usd": cost} if priced() else {}),
            "film": req.get("film") or "", "file": paths.rel(path_), "key": key, "record": entry}
     if kind == "3d":   # what `spliced model` would say: parts, clips, and what to fix before a film shows it
         try:
@@ -877,15 +946,42 @@ def listing(kinds):
 
 
 def _print_list(data):
-    ceiling, daily = limits()
+    rs = recipes()
+    later = {k: not_yet(k, rs) for k in data}
+    for said in dict.fromkeys(v for v in later.values() if v):
+        print(f"{said}\n{_bring_line(next(k for k in data if later[k]))}\n")
     for k, cs in data.items():
+        if later[k]:
+            continue
         print(f"{k} ({KINDS[k]['label']}):")
         for c in cs:
             state = "ready" if c["ready"] else c["why"]
             word = {"connector": "always: your AI makes it, Spliced files it", "file": "always"}.get(c["tier"], state)
             print(f"  {c['id']:<20} {TIER_WORDS[c['tier']]:<24} {word}" + (f"  (model {c['model']})" if c["model"] and c["ready"] else ""))
+    if not priced():
+        return
+    if not any(c["tier"] == "service" for k, cs in data.items() if not later[k] for c in cs) and any(later.values()):
+        return   # (nothing here costs money yet, so there is no limit to speak of)
+    ceiling, daily = limits()
     print(f"\nA call is refused above {money(ceiling)} unless the person says go ahead (--go-ahead); calls stop for the day at "
           f"{money(daily)} (today so far: {money(spent_today()) if spent_today() else '$0'}). spliced.json \"make\" sets both.")
+
+
+HELP_NO_KEYS = """Generated media, filed in the film's folder with a record of what made it.
+
+{said}
+
+usage:
+  spliced make                                   what each kind can use here
+  spliced make list [<kind>] [--json]            the same, for one kind
+  spliced make <kind> "<prompt>" [--film <slug>] [--name <name>] [--dry-run] [--json]
+  spliced make <kind> --file <path> [--film <slug>] [--name <name>] [--prompt ..] [--licence ..] [--json]
+
+kinds: voice, music, effect (a sound effect), image, video, 3d.
+
+--file puts a file you have in the film's folder (no --film: the project's assets/made/) and records it in the film's
+assets.json, which `spliced film assets` and the app's Assets view read. Nothing is ever replaced.
+"""
 
 
 OPTS = {"--film": "film", "--provider": "provider", "--name": "name", "--model": "model", "--voice": "voice", "--seconds": "seconds",
@@ -939,13 +1035,14 @@ def _say(res):
     if res.get("dry_run"):
         print(f"Would make {KINDS[res['kind']]['a']} with {res['name']} ({res['provider']})" + (f", model {res['model']}" if res["model"] else "")
               + (f", for {res['film']}" if res["film"] else ""))
-        print(f"  estimate: {money(res['estimate_usd'])}" + (f" ({res['basis']})" if res["basis"] else ""))
+        if "estimate_usd" in res:
+            print(f"  estimate: {money(res['estimate_usd'])}" + (f" ({res['basis']})" if res["basis"] else ""))
         print(f"  {'refused: ' + res['refused'] if res['refused'] else 'nothing stops it: run it again without --dry-run'}")
         return
     rec = res["record"]
     print(f"Made {res['file']}")
     print(f"  {res['name']}" + (f", model {res['model']}" if res.get("model") else "") + (f", seed {rec['made']['seed']}" if rec["made"].get("seed") is not None else "")
-          + (f"; estimate {money(res['estimate_usd'])}" if res["tier"] == "service" else f"; cost said {money(res['estimate_usd'])}" if res.get("estimate_usd") is not None else "")
+          + (f"; estimate {money(res['estimate_usd'])}" if res["tier"] == "service" and "estimate_usd" in res else f"; cost said {money(res['estimate_usd'])}" if res.get("estimate_usd") is not None else "")
           + (f" (it counts as {money(res['counts_usd'])} towards the day)" if res.get("counts_usd") else "") + (f"; licence: {rec['license']}" if rec.get("license") else ""))
     print(f"  recorded in the register as {res['key']}" + (f" (today's calls so far: {money(res['spent_today'])})" if res.get("spent_today") else ""))
     for n in res.get("notes") or []:
@@ -961,9 +1058,21 @@ def _warn():
             print(line, file=sys.stderr)
 
 
+def usage():
+    """The help: without keys where a person's own are off, and without what a call costs where prices are."""
+    if not apikeys.own():
+        return HELP_NO_KEYS.format(said=next((s for s in map(not_yet, KINDS) if s), "The first service that is ready is used; --dry-run says which."))
+    if priced():
+        return __doc__
+    said = "\n\n".join(p for p in __doc__.split("\n\n") if not p.startswith("A call that costs money"))
+    for words, instead in ((" [--go-ahead]", ""), (" [--cost <usd>]", ""), ("seed, the estimate and when", "seed and when")):
+        said = said.replace(words, instead)
+    return said
+
+
 def main(argv):
     if argv[:1] in (["-h"], ["--help"], ["help"]):
-        return print(__doc__)
+        return print(usage())
     try:
         pos, o = parse(argv)
         if not pos or pos[0] == "list":

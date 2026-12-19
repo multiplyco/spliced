@@ -95,6 +95,9 @@ is imported when a command, the server or the MCP server needs it, and may defin
       Told after `spliced make` filed a file: info {kind, provider, tier, service, model, estimate_usd, basis,
       amount ({"seconds"}, {"characters"} or {"images"}), film, file (its project path)}. Its failure is said; the
       file stays.
+  stock_libraries() -> {"pexels" | "pixabay" | "unsplash": ask(path, params)}
+      The free libraries a plug-in answers for when the person has no key of their own in use: ask returns that
+      library's own JSON for one request (a path on its API and its parameters, never a key), or raises with a sentence.
   refused(capability) -> a sentence, or None
       How a refusal is worded here, in place of Spliced's own words: for a capability allows() turned off, and for
       "make", what `spliced make` says when own keys are off and nothing else here makes that kind.
@@ -489,6 +492,24 @@ def before_make(info):
         if said:
             return str(said).strip().splitlines()[0][:400]
     return None
+
+
+LIBRARIES = ("pexels", "pixabay", "unsplash")   # the free libraries that need a key (stock.py KEYS)
+
+
+def stock_libraries():
+    """{library: ask} from every plug-in's stock_libraries(): the free libraries it answers for, each with
+    ask(path, params) -> the library's own JSON. {} with none. One that fails or isn't known is left out, and said."""
+    out = {}
+    for name, fn in hooks("stock_libraries"):
+        got = _call(name, fn) if callable(fn) else fn
+        if got is None:
+            continue
+        if not isinstance(got, dict) or not all(k in LIBRARIES and callable(v) for k, v in got.items()):
+            left_out(name, f"its stock_libraries isn't a table of {', '.join(LIBRARIES)} and how to ask each, so it was left out")
+            continue
+        out = {**got, **out}
+    return out
 
 
 def made(info):

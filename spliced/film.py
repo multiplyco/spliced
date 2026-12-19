@@ -3931,7 +3931,7 @@ def cmd_assets(a):
             continue
         made = x.get("made") if isinstance(x.get("made"), dict) else {}
         by = (f"  made by {x.get('source')}" + (f" {x['model']}" if x.get("model") else "")
-              + (f", ${made['estimate_usd']:g}" if isinstance(made.get("estimate_usd"), (int, float)) else "")) if made else ""
+              + (f", ${made['estimate_usd']:g}" if isinstance(made.get("estimate_usd"), (int, float)) and plugins.allows("prices") else "")) if made else ""
         print(f"{x['kind']:<11} {x['path']:<58} {use_line(x['uses'])}{by}{('  prompt: ' + x['prompt'][:60]) if x.get('prompt') else ''}")
     if said:
         print(f"\n{len(said)} stack{'s' if len(said) > 1 else ''} shown as one line each ([first..last] is the frame number). Every frame: {paths.CLI} film assets {a.slug} --frames")

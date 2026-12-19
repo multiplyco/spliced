@@ -1066,6 +1066,34 @@ class Plugin(Base):
         code, out, err = self.pmake("music", "calm", "--seconds", "5", **env)
         self.assertEqual(code, 0, "music uses the same key and is still on")
 
+    def test_with_prices_off_no_cost_is_said_recorded_or_stops_a_call(self):
+        s = self.standin(lambda r: (200, "audio/mpeg", MP3) if "music" in r["path"] else (200, "application/json", json.dumps({"data": [{"b64_json": base64.b64encode(PNG).decode()}]}).encode()))
+        env = {"MAKER_DENY": "prices", "ELEVENLABS_API_KEY": EL_KEY, "AI_GATEWAY_API_KEY": GW_KEY, "SPLICED_MAKE_HOST_ELEVENLABS": s.url, "SPLICED_MAKE_HOST_AI_GATEWAY": s.url}
+        money = re.compile(r"\$|estimate|cost|ceiling|go.ahead|today", re.I)
+        with open(self.p("spliced.json")) as f:
+            c = json.load(f)
+        c["make"] = {"ceiling": 0.01, "daily": 0.01}
+        with open(self.p("spliced.json"), "w") as f:
+            json.dump(c, f)
+        for args in (("music", "an epic score", "--seconds", "600", "--film", "demo", "--dry-run"), ("music", "an epic score", "--seconds", "600", "--film", "demo"),
+                     ("image", "a kite", "--model", "acme/painter-9", "--film", "demo"), ("image", "a kite", "--film", "demo", "--json"),
+                     ("image", "--file", self.sample("image"), "--from", "Acme Images", "--cost", "0.02", "--film", "demo"), ("list",), ("--help",)):
+            code, out, err = self.pmake(*args, **env)
+            self.assertEqual((code, err), (0, ""), args)
+            self.assertIsNone(money.search(out), (args, out))
+        self.assertEqual(len(s.seen), 3)
+        made = [e["made"] for e in self.demo_register().values() if isinstance(e, dict) and "made" in e]
+        self.assertEqual(len(made), 4)
+        self.assertFalse([m for m in made if "estimate_usd" in m or "cost_basis" in m])
+        self.assertFalse(os.path.exists(self.p(".cache", "make", "spend.jsonl")))
+        self.assertEqual(self.log()[0]["estimate_usd"], 1.5, "the plug-in is still told")
+        code, out, err = self.pmake("music", "x", "--seconds", "1000", **env)
+        self.assertIn("this makes 3 to 600 seconds", err, "what it can't make is still said")
+        code, out, err = self.spliced("film", "assets", "demo", plugin=True, **env)
+        self.assertEqual(code, 0, err)
+        self.assertIn("made by ai-gateway bfl/flux-3.1-image  prompt: a kite", out)
+        self.assertNotIn("$", out)
+
 
 # ---------------------------------------------------------------- a file brought in, your AI's own connector
 class Bring(Base):
@@ -1239,10 +1267,12 @@ class Local(Base):
 
 # ---------------------------------------------------------------- for agents, over MCP
 class Mcp(Base):
+    PLUGIN = None   # what a plug-in is told by the environment, when there is one
+
     def setUp(self):
         super().setUp()
         self.p_ = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "mcp"],
-                                   env={**environ(), "SPLICED_OFFLINE": "1"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                   env={**environ(plugin=self.PLUGIN is not None, **(self.PLUGIN or {})), "SPLICED_OFFLINE": "1"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.close)
         self.n = 0
         self.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}})
@@ -1274,8 +1304,22 @@ class Mcp(Base):
         bad, out = self.tool("make_file", kind="image", file=self.sample("image"), cost="lots")
         self.assertTrue(bad)
         self.assertIn("`cost` is a number", out)
-        names = [t["name"] for t in self.call("tools/list")["result"]["tools"]]
-        self.assertNotIn("keys", names)
+        tools = {t["name"]: t for t in self.call("tools/list")["result"]["tools"]}
+        self.assertNotIn("keys", tools)
+        self.assertIn("go_ahead", tools["make"]["inputSchema"]["properties"])
+        self.assertIn("cost", tools["make_file"]["inputSchema"]["properties"])
+
+
+class McpWithoutPrices(Mcp):
+    PLUGIN = {"MAKER_DENY": "prices"}
+
+    def test_the_tools(self):
+        tools = {t["name"]: t for t in self.call("tools/list")["result"]["tools"]}
+        for name in ("make", "make_file"):
+            self.assertIsNone(re.search(r"cost|price|estimate|ceiling|go.ahead", json.dumps(tools[name]), re.I), tools[name])
+        self.assertIn("dry_run", tools["make"]["inputSchema"]["properties"])
+        bad, out = self.tool("make", kind="music", prompt="calm", dry_run=True)
+        self.assertIn("No service Spliced calls can make music here yet", out)
 
 
 if __name__ == "__main__":

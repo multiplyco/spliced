@@ -194,8 +194,8 @@ with timings always from the film's motion profile.
   --kind video|photo`, then `spliced stock get <id> --film <slug>`, which records author and licence. Avoid shots
   where a recognisable person or brand is the subject. Generate only when nothing real fits, never anything with
   words or a graphic style, and propose the prompts first: `spliced make image|video "<prompt>" --film <slug>
-  --dry-run` says the provider and cost, or, with no service, the choices (your own connector, then `spliced make
-  <kind> --file <f> --from <service> --prompt "..." --film <slug>`). `--go-ahead` only with the person's yes. Never
+  --dry-run` says the provider (and the cost, where one is said), or, with no service, the choices (your own connector, then `spliced make
+  <kind> --file <f> --from <service> --prompt "..." --film <slug>`). A call refused for its cost: `--go-ahead` only with the person's yes. Never
   stock in place of what they asked to be generated. With no generator, code and real footage are the whole palette.
 - **Voice-over is optional.** A film with no voice carries its words on screen: say so and go on, never block on it.
   When there is one, the board's `vo` lines are the script. Keep about 150 words a minute; time beats to the read

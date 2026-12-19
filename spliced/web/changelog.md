@@ -5,6 +5,14 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A plug-in can make media with no prices shown
+2026-12-19
+*A company that runs its own service for voice, music and pictures can now leave prices out of `spliced make`.*
+
+With Spliced by itself nothing changes: you bring your own keys, each call shows its estimate, and the limits for one
+call and for a day still stop it. A plug-in whose own service counts what is used can now turn those off, so the people
+making films aren't asked about money. The docs page for plug-ins has the details.
+
 <!-- release 1.17.0 2026-12-18 -->
 
 ## One way to make voice, music, sound, pictures and 3D

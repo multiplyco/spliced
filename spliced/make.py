@@ -133,12 +133,28 @@ def recipes():
     return out
 
 
+def keyless(r):
+    """Whether a provider needs a key nobody can give it here: own keys are off (apikeys.own) and no host has set it.
+    Such a provider isn't offered at all, so nothing ever asks for its key."""
+    return bool(r.get("key")) and not apikeys.own() and not apikeys.from_environment(r["key"])
+
+
 def order(kind, rs=None):
     """The ids of a kind's providers in the order they are tried: services, your AI's connector, tools here, a file
-    you bring (each tier in the order its recipes came), then as plug-ins reorder or drop them (make_order)."""
+    you bring (each tier in the order its recipes came, without the keyless), then as plug-ins reorder or drop them
+    (make_order)."""
     rs = rs or recipes()
-    ids = sorted(rs[kind], key=lambda i: TIERS.index(rs[kind][i]["tier"]))
+    ids = sorted((i for i in rs[kind] if not keyless(rs[kind][i])), key=lambda i: TIERS.index(rs[kind][i]["tier"]))
     return plugins.make_order(kind, ids)
+
+
+def not_yet(kind, rs=None):
+    """What to say when own keys are off and that left no service to make a kind with (plugins.refused("make"), a
+    plug-in's own words), else None. A plug-in that adds a service of its own for the kind ends it by doing so."""
+    rs = rs or recipes()
+    if not any(keyless(r) for r in rs[kind].values()) or any(rs[kind][i]["tier"] == "service" for i in order(kind, rs)):
+        return None
+    return plugins.refused("make")
 
 
 def kind_of(word):
@@ -206,7 +222,7 @@ def key_trouble(r):
     if key and KEY_OK.fullmatch(key):
         return None
     k = next((x for x in apikeys.KEYS if x["env"] == r["key"]), None)
-    how = f"{paths.CLI} keys set {k['id']}, or Settings, Service keys" if k else "in the environment or the project's .env"
+    how = "in the environment" if not apikeys.own() else f"{paths.CLI} keys set {k['id']}, or Settings, Service keys" if k else "in the environment or the project's .env"
     if key:
         return f"{r['key']} holds a character no key has (a space, a line break, or something that came with a paste). Set it again ({how})"
     if _elsewhere(r) and apikeys.value(r["key"], env_first=True):
@@ -379,7 +395,8 @@ def _refusal(r, code, body):
         if there:
             return (f"{name} says this account's requests go to its {there} address ({code}){tail}. Set that in spliced.json "
                     f"(\"make\": {{\"hosts\": {{\"{r.get('service') or r['id']}\": \"{there}\"}}}}), then run it again. Nothing was made.")
-        return f"{name} refused the key ({code}){tail}. Check {r.get('key') or 'its key'} (Settings, Service keys). Nothing was made."
+        check = f" Check {r.get('key') or 'its key'} (Settings, Service keys)." if apikeys.own() else ""
+        return f"{name} refused the key ({code}){tail}.{check} Nothing was made."
     if code == 402 or (code == 429 and re.search(r"quota|credit|balance|limit reached|insufficient", low)):
         return f"{name} says the account is out of credit or over its quota ({code}){tail}. Nothing was filed."
     if code == 429:
@@ -724,9 +741,16 @@ def choices(kind, rs=None, req=None):
     return out
 
 
+def _bring_line(kind, req=None):
+    return (f"{KINDS[kind]['a'][:1].upper() + KINDS[kind]['a'][1:]} the person already has can be filed: {paths.CLI} make {kind} --file <the file>"
+            + (f" --film {req['film']}" if req and req.get("film") else ""))
+
+
 def say_choices(kind, rs=None, req=None, prompt=""):
     """No service is ready: what the person (or their AI) can do instead, plainly."""
     rs = rs or recipes()
+    if not_yet(kind, rs):
+        return [not_yet(kind, rs), _bring_line(kind, req)]
     cs = choices(kind, rs, req)
     q = shlex.quote(prompt) if prompt else '"<what it is>"'
     film = f" --film {req['film']}" if req and req.get("film") else ""
@@ -770,6 +794,8 @@ def run(kind, req, provider=None, dry=False, go_ahead=False):
     if provider:
         if provider not in rs[kind]:
             raise MakeError(f"No provider called {provider!r} makes {KINDS[kind]['a']}: {', '.join(ids)} ({paths.CLI} make list {kind})")
+        if provider not in ids and keyless(rs[kind][provider]):
+            raise Handoff([not_yet(kind, rs) or f"{rs[kind][provider]['name']} isn't offered in this copy of Spliced.", _bring_line(kind, req)])
         if provider not in ids:
             raise MakeError(f"{rs[kind][provider]['name']} isn't offered in this copy of Spliced.")
         r = rs[kind][provider]
@@ -878,14 +904,39 @@ def listing(kinds):
 
 def _print_list(data):
     ceiling, daily = limits()
+    rs = recipes()
+    later = {k: not_yet(k, rs) for k in data}
+    for said in dict.fromkeys(v for v in later.values() if v):
+        print(f"{said}\n{_bring_line(next(k for k in data if later[k]))}\n")
     for k, cs in data.items():
+        if later[k]:
+            continue
         print(f"{k} ({KINDS[k]['label']}):")
         for c in cs:
             state = "ready" if c["ready"] else c["why"]
             word = {"connector": "always: your AI makes it, Spliced files it", "file": "always"}.get(c["tier"], state)
             print(f"  {c['id']:<20} {TIER_WORDS[c['tier']]:<24} {word}" + (f"  (model {c['model']})" if c["model"] and c["ready"] else ""))
+    if not any(c["tier"] == "service" for k, cs in data.items() if not later[k] for c in cs) and any(later.values()):
+        return   # (nothing here costs money yet, so there is no limit to speak of)
     print(f"\nA call is refused above {money(ceiling)} unless the person says go ahead (--go-ahead); calls stop for the day at "
           f"{money(daily)} (today so far: {money(spent_today()) if spent_today() else '$0'}). spliced.json \"make\" sets both.")
+
+
+HELP_NO_KEYS = """Generated media, filed in the film's folder with a record of what made it.
+
+{said}
+
+usage:
+  spliced make                                   what each kind can use here
+  spliced make list [<kind>] [--json]            the same, for one kind
+  spliced make <kind> "<prompt>" [--film <slug>] [--name <name>] [--dry-run] [--json]
+  spliced make <kind> --file <path> [--film <slug>] [--name <name>] [--prompt ..] [--licence ..] [--json]
+
+kinds: voice, music, effect (a sound effect), image, video, 3d.
+
+--file puts a file you have in the film's folder (no --film: the project's assets/made/) and records it in the film's
+assets.json, which `spliced film assets` and the app's Assets view read. Nothing is ever replaced.
+"""
 
 
 OPTS = {"--film": "film", "--provider": "provider", "--name": "name", "--model": "model", "--voice": "voice", "--seconds": "seconds",
@@ -963,7 +1014,7 @@ def _warn():
 
 def main(argv):
     if argv[:1] in (["-h"], ["--help"], ["help"]):
-        return print(__doc__)
+        return print(__doc__ if apikeys.own() else HELP_NO_KEYS.format(said=next((s for s in map(not_yet, KINDS) if s), "The first service that is ready is used; --dry-run says which.")))
     try:
         pos, o = parse(argv)
         if not pos or pos[0] == "list":

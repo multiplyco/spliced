@@ -2293,7 +2293,7 @@ function renderSettings() {
     </div></section>
     <section data-sec="keys" data-icon="keyboard"><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-card"><div class="set-keys"></div>
       <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></div></section>
-    <section data-sec="service-keys" data-icon="lock"><h2>Service keys</h2><p class="set-lead">${SP.hosted ? "Keys for the services Spliced calls itself. They are set by the host, not here, and never shown." : "Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file."}${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-card set-apikeys"></div></section>
+    ${!SP.allows("keys") ? "" : `<section data-sec="service-keys" data-icon="lock"><h2>Service keys</h2><p class="set-lead">${SP.hosted ? "Keys for the services Spliced calls itself. They are set by the host, not here, and never shown." : "Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file."}${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-card set-apikeys"></div></section>`}
     <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p><div class="set-card">
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </div></section>
@@ -2398,7 +2398,7 @@ function renderSettings() {
   if (window.Usage) $(".set-usage", page).append(window.Usage.row());
   // service keys (apikeys.py): pasted here, saved in .env, never shown again
   const keyList = $(".set-apikeys", page);
-  window.ApiKeys.list().then((keys) => {
+  if (keyList) window.ApiKeys.list().then((keys) => {   // (none when own keys are off: SP.allows("keys"))
     if (!keys.length) { keyList.closest("section")?.remove(); settingsNav(page); return; }   // every service is turned off here (a plug-in: SP.allows)
     for (const k of keys) {
       const row = h(`<div class="set-row"><div><b>${esc(k.name)}</b><span>${esc(k.what)}</span></div></div>`);
@@ -2425,7 +2425,7 @@ CR.command?.({ id: "app.whatsnew", title: "What's new in Spliced", hint: "The ve
 CR.command?.({ id: "app.explain", title: "About this view", hint: "What it is for, and what to try", group: "App", when: () => !!window.Explain?.has(), run: () => window.Explain?.show() });
 CR.command?.({ id: "app.glossary", title: "Glossary: the words Spliced uses", hint: "Beat, storyboard, take, bed, stem and the rest, in plain terms", group: "App", run: () => window.Tips?.glossary() });
 CR.command?.({ id: "app.welcome", title: "Welcome: how Spliced works", hint: "The three steps: collect, connect your AI, make", group: "App", run: () => window.Welcome?.open() });
-CR.command?.({ id: "app.settings", title: "Settings", hint: "Skills, theme, keyboard shortcuts, service keys (ElevenLabs, footage)", group: "App", run: () => (location.hash = "#/settings") });
+CR.command?.({ id: "app.settings", title: "Settings", hint: `Skills, theme, keyboard shortcuts${SP.allows("keys") ? ", service keys (ElevenLabs, footage)" : ""}`, group: "App", run: () => (location.hash = "#/settings") });
 
 /* ---------- styles ---------- */
 function renderStyles() {

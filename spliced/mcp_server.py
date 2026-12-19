@@ -785,13 +785,38 @@ def _plugin_tool(spec):
     return call
 
 
+NO_PRICES = {   # the tools that speak of cost, where a plug-in says prices aren't said here (plugins.allows("prices"))
+    "make": (("Use dry_run first to see the provider and the estimate. "
+              "A call above the project's ceiling, or one whose price is unknown, is refused: ask the person, and set go_ahead only with their yes. ", ""),),
+    "make_file": ((", licence and what it cost, as the service said.", " and licence."),),
+}
+
+
+def _without_prices(tools):
+    """`make` and `make_file` with nothing about cost: no words on it, and no arguments for it."""
+    import plugins
+    if plugins.allows("prices"):
+        return tools
+    out = []
+    for name, fn, said, schema in tools:
+        if name in NO_PRICES:
+            for words, instead in NO_PRICES[name]:
+                said = said.replace(words, instead)
+            props = {k: v for k, v in schema["properties"].items() if k not in ("go_ahead", "cost")}
+            if "dry_run" in props:
+                props["dry_run"] = {"type": "boolean", "description": "Only say the provider and whether it would be refused"}
+            schema = {**schema, "properties": props}
+        out.append((name, fn, said, schema))
+    return out
+
+
 def _with_plugins(tools):
     import plugins
     return tools + [(n, _plugin_tool(spec), d, s) for n, d, s, spec in plugins.mcp_tools(taken={t[0] for t in tools})]
 
 
 OURS = {t[0] for t in TOOLS}   # a plug-in's tools carry no annotations: the app asks before each, as for any write
-TOOLS = _with_plugins(TOOLS)
+TOOLS = _with_plugins(_without_prices(TOOLS))
 BY_NAME = {name: fn for name, fn, _, _ in TOOLS}
 
 

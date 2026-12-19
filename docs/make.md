@@ -91,6 +91,8 @@ Both are set in `spliced.json`:
 
 Each paid call a service took is counted in the project's `.cache/make/spend.jsonl`, also when what it sent back couldn't be filed: the service has likely charged for it. A call the service refused, or that got no answer, isn't counted. The estimate is what Spliced worked out beforehand; what your account is charged is the provider's own figure, and a plan's credits may differ.
 
+A [plug-in](plugins.md) that makes media with its own service, and counts and limits its use there, can turn prices off (`allows("prices")`). Then no cost is said or recorded, and none of these limits apply. With no such plug-in, all of this stays as it is.
+
 ## For your AI
 
 Over [MCP](mcp.md) the same command is three tools: `make_list`, `make` and `make_file`. Your AI is told to try `dry_run` first, to ask you before a call above the ceiling, and to set `go_ahead` only with your yes.

@@ -7,6 +7,7 @@
   MAKER_MUSIC     "1": its own music provider (acme-music) replaces ElevenLabs Music
   MAKER_CRASH     "1": that provider's recipe raises after its order was taken, with the prompt in the error's words
   MAKER_BAD       "1": a provider whose key would go over plain http (left out, and said)
+  MAKER_VOICE     a sound file: its own voice service (acme-voice, no key) answers every line with it
   MAKER_DENY      capabilities allows() turns off, comma-separated
 """
 import json, os
@@ -55,4 +56,14 @@ MUSIC = {"id": "elevenlabs-music", "kind": "music", "tier": "service", "name": "
 BAD = {"id": "leaky", "kind": "image", "tier": "service", "name": "Leaky", "service": "leaky", "key": "LEAKY_KEY",
        "host": "http://images.globex.example", "auth": ("Authorization", "Bearer {key}"), "estimate": lambda req: (0, ""), "make": _music}
 
-MAKE_PROVIDERS = ([MUSIC] if os.environ.get("MAKER_MUSIC") == "1" else []) + ([BAD] if os.environ.get("MAKER_BAD") == "1" else [])
+
+def _voice(req, send):
+    _log("voice", {k: req.get(k) for k in ("prompt", "voice", "seed", "film")})
+    with open(os.environ["MAKER_VOICE"], "rb") as f:
+        return {"data": f.read(), "model": "acme-voice-1", "seed": req.get("seed"), "voice": req.get("voice") or "acme-house-voice"}
+
+
+VOICE = {"id": "acme-voice", "kind": "voice", "tier": "service", "name": "Acme Voice", "service": "acme-voice",
+         "licence": "Acme's terms", "estimate": lambda req: (0, ""), "make": _voice}
+
+MAKE_PROVIDERS = ([VOICE] if os.environ.get("MAKER_VOICE") else []) + ([MUSIC] if os.environ.get("MAKER_MUSIC") == "1" else []) + ([BAD] if os.environ.get("MAKER_BAD") == "1" else [])

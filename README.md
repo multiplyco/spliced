@@ -345,33 +345,46 @@ Run it by hand any time: `python3 scripts/chrome_check.py` (exit 1 when a pin is
 
 When it says a pin is behind, the owner or whoever releases the engine bumps it:
 
-1. Branch from `main`. The check names the newest `hyperframes` and `remotion` and the Chrome each brings; a pin
-   moves only when a newer package brings a newer Chrome.
-2. **HyperFrames**: set `VERSION` to that `hyperframes` and `CHROME` to the Chrome the check says it brings. Then
-   `grep -rn` the old version and change it where it names the pin: `docs/rendering.md`, `scripts/token_bench.py`
-   and the tests that say it.
+1. Branch from `main` and run `python3 scripts/chrome_check.py`. For each pin it prints the newest package and the
+   Chrome it brings (`newest hyperframes: 0.10.52, Chrome 158.0.8127.107`). A pin moves only when a newer package
+   brings a newer Chrome.
+2. **HyperFrames**: set `VERSION` to that `hyperframes` and `CHROME` to the Chrome the check printed beside it. Then
+   `grep -rn` the old version number and change it where it names the pin: `docs/rendering.md`,
+   `scripts/token_bench.py` and `tests/token_bench_stream.jsonl` (the other tests read `hfcli.VERSION`). Run the check
+   again: it says so if `CHROME` doesn't match what that `hyperframes` fetches.
 3. **Remotion**: set `remotion` and every `@remotion/*` in `spliced/kit/project/package.json`, and the fallback in
-   `spliced/kit.py`, to that `remotion`. A project's own `remotion/package.json` is the project's: `spliced kit update`
-   doesn't move it: a new project gets the new Remotion, and an existing one is told by `spliced doctor` and
-   `spliced kit` (`kit.remotion_behind`), with the command to run in its folder
-   (`cd remotion && npx remotion upgrade --version=<the kit's> --skip-skills`). Name that command, with the new number,
-   in the changelog entry.
+   `kit_packages` (`spliced/kit.py`), to that `remotion`. A project's own `remotion/package.json` is the project's, and
+   `spliced kit update` doesn't move it: a new project gets the new Remotion, and an existing one is told by
+   `spliced doctor` and `spliced kit` (`kit.remotion_behind`), with the command to run in its folder:
+   `cd remotion && npx remotion upgrade --version=<the kit's> --skip-skills`.
 4. Check it: `python3 -m unittest discover tests`, `uv run tests/smoke.py`, and `tests/test_hf.py` once more with
    `HYPERFRAMES_CLI` set to the new `hyperframes` (`npm i hyperframes@<version>` in a temporary folder), which lints
-   real output. Then render, on `main` and on the branch, and compare the frames: `spliced setup <folder> --no-open`
-   renders the example film with Remotion; in a project made with `--engine hyperframes`, `spliced film specimen` and
-   `spliced film render kit-specimen` render every scene and move of the HyperFrames kit. Say in the pull request what
-   changed in the renders, if anything.
-5. `python3 scripts/chrome_check.py` on the branch names the new Chrome. Open the pull request with a changelog entry
-   at the top of `spliced/web/changelog.md`: films render on a newer Chrome, the first HyperFrames render after
-   updating downloads its Chrome once (about 100 MB on a Mac), and an existing project keeps its own Remotion until it
-   runs the command above.
-6. Release as always (`scripts/release.py prepare patch`, its pull request, then `publish`), and publish to npm from
-   the tag. The Mac app built from that release carries the new pins.
+   real output. Then render the same films with the old pins and the new, and compare the frames. Use a second
+   checkout of `main` for the old (`git worktree add <folder> main`), run each with
+   `python3 <checkout>/spliced/cli.py`, and keep the projects in a temporary folder with `XDG_CONFIG_HOME` set to one
+   too, so they don't join your own list of projects:
+   - Remotion: `init <folder>`, then in it `kit install`, `kit starter` and `film render splice-explainer` (the
+     example film, in `remotion/out/`).
+   - HyperFrames: `init <folder> --engine hyperframes`, then in it `film specimen` and `film render kit-specimen`
+     (every scene and move of the kit, in `videos/kit-specimen/renders/`), with `HYPERFRAMES_CLI` set to the
+     `hyperframes` of each side.
+   - Compare: `ffmpeg -i old.mp4 -i new.mp4 -lavfi ssim -f null -` gives an SSIM per frame and overall; look at the
+     lowest frames side by side. Say in the pull request what changed, if anything.
+5. Open the pull request with a changelog entry at the top of `spliced/web/changelog.md`, written for the person using
+   Spliced: films render on a newer Chrome; the first HyperFrames render after updating downloads its Chrome once
+   (about 100 MB on a Mac); an existing project keeps its own Remotion until it runs the command from step 3, written
+   out with the new number.
+6. Release, when the owner says so: `python3 scripts/release.py prepare minor` (or `patch`, as the owner says), its
+   pull request, then `python3 scripts/release.py publish` on `main` after the merge. Publish to npm from the tag
+   (`npm publish`, by a person), and build the Mac app for it by hand: Actions, "mac app for a release", Run workflow,
+   with the tag (`vX.Y.Z`).
 7. Anything that runs a pinned release of the engine (a hosted copy, a container image) moves its pin to the new
    release, the same day: it renders with the Chrome that release names. It also updates its own list of what it pins
    (the engine's version, and the HyperFrames and Remotion versions that come with it), so that list says what really
-   runs. The issue closes on the next Monday, or at once with Run workflow.
+   runs.
+8. Run the check once more on `main` (Actions, "chrome that renders films", Run workflow). It updates the open issue,
+   and closes it once every pin is current by its rule; a pin can still be behind when no newer package brings a
+   newer Chrome yet.
 
 The check can't see a Chrome chosen outside these pins: HyperFrames renders with an older Chrome on macOS 12, a
 `hyperframes` of another version on the PATH (or in `HYPERFRAMES_CLI`) renders with its own, and so does a project that

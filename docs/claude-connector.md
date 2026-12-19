@@ -7,6 +7,10 @@ order: 4
 
 With the Spliced connector, you can play your team's films in a Claude chat, send them on, and ask for new films or for changes. It comes with [Spliced Pro](https://spliced.pro), the paid Mac app built on Spliced, and goes through its online service, Spliced Cloud.
 
+**Using the Claude desktop app on the Mac that has Spliced Pro? You don't need to add anything.** Once you are signed in to Spliced Pro, it adds Spliced to the Claude app by itself. If you don't see it there, quit the Claude app and open it again.
+
+The address and steps on this page are for Claude everywhere else: in a browser, on your phone, on a computer without Spliced Pro, and in Claude Code. If you add the connector to the same Claude account, Spliced Pro takes its own entry out of the Claude app, so you don't have Spliced twice.
+
 The address to add:
 
 ```text
@@ -23,7 +27,7 @@ Claude calls this a custom connector; the technical name is a remote MCP server.
 
 ## Add it to Claude
 
-Find your Claude plan below. You add the connector on claude.ai or in the Claude desktop app. After that it works on your phone too.
+Find your Claude plan below. You add the connector once, on claude.ai. After that it works on your phone and in the Claude desktop app too.
 
 ### Claude Pro or Max
 

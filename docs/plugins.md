@@ -148,6 +148,8 @@ MAKE_PROVIDERS = [{
 - `estimate(req)` says what a call costs before it is made: `(0.01, "how")`, or `None` for unknown. `ready(req)`, when there is one, returns why it can't be used here, or `None`.
 - `make` returns `{"data": bytes, "model", "seed", "voice", "amount": {"seconds": 30}}`. Spliced checks the bytes are the kind's sort of file, files them and writes the record.
 
+A plug-in's `voice` service also reads a film's lines for `spliced voice record`, when the person has no ElevenLabs key of their own in use. It is asked for each line alone, as it is written, with the film's voice if it names one, and Spliced levels each read and files it as a take. With no such plug-in, `voice record` is as it was.
+
 `make_order(kind, ids)` gets the ids in Spliced's order and returns them in the plug-in's: `["acme-music", "connector", "file"]`. An answer that isn't a list of the ids it was given is left out and said.
 
 `before_make(info)` is asked before anything is made or filed, a `--dry-run` too:

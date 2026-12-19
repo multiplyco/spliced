@@ -1,5 +1,5 @@
 """spliced voice without a key: the lines handed to the person's AI, and the reads it made filed back as takes."""
-import json, os, shutil, subprocess, sys, unittest
+import json, os, shutil, subprocess, sys, unittest, unittest.mock
 
 import support
 
@@ -45,6 +45,66 @@ class VoiceByAgent(unittest.TestCase):
         code, out = self.cli("record", "demo")
         self.assertEqual(code, 1, out)
         self.assertIn("record demo --agent", out)
+
+    def maker(self, *args, **extra):
+        """The same command with the made-up plug-in (tests/plugin_maker) installed and its own voice service on."""
+        self.log = os.path.join(os.path.dirname(self.root), "maker.log")
+        with unittest.mock.patch.dict(os.environ, {"PYTHONPATH": os.path.join(support.HERE, "plugin_maker"), "MAKER_LOG": self.log,
+                                                   "MAKER_VOICE": self.read("house.wav", ("say", 1.2)), **extra}):
+            return self.cli(*args)
+
+    def asked(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as f:
+            return [json.loads(l) for l in f]
+
+    def test_a_plugins_voice_service_reads_the_changed_lines(self):
+        code, out = self.maker("record", "demo", "--takes", "2", MAKER_DENY="keys,prices")
+        self.assertEqual(code, 0, out)
+        read = [e for e in self.asked() if e["hook"] == "voice"]
+        self.assertEqual([(e["prompt"], e["voice"], e["film"]) for e in read], [("Here it is.", "v123", "demo")] * 2, "the line alone, only what changed")
+        self.assertEqual([e["hook"] for e in self.asked()], ["before_make", "voice", "made"] * 2)
+        tr = self.takes()
+        self.assertEqual(list(tr), ["voice-demo"])
+        self.assertEqual([t["id"] for t in tr["voice-demo"]["takes"]], ["demo-1", "demo-2"])
+        self.assertTrue(1.0 < tr["voice-demo"]["takes"][0]["dur"] < 1.5, "nothing is cut away from it")
+        with open(os.path.join(self.film, "assets.json")) as f:
+            a = json.load(f)["films/demo/audio/vo/demo/demo-1.wav"]
+        self.assertEqual((a["source"], a["model"], a["voice"], a["prompt"]), ("acme-voice", "acme-voice-1", "v123", "Here it is."))
+        self.assertNotIn("$", out)
+
+    def test_a_plugins_voice_service_that_refuses_is_said_and_nothing_is_filed(self):
+        code, out = self.maker("record", "demo", MAKER_REFUSE="Not this month.")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Not this month.", out)
+        self.assertNotIn("Traceback", out)
+        self.assertFalse(os.path.exists(os.path.join(self.film, "takes.json")))
+
+    def test_a_key_of_the_persons_own_comes_before_a_plugins_service(self):
+        with open(os.path.join(self.root, ".env"), "a") as f:
+            f.write("\nELEVENLABS_API_KEY=made-up-key-never-sent\n")
+        code, out = self.maker("record", "demo", "--dry-run")   # (a dry run sends nothing)
+        self.assertEqual(code, 0, out)
+        self.assertIn("prompt: [calm] Look at this. ... [calm] Here it is.", out)
+        code, out = self.maker("record", "demo", "--dry-run", MAKER_DENY="keys")   # (the key is there, and not used)
+        self.assertEqual(code, 0, out)
+        self.assertIn("prompt: Here it is.", out)
+        self.assertEqual(self.asked(), [])
+
+    def test_only_a_plugins_service_may_choose_the_voice_itself(self):
+        with open(os.path.join(self.root, "spliced.json")) as f:
+            cfg = json.load(f)
+        del cfg["voice"]
+        with open(os.path.join(self.root, "spliced.json"), "w") as f:
+            json.dump(cfg, f)
+        code, out = self.cli("record", "demo")
+        self.assertEqual(code, 1)
+        self.assertIn("No voice is set", out)
+        code, out = self.maker("record", "demo", "--takes", "1")
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(self.film, "assets.json")) as f:
+            self.assertEqual(json.load(f)["films/demo/audio/vo/demo/demo-1.wav"]["voice"], "acme-house-voice")
 
     def test_the_hand_off_names_the_changed_line_with_its_lead_in(self):
         code, out = self.cli("record", "demo", "--agent", "--json", "--takes", "1")

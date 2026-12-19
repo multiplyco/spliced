@@ -837,15 +837,8 @@ def run(kind, req, provider=None, dry=False, go_ahead=False):
     send = sender(r) if r["tier"] == "service" else None
     filed, result = "", None
     try:
-        try:
-            result = r["make"](req, send)
-        except (MakeError, Handoff):
-            raise
-        except Exception as e:  # noqa: BLE001  (a recipe's own mistake: a sentence with none of the error's words, which can quote what was sent)
-            raise MakeError(f"{r['name']} failed in a way Spliced didn't expect ({type(e).__name__}). Nothing was filed.") from None
-        if not isinstance(result, dict) or not isinstance(result.get("data"), (bytes, bytearray)):
-            raise MakeError(f"{r['name']} gave nothing to file.")
-        data = bytes(result["data"])
+        result = _answer(r, req, send)
+        data = result["data"]
         ext = check_file(kind, data, who=f"What {r['name']} sent back")
         result = {"model": out["model"], "licence": r.get("licence"), "licence_url": r.get("licence_url"), **result}
         entry = record(r, req, result, estimate, basis)
@@ -860,6 +853,49 @@ def run(kind, req, provider=None, dry=False, go_ahead=False):
     return {**out, "model": result.get("model") or out["model"], "file": filed, "key": key, "record": entry, **({"spent_today": spent_today()} if priced() else {}),
             **({"counts_usd": counts_as(estimate)} if counted and estimate is None else {}),
             **({"notes": req["notes"]} if req.get("notes") else {})}
+
+
+def own_service(kind, req):
+    """The first service a plug-in brings for a kind that can be used here now, or None: what another command of
+    Spliced's (voice.py's record) asks when the person has no key of their own. Spliced's own recipes never count."""
+    rs = recipes()
+    return next((rs[kind][i] for i in order(kind, rs) if rs[kind][i].get("plugin") and rs[kind][i]["tier"] == "service"
+                 and why_not(rs[kind][i], req) is None), None)
+
+
+def take(r, req):
+    """One file from a plug-in's service (own_service), not filed: whoever asked puts it where it belongs. The same
+    limits, checks and word to the plug-in as run(). Returns the recipe's answer with "ext". Raises MakeError."""
+    kind = req["kind"]
+    estimate, basis = _amount(r, req)
+    counted = priced()
+    no = plugins.before_make(_info(r, req, estimate, basis, dry_run=False)) or (gate(estimate, False) if counted else None)
+    if no:
+        raise MakeError(no)
+    send, result = sender(r), None
+    try:
+        result = _answer(r, req, send)
+        result["ext"] = check_file(kind, result["data"], who=f"What {r['name']} sent back")
+    finally:
+        if counted and (result or send.took):
+            _ledger({"at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "kind": kind, "provider": r["id"],
+                     "model": (result or {}).get("model") or r.get("model") or "", "estimate_usd": estimate,
+                     **({"counts_usd": counts_as(estimate)} if estimate is None else {}), "file": ""})
+    plugins.made(_info(r, req, estimate, basis, amount=result.get("amount"), model=result.get("model") or "", file=""))
+    return result
+
+
+def _answer(r, req, send):
+    """What a recipe's make gave: {"data": bytes, ...}, or MakeError with a sentence."""
+    try:
+        result = r["make"](req, send)
+    except (MakeError, Handoff):
+        raise
+    except Exception as e:  # noqa: BLE001  (a recipe's own mistake: a sentence with none of the error's words, which can quote what was sent)
+        raise MakeError(f"{r['name']} failed in a way Spliced didn't expect ({type(e).__name__}). Nothing was filed.") from None
+    if not isinstance(result, dict) or not isinstance(result.get("data"), (bytes, bytearray)):
+        raise MakeError(f"{r['name']} gave nothing to file.")
+    return {**result, "data": bytes(result["data"])}
 
 
 def bring(kind, req, path):

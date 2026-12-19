@@ -92,6 +92,6 @@ A film is changed in the project it was made in. Before you ask for a change, op
 - **Claude doesn't use Spliced**: click **+** in the chat, then **Connectors**, and turn Spliced on.
 - **"Waiting for your Mac"**: open Spliced on your Mac. The film starts by itself.
 - **"Spliced is open on a [team] project"**: Spliced is open on another team's project. Open one that belongs to the team you asked for the film in.
-- **"Your Mac stopped answering while it made this film"**: Your Mac stopped partway, and nothing had moved for 45 minutes. Open Spliced and ask again.
+- **"Your Mac stopped answering while it made this film"**: your Mac stopped partway, and nothing had moved for 45 minutes. Open Spliced and ask again.
 - **"You're a viewer in [team]"**: ask the team's owner to make you an editor.
 - **Claude says you're in more than one team**: say which team you mean.

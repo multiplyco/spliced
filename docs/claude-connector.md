@@ -88,12 +88,10 @@ A film is changed in the project it was made in. Before you ask for a change, op
 
 ## If it doesn't work
 
-| What you see | What to do |
-| --- | --- |
-| "Spliced Pro is by invite" | That email address has no invite yet. Ask your team's owner for one, then sign in with the address they invited |
-| Claude doesn't use Spliced | Click **+** in the chat, then **Connectors**, and turn Spliced on |
-| "Waiting for your Mac" | Open Spliced on your Mac. The film starts by itself |
-| "Spliced is open on a [team] project" | Spliced is open on another team's project. Open one that belongs to the team you asked for the film in |
-| "Your Mac stopped answering while it made this film" | Your Mac stopped partway, and nothing had moved for 45 minutes. Open Spliced and ask again |
-| "You're a viewer in [team]" | Ask the team's owner to make you an editor |
-| Claude says you're in more than one team | Say which team you mean |
+- **"Spliced Pro is by invite"**: that email address has no invite yet. Ask your team's owner for one, then sign in with the address they invited.
+- **Claude doesn't use Spliced**: click **+** in the chat, then **Connectors**, and turn Spliced on.
+- **"Waiting for your Mac"**: open Spliced on your Mac. The film starts by itself.
+- **"Spliced is open on a [team] project"**: Spliced is open on another team's project. Open one that belongs to the team you asked for the film in.
+- **"Your Mac stopped answering while it made this film"**: Your Mac stopped partway, and nothing had moved for 45 minutes. Open Spliced and ask again.
+- **"You're a viewer in [team]"**: ask the team's owner to make you an editor.
+- **Claude says you're in more than one team**: say which team you mean.

@@ -5,15 +5,19 @@
    scrolls, and remembers the newest entry seen in this browser, so the Settings icon can say "there is news".
 
    An installed plug-in may bring a list of its own in the same format (plugins.py, CHANGELOG; read from
-   /api/changelogs). Then the two are one list, newest first, each entry labelled with where it comes from, each
-   release a heading ("Spliced 1.6.0"), with a filter by where; the entries of Spliced's the plug-in leaves out are
-   not shown, and "news" counts both. With no plug-in the sheet is as it always was. */
+   /api/changelogs). Then the two are one list, newest first, each entry labelled with where it comes from; the
+   entries of Spliced's the plug-in leaves out are not shown, and "news" counts both.
+
+   What opens is short: the newest few (LATEST) of the entries worth a person's time, named at the top of each list
+   (<!-- highlights ... -->). Only those are "news". See every update, at its foot, turns it into the whole list, each
+   release a heading ("Spliced 1.6.0"), with a filter by where when there is a plug-in. */
 window.Changelog = (() => {
 "use strict";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const SEEN = "cr.changelogSeen";
+const LATEST = 5;   // how many entries What's new opens with
 let logs = null, sheet = null;   // [{src, name, all, entries, leave}]: Spliced's ("" ) first, then each plug-in's
 
 const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
@@ -24,8 +28,16 @@ const entryId = (title) => String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-
 /** changelog.md -> [{title, date, lead, body: [html], image: {src, alt}?, version, release, id, key}], newest first
     as written. release is {version, date} on the newest entry of each release: where its heading goes. */
 const MARK = /^<!-- release (\d+\.\d+\.\d+) (\d{4}-\d{2}-\d{2}) -->\s*$/m;
+/* The entries What's new opens with, by title (or id), one a line, in a comment above the first entry. In one place and
+   not beside each entry, because others read this file too (the website, an older Spliced) and would show the mark. null: a
+   list that names none, such as a plug-in's from before there were any: every entry of it counts. */
+const HIGHLIGHTS = /^<!-- highlights\s*\n([\s\S]*?)-->/m;
+function highlights(md) {
+  const m = md.split(/^## /m)[0].match(HIGHLIGHTS);
+  return m ? new Set(m[1].split("\n").map(entryId).filter(Boolean)) : null;
+}
 function parse(md) {
-  const out = [], parts = md.split(/^## /m);
+  const out = [], parts = md.split(/^## /m), picked = highlights(md);
   // A release is marked above the entries it contains (scripts/release.py). Entries above the first mark are in
   // this build but in no release yet: their version is "".
   const top = parts[0].match(MARK);
@@ -53,6 +65,7 @@ function parse(md) {
     }
     e.key = `${e.date} ${e.title}`;
     e.id = entryId(e.title);
+    e.highlight = !picked || picked.has(e.id);
     out.push(e);
   }
   return out;
@@ -90,9 +103,10 @@ function fresh(l) {
   return new Set((i < 0 ? l.all : l.all.slice(0, i)).filter((e) => !l.leave.has(e.id)));
 }
 
-/** How many entries, in every list, are newer than the one last seen. */
+/** How many of the entries What's new opens with are newer than the one last seen. */
 async function unseen() {
-  return (await load()).reduce((n, l) => n + fresh(l).size, 0);
+  const ls = await load(), isNew = new Set(ls.flatMap((l) => [...fresh(l)]));
+  return latest(ls).filter((e) => isNew.has(e)).length;
 }
 
 /** The lists as one, newest first: each keeps its own order, and on the same day Spliced's come first. */
@@ -106,6 +120,9 @@ function merged(ls) {
   }
 }
 
+/** What the sheet opens with: the newest highlights of every list. */
+const latest = (ls) => merged(ls).filter((e) => e.highlight).slice(0, LATEST);
+
 const pretty = (d) => { const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); };
 /** The version as Settings shows it: "0.3.0", and the build when the app runs from a checkout. */
 const version = () => (window.SPLICED?.version || "") + (window.SPLICED?.build ? ` · build ${window.SPLICED.build}` : "");
@@ -115,17 +132,27 @@ async function open() {
   // "New" marks what arrived since you last looked. The first time there is no "last", so nothing is marked.
   const ls = await load(), many = ls.length > 1;
   const isNew = localStorage.getItem(SEEN) ? new Set(ls.flatMap((l) => [...fresh(l)])) : new Set();
-  const list = many ? merged(ls) : ls[0].entries, released = new Map(ls.map((l) => [l.src, l.released]));
+  const every = merged(ls), short = latest(ls), released = new Map(ls.map((l) => [l.src, l.released]));
   const where = (e) => (many ? ` data-src="${esc(e.src)}"` : "");
   const pill = (e) => !released.get(e.src) ? "" : `<span class="cl-v" title="${e.version ? `Arrived in ${esc(e.from)} ${esc(e.version)}` : `In this build, and in the next release${many ? ` of ${esc(e.from)}` : ""}`}">${e.version ? esc(e.version) : "Next release"}</span>`;
-  sheet = h(`<div class="imp-scrim cl"><div class="imp-sheet cl-sheet" role="dialog" aria-label="What's new in Spliced">
-    <div class="imp-head cl-head"><h2>What's new</h2><span class="cl-ver">Spliced ${esc(version())}</span>${many ? `<div class="seg quiet cl-only" role="group" aria-label="Show">${
-      [["*", "All", "Everything, newest first"], ...ls.map((l) => [l.src, l.name, `Only what is new in ${l.name}`])].map(([v, label, title], i) => `<button data-v="${esc(v)}" class="${i ? "" : "on"}" title="${esc(title)}">${esc(label)}</button>`).join("")}</div>` : ""}<button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${window.icon("x")}</button></div>
-    <div class="cl-list">${list.length ? list.map((e) => `${many && e.release ? `<div class="cl-rel"${where(e)}><h4>${esc(e.from)} ${esc(e.release.version)}</h4><time datetime="${esc(e.release.date)}" title="When ${esc(e.from)} ${esc(e.release.version)} was released">${esc(pretty(e.release.date))}</time></div>` : ""}<article class="cl-entry"${where(e)}>
+  const entry = (e, all) => `${all && many && e.release ? `<div class="cl-rel"${where(e)}><h4>${esc(e.from)} ${esc(e.release.version)}</h4><time datetime="${esc(e.release.date)}" title="When ${esc(e.from)} ${esc(e.release.version)} was released">${esc(pretty(e.release.date))}</time></div>` : ""}<article class="cl-entry"${where(e)}>
       <header><h3>${esc(e.title)}${isNew.has(e) ? `<span class="cl-new">New</span>` : ""}</h3>${many ? `<span class="cl-src" title="A change to ${esc(e.from)}">${esc(e.from)}</span>` : ""}${pill(e)}<time datetime="${esc(e.date)}">${esc(pretty(e.date))}</time></header>
       ${e.lead ? `<p class="cl-lead">${inline(e.lead)}</p>` : ""}${e.body.map((p) => `<p>${p}</p>`).join("")}
-      ${e.image ? `<figure><img loading="lazy" alt="${esc(e.image.alt)}" src="${esc(e.image.src)}"></figure>` : ""}</article>`).join("")
-      : `<p class="cl-lead">The list of changes couldn't be read.</p>`}</div></div></div>`);
+      ${e.image ? `<figure><img loading="lazy" alt="${esc(e.image.alt)}" src="${esc(e.image.src)}"></figure>` : ""}</article>`;
+  sheet = h(`<div class="imp-scrim cl"><div class="imp-sheet cl-sheet" role="dialog" aria-label="What's new in Spliced">
+    <div class="imp-head cl-head"><h2>What's new</h2><span class="cl-ver">Spliced ${esc(version())}</span>${many ? `<div class="seg quiet cl-only" role="group" aria-label="Show" hidden>${
+      [["*", "All", "Everything, newest first"], ...ls.map((l) => [l.src, l.name, `Only what is new in ${l.name}`])].map(([v, label, title], i) => `<button data-v="${esc(v)}" class="${i ? "" : "on"}" title="${esc(title)}">${esc(label)}</button>`).join("")}</div>` : ""}<button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${window.icon("x")}</button></div>
+    <div class="cl-list" tabindex="-1"></div></div></div>`);
+  const box = $(".cl-list", sheet);
+  const draw = (all) => {
+    const list = all ? every : short;
+    box.innerHTML = list.map((e) => entry(e, all)).join("") || (every.length ? "" : `<p class="cl-lead">The list of changes couldn't be read.</p>`);
+    if (!all && every.length > short.length) box.append(h(`<button type="button" class="cl-every" data-a="every" title="The whole list of changes, small ones too, newest first">See every update${window.icon("chevron-right")}</button>`));
+    $('[data-a="every"]', box)?.addEventListener("click", () => { draw(true); box.focus(); });
+    const only = $(".cl-only", sheet); if (only) only.hidden = !all;
+    box.scrollTop = 0;
+  };
+  draw(false);
   if (many) $(".cl-only", sheet).onclick = (ev) => {
     const b = ev.target.closest("button[data-v]");
     if (!b) return;

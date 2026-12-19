@@ -1761,6 +1761,11 @@ html:not(.dark) .su-row.s-missing .su-state { color: #9A5B00; }
 .cl-entry code { padding: 1px 5px; border-radius: 4px; background: var(--splice-bg-hover); font: 12px var(--mono); color: var(--foreground); }
 /* with a plug-in's list beside Spliced's: where each entry comes from, each release a heading, and a filter */
 .cl-only { flex: none; }
+.cl-only[hidden] { display: none; }
+.cl-every { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 18px -10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--foreground); }
+.cl-every:hover { background: var(--splice-bg-hover); }
+.cl-every .i { width: 14px; height: 14px; color: var(--muted-foreground); }
+.cl-list:focus { outline: none; }
 .cl-only button { padding: 3px 10px; font-size: 12px; }
 .cl-src { flex: none; font-size: 11.5px; font-weight: 500; color: var(--muted-foreground); }
 .cl-rel { display: flex; align-items: baseline; gap: 12px; padding: 26px 0 0; }
@@ -1850,6 +1855,14 @@ html:not(.dark) .su-row.s-missing .su-state { color: #9A5B00; }
 .top-act.sq { width: 28px; padding: 0; justify-content: center; }
 .top-act:hover, .top-act.on { background: var(--splice-bg-hover); color: var(--splice-text); }
 .top-act .i { width: 15px; height: 15px; vertical-align: 0; }
+/* Report an issue (app.js TOP_REPORT): first in the row, so what it folds out to takes the empty room on its left and
+   moves nothing beside it */
+.top-fb { display: none; order: -1; gap: 0; padding: 0 6.5px; }
+body:has(.fscreen) .top-fb { display: inline-flex; }
+.top-fb span { display: grid; grid-template-columns: 0fr; transition: grid-template-columns 0.18s var(--ease); }
+.top-fb i { min-width: 0; overflow: hidden; line-height: 1.5; font-style: normal; }
+.top-fb i::before { content: ""; display: inline-block; width: 7px; }
+.top-fb:hover span, .top-fb:focus-visible span { grid-template-columns: 1fr; }
 .upd-pill.busy { background: var(--splice-bg-hover); color: var(--splice-text-secondary); }
 .upd-pill.fail { background: var(--splice-bg-hover); color: var(--splice-text); }
 

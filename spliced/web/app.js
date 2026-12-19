@@ -440,6 +440,7 @@ function personMenu(anchor) {
   document.body.append(pop);
   const r = anchor.getBoundingClientRect();
   pop.style.left = `${Math.max(8, r.left)}px`; pop.style.width = `${Math.max(248, r.width + 20)}px`;
+  pop.style.maxHeight = `${Math.max(120, r.top - 14)}px`;   // (all the room above the person; a window too low for it scrolls)
   pop.style.top = `${Math.max(8, r.top - pop.offsetHeight - 6)}px`;
   anchor.classList.add("on");
   setTimeout(() => document.addEventListener("mousedown", pmOutside, true));
@@ -2746,11 +2747,16 @@ function paintTabs() {
 // a plug-in's buttons in the top row (SP.topItem), at its right end, the same elements each time the tabs are drawn
 // and the view's own (the film screen's Export and its right column), kept in #tabs-view across redraws
 const TOP_VIEW = h(`<span class="tabs-view" id="tabs-view"></span>`);
+// Share feedback on a film's screen, where the sidebar that holds it is away: the icon, folding out to its words when
+// pointed at or reached with the keyboard (style.css .top-fb, which shows it on that screen only)
+const TOP_REPORT = h(`<button type="button" class="top-act top-fb" id="top-report">${icon("bug")}<span><i>Report an issue</i></span></button>`);
+TOP_REPORT.onclick = () => window.Feedback?.open();
 function topEnd(bar = $("#tabs")) {
   const items = SP.topItems(); if (!bar) return;
   let end = $(".tabs-end", bar);
   if (!end) { end = h(`<span class="tabs-end"></span>`); bar.append(end); }
   const up = $(".upd-pill", bar); if (up) end.prepend(up);   // (Update stays first, beside them)
+  if (TOP_REPORT.parentNode !== end) end.prepend(TOP_REPORT);
   end.append(...items.filter((b) => !b.dataset.after || !b.isConnected), TOP_VIEW);
   placeTop();
 }

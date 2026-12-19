@@ -5,6 +5,47 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+The entries What's new opens with are named here by title, newest first: the new features and changes a person would
+notice and want to know about. Not a fix, not a detail, not something only for who writes a plug-in: those are in the
+whole list, one click away. An entry that is one of them adds its title at the top.
+
+<!-- highlights
+What's new is short, and tips wait a moment
+One way to make voice, music, sound, pictures and 3D
+Films made of clips and frames
+References beside every scene of a new film
+Skills, in Settings
+Storyboards with timings, and fixes one at a time
+Your own music and sound effects
+New profile in one step
+Watch a film being made
+Export asks the size
+A simpler film screen
+Your films is now Studio
+A calmer Library, Films and Studio
+A brand from a website: its real logo, type and pictures
+Export a film from Studio
+3D in your films
+Workspaces, in Settings
+Collections: gather scenes into mood boards
+-->
+
+## What's new is short, and tips wait a moment
+2026-12-19
+*What's new opens with the latest few changes worth knowing about, and a control's tip waits until you rest on it.*
+
+See every update, at the foot of What's new, is the whole list, and the dot beside it lights up only for the bigger
+changes. A tip shows after a second on a control, then at once as you move to the next, and at once with the keyboard.
+On a film's screen, the bug at the top right is Share feedback: point at it and it reads **Report an issue**.
+
+## Borrow a scene shows the scenes
+2026-12-19
+*Picking what a scene borrows shows each scene's whole picture again, however many the Library has.*
+
+With more scenes than fit, the cards in the sheet were squeezed into thin strips on top of each other. Now each keeps its
+shape and its name, and the list scrolls. In the menu at the foot of the sidebar, the letters are whole and the shortcuts
+have no thin line around them.
+
 ## Rename stays open, and a film stays where it was
 2026-12-19
 *What your AI does in the background no longer closes Rename or Delete, or sends the film you are watching back to its start.*

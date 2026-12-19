@@ -431,7 +431,9 @@ html:not(.dark) .fv-switch.on i { background: #FFF; }
 .fv-pick-tools { display: flex; align-items: center; gap: 10px; }
 .fv-pick-tools input { flex: 1; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--input); background: var(--background); color: var(--foreground); font: inherit; font-size: 13px; outline: 0; }
 .fv-pick-tools input:focus { border-color: var(--cue); }
-.fv-pick-grid { flex: 1; min-height: 200px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; align-content: start; }
+/* (max-content rows: a card clips its picture, so its own least height is 0, and rows left to size themselves share the
+   sheet's height between them once the scenes don't all fit: strips on top of each other instead of a list that scrolls) */
+.fv-pick-grid { flex: 1; min-height: 200px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); grid-auto-rows: max-content; gap: 10px; align-content: start; }
 .fv-pc { position: relative; border-radius: 9px; overflow: hidden; background: var(--media); aspect-ratio: 16 / 9; }
 .fv-pc img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fv-pc.on { outline: 2px solid var(--cue); outline-offset: -2px; }

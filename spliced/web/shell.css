@@ -112,9 +112,9 @@ html:not(.dark) .sb-person .av { background: var(--splice-bg-raised); color: var
 }
 .pm-pop > button:hover { background: var(--splice-bg-hover); color: var(--splice-text); }
 .pm-pop > button .i, .pm-pop .pm-row .i { width: 15px; height: 15px; color: var(--splice-text-tertiary); }
-.pm-pop .lbl { flex: 1; }
+.pm-pop .lbl { flex: 1; line-height: 1.5; }   /* (the label clips what doesn't fit, so its line holds the whole of a g) */
 .pm-pop .pm-row { cursor: default; }
-.pm-pop .pm-k { border: 0; background: none; padding: 0; font: 500 11.5px/1 var(--sans); color: var(--splice-text-disabled); }
+.pm-pop .pm-k { border: 0; background: none; box-shadow: none; padding: 0; font: 500 11.5px/1 var(--sans); color: var(--splice-text-disabled); }
 .pm-theme { padding: 2px 6px 8px; }
 .pm-theme .seg { width: 100%; display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--splice-bg-app); box-shadow: inset 0 0 0 1px var(--splice-border-subtle); }
 .pm-theme .seg button {

@@ -378,7 +378,7 @@ CAPABILITIES = {   # what allows(capability) is asked about, and how a refusal s
     "stock": "Pictures and footage from the free libraries (stock) aren't available in this copy of Spliced",
     "voice": "A voice made by a service (generated voice-over) isn't available in this copy of Spliced",
     "keys": "Your own service keys aren't used in this copy of Spliced",
-    "delete": "Films can't be deleted in this copy of Spliced",
+    "delete": "Deleting isn't possible in this copy of Spliced",
     "prices": "What generated media costs isn't said in this copy of Spliced",   # make.py: no estimate, ceiling or day's limit
     "folder": "A film's folder can't be opened in this copy of Spliced",      # the page only: its menus and ⌘K
     "finder": "Renders aren't shown in Finder in this copy of Spliced",       # the page only; Export still reveals its file
@@ -410,6 +410,13 @@ def allowed():
 
 
 REFUSALS = {"make": "Nothing here makes voice, music, sound effects or pictures yet"}   # what isn't a capability of its own, said the same way
+
+
+def no_deleting():
+    """For a command about to delete a film, board, collection, reference film, upload or profile: it stops here, with the
+    plug-in's sentence, when deleting is turned off (allows("delete"))."""
+    if not allows("delete"):
+        sys.exit(f"Spliced: {refused('delete')}")
 
 
 def refused(capability):

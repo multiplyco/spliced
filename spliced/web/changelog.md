@@ -30,6 +30,8 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.17.2 2026-12-19 -->
+
 ## What's new is short, and tips wait a moment
 2026-12-19
 *What's new opens with the latest few changes worth knowing about, and a control's tip waits until you rest on it.*

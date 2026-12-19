@@ -680,7 +680,7 @@ TOOLS = [
         "batch": {"type": "string", "description": "HyperFrames: a JSON file of variable rows in the project, one video per row (renders/<film>-batch-N/)"},
         "test": {"type": "boolean", "description": "A cut: only the first, middle and last frame of its Blender scenes (or beat's), to time them"},
         "assemble": {"type": "boolean", "description": "A cut: false renders the Blender scenes that changed and stops there"}}, ["film"])),
-    ("film_voice", film_voice, "A film's voice-over, read with a voice service you are connected to (ElevenLabs or another; no key in the project needed). status: every line, script against what was recorded. "
+    ("film_voice", film_voice, "A film's voice-over, read with a voice service you are connected to (ElevenLabs or another). status: every line, script against what was recorded. "
      "lines: the changed lines (or the ones named) with the provider, the exact prompt and the voice to generate each with; read the prompt as written (for ElevenLabs it starts with the "
      "line before as a lead-in, and comes with voice_id and model_id). file: give it the reads you downloaded for one line, with the arguments the line's `then` names; each is levelled "
      "(the lead-in cut away when there is one) and becomes a take (the crisper plays). fit: once every line is in, time the film to the reads.",
@@ -692,7 +692,7 @@ TOOLS = [
         "files": {"type": "array", "items": STR, "description": "file: the downloaded reads, absolute paths"},
         "plain": {"type": "boolean", "description": "file: the reads are the line alone, with no lead-in to cut"},
         "source": {"type": "string", "description": "file: where the reads came from when it isn't the project's voice provider: a service's name, or \"recording\""}}, ["film"])),
-    ("make_list", make_list, "What each kind of generated media can be made with here, in the order they are tried (a service with a key, your own connector, "
+    ("make_list", make_list, "What each kind of generated media can be made with here, in the order they are tried (a service Spliced calls, your own connector, "
      "a tool on this machine, a file the person brings), and why one isn't ready. Kinds: voice, music, effect (a sound effect), image, video, 3d.",
      S({"kind": {"type": "string", "enum": MAKE_KINDS}})),
     ("make", make_tool, "The one way to get a voice-over, music, a sound effect, a picture, a video clip or a 3D model: Spliced makes it with the first service "

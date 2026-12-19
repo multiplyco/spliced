@@ -1622,6 +1622,9 @@ def refresh_skills():
     a film in production moves."""
     try:
         done, _ = skillset.install(ROOT, asked=False)
+        import cli as commands
+        if commands.keys_md(ROOT):   # (own keys are off here: AGENTS.md stops saying where to add one)
+            print("Spliced: this project's AGENTS.md no longer asks for service keys", flush=True)
     except OSError:
         return
     for name in sorted({rel.split("/", 1)[0] for rel, what in done if what in ("new", "updated")}):

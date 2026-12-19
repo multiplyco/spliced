@@ -69,10 +69,12 @@ is imported when a command, the server or the MCP server needs it, and may defin
       after missing_media said can_bring. With no plug-in that answers, the app says the file isn't on this machine.
   allows(capability) -> bool
       Whether something Spliced offers may be used here: "stock" (pictures and footage from the free libraries:
-      `spliced stock`, /api/stock/*, the Assets view's free-library search, their service keys) or "voice" (a voice
-      made by a service: `spliced voice record`, `voice file` of a read that isn't a recording, the ElevenLabs key) or
-      "prices" (what generated media costs: False and `spliced make` and its MCP tools say and record no cost, and the
-      ceiling for one call and for a day no longer stop one. Only for a plug-in whose own service counts and limits use).
+      `spliced stock`, /api/stock/*, the Assets view's free-library search, their service keys), "voice" (a voice
+      made by a service: `spliced voice record`, `voice file` of a read that isn't a recording, the ElevenLabs key),
+      "keys" (a person's own service keys: nothing offers, takes or uses one, and one saved in .env before stays there
+      unread; a hosted engine's host still sets its own in the environment) or "prices" (what generated media costs: False and `spliced make` and its MCP tools
+      say and record no cost, and the ceiling for one call and for a day no longer stop one. Only for a plug-in whose own
+      service counts and limits use).
       False from any plug-in turns it off; with none, or a capability it doesn't know, everything is allowed. Asked
       each time, so an answer may change while Spliced runs. The page reads it from /api/info (SP.allows).
   MAKE_PROVIDERS = [{"id", "kind", "tier", "name", "service", "key", "host", "auth", "model", "licence", "licence_url",
@@ -93,6 +95,9 @@ is imported when a command, the server or the MCP server needs it, and may defin
       Told after `spliced make` filed a file: info {kind, provider, tier, service, model, estimate_usd, basis,
       amount ({"seconds"}, {"characters"} or {"images"}), film, file (its project path)}. Its failure is said; the
       file stays.
+  refused(capability) -> a sentence, or None
+      How a refusal is worded here, in place of Spliced's own words: for a capability allows() turned off, and for
+      "make", what `spliced make` says when own keys are off and nothing else here makes that kind.
   rendered(path, info)
       A render has finished: path is the video (absolute), info {slug, engine, version, beat, span, file (project
       path), sidecar (project path, or None), project, batch (the folder's project path, for each video of a
@@ -369,6 +374,7 @@ def analytics():
 CAPABILITIES = {   # what allows(capability) is asked about, and how a refusal says it
     "stock": "Pictures and footage from the free libraries (stock) aren't available in this copy of Spliced",
     "voice": "A voice made by a service (generated voice-over) isn't available in this copy of Spliced",
+    "keys": "Your own service keys aren't used in this copy of Spliced",
     "delete": "Films can't be deleted in this copy of Spliced",
     "prices": "What generated media costs isn't said in this copy of Spliced",   # make.py: no estimate, ceiling or day's limit
     "folder": "A film's folder can't be opened in this copy of Spliced",      # the page only: its menus and ⌘K
@@ -400,9 +406,17 @@ def allowed():
     return {c: allows(c) for c in CAPABILITIES}
 
 
+REFUSALS = {"make": "Nothing here makes voice, music, sound effects or pictures yet"}   # what isn't a capability of its own, said the same way
+
+
 def refused(capability):
-    """The sentence a command or route says when a capability is turned off."""
-    return CAPABILITIES.get(capability, f"{capability} isn't available in this copy of Spliced") + "."
+    """The sentence a command or route says when a capability is turned off: a plug-in's own words (refused(capability)),
+    or Spliced's."""
+    for name, fn in hooks("refused"):
+        said = _call(name, fn, capability) if callable(fn) else None
+        if isinstance(said, str) and said.strip():
+            return " ".join(said.split())[:400]
+    return (CAPABILITIES.get(capability) or REFUSALS.get(capability) or f"{capability} isn't available in this copy of Spliced") + "."
 
 
 def rendered(path, info):

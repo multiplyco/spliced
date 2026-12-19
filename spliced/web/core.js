@@ -55,7 +55,7 @@ window.SP = {
   fileUrl: (f) => "/project/" + String(f || "").split("/").map(encodeURIComponent).join("/"),
   /** The same file, saved rather than played: the server sends it as an attachment under its own name (Export). */
   downloadUrl: (f) => SP.fileUrl(f) + "?download=1",
-  /** Whether something Spliced offers may be used here: "stock" or "voice" (a voice made by a service). A plug-in can
+  /** Whether something Spliced offers may be used here: "stock", "voice" (a voice made by a service) or "keys" (a person's own service keys). A plug-in can
       turn one off (plugins.py allows); with none, everything is allowed. */
   allows: (capability) => window.SPLICED.allows?.[capability] !== false,
   /** Served to a team from elsewhere (hosted mode, the server's hosted.py): there is no Finder, folder picker, other

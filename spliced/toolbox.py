@@ -1550,13 +1550,15 @@ def port_free(port):
 
 def pick_port():
     """This project's port: the one it had last time if it is free, else the first free one from 8765 up. Another
-    project open at the same time, or another program on 8765, no longer stops this one from starting."""
+    project open at the same time, or another program on 8765, no longer stops this one from starting. Always one of
+    FIRST_PORT's PORTS (the Mac app's too), so what must keep away from the app knows where it can be before it starts;
+    only a port named with --port is anywhere else."""
     try:
         with open(PORT_FILE) as f:
             last = int(f.read().strip())
     except (OSError, ValueError):
         last = None
-    for port in ([last] if last and 1024 < last < 65536 else []) + list(range(FIRST_PORT, FIRST_PORT + PORTS)):
+    for port in ([last] if last and FIRST_PORT <= last < FIRST_PORT + PORTS else []) + list(range(FIRST_PORT, FIRST_PORT + PORTS)):
         if port_free(port):
             if port != last:
                 try:

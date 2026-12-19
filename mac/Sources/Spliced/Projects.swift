@@ -62,15 +62,19 @@ enum Projects {
     // MARK: ports
 
     /// This project's port: the one it had last time if it is free, otherwise the first free one from 8766 up
-    /// (8765 is where `spliced open` serves from a terminal).
+    /// (8765 is where `spliced open` serves from a terminal). Never past 8804, as `spliced open` (toolbox.py's
+    /// FIRST_PORT and PORTS): what must keep away from the app knows where it can be before it starts. With all of
+    /// them taken, the last: the server then says it can't start there.
+    static let ports = 8765...8804
+
     static func port(for url: URL) -> Int {
-        var ports = d.dictionary(forKey: "ports") as? [String: Int] ?? [:]
-        if let p = ports[url.path], isFree(p) { return p }
-        let taken = Set(ports.filter { $0.key != url.path }.values)
-        var p = 8766
-        while taken.contains(p) || !isFree(p) { p += 1 }
-        ports[url.path] = p
-        d.set(ports, forKey: "ports")
+        var known = d.dictionary(forKey: "ports") as? [String: Int] ?? [:]
+        if let p = known[url.path], ports.contains(p), isFree(p) { return p }
+        let taken = Set(known.filter { $0.key != url.path }.values)
+        let p = (8766...ports.upperBound).first { !taken.contains($0) && isFree($0) }
+            ?? (8766...ports.upperBound).first(where: isFree) ?? ports.upperBound
+        known[url.path] = p
+        d.set(known, forKey: "ports")
         return p
     }
 

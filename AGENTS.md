@@ -53,6 +53,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `package.json`, `bin/spliced.js` | The npm package `spliced-app`: the `spliced/` package plus a Node launcher that finds a Python (or uv) and runs it. Under npx it sets `SPLICED_VIA`, so what Spliced writes for agents names `npx -y spliced-app` |
 | `mac/` | The Mac app: a native window per project around the same server and page (`mac/README.md`). Swift, built by `mac/build.sh` |
 | `tests/` | Unit tests, `smoke.py` (a real browser), and `fixture/`, the tiny project they run on. `perf.py` measures the app on a synthetic library of 600 and 5,000 scenes |
+| `scripts/chrome_check.py`, `.github/workflows/chrome.yml` | Whether the Chrome that renders films (`hfcli.CHROME`, the kit's `remotion`) is behind Chrome's stable release: every Monday, one issue while it is. Read only |
 | `scripts/readme_shots.py`, `docs/readme/` | The README's and the docs' pictures of the app, taken on a made-up project (the example film's made-up Acme film), never a real library |
 | `docs/` | The docs: how to use Spliced, one Markdown page per file, pictures in `docs/images/` (`docs/README.md`). spliced.video/docs renders this folder at the released version |
 
@@ -88,6 +89,10 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 - **A release is cut when the owner says "release"**, with `scripts/release.py`: `prepare minor` (something a user would
   notice) or `prepare patch` (fixes only) writes the number and marks the changelog; that goes through a pull request
   like any change; after the merge, `publish` tags it and makes the GitHub release. Below 1.0 until the repo is public.
+- **The Chrome that renders films is kept current.** `hfcli.VERSION` and `hfcli.CHROME` move together, and the kit's
+  `remotion` with every `@remotion/*` beside it. `.github/workflows/chrome.yml` runs `scripts/chrome_check.py` every
+  Monday and keeps one issue open while a pin is behind Chrome's stable release; the steps to bump one are in README.md,
+  "Keeping its Chrome current". The check only reads: never give it a token that can push.
 - **A folder import copies, and takes each thing once** (`spliced/folder.py`). Files come into the project (uploads and
   `reference/`), never served from where they were; what is already in the library is told by what a file holds
   (`fingerprint`), not its name. Looking is cheap and queues nothing; only `--go` (or the app's button) brings anything in.

@@ -18,6 +18,9 @@ Two steps, because every change to main is reviewed:
             private as the repository. The Mac app is built and attached by running .github/workflows/release.yml
             by hand. Nothing is published to npm or PyPI: both packages refuse to be (see "Going public" in README.md).
 
+Before a release, `python3 scripts/chrome_check.py` says whether the Chrome that renders films is behind; README.md,
+"Keeping its Chrome current", says how to bump it.
+
 Standard library only.
 """
 import datetime, os, re, subprocess, sys

@@ -5,6 +5,13 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A plug-in can answer for a stock library
+2026-12-19
+*Search on Pexels, Pixabay and Unsplash can now go through a plug-in, for someone with no key of their own.*
+
+With Spliced by itself nothing changes: add a free key in Settings and Spliced searches with it. The docs page for plug-ins
+has the details.
+
 ## A plug-in's voice can read a film's lines
 2026-12-19
 *`spliced voice record` can now read through a voice service a plug-in brings, for someone with no ElevenLabs key.*

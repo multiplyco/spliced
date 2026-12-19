@@ -215,7 +215,8 @@ def check(fresh=False):
     # ---- generate: services, by the keys the project holds (names only) or the connectors the agent has
     import apikeys
     keys, own = _env_keys(), apikeys.own()
-    stock = [n for n, k in (("Pexels", "PEXELS_API_KEY"), ("Pixabay", "PIXABAY_API_KEY"), ("Unsplash", "UNSPLASH_ACCESS_KEY")) if k in keys]
+    served = plugins.stock_libraries()
+    stock = [n for n, k in (("Pexels", "PEXELS_API_KEY"), ("Pixabay", "PIXABAY_API_KEY"), ("Unsplash", "UNSPLASH_ACCESS_KEY")) if k in keys or n.lower() in served]
     if plugins.allows("stock"):
         add("stock", "generate", "Free footage and photos", "ok", ("NASA and Openverse need no key" if own else "NASA and Openverse") + (f"; {', '.join(stock)} connected" if stock else ""),
             "Real footage for a film, with its author and licence recorded", "Settings, Service keys in the app: paste a free key for Pexels, Pixabay or Unsplash" if own else "", optional=True)

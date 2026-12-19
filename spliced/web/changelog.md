@@ -5,6 +5,14 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A plug-in can turn off every command that deletes
+2026-12-19
+*When a plug-in says nothing may be deleted, the commands for boards, collections, reference films, uploads and profiles refuse too.*
+
+Before, only deleting a film was turned off. Now `board delete`, `board apply` and the AI's board tool with an operation
+that deletes, `board bring --replace`, `reference remove`, `uploads rm` and `profile remove` stop before they change
+anything, and say why. The docs page for plug-ins has the details.
+
 ## Rename stays open, and a film stays where it was
 2026-12-19
 *What your AI does in the background no longer closes Rename or Delete, or sends the film you are watching back to its start.*

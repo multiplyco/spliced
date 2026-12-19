@@ -81,6 +81,7 @@ import argparse, datetime as dt, json, os, re, shutil, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
+import plugins
 
 LOCAL = paths.PROFILE_DIR   # this folder's own profiles/: the store, except in a worktree (store())
 NONE = "none"   # a build in no profile: as the reference
@@ -1413,6 +1414,7 @@ def main():
             p = pin(a.profile, a.scene, a.cmd == "pin")
             print(f"{p['slug']}: {len(p['scenes'])} scenes")
         elif a.cmd == "remove":
+            plugins.no_deleting()
             print(f"Removed; kept in {shown(remove(a.profile))}")
         elif a.cmd == "code":
             if not os.path.isdir(os.path.dirname(CODE)):

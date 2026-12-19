@@ -23,6 +23,7 @@ like one. New uploads queue it on their own (importer.py, a headless Claude sess
 import datetime as dt, json, os, re, secrets, shutil, subprocess, sys, urllib.request
 
 import paths
+import plugins
 
 ROOT = paths.ROOT
 DIR = paths.UPLOADS
@@ -306,6 +307,7 @@ def main():
             sys.exit(f"not saved: {e}")
         print(f"uploads/{it['id']} analysed: {it['title']}  palette {' '.join(it.get('palette', []))}")
     elif a[0] == "rm":
+        plugins.no_deleting()
         print(f"removed {remove(a[1])['file']}")
     else:
         sys.exit(__doc__)

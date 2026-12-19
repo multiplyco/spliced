@@ -30,6 +30,8 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.19.0 2026-12-20 -->
+
 ## Films render on a newer Chrome
 2026-12-19
 *Both engines render with a newer Chrome; an existing Remotion project moves when you upgrade it.*

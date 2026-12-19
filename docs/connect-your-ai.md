@@ -59,6 +59,8 @@ the film's code, and starts a new session for each round of notes.
 
 Chat apps don't open a folder, so they keep their own list of tools. `spliced connect` adds this project to that list, as `spliced-<project>`.
 
+If you have Spliced Pro, you can also add its connector to Claude, on the web and on your phone too: see [Use Spliced from Claude](claude-connector.md).
+
 ```bash
 spliced connect                        # which apps are connected to this project
 spliced connect claude-desktop         # the Claude desktop app; quit and reopen it afterwards

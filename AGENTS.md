@@ -174,6 +174,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   A plug-in can turn a person's own keys off (`allows("keys")`): `apikeys.own()` is the one place that asks, every tool
   gets a key through `apikeys.value()`, and `make.not_yet()` is the one answer for what nothing here can make then. New
   text that names a key says it only when `apikeys.own()`, or `SP.allows("keys")` in the page (`tests/test_own_keys.py`).
+- **One page names Spliced Pro, by the owner's decision (2026-12-19).** `docs/claude-connector.md` may name Spliced Pro and Spliced Cloud, and so may the sentence on another docs page that links to it. Keep the page, and name them nowhere else: not in the tool, its copy, the changelog or the rest of the docs.
 - **A plug-in is a guest.** Spliced never names one, and works the same with none installed. What a plug-in adds goes
   through `plugins.py` and the same rules as Spliced's own: its routes pass `Handler._guard()` and come after Spliced's,
   its web files are JavaScript and CSS from its own folder only, its MCP tools run `spliced` commands, and one that

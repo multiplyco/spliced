@@ -70,9 +70,11 @@ is imported when a command, the server or the MCP server needs it, and may defin
   allows(capability) -> bool
       Whether something Spliced offers may be used here: "stock" (pictures and footage from the free libraries:
       `spliced stock`, /api/stock/*, the Assets view's free-library search, their service keys), "voice" (a voice
-      made by a service: `spliced voice record`, `voice file` of a read that isn't a recording, the ElevenLabs key) or
+      made by a service: `spliced voice record`, `voice file` of a read that isn't a recording, the ElevenLabs key),
       "keys" (a person's own service keys: nothing offers, takes or uses one, and one saved in .env before stays there
-      unread; a hosted engine's host still sets its own in the environment).
+      unread; a hosted engine's host still sets its own in the environment) or "prices" (what generated media costs: False and `spliced make` and its MCP tools
+      say and record no cost, and the ceiling for one call and for a day no longer stop one. Only for a plug-in whose own
+      service counts and limits use).
       False from any plug-in turns it off; with none, or a capability it doesn't know, everything is allowed. Asked
       each time, so an answer may change while Spliced runs. The page reads it from /api/info (SP.allows).
   MAKE_PROVIDERS = [{"id", "kind", "tier", "name", "service", "key", "host", "auth", "model", "licence", "licence_url",
@@ -86,7 +88,8 @@ is imported when a command, the server or the MCP server needs it, and may defin
       offered. Each plug-in's answer goes to the next; one that isn't a list of known ids is left out and said.
   before_make(info) -> None or a sentence
       Asked before `spliced make` makes or files anything (and for a --dry-run, with dry_run true): info {kind,
-      provider, tier, service, model, estimate_usd (None: unknown), basis, film, dry_run}. A sentence refuses it and is
+      provider, tier, service, model, estimate_usd (None: unknown), basis, film, dry_run}, the estimate also when
+      allows("prices") is False. A sentence refuses it and is
       what the person sees (a budget used up, a kind this team has off); None lets it go on. A failing hook refuses.
   made(info)
       Told after `spliced make` filed a file: info {kind, provider, tier, service, model, estimate_usd, basis,
@@ -373,6 +376,7 @@ CAPABILITIES = {   # what allows(capability) is asked about, and how a refusal s
     "voice": "A voice made by a service (generated voice-over) isn't available in this copy of Spliced",
     "keys": "Your own service keys aren't used in this copy of Spliced",
     "delete": "Films can't be deleted in this copy of Spliced",
+    "prices": "What generated media costs isn't said in this copy of Spliced",   # make.py: no estimate, ceiling or day's limit
     "folder": "A film's folder can't be opened in this copy of Spliced",      # the page only: its menus and ⌘K
     "finder": "Renders aren't shown in Finder in this copy of Spliced",       # the page only; Export still reveals its file
 }

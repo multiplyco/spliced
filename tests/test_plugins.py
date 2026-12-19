@@ -337,13 +337,13 @@ class Server(unittest.TestCase):
         deny = os.path.join(self.root, ".cache", "standin-deny")
         os.makedirs(os.path.dirname(deny), exist_ok=True)
         self.addCleanup(lambda: os.path.exists(deny) and os.remove(deny))
-        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": True, "voice": True, "keys": True, "delete": True, "folder": True, "finder": True})
-        self.assertIn(b'"allows": {"stock": true, "voice": true, "keys": true, "delete": true, "folder": true, "finder": true}', self.req("GET", "/api/boot.js")[2])
+        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": True, "voice": True, "keys": True, "delete": True, "prices": True, "folder": True, "finder": True})
+        self.assertIn(b'"allows": {"stock": true, "voice": true, "keys": true, "delete": true, "prices": true, "folder": true, "finder": true}', self.req("GET", "/api/boot.js")[2])
         self.assertEqual({k["id"] for k in json.loads(self.req("GET", "/api/keys")[2])["keys"]}, {"elevenlabs", "ai-gateway", "pexels", "pixabay", "unsplash"})
         with open(deny, "w") as f:
             f.write("stock,voice")
-        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": False, "voice": False, "keys": True, "delete": True, "folder": True, "finder": True})
-        self.assertIn(b'"allows": {"stock": false, "voice": false, "keys": true, "delete": true, "folder": true, "finder": true}', self.req("GET", "/api/boot.js")[2])
+        self.assertEqual(json.loads(self.req("GET", "/api/info")[2])["allows"], {"stock": False, "voice": False, "keys": True, "delete": True, "prices": True, "folder": True, "finder": True})
+        self.assertIn(b'"allows": {"stock": false, "voice": false, "keys": true, "delete": true, "prices": true, "folder": true, "finder": true}', self.req("GET", "/api/boot.js")[2])
         for method, path, body in (("GET", "/api/stock/search?q=city", None), ("GET", "/api/stock/sources", None),
                                    ("POST", "/api/stock/get", {"id": "nasa:photo:x", "film": "demo"}), ("POST", "/api/stock/key", {"source": "pexels", "value": "k" * 20})):
             code, _, out = self.req(method, path, body)
@@ -559,7 +559,7 @@ class NoPlugins(unittest.TestCase):
             self.assertEqual(plugins.agents_md("spliced"), "")
             self.assertEqual(plugins.changelogs(), [], "What's new is Spliced's list alone")
             self.assertIsNone(plugins.missing_media("reference/away.mp4"), "nothing knows a missing file: the app says it isn't here")
-            self.assertEqual(plugins.allowed(), {"stock": True, "voice": True, "keys": True, "delete": True, "folder": True, "finder": True}, "with no plug-in, everything Spliced offers is allowed")
+            self.assertEqual(plugins.allowed(), {"stock": True, "voice": True, "keys": True, "delete": True, "prices": True, "folder": True, "finder": True}, "with no plug-in, everything Spliced offers is allowed")
             plugins.rendered("/nowhere.mp4", {"slug": "x"})   # nobody to tell: nothing happens
         finally:
             plugins._LOADED = was

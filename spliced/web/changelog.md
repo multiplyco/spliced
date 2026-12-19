@@ -5,6 +5,8 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+<!-- release 1.17.1 2026-12-19 -->
+
 ## A plug-in can turn off your own service keys
 2026-12-19
 *A copy of Spliced that comes with its own services never asks you for a key. Without such a plug-in, nothing changes.*

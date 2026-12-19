@@ -5,6 +5,14 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## Rename stays open, and a film stays where it was
+2026-12-19
+*What your AI does in the background no longer closes Rename or Delete, or sends the film you are watching back to its start.*
+
+In Studio, Rename and Delete could close by themselves as your AI finished, and the new title you were typing was lost. On
+a film's screen, a change to the project stopped the film and put it back at 0:00. Now the sheets stay open, and the film
+stays where it was and keeps playing.
+
 ## A note you are writing stays
 2026-12-19
 *A note you are writing on a film no longer closes when something in the project changes.*

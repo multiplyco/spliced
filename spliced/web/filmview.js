@@ -214,7 +214,22 @@ Object.assign(SP.film, {
 const announce = () => document.dispatchEvent(new CustomEvent("sp:film", { detail: current() }));
 
 /* ---------- drawing the screen ---------- */
+// a film drawn again where it is (inPlace: the project changed, reload) stays at the moment it was at, playing if it was;
+// opened afresh, it starts at its start. The place is kept until the new picture is there, so a second redraw meanwhile
+// doesn't take its 0:00 for it
+let place = null, keeping = false;
+function inPlace(redraw) {
+  if (P && $(".fscreen") && place?.slug !== P.slug) place = { slug: P.slug, t: filmT(), playing: !!vid && !vid.paused };
+  keeping = true;
+  try { return redraw(); } finally { keeping = false; }
+}
+function backToPlace() {
+  const at = place; if (!at || !vid) { place = null; return; }
+  const go = () => { if (place === at) { place = null; seekFilm(at.t); if (at.playing) vid.play()?.catch?.(() => {}); } };
+  vid.readyState >= 1 ? go() : vid.addEventListener("loadedmetadata", go, { once: true });
+}
 async function render(main, slug, rest = []) {
+  if (!keeping || place?.slug !== slug) place = null;
   stop(); const my = ++gen;
   document.body.classList.add("fv-on");
   const into = () => { if (my === gen) render(main, slug, rest); };
@@ -240,6 +255,7 @@ async function render(main, slug, rest = []) {
   sel = 0;   // a film opens at its start (or on the scene the address names)
   const wantBeat = new URLSearchParams(location.hash.split("?")[1] || "").get("beat");
   if (wantBeat) { const i = P.beats.findIndex((b) => b.id === wantBeat); if (i >= 0) sel = i; }
+  if (place) sel = Math.max(0, beatAt(place.t));
   fold = rest[0] && FOLDS().some((f) => f.id === rest[0]) ? rest[0] : m.fold || null;
   side = m.side || null;
   B = null; paneMode = "ref"; refKey = null; nowIdx = -1;
@@ -248,6 +264,7 @@ async function render(main, slug, rest = []) {
   tellSeen(seen());
   draw(main);
   if (P.making && R) lookAtMade();
+  backToPlace();
 }
 // a film being made can be looked at from its code as soon as one of its scenes is written
 const drawable = () => canLive() && !!P.making?.scenes?.some((s) => s.built);
@@ -1990,7 +2007,7 @@ function retitle(slug, title) {
   const h1 = $(".fv-vhead h1"); if (h1) h1.textContent = title;
   announce();
 }
-async function reload() { if (window.CR?.noting?.()) { CR.rerender(); return; } /* (once the note is closed) */ const t = filmT(); await render($("#main"), P.slug); if (vid) { const go = () => seekFilm(t); vid.readyState >= 1 ? go() : vid.addEventListener("loadedmetadata", go, { once: true }); } }
+async function reload() { if (window.CR?.noting?.()) { CR.rerender(); return; } /* (once the note is closed) */ await inPlace(() => render($("#main"), P.slug)); }
 
 function scriptMarkdown() {
   const rows = P.beats.map((b) => `| ${b.n} | ${b.start == null ? "" : tsf(win(b)[0])} | ${b.act || ""} | ${b.title} | ${scriptCopy(b).replace(/\n/g, " ")} | ${scriptVo(b).replace(/\n/g, " ")} |`);
@@ -2081,5 +2098,5 @@ document.addEventListener("sp:film-places", () => {
   paintRail(); paintSide(); commands();
 });
 
-return { render, stop, onKey, retitle, dropSounds, loadSound: () => P && loadSound(), exportKey: () => { if (!P || !$(".fscreen")) return false; exportSheet(); return true; } };
+return { render, stop, inPlace, onKey, retitle, dropSounds, loadSound: () => P && loadSound(), exportKey: () => { if (!P || !$(".fscreen")) return false; exportSheet(); return true; } };
 };

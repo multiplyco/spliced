@@ -42,6 +42,29 @@ class Commands(unittest.TestCase):
         self.assertIn("args a b", out)
         self.assertIn("environ set", out, "a plug-in's environ() reaches every command")
 
+    def test_with_deleting_turned_off_no_command_deletes(self):
+        """allows("delete") False: every command that deletes a board, a collection, a reference film, an upload or a
+        profile refuses before it touches anything, and so does `board apply` (the board_edit tool) with such an operation."""
+        p = lambda *a: os.path.join(self.root, *a)
+        self.assertEqual(cli("--project", self.root, "profile", "new", "Calm")[0], 0)
+        with open(p("library", "state.json")) as f:
+            boards = f.read()
+        before = sorted(os.path.relpath(os.path.join(d, x), self.root) for d, _, fs in os.walk(self.root) for x in fs if ".cache" not in d)
+        tries = [("board", "delete", "Fixture board"), ("board", "apply", "-"),
+                 ("reference", "remove", "demo-one", "--yes"), ("uploads", "rm", "f1x7u0"), ("profile", "remove", "calm")]
+        for args in tries:
+            with self.subTest(args):
+                r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, *args], capture_output=True, text=True, timeout=120,
+                                   env=environ(GOOD, STANDIN_DENY="delete"), input=json.dumps({"ops": [{"op": "item.add", "board": "Fixture board", "id": "demo-one/s01"},
+                                                                                                    {"op": "collection.delete", "name": "Fixture looks"}]}))
+                self.assertNotEqual(r.returncode, 0, r.stdout)
+                self.assertIn("Deleting isn't possible in this copy of Spliced", r.stderr)
+        with open(p("library", "state.json")) as f:
+            self.assertEqual(f.read(), boards)
+        self.assertEqual(sorted(os.path.relpath(os.path.join(d, x), self.root) for d, _, fs in os.walk(self.root) for x in fs if ".cache" not in d), before)
+        code, out, err = cli("--project", self.root, "reference", "remove", "demo-one", "--dry-run", STANDIN_DENY="delete")
+        self.assertEqual(code, 0, "saying what would go deletes nothing")
+
     def test_a_command_with_no_project(self):
         empty = os.path.dirname(self.root)
         code, out, err = cli("hello-anywhere", "x", cwd=empty)

@@ -21,6 +21,7 @@ import datetime, json, os, re, shutil, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
+import plugins  # noqa: E402
 
 ROOT = paths.ROOT
 REMOVED = os.path.join(paths.CACHE, "removed")
@@ -360,6 +361,8 @@ def main(a):
             r = restore(rest[0])
             return print(f"Put back {r['title']} ({r['slug']}): its {r['scenes']} scene{'s are' if r['scenes'] != 1 else ' is'} in the library again, "
                          "and boards, films and moments that use them find them.")
+        if "--dry-run" not in flags:
+            plugins.no_deleting()
         p = plan(rest[0])
         print(say_plan(p))
         if "--dry-run" in flags:

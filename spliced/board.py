@@ -47,6 +47,7 @@ import argparse, json, os, sys, urllib.error, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosted
 import paths
+import plugins
 import profiles
 import toolbox_state as ts
 
@@ -126,11 +127,16 @@ def state():
     return ts.load()
 
 
+DELETES = ("board.delete", "collection.delete")   # the operations that delete a whole board or collection
+
+
 def run(ops, quiet=False):
     try:
         ops = ts.expand_bring(ops, state())
     except ts.OpError as e:
         sys.exit(f"error: {e}")
+    if any(isinstance(o, dict) and o.get("op") in DELETES for o in ops):   # (`board apply`, the board_edit tool, `bring --replace`)
+        plugins.no_deleting()
     info = server()
     if info:
         res = post("/api/ops", {"by": BY, "client": "cli", "ops": ops})

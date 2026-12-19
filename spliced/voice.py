@@ -202,10 +202,21 @@ def provider_name(voice):
     return PROVIDERS.get(p.lower(), p)
 
 
-def _voice(c):
+def plugin_service(voice_id=None):
+    """(make, the service a plug-in brings for a voice) when this person has no ElevenLabs key, else (None, None):
+    with no such plug-in, which is how Spliced comes, nothing here changes."""
+    if api_key():
+        return None, None
+    import make
+    r = make.own_service("voice", {"kind": "voice", "voice": voice_id or None})
+    return (make, r) if r else (None, None)
+
+
+def _voice(c, required=True):
+    """The film's voice. `required`: one must be named (a plug-in's service may have one of its own)."""
     voice = {**VOICE, **c["film"].get("voice", {})}
     voice["provider"] = str(voice.get("provider") or "elevenlabs").strip().lower()
-    if voice["provider"] == "elevenlabs" and not voice.get("voice_id"):
+    if required and voice["provider"] == "elevenlabs" and not voice.get("voice_id"):
         sys.exit('No voice is set: add "voice": {"voice_id": "...", "name": "...", "model_id": "..."} to spliced.json, or film.voice to this film\'s cues.json.\n'
                  'With another voice service, or your own recording: "voice": {"provider": "<its name, or recording>", "name": "<the voice>"}')
     voice.setdefault("voice_id", ""); voice.setdefault("model_id", "")
@@ -258,7 +269,10 @@ def _next_take(slug, x):
 
 
 def record(slug, ids, n_takes=2, direction=None, dry=False, agent=False, as_json=False):
-    c, ls = lines(slug); voice = _voice(c); as_json = as_json and agent   # --json is the agent's hand-off, for the MCP tool
+    c, ls = lines(slug); as_json = as_json and agent   # --json is the agent's hand-off, for the MCP tool
+    made = {**VOICE, **c["film"].get("voice", {})}
+    make, service = (None, None) if agent or str(made.get("provider") or "elevenlabs").strip().lower() != "elevenlabs" else plugin_service(made.get("voice_id"))
+    voice = _voice(c, required=not service)
     todo = [x for x in ls if (x["id"] in ids if ids else x["changed"])]
     if not todo:
         if as_json: return print(json.dumps({"slug": slug, "lines": []}))
@@ -266,7 +280,7 @@ def record(slug, ids, n_takes=2, direction=None, dry=False, agent=False, as_json
     if voice["provider"] != "elevenlabs" and not (dry or agent):
         sys.exit(f"Spliced records through ElevenLabs itself. This project's voice is {provider_name(voice)}: list the lines with\n"
                  f"  {paths.CLI} voice record {slug}{' ' + ' '.join(ids) if ids else ''} --agent\nmake one audio file a line, and file each with {paths.CLI} voice file {slug} <line> <audio> --plain")
-    if not (dry or agent or api_key()):
+    if not (dry or agent or api_key() or service):
         import apikeys
         if not apikeys.own():   # (nothing to set: make.not_yet is the one answer for what can't be made here)
             import make
@@ -278,9 +292,9 @@ def record(slug, ids, n_takes=2, direction=None, dry=False, agent=False, as_json
     for x in todo:
         i = ls.index(x); prev = ls[i - 1]["script"] if i > 0 else None
         text, lead = prompt_for(x, prev, voice, direction)
-        other = voice["provider"] != "elevenlabs"   # the prompt's tone tags and lead-in are ElevenLabs': another voice reads the line alone
+        other = voice["provider"] != "elevenlabs" or service   # the prompt's tone tags and lead-in are ElevenLabs': another voice, or a plug-in's service, reads the line alone
         jobs.append({"line": x["id"], "script": x["script"], "prompt": x["script"] if other else text, "lead_in": "" if other else lead,
-                     "then": f"{paths.CLI} voice file {slug} {x['id']} <audio file> [<audio file> ...]" + (f" --plain --source {voice['provider']}" if other else "")
+                     "then": f"{paths.CLI} voice file {slug} {x['id']} <audio file> [<audio file> ...]" + (f" --plain --source {voice['provider']}" if voice["provider"] != "elevenlabs" else "")
                              + (f' --direction "{direction}"' if direction else "")})
         if as_json: continue
         print(f"\n{x['id']}: {x['script']}\n  prompt: {jobs[-1]['prompt']}")
@@ -300,13 +314,27 @@ def record(slug, ids, n_takes=2, direction=None, dry=False, agent=False, as_json
               f"\nDownload each read, then file the line's reads with the `then` command. After the last: {paths.CLI} voice fit {slug}")
         return
     if dry: return
+    if service and direction:
+        print(f"\n({service['name']} reads the words as they are written: --direction isn't used)")
     for x, job in zip(todo, jobs):
         n0 = _next_take(slug, x); new = []
         print(f"\n{x['id']}:")
         for k in range(n_takes):
             seed = 1000 + n0 + k
-            audio, chars = tts(job["prompt"], voice, seed)
             folder = os.path.join(PUB, "films", slug, "audio", "vo", x["id"]); os.makedirs(folder, exist_ok=True)
+            if service:
+                try:
+                    got = make.take(service, {"kind": "voice", "prompt": x["script"], "film": slug, "voice": voice["voice_id"] or None, "seed": seed})
+                except make.MakeError as e:   # (what was read before it is filed already, and stays)
+                    if new: _choose(slug, x, new)
+                    sys.exit(f"Spliced: {e}")
+                raw = os.path.join(folder, f"{x['id']}-{n0 + k}-raw{got['ext']}")
+                with open(raw, "wb") as f: f.write(got["data"])
+                new.append(_file_read(slug, x, raw, None, n0 + k, {
+                    "source": service.get("service") or service["id"], "model": got.get("model") or "", "voice": got.get("voice") or voice["name"],
+                    "prompt": x["script"], "characters": len(x["script"]), "seed": got.get("seed"), "note": "voice.py: levelled to %.0f LUFS" % LUFS}))
+                continue
+            audio, chars = tts(job["prompt"], voice, seed)
             raw = os.path.join(folder, f"{x['id']}-{n0 + k}-raw.mp3"); open(raw, "wb").write(audio)
             new.append(_file_read(slug, x, raw, job["lead_in"], n0 + k, {
                 "source": "elevenlabs", "model": voice["model_id"], "voice": f"{voice['name']} ({voice['voice_id']})",

@@ -44,20 +44,32 @@ def _names():
     return {l.split("=", 1)[0].strip().removeprefix("export ").strip() for l in _lines() if "=" in l and not l.lstrip().startswith("#")}
 
 
-def _allowed(x):
-    """Whether what a key is for may be used here: a plug-in can turn stock or a generated voice off (plugins.allows)."""
+def own():
+    """Whether a person's own service keys may be used here: a plug-in can turn them off (plugins.allows("keys")). Off,
+    nothing offers, takes or reads one, and what a project's .env holds stays there as it is. The one place every tool
+    asks, through value(), from_environment() and status()."""
     import plugins
-    return plugins.allows(x["for"]) if x.get("for") else True
+    return plugins.allows("keys")
+
+
+def _refusal(x):
+    """The capability that turns a key off here, or None."""
+    import plugins
+    return next((c for c in ("keys", x.get("for")) if c and not plugins.allows(c)), None)
 
 
 def from_environment(env):
     """A key's value when the environment holds it, else "": never the project's .env. For a request that goes to an
-    address the environment names (make.sender): such an address only ever gets a key that came the same way."""
-    return os.environ.get(env, "").strip()
+    address the environment names (make.sender): such an address only ever gets a key that came the same way. With own
+    keys off, only a hosted engine's environment counts: it is the host's, where a computer's is the person's."""
+    import hosted
+    return os.environ.get(env, "").strip() if hosted.on() or own() else ""
 
 
 def _from_file(env):
-    """A key's value in the project's .env, or "" (quotes and `export ` taken off)."""
+    """A key's value in the project's .env, or "" (quotes and `export ` taken off). "" with own keys off."""
+    if not own():
+        return ""
     for l in _lines():
         k, eq, v = l.strip().partition("=")
         if eq and not l.lstrip().startswith("#") and k.strip().removeprefix("export ").strip() == env:
@@ -81,15 +93,15 @@ def value(env, env_first=None):
 def status():
     """Every key Spliced knows and may use here, and whether this project has it: names and state only."""
     have = _names()
-    return [{**x, "set": x["env"] in have or bool(os.environ.get(x["env"]))} for x in KEYS if _allowed(x)]
+    return [{**x, "set": x["env"] in have or bool(os.environ.get(x["env"]))} for x in KEYS if not _refusal(x)]
 
 
 def _key(service, use=True):
     if service not in BY_ID:
         raise ValueError(f"Spliced has no key called {service!r}; one of: {', '.join(BY_ID)}")
-    if use and not _allowed(BY_ID[service]):
+    if use and _refusal(BY_ID[service]):
         import plugins
-        raise ValueError(plugins.refused(BY_ID[service]["for"]))
+        raise ValueError(plugins.refused(_refusal(BY_ID[service])))
     return BY_ID[service]
 
 
@@ -137,6 +149,9 @@ def remove_key(service):
 
 def main(a):
     cmd = a[0] if a else ""
+    if cmd != "remove" and not own():   # (one saved before can still be taken out)
+        import plugins
+        sys.exit(plugins.refused("keys"))
     if cmd in ("-h", "--help", "help"):
         return print(__doc__)
     if not cmd or cmd == "list":

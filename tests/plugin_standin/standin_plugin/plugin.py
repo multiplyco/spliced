@@ -133,6 +133,11 @@ def allows(capability):
     return capability not in _denied()
 
 
+def refused(capability):
+    """The stand-in's own words for what isn't here, when STANDIN_MAKE_SAYS holds some."""
+    return os.environ.get("STANDIN_MAKE_SAYS") if capability == "make" else None
+
+
 def rendered(path, info):
     """Each finished render, written down in the project's .cache/standin-rendered.jsonl; with STANDIN_MARK the file is
     rewritten in place (a plug-in may change it: here, a few bytes more at its end)."""

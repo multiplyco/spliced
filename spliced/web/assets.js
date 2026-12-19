@@ -637,7 +637,7 @@ function paintExt() {
   }
   const off = (srcs || []).filter((x) => !x.ready);
   if (off.length && window.SP?.hosted) body.append(h(`<p class="as-ext-keys">Also searchable with a key the host sets: ${esc(off.map((x) => SOURCES[x.id] || x.id).join(", "))}</p>`));
-  else if (off.length) {
+  else if (off.length && SP.allows("keys")) {
     const ln = h(`<p class="as-ext-keys">Also searchable with a free key: ${off.map((x) => `<span>${esc(SOURCES[x.id] || x.id)} <a href="${esc(KEY_HELP[x.id]?.[1] || "#")}" target="_blank" rel="noopener">get a key</a> · <button data-src="${esc(x.id)}">paste key</button></span>`).join(", ")}</p>`);
     ln.querySelectorAll("button").forEach((b) => (b.onclick = () => addKey(b.dataset.src)));
     body.append(ln);

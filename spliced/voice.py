@@ -38,6 +38,9 @@ voice at all: with no "voice" set, its words are the ones on screen.
 """
 import json, os, re, shutil, subprocess, sys, tempfile
 
+KEY_HELP = """`record` reads through ElevenLabs with ELEVENLABS_API_KEY in the project's .env; without a key, `record --agent` hands
+the same prompts to your AI's ElevenLabs connector"""   # (what the help above leaves out when own keys are off: apikeys.own)
+
 import numpy as np, librosa, soundfile as sf
 
 import paths
@@ -150,7 +153,7 @@ def api_key():
 
 def tts(text, voice, seed):
     import requests
-    key = api_key() or sys.exit("ELEVENLABS_API_KEY isn't set: add it to the project's .env, or use record --agent")
+    key = api_key() or sys.exit("No voice service is set up here: use record --agent")   # (record() says how, before it gets here)
     r = requests.post(f"https://api.elevenlabs.io/v1/text-to-speech/{voice['voice_id']}", params={"output_format": "mp3_44100_128"},
                       headers={"xi-api-key": key, "content-type": "application/json"}, timeout=180,
                       json={"text": text, "model_id": voice["model_id"], "seed": seed})
@@ -264,6 +267,11 @@ def record(slug, ids, n_takes=2, direction=None, dry=False, agent=False, as_json
         sys.exit(f"Spliced records through ElevenLabs itself. This project's voice is {provider_name(voice)}: list the lines with\n"
                  f"  {paths.CLI} voice record {slug}{' ' + ' '.join(ids) if ids else ''} --agent\nmake one audio file a line, and file each with {paths.CLI} voice file {slug} <line> <audio> --plain")
     if not (dry or agent or api_key()):
+        import apikeys
+        if not apikeys.own():   # (nothing to set: make.not_yet is the one answer for what can't be made here)
+            import make
+            sys.exit((make.not_yet("voice") or "No voice service is set up for this here.") + " A recording of a person reading works: "
+                     f"{paths.CLI} voice file {slug} <line> <audio> --plain --source recording")
         sys.exit(f"ELEVENLABS_API_KEY isn't set in this project's .env.\n"
                  f"Without one, your AI can read the lines with its own ElevenLabs connector: {paths.CLI} voice record {slug}{' ' + ' '.join(ids) if ids else ''} --agent")
     jobs = []
@@ -430,7 +438,10 @@ def word_times(words, start, dur, base):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if len(a) < 2: sys.exit(__doc__)
+    if len(a) < 2:
+        import apikeys
+        sys.exit(__doc__ if apikeys.own() else __doc__.replace(KEY_HELP, "`record --agent` lists the prompts for your AI's voice connector")
+                 .replace("# no key needed: the prompts", "# the prompts"))
     cmd, slug, rest = a[0], a[1], a[2:]
     opt = lambda k, d=None: rest[rest.index(k) + 1] if k in rest else d
     VALUED = {"--takes", "--direction", "--text", "--gap", "--note", "--source"}

@@ -45,7 +45,20 @@ KINDS = {"pexels": ("photo", "video"), "pixabay": ("photo", "video"), "unsplash"
 
 
 def sources():
-    return [{"id": s, "kinds": list(KINDS[s]), "ready": not KEYS.get(s) or bool(env(KEYS[s])), "key": KEYS.get(s, "")} for s in KINDS]
+    """Each library, and whether it is ready. With own keys off (apikeys.own), one that needs a key nobody set isn't listed."""
+    import apikeys
+    out = [{"id": s, "kinds": list(KINDS[s]), "ready": not KEYS.get(s) or bool(env(KEYS[s])), "key": KEYS.get(s, "")} for s in KINDS]
+    return out if apikeys.own() else [s for s in out if s["ready"]]
+
+
+def usage():
+    """The help above, without the libraries that can't be used here."""
+    import apikeys
+    if apikeys.own():
+        return __doc__
+    here = {s["id"] for s in sources()}
+    lines = [l for l in __doc__.splitlines() if not (l.split()[:1] and l.split()[0] in KINDS and l.startswith("  ") and l.split()[0] not in here)]
+    return re.sub(r" +(?:no key|key [A-Z_]+) +", "   ", "\n".join(lines)).replace('Sources (free; the ones marked "key" need a free API key in the environment or in .env at the repo root):', "Sources (free):")
 
 
 def set_key(source, value):
@@ -185,6 +198,8 @@ def zip_longest(*lists):
 def resolve(sid):
     """A result again from its id (source:kind:id), with a download URL."""
     src, kind, ident = sid.split(":", 2)
+    if KEYS.get(src) and src not in {s["id"] for s in sources()}:   # (own keys are off: apikeys.own)
+        raise ValueError(f"{src} isn't one of the libraries here: {', '.join(s['id'] for s in sources())}")
     if src == "nasa":
         files = get_json(f"https://images-api.nasa.gov/asset/{urllib.parse.quote(ident, safe='')}")["collection"]["items"]
         hrefs = [f["href"] for f in files]
@@ -400,7 +415,7 @@ def add_file(film, data, filename, page="", label="", kind=""):
 def main():
     a = sys.argv[1:]
     if not a:
-        sys.exit(__doc__)
+        sys.exit(usage())
     import plugins
     if not plugins.allows("stock"):   # a plug-in may turn the free libraries off (plugins.allows)
         sys.exit(plugins.refused("stock") + " Use the project's own pictures and footage, or ones made in code.")
@@ -424,7 +439,7 @@ def main():
         r = get(a[1], film, name)
         print(f"{r['file']}  ({r['item']['license']}, {r['item']['author']})")
     else:
-        sys.exit(__doc__)
+        sys.exit(usage())
 
 
 if __name__ == "__main__":

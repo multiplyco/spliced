@@ -200,7 +200,8 @@ with timings always from the film's motion profile.
 - **Voice-over is optional.** A film with no voice carries its words on screen: say so and go on, never block on it.
   When there is one, the board's `vo` lines are the script. Keep about 150 words a minute; time beats to the read
   (`spliced voice`). Three ways to get the reads, whichever the person has:
-  - *An ElevenLabs key in the project's `.env`:* `spliced voice record <slug>` reads the changed lines itself.
+  - *Spliced itself, when a voice service is set up here:* `spliced voice record <slug>` reads the changed lines, or
+    says what to do instead. Pass on what it says as it is.
   - *A voice service your AI is connected to* (ElevenLabs or any other): `spliced voice record <slug> --agent` (MCP:
     `film_voice` with action `lines`) gives each line with its prompt and voice; generate each exactly as written,
     download the reads, and file them with the `then` command it prints (`spliced voice file <slug> <line> <files>`,
@@ -216,8 +217,8 @@ with timings always from the film's motion profile.
 
 Follow `remotion/docs/SOUND.md`: ask for the direction first (or take it from the film's profile), then music takes split into
 stems and arranged to the cuts (drums alone from the first click, then bass, then the band), and the shared UI kit
-placed on the film's cues. Music can come from `spliced make music` (a key, or your own connector and `--file`), from
-a track the person has the rights to, or be left out: SOUND.md section 2 says how each is filed. The UI kit ships with Spliced and needs no service.
+placed on the film's cues. Music can come from `spliced make music` (or your own connector and `--file`), from a
+track the person has the rights to, or be left out: SOUND.md section 2 says how each is filed. The UI kit ships with Spliced and needs no service.
 
 ```bash
 spliced soundkit takes <slug>     # measure the takes, split stems, flag vocals or quiet drums

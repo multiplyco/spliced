@@ -352,16 +352,20 @@ When it says a pin is behind, the owner or whoever releases the engine bumps it:
    and the tests that say it.
 3. **Remotion**: set `remotion` and every `@remotion/*` in `spliced/kit/project/package.json`, and the fallback in
    `spliced/kit.py`, to that `remotion`. A project's own `remotion/package.json` is the project's: `spliced kit update`
-   doesn't move it, so a new project gets the new Remotion and an existing one takes it with `npx remotion upgrade` in
-   its `remotion/` folder.
+   doesn't move it: a new project gets the new Remotion, and an existing one is told by `spliced doctor` and
+   `spliced kit` (`kit.remotion_behind`), with the command to run in its folder
+   (`cd remotion && npx remotion upgrade --version=<the kit's> --skip-skills`). Name that command, with the new number,
+   in the changelog entry.
 4. Check it: `python3 -m unittest discover tests`, `uv run tests/smoke.py`, and `tests/test_hf.py` once more with
    `HYPERFRAMES_CLI` set to the new `hyperframes` (`npm i hyperframes@<version>` in a temporary folder), which lints
    real output. Then render, on `main` and on the branch, and compare the frames: `spliced setup <folder> --no-open`
    renders the example film with Remotion; in a project made with `--engine hyperframes`, `spliced film specimen` and
    `spliced film render kit-specimen` render every scene and move of the HyperFrames kit. Say in the pull request what
    changed in the renders, if anything.
-5. `python3 scripts/chrome_check.py` on the branch names the new Chrome. Open the pull request. A changelog entry only
-   if a person would see the difference in their films.
+5. `python3 scripts/chrome_check.py` on the branch names the new Chrome. Open the pull request with a changelog entry
+   at the top of `spliced/web/changelog.md`: films render on a newer Chrome, the first HyperFrames render after
+   updating downloads its Chrome once (about 100 MB on a Mac), and an existing project keeps its own Remotion until it
+   runs the command above.
 6. Release as always (`scripts/release.py prepare patch`, its pull request, then `publish`), and publish to npm from
    the tag. The Mac app built from that release carries the new pins.
 7. Anything that runs a pinned release of the engine (a hosted copy, a container image) moves its pin to the new

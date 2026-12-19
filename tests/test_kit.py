@@ -55,6 +55,41 @@ class Kit(unittest.TestCase):
         code, out = self.cli("engine", "blender")
         self.assertNotEqual(code, 0)
 
+    def kit_remotion(self):
+        with open(os.path.join(support.TOOLS, "kit", "project", "package.json")) as f:
+            return json.load(f)["dependencies"]["remotion"]
+
+    def pin_remotion(self, version):
+        p = os.path.join(self.rem, "package.json")
+        with open(p) as f:
+            pkg = json.load(f)
+        for name in list(pkg["dependencies"]):
+            if name == "remotion" or name.startswith("@remotion/"):
+                pkg["dependencies"][name] = version
+        with open(p, "w") as f:
+            json.dump(pkg, f, indent=2)
+
+    def test_a_project_whose_remotion_is_older_than_the_kits_is_told_never_upgraded(self):
+        kit = self.kit_remotion()
+        self.assertEqual(self.cli("install", "--no-npm")[0], 0)
+        self.pin_remotion("4.0.400")
+        upgrade = f"cd remotion && npx remotion upgrade --version={kit} --skip-skills"
+        code, out = self.cli("update", "--no-npm")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"This project's Remotion is 4.0.400, older than the {kit} Spliced's film kit brings, so its films render "
+                      f"with an older Chrome. Spliced leaves it as it is; to bring it up to date: {upgrade}", out)
+        self.assertIn(upgrade, self.cli()[1], "kit status says it too")
+        with open(os.path.join(self.rem, "package.json")) as f:
+            self.assertEqual(json.load(f)["dependencies"]["remotion"], "4.0.400", "the project's package.json is left as it is")
+
+    def test_the_kits_remotion_or_a_newer_one_says_nothing(self):
+        self.assertEqual(self.cli("install", "--no-npm")[0], 0)
+        for version in (self.kit_remotion(), "^" + self.kit_remotion(), "9.0.0", "latest"):
+            self.pin_remotion(version)
+            for args in (("update", "--no-npm"), ()):
+                code, out = self.cli(*args)
+                self.assertNotIn("npx remotion upgrade", out, f"{version}, kit {' '.join(args) or 'status'}")
+
     def test_install_puts_the_packages_in_too(self):
         code, out = self.cli("install")
         self.assertEqual(code, 0, out)

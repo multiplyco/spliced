@@ -1438,6 +1438,49 @@ def main():
             w = page.evaluate("() => ({ waiting: SP.film.notes('waiting').map(n => [n.note, n.state, n.x != null]), spot: document.querySelectorAll('.fv-spots .fv-spot').length, prompt: SP.film.notesPrompt() })")
             check("SP.film says it is waiting to be sent, it shows on the picture, and the notes prompt gives its exact place",
                   w["waiting"] == [["The bars could be brighter", "waiting", True]] and w["spot"] == 1 and "(frame " in w["prompt"] and "25% across" in w["prompt"], str(w))
+            # a note being written stays while the project changes under it (the AI at work), with the cursor in it or not;
+            # the film is drawn again once the note is closed
+            page.mouse.click(box[0] + box[2] * 0.6, box[1] + box[3] * 0.5)
+            page.wait_for_selector(".fv-compose textarea", timeout=3000)
+            page.keyboard.type("Half a thou")
+            page.evaluate("() => { document.querySelector('.fscreen').dataset.before = '1' }")
+            def meanwhile(news):
+                op = {"by": "agent", "ops": [{"op": "board.set", "name": "Made in the page", "brief": {"news": news}}]}
+                urllib.request.urlopen(base + "/api/ops", json.dumps(op).encode()).read()
+                page.wait_for_timeout(1200)
+                return page.evaluate("() => document.querySelector('.fv-compose textarea')?.value ?? null")
+            note = [meanwhile("one")]
+            page.evaluate("() => document.activeElement?.blur()")
+            note.append(meanwhile("two"))
+            check("a note being written on a film stays while the project changes", note == ["Half a thou"] * 2, str(note))
+            if note[-1] is not None:
+                page.click('.fv-compose [data-a="x"]')
+            try:
+                page.wait_for_function("() => document.querySelector('.fscreen .fv-hit') && !document.querySelector('.fscreen').dataset.before", timeout=5000)
+                drawn = True
+            except Exception:  # noqa: BLE001
+                drawn = False
+            check("and the film is drawn again with the change once the note is closed", drawn and not page.query_selector(".fv-compose"))
+            page.wait_for_timeout(500)
+            # the same for a note on a sound (its own box; the sound itself is a stand-in), saved with Save note
+            p2 = page.context.new_page()
+            p2.route("**/api/sound/demo", lambda r: r.fulfill(json={"lanes": [{"id": "fx", "kind": "sfx", "clips": [], "events": [{"id": "pop", "name": "Pop", "t": 1.0, "dur": 0.2}]}]}))
+            p2.goto(base + "/app/#/studio/demo")
+            p2.wait_for_selector(".fv-fxdot", timeout=15000)
+            p2.evaluate("() => document.querySelector('.fv-fxdot').click()")
+            p2.click(".menu:not([hidden]) button:has-text('Note on this sound')")
+            p2.wait_for_selector(".fv-pop textarea", timeout=3000)
+            p2.keyboard.type("A softer pop")
+            p2.evaluate("() => { document.querySelector('.fscreen').dataset.before = '1' }")
+            meanwhile("three")
+            kept = p2.evaluate("() => document.querySelector('.fv-pop textarea')?.value ?? null")
+            if kept is not None:
+                p2.click('.fv-pop [data-a="save"]')
+                p2.wait_for_function("() => document.querySelector('.fscreen .fv-hit') && !document.querySelector('.fscreen').dataset.before", timeout=5000)
+            said = [v.get("note") for v in (get(base + "/api/productions/demo").get("sound_notes") or {}).values()]
+            check("a note on a sound stays too, and is saved", kept == "A softer pop" and said == ["A softer pop"], f"{kept!r} {said}")
+            p2.evaluate("() => fetch('/api/productions/demo/sound/sfx-pop', { method: 'PATCH', body: JSON.stringify({ note: '' }) })")
+            p2.close()
             # a note on a stretch, in a narrow window: the hint on its own line, the buttons on one row, all of it in view
             wide = page.viewport_size
             page.set_viewport_size({"width": 760, "height": 700})

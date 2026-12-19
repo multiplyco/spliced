@@ -870,10 +870,11 @@ function soundNoteBox(anchor, { id, kind, label, start, end, ref, prefill = "" }
   const r = anchor.getBoundingClientRect();
   pop.style.left = `${clamp(r.left - 40, 8, innerWidth - pop.offsetWidth - 8)}px`; pop.style.top = `${clamp(r.top - pop.offsetHeight - 8, 8, innerHeight - pop.offsetHeight - 8)}px`;
   const ta = $("textarea", pop); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
-  $('[data-a="x"]', pop).onclick = () => pop.remove();
-  $('[data-a="rm"]', pop)?.addEventListener("click", () => { pop.remove(); saveSoundNote(id, { kind, label, start, end, ref, note: "" }); });
-  $('[data-a="save"]', pop).onclick = () => { const v = ta.value.trim(); pop.remove(); saveSoundNote(id, { kind, label, start: +start.toFixed(3), end: +end.toFixed(3), ref, note: v }); };
-  ta.addEventListener("keydown", (e) => { if (e.key === "Escape") pop.remove(); else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $('[data-a="save"]', pop).click(); e.stopPropagation(); });
+  const shut = async (save) => { pop.remove(); await save?.(); window.CR?.settle?.(); };   // (a change to the project waited for it)
+  $('[data-a="x"]', pop).onclick = () => shut();
+  $('[data-a="rm"]', pop)?.addEventListener("click", () => { shut(() => saveSoundNote(id, { kind, label, start, end, ref, note: "" })); });
+  $('[data-a="save"]', pop).onclick = () => { const v = ta.value.trim(); shut(() => saveSoundNote(id, { kind, label, start: +start.toFixed(3), end: +end.toFixed(3), ref, note: v })); };
+  ta.addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $('[data-a="save"]', pop).click(); e.stopPropagation(); });
 }
 function soundMenu(anchor, w) {
   const cut = w.kind === "cut", ev = w.ev;
@@ -1598,7 +1599,7 @@ function paintNotes() {
 
 /* ---------- a note: click the picture (a spot), or N (the playhead). Saved to the film at once ---------- */
 let placeComposer = null;
-function closeComposer() { if (composer) { removeEventListener("resize", placeComposer); composer.remove(); composer = null; $(".fv-spots .draft")?.remove(); } }
+function closeComposer() { if (composer) { removeEventListener("resize", placeComposer); composer.remove(); composer = null; $(".fv-spots .draft")?.remove(); window.CR?.settle?.(); } }
 function compose({ t = filmT(), x = null, y = null, end = null, pin = null, prefill = "" } = {}) {
   if (!P) return;
   if (vid && !vid.paused) vid.pause();
@@ -1889,7 +1890,8 @@ async function exportFilm(choice) {
     while (j && j.state === "running") { await sleep(1500); j = (await call(`${prodUrl(slug)}/render`)).job; exporting.progress = j?.progress ?? null; paintExport(); }
     if (!j || j.state !== "done" || !j.file) throw new Error(j?.said || "the render stopped without finishing");
     download(j.file); exporting = null;
-    if (P && P.slug === slug && $(".fscreen")) reload(); else paintExport();
+    paintExport();
+    if (P && P.slug === slug && $(".fscreen")) reload();
   } catch (e) { exporting = null; paintExport(); toast(`Couldn't export the film: ${e.message}`, 6000, null, "error"); }
 }
 async function reveal(path, how = "reveal") {
@@ -1988,7 +1990,7 @@ function retitle(slug, title) {
   const h1 = $(".fv-vhead h1"); if (h1) h1.textContent = title;
   announce();
 }
-async function reload() { const t = filmT(); await render($("#main"), P.slug); if (vid) { const go = () => seekFilm(t); vid.readyState >= 1 ? go() : vid.addEventListener("loadedmetadata", go, { once: true }); } }
+async function reload() { if (window.CR?.noting?.()) { CR.rerender(); return; } /* (once the note is closed) */ const t = filmT(); await render($("#main"), P.slug); if (vid) { const go = () => seekFilm(t); vid.readyState >= 1 ? go() : vid.addEventListener("loadedmetadata", go, { once: true }); } }
 
 function scriptMarkdown() {
   const rows = P.beats.map((b) => `| ${b.n} | ${b.start == null ? "" : tsf(win(b)[0])} | ${b.act || ""} | ${b.title} | ${scriptCopy(b).replace(/\n/g, " ")} | ${scriptVo(b).replace(/\n/g, " ")} |`);

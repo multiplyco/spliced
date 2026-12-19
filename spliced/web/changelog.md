@@ -5,6 +5,13 @@ it in a sentence, then a paragraph or two, and a picture if it helps (`![what it
 Written for the person using Spliced, not the person building it. The app shows this file under What's new, at the
 foot of the sidebar.
 
+## A note you are writing stays
+2026-12-19
+*A note you are writing on a film no longer closes when something in the project changes.*
+
+Your AI making a board, or any other change to the project, used to close the box and lose what you had typed. Now the
+change waits until you save or close the note.
+
 <!-- release 1.17.1 2026-12-19 -->
 
 ## A plug-in can answer for a stock library

@@ -14,6 +14,7 @@ on (and the toolbox you have open) are never touched. Exit code 0 when everythin
 """
 import http.server, json, math, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request, wave
 
+from datetime import date, timedelta
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -149,6 +150,12 @@ def family(browser, tmp, env):
         log.close()
 
 
+# What's new as it opens: its entries, whether anything of the whole list is there, and See every update
+CL_SHORT = """() => { const l = document.querySelector('.cl-list'), seen = (q) => [...document.querySelectorAll(q)].some(x => x.offsetParent);
+    return { n: l.querySelectorAll('.cl-entry').length, titles: [...l.querySelectorAll('h3')].map(x => x.firstChild.textContent), dates: [...l.querySelectorAll('.cl-entry time')].map(t => t.dateTime),
+        all: seen('.cl-rel, .cl-only'), every: l.lastElementChild.textContent === 'See every update' } }"""
+
+
 def whats_new_with_a_plugin(browser, tmp, env):
     """With a plug-in that brings a list of its own (the stand-in's CHANGELOG): one list, newest first, each entry
     labelled with where it comes from, releases as headings, a filter, the entry it leaves out gone, and news from both."""
@@ -170,6 +177,16 @@ def whats_new_with_a_plugin(browser, tmp, env):
                 time.sleep(0.1)
         with open(os.path.join(REPO, "spliced", "web", "changelog.md"), encoding="utf-8") as f:
             ours = re.findall(r"(?m)^## (.+)$", f.read())
+        # the stand-in's entries are older than Spliced's newest highlights, and What's new opens with the newest few:
+        # move them to just after Spliced's newest day, so that they are what is news and what the sheet opens with
+        newest = date.fromisoformat(re.search(r"(?m)^## .+\n(\d{4}-\d{2}-\d{2})$", open(os.path.join(REPO, "spliced", "web", "changelog.md"), encoding="utf-8").read())[1])
+        def later(route):
+            body = route.fetch().json()
+            for c in body["changelogs"]:
+                days = sorted(set(re.findall(r"(?m)^(\d{4}-\d{2}-\d{2})$", c["text"])))
+                c["text"] = re.sub(r"(?m)^(\d{4}-\d{2}-\d{2})$", lambda m: (newest + timedelta(days=1 + days.index(m[1]))).isoformat(), c["text"])
+            route.fulfill(json=body)
+        page.route("**/api/changelogs", later)
         page.goto(f"http://localhost:{port}/app/#/scenes")
         page.wait_for_selector('#nav-whatsnew', timeout=30000)
         # someone who saw Spliced's newest entry before the plug-in came: what is news is the stand-in's list
@@ -183,6 +200,11 @@ def whats_new_with_a_plugin(browser, tmp, env):
         news = page.inner_text("#nav-whatsnew .nav-new")
         check("with a plug-in, news counts its entries too", news == "3 new", news)
         page.click('#nav-whatsnew')
+        page.wait_for_selector(".cl-sheet .cl-entry", timeout=5000)
+        short = page.evaluate(CL_SHORT)
+        check("What's new opens with the newest five of both lists, with no release headings or filter; a list that names no highlights has every entry count",
+              short["n"] == 5 and short["dates"] == sorted(short["dates"], reverse=True) and "The stand-in says hello" in short["titles"] and not short["all"] and short["every"], str(short))
+        page.evaluate("() => document.querySelector('.cl-list [data-a=\"every\"]')?.click()")
         page.wait_for_selector(".cl-sheet .cl-rel", timeout=5000)
         page.wait_for_timeout(500)
         cl = page.evaluate("""() => { const l = document.querySelector('.cl-list'); const items = [...l.children].map(x => x.matches('.cl-rel') ? 'H ' + x.querySelector('h4').textContent : x.querySelector('.cl-src').textContent + ': ' + x.querySelector('h3').firstChild.textContent);
@@ -206,6 +228,18 @@ def whats_new_with_a_plugin(browser, tmp, env):
         page.click('.cl-only button[data-v=""]')
         spl = page.evaluate("() => [...document.querySelectorAll('.cl-list > *')].filter(x => !x.hidden).map(x => x.querySelector('.cl-src, h4').textContent)")
         check("and Spliced's alone", spl and all(x == "Spliced" or x.startswith("Spliced ") for x in spl), str(spl[:5]))
+        # the whole list has a way back to the short one, in the header; and See every update brings it back whole, at All
+        back = page.evaluate("() => { const b = document.querySelector('.cl-head .cl-back'); return !!b && !!b.offsetParent && !!b.title }")
+        page.click(".cl-head .cl-back")
+        page.wait_for_timeout(200)
+        again = page.evaluate(CL_SHORT)
+        again["back"] = page.evaluate("() => !!document.querySelector('.cl-back')?.offsetParent")
+        page.evaluate("() => document.querySelector('.cl-list [data-a=\"every\"]')?.click()")
+        page.wait_for_timeout(200)
+        whole = page.evaluate("() => ({ heads: document.querySelectorAll('.cl-list .cl-rel').length, on: document.querySelector('.cl-only button.on')?.dataset.v, filter: !!document.querySelector('.cl-only')?.offsetParent, back: !!document.querySelector('.cl-back')?.offsetParent, hidden: document.querySelectorAll('.cl-list [hidden]').length })")
+        check("the whole list has a way back to the short one, and opens again with its headings and filter, at All",
+              back and again["n"] == 5 and not again["all"] and again["every"] and not again["back"]
+              and whole["heads"] > 2 and whole["on"] == "*" and whole["filter"] and whole["back"] and whole["hidden"] == 0, f"{back} {again} {whole}")
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
         check("once opened, neither list is news", page.evaluate("() => document.querySelector('#nav-whatsnew .nav-new').hidden") and page.evaluate("() => Changelog.unseen()") == 0, "")
@@ -680,7 +714,10 @@ def main():
             page.evaluate("h => { location.hash = h }", "#/scenes")
             page.wait_for_timeout(300)
             page.hover('#views a[data-view="films"]')
+            page.wait_for_timeout(700)
+            early = page.evaluate("() => !!document.querySelector('.tip.on')")
             page.wait_for_selector(".tip.on", timeout=3000)
+            check("a tooltip waits until the pointer has rested there about a second", not early, "")
             tipped = page.evaluate("() => ({ text: document.querySelector('.tip.on').innerText, native: document.querySelector('#views a[data-view=\"films\"]').getAttribute('title'), inside: (r => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('.tip.on').getBoundingClientRect()) })")
             check("a tooltip is ours, not the browser's", "reference film" in tipped["text"] and tipped["native"] is None and tipped["inside"], str(tipped))
             page.hover('#views a[data-view="studio"]')
@@ -690,6 +727,33 @@ def main():
             page.mouse.move(700, 500)
             page.wait_for_timeout(150)
             check("and it goes when the pointer leaves", page.evaluate("() => !document.querySelector('.tip.on')"), "")
+            page.wait_for_timeout(500)
+            page.evaluate("() => document.querySelector('#views a[data-view=\"films\"]').focus()")
+            page.keyboard.press("Tab")
+            page.wait_for_timeout(120)
+            check("a control reached with Tab shows its tooltip at once", page.evaluate("() => !!document.querySelector('.tip.on')"), "")
+            page.keyboard.press("Escape")
+
+            # the person menu: its letters are whole, its shortcuts have no line around them, and in a low window all of it can be reached
+            size = page.viewport_size
+            for high in (size["height"], 330):
+                page.set_viewport_size({"width": size["width"], "height": high})
+                page.click('#status [data-a="person"]')
+                page.wait_for_selector(".pm-pop", timeout=3000)
+                page.wait_for_timeout(250)
+                pm = page.evaluate("""() => { const m = document.querySelector('.pm-pop'), r = m.getBoundingClientRect(), at = document.querySelector('#status [data-a="person"]').getBoundingClientRect();
+                    m.scrollTop = m.scrollHeight;
+                    const last = [...m.querySelectorAll('button')].pop().getBoundingClientRect();
+                    return { cut: [...m.querySelectorAll('.lbl')].filter(x => x.scrollHeight > x.clientHeight).map(x => x.textContent), line: [...m.querySelectorAll('kbd')].map(k => getComputedStyle(k).boxShadow + ' ' + getComputedStyle(k).borderTopWidth),
+                        room: r.top >= 0 && r.bottom <= at.top, last: last.bottom <= r.bottom && last.top >= r.top, whole: m.scrollHeight <= m.clientHeight } }""")
+                page.keyboard.press("Escape")
+                page.mouse.click(700, 300)
+                page.wait_for_timeout(100)
+                if high == 330:
+                    check("in a low window the person menu stays above the person and its last row can be reached", pm["room"] and pm["last"], str(pm))
+                else:
+                    check("the person menu cuts no letters, and its shortcuts have no line around them", not pm["cut"] and set(pm["line"]) == {"none 0px"} and pm["whole"], str(pm))
+            page.set_viewport_size(size)
 
             # a view's explainer is behind the "?" in its heading, and never opens by itself unless Settings says so
             def helper(view):
@@ -960,11 +1024,32 @@ def main():
             page.click('#nav-whatsnew')
             page.wait_for_selector(".cl-sheet .cl-entry", timeout=5000)
             page.wait_for_timeout(600)
+            short = page.evaluate(CL_SHORT)
+            with open(os.path.join(REPO, "spliced", "web", "changelog.md"), encoding="utf-8") as f:
+                whole = f.read()
+            named = re.search(r"(?m)^<!-- highlights\n([\s\S]*?)-->", whole)
+            named = named.group(1).split("\n") if named else []
+            want = [t for t in re.findall(r"(?m)^## (.+)$", whole) if t in named][:5]
+            check("What's new opens with the newest five highlights, then See every update", short["titles"] == want and len(want) == 5 and short["every"], str(short))
+            # a fix newer than the last entry seen is no news; a highlight is
+            dots = page.evaluate("""async () => { const all = Changelog.parse(await fetch('changelog.md').then(r => r.text())), was = localStorage.getItem('cr.changelogSeen'), out = [];
+                const i = Math.max(0, all.findIndex(e => e.highlight)), small = all.findIndex((e, j) => !e.highlight && all[j + 1]);
+                for (const k of [i + 1, i]) { localStorage.setItem('cr.changelogSeen', all[k].key); out.push(await Changelog.unseen()); }
+                localStorage.setItem('cr.changelogSeen', was); return [small >= 0, ...out]; }""")
+            check("the dot counts highlights only", dots == [True, 1, 0], str(dots))
+            page.evaluate("() => document.querySelector('.cl-list [data-a=\"every\"]')?.click()")
+            page.wait_for_timeout(300)
             cl = page.evaluate("""() => { const l = document.querySelector('.cl-list'); return { n: l.querySelectorAll('.cl-entry').length, dates: [...l.querySelectorAll('time')].map(t => t.dateTime),
                 scrolls: l.scrollHeight > l.clientHeight + 40, fits: document.querySelector('.cl-sheet').getBoundingClientRect().bottom <= innerHeight, head: document.querySelector('.cl-head').innerText,
                 leads: l.querySelectorAll('.cl-lead').length, raw: l.innerText.includes('![') || l.innerText.includes('##'), imgs: [...l.querySelectorAll('img')].length } }""")
             check("with no plug-in, What's new is Spliced's list alone: no labels, release headings or filter",
                   page.evaluate("() => document.querySelectorAll('.cl-src, .cl-rel, .cl-only, .cl-list [data-src]').length") == 0, "")
+            page.click(".cl-head .cl-back")
+            page.wait_for_timeout(200)
+            check("with no plug-in too, the whole list's back arrow brings the short list", page.evaluate(CL_SHORT)["n"] == 5
+                  and not page.evaluate("() => !!document.querySelector('.cl-back')?.offsetParent"), "")
+            page.evaluate("() => document.querySelector('.cl-list [data-a=\"every\"]')?.click()")
+            page.wait_for_timeout(300)
             check("What's new lists the changes, newest first, and scrolls inside the window", cl["n"] >= 5 and cl["leads"] == cl["n"] and all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in cl["dates"])
                   and cl["scrolls"] and cl["fits"] and not cl["raw"] and cl["imgs"] >= 1 and re.search(r"Spliced \d+\.\d+", cl["head"]), str(cl))
             for _ in range(200):   # a window at a time, past every picture in turn: they load as they come near
@@ -1400,6 +1485,11 @@ def main():
                 page.click('.fv-cap [data-a="swap"]')
                 page.wait_for_selector(".fv-picker.in", timeout=3000)
                 shown.append(page.evaluate("() => document.querySelectorAll('.fv-picker .fv-pc').length"))
+                if close == "outside":   # (with as many scenes as a big library has: the cards keep their shape, and the list scrolls)
+                    many = page.evaluate("""() => { const g = document.querySelector('.fv-pick-grid'), c = [...g.children]; while (g.childElementCount < 120) g.append(c[g.childElementCount % c.length].cloneNode(true));
+                        const r = [...g.children].map(x => x.getBoundingClientRect()), next = r.find(x => x.top > r[0].top);
+                        return { shape: +(r[0].width / r[0].height).toFixed(2), apart: Math.round(next.top - r[0].bottom), scrolls: g.scrollHeight > g.clientHeight * 3 } }""")
+                    check("with many scenes each card keeps its shape, none lies over another, and the list scrolls", many["shape"] == 1.78 and many["apart"] >= 8 and many["scrolls"], str(many))
                 if close == "Escape":
                     page.click(".fv-picker .fv-pc img >> nth=0")   # (the focus leaves the search field: Escape still closes)
                     page.keyboard.press("Escape")
@@ -1411,6 +1501,35 @@ def main():
                 shut.append(page.evaluate("() => !document.querySelector('.fv-picker')"))
             check("Swap lists the Library's scenes", min(shown) > 0, str(shown))
             check("and closes with ×, Cancel, Escape and a click outside", shut == [True] * 4, str(shut))
+
+            # Report an issue: on a film's screen, the icon alone until pointed at or reached with the keyboard; it is Share feedback
+            rep = "() => { const b = document.querySelector('#top-report'); return b && { w: Math.round(b.getBoundingClientRect().width), name: b.textContent } }"
+            page.mouse.move(700, 300)
+            page.wait_for_timeout(400)
+            alone = page.evaluate(rep)
+            if alone:
+                page.hover("#top-report")
+                page.wait_for_timeout(400)
+                over = page.evaluate(rep)
+                page.mouse.move(700, 300)
+                page.wait_for_timeout(400)
+                back = page.evaluate(rep)
+                page.evaluate("() => document.querySelector('#tabs-view [data-a=\"export\"]').focus()")
+                for _ in range(12):
+                    page.keyboard.press("Shift+Tab")
+                    if page.evaluate("() => document.activeElement.id === 'top-report'"):
+                        break
+                page.wait_for_timeout(400)
+                keyed = page.evaluate(rep)
+                check("a film's screen has Report an issue: an icon that folds out when pointed at and with the keyboard",
+                      alone["w"] == 28 and back["w"] == 28 and over["w"] > 110 and keyed["w"] == over["w"] and alone["name"] == "Report an issue", str([alone, over, back, keyed]))
+                page.keyboard.press("Enter")
+                page.wait_for_selector(".fb-sheet textarea", timeout=8000)
+                page.keyboard.press("Escape")
+                check("it opens Share feedback", page.evaluate("() => !document.querySelector('.fb-sheet')"))
+                page.evaluate("() => document.activeElement?.blur()")
+            else:
+                check("a film's screen has Report an issue", False)
 
             # the reference is small, grows to the film's size while pointed at, and stays so when pinned
             widths = "() => [document.querySelector('.fv-film').offsetWidth, document.querySelector('.fv-ref').offsetWidth]"

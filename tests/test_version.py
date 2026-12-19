@@ -42,6 +42,16 @@ class Changelog(unittest.TestCase):
                 self.assertTrue(os.path.isfile(os.path.join(WEB, src)), f"{title}: {src} is missing")
                 self.assertLess(os.path.getsize(os.path.join(WEB, src)), 250_000, f"{src} is heavy for a changelog picture")
 
+    def test_the_highlights_are_entries(self):
+        """What What's new opens with (web/changelog.js): each title named at the top is an entry's, word for word, so one
+        that is renamed doesn't quietly fall out; and no list of every change."""
+        with open(os.path.join(WEB, "changelog.md"), encoding="utf-8") as f:
+            named = re.search(r"(?m)^<!-- highlights\n([\s\S]*?)\n-->", f.read().split("\n## ")[0]).group(1).split("\n")
+        titles = [lines[0].strip() for lines in self.entries]
+        self.assertEqual([t for t in named if t not in titles], [])
+        self.assertEqual(named, sorted(set(named), key=titles.index), "newest first, each once")
+        self.assertTrue(5 <= len(named) < len(titles) / 2, "the few worth a person's time")
+
     def test_newest_first_and_in_house_style(self):
         dates = [lines[1] for lines in self.entries]
         self.assertEqual(dates, sorted(dates, reverse=True), "the newest change goes at the top")

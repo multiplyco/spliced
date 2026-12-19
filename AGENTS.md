@@ -76,7 +76,9 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 - **A change someone using Spliced would notice gets an entry in `spliced/web/changelog.md`**, at the top, written
   for them: a title, the date, one line in italics, a paragraph, a picture if it helps (under `web/changelog/`, a
   JPEG below 250 KB, taken on the fixture project or an empty one, never on a real library: a real library's
-  thumbnails are frames of other people's films). The app shows it under What's new, at the foot of the sidebar. Never edit the version by hand.
+  thumbnails are frames of other people's films). The app shows it under What's new, at the foot of the sidebar,
+  which opens with the newest of the `highlights` named at the top of that file, and only those light its dot: a new
+  feature, or a change a person would want to know about, adds its title there. Never edit the version by hand.
 - **The docs change with the tool.** `docs/` is how to use Spliced, and spliced.video/docs is that folder rendered
   at the version npm serves. A change someone using Spliced would notice updates every page it touches in the same
   pull request: a new control, key or command gets its line, and one that is renamed, moved or removed is changed

@@ -2,8 +2,9 @@
 
    Tooltips. Every `title="..."` in the app is shown by one tooltip of our own, with no change where it is
    written: when the pointer or the keyboard reaches an element with a title, the title moves to data-tip (so
-   the browser's slow grey one never shows) and ours appears. The first one waits a moment; while you move
-   from control to control the next ones are instant. An icon-only control keeps its title as its accessible name.
+   the browser's slow grey one never shows) and ours appears. The first one waits until the pointer
+   has rested there (REST, the one place the delay is set); while you move from control to control the next ones are
+   instant, and so is one reached with the keyboard. An icon-only control keeps its title as its accessible name.
 
    The glossary. Film-making has its own words (beat, take, bed, stem). SP.term("beat") marks one in the app's
    copy: it gets a dotted underline and its plain meaning on hover or focus. Tips.glossary() lists them all. */
@@ -36,8 +37,8 @@ const TERMS = {
   strip: ["Strip", "A scene's frames side by side, so you can see what happens in it without playing it."],
 };
 
-let tip = null, timer = 0, target = null, lastHide = 0;
-const COLD = 450, WARM = 400;   // ms before the first tooltip; how long after one closes the next is instant
+let tip = null, timer = 0, target = null, lastHide = 0, stepped = false;   // stepped: the last thing pressed was Tab or an arrow
+const REST = 1000, WARM = 400;   // ms the pointer rests on a control before its tooltip; how long after one closes the next is instant
 
 /** The element under the pointer that has something to say, with its native title taken over. */
 function owner(node) {
@@ -89,15 +90,19 @@ function aim(el, now) {
   hide();
   if (!el) return;
   target = el;
-  const wait = now || performance.now() - lastHide < WARM ? 0 : COLD;
+  const wait = now || performance.now() - lastHide < WARM ? 0 : REST;
   timer = setTimeout(() => target === el && show(el), wait);
 }
 
 const touch = () => matchMedia("(hover: none)").matches;
 document.addEventListener("mouseover", (e) => { if (!touch()) aim(owner(e.target)); }, true);
 document.addEventListener("mouseout", (e) => { if (target && !target.contains(e.relatedTarget)) hide(); }, true);
-document.addEventListener("focusin", (e) => { const el = owner(e.target); if (el && e.target.matches?.(":focus-visible:not([data-tip-hover])")) aim(el, true); }, true);   // (a field typed into: its tip on hover only)
+// a control reached with Tab or the arrows says what it is at once; one the app puts the focus on by itself (the search field
+// of a sheet that just opened) doesn't, and neither does a field typed into (data-tip-hover)
+document.addEventListener("focusin", (e) => { const el = owner(e.target); if (stepped && el && e.target.matches?.(":focus-visible:not([data-tip-hover])")) aim(el, true); }, true);
 document.addEventListener("focusout", hide, true);
+document.addEventListener("keydown", (e) => { stepped = e.key === "Tab" || e.key.startsWith("Arrow"); }, true);
+document.addEventListener("mousedown", () => { stepped = false; }, true);
 for (const ev of ["mousedown", "keydown", "wheel"]) document.addEventListener(ev, hide, true);
 addEventListener("scroll", hide, true);
 addEventListener("blur", hide);

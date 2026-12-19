@@ -1101,6 +1101,25 @@ def main():
             page.keyboard.press("Escape")
             page.wait_for_selector(".imp-scrim.ren", state="detached", timeout=3000)
             check("Rename… opens with the title picked out, and Escape keeps it", picked == [was, True, len(was)] and title() == was, str(picked))
+            # the list drawn again under an open sheet (a plug-in says "hashchange" when a turn ends, the address as it
+            # was) leaves Rename and Delete open; going somewhere else closes them
+            over = {}
+            for v, sheet in (("rename", ".imp-scrim.ren"), ("delete", ".imp-scrim.del")):
+                card_menu(page, tile)
+                page.click(f".menu button[data-v='{v}']")
+                page.wait_for_selector(f"{sheet}.in", timeout=3000)
+                if v == "rename":
+                    page.keyboard.type("Half a tit")
+                page.evaluate("() => window.dispatchEvent(new HashChangeEvent('hashchange'))")
+                page.wait_for_timeout(600)
+                stays = page.evaluate("s => { const e = document.querySelector(s + '.in'); return !!e && (e.querySelector('.ren-in')?.value ?? true) }", sheet)
+                page.evaluate("h => { location.hash = h }", "#/assets")
+                page.wait_for_timeout(600)
+                over[v] = [stays, page.query_selector(sheet) is None]
+                page.evaluate("h => { location.hash = h }", "#/studio")
+                page.wait_for_selector(tile, timeout=8000)
+            check("Rename and Delete stay open while the list is drawn again, and close when you go somewhere else",
+                  over == {"rename": ["Half a tit", True], "delete": [True, True]}, str(over))
             card_menu(page, tile)
             page.click(".menu button[data-v='rename']")
             page.wait_for_selector(".imp-scrim.ren.in .ren-in", timeout=3000)
@@ -1438,6 +1457,74 @@ def main():
             w = page.evaluate("() => ({ waiting: SP.film.notes('waiting').map(n => [n.note, n.state, n.x != null]), spot: document.querySelectorAll('.fv-spots .fv-spot').length, prompt: SP.film.notesPrompt() })")
             check("SP.film says it is waiting to be sent, it shows on the picture, and the notes prompt gives its exact place",
                   w["waiting"] == [["The bars could be brighter", "waiting", True]] and w["spot"] == 1 and "(frame " in w["prompt"] and "25% across" in w["prompt"], str(w))
+            # a note being written stays while the project changes under it (the AI at work), with the cursor in it or not;
+            # the film is drawn again once the note is closed
+            place = lambda: page.evaluate("() => [+SP.film.time().toFixed(1), SP.film.scene()?.id, document.querySelector('.fv-clip.sel')?.dataset.i]")
+            page.evaluate("() => SP.film.seek(2.5)")
+            page.wait_for_timeout(400)
+            at = [place()]
+            page.mouse.click(box[0] + box[2] * 0.6, box[1] + box[3] * 0.5)
+            page.wait_for_selector(".fv-compose textarea", timeout=3000)
+            page.keyboard.type("Half a thou")
+            page.evaluate("() => { document.querySelector('.fscreen').dataset.before = '1' }")
+            def meanwhile(news):
+                op = {"by": "agent", "ops": [{"op": "board.set", "name": "Made in the page", "brief": {"news": news}}]}
+                urllib.request.urlopen(base + "/api/ops", json.dumps(op).encode()).read()
+                page.wait_for_timeout(1200)
+                return page.evaluate("() => document.querySelector('.fv-compose textarea')?.value ?? null")
+            note = [meanwhile("one")]
+            page.evaluate("() => document.activeElement?.blur()")
+            note.append(meanwhile("two"))
+            check("a note being written on a film stays while the project changes", note == ["Half a thou"] * 2, str(note))
+            if note[-1] is not None:
+                page.click('.fv-compose [data-a="x"]')
+            try:
+                page.wait_for_function("() => document.querySelector('.fscreen .fv-hit') && !document.querySelector('.fscreen').dataset.before", timeout=5000)
+                drawn = True
+            except Exception:  # noqa: BLE001
+                drawn = False
+            check("and the film is drawn again with the change once the note is closed", drawn and not page.query_selector(".fv-compose"))
+            page.wait_for_timeout(1500)
+            at.append(place())
+            meanwhile("two and a half")   # (and with no note open: drawn again at once)
+            page.wait_for_timeout(800)
+            at.append(place())
+            check("at the moment it was at, not back at its start", at[0][0] == 2.5 and at[0] == at[1] == at[2], str(at))
+            playing = lambda: page.evaluate("() => [!!document.querySelector('.fv-tr [data-a=\"play\"]')?.title.startsWith('Pause'), SP.film.time()]")
+            page.evaluate("() => { SP.film.seek(1); document.querySelector('.fscreen').dataset.before = '1'; SP.film.play() }")
+            page.wait_for_timeout(500)
+            ran = [playing()]
+            urllib.request.urlopen(base + "/api/ops", json.dumps({"by": "agent", "ops": [{"op": "board.set", "name": "Made in the page", "brief": {"news": "playing"}}]}).encode()).read()
+            page.wait_for_function("() => document.querySelector('.fscreen .fv-hit') && !document.querySelector('.fscreen').dataset.before", timeout=5000)
+            page.wait_for_timeout(700)
+            ran.append(playing())
+            page.evaluate("() => SP.film.pause()")
+            check("a film that is playing plays on through it", ran[0][0] and ran[1][0] and ran[1][1] > ran[0][1], str(ran))
+            here("#/studio", "() => document.querySelector('.bx-films .yf-film')")
+            here("#/studio/demo", "() => document.querySelector('.fscreen .fv-hit')")
+            page.wait_for_timeout(1000)
+            check("opened again from Studio, it starts at its start", place()[0] == 0, str(place()))
+            page.click('.fv-sidetabs button[data-t="notes"]')
+            page.wait_for_timeout(300)
+            # the same for a note on a sound (its own box; the sound itself is a stand-in), saved with Save note
+            p2 = page.context.new_page()
+            p2.route("**/api/sound/demo", lambda r: r.fulfill(json={"lanes": [{"id": "fx", "kind": "sfx", "clips": [], "events": [{"id": "pop", "name": "Pop", "t": 1.0, "dur": 0.2}]}]}))
+            p2.goto(base + "/app/#/studio/demo")
+            p2.wait_for_selector(".fv-fxdot", timeout=15000)
+            p2.evaluate("() => document.querySelector('.fv-fxdot').click()")
+            p2.click(".menu:not([hidden]) button:has-text('Note on this sound')")
+            p2.wait_for_selector(".fv-pop textarea", timeout=3000)
+            p2.keyboard.type("A softer pop")
+            p2.evaluate("() => { document.querySelector('.fscreen').dataset.before = '1' }")
+            meanwhile("three")
+            kept = p2.evaluate("() => document.querySelector('.fv-pop textarea')?.value ?? null")
+            if kept is not None:
+                p2.click('.fv-pop [data-a="save"]')
+                p2.wait_for_function("() => document.querySelector('.fscreen .fv-hit') && !document.querySelector('.fscreen').dataset.before", timeout=5000)
+            said = [v.get("note") for v in (get(base + "/api/productions/demo").get("sound_notes") or {}).values()]
+            check("a note on a sound stays too, and is saved", kept == "A softer pop" and said == ["A softer pop"], f"{kept!r} {said}")
+            p2.evaluate("() => fetch('/api/productions/demo/sound/sfx-pop', { method: 'PATCH', body: JSON.stringify({ note: '' }) })")
+            p2.close()
             # a note on a stretch, in a narrow window: the hint on its own line, the buttons on one row, all of it in view
             wide = page.viewport_size
             page.set_viewport_size({"width": 760, "height": 700})

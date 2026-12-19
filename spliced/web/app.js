@@ -306,14 +306,19 @@ async function pull(by, summary) {
   rerender();
   setTimeout(() => { ui.flash.clear(); document.querySelectorAll(".flash").forEach((e) => e.classList.remove("flash")); }, 2200);
 }
-/** Re-render whatever is on screen, unless the person is typing in a field (then wait until they leave it). */
+const noting = CR.noting = () => !!document.querySelector(".fv-compose, .fv-pop textarea");   // (a note on the picture, or on a sound)
+/** Re-render whatever is on screen, unless the person is typing in a field (then wait until they leave it) or writing a
+    note on a film (its box is over the window, outside #main: then wait until it is closed, CR.settle). */
+CR.rerender = () => rerender();
 function rerender() {
   const a = document.activeElement;
-  if (a && /input|textarea/i.test(a.tagName) && a.closest("#main, #detail")) { ui.pending = true; return; }
+  if (noting() || (a && /input|textarea/i.test(a.tagName) && a.closest("#main, #detail"))) { ui.pending = true; return; }
   ui.pending = false;
-  render(); paintNavCounts(); if (detailKey) { paintReview(); paintMomentPins(); }
+  if (window.FilmView) window.FilmView.inPlace(render); else render();   // (a film on screen stays at the moment it was at)
+  paintNavCounts(); if (detailKey) { paintReview(); paintMomentPins(); }
 }
-document.addEventListener("focusout", () => setTimeout(() => { if (ui.pending && !/input|textarea/i.test(document.activeElement?.tagName || "")) rerender(); }, 50));
+CR.settle = () => setTimeout(() => { if (ui.pending && !/input|textarea/i.test(document.activeElement?.tagName || "")) rerender(); }, 50);   // (what waited, drawn now)
+document.addEventListener("focusout", CR.settle);
 /* ---------- the project's other checkouts: a git worktree (a Conductor workspace) or the main checkout ----------
    Each keeps its own boards (its branch carries them home); what the others made is listed here, marked with where it
    is (/api/elsewhere), and brought here with board.bring to be changed. The server says when one of them changes. */
@@ -360,7 +365,7 @@ let reloadWhy = "", lastInput = 0;
 document.addEventListener("input", () => (lastInput = performance.now()), true);
 function busy() {
   const a = document.activeElement;
-  if (a && /input|textarea|select/i.test(a.tagName)) return true;
+  if (noting() || (a && /input|textarea|select/i.test(a.tagName))) return true;
   if (performance.now() - lastInput < 1500) return true;  // let a debounced field edit save first
   return [...document.querySelectorAll("video")].some((v) => !v.paused && !v.ended && !v.closest(".film-media"));
 }
@@ -2504,6 +2509,13 @@ function toggleHelp() {
 /* ---------- deleting a film (Studio's ⋯ and the film screen's): to the Trash, asked first ---------- */
 let delSheet = null;
 let renSheet = null;
+/** Calls fn once the page has another address: not for a "hashchange" that only draws the view again (a plug-in's, when a
+    turn ends), so what is typed in a sheet over it stays. Returns how to stop listening. */
+function onLeave(fn) {
+  const at = location.hash, f = () => { if (location.hash !== at) fn(); };
+  addEventListener("hashchange", f);
+  return () => removeEventListener("hashchange", f);
+}
 // another title for a film (its folder and slug stay): a small sheet, Enter saves, Escape cancels
 function renameFilm(slug, title, after) {
   if (renSheet) return;
@@ -2516,7 +2528,7 @@ function renameFilm(slug, title, after) {
   requestAnimationFrame(() => sheet.classList.add("in"));
   const inp = $(".ren-in", sheet), go = $('[data-a="go"]', sheet);
   inp.focus(); inp.select();
-  const close = () => { if (renSheet !== sheet) return; renSheet = null; removeEventListener("hashchange", close); document.removeEventListener("keydown", key, true); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  const close = () => { if (renSheet !== sheet) return; renSheet = null; stay(); document.removeEventListener("keydown", key, true); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
   const save = async () => {
     const to = inp.value.replace(/\s+/g, " ").trim();
     if (!to || to === title) { close(); return; }
@@ -2534,7 +2546,7 @@ function renameFilm(slug, title, after) {
     after?.();
   };
   const key = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } else if (e.key === "Enter" && !e.isComposing && e.target === inp) { e.preventDefault(); save(); } e.stopPropagation(); };
-  addEventListener("hashchange", close); document.addEventListener("keydown", key, true);
+  const stay = onLeave(close); document.addEventListener("keydown", key, true);
   sheet.onmousedown = (e) => { if (e.target === sheet) close(); };
   $('[data-a="no"]', sheet).onclick = close;
   go.onclick = save;
@@ -2550,8 +2562,8 @@ function deleteFilm(slug, title, after) {
   requestAnimationFrame(() => sheet.classList.add("in"));
   const go = $('[data-a="go"]', sheet);
   const key = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } e.stopPropagation(); };   // (the keys behind the sheet wait)
-  const close = () => { if (delSheet !== sheet) return; delSheet = null; removeEventListener("hashchange", close); document.removeEventListener("keydown", key, true); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
-  addEventListener("hashchange", close); document.addEventListener("keydown", key, true);
+  const close = () => { if (delSheet !== sheet) return; delSheet = null; stay(); document.removeEventListener("keydown", key, true); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  const stay = onLeave(close); document.addEventListener("keydown", key, true);
   sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
   $('[data-a="no"]', sheet).onclick = close;
   $('[data-a="no"]', sheet).focus();

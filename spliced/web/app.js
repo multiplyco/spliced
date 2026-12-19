@@ -306,14 +306,18 @@ async function pull(by, summary) {
   rerender();
   setTimeout(() => { ui.flash.clear(); document.querySelectorAll(".flash").forEach((e) => e.classList.remove("flash")); }, 2200);
 }
-/** Re-render whatever is on screen, unless the person is typing in a field (then wait until they leave it). */
+const noting = CR.noting = () => !!document.querySelector(".fv-compose, .fv-pop textarea");   // (a note on the picture, or on a sound)
+/** Re-render whatever is on screen, unless the person is typing in a field (then wait until they leave it) or writing a
+    note on a film (its box is over the window, outside #main: then wait until it is closed, CR.settle). */
+CR.rerender = () => rerender();
 function rerender() {
   const a = document.activeElement;
-  if (a && /input|textarea/i.test(a.tagName) && a.closest("#main, #detail")) { ui.pending = true; return; }
+  if (noting() || (a && /input|textarea/i.test(a.tagName) && a.closest("#main, #detail"))) { ui.pending = true; return; }
   ui.pending = false;
   render(); paintNavCounts(); if (detailKey) { paintReview(); paintMomentPins(); }
 }
-document.addEventListener("focusout", () => setTimeout(() => { if (ui.pending && !/input|textarea/i.test(document.activeElement?.tagName || "")) rerender(); }, 50));
+CR.settle = () => setTimeout(() => { if (ui.pending && !/input|textarea/i.test(document.activeElement?.tagName || "")) rerender(); }, 50);   // (what waited, drawn now)
+document.addEventListener("focusout", CR.settle);
 /* ---------- the project's other checkouts: a git worktree (a Conductor workspace) or the main checkout ----------
    Each keeps its own boards (its branch carries them home); what the others made is listed here, marked with where it
    is (/api/elsewhere), and brought here with board.bring to be changed. The server says when one of them changes. */
@@ -360,7 +364,7 @@ let reloadWhy = "", lastInput = 0;
 document.addEventListener("input", () => (lastInput = performance.now()), true);
 function busy() {
   const a = document.activeElement;
-  if (a && /input|textarea|select/i.test(a.tagName)) return true;
+  if (noting() || (a && /input|textarea|select/i.test(a.tagName))) return true;
   if (performance.now() - lastInput < 1500) return true;  // let a debounced field edit save first
   return [...document.querySelectorAll("video")].some((v) => !v.paused && !v.ended && !v.closest(".film-media"));
 }

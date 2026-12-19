@@ -30,13 +30,17 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.18.0 2026-12-19 -->
+
 ## What's new is short, and tips wait a moment
 2026-12-19
 *What's new opens with the latest few changes worth knowing about, and a control's tip waits until you rest on it.*
 
-See every update, at the foot of What's new, is the whole list (the arrow beside the title goes back), and the dot beside it lights up only for the bigger
-changes. A tip shows after a second on a control, then at once as you move to the next, and at once with the keyboard.
-On a film's screen, the bug at the top right is Share feedback: point at it and it reads **Report an issue**.
+What's new now shows the latest few changes that matter. See every update, at the foot, opens the whole list, and the
+arrow beside the title goes back. What's new in the sidebar is marked only for the bigger changes.
+
+A tip shows after a second on a control, then at once as you move to the next, and at once with the keyboard. On a
+film's screen, the bug at the top right is Share feedback: point at it and it reads **Report an issue**.
 
 ## Borrow a scene shows the scenes
 2026-12-19

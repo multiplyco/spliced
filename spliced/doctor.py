@@ -194,7 +194,7 @@ def check(fresh=False):
     old = film_kit.remotion_behind()
     if old:   # the project's own Remotion, older than the kit's: said, never upgraded for them
         add("remotion-version", "make", "Remotion's version", "off",
-            f"{old['project']} in {where}/package.json, older than the {old['kit']} Spliced's film kit brings, so its films render with an older Chrome",
+            f"{old['project']}, {old['where']}: older than the {old['kit']} Spliced's film kit brings, so its films render with an older Chrome",
             "A newer Chrome for Remotion films. Spliced leaves your package.json as it is", old["fix"], optional=True)
     ks = film_kit.status()
     add("kit", "make", "Spliced's film kit", "ok" if ks["installed"] and ks["current"] else "missing" if ks["installed"] else "off",

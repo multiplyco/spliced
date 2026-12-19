@@ -133,31 +133,63 @@ def kit_packages(pkg):
             "devDependencies": {"@types/three": THREE_JS}}
 
 
-def _plain(v):
-    """ "^4.0.527" -> (4, 0, 527); None for anything that isn't a plain version number ("latest", a tag, a path)."""
-    v = re.sub(r"^[\^~=v]+", "", str(v or "").strip())
-    return tuple(int(x) for x in v.split(".")) if re.fullmatch(r"\d+(\.\d+)*", v) else None
+def _exact(v):
+    """ "4.0.527" (or "=4.0.527", "v4.0.527") -> (4, 0, 527). None for anything else: a range npm resolves for itself
+    ("^4.0.527", "^4.0", "4"), a tag ("latest"), a path, or a number too long to be a version."""
+    v = re.sub(r"^(=|v)+", "", str(v or "").strip())
+    if len(v) > 40 or not re.fullmatch(r"\d+\.\d+\.\d+", v):
+        return None
+    try:
+        return tuple(int(x) for x in v.split("."))
+    except ValueError:
+        return None
+
+
+def _json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def project_remotion():
+    """The Remotion this project renders with, and where that is said: (version tuple, where) or (None, None). What npm
+    installed first (remotion/node_modules), then what its lock pins, then what package.json asks for when that is an
+    exact version: a range there (^4.0, 4) says nothing about what npm chose. dependencies or devDependencies."""
+    installed = _exact(_json(os.path.join(paths.REMOTION, "node_modules", "remotion", "package.json")).get("version"))
+    if installed:
+        return installed, "installed"
+    lock = _json(os.path.join(paths.REMOTION, "package-lock.json")).get("packages")
+    locked = _exact((lock.get("node_modules/remotion") or {}).get("version")) \
+        if isinstance(lock, dict) and isinstance(lock.get("node_modules/remotion"), dict) else None
+    if locked:
+        return locked, "lock"
+    pkg = _json(os.path.join(paths.REMOTION, "package.json"))
+    for section in ("dependencies", "devDependencies"):
+        deps = pkg.get(section)
+        if isinstance(deps, dict) and deps.get("remotion") is not None:
+            v = _exact(deps.get("remotion"))
+            return (v, "package.json") if v else (None, None)
+    return None, None
 
 
 def remotion_behind():
-    """When the project's remotion/package.json pins an older `remotion` than the film kit's, what to tell the person:
-    {project, kit, sentence, fix}; None when it doesn't (or there is nothing to compare). A project's package.json is its
-    own, so Spliced never upgrades it: it only says so, with the command. Remotion fetches the Chrome its version names,
-    so an older Remotion renders with an older Chrome."""
-    try:
-        with open(os.path.join(PROJECT, "package.json"), encoding="utf-8") as f:
-            kit = (json.load(f).get("dependencies") or {}).get("remotion")
-        with open(os.path.join(paths.REMOTION, "package.json"), encoding="utf-8") as f:
-            mine = (json.load(f).get("dependencies") or {}).get("remotion")
-    except (OSError, ValueError, AttributeError):
+    """When the Remotion this project renders with is older than the film kit's, what to tell the person:
+    {project, kit, where, sentence, fix}; None when it isn't (or there is nothing to compare). A project's package.json is
+    its own, so Spliced never upgrades it: it only says so, with the command. Remotion fetches the Chrome its version
+    names, so an older Remotion renders with an older Chrome."""
+    kit = _exact((_json(os.path.join(PROJECT, "package.json")).get("dependencies") or {}).get("remotion"))
+    mine, source = project_remotion()
+    if not mine or not kit or mine >= kit:
         return None
-    a, b = _plain(mine), _plain(kit)
-    if not a or not b or a >= b:
-        return None
-    mine, kit = ".".join(map(str, a)), ".".join(map(str, b))
+    mine, kit = ".".join(map(str, mine)), ".".join(map(str, kit))
     where = paths.rel(paths.REMOTION)
+    said = {"installed": f"installed in {where}/", "lock": f"pinned in {where}/package-lock.json",
+            "package.json": f"in {where}/package.json"}[source]
     fix = f"cd {shlex.quote(where)} && npx remotion upgrade --version={kit} --skip-skills"
-    return {"project": mine, "kit": kit, "fix": fix,
+    return {"project": mine, "kit": kit, "where": said, "fix": fix,
             "sentence": f"This project's Remotion is {mine}, older than the {kit} Spliced's film kit brings, so its films "
                         f"render with an older Chrome. Spliced leaves it as it is; to bring it up to date: {fix}"}
 

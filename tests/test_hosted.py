@@ -56,7 +56,7 @@ class Hosted(unittest.TestCase):
             env.pop(k, None)
         cls.before()
         # no --port: hosted, SPLICED_PORT names it
-        cls.proc = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "toolbox.py"), "--no-open"], env=env,
+        cls.proc = subprocess.Popen([*support.as_person("toolbox.py"), "--no-open"], env=env,
                                     stdout=subprocess.DEVNULL, stderr=cls.err)
         for _ in range(900):
             if os.path.exists(os.path.join(cls.root, ".cache", "server.json")):
@@ -475,7 +475,7 @@ class Bind(unittest.TestCase):
         port = free_port()
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
         env.pop("PYTHONPATH", None)
-        p = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "toolbox.py"), "--no-open"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        p = subprocess.Popen([*support.as_person("toolbox.py"), "--no-open"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              env={**env, "SPLICED_PROJECT": root, "SPLICED_HOSTED": "1", "SPLICED_HOST": "127.0.0.2", "SPLICED_PORT": str(port),
                                   "PYTHONPATH": GATE})
         self.addCleanup(lambda: (p.terminate(), p.wait(timeout=5)))

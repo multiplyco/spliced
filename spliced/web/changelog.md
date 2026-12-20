@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Your AI asks before it deletes
 Deleted things go to the trash, and come back
 What's new is short, and tips wait a moment
 One way to make voice, music, sound, pictures and 3D
@@ -31,6 +32,23 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Your AI asks before it deletes
+2026-12-20
+*Nothing your AI wants to delete goes before you say yes, on a card that lists all of it.*
+
+Ask your AI to delete a film, or everything, and Spliced now asks you first. A card lists every thing that would go, in one
+question. **Move to trash** does it, and you can still put things back. **Keep them** leaves everything as it is, and your AI
+is told you said no. It works the same for every AI you use with Spliced. Your own Delete buttons work as before.
+
+If an edit empties the file your storyboards and collections are in, or the list of your uploads, Spliced keeps what was
+lost in the trash, and **Restore** puts it back.
+
+If you have scripts that delete with `spliced film delete`, `spliced board delete`, `spliced reference remove --yes` or the
+like: they now leave a question for you in Spliced instead of deleting, and end without an error. The same command typed in
+your own terminal asks you there. New: `spliced delete` takes several things at once.
+
+![A card that lists eight things an AI wants to delete, with Keep them and Move to trash](changelog/asks-first.jpg)
+
 ## Deleted things go to the trash, and come back
 2026-12-20
 *Delete a film, a storyboard, a collection, an upload, a reference film, a profile or a skill, and you can put it back.*
@@ -47,7 +65,7 @@ deleted before this update are still there. What earlier versions set aside insi
 trash by itself.
 
 In a terminal: `spliced trash`, and `spliced trash restore` with a name. Your AI can look in the trash and put things
-back, and can't empty it.
+back.
 
 ![Settings, Trash: three deleted things, each with Restore, and Empty trash](changelog/trash.jpg)
 

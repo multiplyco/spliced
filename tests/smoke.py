@@ -104,7 +104,7 @@ def family(browser, tmp, env):
         json.dump({"beat": b0, "span": [0, 2]}, f)
     port = free_port()
     log = open(os.path.join(tmp, "family.log"), "w")
-    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"],
                               env={**env, "SPLICED_PROJECT": wt}, stdout=log, stderr=subprocess.STDOUT)
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.add_init_script("localStorage.setItem('cr.welcomed', '1')")
@@ -163,7 +163,7 @@ def whats_new_with_a_plugin(browser, tmp, env):
     shutil.copytree(os.path.join(HERE, "fixture"), root)
     port = free_port()
     log = open(os.path.join(tmp, "plugin.log"), "w")
-    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"],
                               env={**env, "SPLICED_PROJECT": root, "PYTHONPATH": os.path.join(HERE, "plugin_standin")}, stdout=log, stderr=subprocess.STDOUT)
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.add_init_script("localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1')")
@@ -356,7 +356,7 @@ def plugin_seams(browser, tmp, env):
     subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "film", "specimen", "teaser"], env=senv, check=True, capture_output=True)
     port = free_port()
     log = open(os.path.join(tmp, "plugin-seams.log"), "w")
-    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"],
                               env=senv, stdout=log, stderr=subprocess.STDOUT)
     ctx = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
     page = ctx.new_page()
@@ -635,7 +635,7 @@ def main():
     fb_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Feedback)
     threading.Thread(target=fb_srv.serve_forever, daemon=True).start()
     env["SPLICED_FEEDBACK_URL"] = f"http://127.0.0.1:{fb_srv.server_address[1]}/api/feedback"
-    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"],
                               env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
 
     # another site: a page on a different origin that tries to change our boards, the way a hostile page would
@@ -1197,6 +1197,25 @@ def main():
             page.wait_for_selector(".set-trash-none", timeout=5000)
             check("and yes empties it", get(base + "/api/trash")["entries"] == [] and not any(p["slug"] == "bin-two" for p in get(base + "/api/productions")))
             page.evaluate("""() => fetch('/api/productions/bin-one', { method: 'DELETE' })""")
+
+            # an AI's delete waits for the person: one card for everything asked, No keeps it, Yes moves it to the trash
+            ai = lambda *a: subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), *a], cwd=root, capture_output=True, text=True, timeout=60,
+                                           env={**{k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}, "SPLICED_PROJECT": root})
+            page.evaluate("""() => fetch('/api/ops', { method: 'POST', body: JSON.stringify({ ops: ['Ask one', 'Ask two'].map((name) => ({ op: 'board.create', name })) }) })""")
+            r = ai("delete", "board:Ask one")
+            page.wait_for_selector(".ask-card.floats", timeout=8000)
+            one = page.inner_text(".ask-card")
+            check("an AI's delete shows a card and deletes nothing", "Nothing is deleted yet" in r.stdout and "“Ask one”" in one and "trash" in one and "Ask one" in get(base + "/api/state")["boards"], r.stdout + r.stderr + one)
+            ai("delete", "board:Ask one", "board:Ask two")
+            page.wait_for_function("() => document.querySelectorAll('.ask-card .ask-row').length === 2", timeout=8000)
+            check("a second request joins the first: one card", page.locator(".ask-card").count() == 1 and "2 things" in page.inner_text(".ask-card"))
+            page.click(".ask-card [data-a='no']")
+            page.wait_for_selector(".ask-card", state="detached", timeout=5000)
+            check("Keep them keeps them, and the AI is told", {"Ask one", "Ask two"} <= set(get(base + "/api/state")["boards"]) and "The person said no" in ai("delete").stdout)
+            ai("delete", "board:Ask one", "board:Ask two")
+            page.click(".ask-card [data-a='yes']", timeout=8000)
+            page.wait_for_selector(".ask-card", state="detached", timeout=5000)
+            check("Move to trash moves both there", not {"Ask one", "Ask two"} & set(get(base + "/api/state")["boards"]) and {"Ask one", "Ask two"} <= {e["name"] for e in get(base + "/api/trash")["entries"]})
 
             # Rename a film: from a Studio card, the title row's tab and the film screen; Escape keeps the title
             page.evaluate("h => { location.hash = h }", "#/studio")
@@ -1911,7 +1930,7 @@ def main():
             subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "init", fresh], check=True, capture_output=True, env=env)
             port2 = free_port()
             log2 = open(os.path.join(tmp, "server2.log"), "w")
-            server2 = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port2), "--no-open"],
+            server2 = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port2), "--no-open"],
                                        env={**env, "SPLICED_PROJECT": fresh}, stdout=log2, stderr=subprocess.STDOUT)
             try:
                 base2 = f"http://localhost:{port2}"
@@ -2043,7 +2062,7 @@ def main():
             perf.make(long_root, 400)
             port3 = free_port()
             log3 = open(os.path.join(tmp, "server3.log"), "w")
-            server3 = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port3), "--no-open"],
+            server3 = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port3), "--no-open"],
                                        env={**env, "SPLICED_PROJECT": long_root}, stdout=log3, stderr=subprocess.STDOUT)
             try:
                 base3 = f"http://localhost:{port3}"

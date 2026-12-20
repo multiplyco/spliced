@@ -343,6 +343,7 @@ function connectLive() {
       if (booted.data && m.data && m.data !== booted.data) codeChanged("library");
       booted.web ||= m.web; booted.data ||= m.data;
       codeError(m.error || "");
+      window.Asks.load();
     }
     else if (m.type === "restart") toast("The toolbox's code changed: restarting it", 2400);
     else if (m.type === "code-error") codeError(m.error);
@@ -352,6 +353,17 @@ function connectLive() {
     else if (m.type === "restored") {   // out of the trash (trash.py): a film is back in Studio, a profile or a skill in its view
       if (m.kind === "film") loadOwn(true).then(() => rerender()); else if (m.kind === "profile" || m.kind === "skill") rerender();
       window.Trash?.changed();
+    }
+    else if (m.type === "asks") {   // an AI asked to delete something, or the person answered (asks.js)
+      window.Asks.load();
+      if (m.deleted?.length) {
+        for (const x of m.deleted) if (x.kind === "film") forgetFilm(x.name);
+        pull().then(() => loadOwn(true)).then(() => rerender());
+        window.Trash.changed();
+      }
+    }
+    else if (m.type === "kept") {   // storyboards or uploads an edit took out of their file (trash.notice)
+      window.Trash.said(m.title, m.id, `An edit removed ${m.title.replace(", as before an edit", "")}. They are in the trash`); window.Trash.changed();
     }
     else if (m.type === "state") { if (m.client !== CLIENT && m.rev !== state.rev) pull(m.by, m.summary); }
     else if (m.type === "family") loadElsewhere().then(() => {   // another workspace changed: lists redraw, open pages stay put

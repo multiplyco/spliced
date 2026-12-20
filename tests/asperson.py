@@ -1,0 +1,16 @@
+"""Run one of Spliced's scripts as if a person had started it, for the tests: python asperson.py <pid of the test run> <script> [args].
+
+The tests may themselves be run by an AI (an agent's shell, a person's Claude Code), and Spliced then rightly takes every
+delete in them for the AI's. Here what is above the test run doesn't count, and only that: an AI program the test itself puts
+between (a stand-in called claude) is still found. This is a file of the tests, never of the package: nothing a person or an AI
+sets makes Spliced itself do this (spliced/person.py)."""
+import os, runpy, sys
+
+run, script = int(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, os.path.dirname(os.path.abspath(script)))
+import person  # noqa: E402
+
+_all = person.processes
+person.processes = lambda: {pid: p for pid, p in _all().items() if pid != run}
+sys.argv = sys.argv[2:]
+runpy.run_path(script, run_name="__main__")

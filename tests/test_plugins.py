@@ -51,7 +51,7 @@ class Commands(unittest.TestCase):
             boards = f.read()
         before = sorted(os.path.relpath(os.path.join(d, x), self.root) for d, _, fs in os.walk(self.root) for x in fs if ".cache" not in d)
         tries = [("board", "delete", "Fixture board"), ("board", "apply", "-"),
-                 ("reference", "remove", "demo-one", "--yes"), ("uploads", "rm", "f1x7u0"), ("profile", "remove", "calm")]
+                 ("reference", "remove", "demo-one", "--yes"), ("uploads", "rm", "f1x7u0"), ("profile", "remove", "calm"), ("delete", "all", "--yes")]
         for args in tries:
             with self.subTest(args):
                 r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, *args], capture_output=True, text=True, timeout=120,

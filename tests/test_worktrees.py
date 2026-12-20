@@ -94,7 +94,7 @@ class TrashOfAWorktree(WorktreeCase):
         self.cli(self.wt, "film", "new", "second", "--board", "Fixture board")
         self.render = os.path.join(self.main, "remotion", "out", "second-v1.mp4")
         shutil.copy(os.path.join(self.main, "remotion", "out", "demo-v1.mp4"), self.render)
-        self.cli(self.wt, "film", "delete", "second")
+        self.assertEqual(support.at_keyboard(self.wt, "film", "delete", "second").returncode, 0)
         self.assertFalse(os.path.exists(self.render))
         self.assertFalse(os.path.exists(os.path.join(self.wt, ".trash")))
 
@@ -122,7 +122,7 @@ class TrashOfAWorktree(WorktreeCase):
         marker = os.path.join(self.main, "spliced.json")
         os.rename(marker, marker + ".away")   # (as before the branch is merged)
         self.cli(self.wt, "film", "new", "second", "--board", "Fixture board")
-        self.cli(self.wt, "film", "delete", "second")
+        self.assertEqual(support.at_keyboard(self.wt, "film", "delete", "second").returncode, 0)
         self.assertTrue(os.path.isdir(os.path.join(self.wt, ".trash")))
         self.assertIn("second", self.cli(self.wt, "trash"))
         os.rename(marker + ".away", marker)
@@ -137,7 +137,7 @@ class TrashOfAWorktree(WorktreeCase):
         os.rename(marker + ".away", marker)
 
     def test_what_the_main_checkout_deletes_is_its_own(self):
-        self.cli(self.main, "film", "delete", "demo")
+        self.assertEqual(support.at_keyboard(self.main, "film", "delete", "demo").returncode, 0)
         self.assertIn("The trash is empty.", self.cli(self.wt, "trash"))
         self.cli(self.main, "trash", "restore", "demo")
 
@@ -168,7 +168,7 @@ class ProfileStoreInMain(WorktreeCase):
 
     def test_a_removed_profile_stays_with_the_main_checkout_and_comes_back(self):
         self.cli(self.wt, "profile", "new", "Acme house")
-        self.cli(self.wt, "profile", "remove", "acme-house")
+        self.assertEqual(support.at_keyboard(self.wt, "profile", "remove", "acme-house").returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(self.main, "profiles", "acme-house")))
         self.assertTrue(os.path.isdir(os.path.join(self.main, ".trash")), "removing the worktree doesn't lose it")
         self.assertIn("Acme house", self.cli(self.wt, "trash"))
@@ -292,7 +292,10 @@ class Family(WorktreeCase):
         self.ok(self.wt, "board", "brief", "Fixture board", "--news", "changed in lisbon")
         out = self.ok(self.main, "board", "boards")
         self.assertIn("'Fixture board' is newer in lisbon · new-film", out)
-        self.ok(self.main, "board", "bring", "Fixture board", "--from", "lisbon", "--replace")
+        bring = ("board", "bring", "Fixture board", "--from", "lisbon", "--replace")
+        self.assertNotEqual(self.run_cli(self.main, *bring).returncode, 0, "it deletes this workspace's own, which is the person's to do")
+        self.assertNotEqual((self.board(self.main, "Fixture board").get("brief") or {}).get("news"), "changed in lisbon")
+        self.assertEqual(support.at_keyboard(self.main, *bring, SPLICED_OFFLINE="1").returncode, 0)
         self.assertEqual(self.board(self.main, "Fixture board")["brief"]["news"], "changed in lisbon")
         self.assertNotIn("newer in", self.ok(self.main, "board", "boards"))
         r = self.run_cli(self.main, "board", "bring", "Fixture board")
@@ -350,14 +353,17 @@ class Family(WorktreeCase):
         import time; time.sleep(1.1)   # (updated is to the second)
         self.ok(self.wt, "profile", "learn", "acme", "warmer")
         self.assertIn("newer in lisbon · new-film", self.ok(self.main, "profile"))
-        self.ok(self.main, "profile", "bring", "acme", "--from", "lisbon", "--replace")
+        bring = ("profile", "bring", "acme", "--from", "lisbon", "--replace")
+        self.assertNotEqual(self.run_cli(self.main, *bring).returncode, 0, "it deletes this workspace's own, which is the person's to do")
+        self.assertNotIn("warmer", self.ok(self.main, "profile", "show", "acme"))
+        self.assertEqual(support.at_keyboard(self.main, *bring, SPLICED_OFFLINE="1").returncode, 0)
         self.assertIn("warmer", self.ok(self.main, "profile", "show", "acme"))
-        r = self.run_cli(self.main, "profile", "remove", "nope")
+        r = support.at_keyboard(self.main, "profile", "remove", "nope")
         self.assertNotEqual(r.returncode, 0)
 
     def test_another_workspaces_profile_cant_be_removed_from_here(self):
         self.ok(self.wt, "profile", "new", "Acme")
-        r = self.run_cli(self.main, "profile", "remove", "acme")
+        r = support.at_keyboard(self.main, "profile", "remove", "acme")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("remove it there", r.stdout + r.stderr)
         self.assertTrue(os.path.isfile(os.path.join(self.wt, "profiles", "acme", "profile.json")))

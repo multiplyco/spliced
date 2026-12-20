@@ -95,7 +95,8 @@ class Profiles(unittest.TestCase):
         code, out = self.cli("profile", "motion", "soft-glass", "--base", "wobbly")
         self.assertNotEqual(code, 0)
         self.assertIn("the base is one of", out)
-        code, out = self.cli("profile", "remove", "soft-glass")
+        r = support.at_keyboard(self.root, "profile", "remove", "soft-glass")
+        code, out = r.returncode, r.stdout
         self.assertEqual(code, 0, out)
         self.assertFalse(os.path.exists(os.path.join(self.root, "profiles", "soft-glass")))
         kept = os.path.join(self.root, ".trash")

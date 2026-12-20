@@ -14,8 +14,8 @@ profiles what they hold. They show its scenes as missing, and come back whole if
 Nothing is deleted for good. Everything removed goes to the project's trash (trash.py: `spliced trash`), with what was
 there and where. restore puts the newest of that name back where it was.
 
---dry-run only says what would go. Without --yes, remove asks at the keyboard (an agent passes --yes once the person
-agreed; the MCP tool reference_remove needs confirm: true for that).
+--dry-run only says what would go. A person at their keyboard is asked, unless they pass --yes. Anyone else (an AI, a
+script) gets a question filed for the person, on a card in Spliced, --yes or not (asks.py).
 """
 import json, os, re, sys
 
@@ -319,20 +319,16 @@ def main(a):
             r = restore(rest[0])
             return print(f"Put back {r['title']} ({r['slug']}): its {r['scenes']} scene{'s are' if r['scenes'] != 1 else ' is'} in the library again, "
                          "and boards, films and moments that use them find them.")
-        if "--dry-run" not in flags:
-            plugins.no_deleting()
         p = plan(rest[0])
         print(say_plan(p))
         if "--dry-run" in flags:
             return print(f"\nNothing was removed (--dry-run). Remove it with: {paths.CLI} reference remove {p['slug']}")
         if p["busy"]:
             sys.exit(1)
-        if not ({"--yes", "-y"} & flags):
-            if not sys.stdin.isatty():
-                sys.exit(f"\nNothing was removed. Removing a film is the person's call: run it at your own keyboard, or pass --yes "
-                         f"once they have agreed ({paths.CLI} reference remove {p['slug']} --yes).")
-            if input(f"\nRemove {p['slug']}? It goes to the project's trash, and can be put back. [y/N] ").strip().lower() not in ("y", "yes"):
-                return print("Left as it is.")
+        import asks
+        print()
+        if not asks.agreed([("reference", p["slug"])], yes=bool({"--yes", "-y"} & flags)):   # (an AI's: a question for the person, in the app)
+            return
         r = remove(p["slug"], by=paths.env("BY", "command line"))
     except Refused as e:
         sys.exit(f"Spliced: {e}")

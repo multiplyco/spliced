@@ -48,7 +48,7 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 | `film_cut` | A film made as a cut: see it, or add, trim, move or drop a scene |
 | `film_take` | A scene's takes in a cut (or a sound track's): list them, add one with what made it, choose the one that plays |
 | `film_rename` | Give a film another title (its folder keeps its name) |
-| `film_delete` | Delete a film, to the project's trash. It says what would go first, and deletes only once you've said yes |
+| `film_delete` | Ask to delete a film. `confirm` false only says what would go; `confirm` true [asks you on a card in Spliced](trash.md#your-ai-asks-first) |
 | `film_status` | A film beat by beat: each beat's window, status, references and open notes, and its renders |
 | `film_compile` | Build a HyperFrames film from its `film.json`; with no film, the scene types and moves it can use |
 | `film_edit` | Change a `film.json` film in small steps (set, retime, move, add, remove), all or none, then rebuild it. A locked scene is refused until you say yes |
@@ -73,10 +73,11 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 | Tool | What it does |
 | --- | --- |
 | `reference_add` | Queue reference films from links or file paths |
-| `reference_remove` | Take a reference film out of the library, with its scenes. With `confirm` false it only says what would go and where it is still used; `confirm` true removes it, once the person has said yes |
+| `reference_remove` | Take a reference film out of the library, with its scenes. With `confirm` false it only says what would go and where it is still used; `confirm` true [asks you on a card in Spliced](trash.md#your-ai-asks-first) |
 | `reference_restore` | Put a removed reference film back |
+| `delete` | Ask to delete films, storyboards, collections, reference films, uploads, profiles or skills, all in one question. Nothing goes until you click yes [on the card in Spliced](trash.md#your-ai-asks-first). With nothing named: what waits, and what you said last |
 | `trash` | What was deleted and can be put back, with its size, when and by whom |
-| `trash_restore` | Put one deleted thing back where it was. There is no tool to empty the trash: that is yours |
+| `trash_restore` | Put one deleted thing back where it was. No tool empties the trash |
 | `import_folder` | Look inside a folder you already have, and bring it in |
 | `imports` | The import queue: list, pick up the next job, report it done |
 | `uploads` | Uploaded images, GIFs and clips: the ones not read yet, and storing a reading |

@@ -10,7 +10,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const icon = (n) => window.icon(n);
-const ICONS = { film: "film", board: "clapperboard", collection: "images", upload: "image", reference: "library-big", profile: "palette", skill: "sparkles" };
+const ICONS = { film: "film", board: "clapperboard", collection: "images", upload: "image", reference: "library-big", profile: "palette", skill: "sparkles", boards: "clapperboard", uploads: "image" };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e5 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const things = (n) => `${n} thing${n === 1 ? "" : "s"}`;

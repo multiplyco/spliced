@@ -50,6 +50,35 @@ def project(test):
     return root
 
 
+def as_person(script):
+    """How to start one of Spliced's scripts as a person would, whoever runs the tests (asperson.py): the start of a command line."""
+    return [sys.executable, os.path.join(HERE, "asperson.py"), str(os.getpid()), os.path.join(TOOLS, script)]
+
+
+def at_keyboard(root, *args, answer="y", under=(), **extra):
+    """A `spliced` command typed by a person in a terminal of their own, who answers what it asks. What subprocess.run returns,
+    with everything said in stdout. `under`: a program that runs the command instead of the person (a stand-in for an AI)."""
+    import cli, person, pty, subprocess
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_")) and k not in person.SIGNS}
+    argv = [*under, *as_person(cli.COMMANDS[args[0]][0]), *args[1:]]
+    ours, theirs = pty.openpty()
+    p = subprocess.Popen(argv, stdin=theirs, stdout=theirs, stderr=theirs, cwd=root, start_new_session=True, env={**env, "SPLICED_PROJECT": root, **extra})
+    os.close(theirs)
+    os.write(ours, (answer + "\n").encode())
+    out = b""
+    while True:
+        try:
+            got = os.read(ours, 65536)
+        except OSError:   # (Linux says it this way when the other end closes)
+            break
+        if not got:
+            break
+        out += got
+    os.close(ours)
+    code = p.wait(timeout=60)
+    return subprocess.CompletedProcess(argv, code, out.decode("utf-8", "replace").replace("\r\n", "\n"), "")
+
+
 def fake_npm(bin_dir):
     """A stand-in for npm in bin_dir: `npm ci|install` in a folder puts every package its package.json lists (or just
     remotion) in node_modules/, as the real one would."""

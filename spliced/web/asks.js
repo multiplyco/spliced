@@ -1,6 +1,7 @@
 /* What the person's AI asked to delete (asks.py): a card that lists every thing and waits for their click. Nothing goes before
    it, and only what the card shows goes after it. Requests that come while it is open join it: one question, not twenty. Each
-   thing says when it was asked for, and one nobody answered for an hour goes by itself.
+   thing says when it was asked for, and one nobody answered for an hour goes by itself. The card never outlives the question:
+   when the server says nothing waits it goes, whatever was drawn before, and while it is up it asks the server again now and then.
 
      Asks.load()           read what waits (GET /api/asks) and show it; the event {type: "asks"} calls it
      SP.slot("asks", fn)   fn(card) -> true when a plug-in put the card in a place of its own (a chat); else it floats here.
@@ -18,12 +19,12 @@ const key = (list) => list.map((x) => `${x.kind}:${x.name}:${x.at}`).join("\n");
 const ago = (at) => { const m = Math.floor((Date.now() / 1000 - at) / 60); return m < 1 ? "just now" : `${m} min ago`; };
 const clock = (at) => new Date(at * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
-let card = null, shown = "", busy = false;
+let card = null, shown = "", waits = [], busy = false, turn = 0;   // (shown: what the card was drawn for, "" to draw it again; waits: that list)
 
 async function call(path, body) {
   const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || "Spliced didn't answer");
+  if (!r.ok) throw Object.assign(new Error(j.error || "Spliced didn't answer"), { answered: true });
   return j;
 }
 
@@ -48,7 +49,12 @@ function question(list, empty) {
       busy = false;
       paint(j.asks);
       if (yes) tell(j.done, empty);
-    } catch (e) { busy = false; buttons.forEach((b) => (b.disabled = false)); SP.toast(`Nothing was deleted: ${e.message}`, { kind: "error", ms: 6000 }); }
+    } catch (e) {   // (no reply at all: it may have been done, so don't say that it wasn't)
+      busy = false;
+      buttons.forEach((b) => (b.disabled = false));
+      SP.toast(e.answered || !yes ? `Nothing was deleted: ${e.message}` : "Spliced didn't answer, so this may or may not be deleted. If it still waits for your yes, the card stays", { kind: "error", ms: 6000 });
+    }
+    load();   // (what came while this was being answered wasn't drawn)
   };
   $('[data-a="no"]', el).onclick = () => answer(false);
   $('[data-a="yes"]', el).onclick = () => answer(true);
@@ -57,6 +63,7 @@ function question(list, empty) {
 
 function tell(done, empty) {
   const bad = done.filter((x) => x.error), ok = done.filter((x) => !x.error);
+  if (!done.length) return SP.toast("Nothing was deleted: this question was already over", { ms: 6000 });
   if (bad.length) SP.toast(`${bad[0].title} wasn't deleted: ${bad[0].error}${bad.length > 1 ? `. ${things(bad.length - 1)} more weren't either` : ""}`, { kind: "error", ms: 8000 });
   else if (empty) SP.toast(`${things(ok.length)} deleted for good`, { kind: "done", ms: 3200 });
   else if (ok.length === 1) window.Trash.said(ok[0].title, ok[0].trash);
@@ -70,8 +77,9 @@ function place(el) {
 
 function paint(list) {
   list ||= [];
-  if (busy || (key(list) === shown && (!list.length || card?.isConnected))) return;
+  if (list.length ? busy || (key(list) === shown && card?.isConnected) : !card) return;   // (nothing waits: the card goes, always)
   shown = key(list);
+  waits = list;
   card?.remove();
   card = null;
   if (!list.length) { place(null); return; }
@@ -86,14 +94,20 @@ function paint(list) {
   }
 }
 
+/** True when the server answered. Of answers that overlap only the one asked for last counts: an older one says what was so before. */
 async function load() {
-  try { paint((await call("/api/asks")).things); } catch { /* the next event asks again */ }
+  const mine = ++turn;
+  try {
+    const j = await call("/api/asks");
+    if (mine === turn) paint(j.things);
+    return true;
+  } catch { return false; }   // (the next event asks again, and so does the timer below while a card is up)
 }
 
-setInterval(() => {   // (the times as they pass, and a question that is too old off the card)
-  const times = [...(card?.querySelectorAll("time[data-at]") || [])];
-  for (const t of times) t.textContent = ago(+t.dataset.at);
-  if (times.some((t) => Date.now() / 1000 - t.dataset.at >= 3600)) load();
+setInterval(async () => {   // while a card is up: the times as they pass, and whether it still waits. One too old goes, answer or no answer
+  if (!card) return;
+  for (const t of card.querySelectorAll("time[data-at]")) t.textContent = ago(+t.dataset.at);
+  if (!(await load())) paint(waits.filter((x) => Date.now() / 1000 - x.at < 3600));
 }, 20000);
 
 return { load, again: () => { shown = ""; load(); } };

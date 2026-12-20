@@ -3147,17 +3147,32 @@ _MADE = re.compile(r"^(\S.*\.(?:mp4|mov|webm|m4v))  \(v\d+", re.M)   # the line 
 _DONE_OF = [re.compile(r"(\d{1,3}(?:\.\d+)?)\s*%"), re.compile(r"\b(\d+)\s*/\s*(\d+)\b")]
 
 
+def _job_log(j):
+    """The text of a background render's log, its last 200 KB: only a plain file of its own in
+    RENDER_JOBS, whatever path the job's record names. The record is a file in the project, which anything that could
+    write there could point at another file (a key), and the app and the connector show what a log says."""
+    name = os.path.basename(str(j.get("log") or ""))
+    if not re.fullmatch(r"[\w.-]+\.log", name):
+        return ""
+    try:
+        fd = os.open(os.path.join(RENDER_JOBS, name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return ""
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            return ""
+        f.seek(max(0, st.st_size - 200000))
+        return f.read().decode("utf-8", errors="replace")
+
+
 def render_progress(slug):
     """The film's last background render as the app follows it: render_job plus `progress` (0 to 1, or None when
     its log doesn't say), `said` (its last line) and, once it has finished, `file` (the video it made)."""
     j = render_job(slug)
     if not j:
         return None
-    try:
-        with open(os.path.join(ROOT, j["log"]), errors="replace") as f:
-            text = f.read()[-20000:]
-    except (OSError, KeyError):
-        text = ""
+    text = _job_log(j)[-20000:]
     lines = [l.strip() for l in text.replace("\r", "\n").splitlines() if l.strip()]
     prog = None
     for l in reversed(lines[-30:]):   # the newest line that says how far it is: "45%", or "135/300" frames
@@ -3371,11 +3386,7 @@ def cmd_render_status(a):
         return
     says = {"running": "still rendering", "done": "finished", "failed": f"failed (exit {j.get('exit')})", "lost": "stopped without finishing (its process is gone)"}[j["state"]]
     print(f"{a.slug}: render {j['id']} {says}. Started {j['started']}" + (f", ended {j['ended']}" if j.get("ended") else "") + (f"  ({' '.join(j['args'])})" if j.get("args") else ""))
-    try:
-        with open(os.path.join(ROOT, j["log"])) as f:
-            tail = [l.rstrip() for l in f.read().replace("\r", "\n").splitlines() if l.strip()][-(40 if j["state"] != "running" else 6):]
-    except OSError:
-        tail = []
+    tail = [l.rstrip() for l in _job_log(j).replace("\r", "\n").splitlines() if l.strip()][-(40 if j["state"] != "running" else 6):]
     if tail:
         print("\n" + "\n".join(tail))
     if j["state"] in ("failed", "lost"):

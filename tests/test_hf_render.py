@@ -136,6 +136,36 @@ class HyperFramesRender(unittest.TestCase):
         self.assertIn("finished", st.stdout, st.stdout + st.stderr)
         self.assertTrue(os.path.isfile(os.path.join(self.film, "renders", "teaser-v1-open.mp4")))
 
+    def test_a_renders_record_cant_show_another_file(self):
+        """The log a background render's record names is read only from its own folder, as a plain file: the record is in
+        the project, and the app and the connector show what the log says."""
+        r = self.cli("film", "render", "teaser", "--background")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for _ in range(200):
+            st = self.cli("film", "render-status", "teaser")
+            if "finished" in st.stdout:
+                break
+            time.sleep(0.2)
+        secret = os.path.join(os.path.dirname(self.root), "id")
+        with open(secret, "w") as f:
+            f.write("a secret key\n")
+        jobs = os.path.join(self.root, ".cache", "renders")
+        record = os.path.join(jobs, "teaser.json")
+        with open(record) as f:
+            j = json.load(f)
+        os.symlink(secret, os.path.join(jobs, "teaser-link.log"))
+        for log in (secret, os.path.relpath(secret, self.root), ".cache/renders/teaser-link.log"):
+            with open(record, "w") as f:
+                json.dump({**j, "log": log}, f)
+            st = self.cli("film", "render-status", "teaser")
+            self.assertNotIn("a secret key", st.stdout, log)
+            code = "import film; print(film.render_progress('teaser'))"
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_", "HYPERFRAMES_"))}
+            got = subprocess.run([sys.executable, "-c", code], cwd=self.root, capture_output=True, text=True, timeout=60,
+                                 env={**env, "SPLICED_OFFLINE": "1", "SPLICED_PROJECT": self.root, "PYTHONPATH": support.TOOLS})
+            self.assertEqual(got.returncode, 0, got.stderr)
+            self.assertNotIn("a secret key", got.stdout + got.stderr, log)
+
     def test_a_film_that_isnt_there_is_said_plainly(self):
         r = self.cli("film", "render", "nope")
         self.assertNotEqual(r.returncode, 0)

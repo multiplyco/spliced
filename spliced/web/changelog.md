@@ -30,6 +30,21 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.19.0 2026-12-20 -->
+
+## Films render on a newer Chrome
+2026-12-19
+*Both engines render with a newer Chrome; an existing Remotion project moves when you upgrade it.*
+
+HyperFrames films now render with Chrome 158.0.8127.107, through HyperFrames 0.10.52. The first HyperFrames render
+after updating Spliced downloads that Chrome once, about 100 MB, and every render after uses it. A new project's
+Remotion is now 4.0.550, which renders with Chrome 158 instead of 149.
+
+A project that already exists keeps its own Remotion until you upgrade it, and Setup and `spliced kit` say so when it
+is older than the kit's. To upgrade it, run this in the project folder:
+`cd remotion && npx remotion upgrade --version=4.0.550 --skip-skills`. Its next render then downloads Remotion's
+newer Chrome once.
+
 <!-- release 1.18.0 2026-12-19 -->
 
 ## What's new is short, and tips wait a moment

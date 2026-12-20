@@ -758,7 +758,7 @@ class ThreeD(unittest.TestCase):
         self.assertIn('"type": "model"', hfguide.scene("model"))
 
 
-@unittest.skipUnless(HFCLI, "set HYPERFRAMES_CLI to a hyperframes binary (npm i hyperframes@0.10.0) to lint the output")
+@unittest.skipUnless(HFCLI, "set HYPERFRAMES_CLI to a hyperframes binary (npm i hyperframes@<hfcli.VERSION>) to lint the output")
 class Lint(unittest.TestCase):
     """What the compiler writes passes HyperFrames' own lint: the specimen holds every scene type and move."""
 

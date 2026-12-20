@@ -43,7 +43,7 @@ import argparse, datetime, json, os, re, shutil, signal, subprocess, sys, tempfi
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BRIEFS = os.path.join(REPO, "scripts", "token_bench_briefs.json")
-HF = "hyperframes@0.10.0"
+HF = "hyperframes@0.10.52"
 TIMEOUT = 60 * 60
 TOLERANCE = 0.2
 # the HyperFrames CLI's own switches: no telemetry, no update check, no skills installed anywhere; npx asks nothing

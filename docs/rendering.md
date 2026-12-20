@@ -152,7 +152,7 @@ The plan is then the film's scenes in Studio. Spliced never writes over a scene 
 
 ## Render a HyperFrames film
 
-`spliced film render` renders a HyperFrames film the same way as any other, with the HyperFrames command line. It needs Node.js 22 or newer; the first render fetches HyperFrames itself (version 0.10.0) and the Chrome it renders with, with its usage reports and update checks switched off. `spliced setup` gets both ready before the first render. `spliced doctor` says whether this machine can, and gives the command for Node.js 22 when it is missing.
+`spliced film render` renders a HyperFrames film the same way as any other, with the HyperFrames command line. It needs Node.js 22 or newer; the first render fetches HyperFrames itself (version 0.10.52) and the Chrome it renders with, with its usage reports and update checks switched off. `spliced setup` gets both ready before the first render. `spliced doctor` says whether this machine can, and gives the command for Node.js 22 when it is missing.
 
 ```bash
 spliced film render teaser                              # the whole film, as a quick draft

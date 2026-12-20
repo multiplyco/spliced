@@ -74,7 +74,7 @@ A collection is a set of scenes you gather because they share a look, a client o
 - **+** beside **Collections** starts one.
 - On a card, the pictures button saves the scene to a collection, or makes a new one. You can also drag the card onto a collection in the sidebar, or press <kbd>S</kbd> with the scene open.
 - A moment's card has the same button, to save that exact frame.
-- A collection opens as the Library with only its scenes, newest first, so filters and sorting work the same. **⋯** beside its name copies it for your AI, renames it or deletes it. Deleting a collection leaves its scenes in the Library.
+- A collection opens as the Library with only its scenes, newest first, so filters and sorting work the same. **⋯** beside its name copies it for your AI, renames it or deletes it. Deleting a collection leaves its scenes in the Library, and the [trash](trash.md) keeps the collection.
 
 **Copy for your AI** (in that menu, or <kbd>⌘K</kbd> while the collection is open) hands the collection over as the look to aim for: your AI reads it with `spliced board collection "<name>"`.
 
@@ -105,7 +105,7 @@ A sheet says what goes and where the film is still used, before anything happens
 
 Press **Remove film** and its scenes leave the Library at once, in every open tab. Storyboards, films and moments are not changed: a storyboard shows a borrowed scene as missing, and a moment says it is not in the library. `library/STYLES.md` is yours to edit by hand.
 
-Nothing is deleted for good. Spliced moves everything it took to `.cache/removed/<film>-<time>/`, and **Undo** on the message that follows, or `spliced reference restore <film>`, puts it all back where it was, so the boards and films that used it find their scenes again. Delete that folder to free the space.
+Nothing is deleted for good. It all goes to the [trash](trash.md), and **Undo** on the message that follows, **Restore** in Settings, Trash, or `spliced reference restore <film>` puts it back where it was, so the boards and films that used it find their scenes again.
 
 ```bash
 spliced reference remove launch-film --dry-run    # what would go, and where it is still used

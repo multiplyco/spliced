@@ -112,6 +112,15 @@ class ProfileStoreInMain(WorktreeCase):
             f.write("made in the worktree\n")
         return d
 
+    def test_a_removed_profile_stays_with_the_main_checkout_and_comes_back(self):
+        self.cli(self.wt, "profile", "new", "Acme house")
+        self.cli(self.wt, "profile", "remove", "acme-house")
+        self.assertFalse(os.path.exists(os.path.join(self.main, "profiles", "acme-house")))
+        self.assertTrue(os.path.isdir(os.path.join(self.main, ".trash")), "removing the worktree doesn't lose it")
+        self.assertIn("Acme house", self.cli(self.wt, "trash"))
+        self.cli(self.wt, "trash", "restore", "acme-house")
+        self.assertTrue(os.path.isfile(os.path.join(self.main, "profiles", "acme-house", "profile.json")))
+
     def test_a_profile_made_in_a_worktree_is_the_main_checkouts(self):
         self.cli(self.wt, "profile", "new", "Acme house", "--motion", "material")
         self.assertTrue(os.path.isfile(os.path.join(self.main, "profiles", "acme-house", "profile.json")))

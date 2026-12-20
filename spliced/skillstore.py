@@ -9,7 +9,7 @@ Nothing from outside goes straight into the project. It is staged first, in .cac
 archive is unpacked there (never a path that leaves the folder, never a link, within a size), a repository is read
 there, a folder is copied there. The page then shows what it is, its files and the scripts it brings, with a word on
 trust, and only Install copies the chosen skills in. Where each came from is written in .claude/skills/.sources.json.
-A skill that is removed, or replaced by a new copy, goes to .cache/skills-removed/<time>/ first, so nothing a person
+A skill that is removed, or replaced by a new copy, goes to the project's trash first, so nothing a person
 had is lost.
 
 Online only when the person asks: a GitHub download (codeload.github.com, kept ten minutes), a skills.sh search.
@@ -194,19 +194,18 @@ def detail(project, name):
     return {**one, "text": _read(os.path.join(folder, "SKILL.md")), "files": [{"path": r, "size": s} for r, s in files]}
 
 
-def _put_away(project, name):
-    """Move a skill of the project's out of the way, to .cache/skills-removed/<time>/: the project path it went to."""
-    to = os.path.join(project, ".cache", "skills-removed", time.strftime("%Y%m%d-%H%M%S"), name)
-    os.makedirs(os.path.dirname(to), exist_ok=True)
-    if os.path.exists(to):
-        to += "-" + secrets.token_hex(2)
-    shutil.move(os.path.join(_dir(project), name), to)
-    return os.path.relpath(to, project).replace(os.sep, "/")
+def _put_away(project, name, by="someone"):
+    """Move a skill of the project's out of the way, to the project's trash (trash.py): the entry it became."""
+    import trash
+    try:
+        return trash.put("skill", name, title(name), [os.path.join(_dir(project), name)], {"source": _sources(project).get(name)}, by=by, root=project)
+    except trash.Refused as e:
+        raise Refused(str(e))
 
 
-def remove(project, name):
-    """Take a skill out of the project, kept in .cache/skills-removed/. Spliced's own can't be: `spliced setup`
-    would put them back, and the films need them."""
+def remove(project, name, by="someone"):
+    """Take a skill out of the project, to its trash. Spliced's own can't be: `spliced setup` would put them back, and
+    the films need them."""
     if not NAME.match(name or ""):
         raise KeyError(name)
     if name in _shipped():
@@ -214,11 +213,25 @@ def remove(project, name):
     name = next((n for n in (os.listdir(_dir(project)) if os.path.isdir(_dir(project)) else []) if n == name), None)   # as the folder has it
     if not name or not os.path.isfile(os.path.join(_dir(project), name, "SKILL.md")):
         raise KeyError(name)
-    kept = _put_away(project, name)
+    e = _put_away(project, name, by)
     src = _sources(project)
     if src.pop(name, None) is not None:
         _write_sources(project, src)
-    return {"name": name, "kept": kept}
+    return {"name": name, "kept": e["kept"], "trash": e["id"]}
+
+
+def untrash(e, state):
+    """A removed skill put back (trash.restore). Refused when there is a skill of its name again."""
+    import trash
+    name, project = str(e["name"]), e["root"] or trash.paths.ROOT
+    if not NAME.match(name):
+        raise trash.Refused(f"{name!r} isn't a skill's name")
+    if os.path.lexists(os.path.join(_dir(project), name)):
+        raise trash.Refused(f"there is a skill called {title(name)} again, so the removed one stays in the trash. Remove the new one first, then restore this one")
+    trash.put_back(e)
+    if e["data"].get("source") is not None:
+        _write_sources(project, {**_sources(project), name: e["data"]["source"]})
+    return {}
 
 
 def restore_builtin(project):
@@ -502,7 +515,7 @@ def stage_folder(project, folder, home=None, others=None):
 
 def install(project, token, names, replace=False):
     """Copy staged skills into the project. A skill of the same name already here is left unless `replace`; then it is
-    kept in .cache/skills-removed/ first. Returns {installed: [names], skipped: [{name, why}]}."""
+    kept in the project's trash first. Returns {installed: [names], skipped: [{name, why}]}."""
     if not re.fullmatch(r"[0-9a-f]{16}", str(token or "")):
         raise Refused("Nothing is waiting to be installed: try again")
     root = _stage_root(project)

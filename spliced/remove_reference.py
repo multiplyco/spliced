@@ -11,26 +11,25 @@ remove says what goes and where the film is still used, asks (unless --yes), the
 Nothing that uses it is changed: boards keep their beats, films in production their references, moments, reviews and
 profiles what they hold. They show its scenes as missing, and come back whole if the film is put back.
 
-Nothing is deleted for good. Everything removed is moved to .cache/removed/<film>-<time>/, beside removed.json (what
-was there, and where). restore puts the newest of those back where it was. Delete the folder to free the space.
+Nothing is deleted for good. Everything removed goes to the project's trash (trash.py: `spliced trash`), with what was
+there and where. restore puts the newest of that name back where it was.
 
 --dry-run only says what would go. Without --yes, remove asks at the keyboard (an agent passes --yes once the person
 agreed; the MCP tool reference_remove needs confirm: true for that).
 """
-import datetime, json, os, re, shutil, sys
+import json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 import plugins  # noqa: E402
+import trash  # noqa: E402
 
 ROOT = paths.ROOT
-REMOVED = os.path.join(paths.CACHE, "removed")
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 PLAN_FILES = ("storyboard.json", "film.json", "STORYBOARD.md", "review.json", "BRIEF.md")   # where a film in production names its references
 
 
-class Refused(ValueError):
-    """The removal or the restore can't go ahead: said in a sentence."""
+Refused = trash.Refused   # the removal or the restore can't go ahead: said in a sentence
 
 
 def _tsv():
@@ -224,98 +223,57 @@ def plan(slug):
     }
 
 
-def _move(src, home):
-    """Move a project file or folder into a removal's folder, under the same project-relative path."""
-    dst = os.path.join(home, "files", paths.rel(src))
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    shutil.move(src, dst)
-    return paths.rel(src)
-
-
 def remove(slug, by="someone"):
-    """Take the film out of the library (see the module's help). Returns the plan, with `kept` (where it all went) and
-    `restore` (the command that puts it back)."""
+    """Take the film out of the library (see the module's help). Returns the plan, with `trash` (its id there), `kept`
+    (where it all went) and `restore` (the command that puts it back)."""
     p = plan(slug)
     slug = p["slug"]
     if p["busy"]:
         raise Refused(f"{slug} is still being imported (import {', '.join(p['busy'])}): cancel it first "
                       f"({paths.CLI} imports cancel {p['busy'][0]}), then remove it")
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    home = os.path.join(REMOVED, f"{slug}-{stamp}")
-    n = 1
-    while os.path.exists(home):
-        n += 1
-        home = os.path.join(REMOVED, f"{slug}-{stamp}-{n}")
-    os.makedirs(home)
     head, rows = _tsv()
     row = next((r for r in rows if r and r[0] == slug), None)
-    moved = []
-    note = {"slug": slug, "title": p["title"], "at": datetime.datetime.now().isoformat(timespec="seconds"), "by": by,
-            "row": row, "row_at": rows.index(row) if row else None, "moved": moved, "scenes": p["scenes"],
-            "indexed": slug in {f.get("slug") for f in (_load(paths.LIBRARY_JSON, {}) or {}).get("films", []) if isinstance(f, dict)}}
     import importer
-    try:
-        if p["breakdown"]:
-            moved.append(_move(os.path.join(paths.REFS, slug), home))
-        if p["file"]:
-            moved.append(_move(paths.resolve(p["file"]), home))
-        for jid in p["jobs"]:
-            if os.path.exists(importer.path(jid)):
-                moved.append(_move(importer.path(jid), home))
-    finally:   # what was moved is written down even if a move failed half way, so restore can put it back
-        with open(os.path.join(home, "removed.json"), "w") as f:
-            json.dump(note, f, indent=1, ensure_ascii=False)
+    files = ([os.path.join(paths.REFS, slug)] if p["breakdown"] else []) + ([paths.resolve(p["file"])] if p["file"] else [])
+    files += [importer.path(jid) for jid in p["jobs"] if os.path.exists(importer.path(jid))]
+    data = {"row": row, "row_at": rows.index(row) if row else None, "scenes": p["scenes"],
+            "indexed": slug in {f.get("slug") for f in (_load(paths.LIBRARY_JSON, {}) or {}).get("films", []) if isinstance(f, dict)}}
+    e = trash.put("reference", slug, p["title"], files, data, by=by)
     if row:
         _write_tsv(head, [r for r in rows if r is not row])
     import build_library
     build_library.write_indexes()
-    return {**p, "kept": paths.rel(home), "restore": f"{paths.CLI} reference restore {slug}"}
-
-
-def removals(slug=None):
-    """What was removed and can be put back, newest first: [{slug, title, at, scenes, kept}]."""
-    out = []
-    for name in sorted(os.listdir(REMOVED)) if os.path.isdir(REMOVED) else []:
-        note = _load(os.path.join(REMOVED, name, "removed.json"))
-        if isinstance(note, dict) and SLUG.match(str(note.get("slug") or "")) and (slug is None or note["slug"] == slug):
-            out.append({"slug": note["slug"], "title": note.get("title") or note["slug"], "at": note.get("at") or "",
-                        "scenes": note.get("scenes") or 0, "kept": paths.rel(os.path.join(REMOVED, name)), "home": os.path.join(REMOVED, name)})
-    return sorted(out, key=lambda x: (x["at"], x["kept"]), reverse=True)
+    return {**p, "trash": e["id"], "kept": e["kept"], "restore": f"{paths.CLI} reference restore {slug}"}
 
 
 def restore(slug):
     """Put the newest removal of the film back where it was. Refused when the library has a film of that name again,
     or something new is where one of its files was."""
     slug = _check(slug)
-    gone = removals(slug)
-    if not gone:
-        raise Refused(f"nothing removed called {slug} to put back (.cache/removed/ has "
-                      + (", ".join(sorted({x['slug'] for x in removals()})) or "nothing") + ")")
-    home, slug = gone[0]["home"], gone[0]["slug"]   # (the name it was kept under: what is put back is what was taken)
-    note = _load(os.path.join(home, "removed.json"), {})
+    gone = trash.entries("reference")
+    e = next((x for x in gone if x["name"] == slug), None)
+    if not e:
+        raise Refused(f"nothing removed called {slug} to put back (the trash has "
+                      + (", ".join(sorted({x["name"] for x in gone})) or "no reference film") + ")")
+    r = untrash(e, None)
+    trash.done(e["id"])
+    return r
+
+
+def untrash(e, state):
+    """A removed film put back (trash.restore): its files, its row in references.tsv, and the indexes rebuilt with it."""
+    slug, note = _check(e["name"]), e["data"]
     head, rows = _tsv()
     if any(r and r[0] == slug for r in rows) or os.path.isdir(os.path.join(paths.REFS, slug)):
         raise Refused(f"the library has a film called {slug} again: rename it first ({paths.CLI} reference rename {slug} <new-name>), then restore")
-    back = []
-    for relp in note.get("moved") or []:
-        src = os.path.join(home, "files", relp)
-        if not os.path.exists(src):
-            continue
-        dst = paths.resolve(relp)
-        if os.path.exists(dst):
-            raise Refused(f"{relp} is there again, so the removed one can't go back: move it aside first")
-        back.append((src, dst))
-    for src, dst in back:
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.move(src, dst)
+    back = trash.put_back(e)
     if note.get("row"):   # back in its old place in the list
         at = note.get("row_at")
         rows.insert(at if isinstance(at, int) and 0 <= at <= len(rows) else len(rows), [str(x) for x in note["row"]])
         _write_tsv(head, rows)
-    shutil.rmtree(home, ignore_errors=True)
     import build_library
     build_library.write_indexes()
-    return {"slug": slug, "title": note.get("title") or slug, "scenes": note.get("scenes") or 0, "restored": [paths.rel(d) for _, d in back]}
+    return {"slug": slug, "title": e["title"], "scenes": note.get("scenes") or 0, "restored": back}
 
 
 # ---------- the command ----------
@@ -373,13 +331,13 @@ def main(a):
             if not sys.stdin.isatty():
                 sys.exit(f"\nNothing was removed. Removing a film is the person's call: run it at your own keyboard, or pass --yes "
                          f"once they have agreed ({paths.CLI} reference remove {p['slug']} --yes).")
-            if input(f"\nRemove {p['slug']}? It is kept in .cache/removed/ until you delete it there. [y/N] ").strip().lower() not in ("y", "yes"):
+            if input(f"\nRemove {p['slug']}? It goes to the project's trash, and can be put back. [y/N] ").strip().lower() not in ("y", "yes"):
                 return print("Left as it is.")
         r = remove(p["slug"], by=paths.env("BY", "command line"))
     except Refused as e:
         sys.exit(f"Spliced: {e}")
     print(f"\nRemoved {r['slug']}: its {r['scenes']} scene{'s are' if r['scenes'] != 1 else ' is'} out of the library.\n"
-          f"Kept in {r['kept']}/ until you delete it there. Put it back with: {r['restore']}")
+          f"It is in the trash ({r['kept']}/). Put it back with: {r['restore']}")
 
 
 if __name__ == "__main__":

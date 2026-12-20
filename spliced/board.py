@@ -50,6 +50,7 @@ import paths
 import plugins
 import profiles
 import toolbox_state as ts
+import trash
 
 def _url():
     """Where this project's app runs: SPLICED_URL, else what the running server wrote in .cache/server.json, else 8765."""
@@ -143,15 +144,26 @@ def run(ops, quiet=False):
         where = f"live ({info['live_tabs']} tab{'s' if info['live_tabs'] != 1 else ''} open)"
     else:
         try:
-            new, results, summary = ts.apply(ts.load(), ops, by=BY, known=ts.known_scenes())
-        except ts.OpError as e:
+            new, results, summary, kept = trash.change(ts.load(), ops, by=BY, known=ts.known_scenes())
+        except (ts.OpError, trash.Refused) as e:
             sys.exit(f"error: {e}")
         ts.save(new)
-        res = {"rev": new["rev"], "results": results, "summary": summary}
+        res = {"rev": new["rev"], "results": results, "summary": summary, "trash": [e["id"] for e in kept]}
         where = f"saved to state.json ({offline_note()})"
     if not quiet:
         print(f"{res['summary']}  [rev {res['rev']}, {where}]")
+        for t in res.get("trash") or []:
+            print(f"In the trash: put it back with {paths.CLI} trash restore {t}")
     return res
+
+
+def keep(ops):
+    """Operations Spliced itself made (what a deleted or a restored film changes), saved without a word: by the app when it
+    is running, so every open page follows."""
+    if server():
+        return post("/api/ops", {"by": BY, "client": "cli", "ops": ops})
+    new, _, _, _ = trash.change(ts.load(), ops, by=BY)
+    ts.save(new)
 
 
 def style_of(b):

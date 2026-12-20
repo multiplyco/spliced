@@ -98,8 +98,11 @@ class Profiles(unittest.TestCase):
         code, out = self.cli("profile", "remove", "soft-glass")
         self.assertEqual(code, 0, out)
         self.assertFalse(os.path.exists(os.path.join(self.root, "profiles", "soft-glass")))
-        kept = os.path.join(self.root, ".cache", "profiles-removed")
-        self.assertTrue(any(os.path.isdir(os.path.join(kept, d, "soft-glass")) for d in os.listdir(kept)), "a removed profile is kept first")
+        kept = os.path.join(self.root, ".trash")
+        self.assertTrue(any(os.path.isdir(os.path.join(kept, d, "files", "profiles", "soft-glass")) for d in os.listdir(kept)), "a removed profile is kept first")
+        code, out = self.cli("trash", "restore", "soft-glass")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([r["text"] for r in self.profile("soft-glass")["rules"]], ["Hold the end card two seconds"], "and comes back whole")
 
     def test_a_profile_changes_what_it_wants_of_its_base_motion(self):
         self.cli("profile", "new", "Calm")

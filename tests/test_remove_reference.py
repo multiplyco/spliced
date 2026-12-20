@@ -13,7 +13,7 @@ def tree(root):
     """Every file under root, relative, with its bytes: to tell a restore put back exactly what was there."""
     out = {}
     for d, _, files in os.walk(root):
-        if os.path.relpath(d, root).split(os.sep)[0] == ".cache":
+        if os.path.relpath(d, root).split(os.sep)[0] in (".cache", ".trash"):
             continue
         for f in files:
             p = os.path.join(d, f)
@@ -47,6 +47,9 @@ class Remove(unittest.TestCase):
         with open(self.at(".cache", "library.json")) as f:
             return json.load(f)
 
+    def kept(self):
+        return sorted(x for x in os.listdir(self.at(".trash")) if x != ".gitignore")
+
     def said(self, r):
         self.assertNotIn("Traceback", r.stdout + r.stderr)
         return r.stdout + r.stderr
@@ -65,7 +68,7 @@ class Remove(unittest.TestCase):
             self.assertIn(part, out)
         self.assertNotIn("demo-one/s01", out, "only this film's scenes are where it is used")
         self.assertEqual(tree(self.root), before)
-        self.assertFalse(os.path.exists(self.at(".cache", "removed")))
+        self.assertFalse(os.path.exists(self.at(".trash")))
 
     def test_it_asks_and_an_agent_without_the_persons_yes_removes_nothing(self):
         before = tree(self.root)
@@ -124,14 +127,14 @@ class Remove(unittest.TestCase):
         self.assertEqual(self.read("remotion", "src", "films", "demo", "storyboard.json"), storyboard)
         self.assertEqual(self.read("library", "STYLES.md"), styles)
         # and everything removed is kept, written down
-        kept = os.listdir(self.at(".cache", "removed"))
+        kept = self.kept()
         self.assertEqual(len(kept), 1)
-        self.assertTrue(kept[0].startswith(SLUG + "-"))
-        with open(self.at(".cache", "removed", kept[0], "removed.json")) as f:
+        self.assertIn("-reference-demo-two-", kept[0])
+        with open(self.at(".trash", kept[0], "trash.json")) as f:
             note = json.load(f)
-        self.assertEqual(note["row"][0], SLUG)
-        self.assertEqual(sorted(note["moved"]), sorted(["library/references/demo-two", "reference/Demo two [abc123].mp4", ".cache/imports/def456.json"]))
-        self.assertTrue(os.path.isfile(self.at(".cache", "removed", kept[0], "files", VIDEO)))
+        self.assertEqual(note["data"]["row"][0], SLUG)
+        self.assertEqual(sorted(note["files"]), sorted(["library/references/demo-two", "reference/Demo two [abc123].mp4", ".cache/imports/def456.json"]))
+        self.assertTrue(os.path.isfile(self.at(".trash", kept[0], "files", VIDEO)))
 
     def test_a_file_kept_outside_reference_stays_where_it_is(self):
         os.makedirs(self.at("clips"))
@@ -160,7 +163,7 @@ class Remove(unittest.TestCase):
         self.assertEqual(changed, [os.path.join("library", "INDEX.md")], "only the generated index is written again")
         self.assertIn(SLUG, after[os.path.join("library", "INDEX.md")].decode())
         self.assertEqual([f["slug"] for f in self.index()["films"]], ["demo-one", SLUG])
-        self.assertEqual(os.listdir(self.at(".cache", "removed")), [], "the kept copy went back")
+        self.assertEqual(self.kept(), [], "the kept copy went back")
         self.assertIn("nothing removed called demo-two", self.said(self.run_tool("restore", SLUG)))
 
     def test_restore_is_refused_when_the_name_is_taken_again(self):
@@ -169,7 +172,7 @@ class Remove(unittest.TestCase):
         r = self.run_tool("restore", SLUG)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("the library has a film called demo-two again", self.said(r))
-        self.assertEqual(len(os.listdir(self.at(".cache", "removed"))), 1, "the kept copy is still there")
+        self.assertEqual(len(self.kept()), 1, "the kept copy is still there")
 
 
 class ThroughTheApp(unittest.TestCase):
@@ -225,7 +228,7 @@ class ThroughTheApp(unittest.TestCase):
         self.assertIn(b'"hello"', stream.fp.readline())
         code, body = self.req("DELETE", f"/api/references/{SLUG}")
         self.assertEqual(code, 200, body)
-        self.assertTrue(json.loads(body)["kept"].startswith(".cache/removed/demo-two-"))
+        self.assertTrue(json.loads(body)["kept"].startswith(".trash/"))
         heard = None
         for _ in range(40):
             line = stream.fp.readline()

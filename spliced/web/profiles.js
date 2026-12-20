@@ -681,8 +681,8 @@ function detail(main, slug) {
       { value: "default", html: `${icon("star")}<span class="lbl" title="${on ? "Briefs start with No profile, copying the reference as it is" : "Briefs start in this profile"}">${on ? "Stop being the default" : "Make it the default"}</span>` },
       { value: "rm", danger: true, sep: true, html: `${icon("trash-2")}<span class="lbl">Remove profile</span>` }], async (v) => {
       if (v === "default") return setDefault(!on);
-      if (!(await ask({ title: `Remove ${p.name}?`, text: "Briefs can't use it any more. Its folder is kept in .cache/profiles-removed/, so nothing is lost.", ok: "Remove", danger: true }))) return;
-      try { await post({ op: "remove", profile: slug }); toast(`Removed ${p.name}`); location.hash = "#/profiles"; } catch (e2) { toast(e2.message); }
+      if (!(await ask({ title: `Remove ${p.name}?`, text: "Briefs can't use it any more. It goes to the trash, and can be put back.", ok: "Remove", danger: true }))) return;
+      try { const j = await post({ op: "remove", profile: slug }); window.Trash.said(p.name, j.trash); location.hash = "#/profiles"; } catch (e2) { toast(e2.message); }
     });
   };
 

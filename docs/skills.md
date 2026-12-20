@@ -39,7 +39,7 @@ Spliced goes online for this only when you ask: a GitHub download (kept ten minu
 
 ### Remove one
 
-**Remove**, on a card's **⋯** or in its sheet, takes it out of the workspace and keeps it in `.cache/skills-removed/`. Spliced's own can't be removed: your films need them.
+**Remove**, on a card's **⋯** or in its sheet, takes it out of the workspace, to the [trash](trash.md), where you can put it back from. Spliced's own can't be removed: your films need them.
 
 ### Install safely
 

@@ -1,5 +1,5 @@
-"""Deleting a film (`spliced film delete`, DELETE /api/productions/<slug>): everything of it goes to the Trash (here
-SPLICED_TRASH, a stand-in), it leaves the boards, collections and moments, and the other films still render."""
+"""Deleting a film (`spliced film delete`, DELETE /api/productions/<slug>): everything of it goes to the project's trash,
+it leaves the boards, collections and moments, and the other films still render. Putting it back is in test_trash.py."""
 
 import json
 import os
@@ -39,7 +39,7 @@ def read(path):
 class Delete(unittest.TestCase):
     def setUp(self):
         self.root = support.project(self)
-        self.trash = os.path.join(os.path.dirname(self.root), "Trash")
+        self.trash = os.path.join(self.root, ".trash")
         self.at = lambda *p: os.path.join(self.root, *p)
         write(self.at("remotion", "src", "Root.tsx"), ROOT_TSX)
         write(self.at("remotion", "src", "films", "demo", "Film.tsx"), "export const Film = () => null; export const DEMO_SECONDS = 6;\n")
@@ -54,7 +54,11 @@ class Delete(unittest.TestCase):
     def cli(self, *args, **extra):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
         return subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "film", *args], capture_output=True, text=True,
-                              timeout=300, env={**env, "SPLICED_OFFLINE": "1", "SPLICED_TRASH": self.trash, **extra})
+                              timeout=300, env={**env, "SPLICED_OFFLINE": "1", **extra})
+
+    def kept(self):
+        (d,) = [os.path.join(self.trash, x) for x in os.listdir(self.trash) if x != ".gitignore"]
+        return d, json.loads(read(os.path.join(d, "trash.json")))
 
     def test_a_dry_run_changes_nothing(self):
         r = self.cli("delete", "demo", "--dry-run")
@@ -68,20 +72,20 @@ class Delete(unittest.TestCase):
     def test_everything_of_it_goes_to_the_trash_and_the_rest_stays(self):
         r = self.cli("delete", "demo")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        (kept,) = os.listdir(self.trash)
+        kept, note = self.kept()
         for p in ("remotion/src/films/demo/storyboard.json", "remotion/public/films/demo/plate.png", "remotion/out/demo-v1.mp4", "remotion/out/demo-v1.json"):
             self.assertFalse(os.path.exists(self.at(p)), p)
-            self.assertTrue(os.path.exists(os.path.join(self.trash, kept, p)), p)
+            self.assertTrue(os.path.exists(os.path.join(kept, "files", p)), p)
         self.assertTrue(os.path.exists(self.at("remotion", "out", "demo-two-v1.mp4")))
         tsx = read(self.at("remotion", "src", "Root.tsx"))
         self.assertNotIn("films/demo/", tsx)
         self.assertNotIn('id="Demo"', tsx)
         self.assertIn('id="DemoTwo"', tsx)
-        self.assertEqual(read(os.path.join(self.trash, kept, "Root.tsx before")), ROOT_TSX)
+        self.assertEqual(note["data"]["root_tsx"]["before"], ROOT_TSX)
         state = json.loads(read(self.at("library", "state.json")))
         self.assertEqual([x["key"] for x in state["collections"]["Keep"]["items"]], ["demo-one/s01"])
         self.assertEqual(state["moments"], [])
-        self.assertEqual(len(json.loads(read(os.path.join(self.trash, kept, "deleted.json")))["moments"]), 1)
+        self.assertEqual(len(note["data"]["moments"]), 1)
 
     def test_code_another_film_uses_stays(self):
         write(self.at("remotion", "src", "films", "demo-two", "Film.tsx"), "import {x} from '../demo/Film';\n")
@@ -103,23 +107,19 @@ class Delete(unittest.TestCase):
         r = self.cli("delete", "mine")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertFalse(os.path.exists(self.at("videos", "mine")))
-        (kept,) = os.listdir(self.trash)
-        self.assertTrue(os.path.exists(os.path.join(self.trash, kept, "videos", "mine", "renders", "mine-v1.mp4")))
+        kept, note = self.kept()
+        self.assertTrue(os.path.exists(os.path.join(kept, "files", "videos", "mine", "renders", "mine-v1.mp4")))
         boards = json.loads(read(self.at("library", "state.json")))["boards"]
         self.assertNotIn("Made", boards, "its storyboard goes too, or Studio would show it as a sketch")
         self.assertIn("Fixture board", boards)
-        self.assertIn("Made", json.loads(read(os.path.join(self.trash, kept, "deleted.json")))["boards"])
+        self.assertIn("Made", note["data"]["boards"])
 
-    def test_no_such_film_and_not_on_a_mac(self):
+    def test_no_such_film(self):
         for name in ("nothing", "..", "../remotion"):
             r = self.cli("delete", name)
             self.assertNotEqual(r.returncode, 0, name)
             self.assertNotIn("Traceback", r.stderr)
-        code = (f"import sys; sys.path.insert(0, {support.TOOLS!r}); import film; sys.platform = 'linux'\n"
-                "try: film._trash_home()\nexcept ValueError as e: print(e)")
-        env = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
-        r = subprocess.run([sys.executable, "-c", code], env={**env, "SPLICED_PROJECT": self.root}, capture_output=True, text=True)
-        self.assertIn("works on a Mac only", r.stdout, r.stderr)
+        self.assertFalse(os.path.exists(self.trash))
 
 
 if __name__ == "__main__":

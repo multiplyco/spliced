@@ -20,7 +20,7 @@ clip: Board it
 ![The Library, opened to borrow a scene: a search box, chips for each part of a film, and a grid of scenes](images/borrow.jpg)
 - A scene's **⋯** duplicates it, moves it earlier or later, or deletes it.
 - **Profile**, in the list on the left, picks the [look](profiles.md) the film is made in.
-- The **⋯** under the picture borrows a whole film, names the film, copies the storyboard or deletes it.
+- The **⋯** under the picture borrows a whole film, names the film, copies the storyboard or deletes it (to the [trash](trash.md)).
 
 There is no timing yet: every scene is the same width, and your AI times them when it builds.
 

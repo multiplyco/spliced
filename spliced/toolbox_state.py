@@ -52,6 +52,8 @@ Operations (a list of dicts, applied in order, all or nothing):
   collection.delete {name}
   collection.add    {name, key, t?, uid?}                    makes the collection if there is none; a scene (at that t) already in it stays once
   collection.remove {name, uid | key}                        key: every item of that scene
+  put.back     {boards?, collections?, entries?: {collection: [items]}, moments?, reviews?}   what the trash kept, added again (trash.py)
+board.delete and collection.delete keep what they take in the project's trash (trash.change).
 Unknown fields on items, briefs and moments are refused (an OpError), never silently dropped.
 Items are addressed by their stable uid, or by n (1-based position at the time the op runs).
 """
@@ -219,8 +221,35 @@ def _style(op):
     return v
 
 
-def apply(state, ops, by="someone", known=None):
-    """Apply ops to a copy of state; return (new_state, results, summary). Raises OpError, leaving state untouched."""
+def _put_back(s, op):
+    """put.back: what the trash kept of the state, added to it. Never over anything: a storyboard or a collection whose
+    name is there is an error, an entry whose collection already has that scene is left out, and a review is set only where
+    there is none."""
+    _only(op, ["op", "title", "boards", "collections", "entries", "moments", "reviews"], "put.back")
+    for part in ("boards", "collections"):
+        for name, v in (op.get(part) or {}).items():
+            if name in s[part]:
+                raise OpError(f"there is a {'storyboard' if part == 'boards' else 'collection'} called {name!r} again")
+            if not isinstance(v, dict) or not all(isinstance(x, dict) for x in v.get("items") or []):
+                raise OpError(f"what was kept of {name!r} can't be read")
+            s[part][name] = copy.deepcopy(v)
+    for name, items in (op.get("entries") or {}).items():
+        c = s["collections"].setdefault(_collection_name(name), {"items": [], "created": now()[:10], "updated": now()})
+        have, uids = {(x["key"], x.get("t")) for x in c["items"]}, {x.get("uid") for x in c["items"]}
+        c["items"] += [copy.deepcopy(x) for x in items if isinstance(x, dict) and x.get("key") and (x["key"], x.get("t")) not in have and x.get("uid") not in uids]
+    uids = {m["uid"] for m in s["moments"]}
+    s["moments"] += [copy.deepcopy(m) for m in op.get("moments") or [] if isinstance(m, dict) and m.get("key") and m.get("uid") not in uids]
+    for key, r in (op.get("reviews") or {}).items():
+        if isinstance(r, dict):
+            s["reviews"].setdefault(key, copy.deepcopy(r))
+    normalise(s)
+    return "put back " + (str(op["title"]) if op.get("title") else ", ".join(repr(n) for part in ("boards", "collections") for n in op.get(part) or {}) or "what was deleted")
+
+
+def apply(state, ops, by="someone", known=None, deleted=None):
+    """Apply ops to a copy of state; return (new_state, results, summary). Raises OpError, leaving state untouched.
+    Each storyboard and collection the ops delete is added to `deleted` as (kind, name, what it held, the trash entry the op
+    says has it already): whoever saves the state keeps them first (trash.change)."""
     s = normalise(copy.deepcopy(state))
     results, notes = [], []
     for op in ops:
@@ -277,7 +306,9 @@ def apply(state, ops, by="someone", known=None):
             s["boards"] = {(to if k == op["name"] else k): v for k, v in s["boards"].items()}
             notes.append(f"renamed {op['name']!r} to {to!r}")
         elif kind == "board.delete":
-            _board(s, op["name"])
+            was = _board(s, op["name"])
+            if deleted is not None:
+                deleted.append(("board", op["name"], copy.deepcopy(was), op.get("kept")))
             del s["boards"][op["name"]]
             notes.append(f"deleted board {op['name']!r}")
         elif kind == "board.set":
@@ -391,7 +422,9 @@ def apply(state, ops, by="someone", known=None):
             s["collections"][to]["updated"] = now()
             notes.append(f"renamed collection {op['name']!r} to {to!r}")
         elif kind == "collection.delete":
-            _collection(s, op.get("name"))
+            was = _collection(s, op.get("name"))
+            if deleted is not None:
+                deleted.append(("collection", op["name"], copy.deepcopy(was), None))
             del s["collections"][op["name"]]
             notes.append(f"deleted collection {op['name']!r}")
         elif kind == "collection.add":
@@ -430,6 +463,8 @@ def apply(state, ops, by="someone", known=None):
             c["items"] = keep
             c["updated"] = now()
             notes.append(f"took {op.get('key') or 'an item'} out of {op['name']!r}")
+        elif kind == "put.back":
+            notes.append(_put_back(s, op))
         else:
             raise OpError(f"unknown op {kind!r}")
     if ops:

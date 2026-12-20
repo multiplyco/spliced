@@ -68,7 +68,7 @@ its first profile, once, and leaves both files where they were.
   spliced profile learn <profile> "never bounce the logo" [--from "launch-film note 3"]
   spliced profile forget <profile> <n>              take rule n out
   spliced profile pin <profile> <film/sNN>          a scene that shows the look; unpin takes it out
-  spliced profile remove <profile>                  kept in .cache/profiles-removed/ first
+  spliced profile remove <profile>                  to the project's trash: spliced trash restore <profile> puts it back
   spliced profile digest <profile> [--fetch] [--force]   its sources digested into digest/ (only when they changed);
                                                     --fetch also downloads the image URLs its JSON lists, once each
   spliced profile code                              write remotion/src/profiles.generated.ts now (it is kept current anyway)
@@ -250,7 +250,7 @@ BROUGHT = []   # what bring_here did in this process, for the command line and t
 
 def bring(slug, where=None, replace=False):
     """Copy another checkout's profile `slug` into this one's store, as it is there. Refuses when this checkout has one
-    of that name, unless `replace` (this one's is kept in .cache/profiles-removed/ first). Returns the new folder."""
+    of that name, unless `replace` (this one's goes to the project's trash first). Returns the new folder."""
     slug = _slug(slug)
     c, src = _away(slug, where)
     if not src:
@@ -259,9 +259,8 @@ def bring(slug, where=None, replace=False):
     if _is_profile(dest):
         if not replace:
             raise ValueError(f"this workspace has a profile called {slug!r} already: --replace takes {paths.checkout_label(c)}'s")
-        keep = os.path.join(paths.ROOT, ".cache", "profiles-removed", dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
-        os.makedirs(keep, exist_ok=True)
-        shutil.move(dest, _in(keep, slug))
+        import trash
+        trash.put("profile", slug, get(slug)["name"], [dest], {}, by=paths.env("BY", "someone"))
     os.makedirs(store(), exist_ok=True)
     shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".*"))
     mine = [p for p in every() if p["default"] and not p.get("away") and p["slug"] != slug]
@@ -1027,21 +1026,43 @@ def pin(slug, key, on=True):
     return get(slug)
 
 
-def remove(slug):
-    """Take a profile out; its folder is kept in .cache/profiles-removed/<time>/ first."""
+def remove(slug, by="someone"):
+    """Take a profile out, to the project's trash (trash.py). The entry it became there."""
+    import trash
     p = get(slug)
     if p.get("away"):
         raise ValueError(f"{slug} is kept in {p['away']['label']}, another workspace of this project: remove it there")
     home = paths.ROOT if p["local"] else paths.profile_home()   # kept beside the store it came from
-    keep = os.path.join(home, ".cache", "profiles-removed", dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
-    os.makedirs(keep, exist_ok=True)
-    shutil.move(_dir(slug), _in(keep, slug))
+    d, rest = _dir(slug), [x["slug"] for x in every() if x["slug"] != slug]
+    e = trash.put("profile", slug, p["name"], [d], {"next": rest[0] if p["default"] and rest else ""}, by=by, root=home)
     write_code()
-    if p["default"]:
-        rest = every()
-        if rest:
-            set_default(rest[0]["slug"])
-    return keep
+    if p["default"] and rest:
+        set_default(rest[0])
+    return e
+
+
+def untrash(e, state):
+    """A removed profile put back (trash.restore), and the default again when the person has chosen no other since."""
+    import trash
+    slug, after = _slug(e["name"]), e["data"].get("next")
+    if _is_profile(_own_dir(slug)) or any(p["slug"] == slug and not p.get("away") for p in every()):
+        raise trash.Refused(f"there is a profile called {slug} again, so the removed one stays in the trash. Remove the new one first, then restore this one")
+    others = [p["slug"] for p in every() if p["default"] and not p.get("away")]
+    back = os.path.join(paths.ROOT if e["root"] is None else e["root"], paths.LAYOUT["profiles"], slug)
+    trash.put_back(e)
+    path = os.path.join(back, "profile.json")
+    try:
+        with open(path) as f:
+            j = json.load(f)
+    except (OSError, ValueError):
+        j = None
+    was = bool(j and j.get("default"))
+    if was:   # one default at a time: its own mark goes, and set_default gives it back below
+        _write(path, json.dumps({**j, "default": False}, indent=1, ensure_ascii=False) + "\n")
+    write_code()
+    if was and (not others or others == [after]):
+        set_default(slug)
+    return {}
 
 
 def take_in_house():
@@ -1415,7 +1436,8 @@ def main():
             print(f"{p['slug']}: {len(p['scenes'])} scenes")
         elif a.cmd == "remove":
             plugins.no_deleting()
-            print(f"Removed; kept in {shown(remove(a.profile))}")
+            e = remove(a.profile, by=paths.env("BY", "claude"))
+            print(f"{e['title']} is in the trash ({e['kept']}/). Put it back with: {paths.CLI} trash restore {e['name']}")
         elif a.cmd == "code":
             if not os.path.isdir(os.path.dirname(CODE)):
                 sys.exit(f"No film kit in {paths.rel(paths.REMOTION)}/ yet: `{paths.CLI} kit install` puts it there, with this file")

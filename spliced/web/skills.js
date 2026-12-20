@@ -175,11 +175,11 @@ async function putBack() {
 
 async function remove(s, then) {
   const more = note("remove", [s.name]);
-  if (!confirm(`Remove ${s.title} from this workspace?\n\n${s.title} is kept in .cache/skills-removed, so you can bring it back.${more ? `\n\n${more}` : ""}`)) return;
+  if (!confirm(`Remove ${s.title} from this workspace?\n\nIt goes to the trash, and can be put back.${more ? `\n\n${more}` : ""}`)) return;
   try {
     const j = await call(`/api/skill/${encodeURIComponent(s.name)}`, { method: "DELETE" });
     st.skills = j.skills; paint(); then?.();
-    toast(`${s.title} removed. A copy is in ${j.kept}`, 4000);
+    window.Trash.said(s.title, j.trash);
   } catch (e) { toast(`Couldn't remove it: ${e.message}`); }
 }
 
@@ -413,7 +413,7 @@ function create() {
 
 function trustSheet() {
   sheet("Installing skills safely", `<ul class="sk-safe-list">${TRUST.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-    <p class="sk-lead2">Before installing, Spliced shows you each skill's files and scripts. Anything removed or replaced is kept in .cache/skills-removed.</p>`);
+    <p class="sk-lead2">Before installing, Spliced shows you each skill's files and scripts. Anything removed or replaced goes to the trash.</p>`);
 }
 
 // The palette: straight to the section, and its two ways in

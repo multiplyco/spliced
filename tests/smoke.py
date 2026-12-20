@@ -622,7 +622,6 @@ def main():
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
     env["XDG_CONFIG_HOME"] = os.path.join(tmp, "config")   # the list of opened projects (projects.py): the test's own, not the person's
     env["DO_NOT_TRACK"] = "1"   # usage analytics (analytics.py) never leave a test: the one-time ask stays away too
-    env["SPLICED_TRASH"] = os.path.join(tmp, "Trash")   # a deleted film never goes to the Trash of whoever runs this
     env["SPLICED_PICKER"] = "false"   # the system's folder picker never opens on the screen of whoever runs this: it answers "cancelled"
     # Share feedback goes to a stand-in that keeps what it was sent (feedback.py), never to the real place
     class Feedback(http.server.BaseHTTPRequestHandler):
@@ -1131,10 +1130,11 @@ def main():
             page.wait_for_selector(".sk-screen .sk-add", timeout=5000)
             check("and the open tab shows it", True)
 
-            # Delete film: from a Studio card and from the film screen, asked first, to the Trash
+            # Delete film: from a Studio card and from the film screen, asked first, to the trash
             for n in ("Bin one", "Bin two"):
                 page.evaluate("""n => fetch('/api/productions', { method: 'POST', body: JSON.stringify({ slug: n.toLowerCase().replace(' ', '-'), board: n, items: [{ uid: 'a', note: 'One' }] }) })""", n)
                 page.evaluate("n => fetch('/api/ops', { method: 'POST', body: JSON.stringify({ ops: [{ op: 'board.create', name: n }] }) })", n)
+            page.evaluate("ids => fetch('/api/trash/empty', { method: 'POST', body: JSON.stringify({ ids }) })", [e["id"] for e in get(base + "/api/trash")["entries"]])   # (the storyboards deleted above)
             page.evaluate("h => { location.hash = h }", "#/studio/bin-two")
             page.wait_for_selector(".fv-tr [data-a='more']", timeout=15000)
             page.evaluate("h => { location.hash = h }", "#/studio")
@@ -1152,15 +1152,21 @@ def main():
             asked = page.evaluate("() => document.querySelector('.imp-scrim.del').innerText")
             page.keyboard.press("Escape")
             page.wait_for_selector(".imp-scrim.del", state="detached", timeout=3000)
-            check("Delete film… asks first, naming the film and the Trash, and Escape cancels",
-                  "Bin one" in asked and "Trash" in asked and any(p["slug"] == "bin-one" for p in get(base + "/api/productions")), asked)
+            check("Delete film… asks first, naming the film and the trash, and Escape cancels",
+                  "Bin one" in asked and "trash" in asked and any(p["slug"] == "bin-one" for p in get(base + "/api/productions")), asked)
             card_delete()
             page.click(".imp-scrim.del [data-a='go']")
             page.wait_for_selector(card, state="detached", timeout=8000)
-            binned = sorted(x.split(" ")[0] for x in os.listdir(os.path.join(tmp, "Trash")))
-            check("Move to Trash takes it out of Studio and into the Trash, with its storyboard",
-                  binned == ["bin-one"] and "Bin one" not in get(base + "/api/state")["boards"]
+            binned = [(e["kind"], e["name"]) for e in get(base + "/api/trash")["entries"]]
+            check("Move to trash takes it out of Studio and into the trash, with its storyboard",
+                  binned == [("film", "bin-one")] and "Bin one" not in get(base + "/api/state")["boards"]
                   and not any(p["slug"] == "bin-one" for p in get(base + "/api/productions")), str(binned))
+            page.click("#toast button")   # Undo
+            page.wait_for_selector(card, timeout=8000)
+            check("and Undo puts it back, storyboard and all", "Bin one" in get(base + "/api/state")["boards"] and get(base + "/api/trash")["entries"] == [])
+            card_delete()
+            page.click(".imp-scrim.del [data-a='go']")
+            page.wait_for_selector(card, state="detached", timeout=8000)
             page.evaluate("h => { location.hash = h }", "#/studio/bin-two")
             page.wait_for_selector(".fv-tr [data-a='more']", timeout=15000)
             page.click(".fv-tr [data-a='more']")
@@ -1170,6 +1176,27 @@ def main():
             page.wait_for_timeout(600)
             left = page.evaluate("() => ({ tabs: localStorage['cr.tabs'] + localStorage['cr.recent'], menu: !!document.querySelector('.bx-films .yf-film[href=\"#/studio/bin-two\"]') })")
             check("deleting the film you are on goes to Studio, and nothing steps back to it", "studio/bin-two" not in left["tabs"] and not left["menu"], str(left)[:300])
+            # Settings, Trash: what was deleted, put back one by one, and emptied only after a second yes
+            page.evaluate("h => { location.hash = h }", "#/settings?sec=trash")
+            rows = '.set-main > section[data-sec="trash"] .set-row[data-id]'
+            page.wait_for_selector(rows, timeout=5000)
+            listed = page.eval_on_selector_all(rows, "els => els.map((e) => e.innerText)")
+            check("Settings, Trash lists what was deleted, newest first, with its size", len(listed) == 2 and "Bin two" in listed[0] and "Bin one" in listed[1]
+                  and all("Film" in x and "KB" in x and "Restore" in x for x in listed), str(listed))
+            page.click(f'{rows} >> nth=1 >> [data-a="back"]')
+            page.wait_for_function("() => document.querySelectorAll('.set-main > section[data-sec=\"trash\"] .set-row[data-id]').length === 1", timeout=5000)
+            check("Restore puts one back and leaves the rest", any(p["slug"] == "bin-one" for p in get(base + "/api/productions")))
+            page.click('[data-sec="trash"] [data-a="empty"]')
+            page.wait_for_selector(".imp-scrim.del.in", timeout=3000)
+            asked = page.inner_text(".imp-scrim.del")
+            page.keyboard.press("Escape")
+            page.wait_for_selector(".imp-scrim.del", state="detached", timeout=3000)
+            check("Empty trash asks first, says it can't be undone, and Escape keeps it all", "can't be undone" in asked and len(get(base + "/api/trash")["entries"]) == 1, asked)
+            page.click('[data-sec="trash"] [data-a="empty"]')
+            page.click(".imp-scrim.del.in [data-a='go']")
+            page.wait_for_selector(".set-trash-none", timeout=5000)
+            check("and yes empties it", get(base + "/api/trash")["entries"] == [] and not any(p["slug"] == "bin-two" for p in get(base + "/api/productions")))
+            page.evaluate("""() => fetch('/api/productions/bin-one', { method: 'DELETE' })""")
 
             # Rename a film: from a Studio card, the title row's tab and the film screen; Escape keeps the title
             page.evaluate("h => { location.hash = h }", "#/studio")
@@ -1787,7 +1814,7 @@ def main():
                   there == 3 and gone_there and lib_tab.evaluate("() => window.__same === 1 && document.querySelectorAll('.grid.lib .card').length > 0"))
             lib_tab.close()
             check("its breakdown and file are kept to restore, and its row is gone",
-                  not os.path.exists(os.path.join(root, "library", "references", "demo-two")) and os.listdir(os.path.join(root, ".cache", "removed"))
+                  not os.path.exists(os.path.join(root, "library", "references", "demo-two")) and any(e["name"] == "demo-two" for e in get(base + "/api/trash")["entries"])
                   and "demo-two" not in open(os.path.join(root, "library", "references.tsv")).read())
             page.evaluate("h => { location.hash = h }", "#/moments")
             page.wait_for_selector(".mo-card", timeout=5000)

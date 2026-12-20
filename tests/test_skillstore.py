@@ -7,6 +7,7 @@ import support
 sys.path.insert(0, support.TOOLS)
 import skillset  # noqa: E402
 import skillstore  # noqa: E402
+import trash  # noqa: E402
 
 SKILL = "---\nname: {name}\ndescription: {desc}\n---\n\n# {name}\n\nDo it well.\n"
 
@@ -85,9 +86,15 @@ class Store(unittest.TestCase):
         self.assertEqual(self.names()["voice"]["description"], "Two.")
         r = skillstore.remove(self.root, "voice")
         self.assertNotIn("voice", self.names())
-        kept = [os.path.join(d, "SKILL.md") for d, _, f in os.walk(os.path.join(self.root, ".cache", "skills-removed")) if "SKILL.md" in f]
+        kept = [os.path.join(d, "SKILL.md") for d, _, f in os.walk(os.path.join(self.root, ".trash")) if "SKILL.md" in f]
         self.assertEqual(len(kept), 2)   # the one replaced, and the one removed
-        self.assertTrue(r["kept"].startswith(".cache/skills-removed/"))
+        e = trash.entry(r["trash"], self.root)
+        self.assertEqual((e["kind"], e["name"]), ("skill", "voice"))
+        skillstore.untrash(e, None)
+        self.assertEqual(self.names()["voice"]["description"], "Two.", "and it comes back as it was")
+        with self.assertRaises(trash.Refused):
+            skillstore.untrash(e, None)   # never over the one that is there
+        skillstore.remove(self.root, "voice")
         with self.assertRaises(KeyError):
             skillstore.remove(self.root, "voice")
 

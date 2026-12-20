@@ -13,7 +13,6 @@ only its own page on localhost. On:
     on this machine, chat apps, this machine's fonts, a browser's sign-in, the doctor's look at this machine.
   - Who did something (`by`) is the identity the verifier gave for the request (by()).
   - A key in the environment wins over one in the project's .env (apikeys.value).
-  - A deleted film is kept in the project (.cache/deleted-films/), as there is no Trash to move it to.
 
 The engine's own processes on the same machine (`spliced board`, `film render` handing a render to the app, `open
 --stop`) are not the person's browser and carry no signature: they show the per-run key the server writes into

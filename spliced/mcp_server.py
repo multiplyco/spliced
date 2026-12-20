@@ -405,6 +405,14 @@ def reference_restore(a):
     return text(*run("reference", "restore", need(a, "film", r"[a-z0-9]+(-[a-z0-9]+)*", "a removed film's slug")))
 
 
+def trash_tool(a):
+    return text(*run("trash"))
+
+
+def trash_restore(a):
+    return text(*run("trash", "restore", need(a, "what", r"[^-].{0,200}", "an id or a name from the trash")))
+
+
 def film_kit(a):
     action = a.get("action") or "status"
     if action not in ("status", "install", "update", "starter", "film"):
@@ -618,7 +626,7 @@ TOOLS = [
         "use": BOOL}, ["film", "scene"])),
     ("film_rename", film_rename, "Give a film another title, as the app shows it. Its folder and name stay.",
      S({"film": {"type": "string", "description": "The film's name, as film list shows it"}, "title": {"type": "string", "description": "The new title"}}, ["film", "title"])),
-    ("film_delete", film_delete, "Delete a film: its folder, assets, renders and versions move to the Trash. First call with confirm false and tell the "
+    ("film_delete", film_delete, "Delete a film: its folder, assets, renders and versions, and its storyboard, go to the project's trash (trash_restore puts them back). First call with confirm false and tell the "
      "person what goes; call again with confirm true only once they have said yes.",
      S({"film": {"type": "string", "description": "The film's name, as film list shows it"},
         "confirm": {"type": "boolean", "description": "true deletes it, once the person has agreed. false only says what would go"}}, ["film", "confirm"])),
@@ -724,6 +732,11 @@ TOOLS = [
         "confirm": {"type": "boolean", "description": "true removes it, once the person has agreed. false only says what would go"}}, ["film", "confirm"])),
     ("reference_restore", reference_restore, "Put back a reference film removed from the library (the newest removal of it), with its scenes.",
      S({"film": {"type": "string", "description": "The removed film's slug"}}, ["film"])),
+    ("trash", trash_tool, "What was deleted in this project and can be put back (films, storyboards, collections, uploads, reference films, profiles, skills), "
+     "newest first, with the id, size, and when and by whom. Emptying it is the person's own, in the app's Settings.", S()),
+    ("trash_restore", trash_restore, "Put something deleted back where it was. A film brings its storyboard and its places in collections along. It never writes over "
+     "anything: when its name is taken again it says so.",
+     S({"what": {"type": "string", "description": "Its id in the trash, or its name (the newest of that name)"}}, ["what"])),
     ("film_kit", film_kit, "The film kit in the project's remotion/ folder (the motion library, specimens, craft and sound docs, UI sounds). status: installed and current? "
      "install / update: put this Spliced's kit in (files changed by hand are left alone and listed) and start installing its packages "
      "(Remotion, React, three.js) in the background; status says when they are in. starter: add the example films, to read, render and borrow from. "
@@ -760,8 +773,8 @@ TOOLS = [
 # it can't tell is harmless: without these, a chat app asked before every search. A tool that reads or writes by
 # its `action` (profile, folders, imports, a render's status) counts as a write.
 READ_ONLY = {"make_list", "project_info", "library_search", "library_scene", "board_read", "collection_read", "film_status", "film_context",
-             "film_check", "film_guide", "film_notes", "film_sheet", "film_model", "agents_context"}
-ADDS_ONLY = {"make", "make_file", "show_in_app", "film_new", "film_render", "reference_add", "reference_restore", "import_folder", "library_build"}  # changes nothing already there
+             "film_check", "film_guide", "film_notes", "film_sheet", "film_model", "agents_context", "trash"}
+ADDS_ONLY = {"make", "make_file", "show_in_app", "film_new", "film_render", "reference_add", "reference_restore", "trash_restore", "import_folder", "library_build"}  # changes nothing already there
 ONLINE = {"reference_add", "profile", "film_kit", "make"}   # may reach the web: downloads, a website read, packages installed
 
 

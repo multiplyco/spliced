@@ -368,6 +368,23 @@ class Stopped(Base):
         self.cli("trash", "restore", "launch")
         self.assertEqual({k: v for k, v in tree(self.root).items() if k.startswith("videos")}, {k: v for k, v in before.items() if k.startswith("videos")})
 
+    def test_a_restore_out_of_a_locked_folder_stays_whole_in_the_trash(self):
+        """Copied into the project and then not removable from the trash: it was left in both, in pieces."""
+        self.film()
+        before = tree(self.root)
+        self.cli("film", "delete", "launch")
+        kept = self.at(".trash", self.kept()[0], "files")
+        whole = tree(kept)
+        for d in (os.path.join(kept, "videos"), os.path.join(kept, "videos", "launch", "deep")):
+            self.lock(d)
+        self.assertIn("is still in the trash", self.cli("trash", "restore", "launch", ok=False))
+        self.assertEqual(os.listdir(self.at("videos")), [], "nothing of it in the project")
+        self.assertEqual(tree(kept), whole, "and all of it in the trash")
+        for d in (os.path.join(kept, "videos"), os.path.join(kept, "videos", "launch", "deep")):
+            os.chmod(d, 0o755)
+        self.cli("trash", "restore", "launch")
+        self.assertEqual({k: v for k, v in tree(self.root).items() if k.startswith("videos")}, {k: v for k, v in before.items() if k.startswith("videos")})
+
     def test_a_restore_that_stopped_is_carried_on(self):
         sb = json.loads(read(self.at("remotion", "src", "films", "demo", "storyboard.json")))
         write(self.at("remotion", "src", "films", "demo", "storyboard.json"), json.dumps({**sb, "board": "Looks"}))

@@ -41,7 +41,7 @@ def names(kind, state):
     """Every thing of a kind that can be deleted: its name."""
     if kind == "film":
         import film
-        return film.slugs()
+        return [s for s in film.slugs() if film.production(s)]   # (not a folder that isn't a film yet, or can't be read)
     if kind in ("board", "collection"):
         return list(state[kind + "s"])
     if kind == "reference":

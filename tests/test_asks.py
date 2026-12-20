@@ -44,6 +44,12 @@ class Commands(Asking, test_trash.Base):
         self.assertEqual(tree(self.root), before)
         self.assertEqual(self.kept(), [])
 
+    def test_a_folder_that_is_no_film_yet_doesnt_stop_the_rest(self):
+        write(self.at("videos", "half", "film.json"), "{oops")
+        out = self.cli("delete", "all")
+        self.assertIn("Looks", out)
+        self.assertNotIn("half", out)
+
     def test_everything_is_one_question(self):
         out = self.cli("delete", "all")
         self.assertEqual(len(self.waiting()), 1)

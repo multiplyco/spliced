@@ -158,17 +158,23 @@ def check(things, state):
 
 # ---------- the same thing still? ----------
 def _folder(kind, name):
-    """The folder a thing of this kind is, or "" for one that isn't a folder."""
+    """The folder a thing of this kind is, or "" for one that isn't a folder (or a name that leads out of where its kind is kept)."""
     if kind == "film":
         import film
         p = film.production(name) or {}
-        return film._film_dir(name) if p.get("engine") == "remotion" else film.hf_dir(name) or ""
-    if kind == "reference":
-        return os.path.join(paths.REFS, name)
-    if kind == "profile":
+        d = film._film_dir(name) if p.get("engine") == "remotion" else film.hf_dir(name) or ""
+    elif kind == "profile":
         import profiles
-        return profiles._dir(name)
-    return os.path.join(paths.ROOT, ".claude", "skills", name) if kind == "skill" else ""
+        d = profiles._dir(name)
+    elif kind in ("reference", "skill"):
+        d = os.path.join(paths.REFS if kind == "reference" else os.path.join(paths.ROOT, ".claude", "skills"), name)
+    else:
+        return ""
+    d = os.path.normpath(os.path.join(os.path.realpath(os.path.dirname(d)), os.path.basename(d)))
+    for base in (os.path.realpath(paths.ROOT), os.path.realpath(paths.profile_home())):
+        if d.startswith(base + os.sep) and os.path.basename(d) == name:
+            return d
+    return ""
 
 
 def mark(kind, name, state):

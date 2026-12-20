@@ -203,6 +203,12 @@ class OnTheCard(Asking, test_trash.App):
         self.cli("film", "delete", "demo", **self.live())
         self.assertIn("demo", [x["name"] for x in self.things()])
 
+    def test_a_question_only_looks_at_folders_of_its_own_kind(self):
+        code = (f"import sys; sys.path.insert(0, {support.TOOLS!r}); import asks, paths; "
+                "print([asks._folder(k, n) for k in ('reference', 'skill') for n in ('..', '../..', '/etc', 'a/../../..', '')], bool(asks._folder('reference', 'demo-two')))")
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={**os.environ, "SPLICED_PROJECT": self.root})
+        self.assertEqual(r.stdout.strip(), str([""] * 10) + " True", r.stderr)
+
     def test_a_question_does_not_come_back_with_what_is_put_back(self):
         self.cli("delete", "film:demo", "board:Looks", **self.live())
         tid = self.req("DELETE", "/api/productions/demo")[1]["trash"]   # (the person deletes it by themselves)

@@ -374,17 +374,19 @@ When it says a pin is behind, the owner or whoever releases the engine bumps it:
    Spliced: films render on a newer Chrome; the first HyperFrames render after updating downloads its Chrome once
    (about 100 MB on a Mac); an existing project keeps its own Remotion until it runs the command from step 3, written
    out with the new number.
-6. Release, when the owner says so: `python3 scripts/release.py prepare minor` (or `patch`, as the owner says), its
-   pull request, then `python3 scripts/release.py publish` on `main` after the merge. Publish to npm from the tag
+6. Release, when the owner says so: `python3 scripts/release.py prepare minor` when people using Spliced will notice
+   the bump (a new download, a doctor notice), else `prepare patch`. Then its pull request, and
+   `python3 scripts/release.py publish` on `main` after the merge. Publish to npm from the tag
    (`npm publish`, by a person), and build the Mac app for it by hand: Actions, "mac app for a release", Run workflow,
    with the tag (`vX.Y.Z`).
 7. Anything that runs a pinned release of the engine (a hosted copy, a container image) moves its pin to the new
    release, the same day: it renders with the Chrome that release names. It also updates its own list of what it pins
    (the engine's version, and the HyperFrames and Remotion versions that come with it), so that list says what really
-   runs.
+   runs. For the hosted service, that list is the "What is pinned" table in its own repository's README.
 8. Run the check once more on `main` (Actions, "chrome that renders films", Run workflow). It updates the open issue,
-   and closes it once every pin is current by its rule; a pin can still be behind when no newer package brings a
-   newer Chrome yet.
+   and closes it once every pin is current by its rule. While HyperFrames itself lags Chrome's stable release, the
+   check keeps reporting its pin behind and the issue stays open, even right after a bump: nothing more can be done
+   until HyperFrames releases a build with a newer Chrome, and then the steps above start again.
 
 The check can't see a Chrome chosen outside these pins: HyperFrames renders with an older Chrome on macOS 12, a
 `hyperframes` of another version on the PATH (or in `HYPERFRAMES_CLI`) renders with its own, and so does a project that

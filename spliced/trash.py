@@ -75,15 +75,17 @@ def size(n):
     return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{max(1, round(n / 1e3))} KB"
 
 
-def _rel(path, root):
-    """A file's place as trash.json keeps it: project-relative, or @main/... in the main checkout of a worktree."""
-    root = os.path.realpath(root or paths.ROOT)   # (the folder a link is in is followed, the link itself is what moves)
-    p = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
-    if p.startswith(root + os.sep):
-        return os.path.relpath(p, root).replace(os.sep, "/")
-    said = paths.rel(p)
-    if said.startswith(paths.MAIN_PREFIX):
-        return said
+def _held(path, root):
+    """(the file's real place, how trash.json writes it: project-relative, or @main/... in the main checkout of a worktree).
+    A folder on the way that is a link is followed; the file itself is not, since what moves is the link."""
+    p = os.path.normpath(os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path)))
+    base = os.path.realpath(root or paths.ROOT)
+    if p.startswith(base + os.sep):
+        return p, os.path.relpath(p, base).replace(os.sep, "/")
+    main = paths.main_checkout()
+    main = os.path.realpath(main) if main else base
+    if p.startswith(main + os.sep):
+        return p, paths.MAIN_PREFIX + os.path.relpath(p, main).replace(os.sep, "/")
     raise Refused(f"{path} isn't in the project, so it can't go to its trash")
 
 
@@ -108,8 +110,8 @@ def put(kind, name, title, files=(), data=None, by="someone", root=None):
     at = dt.datetime.now()
     tid = f"{at:%Y%m%d-%H%M%S}-{kind}-{_slug(name)}-{secrets.token_hex(2)}"
     top = home(root)
-    d = os.path.join(top, tid)
-    rels = [(f, _rel(f, root)) for f in files]
+    d = paths.inside(top, tid)
+    rels = [_held(f, root) for f in files]
     try:
         os.makedirs(d)
         ignore = os.path.join(top, ".gitignore")

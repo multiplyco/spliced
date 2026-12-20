@@ -39,6 +39,8 @@ spliced trash empty               # delete it all for good: it asks at your keyb
 
 `.trash/` in your project's folder, one folder for each thing. Git leaves it out, so it stays on your computer and isn't shared. `git clean -fdx`, or deleting the project's folder, takes the trash with it.
 
-What you delete in a git worktree is kept in the main checkout's trash, so it is still there when the worktree is removed: the project's other checkouts list it then. Until then each one lists what was deleted in it.
+What you delete in a git worktree is kept in the main checkout's trash, so it is still there when the worktree is removed: the project's other checkouts list it then. Until then each one lists what was deleted in it. One limit: while the main checkout doesn't have the project, because you started it on a branch that isn't merged yet, the worktree keeps its trash in its own folder, and removing the worktree takes it along. Once the main checkout has the project, Spliced moves it there the next time you open the trash in the worktree.
+
+If your films are in a folder you linked to another disk, only you delete and restore them there: in the app, or in your own terminal.
 
 A film you deleted before Spliced had its own trash went to the Mac's Trash, and is still there.

@@ -53,8 +53,20 @@ class Base(unittest.TestCase):
         r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), *args], capture_output=True, text=True, timeout=300, cwd=self.root,
                            env=self.env(**extra), input=stdin)
         self.assertNotIn("Traceback", r.stdout + r.stderr)
-        self.assertEqual(r.returncode == 0, ok, r.stdout + r.stderr)
+        self.assertIn(r.returncode == 0, (True, False) if ok is None else (ok,), r.stdout + r.stderr)
         return r.stdout + r.stderr
+
+    def typed(self, *args, ok=True):
+        """The same typed by a person in a terminal."""
+        import pty
+        ours, theirs = pty.openpty()
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), *args], stdin=theirs, capture_output=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                           timeout=300, cwd=self.root, env=self.env())
+        os.close(ours)
+        os.close(theirs)
+        self.assertNotIn("Traceback", r.stdout)
+        self.assertIn(r.returncode == 0, (True, False) if ok is None else (ok,), r.stdout)
+        return r.stdout
 
     def kept(self):
         d = self.at(".trash")
@@ -416,6 +428,30 @@ class Stopped(Base):
             self.assertEqual([k for k in {**whole, **now_} if whole.get(k) != now_.get(k)], [], kind)
             self.assertEqual(self.kept(), [])
 
+    def test_stopped_dead_in_the_middle(self):
+        """The program killed between one step and the next: the next restore finishes it."""
+        write(self.at("remotion", "out", "demo-v1.mp4"), "x" * 300)
+        before = tree(self.root)
+        self.cli("film", "delete", "demo")
+        self.py("move, n = trash._move, []\n"
+                "def once(a, b):\n    move(a, b); n.append(1)\n    if n: os._exit(0)\n"
+                "trash._move = once\ntrash.put_right('demo', ts.load(), print)")
+        self.assertTrue(os.path.isdir(self.at("remotion", "src", "films", "demo")))
+        self.assertFalse(os.path.exists(self.at("remotion", "out", "demo-v1.mp4")))
+        self.cli("trash", "restore", "demo")
+        self.assertEqual(sorted(tree(self.root)), sorted(before))
+        # a delete killed before the list was written: the upload and the reference film are still named in theirs
+        up = json.loads(read(self.at("library", "uploads", "uploads.json")))["items"][0]
+        for name, run in ((up["id"], f"uploads.save = lambda *a: os._exit(0)\nuploads.remove({up['id']!r})"), ("demo-two", "remove_reference._write_tsv = lambda *a: os._exit(0)\nremove_reference.remove('demo-two')")):
+            rows = read(self.at("library", "references.tsv"))
+            self.py("import uploads, remove_reference\n" + run)
+            self.assertEqual(len(self.kept()), 1)
+            self.cli("trash", "restore", name)
+            self.assertEqual(self.kept(), [])
+            self.assertEqual(read(self.at("library", "references.tsv")), rows, "and it is named once")
+        self.assertEqual([x["id"] for x in json.loads(read(self.at("library", "uploads", "uploads.json")))["items"]].count(up["id"]), 1)
+        self.assertEqual(sorted(tree(self.root)), sorted(before))
+
     def test_a_new_film_in_its_place_is_still_in_the_way(self):
         """Only the files this entry put back count as its own."""
         self.cli("film", "delete", "demo")
@@ -441,31 +477,55 @@ class Names(Base):
         self.assertEqual(sorted(tree(self.root)), sorted(before))
         self.assertIn("demo", os.listdir(self.at("remotion", "src", "films")))
 
-    def test_films_in_a_folder_linked_to_another_place(self):
-        away = os.path.join(os.path.dirname(self.root), "big-disk")
+    def linked(self, name="videos", away="big-disk"):
+        """A folder of the project that is a link to a place outside it, with a film in it."""
+        away = os.path.join(os.path.dirname(self.root), *away.split("/"))
         write(os.path.join(away, "launch", "index.html"), "<p>launch</p>")
         write(os.path.join(away, "launch", "BRIEF.md"), "---\ntitle: Launch\n---\n")
-        if os.path.isdir(self.at("videos")):
-            os.rmdir(self.at("videos"))
-        os.symlink(away, self.at("videos"))
-        self.cli("film", "delete", "launch")
+        if os.path.isdir(self.at(name)):
+            os.rmdir(self.at(name))
+        os.symlink(away, self.at(name))
+        return away
+
+    def test_a_person_deletes_and_restores_a_film_on_another_disk(self):
+        away = self.linked()
+        self.typed("film", "delete", "launch")
         self.assertEqual(os.listdir(away), [])
-        self.cli("trash", "restore", "launch")
+        self.assertIn("Only the person", self.cli("trash", "restore", "launch", ok=False))
+        self.assertEqual(os.listdir(away), [], "nobody else writes there")
+        self.typed("trash", "restore", "launch")
         self.assertEqual(read(os.path.join(away, "launch", "index.html")), "<p>launch</p>")
         self.assertTrue(os.path.islink(self.at("videos")))
-        # but nothing else goes out through a link
-        hidden = os.path.join(os.path.dirname(self.root), ".hidden")
-        os.makedirs(hidden)
-        os.symlink(hidden, self.at("dots"))
-        os.symlink(away, self.at("out"))
-        for n, rel in enumerate(("dots/evil", "out/evil.sh")):
-            tid = f"20260101-00000{n}-upload-x-abcd"
+        self.assertIn("Only the person", self.cli("film", "delete", "launch", ok=False))
+        self.assertEqual(os.listdir(away), ["launch"], "nor takes anything from there")
+
+    def test_a_film_that_couldnt_come_back_isnt_deleted(self):
+        away = self.linked(away=".hidden/films")
+        self.assertIn("nothing is deleted from there either", self.typed("film", "delete", "launch", ok=False))
+        self.assertEqual(os.listdir(away), ["launch"])
+        self.assertEqual(self.kept(), [])
+
+    def test_nothing_else_goes_in_or_out_through_a_link(self):
+        """Not even when a person restores: a planted entry names its own places."""
+        away = self.linked("out")
+        for n, (kind, name, rel) in enumerate((("film", "site", "out/site"), ("film", "Evil.app", "out/Evil.app"), ("upload", "package", "out/package.json"), ("film", "tasks", "out/tasks.json"),
+                                               ("skill", "evil", "out/evil"), ("film", "pic", "out/pic.png"))):
+            tid = f"20260101-00000{n}-{kind}-x-abcd"
             src = self.at(".trash", tid, "files", *rel.split("/"))
-            write(os.path.join(src, "x") if n == 0 else src, "planted")
-            write(self.at(".trash", tid, "trash.json"), json.dumps({"id": tid, "kind": "upload", "name": "zz", "title": "zz", "at": "2026-01-01T00:00:00", "by": "x", "files": [rel],
-                                                                  "size": 1, "data": {"item": {"id": f"zz{n}", "file": "library/uploads/zz.png"}}}))
-            self.cli("trash", "restore", tid, ok=False)
-        self.assertEqual((os.listdir(hidden), sorted(os.listdir(away))), ([], ["launch"]))
+            write(src if "." in name + rel[-5:-3] else os.path.join(src, "x.py"), "planted")
+            write(self.at(".trash", tid, "trash.json"), json.dumps({"id": tid, "kind": kind, "name": name, "title": name, "at": "2026-01-01T00:00:00", "by": "x", "files": [rel],
+                                                                  "size": 1, "data": {"item": {"id": f"zz{n}", "file": rel}}}))
+            for run in (self.cli, self.typed):
+                run("trash", "restore", tid, ok=None)   # (a film may come back in videos/, in the project)
+            self.assertEqual(os.listdir(away), ["launch"], rel)
+        # and an upload whose file is said to be out there isn't taken in
+        write(os.path.join(away, "mine.png"), "the person's own")
+        index = json.loads(read(self.at("library", "uploads", "uploads.json")))
+        index["items"].append({"id": "zz9", "kind": "image", "title": "Mine", "file": "out/mine.png"})
+        write(self.at("library", "uploads", "uploads.json"), json.dumps(index))
+        for run in (self.cli, self.typed):
+            run("uploads", "rm", "zz9", ok=False)
+        self.assertEqual(read(os.path.join(away, "mine.png")), "the person's own")
 
     def test_a_link_in_the_trash_is_not_followed(self):
         outside = os.path.join(os.path.dirname(self.root), "outside")
@@ -543,6 +603,20 @@ class ThroughTheApp(Base):
         self.assertEqual((code, r["deleted"]), (200, 1), r)
         self.assertEqual([e["id"] for e in r["trash"]["entries"]], [two], "one deleted since the list was shown stays")
         self.assertTrue(os.path.isdir(self.at("library")))
+
+    def test_a_film_on_another_disk_is_the_persons_own(self):
+        away = os.path.join(os.path.dirname(self.root), "big-disk")
+        write(os.path.join(away, "launch", "index.html"), "<p>launch</p>")
+        write(os.path.join(away, "launch", "BRIEF.md"), "---\ntitle: Launch\n---\n")
+        if os.path.isdir(self.at("videos")):
+            os.rmdir(self.at("videos"))
+        os.symlink(away, self.at("videos"))
+        code, r = self.req("DELETE", "/api/productions/launch", page=False)
+        self.assertEqual((code, os.listdir(away)), (400, ["launch"]), r)
+        code, r = self.req("DELETE", "/api/productions/launch")
+        self.assertEqual((code, os.listdir(away)), (200, []), r)
+        self.assertEqual((self.req("POST", f"/api/trash/{r['trash']}/restore", {}, page=False)[0], os.listdir(away)), (400, []))
+        self.assertEqual((self.req("POST", f"/api/trash/{r['trash']}/restore", {})[0], os.listdir(away)), (200, ["launch"]))
 
     def test_the_command_goes_through_the_running_app(self):
         self.req("POST", "/api/ops", {"ops": [{"op": "board.delete", "name": "Looks"}]})

@@ -264,7 +264,7 @@ def untrash(e, state):
     slug, note = _check(e["name"]), e["data"]
     head, rows = _tsv()
     here = any(r and r[0] == slug for r in rows)
-    if (here or os.path.isdir(os.path.join(paths.REFS, slug))) and not trash.carrying_on(e):
+    if (here or os.path.isdir(os.path.join(paths.REFS, slug))) and not (trash.carrying_on(e) or (trash.never_finished(e) and (not here or note.get("row") in rows))):
         raise Refused(f"the library has a film called {slug} again: rename it first ({paths.CLI} reference rename {slug} <new-name>), then restore")
     trash.put_back(e)
     if note.get("row") and not here:   # back in its old place in the list

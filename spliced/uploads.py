@@ -182,7 +182,7 @@ def untrash(e, state):
     if not isinstance(it, dict) or not re.fullmatch(r"\w+", str(it.get("id") or "")):
         raise trash.Refused(f"what was kept of {e['title']} can't be read")
     here = any(x["id"] == it["id"] for x in d["items"])
-    if here and not trash.carrying_on(e):
+    if here and not (trash.carrying_on(e) or (trash.never_finished(e) and it in d["items"])):
         raise trash.Refused(f"{e['title']} is in the library already")
     trash.put_back(e)
     if here:

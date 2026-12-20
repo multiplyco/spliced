@@ -117,6 +117,25 @@ class TrashOfAWorktree(WorktreeCase):
         self.assertTrue(os.path.isfile(self.render))
         self.assertTrue(os.path.isfile(os.path.join(self.main, "remotion", "src", "films", "second", "storyboard.json")))
 
+    def test_a_project_the_main_checkout_gets_later(self):
+        """A project started in a worktree: what it deleted is listed throughout, and is with the main checkout once that has the project."""
+        marker = os.path.join(self.main, "spliced.json")
+        os.rename(marker, marker + ".away")   # (as before the branch is merged)
+        self.cli(self.wt, "film", "new", "second", "--board", "Fixture board")
+        self.cli(self.wt, "film", "delete", "second")
+        self.assertTrue(os.path.isdir(os.path.join(self.wt, ".trash")))
+        self.assertIn("second", self.cli(self.wt, "trash"))
+        os.rename(marker + ".away", marker)
+        self.assertIn("second", self.cli(self.wt, "trash"))
+        self.assertTrue(any("-film-second-" in n for n in os.listdir(os.path.join(self.main, ".trash"))), "it outlives the worktree now")
+        self.assertIn("The trash is empty.", self.cli(self.main, "trash"), "and is still the worktree's")
+        # and the other way: the main checkout is on a branch without the project for a while
+        os.rename(marker, marker + ".away")
+        self.assertIn("second", self.cli(self.wt, "trash"))
+        self.cli(self.wt, "trash", "restore", "second")
+        self.assertTrue(os.path.isfile(os.path.join(self.wt, "remotion", "src", "films", "second", "storyboard.json")))
+        os.rename(marker + ".away", marker)
+
     def test_what_the_main_checkout_deletes_is_its_own(self):
         self.cli(self.main, "film", "delete", "demo")
         self.assertIn("The trash is empty.", self.cli(self.wt, "trash"))

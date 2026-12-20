@@ -20,7 +20,8 @@ was, when and by whom it was deleted and where each file belongs, and files/ hol
 carries its own .gitignore). It is not in .cache, which may be thrown away at any time.
 
 A git worktree keeps what it deletes in the main checkout's .trash/, so removing the worktree doesn't take it along. Each
-checkout lists what was deleted in it, and what was deleted in a worktree that is gone.
+checkout lists what was deleted in it, and what was deleted in a worktree that is gone. While the main checkout doesn't have
+the project (it is new, on this branch only), a worktree has a .trash/ of its own, moved over once the main checkout has it.
 
 Nothing is ever taken from where it was before the trash has all of it: a delete or a restore that can't be finished leaves
 every file in one of the two places, and says which. A restore that stopped half way is carried on by restoring again.
@@ -58,10 +59,39 @@ def home(root=None):
     return paths.env("TRASH") or os.path.join(at, ".trash")
 
 
+def _homes(root=None):
+    """Every folder this checkout's deletes may be in, the one new ones go to first: a worktree's are in the main checkout's trash,
+    and in its own from when the main checkout didn't have the project."""
+    m = None if root or paths.env("TRASH") else paths.main_checkout()
+    return list(dict.fromkeys([home(root), *([os.path.join(m, ".trash"), os.path.join(paths.ROOT, ".trash")] if m else [])]))
+
+
 def _in(root=None):
     """Which checkout a thing is deleted in, as trash.json writes it: "" for the main one (or the only one)."""
     here = os.path.realpath(root or paths.ROOT)
-    return here if _main() and here == os.path.realpath(paths.ROOT) else ""
+    return here if paths.main_checkout() and here == os.path.realpath(paths.ROOT) else ""
+
+
+def _gather():
+    """A worktree's own trash goes over to the main checkout's once that has the project: there it outlives the worktree."""
+    own = os.path.join(paths.ROOT, ".trash")
+    if paths.env("TRASH") or not _main() or not os.path.isdir(own) or os.path.islink(own):
+        return
+    for n in os.listdir(own):
+        if ID.fullmatch(n) and not os.path.islink(os.path.join(own, n)):
+            try:
+                _ignored(home())
+                _move(os.path.join(own, n), os.path.join(home(), n))
+            except OSError:
+                pass   # (it stays where it is, and is listed from there)
+
+
+def _ignored(top):
+    """The trash's folder, made, and left out of git."""
+    os.makedirs(top, exist_ok=True)
+    if not os.path.exists(os.path.join(top, ".gitignore")):
+        with open(os.path.join(top, ".gitignore"), "w") as f:
+            f.write("*\n")
 
 
 def _mine(note, root=None):
@@ -99,42 +129,56 @@ def size(n):
     return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{max(1, round(n / 1e3))} KB"
 
 
-def _held(path, root):
+def _held(path, root, linked=""):
     """(the file's real place, how trash.json writes it: project-relative, or @main/... in the main checkout of a worktree).
-    A folder on the way that is a link is followed; the file itself is not, since what moves is the link. One the person
-    linked to another disk (videos/) is still the project's: written down as the project sees it."""
+    A folder on the way that is a link is followed; the file itself is not, since what moves is the link. `linked`: the film a
+    person deletes, which may be in a folder they linked to another disk (_through)."""
     name = os.path.basename(path)
     p = os.path.join(os.path.realpath(os.path.dirname(path)), name)
+    bases = ((root or paths.ROOT, ""), (paths.main_checkout() or paths.ROOT, paths.MAIN_PREFIX))
+    for base, before in bases:
+        b = os.path.realpath(base)
+        if p.startswith(b + os.sep):
+            return p, before + os.path.relpath(p, b).replace(os.sep, "/")
     seen = os.path.normpath(os.path.join(paths.ROOT, path))
-    for at in (p, seen):
-        for base, before in ((root or paths.ROOT, ""), (paths.main_checkout() or paths.ROOT, paths.MAIN_PREFIX)):
-            for b in dict.fromkeys((os.path.realpath(base), os.path.normpath(base))):
-                if at.startswith(b + os.sep):
-                    return p, before + os.path.relpath(at, b).replace(os.sep, "/")
+    for base, before in bases:
+        for b in dict.fromkeys((os.path.realpath(base), os.path.normpath(base))):
+            if seen.startswith(b + os.sep):
+                inner = os.path.relpath(seen, b).replace(os.sep, "/")
+                _through(b, inner, linked)   # (the same question as when it is put back, so what goes can come back)
+                return p, before + inner
     raise Refused(f"{path} isn't in the project, so it can't go to its trash")
 
 
-LINKED_OK = (*paths.MEDIA_EXT, ".json")
+def _through(base, inner, film):
+    """The place of a film that is in a folder the person linked out of the project (videos/ on another disk). Only a film's own
+    folder or a render of it, only when the person asks (`film` is empty otherwise), and never in a hidden folder there."""
+    if not film:
+        raise Refused(f"{inner} is in a folder that is linked to a place outside the project. Only the person deletes or restores a film there: in Spliced, or at their own keyboard")
+    at, name = os.path.split(inner)
+    up = os.path.realpath(os.path.join(base, at))
+    beyond = os.path.relpath(up, os.path.commonpath([up, os.path.realpath(paths.ROOT)])).split(os.sep)   # (a project may be in a hidden folder itself)
+    lay = paths.LAYOUT
+    folder = name == film and at in (lay["videos"], *paths.FOLDER_NAMES, f"{lay['remotion']}/src/films", f"{lay['remotion']}/public/films")
+    render = at in (f"{lay['remotion']}/out", *(f"{f}/renders" for f in paths.FOLDER_NAMES)) and re.fullmatch(re.escape(film) + r"(-(v\d+|draft)[^/]*)?\.(mp4|mov|webm|json)", name)
+    if not (folder or render) or not os.path.isdir(up) or any(x.startswith(".") and x != ".." for x in beyond):
+        raise Refused(f"{inner} is in a folder that is linked to a place outside the project, where nothing is put back to, so nothing is deleted from there either")
+    return paths.inside(up, name)
 
 
-def _place(rel, root, src):
-    """The real path a kept file goes back to. Held inside the project, and out of every dot folder but DOT_OK. Where the person
-    has linked a folder to another disk, a film's folder, a picture, a clip or its notes goes back through the link: nothing
-    else does, and never to a dot folder there."""
+def _place(rel, e):
+    """The real path a kept file goes back to. Held inside the project, and out of every dot folder but DOT_OK; through a link out
+    of it only a film a person restores (_through)."""
     main = str(rel).startswith(paths.MAIN_PREFIX)
     inner = str(rel)[len(paths.MAIN_PREFIX):] if main else str(rel)
     if any(s in ("", "..") or s.startswith(".") for s in inner.split("/")) and not (
             inner.startswith(DOT_OK) and not any(s in ("", "..") or s.startswith(".") for s in inner.split("/")[2:])):
         raise Refused(f"{rel!r} isn't a place in the project that anything is put back to")
-    base = (paths.main_checkout() or paths.ROOT) if main else root or paths.ROOT
+    base = (paths.main_checkout() or paths.ROOT) if main else e["root"] or paths.ROOT
     try:
         return paths.inside(base, inner)
-    except ValueError as e:
-        up, name = os.path.split(os.path.join(os.path.realpath(base), inner))
-        up = os.path.realpath(up)
-        if not os.path.isdir(up) or any(s.startswith(".") for s in up.split(os.sep)) or os.path.islink(src) or not (os.path.isdir(src) or name.lower().endswith(LINKED_OK)):
-            raise Refused(str(e))
-        return paths.inside(up, name)
+    except ValueError:
+        return _through(os.path.realpath(base), inner, str(e["name"]) if e["person"] and e["kind"] == "film" else "")
 
 
 # ---------- moving, all or nothing ----------
@@ -231,20 +275,18 @@ def _clear(path):
 
 
 # ---------- in ----------
-def put(kind, name, title, files=(), data=None, by="someone", root=None):
+def put(kind, name, title, files=(), data=None, by="someone", root=None, person=False):
     """Move files (real paths) into the trash as one thing, with `data`: what its module needs to put it back. All of it
-    or none: when a file can't be moved, what was moved goes back. The new entry, as entries() gives it."""
+    or none: when a file can't be moved, what was moved goes back. The new entry, as entries() gives it. `person`: the person
+    themselves deletes it (a click in the app, their keyboard), which a film outside the project needs (_through)."""
     at = dt.datetime.now()
     tid = f"{at:%Y%m%d-%H%M%S}-{kind}-{_slug(name)}-{secrets.token_hex(2)}"
     top = home(root)
     d = paths.inside(top, tid)
-    rels = [_held(f, root) for f in files]
+    rels = [_held(f, root, str(name) if person and kind == "film" else "") for f in files]
     try:
+        _ignored(top)
         os.makedirs(d)
-        ignore = os.path.join(top, ".gitignore")
-        if not os.path.exists(ignore):
-            with open(ignore, "w") as f:
-                f.write("*\n")
         note = {"id": tid, "kind": kind, "name": name, "title": title or name, "at": at.isoformat(timespec="seconds"), "by": by,
                 "in": _in(root), "files": [r for _, r in rels], "size": sum(_size(f) for f, _ in rels), "data": data or {}}
         _write(os.path.join(d, "trash.json"), note)   # (before anything moves: stopped half way, it still says where each file belongs)
@@ -269,7 +311,7 @@ def put(kind, name, title, files=(), data=None, by="someone", root=None):
         _there(d, {rel: src for src, rel in rels if rel not in left})
         raise Refused(f"{title or name} couldn't all go to the trash ({_why(e)}), and what did couldn't be moved back. Nothing is lost: once that is sorted out, "
                       f"`{paths.CLI} trash restore {tid}` puts it back together")
-    return _said(note, root)
+    return _said(note, root, top)
 
 
 def _why(e):
@@ -292,7 +334,7 @@ def carrying_on(e):
     there, mine = e.get("there") or {}, 0
     for rel, ino in there.items():
         try:
-            p = _place(e["places"].get(rel, rel), e["root"], paths.ROOT)
+            p = _place(e["places"].get(rel, rel), e)
             if os.path.lexists(p):
                 if os.lstat(p).st_ino != ino:
                     return False
@@ -300,6 +342,15 @@ def carrying_on(e):
         except (Refused, OSError):
             return False
     return mine > 0
+
+
+def never_finished(e):
+    """Are all its files still in the trash, and nothing in their places? Then a list in the project that still names the same thing
+    is from a delete that stopped before it was written, not something new in the way."""
+    try:
+        return bool(e["files"]) and all(os.path.lexists(_kept(e["dir"], rel)) and not os.path.lexists(_place(rel, e)) for rel in e["files"])
+    except Refused:
+        return False
 
 
 def _kept(d, rel):
@@ -341,14 +392,15 @@ def _read(path):
         return None
 
 
-def _said(note, root=None):
+def _said(note, root=None, top=None):
     was = str(note.get("in") or "")
+    top = top or home(root)
     if not was and not root and _main():   # (a profile of the main checkout's store: its places are there)
         root = _main()
     return {**{k: note.get(k) for k in ("id", "kind", "name", "title", "at", "by", "size", "files")}, "data": note.get("data") or {},
             "there": note.get("there") if isinstance(note.get("there"), dict) else {}, "places": note.get("places") if isinstance(note.get("places"), dict) else {},
             "from": os.path.basename(was) if was and was != _in() else "", "mine": _mine(note, root if root != _main() else None),
-            "what": WORDS.get(note["kind"], note["kind"]), "kept": _where(os.path.join(home(root), note["id"])), "root": root}
+            "what": WORDS.get(note["kind"], note["kind"]), "dir": os.path.join(top, note["id"]), "kept": _where(os.path.join(top, note["id"])), "root": root, "person": False}
 
 
 def _where(d):
@@ -360,14 +412,17 @@ def entry(tid, root=None):
     """One entry by its id, or None."""
     if not ID.fullmatch(str(tid or "")):
         return None
-    name = next((n for n in _names(root) if n == tid), None)   # (the folder's own name, never the one asked with, is a path)
-    note = _read(os.path.join(home(root), name, "trash.json")) if name else None
-    return _said(note, root) if note and note.get("id") == name and note.get("kind") and isinstance(note.get("files"), list) else None
+    for top in _homes(root):
+        name = next((n for n in _names(top) if n == tid), None)   # (the folder's own name, never the one asked with, is a path)
+        note = _read(os.path.join(top, name, "trash.json")) if name else None
+        if note and note.get("id") == name and note.get("kind") and isinstance(note.get("files"), list):
+            return _said(note, root, top)
+    return None
 
 
-def _names(root=None):
+def _names(top):
     try:
-        return [n for n in os.listdir(home(root)) if ID.fullmatch(n) and not os.path.islink(os.path.join(home(root), n))]
+        return [n for n in os.listdir(top) if ID.fullmatch(n) and not os.path.islink(os.path.join(top, n))]
     except OSError:
         return []
 
@@ -376,26 +431,26 @@ def entries(kind=None, name=None, root=None):
     """What is in the trash and this checkout's, newest first."""
     if root in (None, paths.ROOT):
         take_in_old()
-    out = [e for e in (entry(n, root) for n in _names(root)) if e and e["mine"] and kind in (None, e["kind"]) and name in (None, e["name"])]
+        _gather()
+    out = [e for e in (entry(n, root) for n in dict.fromkeys(n for top in _homes(root) for n in _names(top))) if e and e["mine"] and kind in (None, e["kind"]) and name in (None, e["name"])]
     return sorted(out, key=lambda e: (str(e["at"]), e["id"]), reverse=True)
 
 
 def listing():
     """For the app and the command line: {entries, size}, without what each entry's module keeps for itself."""
     all_ = entries()
-    return {"entries": [{k: v for k, v in e.items() if k not in ("data", "files", "root", "there", "places", "mine")} | {"files": len(e["files"])} for e in all_], "size": sum(e["size"] or 0 for e in all_)}
+    return {"entries": [{k: v for k, v in e.items() if k not in ("data", "files", "root", "there", "places", "mine", "dir", "person")} | {"files": len(e["files"])} for e in all_], "size": sum(e["size"] or 0 for e in all_)}
 
 
 # ---------- out ----------
 def put_back(e, at=lambda rel: rel):
     """Move an entry's files back where they belong: all of them, or none when one's place is taken (Refused, saying
     which). `at` may send one somewhere else. The places, project-relative. Files an earlier try put back already count."""
-    moves, root, back = [], e["root"], []
-    d, on = os.path.join(home(root), e["id"]), carrying_on(e)
+    moves, back, d, on = [], [], e["dir"], carrying_on(e)
     for rel in e["files"]:
         src = _kept(d, rel)
         to = at(rel)
-        dst = _place(to, root, src)
+        dst = _place(to, e)
         if os.path.lexists(src):
             if os.path.lexists(dst):
                 raise Refused(f"{to} is in the project again, so the deleted {e['what']} {e['title']} stays in the trash. Move or delete the new one first, then restore it")
@@ -405,6 +460,7 @@ def put_back(e, at=lambda rel: rel):
     if e["files"] and not moves and not back:
         raise Refused(f"the files of {e['title']} aren't in {e['kept']}/ any more, so it can't be put back")
     done = []
+    _placed(d, moves, 0)   # (before they move: stopped in the middle, it still knows which are its own)
     try:
         for m in moves:
             _move(m[0], m[1])
@@ -424,13 +480,14 @@ def put_back(e, at=lambda rel: rel):
     return [m[2] for m in moves] + back
 
 
-def _placed(d, moves):
-    """Remember what was put back and where, until the rest of the restore is done."""
+def _placed(d, moves, now=1):
+    """Remember what was put back and where, until the rest of the restore is done. `now`=0: about to be (a file keeps its number
+    when it moves on one disk)."""
     note = _read(os.path.join(d, "trash.json"))
     if note and moves:
         try:
             _write(os.path.join(d, "trash.json"), {**note, "places": {**(note.get("places") or {}), **{rel: to for _, _, to, rel in moves}}})
-            _there(d, {rel: dst for _, dst, _, rel in moves})
+            _there(d, {m[3]: m[now] for m in moves})
         except OSError:
             pass   # (the files are back all the same)
 
@@ -447,12 +504,13 @@ def find(what):
     return e
 
 
-def restore(what, state):
+def restore(what, state, person=False):
     """Put one entry back: {id, kind, name, title, ops, said}. `ops` are for the caller to apply to the project's
     state and then call done(id): until then the entry stays, so nothing is lost if saving the state fails."""
     e = find(what)
     if not e["mine"]:
         raise Refused(f"{e['title']} was deleted in {e['from'] or 'the main checkout'}, another workspace of this project: restore it there")
+    e["person"] = person
     mod = RESTORE.get(e["kind"])
     if not mod:
         raise Refused(f"this Spliced doesn't know how to put a {e['what']} back. Its files are in {e['kept']}/files/")
@@ -474,12 +532,12 @@ def untrash(e, state):
     return {"name": name, "title": name, "said": said, "ops": [{"op": "put.back", f"{kind}s": {name: value}}]}
 
 
-def put_right(what, state, save):
+def put_right(what, state, save, person=False):
     """Restore an entry to the end: its files, then save(ops) when it changes the project's state, then it leaves the trash. What
     goes wrong on the way is said in a sentence, and restoring again carries on."""
     tid = find(what)["id"]
     try:
-        r = restore(tid, state)
+        r = restore(tid, state, person)
         ops = r.pop("ops")
         if ops:
             save(ops)
@@ -505,7 +563,7 @@ def done(tid, root=None):
     """An entry that was put back leaves the trash."""
     e = entry(tid, root)
     if e:
-        _clear(os.path.join(home(e["root"]), e["id"]))
+        _clear(e["dir"])
 
 
 def empty(ids=None):
@@ -514,8 +572,7 @@ def empty(ids=None):
     n = freed = 0
     for e in entries():
         if ids is None or e["id"] in ids:
-            d = os.path.join(home(e["root"]), e["id"])
-            if _clear(d):
+            if _clear(e["dir"]):
                 n, freed = n + 1, freed + (e["size"] or 0)
     return {"deleted": n, "size": freed}
 
@@ -546,10 +603,7 @@ def _adopt(src, kind, name, title, at, files, data, by="someone"):
     tid = f"{when:%Y%m%d-%H%M%S}-{kind}-{_slug(name)}-{secrets.token_hex(2)}"
     _write(os.path.join(src, "trash.json"), {"id": tid, "kind": kind, "name": name, "title": title or name, "at": when.isoformat(timespec="seconds"), "by": by,
                                              "files": files, "in": _in(), "size": sum(_size(_kept(src, f)) for f in files), "data": data})
-    os.makedirs(home(), exist_ok=True)
-    if not os.path.exists(os.path.join(home(), ".gitignore")):
-        with open(os.path.join(home(), ".gitignore"), "w") as f:
-            f.write("*\n")
+    _ignored(home())
     _move(src, os.path.join(home(), tid))
 
 
@@ -597,6 +651,14 @@ def _old_folder(kind, where):
 
 
 # ---------- the command ----------
+def at_keyboard():
+    """Is there a person at this command's keyboard? What only a person may do asks this, and in the app Handler._person."""
+    try:
+        return sys.stdin.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
 def say(e):
     return f"{e['id']}  {e['what']:<15} {e['title']}  ({size(e['size'] or 0)}, deleted {str(e['at'])[:16].replace('T', ' ')} by {e['by']}{' in ' + e['from'] if e['from'] else ''})"
 
@@ -618,7 +680,7 @@ def main(a):
                 r = board.post(f"/api/trash/{e['id']}/restore", {"by": board.BY})
             else:
                 import toolbox_state as ts
-                r = put_right(e["id"], ts.load(), lambda ops: ts.save(ts.apply(ts.load(), ops, by=board.BY)[0]))
+                r = put_right(e["id"], ts.load(), lambda ops: ts.save(ts.apply(ts.load(), ops, by=board.BY)[0]), person=at_keyboard())
         except Refused as err:
             sys.exit(f"Spliced: {err}.")
         print(" ".join([f"{r['title']} is back.", *r["said"]]))
@@ -627,7 +689,7 @@ def main(a):
         all_ = entries()
         if not all_:
             return print("The trash is empty.")
-        if not sys.stdin.isatty():
+        if not at_keyboard():
             sys.exit("Spliced: nothing was deleted. Emptying the trash is the person's own: in Spliced, Settings, Trash, or at their keyboard.")
         for e in all_:
             print(say(e))

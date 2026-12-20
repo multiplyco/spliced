@@ -758,7 +758,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
 
     def _restore(self, tid, by):
         """Put one entry of the trash back, and tell the open tabs. Call with LOCK held."""
-        r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by))
+        r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by), person=self._person())
         if r["kind"] == "reference":
             library_changed()
         elif r["kind"] == "upload":
@@ -1251,7 +1251,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 with LOCK:
                     paths.reload_folders()
                     by = self._by(None, "browser")
-                    r = film.delete_film(fm.group(1), STATE[0], by=by)
+                    r = film.delete_film(fm.group(1), STATE[0], by=by, person=self._person())
                     self._changed(r.pop("ops"), by)
                 return self._json(200, r)
             except KeyError as e:

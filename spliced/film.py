@@ -2175,10 +2175,11 @@ def _delete_ops(p, state):
     return ops
 
 
-def delete_film(slug, state, by="someone"):
+def delete_film(slug, state, by="someone", person=False):
     """Move a film to the project's trash (trash.py): its folder, assets, renders and versions. {slug, title, trash, kept,
     files, ops}: `ops` are for the caller to apply to the project's state. What they take out of it is kept with the
-    files, so restoring the film (untrash) brings back its storyboard and its places in collections too."""
+    files, so restoring the film (untrash) brings back its storyboard and its places in collections too. `person`: the person
+    themselves deletes it (trash.put)."""
     if not plugins.allows("delete"):
         raise ValueError(plugins.refused("delete"))
     import trash
@@ -2194,7 +2195,7 @@ def delete_film(slug, state, by="someone"):
     if root_tsx is not None:
         with open(at, encoding="utf-8") as f:
             data["root_tsx"] = {"before": f.read(), "after": root_tsx}
-    e = trash.put("film", slug, p["title"], gone, data, by=by)
+    e = {**trash.put("film", slug, p["title"], gone, data, by=by, person=person), "person": person}
     if root_tsx is not None:
         try:
             _write_text(at, root_tsx)
@@ -2325,7 +2326,8 @@ def cmd_delete(a):
             print(f"{p['title']} ({p['slug']}) would go to the trash:\n  " + "\n  ".join(rel(x) for x in gone)
                   + ("\nand its lines in remotion/src/Root.tsx would be taken out." if root_tsx is not None else ""))
             return
-        r = delete_film(a.slug, board.state(), by=board.BY)
+        import trash
+        r = delete_film(a.slug, board.state(), by=board.BY, person=trash.at_keyboard())
     except (KeyError, ValueError) as e:
         sys.exit(str(e).strip("'\"") + ".")
     if r["ops"]:

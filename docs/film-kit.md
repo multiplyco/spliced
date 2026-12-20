@@ -36,7 +36,7 @@ spliced kit packages     # a clone without the packages: install them
 spliced kit              # what is installed, and whether it is current
 ```
 
-**Your Remotion version is yours.** A project's `remotion/package.json` is written once, so `kit update` never moves its Remotion. When it is older than the one the kit brings, `spliced kit`, `kit update` and Setup say so, with the command that upgrades it, for example `cd remotion && npx remotion upgrade --version=4.0.550 --skip-skills`. A newer Remotion renders with a newer Chrome.
+**Your Remotion version is yours.** A project's `remotion/package.json` is written once, so `kit update` never moves its Remotion. When it is older than the one the kit brings, `spliced kit`, `kit update` and Setup say so, with the command that upgrades it, for example `cd remotion && npx remotion upgrade --version=4.0.550 --skip-skills`. A newer Remotion renders with a newer Chrome. The version compared is the one npm installed in `remotion/node_modules`, else the one `package-lock.json` pins, else the exact version `package.json` asks for; a range such as `^4.0` says nothing about what npm chose, so it isn't compared.
 
 > **Remotion is not part of Spliced, and is optional.** `spliced kit install` fetches it from npm. Remotion is free for individuals and small teams and needs a paid licence of your own above that. Spliced says so each time it installs it.
 

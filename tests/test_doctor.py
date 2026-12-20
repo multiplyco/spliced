@@ -30,24 +30,60 @@ class Doctor(unittest.TestCase):
         d = json.loads(self.doctor("--json", **kw))
         return d, {i["id"]: i for i in d["items"]}
 
+    def remotion(self, declared=None, section="dependencies", installed=None, locked=None):
+        """The project's remotion/: what package.json asks for, what its lock pins, what npm installed."""
+        rem = os.path.join(self.root, "remotion")
+        for rel in ("package.json", "package-lock.json"):
+            if os.path.exists(os.path.join(rem, rel)):
+                os.remove(os.path.join(rem, rel))
+        shutil.rmtree(os.path.join(rem, "node_modules"), ignore_errors=True)
+        if declared is not None:
+            with open(os.path.join(rem, "package.json"), "w") as f:
+                json.dump({section: {"remotion": declared}}, f)
+        if locked is not None:
+            with open(os.path.join(rem, "package-lock.json"), "w") as f:
+                json.dump({"packages": {"node_modules/remotion": {"version": locked}}}, f)
+        if installed is not None:
+            os.makedirs(os.path.join(rem, "node_modules", "remotion"))
+            with open(os.path.join(rem, "node_modules", "remotion", "package.json"), "w") as f:
+                json.dump({"name": "remotion", "version": installed}, f)
+
     def test_an_older_remotion_than_the_kits_is_said_with_the_command(self):
         with open(os.path.join(support.TOOLS, "kit", "project", "package.json")) as f:
             kit = json.load(f)["dependencies"]["remotion"]
-        p = os.path.join(self.root, "remotion", "package.json")
-        for version, said in (("4.0.400", True), ("^4.0.400", True), (kit, False), ("99.0.0", False), ("latest", False)):
-            with open(p, "w") as f:
-                json.dump({"dependencies": {"remotion": version}}, f)
-            _, items = self.items()
-            if not said:
-                self.assertNotIn("remotion-version", items, version)
-                continue
-            i = items["remotion-version"]
-            self.assertEqual((i["state"], i["optional"], i["level"]), ("off", True, "make"), "a nudge, not a fault")
-            self.assertEqual(i["detail"], f"4.0.400 in remotion/package.json, older than the {kit} Spliced's film kit brings, so its films render with an older Chrome")
-            self.assertEqual(i["fix"], f"cd remotion && npx remotion upgrade --version={kit} --skip-skills")
-            self.assertIn(i["fix"], self.doctor())
-        os.remove(p)
-        self.assertNotIn("remotion-version", self.items()[1], "no package.json: nothing to compare")
+        self.remotion(declared="4.0.400")
+        i = self.items()[1]["remotion-version"]
+        self.assertEqual((i["state"], i["optional"], i["level"]), ("off", True, "make"), "a nudge, not a fault")
+        self.assertEqual(i["detail"], f"4.0.400, in remotion/package.json: older than the {kit} Spliced's film kit brings, so its films render with an older Chrome")
+        self.assertEqual(i["fix"], f"cd remotion && npx remotion upgrade --version={kit} --skip-skills")
+        self.assertIn(i["fix"], self.doctor())
+
+    def test_what_npm_installed_is_what_counts(self):
+        with open(os.path.join(support.TOOLS, "kit", "project", "package.json")) as f:
+            kit = json.load(f)["dependencies"]["remotion"]
+        cases = [   # (what the project has, the version said or None for no notice)
+            (dict(declared="^4.0", installed=kit), None),                   # a range npm resolved to the kit's: nothing to say
+            (dict(declared="4.0.400", installed="99.0.0"), None),           # installed wins over what package.json asks for
+            (dict(declared="^4.0", installed="4.0.400"), "4.0.400, installed in remotion/"),
+            (dict(declared="^4.0.527", locked="4.0.400"), "4.0.400, pinned in remotion/package-lock.json"),
+            (dict(declared="^4.0.527", locked=kit), None),
+            (dict(declared="^4.0.400"), None),                              # a range with nothing installed or locked: npm decides
+            (dict(declared="4"), None),
+            (dict(declared="4.0.400", section="devDependencies"), "4.0.400, in remotion/package.json"),
+            (dict(declared=kit), None),
+            (dict(declared="99.0.0"), None),
+            (dict(declared="latest"), None),
+            (dict(declared="4.0." + "9" * 5000), None),                     # too long to be a version: no crash
+            (dict(declared="4.0.400", installed="9" * 5000), "4.0.400, in remotion/package.json"),
+            (dict(), None),                                                 # no package.json at all
+        ]
+        for setup, said in cases:
+            self.remotion(**setup)
+            items = self.items()[1]
+            if said is None:
+                self.assertNotIn("remotion-version", items, setup if len(str(setup)) < 200 else "a long one")
+            else:
+                self.assertTrue(items["remotion-version"]["detail"].startswith(said + ":"), (setup, items["remotion-version"]["detail"]))
 
     def test_every_item_says_what_it_unlocks_and_how_to_get_it(self):
         d, items = self.items()

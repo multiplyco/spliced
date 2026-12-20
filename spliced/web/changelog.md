@@ -38,7 +38,7 @@ Collections: gather scenes into mood boards
 
 Ask your AI to delete a film, or everything, and Spliced now asks you first. A card lists every thing that would go, in one
 question. **Move to trash** does it, and you can still put things back. **Keep them** leaves everything as it is, and your AI
-is told you said no. It works the same for every AI you use with Spliced. Your own Delete buttons work as before.
+is told you said no. Each thing says when your AI asked, and a question you leave for an hour goes away. It works the same for every AI you use with Spliced. Your own Delete buttons work as before.
 
 If an edit empties the file your storyboards and collections are in, or the list of your uploads, Spliced keeps what was
 lost in the trash, and **Restore** puts it back.

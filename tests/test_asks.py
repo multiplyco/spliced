@@ -1,6 +1,6 @@
 """An AI only asks to delete (spliced/asks.py): whatever it runs, nothing goes before the person's own click or their yes at
 their own keyboard, and only what they were shown goes then (spliced/person.py says who is who)."""
-import json, os, stat, subprocess, sys, time, unittest
+import json, os, shutil, stat, subprocess, sys, time, unittest
 
 import support
 import test_trash
@@ -101,6 +101,28 @@ class Commands(Asking, test_trash.Base):
         self.assertEqual(self.state(), before)
         self.assertEqual(self.waiting(), [])
 
+    def shift(self, seconds):
+        """Make every open question that much older."""
+        d = self.at(".cache", "asks")
+        for n in os.listdir(d):
+            if n != "decided.json":
+                q = json.loads(read(os.path.join(d, n)))
+                write(os.path.join(d, n), json.dumps({**q, "at": q["at"] - seconds}))
+
+    def test_a_question_waits_an_hour_and_says_when_it_was_asked(self):
+        self.cli("delete", "board:Looks")
+        self.shift(50 * 60)
+        self.assertRegex(self.cli("delete"), r"Looks.*asked 50 min ago")
+        self.cli("delete", "upload:" + UPLOAD)
+        self.assertRegex(self.cli("delete"), r"asked just now")
+        self.shift(11 * 60)
+        said = self.cli("delete")
+        self.assertNotIn("Looks", said)
+        self.assertIn("asked 11 min ago", said)
+
+    def test_a_script_is_told_that_nothing_was_deleted(self):
+        self.assertIn("If a script or a scheduled job ran this: it deleted nothing", self.cli("film", "delete", "demo"))
+
     def test_a_planted_entry_puts_nothing_where_a_program_reads_it(self):
         for n, (kind, name, rel) in enumerate((("upload", "x", "CLAUDE.md"), ("film", "CLAUDE.md", "CLAUDE.md"), ("upload", "x", "remotion/remotion.config.ts"), ("film", "src", "remotion/src"),
                                                ("reference", "x", "AGENTS.md"), ("skill", "mine2", ".claude/skills/other"), ("profile", "x", "package.json"), ("film", "remotion.config.ts", "remotion/remotion.config.ts"))):
@@ -148,6 +170,50 @@ class OnTheCard(Asking, test_trash.App):
         for t in self.kept():
             self.assertEqual(self.req("POST", f"/api/trash/{t}/restore", {})[0], 200)
         self.assertEqual(sorted(tree(self.root)), sorted(before))
+
+    def test_an_old_question_is_not_about_a_thing_made_again_since(self):
+        film, ref = self.at("remotion", "src", "films", "demo"), self.at("library", "references", "demo-two")
+        skill, calm = self.at(".claude", "skills", "mine"), self.at("profiles", "calm")
+        self.cli("delete", "film:demo", "reference:demo-two", "skill:mine", "profile:calm", "board:Looks", "collection:Keep", "upload:" + UPLOAD, **self.live())
+        shown = self.things()
+        self.assertEqual(len(shown), 7)
+        self.assertTrue(all(time.time() - x["at"] < 60 for x in shown), "the card says when each was asked")
+        # still the same things after an edit to each
+        write(os.path.join(film, "notes.md"), "Slower.\n")
+        self.req("POST", "/api/ops", {"ops": [{"op": "item.add", "board": "Looks", "id": "demo-one/s01"}]})
+        self.assertEqual(len(self.things()), 7)
+        # each made again under its name, past the trash
+        time.sleep(0.05)
+        for d in (film, ref, skill, calm):
+            shutil.copytree(d, d + ".new")
+            shutil.rmtree(d)
+            os.rename(d + ".new", d)
+        s = self.req("GET", "/api/state")[1]
+        for k, n in (("boards", "Looks"), ("collections", "Keep")):
+            for i, x in enumerate(s[k][n]["items"]):
+                x["uid"] = f"new{i}"
+        self.save(s)
+        self.until(lambda: len(self.things()) == 1)
+        self.assertEqual([x["kind"] for x in self.things()], ["upload"])
+        before = tree(self.root)
+        code, r = self.decide(True, [x for x in shown if x["kind"] != "upload"])
+        self.assertEqual((code, r["done"], self.kept()), (200, [], []), "a yes to the card from before takes none of the new ones")
+        self.assertEqual(sorted(tree(self.root)), sorted(before))
+        # asked again, it is about the new one
+        self.cli("film", "delete", "demo", **self.live())
+        self.assertIn("demo", [x["name"] for x in self.things()])
+
+    def test_a_question_only_looks_at_folders_of_its_own_kind(self):
+        code = (f"import sys; sys.path.insert(0, {support.TOOLS!r}); import asks, paths; "
+                "print([asks._folder(k, n) for k in ('reference', 'skill') for n in ('..', '../..', '/etc', 'a/../../..', '')], bool(asks._folder('reference', 'demo-two')))")
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={**os.environ, "SPLICED_PROJECT": self.root})
+        self.assertEqual(r.stdout.strip(), str([""] * 10) + " True", r.stderr)
+
+    def test_a_question_does_not_come_back_with_what_is_put_back(self):
+        self.cli("delete", "film:demo", "board:Looks", **self.live())
+        tid = self.req("DELETE", "/api/productions/demo")[1]["trash"]   # (the person deletes it by themselves)
+        self.assertEqual(self.req("POST", f"/api/trash/{tid}/restore", {})[0], 200)
+        self.assertEqual([x["name"] for x in self.things()], ["Looks"])
 
     def test_no_keeps_everything(self):
         before = tree(self.root)

@@ -1206,9 +1206,16 @@ def main():
             page.wait_for_selector(".ask-card.floats", timeout=8000)
             one = page.inner_text(".ask-card")
             check("an AI's delete shows a card and deletes nothing", "Nothing is deleted yet" in r.stdout and "“Ask one”" in one and "trash" in one and "Ask one" in get(base + "/api/state")["boards"], r.stdout + r.stderr + one)
-            ai("delete", "board:Ask one", "board:Ask two")
+            asks = os.path.join(root, ".cache", "asks")
+            for n in os.listdir(asks):   # (twelve minutes pass)
+                with open(os.path.join(asks, n)) as f:
+                    q = json.load(f)
+                with open(os.path.join(asks, n), "w") as f:
+                    json.dump({**q, "at": q["at"] - 12 * 60}, f)
+            ai("delete", "board:Ask two")
             page.wait_for_function("() => document.querySelectorAll('.ask-card .ask-row').length === 2", timeout=8000)
             check("a second request joins the first: one card", page.locator(".ask-card").count() == 1 and "2 things" in page.inner_text(".ask-card"))
+            check("and says when each was asked", page.locator(".ask-card .ask-row time").all_inner_texts() == ["12 min ago", "just now"], page.inner_text(".ask-card"))
             page.click(".ask-card [data-a='no']")
             page.wait_for_selector(".ask-card", state="detached", timeout=5000)
             check("Keep them keeps them, and the AI is told", {"Ask one", "Ask two"} <= set(get(base + "/api/state")["boards"]) and "The person said no" in ai("delete").stdout)

@@ -16,9 +16,9 @@ When your AI wants to delete something, nothing happens until you say so. A card
 - **Move to trash** moves what the card lists there.
 - **Keep them** leaves everything as it is. Your AI is told you said no.
 
-"Delete everything" is one card with the whole list. A question you don't answer goes away after a day. If Spliced isn't open, the card is there when you open it.
+"Delete everything" is one card with the whole list, and each thing on it says when your AI asked. A question you don't answer goes away after an hour. It is about the thing as it was when your AI asked: if you have deleted it or made it again since, the question doesn't apply to the new one. If Spliced isn't open, the card is there when you open it, within that hour.
 
-It works the same for every AI, whether it runs a `spliced` command or uses Spliced's tools, and for a script of your own. Your own **Delete** buttons work as before, and a delete you type in your own terminal asks you there. No option and no setting answers for you.
+It works the same for every AI, whether it runs a `spliced` command or uses Spliced's tools, and for a script or a scheduled job of your own: those delete nothing, end without an error, and say so in what they print. Your own **Delete** buttons work as before, and a delete you type in your own terminal asks you there. No option and no setting answers for you.
 
 This covers what an AI deletes through Spliced. An AI that can run any command on your computer can still remove, move or empty files without Spliced. Keep your project in git, or in a backup.
 

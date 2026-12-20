@@ -17,7 +17,8 @@ instead: nothing is deleted, a card in Spliced lists every thing asked for, and 
 yes there. No flag and no setting answers for the person (person.py says how the two are told apart).
 
 The questions are small files in .cache/asks/, so an AI that can't reach the running app can still ask. A file says only which
-things: what the card says about each, the app looks up itself. One left unanswered for a day is dropped.
+things, and what each was then (mark): what the card says about each, the app looks up itself. One left unanswered for an hour is
+dropped, and one about a thing that was deleted or made again since doesn't apply to what has its name now.
 
 Every command and tool that deletes goes through agreed(), and the server does the same (toolbox.py). Standard library only.
 """
@@ -32,7 +33,7 @@ DIR = os.path.join(paths.CACHE, "asks")
 DECIDED = os.path.join(DIR, "decided.json")
 KINDS = ("film", "board", "collection", "reference", "upload", "profile", "skill", "trash")   # in this order: a film takes its storyboard along
 ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}")
-DAY = 24 * 3600
+HOUR, DAY = 3600, 24 * 3600   # how long a question waits; how long what the person said is told
 Refused = trash.Refused
 
 
@@ -155,6 +156,56 @@ def check(things, state):
     return found
 
 
+# ---------- the same thing still? ----------
+def _folder(kind, name):
+    """The folder a thing of this kind is, or "" for one that isn't a folder (or a name that leads out of where its kind is kept)."""
+    if kind == "film":
+        import film
+        p = film.production(name) or {}
+        d = film._film_dir(name) if p.get("engine") == "remotion" else film.hf_dir(name) or ""
+    elif kind == "profile":
+        import profiles
+        d = profiles._dir(name)
+    elif kind in ("reference", "skill"):
+        d = os.path.join(paths.REFS if kind == "reference" else os.path.join(paths.ROOT, ".claude", "skills"), name)
+    else:
+        return ""
+    d = os.path.normpath(os.path.join(os.path.realpath(os.path.dirname(d)), os.path.basename(d)))
+    for base in (os.path.realpath(paths.ROOT), os.path.realpath(paths.profile_home())):
+        if d.startswith(base + os.sep) and os.path.basename(d) == name:
+            return d
+    return ""
+
+
+def mark(kind, name, state):
+    """What tells this thing from another made later under its name: its folder's own number on the disk, or what is in a
+    storyboard or a collection. (An upload and a thing in the trash have a name nothing else ever gets.)"""
+    if kind in ("board", "collection"):
+        return sorted(str(x.get("uid")) for x in (state[kind + "s"].get(name) or {}).get("items") or [])
+    try:
+        return os.stat(_folder(kind, name)).st_ino if kind in ("film", "reference", "profile", "skill") else 0
+    except OSError:
+        return 0
+
+
+def _same(kind, name, was, at, state):
+    """Is it the thing that was asked about at `at`, by its mark then? Never true of one made since."""
+    now = mark(kind, name, state)
+    if kind in ("board", "collection"):
+        return isinstance(was, list) and (bool(set(was) & set(now)) or not was and not now)
+    if was != now:
+        return False
+    files = [os.path.join(d, f) for d, _, fs in os.walk(_folder(kind, name)) for f in fs] if now else []   # (a disk may give a new folder an old one's number)
+    return not files or any(_changed(f) <= at for f in files)
+
+
+def _changed(path):
+    try:
+        return os.lstat(path).st_ctime
+    except OSError:
+        return float("inf")
+
+
 # ---------- asking ----------
 def _read(path):
     try:
@@ -171,10 +222,13 @@ def _write(path, obj):
     os.replace(path + ".tmp", path)
 
 
-def file(things, by="agent"):
-    """Leave a question for the person: may these [{kind, name}] go? Its id."""
+def file(things, by="agent", state=None):
+    """Leave a question for the person: may these [{kind, name}] go? Its id. `state`: the project's, when the caller has it."""
+    if state is None:
+        import board
+        state = board.state()
     aid = f"{dt.datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
-    _write(os.path.join(DIR, aid + ".json"), {"id": aid, "at": time.time(), "by": by, "things": [{"kind": x["kind"], "name": x["name"]} for x in things]})
+    _write(os.path.join(DIR, aid + ".json"), {"id": aid, "at": time.time(), "by": by, "things": [{"kind": x["kind"], "name": x["name"], "mark": mark(x["kind"], x["name"], state)} for x in things]})
     return aid
 
 
@@ -186,9 +240,9 @@ def _open():
             continue
         p = os.path.join(DIR, n)
         q = _read(p)
-        ok = isinstance(q, dict) and isinstance(q.get("things"), list) and isinstance(q.get("at"), (int, float)) and abs(time.time() - q["at"]) < DAY
+        ok = isinstance(q, dict) and isinstance(q.get("things"), list) and isinstance(q.get("at"), (int, float)) and abs(time.time() - q["at"]) < HOUR
         if ok:
-            q["things"] = [(x["kind"], x["name"]) for x in q["things"] if isinstance(x, dict) and x.get("kind") in KINDS and isinstance(x.get("name"), str)]
+            q["things"] = [{"kind": x["kind"], "name": x["name"], "mark": x.get("mark")} for x in q["things"] if isinstance(x, dict) and x.get("kind") in KINDS and isinstance(x.get("name"), str)]
             out.append((p, q))
         else:
             try:
@@ -207,24 +261,41 @@ def stamp():
 
 
 def pending(state):
-    """What waits for the person's answer, every open question together and each thing once: [{kind, name, title, what, note, by}]."""
-    by = {}
+    """What waits for the person's answer, every open question together and each thing once: [{kind, name, title, what, note, by,
+    at}], `at` when it was asked last. A question about a thing that was made again since isn't one about the new one."""
+    asked_ = {}
     for _, q in _open():
         for t in q["things"]:
-            by.setdefault(t, str(q.get("by") or "agent")[:80])
-    order = sorted(by, key=lambda t: KINDS.index(t[0]))
-    return [{**x, "by": by.get((x["kind"], x["name"]), "agent")} for x in look(order, state)]
+            asked_.setdefault((t["kind"], t["name"]), []).append((q["at"], str(q.get("by") or "agent")[:80], t["mark"]))
+    out = []
+    for x in look(sorted(asked_, key=lambda t: KINDS.index(t[0])), state):
+        about = [(at, by) for at, by, was in asked_.get((x["kind"], x["name"]), []) if _same(x["kind"], x["name"], was, at, state)]
+        if about:
+            out.append({**x, "at": max(about)[0], "by": max(about)[1]})
+    return out
+
+
+def forget(kind, name):
+    """It was deleted: what was asked about it before doesn't come back with it, or with another of its name."""
+    _take_out([(kind, str(name))])
+
+
+def _take_out(things):
+    gone = {(k, n.lower()) for k, n in things}
+    for p, q in _open():
+        left = [t for t in q["things"] if (t["kind"], t["name"].lower()) not in gone]
+        if not left:
+            try:
+                os.remove(p)
+            except OSError:   # (answered in another window at this moment)
+                pass
+        elif len(left) != len(q["things"]):
+            _write(p, {**q, "things": left})
 
 
 def settle(answered, yes, by, done=None):
     """Take the things a person answered out of the open questions, and write down what they said (`done`: what became of each)."""
-    answered_ = {(k, n.lower()) for k, n in answered}
-    for p, q in _open():
-        left = [t for t in q["things"] if (t[0], t[1].lower()) not in answered_]
-        if not left:
-            os.remove(p)
-        elif len(left) != len(q["things"]):
-            _write(p, {**q, "things": [{"kind": k, "name": n} for k, n in left]})
+    _take_out(answered)
     said = _read(DECIDED)
     said = said if isinstance(said, list) else []
     _write(DECIDED, (said + [{"at": time.time(), "yes": yes, "by": by, "things": done or [{"kind": k, "name": n} for k, n in answered]}])[-50:])
@@ -313,11 +384,13 @@ def agreed(things, yes=False):
 
 def asked(found, running):
     """What whoever asked is told: what happens now, and what not to do."""
+    one = len(found) == 1
     return ("Nothing is deleted yet. Spliced asks the person first:\n" + "\n".join(line(x) for x in found[:40]) + (f"\n  and {len(found) - 40} more" if len(found) > 40 else "")
-            + f"\nA card in Spliced shows {'it' if len(found) == 1 else 'all of them'} and waits for their yes; Spliced then "
-            + ("empties the trash of them." if found[0]["kind"] == "trash" else "moves them to the trash." if len(found) > 1 else "moves it to the trash.")
+            + f"\nA card in Spliced shows {'it' if one else 'all of them'} and waits an hour for their yes; Spliced then "
+            + ("empties the trash of them." if found[0]["kind"] == "trash" else "moves it to the trash." if one else "moves them to the trash.")
             + ("" if running else f" Spliced isn't open on this project now: the card shows when it is ({paths.CLI} open --background).")
-            + f" Tell the person the card is there, and carry on without waiting. Don't delete anything another way. What they said: {paths.CLI} delete")
+            + f" Tell the person the card is there, and carry on without waiting. Don't delete anything another way. What they said: {paths.CLI} delete\n"
+            + f"If a script or a scheduled job ran this: it deleted nothing, and it can't. A delete takes a person, with a click in Spliced or at their own keyboard.")
 
 
 MIXED = ("these changes delete {what} along with other changes, and a delete waits for the person's yes. Nothing was changed. Ask for the delete first ({cli} delete {args}), "
@@ -332,7 +405,8 @@ def mixed(things):
 def report(state):
     """What waits, and what the person said last."""
     open_, said = pending(state), decided(time.time() - DAY)
-    out = ["Waiting for the person's yes, on a card in Spliced:\n" + "\n".join(line(x) for x in open_)] if open_ else []
+    ago = lambda at: "just now" if time.time() - at < 60 else f"{int((time.time() - at) // 60)} min ago"
+    out = ["Waiting for the person's yes, on a card in Spliced:\n" + "\n".join(f"{line(x)}, asked {ago(x['at'])}" for x in open_)] if open_ else []
     for d in said[-5:]:
         when = dt.datetime.fromtimestamp(d["at"]).strftime("%H:%M")
         for yes, word in ((False, "failed"), (True, "")):

@@ -351,6 +351,8 @@ def put(kind, name, title, files=(), data=None, by="someone", root=None, person=
         _there(d, {rel: src for src, rel in rels if rel not in left})
         raise Refused(f"{title or name} couldn't all go to the trash ({_why(e)}), and what did couldn't be moved back. Nothing is lost: once that is sorted out, "
                       f"`{paths.CLI} trash restore {tid}` puts it back together")
+    import asks
+    asks.forget(kind, name)   # (put back later, it isn't still asked about)
     return _said(note, root, top)
 
 

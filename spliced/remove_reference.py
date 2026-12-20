@@ -255,25 +255,25 @@ def restore(slug):
     if not e:
         raise Refused(f"nothing removed called {slug} to put back (the trash has "
                       + (", ".join(sorted({x["name"] for x in gone})) or "no reference film") + ")")
-    r = untrash(e, None)
-    trash.done(e["id"])
-    return r
+    trash.put_right(e["id"], None, None)
+    return {"slug": slug, "title": e["title"], "scenes": e["data"].get("scenes") or 0, "restored": e["files"]}
 
 
 def untrash(e, state):
     """A removed film put back (trash.restore): its files, its row in references.tsv, and the indexes rebuilt with it."""
     slug, note = _check(e["name"]), e["data"]
     head, rows = _tsv()
-    if any(r and r[0] == slug for r in rows) or os.path.isdir(os.path.join(paths.REFS, slug)):
+    here = any(r and r[0] == slug for r in rows)
+    if (here or os.path.isdir(os.path.join(paths.REFS, slug))) and not trash.carrying_on(e):
         raise Refused(f"the library has a film called {slug} again: rename it first ({paths.CLI} reference rename {slug} <new-name>), then restore")
-    back = trash.put_back(e)
-    if note.get("row"):   # back in its old place in the list
+    trash.put_back(e)
+    if note.get("row") and not here:   # back in its old place in the list
         at = note.get("row_at")
         rows.insert(at if isinstance(at, int) and 0 <= at <= len(rows) else len(rows), [str(x) for x in note["row"]])
         _write_tsv(head, rows)
     import build_library
     build_library.write_indexes()
-    return {"slug": slug, "title": e["title"], "scenes": note.get("scenes") or 0, "restored": back}
+    return {}
 
 
 # ---------- the command ----------

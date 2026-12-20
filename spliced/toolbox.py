@@ -752,15 +752,13 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         """Operations of Spliced's own on the state (what a deleted or a restored film changes). Call with LOCK held."""
         if ops:
             new, _, summary, _ = trash.change(STATE[0], ops, by=by)
+            ts.save(new)   # (first: when it can't be saved, what the app holds is still what is on disk)
             STATE[0] = new
-            ts.save(new)
             publish({"type": "state", "rev": new["rev"], "by": by, "client": None, "summary": summary})
 
     def _restore(self, tid, by):
         """Put one entry of the trash back, and tell the open tabs. Call with LOCK held."""
-        r = trash.restore(tid, STATE[0])
-        self._changed(r.pop("ops"), by)
-        trash.done(r["id"])
+        r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by))
         if r["kind"] == "reference":
             library_changed()
         elif r["kind"] == "upload":
@@ -1260,6 +1258,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(404, {"error": str(e).strip("'\"")})
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
+            except OSError as e:
+                return self._json(500, {"error": f"the film is in the trash, but the project's storyboards and collections couldn't be saved without it: {e.strerror or e}"})
         rm = re.fullmatch(r"/api/references/([a-z0-9-]+)", urlsplit(self.path).path)
         if rm:   # take a reference film out of the library, with all its scenes (remove_reference.remove; kept to restore)
             try:

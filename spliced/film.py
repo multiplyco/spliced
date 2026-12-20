@@ -2129,6 +2129,8 @@ def _delete_plan(slug):
     """(film, [what goes to the trash], Root.tsx's new text or None). Changes nothing."""
     if not isinstance(slug, str) or not SLUG_RE.match(slug) or ".." in slug:
         raise KeyError(f"no film called {slug}")
+    have = slugs()   # (by its real name: a Mac's disk finds "demo" when asked for "DEMO", and its renders and places wouldn't be)
+    slug = next((s for s in have if s == slug), None) or next((s for s in have if s.lower() == slug.lower()), slug)
     p = production(slug)
     if not p:
         raise KeyError(f"no film called {slug}")
@@ -2181,6 +2183,7 @@ def delete_film(slug, state, by="someone"):
         raise ValueError(plugins.refused("delete"))
     import trash
     p, gone, root_tsx = _delete_plan(slug)
+    slug = p["slug"]
     ops, keys = _delete_ops(p, state), f"@{slug}/"
     data = {"engine": p["engine"], "board": p.get("board") or "",
             "boards": {o["name"]: state["boards"][o["name"]] for o in ops if o["op"] == "board.delete"},
@@ -2219,7 +2222,7 @@ def untrash(e, state):
     slug, data = str(e["name"]), e["data"]
     if not SLUG_RE.match(slug) or ".." in slug:
         raise trash.Refused(f"{slug!r} isn't a film's name")
-    if slug in slugs():
+    if slug in slugs() and not trash.carrying_on(e):
         raise trash.Refused(f"there is a film called {slug} again, so the deleted one stays in the trash. Delete or move the new one first, then restore this one")
     paths.reload_folders()
     known = {paths.LAYOUT["videos"], *paths.FOLDER_NAMES}
@@ -2230,6 +2233,8 @@ def untrash(e, state):
     trash.put_back(e, at)
     said, boards, was = _lines_back(slug, data.get("root_tsx")), {}, str(data.get("board") or "")
     for name, b in (data.get("boards") or {}).items():
+        if state["boards"].get(name) == b:
+            continue   # (there already: it never left, or an earlier restore saved it)
         to = trash.free(name, state["boards"])
         boards[to] = b
         if to != name:
@@ -2317,14 +2322,17 @@ def cmd_delete(a):
     try:
         if a.dry_run:
             p, gone, root_tsx = _delete_plan(a.slug)
-            print(f"{p['title']} ({a.slug}) would go to the trash:\n  " + "\n  ".join(rel(x) for x in gone)
+            print(f"{p['title']} ({p['slug']}) would go to the trash:\n  " + "\n  ".join(rel(x) for x in gone)
                   + ("\nand its lines in remotion/src/Root.tsx would be taken out." if root_tsx is not None else ""))
             return
         r = delete_film(a.slug, board.state(), by=board.BY)
     except (KeyError, ValueError) as e:
         sys.exit(str(e).strip("'\"") + ".")
     if r["ops"]:
-        board.keep(r["ops"])
+        try:
+            board.keep(r["ops"])
+        except OSError as e:
+            sys.exit(f"{r['title']} is in the trash, but the project's storyboards and collections couldn't be saved without it: {e.strerror or e}.")
     print(f"{r['title']} is in the trash ({r['kept']}/). Put it back with: {paths.CLI} trash restore {r['slug']}")
 
 

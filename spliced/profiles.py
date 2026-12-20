@@ -1045,7 +1045,7 @@ def untrash(e, state):
     """A removed profile put back (trash.restore), and the default again when the person has chosen no other since."""
     import trash
     slug, after = _slug(e["name"]), e["data"].get("next")
-    if _is_profile(_own_dir(slug)) or any(p["slug"] == slug and not p.get("away") for p in every()):
+    if (_is_profile(_own_dir(slug)) or any(p["slug"] == slug and not p.get("away") for p in every())) and not trash.carrying_on(e):
         raise trash.Refused(f"there is a profile called {slug} again, so the removed one stays in the trash. Remove the new one first, then restore this one")
     others = [p["slug"] for p in every() if p["default"] and not p.get("away")]
     back = os.path.join(paths.ROOT if e["root"] is None else e["root"], paths.LAYOUT["profiles"], slug)

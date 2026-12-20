@@ -181,9 +181,12 @@ def untrash(e, state):
     d, it = load(), e["data"].get("item")
     if not isinstance(it, dict) or not re.fullmatch(r"\w+", str(it.get("id") or "")):
         raise trash.Refused(f"what was kept of {e['title']} can't be read")
-    if any(x["id"] == it["id"] for x in d["items"]):
+    here = any(x["id"] == it["id"] for x in d["items"])
+    if here and not trash.carrying_on(e):
         raise trash.Refused(f"{e['title']} is in the library already")
     trash.put_back(e)
+    if here:
+        return {"name": it["id"]}
     at = e["data"].get("at")
     d["items"].insert(at if isinstance(at, int) and 0 <= at <= len(d["items"]) else len(d["items"]), it)
     save(d)

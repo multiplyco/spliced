@@ -226,7 +226,7 @@ def untrash(e, state):
     name, project = str(e["name"]), e["root"] or trash.paths.ROOT
     if not NAME.match(name):
         raise trash.Refused(f"{name!r} isn't a skill's name")
-    if os.path.lexists(os.path.join(_dir(project), name)):
+    if os.path.lexists(os.path.join(_dir(project), name)) and not trash.carrying_on(e):
         raise trash.Refused(f"there is a skill called {title(name)} again, so the removed one stays in the trash. Remove the new one first, then restore this one")
     trash.put_back(e)
     if e["data"].get("source") is not None:

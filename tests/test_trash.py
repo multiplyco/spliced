@@ -260,6 +260,212 @@ class Kept(Base):
         self.assertEqual(len(self.kept()), 1)
 
 
+@unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "folder permissions")
+class Stopped(Base):
+    """A delete or a restore that can't be finished: every file is in one of the two places, and what is said is true."""
+    def film(self):
+        for n in ("index.html", "a.png", "deep/b.png"):
+            write(self.at("videos", "launch", n), f"<p>{n}</p>")
+        write(self.at("videos", "launch", "BRIEF.md"), "---\ntitle: Launch\n---\n")
+
+    def lock(self, path):
+        os.chmod(path, 0o555)
+        self.addCleanup(lambda: os.path.isdir(path) and os.chmod(path, 0o755))
+
+    def py(self, code):
+        """Run in a process of its own, with the trash's modules: for a disk that fails in the middle."""
+        r = subprocess.run([sys.executable, "-c", f"import sys, os, errno, json; sys.path.insert(0, {support.TOOLS!r}); import trash, film, board, toolbox_state as ts\n{code}"],
+                           capture_output=True, text=True, env=self.env(), cwd=self.root, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    OTHER_DISK = ("real = os.rename\n"
+                  "def rename(a, b, **k):\n"
+                  "    if ('/.trash/' in str(a)) != ('/.trash/' in str(b)): raise OSError(errno.EXDEV, 'Cross-device link')\n"
+                  "    return real(a, b, **k)\n"
+                  "os.rename = rename\n")
+
+    def test_a_locked_folder_of_films_loses_nothing(self):
+        self.film()
+        before = tree(self.root)
+        self.lock(self.at("videos"))
+        self.assertIn("is where it was", self.cli("film", "delete", "launch", ok=False))
+        self.assertEqual(tree(self.root), before)
+        self.assertEqual(self.kept(), [])
+
+    def test_a_locked_folder_of_profiles_loses_nothing(self):
+        self.cli("profile", "new", "Calm")
+        before = tree(self.root)
+        self.lock(self.at("profiles"))
+        self.assertIn("is where it was", self.cli("profile", "remove", "calm", ok=False))
+        self.assertEqual(tree(self.root), before)
+
+    def test_a_second_folder_that_is_locked_brings_the_first_back(self):
+        write(self.at("remotion", "out", "demo-v1.mp4"), "x" * 300)
+        before = tree(self.root)
+        self.lock(self.at("remotion", "out"))
+        self.assertIn("is where it was", self.cli("film", "delete", "demo", ok=False))
+        self.assertEqual(tree(self.root), before)
+        self.assertEqual(self.kept(), [])
+
+    def test_the_trash_on_another_disk(self):
+        self.film()
+        before = tree(self.root)
+        # its folder is locked: the copy goes, the original was never touched
+        self.lock(self.at("videos"))
+        self.py(self.OTHER_DISK + "try: film.delete_film('launch', ts.load()); print('deleted')\nexcept trash.Refused as e: assert 'is where it was' in str(e), e")
+        self.assertEqual((tree(self.root), self.kept()), (before, []))
+        os.chmod(self.at("videos"), 0o755)
+        # a copy that isn't whole is never the one that is kept
+        self.py(self.OTHER_DISK + "import shutil\nwhole = shutil.copytree\n"
+                "def short(a, b, *r, **k):\n    whole(a, b, *r, **k)\n    if os.path.exists(os.path.join(b, 'a.png')): os.remove(os.path.join(b, 'a.png'))\nshutil.copytree = short\n"
+                "try: film.delete_film('launch', ts.load()); raise SystemExit('deleted')\nexcept trash.Refused as e: assert 'is where it was' in str(e), e")
+        self.assertEqual((tree(self.root), self.kept()), (before, []))
+        # one of its files can't be removed: what was is filled in again from the copy
+        self.py(self.OTHER_DISK + "clear = trash._clear\n"
+                "def stuck(p):\n"
+                "    if '/.trash/' in p: return clear(p)\n"
+                "    os.remove(os.path.join(p, 'a.png')); os.remove(os.path.join(p, 'deep', 'b.png')); os.rmdir(os.path.join(p, 'deep')); return False\n"
+                "trash._clear = stuck\n"
+                "try: film.delete_film('launch', ts.load()); raise SystemExit('deleted')\nexcept trash.Refused as e: assert 'is where it was' in str(e), e")
+        self.assertEqual((tree(self.root), self.kept()), (before, []))
+        # and with nothing in the way it goes, and comes back
+        os.chmod(self.at("videos", "launch", "a.png"), 0o444)
+        os.chmod(self.at("videos", "launch", "deep"), 0o555)
+        self.py(self.OTHER_DISK + "film.delete_film('launch', ts.load())")
+        self.assertFalse(os.path.exists(self.at("videos", "launch")))
+        self.py(self.OTHER_DISK + "trash.put_right('launch', ts.load(), print)")
+        os.chmod(self.at("videos", "launch", "deep"), 0o755)
+        self.assertEqual((tree(self.root), self.kept()), (before, []))
+        self.assertEqual(sorted(os.listdir(self.at("videos"))), ["launch"], "nothing is left lying beside it")
+
+    def test_what_couldnt_be_moved_back_is_kept_and_said(self):
+        write(self.at("remotion", "out", "demo-v1.mp4"), "x" * 300)
+        before = tree(self.root)
+        out = self.py("move, n = trash._move, []\n"
+                      "def failing(a, b):\n"
+                      "    n.append(a)\n"
+                      "    if len(n) > 1 and len(n) < 4: raise OSError(errno.EIO, 'Input/output error')\n"   # the second file won't go, and the first won't come back
+                      "    return move(a, b)\n"
+                      "trash._move = failing\n"
+                      "try: film.delete_film('demo', ts.load())\nexcept trash.Refused as e: print(e)")
+        self.assertIn("Nothing is lost", out)
+        self.assertEqual(len(self.kept()), 1, "what went there is never thrown away")
+        self.cli("trash", "restore", "demo")
+        now = tree(self.root)
+        self.assertEqual({k for k in before if now.get(k) != before[k]} - {os.path.join("library", "state.json")}, set())
+        self.assertEqual(self.kept(), [])
+
+    def test_a_restore_into_a_locked_folder_stays_whole_in_the_trash(self):
+        self.film()
+        before = tree(self.root)
+        self.cli("film", "delete", "launch")
+        self.lock(self.at("videos"))
+        out = self.cli("trash", "restore", "launch", ok=False)
+        self.assertIn("is still in the trash", out)
+        self.assertEqual(os.listdir(self.at("videos")), [])
+        os.chmod(self.at("videos"), 0o755)
+        self.cli("trash", "restore", "launch")
+        self.assertEqual({k: v for k, v in tree(self.root).items() if k.startswith("videos")}, {k: v for k, v in before.items() if k.startswith("videos")})
+
+    def test_a_restore_that_stopped_is_carried_on(self):
+        sb = json.loads(read(self.at("remotion", "src", "films", "demo", "storyboard.json")))
+        write(self.at("remotion", "src", "films", "demo", "storyboard.json"), json.dumps({**sb, "board": "Looks"}))
+        up = json.loads(read(self.at("library", "uploads", "uploads.json")))["items"][0]
+        was = held(read(self.state_path))
+        self.cli("film", "delete", "demo")
+        self.lock(self.at("library"))   # the project's state can't be saved
+        out = self.cli("trash", "restore", "demo", ok=False)
+        self.assertIn("carries on from there", out)
+        self.assertTrue(os.path.isfile(self.at("remotion", "src", "films", "demo", "storyboard.json")))
+        self.assertEqual(len(self.kept()), 1, "the storyboard is still kept")
+        os.chmod(self.at("library"), 0o755)
+        self.assertIn("is back", self.cli("trash", "restore", "demo"))
+        now = held(read(self.state_path))
+        self.assertEqual(now["boards"]["Looks"]["items"], was["boards"]["Looks"]["items"])
+        self.assertEqual(len(now["boards"]), len(was["boards"]), "and not twice")
+        self.assertEqual((len(now["collections"]["Keep"]["items"]), len(now["moments"])), (2, 1))
+        self.assertEqual(self.kept(), [])
+        # an upload and a reference film, whose lists couldn't be written
+        for kind, name, args, folder in (("upload", up["id"], ("uploads", "rm", up["id"]), ("library", "uploads")), ("reference", "demo-two", ("reference", "remove", "demo-two", "--yes"), ("library",))):
+            some = lambda: {k: v.strip() for k, v in tree(self.root).items() if "/uploads/" in k or "/references" in k or k.startswith("reference/")}
+            whole = some()
+            self.cli(*args)
+            mod = {"upload": "uploads.save", "reference": "remove_reference._write_tsv"}[kind]
+            self.py(f"import uploads, remove_reference\ndef no(*a): raise OSError(errno.ENOSPC, 'No space left on device')\n{mod} = no\n"
+                    f"try: trash.put_right({name!r}, ts.load(), print); raise SystemExit('restored')\nexcept trash.Refused as e: assert 'carries on from there' in str(e) and 'No space left' in str(e), e")
+            self.cli("trash", "restore", name)
+            now_ = some()
+            self.assertEqual([k for k in {**whole, **now_} if whole.get(k) != now_.get(k)], [], kind)
+            self.assertEqual(self.kept(), [])
+
+    def test_a_new_film_in_its_place_is_still_in_the_way(self):
+        """Only the files this entry put back count as its own."""
+        self.cli("film", "delete", "demo")
+        self.lock(self.at("library"))
+        self.cli("trash", "restore", "demo", ok=False)
+        os.chmod(self.at("library"), 0o755)
+        d = self.at("remotion", "src", "films", "demo")
+        shutil.copytree(d, d + "-new")
+        shutil.rmtree(d)
+        os.rename(d + "-new", d)
+        self.assertIn("there is a film called demo again", self.cli("trash", "restore", "demo", ok=False))
+        self.assertEqual(len(self.kept()), 1)
+
+
+class Names(Base):
+    def test_a_film_asked_for_in_capitals_goes_whole(self):
+        write(self.at("remotion", "out", "demo-v1.mp4"), "x" * 300)
+        before = tree(self.root)
+        self.cli("film", "delete", "DEMO")
+        self.assertFalse(os.path.exists(self.at("remotion", "out", "demo-v1.mp4")))
+        self.assertEqual(self.state()["moments"], [])
+        self.cli("trash", "restore", "demo")
+        self.assertEqual(sorted(tree(self.root)), sorted(before))
+        self.assertIn("demo", os.listdir(self.at("remotion", "src", "films")))
+
+    def test_films_in_a_folder_linked_to_another_place(self):
+        away = os.path.join(os.path.dirname(self.root), "big-disk")
+        write(os.path.join(away, "launch", "index.html"), "<p>launch</p>")
+        write(os.path.join(away, "launch", "BRIEF.md"), "---\ntitle: Launch\n---\n")
+        if os.path.isdir(self.at("videos")):
+            os.rmdir(self.at("videos"))
+        os.symlink(away, self.at("videos"))
+        self.cli("film", "delete", "launch")
+        self.assertEqual(os.listdir(away), [])
+        self.cli("trash", "restore", "launch")
+        self.assertEqual(read(os.path.join(away, "launch", "index.html")), "<p>launch</p>")
+        self.assertTrue(os.path.islink(self.at("videos")))
+        # but nothing else goes out through a link
+        hidden = os.path.join(os.path.dirname(self.root), ".hidden")
+        os.makedirs(hidden)
+        os.symlink(hidden, self.at("dots"))
+        os.symlink(away, self.at("out"))
+        for n, rel in enumerate(("dots/evil", "out/evil.sh")):
+            tid = f"20260101-00000{n}-upload-x-abcd"
+            src = self.at(".trash", tid, "files", *rel.split("/"))
+            write(os.path.join(src, "x") if n == 0 else src, "planted")
+            write(self.at(".trash", tid, "trash.json"), json.dumps({"id": tid, "kind": "upload", "name": "zz", "title": "zz", "at": "2026-01-01T00:00:00", "by": "x", "files": [rel],
+                                                                  "size": 1, "data": {"item": {"id": f"zz{n}", "file": "library/uploads/zz.png"}}}))
+            self.cli("trash", "restore", tid, ok=False)
+        self.assertEqual((os.listdir(hidden), sorted(os.listdir(away))), ([], ["launch"]))
+
+    def test_a_link_in_the_trash_is_not_followed(self):
+        outside = os.path.join(os.path.dirname(self.root), "outside")
+        write(os.path.join(outside, "library", "uploads", "mine.png"), "the person's own")
+        for n, link in enumerate(("files", os.path.join("files", "library"))):
+            tid = f"20260101-00000{n}-upload-x-abcd"
+            write(self.at(".trash", tid, "trash.json"), json.dumps({"id": tid, "kind": "upload", "name": "mine", "title": "mine", "at": "2026-01-01T00:00:00", "by": "x",
+                                                                  "files": ["library/uploads/mine.png"], "size": 1, "data": {"item": {"id": f"mine{n}", "file": "library/uploads/mine.png"}}}))
+            os.makedirs(os.path.dirname(self.at(".trash", tid, link)), exist_ok=True)
+            os.symlink(os.path.join(outside, *link.split(os.sep)[1:]), self.at(".trash", tid, link))
+            self.assertIn("through a link", self.cli("trash", "restore", tid, ok=False))
+        os.symlink(os.path.join(outside), self.at(".trash", "20260101-000009-upload-x-abcd"))
+        self.assertIn("nothing called", self.cli("trash", "restore", "20260101-000009-upload-x-abcd", ok=False))
+        self.assertEqual(read(os.path.join(outside, "library", "uploads", "mine.png")), "the person's own")
+        self.assertFalse(os.path.exists(self.at("library", "uploads", "mine.png")))
+
+
 class ThroughTheApp(Base):
     def setUp(self):
         super().setUp()

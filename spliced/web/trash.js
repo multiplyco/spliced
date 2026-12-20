@@ -68,7 +68,7 @@ function paint(t) {
   if (!card || !t) return;
   if (!t.entries.length) { card.innerHTML = `<p class="set-trash-none">Nothing here. What you delete in this workspace lands here first.</p>`; return; }
   card.innerHTML = t.entries.map((e) => `<div class="set-row" data-id="${esc(e.id)}"><span class="ws-av">${icon(ICONS[e.kind] || "trash-2")}</span>
-      <div><b>${esc(e.title)}</b><span>${esc(cap(e.what))} · ${size(e.size || 0)} · deleted ${esc(when(e.at))}${who(e.by)}</span></div>
+      <div><b>${esc(e.title)}</b><span>${esc(cap(e.what))} · ${size(e.size || 0)} · deleted ${esc(when(e.at))}${who(e.by)}${e.from ? ` in ${esc(e.from)}` : ""}</span></div>
       <button class="icon-btn sm" data-a="back" title="${esc(`Put ${e.title} back where it was`)}">Restore</button></div>`).join("")
     + `<div class="set-row set-trash-all"><div><b>${things(t.entries.length)}, ${size(t.size)}</b><span>Nothing leaves the trash by itself</span></div>
       ${SP.allows("delete") ? `<button class="icon-btn sm" data-a="empty" title="Delete everything in the trash for good. Asks first">Empty trash…</button>` : ""}</div>`;

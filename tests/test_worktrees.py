@@ -88,6 +88,41 @@ class Worktrees(WorktreeCase):
         self.assertEqual(here, [os.path.realpath(self.wt), "remotion/out"])
 
 
+class TrashOfAWorktree(WorktreeCase):
+    """What a worktree deletes is kept with the main checkout, so it outlives the worktree."""
+    def deleted(self):
+        self.cli(self.wt, "film", "new", "second", "--board", "Fixture board")
+        self.render = os.path.join(self.main, "remotion", "out", "second-v1.mp4")
+        shutil.copy(os.path.join(self.main, "remotion", "out", "demo-v1.mp4"), self.render)
+        self.cli(self.wt, "film", "delete", "second")
+        self.assertFalse(os.path.exists(self.render))
+        self.assertFalse(os.path.exists(os.path.join(self.wt, ".trash")))
+
+    def test_it_comes_back_in_its_worktree(self):
+        self.deleted()
+        self.assertIn("second", self.cli(self.wt, "trash"))
+        self.assertIn("The trash is empty.", self.cli(self.main, "trash"), "each workspace lists its own")
+        tid = next(n for n in os.listdir(os.path.join(self.main, ".trash")) if "-film-" in n)
+        r = subprocess.run([sys.executable, CLI, "--project", self.main, "trash", "restore", tid], capture_output=True, text=True, cwd=self.main, env=self.env(), timeout=120)
+        self.assertIn("was deleted in lisbon", r.stderr)
+        self.cli(self.wt, "trash", "restore", "second")
+        self.assertTrue(os.path.isfile(self.render))
+        self.assertTrue(os.path.isfile(os.path.join(self.wt, "remotion", "src", "films", "second", "storyboard.json")))
+
+    def test_it_outlives_the_worktree(self):
+        self.deleted()
+        git(self.main, "worktree", "remove", "--force", self.wt)
+        self.assertIn("in lisbon", self.cli(self.main, "trash"))
+        self.cli(self.main, "trash", "restore", "second")
+        self.assertTrue(os.path.isfile(self.render))
+        self.assertTrue(os.path.isfile(os.path.join(self.main, "remotion", "src", "films", "second", "storyboard.json")))
+
+    def test_what_the_main_checkout_deletes_is_its_own(self):
+        self.cli(self.main, "film", "delete", "demo")
+        self.assertIn("The trash is empty.", self.cli(self.wt, "trash"))
+        self.cli(self.main, "trash", "restore", "demo")
+
+
 class ProfileStoreInMain(WorktreeCase):
     """"worktree_profiles": "main": one profile store per project, a worktree reads and writes the main checkout's profiles/."""
     def setUp(self):

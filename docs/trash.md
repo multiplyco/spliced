@@ -16,6 +16,8 @@ Cutting a scene from a storyboard, deleting a note or taking a scene out of a co
 
 A film comes back with its storyboard, its renders, its versions and its places in your collections, moments and favourites.
 
+A restore that can't be finished, because the disk is full or a folder is locked, loses nothing: Spliced says what went wrong, and restoring again carries on from there.
+
 Restoring never writes over anything. If you have made something of the same name since:
 
 - A storyboard or a collection comes back beside the new one, as "Launch (restored)".
@@ -35,4 +37,8 @@ spliced trash empty               # delete it all for good: it asks at your keyb
 
 ## Where it is
 
-`.trash/` in your project's folder, one folder for each thing. Git leaves it out, so it stays on your computer and isn't shared. A git worktree has a trash of its own, which goes when the worktree is removed. A film you deleted before Spliced had its own trash went to the Mac's Trash, and is still there.
+`.trash/` in your project's folder, one folder for each thing. Git leaves it out, so it stays on your computer and isn't shared. `git clean -fdx`, or deleting the project's folder, takes the trash with it.
+
+What you delete in a git worktree is kept in the main checkout's trash, so it is still there when the worktree is removed: the project's other checkouts list it then. Until then each one lists what was deleted in it.
+
+A film you deleted before Spliced had its own trash went to the Mac's Trash, and is still there.

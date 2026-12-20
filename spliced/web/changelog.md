@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Deleted things go to the trash, and come back
 What's new is short, and tips wait a moment
 One way to make voice, music, sound, pictures and 3D
 Films made of clips and frames
@@ -29,6 +30,26 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Deleted things go to the trash, and come back
+2026-12-20
+*Delete a film, a storyboard, a collection, an upload, a reference film, a profile or a skill, and you can put it back.*
+
+Whatever you delete now goes to your workspace's own trash. **Undo** on the message that follows puts it back, and so
+does **Restore** in **Settings**, **Trash**, whenever you like: nothing leaves the trash by itself. A film comes back
+with its storyboard and its places in your collections. If you have made something of the same name since, Spliced
+never writes over it: a storyboard or a collection comes back beside it as "(restored)", and anything else waits in
+the trash until you have moved the new one.
+
+The trash says how big it is, and **Empty trash…** there deletes it all for good, after asking you. Before, a deleted
+storyboard, collection or upload was gone, and a deleted film had to be put back by hand from the Mac's Trash. Films you
+deleted before this update are still there. What earlier versions set aside inside the project moves to the new
+trash by itself.
+
+In a terminal: `spliced trash`, and `spliced trash restore` with a name. Your AI can look in the trash and put things
+back, and can't empty it.
+
+![Settings, Trash: three deleted things, each with Restore, and Empty trash](changelog/trash.jpg)
 
 <!-- release 1.19.0 2026-12-20 -->
 

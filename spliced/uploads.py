@@ -12,7 +12,7 @@ usage:
   spliced uploads list
   spliced uploads add <file-or-image-url>... [--title "..."] [--note "..."] [--tags "a, b"]
   spliced uploads edit <id> [--title ..] [--note ..] [--tags ..]
-  spliced uploads rm <id>
+  spliced uploads rm <id>                  # to the project's trash: spliced trash restore <id> puts it back
   spliced uploads pending                  # uploads not analysed yet, with the image to look at for each
   spliced uploads set <id> '<json>'        # store an analysis (tags checked against TAXONOMY.md)
 
@@ -160,18 +160,37 @@ def update(uid, patch):
     return it
 
 
-def remove(uid):
+def remove(uid, by="someone"):
+    """Take an upload out of the library, to the project's trash (trash.py). Its entry, with `trash`: the id to restore it by."""
+    import trash
     d = load()
     it = next((x for x in d["items"] if x["id"] == uid), None)
     if not it:
         raise KeyError(f"no upload {uid}")
+    at = d["items"].index(it)
+    f = os.path.join(ROOT, str(it.get("file") or ""))
+    e = trash.put("upload", uid, it.get("title") or uid, [f] if it.get("file") and os.path.lexists(f) else [], {"item": it, "at": at}, by=by)
     d["items"].remove(it)
     save(d)
-    try:
-        os.remove(os.path.join(ROOT, it["file"]))
-    except OSError:
-        pass
-    return it
+    return {**it, "trash": e["id"]}
+
+
+def untrash(e, state):
+    """A deleted upload put back (trash.restore): its file and its place in the list."""
+    import trash
+    d, it = load(), e["data"].get("item")
+    if not isinstance(it, dict) or not re.fullmatch(r"\w+", str(it.get("id") or "")):
+        raise trash.Refused(f"what was kept of {e['title']} can't be read")
+    here = any(x["id"] == it["id"] for x in d["items"])
+    if here and not (trash.carrying_on(e) or (trash.never_finished(e) and it in d["items"])):
+        raise trash.Refused(f"{e['title']} is in the library already")
+    trash.put_back(e)
+    if here:
+        return {"name": it["id"]}
+    at = e["data"].get("at")
+    d["items"].insert(at if isinstance(at, int) and 0 <= at <= len(d["items"]) else len(d["items"]), it)
+    save(d)
+    return {"name": it["id"]}
 
 
 # ---------- analysis: the same reading as a film scene (tags from TAXONOMY.md, on screen, how it moves, recreate) ----------
@@ -308,7 +327,11 @@ def main():
         print(f"uploads/{it['id']} analysed: {it['title']}  palette {' '.join(it.get('palette', []))}")
     elif a[0] == "rm":
         plugins.no_deleting()
-        print(f"removed {remove(a[1])['file']}")
+        try:
+            it = remove(a[1].rpartition("/")[2], by=paths.env("BY", "claude"))
+        except (KeyError, ValueError) as e:
+            sys.exit(str(e).strip("'\""))
+        print(f"{it['title']} is in the trash. Put it back with: {paths.CLI} trash restore {it['id']}")
     else:
         sys.exit(__doc__)
 

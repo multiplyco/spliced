@@ -52,6 +52,7 @@ Settings takes the whole window. Its left column has **Back to app**, a search (
 | Appearance | Theme (Dark, Light or System), film grain, playing clips when you hover them, card details, the soft sounds of the transport bar's controls, and **Reset sizes** for the panels |
 | Keyboard shortcuts | Click a shortcut, then press the key you want. Stored in this browser. **Reset all shortcuts** puts them back |
 | Service keys | Paste a key for voice-over, music and sound effects, pictures, or a footage library. See [Setup](setup.md) and [Generated media](make.md) |
+| Trash | What was deleted in this workspace, with **Restore** for each and **Empty trash…**. See [The trash](trash.md) |
 | Links | Whether Spliced may use a browser's sign-in for links whose video only shows to a signed-in account. Off until you pick a browser |
 | Usage analytics | Whether anonymous usage is shared with Spliced's makers. Off until you choose. Below |
 | Help | Setup, the welcome, the [Glossary](glossary.md), whether explainers open by themselves, and the version: which Spliced is running, with **Check for updates** |

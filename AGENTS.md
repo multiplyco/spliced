@@ -38,14 +38,15 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/folders.py`, `web/folders.js` | The project's folders (spliced.json "folders"): films, boards and assets sorted by kind of video or by client. Build, Boards and Assets group and filter by them; the Library never |
 | `spliced/signin.py` | A browser's sign-in for links that need one (Reddit and the like): off unless the person picks a browser in Settings, Links, or `spliced reference cookies <browser>` at their own keyboard. Kept per person in `~/.config/spliced/settings.json`, never in a project, and tried only after a site refuses a link without it |
 | `spliced/add_reference.py`, `analyze_reference.py`, `build_library.py`, `importer.py`, `runners.py`, `uploads.py`, `stock.py` | The library and what feeds it |
-| `spliced/remove_reference.py` | A reference film out of the library with all its scenes (`reference remove`, the Films view's Remove, `/api/references/<film>`), kept in `.cache/removed/` to put back (`reference restore`). What uses its scenes is left as it is and shows them as missing |
+| `spliced/remove_reference.py` | A reference film out of the library with all its scenes (`reference remove`, the Films view's Remove, `/api/references/<film>`), kept in the project's trash to put back (`reference restore`). What uses its scenes is left as it is and shows them as missing |
+| `spliced/trash.py`, `web/trash.js` | The project's trash (`.trash/`, git leaves it out; a worktree's is the main checkout's): where every delete goes (a film, a storyboard, a collection, an upload, a reference film, a profile, a skill) and comes back from (`spliced trash`, Settings, Trash, `/api/trash`). The module that deletes a kind puts it back (`untrash`, named in `trash.RESTORE`) |
 | `spliced/web/` | The app: plain HTML, CSS and JavaScript, no build step |
 | `spliced/web/filmview.js`, `filmview.css` | The film screen (`#/studio/<slug>`): the film large with the scene it borrows beside it, a rail of foldouts, read-only tracks, notes left on the picture, and a right column of tabs. A plug-in adds a tab (`SP.filmTab`) or a foldout (`SP.filmFoldout`) and reads the film through `SP.film` (`core.js`); Studio's grid of films is `build.js` |
 | `spliced/web/making.js` | A film being made: the film screen's layout with a status read from its files (`film.making`, `/api/productions/<slug>/making`) until the film screen has something to play; `SP.film.status` is a plug-in's line under it |
 | `spliced/web/sketch.js` | New film (`#/new`, `#/new/<board>`): the film screen, empty. A storyboard is a board in `library/state.json`; Build the film makes the film from it (`film.new_from_board`) |
 | `spliced/web/welcome.js` | The first-run welcome (three steps; plays `web/intro.mp4` when the app ships one) |
 | `spliced/skills/`, `skillset.py` | What an agent follows; `spliced agents install` copies them into a project. `skillset.py` remembers what it put there, so a file the person changed is kept |
-| `spliced/skillstore.py`, `web/skills.js` | Settings, Skills: the skills in a project's `.claude/skills/`, and the ways one comes in (a .zip, .skill or SKILL.md; GitHub; skills.sh; a folder on this computer; written with the person's AI). Everything from outside is staged in `.cache/skills-staging/` and shown (its files, its scripts, a word on trust) before Install copies it; removed or replaced ones go to `.cache/skills-removed/`. Plug-in slots `skills.tab`, `skills.discover`, `skills.note` |
+| `spliced/skillstore.py`, `web/skills.js` | Settings, Skills: the skills in a project's `.claude/skills/`, and the ways one comes in (a .zip, .skill or SKILL.md; GitHub; skills.sh; a folder on this computer; written with the person's AI). Everything from outside is staged in `.cache/skills-staging/` and shown (its files, its scripts, a word on trust) before Install copies it; removed or replaced ones go to the project's trash. Plug-in slots `skills.tab`, `skills.discover`, `skills.note` |
 | `skills/` | Free skills that stand alone, outside the package: they need nothing of Spliced and never run a `spliced` command (`skills/README.md`). One goes in only once it has been run start to finish and did what its `SKILL.md` says |
 | `spliced/templates/project/` | What `spliced init` writes |
 | `spliced/kit.py`, `spliced/kit/` | Which engine a project's films are made with (spliced.json `engine`, `paths.ENGINE`, written by `spliced init`: `remotion` for a new project unless `--engine hyperframes` or a plug-in's `DEFAULT_ENGINE`; with none named, `remotion` unless the project has only HyperFrames films), and what works here per engine (`spliced kit`, `kit engine`). The Remotion film kit: `managed/` is copied into a project's `remotion/` and replaced on `spliced kit update` (the motion library, specimens, CRAFT/MOTION-SYSTEMS/SOUND docs, UI sounds); `project/` is written once if missing (package.json, Root.tsx, `src/profiles.ts`) and is the project's from then on |
@@ -175,6 +176,11 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   across once with `spliced profile motion import`. An example film in `starter/` shows only what
   is ours (no frames of other people's films, no citations of their films, no review history): `tests/test_kit.py`
   checks it.
+- **Nothing is erased.** Whatever deletes something a person made moves it into the project's trash (`trash.put`, or `trash.change` for
+  operations on the state) and says how to put it back; its module defines `untrash(entry, state)`, which never writes over what is there.
+  Files move through `trash._move`, never `shutil.move`: nothing is taken from where it was before the trash has all of it, and a restore
+  that stopped is carried on by the next (`trash.carrying_on`). Nothing leaves the trash by itself, and only a person empties it: no tool does, the command asks at a keyboard, and the endpoint
+  answers only the app's own page.
 - **Keys never pass through an agent.** Service keys live in the project's `.env`, written by `apikeys.py` (Settings,
   Service keys, or `spliced keys set` at a person's keyboard). No MCP tool sets or reads one, no endpoint or command
   output carries a value back, and `agents install` fences `.env` off from Claude Code. `spliced keys` is the one
@@ -217,7 +223,7 @@ offers the switch, the settings and one plug-in point, and a hosting plug-in doe
 | `SPLICED_PREVIEW_HOST` | The address the film preview binds. Default: `SPLICED_HOST` |
 | `SPLICED_PREVIEW_PORT` | The film preview's port, from the first start. It is never moved to another port when taken: previews are off instead |
 | `SPLICED_PREVIEW_URL` | Where the browser reaches the film preview, on another origin than the app's (a same-origin address is ignored). The page is given `<SPLICED_PREVIEW_URL><token>/`. Without it, or without `SPLICED_PUBLIC_URL`, live previews are off and the app works on |
-| `SPLICED_TRASH` | As before, where a deleted film goes. Hosted and unset: `.cache/deleted-films/` in the project |
+| `SPLICED_TRASH` | As before, another folder for the project's trash. Unset: `.trash/` in the project, hosted or not |
 
 **The verifier** is the plug-in point `verify(request)` (`plugins.verify`, `docs/plugins.md`):
 
@@ -259,7 +265,7 @@ machine's font families; Google Fonts still work), `/api/link-signin`. `plugins.
 belongs to a person's computer: chat apps, lean Claude Code sessions, the app's code folders and the GitHub sign-in.
 The page is told (`/api/info` and `/api/boot.js` say `"hosted": true`, `SP.hosted`) and hides those controls: Show
 in Finder, Add a folder, Connect your AI, Links, the workspace switcher. A browser is never opened. Deleting a film
-moves it to `.cache/deleted-films/` in the project, never a hard delete.
+moves it to the project's trash, as everywhere, never a hard delete.
 
 **Keys.** Hosted, a key in the environment wins over one in the project's `.env` (`apikeys.value`, which every tool
 that calls a service reads through: voice, stock). Locally each reads as before (voice: `.env` first; stock: the

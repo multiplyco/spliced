@@ -290,6 +290,7 @@ async function send(ops) {
     const j = await r.json();
     if (!r.ok) { toast(j.error || "Couldn't save"); await pull(); return false; }
     if (j.rev !== state.rev + 1) await pull(); else state.rev = j.rev;
+    return j;
   } catch { toast("Couldn't reach the toolbox server"); return false; }
 }
 /** Fetch the latest state (after someone else changed it) and re-render, flashing what changed. */
@@ -348,6 +349,10 @@ function connectLive() {
     else if (m.type === "code") codeChanged("code");
     else if (m.type === "library") { if (m.removed) { dropFilms(m.removed); if (m.data) booted.data = m.data; } else codeChanged("library"); }   // a film taken out: its scenes go where they stand
     else if (m.type === "uploads") loadUploads().then(() => { if (!detailKey || !detailKey.startsWith("uploads/") || BY_KEY[detailKey]) rerender(); });
+    else if (m.type === "restored") {   // out of the trash (trash.py): a film is back in Studio, a profile or a skill in its view
+      if (m.kind === "film") loadOwn(true).then(() => rerender()); else if (m.kind === "profile" || m.kind === "skill") rerender();
+      window.Trash?.changed();
+    }
     else if (m.type === "state") { if (m.client !== CLIENT && m.rev !== state.rev) pull(m.by, m.summary); }
     else if (m.type === "family") loadElsewhere().then(() => {   // another workspace changed: lists redraw, open pages stay put
       const { view, parts } = route();
@@ -1412,10 +1417,11 @@ function renderUploadDetail(s) {
     tt.append(h(`<div class="k">${label}</div>`), v);
   }
   $('[data-a="del"]', d).onclick = async () => {
-    if (!confirm(`Delete "${x.title}"? The file goes too.${Object.values(state.boards).some((b) => b.items.some((it) => it.id === s.key)) ? " A storyboard borrows it." : ""}`)) return;
+    if (!confirm(`Delete "${x.title}"? It goes to the trash, and can be put back.${Object.values(state.boards).some((b) => b.items.some((it) => it.id === s.key)) ? " A storyboard borrows it." : ""}`)) return;
     const r = await fetch(`/api/uploads/${x.id}`, { method: "DELETE" });
     if (!r.ok) { toast("Couldn't delete it"); return; }
-    await loadUploads(); closeDetail(); render(); toast("Deleted");
+    const { trash } = await r.json();
+    await loadUploads(); closeDetail(); render(); window.Trash.said(x.title, trash);
   };
   paintReview();
   d.scrollTop = 0;
@@ -1998,7 +2004,7 @@ async function removeFilmSheet(f) {
   ].filter(Boolean);
   rmSheet = h(`<div class="imp-scrim rm"><div class="imp-sheet rm-sheet" role="dialog" aria-label="Remove a film from the library">
     <div class="imp-head"><h2>Remove ${esc(p.title)} from the library?</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
-    <p class="imp-lead">Its ${n} ${scenesW} leave the Library. Nothing is deleted for good: Spliced keeps it in <code>.cache/removed/</code>, and Undo, or <code>${esc(SP.cmd("reference", "restore", p.slug))}</code>, puts it back.</p>
+    <p class="imp-lead">Its ${n} ${scenesW} leave the Library. Nothing is deleted for good: it goes to the trash, and Undo, or Restore in Settings, Trash, puts it back.</p>
     <h3 class="rm-h">What goes</h3><ul class="rm-list">${goes.map((x) => `<li>${x}</li>`).join("")}</ul>
     <h3 class="rm-h">Still used</h3>${used.length ? `<p class="rm-note">These stay as they are, and show its scenes as missing until it is back.</p><ul class="rm-list used">${used.map((u) => `<li>${rmUse(u)}</li>`).join("")}</ul>`
       : `<p class="rm-note">No ${SP.term("board", "storyboard")}, film, ${SP.term("moment")} or ${SP.term("profile")} uses its scenes.</p>`}
@@ -2025,17 +2031,8 @@ async function removeFilmSheet(f) {
     } catch (e) { toast(String(e.message || e), 5200); go.disabled = false; go.lastChild.textContent = "Remove film"; return; }
     close();
     dropFilms([p.slug]);
-    toast(`Removed ${p.title}: its ${n} scene${n === 1 ? "" : "s"} left the Library`, 8000, [{ label: "Undo", run: () => restoreFilm(p.slug, p.title) }]);
+    toast(`Removed ${p.title}: its ${n} scene${n === 1 ? "" : "s"} left the Library`, 8000, [{ label: "Undo", title: `Put ${p.title} back`, run: () => window.Trash.restore(j.trash) }]);
   };
-}
-async function restoreFilm(slug, title) {
-  try {
-    const r = await fetch(`/api/references/${encodeURIComponent(slug)}/restore`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || "Spliced couldn't put it back");
-    toast(`${title} is back in the library`, 2400);
-    codeChanged("library");   // (a film coming back is a new library: the tab reloads with it as soon as nobody is busy)
-  } catch (e) { toast(String(e.message || e), 5200); }
 }
 
 /* ---------- moments: the exact frames the person points at ("acme-launch/s12 @ 0:42.51") ---------- */
@@ -2233,9 +2230,9 @@ function collectionMenu(anchor, name) {
       if (localStorage.getItem("cr.coll") === name) localStorage.setItem("cr.coll", to);
       location.hash = collHash(to);
     } else if (v === "delete") {
-      if (!confirm(`Delete the collection ${name}? Its scenes stay in the Library.`)) return;
+      if (!confirm(`Delete the collection ${name}? It goes to the trash, and can be put back. Its scenes stay in the Library.`)) return;
       delete state.collections[name];
-      send([{ op: "collection.delete", name }]);
+      send([{ op: "collection.delete", name }]).then((j) => j && window.Trash.said(name, j.trash?.[0]));
       location.hash = "#/scenes";
     }
   });
@@ -2300,6 +2297,7 @@ function renderSettings() {
     <section data-sec="keys" data-icon="keyboard"><h2>Keyboard shortcuts</h2><p class="set-lead">Click a shortcut, then press the key you want. It replaces the current one for that action. Stored in this browser.</p><div class="set-card"><div class="set-keys"></div>
       <div class="set-foot"><button class="icon-btn sm" data-a="reset-keys">Reset all shortcuts</button></div></div></section>
     ${!SP.allows("keys") ? "" : `<section data-sec="service-keys" data-icon="lock"><h2>Service keys</h2><p class="set-lead">${SP.hosted ? "Keys for the services Spliced calls itself. They are set by the host, not here, and never shown." : "Keys for the services Spliced calls itself. Each is saved in this project's .env, which git ignores and only you can read. Spliced never shows a key again, and your AI is told not to open the file."}${SP.allows("stock") ? " NASA and Openverse footage needs no key." : ""}</p><div class="set-card set-apikeys"></div></section>`}
+    <section data-sec="trash" data-icon="trash-2"><h2>Trash</h2><p class="set-lead">What was deleted in this workspace. Restore puts a thing back where it was.</p><div class="set-card"></div></section>
     <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p><div class="set-card">
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </div></section>
@@ -2323,6 +2321,7 @@ function renderSettings() {
   find.onkeydown = (e) => { if (e.key === "Escape" && find.value) { e.preventDefault(); e.stopPropagation(); find.value = ""; settingsFind(page, ""); } };
   workspaceSection(page);
   macSection(page);
+  window.Trash.render($('.set-main > section[data-sec="trash"]', page));   // (web/trash.js)
   window.Skills?.render($('.set-main > section[data-sec="skills"]', page));   // (web/skills.js: draws its own heading, tabs and cards)
   $('[data-a="welcome"]', page).onclick = () => window.Welcome?.open();
   const upd = $('[data-a="upd"]', page);
@@ -2431,6 +2430,7 @@ CR.command?.({ id: "app.whatsnew", title: "What's new in Spliced", hint: "The ve
 CR.command?.({ id: "app.explain", title: "About this view", hint: "What it is for, and what to try", group: "App", when: () => !!window.Explain?.has(), run: () => window.Explain?.show() });
 CR.command?.({ id: "app.glossary", title: "Glossary: the words Spliced uses", hint: "Beat, storyboard, take, bed, stem and the rest, in plain terms", group: "App", run: () => window.Tips?.glossary() });
 CR.command?.({ id: "app.welcome", title: "Welcome: how Spliced works", hint: "The three steps: collect, connect your AI, make", group: "App", run: () => window.Welcome?.open() });
+CR.command?.({ id: "app.trash", title: "Trash", hint: "What was deleted in this workspace, and putting it back", group: "App", run: () => (location.hash = "#/settings?sec=trash") });
 CR.command?.({ id: "app.settings", title: "Settings", hint: `Skills, theme, keyboard shortcuts${SP.allows("keys") ? ", service keys (ElevenLabs, footage)" : ""}`, group: "App", run: () => (location.hash = "#/settings") });
 
 /* ---------- styles ---------- */
@@ -2507,7 +2507,7 @@ function toggleHelp() {
   document.addEventListener("click", helpClick, true);   // (capture: the click that opened it has already passed)
 }
 
-/* ---------- deleting a film (Studio's ⋯ and the film screen's): to the Trash, asked first ---------- */
+/* ---------- deleting a film (Studio's ⋯ and the film screen's): to the trash, asked first ---------- */
 let delSheet = null;
 let renSheet = null;
 /** Calls fn once the page has another address: not for a "hashchange" that only draws the view again (a plug-in's, when a
@@ -2556,9 +2556,9 @@ function deleteFilm(slug, title, after) {
   if (delSheet) return;
   const sheet = delSheet = h(`<div class="imp-scrim ml del"><div class="imp-sheet lb-sheet ml-sheet" role="alertdialog" aria-label="Delete the film">
     <div class="imp-head"><h2>Delete ${esc(title)}?</h2></div>
-    <p class="del-say">${SP.hosted ? "The film's folder, its renders and its versions are set aside in the workspace, never deleted outright, so they can be put back." : "The film's folder, its renders and its versions move to the Trash. You can take them back from there."}</p>
+    <p class="del-say">The film, its renders, its versions and its storyboard go to the trash. You can put them back from there, whenever you like.</p>
     <div class="imp-foot"><span class="imp-hint"></span><button class="lb-btn" data-a="no" title="Keep the film (Esc)">Cancel</button>
-      ${SP.hosted ? `<button class="lb-btn destroy" data-a="go" title="Delete the film: it is set aside in the workspace">Delete film</button>` : `<button class="lb-btn destroy" data-a="go" title="Delete the film: move it to the Trash">Move to Trash</button>`}</div></div></div>`);
+      <button class="lb-btn destroy" data-a="go" title="Delete the film: move it to the trash">Move to trash</button></div></div></div>`);
   document.body.append(sheet);
   requestAnimationFrame(() => sheet.classList.add("in"));
   const go = $('[data-a="go"]', sheet);
@@ -2576,7 +2576,7 @@ function deleteFilm(slug, title, after) {
     if (!r?.ok) { go.disabled = false; toast(j?.error || "Couldn't reach the toolbox server"); return; }
     close();
     forgetFilm(slug);
-    toast(SP.hosted ? `${title} is deleted` : `${title} is in the Trash`, 3200, null, "done");
+    window.Trash.said(title, j.trash);
     await pull(); await loadOwn(true);
     if (route().view === "studio") after?.();
   };

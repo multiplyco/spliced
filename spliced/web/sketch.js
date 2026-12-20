@@ -257,7 +257,7 @@ function filmMenu(anchor) {
     if (v === "film") borrow(-1, "films");
     else if (v === "name") { const n = prompt("Name the film", title() === UNTITLED ? "" : title()); if (n != null) rename(n); }
     else if (v === "copy") copy(plan(), `Copied. Paste it to ${SP.ai}.`);
-    else if (v === "delete" && confirm(`Delete the storyboard "${name}"?`)) { delete boards()[name]; send([{ op: "board.delete", name }]); name = ""; location.hash = "#/studio"; }
+    else if (v === "delete" && confirm(`Delete the storyboard "${name}"? It goes to the trash, and can be put back.`)) { const was = name; delete boards()[was]; Promise.resolve(send([{ op: "board.delete", name: was }])).then((j) => j && window.Trash.said(was, j.trash?.[0])); name = ""; location.hash = "#/studio"; }
   });
 }
 function paintTracks() {

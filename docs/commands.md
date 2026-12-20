@@ -39,10 +39,10 @@ A [plug-in](plugins.md) you have installed beside Spliced can add commands of it
 | --- | --- |
 | `spliced reference` | Add a reference film from a link or a file, and run the machine pass. `status`, `rename`, `cookies` |
 | `spliced reference remove <film>` | Take a film out of the library, with all its scenes. Says what goes and where it is still used, then asks. `--dry-run`, `--yes` |
-| `spliced reference restore <film>` | Put a removed film back, from `.cache/removed/` |
+| `spliced reference restore <film>` | Put a removed film back, from the trash |
 | `spliced import <folder>` | Bring in a folder of pictures, clips and films you already have. `--go` to do it |
 | `spliced imports` | The import queue: `add`, `list`, `cancel`, and `next` and `done` for an agent picking a job up |
-| `spliced uploads` | Uploaded images, GIFs and clips: `list`, `add`, `edit`, `pending`, `set` |
+| `spliced uploads` | Uploaded images, GIFs and clips: `list`, `add`, `edit`, `pending`, `set`, `rm` (to the trash) |
 | `spliced analyze` | The machine pass on one film, and `strip` for a dense look at a moment |
 | `spliced library` | Rebuild the library from the breakdowns. `--check`, `--links`, `--moves` |
 
@@ -51,8 +51,9 @@ A [plug-in](plugins.md) you have installed beside Spliced can add commands of it
 | Command | What it does |
 | --- | --- |
 | `spliced board` | Find scenes, read and edit a board's script, bring one from another workspace, read and fill collections, point the open app at one |
-| `spliced film` | Films in production: status, `context` (a short brief for a new AI session), notes, `refs` (the library scenes a beat borrows), `mark` (a beat's status; `approved` locks it), `rename` (another title; the folder keeps its name), `delete` (a film to the Mac's Trash; `--dry-run` says what would go), `render` (Remotion or HyperFrames films; for HyperFrames also `--quality`, `--variables`, `--batch`), the storyboard beside the render, `kit` (a HyperFrames film written as code: start one with the film kit, from a board with `--board`, or bring its kit up to date), `compile`, `edit` and `check` (a HyperFrames film from its `film.json`), `cut`, `take`, `take-use` and `takes` (a [film made as a cut](rendering.md#a-film-made-as-a-cut): scenes that each play a take, a clip or a folder of frames, with Blender scenes rendered by `render`) |
+| `spliced film` | Films in production: status, `context` (a short brief for a new AI session), notes, `refs` (the library scenes a beat borrows), `mark` (a beat's status; `approved` locks it), `rename` (another title; the folder keeps its name), `delete` (a film to the project's trash; `--dry-run` says what would go), `render` (Remotion or HyperFrames films; for HyperFrames also `--quality`, `--variables`, `--batch`), the storyboard beside the render, `kit` (a HyperFrames film written as code: start one with the film kit, from a board with `--board`, or bring its kit up to date), `compile`, `edit` and `check` (a HyperFrames film from its `film.json`), `cut`, `take`, `take-use` and `takes` (a [film made as a cut](rendering.md#a-film-made-as-a-cut): scenes that each play a take, a clip or a folder of frames, with Blender scenes rendered by `render`) |
 | `spliced folders` | The project's folders: list, `add`, `remove` |
+| `spliced trash` | [What was deleted](trash.md), how big it is and when. `restore <id or name>` puts one back, `empty` deletes it all for good (yours to run: it asks at your keyboard) |
 | `spliced profile` | [Profiles](profiles.md): the looks your films are made in, the default, the rules learned. `show`, `new`, `set`, `motion` (and `motion import`, a motion tuned as Remotion code brought across as data), `draft`, `digest`, `code`, `learn`, `default`, `bring`, `move-home` |
 
 ## Making films

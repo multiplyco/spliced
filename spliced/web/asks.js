@@ -1,5 +1,6 @@
 /* What the person's AI asked to delete (asks.py): a card that lists every thing and waits for their click. Nothing goes before
-   it, and only what the card shows goes after it. Requests that come while it is open join it: one question, not twenty.
+   it, and only what the card shows goes after it. Requests that come while it is open join it: one question, not twenty. Each
+   thing says when it was asked for, and one nobody answered for an hour goes by itself.
 
      Asks.load()           read what waits (GET /api/asks) and show it; the event {type: "asks"} calls it
      SP.slot("asks", fn)   fn(card) -> true when a plug-in put the card in a place of its own (a chat); else it floats here.
@@ -13,7 +14,9 @@ const icon = (n) => window.icon(n);
 const KINDS = { film: ["film", "Films"], board: ["clapperboard", "Storyboards"], collection: ["images", "Collections"], reference: ["library-big", "Reference films"],
   upload: ["image", "Uploads"], profile: ["palette", "Profiles"], skill: ["sparkles", "Skills"], trash: ["trash-2", "In the trash"] };
 const things = (n) => `${n} thing${n === 1 ? "" : "s"}`;
-const key = (list) => list.map((x) => `${x.kind}:${x.name}`).join("\n");
+const key = (list) => list.map((x) => `${x.kind}:${x.name}:${x.at}`).join("\n");   // (asked again, or about another of that name: a new question)
+const ago = (at) => { const m = Math.floor((Date.now() / 1000 - at) / 60); return m < 1 ? "just now" : `${m} min ago`; };
+const clock = (at) => new Date(at * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
 let card = null, shown = "", busy = false;
 
@@ -30,7 +33,7 @@ function question(list, empty) {
   const groups = Object.keys(KINDS).map((k) => [k, list.filter((x) => x.kind === k)]).filter(([, l]) => l.length);
   const el = h(`<section class="ask-q" role="group" aria-label="${esc(empty ? "Empty the trash?" : `Delete ${things(list.length)}?`)}">
     <h3>${esc(who)} wants to ${empty ? `delete ${one ? "this" : things(list.length)} from the trash for good` : `delete ${one ? `“${esc(list[0].title)}”` : things(list.length)}`}</h3>
-    <div class="ask-list">${groups.map(([k, l]) => `${groups.length > 1 ? `<h4>${esc(KINDS[k][1])}</h4>` : ""}${l.map((x) => `<div class="ask-row">${icon(KINDS[k][0])}<b title="${esc(x.title)}">${esc(x.title)}</b><span>${esc(x.note || (groups.length > 1 ? "" : x.what))}</span></div>`).join("")}`).join("")}</div>
+    <div class="ask-list">${groups.map(([k, l]) => `${groups.length > 1 ? `<h4>${esc(KINDS[k][1])}</h4>` : ""}${l.map((x) => `<div class="ask-row">${icon(KINDS[k][0])}<b title="${esc(x.title)}">${esc(x.title)}</b><span>${esc(x.note || (groups.length > 1 ? "" : x.what))}</span><time data-at="${+x.at}" title="Asked at ${esc(clock(x.at))}">${esc(ago(x.at))}</time></div>`).join("")}`).join("")}</div>
     <p>${empty ? "This can't be undone." : `${one ? "It goes" : "They go"} to the trash, and you can put ${one ? "it" : "them"} back.`}</p>
     <div class="ask-foot"><button class="lb-btn outline" data-a="no" title="${esc(one ? "Keep it. Nothing is deleted" : "Keep them all. Nothing is deleted")}">${one ? "Keep it" : "Keep them"}</button>
       <button class="lb-btn destroy" data-a="yes" title="${esc(empty ? "Delete for good what is listed here" : "Move what is listed here to the trash")}">${empty ? "Delete for good" : "Move to trash"}</button></div></section>`);
@@ -86,6 +89,12 @@ function paint(list) {
 async function load() {
   try { paint((await call("/api/asks")).things); } catch { /* the next event asks again */ }
 }
+
+setInterval(() => {   // (the times as they pass, and a question that is too old off the card)
+  const times = [...(card?.querySelectorAll("time[data-at]") || [])];
+  for (const t of times) t.textContent = ago(+t.dataset.at);
+  if (times.some((t) => Date.now() / 1000 - t.dataset.at >= 3600)) load();
+}, 20000);
 
 return { load, again: () => { shown = ""; load(); } };
 })();

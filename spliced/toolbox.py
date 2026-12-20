@@ -766,7 +766,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 try:
                     found = asks.check(things, STATE[0])
                     if found:
-                        asks.file(found, by=self._by(None, "agent"))
+                        asks.file(found, by=self._by(None, "agent"), state=STATE[0])
                         publish({"type": "asks"})
                 except ValueError as e:
                     self._json(400, {"error": str(e)})

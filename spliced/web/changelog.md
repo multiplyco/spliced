@@ -32,6 +32,8 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.20.0 2026-12-20 -->
+
 ## Your AI asks before it deletes
 2026-12-20
 *Nothing your AI wants to delete goes before you say yes, on a card that lists all of it.*

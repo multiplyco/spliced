@@ -82,7 +82,10 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
   DELETE /api/references/<film>   take it out of the library, to the trash   POST .../<film>/restore   put it back
                                          (remove_reference.py; the event {type: "library", removed: [film]} lets tabs drop its scenes)
   GET  /api/trash   what was deleted and can be put back (trash.py): {entries, size}   POST /api/trash/<id>/restore
-  POST /api/trash/empty {ids}   for good: the person's own click only. The event {type: "restored", kind, name} follows a restore
+  POST /api/trash/empty {ids}   for good, after the person's yes. The event {type: "restored", kind, name} follows a restore
+  GET  /api/asks    what an AI asked to delete and waits for the person's answer (asks.py): {things}
+  POST /api/asks/decide {yes, things}   the person's answer, for the things the card showed. The event {type: "asks"} follows every change
+  A delete that isn't the person's own click (person.py) is answered 202 {asked, summary}: a question is filed, nothing is deleted
   GET  /api/productions/<slug>/assets   every still and clip the film uses (spliced film assets)
   GET  /api/productions/<slug>/takes   PATCH /api/productions/<slug>/takes/<track> {take}   (sound takes: spliced film takes)
 What installed plug-ins add (plugins.py): their routes under /api/, matched after these and behind the same guard,
@@ -108,7 +111,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "asks.py", "person.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -136,6 +139,8 @@ import preview
 import handoff
 import hosted
 import remove_reference
+import asks
+import person
 import trash
 import secrets
 import shlex
@@ -463,6 +468,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, film.summaries())
         if url.path == "/api/own-films":  # the project's own films, beat by beat, for the Library (film.own_films)
             return self._json(200, {"films": film.own_films()})
+        if url.path == "/api/asks":   # what an AI asked to delete, waiting for the person's answer (asks.py)
+            with LOCK:
+                return self._json(200, {"things": asks.pending(STATE[0]) if plugins.allows("delete") else []})
         if url.path == "/api/trash":   # what was deleted, newest first, and how big it is (trash.py)
             return self._json(200, trash.listing())
         rm = re.fullmatch(r"/api/references/([a-z0-9-]+)", url.path)
@@ -743,22 +751,42 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         p = film.remotion_film(slug) or film.hf_film(slug)
         return film.served_pins(p, film.pins(slug, p))
 
-    def _person(self):
-        """Is this the person's own click? A browser sends its page's Origin with every change (the guard has checked it is
-        ours); a command or an agent sends none, and shows the run's key when hosted, where a person is who the host says."""
-        return bool(hosted.who()) if hosted.on() else bool(self.headers.get("Origin"))
+    def _asked(self, *things):
+        """Before anything is deleted: False when it is the person's own click. Anyone else is answered here, and nothing is
+        deleted: a command or an agent gets its question filed for the person (asks.py), a page in a browser that an AI
+        runs is told so."""
+        if person.clicked(self):
+            return False
+        if not plugins.allows("delete"):
+            self._json(403, {"error": plugins.refused("delete")})
+        elif self.headers.get("Origin"):
+            self._json(403, {"error": "This window is run by an AI, and deleting is the person's own: do it in your own browser or in the app"})
+        else:
+            with LOCK:
+                try:
+                    found = asks.check(things, STATE[0])
+                    if found:
+                        asks.file(found, by=self._by(None, "agent"))
+                        publish({"type": "asks"})
+                except ValueError as e:
+                    self._json(400, {"error": str(e)})
+                    return True
+            self._json(202, {"asked": found, "summary": asks.asked(found, True) if found else "There is nothing to delete."})
+        return True
 
     def _changed(self, ops, by):
         """Operations of Spliced's own on the state (what a deleted or a restored film changes). Call with LOCK held."""
-        if ops:
-            new, _, summary, _ = trash.change(STATE[0], ops, by=by)
-            ts.save(new)   # (first: when it can't be saved, what the app holds is still what is on disk)
-            STATE[0] = new
-            publish({"type": "state", "rev": new["rev"], "by": by, "client": None, "summary": summary})
+        if not ops:
+            return []
+        new, _, summary, kept = trash.change(STATE[0], ops, by=by)
+        ts.save(new)   # (first: when it can't be saved, what the app holds is still what is on disk)
+        STATE[0] = new
+        publish({"type": "state", "rev": new["rev"], "by": by, "client": None, "summary": summary})
+        return [e["id"] for e in kept]
 
     def _restore(self, tid, by):
         """Put one entry of the trash back, and tell the open tabs. Call with LOCK held."""
-        r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by), person=self._person())
+        r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by), person=person.clicked(self))
         if r["kind"] == "reference":
             library_changed()
         elif r["kind"] == "upload":
@@ -984,9 +1012,18 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if self.path == "/api/ops":
             ops = body.get("ops") or []
             by, client = self._by(body, "browser"), body.get("client")
+            try:
+                with LOCK:
+                    ops = ts.expand_bring(ops, STATE[0])   # (board.bring: another workspace's board, brought here)
+                    gone = trash.loose(STATE[0], ops)
+            except (ts.OpError, KeyError, TypeError, ValueError) as e:
+                return self._json(400, {"error": str(e)})
+            if gone and len(ops) != len(gone) and not person.clicked(self):
+                return self._json(403, {"error": asks.mixed(gone)})
+            if gone and self._asked(*gone):
+                return
             with LOCK:
                 try:
-                    ops = ts.expand_bring(ops, STATE[0])   # (board.bring: another workspace's board, brought here)
                     new, results, summary, kept = trash.change(STATE[0], ops, by=by, known=KNOWN[0])   # (a deleted storyboard or collection: to the trash)
                 except (ts.OpError, KeyError, TypeError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
@@ -1004,6 +1041,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     return self._json(400, {"error": str(e.args[0]) if e.args else str(e)})
                 profiles.digest_later(slug)
                 return self._json(200, {"profile": slug, "site": site, "sources": profiles.sources(slug), "profiles": profiles.every(), "default": profiles.default()})
+            if op == "remove" and self._asked(("profile", slug)):
+                return
+            if op == "bring" and body.get("replace") and not person.clicked(self):   # (this workspace's own goes to the trash for it)
+                return self._json(403, {"error": f"Replacing {slug} deletes this workspace's own, which waits for the person's yes: {paths.CLI} delete profile:{slug}"})
             profiles.BROUGHT.clear()
             gone = ""
             try:
@@ -1187,6 +1228,29 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             with LOCK:
                 publish({"type": "focus", "target": target, "by": self._by(body, "claude"), "note": body.get("note", "")})
             return self._json(200, {"ok": True})
+        if urlsplit(self.path).path == "/api/asks/decide":   # the person's answer to what an AI asked to delete: {yes, things: [{kind, name}], as the card showed them}
+            if not person.clicked(self):
+                return self._json(403, {"error": "Only the person answers this, in their own browser or in the app"})
+            if not plugins.allows("delete"):
+                return self._json(403, {"error": plugins.refused("delete")})
+            shown = body.get("things")
+            if not isinstance(shown, list) or not isinstance(body.get("yes"), bool):
+                return self._json(400, {"error": "yes: true or false, and things: what the card showed"})
+            by = self._by(None, "browser")
+            with LOCK:
+                paths.reload_folders()
+                shown = {(str(x.get("kind")), str(x.get("name"))) for x in shown if isinstance(x, dict)}
+                things = [(x["kind"], x["name"]) for x in asks.pending(STATE[0]) if (x["kind"], x["name"]) in shown]   # (both asked for and shown)
+                done = asks.do_all(things, by, lambda: STATE[0], lambda ops: self._changed(ops, by)) if body["yes"] else None
+                asks.settle(things, body["yes"], by, done)
+                kinds = {x["kind"] for x in done or [] if not x.get("error")}
+                if "reference" in kinds:
+                    library_changed()
+                if "upload" in kinds:
+                    KNOWN[0] = ts.known_scenes()
+                    publish({"type": "uploads"})
+                publish({"type": "asks", "deleted": [{"kind": x["kind"], "name": x["name"]} for x in done or [] if not x.get("error")]})
+                return self._json(200, {"done": done or [], "asks": asks.pending(STATE[0])})
         tm = re.fullmatch(r"/api/trash/([\w.-]+)/restore", urlsplit(self.path).path)
         if tm:   # one thing out of the trash and back where it was (trash.restore)
             try:
@@ -1195,13 +1259,13 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             except (KeyError, ValueError, OSError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         if urlsplit(self.path).path == "/api/trash/empty":   # for good: the person's own click only, and only what they were shown
-            if not self._person():
-                return self._json(403, {"error": "Emptying the trash is the person's own: in Spliced, Settings, Trash"})
-            if not plugins.allows("delete"):
-                return self._json(403, {"error": plugins.refused("delete")})
             ids = body.get("ids")
             if not isinstance(ids, list):
                 return self._json(400, {"error": "ids: the entries to delete for good"})
+            if not plugins.allows("delete"):
+                return self._json(403, {"error": plugins.refused("delete")})
+            if self._asked(*[("trash", str(i)) for i in ids]):
+                return
             with LOCK:
                 return self._json(200, {**trash.empty({str(i) for i in ids}), "trash": trash.listing()})
         rm = re.fullmatch(r"/api/references/([a-z0-9-]+)/restore", urlsplit(self.path).path)
@@ -1226,6 +1290,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if not self._guard():
             return
         skm = re.fullmatch(r"/api/skill/([a-z0-9][a-z0-9-]{0,63})", urlsplit(self.path).path)
+        if skm and self._asked(("skill", skm.group(1))):
+            return
         if skm:   # a skill out of the project, to its trash (skillstore.remove; never one of Spliced's own)
             try:
                 with LOCK:
@@ -1236,6 +1302,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             except skillstore.Refused as e:
                 return self._json(400, {"error": str(e)})
         um = re.fullmatch(r"/api/uploads/(\w+)", urlsplit(self.path).path)
+        if um and self._asked(("upload", um.group(1))):
+            return
         if um:
             try:
                 with LOCK:
@@ -1246,12 +1314,14 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
         fm = re.fullmatch(r"/api/productions/([\w.-]+)", urlsplit(self.path).path)
+        if fm and self._asked(("film", fm.group(1))):
+            return
         if fm:   # a film moved to the trash (film.delete_film), and out of the boards, collections and moments
             try:
                 with LOCK:
                     paths.reload_folders()
                     by = self._by(None, "browser")
-                    r = film.delete_film(fm.group(1), STATE[0], by=by, person=self._person())
+                    r = film.delete_film(fm.group(1), STATE[0], by=by, person=person.clicked(self))
                     self._changed(r.pop("ops"), by)
                 return self._json(200, r)
             except KeyError as e:
@@ -1261,6 +1331,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             except OSError as e:
                 return self._json(500, {"error": f"the film is in the trash, but the project's storyboards and collections couldn't be saved without it: {e.strerror or e}"})
         rm = re.fullmatch(r"/api/references/([a-z0-9-]+)", urlsplit(self.path).path)
+        if rm and self._asked(("reference", rm.group(1))):
+            return
         if rm:   # take a reference film out of the library, with all its scenes (remove_reference.remove; kept to restore)
             try:
                 r = remove_reference.remove(rm.group(1), by=self._by(None, "browser"))
@@ -1376,6 +1448,9 @@ def watch_uploads():
         m = stamp()
         if m != last:
             with LOCK:
+                lost = trash.notice("uploads", uploads.INDEX)
+                if lost:
+                    publish({"type": "kept", "title": lost["title"], "id": lost["id"]})
                 KNOWN[0] = ts.known_scenes()
                 publish({"type": "uploads"})
         last = m
@@ -1393,8 +1468,21 @@ def send_usage():
             pass
 
 
+def watch_asks():
+    """A delete somebody asked for from a command (asks.py): tell the tabs, so the card shows."""
+    last = asks.stamp()
+    while True:
+        time.sleep(1)
+        now = asks.stamp()
+        if now != last:
+            last = now
+            with LOCK:
+                publish({"type": "asks"})
+
+
 def watch_file():
-    """Pick up edits made to state.json while the server runs (e.g. board.py with the server down, or a git pull)."""
+    """Pick up edits made to state.json while the server runs (e.g. board.py with the server down, or a git pull). Storyboards
+    and collections an edit took out are kept in the trash (trash.notice)."""
     last = os.path.getmtime(ts.STATE) if os.path.exists(ts.STATE) else 0
     while True:
         time.sleep(1.5)
@@ -1403,8 +1491,13 @@ def watch_file():
         except FileNotFoundError:
             continue
         if m != last:
+            if ts.unreadable():   # half written, or with a merge's marks in it: what the app has stays until it is whole
+                continue
             last = m
             with LOCK:
+                lost = trash.notice("boards", ts.STATE)
+                if lost:
+                    publish({"type": "kept", "title": lost["title"], "id": lost["id"]})
                 disk = ts.load()
                 if disk.get("rev", 0) != STATE[0].get("rev", 0) or disk != STATE[0]:
                     STATE[0] = disk
@@ -1752,6 +1845,8 @@ if __name__ == "__main__":
                   + "\n  ".join((r.stdout + r.stderr).strip().splitlines()[:12]), flush=True)
         CODE["data"] = _stamp([DATA_JS])
         LIB_FILMS[0] = _library_films()
+    trash.notice("boards", ts.STATE)   # (what an edit took out of them while the app was closed)
+    trash.notice("uploads", uploads.INDEX)
     if not os.path.exists(ts.STATE):
         ts.save(STATE[0])
     if not restarted and not running():   # a fresh clone or worktree: its films can't render until remotion/ has its packages
@@ -1761,6 +1856,7 @@ if __name__ == "__main__":
     threading.Thread(target=watch_file, daemon=True).start()
     threading.Thread(target=watch_family, daemon=True).start()
     threading.Thread(target=watch_uploads, daemon=True).start()
+    threading.Thread(target=watch_asks, daemon=True).start()
     threading.Thread(target=watch_code, daemon=True).start()
     threading.Thread(target=send_usage, daemon=True).start()
     if hosted.on():   # served to a team from elsewhere (hosted.py): no browser is opened here, and requests are signed

@@ -2326,8 +2326,10 @@ def cmd_delete(a):
             print(f"{p['title']} ({p['slug']}) would go to the trash:\n  " + "\n  ".join(rel(x) for x in gone)
                   + ("\nand its lines in remotion/src/Root.tsx would be taken out." if root_tsx is not None else ""))
             return
-        import trash
-        r = delete_film(a.slug, board.state(), by=board.BY, person=trash.at_keyboard())
+        import asks
+        if not asks.agreed([("film", a.slug)]):   # (an AI's: a question for the person, in the app)
+            return
+        r = delete_film(a.slug, board.state(), by=board.BY, person=True)
     except (KeyError, ValueError) as e:
         sys.exit(str(e).strip("'\"") + ".")
     if r["ops"]:
@@ -4024,7 +4026,7 @@ def main():
     s.add_argument("slug"); s.add_argument("folder"); s.set_defaults(fn=cmd_move)
     s = sub.add_parser("rename", help="give a film another title (its folder and slug stay)")
     s.add_argument("slug"); s.add_argument("title"); s.set_defaults(fn=cmd_rename)
-    s = sub.add_parser("delete", help="move a film to the project's trash: its folder, assets, renders and versions (--dry-run says what)")
+    s = sub.add_parser("delete", help="move a film to the project's trash, once the person says yes: its folder, assets, renders and versions (--dry-run says what)")
     s.add_argument("slug"); s.add_argument("--dry-run", action="store_true"); s.set_defaults(fn=cmd_delete)
     s = sub.add_parser("mark", help="set a beat's status; approved locks the scene (the person's), any other unlocks it")
     s.add_argument("slug"); s.add_argument("beat"); s.add_argument("status", choices=STATUSES)

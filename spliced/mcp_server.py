@@ -379,22 +379,28 @@ def reference_add(a):
 def reference_remove(a):
     film = need(a, "film", r"[a-z0-9]+(-[a-z0-9]+)*", "a reference film's slug, like acme-launch")
     if not isinstance(a.get("confirm"), bool):
-        raise Bad("`confirm` is needed: false to see what would go and where it is still used, true once the person has said yes")
-    if a["confirm"] is not True:   # without the person's yes, only what would go and where it is still used
+        raise Bad("`confirm` is needed: false to see what would go and where it is still used, true to ask the person")
+    if a["confirm"] is not True:   # only what would go and where it is still used
         ok, out = run("reference", "remove", film, "--dry-run")
-        return text(ok, out + ("\n\nNothing was removed. Tell the person what goes and where it is still used; call again with "
-                               "confirm: true only once they have said yes." if ok else ""))
-    return text(*run("reference", "remove", film, "--yes"))
+        return text(ok, out + ("\n\nNothing was removed. Call again with confirm: true to ask the person, on a card in Spliced." if ok else ""))
+    return text(*run("reference", "remove", film))
 
 
 def film_delete(a):
     film = need(a, "film", SLUG)
     if not isinstance(a.get("confirm"), bool):
-        raise Bad("`confirm` is needed: false to see what would go, true once the person has said yes")
+        raise Bad("`confirm` is needed: false to see what would go, true to ask the person")
     if a["confirm"] is not True:
         ok, out = run("film", "delete", film, "--dry-run")
-        return text(ok, out + ("\n\nNothing was deleted. Tell the person what goes; call again with confirm: true only once they have said yes." if ok else ""))
+        return text(ok, out + ("\n\nNothing was deleted. Call again with confirm: true to ask the person, on a card in Spliced." if ok else ""))
     return text(*run("film", "delete", film))
+
+
+def delete(a):
+    things = a.get("things") or []
+    if not isinstance(things, list) or any(not isinstance(x, str) or not re.fullmatch(r"all|[a-z]+:.{1,200}", x) for x in things):
+        raise Bad('`things` is a list of "<kind>:<name>" ("film:demo", "board:Launch", "board:*"), or ["all"]')
+    return text(*run("delete", *things))
 
 
 def film_rename(a):
@@ -627,9 +633,14 @@ TOOLS = [
     ("film_rename", film_rename, "Give a film another title, as the app shows it. Its folder and name stay.",
      S({"film": {"type": "string", "description": "The film's name, as film list shows it"}, "title": {"type": "string", "description": "The new title"}}, ["film", "title"])),
     ("film_delete", film_delete, "Delete a film: its folder, assets, renders and versions, and its storyboard, go to the project's trash (trash_restore puts them back). First call with confirm false and tell the "
-     "person what goes; call again with confirm true only once they have said yes.",
+     "person what goes. With confirm true Spliced asks the person, on a card in the app, and deletes it only after their click. Several things at once: use delete.",
      S({"film": {"type": "string", "description": "The film's name, as film list shows it"},
-        "confirm": {"type": "boolean", "description": "true deletes it, once the person has agreed. false only says what would go"}}, ["film", "confirm"])),
+        "confirm": {"type": "boolean", "description": "true asks the person, in Spliced. false only says what would go"}}, ["film", "confirm"])),
+    ("delete", delete, "Ask the person to delete things: films, storyboards, collections, reference films, uploads, profiles, skills. One call is one question: name everything in it. Nothing is "
+     "deleted by this call: a card in Spliced lists it all, and Spliced moves it to the project's trash once the person clicks yes there. Don't wait for it, and never delete "
+     "any of it another way (rm, an edit of library/state.json). With no things: what is waiting, and what the person answered last.",
+     S({"things": {"type": "array", "items": STR, "description": "\"<kind>:<name>\" each: film:<slug>, board:<name>, collection:<name>, reference:<slug>, upload:<id>, profile:<slug>, skill:<name>. "
+                   "\"board:*\" is every storyboard, and [\"all\"] everything"}})),
     ("folders", folders_tool, "The project's folders: how its films, boards and assets are sorted (say one per kind of video, or per client). "
      "list: each folder with its films and boards. add: make one. move: put a film in a folder (no folder: out of its folder); its renders move with it. "
      "A board's folder is set with board_edit (board.create / board.set with folder). The library is shared by every folder.",
@@ -727,9 +738,9 @@ TOOLS = [
         "breakdown": {"type": "boolean", "description": "false: download and analyse only"}}, ["links"])),
     ("reference_remove", reference_remove, "Take a reference film out of the library, with all its scenes: its file, breakdown, stills and notes. "
      "With confirm false it changes nothing and says what would go and where its scenes are still used (boards, films, moments, profiles): tell the "
-     "person, and call again with confirm true only once they have said yes. Nothing that uses it is changed, and the film is kept to put back (reference_restore).",
+     "person. With confirm true Spliced asks them, on a card in the app, and removes it only after their click. Nothing that uses it is changed, and the film is kept to put back (reference_restore).",
      S({"film": {"type": "string", "description": "The reference film's slug, as library_search shows it before the /"},
-        "confirm": {"type": "boolean", "description": "true removes it, once the person has agreed. false only says what would go"}}, ["film", "confirm"])),
+        "confirm": {"type": "boolean", "description": "true asks the person, in Spliced. false only says what would go"}}, ["film", "confirm"])),
     ("reference_restore", reference_restore, "Put back a reference film removed from the library (the newest removal of it), with its scenes.",
      S({"film": {"type": "string", "description": "The removed film's slug"}}, ["film"])),
     ("trash", trash_tool, "What was deleted in this project and can be put back (films, storyboards, collections, uploads, reference films, profiles, skills), "

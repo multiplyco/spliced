@@ -12,7 +12,7 @@ usage:
   spliced uploads list
   spliced uploads add <file-or-image-url>... [--title "..."] [--note "..."] [--tags "a, b"]
   spliced uploads edit <id> [--title ..] [--note ..] [--tags ..]
-  spliced uploads rm <id>                  # to the project's trash: spliced trash restore <id> puts it back
+  spliced uploads rm <id>                  # to the project's trash, once the person says yes: spliced trash restore <id> puts it back
   spliced uploads pending                  # uploads not analysed yet, with the image to look at for each
   spliced uploads set <id> '<json>'        # store an analysis (tags checked against TAXONOMY.md)
 
@@ -24,6 +24,7 @@ import datetime as dt, json, os, re, secrets, shutil, subprocess, sys, urllib.re
 
 import paths
 import plugins
+import trash
 
 ROOT = paths.ROOT
 DIR = paths.UPLOADS
@@ -42,9 +43,13 @@ def load():
 
 def save(d):
     os.makedirs(DIR, exist_ok=True)
+    trash.notice("uploads", INDEX, saving=d)   # (uploads an edit of the list took out since: kept, to put back)
+    raw = json.dumps(d, indent=1, ensure_ascii=False)
     tmp = INDEX + ".tmp"
-    json.dump(d, open(tmp, "w"), indent=1, ensure_ascii=False)
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(raw)
     os.replace(tmp, INDEX)
+    trash.seen("uploads", raw.encode())
 
 
 def items():
@@ -176,8 +181,10 @@ def remove(uid, by="someone"):
 
 
 def untrash(e, state):
-    """A deleted upload put back (trash.restore): its file and its place in the list."""
-    import trash
+    """A deleted upload put back (trash.restore): its file and its place in the list. Or the uploads an edit took out of the
+    list (trash.notice), whose files never moved."""
+    if e["kind"] == "uploads":
+        return _relist(e)
     d, it = load(), e["data"].get("item")
     if not isinstance(it, dict) or not re.fullmatch(r"\w+", str(it.get("id") or "")):
         raise trash.Refused(f"what was kept of {e['title']} can't be read")
@@ -191,6 +198,18 @@ def untrash(e, state):
     d["items"].insert(at if isinstance(at, int) and 0 <= at <= len(d["items"]) else len(d["items"]), it)
     save(d)
     return {"name": it["id"]}
+
+
+def _relist(e):
+    d = load()
+    have, lost = {x["id"] for x in d["items"]}, [x for x in e["data"].get("items") or [] if isinstance(x, dict) and re.fullmatch(r"\w+", str(x.get("id") or ""))]
+    back = [x for x in lost if x["id"] not in have and os.path.lexists(os.path.join(ROOT, str(x.get("file") or "")))]
+    if not back:
+        raise trash.Refused("those uploads are in the library already" if any(x["id"] in have for x in lost) else "the files of those uploads aren't in the project any more")
+    d["items"] += back
+    save(d)
+    missing = len([x for x in lost if x["id"] not in have]) - len(back)
+    return {"said": [f"{missing} of them couldn't be: the file isn't in the project any more."] if missing else []}
 
 
 # ---------- analysis: the same reading as a film scene (tags from TAXONOMY.md, on screen, how it moves, recreate) ----------
@@ -326,9 +345,14 @@ def main():
             sys.exit(f"not saved: {e}")
         print(f"uploads/{it['id']} analysed: {it['title']}  palette {' '.join(it.get('palette', []))}")
     elif a[0] == "rm":
-        plugins.no_deleting()
+        import asks
+        if len(a) < 2:
+            sys.exit(__doc__)
+        uid = a[1].rpartition("/")[2]
+        if not asks.agreed([("upload", uid)]):   # (an AI's: a question for the person, in the app)
+            return
         try:
-            it = remove(a[1].rpartition("/")[2], by=paths.env("BY", "claude"))
+            it = remove(uid, by=paths.env("BY", "claude"))
         except (KeyError, ValueError) as e:
             sys.exit(str(e).strip("'\""))
         print(f"{it['title']} is in the trash. Put it back with: {paths.CLI} trash restore {it['id']}")

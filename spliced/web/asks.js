@@ -1,0 +1,91 @@
+/* What the person's AI asked to delete (asks.py): a card that lists every thing and waits for their click. Nothing goes before
+   it, and only what the card shows goes after it. Requests that come while it is open join it: one question, not twenty.
+
+     Asks.load()           read what waits (GET /api/asks) and show it; the event {type: "asks"} calls it
+     SP.slot("asks", fn)   fn(card) -> true when a plug-in put the card in a place of its own (a chat); else it floats here.
+                           Called again each time the card is drawn. card is null when nothing waits any more */
+window.Asks = (() => {
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const icon = (n) => window.icon(n);
+const KINDS = { film: ["film", "Films"], board: ["clapperboard", "Storyboards"], collection: ["images", "Collections"], reference: ["library-big", "Reference films"],
+  upload: ["image", "Uploads"], profile: ["palette", "Profiles"], skill: ["sparkles", "Skills"], trash: ["trash-2", "In the trash"] };
+const things = (n) => `${n} thing${n === 1 ? "" : "s"}`;
+const key = (list) => list.map((x) => `${x.kind}:${x.name}`).join("\n");
+
+let card = null, shown = "", busy = false;
+
+async function call(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Spliced didn't answer");
+  return j;
+}
+
+/** One question: `list` is what it is about, `empty` when it is about emptying the trash, which can't be undone. */
+function question(list, empty) {
+  const who = SP.whoName(list[0].by) || SP.Ai, one = list.length === 1;
+  const groups = Object.keys(KINDS).map((k) => [k, list.filter((x) => x.kind === k)]).filter(([, l]) => l.length);
+  const el = h(`<section class="ask-q" role="group" aria-label="${esc(empty ? "Empty the trash?" : `Delete ${things(list.length)}?`)}">
+    <h3>${esc(who)} wants to ${empty ? `delete ${one ? "this" : things(list.length)} from the trash for good` : `delete ${one ? `“${esc(list[0].title)}”` : things(list.length)}`}</h3>
+    <div class="ask-list">${groups.map(([k, l]) => `${groups.length > 1 ? `<h4>${esc(KINDS[k][1])}</h4>` : ""}${l.map((x) => `<div class="ask-row">${icon(KINDS[k][0])}<b title="${esc(x.title)}">${esc(x.title)}</b><span>${esc(x.note || (groups.length > 1 ? "" : x.what))}</span></div>`).join("")}`).join("")}</div>
+    <p>${empty ? "This can't be undone." : `${one ? "It goes" : "They go"} to the trash, and you can put ${one ? "it" : "them"} back.`}</p>
+    <div class="ask-foot"><button class="lb-btn outline" data-a="no" title="${esc(one ? "Keep it. Nothing is deleted" : "Keep them all. Nothing is deleted")}">${one ? "Keep it" : "Keep them"}</button>
+      <button class="lb-btn destroy" data-a="yes" title="${esc(empty ? "Delete for good what is listed here" : "Move what is listed here to the trash")}">${empty ? "Delete for good" : "Move to trash"}</button></div></section>`);
+  const buttons = [...el.querySelectorAll("button")];
+  buttons.forEach((b) => (b.disabled = true));   // (the list just changed under the pointer: a click meant for the one before doesn't count)
+  setTimeout(() => buttons.forEach((b) => (b.disabled = false)), 700);
+  const answer = async (yes) => {
+    busy = true;
+    buttons.forEach((b) => (b.disabled = true));
+    try {
+      const j = await call("/api/asks/decide", { yes, things: list.map((x) => ({ kind: x.kind, name: x.name })) });
+      busy = false;
+      paint(j.asks);
+      if (yes) tell(j.done, empty);
+    } catch (e) { busy = false; buttons.forEach((b) => (b.disabled = false)); SP.toast(`Nothing was deleted: ${e.message}`, { kind: "error", ms: 6000 }); }
+  };
+  $('[data-a="no"]', el).onclick = () => answer(false);
+  $('[data-a="yes"]', el).onclick = () => answer(true);
+  return el;
+}
+
+function tell(done, empty) {
+  const bad = done.filter((x) => x.error), ok = done.filter((x) => !x.error);
+  if (bad.length) SP.toast(`${bad[0].title} wasn't deleted: ${bad[0].error}${bad.length > 1 ? `. ${things(bad.length - 1)} more weren't either` : ""}`, { kind: "error", ms: 8000 });
+  else if (empty) SP.toast(`${things(ok.length)} deleted for good`, { kind: "done", ms: 3200 });
+  else if (ok.length === 1) window.Trash.said(ok[0].title, ok[0].trash);
+  else if (ok.length) SP.toast(`${things(ok.length)} are in the trash`, { kind: "done", ms: 8000, actions: [{ label: "Open trash", title: "Settings, Trash: put any of them back", run: () => (location.hash = "#/settings?sec=trash") }] });
+}
+
+function place(el) {
+  for (const fn of SP.slots("asks")) { try { if (fn(el) === true) return true; } catch (e) { console.error(e); } }
+  return false;
+}
+
+function paint(list) {
+  list ||= [];
+  if (busy || (key(list) === shown && (!list.length || card?.isConnected))) return;
+  shown = key(list);
+  card?.remove();
+  card = null;
+  if (!list.length) { place(null); return; }
+  const go = list.filter((x) => x.kind !== "trash"), empty = list.filter((x) => x.kind === "trash");
+  card = h(`<div class="ask-card" role="alertdialog" aria-live="assertive" aria-label="Your AI asks before it deletes"></div>`);
+  if (go.length) card.append(question(go, false));
+  if (empty.length) card.append(question(empty, true));   // (another question: that one can't be taken back)
+  if (!place(card)) { card.classList.add("floats"); document.body.append(card); }
+  for (const q of card.querySelectorAll(".ask-q")) {   // (a list longer than its place says so: nobody agrees to what they didn't see)
+    const l = $(".ask-list", q);
+    if (l.scrollHeight > l.clientHeight + 4) $("p", q).prepend("Scroll to see them all. ");
+  }
+}
+
+async function load() {
+  try { paint((await call("/api/asks")).things); } catch { /* the next event asks again */ }
+}
+
+return { load, again: () => { shown = ""; load(); } };
+})();

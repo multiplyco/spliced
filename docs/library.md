@@ -113,7 +113,7 @@ spliced reference remove launch-film              # the same, then asks
 spliced reference restore launch-film             # put it back
 ```
 
-Your AI can do it too, with the person's yes: `spliced reference remove <film> --yes`, or the `reference_remove` tool, which only looks until it is called with `confirm`.
+Your AI can ask for it, with the same command or the `reference_remove` tool. [A card in Spliced](trash.md#your-ai-asks-first) then waits for your yes.
 
 ## From the command line
 

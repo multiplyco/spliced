@@ -32,7 +32,9 @@ class Remove(unittest.TestCase):
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
         self.env.update(SPLICED_PROJECT=self.root, XDG_CONFIG_HOME=os.environ["XDG_CONFIG_HOME"])
 
-    def run_tool(self, *args, stdin=subprocess.DEVNULL):
+    def run_tool(self, *args, stdin=subprocess.DEVNULL, agent=False):
+        if "--yes" in args and not agent:   # (typed by a person)
+            return support.at_keyboard(self.root, "reference", *args)
         return subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "reference", *args], env=self.env,
                               capture_output=True, text=True, cwd=self.root, stdin=stdin)
 
@@ -72,9 +74,10 @@ class Remove(unittest.TestCase):
 
     def test_it_asks_and_an_agent_without_the_persons_yes_removes_nothing(self):
         before = tree(self.root)
-        r = self.run_tool("remove", SLUG)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("pass --yes once they have agreed", self.said(r))
+        for args in ((), ("--yes",)):
+            r = self.run_tool("remove", SLUG, *args, agent=True)
+            self.assertEqual(r.returncode, 0)
+            self.assertIn("Nothing is deleted yet. Spliced asks the person first", self.said(r))
         self.assertEqual(tree(self.root), before)
 
     def test_an_unknown_film_is_a_sentence(self):
@@ -185,7 +188,7 @@ class ThroughTheApp(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
-        self.proc = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "toolbox.py"), "--port", str(self.port), "--no-open"],
+        self.proc = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(self.port), "--no-open"],
                                      env={**env, "SPLICED_PROJECT": self.root}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(self.stop)
         for _ in range(900):
@@ -202,7 +205,7 @@ class ThroughTheApp(unittest.TestCase):
 
     def req(self, method, path, body=None, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        c.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers={"Host": f"localhost:{self.port}", **(headers or {})})
+        c.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers={"Host": f"localhost:{self.port}", **({} if method == "GET" else {"Origin": f"http://localhost:{self.port}"}), **(headers or {})})
         r = c.getresponse()
         out = (r.status, r.read())
         c.close()

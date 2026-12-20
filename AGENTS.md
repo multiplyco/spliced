@@ -39,6 +39,8 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/signin.py` | A browser's sign-in for links that need one (Reddit and the like): off unless the person picks a browser in Settings, Links, or `spliced reference cookies <browser>` at their own keyboard. Kept per person in `~/.config/spliced/settings.json`, never in a project, and tried only after a site refuses a link without it |
 | `spliced/add_reference.py`, `analyze_reference.py`, `build_library.py`, `importer.py`, `runners.py`, `uploads.py`, `stock.py` | The library and what feeds it |
 | `spliced/remove_reference.py` | A reference film out of the library with all its scenes (`reference remove`, the Films view's Remove, `/api/references/<film>`), kept in the project's trash to put back (`reference restore`). What uses its scenes is left as it is and shows them as missing |
+| `spliced/asks.py`, `web/asks.js` | An AI's delete is a question: filed in `.cache/asks/`, shown as one card that lists everything (`/api/asks`), and done by the app after the person's click. Every command, tool and route that deletes goes through `asks.agreed` or the server's `_asked` (`spliced delete`) |
+| `spliced/person.py` | Is it the person or an AI? `at_keyboard()` for a command, `clicked(handler)` for a request. The one place that tells them apart |
 | `spliced/trash.py`, `web/trash.js` | The project's trash (`.trash/`, git leaves it out; a worktree's is the main checkout's): where every delete goes (a film, a storyboard, a collection, an upload, a reference film, a profile, a skill) and comes back from (`spliced trash`, Settings, Trash, `/api/trash`). The module that deletes a kind puts it back (`untrash`, named in `trash.RESTORE`) |
 | `spliced/web/` | The app: plain HTML, CSS and JavaScript, no build step |
 | `spliced/web/filmview.js`, `filmview.css` | The film screen (`#/studio/<slug>`): the film large with the scene it borrows beside it, a rail of foldouts, read-only tracks, notes left on the picture, and a right column of tabs. A plug-in adds a tab (`SP.filmTab`) or a foldout (`SP.filmFoldout`) and reads the film through `SP.film` (`core.js`); Studio's grid of films is `build.js` |
@@ -179,8 +181,12 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 - **Nothing is erased.** Whatever deletes something a person made moves it into the project's trash (`trash.put`, or `trash.change` for
   operations on the state) and says how to put it back; its module defines `untrash(entry, state)`, which never writes over what is there.
   Files move through `trash._move`, never `shutil.move`: nothing is taken from where it was before the trash has all of it, and a restore
-  that stopped is carried on by the next (`trash.carrying_on`). Nothing leaves the trash by itself, and only a person empties it: no tool does, the command asks at a keyboard, and the endpoint
-  answers only the app's own page.
+  that stopped is carried on by the next (`trash.carrying_on`). Nothing leaves the trash by itself, and only a person empties it.
+  A thing goes back only to the folder it came from (`trash._place`).
+- **An AI asks, a person deletes.** Nothing that deletes a thing a person made runs for anyone but the person: a command asks `asks.agreed`
+  first, a route `Handler._asked`, and an AI gets a question filed, never a delete. What tells them apart is `person.py` alone. No flag, no
+  setting and no environment variable may ever count as the person: `--yes` only skips the question for a person already at their keyboard.
+  A new kind of thing that can be deleted is added to `asks.KINDS` and `trash.RESTORE`, and to `tests/test_asks.py`.
 - **Keys never pass through an agent.** Service keys live in the project's `.env`, written by `apikeys.py` (Settings,
   Service keys, or `spliced keys set` at a person's keyboard). No MCP tool sets or reads one, no endpoint or command
   output carries a value back, and `agents install` fences `.env` off from Claude Code. `spliced keys` is the one

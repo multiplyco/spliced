@@ -79,7 +79,7 @@ class Mcp(unittest.TestCase):
     def test_tools_are_described_well_enough_to_call(self):
         tools = self.call("tools/list")["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], ["project_info", "library_search", "library_scene", "board_read", "collection_read", "board_edit", "show_in_app", "film_status", "film_context", "film_compile", "film_edit", "film_check", "film_guide", "film_notes",
-                                                     "film_note", "film_mark", "film_refs", "film_new", "film_cut", "film_take", "film_rename", "film_delete", "folders", "profile", "film_sheet", "film_render", "film_voice", "make_list", "make", "make_file", "reference_add", "reference_remove", "reference_restore", "trash", "trash_restore", "film_kit", "film_model", "import_folder", "imports", "uploads", "agents_context", "library_build"])
+                                                     "film_note", "film_mark", "film_refs", "film_new", "film_cut", "film_take", "film_rename", "film_delete", "delete", "folders", "profile", "film_sheet", "film_render", "film_voice", "make_list", "make", "make_file", "reference_add", "reference_remove", "reference_restore", "trash", "trash_restore", "film_kit", "film_model", "import_folder", "imports", "uploads", "agents_context", "library_build"])
         for t in tools:
             self.assertGreater(len(t["description"]), 40, t["name"])
             self.assertEqual(t["inputSchema"]["type"], "object", t["name"])
@@ -104,7 +104,7 @@ class Mcp(unittest.TestCase):
             self.assertTrue(tools[name]["annotations"]["readOnlyHint"], name)
         for name in ("board_edit", "film_edit", "film_note", "profile", "folders", "imports", "film_render"):
             self.assertFalse(tools[name]["annotations"]["readOnlyHint"], name)
-        for name in ("film_delete", "reference_remove"):
+        for name in ("film_delete", "reference_remove", "delete"):
             self.assertTrue(tools[name]["annotations"]["destructiveHint"], name)
         self.assertTrue(tools["reference_add"]["annotations"]["openWorldHint"])
         self.assertFalse(tools["library_search"]["annotations"]["openWorldHint"])
@@ -365,7 +365,7 @@ class Mcp(unittest.TestCase):
         for part in ("on this machine, for Fixture", "Fixture board", "Films in production", "demo"):
             self.assertIn(part, text)
 
-    def test_a_film_is_removed_only_with_confirm_and_comes_back(self):
+    def test_a_tool_only_asks_the_person_to_remove_a_film(self):
         err, text, _ = self.tool("reference_remove", film="demo-two", confirm=False)
         self.assertFalse(err, text)
         for part in ("3 scenes", "Fixture board", "Nothing was removed", "confirm: true"):
@@ -375,11 +375,20 @@ class Mcp(unittest.TestCase):
         self.assertTrue(err, "confirm is required: " + text)
         err, text, _ = self.tool("reference_remove", film="demo-two", confirm=True)
         self.assertFalse(err, text)
-        self.assertIn("Removed demo-two", text)
-        self.assertFalse(os.path.exists(os.path.join(self.root, "library", "references", "demo-two")))
-        err, text, _ = self.tool("reference_restore", film="demo-two")
+        self.assertIn("Nothing is deleted yet", text)
+        err, text, _ = self.tool("film_delete", film="demo", confirm=True)
+        self.assertIn("Nothing is deleted yet", text)
+        err, text, _ = self.tool("board_edit", ops=[{"op": "board.delete", "name": "Fixture board"}])
+        self.assertFalse(err, text)
+        self.assertIn("Nothing is deleted yet", text)
+        err, text, _ = self.tool("delete", things=["all"])
         self.assertFalse(err, text)
         self.assertTrue(os.path.isdir(os.path.join(self.root, "library", "references", "demo-two")))
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "remotion", "src", "films", "demo")))
+        err, text, _ = self.tool("delete")
+        self.assertIn("Waiting for the person's yes", text)
+        self.assertIn("Fixture board", text)
+        self.assertTrue(self.tool("delete", things=["--yes"])[0], "no option gets through")
 
     def test_nothing_but_protocol_reaches_stdout(self):
         self.tool("library_build", check_only=True)   # the build prints as it goes

@@ -60,6 +60,7 @@ Items are addressed by their stable uid, or by n (1-based position at the time t
 import copy, datetime, json, os, re, secrets
 
 import paths
+import trash
 
 ROOT = paths.ROOT
 STATE = paths.STATE
@@ -116,10 +117,26 @@ def load(path=None):
 
 
 def save(state, path=STATE):
+    if path == STATE:
+        trash.notice("boards", path, saving=state)   # (storyboards an edit of the file took out since: kept, to put back)
+    raw = json.dumps(state, indent=1, ensure_ascii=False, sort_keys=True)
     tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(state, f, indent=1, ensure_ascii=False, sort_keys=True)
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(raw)
     os.replace(tmp, path)
+    if path == STATE:
+        trash.seen("boards", raw.encode())
+
+
+def unreadable(path=STATE):
+    """Is the file there but not whole: half written, or with a merge's marks in it?"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return not isinstance(json.load(f), dict)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
 
 
 class OpError(ValueError):

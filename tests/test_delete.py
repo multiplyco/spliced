@@ -52,6 +52,8 @@ class Delete(unittest.TestCase):
         write(self.at("library", "state.json"), json.dumps(state))
 
     def cli(self, *args, **extra):
+        if args[0] == "delete" and "--dry-run" not in args:   # (typed by a person, who says yes)
+            return support.at_keyboard(self.root, "film", *args, SPLICED_OFFLINE="1", **extra)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
         return subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "film", *args], capture_output=True, text=True,
                               timeout=300, env={**env, "SPLICED_OFFLINE": "1", **extra})
@@ -91,7 +93,7 @@ class Delete(unittest.TestCase):
         write(self.at("remotion", "src", "films", "demo-two", "Film.tsx"), "import {x} from '../demo/Film';\n")
         r = self.cli("delete", "demo")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("demo-two/Film.tsx uses this film's code", r.stderr)
+        self.assertIn("demo-two/Film.tsx uses this film's code", r.stdout + r.stderr)
         self.assertTrue(os.path.isdir(self.at("remotion", "src", "films", "demo")))
         self.assertFalse(os.path.exists(self.trash))
 

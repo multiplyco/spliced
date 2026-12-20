@@ -68,7 +68,7 @@ its first profile, once, and leaves both files where they were.
   spliced profile learn <profile> "never bounce the logo" [--from "launch-film note 3"]
   spliced profile forget <profile> <n>              take rule n out
   spliced profile pin <profile> <film/sNN>          a scene that shows the look; unpin takes it out
-  spliced profile remove <profile>                  to the project's trash: spliced trash restore <profile> puts it back
+  spliced profile remove <profile>                  to the project's trash, once the person says yes: spliced trash restore <profile> puts it back
   spliced profile digest <profile> [--fetch] [--force]   its sources digested into digest/ (only when they changed);
                                                     --fetch also downloads the image URLs its JSON lists, once each
   spliced profile code                              write remotion/src/profiles.generated.ts now (it is kept current anyway)
@@ -1435,7 +1435,9 @@ def main():
             p = pin(a.profile, a.scene, a.cmd == "pin")
             print(f"{p['slug']}: {len(p['scenes'])} scenes")
         elif a.cmd == "remove":
-            plugins.no_deleting()
+            import asks
+            if not asks.agreed([("profile", a.profile)]):   # (an AI's: a question for the person, in the app)
+                return
             e = remove(a.profile, by=paths.env("BY", "claude"))
             print(f"{e['title']} is in the trash ({e['kept']}/). Put it back with: {paths.CLI} trash restore {e['name']}")
         elif a.cmd == "code":
@@ -1447,6 +1449,13 @@ def main():
         elif a.cmd == "digest":
             sys.exit(digest(a.profile, a.fetch, a.force))
         elif a.cmd == "bring":
+            if a.replace and _is_profile(_in(store(), _slug(a.profile))):   # (this workspace's own goes to the trash for it)
+                import asks, person
+                if not person.at_keyboard():
+                    sys.exit(f"Spliced: --replace deletes this workspace's {a.profile}, and a delete waits for the person's yes. Nothing was changed. Ask with "
+                             f"`{paths.CLI} delete profile:{a.profile}`, and bring the other one once they have said yes.")
+                if not asks.agreed([("profile", a.profile)]):
+                    return
             print(f"Brought {a.profile} into this workspace: {shown(bring(a.profile, a.where, a.replace))}. Commit it with this branch.")
         elif a.cmd == "move-home":
             print(f"Moved {a.profile} to the main checkout: {move_home(a.profile)}. Every worktree sees it now; commit it there.")

@@ -28,6 +28,7 @@ COMMANDS = {
     "update": ("updates.py", "Is a newer Spliced out, and the command that gets it; --json"),
     "board": ("board.py", "Boards: find scenes, read and edit a board's script, point the open app at one"),
     "film": ("film.py", "Films in production: status, context (a new session's brief), notes, render, the storyboard beside the render"),
+    "delete": ("asks.py", "Delete films, storyboards, uploads and the rest, to the trash: an AI's delete waits for the person's yes in the app"),
     "trash": ("trash.py", "What was deleted, and putting it back: list, restore <id or name>; empty is the person's own"),
     "folders": ("folders.py", "The project's folders (one per kind of video, or per client): list, add, remove"),
     "reference": ("add_reference.py", "Add a reference film from a link or a file, and run the machine pass; remove one, with all its scenes"),
@@ -371,6 +372,10 @@ built from those scenes, and films in production. `spliced.json` holds its setti
   The library is never in a folder: every folder borrows from all of it.
 - In a git worktree (a Conductor workspace), `{cli} film render` puts the render in the main checkout's folders, so the
   person sees it in Spliced there; the project can keep renders with the branch instead (spliced.json `worktree_renders`).
+- Deleting is the person's. Asked to delete films, storyboards, collections, uploads, reference films, profiles or skills, ask for
+  all of it at once: `{cli} delete film:<slug> "board:<name>"` (`"board:*"` is every storyboard, `all` everything). Spliced shows
+  them one card and deletes after their click; `{cli} delete` says what they answered. Never `rm` such a thing, move it away or
+  empty `library/state.json`, and don't ask for a delete nobody wants.
 - Tags come only from `library/TAXONOMY.md`. `INDEX.md` and every `breakdown.md` are generated: edit `breakdown.json`,
   then run `{cli} library`.
 - Without a shell, the same is offered as MCP tools: the server is `spliced`, registered in `.mcp.json`.

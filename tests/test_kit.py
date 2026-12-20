@@ -283,7 +283,7 @@ class ProfilesAsCode(unittest.TestCase):
         self.assertIn("differ from this Spliced", self.cli("kit"))
         self.cli("kit", "update")
         self.assertIn('"acme-house"', self.read())
-        self.cli("profile", "remove", "acme-house")
+        support.at_keyboard(self.root, "profile", "remove", "acme-house")
         self.assertNotIn("acme-house", self.read())
 
     def test_a_project_without_the_kit_gets_no_file(self):

@@ -128,19 +128,22 @@ def state():
     return ts.load()
 
 
-DELETES = ("board.delete", "collection.delete")   # the operations that delete a whole board or collection
-
-
 def run(ops, quiet=False):
     try:
         ops = ts.expand_bring(ops, state())
     except ts.OpError as e:
         sys.exit(f"error: {e}")
-    if any(isinstance(o, dict) and o.get("op") in DELETES for o in ops):   # (`board apply`, the board_edit tool, `bring --replace`)
+    gone = [(trash.DELETES[o["op"]], str(o.get("name"))) for o in ops if isinstance(o, dict) and o.get("op") in trash.DELETES]
+    if gone:   # (`board delete`, `board apply`, the board_edit tool, `bring --replace`)
+        import asks, person
         plugins.no_deleting()
+        if len(gone) != len(ops) and not person.at_keyboard():
+            sys.exit("Spliced: " + asks.mixed(gone))
+        if not asks.agreed(gone):   # (an AI's: a question for the person, in the app)
+            return None
     info = server()
     if info:
-        res = post("/api/ops", {"by": BY, "client": "cli", "ops": ops})
+        res = _send(ops)
         where = f"live ({info['live_tabs']} tab{'s' if info['live_tabs'] != 1 else ''} open)"
     else:
         try:
@@ -159,11 +162,25 @@ def run(ops, quiet=False):
 
 def keep(ops):
     """Operations Spliced itself made (what a deleted or a restored film changes), saved without a word: by the app when it
-    is running, so every open page follows."""
+    is running, so every open page follows. The ids of what they put in the trash."""
     if server():
-        return post("/api/ops", {"by": BY, "client": "cli", "ops": ops})
-    new, _, _, _ = trash.change(ts.load(), ops, by=BY)
+        return _send(ops)["trash"]
+    new, _, _, kept = trash.change(ts.load(), ops, by=BY)
     ts.save(new)
+    return [e["id"] for e in kept]
+
+
+def _send(ops):
+    """Operations to the running app. It takes a command's delete only when the thing is in the trash already (trash.loose), so
+    what they delete is put there first."""
+    kept = trash.ahead(state(), ops, by=BY)
+    try:
+        res = post("/api/ops", {"by": BY, "client": "cli", "ops": ops})
+    except SystemExit:
+        for e in kept:   # (not taken: the thing is still where it was)
+            trash.done(e["id"])
+        raise
+    return {**res, "trash": [e["id"] for e in kept] + (res.get("trash") or [])}
 
 
 def style_of(b):

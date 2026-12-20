@@ -2263,3 +2263,22 @@ body.dropping[data-drop-profile][data-drop-link]::after { content: "Drop to draf
 .fb-email:focus { outline: none; border-color: var(--splice-accent); }
 .fb-from { margin: 0; font-size: 12.5px; color: var(--muted-foreground); }
 [data-theme="light"] .help-btn.is-new::after { box-shadow: 0 0 0 1.5px #8DA300; }
+
+/* ---------- what the person's AI asked to delete (asks.js) ---------- */
+.ask-card { display: flex; flex-direction: column; background: var(--splice-bg-overlay); border-radius: var(--splice-radius-lg); box-shadow: 0 0 0 1px var(--splice-border-subtle); overflow: hidden; }
+html:not(.dark) .ask-card { background: var(--splice-bg-surface); }
+.ask-card.floats { position: fixed; right: 24px; bottom: 20px; z-index: 79; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 60px); box-shadow: var(--splice-shadow-pop), 0 0 0 1px var(--splice-border-subtle); animation: dk-in 0.28s var(--ease) both; }
+.ask-q { display: flex; flex-direction: column; min-height: 0; padding: 16px; }
+.ask-q + .ask-q { border-top: 1px solid var(--splice-border-subtle); }
+.ask-q h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.ask-list { min-height: 0; max-height: min(300px, 40vh); overflow-y: auto; margin: 0 -6px; }
+.ask-list h4 { margin: 10px 6px 2px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+.ask-list h4:first-child { margin-top: 0; }
+.ask-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 5px 6px; font-size: 13px; }
+.ask-row .i { width: 15px; height: 15px; color: var(--muted-foreground); }
+.ask-row b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-row span { font-size: 12px; color: var(--muted-foreground); }
+.ask-q p { margin: 10px 0 14px; font-size: 13px; line-height: 1.5; color: var(--muted-foreground); }
+.ask-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.ask-foot button:disabled { opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) { .ask-card.floats { animation: none; } }

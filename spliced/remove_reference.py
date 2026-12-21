@@ -32,11 +32,20 @@ class Refused(ValueError):
     """The removal or the restore can't go ahead: said in a sentence."""
 
 
-def _tsv():
+def _tsv(show=False):
+    """references.tsv as (its first line, its rows), to change it: one that can't be understood is refused. show: only to show, so
+    then it has no rows."""
     try:
-        rows = [l.split("\t") for l in open(paths.REFS_TSV, encoding="utf-8").read().splitlines() if l.strip()]
-    except OSError:
-        return ["slug", "file", "source"], []
+        with open(paths.REFS_TSV, encoding="utf-8") as f:
+            rows = [l.split("\t") for l in f.read().splitlines() if l.strip()]
+        if not show and (not rows or rows[0][0] != "slug"):
+            raise Refused(str(paths.Unreadable(paths.REFS_TSV)))
+    except FileNotFoundError:
+        rows = []
+    except (OSError, UnicodeDecodeError):
+        if not show:
+            raise Refused(str(paths.Unreadable(paths.REFS_TSV))) from None
+        rows = []
     return (rows[0], rows[1:]) if rows else (["slug", "file", "source"], [])
 
 
@@ -57,7 +66,7 @@ def _load(p, default=None):
 
 def films():
     """The films in the library: every slug with a row in references.tsv or a folder in library/references/."""
-    _, rows = _tsv()
+    _, rows = _tsv(show=True)
     have = {r[0] for r in rows if r and paths.is_id(r[0], "library/references.tsv")}
     if os.path.isdir(paths.REFS):
         have |= {d for d in os.listdir(paths.REFS) if SLUG.match(d) and os.path.isdir(os.path.join(paths.REFS, d))}
@@ -176,7 +185,7 @@ def plan(slug):
     slug = next((x for x in have if x == asked), None)   # (the library's own name for it, never the one asked with, is a path)
     if slug is None:
         raise Refused(f"no film called {asked} in the library" + (f" (films: {', '.join(have[:12])}{' ...' if len(have) > 12 else ''})" if have else ""))
-    head, rows = _tsv()
+    head, rows = _tsv(show=True)
     row = next((r for r in rows if r and r[0] == slug), None)
     d = os.path.join(paths.REFS, slug)
     b = _load(os.path.join(d, "breakdown.json"), {}) or {}

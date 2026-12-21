@@ -1068,6 +1068,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     uploads.clear_analysis(uid)
                 except KeyError:
                     pass
+                except ValueError as e:   # (the list can't be understood: paths.to_change)
+                    return self._json(400, {"error": str(e)})
             return self._json(200, {"job": importer.add_uploads_job(), "pending": len(uploads.pending())})
         if self.path == "/api/uploads/url":
             # An image, GIF or clip by its link: {url, title?, note?}

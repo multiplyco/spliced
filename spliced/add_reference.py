@@ -43,12 +43,21 @@ FORMAT = "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[hei
 
 
 def read_tsv():
-    rows = [l.split("\t") for l in open(TSV).read().splitlines() if l.strip()]
+    """references.tsv, to add to it or change it: one that can't be understood is refused, and stays as it is."""
+    try:
+        with open(TSV, encoding="utf-8") as f:
+            rows = [l.split("\t") for l in f.read().splitlines() if l.strip()]
+    except (OSError, UnicodeDecodeError):
+        rows = []
+    if not rows or rows[0][0] != "slug":
+        sys.exit(f"Spliced: {paths.Unreadable(TSV)}")
     return rows[0], rows[1:]
 
 
 def write_tsv(head, rows):
-    open(TSV, "w").write("\n".join("\t".join(r) for r in [head] + rows) + "\n")
+    with open(TSV + ".tmp", "w", encoding="utf-8") as f:
+        f.write("\n".join("\t".join(r) for r in [head] + rows) + "\n")
+    os.replace(TSV + ".tmp", TSV)
 
 
 def kebab(s, words=5):
@@ -190,7 +199,12 @@ def rename(old, new):
         os.rename(d_old, d_new)
         a = os.path.join(d_new, "analysis.json")
         if os.path.exists(a):
-            j = json.load(open(a)); j["slug"] = new; json.dump(j, open(a, "w"), indent=1)
+            try:
+                j = paths.to_change(a); j["slug"] = new
+                with open(a, "w") as f:
+                    json.dump(j, f, indent=1)
+            except paths.Unreadable as e:
+                print(f"! {e}")
     hits = [p for p in ["STYLES.md", "README.md"] if old in open(os.path.join(LIB, p)).read()]
     print(f"renamed {old} -> {new}" + (f". Update references in: {', '.join(hits)}" if hits else ""))
 

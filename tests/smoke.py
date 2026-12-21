@@ -220,6 +220,9 @@ def whats_new_with_a_plugin(browser, tmp, env):
         heads = [i[2:] for i in items if i.startswith("H ")]
         check("each release is a heading, from both lists", "Stand-in 0.2.0" in heads and "Stand-in 0.1.0" in heads and any(re.fullmatch(r"Spliced \d+\.\d+\.\d+", h) for h in heads)
               and items[items.index("H Stand-in 0.2.0") + 1] == "Stand-in: A picture from the stand-in", str(heads))
+        head = page.evaluate("() => [...document.querySelector('.cl-ver').children].map((x) => [x.textContent, !!(x.title || x.dataset.tip)])")
+        check("What's new leads with the plug-in's product and its version, as text, then Spliced's",
+              len(head) == 2 and head[0] == ["Stand-in <Films> 2.1.0", True] and re.match(r"on Spliced \d+\.\d+\.\d+", head[1][0]) and head[1][1], str(head))
         check("a filter: All, Spliced, the plug-in, each with a title", cl["only"] == ["All|y", "Spliced|y", "Stand-in|y"], str(cl["only"]))
         check("what arrived since Spliced's last entry seen is marked New: the plug-in's three", sorted(cl["fresh"]) == ["A picture from the stand-in", "The stand-in arrives", "The stand-in says hello"], str(cl["fresh"]))
         page.click('.cl-only button[data-v="standin"]')
@@ -245,6 +248,11 @@ def whats_new_with_a_plugin(browser, tmp, env):
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
         check("once opened, neither list is news", page.evaluate("() => document.querySelector('#nav-whatsnew .nav-new').hidden") and page.evaluate("() => Changelog.unseen()") == 0, "")
+        page.evaluate("() => { location.hash = '#/settings?sec=help' }")
+        page.wait_for_selector('.set [data-a="upd"]', timeout=5000)
+        row = page.inner_text('.set-row:has([data-a="upd"])')
+        check("Settings, Help leads with the plug-in's product and its version too, as text, then Spliced's",
+              row.startswith("Stand-in <Films> 2.1.0") and re.search(r"Built on Spliced \d+\.\d+\.\d+.*\. What changed", row), row)
         check("no errors with a plug-in's list", not errs, "; ".join(errs[:3]))
 
         # a view of the plug-in's own (SP.view): a link at the end of Make, its address, its explainer, Go to and ⌘K
@@ -1574,9 +1582,9 @@ def main():
             page.evaluate("h => { location.hash = h }", "#/settings?sec=help")
             page.wait_for_selector('.set [data-a="upd"]', timeout=5000)
             page.wait_for_function("() => !document.querySelector('#nav-whatsnew .nav-new').hidden", timeout=5000)
-            about = page.evaluate("() => ({ row: document.querySelector('.set [data-a=\"upd\"]').closest('.set-row').innerText, news: document.querySelector('#nav-whatsnew').innerText, end: !!document.querySelector('#nav-whatsnew').closest('.sidebar .sb-end') })")
+            about = page.evaluate("() => ({ row: document.querySelector('.set [data-a=\"upd\"]').closest('.set-row').innerText, ver: Changelog.running().name + Changelog.running().on, news: document.querySelector('#nav-whatsnew').innerText, end: !!document.querySelector('#nav-whatsnew').closest('.sidebar .sb-end') })")
             check("Settings names the version that is running; What's new sits at the foot of the sidebar and says there is news",
-                  re.search(r"Version \d+\.\d+\.\d+", about["row"]) and "New" in about["news"] and about["end"], str(about))
+                  re.search(r"Version \d+\.\d+\.\d+", about["row"]) and "Built on" not in about["row"] and re.match(r"Spliced \d+\.\d+\.\d+", about["ver"]) and "New" in about["news"] and about["end"], str(about))
             page.evaluate("() => { location.hash = '#/scenes' }")   # (Settings has its own left column in place of the sidebar)
             page.wait_for_selector("#main .lb-btn", timeout=5000)
             page.click('#nav-whatsnew')

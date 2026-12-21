@@ -126,6 +126,9 @@ const latest = (ls) => merged(ls).filter((e) => e.highlight).slice(0, LATEST);
 const pretty = (d) => { const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); };
 /** The version as Settings shows it: "0.3.0", and the build when the app runs from a checkout. */
 const version = () => (window.SPLICED?.version || "") + (window.SPLICED?.build ? ` · build ${window.SPLICED.build}` : "");
+/** What is running, the first thing said where the app names its version: {name: "Acme Films 2.1.0", on: "on Spliced 0.3.0"}
+    where a plug-in makes a product of Spliced (plugins.py PRODUCT), else {name: "Spliced 0.3.0", on: ""}. Text: escape it. */
+const running = () => { const p = window.SPLICED?.product, own = `Spliced ${version()}`.trim(); return p ? { name: `${p.name} ${p.version}`, on: `on ${own}` } : { name: own, on: "" }; };
 
 async function open() {
   if (sheet) return;
@@ -140,7 +143,7 @@ async function open() {
       ${e.lead ? `<p class="cl-lead">${inline(e.lead)}</p>` : ""}${e.body.map((p) => `<p>${p}</p>`).join("")}
       ${e.image ? `<figure><img loading="lazy" alt="${esc(e.image.alt)}" src="${esc(e.image.src)}"></figure>` : ""}</article>`;
   sheet = h(`<div class="imp-scrim cl"><div class="imp-sheet cl-sheet" role="dialog" aria-label="What's new in Spliced">
-    <div class="imp-head cl-head"><button class="icon-btn ghost sm sq cl-back" data-a="latest" title="Back to the latest" aria-label="Back to the latest" hidden>${window.icon("chevron-left")}</button><h2>What's new</h2><span class="cl-ver">Spliced ${esc(version())}</span>${many ? `<div class="seg quiet cl-only" role="group" aria-label="Show" hidden>${
+    <div class="imp-head cl-head"><button class="icon-btn ghost sm sq cl-back" data-a="latest" title="Back to the latest" aria-label="Back to the latest" hidden>${window.icon("chevron-left")}</button><h2>What's new</h2><span class="cl-ver">${running().on ? `<b title="The version of the app you have">${esc(running().name)}</b> <span title="The version of Spliced it is built on">${esc(running().on)}</span>` : esc(running().name)}</span>${many ? `<div class="seg quiet cl-only" role="group" aria-label="Show" hidden>${
       [["*", "All", "Everything, newest first"], ...ls.map((l) => [l.src, l.name, `Only what is new in ${l.name}`])].map(([v, label, title], i) => `<button data-v="${esc(v)}" class="${i ? "" : "on"}" title="${esc(title)}">${esc(label)}</button>`).join("")}</div>` : ""}<button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${window.icon("x")}</button></div>
     <div class="cl-list" tabindex="-1"></div></div></div>`);
   const box = $(".cl-list", sheet);
@@ -176,5 +179,5 @@ async function open() {
   document.dispatchEvent(new CustomEvent("spliced:changelog-seen"));
 }
 
-return { open, unseen, version, parse, entryId, first: () => !localStorage.getItem(SEEN) };
+return { open, unseen, version, running, parse, entryId, first: () => !localStorage.getItem(SEEN) };
 })();

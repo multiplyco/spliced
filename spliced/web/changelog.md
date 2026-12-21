@@ -32,6 +32,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Help says which app and version you have
+2026-12-21
+*An app built on Spliced with a plug-in can now show its own name and version.*
+
+**Settings**, **Help** and the top of **What's new** then start with them, with Spliced's version after. With no such plug-in they
+say Spliced's version, as before.
+
 <!-- release 1.20.0 2026-12-20 -->
 
 ## The card your AI asks on goes away when you answer

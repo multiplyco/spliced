@@ -74,6 +74,7 @@ def environ(env):
     env["STANDIN_ENVIRON"] = "set"
 
 
+PRODUCT = {"name": "Stand-in <Films>", "version": "2.1.0"}   # what Help and What's new lead with (its < and > are text)
 DEFAULT_ENGINE = "hyperframes"   # a new project's films are made with HyperFrames where this plug-in is installed
 
 

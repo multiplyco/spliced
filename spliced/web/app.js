@@ -749,7 +749,10 @@ function onHash() {
     const at = +new URLSearchParams(r.qs).get("t");
     if (at) { pendingStart = at; holdStart = true; }  // #/scene/<film>/<sNN>?t=42.51 opens the scene paused on that frame
     openDetail(s);
-    if (!$("#main").dataset.view) renderBase(ui.base);
+    // a scene opened from Settings (the Back arrow, search) opens over the view the person was in, not over Settings
+    if (/^#\/?settings(?=$|[/?])/.test(ui.base)) ui.base = lastApp || SP.homeHash();
+    const behind = $("#main").dataset.view;
+    if (!behind || behind === "settings") renderBase(ui.base);
     return;
   }
   closeDetail(false);
@@ -777,7 +780,7 @@ function renderBase(hash) {
   const filmScreen = (view === "studio" && !!parts[1]) || view === "new";
   if (noPeek()) document.documentElement.classList.remove("sb-peek");
   document.body.classList.toggle("set-on", view === "settings");   // Settings has its own left column
-  if (view !== "settings") lastApp = location.hash;
+  if (view !== "settings") lastApp = route().view === "scene" ? hash : location.hash;   // (never a scene open over the view: Back to app would open it over Settings)
   if (filmScreen !== onFilmScreen) { onFilmScreen = filmScreen; setSidebar(filmScreen ? false : localStorage.getItem("cr.sidebar") !== "0", false); }
   SP.context.reset("view");   // (each view says what it shows as it draws: SP.context)
   if (view === "scenes") { renderScenes(); loadOwn().then((changed) => { if (changed && route().view === "scenes") renderScenes(); }); }   // a new render shows up the next time the Library is opened

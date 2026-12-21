@@ -305,6 +305,23 @@ class Server(unittest.TestCase):
         self.assertNotIn("Made elsewhere", self.state()["boards"])
         self.assertIn("f1x7u0", self.req("GET", "/api/uploads")[2].decode())
 
+    def test_removing_an_upload_from_a_list_that_can_t_be_understood_says_so(self):
+        p = os.path.join(self.root, "library", "uploads", "uploads.json")
+        with open(p, "rb") as f:
+            whole = f.read()
+        try:
+            with open(p, "wb") as f:
+                f.write(whole[:len(whole) // 2])
+            code, _, body = self.req("DELETE", "/api/uploads/f1x7u0")
+            with open(p, "rb") as f:
+                kept = f.read()
+        finally:
+            with open(p, "wb") as f:
+                f.write(whole)
+        self.assertEqual(code, 400)
+        self.assertIn("can't be understood", json.loads(body)["error"])
+        self.assertEqual(kept, whole[:len(whole) // 2])
+
     def test_a_key_goes_into_env_and_never_comes_back(self):
         secret = "sk_" + support.SENTINEL.lower() + "_1234567890"
         code, _, body = self.req("POST", "/api/keys", body={"id": "elevenlabs", "value": secret})

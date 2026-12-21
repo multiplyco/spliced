@@ -1196,6 +1196,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._uploaded(uploads.remove(um.group(1)))
             except KeyError as e:
                 return self._json(404, {"error": str(e).strip("'\"")})
+            except ValueError as e:   # (a list of uploads that can't be understood: said, and left as it is)
+                return self._json(400, {"error": str(e)})
         fm = re.fullmatch(r"/api/productions/([\w.-]+)", urlsplit(self.path).path)
         if fm:   # a film moved to the Trash (film.delete_film), and out of the boards, collections and moments
             try:

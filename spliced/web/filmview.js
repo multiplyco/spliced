@@ -1081,7 +1081,8 @@ function paintFold() {
   document.querySelector(".fv-fold-head .fv-fold-extra")?.remove();
   const body = $(".fv-fold-body"); body.innerHTML = ""; body.dataset.f = f.id;
   if (f.plugin) { try { f.render(body, current()); foldStop = f.stop || null; } catch (e) { console.error(e); body.innerHTML = `<div class="dim">${esc(f.label)} couldn't be shown: ${esc(e.message || e)}</div>`; } return; }
-  ({ words: foldWords, assets: foldAssets, music: foldMusic, profile: foldProfile, notes: foldNotes, versions: foldVersions, controls: foldControls })[fold]?.(body);
+  const own = { words: foldWords, assets: foldAssets, music: foldMusic, profile: foldProfile, notes: foldNotes, versions: foldVersions, controls: foldControls };
+  if (Object.hasOwn(own, fold)) own[fold](body);
 }
 
 /* Words: each scene's words on screen, and what is spoken over it, edited in place. Saved to the film's plan

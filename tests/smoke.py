@@ -1171,6 +1171,116 @@ def plugin_seams(browser, tmp, env):
         log.close()
 
 
+def back_to_app(browser, tmp, env):
+    """Settings' Back to app, and the top row's Back arrow from Settings: to the view the person was in, never a scene over
+    Settings, whatever was open and whatever was drawn again meanwhile. With the stand-in plug-in, whose view is Home."""
+    root = os.path.join(tmp, "back-to-app")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    port = free_port()
+    log = open(os.path.join(tmp, "back-to-app.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], stdout=log, stderr=subprocess.STDOUT,
+                              env={**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1", "PYTHONPATH": os.path.join(HERE, "plugin_standin")})
+    scene, home, film, errs, n = "#/scene/demo-two/s02", "#/standin-home", "#/film/demo-one", [], [0]
+
+    def opened(hash_):   # the app started afresh, in a browser of its own
+        page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        page.add_init_script("localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1')")
+        page.on("pageerror", lambda e: errs.append(str(e)))
+        page.goto(f"http://localhost:{port}/app/{hash_}")
+        page.wait_for_selector("#main[data-view]", timeout=30000)
+        page.wait_for_selector("#tabs .tab.on", timeout=5000)
+        return page
+
+    def at(page):   # what is on screen: the view, whether a scene is open over it, and the address
+        page.wait_for_timeout(350)
+        return tuple(page.evaluate("() => [document.querySelector('#main').dataset.view, document.body.classList.contains('detail-open'), location.hash]"))
+
+    def go(page, *hashes):
+        for x in hashes:
+            page.evaluate("h => { location.hash = h }", x)
+            at(page)
+
+    def changed(page):   # a teammate or an AI changes the project: the page draws its view again
+        n[0] += 1
+        page.evaluate("() => document.querySelector('#main').firstElementChild.setAttribute('data-was', '1')")
+        subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "board", "new", f"Board {n[0]}"], env=env, capture_output=True, timeout=60)
+        page.wait_for_selector("#main > [data-was]", state="detached", timeout=10000)
+
+    def back(page):   # Settings, then Back to app
+        go(page, "#/settings")
+        page.click(".set-back")
+        return at(page)
+
+    def arrow(page):   # Settings, the top row's Back arrow, then the scene closed
+        go(page, "#/settings")
+        page.click('#tabs [data-a="back"]')
+        over = at(page)
+        page.keyboard.press("Escape")
+        return over, at(page)
+    try:
+        for _ in range(900):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+
+        def reopened(p):
+            p.reload()
+            p.wait_for_selector("body.detail-open", timeout=30000)
+        lib = "#/scenes?film=demo-two"
+        for name, start, steps, want in (
+                ("the app reopened with a scene open", scene, [], "#/scenes"),
+                ("the app reopened with a scene open that was opened from the Library", "#/scenes", [scene, reopened], "#/scenes"),
+                ("a change while a scene is open over the Library", lib, [scene, changed], lib),
+                ("a change while a scene is open over Home", home, [scene, changed], home),
+                ("a change while a scene is open over a film's page", film, [scene, changed], film),
+                ("no scene open, from the Library", lib, [], lib),
+                ("no scene open, from Home", home, [], home),
+                ("no scene open, from a film's page", film, [], film),
+                ("no scene open, from Assets on a filter picked there, after a change", "#/assets", [lambda p: p.click('#as-kind [data-v="sound"]'), changed], "#/assets?view=sound"),
+                ("a scene open over the Library", lib, [scene], lib),
+                ("a scene open over Home", home, [scene], home),
+                ("a scene open over a film's page", film, [scene], film),
+                ("a scene opened and closed again", film, [scene, film], film),
+                ("a scene in a tab of its own", film, ["tab"], film)):
+            page = opened(start)
+            for s in steps:
+                if s == "tab":
+                    page.evaluate("h => { const a = document.createElement('a'); a.href = h; a.textContent = 'x'; document.body.append(a); a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true })); a.remove(); }", scene)
+                    page.locator("#tabs .tab").nth(1).click()
+                    page.wait_for_selector("body.detail-open", timeout=5000)
+                elif callable(s):
+                    s(page)
+                else:
+                    go(page, s)
+            view = want[2:].split("?")[0].split("/")[0]
+            got = back(page)
+            check(f"Back to app goes back to the view: {name}", got == (view, False, want), f"{got}, not {want}")
+            page.context.close()
+        for name, start, steps, want in (("over the Library", lib, [scene], lib), ("over Home", home, [scene], home), ("over a film's page, after a change", film, [scene, changed], film)):
+            page = opened(start)
+            for s in steps:
+                s(page) if callable(s) else go(page, s)
+            view = want[2:].split("?")[0].split("/")[0]
+            over, closed = arrow(page)
+            check(f"the Back arrow from Settings opens the scene {name}, and closing it stays there",
+                  over == (view, True, scene) and closed == (view, False, want) and back(page) == (view, False, want), f"{over}, {closed}")
+            page.context.close()
+        page = opened("#/scenes")   # Settings open when the app is started again: it knows no view yet, so the one the app opens on
+        go(page, scene, "#/settings")
+        page.reload()
+        page.wait_for_selector(".set-back", timeout=30000)
+        page.click('#tabs [data-a="back"]')
+        over = at(page)
+        page.keyboard.press("Escape")
+        check("and from Settings in an app just started again, over the view it opens on", over == ("standin-home", True, scene) and at(page)[:2] == ("standin-home", False), str(over))
+        page.context.close()
+        check("nothing fails on the page meanwhile", not errs, str(errs[:3]))
+    finally:
+        server.terminate(); server.wait(10)
+        log.close()
+
+
 def main():
     show = "--show" in sys.argv
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="spliced-smoke-"))
@@ -2875,6 +2985,7 @@ def main():
             odd_shapes_in_the_library(browser, tmp, env)
             names_a_person_would_give(browser, tmp, env)
             plugin_seams(browser, tmp, env)
+            back_to_app(browser, tmp, env)
             browser.close()
 
         # nothing private is reachable, by any address

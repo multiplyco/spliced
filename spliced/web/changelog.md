@@ -32,6 +32,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Back to app leaves Settings again
+2026-12-21
+*In Settings, Back to app could open a scene on top of Settings, and closing it led back there.*
+
+**Back to app** now goes to the view you were in: the Library, Home or a film. The **Back** arrow in the top row opens the scene over
+that view, and closing the scene leaves you there.
+
 <!-- release 1.20.0 2026-12-20 -->
 
 ## The card your AI asks on goes away when you answer

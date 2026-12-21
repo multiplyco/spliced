@@ -21,7 +21,7 @@ A project's layout (every name relative to ROOT; spliced.json may override a fol
   .cache/                        frames, sound maps, import jobs, the library index: rebuilt on demand, never in git
   .env                           API keys: never in git, never served
 """
-import json, os, re, shlex, shutil, subprocess, sys
+import json, os, re, shlex, shutil, subprocess, sys, unicodedata
 
 import locate
 
@@ -80,30 +80,51 @@ ROOT = locate.find(locate.flag()) or sys.exit(locate.NO_PROJECT)
 os.environ["SPLICED_PROJECT"] = ROOT
 
 
-ID = re.compile(r"\w[\w.-]{0,99}")
+NO_ID = re.compile(r"""[<>"'&/\\\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]|\.\.""")
 _ODD = set()
 
 
 def is_id(v, where):
-    """Is this an id: a slug, a scene's or an upload's id, the name of a film's, a skill's or a profile's folder? The project's
-    files may be anybody's (a teammate's, an AI's), so whatever reads one asks here, and leaves out an entry whose id isn't one.
-    `where` names the file in the log, once for each."""
-    if isinstance(v, str) and ID.fullmatch(v):
+    """Can this name a thing: a film, a scene, an upload, a skill, a profile? The project's files may be anybody's (a
+    teammate's, an AI's), so whatever reads one asks here, and leaves out an entry whose id can't be one. Any name a person
+    would give is fine (spaces, capitals, dots, å and 日本): only what could be markup or lead out of a folder isn't
+    (< > " ' & / \\ .. and control characters), nor is an empty one or one over 200 characters. An accented letter
+    may be one character or a letter and its accent (a Mac stores either), and both are the same name to a person, so the
+    answer is the same for both; the name itself is never changed. `where` names the file in the log, once for each."""
+    if isinstance(v, str) and v.strip(" .") and len(unicodedata.normalize("NFC", v)) <= 200 and not NO_ID.search(unicodedata.normalize("NFD", v)):
         return True
-    said = f"Spliced: {where}: {str(v)[:60]!r} is no id, so it is left out"
-    if said not in _ODD:
-        _ODD.add(said)
-        print(said, file=sys.stderr, flush=True)
+    odd(where, f"{str(v)[:60]!r} is no id, so it is left out")
     return False
 
 
+def odd(where, what):
+    """Say in the log, once, what a file of the project holds that can't be used."""
+    said = f"Spliced: {where}: {what}"
+    if said not in _ODD:
+        _ODD.add(said)
+        print(said, file=sys.stderr, flush=True)
+
+
+SETTINGS = {"brand": dict, "profiles": dict, "layout": dict, "app": dict, "voice": dict, "folders": list, "default_profile": str}
+
+
 def _config():
+    """spliced.json, with a setting of the wrong kind (a teammate's sync, a slip of the hand) left out, so the app starts all the same."""
     try:
         with open(os.path.join(ROOT, MARKER)) as f:
             c = json.load(f)
-        return c if isinstance(c, dict) else {}
-    except (FileNotFoundError, json.JSONDecodeError):
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError, RecursionError) as e:
+        odd(MARKER, f"it can't be read ({type(e).__name__}), so the project has its usual settings")
+        return {}
+    if not isinstance(c, dict):
+        return {}
+    for k, kind in SETTINGS.items():
+        if c.get(k) is not None and not isinstance(c[k], kind):
+            odd(MARKER, f"{k!r} isn't what it should be, so it is left out")
+            del c[k]
+    return c
 
 
 CONFIG = _config()

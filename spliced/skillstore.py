@@ -184,9 +184,7 @@ def listing(project):
 
 def detail(project, name):
     """One skill: what listing says, with its SKILL.md and every file."""
-    if not NAME.match(name or ""):
-        raise KeyError(name)
-    one = next((x for x in listing(project) if x["name"] == name), None)
+    one = next((x for x in listing(project) if x["name"] == name), None)   # (one of those there, whatever the name asked for holds)
     if not one:
         raise KeyError(name)
     name = one["name"]   # the name as the folder has it, not as it was asked for

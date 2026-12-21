@@ -438,10 +438,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, {"results": skillstore.search(parse_qs(url.query).get("q", [""])[0])})
             except skillstore.Refused as e:
                 return self._json(502, {"error": str(e)})
-        skm = re.fullmatch(r"/api/skill/([a-z0-9][a-z0-9-]{0,63})", url.path)
+        skm = re.fullmatch(r"/api/skill/([^/]+)", url.path)
         if skm:
             try:
-                return self._json(200, skillstore.detail(ROOT, skm.group(1)))
+                return self._json(200, skillstore.detail(ROOT, unquote(skm.group(1))))
             except KeyError:
                 return self._json(404, {"error": "There is no skill of that name here"})
         if url.path == "/api/connect":  # the Connect your AI sheet: what is connected now (connect.py, skillset.py)

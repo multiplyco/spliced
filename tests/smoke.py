@@ -709,13 +709,17 @@ def odd_shapes_in_the_library(browser, tmp, env):
         page.wait_for_timeout(300)
         n = page.evaluate("() => document.querySelectorAll('.pf-card').length")
         check("Profiles lists the good one and every odd one beside it, with no error", n >= len(looks) + 1 and not errs, f"{n} of {len(looks) + 1} {errs[:3]}")
-        named = {x["slug"]: x["name"] for x in get(base + "/api/profiles")["profiles"]}
+        # (one page for each different answer: most wrong fields come out of the server the same, and each page reads all of them again)
+        answers = {}
+        for x in get(base + "/api/profiles")["profiles"]:
+            answers.setdefault(json.dumps({k: str(v).replace(x["slug"], "<slug>") for k, v in x.items() if k not in ("slug", "name")}, sort_keys=True), x)
+        named = {x["slug"]: x["name"] for x in answers.values()}
         bad = page.evaluate("""async (named) => { const bad = [], on = (s) => document.querySelector(".pf-top") && document.querySelector(".pf-name")?.value === named[s];
             for (const s of Object.keys(named)) { location.hash = "#/profiles/" + encodeURIComponent(s); const t = Date.now();
                 while (!on(s) && Date.now() - t < 30000) await new Promise(r => setTimeout(r, 10));   // (each page reads all of them again)
                 if (!on(s)) bad.push(s) }
             return bad }""", named)
-        check("and each one's own page opens", not bad and not errs, f"{len(bad)} of {len(named)} {[looks.get(b, b) for b in bad][:8]} {errs[:5]}")
+        check("and the page of each kind of them opens", len(named) > 5 and not bad and not errs, f"{len(bad)} of {len(named)} {[looks.get(b, b) for b in bad][:8]} {errs[:5]}")
         page.evaluate("s => { location.hash = '#/film/' + s }", length)
         page.wait_for_selector(".lfp-meta", timeout=10000)
         got = page.evaluate("() => [document.querySelector('.lfp-meta').textContent, !!document.querySelector('.lfp-dur')]")

@@ -85,7 +85,32 @@ class Damaged(unittest.TestCase):
         self.refused([None, "[]", "null", "\xff\xfe\x00", '{"folders": {"a": 1}, "profiles": 7}', '{"folders": "launches", "profiles": ["a"]}'], 3, "spliced.json")
 
     def test_the_list_of_reference_films(self):
-        self.refused(["", "\xff\xfe\x00", '{"a": 1}', "demo-one\treference/demo-one.mp4\tx\n"], 4, "library", "references.tsv")
+        self.refused(["\xff\xfe\x00", '{"a": 1}', "demo-one\treference/demo-one.mp4\tx\n"], 4, "library", "references.tsv")
+
+    def test_the_list_of_reference_films_as_a_spreadsheet_saves_it_or_empty(self):
+        """Saved by a spreadsheet, it starts with a byte-order mark; emptied, it has no films, and one can be put back into it."""
+        tsv = self.at("library", "references.tsv")
+        with open(tsv, encoding="utf-8") as f:
+            whole = f.read()
+        with open(tsv, "w", encoding="utf-8-sig") as f:
+            f.write(whole)
+        got = self.run_in("""import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import paths, add_reference, remove_reference
+try:
+    import trash
+except ImportError:
+    trash = None
+pic = os.path.join(paths.ROOT, "pic.mp4"); open(pic, "wb").write(b"x")
+add_reference.add(pic, "fresh", analyze=False)
+took = remove_reference.remove("demo-two").get("trash")
+listed = sorted(remove_reference.films())
+open(paths.REFS_TSV, "w").write("")
+trash.put_right(took, None, None) if trash else remove_reference.restore("demo-two")
+print(json.dumps([listed, [l.split("\\t")[0] for l in open(paths.REFS_TSV).read().splitlines()]]))""")
+        self.assertIn("fresh", got[0])
+        self.assertNotIn("demo-two", got[0])
+        self.assertEqual(got[1], ["slug", "demo-two"])
 
     def test_the_saved_motions(self):
         os.makedirs(self.at("profiles"))

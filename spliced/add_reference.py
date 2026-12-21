@@ -45,7 +45,7 @@ FORMAT = "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[hei
 def read_tsv():
     """references.tsv, to add to it or change it: one that can't be understood is refused, and stays as it is."""
     try:
-        with open(TSV, encoding="utf-8") as f:
+        with open(TSV, encoding="utf-8-sig") as f:   # (-sig: as a spreadsheet saves it)
             rows = [l.split("\t") for l in f.read().splitlines() if l.strip()]
     except (OSError, UnicodeDecodeError):
         rows = []

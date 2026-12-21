@@ -474,8 +474,12 @@ def _palette(v):
 def _film(slug):
     try:
         with open(os.path.join(paths.inside(paths.REFS, slug), "breakdown.json")) as f:
-            return json.load(f)
-    except (OSError, ValueError):
+            b = json.load(f, **paths.READ)
+        import build_library
+        b["slug"] = slug
+        build_library.shape(b)
+        return b
+    except (OSError, ValueError, TypeError, AttributeError):
         raise KeyError(f"no film called {slug!r} in the library")
 
 

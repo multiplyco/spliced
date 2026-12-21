@@ -114,6 +114,15 @@ def _number(s):
 READ = {"parse_float": _number, "parse_int": _number, "parse_constant": lambda s: None}
 
 
+def is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e15   # (NaN isn't either)
+
+
+def as_id(v):
+    """An id as it is compared everywhere: its text (a scene whose id is written as the number 1 is "1")."""
+    return str(int(v) if v == int(v) else v) if is_number(v) else v
+
+
 class Unreadable(ValueError):
     """A file that is there and can't be understood, so nothing is written over it: said in a sentence."""
 
@@ -144,7 +153,7 @@ def _config():
     """spliced.json, with a setting of the wrong kind (a teammate's sync, a slip of the hand) left out, so the app starts all the same."""
     try:
         with open(os.path.join(ROOT, MARKER)) as f:
-            c = json.load(f)
+            c = json.load(f, **READ)
     except FileNotFoundError:
         return {}
     except (OSError, ValueError, RecursionError) as e:
@@ -326,6 +335,7 @@ FRAMES_CACHE = os.path.join(CACHE, "frames")
 SOUND_CACHE = os.path.join(CACHE, "sound")
 UPLOADS_CACHE = os.path.join(CACHE, "uploads")
 JOBS = os.path.join(CACHE, "imports")
+LIBRARY_FORMAT = 2   # what build_library.py holds a film to (2: ids and every field looked at); an index of another is made again
 LIBRARY_JSON = os.path.join(CACHE, "library.json")  # the library as the app reads it, written by build_library.py
 WATCH = os.path.join(CACHE, "watch")
 SERVER_FILE = os.path.join(CACHE, "server.json")    # where this project's app is served while it runs: {port, url, pid, root, preview}

@@ -1630,10 +1630,10 @@ function filmFormat(f) {   // a new HyperFrames film's WIDTHxHEIGHT, from the re
 function filmBrief(slug, choice = window.Profiles.NONE) {
   const P = window.Profiles, v = P.resolve(choice), asIs = v === P.NONE, prof = asIs ? null : P.get(v);
   const f = FILMS[slug]; if (!f) return "";
-  const sig = f.style_signature || {}, board = asIs ? `Study: ${f.title}` : `${f.title}, in ${prof.name}`, film = `${slug}-${asIs ? "study" : v}`.slice(0, 48);
+  const sig = f.style_signature || {}, board = asIs ? `Study: ${f.title}` : `${f.title}, in ${prof.name}`, film = `${slug.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "film"}-${asIs ? "study" : v}`.slice(0, 48).replace(/-+$/, "");
   const tempo = f.tempo ? [[f.tempo.bpm && `${Math.round(f.tempo.bpm)} bpm`, f.tempo.avg_shot_s && `a cut every ${f.tempo.avg_shot_s}s on average`].filter(Boolean).join(", "), f.tempo.notes].filter(Boolean).join(". ") : "";
   const hf = SPLICED.engine === "hyperframes", skill = hf ? "/make-film-hf" : "/make-film", where = hf ? "as a HyperFrames film written as code" : "in remotion/";
-  const boardCmd = `${SP.cmd("board")} new "${board}" --from-film ${slug}${asIs ? "" : ` --style ${v} --motion ${prof.motion.base}`}`;
+  const boardCmd = `${SP.cmd("board")} new --from-film=${SP.q(slug)}${asIs ? "" : ` --style=${SP.q(v)} --motion=${SP.q(prof.motion.base)}`} -- ${SP.q(board)}`;   // (-- : the title may begin with a dash)
   return [
     ...(asIs ? [
       `${skill} Recreate the reference film "${f.title}" (${f.brand}) as closely as you can, ${where}.`,
@@ -1643,8 +1643,8 @@ function filmBrief(slug, choice = window.Profiles.NONE) {
       `Keep its structure: the same scenes in the same order, each the same length, with the same choreography, cuts and pacing. Change its look to the profile's: read \`${SP.cmd("profile", "show", v)}\` first; its palette, type, stage, rules and motion (built on \`${prof.motion.base}\`) replace the film's.${hf ? ` Follow "A film from a reference" in the ${skill.slice(1)} skill.` : ""}`,
     ]),
     hf
-      ? `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} kit ${film} --board "${board}" --profile ${asIs ? "none" : v} --format ${filmFormat(f)} (skip whichever already exists). Its STORYBOARD.md then has one frame per scene, in order, each naming its composition and the scene it borrows: build them in that order, each as long as its scene. Build plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`
-      : `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} new ${film} --board "${board}" (skip whichever already exists). Build then plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`,
+      ? `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} kit ${film} --board=${SP.q(board)} --profile ${asIs ? "none" : v} --format ${filmFormat(f)} (skip whichever already exists). Its STORYBOARD.md then has one frame per scene, in order, each naming its composition and the scene it borrows: build them in that order, each as long as its scene. Build plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`
+      : `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} new ${film} --board=${SP.q(board)} (skip whichever already exists). Build then plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`,
     `The reference: ${f.file}, ${lengthOf(f, ts)}, ${f.format || ""}${f.fps ? `, ${f.fps} fps` : ""}. Its breakdown: library/references/${slug}/breakdown.md. Each scene's frames: library/references/${slug}/scenes/<id>.jpg. Look at a scene's frames before building it.`,
     "", `# Film: ${f.title}`, "",
     f.summary || "",
@@ -2214,7 +2214,7 @@ function newCollection() {
 function collectionPrompt(name) {
   const c = state.collections[name];
   return [`Use my Spliced collection "${name}" as the look to aim for: ${c.items.length} scene${c.items.length === 1 ? "" : "s"} I gathered as inspiration.`,
-    `Read it with ${SP.cmd("board", "collection", name)} (each scene, what it shows and how it moves), and open a scene's breakdown with ${SP.cmd("board", "scene")} <id>.`,
+    `Read it with ${SP.cmd("board", "collection", SP.q(name))} (each scene, what it shows and how it moves), and open a scene's breakdown with ${SP.cmd("board", "scene")} <id>.`,
     `Its scenes: ${c.items.map((x) => x.t != null ? `${x.key} @ ${tsf(x.t)}` : x.key).join(", ")}.`].join("\n");
 }
 /* what a plug-in adds for a collection (SP.slot "collection.menu"): at the top of its ⋯ menu, and in ⌘K while it is on screen */

@@ -15,6 +15,15 @@ atexit.register(shutil.rmtree, os.environ["XDG_CONFIG_HOME"], ignore_errors=True
 # this for itself and sends to a stand-in.
 os.environ["DO_NOT_TRACK"] = "1"
 
+# Nor is the GitHub sign-in of whoever runs them looked up (doctor.py asks `gh auth token`, and gh may keep its token in
+# the Mac's keychain): a stand-in first on the PATH answers that nobody is signed in.
+_QUIET = tempfile.mkdtemp(prefix="spliced-quiet-")
+atexit.register(shutil.rmtree, _QUIET, ignore_errors=True)
+with open(os.path.join(_QUIET, "gh"), "w") as _f:
+    _f.write("#!/bin/sh\nexit 1\n")
+os.chmod(os.path.join(_QUIET, "gh"), 0o755)
+os.environ["PATH"] = _QUIET + os.pathsep + os.environ.get("PATH", "")
+
 # Tests that import a tool in this process need a project to exist: the fixture, which they only read.
 os.environ.setdefault("SPLICED_PROJECT", FIXTURE)
 if TOOLS not in sys.path:

@@ -117,9 +117,14 @@ print(json.dumps({"beats": [b["id"] for b in p["beats"]], "notes": [x["id"] for 
                 shutil.rmtree(self.root)
                 shutil.copytree(support.FIXTURE, self.root)
                 self.names(*(unicodedata.normalize(form, x) for x in ("Vår film 2.0 日本", "Öppning 1.a", "Skärm bild 1", "Min Färdighet v1.2", "Vårt läge")), other)
+        for x in ("R&D", "Anna's look", "x');alert(1);('", "&lt;b&gt;", "&#39;);alert(1);(&#39;"):   # (each place shows them as text: tests/smoke.py)
+            with self.subTest(name=x):
+                shutil.rmtree(self.root)
+                shutil.copytree(support.FIXTURE, self.root)
+                self.names(x, x, x, x, x, "NFC", twice=False)
 
-    def names(self, film, scene, up, skill, motion, other):
-        scene2, up2 = unicodedata.normalize(other, scene), unicodedata.normalize(other, up)   # the same names in the other form, beside them
+    def names(self, film, scene, up, skill, motion, other, twice=True):
+        scene2, up2 = (unicodedata.normalize(other, scene), unicodedata.normalize(other, up)) if twice else (scene + "2", up + "2")   # the same names in the other form, beside them
         os.rename(self.path("library", "references", "demo-one"), self.path("library", "references", film))
 
         def named(d):

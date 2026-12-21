@@ -201,7 +201,7 @@ def remove(uid, by="someone"):
     """Take an upload out of the library, to the project's trash (trash.py). Its entry, with `trash`: the id to restore it by."""
     import trash
     d = load()
-    it = next((x for x in d["items"] if x["id"] == uid), None)
+    it = _entry(d, uid)
     if not it:
         raise KeyError(f"no upload {uid}")
     at = d["items"].index(it)

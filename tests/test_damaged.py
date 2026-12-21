@@ -136,6 +136,19 @@ print(json.dumps([[x["id"] for x in uploads.items()] == [up], "mine" in json.loa
     open(os.path.join(paths.LIB, "references", new, "analysis.json")).read() == sys.argv[2]]))""", blank)
             self.assertEqual(got, [True, True, True], repr(blank))
 
+    def test_an_odd_entry_in_the_list_of_uploads_never_stops_removing_one(self):
+        with open(self.at("library", "uploads", "uploads.json")) as f:
+            ups = json.load(f)
+        ups["items"] = [7, None, "x", {"title": "no id"}] + ups["items"]
+        with open(self.at("library", "uploads", "uploads.json"), "w") as f:
+            json.dump(ups, f)
+        got = self.run_in("""import json, sys
+sys.path.insert(0, sys.argv[1])
+import uploads
+uploads.remove("f1x7u0")
+print(json.dumps(json.load(open(uploads.INDEX))["items"]))""")
+        self.assertEqual(got, [7, None, "x", {"title": "no id"}])
+
     def test_what_is_odd_in_a_file_that_can_be_understood_stays_in_it(self):
         with open(self.at("spliced.json")) as f:
             cfg = {**json.load(f), "brand": ["not", "a", "brand"], "layout": 7}

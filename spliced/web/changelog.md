@@ -34,6 +34,14 @@ Collections: gather scenes into mood boards
 
 <!-- release 1.20.0 2026-12-20 -->
 
+## The card your AI asks on goes away when you answer
+2026-12-20
+*After you answered, the card that asks before a delete could stay on screen until you reloaded.*
+
+What you chose was done, but the card could stay, also beside other films. It now goes as soon as there is nothing left to
+answer: when you answer it, when you answer it in another tab, and when its hour is up. If Spliced can't tell whether a
+delete went through, it says so instead of saying that nothing was deleted.
+
 ## Your AI asks before it deletes
 2026-12-20
 *Nothing your AI wants to delete goes before you say yes, on a card that lists all of it.*

@@ -1225,6 +1225,172 @@ def main():
             page.wait_for_selector(".ask-card", state="detached", timeout=5000)
             check("Move to trash moves both there", not {"Ask one", "Ask two"} & set(get(base + "/api/state")["boards"]) and {"Ask one", "Ask two"} <= {e["name"] for e in get(base + "/api/trash")["entries"]})
 
+            # the card never outlives its question, whatever it was drawn for and whatever the page missed
+            boards = lambda: set(get(base + "/api/state")["boards"])
+            make = lambda *names: page.evaluate("""(names) => fetch('/api/ops', { method: 'POST', body: JSON.stringify({ ops: names.map((name) => ({ op: 'board.create', name })) }) })""", list(names))
+
+            def ask(*names, on=page):
+                ai("delete", *(f"board:{n}" for n in names))
+                on.wait_for_function("(n) => { const b = [...document.querySelectorAll('.ask-card button')]; return b.length && !b.some((x) => x.disabled) && document.querySelectorAll('.ask-card .ask-row').length === n }", arg=len(names), timeout=8000)
+
+            def gone(on=page):
+                try:
+                    on.wait_for_selector(".ask-card", state="detached", timeout=4000)
+                    return True
+                except Exception:
+                    on.evaluate("() => location.reload()")   # (so one that stays doesn't fail the checks after it)
+                    on.wait_for_function("() => window.Asks && !document.querySelector('.ask-card')", timeout=15000)
+                    return False
+
+            make("Race one", "Race two", "Race three")
+            # (a plug-in's chat that opens or closes has the card drawn again: that first, then the answer that nothing waits)
+            redrawn = "(a) => { document.querySelector(`.ask-card [data-a='${a}']`).click(); Asks.again(); }"
+            ask("Race one")
+            page.evaluate(redrawn, "no")
+            check("Keep it takes the card away, also when the card is being drawn again", gone() and "Race one" in boards())
+            ask("Race one")
+            page.evaluate(redrawn, "yes")
+            check("and so does Move to trash", gone() and "Race one" not in boards())
+            ask("Race two", "Race three")
+            page.evaluate(redrawn, "yes")
+            check("and with several things on it", gone() and not {"Race two", "Race three"} & boards())
+
+            make("Far one", "Far two", "Far three", "Far four")
+
+            def over():
+                """What a yes to a question that is over says."""
+                page.wait_for_function("() => /already over/.test(document.querySelector('#toast')?.innerText || '')", timeout=5000)
+                said = page.inner_text("#toast").strip()
+                page.evaluate("() => { document.querySelector('#toast').innerText = '' }")
+                return said
+            asks_url = lambda u: u.endswith("/api/asks")
+            tab = page.context.new_page()
+            tab.goto(base + "/app/")
+            ask("Far one", on=tab)
+            page.route(asks_url, lambda r: None)   # (this tab's questions hang: it redraws first, the answer comes after)
+            page.evaluate("() => Asks.again()")
+            tab.click(".ask-card [data-a='no']")
+            gone(tab)
+            page.unroute(asks_url)
+            page.evaluate("() => Asks.load()")
+            check("a card answered in another tab goes here too", gone())
+            ask("Far one")
+            page.route(asks_url, lambda r: r.abort())   # (this tab doesn't hear that it was answered)
+            tab.click(".ask-card [data-a='no']")
+            gone(tab)
+            page.click(".ask-card [data-a='yes']")
+            maybe = "This question was already over. If it was deleted, it's in the trash."
+            said = over()
+            check("a yes to a question that is over deletes nothing, says that it was over, and the card goes", gone() and "Far one" in boards() and said == maybe, said)
+            page.unroute(asks_url)
+            ask("Far four")
+            page.route(asks_url, lambda r: r.abort())
+            tab.wait_for_selector(".ask-card [data-a='yes']:not([disabled])", timeout=8000)
+            tab.click(".ask-card [data-a='yes']")   # (yes there, then yes here)
+            gone(tab)
+            page.click(".ask-card [data-a='yes']")
+            said = over()
+            check("when another tab's yes deleted it, a second yes doesn't claim that nothing was deleted", gone() and "Far four" not in boards() and said == maybe, said)
+            page.unroute(asks_url)
+            tab.close()
+            old = {"kind": "trash", "name": "x", "title": "Old film", "what": "Film", "note": "", "by": "", "at": time.time()}
+            page.route(asks_url, lambda r: r.fulfill(json={"things": [old]}))
+            page.route("**/api/asks/decide", lambda r: r.fulfill(json={"done": [], "asks": []}))
+            page.evaluate("() => Asks.load()")
+            page.wait_for_selector(".ask-card [data-a='yes']:not([disabled])", timeout=5000)
+            page.unroute(asks_url)
+            page.click(".ask-card [data-a='yes']")
+            said = over()
+            check("and about emptying the trash it doesn't send anyone to the trash", gone() and said == "This question was already over.", said)
+            page.unroute("**/api/asks/decide")
+
+            ask("Far two")
+            decide = lambda u: u.endswith("/api/asks/decide")
+            page.route(decide, lambda r: (r.fetch(), r.abort()))   # (it is done, and the reply never arrives)
+            page.click(".ask-card [data-a='yes']")
+            page.wait_for_function("() => [...document.querySelectorAll('[class*=toast]')].some((t) => t.innerText.includes('may or may not'))", timeout=5000)
+            check("a reply that is lost doesn't say nothing was deleted, and the card goes", gone() and "Far two" not in boards())
+            page.unroute(decide)
+            ask("Far three")
+            page.route(decide, lambda r: r.fulfill(content_type="application/json", body='{"done": ['))   # (cut off halfway)
+            page.click(".ask-card [data-a='no']")
+            page.wait_for_function("() => /Nothing was deleted/.test(document.querySelector('#toast')?.innerText || '')", timeout=5000)
+            said = page.inner_text("#toast").strip()
+            check("a reply to Keep it that is cut off is said in plain words", said == "Nothing was deleted: Spliced didn't answer", said)
+            page.unroute(decide)
+            page.click(".ask-card [data-a='no']:not([disabled])", timeout=8000)
+            gone()
+
+            def hears_nothing():   # (a page that hears no events, with a clock of its own)
+                pg = page.context.new_page()
+                pg.clock.install()
+                pg.add_init_script("window.EventSource = class { close() {} }")
+                pg.goto(base + "/app/")
+                pg.wait_for_function("() => window.Asks")
+                return pg
+            deaf = hears_nothing()
+            ai("delete", "board:Far three")
+            deaf.evaluate("() => Asks.load()")
+            deaf.wait_for_selector(".ask-card", timeout=5000)
+            page.click(".ask-card [data-a='no']", timeout=8000)
+            gone()
+            deaf.clock.run_for(21000)
+            check("a page that missed the answer takes the card away by itself", gone(deaf))
+            ai("delete", "board:Far three")
+            deaf.evaluate("() => Asks.load()")
+            deaf.wait_for_selector(".ask-card", timeout=5000)
+            deaf.route(asks_url, lambda r: r.abort())
+            deaf.clock.run_for(21000)
+            check("and keeps it while the server doesn't answer and the question may still wait", deaf.locator(".ask-card").count() == 1)
+            deaf.clock.fast_forward(3600 * 1000)
+            check("until its hour is up", gone(deaf))
+            deaf.close()
+            page.click(".ask-card [data-a='no']", timeout=8000)
+            gone()
+            # a slow server and a new question, with no card up: nothing would ask again, so the answer is waited for
+            deaf = hears_nothing()
+            ai("delete", "board:Far three")
+            held = []
+            deaf.route(asks_url, lambda r: held.append(r))
+            deaf.evaluate("() => { Asks.load() }")
+            for _ in range(100):
+                if held:
+                    break
+                deaf.wait_for_timeout(50)
+            deaf.clock.run_for(16000)
+            try:
+                held[0].continue_()
+                deaf.wait_for_selector(".ask-card", timeout=5000)
+            except Exception:
+                pass
+            check("a new question shows also when the server takes 16 s to answer", deaf.locator(".ask-card").count() == 1)
+            deaf.close()
+            page.click(".ask-card [data-a='no']", timeout=8000)
+            gone()
+            # a server that takes the question and never answers: one question out at a time, and the hour still counts
+            deaf = hears_nothing()
+            ai("delete", "board:Far three")
+            deaf.evaluate("() => Asks.load()")
+            deaf.wait_for_selector(".ask-card", timeout=5000)
+            out, most, sent = set(), [0], [0]
+            deaf.on("request", lambda r: asks_url(r.url) and (out.add(r), sent.__setitem__(0, sent[0] + 1)))
+            deaf.on("requestfailed", lambda r: out.discard(r))
+            deaf.route(asks_url, lambda r: None)
+            for _ in range(20):   # (200 s, ten seconds at a time)
+                deaf.clock.run_for(10000)
+                for _ in range(40):   # (that the one before ended may be heard just after that the new one began)
+                    deaf.wait_for_timeout(50)
+                    if len(out) <= 1:
+                        break
+                most[0] = max(most[0], len(out))
+            check("while the server doesn't answer, one question is out at a time and the card stays", sent[0] >= 9 and most[0] == 1 and deaf.locator(".ask-card").count() == 1, f"{sent[0]} asked, {most[0]} at once")
+            deaf.clock.fast_forward(3600 * 1000)
+            deaf.clock.run_for(40000)   # (the next question, and its limit)
+            check("and then too the card goes when its hour is up", gone(deaf))
+            deaf.close()
+            page.click(".ask-card [data-a='no']", timeout=8000)
+            gone()
+
             # Rename a film: from a Studio card, the title row's tab and the film screen; Escape keeps the title
             page.evaluate("h => { location.hash = h }", "#/studio")
             tile = '.bx-films .yf-film[href="#/studio/demo"]'

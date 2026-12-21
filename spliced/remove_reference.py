@@ -17,7 +17,7 @@ there and where. restore puts the newest of that name back where it was.
 --dry-run only says what would go. A person at their keyboard is asked, unless they pass --yes. Anyone else (an AI, a
 script) gets a question filed for the person, on a card in Spliced, --yes or not (asks.py).
 """
-import json, os, re, shlex, sys
+import json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
@@ -252,7 +252,7 @@ def remove(slug, by="someone"):
         _write_tsv(head, [r for r in rows if r is not row])
     import build_library
     build_library.write_indexes()
-    return {**p, "trash": e["id"], "kept": e["kept"], "restore": f"{paths.CLI} reference restore {shlex.quote(slug)}"}
+    return {**p, "trash": e["id"], "kept": e["kept"], "restore": f"{paths.CLI} reference restore {slug}"}
 
 
 def restore(slug):
@@ -274,7 +274,7 @@ def untrash(e, state):
     head, rows = _tsv()
     here = any(r and r[0] == slug for r in rows)
     if (here or os.path.isdir(os.path.join(paths.REFS, slug))) and not (trash.carrying_on(e) or (trash.never_finished(e) and (not here or note.get("row") in rows))):
-        raise Refused(f"the library has a film called {slug} again: rename it first ({paths.CLI} reference rename {shlex.quote(slug)} <new-name>), then restore")
+        raise Refused(f"the library has a film called {slug} again: rename it first ({paths.CLI} reference rename {slug} <new-name>), then restore")
     trash.put_back(e)
     if note.get("row") and not here:   # back in its old place in the list
         at = note.get("row_at")
@@ -331,7 +331,7 @@ def main(a):
         p = plan(rest[0])
         print(say_plan(p))
         if "--dry-run" in flags:
-            return print(f"\nNothing was removed (--dry-run). Remove it with: {paths.CLI} reference remove {shlex.quote(p['slug'])}")
+            return print(f"\nNothing was removed (--dry-run). Remove it with: {paths.CLI} reference remove {p['slug']}")
         if p["busy"]:
             sys.exit(1)
         import asks

@@ -611,6 +611,17 @@ def removing(browser, tmp, env):
         return page.evaluate("""() => ({ v: [...document.querySelectorAll('.menu.lb-menu button')].map((b) => b.dataset.v), last: document.querySelector('.menu.lb-menu').lastElementChild.textContent.trim(),
             line: document.querySelector('.menu.lb-menu .menu-head')?.textContent || '' })""")
 
+    toast, kept_in = lambda: page.inner_text("#toast"), []
+
+    def held(box):   # Tab both ways round, then shortcuts of the app's: search, a new tab, the shortcuts' list
+        kept_in[:] = []
+        for k in ["Tab"] * 5 + ["Shift+Tab"] * 5 + ["Meta+k", "Control+k", "Alt+t", "?", "/", "Tab"]:
+            page.keyboard.press(k)
+            kept_in.append((k, page.evaluate("s => document.querySelector(s).contains(document.activeElement) && document.activeElement !== document.body", box), page.locator(".cmdk, .help").count()))
+        no = page.locator(f'{box} [data-a="no"]')
+        no.focus()
+        return all(x[1] and not x[2] for x in kept_in)
+
     def ask():
         page.wait_for_selector(".pf-dialog", timeout=3000)
         return page.evaluate("() => ({ text: document.querySelector('.pf-dialog').innerText, on: document.activeElement.textContent, titles: [...document.querySelectorAll('.pf-dialog button')].every((b) => b.title || b.dataset.tip) })")
@@ -631,6 +642,7 @@ def removing(browser, tmp, env):
         a = ask()
         check("it asks in the app's own dialog: its name, the storyboard that borrows it, and the trash, with Cancel focused",
               all(x in a["text"] for x in ("Remove A gradient from the library?", "A storyboard borrows it", "goes to the trash")) and "stand-in" not in a["text"] and a["on"] == "Cancel" and a["titles"], str(a))
+        check("its keyboard is its own: Tab stays inside it, and no shortcut reaches the page behind", held(".pf-dialog"), str(kept_in))
         page.keyboard.press("Enter")
         page.wait_for_selector(".pf-dialog", state="detached", timeout=3000)
         check("Enter on it removes nothing", there() and page.locator(card(up)).count() == 1)
@@ -639,7 +651,8 @@ def removing(browser, tmp, env):
         page.click('.menu button[data-v="remove"]')
         page.wait_for_selector(".rm-sheet .rm-list li", timeout=5000)
         check("which opens the sheet the film's own menu opens", "Remove Demo two from the library?" in page.inner_text(".rm-sheet") and page.locator(".rm-line").count() == 0, "")
-        page.click('.rm-sheet [data-a="no"]')
+        check("whose keyboard is its own too", held(".rm-sheet"), str(kept_in))
+        page.keyboard.press("Escape")
         page.wait_for_selector(".rm-sheet", state="detached", timeout=3000)
         page.evaluate("() => { window.Standin.loses = true }")
         more("demo-two/s01")
@@ -657,12 +670,12 @@ def removing(browser, tmp, env):
         page.keyboard.press("Escape")
         page.evaluate("k => { location.hash = '#/scene/' + k }", up)
         page.wait_for_selector("#detail .up-acts", timeout=5000)
-        kept = page.locator('#detail [data-a="del"]').count()
+        kept = page.is_visible('#detail [data-a="del"]')
         page.evaluate("() => { location.hash = '#/scenes'; window.Standin.keeps = false; window.Standin.loses = true }")
         page.wait_for_function("() => !document.body.classList.contains('detail-open')", timeout=5000)
         page.evaluate("k => { location.hash = '#/scene/' + k }", up)
         page.wait_for_selector('#detail [data-a="del"]', timeout=5000)
-        check("nor does its own page offer Delete then", kept == 0 and bool(page.get_attribute('#detail [data-a="del"]', "title")), str(kept))
+        check("nor does its own page offer Delete then", not kept and bool(page.get_attribute('#detail [data-a="del"]', "title")), str(kept))
         page.click('#detail [data-a="del"]')
         a = ask()
         page.keyboard.press("Escape")
@@ -677,6 +690,73 @@ def removing(browser, tmp, env):
         page.evaluate("() => [...document.querySelectorAll('#toast button')].find((b) => b.textContent === 'Undo').click()")
         page.wait_for_selector(card(up), timeout=8000)
         check("and Undo brings it back", there())
+        # an answer that comes late: while the menu is open, and while the question is
+        late = []
+        for key in (up, "demo-two/s01"):
+            page.evaluate("() => { window.Standin.loses = window.Standin.keeps = false }")
+            more(key)
+            page.evaluate("() => { window.Standin.keeps = 'The stand-in keeps this one.' }")
+            page.click('.menu button[data-v="remove"]')
+            page.wait_for_timeout(600)
+            late.append((toast(), page.locator(".pf-dialog, .rm-sheet").count()))
+        check("a no that comes while the menu is open is said, and nothing is asked", all("The stand-in keeps this one." in t and not n for t, n in late), str(late))
+        late = []
+        for key, yes in ((up, '.pf-dialog [data-a="yes"]'), ("demo-two/s01", '.rm-sheet [data-a="go"]')):
+            page.evaluate("() => { window.Standin.keeps = false; document.getElementById('toast').textContent = '' }")
+            more(key)
+            page.click('.menu button[data-v="remove"]')
+            page.wait_for_selector(yes, timeout=5000)
+            page.evaluate("() => { window.Standin.keeps = 'The stand-in keeps this one.' }")
+            page.click(yes)
+            page.wait_for_selector(yes, state="detached", timeout=3000)
+            late.append(toast())
+        check("nor is anything removed when it comes while it asks", all("The stand-in keeps this one." in t for t in late) and there() and os.path.isdir(os.path.join(root, "library", "references", "demo-two")), str(late))
+        # a plug-in that doesn't know yet (a promise): not offered until it does
+        page.evaluate("() => { window.Standin.keeps = false; window.Standin.asks = new Promise((r) => { window.Standin.knows = r }) }")
+        m = more(up)
+        page.keyboard.press("Escape")
+        page.evaluate("k => { location.hash = '#/scene/' + k }", up)
+        page.wait_for_selector("#detail .up-acts", timeout=5000)
+        before = page.is_visible('#detail [data-a="del"]')
+        page.evaluate("() => { const k = window.Standin.knows; window.Standin.asks = null; k() }")
+        page.wait_for_selector('#detail [data-a="del"]', state="visible", timeout=5000)
+        check("while a plug-in doesn't know yet it isn't offered, and the menu says so; its page offers it once it does", "remove" not in m["v"] and m["line"].startswith("Checking whether you can remove it") and not before, f"{m} {before}")
+        page.evaluate("() => { location.hash = '#/scenes' }")
+        page.wait_for_function("() => !document.body.classList.contains('detail-open')", timeout=5000)
+        # a plug-in's words are text, wherever they are shown
+        bad = "<img src=x onerror='window.ran = 1'><b>all</b>"
+        page.evaluate("b => { window.Standin.loses = b }", bad)
+        shown = []
+        for key, box, no in ((up, ".pf-dialog", '.pf-dialog [data-a="no"]'), ("demo-two/s01", ".rm-sheet", '.rm-sheet [data-a="no"]')):
+            more(key)
+            page.click('.menu button[data-v="remove"]')
+            page.wait_for_selector(no, timeout=5000)
+            shown.append(bad in page.inner_text(box))
+            page.evaluate("b => { window.Standin.keeps = b }", bad)
+            page.click('.pf-dialog [data-a="yes"]' if box == ".pf-dialog" else '.rm-sheet [data-a="go"]')
+            page.wait_for_selector(box, state="detached", timeout=3000)
+            shown.append(bad in toast())
+            shown.append(more(key)["line"] == bad)
+            page.keyboard.press("Escape")
+            page.evaluate("() => { window.Standin.keeps = false }")
+        page.wait_for_timeout(300)
+        check("a plug-in's sentence and its reason are shown as text, never as markup", all(shown) and not page.evaluate("() => window.ran || document.querySelectorAll('img[src=x]').length"), str(shown))
+        page.evaluate("() => { window.Standin.loses = false }")
+        # gone already: removed in another window, or by a teammate
+        more(up)
+        page.click('.menu button[data-v="remove"]')
+        page.wait_for_selector('.pf-dialog [data-a="yes"]', timeout=3000)
+        went = page.evaluate("async () => (await fetch('/api/uploads/f1x7u0', { method: 'DELETE' })).status")
+        page.click('.pf-dialog [data-a="yes"]')
+        page.wait_for_function("() => /isn't in the library/.test(document.getElementById('toast').textContent)", timeout=5000)
+        page.wait_for_selector(card(up), state="detached", timeout=5000)
+        said = [toast()] if went == 200 else [f"the first removal answered {went}"]
+        page.route("**/api/references/demo-two", lambda r: r.fulfill(status=404, content_type="application/json", body='{"error": "no film called demo-two in the library (films: demo)"}'))
+        more("demo-two/s01")
+        page.click('.menu button[data-v="remove"]')
+        page.wait_for_selector(card("demo-two/s01"), state="detached", timeout=5000)
+        said.append(toast())
+        check("one that is gone already is said in plain words, and leaves the Library", [t[:42] for t in said] == ["A gradient isn't in the library any more", "Demo two isn't in the library any more"], str(said))
         check("the browser's own dialog never opens, and nothing fails on the page", not native and not errs, f"{native} {errs}")
     finally:
         page.context.close()

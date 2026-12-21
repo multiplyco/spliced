@@ -1340,7 +1340,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     library_changed()
                 return self._json(200, r)
             except remove_reference.Refused as e:
-                return self._json(400, {"error": str(e)})
+                return self._json(404 if isinstance(e, remove_reference.Gone) else 400, {"error": str(e)})
             except OSError as e:
                 return self._json(500, {"error": f"the film couldn't be removed: {e}"})
         im = re.fullmatch(r"/api/imports/(\w+)", urlsplit(self.path).path)

@@ -32,6 +32,10 @@ PLAN_FILES = ("storyboard.json", "film.json", "STORYBOARD.md", "review.json", "B
 Refused = trash.Refused   # the removal or the restore can't go ahead: said in a sentence
 
 
+class Gone(Refused):
+    """The library has no such film, or not any more."""
+
+
 def _tsv():
     try:
         rows = [l.split("\t") for l in open(paths.REFS_TSV, encoding="utf-8").read().splitlines() if l.strip()]
@@ -175,7 +179,7 @@ def plan(slug):
     asked, have = _check(slug), films()
     slug = next((x for x in have if x == asked), None)   # (the library's own name for it, never the one asked with, is a path)
     if slug is None:
-        raise Refused(f"no film called {asked} in the library" + (f" (films: {', '.join(have[:12])}{' ...' if len(have) > 12 else ''})" if have else ""))
+        raise Gone(f"no film called {asked} in the library" + (f" (films: {', '.join(have[:12])}{' ...' if len(have) > 12 else ''})" if have else ""))
     head, rows = _tsv()
     row = next((r for r in rows if r and r[0] == slug), None)
     d = os.path.join(paths.REFS, slug)

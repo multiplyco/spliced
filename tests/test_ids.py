@@ -83,6 +83,35 @@ class Ids(unittest.TestCase):
             r = self.run_in("import sys; sys.path.insert(0, sys.argv[1]); import build_library as b; print([x['slug'] for x in b.read_films()])")
             self.assertEqual(r.stdout.splitlines()[-1], "['demo-two']")
 
+    def test_a_name_a_person_would_give_is_still_listed(self):
+        """Spaces, capitals, dots and letters of any language: only what could be markup or lead out of a folder is no id."""
+        film, scene, up, skill, motion = "Vår film 2.0 日本", "Öppning 1.a", "Skärm bild 1", "Min Färdighet v1.2", "Vårt läge"
+        os.rename(self.path("library", "references", "demo-one"), self.path("library", "references", film))
+
+        def named(d):
+            d["scenes"][0]["id"] = scene
+            d["signature_moves"] = []
+        self.change(named, "library", "references", film, "breakdown.json")
+        self.change(lambda d: d["items"].append({**d["items"][0], "id": up}), "library", "uploads", "uploads.json")
+        self.change(lambda d: d.update(profiles={motion: "Ours"}), "spliced.json")
+        with open(self.path("library", "references.tsv"), "a") as f:
+            f.write(f"{film}\tgood.mp4\t\n")
+        os.makedirs(self.path(".claude", "skills", skill))
+        with open(self.path(".claude", "skills", skill, "SKILL.md"), "w") as f:
+            f.write("---\nname: mine\ndescription: Ours\n---\n")
+        r = self.run_in(READ)
+        got = json.loads(r.stdout.splitlines()[-1])
+        self.assertIn(f"{film}/{scene}", got["library"])
+        self.assertIn(f"{film}/{scene}", got["known"])
+        self.assertIn(f"uploads/{up}", got["library"])
+        self.assertIn(up, got["uploads"])
+        self.assertEqual(got["skills"], [skill])
+        self.assertIn(motion, got["motions"])
+        self.assertEqual(got["row2"][0], film)
+        self.assertIn(film, got["films"])
+        self.assertIn(film, got["index"])
+        self.assertNotIn("is no id", r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

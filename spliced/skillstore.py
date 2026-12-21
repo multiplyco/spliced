@@ -144,12 +144,17 @@ def _sources(project):
 
 def _write_sources(project, d):
     os.makedirs(_dir(project), exist_ok=True)
-    tmp = os.path.join(_dir(project), ".sources.json.tmp")
+    path = os.path.join(_dir(project), ".sources.json")
+    try:
+        paths.to_change(path, lambda d: isinstance(d.get("skills"), dict))
+    except paths.Unreadable as e:   # (it only says where a skill came from: the skill is in, and the file stays as it is)
+        return paths.odd(".claude/skills/.sources.json", str(e))
+    tmp = path + ".tmp"
     with open(tmp, "w") as f:
         json.dump({"_note": "Where each skill here came from, for Settings, Skills. Spliced writes it when it installs one.",
                    "skills": {k: d[k] for k in sorted(d)}}, f, indent=1)
         f.write("\n")
-    os.replace(tmp, os.path.join(_dir(project), ".sources.json"))
+    os.replace(tmp, path)
 
 
 def listing(project):

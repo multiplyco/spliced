@@ -610,14 +610,14 @@ def save_motion(slug, name):
     key = slugify(name)
     if not key or key in paths.PROFILES:
         raise ValueError(f"{name!r} can't be a motion's name" + (" (the kit has one called that)" if key in paths.PROFILES else ""))
-    d = saved_motions()
+    d = paths.to_change(motions_file()) or {}   # (the file as it is, whatever else it holds)
     d[key] = {"name": name, **{k: v for k, v in p["motion"].items() if k != "from"}}
     _write(motions_file(), json.dumps(d, indent=1, ensure_ascii=False) + "\n")
     return key
 
 
 def remove_motion(key):
-    d = saved_motions()
+    d = paths.to_change(motions_file()) or {}
     if key not in d:
         raise ValueError(f"no saved motion called {key!r}")
     del d[key]
@@ -678,8 +678,10 @@ def _register(slug, about):
     one = str(about or slug).strip().split("\n")[0][:160]
 
     def add(c):
-        if not isinstance(c.get("profiles"), dict):
+        if c.get("profiles") is None:
             c["profiles"] = {}
+        if not isinstance(c["profiles"], dict):
+            raise paths.Unreadable(os.path.join(paths.ROOT, paths.MARKER))
         c["profiles"][slug] = one
     folders._write_config(add)
     paths.PROFILES[slug] = one

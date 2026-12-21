@@ -34,7 +34,12 @@ VIDEO = (".mp4", ".mov", ".webm", ".m4v")
 MAX = 95e6  # GitHub refuses files over 100 MB
 
 
-def load():
+def load(show=False):
+    """uploads.json, to change it and save it again: one that can't be understood is refused (paths.to_change). show: only to
+    show, so then there are none."""
+    new = {"_note": "Uploaded references (uploads.py). Files sit next to this; ids are Spliced's uploads/<id>.", "items": []}
+    if not show:
+        return paths.to_change(INDEX, lambda d: isinstance(d.get("items"), list)) or new
     try:
         with open(INDEX, encoding="utf-8") as f:
             d = json.load(f)
@@ -45,7 +50,11 @@ def load():
         pass
     except (OSError, ValueError, RecursionError) as e:
         paths.odd("library/uploads/uploads.json", f"it can't be read ({type(e).__name__}), so none of it shows")
-    return {"_note": "Uploaded references (uploads.py). Files sit next to this; ids are Spliced's uploads/<id>.", "items": []}
+    return new
+
+
+def _entry(d, uid):
+    return next((x for x in d["items"] if isinstance(x, dict) and x.get("id") == uid), None)
 
 
 def save(d):
@@ -66,7 +75,7 @@ def items():
     lists = lambda d, ks: {k: d[k] if isinstance(d[k], list) else [] for k in ks if k in d}
     return [{**x, **{k: num(x[k]) for k in ("width", "height", "duration") if k in x}, **lists(x, ("tags", "palette")),
              **({"analysis": {**x["analysis"], **lists(x["analysis"], ("subject", "camera", "motion", "type_treatment", "production", "palette"))}}
-                if isinstance(x.get("analysis"), dict) else {})} for x in load()["items"]
+                if isinstance(x.get("analysis"), dict) else {})} for x in load(show=True)["items"]
             if isinstance(x, dict) and paths.is_id(x.get("id"), "library/uploads/uploads.json")]
 
 
@@ -99,6 +108,7 @@ def slug(s, n=32):
 
 def _store(data, filename, title="", note="", tags=None, source="", by="person"):
     """Write an upload's file and return its entry, not yet in the index."""
+    load()   # (refused before its file is written)
     kind = kind_of(filename)
     if not kind:
         raise ValueError("upload an image (png, jpg, webp, avif, svg), a GIF or a clip (mp4, mov, webm)")
@@ -165,7 +175,7 @@ def add_url(url, **kw):
 
 def update(uid, patch):
     d = load()
-    it = next((x for x in d["items"] if x["id"] == uid), None)
+    it = _entry(d, uid)
     if not it:
         raise KeyError(f"no upload {uid}")
     for k, v in patch.items():
@@ -306,7 +316,7 @@ def set_analysis(uid, a):
     if errs:
         raise ValueError("; ".join(errs))
     d = load()
-    it = next((x for x in d["items"] if x["id"] == uid), None)
+    it = _entry(d, uid)
     if not it:
         raise KeyError(f"no upload {uid}")
     if not it.get("palette"):
@@ -322,7 +332,7 @@ def set_analysis(uid, a):
 
 def clear_analysis(uid):
     d = load()
-    it = next((x for x in d["items"] if x["id"] == uid), None)
+    it = _entry(d, uid)
     if not it:
         raise KeyError(f"no upload {uid}")
     it.pop("analysis", None); it.pop("analysed", None)

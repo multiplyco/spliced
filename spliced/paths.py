@@ -21,7 +21,7 @@ A project's layout (every name relative to ROOT; spliced.json may override a fol
   .cache/                        frames, sound maps, import jobs, the library index: rebuilt on demand, never in git
   .env                           API keys: never in git, never served
 """
-import json, os, re, shlex, shutil, subprocess, sys, unicodedata
+import json, math, os, re, shlex, shutil, subprocess, sys, unicodedata
 
 import locate
 
@@ -103,6 +103,38 @@ def odd(where, what):
     if said not in _ODD:
         _ODD.add(said)
         print(said, file=sys.stderr, flush=True)
+
+
+def _number(s):
+    n = float(s) if len(s) < 400 else math.inf
+    return None if not math.isfinite(n) else n if set(s) & set(".eE") else int(s)
+
+
+# how a file of the project is read (json.load(f, **READ)): a number that isn't finite (1e999, NaN) is none, as no page can read one
+READ = {"parse_float": _number, "parse_int": _number, "parse_constant": lambda s: None}
+
+
+class Unreadable(ValueError):
+    """A file that is there and can't be understood, so nothing is written over it: said in a sentence."""
+
+    def __init__(self, path):
+        super().__init__(f"{rel(path)} can't be understood (it is damaged, or not what it should be), so nothing was changed and the "
+                         "file is as it was. Mend it, or put an earlier copy of it back, then try again.")
+
+
+def to_change(path, ok=lambda d: True):
+    """What a JSON file holds, for whoever writes the whole file back; None when there is none. Showing a file may leave out what
+    is wrong in it. Writing it back that way would lose it, so one that isn't whole, or isn't `ok`, is refused (Unreadable)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f, **READ)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, RecursionError):
+        raise Unreadable(path) from None
+    if not isinstance(d, dict) or not ok(d):
+        raise Unreadable(path)
+    return d
 
 
 SETTINGS = {"brand": dict, "profiles": dict, "layout": dict, "app": dict, "voice": dict, "folders": list, "default_profile": str}

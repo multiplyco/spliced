@@ -332,7 +332,7 @@ def markup_in_the_name(browser, tmp, env):
     films = sorted(os.listdir(os.path.join(root, "library", "references")))
     port = free_port()
     log = open(os.path.join(tmp, "markup-in-the-name.log"), "w")
-    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"],
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
                               env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.add_init_script("localStorage.setItem('cr.welcomed', '1')")

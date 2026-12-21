@@ -210,6 +210,24 @@ class Commands(unittest.TestCase):
             sys.path.remove(GOOD)
             plugins._LOADED, plugins._FAILED[:] = None, []
 
+    def test_a_plugin_names_the_product_it_makes(self):
+        """PRODUCT: a name and a version, both, each one short line; else Spliced's version alone, and why is said once."""
+        sys.path.insert(0, GOOD)
+        try:
+            import plugins
+            plugins._LOADED, plugins._FAILED[:] = None, []
+            mod = dict(plugins.loaded())["standin"]
+            self.assertEqual(plugins.product(), {"name": "Stand-in <Films>", "version": "2.1.0"})
+            for bad in ("Acme", {}, {"name": "Acme"}, {"name": "Acme", "version": ""}, {"name": " ", "version": "1.0"}, {"name": "Acme", "version": 2}, {"name": "x" * 41, "version": "1.0"}, {"name": "A\nB", "version": "1.0"}):
+                with mock.patch.object(mod, "PRODUCT", bad):
+                    plugins._FAILED[:] = []
+                    self.assertIsNone(plugins.product(), bad)
+                    self.assertIsNone(plugins.product())
+                    self.assertEqual(len([w for w in plugins.problems() if "PRODUCT" in w]), 1, "left out, and said once")
+        finally:
+            sys.path.remove(GOOD)
+            plugins._LOADED, plugins._FAILED[:] = None, []
+
     def test_agents_md_carries_the_plugins_lines(self):
         code, out, err = cli("--project", self.root, "agents", "install")
         self.assertEqual(code, 0, err)

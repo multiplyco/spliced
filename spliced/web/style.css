@@ -1748,6 +1748,7 @@ html:not(.dark) .su-row.s-missing .su-state { color: #9A5B00; }
 .cl-head { padding: 18px 20px 14px 26px; border-bottom: 1px solid var(--border-strong); }
 .cl-head h2 { flex: none; }
 .cl-ver { flex: 1; font-size: 12.5px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.cl-ver b { font-weight: 600; color: var(--foreground); }
 .cl-list { overflow-y: auto; padding: 0 26px 8px; }
 .cl-entry { padding: 22px 0 24px; border-bottom: 1px solid var(--border-strong); }
 .cl-entry:last-child { border-bottom: 0; }

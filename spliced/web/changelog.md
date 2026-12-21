@@ -32,6 +32,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Help says which app and version you have
+2026-12-21
+*An app built on Spliced with a plug-in can now show its own name and version.*
+
+**Settings**, **Help** and the top of **What's new** then start with them, with Spliced's version after. With no such plug-in they
+say Spliced's version, as before.
+
 ## Back to app leaves Settings again
 2026-12-21
 *In Settings, Back to app could open a scene on top of Settings, and closing it led back there.*

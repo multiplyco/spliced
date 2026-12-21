@@ -440,7 +440,7 @@ function personMenu(anchor) {
   const extra = SP.slots("person.menu").flatMap((fn) => { try { return fn() || []; } catch (e) { console.error(e); return []; } });
   const m = themeMode();
   const pop = h(`<div class="pm-pop menu" role="menu">
-    <div class="pm-head"><b>${esc(name)}</b><span>${esc(p ? p.detail || "" : `Spliced ${SPLICED.version || ""}`.trim())}</span></div>
+    <div class="pm-head"><b>${esc(name)}</b><span>${esc(p ? p.detail || "" : SPLICED.product ? window.Changelog.running().name : `Spliced ${SPLICED.version || ""}`.trim())}</span></div>
     <i class="menu-sep"></i>
     <button role="menuitem" data-a="settings">${icon("settings")}<span class="lbl">Settings</span><kbd class="pm-k">${esc(KB.label(KB.get("settings")[0] || ""))}</kbd></button>
     <div class="pm-row">${icon("sun-moon")}<span class="lbl">Appearance</span></div>
@@ -2327,7 +2327,7 @@ function renderSettings() {
       <div class="set-row"><div><b>Welcome</b><span>How Spliced works, in three steps</span></div><button class="icon-btn sm" data-a="welcome">Show it</button></div>
       <div class="set-row"><div><b>Glossary</b><span>Beat, storyboard, take, bed, stem and the rest, in plain terms</span></div><button class="icon-btn sm" data-a="glossary">Open it</button></div>
       <div class="set-row"><div><b>Show explainers the first time I open a view</b><span>Otherwise each view keeps its "?" until you open it</span></div>${sw("explainFirst", "Show explainers the first time")}</div>
-      <div class="set-row"><div><b>Version ${esc(window.Changelog?.version() || "")}</b><span>What changed is under What's new, at the foot of the sidebar</span></div><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button></div>
+      <div class="set-row"><div><b>${esc(SPLICED.product ? window.Changelog.running().name : `Version ${window.Changelog?.version() || ""}`)}</b><span>${SPLICED.product ? `${esc(window.Changelog.running().on.replace(/^on/, "Built on"))}. ` : ""}What changed is under What's new, at the foot of the sidebar</span></div><button class="icon-btn sm" data-a="upd" title="${SP.native ? "Ask whether a newer Spliced is out, and put it in" : "Ask whether a newer Spliced is out, and how to get it"}">Check for updates</button></div>
     </div></section>
     </div>
   </div>`);

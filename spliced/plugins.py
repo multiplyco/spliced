@@ -35,6 +35,10 @@ is imported when a command, the server or the MCP server needs it, and may defin
       What a new project's films are made with when `spliced init` or `setup` is given no --engine: "hyperframes" or
       "remotion" (Spliced's own default). Only a new project: one that names its engine in spliced.json keeps it.
       With two plug-ins that name one, the first by name decides.
+  PRODUCT = {"name": "Acme Films", "version": "2.1.0"}
+      The product the plug-in makes of Spliced, for one with a name and a version of its own: Settings, Help and the top
+      of What's new lead with them, and say Spliced's version after. Both are needed, each one short line shown as text;
+      without them the app says Spliced's version alone. With two plug-ins that give one, the first by name decides.
   CHANGELOG = {"name": "Acme", "file": "docs/changelog.md", "leaves_out": ["a-new-icon-for-the-mac-app"]}
       The plug-in's own list of what changed, in What's new beside Spliced's: a Markdown file in the format of
       Spliced's web/changelog.md (release marks too), beside the module or an absolute path, its pictures beside it.
@@ -354,6 +358,18 @@ def default_engine():
         if value in ENGINES:
             return value
         why = f"its DEFAULT_ENGINE is {value!r}, not one of {', '.join(ENGINES)}, so it was left out"
+        if (name, why) not in _FAILED:
+            _FAILED.append((name, why))
+    return None
+
+
+def product():
+    """{"name", "version"} of the product a plug-in makes of Spliced (PRODUCT), or None: the app then says Spliced's version."""
+    for name, value in hooks("PRODUCT"):
+        said = [value.get(k) for k in ("name", "version")] if isinstance(value, dict) else [None]
+        if all(isinstance(v, str) and 0 < len(v.strip()) <= 40 and v.isprintable() for v in said):
+            return {"name": said[0].strip(), "version": said[1].strip()}
+        why = "its PRODUCT has no name and version, each of up to 40 letters, so it was left out"
         if (name, why) not in _FAILED:
             _FAILED.append((name, why))
     return None

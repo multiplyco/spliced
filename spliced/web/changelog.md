@@ -32,6 +32,16 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.20.1 2026-12-22 -->
+
+## A security fix: update Spliced
+2026-12-21
+*This update closes a security gap in how Spliced reads and shows a project's files.*
+
+Please update Spliced wherever you use it: every earlier version has the gap. A film or upload whose file is damaged is now left out
+of the Library, instead of stopping Spliced from opening. And a film or scene whose name has a space, or a letter like å, ä or ö,
+now opens when you click it.
+
 ## Help says which app and version you have
 2026-12-21
 *An app built on Spliced with a plug-in can now show its own name and version.*
@@ -46,8 +56,6 @@ say Spliced's version, as before.
 **Back to app** now goes to the view you were in: the Library, Home or a film. The **Back** arrow in the top row opens the scene over
 that view, and closing the scene leaves you there.
 
-<!-- release 1.20.0 2026-12-20 -->
-
 ## The card your AI asks on goes away when you answer
 2026-12-20
 *After you answered, the card that asks before a delete could stay on screen until you reloaded.*
@@ -55,6 +63,8 @@ that view, and closing the scene leaves you there.
 What you chose was done, but the card could stay, also beside other films. It now goes as soon as there is nothing left to
 answer: when you answer it, when you answer it in another tab, and when its hour is up. If Spliced can't tell whether a
 delete went through, it says so instead of saying that nothing was deleted.
+
+<!-- release 1.20.0 2026-12-20 -->
 
 ## Your AI asks before it deletes
 2026-12-20

@@ -452,7 +452,10 @@ def set_engine(name):
         sys.exit(f"spliced kit engine: remotion or hyperframes, not {name!r}")
     import folders
     was = paths.ENGINE
-    folders._write_config(lambda c: c.update(engine=name))
+    try:
+        folders._write_config(lambda c: c.update(engine=name))
+    except paths.Unreadable as e:
+        sys.exit(f"Spliced: {e}")
     paths.ENGINE = name
     print(f"This project's films are made with {'HyperFrames' if name == 'hyperframes' else 'Remotion'}" + (" (it was already)" if was == name else f" now (it was {was})") + ".")
     if name == "remotion" and not manifest():

@@ -26,6 +26,7 @@ FILM_ONE = ["category", "format", "voice"]
 FILM_MANY = ["music_feel"]
 SCENE_ONE = ["role", "world", "transition_in", "pace", "energy"]
 SCENE_MANY = ["subject", "camera", "motion", "type_treatment", "sound_sync", "production"]
+TAGGED = FILM_ONE + FILM_MANY + SCENE_ONE + SCENE_MANY
 INDEXED = ["role", "world", "camera", "motion", "transition_in", "type_treatment", "subject", "production"]
 
 
@@ -167,7 +168,7 @@ KEEP = ["slug", "title", "brand", "source", "file", "duration", "format", "categ
 def added(b, a=None):
     """When a film came into the library (the Library sorts by it): what its analysis wrote down, or, for a film
     analysed before that was kept, when its video (else its analysis) was put in the project."""
-    if (a or {}).get("added"):
+    if isinstance((a or {}).get("added"), str) and a["added"]:
         return a["added"]
     for p in (b.get("file") and paths.abspath(b["file"]), os.path.join(LIB, "references", b["slug"], "analysis.json")):
         try:
@@ -187,20 +188,20 @@ def film_entry(b):
     if os.path.exists(ap):
         try:
             with open(ap) as fh:
-                a = json.load(fh)
+                a = json.load(fh, **paths.READ)
         except (OSError, ValueError, RecursionError):
             a = None
         if not isinstance(a, dict):
             paths.odd(paths.rel(ap), "it can't be read, so the film shows without its frame rate and size")
             a = {}
-        f.update(fps=a.get("fps"), width=a.get("width"), height=a.get("height"))
+        f.update({k: a[k] if paths.is_number(a.get(k)) and a[k] > 0 else None for k in ("fps", "width", "height")})
     f["added"] = added(b, a)
     return f
 
 
 def write_toolbox_data(films):
     out = [film_entry(b) for b in sorted(films, key=lambda b: b["slug"])]
-    data = {"films": out,
+    data = {"format": paths.LIBRARY_FORMAT, "films": out,
             "fields": {"film": FILM_ONE + FILM_MANY, "scene": SCENE_ONE + SCENE_MANY},
             "tags": tag_definitions(), "styles_html": styles_html(), "styles": styles_data([b["slug"] for b in films])}
     # generated, so it lives in the project's cache, not in git; the server hands it to the app as /api/library.js
@@ -211,9 +212,56 @@ def write_toolbox_data(films):
     os.replace(tmp, paths.LIBRARY_JSON)
 
 
-def validate(b, tax):
+def shape(b):
+    """A breakdown with every field of the kind it should be. The file may be anybody's (a teammate's, an AI's), and one wrong field
+    is no reason for its film, or the whole Library, not to show: what is of the wrong kind is empty, and a scene's id written as
+    a number is its text. Returns the fields it emptied, as (where, field)."""
+    odd = []
+
+    def fit(d, where, fields, ok, empty):
+        for k in fields:
+            if k in d and not ok(d[k]):
+                if d[k] is not None or k in TAGGED:
+                    odd.append((where, k))
+                d[k] = empty()
+
+    def texts(d, where, fields, make=lambda v: v if isinstance(v, str) else None):   # lists: what in one is of the wrong kind goes
+        for k in fields:
+            if k in d:
+                was = d[k] if isinstance(d[k], list) else [d[k]] if isinstance(d[k], str) else []
+                now = [m for m in map(make, was) if m is not None]
+                if len(now) != len(was) or (not isinstance(d[k], (list, str)) and (d[k] is not None or k in TAGGED)):
+                    odd.append((where, k))
+                d[k] = now
+    text, table, number, nothing = lambda v: isinstance(v, str), lambda v: isinstance(v, dict), paths.is_number, lambda: None
+    fit(b, "film", ["title", "brand", "source", "file", "summary", "structure", *FILM_ONE], text, str)
+    b["title"] = b.get("title") or b["slug"]
+    fit(b, "film", ["duration"], lambda v: number(v) and v > 0, nothing)
+    texts(b, "film", ["takeaways", *FILM_MANY])
+    fit(b, "film", ["tempo", "style_signature"], table, dict)
+    t = b.get("tempo") or {}
+    fit(t, "tempo", ["bpm", "avg_shot_s", "cuts_per_min"], number, nothing)
+    fit(t, "tempo", ["notes"], text, str)
+    texts(b.get("style_signature") or {}, "style_signature", ["palette"], lambda c: {**c, "name": c["name"] if text(c.get("name")) else ""} if table(c) and text(c.get("hex")) else {"hex": c} if text(c) else None)
+    texts(b, "film", ["signature_moves"], lambda m: m if table(m) and text(m.get("name")) else None)
+    for m in b.get("signature_moves") or []:
+        fit(m, f"signature move '{m['name']}'", ["description", "recreate"], text, str)
+        texts(m, f"signature move '{m['name']}'", ["scenes"], lambda i: paths.as_id(i) if text(i) or number(i) else None)
+    texts(b, "film", ["scenes"], lambda s: s if table(s) else None)
+    for s in b.get("scenes") or []:
+        w = s["id"] = paths.as_id(s.get("id", "?"))
+        fit(s, w, ["title", "on_screen", "how_it_moves", "recreate"], text, str)
+        fit(s, w, SCENE_ONE, lambda v: text(v) or (isinstance(v, list) and v and all(map(text, v))), str)
+        texts(s, w, [*SCENE_MANY, "palette"])
+        fit(s, w, ["steal"], lambda v: number(v) and 0 <= v <= 3, int)
+    return odd
+
+
+def validate(b, tax, emptied=()):
     errs = [] if paths.is_id(b.get("slug"), "library/references") else ["film: its folder's name holds a character no name can (paths.is_id)"]
     def chk(field, val, where):
+        if (where, field) in emptied:
+            return
         vals = val if isinstance(val, list) else [val]
         for v in vals:
             if not isinstance(v, str) or (field in tax and v not in tax[field]):   # (a field TAXONOMY.md says nothing of, or no TAXONOMY.md: any word)
@@ -221,8 +269,6 @@ def validate(b, tax):
     for f in FILM_ONE + FILM_MANY:
         if f not in b: errs.append(f"film: missing {f}")
         else: chk(f, b[f], "film")
-    if "duration" in b and (not isinstance(b["duration"], (int, float)) or isinstance(b["duration"], bool)):
-        errs.append("film: duration is seconds, as a number")
     if not b.get("scenes"):
         errs.append("film: no scenes")
     prev_end = 0.0
@@ -235,7 +281,7 @@ def validate(b, tax):
         for f in ["start", "end", "title", "on_screen", "how_it_moves", "recreate", "steal"]:
             if f not in s: errs.append(f"{w}: missing {f}")
         if "start" in s and "end" in s:
-            if not all(isinstance(s[k], (int, float)) and not isinstance(s[k], bool) for k in ("start", "end")):
+            if not all(paths.is_number(s[k]) for k in ("start", "end")):
                 errs.append(f"{w}: start and end are seconds, as numbers")
                 continue
             if s["end"] <= s["start"]: errs.append(f"{w}: end <= start")
@@ -249,6 +295,8 @@ def validate(b, tax):
 
 
 def ts(t):
+    if t is None:
+        return "length unknown"
     return f"{int(t // 60)}:{t % 60:04.1f}"
 
 
@@ -285,9 +333,9 @@ def tags(s, fields):
 
 def film_md(b):
     L = [f"# {b['title']}", "",
-         f"**{b.get('brand', '')}** · {b['category']} · {b['format']} · {ts(b['duration'])} · voice: {b['voice']} · "
+         f"**{b.get('brand', '')}** · {b['category']} · {b['format']} · {ts(b.get('duration'))} · voice: {b['voice']} · "
          f"music: {', '.join(b['music_feel'])}", "",
-         f"Source: {b.get('source', '')} · File: `{b['file']}`", "", b.get("summary", ""), ""]
+         f"Source: {b.get('source', '')} · File: `{b.get('file', '')}`", "", b.get("summary", ""), ""]
     t = b.get("tempo", {})
     if t:
         L += ["## Tempo", "", f"- BPM: {t.get('bpm', 'n/a')} · average shot {t.get('avg_shot_s', 'n/a')}s · "
@@ -309,11 +357,11 @@ def film_md(b):
                   f"*Recreate:* {m.get('recreate', '')}", ""]
     L += ["## Scenes", "", "| ID | Time | Scene | Role | Steal |", "| --- | --- | --- | --- | --- |"]
     for s in b["scenes"]:
-        L.append(f"| [{s['id']}](#{s['id']}) | {ts(s['start'])}–{ts(s['end'])} | {s['title']} | `{s['role']}` | {'★' * s['steal']} |")
+        L.append(f"| [{s['id']}](#{s['id']}) | {ts(s['start'])}–{ts(s['end'])} | {s['title']} | `{s['role']}` | {'★' * int(s['steal'])} |")
     L.append("")
     for s in b["scenes"]:
         L += [f"### {s['id']}", "", f"**{s['title']}** · {ts(s['start'])}–{ts(s['end'])} ({s['end'] - s['start']:.1f}s) · "
-              f"steal {'★' * s['steal'] or '–'}", "", f"![{s['id']}](scenes/{s['id']}.jpg)", "",
+              f"steal {'★' * int(s['steal']) or '–'}", "", f"![{s['id']}](scenes/{s['id']}.jpg)", "",
               f"- **Tags:** {tags(s, ['role', 'world', 'pace', 'energy'])} · {tags(s, ['transition_in'])} in",
               f"- **Subject / camera / motion:** {tags(s, ['subject'])} · {tags(s, ['camera'])} · {tags(s, ['motion'])}",
               f"- **Type / sound / production:** {tags(s, ['type_treatment']) or 'none'} · {tags(s, ['sound_sync']) or 'none'} · "
@@ -333,7 +381,7 @@ def index_md(films):
          "## Films", "", "| Film | Category | Length | Voice | BPM | Avg shot | Scenes |", "| --- | --- | --- | --- | --- | --- | --- |"]
     for b in sorted(films, key=lambda b: (b["category"], b["slug"])):
         t = b.get("tempo", {})
-        L.append(f"| [{b['title']}](references/{b['slug']}/breakdown.md) | `{b['category']}` | {ts(b['duration'])} | "
+        L.append(f"| [{b['title']}](references/{b['slug']}/breakdown.md) | `{b['category']}` | {ts(b.get('duration'))} | "
                  f"{b['voice']} | {t.get('bpm', 'n/a')} | {t.get('avg_shot_s', 'n/a')}s | {len(b['scenes'])} |")
     L += ["", "## Signature moves", "", "The named techniques worth stealing, across all films.", ""]
     for b in sorted(films, key=lambda b: b["slug"]):
@@ -356,7 +404,7 @@ def index_md(films):
         L += ["", f"## By {f.replace('_', ' ')}", ""]
         for tag in sorted(groups, key=lambda k: -len(groups[k])):
             items = sorted(groups[tag], key=lambda x: (-x[0], x[1]))
-            refs = ", ".join(f"[{slug}/{s['id']}](references/{slug}/breakdown.md#{s['id']}){'★' * st}" for st, slug, s in items)
+            refs = ", ".join(f"[{slug}/{s['id']}](references/{slug}/breakdown.md#{s['id']}){'★' * int(st)}" for st, slug, s in items)
             L.append(f"- **`{tag}`** ({len(items)}): {refs}")
     return "\n".join(L) + "\n"
 
@@ -397,18 +445,22 @@ def moves(slugs):
         print()
 
 
-def read_breakdown(p, tax):
-    """(a film's breakdown, its problems). One that can't be read at all (broken, or a part of the wrong kind: the file may be
-    anybody's) is one more problem, so that film is left out and the others still load."""
+def read_breakdown(p, tax, strict=False):
+    """(a film's breakdown, its problems). A field of the wrong kind is empty, and said in the log (strict, for --check: a problem).
+    A file that can't be read at all is a problem, so that film is left out and the others still load."""
     try:
         with open(p) as f:
-            b = json.load(f)
+            b = json.load(f, **paths.READ)
         b["slug"] = os.path.basename(os.path.dirname(p))
         old = next((k for k in b if k.startswith("takeaways_for_")), None)   # the field once carried a brand's name: still read
         if old:
             b.setdefault("takeaways", b[old])
             del b[old]
-        return b, validate(b, tax)
+        emptied = shape(b)
+        said = [f"{where}: {field} isn't what it should be" for where, field in emptied]
+        for x in [] if strict else said:
+            paths.odd(paths.rel(p), f"{x}, so it is read as empty")
+        return b, (said if strict else []) + validate(b, tax, emptied)
     except json.JSONDecodeError as e:
         return None, [f"invalid JSON: {e}"]
     except (OSError, ValueError, TypeError, AttributeError, KeyError, RecursionError) as e:
@@ -472,7 +524,7 @@ def main():
         d = os.path.dirname(p); slug = os.path.basename(d)
         if check and only and slug not in only:
             continue
-        b, errs = read_breakdown(p, tax)
+        b, errs = read_breakdown(p, tax, strict=check)
         if errs:
             bad += 1; print(f"{slug}: {len(errs)} problem(s)"); [print("  -", e) for e in errs[:40]]
             continue

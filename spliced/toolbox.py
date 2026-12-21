@@ -1139,6 +1139,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     uploads.clear_analysis(uid)
                 except KeyError:
                     pass
+                except ValueError as e:   # (the list can't be understood: paths.to_change)
+                    return self._json(400, {"error": str(e)})
             return self._json(200, {"job": importer.add_uploads_job(), "pending": len(uploads.pending())})
         if self.path == "/api/uploads/url":
             # An image, GIF or clip by its link: {url, title?, note?}
@@ -1578,14 +1580,14 @@ def library_changed():
 
 
 def library_is_stale():
-    """True when the library index is missing, older than a breakdown, STYLES.md or TAXONOMY.md, or from before ids were
-    looked at (one that holds what is no id is made again, without it)."""
+    """True when the library index is missing, older than a breakdown, STYLES.md or TAXONOMY.md, or from before its
+    films were held to their shape (paths.LIBRARY_FORMAT)."""
     try:
         built = os.path.getmtime(DATA_JS)
         with open(DATA_JS) as f:
-            if not all(paths.is_id(x["slug"], "the library index") and all(paths.is_id(s["id"], "the library index") for s in x["scenes"]) for x in json.load(f)["films"]):
+            if json.load(f).get("format") != paths.LIBRARY_FORMAT:
                 return True
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, AttributeError):
         return True
     src = [paths.STYLES, paths.TAXONOMY]
     if os.path.isdir(paths.REFS):

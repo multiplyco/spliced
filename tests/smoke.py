@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import odd_shapes  # noqa: E402
 import support  # noqa: E402  (named(): the names the app must never show)
 from own_browser import own_browser  # noqa: E402
 
@@ -453,7 +454,11 @@ Then:
 RUN
 """
 RUNS = ("<img src=x onerror=window.__ran=1> <svg onload=window.__ran=1><a href=javascript:window.__ran=1>s</a></svg> <details open ontoggle=window.__ran=1>d</details> "
-        "<iframe srcdoc='<script>parent.__ran=1</script>'></iframe> <b onclick=window.__ran=1 style=position:fixed id=main>w</b>")
+        "<iframe srcdoc='<script>parent.__ran=1</script>'></iframe> <b onclick=window.__ran=1 style=position:fixed id=main>w</b> "
+        "<a title='<code>#123456</code><img src=x onerror=window.__ran=1>'>t</a>")
+# HTML read back from the page as an older engine writes it (Safari before 26, Chromium before 138): a "<" in an attribute as it is
+OLDER = """for (const k of ["innerHTML", "outerHTML"]) { const was = Object.getOwnPropertyDescriptor(Element.prototype, k);
+    Object.defineProperty(Element.prototype, k, { ...was, get() { window.__read = (window.__read || 0) + 1; return was.get.call(this).replace(/="[^"]*"/g, (a) => a.replace(/&lt;/g, "<").replace(/&gt;/g, ">")); } }); }"""
 # what of it could run: a handler, an address that carries script, an element Markdown never makes
 RISKY = """sel => [...document.querySelectorAll(sel + ' *')].filter(e => [...e.attributes].some(a => /^on/i.test(a.name) || (/^(href|src|srcdoc|action|formaction|xlink:href)$/i.test(a.name) && !/^(#|https?:|mailto:|\\/|[\\w./%-]+$)/i.test(a.value)))
     || (/^(script|iframe|object|embed|form|base|link|meta|style|template)$/i.test(e.tagName))).map(e => e.outerHTML.slice(0, 160))"""
@@ -499,6 +504,15 @@ def markup_in_the_library(browser, tmp, env):
                 mail: !!p.querySelector('a[href="mailto:a@example.com"]'), film: !!p.querySelector('a[href="#/film/demo-one"]'), words: ['a', 'b', 'c', 'd', 'e', 'f', 'g'].every(w => [...p.querySelectorAll('a')].some(a => a.textContent === w && !a.hasAttribute('href'))) } }""")
         check("what a person writes in STYLES.md still shows: colours, breaks, lists, quotes, links and pictures",
               got == {"swatch": ["#ABCDEF"], "br": True, "em": ["fast"], "more": 1, "list": 2, "num": 1, "quote": True, "img": "https://example.com/still.png", "mail": True, "film": True, "words": True}, str(got))
+        old = browser.new_page(viewport={"width": 1440, "height": 900})
+        old.add_init_script("localStorage.setItem('cr.welcomed', '1');" + OLDER)
+        wrote = old.evaluate("() => { document.body.innerHTML = '<a title=\"&lt;b&gt;\"></a>'; return document.body.innerHTML }") if old.goto(f"{base}/app/#/films") else ""
+        old.goto("about:blank"); old.goto(f"{base}/app/#/styles")
+        old.wait_for_selector("#main .st-hex", state="attached", timeout=30000)
+        old.wait_for_timeout(600)
+        got = old.evaluate("() => ({ ran: window.__ran || 0, read: window.__read || 0, swatch: [...document.querySelectorAll('#main .st-hex')].map(e => e.dataset.c), dot: getComputedStyle(document.querySelector('.st-hex i')).backgroundColor })")
+        check("nor in an older engine: what was cleaned is never read back as HTML text, and the colours show", wrote == '<a title="<b>"></a>' and got == {"ran": 0, "read": 0, "swatch": ["#ABCDEF"], "dot": "rgb(171, 205, 239)"}, f"{wrote} {got}")
+        old.close()
         page.evaluate("() => { LIBRARY.styles.sections = []; location.hash = '#/films' }")
         page.wait_for_timeout(500)
         page.evaluate("() => { location.hash = '#/styles' }")   # a STYLES.md with no sections is shown whole
@@ -652,6 +666,54 @@ def markup_in_a_breakdown(browser, tmp, env):
         log.close()
 
 
+def odd_shapes_in_the_library(browser, tmp, env):
+    """Hundreds of films and uploads, each with one field of the wrong kind (odd_shapes.py): every view of the Library still opens,
+    with the films that have nothing wrong and the wrong ones too, and a film with no length says so."""
+    root = os.path.join(tmp, "odd-shapes")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    made, ups = odd_shapes.films(root), odd_shapes.uploads(root)
+    port = free_port()
+    log = open(os.path.join(tmp, "odd-shapes.log"), "w")
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1') } catch {}")
+    page.route("**/api/frame*", lambda r: r.abort())   # (their pictures aren't what is looked at)
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)[:200]))
+    base = f"http://localhost:{port}"
+    try:
+        for _ in range(900):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        shown = [f["slug"] for f in get(base + "/api/library")["films"]]
+        length = next(s for s, (field, name) in made.items() if field == "duration" and name == "text")
+        check("a film with one field of the wrong kind is in the library", {"demo-two", length} <= set(shown) and len(shown) > 600, str(len(shown)))
+        for view, sel in (("#/films", "#main .film"), ("#/moves", "#main .move"), ("#/scenes", "#main .card"), ("#/styles", "#main .st-sec")):
+            page.goto("about:blank"); page.goto(f"{base}/app/{view}")
+            page.wait_for_selector(sel, timeout=30000)
+            page.wait_for_timeout(300)
+            n = page.evaluate("s => document.querySelectorAll(s).length", sel)
+            check(f"{view} shows them all, with no error", not errs and (n >= len(shown) if view == "#/films" else n > 0), f"{n} {errs[:3]}")
+        bad = page.evaluate("""async ([slugs, ups]) => { const bad = [], see = async (h, sel) => { location.hash = h; await new Promise(r => setTimeout(r, 12)); if (!document.querySelector(sel)) bad.push(h) };
+            for (const s of slugs) { await see("#/film/" + s, ".film-page .grid"); await see("#/scene/" + s + "/" + LIBRARY.films.find(f => f.slug === s).scenes[0].id, "#detail .d-body"); SP.filmBrief(s); }
+            for (const u of ups) await see("#/scene/uploads/" + u, "#detail .d-body");
+            return bad }""", [shown, list(ups)])
+        errs[:] = [e for e in errs if not re.search(r"reading '(paused|play)'", e)]   # (a scene's video that starts as its page is left: nobody leaves one this fast)
+        said = [(made.get(b.split("/")[2]) or ups.get(b.split("/")[-1])) for b in bad]
+        check("and so do each film's page, its first scene, its brief and each upload", not bad and not errs, f"{len(bad)} {said[:5]} {errs[:5]}")
+        page.evaluate("s => { location.hash = '#/film/' + s }", length)
+        page.wait_for_selector(".lfp-meta", timeout=10000)
+        got = page.evaluate("() => [document.querySelector('.lfp-meta').textContent, !!document.querySelector('.lfp-dur')]")
+        check("a film whose length is no number says its length is unknown", "length unknown" in got[0] and not got[1], str(got))
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 NAMES = ("R&D", "Anna's", "x');alert(1);('", "&lt;iframe&gt;", "&#39;);alert(1);(&#39;")   # (each may name a thing: paths.is_id)
 
 
@@ -736,6 +798,107 @@ def names_that_read_like_script(browser, tmp, env):
         log.close()
 
 
+FOLDERS = ("a; touch PWNED", "$(touch PWNED)", "`touch PWNED`", "a | touch PWNED", "a && touch PWNED", "-rf", "R&D", "Spring launch", "Anna's", "Vår film", "demo-two")
+TITLES = ("a; touch PWNED", "$(touch PWNED)", "`touch PWNED`", "a | touch PWNED", '"; touch PWNED; "', "'; touch PWNED; '", "-rf", "R&D", "Spring launch", "From $5 to $50", 'Say "hi" \\ it\'s', "two\nlines")
+
+
+def names_in_commands(browser, tmp, env):
+    """The commands the app writes for an AI or a person, with a name or a title from the project in them: run by a real shell, each
+    runs Spliced alone, and the name arrives as it is, byte for byte."""
+    root, scratch = os.path.join(tmp, "names-in-commands"), os.path.join(tmp, "names-in-commands-sh")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    refs, titles = os.path.join(root, "library", "references"), {}
+    with open(os.path.join(refs, "demo-two", "breakdown.json")) as f:
+        good = json.load(f)
+    for folder, title in [(x, "A film") for x in FOLDERS] + [(f"film-{i}", t) for i, t in enumerate(TITLES)]:
+        os.makedirs(os.path.join(refs, folder), exist_ok=True)
+        with open(os.path.join(refs, folder, "breakdown.json"), "w") as f:
+            json.dump({**good, "title": title}, f)
+        titles[folder] = title
+
+    def change(rel, fn):
+        with open(os.path.join(root, rel)) as f:
+            d = json.load(f)
+        fn(d)
+        with open(os.path.join(root, rel), "w") as f:
+            json.dump(d, f)
+    change("library/state.json", lambda d: (d["boards"].update({n: {"items": []} for n in TITLES}), d["collections"].update({n: {"items": []} for n in TITLES})))
+    change("spliced.json", lambda d: d.update(profiles={"m; touch PWNED": "A motion"}))
+    os.makedirs(os.path.join(root, "profiles", "acme"))
+    with open(os.path.join(root, "profiles", "acme", "profile.json"), "w") as f:
+        json.dump({"name": "Acme $(touch PWNED)", "motion": {"base": "m; touch PWNED"}}, f)
+    os.makedirs(scratch)
+    ran = os.path.join(scratch, "ran")
+    with open(os.path.join(scratch, "spliced"), "w") as f:   # (a stand-in: it writes down what it was given)
+        f.write(f"#!{sys.executable} -IS\nimport json, sys\nopen({ran!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n")
+    os.chmod(os.path.join(scratch, "spliced"), 0o755)
+
+    def runs(cmd):
+        out = []
+        for sh in [x for x in ("sh", "bash", "zsh") if shutil.which(x)]:
+            here = tempfile.mkdtemp(dir=scratch)
+            subprocess.run([sh, "-c", cmd], cwd=here, env={"PATH": f"{scratch}:/usr/bin:/bin", "HOME": here}, capture_output=True, timeout=20)
+            got = []
+            if os.path.exists(ran):
+                with open(ran) as f:
+                    got = [json.loads(x) for x in f]
+                os.remove(ran)
+            out.append(got + (["AND MORE"] if os.listdir(here) else []))
+        return out[0] if all(x == out[0] for x in out) else out
+    port = free_port()
+    log = open(os.path.join(tmp, "names-in-commands.log"), "w")
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("""try { localStorage.setItem('cr.welcomed', '1') } catch {}
+        Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.__copied = t } } });""")
+    base = f"http://localhost:{port}"
+    try:
+        for _ in range(900):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"{base}/app/#/films")
+        page.wait_for_selector("#main .film", timeout=30000)
+        briefs = page.evaluate("""slugs => { SPLICED.cli = "spliced"; const was = SPLICED.engine, out = [];
+            for (const e of ["hyperframes", "remotion"]) for (const p of ["none", "acme"]) for (const s of slugs) { SPLICED.engine = e; out.push([p, s, SP.filmBrief(s, p)]); }
+            SPLICED.engine = was; return out }""", list(titles))
+        bad = []
+        for prof, slug, text in briefs:
+            board = f"Study: {titles[slug]}" if prof == "none" else f"{titles[slug]}, in Acme $(touch PWNED)"
+            start, make = re.search(r"with its scene: (spliced board new .*?), then (spliced film (?:kit|new) .*?) \(skip whichever", text, re.S).groups()
+            look = [] if prof == "none" else ["--style=acme", "--motion=m; touch PWNED"]
+            got, then = runs(start), runs(make)
+            if got != [["board", "new", f"--from-film={slug}", *look, "--", board]]:
+                bad.append((start, got))
+            if len(then) != 1 or then[0][3] != f"--board={board}" or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", then[0][2]):
+                bad.append((make, then))
+        check("a film's brief: its folder, its title and its motion reach the command as they are, and nothing else runs", len(briefs) == 4 * len(titles) and not bad, f"{len(briefs)} {len(bad)} {bad[:2]}")
+        bad = []
+        for n in TITLES:
+            q = "'" + n.replace("'", "'\\''") + "'"
+            page.evaluate("n => { location.hash = '#/new/' + encodeURIComponent(n) }", n)
+            page.wait_for_selector(".sk-ai [data-a='go']", timeout=10000)
+            page.wait_for_timeout(80)
+            text = page.evaluate("() => { document.querySelector('.sk-ai [data-a=\"go\"]').click(); return window.__copied }")
+            for cmd, want in ((f"spliced board show {q}", ["board", "show", n]), (f"spliced board add {q}", ["board", "add", n])):
+                if cmd not in text or runs(cmd) != [want]:
+                    bad.append((cmd, text[:300], runs(cmd)))
+            page.evaluate("n => { location.hash = '#/scenes?collection=' + encodeURIComponent(n) }", n)
+            page.wait_for_function("() => CR.commands.get('coll.copy').when()", timeout=10000)
+            text = page.evaluate("() => { CR.commands.get('coll.copy').run(); return window.__copied }")
+            cmd = re.search(r"Read it with (.*?) \(each scene", text, re.S).group(1)
+            if runs(cmd) != [["board", "collection", n]]:
+                bad.append((cmd, runs(cmd)))
+        check("so do a storyboard's name and a collection's", not bad, f"{len(bad)} {bad[:2]}")
+        check("(and this sees a second command where there is one)", "AND MORE" in runs(f"spliced film sheet {TITLES[1]}"))
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 def plugin_seams(browser, tmp, env):
     """What a plug-in may change about the app (the stand-in): the view the app opens on, at the top of the sidebar,
     with its own name on its tab; no Welcome sheet; stock and a generated voice turned off; an error toast that looks
@@ -784,10 +947,10 @@ def plugin_seams(browser, tmp, env):
         home = page.evaluate("() => window.Standin.home")
         check("the page knows what a plug-in turned off", home["allows"] == {"stock": False, "voice": False}, str(home))
         check("a plug-in gets a reference film's build brief (SP.filmBrief), for the project's engine",
-              home["ref"] and home["brief"].startswith('/make-film Recreate the reference film') and "in remotion/" in home["brief"] and f"--from-film {home['ref']}" in home["brief"], home["brief"][:200])
+              home["ref"] and home["brief"].startswith('/make-film Recreate the reference film') and "in remotion/" in home["brief"] and f"--from-film='{home['ref']}'" in home["brief"], home["brief"][:200])
         hf = page.evaluate("r => { const was = SPLICED.engine; SPLICED.engine = 'hyperframes'; try { return SP.filmBrief(r) } finally { SPLICED.engine = was } }", home["ref"])
         check("in a HyperFrames project the brief names make-film-hf and starts the film from the board with film kit",
-              hf.startswith("/make-film-hf Recreate") and "remotion/" not in hf and f'film kit {home["ref"]}-study --board "Study: ' in hf and "--profile none --format " in hf, hf[:400])
+              hf.startswith("/make-film-hf Recreate") and "remotion/" not in hf and f'film kit {home["ref"]}-study --board=\'Study: ' in hf and "--profile none --format " in hf, hf[:400])
         # stock off: Settings has no service keys to offer, Assets searches only the project's own
         page.evaluate("() => { location.hash = '#/settings' }")
         page.wait_for_selector("#main .set-secs button", timeout=5000)
@@ -2682,7 +2845,9 @@ def main():
             markup_in_the_name(browser, tmp, env)
             markup_in_the_library(browser, tmp, env)
             names_that_read_like_script(browser, tmp, env)
+            names_in_commands(browser, tmp, env)
             markup_in_a_breakdown(browser, tmp, env)
+            odd_shapes_in_the_library(browser, tmp, env)
             names_a_person_would_give(browser, tmp, env)
             plugin_seams(browser, tmp, env)
             browser.close()

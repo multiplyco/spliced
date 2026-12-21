@@ -1,7 +1,7 @@
 """Ids are held to their shape where a project's files are read (paths.is_id): the files may be anybody's, so an entry whose id
 isn't one is left out, said in the log, and the rest still load."""
-import json, os, shutil, subprocess, sys, tempfile, unicodedata, unittest
-import support
+import json, os, re, shutil, subprocess, sys, tempfile, unicodedata, unittest
+import odd_shapes, support
 
 ODD = "s09<b>x</b>"
 READ = """
@@ -38,12 +38,12 @@ class Ids(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
         return r
 
-    def test_an_index_from_before_ids_were_looked_at_is_made_again(self):
+    def test_an_index_from_before_films_were_held_to_their_shape_is_made_again(self):
         code = "import sys; sys.path.insert(0, sys.argv[1]); import toolbox; print(toolbox.library_is_stale())"
         os.makedirs(self.path(".cache"), exist_ok=True)
-        for sid, stale in (("s01", "False"), (ODD, "True")):
+        for held, stale in (({"format": 2}, "False"), ({}, "True"), ({"format": 1}, "True")):
             with open(self.path(".cache", "library.json"), "w") as f:
-                json.dump({"films": [{"slug": "demo-one", "scenes": [{"id": sid}]}]}, f)
+                json.dump({**held, "films": []}, f)
             self.assertEqual(self.run_in(code).stdout.split()[-1], stale)
 
     def test_what_is_no_id_is_left_out_wherever_it_is_read(self):
@@ -77,7 +77,7 @@ class Ids(unittest.TestCase):
             self.assertIn(f"Spliced: {where}", r.stderr)
 
     def test_a_breakdown_whose_times_are_no_numbers_is_left_out_and_said(self):
-        for change in (lambda d: d["scenes"][0].update(end="2.5"), lambda d: d["scenes"][0].update(start=None), lambda d: d.update(duration="long")):
+        for change in (lambda d: d["scenes"][0].update(end="2.5"), lambda d: d["scenes"][0].update(start=None), lambda d: d["scenes"][1].update(end=float("inf"))):
             shutil.copy(os.path.join(support.FIXTURE, "library", "references", "demo-one", "breakdown.json"), self.path("library", "references", "demo-one"))
             self.change(change, "library", "references", "demo-one", "breakdown.json")
             r = self.run_in("import sys; sys.path.insert(0, sys.argv[1]); import build_library as b; print([x['slug'] for x in b.read_films()])")
@@ -108,6 +108,47 @@ print(json.dumps({"beats": [b["id"] for b in p["beats"]], "notes": [x["id"] for 
         got = json.loads(r.stdout.splitlines()[-1])
         self.assertEqual(got, {"beats": beats, "notes": ["n1"], "moments": ["m1"], "coll": ["@demo/b1"], "board": [["demo-one/s01", "a"], ["", "b"], [None, "c"]],
                                "reviews": ["demo-one/s01"], "kept": 9})
+
+    def test_one_field_of_the_wrong_kind_never_hides_its_film(self):
+        """Every field of a breakdown holding every kind of thing it shouldn't, each in a film of its own (odd_shapes.py): those the
+        Library can't do without (its scenes, their times, a tag TAXONOMY.md doesn't know) leave that film out; the rest show it."""
+        made = {**odd_shapes.films(self.root), "demo-one": ("", ""), "demo-two": ("", "")}
+        ups = odd_shapes.uploads(self.root)
+        got = json.loads(self.run_in("""import json, sys
+sys.path.insert(0, sys.argv[1])
+import build_library as b, film, toolbox_state, uploads
+left = {}
+films = b.read_films(report=lambda slug, errs: left.update({slug: errs}))
+text = [json.dumps(b.film_entry(x), allow_nan=False) + b.film_md(x) for x in films] + [b.index_md(films)]
+print(json.dumps({"films": [x["slug"] for x in films], "left": left, "uploads": uploads.items(), "scenes": len(film.library()), "known": len(toolbox_state.known_scenes())}, allow_nan=False))""").stdout.splitlines()[-1])
+        self.assertEqual(set(got["films"]) | set(got["left"]), set(made))
+        self.assertEqual({x["id"] for x in got["uploads"]}, {"f1x7u0", *ups})
+        for slug, errs in got["left"].items():
+            field, name = made[slug]
+            with self.subTest(field=field, holds=name):
+                needed = field == "scenes" or re.match(r"scenes\.0(\.(id|start|end))?$", field) or name == "left out"
+                self.assertTrue(needed or name in ("text", "empty text") or field.startswith("signature_moves.0.scenes"), errs[0])
+        self.assertIn(("duration", "text"), [made[x] for x in got["films"]])
+        self.assertIn(("category", "a list"), [made[x] for x in got["films"]])
+
+    def test_a_scene_s_id_may_be_written_as_a_number(self):
+        def number(d):
+            d["scenes"][0]["id"], d["scenes"][1]["id"], d["signature_moves"][0]["scenes"] = 1, 2.0, [1, "2"]
+        self.change(number, "library", "references", "demo-one", "breakdown.json")
+        self.change(lambda d: d["items"][0].update(id=77), "library", "uploads", "uploads.json")
+        got = json.loads(self.run_in("""import json, sys
+sys.path.insert(0, sys.argv[1])
+import build_library as b, film, toolbox_state, uploads
+uploads.update("77", {"title": "New"})
+f = b.read_films()[0]
+print(json.dumps([[s["id"] for s in f["scenes"]], f["signature_moves"][0]["scenes"], [k for k in film.library() if k.startswith(("demo-one", "up"))], sorted(k for k in toolbox_state.known_scenes() if k.startswith(("demo-one", "up"))), uploads.items()[0]["title"]]))""").stdout.splitlines()[-1])
+        keys = ["demo-one/1", "demo-one/2", "uploads/77"]
+        self.assertEqual(got, [["1", "2"], ["1", "2"], keys, keys, "New"])
+
+    def test_check_still_says_what_is_of_the_wrong_kind(self):
+        self.change(lambda d: d.update(duration="long", category=[]), "library", "references", "demo-one", "breakdown.json")
+        r = self.run_in("import sys; sys.path.insert(0, sys.argv[1]); import build_library as b; print(b.read_breakdown(b.LIB + '/references/demo-one/breakdown.json', b.taxonomy(), strict=True)[1])")
+        self.assertEqual(r.stdout.splitlines()[-1], str(["film: category isn't what it should be", "film: duration isn't what it should be"]))
 
     def test_a_name_a_person_would_give_is_still_listed(self):
         """Spaces, capitals, dots and letters of any language, and an accented letter in either form (one character, or the

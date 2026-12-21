@@ -493,6 +493,72 @@ def markup_in_the_library(browser, tmp, env):
         log.close()
 
 
+def markup_in_a_breakdown(browser, tmp, env):
+    """A library film's breakdown is a file anybody may have written: a scene whose id isn't one keeps the film out of the
+    library, and the page shows a scene's id and a film's folder name as text by itself, whatever the index holds."""
+    root = os.path.join(tmp, "markup-in-a-breakdown")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    path = os.path.join(root, "library", "references", "demo-one", "breakdown.json")
+    with open(path) as f:
+        d = json.load(f)
+    d.pop("signature_moves", None)
+    d["scenes"][0]["id"] = "s01" + MARKUP
+    with open(path, "w") as f:
+        json.dump(d, f)
+    port = free_port()
+    log = open(os.path.join(tmp, "markup-in-a-breakdown.log"), "w")
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("localStorage.setItem('cr.welcomed', '1')")
+    base = f"http://localhost:{port}"
+    try:
+        for _ in range(900):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"{base}/app/#/scenes")
+        page.wait_for_selector("#main .card", timeout=30000)
+        got = page.evaluate("() => LIBRARY.films.map(f => f.slug)")
+        check("a film with a scene whose id isn't one is left out of the library", got == ["demo-two"], str(got))
+
+        odd = [MARKUP]
+
+        def index(route):   # an index that has one all the same (from before an update, say), and a folder with such a name
+            got = route.fetch().text()
+            a, b = got.index("{"), got.rindex("}") + 1
+            lib = json.loads(got[a:b])
+            film = lib["films"][0]
+            film["slug"] += odd[0]
+            for sc in film["scenes"]:
+                sc["id"] += MARKUP
+            film["signature_moves"] = [{"name": "A move", "description": "What it does", "scenes": [film["scenes"][0]["id"]]}]
+            route.fulfill(content_type="text/javascript", body=got[:a] + json.dumps(lib) + got[b:])
+        page.route("**/api/library.js*", index)
+        # (a film's or a scene's own address can't hold such a name, so its page is opened with odd ids and a folder that is one)
+        for view, sel, words, folder in (("the Library's grid", "#main .card .id", "demo-two" + MARKUP + "/s0", MARKUP), ("the film's page", "#main .film-page", "", ""),
+                                         ("Moves", "#main .move .from", "", MARKUP), ("Films, with one playing", ".tc-copy", "s01" + MARKUP, MARKUP)):
+            odd[0] = folder
+            page.goto("about:blank")
+            page.goto(f"{base}/app/#/scenes")
+            page.wait_for_selector("#main .card", timeout=30000)
+            page.evaluate("""v => { location.hash = { "the film's page": "#/film/" + LIBRARY.films[0].slug, Moves: "#/moves", "Films, with one playing": "#/films" }[v] || "#/scenes" }""", view)
+            if view.startswith("Films"):
+                page.wait_for_selector("#main .film", timeout=10000)
+                page.hover("#main .film")
+                page.wait_for_function("() => [...document.querySelectorAll('.tc-copy')].some(e => e.textContent.startsWith('s0'))", timeout=10000)
+            page.wait_for_selector(sel, state="attached", timeout=10000)
+            page.wait_for_timeout(500)
+            text = page.evaluate("s => document.querySelector(s).textContent", sel)
+            ran, bad = page.evaluate("() => window.__ran || 0"), page.evaluate(RISKY, "#main") + page.evaluate(RISKY, "#detail")
+            check(f"a scene's id and a film's folder are shown as text: {view}", not ran and not bad and words in text, f"{ran} {bad[:3]} {text[:120]}")
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 def plugin_seams(browser, tmp, env):
     """What a plug-in may change about the app (the stand-in): the view the app opens on, at the top of the sidebar,
     with its own name on its tab; no Welcome sheet; stock and a generated voice turned off; an error toast that looks
@@ -2046,6 +2112,7 @@ def main():
             whats_new_with_a_plugin(browser, tmp, env)
             markup_in_the_name(browser, tmp, env)
             markup_in_the_library(browser, tmp, env)
+            markup_in_a_breakdown(browser, tmp, env)
             plugin_seams(browser, tmp, env)
             browser.close()
 

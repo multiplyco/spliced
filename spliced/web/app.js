@@ -910,7 +910,7 @@ function card(s) {
     <div class="cap">
       <div class="title">${esc(s.title)}</div>
       ${s.upload ? `<div class="id"><span>Uploaded <span class="k">${esc(s.key)}</span></span><span>${s.upload.analysis ? "" : `<span class="up-ing" title="Being analysed">${icon("loader")}</span>`}${esc(s.upload.kind === "gif" ? "GIF" : s.upload.kind)}${s.upload.duration ? ` · ${s.upload.duration.toFixed(1)}s` : ""}</span></div>`
-        : `<div class="id"><span>${esc(f.brand)} <span class="k">${esc(s.film)}/${s.id}</span></span><span>${s.steal >= 3 ? `<span class="stars" title="Steal-worthy">★★★</span>` : ""}${tcCopy(ts(s.start), stampRange(s.key, s.start, s.end))} · ${(s.end - s.start).toFixed(1)}s</span></div>`}
+        : `<div class="id"><span>${esc(f.brand)} <span class="k">${esc(s.film)}/${esc(s.id)}</span></span><span>${s.steal >= 3 ? `<span class="stars" title="Steal-worthy">★★★</span>` : ""}${tcCopy(ts(s.start), stampRange(s.key, s.start, s.end))} · ${(s.end - s.start).toFixed(1)}s</span></div>`}
       <div class="lx">${s.on_screen ? `<p>${esc(s.on_screen)}</p>` : ""}<div class="lx-tags">${[s.role, s.world, ...(s.motion || []).slice(0, 3), s.transition_in].filter((v) => v && v !== "none").map((v) => `<span>${esc(v)}</span>`).join("")}</div></div>
     </div></article>`);
   const th = thumb(s);
@@ -1430,7 +1430,7 @@ function renderDetail(s) {
   const sameFile = video && videoFile === f.file && d.contains(video);
   const i = f.scenes.indexOf(s), prev = f.scenes[i - 1], next = f.scenes[i + 1];
   d.innerHTML = "";
-  d.append(h(`<div class="d-top"><button class="id" data-a="id" title="Copy the scene ID"><b>${esc(s.film)}</b>/${s.id}</button>
+  d.append(h(`<div class="d-top"><button class="id" data-a="id" title="Copy the scene ID"><b>${esc(s.film)}</b>/${esc(s.id)}</button>
     <div class="review" id="review"></div>
     <span class="brief-slot"></span>
     <span class="d-nav"><button class="icon-btn sm sq ghost" data-a="prev" title="Previous (${esc(KB.get("prev").map(KB.label).join(" or "))})">${icon("chevron-up")}</button><button class="icon-btn sm sq ghost" data-a="next" title="Next (${esc(KB.get("next").map(KB.label).join(" or "))})">${icon("chevron-down")}</button></span>
@@ -1466,7 +1466,7 @@ function renderDetail(s) {
 
   const body = h(`<div class="d-body">
     <h2 class="d-title">${esc(s.title)}</h2>
-    <div class="d-film">${s.own ? `<a href="#/studio/${esc(s.own.slug)}" title="Open this film in Studio">${esc(f.title)}</a><span>·</span>Beat ${s.own.n}<span>·</span>` : `<a href="#/film/${s.film}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
+    <div class="d-film">${s.own ? `<a href="#/studio/${esc(s.own.slug)}" title="Open this film in Studio">${esc(f.title)}</a><span>·</span>Beat ${s.own.n}<span>·</span>` : `<a href="#/film/${esc(s.film)}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
     <textarea class="inl d-note" id="note" rows="1" title="Your note on this scene. It is saved as you type and goes into the brief you copy" placeholder="Add a note: what to steal, what to change"></textarea>
     ${(s.moves || []).length ? `<div class="d-sec"><h5>Signature move</h5><p class="lead">${s.moves.map(esc).join(" · ")}</p></div>` : ""}
     ${s.own ? `${s.on_screen ? `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>` : ""}
@@ -1668,7 +1668,7 @@ function renderMoves() {
   const box = h(`<div class="moves"></div>`);
   list.forEach((m, i) => {
     const el = h(`<div class="move" style="animation-delay:${Math.min(i, 20) * 20}ms"><h3>${esc(m.name)}</h3>
-      <div class="from"><a href="#/film/${m.f.slug}">${esc(m.f.title)}</a> · ${esc(m.f.brand)}</div>
+      <div class="from"><a href="#/film/${esc(m.f.slug)}">${esc(m.f.title)}</a> · ${esc(m.f.brand)}</div>
       <p>${esc(m.description)}</p><div class="scenes"></div>${m.recreate ? `<details class="rec"><summary>Recreate</summary><p>${esc(m.recreate)}</p></details>` : ""}</div>`);
     const sc = $(".scenes", el);
     for (const id of m.scenes || []) {
@@ -1709,7 +1709,7 @@ function filmPreview(f) {
   let v = null, k = 0, raf = 0, hoverT = 0;
   const paint = () => {
     const g = segs[k]; if (!g || !v) return;
-    tag.innerHTML = tcCopy(`${g.s.id} · ${ts(v.currentTime)}`, stampAt(g.s.key, v.currentTime, f.fps || 30, g.s.start), "Click to copy the time with the scene ID");
+    tag.innerHTML = tcCopy(`${esc(g.s.id)} · ${ts(v.currentTime)}`, stampAt(g.s.key, v.currentTime, f.fps || 30, g.s.start), "Click to copy the time with the scene ID");
     tag.title = g.s.title;
     bars.forEach((b, j) => (b.style.width = j < k ? "100%" : j > k ? "0%" : `${clampN((v.currentTime - g.a) / (g.e - g.a), 0, 1) * 100}%`));
   };

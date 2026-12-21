@@ -1373,7 +1373,7 @@ function renderUploadDetail(s) {
   d.append(h(`<div class="player up-media">${x.kind === "video" ? `<video src="${fileUrl(x.file)}" controls autoplay muted loop playsinline></video>` : `<img alt="" src="${fileUrl(x.file)}">`}</div>`));
   const body = h(`<div class="d-body up-body">
     <input class="inl up-title" data-k="title" value="${esc(x.title)}" placeholder="Title" spellcheck="false">
-    <div class="d-film">Uploaded${x.added ? ` ${esc(x.added.slice(0, 10))}` : ""}<span>·</span>${esc(x.kind === "gif" ? "GIF" : x.kind)}${x.width ? `<span>·</span>${x.width}x${x.height}` : ""}${x.duration ? `<span>·</span>${x.duration.toFixed(1)}s` : ""}</div>
+    <div class="d-film">Uploaded${x.added ? ` ${esc(x.added.slice(0, 10))}` : ""}<span>·</span>${esc(x.kind === "gif" ? "GIF" : x.kind)}${x.width ? `<span>·</span>${esc(x.width)}x${esc(x.height)}` : ""}${x.duration ? `<span>·</span>${x.duration.toFixed(1)}s` : ""}</div>
     <div class="d-sec"><h5>What to take from it</h5><textarea class="inl" data-k="note" rows="2" placeholder="The move, the type, the colour, the pace: what we'd steal">${esc(x.note || "")}</textarea></div>
     ${x.analysis ? `${x.palette?.length ? `<div class="d-sec"><h5>Palette</h5><div class="swatches">${x.palette.map((c) => `<span class="sw" data-c="${esc(c)}"><i style="background:${esc(c)}"></i>${esc(c)}</span>`).join("")}</div></div>` : ""}
       <div class="d-sec"><h5>On screen</h5><p class="lead">${esc(x.analysis.on_screen || "")}</p></div>
@@ -1384,7 +1384,7 @@ function renderUploadDetail(s) {
     <div class="d-sec"><h5>Your tags</h5><input class="inl" data-k="tags" value="${esc((x.tags || []).join(", "))}" placeholder="e.g. kinetic type, grain, split screen" spellcheck="false"></div>
     <div class="d-sec"><h5>Source</h5><input class="inl" data-k="source" value="${esc(x.source || "")}" placeholder="Where it's from (a link or a name)" spellcheck="false">${/^https?:/.test(x.source || "") ? `<a class="up-src" href="${esc(x.source)}" target="_blank" rel="noopener">${icon("external-link")}Open</a>` : ""}</div>
     <div class="up-acts">${x.analysis ? `<button class="icon-btn sm ghost" data-a="reanalyse" title="Analyse it again">${icon("rotate-cw")}Analyse again</button>` : ""}${SP.allows("finder") ? `<button class="icon-btn sm ghost" data-a="finder" title="Show the file in Finder">${icon("folder-open")}Show in Finder</button>` : ""}<button class="icon-btn sm ghost danger" data-a="del">${icon("trash-2")}Delete</button></div>
-    <div class="nav-row">${prev ? `<a href="#/scene/${prev.key}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${next.key}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div></div>`);
+    <div class="nav-row">${prev ? `<a href="#/scene/${esc(prev.key)}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${esc(next.key)}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div></div>`);
   d.append(body);
   body.querySelectorAll("[data-k]").forEach((el) => {
     let t1; el.oninput = () => { clearTimeout(t1); t1 = setTimeout(() => saveUpload(x, { [el.dataset.k]: el.value }), 600); };
@@ -1479,7 +1479,7 @@ function renderDetail(s) {
     <div class="pin-slot"></div>
     ${s.palette?.length ? `<div class="d-sec"><h5>Palette</h5><div class="swatches">${s.palette.map((c) => `<span class="sw" data-c="${esc(c)}"><i style="background:${esc(c)}"></i>${esc(c)}</span>`).join("")}</div></div>` : ""}
     <details class="d-more"><summary>${icon("chevron-right")}Details<span>tags, camera, pace, energy</span></summary><div class="tagtable" id="tagtable"></div></details>
-    <div class="nav-row">${prev ? `<a href="#/scene/${prev.key}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${next.key}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div>
+    <div class="nav-row">${prev ? `<a href="#/scene/${esc(prev.key)}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${esc(next.key)}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div>
   </div>`);
   d.append(body);
   $(".pin-slot", body).replaceWith(window.Profiles.pinRow(s.key));
@@ -2432,7 +2432,7 @@ function renderStyles() {
   const main = $("#main");
   if (window.StylesView) { window.StylesView.render(main); return; } // styles.js: the visual Styles view
   main.innerHTML = "";
-  main.append(h(`<div class="prose">${L.styles_html}</div>`));
+  main.append(h(`<div class="prose">${SP.prose(L.styles_html)}</div>`));
 }
 
 /* ---------- keys ---------- */

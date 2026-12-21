@@ -369,6 +369,130 @@ def markup_in_the_name(browser, tmp, env):
         log.close()
 
 
+STYLES = """# Styles
+
+A lead with <b>bold</b> in it. RUN
+
+## 1. Looks
+
+An intro, with a line<br>broken. RUN
+
+### White stage
+
+Near white, with [the hook](references/demo-one/breakdown.md#s01). RUN
+
+- **Seen in:** [Demo one](references/demo-one/breakdown.md#s01) (the hook)
+- **Recreate:** a white div, `#ABCDEF` RUN
+
+## 2. Transitions
+
+How one becomes the next. RUN
+
+| Name | What it does | Seen in |
+| --- | :---: | --- |
+| Whip | A *fast* pan, [read more](https://example.com/whip) RUN | [Demo two](references/demo-two/breakdown.md#s02) |
+
+After the table. RUN
+
+## 3. Notes
+
+### Not a look, a heading of the prose
+
+Prose. RUN
+
+## 4. Prose
+
+- one
+- two
+
+Then:
+
+1. first
+
+> said
+
+![a still](https://example.com/still.png "A still") [mail](mailto:a@example.com) [film](references/demo-one/breakdown.md)
+
+[a](javascript:window.__ran=1) [b](&#106;avascript:window.__ran=1) [c](JaVaScRiPt:window.__ran=1) [d](data:text/html,x) [e](vbscript:x)
+<a href="java&#10;script:window.__ran=1">f</a> <a href=" javascript:window.__ran=1">g</a> ![h](javascript:window.__ran=1)
+RUN
+"""
+RUNS = ("<img src=x onerror=window.__ran=1> <svg onload=window.__ran=1><a href=javascript:window.__ran=1>s</a></svg> <details open ontoggle=window.__ran=1>d</details> "
+        "<iframe srcdoc='<script>parent.__ran=1</script>'></iframe> <b onclick=window.__ran=1 style=position:fixed id=main>w</b>")
+# what of it could run: a handler, an address that carries script, an element Markdown never makes
+RISKY = """sel => [...document.querySelectorAll(sel + ' *')].filter(e => [...e.attributes].some(a => /^on/i.test(a.name) || (/^(href|src|srcdoc|action|formaction|xlink:href)$/i.test(a.name) && !/^(#|https?:|mailto:|\\/|[\\w./%-]+$)/i.test(a.value)))
+    || (/^(script|iframe|object|embed|form|base|link|meta|style|template)$/i.test(e.tagName))).map(e => e.outerHTML.slice(0, 160))"""
+
+
+def markup_in_the_library(browser, tmp, env):
+    """What a file of the library says is shown as text or as what Markdown makes, whoever wrote it: nothing in STYLES.md or
+    in uploads.json runs in the page, and what a person writes in STYLES.md (headings, lists, links, pictures, code, colours,
+    tables) still shows."""
+    root = os.path.join(tmp, "markup-in-the-library")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    with open(os.path.join(root, "library", "STYLES.md"), "w") as f:
+        f.write(STYLES.replace("RUN", RUNS))
+    path = os.path.join(root, "library", "uploads", "uploads.json")
+    with open(path) as f:
+        d = json.load(f)
+    one = d["items"][0]
+    d["items"] = [{**one, "id": "a" + MARKUP}, {**one, "width": MARKUP, "height": MARKUP}, {**one, "id": '"' + MARKUP}, {**one, "id": "n3xt00", "title": "Next to it"}]
+    with open(path, "w") as f:
+        json.dump(d, f)
+    port = free_port()
+    log = open(os.path.join(tmp, "markup-in-the-library.log"), "w")
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("localStorage.setItem('cr.welcomed', '1')")
+    base = f"http://localhost:{port}"
+    ran = lambda: page.evaluate("() => window.__ran || 0")
+    try:
+        for _ in range(900):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"{base}/app/#/styles")
+        page.wait_for_selector("#main .st-sec", timeout=30000)
+        page.wait_for_timeout(600)
+        bad = page.evaluate(RISKY, "#main")
+        check("nothing in STYLES.md runs in the Styles view", not ran() and not bad, str(bad[:3]))
+        got = page.evaluate("""() => { const m = document.querySelector('#main'), q = (s) => [...m.querySelectorAll(s)], p = q('.st-prose').pop();
+            return { swatch: q('.st-hex').map(e => e.dataset.c), br: !!m.querySelector('.st-intro br'), em: q('.st-move em').map(e => e.textContent), more: q('a[href="https://example.com/whip"]').length,
+                list: p.querySelectorAll('ul li').length, num: p.querySelectorAll('ol li').length, quote: !!p.querySelector('blockquote'), img: p.querySelector('img[alt="a still"]')?.getAttribute('src'),
+                mail: !!p.querySelector('a[href="mailto:a@example.com"]'), film: !!p.querySelector('a[href="#/film/demo-one"]'), words: ['a', 'b', 'c', 'd', 'e', 'f', 'g'].every(w => [...p.querySelectorAll('a')].some(a => a.textContent === w && !a.hasAttribute('href'))) } }""")
+        check("what a person writes in STYLES.md still shows: colours, breaks, lists, quotes, links and pictures",
+              got == {"swatch": ["#ABCDEF"], "br": True, "em": ["fast"], "more": 1, "list": 2, "num": 1, "quote": True, "img": "https://example.com/still.png", "mail": True, "film": True, "words": True}, str(got))
+        page.evaluate("() => { LIBRARY.styles.sections = []; location.hash = '#/films' }")
+        page.wait_for_timeout(500)
+        page.evaluate("() => { location.hash = '#/styles' }")   # a STYLES.md with no sections is shown whole
+        page.wait_for_selector("#main .prose h2", timeout=10000)
+        page.wait_for_timeout(600)
+        bad, got = page.evaluate(RISKY, "#main"), page.evaluate("() => { const p = document.querySelector('#main .prose'); return [p.querySelectorAll('h2').length, p.querySelectorAll('table td').length, p.querySelectorAll('td')[1]?.style.textAlign, p.querySelectorAll('h3').length] }")
+        check("nor when it is shown whole, with its headings and tables", not ran() and not bad and got == [4, 3, "center", 2], f"{bad[:3]} {got}")
+        page.evaluate("() => { location.hash = '#/scene/uploads/f1x7u0' }")
+        page.wait_for_selector("#detail .up-body .nav-row a", timeout=10000)
+        page.wait_for_timeout(500)
+        got = page.evaluate("() => ({ size: document.querySelector('#detail .d-film').textContent, all: LIBRARY && [...document.querySelectorAll('#detail .nav-row a')].map(a => a.getAttribute('href')) })")
+        bad = page.evaluate(RISKY, "#detail")
+        ids = [x["id"] for x in get(base + "/api/uploads")["items"]]
+        check("an upload whose size is no number shows none, and one whose id is no id is left out", not ran() and not bad and "<" not in got["size"] and got["all"] == ["#/scene/uploads/n3xt00"] and ids == ["f1x7u0", "n3xt00"], f"{got} {ids} {bad[:3]}")
+        with open(path) as f:
+            check("and uploads.json itself is left as it was", json.load(f) == d)
+        # the page escapes them by itself too, whatever the server sends
+        page.route("**/api/uploads", lambda r: r.fulfill(content_type="application/json", body=json.dumps(d)))
+        page.goto("about:blank"); page.goto(f"{base}/app/#/scene/uploads/f1x7u0")
+        page.wait_for_selector("#detail .d-film", timeout=30000)
+        page.wait_for_timeout(600)
+        got = page.evaluate("() => document.querySelector('#detail .d-film')?.textContent")
+        check("the page shows an upload's details as text by itself", not ran() and MARKUP in (got or "") and not page.evaluate(RISKY, "#detail"), str(got)[:200])
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 def plugin_seams(browser, tmp, env):
     """What a plug-in may change about the app (the stand-in): the view the app opens on, at the top of the sidebar,
     with its own name on its tab; no Welcome sheet; stock and a generated voice turned off; an error toast that looks
@@ -1921,6 +2045,7 @@ def main():
             family(browser, tmp, env)
             whats_new_with_a_plugin(browser, tmp, env)
             markup_in_the_name(browser, tmp, env)
+            markup_in_the_library(browser, tmp, env)
             plugin_seams(browser, tmp, env)
             browser.close()
 

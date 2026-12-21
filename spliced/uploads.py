@@ -47,7 +47,11 @@ def save(d):
 
 
 def items():
-    return load()["items"]
+    """The uploads as the app and the commands read them. uploads.json may be anybody's (a teammate's, an AI's), so each is
+    held to its shape: one whose id isn't an id is left out, a size or a length that isn't a number is none. The file stays as it is."""
+    num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return [{**x, **{k: num(x[k]) for k in ("width", "height", "duration") if k in x}} for x in load()["items"]
+            if isinstance(x, dict) and re.fullmatch(r"\w+", str(x.get("id") or ""))]
 
 
 def keys():

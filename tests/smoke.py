@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import odd_shapes  # noqa: E402
 import support  # noqa: E402  (named(): the names the app must never show)
 from own_browser import own_browser  # noqa: E402
 
@@ -602,6 +603,54 @@ def markup_in_a_breakdown(browser, tmp, env):
             text = page.evaluate("s => document.querySelector(s).textContent", sel)
             ran, bad = page.evaluate("() => window.__ran || 0"), page.evaluate(RISKY, "#main") + page.evaluate(RISKY, "#detail")
             check(f"a scene's id and a film's folder are shown as text: {view}", not ran and not bad and words in text, f"{ran} {bad[:3]} {text[:120]}")
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
+def odd_shapes_in_the_library(browser, tmp, env):
+    """Hundreds of films and uploads, each with one field of the wrong kind (odd_shapes.py): every view of the Library still opens,
+    with the films that have nothing wrong and the wrong ones too, and a film with no length says so."""
+    root = os.path.join(tmp, "odd-shapes")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    made, ups = odd_shapes.films(root), odd_shapes.uploads(root)
+    port = free_port()
+    log = open(os.path.join(tmp, "odd-shapes.log"), "w")
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1') } catch {}")
+    page.route("**/api/frame*", lambda r: r.abort())   # (their pictures aren't what is looked at)
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)[:200]))
+    base = f"http://localhost:{port}"
+    try:
+        for _ in range(900):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        shown = [f["slug"] for f in get(base + "/api/library")["films"]]
+        length = next(s for s, (field, name) in made.items() if field == "duration" and name == "text")
+        check("a film with one field of the wrong kind is in the library", {"demo-two", length} <= set(shown) and len(shown) > 600, str(len(shown)))
+        for view, sel in (("#/films", "#main .film"), ("#/moves", "#main .move"), ("#/scenes", "#main .card"), ("#/styles", "#main .st-sec")):
+            page.goto("about:blank"); page.goto(f"{base}/app/{view}")
+            page.wait_for_selector(sel, timeout=30000)
+            page.wait_for_timeout(300)
+            n = page.evaluate("s => document.querySelectorAll(s).length", sel)
+            check(f"{view} shows them all, with no error", not errs and (n >= len(shown) if view == "#/films" else n > 0), f"{n} {errs[:3]}")
+        bad = page.evaluate("""async ([slugs, ups]) => { const bad = [], see = async (h, sel) => { location.hash = h; await new Promise(r => setTimeout(r, 12)); if (!document.querySelector(sel)) bad.push(h) };
+            for (const s of slugs) { await see("#/film/" + s, ".film-page .grid"); await see("#/scene/" + s + "/" + LIBRARY.films.find(f => f.slug === s).scenes[0].id, "#detail .d-body"); SP.filmBrief(s); }
+            for (const u of ups) await see("#/scene/uploads/" + u, "#detail .d-body");
+            return bad }""", [shown, list(ups)])
+        errs[:] = [e for e in errs if not re.search(r"reading '(paused|play)'", e)]   # (a scene's video that starts as its page is left: nobody leaves one this fast)
+        said = [(made.get(b.split("/")[2]) or ups.get(b.split("/")[-1])) for b in bad]
+        check("and so do each film's page, its first scene, its brief and each upload", not bad and not errs, f"{len(bad)} {said[:5]} {errs[:5]}")
+        page.evaluate("s => { location.hash = '#/film/' + s }", length)
+        page.wait_for_selector(".lfp-meta", timeout=10000)
+        got = page.evaluate("() => [document.querySelector('.lfp-meta').textContent, !!document.querySelector('.lfp-dur')]")
+        check("a film whose length is no number says its length is unknown", "length unknown" in got[0] and not got[1], str(got))
     finally:
         page.close()
         server.terminate()
@@ -2639,6 +2688,7 @@ def main():
             markup_in_the_library(browser, tmp, env)
             names_that_read_like_script(browser, tmp, env)
             markup_in_a_breakdown(browser, tmp, env)
+            odd_shapes_in_the_library(browser, tmp, env)
             plugin_seams(browser, tmp, env)
             browser.close()
 

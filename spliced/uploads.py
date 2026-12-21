@@ -42,7 +42,7 @@ def load(show=False):
         return paths.to_change(INDEX, lambda d: isinstance(d.get("items"), list)) or new
     try:
         with open(INDEX, encoding="utf-8") as f:
-            d = json.load(f)
+            d = json.load(f, **paths.READ)
         if isinstance(d, dict) and isinstance(d.get("items"), list):
             return d
         paths.odd("library/uploads/uploads.json", "it isn't a list of uploads, so none of it shows")
@@ -54,7 +54,7 @@ def load(show=False):
 
 
 def _entry(d, uid):
-    return next((x for x in d["items"] if isinstance(x, dict) and x.get("id") == uid), None)
+    return next((x for x in d["items"] if isinstance(x, dict) and paths.as_id(x.get("id")) == uid), None)
 
 
 def save(d):
@@ -68,15 +68,23 @@ def save(d):
     trash.seen("uploads", raw.encode())
 
 
+TEXTS, LISTS = ("title", "note", "source", "kind", "file", "added"), ("subject", "camera", "motion", "type_treatment", "production", "palette")
+
+
 def items():
-    """The uploads as the app and the commands read them. uploads.json may be anybody's (a teammate's, an AI's), so each is
-    held to its shape: one whose id isn't an id is left out, a size or a length that isn't a number is none. The file stays as it is."""
-    num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-    lists = lambda d, ks: {k: d[k] if isinstance(d[k], list) else [] for k in ks if k in d}
-    return [{**x, **{k: num(x[k]) for k in ("width", "height", "duration") if k in x}, **lists(x, ("tags", "palette")),
-             **({"analysis": {**x["analysis"], **lists(x["analysis"], ("subject", "camera", "motion", "type_treatment", "production", "palette"))}}
-                if isinstance(x.get("analysis"), dict) else {})} for x in load(show=True)["items"]
-            if isinstance(x, dict) and paths.is_id(x.get("id"), "library/uploads/uploads.json")]
+    """The uploads as the app and the commands read them. uploads.json may be anybody's (a teammate's, an AI's), so each is held
+    to its shape: one whose id isn't an id is left out, and what is of the wrong kind is empty. The file stays as it is."""
+    text = lambda d, ks: {k: d[k] for k in ks if isinstance(d.get(k), str)}
+    num = lambda d, ks: {k: d[k] if paths.is_number(d[k]) and d[k] >= 0 else None for k in ks if k in d}
+    many = lambda d, ks: {k: [v for v in d[k] if isinstance(v, str)] if isinstance(d[k], list) else [] for k in ks if k in d}
+    out = []
+    for x in load(show=True)["items"]:
+        if not isinstance(x, dict) or not paths.is_id(paths.as_id(x.get("id")), "library/uploads/uploads.json"):
+            continue
+        a = x.get("analysis")
+        a = {**{k: v for k, v in a.items() if k not in ONE + TEXT}, **text(a, ONE + TEXT), **({"steal": 2} if "steal" in a and a["steal"] not in (1, 2, 3) else {}), **many(a, LISTS)} if isinstance(a, dict) else None
+        out.append({**x, "id": paths.as_id(x["id"]), **{k: "" for k in TEXTS}, **text(x, TEXTS), **num(x, ("width", "height", "duration")), **many(x, ("tags", "palette")), "analysis": a})
+    return out
 
 
 def keys():

@@ -22,6 +22,7 @@ const FILMS = {};
 const SCENES = [];
 for (const f of L.films) {
   FILMS[f.slug] = f;
+  if (!f.duration) { f.duration = f.scenes[f.scenes.length - 1].end; f.unsure = true; }   // (its breakdown says none: the timeline runs to the last scene)
   f.scenes.forEach((s, i) => {
     s.film = f.slug; s.key = `${f.slug}/${s.id}`; s.idx = i; s.added = f.added || "";
     s.text = [s.title, s.on_screen, s.how_it_moves, s.recreate, f.title, f.brand].join(" ").toLowerCase();
@@ -1486,7 +1487,7 @@ function renderDetail(s) {
   for (const x of f.scenes) bar.append(h(`<div class="seg-s ${x === s ? "cur" : ""}" style="left:${(x.start / f.duration) * 100}%;width:${((x.end - x.start) / f.duration) * 100}%"></div>`));
   const ph = h(`<div class="ph"></div>`); bar.append(ph);
   bar.dataset.film = f.slug;
-  d.append(bar, h(`<div class="filmbar-l"><span>0:00</span><span>${esc(f.scenes.length)} scenes in the film</span><span>${ts(f.duration)}</span></div>`));
+  d.append(bar, h(`<div class="filmbar-l"><span>0:00</span><span>${esc(f.scenes.length)} scenes in the film</span><span>${lengthOf(f, ts)}</span></div>`));
 
   const body = h(`<div class="d-body">
     <h2 class="d-title">${esc(s.title)}</h2>
@@ -1644,7 +1645,7 @@ function filmBrief(slug, choice = window.Profiles.NONE) {
     hf
       ? `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} kit ${film} --board "${board}" --profile ${asIs ? "none" : v} --format ${filmFormat(f)} (skip whichever already exists). Its STORYBOARD.md then has one frame per scene, in order, each naming its composition and the scene it borrows: build them in that order, each as long as its scene. Build plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`
       : `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} new ${film} --board "${board}" (skip whichever already exists). Build then plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`,
-    `The reference: ${f.file}, ${ts(f.duration)}, ${f.format || ""}${f.fps ? `, ${f.fps} fps` : ""}. Its breakdown: library/references/${slug}/breakdown.md. Each scene's frames: library/references/${slug}/scenes/<id>.jpg. Look at a scene's frames before building it.`,
+    `The reference: ${f.file}, ${lengthOf(f, ts)}, ${f.format || ""}${f.fps ? `, ${f.fps} fps` : ""}. Its breakdown: library/references/${slug}/breakdown.md. Each scene's frames: library/references/${slug}/scenes/<id>.jpg. Look at a scene's frames before building it.`,
     "", `# Film: ${f.title}`, "",
     f.summary || "",
     "", sig.palette?.length ? `**Palette:** ${sig.palette.map((p) => `${p.hex}${p.name ? ` (${p.name})` : ""}`).join(", ")}` : "",
@@ -1715,10 +1716,11 @@ function stopPreviews() {
 }
 // a film's length as it is written on its picture: 0:34, 1:02
 const mmss = (d) => { const n = Math.round(d || 0); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
+const lengthOf = (f, how = mmss) => (f.unsure ? "length unknown" : how(f.duration));
 function filmPreview(f) {
   const picks = [...f.scenes].sort((a, b) => b.steal - a.steal || a.start - b.start).slice(0, 3).sort((a, b) => a.start - b.start);
   const segs = picks.map((s) => { const a = s.start + Math.min(0.15, (s.end - s.start) / 4); return { s, a, e: Math.min(s.end - 0.05, a + PREVIEW_SECONDS) }; });
-  const box = h(`<div class="film-media"><div class="fm-bars">${segs.map(() => "<i><b></b></i>").join("")}</div><span class="fm-tag"></span><span class="fm-dur">${mmss(f.duration)}</span></div>`);
+  const box = h(`<div class="film-media"><div class="fm-bars">${segs.map(() => "<i><b></b></i>").join("")}</div><span class="fm-tag"></span>${f.unsure ? "" : `<span class="fm-dur">${mmss(f.duration)}</span>`}</div>`);
   // poster: a clean frame from the middle of the best scene (cut by the toolbox server); the scene strip when opened from disk
   const best = [...f.scenes].sort((a, b) => b.steal - a.steal || a.start - b.start)[0];
   if (best) {
@@ -1820,12 +1822,12 @@ function renderFilm(slug) {
     <div class="lfp">
       <div class="lfp-left">
         <div class="lfp-hero" title="Click to play or pause; double-click for full screen"><video preload="metadata" playsinline src="${fileUrl(f.file)}"></video>
-          <button class="lfp-pp" data-a="play" title="Play" aria-label="Play">${icon("play")}</button><span class="lfp-dur">${mmss(f.duration)}</span></div>
+          <button class="lfp-pp" data-a="play" title="Play" aria-label="Play">${icon("play")}</button>${f.unsure ? "" : `<span class="lfp-dur">${mmss(f.duration)}</span>`}</div>
         <div class="bigbar" title="Drag to scrub. Click a scene to open it; shift-click copies the time"></div>
       </div>
       <div class="lfp-info">
         <h1>${esc(f.title)}</h1>
-        <div class="lfp-meta">${esc([f.brand, `${f.scenes.length} ${f.scenes.length === 1 ? "scene" : "scenes"}`, mmss(f.duration)].filter(Boolean).join(" · "))}</div>
+        <div class="lfp-meta">${esc([f.brand, `${f.scenes.length} ${f.scenes.length === 1 ? "scene" : "scenes"}`, lengthOf(f)].filter(Boolean).join(" · "))}</div>
         ${f.summary ? `<p class="summary">${esc(f.summary)}</p>` : ""}
         ${facts ? `<dl class="lfp-facts">${facts}</dl>` : ""}
         ${more.length ? `<details class="d-more lfp-sig"><summary title="Show the film's style signature">${icon("chevron-right")}Style signature</summary><dl>${more.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></details>` : ""}
@@ -1955,7 +1957,7 @@ function makeLikeSheet(f) {
     pb.innerHTML = profHtml();
     about.disabled = asIs;
     about.closest(".ml-about").classList.toggle("off", asIs);
-    $(".ml-hint", sheet).textContent = `${n} ${n === 1 ? "scene" : "scenes"}, ${ts(f.duration)}, ${asIs ? "in its own look." : `in ${P.get(prof)?.name || "your profile"}'s look.`}`;
+    $(".ml-hint", sheet).textContent = `${n} ${n === 1 ? "scene" : "scenes"}, ${lengthOf(f, ts)}, ${asIs ? "in its own look." : `in ${P.get(prof)?.name || "your profile"}'s look.`}`;
     go.innerHTML = byPlugin() ? `${icon("sparkles")}Make it` : `${icon("copy")}Copy prompt`;
     go.title = byPlugin() ? "Start the new film" : `Copy the prompt for ${SP.ai}: paste it to start the film`;
   };

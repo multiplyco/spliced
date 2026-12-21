@@ -974,8 +974,8 @@ function sceneMenu(anchor, s) {
     ...(f?.file && !s.upload ? [it("moment", "bookmark-plus", "Save this frame as a moment", "K"), it("time", "history", "Copy the exact time", "T")] : []),
   ];
   if (!s.upload && !s.own && f) items.push({ ...it("like", "sparkles", "Make one like its film…"), sep: true });
-  if (s.upload) items.push(...removeItem("upload", s.upload.id, "Remove from library…"));
-  else if (!s.own && f && f.slug !== "system-moves") items.push(...removeItem("film", f.slug, "Remove its film from the library…"));
+  if (s.upload) items.push(...removeItem({ kind: "upload", id: s.upload.id, file: s.upload.file }, "Remove from library…"));
+  else if (!s.own && f && f.slug !== "system-moves") items.push(...removeItem({ kind: "film", id: f.slug }, "Remove its film from the library…"));
   menu(anchor, items, (v) => {
     if (v === "fav") setRev(s.key, { fav: !rev(s.key).fav });
     else if (v === "open") location.hash = `#/scene/${s.key}`;
@@ -989,15 +989,15 @@ function sceneMenu(anchor, s) {
 }
 /* a menu's last item, taking a thing out of the library: nothing where nothing can be deleted here, and a quiet line saying
    why where a plug-in says this person can't (the "remove" slot in core.js) */
-function removeItem(kind, id, label) {
+function removeItem(thing, label) {
   if (!server || !SP.allows("delete")) return [];
-  const { no, why } = SP.removing({ kind, id });
+  const { no, why } = SP.removing(thing);
   if (no) return why ? [{ head: true, sep: true, cls: "about", html: esc(why) }] : [];
   return [{ value: "remove", sep: true, danger: true, html: `${icon("trash-2")}<span class="lbl">${esc(label)}</span>` }];
 }
 /* one upload to the trash, asked first: from its card's ⋯ and its own page's Delete */
 async function removeUpload(s) {
-  const x = s.upload, boards = Object.values(state.boards).filter((b) => b.items.some((it) => it.id === s.key)).length, { no, why, lines } = SP.removing({ kind: "upload", id: x.id });
+  const x = s.upload, boards = Object.values(state.boards).filter((b) => b.items.some((it) => it.id === s.key)).length, { no, why, lines } = SP.removing({ kind: "upload", id: x.id, file: x.file });
   if (no) { toast(why || "You can't remove this one"); return; }
   if (!(await SP.ask({ title: `Remove ${x.title} from the library?`, ok: "Remove", danger: true,
     text: [boards ? `${boards === 1 ? "A storyboard borrows" : `${boards} storyboards borrow`} it, and will show it as missing until it is back.` : "", ...lines,
@@ -1434,7 +1434,7 @@ function renderUploadDetail(s) {
       : `<div class="up-pending">${icon("loader")}<div><b>Being analysed</b><span>${SP.Ai} is reading it like a film scene: style, colours, motion and how we'd recreate it. It takes a minute or two.</span></div><button class="icon-btn sm ghost" data-a="analyse">Queue again</button></div>`}
     <div class="d-sec"><h5>Your tags</h5><input class="inl" data-k="tags" value="${esc((x.tags || []).join(", "))}" placeholder="e.g. kinetic type, grain, split screen" spellcheck="false"></div>
     <div class="d-sec"><h5>Source</h5><input class="inl" data-k="source" value="${esc(x.source || "")}" placeholder="Where it's from (a link or a name)" spellcheck="false">${/^https?:/.test(x.source || "") ? `<a class="up-src" href="${esc(x.source)}" target="_blank" rel="noopener">${icon("external-link")}Open</a>` : ""}</div>
-    <div class="up-acts">${x.analysis ? `<button class="icon-btn sm ghost" data-a="reanalyse" title="Analyse it again">${icon("rotate-cw")}Analyse again</button>` : ""}${SP.allows("finder") ? `<button class="icon-btn sm ghost" data-a="finder" title="Show the file in Finder">${icon("folder-open")}Show in Finder</button>` : ""}${SP.allows("delete") && !SP.removing({ kind: "upload", id: x.id }).no ? `<button class="icon-btn sm ghost danger" data-a="del" title="Move it to the trash. Asks first">${icon("trash-2")}Delete</button>` : ""}</div>
+    <div class="up-acts">${x.analysis ? `<button class="icon-btn sm ghost" data-a="reanalyse" title="Analyse it again">${icon("rotate-cw")}Analyse again</button>` : ""}${SP.allows("finder") ? `<button class="icon-btn sm ghost" data-a="finder" title="Show the file in Finder">${icon("folder-open")}Show in Finder</button>` : ""}${SP.allows("delete") && !SP.removing({ kind: "upload", id: x.id, file: x.file }).no ? `<button class="icon-btn sm ghost danger" data-a="del" title="Move it to the trash. Asks first">${icon("trash-2")}Delete</button>` : ""}</div>
     <div class="nav-row">${prev ? `<a href="#/scene/${prev.key}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${next.key}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div></div>`);
   d.append(body);
   body.querySelectorAll("[data-k]").forEach((el) => {
@@ -1929,7 +1929,7 @@ function filmScenes(slug) { ui.filters = { film: new Set([slug]) }; ui.q = ""; u
 /* a reference film's menu: on its card in Films, and its page's ⋯ (where the page's own buttons make and copy) */
 function filmMenu(anchor, f, onPage = false) {
   if (menuJustClosed(anchor)) return;
-  const own = f.slug !== "system-moves", rm = own ? removeItem("film", f.slug, "Remove from library…") : [];
+  const own = f.slug !== "system-moves", rm = own ? removeItem({ kind: "film", id: f.slug }, "Remove from library…") : [];
   const items = [
     ...(onPage || !own ? [] : [{ value: "make", html: `${icon("sparkles")}<span class="lbl">Make one like this…</span>` },
       ...(server ? [{ value: "profile", html: `${icon("palette")}<span class="lbl">Make a profile from this film…</span>` }] : [])]),

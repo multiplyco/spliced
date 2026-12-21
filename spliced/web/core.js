@@ -91,10 +91,10 @@ window.SP = {
                       kind is "film" (a reference film, id its slug), "profile" (id its slug) or "styles" (the
                       library's STYLES.md, id ""); where is "card" (a film's card in Films, a profile's in Profiles)
                       or "page" (its page's heading, and the Styles view's). SP.who(...) is what the app calls
-     "remove"         fn({kind, id}) -> {line} for a sentence in the dialog that asks before the person removes a thing from
+     "remove"         fn({kind, id, file}) -> {line} for a sentence in the dialog that asks before the person removes a thing from
                       the library ("Your team loses it too"), {no: "why"} when this person can't remove it: it isn't offered,
                       and the thing's menu says why in a quiet line ({no: true} says nothing), or null. kind is "upload" (id
-                      its id) or "film" (a reference film, id its slug). Only what a person clicks asks it: what an AI asks
+                      its id, file its project path) or "film" (a reference film, id its slug). Only what a person clicks asks it: what an AI asks
                       to delete goes to its card (asks.js), whatever this says. SP.removing(...) is what the app calls
      "asks"           fn(card) -> true when the plug-in shows the card of what the person's AI asked to delete (asks.js) in
                       a place of its own (its chat); else it floats over the app. card is null when nothing waits
@@ -145,7 +145,7 @@ SP.who = (spec) => {
   w.append(...els);
   return w;
 };
-/* SP.removing({kind, id}): what the "remove" slot says about removing a thing: {no, why, lines}. */
+/* SP.removing({kind, id, file}): what the "remove" slot says about removing a thing: {no, why, lines}. */
 SP.removing = (spec) => {
   const out = { no: false, why: "", lines: [] };
   for (const fn of SP.slots("remove")) {

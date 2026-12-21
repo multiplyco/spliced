@@ -668,7 +668,7 @@ def removing(browser, tmp, env):
         page.keyboard.press("Escape")
         page.wait_for_selector(".pf-dialog", state="detached", timeout=3000)
         check("Delete on its page asks the same, with the plug-in's sentence, and Esc closes only the question",
-              "Remove A gradient from the library?" in a["text"] and "The stand-in loses upload f1x7u0 too." in a["text"] and there() and page.evaluate("() => document.body.classList.contains('detail-open')"), str(a))
+              "Remove A gradient from the library?" in a["text"] and "The stand-in loses upload library/uploads/fixture-look-f1x7u0.png too." in a["text"] and there() and page.evaluate("() => document.body.classList.contains('detail-open')"), str(a))
         page.click('#detail [data-a="del"]')
         page.click('.pf-dialog [data-a="yes"]')
         page.wait_for_function("() => /A gradient is in the trash/.test(document.getElementById('toast').textContent)", timeout=8000)

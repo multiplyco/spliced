@@ -697,13 +697,22 @@ def odd_shapes_in_the_library(browser, tmp, env):
             page.wait_for_timeout(300)
             n = page.evaluate("s => document.querySelectorAll(s).length", sel)
             check(f"{view} shows them all, with no error", not errs and (n >= len(shown) if view == "#/films" else n > 0), f"{n} {errs[:3]}")
+        # (one of each kind: films whose wrong field comes out of the server the same open the same way)
+        kinds = {}
+        for f in get(base + "/api/library")["films"]:
+            kinds.setdefault(json.dumps({k: str(v).replace(f["slug"], "<slug>") for k, v in f.items() if k not in ("slug", "title")}, sort_keys=True), f["slug"])
+        each = {}
+        for slug, (field, _) in sorted(made.items()):   # (and one for each field that is wrong: a scene's own may not show in the list)
+            if slug in shown:
+                each.setdefault(field, slug)
+        some = sorted(set(kinds.values()) | set(each.values()) | {"demo-two", length})
         bad = page.evaluate("""async ([slugs, ups]) => { const bad = [], see = async (h, sel) => { location.hash = h; await new Promise(r => setTimeout(r, 12)); if (!document.querySelector(sel)) bad.push(h) };
             for (const s of slugs) { await see("#/film/" + s, ".film-page .grid"); await see("#/scene/" + s + "/" + LIBRARY.films.find(f => f.slug === s).scenes[0].id, "#detail .d-body"); SP.filmBrief(s); }
             for (const u of ups) await see("#/scene/uploads/" + u, "#detail .d-body");
-            return bad }""", [shown, list(ups)])
+            return bad }""", [some, list(ups)])
         errs[:] = [e for e in errs if not re.search(r"reading '(paused|play)'", e)]   # (a scene's video that starts as its page is left: nobody leaves one this fast)
         said = [(made.get(b.split("/")[2]) or ups.get(b.split("/")[-1])) for b in bad]
-        check("and so do each film's page, its first scene, its brief and each upload", not bad and not errs, f"{len(bad)} {said[:5]} {errs[:5]}")
+        check("and so do the page, first scene and brief of each kind of film, and each upload", len(some) > 20 and not bad and not errs, f"{len(bad)} of {len(some)} {said[:5]} {errs[:5]}")
         page.evaluate("() => { location.hash = '#/profiles' }")
         page.wait_for_selector(".pf-card", timeout=30000)
         page.wait_for_timeout(300)

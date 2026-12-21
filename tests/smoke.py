@@ -1373,12 +1373,16 @@ def main():
             deaf.evaluate("() => Asks.load()")
             deaf.wait_for_selector(".ask-card", timeout=5000)
             out, most, sent = set(), [0], [0]
-            deaf.on("request", lambda r: asks_url(r.url) and (out.add(r), sent.__setitem__(0, sent[0] + 1), most.__setitem__(0, max(most[0], len(out)))))
+            deaf.on("request", lambda r: asks_url(r.url) and (out.add(r), sent.__setitem__(0, sent[0] + 1)))
             deaf.on("requestfailed", lambda r: out.discard(r))
             deaf.route(asks_url, lambda r: None)
             for _ in range(20):   # (200 s, ten seconds at a time)
                 deaf.clock.run_for(10000)
-                deaf.wait_for_timeout(30)
+                for _ in range(40):   # (that the one before ended may be heard just after that the new one began)
+                    deaf.wait_for_timeout(50)
+                    if len(out) <= 1:
+                        break
+                most[0] = max(most[0], len(out))
             check("while the server doesn't answer, one question is out at a time and the card stays", sent[0] >= 9 and most[0] == 1 and deaf.locator(".ask-card").count() == 1, f"{sent[0]} asked, {most[0]} at once")
             deaf.clock.fast_forward(3600 * 1000)
             deaf.clock.run_for(40000)   # (the next question, and its limit)

@@ -34,11 +34,27 @@ VIDEO = (".mp4", ".mov", ".webm", ".m4v")
 MAX = 95e6  # GitHub refuses files over 100 MB
 
 
-def load():
+def load(show=False):
+    """uploads.json, to change it and save it again: one that can't be understood is refused (paths.to_change). show: only to
+    show, so then there are none."""
+    new = {"_note": "Uploaded references (uploads.py). Files sit next to this; ids are Spliced's uploads/<id>.", "items": []}
+    if not show:
+        return paths.to_change(INDEX, lambda d: isinstance(d.get("items"), list)) or new
     try:
-        return json.load(open(INDEX))
-    except (OSError, ValueError):
-        return {"_note": "Uploaded references (uploads.py). Files sit next to this; ids are Spliced's uploads/<id>.", "items": []}
+        with open(INDEX, encoding="utf-8") as f:
+            d = json.load(f, **paths.READ)
+        if isinstance(d, dict) and isinstance(d.get("items"), list):
+            return d
+        paths.odd("library/uploads/uploads.json", "it isn't a list of uploads, so none of it shows")
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, RecursionError) as e:
+        paths.odd("library/uploads/uploads.json", f"it can't be read ({type(e).__name__}), so none of it shows")
+    return new
+
+
+def _entry(d, uid):
+    return next((x for x in d["items"] if isinstance(x, dict) and paths.as_id(x.get("id")) == uid), None)
 
 
 def save(d):
@@ -52,8 +68,23 @@ def save(d):
     trash.seen("uploads", raw.encode())
 
 
+TEXTS, LISTS = ("title", "note", "source", "kind", "file", "added"), ("subject", "camera", "motion", "type_treatment", "production", "palette")
+
+
 def items():
-    return load()["items"]
+    """The uploads as the app and the commands read them. uploads.json may be anybody's (a teammate's, an AI's), so each is held
+    to its shape: one whose id isn't an id is left out, and what is of the wrong kind is empty. The file stays as it is."""
+    text = lambda d, ks: {k: d[k] for k in ks if isinstance(d.get(k), str)}
+    num = lambda d, ks: {k: d[k] if paths.is_number(d[k]) and d[k] >= 0 else None for k in ks if k in d}
+    many = lambda d, ks: {k: [v for v in d[k] if isinstance(v, str)] if isinstance(d[k], list) else [] for k in ks if k in d}
+    out = []
+    for x in load(show=True)["items"]:
+        if not isinstance(x, dict) or not paths.is_id(paths.as_id(x.get("id")), "library/uploads/uploads.json"):
+            continue
+        a = x.get("analysis")
+        a = {**{k: v for k, v in a.items() if k not in ONE + TEXT}, **text(a, ONE + TEXT), **({"steal": 2} if "steal" in a and a["steal"] not in (1, 2, 3) else {}), **many(a, LISTS)} if isinstance(a, dict) else None
+        out.append({**x, "id": paths.as_id(x["id"]), **{k: "" for k in TEXTS}, **text(x, TEXTS), **num(x, ("width", "height", "duration")), **many(x, ("tags", "palette")), "analysis": a})
+    return out
 
 
 def keys():
@@ -85,6 +116,7 @@ def slug(s, n=32):
 
 def _store(data, filename, title="", note="", tags=None, source="", by="person"):
     """Write an upload's file and return its entry, not yet in the index."""
+    load()   # (refused before its file is written)
     kind = kind_of(filename)
     if not kind:
         raise ValueError("upload an image (png, jpg, webp, avif, svg), a GIF or a clip (mp4, mov, webm)")
@@ -151,7 +183,7 @@ def add_url(url, **kw):
 
 def update(uid, patch):
     d = load()
-    it = next((x for x in d["items"] if x["id"] == uid), None)
+    it = _entry(d, uid)
     if not it:
         raise KeyError(f"no upload {uid}")
     for k, v in patch.items():
@@ -169,7 +201,7 @@ def remove(uid, by="someone"):
     """Take an upload out of the library, to the project's trash (trash.py). Its entry, with `trash`: the id to restore it by."""
     import trash
     d = load()
-    it = next((x for x in d["items"] if x["id"] == uid), None)
+    it = _entry(d, uid)
     if not it:
         raise KeyError(f"no upload {uid}")
     at = d["items"].index(it)
@@ -292,7 +324,7 @@ def set_analysis(uid, a):
     if errs:
         raise ValueError("; ".join(errs))
     d = load()
-    it = next((x for x in d["items"] if x["id"] == uid), None)
+    it = _entry(d, uid)
     if not it:
         raise KeyError(f"no upload {uid}")
     if not it.get("palette"):
@@ -308,7 +340,7 @@ def set_analysis(uid, a):
 
 def clear_analysis(uid):
     d = load()
-    it = next((x for x in d["items"] if x["id"] == uid), None)
+    it = _entry(d, uid)
     if not it:
         raise KeyError(f"no upload {uid}")
     it.pop("analysis", None); it.pop("analysed", None)

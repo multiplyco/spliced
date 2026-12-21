@@ -438,10 +438,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, {"results": skillstore.search(parse_qs(url.query).get("q", [""])[0])})
             except skillstore.Refused as e:
                 return self._json(502, {"error": str(e)})
-        skm = re.fullmatch(r"/api/skill/([a-z0-9][a-z0-9-]{0,63})", url.path)
+        skm = re.fullmatch(r"/api/skill/([^/]+)", url.path)
         if skm:
             try:
-                return self._json(200, skillstore.detail(ROOT, skm.group(1)))
+                return self._json(200, skillstore.detail(ROOT, unquote(skm.group(1))))
             except KeyError:
                 return self._json(404, {"error": "There is no skill of that name here"})
         if url.path == "/api/connect":  # the Connect your AI sheet: what is connected now (connect.py, skillset.py)
@@ -1139,6 +1139,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     uploads.clear_analysis(uid)
                 except KeyError:
                     pass
+                except ValueError as e:   # (the list can't be understood: paths.to_change)
+                    return self._json(400, {"error": str(e)})
             return self._json(200, {"job": importer.add_uploads_job(), "pending": len(uploads.pending())})
         if self.path == "/api/uploads/url":
             # An image, GIF or clip by its link: {url, title?, note?}
@@ -1578,10 +1580,14 @@ def library_changed():
 
 
 def library_is_stale():
-    """True when the library index is missing, or older than a breakdown, STYLES.md or TAXONOMY.md."""
+    """True when the library index is missing, older than a breakdown, STYLES.md or TAXONOMY.md, or from before its
+    films were held to their shape (paths.LIBRARY_FORMAT)."""
     try:
         built = os.path.getmtime(DATA_JS)
-    except FileNotFoundError:
+        with open(DATA_JS) as f:
+            if json.load(f).get("format") != paths.LIBRARY_FORMAT:
+                return True
+    except (OSError, ValueError, AttributeError):
         return True
     src = [paths.STYLES, paths.TAXONOMY]
     if os.path.isdir(paths.REFS):

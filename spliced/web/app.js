@@ -22,6 +22,7 @@ const FILMS = {};
 const SCENES = [];
 for (const f of L.films) {
   FILMS[f.slug] = f;
+  if (!f.duration) { f.duration = f.scenes[f.scenes.length - 1].end; f.unsure = true; }   // (its breakdown says none: the timeline runs to the last scene)
   f.scenes.forEach((s, i) => {
     s.film = f.slug; s.key = `${f.slug}/${s.id}`; s.idx = i; s.added = f.added || "";
     s.text = [s.title, s.on_screen, s.how_it_moves, s.recreate, f.title, f.brand].join(" ").toLowerCase();
@@ -732,6 +733,8 @@ function route() {
   const view = parts[0] || SP.home();   // (no address: the view the app opens on, the Library unless a plug-in's view asked)
   return { view, parts, qs: qs || "" };
 }
+// a film's or a scene's name as it is, from its place in an address (the browser writes a space or an å as %20, %C3%A5)
+const named = (p) => String(p ?? "").replace(/(%[0-9a-f]{2})+/gi, (x) => { try { return decodeURIComponent(x); } catch { return x; } });
 let trackedView = null;
 function onHash() {
   const r = route();
@@ -740,7 +743,7 @@ function onHash() {
     if (/^[a-z-]{1,24}$/.test(r.view)) SP.track("$pageview", { view: r.view, $current_url: `app://spliced/${r.view}`, $pathname: `/${r.view}` });
   }
   if (r.view === "scene") {
-    const s = BY_KEY[`${r.parts[1]}/${r.parts[2]}`];
+    const s = BY_KEY[`${named(r.parts[1])}/${named(r.parts[2])}`];
     if (!s) { location.hash = ui.base; return; }
     build.stop();
     const at = +new URLSearchParams(r.qs).get("t");
@@ -781,7 +784,7 @@ function renderBase(hash) {
   else if (view === "moments") renderMoments();
   else if (view === "moves") renderMoves();
   else if (view === "films") renderFilms();
-  else if (view === "film") renderFilm(parts[1]);
+  else if (view === "film") renderFilm(named(parts[1]));
   else if (view === "styles") renderStyles();
   else if (view === "settings") renderSettings();
   else if (view === "setup") window.SetupView.render($("#main"));
@@ -933,7 +936,7 @@ function card(s) {
     <div class="cap">
       <div class="title">${esc(s.title)}</div>
       ${s.upload ? `<div class="id"><span>Uploaded <span class="k">${esc(s.key)}</span></span><span>${s.upload.analysis ? "" : `<span class="up-ing" title="Being analysed">${icon("loader")}</span>`}${esc(s.upload.kind === "gif" ? "GIF" : s.upload.kind)}${s.upload.duration ? ` · ${s.upload.duration.toFixed(1)}s` : ""}</span></div>`
-        : `<div class="id"><span>${esc(f.brand)} <span class="k">${esc(s.film)}/${s.id}</span></span><span>${s.steal >= 3 ? `<span class="stars" title="Steal-worthy">★★★</span>` : ""}${tcCopy(ts(s.start), stampRange(s.key, s.start, s.end))} · ${(s.end - s.start).toFixed(1)}s</span></div>`}
+        : `<div class="id"><span>${esc(f.brand)} <span class="k">${esc(s.film)}/${esc(s.id)}</span></span><span>${s.steal >= 3 ? `<span class="stars" title="Steal-worthy">★★★</span>` : ""}${tcCopy(ts(s.start), stampRange(s.key, s.start, s.end))} · ${(s.end - s.start).toFixed(1)}s</span></div>`}
       <div class="lx">${s.on_screen ? `<p>${esc(s.on_screen)}</p>` : ""}<div class="lx-tags">${[s.role, s.world, ...(s.motion || []).slice(0, 3), s.transition_in].filter((v) => v && v !== "none").map((v) => `<span>${esc(v)}</span>`).join("")}</div></div>
     </div></article>`);
   const th = thumb(s);
@@ -1089,9 +1092,9 @@ function dropFilms(slugs) {
   if (ff) { for (const x of gone) ff.delete(x); if (!ff.size) delete ui.filters.film; }
   if (fpop) paintFpop();
   const r = route(), [bpath] = ui.base.replace(/^#\/?/, "").split("?"), base = bpath.split("/");
-  if (base[0] === "film" && gone.has(base[1])) ui.base = "#/films";
-  if (r.view === "scene" && gone.has(r.parts[1])) { location.hash = ui.base; return true; }   // (the view behind it is drawn again)
-  if (r.view === "film" && gone.has(r.parts[1])) { location.hash = "#/films"; return true; }
+  if (base[0] === "film" && gone.has(named(base[1]))) ui.base = "#/films";
+  if (r.view === "scene" && gone.has(named(r.parts[1]))) { location.hash = ui.base; return true; }   // (the view behind it is drawn again)
+  if (r.view === "film" && gone.has(named(r.parts[1]))) { location.hash = "#/films"; return true; }
   const grid = $(".grid.lib");
   if ($("#main").dataset.view === "scenes" && grid?._cards) {
     const keep = [];
@@ -1236,7 +1239,7 @@ function renderScenes() {
     main.append(e); return;
   }
   if (ui.coll && !coll) { main.append(h(`<div class="empty">There is no collection called ${esc(ui.coll)} now. <a href="#/scenes"><b>Back to the Library</b></a></div>`)); return; }
-  if (ui.coll && !coll.items.length) { main.append(h(`<div class="empty start"><b>Nothing in ${esc(ui.coll)} yet</b><p>In the Library, press ${icon("images")} on a scene, or drag it onto ${esc(ui.coll)} in the sidebar. In a scene, press <b>S</b>. Gather the scenes that share a look, then ask ${SP.ai} to make a film in it.</p></div>`)); return; }
+  if (ui.coll && !coll.items.length) { main.append(h(`<div class="empty start"><b>Nothing in ${esc(ui.coll)} yet</b><p>In the Library, press ${icon("images")} on a scene, or drag it onto ${esc(ui.coll)} in the sidebar. In a scene, press <b>S</b>. Gather the scenes that share a look, then ask ${esc(SP.ai)} to make a film in it.</p></div>`)); return; }
   if (!list.length) { main.append(h(`<div class="empty">No scene matches. <b>Clear a filter</b> or search for something broader.</div>`)); return; }
   viewOrder = list.map((x) => x.key);
   if (nf || ui.q) SP.context.set("library", { query: filtersToQuery(), shown: list.length });
@@ -1430,18 +1433,18 @@ function renderUploadDetail(s) {
   d.append(h(`<div class="player up-media">${x.kind === "video" ? `<video src="${fileUrl(x.file)}" controls autoplay muted loop playsinline></video>` : `<img alt="" src="${fileUrl(x.file)}">`}</div>`));
   const body = h(`<div class="d-body up-body">
     <input class="inl up-title" data-k="title" value="${esc(x.title)}" placeholder="Title" spellcheck="false">
-    <div class="d-film">Uploaded${x.added ? ` ${esc(x.added.slice(0, 10))}` : ""}<span>·</span>${esc(x.kind === "gif" ? "GIF" : x.kind)}${x.width ? `<span>·</span>${x.width}x${x.height}` : ""}${x.duration ? `<span>·</span>${x.duration.toFixed(1)}s` : ""}</div>
+    <div class="d-film">Uploaded${x.added ? ` ${esc(x.added.slice(0, 10))}` : ""}<span>·</span>${esc(x.kind === "gif" ? "GIF" : x.kind)}${x.width ? `<span>·</span>${esc(x.width)}x${esc(x.height)}` : ""}${x.duration ? `<span>·</span>${x.duration.toFixed(1)}s` : ""}</div>
     <div class="d-sec"><h5>What to take from it</h5><textarea class="inl" data-k="note" rows="2" placeholder="The move, the type, the colour, the pace: what we'd steal">${esc(x.note || "")}</textarea></div>
     ${x.analysis ? `${x.palette?.length ? `<div class="d-sec"><h5>Palette</h5><div class="swatches">${x.palette.map((c) => `<span class="sw" data-c="${esc(c)}"><i style="background:${esc(c)}"></i>${esc(c)}</span>`).join("")}</div></div>` : ""}
       <div class="d-sec"><h5>On screen</h5><p class="lead">${esc(x.analysis.on_screen || "")}</p></div>
       ${x.analysis.how_it_moves ? `<div class="d-sec"><h5>${x.kind === "image" ? "How it could move" : "How it moves"}</h5><p>${esc(x.analysis.how_it_moves)}</p></div>` : ""}
       <div class="d-sec"><h5>Recreate</h5><p>${esc(x.analysis.recreate || "")}</p></div>
       <div class="d-sec"><h5>Library tags</h5><div class="tagtable" id="up-tags"></div></div>`
-      : `<div class="up-pending">${icon("loader")}<div><b>Being analysed</b><span>${SP.Ai} is reading it like a film scene: style, colours, motion and how we'd recreate it. It takes a minute or two.</span></div><button class="icon-btn sm ghost" data-a="analyse">Queue again</button></div>`}
+      : `<div class="up-pending">${icon("loader")}<div><b>Being analysed</b><span>${esc(SP.Ai)} is reading it like a film scene: style, colours, motion and how we'd recreate it. It takes a minute or two.</span></div><button class="icon-btn sm ghost" data-a="analyse">Queue again</button></div>`}
     <div class="d-sec"><h5>Your tags</h5><input class="inl" data-k="tags" value="${esc((x.tags || []).join(", "))}" placeholder="e.g. kinetic type, grain, split screen" spellcheck="false"></div>
     <div class="d-sec"><h5>Source</h5><input class="inl" data-k="source" value="${esc(x.source || "")}" placeholder="Where it's from (a link or a name)" spellcheck="false">${/^https?:/.test(x.source || "") ? `<a class="up-src" href="${esc(x.source)}" target="_blank" rel="noopener">${icon("external-link")}Open</a>` : ""}</div>
     <div class="up-acts">${x.analysis ? `<button class="icon-btn sm ghost" data-a="reanalyse" title="Analyse it again">${icon("rotate-cw")}Analyse again</button>` : ""}${SP.allows("finder") ? `<button class="icon-btn sm ghost" data-a="finder" title="Show the file in Finder">${icon("folder-open")}Show in Finder</button>` : ""}<button class="icon-btn sm ghost danger" data-a="del" title="Move it to the trash. Asks first" hidden>${icon("trash-2")}Delete</button></div>
-    <div class="nav-row">${prev ? `<a href="#/scene/${prev.key}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${next.key}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div></div>`);
+    <div class="nav-row">${prev ? `<a href="#/scene/${esc(prev.key)}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${esc(next.key)}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div></div>`);
   d.append(body);
   body.querySelectorAll("[data-k]").forEach((el) => {
     let t1; el.oninput = () => { clearTimeout(t1); t1 = setTimeout(() => saveUpload(x, { [el.dataset.k]: el.value }), 600); };
@@ -1484,7 +1487,7 @@ function renderDetail(s) {
   const sameFile = video && videoFile === f.file && d.contains(video);
   const i = f.scenes.indexOf(s), prev = f.scenes[i - 1], next = f.scenes[i + 1];
   d.innerHTML = "";
-  d.append(h(`<div class="d-top"><button class="id" data-a="id" title="Copy the scene ID"><b>${esc(s.film)}</b>/${s.id}</button>
+  d.append(h(`<div class="d-top"><button class="id" data-a="id" title="Copy the scene ID"><b>${esc(s.film)}</b>/${esc(s.id)}</button>
     <div class="review" id="review"></div>
     <span class="brief-slot"></span>
     <span class="d-nav"><button class="icon-btn sm sq ghost" data-a="prev" title="Previous (${esc(KB.get("prev").map(KB.label).join(" or "))})">${icon("chevron-up")}</button><button class="icon-btn sm sq ghost" data-a="next" title="Next (${esc(KB.get("next").map(KB.label).join(" or "))})">${icon("chevron-down")}</button></span>
@@ -1516,11 +1519,11 @@ function renderDetail(s) {
   for (const x of f.scenes) bar.append(h(`<div class="seg-s ${x === s ? "cur" : ""}" style="left:${(x.start / f.duration) * 100}%;width:${((x.end - x.start) / f.duration) * 100}%"></div>`));
   const ph = h(`<div class="ph"></div>`); bar.append(ph);
   bar.dataset.film = f.slug;
-  d.append(bar, h(`<div class="filmbar-l"><span>0:00</span><span>${esc(f.scenes.length)} scenes in the film</span><span>${ts(f.duration)}</span></div>`));
+  d.append(bar, h(`<div class="filmbar-l"><span>0:00</span><span>${esc(f.scenes.length)} scenes in the film</span><span>${lengthOf(f, ts)}</span></div>`));
 
   const body = h(`<div class="d-body">
     <h2 class="d-title">${esc(s.title)}</h2>
-    <div class="d-film">${s.own ? `<a href="#/studio/${esc(s.own.slug)}" title="Open this film in Studio">${esc(f.title)}</a><span>·</span>Beat ${s.own.n}<span>·</span>` : `<a href="#/film/${s.film}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
+    <div class="d-film">${s.own ? `<a href="#/studio/${esc(s.own.slug)}" title="Open this film in Studio">${esc(f.title)}</a><span>·</span>Beat ${s.own.n}<span>·</span>` : `<a href="#/film/${esc(s.film)}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
     <textarea class="inl d-note" id="note" rows="1" title="Your note on this scene. It is saved as you type and goes into the brief you copy" placeholder="Add a note: what to steal, what to change"></textarea>
     ${(s.moves || []).length ? `<div class="d-sec"><h5>Signature move</h5><p class="lead">${s.moves.map(esc).join(" · ")}</p></div>` : ""}
     ${s.own ? `${s.on_screen ? `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>` : ""}
@@ -1533,7 +1536,7 @@ function renderDetail(s) {
     <div class="pin-slot"></div>
     ${s.palette?.length ? `<div class="d-sec"><h5>Palette</h5><div class="swatches">${s.palette.map((c) => `<span class="sw" data-c="${esc(c)}"><i style="background:${esc(c)}"></i>${esc(c)}</span>`).join("")}</div></div>` : ""}
     <details class="d-more"><summary>${icon("chevron-right")}Details<span>tags, camera, pace, energy</span></summary><div class="tagtable" id="tagtable"></div></details>
-    <div class="nav-row">${prev ? `<a href="#/scene/${prev.key}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${next.key}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div>
+    <div class="nav-row">${prev ? `<a href="#/scene/${esc(prev.key)}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${esc(next.key)}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div>
   </div>`);
   d.append(body);
   $(".pin-slot", body).replaceWith(window.Profiles.pinRow(s.key));
@@ -1659,10 +1662,10 @@ function filmFormat(f) {   // a new HyperFrames film's WIDTHxHEIGHT, from the re
 function filmBrief(slug, choice = window.Profiles.NONE) {
   const P = window.Profiles, v = P.resolve(choice), asIs = v === P.NONE, prof = asIs ? null : P.get(v);
   const f = FILMS[slug]; if (!f) return "";
-  const sig = f.style_signature || {}, board = asIs ? `Study: ${f.title}` : `${f.title}, in ${prof.name}`, film = `${slug}-${asIs ? "study" : v}`.slice(0, 48);
+  const sig = f.style_signature || {}, board = asIs ? `Study: ${f.title}` : `${f.title}, in ${prof.name}`, film = `${slug.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "film"}-${asIs ? "study" : v}`.slice(0, 48).replace(/-+$/, "");
   const tempo = f.tempo ? [[f.tempo.bpm && `${Math.round(f.tempo.bpm)} bpm`, f.tempo.avg_shot_s && `a cut every ${f.tempo.avg_shot_s}s on average`].filter(Boolean).join(", "), f.tempo.notes].filter(Boolean).join(". ") : "";
   const hf = SPLICED.engine === "hyperframes", skill = hf ? "/make-film-hf" : "/make-film", where = hf ? "as a HyperFrames film written as code" : "in remotion/";
-  const boardCmd = `${SP.cmd("board")} new "${board}" --from-film ${slug}${asIs ? "" : ` --style ${v} --motion ${prof.motion.base}`}`;
+  const boardCmd = `${SP.cmd("board")} new --from-film=${SP.q(slug)}${asIs ? "" : ` --style=${SP.q(v)} --motion=${SP.q(prof.motion.base)}`} -- ${SP.q(board)}`;   // (-- : the title may begin with a dash)
   return [
     ...(asIs ? [
       `${skill} Recreate the reference film "${f.title}" (${f.brand}) as closely as you can, ${where}.`,
@@ -1672,9 +1675,9 @@ function filmBrief(slug, choice = window.Profiles.NONE) {
       `Keep its structure: the same scenes in the same order, each the same length, with the same choreography, cuts and pacing. Change its look to the profile's: read \`${SP.cmd("profile", "show", v)}\` first; its palette, type, stage, rules and motion (built on \`${prof.motion.base}\`) replace the film's.${hf ? ` Follow "A film from a reference" in the ${skill.slice(1)} skill.` : ""}`,
     ]),
     hf
-      ? `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} kit ${film} --board "${board}" --profile ${asIs ? "none" : v} --format ${filmFormat(f)} (skip whichever already exists). Its STORYBOARD.md then has one frame per scene, in order, each naming its composition and the scene it borrows: build them in that order, each as long as its scene. Build plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`
-      : `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} new ${film} --board "${board}" (skip whichever already exists). Build then plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`,
-    `The reference: ${f.file}, ${ts(f.duration)}, ${f.format || ""}${f.fps ? `, ${f.fps} fps` : ""}. Its breakdown: library/references/${slug}/breakdown.md. Each scene's frames: library/references/${slug}/scenes/<id>.jpg. Look at a scene's frames before building it.`,
+      ? `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} kit ${film} --board=${SP.q(board)} --profile ${asIs ? "none" : v} --format ${filmFormat(f)} (skip whichever already exists). Its STORYBOARD.md then has one frame per scene, in order, each naming its composition and the scene it borrows: build them in that order, each as long as its scene. Build plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`
+      : `Set it up so Spliced pairs every beat with its scene: ${boardCmd}, then ${SP.cmd("film")} new ${film} --board=${SP.q(board)} (skip whichever already exists). Build then plays each beat beside the scene it ${asIs ? "recreates" : "rebuilds"}; compare them with ${SP.cmd("film")} sheet ${film} --beat <id> and fix what differs before marking a beat review.`,
+    `The reference: ${f.file}, ${lengthOf(f, ts)}, ${f.format || ""}${f.fps ? `, ${f.fps} fps` : ""}. Its breakdown: library/references/${slug}/breakdown.md. Each scene's frames: library/references/${slug}/scenes/<id>.jpg. Look at a scene's frames before building it.`,
     "", `# Film: ${f.title}`, "",
     f.summary || "",
     "", sig.palette?.length ? `**Palette:** ${sig.palette.map((p) => `${p.hex}${p.name ? ` (${p.name})` : ""}`).join(", ")}` : "",
@@ -1722,7 +1725,7 @@ function renderMoves() {
   const box = h(`<div class="moves"></div>`);
   list.forEach((m, i) => {
     const el = h(`<div class="move" style="animation-delay:${Math.min(i, 20) * 20}ms"><h3>${esc(m.name)}</h3>
-      <div class="from"><a href="#/film/${m.f.slug}">${esc(m.f.title)}</a> · ${esc(m.f.brand)}</div>
+      <div class="from"><a href="#/film/${esc(m.f.slug)}">${esc(m.f.title)}</a> · ${esc(m.f.brand)}</div>
       <p>${esc(m.description)}</p><div class="scenes"></div>${m.recreate ? `<details class="rec"><summary>Recreate</summary><p>${esc(m.recreate)}</p></details>` : ""}</div>`);
     const sc = $(".scenes", el);
     for (const id of m.scenes || []) {
@@ -1745,10 +1748,11 @@ function stopPreviews() {
 }
 // a film's length as it is written on its picture: 0:34, 1:02
 const mmss = (d) => { const n = Math.round(d || 0); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
+const lengthOf = (f, how = mmss) => (f.unsure ? "length unknown" : how(f.duration));
 function filmPreview(f) {
   const picks = [...f.scenes].sort((a, b) => b.steal - a.steal || a.start - b.start).slice(0, 3).sort((a, b) => a.start - b.start);
   const segs = picks.map((s) => { const a = s.start + Math.min(0.15, (s.end - s.start) / 4); return { s, a, e: Math.min(s.end - 0.05, a + PREVIEW_SECONDS) }; });
-  const box = h(`<div class="film-media"><div class="fm-bars">${segs.map(() => "<i><b></b></i>").join("")}</div><span class="fm-tag"></span><span class="fm-dur">${mmss(f.duration)}</span></div>`);
+  const box = h(`<div class="film-media"><div class="fm-bars">${segs.map(() => "<i><b></b></i>").join("")}</div><span class="fm-tag"></span>${f.unsure ? "" : `<span class="fm-dur">${mmss(f.duration)}</span>`}</div>`);
   // poster: a clean frame from the middle of the best scene (cut by the toolbox server); the scene strip when opened from disk
   const best = [...f.scenes].sort((a, b) => b.steal - a.steal || a.start - b.start)[0];
   if (best) {
@@ -1763,7 +1767,7 @@ function filmPreview(f) {
   let v = null, k = 0, raf = 0, hoverT = 0;
   const paint = () => {
     const g = segs[k]; if (!g || !v) return;
-    tag.innerHTML = tcCopy(`${g.s.id} · ${ts(v.currentTime)}`, stampAt(g.s.key, v.currentTime, f.fps || 30, g.s.start), "Click to copy the time with the scene ID");
+    tag.innerHTML = tcCopy(`${esc(g.s.id)} · ${ts(v.currentTime)}`, stampAt(g.s.key, v.currentTime, f.fps || 30, g.s.start), "Click to copy the time with the scene ID");
     tag.title = g.s.title;
     bars.forEach((b, j) => (b.style.width = j < k ? "100%" : j > k ? "0%" : `${clampN((v.currentTime - g.a) / (g.e - g.a), 0, 1) * 100}%`));
   };
@@ -1850,12 +1854,12 @@ function renderFilm(slug) {
     <div class="lfp">
       <div class="lfp-left">
         <div class="lfp-hero" title="Click to play or pause; double-click for full screen"><video preload="metadata" playsinline src="${fileUrl(f.file)}"></video>
-          <button class="lfp-pp" data-a="play" title="Play" aria-label="Play">${icon("play")}</button><span class="lfp-dur">${mmss(f.duration)}</span></div>
+          <button class="lfp-pp" data-a="play" title="Play" aria-label="Play">${icon("play")}</button>${f.unsure ? "" : `<span class="lfp-dur">${mmss(f.duration)}</span>`}</div>
         <div class="bigbar" title="Drag to scrub. Click a scene to open it; shift-click copies the time"></div>
       </div>
       <div class="lfp-info">
         <h1>${esc(f.title)}</h1>
-        <div class="lfp-meta">${esc([f.brand, `${f.scenes.length} ${f.scenes.length === 1 ? "scene" : "scenes"}`, mmss(f.duration)].filter(Boolean).join(" · "))}</div>
+        <div class="lfp-meta">${esc([f.brand, `${f.scenes.length} ${f.scenes.length === 1 ? "scene" : "scenes"}`, lengthOf(f)].filter(Boolean).join(" · "))}</div>
         ${f.summary ? `<p class="summary">${esc(f.summary)}</p>` : ""}
         ${facts ? `<dl class="lfp-facts">${facts}</dl>` : ""}
         ${more.length ? `<details class="d-more lfp-sig"><summary title="Show the film's style signature">${icon("chevron-right")}Style signature</summary><dl>${more.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></details>` : ""}
@@ -1985,7 +1989,7 @@ function makeLikeSheet(f) {
     pb.innerHTML = profHtml();
     about.disabled = asIs;
     about.closest(".ml-about").classList.toggle("off", asIs);
-    $(".ml-hint", sheet).textContent = `${n} ${n === 1 ? "scene" : "scenes"}, ${ts(f.duration)}, ${asIs ? "in its own look." : `in ${P.get(prof)?.name || "your profile"}'s look.`}`;
+    $(".ml-hint", sheet).textContent = `${n} ${n === 1 ? "scene" : "scenes"}, ${lengthOf(f, ts)}, ${asIs ? "in its own look." : `in ${P.get(prof)?.name || "your profile"}'s look.`}`;
     go.innerHTML = byPlugin() ? `${icon("sparkles")}Make it` : `${icon("copy")}Copy prompt`;
     go.title = byPlugin() ? "Start the new film" : `Copy the prompt for ${SP.ai}: paste it to start the film`;
   };
@@ -2249,7 +2253,7 @@ function newCollection() {
 function collectionPrompt(name) {
   const c = state.collections[name];
   return [`Use my Spliced collection "${name}" as the look to aim for: ${c.items.length} scene${c.items.length === 1 ? "" : "s"} I gathered as inspiration.`,
-    `Read it with ${SP.cmd("board", "collection", name)} (each scene, what it shows and how it moves), and open a scene's breakdown with ${SP.cmd("board", "scene")} <id>.`,
+    `Read it with ${SP.cmd("board", "collection", SP.q(name))} (each scene, what it shows and how it moves), and open a scene's breakdown with ${SP.cmd("board", "scene")} <id>.`,
     `Its scenes: ${c.items.map((x) => x.t != null ? `${x.key} @ ${tsf(x.t)}` : x.key).join(", ")}.`].join("\n");
 }
 /* what a plug-in adds for a collection (SP.slot "collection.menu"): at the top of its ⋯ menu, and in ⌘K while it is on screen */
@@ -2487,7 +2491,7 @@ function renderStyles() {
   const main = $("#main");
   if (window.StylesView) { window.StylesView.render(main); return; } // styles.js: the visual Styles view
   main.innerHTML = "";
-  main.append(h(`<div class="prose">${L.styles_html}</div>`));
+  main.append(h(`<div class="prose"></div>`)); main.lastElementChild.append(SP.prose(L.styles_html));
 }
 
 /* ---------- keys ---------- */

@@ -220,7 +220,12 @@ class Commands(unittest.TestCase):
             env = mock.patch.dict(os.environ, {"SPLICED_RUNNER": "claude"})
             with env, mock.patch.dict(paths.CONFIG, {"agent": {}}):
                 self.assertEqual((runners.said(), runners.called()), ("the stand-in's AI", "Claude"), "who did a thing is still said by name")
-                for bad in ("", 7, "x" * 41, "two\nlines"):
+                for given, shown in (("<img src=x onerror=alert(1)>", "img src=x onerror=alert(1)"), ("two\nlines\x00\u202e", "two lines"), ("x" * 5000, "x" * 40)):
+                    with mock.patch.object(mod, "AI_NAME", given), mock.patch.dict(paths.CONFIG, {"agent": {}}):
+                        self.assertEqual(runners.said(), shown, "held to what a project's own name for it is")
+                        with mock.patch.dict(paths.CONFIG, {"agent": {"name": given}}):
+                            self.assertEqual((runners.said(), runners.called()), (shown, shown), "the same check")
+                for bad in ("", 7, "<\n>", ["x"]):
                     with mock.patch.object(mod, "AI_NAME", bad):
                         plugins._FAILED[:] = []
                         self.assertEqual(runners.said(), "Claude", bad)

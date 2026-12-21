@@ -18,17 +18,23 @@ import json, os, sys
 import paths
 
 
+def _config():
+    """spliced.json to change it: (its path, its text, what it holds). One that can't be understood is refused (paths.to_change)."""
+    path = os.path.join(paths.ROOT, paths.MARKER)
+    with open(path, encoding="utf-8", errors="replace") as f:
+        raw = f.read()
+    c = paths.to_change(path, lambda c: c.get("folders") is None or (isinstance(c["folders"], list) and all(isinstance(x, (str, dict)) for x in c["folders"]))) if raw.strip() else {}
+    return path, raw, c
+
+
 def _write_config(change):
     """Change spliced.json and write it back as it was laid out (its indent, its key order)."""
-    path = os.path.join(paths.ROOT, paths.MARKER)
-    with open(path) as f:
-        raw = f.read()
-    c = json.loads(raw) if raw.strip() else {}
+    path, raw, c = _config()
     lines = raw.splitlines()
     indent = len(lines[1]) - len(lines[1].lstrip()) if len(lines) > 1 and lines[1].strip() else 2
     change(c)
     tmp = path + ".tmp"
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8") as f:
         f.write(json.dumps(c, indent=indent or 2, ensure_ascii=False) + "\n")
     os.replace(tmp, path)
     paths.reload_folders(c)
@@ -45,6 +51,7 @@ def add(folder, name=""):
         raise ValueError(f"{folder!r} is outside the project")
     if os.path.exists(real) and not os.path.isdir(real):
         raise ValueError(f"{f} is a file, not a folder")
+    _config()   # (refused before the folder is made)
     os.makedirs(real, exist_ok=True)
     name = str(name or "").strip()
 

@@ -362,7 +362,7 @@ function profileLine() {
     : "Profile: none chosen. Ask me what it should look like, or follow the look of the scenes it borrows.";
 }
 const skill = () => ((window.SPLICED || {}).engine === "hyperframes" ? "/make-film-hf" : "/make-film");
-const q = (x) => JSON.stringify(x);
+const q = SP.q;
 function plan() {
   const br = board().brief || {};
   return [`# ${title()}`, "",
@@ -379,7 +379,7 @@ function layOutPrompt(about) {
 }
 function buildPrompt(film, title_) {
   return [
-    `${skill()} Build the film ${q(title_)} (${film.dir}/) from its storyboard. I have laid it out in Spliced: build the first version, one beat per scene, in this order.`,
+    `${skill()} Build the film ${JSON.stringify(title_)} (${film.dir}/) from its storyboard. I have laid it out in Spliced: build the first version, one beat per scene, in this order.`,
     plan(),
     `Time the scenes yourself. A scene that borrows one follows its look and motion (\`${SP.cmd("board")} scene <film/sNN>\`). \`${SP.cmd("film")} context ${film.slug}\` has the plan scene by scene.`,
     profileLine(),

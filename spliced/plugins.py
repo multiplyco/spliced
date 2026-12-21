@@ -39,8 +39,9 @@ is imported when a command, the server or the MCP server needs it, and may defin
       What the app calls the person's AI when it speaks to them ("Copy a prompt for your AI"), as it reads in the middle
       of a sentence; the app gives it a capital at the start of one. In place of "Claude", which the app says when the
       project has Claude read its imports: for a plug-in with an AI picker of its own, where that name may be the wrong
-      one. A project that names its AI itself (spliced.json "agent": {"name": ...}) keeps that name. Who did a thing is
-      still said by name (SP.whoName). With two plug-ins that name one, the first by name decides.
+      one. One short line: 40 characters at most, and < and > are taken out. A project that names its AI itself
+      (spliced.json "agent": {"name": ...}) keeps that name. Who did a thing is still said by name (SP.whoName). With two
+      plug-ins that name one, the first by name decides.
   CHANGELOG = {"name": "Acme", "file": "docs/changelog.md", "leaves_out": ["a-new-icon-for-the-mac-app"]}
       The plug-in's own list of what changed, in What's new beside Spliced's: a Markdown file in the format of
       Spliced's web/changelog.md (release marks too), beside the module or an absolute path, its pictures beside it.
@@ -366,11 +367,13 @@ def default_engine():
 
 
 def ai_name():
-    """What a plug-in has the app call the person's AI (AI_NAME), or "": the app's own word for it then holds."""
+    """What a plug-in has the app call the person's AI (AI_NAME), or "": the app's own word for it then holds. It is shown
+    through runners.as_name, like a project's own name for it."""
     for name, value in hooks("AI_NAME"):
-        if isinstance(value, str) and 0 < len(value.strip()) <= 40 and value.isprintable():
-            return value.strip()
-        why = f"its AI_NAME is {value!r}, not a name of up to 40 letters, so it was left out"
+        import runners   # (it imports this module)
+        if runners.as_name(value):
+            return value
+        why = f"its AI_NAME is {value!r}, which is no name, so it was left out"
         if (name, why) not in _FAILED:
             _FAILED.append((name, why))
     return ""

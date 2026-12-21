@@ -14,11 +14,12 @@ SPLICED_RUNNER environment variable):
   bypass   It may do anything (Claude Code's bypassPermissions). Only for a project you trust the prompts and
            sources of: a film's page or an uploaded file is content from the internet, read by an agent.
 """
-import json, os, shutil
+import json, os, shutil, unicodedata
 
 import paths, plugins
 
 RUNNERS = ("none", "claude")
+NAME_MAX = 40   # characters in what the app calls the AI
 # what a headless session needs for an import job and nothing more: files in the project, and Spliced's own tools
 # (by the installed command, and by this checkout's own, since a prompt names whichever paths.CLI is). A profile job
 # fills the profile in with these profile commands and no others: `profile draft` would have Spliced open any web
@@ -43,17 +44,23 @@ def name():
     return n if n in RUNNERS else "none"
 
 
+def as_name(n):
+    """A name for the AI as the app may show it: one short line, with no < or > and no control characters. The file it is in
+    may be anybody's (spliced.json), and so may a plug-in's word for it (AI_NAME). "" for what is no name."""
+    n = " ".join(n.split()) if isinstance(n, str) else ""
+    return "".join(c for c in n if c not in "<>" and unicodedata.category(c)[0] != "C")[:NAME_MAX].strip()
+
+
 def called():
     """What the app calls the person's AI: the project's own name for it (spliced.json "agent": {"name": ...}), "Claude"
     when it has Claude read its imports, and nothing otherwise (the app then says "your AI")."""
-    n = str(_agent().get("name") or "").strip()
-    return n or ("Claude" if name() == "claude" else "")
+    return as_name(_agent().get("name")) or ("Claude" if name() == "claude" else "")
 
 
 def said():
     """What the app calls the person's AI when it speaks to them (SP.ai): the project's own name for it, then a plug-in's
     word (plugins.py AI_NAME), then called()."""
-    return str(_agent().get("name") or "").strip() or plugins.ai_name() or called()
+    return as_name(_agent().get("name")) or as_name(plugins.ai_name()) or called()
 
 
 def bypass():

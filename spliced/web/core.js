@@ -35,6 +35,8 @@ window.SP = {
   /** A Spliced command as the person or their AI would type it: SP.cmd("film", "status", slug) -> "spliced film status <slug>".
       Every command the app shows or copies goes through here, so the day the tool is installed on its own they all change at once. */
   cmd: (...a) => [SPLICED.cli, ...a].join(" "),
+  /** A value in such a command, held whole by any shell: a film's title or folder may have a space, an & or a $ in it. */
+  q: (v) => `'${String(v).replace(/'/g, "'\\''")}'`,
   /** One usage event: SP.track("command picked", { id: "app.settings" }). Only names from the app (a view, a command's
       id), never what the person typed or made. Sent only while they share usage (analytics.py, web/analytics.js). */
   track: (event, props = {}) => {

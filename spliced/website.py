@@ -653,7 +653,8 @@ def browser():
 
 
 FLAGS = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
-         "--mute-audio", "--disable-background-networking", "--disable-sync", "--force-device-scale-factor=1"]
+         "--mute-audio", "--disable-background-networking", "--disable-sync", "--force-device-scale-factor=1",
+         "--use-mock-keychain", "--password-store=basic"]   # (a fresh profile has no passwords to keep: never the person's keychain)
 VIEW = (1440, 900)
 PAGE_TALL = 6000
 # scroll through once so pictures that wait to be seen load and reveals on scroll play, then back to the top

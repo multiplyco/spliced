@@ -1,7 +1,7 @@
 """A website read for a profile (spliced/website.py, profiles.add_site): what a page's own CSS and markup say about its
 look, read into the profile's sources for the person's AI. A made-up site is served from this machine; no browser is
 used (SPLICED_BROWSER=none), so nothing here opens a window or goes online."""
-import http.server, json, os, subprocess, sys, threading, unittest
+import http.server, json, os, subprocess, sys, tempfile, threading, unittest
 
 import support  # puts the package on the path and the fixture in SPLICED_PROJECT
 import website  # noqa: E402
@@ -192,6 +192,22 @@ class WhatAPageSays(unittest.TestCase):
         for title in ("Just a moment...", "Attention Required! | Cloudflare", "Pardon Our Interruption"):
             self.assertTrue(website.BLOCKED.search(title), title)
         self.assertFalse(website.BLOCKED.search("Acme | Rockets for everyone"))
+
+    @unittest.skipIf(os.name == "nt", "the stand-in is a shell script")
+    def test_the_browser_is_kept_away_from_the_keychain(self):
+        """However it is started: a page read in a fresh profile has no use for a keychain, and must never have the system ask about one."""
+        with tempfile.TemporaryDirectory() as d:
+            exe, log = os.path.join(d, "browser"), os.path.join(d, "started.log")
+            with open(exe, "w") as f:   # notes what it was started with, and hangs up: Spliced then tries its other way
+                f.write(f'#!/bin/sh\necho "$*" >> "{log}"\n')
+            os.chmod(exe, 0o755)
+            self.assertEqual(website.visit(exe, "http://127.0.0.1:9/")["shots"], [])
+            with open(log) as f:
+                started = f.read().splitlines()
+        self.assertEqual([("--remote-debugging-pipe" in x, "--screenshot=" in x) for x in started], [(True, False), (False, True)], "driven, then its own screenshot")
+        for x in started:
+            self.assertLessEqual({"--use-mock-keychain", "--password-store=basic"}, set(x.split()), x)
+            self.assertIn("--user-data-dir=", x)
 
     def test_a_site_that_cant_be_read_says_so(self):
         os.environ["SPLICED_BROWSER"] = "none"

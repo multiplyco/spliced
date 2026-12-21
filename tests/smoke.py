@@ -1311,6 +1311,15 @@ def main():
             page.wait_for_function("() => [...document.querySelectorAll('[class*=toast]')].some((t) => t.innerText.includes('may or may not'))", timeout=5000)
             check("a reply that is lost doesn't say nothing was deleted, and the card goes", gone() and "Far two" not in boards())
             page.unroute(decide)
+            ask("Far three")
+            page.route(decide, lambda r: r.fulfill(content_type="application/json", body='{"done": ['))   # (cut off halfway)
+            page.click(".ask-card [data-a='no']")
+            page.wait_for_function("() => /Nothing was deleted/.test(document.querySelector('#toast')?.innerText || '')", timeout=5000)
+            said = page.inner_text("#toast").strip()
+            check("a reply to Keep it that is cut off is said in plain words", said == "Nothing was deleted: Spliced didn't answer", said)
+            page.unroute(decide)
+            page.click(".ask-card [data-a='no']:not([disabled])", timeout=8000)
+            gone()
 
             def hears_nothing():   # (a page that hears no events, with a clock of its own)
                 pg = page.context.new_page()
@@ -1335,6 +1344,26 @@ def main():
             check("and keeps it while the server doesn't answer and the question may still wait", deaf.locator(".ask-card").count() == 1)
             deaf.clock.fast_forward(3600 * 1000)
             check("until its hour is up", gone(deaf))
+            deaf.close()
+            page.click(".ask-card [data-a='no']", timeout=8000)
+            gone()
+            # a slow server and a new question, with no card up: nothing would ask again, so the answer is waited for
+            deaf = hears_nothing()
+            ai("delete", "board:Far three")
+            held = []
+            deaf.route(asks_url, lambda r: held.append(r))
+            deaf.evaluate("() => { Asks.load() }")
+            for _ in range(100):
+                if held:
+                    break
+                deaf.wait_for_timeout(50)
+            deaf.clock.run_for(16000)
+            try:
+                held[0].continue_()
+                deaf.wait_for_selector(".ask-card", timeout=5000)
+            except Exception:
+                pass
+            check("a new question shows also when the server takes 16 s to answer", deaf.locator(".ask-card").count() == 1)
             deaf.close()
             page.click(".ask-card [data-a='no']", timeout=8000)
             gone()

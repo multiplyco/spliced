@@ -19,13 +19,13 @@ const key = (list) => list.map((x) => `${x.kind}:${x.name}:${x.at}`).join("\n");
 const ago = (at) => { const m = Math.floor((Date.now() / 1000 - at) / 60); return m < 1 ? "just now" : `${m} min ago`; };
 const clock = (at) => new Date(at * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
-const EVERY = 20000, LIMIT = 15000;   // ms: how often a card that is up asks whether it still waits, and how long an answer to that may take
+const EVERY = 20000;   // ms: how often a card that is up asks whether it still waits
 
 let card = null, shown = "", waits = [], busy = false, asking = null;   // (asking: the question to the server that is out, to end it; shown: what the card was drawn for, "" to draw it again; waits: that list)
 
 async function call(path, body, signal) {
   const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store", signal });
-  const j = await r.json().catch((e) => { if (r.ok) throw e; return {}; });   // (half an answer is none: it doesn't say that nothing waits)
+  const j = await r.json().catch(() => { if (r.ok) throw new Error("Spliced didn't answer"); return {}; });   // (half an answer is none: it doesn't say that nothing waits)
   if (!r.ok) throw Object.assign(new Error(j.error || "Spliced didn't answer"), { answered: true });
   return j;
 }
@@ -96,17 +96,16 @@ function paint(list) {
   }
 }
 
-/** True when the server answered in time. One question is out at a time: a new one ends the one before, whose answer would say what
-    was so then, and one that isn't answered in LIMIT is given up. */
+/** True when the server answered. One question is out at a time: a new one ends the one before, whose answer would say what was so
+    then. No time limit of its own: with no card up nothing asks again, and a slow answer may hold a question nobody has seen. */
 async function load() {
   asking?.abort();
-  const mine = asking = new AbortController(), late = setTimeout(() => mine.abort(), LIMIT);
+  const mine = asking = new AbortController();
   try {
     const j = await call("/api/asks", null, mine.signal);
     if (mine === asking) paint(j.things);
     return true;
   } catch { return false; }   // (the next event asks again, and so does the timer below while a card is up)
-  finally { clearTimeout(late); }
 }
 
 setInterval(async () => {   // while a card is up: the times as they pass, and whether it still waits. One too old goes, answer or no answer

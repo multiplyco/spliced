@@ -188,7 +188,7 @@ def row_for(src):
     rows = [l.split("\t") for l in open(TSV).read().splitlines()[1:] if l.strip()]
     vid = re.search(r"(?:v=|youtu\.be/|shorts/|status/|vimeo\.com/)([\w-]{6,})", src)
     for r in rows:
-        if r[1] == src or (vid and vid.group(1) in r[1]):
+        if (r[1] == src or (vid and vid.group(1) in r[1])) and paths.is_id(r[0], "library/references.tsv"):
             return r
     return None
 

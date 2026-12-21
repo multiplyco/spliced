@@ -17,6 +17,7 @@ Standard library only, and no project module: everything takes the project's fol
 """
 import hashlib, io, json, os, re, secrets, shutil, stat, time, urllib.error, urllib.parse, urllib.request, zipfile
 
+import paths
 import skillset
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -159,7 +160,7 @@ def listing(project):
     root = _dir(project)
     names = set(ours)
     if os.path.isdir(root):
-        names |= {n for n in os.listdir(root) if not n.startswith(".") and os.path.isfile(os.path.join(root, n, "SKILL.md"))}
+        names |= {n for n in os.listdir(root) if not n.startswith(".") and os.path.isfile(os.path.join(root, n, "SKILL.md")) and paths.is_id(n, ".claude/skills")}
     for n in names:
         folder, builtin = os.path.join(root, n), n in ours
         here = os.path.isfile(os.path.join(folder, "SKILL.md"))

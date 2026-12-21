@@ -1578,10 +1578,14 @@ def library_changed():
 
 
 def library_is_stale():
-    """True when the library index is missing, or older than a breakdown, STYLES.md or TAXONOMY.md."""
+    """True when the library index is missing, older than a breakdown, STYLES.md or TAXONOMY.md, or from before ids were
+    looked at (one that holds what is no id is made again, without it)."""
     try:
         built = os.path.getmtime(DATA_JS)
-    except FileNotFoundError:
+        with open(DATA_JS) as f:
+            if not all(paths.is_id(x["slug"], "the library index") and all(paths.is_id(s["id"], "the library index") for s in x["scenes"]) for x in json.load(f)["films"]):
+                return True
+    except (OSError, ValueError, KeyError, TypeError):
         return True
     src = [paths.STYLES, paths.TAXONOMY]
     if os.path.isdir(paths.REFS):

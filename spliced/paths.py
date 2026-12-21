@@ -80,6 +80,23 @@ ROOT = locate.find(locate.flag()) or sys.exit(locate.NO_PROJECT)
 os.environ["SPLICED_PROJECT"] = ROOT
 
 
+ID = re.compile(r"\w[\w.-]{0,99}")
+_ODD = set()
+
+
+def is_id(v, where):
+    """Is this an id: a slug, a scene's or an upload's id, the name of a film's, a skill's or a profile's folder? The project's
+    files may be anybody's (a teammate's, an AI's), so whatever reads one asks here, and leaves out an entry whose id isn't one.
+    `where` names the file in the log, once for each."""
+    if isinstance(v, str) and ID.fullmatch(v):
+        return True
+    said = f"Spliced: {where}: {str(v)[:60]!r} is no id, so it is left out"
+    if said not in _ODD:
+        _ODD.add(said)
+        print(said, file=sys.stderr, flush=True)
+    return False
+
+
 def _config():
     try:
         with open(os.path.join(ROOT, MARKER)) as f:
@@ -109,7 +126,7 @@ KIT_PROFILES = {
 }
 NAME = str(CONFIG.get("name") or os.path.basename(ROOT))
 BRAND = str((CONFIG.get("brand") or {}).get("name") or "").strip()
-PROFILES = {**{str(k): str(v) for k, v in (CONFIG.get("profiles") or {}).items()}, **{k: v for k, v in KIT_PROFILES.items() if k not in (CONFIG.get("profiles") or {})}}
+PROFILES = {**{str(k): str(v) for k, v in (CONFIG.get("profiles") or {}).items() if is_id(k, "spliced.json, profiles")}, **{k: v for k, v in KIT_PROFILES.items() if k not in (CONFIG.get("profiles") or {})}}
 DEFAULT_PROFILE = CONFIG.get("default_profile") if CONFIG.get("default_profile") in PROFILES else "soft"
 
 # Where the product the films are about really lives: its code, as folders on this machine or addresses an agent can

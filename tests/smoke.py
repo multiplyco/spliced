@@ -452,7 +452,11 @@ Then:
 RUN
 """
 RUNS = ("<img src=x onerror=window.__ran=1> <svg onload=window.__ran=1><a href=javascript:window.__ran=1>s</a></svg> <details open ontoggle=window.__ran=1>d</details> "
-        "<iframe srcdoc='<script>parent.__ran=1</script>'></iframe> <b onclick=window.__ran=1 style=position:fixed id=main>w</b>")
+        "<iframe srcdoc='<script>parent.__ran=1</script>'></iframe> <b onclick=window.__ran=1 style=position:fixed id=main>w</b> "
+        "<a title='<code>#123456</code><img src=x onerror=window.__ran=1>'>t</a>")
+# HTML read back from the page as an older engine writes it (Safari before 26, Chromium before 138): a "<" in an attribute as it is
+OLDER = """for (const k of ["innerHTML", "outerHTML"]) { const was = Object.getOwnPropertyDescriptor(Element.prototype, k);
+    Object.defineProperty(Element.prototype, k, { ...was, get() { window.__read = (window.__read || 0) + 1; return was.get.call(this).replace(/="[^"]*"/g, (a) => a.replace(/&lt;/g, "<").replace(/&gt;/g, ">")); } }); }"""
 # what of it could run: a handler, an address that carries script, an element Markdown never makes
 RISKY = """sel => [...document.querySelectorAll(sel + ' *')].filter(e => [...e.attributes].some(a => /^on/i.test(a.name) || (/^(href|src|srcdoc|action|formaction|xlink:href)$/i.test(a.name) && !/^(#|https?:|mailto:|\\/|[\\w./%-]+$)/i.test(a.value)))
     || (/^(script|iframe|object|embed|form|base|link|meta|style|template)$/i.test(e.tagName))).map(e => e.outerHTML.slice(0, 160))"""
@@ -498,6 +502,15 @@ def markup_in_the_library(browser, tmp, env):
                 mail: !!p.querySelector('a[href="mailto:a@example.com"]'), film: !!p.querySelector('a[href="#/film/demo-one"]'), words: ['a', 'b', 'c', 'd', 'e', 'f', 'g'].every(w => [...p.querySelectorAll('a')].some(a => a.textContent === w && !a.hasAttribute('href'))) } }""")
         check("what a person writes in STYLES.md still shows: colours, breaks, lists, quotes, links and pictures",
               got == {"swatch": ["#ABCDEF"], "br": True, "em": ["fast"], "more": 1, "list": 2, "num": 1, "quote": True, "img": "https://example.com/still.png", "mail": True, "film": True, "words": True}, str(got))
+        old = browser.new_page(viewport={"width": 1440, "height": 900})
+        old.add_init_script("localStorage.setItem('cr.welcomed', '1');" + OLDER)
+        wrote = old.evaluate("() => { document.body.innerHTML = '<a title=\"&lt;b&gt;\"></a>'; return document.body.innerHTML }") if old.goto(f"{base}/app/#/films") else ""
+        old.goto("about:blank"); old.goto(f"{base}/app/#/styles")
+        old.wait_for_selector("#main .st-hex", state="attached", timeout=30000)
+        old.wait_for_timeout(600)
+        got = old.evaluate("() => ({ ran: window.__ran || 0, read: window.__read || 0, swatch: [...document.querySelectorAll('#main .st-hex')].map(e => e.dataset.c), dot: getComputedStyle(document.querySelector('.st-hex i')).backgroundColor })")
+        check("nor in an older engine: what was cleaned is never read back as HTML text, and the colours show", wrote == '<a title="<b>"></a>' and got == {"ran": 0, "read": 0, "swatch": ["#ABCDEF"], "dot": "rgb(171, 205, 239)"}, f"{wrote} {got}")
+        old.close()
         page.evaluate("() => { LIBRARY.styles.sections = []; location.hash = '#/films' }")
         page.wait_for_timeout(500)
         page.evaluate("() => { location.hash = '#/styles' }")   # a STYLES.md with no sections is shown whole

@@ -141,7 +141,9 @@ SP.who = (spec) => {
 const escHtml = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // HTML made from a file's Markdown (STYLES.md), with only what Markdown makes in it. The file may be anybody's (a teammate's,
 // an AI's), so nothing in it runs: any other tag goes and its words stay, any other attribute goes, and a link or a picture
-// leads to the web, to the project or to a place in the app.
+// leads to the web, to the project or to a place in the app. What comes back is nodes, to put in the page as they are: never
+// read them back as HTML text to change it or show it again. An older engine (Safari before 26) writes a "<" in an attribute as
+// it is, so text made from clean nodes isn't clean.
 const PROSE = { A: ["href", "title"], IMG: ["src", "alt", "title"], OL: ["start"], ...Object.fromEntries(
   "P BR HR H1 H2 H3 H4 H5 H6 UL LI STRONG B EM I DEL S SUP SUB CODE PRE BLOCKQUOTE TABLE THEAD TBODY TR TH TD".split(" ").map((t) => [t, []])) };
 const proseUrl = (u) => { try { return ["http:", "https:", "mailto:"].includes(new URL(u, location.href).protocol); } catch { return false; } };
@@ -155,7 +157,9 @@ SP.prose = (html) => {
     for (const { name, value } of [...el.attributes]) if (!keep.includes(name) || (/^(href|src)$/.test(name) && !proseUrl(value))) el.removeAttribute(name);
     if (align) el.style.textAlign = align;
   }
-  return body.innerHTML;
+  const out = document.createDocumentFragment();
+  out.append(...body.childNodes);
+  return out;
 };
 SP.sidebarItem = ({ id, icon = "", label, title, kbd = "", onclick }) => {
   const nav = document.getElementById("sb-end") || document.getElementById("views");

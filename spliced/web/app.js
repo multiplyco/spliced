@@ -2450,7 +2450,7 @@ function renderStyles() {
   const main = $("#main");
   if (window.StylesView) { window.StylesView.render(main); return; } // styles.js: the visual Styles view
   main.innerHTML = "";
-  main.append(h(`<div class="prose">${SP.prose(L.styles_html)}</div>`));
+  main.append(h(`<div class="prose"></div>`)); main.lastElementChild.append(SP.prose(L.styles_html));
 }
 
 /* ---------- keys ---------- */

@@ -151,6 +151,8 @@ const PROSE = { A: ["href", "title"], IMG: ["src", "alt", "title"], OL: ["start"
 const proseUrl = (u) => { try { return ["http:", "https:", "mailto:"].includes(new URL(u, location.href).protocol); } catch { return false; } };
 /** A link a file of the project gives, when it leads to the web, else "" (so never a javascript: or data: address). */
 SP.webUrl = (u) => (typeof u === "string" && /^https?:\/\//i.test(u.trim()) ? u.trim() : "");
+/** A film's name or a scene's key as it goes in an address: a "?" there would end the name, and a "%" would be read as a code. */
+SP.at = (name) => String(name ?? "").replace(/[%?]/g, encodeURIComponent);
 SP.prose = (html) => {
   const body = new DOMParser().parseFromString(String(html ?? ""), "text/html").body;   // (a page of its own: nothing in it runs or loads)
   body.querySelectorAll("script, style, template").forEach((el) => el.remove());

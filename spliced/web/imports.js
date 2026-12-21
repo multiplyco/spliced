@@ -227,7 +227,7 @@ function paintList() {
     const btn = (label, ic, fn, title = "") => { const b = h(`<button class="icon-btn sm ghost" title="${esc(title)}">${icon(ic)}${label}</button>`); b.onclick = fn; acts.append(b); };
     if (j.status === "done" && (j.type === "uploads" || (j.type === "folder" && j.scenes))) btn("Open", "library-big", () => { close(); location.hash = "#/scenes?film=uploads"; }, "See them in the Library");
     if (j.status === "done" && j.type === "profile") btn("Open", "palette", () => { close(); location.hash = `#/profiles/${j.slug}`; }, "Open the profile");
-    if (j.status === "done" && j.film) btn("Open", "film", () => { close(); location.hash = `#/film/${j.film}`; }, "Open the film in the library");
+    if (j.status === "done" && j.film) btn("Open", "film", () => { close(); location.hash = `#/film/${SP.at(j.film)}`; }, "Open the film in the library");
     if (j.status === "waiting") { const a = handOver(j); btn(esc(a.label), a.icon, a.run, a.title); }
     if (j.status === "running" || j.status === "queued" || j.status === "waiting") btn("", "x", () => act(j, "cancel"), "Cancel");
     if (j.status === "failed" || j.status === "cancelled") btn("Retry", "rotate-cw", () => act(j, "retry"));
@@ -312,7 +312,7 @@ function paintDock() {
       rows.push({ st: run ? "run" : j.status === "done" ? "done" : "failed", job: j, cancel: cancelJob,
         t: j.title || j.film || j.src.replace(/^https?:\/\/(www\.)?/, ""),
         sub: run ? `${step ? step[1] : "Waiting"}${j.activity ? ` · ${j.activity}` : ""}` : j.status === "done" ? `In the library${j.scenes ? `: ${j.scenes} scenes` : ""}` : (j.error || "").split("\n").pop(),
-        right: run ? el : "", steps: STEPS.map(([k]) => j.steps?.[k]?.status || "todo"), open: j.status === "done" && j.film ? `#/film/${j.film}` : "" });
+        right: run ? el : "", steps: STEPS.map(([k]) => j.steps?.[k]?.status || "todo"), open: j.status === "done" && j.film ? `#/film/${SP.at(j.film)}` : "" });
     }
   }
   if (!rows.length) { if (dockEl) { dockEl.hidden = true; document.body.classList.remove("has-dock"); } dockClosed = false; return; }

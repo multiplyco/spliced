@@ -222,7 +222,7 @@ function paintStage() {
   ref.hidden = !on;
   if (on && s) {
     $(".sk-ref", ref).innerHTML = pic ? `<img class="sk-bg" alt="" src="${esc(pic)}">` : "";
-    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span><a href="#/scene/${esc(s.key)}" title="Open the scene it borrows"><b>${esc(s.upload ? s.title || "An upload" : `${filmOf(s)}, scene ${numOf(s)}`)}</b></a></span></span><button class="linkish" data-a="swap" title="Borrow another scene for scene ${sel + 1}">Change</button><button class="linkish" data-a="unref" title="Stop borrowing it: scene ${sel + 1} borrows nothing">Remove</button>`;
+    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span><a href="#/scene/${esc(SP.at(s.key))}" title="Open the scene it borrows"><b>${esc(s.upload ? s.title || "An upload" : `${filmOf(s)}, scene ${numOf(s)}`)}</b></a></span></span><button class="linkish" data-a="swap" title="Borrow another scene for scene ${sel + 1}">Change</button><button class="linkish" data-a="unref" title="Stop borrowing it: scene ${sel + 1} borrows nothing">Remove</button>`;
     $('[data-a="swap"]', ref).onclick = () => borrow(sel);
     $('[data-a="unref"]', ref).onclick = () => { change(sel, { id: "" }); paint(); };
   } else if (on) {

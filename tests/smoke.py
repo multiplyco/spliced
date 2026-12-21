@@ -476,7 +476,7 @@ def markup_in_the_library(browser, tmp, env):
     with open(path) as f:
         d = json.load(f)
     one = d["items"][0]
-    d["items"] = [{**one, "id": "a" + MARKUP}, {**one, "width": MARKUP, "height": MARKUP}, {**one, "id": '"' + MARKUP}, {**one, "id": "n3xt00", "title": "Next to it"}]
+    d["items"] = [{**one, "id": 'a"' + MARKUP}, {**one, "width": MARKUP, "height": MARKUP}, {**one, "id": '"' + MARKUP}, {**one, "id": "n3xt00", "title": "Next to it"}]
     with open(path, "w") as f:
         json.dump(d, f)
     port = free_port()
@@ -530,12 +530,14 @@ def markup_in_the_library(browser, tmp, env):
         with open(path) as f:
             check("and uploads.json itself is left as it was", json.load(f) == d)
         # the page escapes them by itself too, whatever the server sends
-        page.route("**/api/uploads", lambda r: r.fulfill(content_type="application/json", body=json.dumps(d)))
+        page.route("**/api/uploads", lambda r: r.fulfill(content_type="application/json", body=json.dumps({**d, "items": [{**x, "title": MARKUP} if MARKUP in x["id"] else x for x in d["items"]]})))
         page.goto("about:blank"); page.goto(f"{base}/app/#/scene/uploads/f1x7u0")
         page.wait_for_selector("#detail .d-film", timeout=30000)
         page.wait_for_timeout(600)
         got = page.evaluate("() => document.querySelector('#detail .d-film')?.textContent")
         check("the page shows an upload's details as text by itself", not ran() and MARKUP in (got or "") and not page.evaluate(RISKY, "#detail"), str(got)[:200])
+        got = page.evaluate("() => [...document.querySelectorAll('#detail .nav-row a')].map(a => [a.getAttribute('href'), a.textContent.includes(\"<img src=x\")])")
+        check("and the links to the uploads before and after it", got == [['#/scene/uploads/"' + MARKUP, True], ['#/scene/uploads/a"' + MARKUP, True]], str(got))
     finally:
         page.close()
         server.terminate()
@@ -557,6 +559,12 @@ def names_a_person_would_give(browser, tmp, env):
     d["scenes"][0]["id"], d["scenes"][1]["id"] = scenes
     with open(path, "w") as f:
         json.dump(d, f)
+    os.rename(os.path.join(refs, "demo-two"), os.path.join(refs, "What? 50%25"))
+    with open(os.path.join(refs, "What? 50%25", "breakdown.json")) as f:
+        asked = json.load(f)
+    asked["signature_moves"], asked["scenes"][0]["id"] = [], "s01?"
+    with open(os.path.join(refs, "What? 50%25", "breakdown.json"), "w") as f:
+        json.dump(asked, f)
     os.makedirs(os.path.join(root, ".claude", "skills", skill))
     with open(os.path.join(root, ".claude", "skills", skill, "SKILL.md"), "w") as f:
         f.write("---\nname: x\ndescription: d\n---\n# Ours\n")
@@ -586,6 +594,25 @@ def names_a_person_would_give(browser, tmp, env):
         page.goto(f"{base}/app/#/film/{film}")
         page.wait_for_selector("#main .film-page", timeout=15000)
         check("so does the film", d["title"] in page.inner_text("#main .film-page"))
+        page.goto("about:blank")
+        page.goto(f"{base}/app/#/films")
+        page.locator("#main .film", has_text=asked["title"]).first.click(timeout=15000)
+        page.wait_for_selector("#main .film-page", timeout=15000)
+        check("a film with a question mark and a percent sign in its name opens from its card", asked["title"] in page.inner_text("#main .film-page"))
+        page.goto("about:blank")
+        page.goto(f"{base}/app/#/scenes")
+        for i, by in enumerate(("its card", "the link to the next one")):
+            if i:
+                page.locator("#detail .nav-row a.next").click()
+            else:
+                page.locator("#main .card", has_text=asked["scenes"][0]["title"]).locator(".ov").first.dispatch_event("click", timeout=30000)
+            want = f"What? 50%25/{asked['scenes'][i]['id']}"
+            try:
+                page.wait_for_function("k => document.querySelector('#detail .d-top .id')?.innerText.replace(/\\n/g, '') === k", arg=want, timeout=15000)
+            except Exception:
+                pass
+            got = page.locator("#detail .d-top .id").all_inner_texts()
+            check(f"and its scene opens from {by}", [x.replace("\n", "") for x in got] == [want], f"{got} {page.evaluate('location.hash')}")
         got = page.evaluate("async (n) => { const r = await fetch('/api/skill/' + encodeURIComponent(n)); return [r.status, (await r.json()).text || ''] }", skill)
         check("and a skill whose folder is named so", got[0] == 200 and "# Ours" in got[1], str(got))
         got = page.evaluate("async () => { const r = await fetch('/api/skill/' + encodeURIComponent('../../library')); return r.status }")

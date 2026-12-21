@@ -824,7 +824,7 @@ function detail(main, slug) {
   const mood = page.querySelector(".pf-mood");
   function openPicker() { scenePicker(p, async (key, on) => { await post({ op: on ? "pin" : "unpin", profile: slug, scene: key }); p = get(slug); paintMood(); paintPal(); return p; }); }
   const paintMood = () => {
-    mood.innerHTML = p.scenes.map((k) => { const s = CR.scene(k); return `<span class="pf-scene"><a href="#/scene/${esc(k)}" title="${esc(s?.title || k)}">${s ? `<img alt="" loading="lazy" src="${esc(CR.sceneThumb(s))}">` : `<span class="pf-gone">Not in the library</span>`}<small>${esc(s?.title || k)}</small></a><button class="icon-btn sm sq ghost" data-k="${esc(k)}" title="Take it out of this profile">${icon("x")}</button></span>`; }).join("")
+    mood.innerHTML = p.scenes.map((k) => { const s = CR.scene(k); return `<span class="pf-scene"><a href="#/scene/${esc(SP.at(k))}" title="${esc(s?.title || k)}">${s ? `<img alt="" loading="lazy" src="${esc(CR.sceneThumb(s))}">` : `<span class="pf-gone">Not in the library</span>`}<small>${esc(s?.title || k)}</small></a><button class="icon-btn sm sq ghost" data-k="${esc(k)}" title="Take it out of this profile">${icon("x")}</button></span>`; }).join("")
       || `<button class="pf-mood-empty" title="Choose scenes from the library">${icon("plus")}<span>Add the scenes that show this look</span></button>`;
     mood.querySelectorAll(".pf-scene [data-k]").forEach((b) => (b.onclick = () => post({ op: "unpin", profile: slug, scene: b.dataset.k }).then(() => { p = get(slug); paintMood(); paintPal(); })));
     mood.querySelector(".pf-mood-empty")?.addEventListener("click", openPicker);

@@ -14,11 +14,12 @@ SPLICED_RUNNER environment variable):
   bypass   It may do anything (Claude Code's bypassPermissions). Only for a project you trust the prompts and
            sources of: a film's page or an uploaded file is content from the internet, read by an agent.
 """
-import json, os, shutil
+import json, os, shutil, unicodedata
 
 import paths
 
 RUNNERS = ("none", "claude")
+NAME_MAX = 40   # characters in what the app calls the AI
 # what a headless session needs for an import job and nothing more: files in the project, and Spliced's own tools
 # (by the installed command, and by this checkout's own, since a prompt names whichever paths.CLI is). A profile job
 # fills the profile in with these profile commands and no others: `profile draft` would have Spliced open any web
@@ -45,8 +46,11 @@ def name():
 
 def called():
     """What the app calls the person's AI: the project's own name for it (spliced.json "agent": {"name": ...}), "Claude"
-    when it has Claude read its imports, and nothing otherwise (the app then says "your AI")."""
-    n = str(_agent().get("name") or "").strip()
+    when it has Claude read its imports, and nothing otherwise (the app then says "your AI"). The file may be anybody's:
+    a name is one short line, with no < or > and no control characters."""
+    n = _agent().get("name")
+    n = " ".join(n.split()) if isinstance(n, str) else ""
+    n = "".join(c for c in n if c not in "<>" and unicodedata.category(c)[0] != "C")[:NAME_MAX].strip()
     return n or ("Claude" if name() == "claude" else "")
 
 

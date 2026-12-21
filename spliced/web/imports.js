@@ -221,7 +221,7 @@ function paintList() {
       ${j.status === "waiting" ? `<div class="imp-act">Downloaded and analysed. Ask your AI to pick it up: <code>${esc(PICKUP)}</code></div>` : ""}
       ${j.status === "failed" ? `<div class="imp-err">${esc((j.error || "").split("\n").slice(-3).join(" "))}</div>` : ""}
       ${j.status === "done" && j.type === "folder" ? `<div class="imp-act">${esc(j.summary || "")}</div>${j.brought?.left?.length ? `<details class="imp-sum"><summary>What was left alone</summary><p>${j.brought.left.slice(0, 40).map(([f, why]) => `${esc(f)}: ${esc(why)}`).join("<br>")}</p></details>` : ""}`
-        : j.status === "done" && j.summary ? `<details class="imp-sum"><summary>What ${SP.ai} found</summary><p>${esc(j.summary)}</p></details>` : ""}
+        : j.status === "done" && j.summary ? `<details class="imp-sum"><summary>What ${esc(SP.ai)} found</summary><p>${esc(j.summary)}</p></details>` : ""}
     </div>`);
     const acts = $(".imp-acts", el);
     const btn = (label, ic, fn, title = "") => { const b = h(`<button class="icon-btn sm ghost" title="${esc(title)}">${icon(ic)}${label}</button>`); b.onclick = fn; acts.append(b); };

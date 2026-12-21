@@ -87,8 +87,8 @@ def today():
 def load_json(p, default=None):
     try:
         with open(p, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+            return json.load(f, **paths.READ)
+    except (OSError, ValueError, RecursionError):
         return default
 
 
@@ -109,6 +109,10 @@ def slugify(s, n=28):
 _LIB = None
 
 
+def _word(d, k):
+    return d[k] if isinstance(d.get(k), str) else ""
+
+
 def library():
     """Every library scene by key (film/sNN), with its film's video file."""
     global _LIB
@@ -117,14 +121,16 @@ def library():
         if os.path.isdir(REFS_DIR):
             for film in sorted(os.listdir(REFS_DIR)):
                 d = load_json(os.path.join(REFS_DIR, film, "breakdown.json"))
-                if not d:
+                if not isinstance(d, dict) or not isinstance(d.get("scenes"), list) or not paths.is_id(film, "library/references"):
                     continue
-                for s in d.get("scenes", []):
-                    _LIB[f"{film}/{s['id']}"] = {"film": film, "id": s["id"], "start": s["start"], "end": s["end"],
-                                                 "title": s.get("title", ""), "file": d.get("file", ""), "brand": d.get("brand", "")}
+                for s in (s for s in d["scenes"] if isinstance(s, dict) and paths.is_number(s.get("start")) and paths.is_number(s.get("end"))):
+                    sid = paths.as_id(s.get("id"))
+                    if paths.is_id(sid, f"library/references/{film}/breakdown.json"):
+                        _LIB[f"{film}/{sid}"] = {"film": film, "id": sid, "start": s["start"], "end": s["end"],
+                                                 "title": _word(s, "title"), "file": _word(d, "file"), "brand": _word(d, "brand")}
     lib = dict(_LIB)
-    up = load_json(paths.UPLOADS_INDEX, {}) or {}
-    for x in up.get("items", []):  # uploaded references: images, GIFs, clips (uploads.py)
+    import uploads
+    for x in (x for x in uploads.items() if x["file"]):  # uploaded references: images, GIFs, clips (uploads.py)
         lib[f"uploads/{x['id']}"] = {"film": "uploads", "id": x["id"], "start": 0, "end": x.get("duration") or 0,
                                      "title": x.get("title", ""), "file": x["file"], "brand": "Uploaded", "upload": True}
     return lib

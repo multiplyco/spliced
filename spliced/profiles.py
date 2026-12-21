@@ -474,8 +474,12 @@ def _palette(v):
 def _film(slug):
     try:
         with open(os.path.join(paths.inside(paths.REFS, slug), "breakdown.json")) as f:
-            return json.load(f)
-    except (OSError, ValueError):
+            b = json.load(f, **paths.READ)
+        import build_library
+        b["slug"] = slug
+        build_library.shape(b)
+        return b
+    except (OSError, ValueError, TypeError, AttributeError):
         raise KeyError(f"no film called {slug!r} in the library")
 
 
@@ -610,14 +614,14 @@ def save_motion(slug, name):
     key = slugify(name)
     if not key or key in paths.PROFILES:
         raise ValueError(f"{name!r} can't be a motion's name" + (" (the kit has one called that)" if key in paths.PROFILES else ""))
-    d = saved_motions()
+    d = paths.to_change(motions_file()) or {}   # (the file as it is, whatever else it holds)
     d[key] = {"name": name, **{k: v for k, v in p["motion"].items() if k != "from"}}
     _write(motions_file(), json.dumps(d, indent=1, ensure_ascii=False) + "\n")
     return key
 
 
 def remove_motion(key):
-    d = saved_motions()
+    d = paths.to_change(motions_file()) or {}
     if key not in d:
         raise ValueError(f"no saved motion called {key!r}")
     del d[key]
@@ -678,8 +682,10 @@ def _register(slug, about):
     one = str(about or slug).strip().split("\n")[0][:160]
 
     def add(c):
-        if not isinstance(c.get("profiles"), dict):
+        if c.get("profiles") is None:
             c["profiles"] = {}
+        if not isinstance(c["profiles"], dict):
+            raise paths.Unreadable(os.path.join(paths.ROOT, paths.MARKER))
         c["profiles"][slug] = one
     folders._write_config(add)
     paths.PROFILES[slug] = one

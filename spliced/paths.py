@@ -21,7 +21,7 @@ A project's layout (every name relative to ROOT; spliced.json may override a fol
   .cache/                        frames, sound maps, import jobs, the library index: rebuilt on demand, never in git
   .env                           API keys: never in git, never served
 """
-import json, os, re, shlex, shutil, subprocess, sys
+import json, math, os, re, shlex, shutil, subprocess, sys, unicodedata
 
 import locate
 
@@ -80,13 +80,95 @@ ROOT = locate.find(locate.flag()) or sys.exit(locate.NO_PROJECT)
 os.environ["SPLICED_PROJECT"] = ROOT
 
 
+NO_ID = re.compile(r"""[<>"/\\\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]|\.\.""")
+_ODD = set()
+
+
+def is_id(v, where):
+    """Can this name a thing: a film, a scene, an upload, a skill, a profile? The project's files may be anybody's (a
+    teammate's, an AI's), so whatever reads one asks here, and leaves out an entry whose id can't be one. Any name a person
+    would give is fine (spaces, capitals, dots, & and ', å and 日本): only what could be markup or lead out of a folder isn't
+    (< > " / \\ .. and control characters), nor is an empty one or one over 200 characters. An accented letter
+    may be one character or a letter and its accent (a Mac stores either), and both are the same name to a person, so the
+    answer is the same for both; the name itself is never changed. `where` names the file in the log, once for each."""
+    if isinstance(v, str) and v.strip(" .") and len(unicodedata.normalize("NFC", v)) <= 200 and not NO_ID.search(unicodedata.normalize("NFD", v)):
+        return True
+    odd(where, f"{str(v)[:60]!r} is no id, so it is left out")
+    return False
+
+
+def odd(where, what):
+    """Say in the log, once, what a file of the project holds that can't be used."""
+    said = f"Spliced: {where}: {what}"
+    if said not in _ODD:
+        _ODD.add(said)
+        print(said, file=sys.stderr, flush=True)
+
+
+def _number(s):
+    n = float(s) if len(s) < 400 else math.inf
+    return None if not math.isfinite(n) else n if set(s) & set(".eE") else int(s)
+
+
+# how a file of the project is read (json.load(f, **READ)): a number that isn't finite (1e999, NaN) is none, as no page can read one
+READ = {"parse_float": _number, "parse_int": _number, "parse_constant": lambda s: None}
+
+
+def is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e15   # (NaN isn't either)
+
+
+def as_id(v):
+    """An id as it is compared everywhere: its text (a scene whose id is written as the number 1 is "1")."""
+    return str(int(v) if v == int(v) else v) if is_number(v) else v
+
+
+class Unreadable(ValueError):
+    """A file that is there and can't be understood, so nothing is written over it: said in a sentence."""
+
+    def __init__(self, path):
+        super().__init__(f"{rel(path)} can't be understood (it is damaged, or not what it should be), so nothing was changed and the "
+                         "file is as it was. Mend it, or put an earlier copy of it back, then try again.")
+
+
+def to_change(path, ok=lambda d: True):
+    """What a JSON file holds, for whoever writes the whole file back; None when there is none. Showing a file may leave out what
+    is wrong in it. Writing it back that way would lose it, so one that isn't whole, or isn't `ok`, is refused (Unreadable)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        if not text.strip():   # (a blank file is no file)
+            return None
+        d = json.loads(text, **READ)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, RecursionError):
+        raise Unreadable(path) from None
+    if not isinstance(d, dict) or not ok(d):
+        raise Unreadable(path)
+    return d
+
+
+SETTINGS = {"brand": dict, "profiles": dict, "layout": dict, "app": dict, "voice": dict, "folders": list, "default_profile": str}
+
+
 def _config():
+    """spliced.json, with a setting of the wrong kind (a teammate's sync, a slip of the hand) left out, so the app starts all the same."""
     try:
         with open(os.path.join(ROOT, MARKER)) as f:
-            c = json.load(f)
-        return c if isinstance(c, dict) else {}
-    except (FileNotFoundError, json.JSONDecodeError):
+            c = json.load(f, **READ)
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError, RecursionError) as e:
+        odd(MARKER, f"it can't be read ({type(e).__name__}), so the project has its usual settings")
+        return {}
+    if not isinstance(c, dict):
+        return {}
+    for k, kind in SETTINGS.items():
+        if c.get(k) is not None and not isinstance(c[k], kind):
+            odd(MARKER, f"{k!r} isn't what it should be, so it is left out")
+            del c[k]
+    return c
 
 
 CONFIG = _config()
@@ -109,7 +191,7 @@ KIT_PROFILES = {
 }
 NAME = str(CONFIG.get("name") or os.path.basename(ROOT))
 BRAND = str((CONFIG.get("brand") or {}).get("name") or "").strip()
-PROFILES = {**{str(k): str(v) for k, v in (CONFIG.get("profiles") or {}).items()}, **{k: v for k, v in KIT_PROFILES.items() if k not in (CONFIG.get("profiles") or {})}}
+PROFILES = {**{str(k): str(v) for k, v in (CONFIG.get("profiles") or {}).items() if is_id(k, "spliced.json, profiles")}, **{k: v for k, v in KIT_PROFILES.items() if k not in (CONFIG.get("profiles") or {})}}
 DEFAULT_PROFILE = CONFIG.get("default_profile") if CONFIG.get("default_profile") in PROFILES else "soft"
 
 # Where the product the films are about really lives: its code, as folders on this machine or addresses an agent can
@@ -256,6 +338,7 @@ FRAMES_CACHE = os.path.join(CACHE, "frames")
 SOUND_CACHE = os.path.join(CACHE, "sound")
 UPLOADS_CACHE = os.path.join(CACHE, "uploads")
 JOBS = os.path.join(CACHE, "imports")
+LIBRARY_FORMAT = 2   # what build_library.py holds a film to (2: ids and every field looked at); an index of another is made again
 LIBRARY_JSON = os.path.join(CACHE, "library.json")  # the library as the app reads it, written by build_library.py
 WATCH = os.path.join(CACHE, "watch")
 SERVER_FILE = os.path.join(CACHE, "server.json")    # where this project's app is served while it runs: {port, url, pid, root, preview}

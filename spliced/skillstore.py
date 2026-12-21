@@ -17,6 +17,7 @@ Standard library only, and no project module: everything takes the project's fol
 """
 import hashlib, io, json, os, re, secrets, shutil, stat, time, urllib.error, urllib.parse, urllib.request, zipfile
 
+import paths
 import skillset
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -143,12 +144,17 @@ def _sources(project):
 
 def _write_sources(project, d):
     os.makedirs(_dir(project), exist_ok=True)
-    tmp = os.path.join(_dir(project), ".sources.json.tmp")
+    path = os.path.join(_dir(project), ".sources.json")
+    try:
+        paths.to_change(path, lambda d: isinstance(d.get("skills"), dict))
+    except paths.Unreadable as e:   # (it only says where a skill came from: the skill is in, and the file stays as it is)
+        return paths.odd(".claude/skills/.sources.json", str(e))
+    tmp = path + ".tmp"
     with open(tmp, "w") as f:
         json.dump({"_note": "Where each skill here came from, for Settings, Skills. Spliced writes it when it installs one.",
                    "skills": {k: d[k] for k in sorted(d)}}, f, indent=1)
         f.write("\n")
-    os.replace(tmp, os.path.join(_dir(project), ".sources.json"))
+    os.replace(tmp, path)
 
 
 def listing(project):
@@ -159,7 +165,7 @@ def listing(project):
     root = _dir(project)
     names = set(ours)
     if os.path.isdir(root):
-        names |= {n for n in os.listdir(root) if not n.startswith(".") and os.path.isfile(os.path.join(root, n, "SKILL.md"))}
+        names |= {n for n in os.listdir(root) if not n.startswith(".") and os.path.isfile(os.path.join(root, n, "SKILL.md")) and paths.is_id(n, ".claude/skills")}
     for n in names:
         folder, builtin = os.path.join(root, n), n in ours
         here = os.path.isfile(os.path.join(folder, "SKILL.md"))
@@ -183,9 +189,7 @@ def listing(project):
 
 def detail(project, name):
     """One skill: what listing says, with its SKILL.md and every file."""
-    if not NAME.match(name or ""):
-        raise KeyError(name)
-    one = next((x for x in listing(project) if x["name"] == name), None)
+    one = next((x for x in listing(project) if x["name"] == name), None)   # (one of those there, whatever the name asked for holds)
     if not one:
         raise KeyError(name)
     name = one["name"]   # the name as the folder has it, not as it was asked for

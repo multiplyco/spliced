@@ -51,7 +51,7 @@ function facts(p) {
   const l = p.latest, scenes = sc(p.beats.length);
   const q = p.queue, mins = (x) => (x >= 3600 ? `${Math.floor(x / 3600)} h ${Math.round((x % 3600) / 60)} min` : `${Math.max(1, Math.round(x / 60))} min`);
   const out = [
-    q?.state === "running" ? `<span class="yf-fact yf-wip" title="${esc(`Blender is rendering ${q.scene}: ${q.done} of ${q.total || "?"} frames${q.eta ? `, about ${mins(q.eta)} left for the scenes waiting` : ""}`)}"><i></i>Rendering ${q.m > 1 ? `${q.n} of ${q.m}` : esc(q.scene)}${q.eta ? ` · ${mins(q.eta)} left` : ""}</span>` : "",
+    q?.state === "running" ? `<span class="yf-fact yf-wip" title="${esc(`Blender is rendering ${q.scene}: ${q.done} of ${q.total || "?"} frames${q.eta ? `, about ${mins(q.eta)} left for the scenes waiting` : ""}`)}"><i></i>Rendering ${q.m > 1 ? esc(`${q.n} of ${q.m}`) : esc(q.scene)}${q.eta ? ` · ${mins(q.eta)} left` : ""}</span>` : "",
     q?.state === "stopped" ? `<span class="yf-fact yf-stale" title="${esc(`The render stopped at ${q.done} of ${q.total || "?"} frames of ${q.scene}. Rendering again goes on from there`)}"><i></i>Render stopped</span>` : "",
     wip ? `<span class="yf-fact yf-wip" title="${esc(`${SP.Ai} is building ${sc(wip)}`)}"><i></i>${esc(SP.Ai)} is working</span>` : "",
     fresh ? `<span class="yf-fact yf-new" title="${esc(`${sc(fresh)} changed since you last watched ${fresh === 1 ? "it" : "them"}`)}"><i></i>${fresh} new since you looked</span>` : "",
@@ -82,7 +82,7 @@ function filmCardMedia(p) {
   const timed = p.beats.filter((b) => wins(b) && inside(b));
   if (f.partial) {
     const b = p.beats.find((x) => x.id === f.beat);
-    box.append(h(`<span class="fm-part" title="${esc(`No render of the whole film yet: this is ${f.name}, one beat. ${SP.cmd("film", "render", p.slug)} renders all of it.`)}">${b ? `${SP.term("beat", "Beat")} ${b.n} only` : "One beat only"}</span>`));
+    box.append(h(`<span class="fm-part" title="${esc(`No render of the whole film yet: this is ${f.name}, one beat. ${SP.cmd("film", "render", p.slug)} renders all of it.`)}">${b ? `${SP.term("beat", "Beat")} ${esc(b.n)} only` : "One beat only"}</span>`));
   }
   const built = timed.filter((b) => b.status !== "todo");
   const picks = [...new Set([timed[0], timed[Math.floor(timed.length / 2)], built[built.length - 1] || timed[timed.length - 1]].filter(Boolean))].sort((a, b) => wins(a)[0] - wins(b)[0]);

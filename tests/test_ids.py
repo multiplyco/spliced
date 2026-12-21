@@ -83,6 +83,32 @@ class Ids(unittest.TestCase):
             r = self.run_in("import sys; sys.path.insert(0, sys.argv[1]); import build_library as b; print([x['slug'] for x in b.read_films()])")
             self.assertEqual(r.stdout.splitlines()[-1], "['demo-two']")
 
+    def test_a_film_s_beats_and_notes_and_the_boards(self):
+        def plan(d):
+            d["beats"].append({"id": ODD, "title": "Odd"})
+            d["pins"] = [{"id": "n1", "t": 1, "note": "Ours"}, {"id": ODD, "t": 1, "note": "Not a name"}]
+        sb = ("remotion", "src", "films", "demo", "storyboard.json")
+        with open(self.path(*sb)) as f:
+            beats = [b["id"] for b in json.load(f)["beats"]]
+        self.change(plan, *sb)
+
+        def state(d):
+            d["moments"] = [{"uid": "m1", "key": "demo-one/s01", "t": 1.5}, {"uid": "m2", "key": f"demo-one/{ODD}", "t": 1}, {"uid": "m3", "key": "demo-one/s01", "t": ODD}, {"uid": ODD, "key": "demo-one/s01", "t": 1}]
+            d["collections"] = {"Ours": {"items": [{"uid": "c1", "key": "@demo/b1"}, {"uid": "c2", "key": ODD}]}}
+            d["boards"] = {"Plan": {"items": [{"uid": "i1", "id": "demo-one/s01", "beat": "a"}, {"uid": "i2", "id": ODD, "beat": "b"}, {"uid": "i3", "id": None, "beat": "c"}]}}
+            d["reviews"] = {"demo-one/s01": {"fav": True}, ODD: {"fav": True}}
+        self.change(state, "library", "state.json")
+        r = self.run_in("""import json, sys
+sys.path.insert(0, sys.argv[1])
+import film, toolbox_state as ts
+p = film.remotion_film("demo"); st = ts.load(); s = ts.shown(st)
+print(json.dumps({"beats": [b["id"] for b in p["beats"]], "notes": [x["id"] for x in film.served_pins(p, film.pins("demo", p))], "moments": [m["uid"] for m in s["moments"]],
+    "coll": [x["key"] for x in s["collections"]["Ours"]["items"]], "board": [(i["id"], i["beat"]) for i in s["boards"]["Plan"]["items"]], "reviews": list(s["reviews"]),
+    "kept": len(st["moments"]) + len(st["boards"]["Plan"]["items"]) + len(st["reviews"])}))""")
+        got = json.loads(r.stdout.splitlines()[-1])
+        self.assertEqual(got, {"beats": beats, "notes": ["n1"], "moments": ["m1"], "coll": ["@demo/b1"], "board": [["demo-one/s01", "a"], ["", "b"], [None, "c"]],
+                               "reviews": ["demo-one/s01"], "kept": 9})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -377,7 +377,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return
         if self.path == "/api/state":
             with LOCK:
-                return self._json(200, STATE[0])
+                return self._json(200, ts.shown(STATE[0]))
         if self.path == "/api/info":
             with LOCK:
                 return self._json(200, {"root": ROOT, "rev": STATE[0]["rev"], "live_tabs": LIVE[0], "boards": list(STATE[0]["boards"]),

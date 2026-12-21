@@ -1490,7 +1490,7 @@ function renderDetail(s) {
 
   const body = h(`<div class="d-body">
     <h2 class="d-title">${esc(s.title)}</h2>
-    <div class="d-film">${s.own ? `<a href="#/studio/${esc(s.own.slug)}" title="Open this film in Studio">${esc(f.title)}</a><span>·</span>Beat ${s.own.n}<span>·</span>` : `<a href="#/film/${esc(s.film)}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
+    <div class="d-film">${s.own ? `<a href="#/studio/${esc(s.own.slug)}" title="Open this film in Studio">${esc(f.title)}</a><span>·</span>Beat ${esc(s.own.n)}<span>·</span>` : `<a href="#/film/${esc(s.film)}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
     <textarea class="inl d-note" id="note" rows="1" title="Your note on this scene. It is saved as you type and goes into the brief you copy" placeholder="Add a note: what to steal, what to change"></textarea>
     ${(s.moves || []).length ? `<div class="d-sec"><h5>Signature move</h5><p class="lead">${s.moves.map(esc).join(" · ")}</p></div>` : ""}
     ${s.own ? `${s.on_screen ? `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>` : ""}
@@ -2102,7 +2102,7 @@ function renderMoments() {
       <div class="mo-body"><div class="id">${tcCopy(`${esc(m.key)} @ ${tsf(m.t)}`, momentStamp(m))}${s ? ` · ${(m.t - s.start).toFixed(2)}s in` : ""}</div>
         <div class="t">${esc(s ? s.title : "Not in the library")}</div>${f ? `<div class="from">${esc(f.title)} · ${esc(f.brand)}</div>` : ""}
         <textarea class="inl" rows="1" placeholder="Add a note: what to take from this frame">${esc(m.note || "")}</textarea>
-        <div class="btns"><a class="icon-btn sm ghost" href="#/scene/${esc(m.key)}?t=${m.t}" title="Open the scene at this frame">${icon("play")}Open</a>
+        <div class="btns"><a class="icon-btn sm ghost" href="#/scene/${esc(m.key)}?t=${esc(m.t)}" title="Open the scene at this frame">${icon("play")}Open</a>
           <button class="icon-btn sm sq ghost" data-a="coll" title="Save this frame to a collection">${icon("images")}</button>
           <span class="gap"></span><button class="icon-btn sm sq ghost" data-a="rm" title="Delete the moment">${icon("trash-2")}</button></div></div></div>`);
     const img = $(".mo-frame img", el);

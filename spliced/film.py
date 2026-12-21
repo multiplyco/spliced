@@ -245,6 +245,8 @@ def remotion_film(slug, films_dir=None):
     lib = library()
     beats = []
     for i, b in enumerate(sb.get("beats", [])):
+        if not paths.is_id(b.get("id"), rel(os.path.join(d, "storyboard.json"))):
+            continue
         w = cue_window(cues, b)
         beats.append({
             "id": b["id"], "n": i + 1, "title": b.get("title") or b["id"],
@@ -456,6 +458,8 @@ def hf_film(slug):
     used, beats, lib = set(), [], library()
     said = hf_words(d, html) if spec is None else {}
     for i, c in enumerate(comps):
+        if not paths.is_id(c["id"], rel(d)):
+            continue
         fr = next((f for f in frames if f["src"] and os.path.basename(f["src"]) == os.path.basename(c["src"])), None)
         if fr is None and len(frames) == len(comps):
             fr = frames[i]
@@ -518,6 +522,8 @@ def cut_film(slug, d):
     lib = library()
     beats, play = [], []
     for s in tl:
+        if not paths.is_id(s["id"], rel(os.path.join(d, "cut.json"))):
+            continue
         rv = review.get("beats", {}).get(s["id"], {})
         tk = s["take"]
         refs = rv.get("refs") if "refs" in rv else s["refs"]
@@ -887,6 +893,8 @@ def served_pins(p, lst=None):
     fps = p.get("fps") or 30
     out = []
     for x in (p.get("pins", []) if lst is None else lst):
+        if not paths.is_id(x.get("id"), f"the notes of {p['slug']}"):
+            continue
         y = dict(x)
         y["frame"] = round(float(x.get("t") or 0) * fps)
         if x.get("end") is not None:

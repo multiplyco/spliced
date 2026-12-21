@@ -556,6 +556,8 @@ def markup_in_a_breakdown(browser, tmp, env):
         page.wait_for_selector("#main .card", timeout=30000)
         got = page.evaluate("() => LIBRARY.films.map(f => f.slug)")
         check("a film with a scene whose id isn't one is left out of the library", got == ["demo-two"], str(got))
+        got = page.evaluate("() => ['https://a.example/x', ' HTTP://a.example', 'javascript:x()', ' javascript:x()', 'data:text/html,x', '//a.example', null, 3].map(SP.webUrl)")
+        check("a link a file gives is one only when it leads to the web", got == ["https://a.example/x", "HTTP://a.example", "", "", "", "", "", ""], str(got))
 
         odd = [MARKUP]
 

@@ -116,6 +116,22 @@ def load(path=None):
         return normalise(None)
 
 
+def shown(state):
+    """The state as the app gets it: what names a scene or itself with no id is left out (the file may be anybody's), and a
+    time that is no number is none. The state itself, and so the file, keeps everything."""
+    f = os.path.basename(STATE)
+    scene = lambda k: isinstance(k, str) and k.count("/") == 1 and all(paths.is_id(x, f) for x in k.removeprefix("@").split("/"))   # ("@film/beat": a beat of an own film)
+    num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    def items(lst, k):
+        return [{**x, **({"t": num(x["t"])} if "t" in x else {}), **({k: ""} if x.get(k) and not scene(x[k]) else {})}
+                for x in lst if isinstance(x, dict) and paths.is_id(x.get("uid"), f)]
+    keyed = lambda lst: [x for x in items(lst, "key") if x.get("key")]
+    return {**state, "reviews": {k: v for k, v in state["reviews"].items() if scene(k)},
+            "boards": {n: {**b, "items": items(b["items"], "id")} for n, b in state["boards"].items()},   # (a line keeps its words)
+            "collections": {n: {**c, "items": keyed(c["items"])} for n, c in state["collections"].items()},
+            "moments": [m for m in keyed(state["moments"]) if num(m.get("t")) is not None]}
+
+
 def save(state, path=STATE):
     if path == STATE:
         trash.notice("boards", path, saving=state)   # (storyboards an edit of the file took out since: kept, to put back)

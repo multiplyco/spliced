@@ -145,6 +145,8 @@ const escHtml = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;
 const PROSE = { A: ["href", "title"], IMG: ["src", "alt", "title"], OL: ["start"], ...Object.fromEntries(
   "P BR HR H1 H2 H3 H4 H5 H6 UL LI STRONG B EM I DEL S SUP SUB CODE PRE BLOCKQUOTE TABLE THEAD TBODY TR TH TD".split(" ").map((t) => [t, []])) };
 const proseUrl = (u) => { try { return ["http:", "https:", "mailto:"].includes(new URL(u, location.href).protocol); } catch { return false; } };
+/** A link a file of the project gives, when it leads to the web, else "" (so never a javascript: or data: address). */
+SP.webUrl = (u) => (typeof u === "string" && /^https?:\/\//i.test(u.trim()) ? u.trim() : "");
 SP.prose = (html) => {
   const body = new DOMParser().parseFromString(String(html ?? ""), "text/html").body;   // (a page of its own: nothing in it runs or loads)
   body.querySelectorAll("script, style, template").forEach((el) => el.remove());

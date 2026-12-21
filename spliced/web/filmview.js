@@ -842,7 +842,7 @@ function paintMusic(music, effects) {
     row.innerHTML = `<div class="fv-bed" title="${esc(`The music${name ? `: ${name}` : ""}${bpm ? `, ${Math.round(bpm)} bpm` : ""}. Double-click for the Music panel`)}"><span>${esc(name || "Music")}</span>
       ${pk ? `<canvas class="fv-wave"></canvas>` : beats.map((t) => `<i class="fv-beat ${bars.has(+(+t).toFixed(3)) ? "bar" : ""}" style="left:${(t / dur) * 100}%"></i>`).join("")}</div>
       ${cuts.map((c) => { const off = Math.round(c.off_ms ?? 0), miss = Math.abs(off) > 80, on = Math.abs(off) <= 35;
-        return `<button class="fv-cut ${miss ? "miss" : ""}" style="left:${(c.t / dur) * 100}%" data-t="${c.t}" title="${esc(`Cut into scene ${c.n}, ${tsf(c.t)}: ${on ? "on the beat" : `${Math.abs(off)} ms ${off > 0 ? "after" : "before"} the beat`}${miss ? ". More than 80 ms reads as a miss" : ""}`)}"></button>`; }).join("")}`;
+        return `<button class="fv-cut ${miss ? "miss" : ""}" style="left:${(c.t / dur) * 100}%" data-t="${esc(c.t)}" title="${esc(`Cut into scene ${c.n}, ${tsf(c.t)}: ${on ? "on the beat" : `${Math.abs(off)} ms ${off > 0 ? "after" : "before"} the beat`}${miss ? ". More than 80 ms reads as a miss" : ""}`)}"></button>`; }).join("")}`;
     row.querySelectorAll(".fv-cut").forEach((c, i) => (c.onclick = (e) => { e.stopPropagation(); if (vid) { vid.pause(); seekFilm(+c.dataset.t); } soundMenu(c, { kind: "cut", cut: cuts[i], t: +c.dataset.t }); }));
     $(".fv-bed", row).ondblclick = () => setFold("music");
     const cv = $(".fv-wave", row); if (cv) requestAnimationFrame(() => wave(cv, pk, SOUND?.peak_rate || 50, dur));
@@ -1340,7 +1340,7 @@ function foldNotes(body) {
     if (sn.length) {
       body.append(h(`<h3 class="fv-vh">Sound notes <span class="dim">${sn.length}</span></h3>`));
       for (const [id, v] of sn) {
-        const el = h(`<div class="fv-note"><div class="fv-note-h"><span class="fv-badge k-${esc(v.kind || "")}">${esc(v.kind || "sound")}</span><button class="linkish" data-t="${v.start || 0}" title="Go there">${tsf(v.start || 0)}${v.end > v.start ? ` to ${tsf(v.end)}` : ""}</button><span class="dim">${esc(v.label || "")}</span><span class="spacer"></span><button class="icon-btn ghost sm" data-a="done" title="Mark it done: files it in the note's log">${icon("check")}</button></div><p>${esc(v.note)}</p></div>`);
+        const el = h(`<div class="fv-note"><div class="fv-note-h"><span class="fv-badge k-${esc(v.kind || "")}">${esc(v.kind || "sound")}</span><button class="linkish" data-t="${esc(v.start || 0)}" title="Go there">${tsf(v.start || 0)}${v.end > v.start ? ` to ${tsf(v.end)}` : ""}</button><span class="dim">${esc(v.label || "")}</span><span class="spacer"></span><button class="icon-btn ghost sm" data-a="done" title="Mark it done: files it in the note's log">${icon("check")}</button></div><p>${esc(v.note)}</p></div>`);
         $("[data-t]", el).onclick = (e) => { if (vid) { vid.pause(); seekFilm(+e.currentTarget.dataset.t); } };
         $('[data-a="done"]', el).onclick = () => { const d = window.prompt("What changed? (filed with the note)", "Fixed in review"); if (d != null) saveSoundNote(id, { done: d || "done" }); };
         body.append(el);
@@ -1831,7 +1831,7 @@ function download(file) {
   toast(SP.native ? `Saving ${name}…` : `Downloading ${name}`, 2600);
 }
 let xSheet = null;
-const webLink = (x) => (x?.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="Open ${esc(x.url)}">${esc(x.link || "Learn more")}</a>` : "");
+const webLink = (x) => (SP.webUrl(x?.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="Open ${esc(x.url)}">${esc(x.link || "Learn more")}</a>` : "");
 async function exportSheet() {
   if (!P || P.making || exporting || xSheet) return;
   const slug = P.slug, film = current(), onScreen = R && !R.live ? R.file : "";

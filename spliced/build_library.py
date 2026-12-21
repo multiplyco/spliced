@@ -29,9 +29,19 @@ SCENE_MANY = ["subject", "camera", "motion", "type_treatment", "sound_sync", "pr
 INDEXED = ["role", "world", "camera", "motion", "transition_in", "type_treatment", "subject", "production"]
 
 
+def words(name):
+    """The words of TAXONOMY.md or STYLES.md: none when it can't be read, so the films still show."""
+    try:
+        with open(os.path.join(LIB, name), encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError as e:
+        paths.odd(f"library/{name}", f"it can't be read ({type(e).__name__})")
+        return ""
+
+
 def taxonomy():
     """field -> set of tags, from the '### `field`' sections of TAXONOMY.md."""
-    text = open(os.path.join(LIB, "TAXONOMY.md")).read()
+    text = words("TAXONOMY.md")
     out = {}
     for m in re.finditer(r"^### `([a-z_]+)`(.*?)(?=^#{2,3} |\Z)", text, re.S | re.M):
         field, body = m.group(1), m.group(2)
@@ -41,7 +51,7 @@ def taxonomy():
 
 def tag_definitions():
     """field -> {tag: one-line definition}, from TAXONOMY.md tables (| `tag` | def |) and inline lists (`tag` (def))."""
-    text = open(os.path.join(LIB, "TAXONOMY.md")).read(); out = {}
+    text = words("TAXONOMY.md"); out = {}
     for m in re.finditer(r"^### `([a-z_]+)`(.*?)(?=^#{2,3} |\Z)", text, re.S | re.M):
         field, body = m.group(1), m.group(2); d = {}
         for tag, df in re.findall(r"^\| `([a-z0-9-]+)` \| (.+?) \|", body, re.M):
@@ -57,7 +67,7 @@ def tag_definitions():
 def styles_html():
     """STYLES.md as HTML, with links to breakdowns rewritten to toolbox routes."""
     import markdown
-    text = open(os.path.join(LIB, "STYLES.md")).read()
+    text = words("STYLES.md")
     text = re.sub(r"(?m)^(?!\s*[-*] |\s*$)(.+)\n(\s*[-*] )", r"\1\n\n\2", text)  # Python-Markdown needs a blank line before a list
     text = re.sub(r"\(references/([a-z0-9-]+)/breakdown\.md#(s\d+)\)", r"(#/scene/\1/\2)", text)
     text = re.sub(r"\(references/([a-z0-9-]+)/breakdown\.md\)", r"(#/film/\1)", text)
@@ -98,7 +108,7 @@ def styles_data(slugs=()):
     """STYLES.md as structured sections for the toolbox's visual Styles view. STYLES.md stays the source:
     ## N. Section -> {n, title, intro, kind}; ### Look -> items with text, bullets (**Label:** text) and refs;
     tables -> cols + rows with each cell's text and refs; anything else -> html."""
-    text = open(os.path.join(LIB, "STYLES.md")).read()
+    text = words("STYLES.md")
     head, *parts = re.split(r"(?m)^## ", text)
     intro = "\n".join(l for l in head.splitlines()[1:] if l.strip() and l.strip() != "---")
     sections = []
@@ -175,7 +185,15 @@ def film_entry(b):
     ap = os.path.join(LIB, "references", b["slug"], "analysis.json")
     a = {}
     if os.path.exists(ap):
-        a = json.load(open(ap)); f.update(fps=a.get("fps"), width=a.get("width"), height=a.get("height"))
+        try:
+            with open(ap) as fh:
+                a = json.load(fh)
+        except (OSError, ValueError, RecursionError):
+            a = None
+        if not isinstance(a, dict):
+            paths.odd(paths.rel(ap), "it can't be read, so the film shows without its frame rate and size")
+            a = {}
+        f.update(fps=a.get("fps"), width=a.get("width"), height=a.get("height"))
     f["added"] = added(b, a)
     return f
 
@@ -198,7 +216,7 @@ def validate(b, tax):
     def chk(field, val, where):
         vals = val if isinstance(val, list) else [val]
         for v in vals:
-            if v not in tax.get(field, ()):
+            if not isinstance(v, str) or (field in tax and v not in tax[field]):   # (a field TAXONOMY.md says nothing of, or no TAXONOMY.md: any word)
                 errs.append(f"{where}: {field} '{v}' is not in TAXONOMY.md")
     for f in FILM_ONE + FILM_MANY:
         if f not in b: errs.append(f"film: missing {f}")
@@ -379,6 +397,24 @@ def moves(slugs):
         print()
 
 
+def read_breakdown(p, tax):
+    """(a film's breakdown, its problems). One that can't be read at all (broken, or a part of the wrong kind: the file may be
+    anybody's) is one more problem, so that film is left out and the others still load."""
+    try:
+        with open(p) as f:
+            b = json.load(f)
+        b["slug"] = os.path.basename(os.path.dirname(p))
+        old = next((k for k in b if k.startswith("takeaways_for_")), None)   # the field once carried a brand's name: still read
+        if old:
+            b.setdefault("takeaways", b[old])
+            del b[old]
+        return b, validate(b, tax)
+    except json.JSONDecodeError as e:
+        return None, [f"invalid JSON: {e}"]
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, RecursionError) as e:
+        return None, [f"a part of it isn't what it should be ({type(e).__name__}: {str(e)[:120]})"]
+
+
 def read_films(tax=None, only=None, report=None):
     """Every breakdown that passes validation, as the build reads them (slug set, the old takeaways field read).
     report(slug, problems) hears about the ones left out."""
@@ -388,16 +424,7 @@ def read_films(tax=None, only=None, report=None):
         slug = os.path.basename(os.path.dirname(p))
         if only and slug not in only:
             continue
-        try:
-            b = json.load(open(p))
-        except json.JSONDecodeError as e:
-            report and report(slug, [f"invalid JSON: {e}"]); continue
-        b["slug"] = slug
-        old = next((k for k in b if k.startswith("takeaways_for_")), None)   # the field once carried a brand's name: still read
-        if old:
-            b.setdefault("takeaways", b[old])
-            del b[old]
-        errs = validate(b, tax)
+        b, errs = read_breakdown(p, tax)
         if errs:
             report and report(slug, errs); continue
         films.append(b)
@@ -443,18 +470,9 @@ def main():
     tax = taxonomy(); films = []; bad = 0
     for p in sorted(glob.glob(os.path.join(LIB, "references", "*", "breakdown.json"))):
         d = os.path.dirname(p); slug = os.path.basename(d)
-        try:
-            b = json.load(open(p))
-        except json.JSONDecodeError as e:
-            print(f"{slug}: invalid JSON: {e}"); bad += 1; continue
-        b["slug"] = slug
-        old = next((k for k in b if k.startswith("takeaways_for_")), None)   # the field once carried a brand's name: still read
-        if old:
-            b.setdefault("takeaways", b[old])
-            del b[old]
         if check and only and slug not in only:
             continue
-        errs = validate(b, tax)
+        b, errs = read_breakdown(p, tax)
         if errs:
             bad += 1; print(f"{slug}: {len(errs)} problem(s)"); [print("  -", e) for e in errs[:40]]
             continue

@@ -112,6 +112,42 @@ class Ids(unittest.TestCase):
         self.assertIn(film, got["index"])
         self.assertNotIn("is no id", r.stderr)
 
+    def test_a_file_that_is_broken_or_of_the_wrong_kind_never_stops_the_app_or_the_rest_of_the_library(self):
+        """What the server reads when it starts and what the Library's first screen is made of, with one thing wrong at a time."""
+        code = """import json, sys
+sys.path.insert(0, sys.argv[1])
+import paths, build_library as b, film, toolbox_state, uploads
+b.words("STYLES.md"); b.tag_definitions();
+print(json.dumps({"films": [b.film_entry(x)["slug"] for x in b.read_films()], "scenes": len(film.library()), "known": len(toolbox_state.known_scenes()), "uploads": uploads.items(), "brand": paths.BRAND}))"""
+        bd, an, up, cfg = (("library", "references", "demo-one", "breakdown.json"), ("library", "references", "demo-one", "analysis.json"),
+                           ("library", "uploads", "uploads.json"), ("spliced.json",))
+        whole = [b"", b'{"a": [1,', b"\xff\xfe\x00\xd8", b"null", b"7", b'"x"', b'["x"]', b"[" * 100000]
+        cases = [(p, raw, None) for p in (bd, an, up, cfg) for raw in whole] + [(("library", f), raw, None) for f in ("TAXONOMY.md", "STYLES.md") for raw in (b"", b"\xff\xfe\x00\xd8")]
+        for v in (None, 7, "x", True, ["x"], {"a": 1}):
+            cases += [(bd, v, k) for k in ("scenes", "signature_moves", "category")] + [(up, v, k) for k in ("items",)] + [(cfg, v, k) for k in ("brand", "profiles", "folders", "default_profile")]
+        for p, bad, key in cases:
+            with self.subTest(file=p[-1], what=bad if key else bad[:12], key=key):
+                shutil.rmtree(self.root)
+                shutil.copytree(support.FIXTURE, self.root)
+                if key:
+                    self.change(lambda d: d.update({key: bad}), *p)
+                else:
+                    with open(self.path(*p), "wb") as f:
+                        f.write(bad)
+                got = json.loads(self.run_in(code).stdout.splitlines()[-1])
+                self.assertIn("demo-two", got["films"], "the other film still loads")
+                self.assertGreaterEqual(min(got["scenes"], got["known"]), 3)
+                if p == an or p[-1].endswith(".md"):
+                    self.assertIn("demo-one", got["films"], "nothing is left out for a file that only says more about a film")
+
+    def test_an_upload_s_lists_are_lists(self):
+        def odd(d):
+            d["items"][0].update(tags=7, palette="x", analysis={"motion": True, "subject": {"a": 1}, "camera": ["locked"], "world": "stage"})
+        self.change(odd, "library", "uploads", "uploads.json")
+        r = self.run_in("import json, sys; sys.path.insert(0, sys.argv[1]); import uploads; print(json.dumps(uploads.items()[0]))")
+        got = json.loads(r.stdout.splitlines()[-1])
+        self.assertEqual((got["tags"], got["palette"], got["analysis"]), ([], [], {"motion": [], "subject": [], "camera": ["locked"], "world": "stage"}))
+
 
 if __name__ == "__main__":
     unittest.main()

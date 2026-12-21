@@ -34,9 +34,16 @@ MAX = 95e6  # GitHub refuses files over 100 MB
 
 def load():
     try:
-        return json.load(open(INDEX))
-    except (OSError, ValueError):
-        return {"_note": "Uploaded references (uploads.py). Files sit next to this; ids are Spliced's uploads/<id>.", "items": []}
+        with open(INDEX, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict) and isinstance(d.get("items"), list):
+            return d
+        paths.odd("library/uploads/uploads.json", "it isn't a list of uploads, so none of it shows")
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, RecursionError) as e:
+        paths.odd("library/uploads/uploads.json", f"it can't be read ({type(e).__name__}), so none of it shows")
+    return {"_note": "Uploaded references (uploads.py). Files sit next to this; ids are Spliced's uploads/<id>.", "items": []}
 
 
 def save(d):
@@ -50,7 +57,10 @@ def items():
     """The uploads as the app and the commands read them. uploads.json may be anybody's (a teammate's, an AI's), so each is
     held to its shape: one whose id isn't an id is left out, a size or a length that isn't a number is none. The file stays as it is."""
     num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-    return [{**x, **{k: num(x[k]) for k in ("width", "height", "duration") if k in x}} for x in load()["items"]
+    lists = lambda d, ks: {k: d[k] if isinstance(d[k], list) else [] for k in ks if k in d}
+    return [{**x, **{k: num(x[k]) for k in ("width", "height", "duration") if k in x}, **lists(x, ("tags", "palette")),
+             **({"analysis": {**x["analysis"], **lists(x["analysis"], ("subject", "camera", "motion", "type_treatment", "production", "palette"))}}
+                if isinstance(x.get("analysis"), dict) else {})} for x in load()["items"]
             if isinstance(x, dict) and paths.is_id(x.get("id"), "library/uploads/uploads.json")]
 
 

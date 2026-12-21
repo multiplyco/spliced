@@ -505,6 +505,8 @@ def markup_in_a_breakdown(browser, tmp, env):
     d["scenes"][0]["id"] = "s01" + MARKUP
     with open(path, "w") as f:
         json.dump(d, f)
+    with open(os.path.join(root, "library", "references", "demo-two", "analysis.json"), "w") as f:
+        f.write("null")   # (and one that is no analysis: that film still shows)
     port = free_port()
     log = open(os.path.join(tmp, "markup-in-a-breakdown.log"), "w")
     server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],

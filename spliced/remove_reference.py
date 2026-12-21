@@ -58,7 +58,7 @@ def _load(p, default=None):
 def films():
     """The films in the library: every slug with a row in references.tsv or a folder in library/references/."""
     _, rows = _tsv()
-    have = {r[0] for r in rows if r}
+    have = {r[0] for r in rows if r and paths.is_id(r[0], "library/references.tsv")}
     if os.path.isdir(paths.REFS):
         have |= {d for d in os.listdir(paths.REFS) if SLUG.match(d) and os.path.isdir(os.path.join(paths.REFS, d))}
     return sorted(have)

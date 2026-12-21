@@ -525,13 +525,13 @@ def known_scenes():
         p = os.path.join(refs, slug, "breakdown.json")
         if os.path.exists(p):
             try:
-                out |= {f"{slug}/{sc['id']}" for sc in json.load(open(p))["scenes"]}
+                out |= {f"{slug}/{sc['id']}" for sc in json.load(open(p))["scenes"] if paths.is_id(slug, "library/references") and paths.is_id(sc["id"], f"library/references/{slug}/breakdown.json")}
             except (json.JSONDecodeError, KeyError):
                 pass
     up = paths.UPLOADS_INDEX  # uploaded references (uploads.py)
     if os.path.exists(up):
         try:
-            out |= {f"uploads/{x['id']}" for x in json.load(open(up)).get("items", [])}
+            out |= {f"uploads/{x['id']}" for x in json.load(open(up)).get("items", []) if paths.is_id(x["id"], "library/uploads/uploads.json")}
         except (json.JSONDecodeError, KeyError):
             pass
     return out

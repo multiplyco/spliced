@@ -312,7 +312,8 @@ def _write(path, text):
 def _motion(v):
     """A stored motion as {base, and only the fields it changes}. An old profile's motion was just a base's name."""
     v = {"base": v} if isinstance(v, str) else v if isinstance(v, dict) else {}
-    out = {"base": v.get("base") if v.get("base") in paths.PROFILES or has_own_motion(v.get("base")) else paths.DEFAULT_PROFILE}
+    base = v.get("base") if isinstance(v.get("base"), str) else ""
+    out = {"base": base if base in paths.PROFILES or has_own_motion(base) else paths.DEFAULT_PROFILE}
     if isinstance(v.get("from"), str) and SLUG.match(v["from"]):
         out["from"] = v["from"]   # the motion it started from (a kit one or a saved one), so the app can say "edited" and reset
     for k, (allowed, _) in MOTION.items():
@@ -344,24 +345,25 @@ def _save(slug, p, code=True):
 def _read(slug):
     try:
         with open(os.path.join(_dir(slug), "profile.json")) as f:
-            p = json.load(f)
+            p = json.load(f, **paths.READ)
     except (OSError, ValueError):
         return None
     if not isinstance(p, dict):
         return None
+    text, rows = lambda k: p[k] if isinstance(p.get(k), str) else "", lambda k: p[k] if isinstance(p.get(k), list) else []   # (a field of another kind: none)
     try:
         with open(os.path.join(_dir(slug), "PROFILE.md")) as f:
             md = f.read()
     except OSError:
         md = ""
-    return {"slug": slug, "name": str(p.get("name") or slug), "default": bool(p.get("default")), "about": str(p.get("about") or ""),
-            "palette": _palette(p.get("palette") or []), "font": str(p.get("font") or ""), "type": str(p.get("type") or ""),
+    return {"slug": slug, "name": text("name") or slug, "default": bool(p.get("default")), "about": text("about"),
+            "palette": _palette(p.get("palette") or []), "font": text("font"), "type": text("type"),
             "font_source": p.get("font_source") if p.get("font_source") in FONT_SOURCES else "",
-            "text_font": str(p.get("text_font") or ""), "text_font_source": p.get("text_font_source") if p.get("text_font_source") in FONT_SOURCES else "",
-            "sources": sources(slug), "drafted": p.get("drafted") or "",
-            "motion": _motion(p.get("motion")), "scenes": [str(x) for x in (p.get("scenes") or [])],
-            "rules": [r for r in (p.get("rules") or []) if isinstance(r, dict) and r.get("text")], "from_film": p.get("from_film") or "",
-            "created": p.get("created") or "", "updated": p.get("updated") or "", "md": md.replace(MD_INTRO, "", 1),
+            "text_font": text("text_font"), "text_font_source": p.get("text_font_source") if p.get("text_font_source") in FONT_SOURCES else "",
+            "sources": sources(slug), "drafted": text("drafted"),
+            "motion": _motion(p.get("motion")), "scenes": [x for x in rows("scenes") if isinstance(x, str)],
+            "rules": [r for r in rows("rules") if isinstance(r, dict) and isinstance(r.get("text"), str) and r["text"]], "from_film": text("from_film"),
+            "created": text("created"), "updated": text("updated"), "md": md.replace(MD_INTRO, "", 1),
             "local": _local_only(slug),   # kept in this worktree's own profiles/, not the project's store
             **_where_fields(slug, p),
             "found": {"palette": colours_in(md)}}   # what its words name, for the app to offer in one click

@@ -671,7 +671,7 @@ def odd_shapes_in_the_library(browser, tmp, env):
     with the films that have nothing wrong and the wrong ones too, and a film with no length says so."""
     root = os.path.join(tmp, "odd-shapes")
     shutil.copytree(os.path.join(HERE, "fixture"), root)
-    made, ups = odd_shapes.films(root), odd_shapes.uploads(root)
+    made, ups, looks = odd_shapes.films(root), odd_shapes.uploads(root), odd_shapes.profiles(root)
     port = free_port()
     log = open(os.path.join(tmp, "odd-shapes.log"), "w")
     server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
@@ -704,6 +704,18 @@ def odd_shapes_in_the_library(browser, tmp, env):
         errs[:] = [e for e in errs if not re.search(r"reading '(paused|play)'", e)]   # (a scene's video that starts as its page is left: nobody leaves one this fast)
         said = [(made.get(b.split("/")[2]) or ups.get(b.split("/")[-1])) for b in bad]
         check("and so do each film's page, its first scene, its brief and each upload", not bad and not errs, f"{len(bad)} {said[:5]} {errs[:5]}")
+        page.evaluate("() => { location.hash = '#/profiles' }")
+        page.wait_for_selector(".pf-card", timeout=30000)
+        page.wait_for_timeout(300)
+        n = page.evaluate("() => document.querySelectorAll('.pf-card').length")
+        check("Profiles lists the good one and every odd one beside it, with no error", n >= len(looks) + 1 and not errs, f"{n} of {len(looks) + 1} {errs[:3]}")
+        named = {x["slug"]: x["name"] for x in get(base + "/api/profiles")["profiles"]}
+        bad = page.evaluate("""async (named) => { const bad = [], on = (s) => document.querySelector(".pf-top") && document.querySelector(".pf-name")?.value === named[s];
+            for (const s of Object.keys(named)) { location.hash = "#/profiles/" + encodeURIComponent(s); const t = Date.now();
+                while (!on(s) && Date.now() - t < 30000) await new Promise(r => setTimeout(r, 10));   // (each page reads all of them again)
+                if (!on(s)) bad.push(s) }
+            return bad }""", named)
+        check("and each one's own page opens", not bad and not errs, f"{len(bad)} of {len(named)} {[looks.get(b, b) for b in bad][:8]} {errs[:5]}")
         page.evaluate("s => { location.hash = '#/film/' + s }", length)
         page.wait_for_selector(".lfp-meta", timeout=10000)
         got = page.evaluate("() => [document.querySelector('.lfp-meta').textContent, !!document.querySelector('.lfp-dur')]")

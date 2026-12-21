@@ -150,6 +150,18 @@ print(json.dumps([[s["id"] for s in f["scenes"]], f["signature_moves"][0]["scene
         r = self.run_in("import sys; sys.path.insert(0, sys.argv[1]); import build_library as b; print(b.read_breakdown(b.LIB + '/references/demo-one/breakdown.json', b.taxonomy(), strict=True)[1])")
         self.assertEqual(r.stdout.splitlines()[-1], str(["film: category isn't what it should be", "film: duration isn't what it should be"]))
 
+    def test_one_field_of_the_wrong_kind_never_hides_the_other_profiles(self):
+        """Every field of a profile.json holding every kind of thing it shouldn't, each in a profile of its own: the list still has
+        every one of them, the good one as it was, and what the server sends of them is JSON."""
+        names = odd_shapes.profiles(self.root)
+        got = json.loads(self.run_in("""import json, sys
+sys.path.insert(0, sys.argv[1])
+import profiles
+every = profiles.every()
+print(json.dumps({"slugs": [p["slug"] for p in every], "acme": profiles.get("acme"), "default": profiles.default(), "sent": len(json.dumps(every, allow_nan=False))}, allow_nan=False))""").stdout.splitlines()[-1])
+        self.assertEqual(set(got["slugs"]), {"acme", *names}, [names[x] for x in names if x not in got["slugs"]][:5])
+        self.assertEqual((got["acme"]["scenes"], got["acme"]["rules"], got["acme"]["motion"]["base"], got["acme"]["motion"]["pace"]), (["demo-one/s01"], odd_shapes.GOOD_PROFILE["rules"], "soft", 1.2))
+
     def test_a_name_a_person_would_give_is_still_listed(self):
         """Spaces, capitals, dots and letters of any language, and an accented letter in either form (one character, or the
         letter and its accent, as a Mac may store it): only what could be markup or lead out of a folder is no id."""

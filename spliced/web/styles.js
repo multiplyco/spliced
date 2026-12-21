@@ -102,7 +102,7 @@ function preview(s, { label = true, cls = "" } = {}) {
   return el;
 }
 // hex codes in the prose get a swatch, and copy on click
-const hexes = (html) => String(html || "").replace(/<code>(#[0-9A-Fa-f]{6})<\/code>/g, '<code class="st-hex" data-c="$1" title="Click to copy"><i style="background:$1"></i>$1</code>');
+const hexes = (html) => SP.prose(html).replace(/<code>(#[0-9A-Fa-f]{6})<\/code>/g, '<code class="st-hex" data-c="$1" title="Click to copy"><i style="background:$1"></i>$1</code>');
 const swatches = (pal) => pal.length ? `<div class="st-pal">${pal.map(([hex, name]) => `<button class="st-sw" data-c="${esc(hex)}" title="${esc(`${hex}${name ? "  " + name : ""} (click to copy)`)}" style="--c:${esc(hex)}"></button>`).join("")}</div>` : "";
 const chips = (tags) => tags.length ? `<div class="st-tags">${tags.map((t) => `<a class="st-tag" href="#/scenes?motion=${encodeURIComponent(t)}" data-t="${esc(t)}">${esc(t)}</a>`).join("")}</div>` : "";
 const refLinks = (refs, skip = new Set()) => refs.filter((r) => !skip.has(r.scene ? `${r.film}/${r.scene}` : r.film))
@@ -140,7 +140,7 @@ function moveCard(row, cols) {
   const scenes = scenesOf(row.refs, 1, 4), first = scenes[0];
   const title = row.plain[0], desc = cols.length > 2 ? row.cells[1] : "";
   const el = h(`<article class="st-move"><div class="st-mv-pv"></div>
-    <div class="st-mv-t"><h4>${esc(title)}</h4>${desc ? `<p>${desc}</p>` : ""}${chips(tagsOf(scenes, ["motion", "type_treatment", "transition_in"], 3))}
+    <div class="st-mv-t"><h4>${esc(title)}</h4>${desc ? `<p>${SP.prose(desc)}</p>` : ""}${chips(tagsOf(scenes, ["motion", "type_treatment", "transition_in"], 3))}
       <div class="st-refs">${refLinks(row.refs, new Set(first ? [first.key] : []))}</div></div></article>`);
   const pv = $(".st-mv-pv", el);
   if (first) pv.append(preview(first)); else pv.remove();
@@ -182,14 +182,14 @@ function section(sec) {
   const el = h(`<section class="st-sec" id="st-${esc(sec.id)}" data-id="${esc(sec.id)}">
     <div class="st-sec-h"><span class="st-n">${sec.n ?? ""}</span><h2>${esc(sec.title)}</h2>
       <span class="st-count">${sec.kind === "looks" ? `${sec.items.length} looks` : sec.kind === "table" ? `${sec.rows.length}` : ""}</span></div>
-    ${sec.intro ? `<p class="st-intro">${sec.intro}</p>` : ""}</div>`);
+    ${sec.intro ? `<p class="st-intro">${SP.prose(sec.intro)}</p>` : ""}</div>`);
   if (sec.kind === "looks") { const box = h(`<div class="st-looks"></div>`); sec.items.forEach((it) => box.append(look(it))); el.append(box); }
   else if (sec.kind === "table") {
     const c0 = (sec.cols[0] || "").toLowerCase();
     if (c0 === "structure") { const box = h(`<div class="st-structs"></div>`); sec.rows.forEach((r) => box.append(structure(r))); el.append(box); }
     else if (c0 === "tier") { const box = h(`<div class="st-tiers"></div>`); sec.rows.forEach((r) => box.append(paceTier(r))); el.append(box); }
     else { const box = h(`<div class="st-moves"></div>`); sec.rows.forEach((r) => box.append(moveCard(r, sec.cols))); el.append(box); }
-    if (sec.outro) el.append(h(`<div class="st-outro">${sec.outro}</div>`));
+    if (sec.outro) el.append(h(`<div class="st-outro">${SP.prose(sec.outro)}</div>`));
   } else {
     const scenes = scenesOf(sec.refs || [], 1, 5).filter(Boolean);
     if (scenes.length) { const strip = h(`<div class="st-strip"></div>`); scenes.forEach((s) => strip.append(preview(s))); el.append(strip); }
@@ -208,7 +208,7 @@ function render(main) {
   const who = SP.who({ kind: "styles", id: "", where: "page" });   // (a plug-in's, core.js)
   if (who) head.querySelector(".spacer").before(who);
   main.append(head);
-  if (!st || !st.sections?.length) { main.append(h(`<div class="prose">${L.styles_html}</div>`)); return; }
+  if (!st || !st.sections?.length) { main.append(h(`<div class="prose">${SP.prose(L.styles_html)}</div>`)); return; }
   const nav = h(`<nav class="st-index">${st.sections.map((s) => `<button data-id="${esc(s.id)}">${esc(s.title)}</button>`).join("")}</nav>`);
   main.append(nav);
   nav.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.id)));

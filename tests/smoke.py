@@ -561,6 +561,90 @@ def markup_in_a_breakdown(browser, tmp, env):
         log.close()
 
 
+NAMES = ("R&D", "Anna's", "x');alert(1);('", "&lt;iframe&gt;", "&#39;);alert(1);(&#39;")   # (each may name a thing: paths.is_id)
+
+
+def names_that_read_like_script(browser, tmp, env):
+    """& and ' are in names a person gives, so a name may read like the end of a string and some code, or like markup written
+    as entities: every kind of thing with such a name is listed, its page opens, and it is text everywhere."""
+    root = os.path.join(tmp, "names-like-script")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    refs, ups = os.path.join(root, "library", "references"), os.path.join(root, "library", "uploads", "uploads.json")
+    with open(ups) as f:
+        u = json.load(f)
+    for i, n in enumerate(NAMES):
+        shutil.copytree(os.path.join(refs, "demo-one"), os.path.join(refs, n))
+        path = os.path.join(refs, n, "breakdown.json")
+        with open(path) as f:
+            d = json.load(f)
+        d.update(title=f"Film {i}", signature_moves=[{**d["signature_moves"][0], "name": f"Move {i}", "scenes": [n]}])
+        d["scenes"][0].update(id=n, title=f"Scene {i}")
+        with open(path, "w") as f:
+            json.dump(d, f)
+        u["items"].append({**u["items"][0], "id": n, "title": f"Upload {i}"})
+        os.makedirs(os.path.join(root, ".claude", "skills", n))
+        with open(os.path.join(root, ".claude", "skills", n, "SKILL.md"), "w") as f:
+            f.write(f"---\nname: x\ndescription: Skill {i}\n---\n# Ours {i}\n")
+    with open(ups, "w") as f:
+        json.dump(u, f)
+    with open(os.path.join(root, "spliced.json")) as f:
+        c = json.load(f)
+    with open(os.path.join(root, "spliced.json"), "w") as f:
+        json.dump({**c, "profiles": {n: f"Motion {i}" for i, n in enumerate(NAMES)}}, f)
+    port = free_port()
+    log = open(os.path.join(tmp, "names-like-script.log"), "w")
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("localStorage.setItem('cr.welcomed', '1'); window.alert = () => { window.__ran = (window.__ran || 0) + 1 }")
+    base = f"http://localhost:{port}"
+    bad = []
+
+    def at(where, sel):
+        page.goto("about:blank")
+        page.goto(f"{base}/app/{where}")
+        try:
+            page.wait_for_selector(sel, timeout=15000)
+        except Exception:   # noqa: BLE001 (it did not open: said below)
+            return ""
+        page.wait_for_timeout(400)
+        look(where)
+        return page.evaluate("() => document.body.innerText")
+
+    def look(where):
+        odd = page.evaluate("""() => [window.__ran || 0, ...[...document.querySelectorAll('#main *, #detail *, .menu *')].filter(e => e.localName === 'iframe' || [...e.attributes].some(a => /^on/i.test(a.name) || /^\\s*javascript:/i.test(a.value))).map(e => e.outerHTML.slice(0, 120))]""")
+        if odd != [0]:
+            bad.append((where, odd[:3]))
+    try:
+        for _ in range(900):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        every = range(len(NAMES))
+        got = {"scenes": at("#/scenes", "#main .card"), "films": at("#/films", "#main .film"), "moves": at("#/moves", "#main"), "skills": at("#/settings?sec=skills", ".sk-card")}
+        check("names with & and ' that read like script are listed: scenes, uploads, films, moves and skills",
+              all(w in got[v] for i in every for v, w in (("scenes", f"Scene {i}"), ("scenes", f"Upload {i}"), ("films", f"Film {i}"), ("moves", f"Move {i}"), ("skills", f"Skill {i}"))),
+              str({v: [i for i in every if not any(f"{w} {i}" in got[v] for w in ("Scene", "Film", "Move", "Skill"))] for v in got}))
+        shut = []
+        for i, n in enumerate(NAMES):
+            for where, sel, words in ((f"#/film/{n}", "#main .film-page", [f"Film {i}", f"Move {i}"]), (f"#/scene/{n}/{n}", "#detail .d-top", [f"Scene {i}", n]), (f"#/scene/uploads/{n}", "#detail .d-film", [f"Upload {i}"])):
+                text = at(where, sel) + " ".join(page.evaluate("() => [...document.querySelectorAll('#detail input, #detail textarea')].map(e => e.value)"))
+                if not all(w in text for w in words):
+                    shut.append(where)
+                for b in page.query_selector_all("#detail [data-a='more'], #main .film-page [data-a='more']")[:1]:   # (its menu, with what it copies and links to)
+                    b.dispatch_event("click")
+                    page.wait_for_timeout(100)
+                    look(where + " (its menu)")
+        check("their pages open, with the name as it is", not shut, str(shut))
+        check("and nothing in a name runs, on any of them", not bad, str(bad))
+    finally:
+        page.close()
+        server.terminate()
+        server.wait()
+        log.close()
+
+
 def plugin_seams(browser, tmp, env):
     """What a plug-in may change about the app (the stand-in): the view the app opens on, at the top of the sidebar,
     with its own name on its tab; no Welcome sheet; stock and a generated voice turned off; an error toast that looks
@@ -2114,6 +2198,7 @@ def main():
             whats_new_with_a_plugin(browser, tmp, env)
             markup_in_the_name(browser, tmp, env)
             markup_in_the_library(browser, tmp, env)
+            names_that_read_like_script(browser, tmp, env)
             markup_in_a_breakdown(browser, tmp, env)
             plugin_seams(browser, tmp, env)
             browser.close()

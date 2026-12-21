@@ -183,6 +183,49 @@ print(json.dumps([json.load(open(p)) for p in (paths.ROOT + "/spliced.json", pat
         self.assertEqual({k: v for k, v in got[2].items() if k != "mine"}, motions)
         self.assertIn("mine", got[2])
 
+    def test_a_film_s_own_files(self):
+        os.makedirs(self.at("videos", "teaser"))
+        with open(self.at("videos", "teaser", "index.html"), "w") as f:
+            f.write('<div data-composition-id="main" data-width="320" data-height="180" data-duration="2">'
+                    '<div data-composition-id="a" data-composition-src="a.html" data-start="0" data-duration="2"></div></div>')
+        got = self.run_in("""import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import paths, film
+src, hf = os.path.join(paths.REMOTION, "src", "films", "demo"), os.path.join(paths.ROOT, "videos", "teaser")
+take = os.path.join(paths.REMOTION, "public", "films", "demo", "a.mp3"); open(take, "wb").write(b"x")
+json.dump({"tracks": [{"id": "vo", "file": "x.mp3"}]}, open(os.path.join(src, "sound.json"), "w"))
+t = film.add_take("demo", "vo", paths.rel(take))["id"]
+beat = film.production("teaser")["beats"][0]["id"]
+film.update_beat("teaser", beat, {"review": "Slower"}); pin = film.add_pin("teaser", 1, "Here")
+pid = (pin.get("id") if isinstance(pin, dict) else pin[0]["id"])
+acts = [(os.path.join(hf, "review.json"), {
+    "beat": lambda: film.update_beat("teaser", beat, {"review": "New"}), "pin": lambda: film.add_pin("teaser", 1, "New"),
+    "pin change": lambda: film.update_pin("teaser", pid, {"note": "New"}), "sent": lambda: film.mark_sent("teaser", [pid]),
+    "words": lambda: film.words_edited("teaser", beat), "close": lambda: film.close_notes("teaser", [pid], "Done"),
+    "mode": lambda: film.set_notes_mode("teaser", "manual"), "sound": lambda: film.update_sound_note("teaser", "m1", {"note": "New"}),
+    "title": lambda: film.rename_film("teaser", "New")}),
+  (os.path.join(src, "takes.json"), {"add": lambda: film.add_take("demo", "vo", paths.rel(take), name="b"), "use": lambda: film.use_take("demo", "vo", t)}),
+  (os.path.join(src, "sound.json"), {"use": lambda: film.use_take("demo", "vo", t)})]
+out = []
+for path, does in acts:
+    whole = open(path, "rb").read()
+    for name, act in does.items():
+        for raw in (whole[:len(whole) * 2 // 3], b"[]"):
+            open(path, "wb").write(raw)
+            try:
+                act(); said = "NOT REFUSED"
+            except Exception as e:
+                said = f"{type(e).__name__}: {e}"
+            out.append([os.path.basename(path), name, said, open(path, "rb").read() == raw])
+    open(path, "wb").write(whole)
+film.use_take("demo", "vo", t)
+print(json.dumps(out))""")
+        self.assertEqual(len(got), 24)
+        for file, name, said, same in got:
+            with self.subTest(file=file, act=name):
+                self.assertIn("Unreadable: ", said)
+                self.assertTrue(same, "every byte of the file stays")
+
 
 if __name__ == "__main__":
     unittest.main()

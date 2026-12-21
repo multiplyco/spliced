@@ -37,7 +37,7 @@ class Read(unittest.TestCase):
 
     def test_an_upload_whose_id_is_no_id_is_left_out(self):
         got = self.items(lambda xs: xs.extend([{**xs[0], "id": x} for x in ("a<b>", 'a"b', "../x", "a b", "", None, {"a": 1})] + ["not an upload", None]))
-        self.assertEqual([x["id"] for x in got], ["f1x7u0"])
+        self.assertEqual([x["id"] for x in got], ["f1x7u0", "a b"], "a name with a space is one a person may give")
 
 
 if __name__ == "__main__":

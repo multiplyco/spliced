@@ -194,7 +194,7 @@ def write_toolbox_data(films):
 
 
 def validate(b, tax):
-    errs = [] if paths.is_id(b.get("slug"), "library/references") else ["film: its folder's name isn't one (letters, digits, - and _)"]
+    errs = [] if paths.is_id(b.get("slug"), "library/references") else ["film: its folder's name holds a character no name can (paths.is_id)"]
     def chk(field, val, where):
         vals = val if isinstance(val, list) else [val]
         for v in vals:
@@ -210,7 +210,7 @@ def validate(b, tax):
     prev_end = 0.0
     for s in b.get("scenes", []):
         w = s.get("id", "?")
-        if not paths.is_id(w, f"library/references/{b.get('slug')}/breakdown.json"): errs.append(f"{w!r}: a scene's id is letters and digits, like s01")
+        if not paths.is_id(w, f"library/references/{b.get('slug')}/breakdown.json"): errs.append(f"{w!r}: no scene can have this id (a short name, like s01: paths.is_id)")
         for f in SCENE_ONE + SCENE_MANY:
             if f not in s: errs.append(f"{w}: missing {f}")
             else: chk(f, s[f], w)

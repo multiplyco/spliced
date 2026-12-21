@@ -80,15 +80,17 @@ ROOT = locate.find(locate.flag()) or sys.exit(locate.NO_PROJECT)
 os.environ["SPLICED_PROJECT"] = ROOT
 
 
-ID = re.compile(r"\w[\w.-]{0,99}")
+NO_ID = re.compile(r"""[<>"'&/\\\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]|\.\.""")
 _ODD = set()
 
 
 def is_id(v, where):
-    """Is this an id: a slug, a scene's or an upload's id, the name of a film's, a skill's or a profile's folder? The project's
-    files may be anybody's (a teammate's, an AI's), so whatever reads one asks here, and leaves out an entry whose id isn't one.
-    `where` names the file in the log, once for each."""
-    if isinstance(v, str) and ID.fullmatch(v):
+    """Can this name a thing: a film, a scene, an upload, a skill, a profile? The project's files may be anybody's (a
+    teammate's, an AI's), so whatever reads one asks here, and leaves out an entry whose id can't be one. Any name a person
+    would give is fine (spaces, capitals, dots, å and 日本): only what could be markup or lead out of a folder isn't
+    (< > " ' & / \\ .. and control characters), nor is an empty one or one over 200 characters. `where` names the file in the
+    log, once for each."""
+    if isinstance(v, str) and v.strip(" .") and len(v) <= 200 and not NO_ID.search(v):
         return True
     said = f"Spliced: {where}: {str(v)[:60]!r} is no id, so it is left out"
     if said not in _ODD:

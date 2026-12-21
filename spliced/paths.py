@@ -92,20 +92,38 @@ def is_id(v, where):
     log, once for each."""
     if isinstance(v, str) and v.strip(" .") and len(v) <= 200 and not NO_ID.search(v):
         return True
-    said = f"Spliced: {where}: {str(v)[:60]!r} is no id, so it is left out"
-    if said not in _ODD:
-        _ODD.add(said)
-        print(said, file=sys.stderr, flush=True)
+    odd(where, f"{str(v)[:60]!r} is no id, so it is left out")
     return False
 
 
+def odd(where, what):
+    """Say in the log, once, what a file of the project holds that can't be used."""
+    said = f"Spliced: {where}: {what}"
+    if said not in _ODD:
+        _ODD.add(said)
+        print(said, file=sys.stderr, flush=True)
+
+
+SETTINGS = {"brand": dict, "profiles": dict, "layout": dict, "app": dict, "voice": dict, "folders": list, "default_profile": str}
+
+
 def _config():
+    """spliced.json, with a setting of the wrong kind (a teammate's sync, a slip of the hand) left out, so the app starts all the same."""
     try:
         with open(os.path.join(ROOT, MARKER)) as f:
             c = json.load(f)
-        return c if isinstance(c, dict) else {}
-    except (FileNotFoundError, json.JSONDecodeError):
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError, RecursionError) as e:
+        odd(MARKER, f"it can't be read ({type(e).__name__}), so the project has its usual settings")
+        return {}
+    if not isinstance(c, dict):
+        return {}
+    for k, kind in SETTINGS.items():
+        if c.get(k) is not None and not isinstance(c[k], kind):
+            odd(MARKER, f"{k!r} isn't what it should be, so it is left out")
+            del c[k]
+    return c
 
 
 CONFIG = _config()

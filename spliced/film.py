@@ -88,7 +88,7 @@ def load_json(p, default=None):
     try:
         with open(p, encoding="utf-8") as f:
             return json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return default
 
 
@@ -117,14 +117,15 @@ def library():
         if os.path.isdir(REFS_DIR):
             for film in sorted(os.listdir(REFS_DIR)):
                 d = load_json(os.path.join(REFS_DIR, film, "breakdown.json"))
-                if not d or not paths.is_id(film, "library/references"):
+                if not isinstance(d, dict) or not isinstance(d.get("scenes"), list) or not paths.is_id(film, "library/references"):
                     continue
-                for s in (s for s in d.get("scenes", []) if paths.is_id(s.get("id"), f"library/references/{film}/breakdown.json")):
+                for s in (s for s in d["scenes"] if isinstance(s, dict) and "start" in s and "end" in s and paths.is_id(s.get("id"), f"library/references/{film}/breakdown.json")):
                     _LIB[f"{film}/{s['id']}"] = {"film": film, "id": s["id"], "start": s["start"], "end": s["end"],
                                                  "title": s.get("title", ""), "file": d.get("file", ""), "brand": d.get("brand", "")}
     lib = dict(_LIB)
-    up = load_json(paths.UPLOADS_INDEX, {}) or {}
-    for x in (x for x in up.get("items", []) if paths.is_id(x.get("id"), "library/uploads/uploads.json")):  # uploaded references: images, GIFs, clips (uploads.py)
+    up = load_json(paths.UPLOADS_INDEX, {})
+    up = up.get("items") if isinstance(up, dict) else None
+    for x in (x for x in (up if isinstance(up, list) else []) if isinstance(x, dict) and x.get("file") and paths.is_id(x.get("id"), "library/uploads/uploads.json")):  # uploaded references: images, GIFs, clips (uploads.py)
         lib[f"uploads/{x['id']}"] = {"film": "uploads", "id": x["id"], "start": 0, "end": x.get("duration") or 0,
                                      "title": x.get("title", ""), "file": x["file"], "brand": "Uploaded", "upload": True}
     return lib

@@ -77,6 +77,12 @@ class Jobs(unittest.TestCase):
         with open(os.path.join(self.root, "spliced.json"), "w") as f:
             json.dump(cfg, f)
         self.assertEqual(self.py("print(repr(runners.called()))"), "'Codex'", "the project's own name for it wins")
+        for given, called in (("<b><img src=x>Codex", "'bimg src=xCodex'"), ("Co\ndex\t two\x00\x1b\u202e\ud800", "'Co dex two'"), ("x" * 5000, repr("x" * 40)),
+                              ("<\n>", "''"), ({"a": 1}, "''"), (["Codex"], "''"), (7, "''"), (None, "''")):
+            cfg["agent"] = {"name": given}
+            with open(os.path.join(self.root, "spliced.json"), "w") as f:
+                json.dump(cfg, f)
+            self.assertEqual(self.py("print(repr(runners.called()))"), called, f"one short line, with no markup in it: {given!r}"[:90])
 
     def test_a_headless_session_is_fenced_in_unless_bypass_is_asked_for(self):
         fenced = json.loads(self.py("print(json.dumps(runners.argv('the prompt')))", SPLICED_RUNNER="claude"))

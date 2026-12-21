@@ -19,11 +19,13 @@ const key = (list) => list.map((x) => `${x.kind}:${x.name}:${x.at}`).join("\n");
 const ago = (at) => { const m = Math.floor((Date.now() / 1000 - at) / 60); return m < 1 ? "just now" : `${m} min ago`; };
 const clock = (at) => new Date(at * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
-let card = null, shown = "", waits = [], busy = false, turn = 0;   // (shown: what the card was drawn for, "" to draw it again; waits: that list)
+const EVERY = 20000, LIMIT = 15000;   // ms: how often a card that is up asks whether it still waits, and how long an answer to that may take
 
-async function call(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });
-  const j = await r.json().catch(() => ({}));
+let card = null, shown = "", waits = [], busy = false, asking = null;   // (asking: the question to the server that is out, to end it; shown: what the card was drawn for, "" to draw it again; waits: that list)
+
+async function call(path, body, signal) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store", signal });
+  const j = await r.json().catch((e) => { if (r.ok) throw e; return {}; });   // (half an answer is none: it doesn't say that nothing waits)
   if (!r.ok) throw Object.assign(new Error(j.error || "Spliced didn't answer"), { answered: true });
   return j;
 }
@@ -63,7 +65,7 @@ function question(list, empty) {
 
 function tell(done, empty) {
   const bad = done.filter((x) => x.error), ok = done.filter((x) => !x.error);
-  if (!done.length) return SP.toast("Nothing was deleted: this question was already over", { ms: 6000 });
+  if (!done.length) return SP.toast(`This question was already over.${empty ? "" : " If it was deleted, it's in the trash."}`, { ms: 6000 });   // (here, in another tab or by hand: the server doesn't say which)
   if (bad.length) SP.toast(`${bad[0].title} wasn't deleted: ${bad[0].error}${bad.length > 1 ? `. ${things(bad.length - 1)} more weren't either` : ""}`, { kind: "error", ms: 8000 });
   else if (empty) SP.toast(`${things(ok.length)} deleted for good`, { kind: "done", ms: 3200 });
   else if (ok.length === 1) window.Trash.said(ok[0].title, ok[0].trash);
@@ -94,21 +96,24 @@ function paint(list) {
   }
 }
 
-/** True when the server answered. Of answers that overlap only the one asked for last counts: an older one says what was so before. */
+/** True when the server answered in time. One question is out at a time: a new one ends the one before, whose answer would say what
+    was so then, and one that isn't answered in LIMIT is given up. */
 async function load() {
-  const mine = ++turn;
+  asking?.abort();
+  const mine = asking = new AbortController(), late = setTimeout(() => mine.abort(), LIMIT);
   try {
-    const j = await call("/api/asks");
-    if (mine === turn) paint(j.things);
+    const j = await call("/api/asks", null, mine.signal);
+    if (mine === asking) paint(j.things);
     return true;
   } catch { return false; }   // (the next event asks again, and so does the timer below while a card is up)
+  finally { clearTimeout(late); }
 }
 
 setInterval(async () => {   // while a card is up: the times as they pass, and whether it still waits. One too old goes, answer or no answer
   if (!card) return;
   for (const t of card.querySelectorAll("time[data-at]")) t.textContent = ago(+t.dataset.at);
   if (!(await load())) paint(waits.filter((x) => Date.now() / 1000 - x.at < 3600));
-}, 20000);
+}, EVERY);
 
 return { load, again: () => { shown = ""; load(); } };
 })();

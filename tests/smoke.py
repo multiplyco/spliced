@@ -248,11 +248,24 @@ def whats_new_with_a_plugin(browser, tmp, env):
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
         check("once opened, neither list is news", page.evaluate("() => document.querySelector('#nav-whatsnew .nav-new').hidden") and page.evaluate("() => Changelog.unseen()") == 0, "")
+        def head():   # the menu under the person's name: what its head says under the name
+            page.click('#status [data-a="person"]')
+            page.wait_for_selector(".pm-pop", timeout=3000)
+            said = page.inner_text(".pm-pop .pm-head span")
+            page.click('#status [data-a="person"]')
+            page.wait_for_selector(".pm-pop", state="detached", timeout=3000)
+            return said
+        said, bad = head(), "<img src=x onerror='window.ran = 1'>"
+        page.evaluate("n => { window.was = SPLICED.product; SPLICED.product = { ...was, name: n } }", bad)
+        hostile = head()
+        page.wait_for_timeout(300)
+        ran = page.evaluate("() => { SPLICED.product = window.was; return !!window.ran }")
+        check("the menu under the person's name says the plug-in's product and its version, as text", said == "Stand-in <Films> 2.1.0" and hostile == f"{bad} 2.1.0" and not ran, f"{said} {hostile} {ran}")
         page.evaluate("() => { location.hash = '#/settings?sec=help' }")
         page.wait_for_selector('.set [data-a="upd"]', timeout=5000)
         row = page.inner_text('.set-row:has([data-a="upd"])')
         check("Settings, Help leads with the plug-in's product and its version too, as text, then Spliced's",
-              row.startswith("Stand-in <Films> 2.1.0") and re.search(r"Built on Spliced \d+\.\d+\.\d+.*\. What changed", row), row)
+              row.startswith("Stand-in <Films> 2.1.0") and re.search(r"Built on Spliced \d+\.\d+\.\d+ · build [0-9a-f]{7,}\. What changed", row), row)
         check("no errors with a plug-in's list", not errs, "; ".join(errs[:3]))
 
         # a view of the plug-in's own (SP.view): a link at the end of Make, its address, its explainer, Go to and ⌘K
@@ -1420,7 +1433,7 @@ def main():
                 pm = page.evaluate("""() => { const m = document.querySelector('.pm-pop'), r = m.getBoundingClientRect(), at = document.querySelector('#status [data-a="person"]').getBoundingClientRect();
                     m.scrollTop = m.scrollHeight;
                     const last = [...m.querySelectorAll('button')].pop().getBoundingClientRect();
-                    return { cut: [...m.querySelectorAll('.lbl')].filter(x => x.scrollHeight > x.clientHeight).map(x => x.textContent), line: [...m.querySelectorAll('kbd')].map(k => getComputedStyle(k).boxShadow + ' ' + getComputedStyle(k).borderTopWidth),
+                    return { head: m.querySelector('.pm-head span').textContent, own: `Spliced ${SPLICED.version}`, cut: [...m.querySelectorAll('.lbl')].filter(x => x.scrollHeight > x.clientHeight).map(x => x.textContent), line: [...m.querySelectorAll('kbd')].map(k => getComputedStyle(k).boxShadow + ' ' + getComputedStyle(k).borderTopWidth),
                         room: r.top >= 0 && r.bottom <= at.top, last: last.bottom <= r.bottom && last.top >= r.top, whole: m.scrollHeight <= m.clientHeight } }""")
                 page.keyboard.press("Escape")
                 page.mouse.click(700, 300)
@@ -1428,6 +1441,7 @@ def main():
                 if high == 330:
                     check("in a low window the person menu stays above the person and its last row can be reached", pm["room"] and pm["last"], str(pm))
                 else:
+                    check("with no plug-in the person menu says Spliced's version, as it did", pm["head"] == pm["own"] and re.fullmatch(r"Spliced \d+\.\d+\.\d+", pm["head"]), pm["head"])
                     check("the person menu cuts no letters, and its shortcuts have no line around them", not pm["cut"] and set(pm["line"]) == {"none 0px"} and pm["whole"], str(pm))
             page.set_viewport_size(size)
 

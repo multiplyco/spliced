@@ -440,7 +440,7 @@ function personMenu(anchor) {
   const extra = SP.slots("person.menu").flatMap((fn) => { try { return fn() || []; } catch (e) { console.error(e); return []; } });
   const m = themeMode();
   const pop = h(`<div class="pm-pop menu" role="menu">
-    <div class="pm-head"><b>${esc(name)}</b><span>${esc(p ? p.detail || "" : `Spliced ${SPLICED.version || ""}`.trim())}</span></div>
+    <div class="pm-head"><b>${esc(name)}</b><span>${esc(p ? p.detail || "" : SPLICED.product ? window.Changelog.running().name : `Spliced ${SPLICED.version || ""}`.trim())}</span></div>
     <i class="menu-sep"></i>
     <button role="menuitem" data-a="settings">${icon("settings")}<span class="lbl">Settings</span><kbd class="pm-k">${esc(KB.label(KB.get("settings")[0] || ""))}</kbd></button>
     <div class="pm-row">${icon("sun-moon")}<span class="lbl">Appearance</span></div>

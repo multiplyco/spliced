@@ -136,7 +136,10 @@ def to_change(path, ok=lambda d: True):
     is wrong in it. Writing it back that way would lose it, so one that isn't whole, or isn't `ok`, is refused (Unreadable)."""
     try:
         with open(path, encoding="utf-8") as f:
-            d = json.load(f, **READ)
+            text = f.read()
+        if not text.strip():   # (a blank file is no file)
+            return None
+        d = json.loads(text, **READ)
     except FileNotFoundError:
         return None
     except (OSError, ValueError, RecursionError):

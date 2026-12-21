@@ -149,6 +149,18 @@ uploads.remove("f1x7u0")
 print(json.dumps(json.load(open(uploads.INDEX))["items"]))""")
         self.assertEqual(got, [7, None, "x", {"title": "no id"}])
 
+    def test_an_odd_entry_in_the_list_of_uploads_never_stops_putting_one_back(self):
+        got = self.run_in("""import json, sys
+sys.path.insert(0, sys.argv[1])
+import trash, uploads
+uploads.remove("f1x7u0")
+d = json.load(open(uploads.INDEX)); d["items"] = [7, None, "x", {"title": "no id"}, {"id": 12}] + d["items"]
+json.dump(d, open(uploads.INDEX, "w"))
+trash.restore(next(e for e in trash.entries("upload"))["id"], {})
+print(json.dumps([x.get("id") if isinstance(x, dict) else x for x in json.load(open(uploads.INDEX))["items"]]))""")
+        self.assertEqual(got[0], "f1x7u0")   # (back in its old place, the odd ones after it as they were)
+        self.assertEqual(got[1:6], [7, None, "x", None, 12])
+
     def test_what_is_odd_in_a_file_that_can_be_understood_stays_in_it(self):
         with open(self.at("spliced.json")) as f:
             cfg = {**json.load(f), "brand": ["not", "a", "brand"], "layout": 7}

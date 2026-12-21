@@ -733,6 +733,8 @@ function route() {
   const view = parts[0] || SP.home();   // (no address: the view the app opens on, the Library unless a plug-in's view asked)
   return { view, parts, qs: qs || "" };
 }
+// a film's or a scene's name as it is, from its place in an address (the browser writes a space or an å as %20, %C3%A5)
+const named = (p) => String(p ?? "").replace(/(%[0-9a-f]{2})+/gi, (x) => { try { return decodeURIComponent(x); } catch { return x; } });
 let trackedView = null;
 function onHash() {
   const r = route();
@@ -741,7 +743,7 @@ function onHash() {
     if (/^[a-z-]{1,24}$/.test(r.view)) SP.track("$pageview", { view: r.view, $current_url: `app://spliced/${r.view}`, $pathname: `/${r.view}` });
   }
   if (r.view === "scene") {
-    const s = BY_KEY[`${r.parts[1]}/${r.parts[2]}`];
+    const s = BY_KEY[`${named(r.parts[1])}/${named(r.parts[2])}`];
     if (!s) { location.hash = ui.base; return; }
     build.stop();
     const at = +new URLSearchParams(r.qs).get("t");
@@ -782,7 +784,7 @@ function renderBase(hash) {
   else if (view === "moments") renderMoments();
   else if (view === "moves") renderMoves();
   else if (view === "films") renderFilms();
-  else if (view === "film") renderFilm(parts[1]);
+  else if (view === "film") renderFilm(named(parts[1]));
   else if (view === "styles") renderStyles();
   else if (view === "settings") renderSettings();
   else if (view === "setup") window.SetupView.render($("#main"));
@@ -1056,9 +1058,9 @@ function dropFilms(slugs) {
   if (ff) { for (const x of gone) ff.delete(x); if (!ff.size) delete ui.filters.film; }
   if (fpop) paintFpop();
   const r = route(), [bpath] = ui.base.replace(/^#\/?/, "").split("?"), base = bpath.split("/");
-  if (base[0] === "film" && gone.has(base[1])) ui.base = "#/films";
-  if (r.view === "scene" && gone.has(r.parts[1])) { location.hash = ui.base; return true; }   // (the view behind it is drawn again)
-  if (r.view === "film" && gone.has(r.parts[1])) { location.hash = "#/films"; return true; }
+  if (base[0] === "film" && gone.has(named(base[1]))) ui.base = "#/films";
+  if (r.view === "scene" && gone.has(named(r.parts[1]))) { location.hash = ui.base; return true; }   // (the view behind it is drawn again)
+  if (r.view === "film" && gone.has(named(r.parts[1]))) { location.hash = "#/films"; return true; }
   const grid = $(".grid.lib");
   if ($("#main").dataset.view === "scenes" && grid?._cards) {
     const keep = [];

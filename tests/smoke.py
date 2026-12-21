@@ -13,6 +13,7 @@ It starts its own server on a free port with a throwaway copy of tests/fixture, 
 on (and the toolbox you have open) are never touched. Exit code 0 when everything passed.
 """
 import http.server, json, math, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request, wave
+import unicodedata
 
 from datetime import date, timedelta
 from playwright.sync_api import sync_playwright
@@ -539,6 +540,60 @@ def markup_in_the_library(browser, tmp, env):
         page.close()
         server.terminate()
         log.close()
+
+
+def names_a_person_would_give(browser, tmp, env):
+    """A film's folder, a scene and a skill named with spaces, a dot and accents, in both forms an accent is stored in: listed, and they open."""
+    root = os.path.join(tmp, "names")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    film, skill = unicodedata.normalize("NFD", "Vår film 2.0"), unicodedata.normalize("NFD", "Min Färdighet")
+    scenes = [unicodedata.normalize(f, "Öppning 1") for f in ("NFC", "NFD")]
+    refs = os.path.join(root, "library", "references")
+    os.rename(os.path.join(refs, "demo-one"), os.path.join(refs, film))
+    path = os.path.join(refs, film, "breakdown.json")
+    with open(path) as f:
+        d = json.load(f)
+    d["signature_moves"] = []
+    d["scenes"][0]["id"], d["scenes"][1]["id"] = scenes
+    with open(path, "w") as f:
+        json.dump(d, f)
+    os.makedirs(os.path.join(root, ".claude", "skills", skill))
+    with open(os.path.join(root, ".claude", "skills", skill, "SKILL.md"), "w") as f:
+        f.write("---\nname: x\ndescription: d\n---\n# Ours\n")
+    port = free_port()
+    log = open(os.path.join(tmp, "names.log"), "w")
+    server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("localStorage.setItem('cr.welcomed', '1')")
+    base = f"http://localhost:{port}"
+    try:
+        for _ in range(900):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        for i, sid in enumerate(scenes):
+            page.goto("about:blank")
+            page.goto(f"{base}/app/#/scenes")
+            page.locator("#main .card", has_text=d["scenes"][i]["title"]).locator(".ov").first.dispatch_event("click", timeout=30000)
+            page.wait_for_selector("#detail .d-top", timeout=15000)
+            check(f"a scene named with a space and an accent opens from its card ({'one character' if i == 0 else 'the letter and its accent'})",
+                  page.inner_text("#detail .d-top .id").replace("\n", "") == f"{film}/{sid}", page.inner_text("#detail .d-top .id"))
+        page.goto("about:blank")
+        page.goto(f"{base}/app/#/films")
+        page.locator("#main .film", has_text=d["title"]).first.wait_for(timeout=15000)
+        page.goto(f"{base}/app/#/film/{film}")
+        page.wait_for_selector("#main .film-page", timeout=15000)
+        check("so does the film", d["title"] in page.inner_text("#main .film-page"))
+        got = page.evaluate("async (n) => { const r = await fetch('/api/skill/' + encodeURIComponent(n)); return [r.status, (await r.json()).text || ''] }", skill)
+        check("and a skill whose folder is named so", got[0] == 200 and "# Ours" in got[1], str(got))
+        got = page.evaluate("async () => { const r = await fetch('/api/skill/' + encodeURIComponent('../../library')); return r.status }")
+        check("a name that is no skill here is none", got == 404, str(got))
+    finally:
+        page.close()
+        server.terminate()
+        server.wait()
 
 
 def markup_in_a_breakdown(browser, tmp, env):
@@ -2791,6 +2846,7 @@ def main():
             names_in_commands(browser, tmp, env)
             markup_in_a_breakdown(browser, tmp, env)
             odd_shapes_in_the_library(browser, tmp, env)
+            names_a_person_would_give(browser, tmp, env)
             plugin_seams(browser, tmp, env)
             browser.close()
 

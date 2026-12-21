@@ -79,7 +79,7 @@ class Damaged(unittest.TestCase):
 
     # (None: the file as it was, cut short)
     def test_the_list_of_uploads(self):
-        self.refused([None, "", "[]", "null", '"x"', "{}", '{"items": {"a": {"id": "a"}}}', '{"items": null}', "\xff\xfe\x00"], 6, "library", "uploads", "uploads.json")
+        self.refused([None, "[]", "null", '"x"', "{}", '{"items": {"a": {"id": "a"}}}', '{"items": null}', "\xff\xfe\x00"], 6, "library", "uploads", "uploads.json")
 
     def test_the_project_s_settings(self):
         self.refused([None, "[]", "null", "\xff\xfe\x00", '{"folders": {"a": 1}, "profiles": 7}', '{"folders": "launches", "profiles": ["a"]}'], 3, "spliced.json")
@@ -91,7 +91,25 @@ class Damaged(unittest.TestCase):
         os.makedirs(self.at("profiles"))
         with open(self.at("profiles", "motions.json"), "w") as f:
             json.dump({"kept": {"name": "Kept", "base": "soft"}}, f)
-        self.refused([None, "", "[]", "null", "\xff\xfe\x00"], 2, "profiles", "motions.json")
+        self.refused([None, "[]", "null", "\xff\xfe\x00"], 2, "profiles", "motions.json")
+
+    def test_a_blank_file_is_no_file(self):
+        os.makedirs(self.at("profiles"))
+        for blank in ("", " \n"):
+            for p in (("library", "uploads", "uploads.json"), ("profiles", "motions.json")):
+                with open(self.at(*p), "w") as f:
+                    f.write(blank)
+            got = self.run_in("""import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import paths, uploads, profiles, add_reference
+pic = os.path.join(paths.ROOT, "pic.png"); open(pic, "wb").write(b"x")
+old, new = ("demo-one", "demo-uno") if os.path.isdir(os.path.join(paths.LIB, "references", "demo-one")) else ("demo-uno", "demo-one")
+open(os.path.join(paths.LIB, "references", old, "analysis.json"), "w").write(sys.argv[2])
+up = uploads.add_path(pic)["id"]; profiles.get("acme") if sys.argv[2] else profiles.create("Acme"); profiles.save_motion("acme", "Mine")
+add_reference.rename(old, new)
+print(json.dumps([[x["id"] for x in uploads.items()] == [up], "mine" in json.load(open(profiles.motions_file())),
+    open(os.path.join(paths.LIB, "references", new, "analysis.json")).read() == sys.argv[2]]))""", blank)
+            self.assertEqual(got, [True, True, True], repr(blank))
 
     def test_what_is_odd_in_a_file_that_can_be_understood_stays_in_it(self):
         with open(self.at("spliced.json")) as f:

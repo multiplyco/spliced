@@ -200,9 +200,11 @@ def rename(old, new):
         a = os.path.join(d_new, "analysis.json")
         if os.path.exists(a):
             try:
-                j = paths.to_change(a); j["slug"] = new
-                with open(a, "w") as f:
-                    json.dump(j, f, indent=1)
+                j = paths.to_change(a)
+                if j is not None:
+                    j["slug"] = new
+                    with open(a, "w") as f:
+                        json.dump(j, f, indent=1)
             except paths.Unreadable as e:
                 print(f"! {e}")
     hits = [p for p in ["STYLES.md", "README.md"] if old in open(os.path.join(LIB, p)).read()]

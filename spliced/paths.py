@@ -21,7 +21,7 @@ A project's layout (every name relative to ROOT; spliced.json may override a fol
   .cache/                        frames, sound maps, import jobs, the library index: rebuilt on demand, never in git
   .env                           API keys: never in git, never served
 """
-import json, os, re, shlex, shutil, subprocess, sys
+import json, os, re, shlex, shutil, subprocess, sys, unicodedata
 
 import locate
 
@@ -88,9 +88,10 @@ def is_id(v, where):
     """Can this name a thing: a film, a scene, an upload, a skill, a profile? The project's files may be anybody's (a
     teammate's, an AI's), so whatever reads one asks here, and leaves out an entry whose id can't be one. Any name a person
     would give is fine (spaces, capitals, dots, å and 日本): only what could be markup or lead out of a folder isn't
-    (< > " ' & / \\ .. and control characters), nor is an empty one or one over 200 characters. `where` names the file in the
-    log, once for each."""
-    if isinstance(v, str) and v.strip(" .") and len(v) <= 200 and not NO_ID.search(v):
+    (< > " ' & / \\ .. and control characters), nor is an empty one or one over 200 characters. An accented letter
+    may be one character or a letter and its accent (a Mac stores either), and both are the same name to a person, so the
+    answer is the same for both; the name itself is never changed. `where` names the file in the log, once for each."""
+    if isinstance(v, str) and v.strip(" .") and len(unicodedata.normalize("NFC", v)) <= 200 and not NO_ID.search(unicodedata.normalize("NFD", v)):
         return True
     odd(where, f"{str(v)[:60]!r} is no id, so it is left out")
     return False

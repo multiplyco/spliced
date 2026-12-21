@@ -338,6 +338,71 @@ def card_menu(page, tile):
     page.dispatch_event(tile + " .yf-more", "click")
 
 
+MARKUP = "<img src=x onerror='window.__ran = (window.__ran || 0) + 1'>"
+
+
+def markup_in_the_name(browser, tmp, env):
+    """What a project calls its AI (spliced.json) is shown as text: markup in it is taken out where the name is read, and
+    each place that puts the name into the page escapes it by itself (here the page is given the markup all the same)."""
+    root = os.path.join(tmp, "markup-in-the-name")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+
+    def change(rel, fn):
+        path = os.path.join(root, rel)
+        with open(path) as f:
+            d = json.load(f)
+        fn(d)
+        with open(path, "w") as f:
+            json.dump(d, f)
+    change("spliced.json", lambda d: d.update(agent={"name": MARKUP}))
+    change("library/uploads/uploads.json", lambda d: [d["items"][0].pop(k) for k in ("analysis", "analysed")])   # an upload that waits for its analysis
+    change("library/state.json", lambda d: d["collections"].update({"Empty": {"created": "2026-01-01", "updated": "2026-01-01T00:00:00", "items": []}}))
+    change("remotion/src/films/demo/storyboard.json", lambda d: d.update(pins=[{"id": "n1", "t": 0.5, "note": "Slower", "by": "person", "at": "2026-01-01T00:00:00", "sent_at": "2026-01-01T00:00:00"}]))
+    os.makedirs(os.path.join(root, ".cache", "imports"))
+    with open(os.path.join(root, ".cache", "imports", "d0n3d0.json"), "w") as f:
+        json.dump({"id": "d0n3d0", "src": "https://example.com/a-film", "slug": None, "breakdown": True, "status": "done", "created": "2026-01-01T00:00:00", "ended": "2026-01-01T00:10:00",
+                   "steps": {k: {"status": "done"} for k in ("download", "analyse", "breakdown", "library")}, "activity": "", "log": [], "film": "demo-two", "title": "A film", "error": "", "pid": None,
+                   "summary": "Three scenes", "scenes": 3}, f)
+    films = sorted(os.listdir(os.path.join(root, "library", "references")))
+    port = free_port()
+    log = open(os.path.join(tmp, "markup-in-the-name.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("localStorage.setItem('cr.welcomed', '1')")
+    base = f"http://localhost:{port}"
+    try:
+        for _ in range(900):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        boot = urllib.request.urlopen(base + "/api/boot.js").read().decode()
+        name = json.loads(boot[len("window.SPLICED = "):].strip().rstrip(";"))["ai"]
+        check("markup in what a project calls its AI is taken out as the name is read", name and "<" not in name and ">" not in name and len(name) <= 40, name)
+        page.route("**/api/boot.js", lambda r: r.fulfill(content_type="text/javascript", body=boot + f"window.SPLICED.ai = {json.dumps(MARKUP)};\n"))
+        for where, hash_, act, sel in (("an upload that waits for its analysis", "#/scene/uploads/f1x7u0", None, "#detail .up-pending div > span"),
+                                       ("a collection with nothing in it", "#/scenes?collection=Empty", None, "#main .empty.start p"),
+                                       ("an import that is done", "#/scenes", "() => Imports.open()", ".imp-sum summary"),
+                                       ("a note that was sent", "#/studio/demo", "() => SP.film.openFoldout('notes')", ".fv-note-s")):
+            page.goto("about:blank"); page.goto(f"{base}/app/{hash_}")
+            try:
+                page.wait_for_selector("#main [class]", timeout=30000)
+                if act:
+                    page.wait_for_timeout(800); page.evaluate(act)
+                page.wait_for_selector(sel, state="attached", timeout=10000)
+                page.wait_for_timeout(400)
+                got = page.evaluate("s => ({ text: document.querySelector(s).textContent, imgs: document.querySelectorAll('img[src=\"x\"]').length, ran: window.__ran || 0 })", sel)
+            except Exception as e:
+                got = {"text": str(e)[:300], "imgs": -1, "ran": -1}
+            check(f"{where} shows the AI's name as text: markup in it never runs", MARKUP in got["text"] and got["imgs"] == 0 and got["ran"] == 0, str(got))
+        check("and the films are all still there", sorted(os.listdir(os.path.join(root, "library", "references"))) == films)
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 def plugin_seams(browser, tmp, env):
     """What a plug-in may change about the app (the stand-in): the view the app opens on, at the top of the sidebar,
     with its own name on its tab; no Welcome sheet; stock and a generated voice turned off; an error toast that looks
@@ -2281,6 +2346,7 @@ def main():
                 log3.close()
             family(browser, tmp, env)
             whats_new_with_a_plugin(browser, tmp, env)
+            markup_in_the_name(browser, tmp, env)
             plugin_seams(browser, tmp, env)
             browser.close()
 

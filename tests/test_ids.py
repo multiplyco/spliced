@@ -76,6 +76,13 @@ class Ids(unittest.TestCase):
         for where in ("spliced.json, profiles", "library/references:", "library/references/demo-one/breakdown.json", "library/references.tsv", "library/uploads/uploads.json", ".claude/skills"):
             self.assertIn(f"Spliced: {where}", r.stderr)
 
+    def test_a_breakdown_whose_times_are_no_numbers_is_left_out_and_said(self):
+        for change in (lambda d: d["scenes"][0].update(end="2.5"), lambda d: d["scenes"][0].update(start=None), lambda d: d.update(duration="long")):
+            shutil.copy(os.path.join(support.FIXTURE, "library", "references", "demo-one", "breakdown.json"), self.path("library", "references", "demo-one"))
+            self.change(change, "library", "references", "demo-one", "breakdown.json")
+            r = self.run_in("import sys; sys.path.insert(0, sys.argv[1]); import build_library as b; print([x['slug'] for x in b.read_films()])")
+            self.assertEqual(r.stdout.splitlines()[-1], "['demo-two']")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -203,6 +203,8 @@ def validate(b, tax):
     for f in FILM_ONE + FILM_MANY:
         if f not in b: errs.append(f"film: missing {f}")
         else: chk(f, b[f], "film")
+    if "duration" in b and (not isinstance(b["duration"], (int, float)) or isinstance(b["duration"], bool)):
+        errs.append("film: duration is seconds, as a number")
     if not b.get("scenes"):
         errs.append("film: no scenes")
     prev_end = 0.0
@@ -215,6 +217,9 @@ def validate(b, tax):
         for f in ["start", "end", "title", "on_screen", "how_it_moves", "recreate", "steal"]:
             if f not in s: errs.append(f"{w}: missing {f}")
         if "start" in s and "end" in s:
+            if not all(isinstance(s[k], (int, float)) and not isinstance(s[k], bool) for k in ("start", "end")):
+                errs.append(f"{w}: start and end are seconds, as numbers")
+                continue
             if s["end"] <= s["start"]: errs.append(f"{w}: end <= start")
             if abs(s["start"] - prev_end) > 0.15: errs.append(f"{w}: starts at {s['start']} but previous ended {prev_end} (gap/overlap)")
             prev_end = s["end"]

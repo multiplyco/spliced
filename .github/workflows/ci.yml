@@ -43,7 +43,16 @@ jobs:
       - name: The app's JavaScript parses
         run: for f in spliced/web/*.js; do node --check "$f"; done
       - name: Unit tests
-        run: python -W error -m unittest discover tests -v
+        # three shares of the files side by side, each with its own log; every file is in one of them
+        run: |
+          for k in 0 1 2; do
+            files=$(ls tests/test_*.py | awk "NR % 3 == $k" | xargs -n1 basename -s .py)
+            ( PYTHONPATH=tests python -W error -m unittest -v $files > "$RUNNER_TEMP/unit-$k.log" 2>&1; echo $? > "$RUNNER_TEMP/unit-$k.exit" ) &
+          done
+          wait
+          cat "$RUNNER_TEMP"/unit-?.log
+          grep -H "^Ran " "$RUNNER_TEMP"/unit-?.log
+          test "$(cat "$RUNNER_TEMP"/unit-?.exit | tr -d '\n')" = 000
       - name: The app in a real browser
         timeout-minutes: 10
         run: |

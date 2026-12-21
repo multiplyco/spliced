@@ -45,7 +45,7 @@ FORMAT = "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[hei
 def read_tsv():
     """references.tsv, to add to it or change it: one that can't be understood is refused, and stays as it is."""
     try:
-        with open(TSV, encoding="utf-8") as f:
+        with open(TSV, encoding="utf-8-sig") as f:   # (-sig: as a spreadsheet saves it)
             rows = [l.split("\t") for l in f.read().splitlines() if l.strip()]
     except (OSError, UnicodeDecodeError):
         rows = []
@@ -200,9 +200,11 @@ def rename(old, new):
         a = os.path.join(d_new, "analysis.json")
         if os.path.exists(a):
             try:
-                j = paths.to_change(a); j["slug"] = new
-                with open(a, "w") as f:
-                    json.dump(j, f, indent=1)
+                j = paths.to_change(a)
+                if j is not None:
+                    j["slug"] = new
+                    with open(a, "w") as f:
+                        json.dump(j, f, indent=1)
             except paths.Unreadable as e:
                 print(f"! {e}")
     hits = [p for p in ["STYLES.md", "README.md"] if old in open(os.path.join(LIB, p)).read()]

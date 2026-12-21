@@ -79,19 +79,75 @@ class Damaged(unittest.TestCase):
 
     # (None: the file as it was, cut short)
     def test_the_list_of_uploads(self):
-        self.refused([None, "", "[]", "null", '"x"', "{}", '{"items": {"a": {"id": "a"}}}', '{"items": null}', "\xff\xfe\x00"], 6, "library", "uploads", "uploads.json")
+        self.refused([None, "[]", "null", '"x"', "{}", '{"items": {"a": {"id": "a"}}}', '{"items": null}', "\xff\xfe\x00"], 6, "library", "uploads", "uploads.json")
 
     def test_the_project_s_settings(self):
         self.refused([None, "[]", "null", "\xff\xfe\x00", '{"folders": {"a": 1}, "profiles": 7}', '{"folders": "launches", "profiles": ["a"]}'], 3, "spliced.json")
 
     def test_the_list_of_reference_films(self):
-        self.refused(["", "\xff\xfe\x00", '{"a": 1}', "demo-one\treference/demo-one.mp4\tx\n"], 4, "library", "references.tsv")
+        self.refused(["\xff\xfe\x00", '{"a": 1}', "demo-one\treference/demo-one.mp4\tx\n"], 4, "library", "references.tsv")
+
+    def test_the_list_of_reference_films_as_a_spreadsheet_saves_it_or_empty(self):
+        """Saved by a spreadsheet, it starts with a byte-order mark; emptied, it has no films, and one can be put back into it."""
+        tsv = self.at("library", "references.tsv")
+        with open(tsv, encoding="utf-8") as f:
+            whole = f.read()
+        with open(tsv, "w", encoding="utf-8-sig") as f:
+            f.write(whole)
+        got = self.run_in("""import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import paths, add_reference, remove_reference
+try:
+    import trash
+except ImportError:
+    trash = None
+pic = os.path.join(paths.ROOT, "pic.mp4"); open(pic, "wb").write(b"x")
+add_reference.add(pic, "fresh", analyze=False)
+took = remove_reference.remove("demo-two").get("trash")
+listed = sorted(remove_reference.films())
+open(paths.REFS_TSV, "w").write("")
+trash.put_right(took, None, None) if trash else remove_reference.restore("demo-two")
+print(json.dumps([listed, [l.split("\\t")[0] for l in open(paths.REFS_TSV).read().splitlines()]]))""")
+        self.assertIn("fresh", got[0])
+        self.assertNotIn("demo-two", got[0])
+        self.assertEqual(got[1], ["slug", "demo-two"])
 
     def test_the_saved_motions(self):
         os.makedirs(self.at("profiles"))
         with open(self.at("profiles", "motions.json"), "w") as f:
             json.dump({"kept": {"name": "Kept", "base": "soft"}}, f)
-        self.refused([None, "", "[]", "null", "\xff\xfe\x00"], 2, "profiles", "motions.json")
+        self.refused([None, "[]", "null", "\xff\xfe\x00"], 2, "profiles", "motions.json")
+
+    def test_a_blank_file_is_no_file(self):
+        os.makedirs(self.at("profiles"))
+        for blank in ("", " \n"):
+            for p in (("library", "uploads", "uploads.json"), ("profiles", "motions.json")):
+                with open(self.at(*p), "w") as f:
+                    f.write(blank)
+            got = self.run_in("""import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import paths, uploads, profiles, add_reference
+pic = os.path.join(paths.ROOT, "pic.png"); open(pic, "wb").write(b"x")
+old, new = ("demo-one", "demo-uno") if os.path.isdir(os.path.join(paths.LIB, "references", "demo-one")) else ("demo-uno", "demo-one")
+open(os.path.join(paths.LIB, "references", old, "analysis.json"), "w").write(sys.argv[2])
+up = uploads.add_path(pic)["id"]; profiles.get("acme") if sys.argv[2] else profiles.create("Acme"); profiles.save_motion("acme", "Mine")
+add_reference.rename(old, new)
+print(json.dumps([[x["id"] for x in uploads.items()] == [up], "mine" in json.load(open(profiles.motions_file())),
+    open(os.path.join(paths.LIB, "references", new, "analysis.json")).read() == sys.argv[2]]))""", blank)
+            self.assertEqual(got, [True, True, True], repr(blank))
+
+    def test_an_odd_entry_in_the_list_of_uploads_never_stops_removing_one(self):
+        with open(self.at("library", "uploads", "uploads.json")) as f:
+            ups = json.load(f)
+        ups["items"] = [7, None, "x", {"title": "no id"}] + ups["items"]
+        with open(self.at("library", "uploads", "uploads.json"), "w") as f:
+            json.dump(ups, f)
+        got = self.run_in("""import json, sys
+sys.path.insert(0, sys.argv[1])
+import uploads
+uploads.remove("f1x7u0")
+print(json.dumps(json.load(open(uploads.INDEX))["items"]))""")
+        self.assertEqual(got, [7, None, "x", {"title": "no id"}])
 
     def test_what_is_odd_in_a_file_that_can_be_understood_stays_in_it(self):
         with open(self.at("spliced.json")) as f:

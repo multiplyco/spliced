@@ -251,9 +251,13 @@ class ProfilesAsCode(unittest.TestCase):
         self.root = support.project(self)
         self.rem = os.path.join(self.root, "remotion")
         self.gen = os.path.join(self.rem, "src", "profiles.generated.ts")
+        self.bin = os.path.join(os.path.dirname(self.root), "bin")
+        os.makedirs(self.bin)
+        support.fake_npm(self.bin)   # (`kit update` readies the kit's packages: nothing is downloaded for a test)
 
     def cli(self, *args):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
+        env["PATH"] = self.bin + os.pathsep + env["PATH"]
         r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, *args],
                            env={**env, "SPLICED_OFFLINE": "1"}, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

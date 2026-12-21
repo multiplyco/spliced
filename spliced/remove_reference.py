@@ -36,9 +36,9 @@ def _tsv(show=False):
     """references.tsv as (its first line, its rows), to change it: one that can't be understood is refused. show: only to show, so
     then it has no rows."""
     try:
-        with open(paths.REFS_TSV, encoding="utf-8") as f:
+        with open(paths.REFS_TSV, encoding="utf-8-sig") as f:   # (-sig: as a spreadsheet saves it)
             rows = [l.split("\t") for l in f.read().splitlines() if l.strip()]
-        if not show and (not rows or rows[0][0] != "slug"):
+        if not show and rows and rows[0][0] != "slug":   # (an empty one: no films)
             raise Refused(str(paths.Unreadable(paths.REFS_TSV)))
     except FileNotFoundError:
         rows = []

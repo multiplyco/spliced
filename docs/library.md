@@ -35,6 +35,10 @@ What you chose shows under the heading; click one to take it off, or **Clear all
 
 **Sort** orders the scenes by **Best first**, **Newest first** or **Oldest first** (when the film or the upload came into the library), **Film order**, **Shortest** or **Longest**. It also holds **Show as** (a **Grid** of pictures, or a **List** with each scene's words beside it) and **Card size**.
 
+## Take something out
+
+A card's **⋯** menu ends with the way out of the library: **Remove from library…** on something you uploaded, and **Remove its film from the library…** on a scene of a reference film, which takes the whole film. Spliced asks first, and says what still uses it. It goes to the [trash](trash.md), so **Undo**, or **Restore** in **Settings**, **Trash**, puts it back. An upload's own page has **Delete**, which does the same.
+
 ## A scene, open
 
 A scene is written as `film/s05`: the fifth scene of that film.

@@ -585,6 +585,105 @@ def plugin_seams(browser, tmp, env):
         log.close()
 
 
+def removing(browser, tmp, env):
+    """Taking a thing out of the Library from its card's ⋯ and its own page, with the stand-in plug-in: what it adds to
+    the dialog, who it keeps from removing, and what the app calls the person's AI (AI_NAME)."""
+    root = os.path.join(tmp, "removing")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    port = free_port()
+    log = open(os.path.join(tmp, "removing.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], stdout=log, stderr=subprocess.STDOUT,
+                              env={**env, "SPLICED_PROJECT": root, "SPLICED_RUNNER": "claude", "SPLICED_OFFLINE": "1", "PYTHONPATH": os.path.join(HERE, "plugin_standin")})
+    page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+    page.add_init_script("localStorage.setItem('cr.explainOff', '1')")
+    errs, native = [], []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.on("dialog", lambda d: (native.append(d.message), d.dismiss()))   # (the browser's own: there should be none)
+    card = lambda k: f'.grid.lib .card[data-key="{k}"]'
+    up, there = "uploads/f1x7u0", lambda: os.path.isfile(os.path.join(root, "library", "uploads", "fixture-look-f1x7u0.png"))
+
+    def more(key):   # the card's ⋯, and what its menu holds
+        page.wait_for_selector(card(key), timeout=10000)
+        page.evaluate("s => document.querySelector(s).scrollIntoView({ block: 'center' })", card(key))
+        page.wait_for_timeout(450)   # (a second click on the button that just closed its menu is not one)
+        page.evaluate("s => document.querySelector(s + ' .quick [data-a=more]').click()", card(key))
+        page.wait_for_selector(".menu.lb-menu", timeout=3000)
+        return page.evaluate("""() => ({ v: [...document.querySelectorAll('.menu.lb-menu button')].map((b) => b.dataset.v), last: document.querySelector('.menu.lb-menu').lastElementChild.textContent.trim(),
+            line: document.querySelector('.menu.lb-menu .menu-head')?.textContent || '' })""")
+
+    def ask():
+        page.wait_for_selector(".pf-dialog", timeout=3000)
+        return page.evaluate("() => ({ text: document.querySelector('.pf-dialog').innerText, on: document.activeElement.textContent, titles: [...document.querySelectorAll('.pf-dialog button')].every((b) => b.title || b.dataset.tip) })")
+    try:
+        for _ in range(900):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"http://localhost:{port}/app/#/scenes")
+        page.wait_for_selector(".grid.lib .card", timeout=30000)
+        said = page.evaluate("() => [SP.ai, SP.Ai, SP.whoName('claude'), SP.whoName('chat'), document.querySelector('.grid.lib .card .quick [data-a=copy]').title]")
+        check("a plug-in says what the app calls the person's AI, and who did a thing keeps its name",
+              said[:4] == ["the stand-in's AI", "The stand-in's AI", "Claude", "Claude"] and "for the stand-in's AI" in said[4], str(said))
+        m = more(up)
+        check("an upload's ⋯ ends with Remove from library", m["v"][-1] == "remove" and m["last"] == "Remove from library…" and not m["line"], str(m))
+        page.click('.menu button[data-v="remove"]')
+        a = ask()
+        check("it asks in the app's own dialog: its name, the storyboard that borrows it, and the trash, with Cancel focused",
+              all(x in a["text"] for x in ("Remove A gradient from the library?", "A storyboard borrows it", "goes to the trash")) and "stand-in" not in a["text"] and a["on"] == "Cancel" and a["titles"], str(a))
+        page.keyboard.press("Enter")
+        page.wait_for_selector(".pf-dialog", state="detached", timeout=3000)
+        check("Enter on it removes nothing", there() and page.locator(card(up)).count() == 1)
+        m = more("demo-two/s01")
+        check("a reference film's scene offers to remove its film", m["v"][-1] == "remove" and m["last"] == "Remove its film from the library…", str(m))
+        page.click('.menu button[data-v="remove"]')
+        page.wait_for_selector(".rm-sheet .rm-list li", timeout=5000)
+        check("which opens the sheet the film's own menu opens", "Remove Demo two from the library?" in page.inner_text(".rm-sheet") and page.locator(".rm-line").count() == 0, "")
+        page.click('.rm-sheet [data-a="no"]')
+        page.wait_for_selector(".rm-sheet", state="detached", timeout=3000)
+        page.evaluate("() => { window.Standin.loses = true }")
+        more("demo-two/s01")
+        page.click('.menu button[data-v="remove"]')
+        page.wait_for_selector(".rm-sheet .rm-line", timeout=5000)
+        check("a plug-in's sentence is in the film's sheet", page.inner_text(".rm-sheet .rm-line") == "The stand-in loses film demo-two too.", page.inner_text(".rm-sheet")[:300])
+        page.click('.rm-sheet [data-a="no"]')
+        # a plug-in that says this person can't: not offered anywhere, and the menu says why (or nothing)
+        page.evaluate("() => { window.Standin.loses = false; window.Standin.keeps = 'The stand-in keeps this one.' }")
+        m, f = more(up), more("demo-two/s01")
+        check("where a plug-in says no, the menu says why in place of Remove", all("remove" not in x["v"] and x["last"] == x["line"] == "The stand-in keeps this one." for x in (m, f)), f"{m} {f}")
+        page.evaluate("() => { window.Standin.keeps = true }")
+        m = more(up)
+        check("and says nothing, with no gap, when it gives no reason", "remove" not in m["v"] and not m["line"] and m["v"][-1] == "open", str(m))
+        page.keyboard.press("Escape")
+        page.evaluate("k => { location.hash = '#/scene/' + k }", up)
+        page.wait_for_selector("#detail .up-acts", timeout=5000)
+        kept = page.locator('#detail [data-a="del"]').count()
+        page.evaluate("() => { location.hash = '#/scenes'; window.Standin.keeps = false; window.Standin.loses = true }")
+        page.wait_for_function("() => !document.body.classList.contains('detail-open')", timeout=5000)
+        page.evaluate("k => { location.hash = '#/scene/' + k }", up)
+        page.wait_for_selector('#detail [data-a="del"]', timeout=5000)
+        check("nor does its own page offer Delete then", kept == 0 and bool(page.get_attribute('#detail [data-a="del"]', "title")), str(kept))
+        page.click('#detail [data-a="del"]')
+        a = ask()
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".pf-dialog", state="detached", timeout=3000)
+        check("Delete on its page asks the same, with the plug-in's sentence, and Esc closes only the question",
+              "Remove A gradient from the library?" in a["text"] and "The stand-in loses upload f1x7u0 too." in a["text"] and there() and page.evaluate("() => document.body.classList.contains('detail-open')"), str(a))
+        page.click('#detail [data-a="del"]')
+        page.click('.pf-dialog [data-a="yes"]')
+        page.wait_for_function("() => /A gradient is in the trash/.test(document.getElementById('toast').textContent)", timeout=8000)
+        page.wait_for_selector(card(up), state="detached", timeout=5000)
+        check("yes takes it out of the Library and closes its page", not there() and not page.evaluate("() => document.body.classList.contains('detail-open')"), page.evaluate("() => location.hash"))
+        page.evaluate("() => [...document.querySelectorAll('#toast button')].find((b) => b.textContent === 'Undo').click()")
+        page.wait_for_selector(card(up), timeout=8000)
+        check("and Undo brings it back", there())
+        check("the browser's own dialog never opens, and nothing fails on the page", not native and not errs, f"{native} {errs}")
+    finally:
+        page.context.close()
+        server.terminate(); server.wait(10)
+        log.close()
+
+
 def main():
     show = "--show" in sys.argv
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="spliced-smoke-"))
@@ -2282,6 +2381,7 @@ def main():
             family(browser, tmp, env)
             whats_new_with_a_plugin(browser, tmp, env)
             plugin_seams(browser, tmp, env)
+            removing(browser, tmp, env)
             browser.close()
 
         # nothing private is reachable, by any address

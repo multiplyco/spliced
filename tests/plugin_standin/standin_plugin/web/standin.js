@@ -37,6 +37,9 @@ SP.filmTab({ id: "standin-chat", label: "Stand-in", title: "The stand-in's tab b
   ] });
 // its own entry for a collection, and its own way to take a job that waits for an AI
 SP.slot("collection.menu", (c) => [{ label: "Stand-in: a film in this look", icon: "sparkles", title: "Make a film in this collection's look", run: () => { window.Standin.collection = `${c.name}:${c.scenes.length}`; } }]);
+// what it says when the person removes a thing: a sentence in the dialog, or that this person can't (once a test asks)
+SP.slot("remove", ({ kind, id }) => (window.Standin.keeps ? { no: window.Standin.keeps } : window.Standin.loses ? { line: `The stand-in loses ${kind} ${id} too.` } : null));
+SP.slot("remove", () => { if (window.Standin.keeps || window.Standin.loses) throw new Error("one that fails"); return null; });
 SP.slot("job.ai", (j) => (j.type === "standin" ? { label: "Give it to the stand-in", title: "Hand the waiting job to the stand-in", run: () => {} } : null));
 // the Export sheet: a locked size, a row of cards and a line of text (only once a test asks, so Export elsewhere is as it is)
 SP.slot("film.export", async (film) => (!window.Standin.exportExtras ? null : {

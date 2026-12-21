@@ -35,6 +35,12 @@ is imported when a command, the server or the MCP server needs it, and may defin
       What a new project's films are made with when `spliced init` or `setup` is given no --engine: "hyperframes" or
       "remotion" (Spliced's own default). Only a new project: one that names its engine in spliced.json keeps it.
       With two plug-ins that name one, the first by name decides.
+  AI_NAME = "your AI"
+      What the app calls the person's AI when it speaks to them ("Copy a prompt for your AI"), as it reads in the middle
+      of a sentence; the app gives it a capital at the start of one. In place of "Claude", which the app says when the
+      project has Claude read its imports: for a plug-in with an AI picker of its own, where that name may be the wrong
+      one. A project that names its AI itself (spliced.json "agent": {"name": ...}) keeps that name. Who did a thing is
+      still said by name (SP.whoName). With two plug-ins that name one, the first by name decides.
   CHANGELOG = {"name": "Acme", "file": "docs/changelog.md", "leaves_out": ["a-new-icon-for-the-mac-app"]}
       The plug-in's own list of what changed, in What's new beside Spliced's: a Markdown file in the format of
       Spliced's web/changelog.md (release marks too), beside the module or an absolute path, its pictures beside it.
@@ -357,6 +363,17 @@ def default_engine():
         if (name, why) not in _FAILED:
             _FAILED.append((name, why))
     return None
+
+
+def ai_name():
+    """What a plug-in has the app call the person's AI (AI_NAME), or "": the app's own word for it then holds."""
+    for name, value in hooks("AI_NAME"):
+        if isinstance(value, str) and 0 < len(value.strip()) <= 40 and value.isprintable():
+            return value.strip()
+        why = f"its AI_NAME is {value!r}, not a name of up to 40 letters, so it was left out"
+        if (name, why) not in _FAILED:
+            _FAILED.append((name, why))
+    return ""
 
 
 def analytics():

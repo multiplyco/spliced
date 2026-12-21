@@ -974,6 +974,8 @@ function sceneMenu(anchor, s) {
     ...(f?.file && !s.upload ? [it("moment", "bookmark-plus", "Save this frame as a moment", "K"), it("time", "history", "Copy the exact time", "T")] : []),
   ];
   if (!s.upload && !s.own && f) items.push({ ...it("like", "sparkles", "Make one like its film…"), sep: true });
+  if (s.upload) items.push(...removeItem("upload", s.upload.id, "Remove from library…"));
+  else if (!s.own && f && f.slug !== "system-moves") items.push(...removeItem("film", f.slug, "Remove its film from the library…"));
   menu(anchor, items, (v) => {
     if (v === "fav") setRev(s.key, { fav: !rev(s.key).fav });
     else if (v === "open") location.hash = `#/scene/${s.key}`;
@@ -981,8 +983,34 @@ function sceneMenu(anchor, s) {
     else if (v === "moment") saveMoment(f, s.start, anchor);
     else if (v === "time") copy(stampRange(s.key, s.start, s.end), `Copied: ${stampRange(s.key, s.start, s.end)}`);
     else if (v === "like") makeLikeSheet(f);
+    else if (v === "remove") s.upload ? removeUpload(s) : removeFilmSheet(f);
   });
   menuEl.classList.add("lb-menu"); menuEl._anchor = anchor; anchor.classList.add("is-open");
+}
+/* a menu's last item, taking a thing out of the library: nothing where nothing can be deleted here, and a quiet line saying
+   why where a plug-in says this person can't (the "remove" slot in core.js) */
+function removeItem(kind, id, label) {
+  if (!server || !SP.allows("delete")) return [];
+  const { no, why } = SP.removing({ kind, id });
+  if (no) return why ? [{ head: true, sep: true, cls: "about", html: esc(why) }] : [];
+  return [{ value: "remove", sep: true, danger: true, html: `${icon("trash-2")}<span class="lbl">${esc(label)}</span>` }];
+}
+/* one upload to the trash, asked first: from its card's ⋯ and its own page's Delete */
+async function removeUpload(s) {
+  const x = s.upload, boards = Object.values(state.boards).filter((b) => b.items.some((it) => it.id === s.key)).length, { no, why, lines } = SP.removing({ kind: "upload", id: x.id });
+  if (no) { toast(why || "You can't remove this one"); return; }
+  if (!(await SP.ask({ title: `Remove ${x.title} from the library?`, ok: "Remove", danger: true,
+    text: [boards ? `${boards === 1 ? "A storyboard borrows" : `${boards} storyboards borrow`} it, and will show it as missing until it is back.` : "", ...lines,
+      "Nothing is deleted for good: it goes to the trash, and Undo, or Restore in Settings, Trash, puts it back."] }))) return;
+  let j = {};
+  try {
+    const r = await fetch(`/api/uploads/${encodeURIComponent(x.id)}`, { method: "DELETE" });
+    j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Spliced couldn't remove it");
+  } catch (e) { toast(String(e.message || e), 5200); return; }
+  await loadUploads();
+  if (location.hash === `#/scene/${s.key}`) closeDetail();
+  render(); window.Trash.said(x.title, j.trash);
 }
 function paintBadges(el, key) {
   const b = $(".badges", el); if (!b) return;
@@ -1406,7 +1434,7 @@ function renderUploadDetail(s) {
       : `<div class="up-pending">${icon("loader")}<div><b>Being analysed</b><span>${SP.Ai} is reading it like a film scene: style, colours, motion and how we'd recreate it. It takes a minute or two.</span></div><button class="icon-btn sm ghost" data-a="analyse">Queue again</button></div>`}
     <div class="d-sec"><h5>Your tags</h5><input class="inl" data-k="tags" value="${esc((x.tags || []).join(", "))}" placeholder="e.g. kinetic type, grain, split screen" spellcheck="false"></div>
     <div class="d-sec"><h5>Source</h5><input class="inl" data-k="source" value="${esc(x.source || "")}" placeholder="Where it's from (a link or a name)" spellcheck="false">${/^https?:/.test(x.source || "") ? `<a class="up-src" href="${esc(x.source)}" target="_blank" rel="noopener">${icon("external-link")}Open</a>` : ""}</div>
-    <div class="up-acts">${x.analysis ? `<button class="icon-btn sm ghost" data-a="reanalyse" title="Analyse it again">${icon("rotate-cw")}Analyse again</button>` : ""}${SP.allows("finder") ? `<button class="icon-btn sm ghost" data-a="finder" title="Show the file in Finder">${icon("folder-open")}Show in Finder</button>` : ""}<button class="icon-btn sm ghost danger" data-a="del">${icon("trash-2")}Delete</button></div>
+    <div class="up-acts">${x.analysis ? `<button class="icon-btn sm ghost" data-a="reanalyse" title="Analyse it again">${icon("rotate-cw")}Analyse again</button>` : ""}${SP.allows("finder") ? `<button class="icon-btn sm ghost" data-a="finder" title="Show the file in Finder">${icon("folder-open")}Show in Finder</button>` : ""}${SP.allows("delete") && !SP.removing({ kind: "upload", id: x.id }).no ? `<button class="icon-btn sm ghost danger" data-a="del" title="Move it to the trash. Asks first">${icon("trash-2")}Delete</button>` : ""}</div>
     <div class="nav-row">${prev ? `<a href="#/scene/${prev.key}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${next.key}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div></div>`);
   d.append(body);
   body.querySelectorAll("[data-k]").forEach((el) => {
@@ -1428,13 +1456,7 @@ function renderUploadDetail(s) {
     for (const t of vals) { const c = h(`<span class="chip" title="${esc(defn(field, t))}">${esc(t)}</span>`); c.onclick = () => { closeDetail(false); ui.filters = { [field]: new Set([t]) }; ui.q = ""; location.hash = "#/scenes?" + filtersToQuery(); }; v.append(c); }
     tt.append(h(`<div class="k">${label}</div>`), v);
   }
-  $('[data-a="del"]', d).onclick = async () => {
-    if (!confirm(`Delete "${x.title}"? It goes to the trash, and can be put back.${Object.values(state.boards).some((b) => b.items.some((it) => it.id === s.key)) ? " A storyboard borrows it." : ""}`)) return;
-    const r = await fetch(`/api/uploads/${x.id}`, { method: "DELETE" });
-    if (!r.ok) { toast("Couldn't delete it"); return; }
-    const { trash } = await r.json();
-    await loadUploads(); closeDetail(); render(); window.Trash.said(x.title, trash);
-  };
+  $('[data-a="del"]', d)?.addEventListener("click", () => removeUpload(s));
   paintReview();
   d.scrollTop = 0;
 }
@@ -1907,12 +1929,12 @@ function filmScenes(slug) { ui.filters = { film: new Set([slug]) }; ui.q = ""; u
 /* a reference film's menu: on its card in Films, and its page's ⋯ (where the page's own buttons make and copy) */
 function filmMenu(anchor, f, onPage = false) {
   if (menuJustClosed(anchor)) return;
-  const own = f.slug !== "system-moves";
+  const own = f.slug !== "system-moves", rm = own ? removeItem("film", f.slug, "Remove from library…") : [];
   const items = [
     ...(onPage || !own ? [] : [{ value: "make", html: `${icon("sparkles")}<span class="lbl">Make one like this…</span>` },
       ...(server ? [{ value: "profile", html: `${icon("palette")}<span class="lbl">Make a profile from this film…</span>` }] : [])]),
     { value: "scenes", sep: !onPage && own, html: `${icon("library-big")}<span class="lbl">Its scenes in Library</span>` },
-    ...(server && own ? [{ value: "remove", sep: true, danger: true, html: `${icon("trash-2")}<span class="lbl">Remove from library…</span>` }] : [])];
+    ...rm];
   menu(anchor, items, (v) => {
     if (v === "scenes") filmScenes(f.slug);
     else if (v === "make") makeLikeSheet(f);
@@ -2017,6 +2039,7 @@ async function removeFilmSheet(f) {
   rmSheet = h(`<div class="imp-scrim rm"><div class="imp-sheet rm-sheet" role="dialog" aria-label="Remove a film from the library">
     <div class="imp-head"><h2>Remove ${esc(p.title)} from the library?</h2><button class="icon-btn ghost sm sq" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
     <p class="imp-lead">Its ${n} ${scenesW} leave the Library. Nothing is deleted for good: it goes to the trash, and Undo, or Restore in Settings, Trash, puts it back.</p>
+    ${SP.removing({ kind: "film", id: p.slug }).lines.map((x) => `<p class="imp-lead rm-line">${esc(x)}</p>`).join("")}
     <h3 class="rm-h">What goes</h3><ul class="rm-list">${goes.map((x) => `<li>${x}</li>`).join("")}</ul>
     <h3 class="rm-h">Still used</h3>${used.length ? `<p class="rm-note">These stay as they are, and show its scenes as missing until it is back.</p><ul class="rm-list used">${used.map((u) => `<li>${rmUse(u)}</li>`).join("")}</ul>`
       : `<p class="rm-note">No ${SP.term("board", "storyboard")}, film, ${SP.term("moment")} or ${SP.term("profile")} uses its scenes.</p>`}

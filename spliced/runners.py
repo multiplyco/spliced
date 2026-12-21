@@ -16,7 +16,7 @@ SPLICED_RUNNER environment variable):
 """
 import json, os, shutil
 
-import paths
+import paths, plugins
 
 RUNNERS = ("none", "claude")
 # what a headless session needs for an import job and nothing more: files in the project, and Spliced's own tools
@@ -48,6 +48,12 @@ def called():
     when it has Claude read its imports, and nothing otherwise (the app then says "your AI")."""
     n = str(_agent().get("name") or "").strip()
     return n or ("Claude" if name() == "claude" else "")
+
+
+def said():
+    """What the app calls the person's AI when it speaks to them (SP.ai): the project's own name for it, then a plug-in's
+    word (plugins.py AI_NAME), then called()."""
+    return str(_agent().get("name") or "").strip() or plugins.ai_name() or called()
 
 
 def bypass():

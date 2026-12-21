@@ -74,6 +74,7 @@ def environ(env):
     env["STANDIN_ENVIRON"] = "set"
 
 
+AI_NAME = "the stand-in's AI"   # what the app calls the person's AI, in its own words
 DEFAULT_ENGINE = "hyperframes"   # a new project's films are made with HyperFrames where this plug-in is installed
 
 

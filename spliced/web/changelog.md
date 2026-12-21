@@ -32,6 +32,15 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Remove something from the Library where you see it
+2026-12-21
+*A card's ⋯ menu can now take an upload, or a scene's film, out of the Library.*
+
+**Remove from library…** is at the end of the **⋯** menu on a picture or a clip you uploaded. Before, you had to open it and find
+**Delete** at the foot of its page. On a scene of a reference film the menu has **Remove its film from the library…**, which takes the
+whole film with its scenes. Spliced asks first and says what still uses it, now in its own dialog instead of the browser's. It goes to
+the trash, and **Undo** puts it back.
+
 ## Back to app leaves Settings again
 2026-12-21
 *In Settings, Back to app could open a scene on top of Settings, and closing it led back there.*

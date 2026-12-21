@@ -210,6 +210,40 @@ class Commands(unittest.TestCase):
             sys.path.remove(GOOD)
             plugins._LOADED, plugins._FAILED[:] = None, []
 
+    def test_a_plugin_names_the_ai_the_app_speaks_of(self):
+        """AI_NAME: in place of "Claude" for a project that has Claude read its imports; a name the project gives wins."""
+        sys.path.insert(0, GOOD)
+        try:
+            import paths, plugins, runners
+            plugins._LOADED, plugins._FAILED[:] = None, []
+            mod = dict(plugins.loaded())["standin"]
+            env = mock.patch.dict(os.environ, {"SPLICED_RUNNER": "claude"})
+            with env, mock.patch.dict(paths.CONFIG, {"agent": {}}):
+                self.assertEqual((runners.said(), runners.called()), ("the stand-in's AI", "Claude"), "who did a thing is still said by name")
+                for given, shown in (("<img src=x onerror=alert(1)>", "img src=x onerror=alert(1)"), ("two\nlines\x00\u202e", "two lines"), ("x" * 5000, "x" * 40)):
+                    with mock.patch.object(mod, "AI_NAME", given), mock.patch.dict(paths.CONFIG, {"agent": {}}):
+                        self.assertEqual(runners.said(), shown, "held to what a project's own name for it is")
+                        with mock.patch.dict(paths.CONFIG, {"agent": {"name": given}}):
+                            self.assertEqual((runners.said(), runners.called()), (shown, shown), "the same check")
+                for bad in ("", 7, "<\n>", ["x"]):
+                    with mock.patch.object(mod, "AI_NAME", bad):
+                        plugins._FAILED[:] = []
+                        self.assertEqual(runners.said(), "Claude", bad)
+                        self.assertEqual(runners.said(), "Claude")
+                        self.assertEqual(len([w for w in plugins.problems() if "AI_NAME" in w]), 1, "left out, and said once")
+                with mock.patch.dict(paths.CONFIG, {"agent": {"name": "Robin"}}):
+                    self.assertEqual(runners.said(), "Robin")
+        finally:
+            sys.path.remove(GOOD)
+            plugins._LOADED, plugins._FAILED[:] = None, []
+        import runners
+        with mock.patch.dict(os.environ, {"SPLICED_RUNNER": "claude"}):
+            plugins._LOADED = []
+            try:
+                self.assertEqual(runners.said(), "Claude", "with no plug-in, nothing changes")
+            finally:
+                plugins._LOADED = None
+
     def test_agents_md_carries_the_plugins_lines(self):
         code, out, err = cli("--project", self.root, "agents", "install")
         self.assertEqual(code, 0, err)

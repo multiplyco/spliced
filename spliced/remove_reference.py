@@ -32,6 +32,10 @@ PLAN_FILES = ("storyboard.json", "film.json", "STORYBOARD.md", "review.json", "B
 Refused = trash.Refused   # the removal or the restore can't go ahead: said in a sentence
 
 
+class Gone(Refused):
+    """The library has no such film, or not any more."""
+
+
 def _tsv(show=False):
     """references.tsv as (its first line, its rows), to change it: one that can't be understood is refused. show: only to show, so
     then it has no rows."""
@@ -184,7 +188,7 @@ def plan(slug):
     asked, have = _check(slug), films()
     slug = next((x for x in have if x == asked), None)   # (the library's own name for it, never the one asked with, is a path)
     if slug is None:
-        raise Refused(f"no film called {asked} in the library" + (f" (films: {', '.join(have[:12])}{' ...' if len(have) > 12 else ''})" if have else ""))
+        raise Gone(f"no film called {asked} in the library" + (f" (films: {', '.join(have[:12])}{' ...' if len(have) > 12 else ''})" if have else ""))
     head, rows = _tsv(show=True)
     row = next((r for r in rows if r and r[0] == slug), None)
     d = os.path.join(paths.REFS, slug)

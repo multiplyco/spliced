@@ -78,7 +78,7 @@ In the app, **Connect your AI** in Setup does both steps from one sheet: a box f
 
 ## What the app calls your AI
 
-The app says "Claude" when the project has Claude read its imports, and "your AI" otherwise. Set your own name for it in `spliced.json`:
+The app says "Claude" when the project has Claude read its imports, and "your AI" otherwise. Set your own name for it in `spliced.json`, and it is used everywhere, also in place of what a plug-in calls it:
 
 ```json
 { "agent": { "name": "Robin" } }

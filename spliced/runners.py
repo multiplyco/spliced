@@ -16,7 +16,7 @@ SPLICED_RUNNER environment variable):
 """
 import json, os, shutil, unicodedata
 
-import paths
+import paths, plugins
 
 RUNNERS = ("none", "claude")
 NAME_MAX = 40   # characters in what the app calls the AI
@@ -44,14 +44,23 @@ def name():
     return n if n in RUNNERS else "none"
 
 
+def as_name(n):
+    """A name for the AI as the app may show it: one short line, with no < or > and no control characters. The file it is in
+    may be anybody's (spliced.json), and so may a plug-in's word for it (AI_NAME). "" for what is no name."""
+    n = " ".join(n.split()) if isinstance(n, str) else ""
+    return "".join(c for c in n if c not in "<>" and unicodedata.category(c)[0] != "C")[:NAME_MAX].strip()
+
+
 def called():
     """What the app calls the person's AI: the project's own name for it (spliced.json "agent": {"name": ...}), "Claude"
-    when it has Claude read its imports, and nothing otherwise (the app then says "your AI"). The file may be anybody's:
-    a name is one short line, with no < or > and no control characters."""
-    n = _agent().get("name")
-    n = " ".join(n.split()) if isinstance(n, str) else ""
-    n = "".join(c for c in n if c not in "<>" and unicodedata.category(c)[0] != "C")[:NAME_MAX].strip()
-    return n or ("Claude" if name() == "claude" else "")
+    when it has Claude read its imports, and nothing otherwise (the app then says "your AI")."""
+    return as_name(_agent().get("name")) or ("Claude" if name() == "claude" else "")
+
+
+def said():
+    """What the app calls the person's AI when it speaks to them (SP.ai): the project's own name for it, then a plug-in's
+    word (plugins.py AI_NAME), then called()."""
+    return as_name(_agent().get("name")) or as_name(plugins.ai_name()) or called()
 
 
 def bypass():

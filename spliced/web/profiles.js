@@ -353,25 +353,6 @@ const linkOf = (dt) => { const u = ((dt?.getData("text/uri-list") || dt?.getData
 const siteField = (value = "", button = false) => h(`<form class="pf-site" title="A website: Spliced reads the colours, typefaces and motion it uses, takes its logo and pictures and screenshots, for ${esc(SP.ai)} to draft from">
   ${icon("globe")}<input type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="Or a website: acme.com" value="${esc(value)}" aria-label="A website" title="A website's address: acme.com, or a page on it">
   ${button ? `<button class="icon-btn sm" title="Read this website into the profile, then ${esc(SP.ai)} drafts from it">Add website</button>` : ""}</form>`);
-/* An in-app dialog in place of the browser's: a title, a line, an optional field. Resolves to the field's text (or
-   true), or null when it is cancelled. */
-function ask({ title, text = "", input = null, ok = "OK", danger = false }) {
-  return new Promise((res) => {
-    const scrim = h(`<div class="pf-scrim"><form class="pf-dialog" role="dialog" aria-label="${esc(title)}"><b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ""}
-      ${input !== null ? `<input value="${esc(input)}" aria-label="${esc(title)}" title="${esc(title)}" spellcheck="false">` : ""}
-      <div class="pf-dialog-a"><button type="button" class="icon-btn sm ghost" data-a="no" title="Cancel (Esc)">Cancel</button><button class="icon-btn sm ${danger ? "pf-danger" : "primary"}" title="${esc(ok)}">${esc(ok)}</button></div></form></div>`);
-    const done = (v) => { scrim.remove(); document.removeEventListener("keydown", key, true); res(v); };
-    const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
-    document.addEventListener("keydown", key, true);
-    scrim.addEventListener("mousedown", (e) => { if (e.target === scrim) done(null); });
-    scrim.querySelector('[data-a="no"]').onclick = () => done(null);
-    const inp = scrim.querySelector("input");
-    scrim.querySelector("form").onsubmit = (e) => { e.preventDefault(); if (inp && !inp.value.trim()) return inp.focus(); done(inp ? inp.value.trim() : true); };
-    document.body.append(scrim);
-    (inp || scrim.querySelector("button.primary, button.pf-danger")).focus(); inp?.select();
-  });
-}
-
 /* New profile: three ways in, each a click or a drop. Files a person drops, and a website they give, are read by their
    AI, which fills the profile in; a film from the library gives its palette, type and moves; blank is for setting it up
    by hand. */
@@ -681,7 +662,7 @@ function detail(main, slug) {
       { value: "default", html: `${icon("star")}<span class="lbl" title="${on ? "Briefs start with No profile, copying the reference as it is" : "Briefs start in this profile"}">${on ? "Stop being the default" : "Make it the default"}</span>` },
       { value: "rm", danger: true, sep: true, html: `${icon("trash-2")}<span class="lbl">Remove profile</span>` }], async (v) => {
       if (v === "default") return setDefault(!on);
-      if (!(await ask({ title: `Remove ${p.name}?`, text: "Briefs can't use it any more. It goes to the trash, and can be put back.", ok: "Remove", danger: true }))) return;
+      if (!(await SP.ask({ title: `Remove ${p.name}?`, text: "Briefs can't use it any more. It goes to the trash, and can be put back.", ok: "Remove", danger: true }))) return;
       try { const j = await post({ op: "remove", profile: slug }); window.Trash.said(p.name, j.trash); location.hash = "#/profiles"; } catch (e2) { toast(e2.message); }
     });
   };
@@ -853,7 +834,7 @@ function detail(main, slug) {
     });
   };
   const newMotion = async () => {
-    const n = await ask({ title: "New motion", text: `It starts as this profile's motion as it is now. Tune it with the settings below, and any profile can use it.`, input: `${p.name} motion`, ok: "Create" });
+    const n = await SP.ask({ title: "New motion", text: `It starts as this profile's motion as it is now. Tune it with the settings below, and any profile can use it.`, input: `${p.name} motion`, ok: "Create" });
     if (!n) return;
     try { await post({ op: "motion-save", profile: slug, name: n }); const key = starts.find((x) => x.name === n)?.slug; toast(`Made the motion ${n}`); if (key) startFrom(key); else paintStarts(); } catch (e) { toast(e.message); }
   };
@@ -865,11 +846,11 @@ function detail(main, slug) {
     startsEl.querySelectorAll("[data-s]").forEach((b) => (b.onclick = async (e) => {
       const s = starts.find((x) => x.slug === b.dataset.s);
       if (e.target.closest("[data-x]")) {
-        if (await ask({ title: `Delete the motion ${s.name}?`, text: "Profiles that use it keep their motion as it is.", ok: "Delete", danger: true })) post({ op: "motion-remove", motion: s.slug }).then(paintStarts).catch((er) => toast(er.message));
+        if (await SP.ask({ title: `Delete the motion ${s.name}?`, text: "Profiles that use it keep their motion as it is.", ok: "Delete", danger: true })) post({ op: "motion-remove", motion: s.slug }).then(paintStarts).catch((er) => toast(er.message));
         return;
       }
       if (s.slug === cur && !edited(p.motion)) return;
-      if (edited(p.motion) && !(await ask({ title: `Switch to ${s.name}?`, text: "This profile's changes to its motion go.", ok: "Switch" }))) return;
+      if (edited(p.motion) && !(await SP.ask({ title: `Switch to ${s.name}?`, text: "This profile's changes to its motion go.", ok: "Switch" }))) return;
       startFrom(s.slug);
     }));
   };

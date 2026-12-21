@@ -9,9 +9,11 @@
 // The project, as the server describes it (/api/boot.js): its name, whose films these are, its motion profiles.
 window.SPLICED = Object.assign({ project: "", brand: "", profiles: {}, default_profile: "soft", cli: "spliced" }, window.SPLICED);
 
-// What the project calls its AI: its own name for it, "Claude" when it has Claude read its imports, otherwise
-// "your AI". SP.ai in the middle of a sentence, SP.Ai at the start of one.
+// What the project calls its AI: its own name for it, "Claude" when it has Claude read its imports, otherwise nothing.
+// SP.whoName says it, for who did a thing. SP.ai (in the middle of a sentence) and SP.Ai (at the start of one) are what
+// the app says to the person about their AI: the same name, unless a plug-in words it (plugins.py AI_NAME); "your AI" without one.
 const AI = String(window.SPLICED.ai || "").trim();
+const SAID = String(window.SPLICED.ai_said || AI || "your AI").trim();
 
 // The Mac app (mac/ in the repo) runs this same page in its own window and offers a few things a browser can't: a
 // real folder picker, Finder. SP.native is null in a browser; in the app, SP.native.ask("pickFolder") resolves with
@@ -28,8 +30,8 @@ const NATIVE = window.webkit?.messageHandlers?.spliced ? (() => {
 window.SP = {
   /** The Mac app's bridge, or null in a browser. */
   native: NATIVE,
-  ai: AI || "your AI",
-  Ai: AI || "Your AI",
+  ai: SAID,
+  Ai: SAID.charAt(0).toUpperCase() + SAID.slice(1),
   /** Who made a change, as shown beside it: a change is signed "claude", "agent" (over MCP), "chat", "browser" or a name. */
   whoName: (by) => (by === "claude" ? "Claude" : by === "agent" || by === "chat" ? AI || "Your AI" : by),
   /** A Spliced command as the person or their AI would type it: SP.cmd("film", "status", slug) -> "spliced film status <slug>".
@@ -91,6 +93,13 @@ window.SP = {
                       kind is "film" (a reference film, id its slug), "profile" (id its slug) or "styles" (the
                       library's STYLES.md, id ""); where is "card" (a film's card in Films, a profile's in Profiles)
                       or "page" (its page's heading, and the Styles view's). SP.who(...) is what the app calls
+     "remove"         fn({kind, id, file}) -> {line} for a sentence in the dialog that asks before the person removes a thing from
+                      the library ("Your team loses it too"), {no: "why"} when this person can't remove it: it isn't offered,
+                      and the thing's menu says why in a quiet line ({no: true} says nothing), or null. kind is "upload" (id
+                      its id, file its project path) or "film" (a reference film, id its slug). Answer at once: a promise means
+                      "not known yet", so the thing isn't offered, and what it resolves to isn't read (the slot is asked again).
+                      Both are shown as text. Only what a person clicks asks it: what an AI asks to delete goes to its card
+                      (asks.js), whatever this says, and the server doesn't ask it. SP.removing(...) is what the app calls
      "asks"           fn(card) -> true when the plug-in shows the card of what the person's AI asked to delete (asks.js) in
                       a place of its own (its chat); else it floats over the app. card is null when nothing waits
    (SP.context(), below, says where the person is: the view, and the scene, film, board or beat on screen.)
@@ -140,7 +149,55 @@ SP.who = (spec) => {
   w.append(...els);
   return w;
 };
+/* SP.removing({kind, id, file}): what the "remove" slot says about removing a thing: {no, why, lines}, all of it text to
+   escape. While a plug-in doesn't know yet (a promise) it is a no, and `later` a promise of when to ask again. */
+SP.removing = (spec) => {
+  const out = { no: false, why: "", lines: [], later: null }, waits = [];
+  for (const fn of SP.slots("remove")) {
+    try {
+      const a = fn(spec);
+      if (typeof a?.then === "function") waits.push(a);
+      else if (a?.no) { out.no = true; if (typeof a.no === "string") out.why ||= a.no; }
+      if (typeof a?.line === "string" && a.line) out.lines.push(a.line);
+    } catch (e) { console.error(e); }
+  }
+  if (waits.length) {
+    if (!out.no) out.why = "Checking whether you can remove it. Try again in a moment";
+    out.no = true; out.later = Promise.allSettled(waits);
+  }
+  return out;
+};
+/* While a question is open (el covers the page), the keyboard is its own: Esc is `esc`, Tab goes round inside it, and no
+   shortcut of the app's reaches the page behind (it listens on the window, before everything else). Returns what ends it. */
+SP.hold = (el, esc) => {
+  const key = (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") { e.preventDefault(); esc(); return; }
+    if (e.key !== "Tab") return;
+    const all = [...el.querySelectorAll("a[href], button, input, select, textarea")].filter((x) => !x.disabled && x.offsetParent), at = all.indexOf(document.activeElement);
+    const to = at < 0 ? (e.shiftKey ? all.length - 1 : 0) : e.shiftKey && at === 0 ? all.length - 1 : !e.shiftKey && at === all.length - 1 ? 0 : -1;
+    if (to >= 0) { e.preventDefault(); all[to]?.focus(); }
+  };
+  window.addEventListener("keydown", key, true);
+  return () => window.removeEventListener("keydown", key, true);
+};
 const escHtml = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* SP.ask({title, text, input, ok, danger}): the app's own dialog in place of the browser's: a title, a line (or a list
+   of them), an optional field. Resolves to the field's text (or true), or null when it is cancelled. With `danger` the
+   button is red and Cancel has the focus, so a stray Enter removes nothing. */
+SP.ask = ({ title, text = "", input = null, ok = "OK", danger = false }) => new Promise((res) => {
+  const t = document.createElement("template");
+  t.innerHTML = `<div class="pf-scrim"><form class="pf-dialog" role="${danger ? "alertdialog" : "dialog"}" aria-modal="true" aria-label="${escHtml(title)}"><b>${escHtml(title)}</b>${[].concat(text).filter(Boolean).map((x) => `<p>${escHtml(x)}</p>`).join("")}
+    ${input !== null ? `<input value="${escHtml(input)}" aria-label="${escHtml(title)}" title="${escHtml(title)}" spellcheck="false">` : ""}
+    <div class="pf-dialog-a"><button type="button" class="icon-btn sm ghost" data-a="no" title="Cancel (Esc)">Cancel</button><button class="icon-btn sm ${danger ? "pf-danger" : "primary"}" data-a="yes" title="${escHtml(ok)}">${escHtml(ok)}</button></div></form></div>`;
+  const scrim = t.content.firstElementChild, no = scrim.querySelector('[data-a="no"]'), inp = scrim.querySelector("input");
+  const free = SP.hold(scrim, () => done(null)), done = (v) => { free(); scrim.remove(); res(v); };
+  scrim.addEventListener("mousedown", (e) => { if (e.target === scrim) done(null); });
+  no.onclick = () => done(null);
+  scrim.querySelector("form").onsubmit = (e) => { e.preventDefault(); if (inp && !inp.value.trim()) return inp.focus(); done(inp ? inp.value.trim() : true); };
+  document.body.append(scrim);
+  (inp || (danger ? no : scrim.querySelector('[data-a="yes"]'))).focus(); inp?.select();
+});
 // HTML made from a file's Markdown (STYLES.md), with only what Markdown makes in it. The file may be anybody's (a teammate's,
 // an AI's), so nothing in it runs: any other tag goes and its words stay, any other attribute goes, and a link or a picture
 // leads to the web, to the project or to a place in the app. What comes back is nodes, to put in the page as they are: never

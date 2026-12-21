@@ -240,6 +240,13 @@ class OnTheCard(Asking, test_trash.App):
         self.assertEqual(self.kept(), [tid])
         self.assertEqual([x["name"] for x in self.things()], ["demo"], "and the question still waits")
 
+    def test_a_click_on_what_is_gone_already_is_told_so(self):
+        """404, and nothing else is: the page then says it in its own words and takes the thing off the screen."""
+        for path in (f"/api/uploads/{UPLOAD}", "/api/references/demo-two"):
+            self.assertEqual([self.req("DELETE", path)[0], self.req("DELETE", path)[0]], [200, 404], path)
+        self.assertEqual(self.req("GET", "/api/references/demo-two")[0], 404)
+        self.assertEqual(self.req("DELETE", "/api/references/not--a-name")[0], 400)
+
     def test_an_operation_that_says_it_is_kept_must_be(self):
         for ops in ([{"op": "board.delete", "name": "Looks", "kept": "20260101-000000-film-x-abcd"}], [{"op": "board.delete", "name": "Looks", "kept": True}]):
             self.assertIn(self.req("POST", "/api/ops", {"ops": ops}, page=False)[0], (202, 400))

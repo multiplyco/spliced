@@ -76,7 +76,7 @@ Your AI is told what you changed, so it keeps it. If it replaces something of yo
 
 In a film written as code, some of this depends on the code:
 
-- **Words** have a box when the code asks Spliced's kit for them, which is how your AI is told to write them. Other words are a note for your AI, and the scene says so. A box can't be left empty, and `<` can't be typed. If your AI later writes another line there, its line shows.
+- **Words** have a box when the code asks Spliced's kit for them, which is how your AI is told to write plain lines. Other words, like a line with one word in another colour, a list or a counting number, are a note for your AI, and the scene says so. A box can't be left empty, holds up to 200 characters, and `<` can't be typed. If your AI later writes another line there, its line shows.
 - **Lengths** can be changed when the film's page only puts its scenes one after another, as the kit writes it. A page with timing of its own keeps its lengths in its code, and the scene says so.
 
 Films made before this have boxes once your AI has moved their words to the kit; ask it to.

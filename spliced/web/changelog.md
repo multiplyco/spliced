@@ -40,11 +40,11 @@ Collections: gather scenes into mood boards
 2026-12-22
 *The Words boxes and the scene edges now work in most new HyperFrames films too.*
 
-New HyperFrames films are usually written as code, and until now their words were a note for your AI. Your AI now writes the words on
-screen so that each has a box in the **Words** panel: type, and the live preview shows it. Drag a scene's right edge to change its length.
+New HyperFrames films are usually written as code, and until now their words were a note for your AI. Your AI now writes plain lines
+so that each has a box in the **Words** panel: type, and the live preview shows it. Drag a scene's right edge to change its length.
 ⌘Z takes either back, and your AI is told what to keep.
 
-Words your AI wrote straight into the code are still a note, and so are lengths in a film that keeps its own timing: the scene says so.
+Words your AI wrote straight into the code, like a line with one word in another colour, are still a note, and so are lengths in a film that keeps its own timing: the scene says so.
 For a film you already have, ask your AI to move its words to the kit.
 
 ## Change words and scene lengths yourself

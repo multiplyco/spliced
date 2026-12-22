@@ -31,6 +31,7 @@ KEEP = 100     # edits remembered
 FPS = 30
 NEAR = 0.001   # seconds: the same moment
 OFF = 0.05     # seconds a sound may be out before it is worth a sentence
+CODE_LINE = 200  # characters of a line in a film written as code: a plan's body text
 LONGEST = 1000  # characters read of what was typed, before any limit of the field's own
 
 # What a field is called on screen, in plain words. A list's lines are numbered.
@@ -97,7 +98,7 @@ def fields(scene):
             return
         out.append({"path": path, "label": called(path), "text": f"{v:.12g}" if number else v, "limit": limit, "needed": needed, "number": number})
     for name, text in (scene["words"] if scene.get("type") == "code" else {}).items():
-        out.append({"path": f"words.{name}", "label": LABELS.get(name) or re.sub(r"[_-]+", " ", name).strip().capitalize(), "text": text, "limit": 0, "needed": True, "number": False,
+        out.append({"path": f"words.{name}", "label": LABELS.get(name) or re.sub(r"[_-]+", " ", name).strip().capitalize(), "text": text, "limit": max(CODE_LINE, len(text)), "needed": True, "number": False,
                     "code": True})
     for f, (kind, limit) in hf.SCENES.get(scene.get("type"), {"fields": {}})["fields"].items():
         name, needed = f.rstrip("*"), f.endswith("*")
@@ -180,6 +181,8 @@ def typed(field, text, before):
     if field.get("code"):   # (the film's own code decides where it goes, so nothing in it may begin a tag)
         if "<" in text:
             raise HandError("< can't be typed here: this film is written as code, and code reads it as the start of a tag")
+        if len(text) > field["limit"]:
+            raise HandError(f"{field['label']} fits {field['limit']} characters; this is {len(text)}")
         return text
     if marks(text) - marks(before):
         raise HandError("Words between *stars* or [brackets], and {{names}}, are how the film's plan marks words, so they can't be added here")

@@ -9,7 +9,7 @@ A HyperFrames film is a web page rendered frame by frame. There are two ways to 
 
 - **In code (the way to make a film):** you write each beat as a composition, built on Spliced's film kit in the
   film's `kit/`: the profile's motion (`Spliced.motion`), its look (`Spliced.look`) and 3D (`Spliced.three`). Anything
-  code can draw: rebuilt product UI, kinetic type, charts, SVG, canvas, 3D. Spliced keeps the kit and the
+  code can draw: rebuilt product UI, kinetic type, charts, SVG, canvas, a whole 3D world. Spliced keeps the kit and the
   page's `<head>` current; you own everything else.
 - **As a plan (`film.json`):** a list of kit scenes Spliced turns into the film. Quick for a draft, and the way to make
   one film many times with variables (`film guide variables`). Its scenes are fixed kinds; for anything else, write
@@ -31,7 +31,7 @@ show <profile>`: palette, typefaces, logo, motion and its rules. What wins: the 
 to match, then the profile. In code its colours, typefaces and
 logo are `Spliced.look` and its motion is `Spliced.motion`: never type a colour, a typeface, an ease or a duration.
 "none" is the kit's own look; a film keeps the profile it was started in (STORYBOARD.md `profile:`, film.json
-`"profile"`). A collection named in the prompt ("in the look of my Soft product shots collection"): read it with
+`"profile"`). A collection named in the prompt: read it with
 `spliced board collection "<name>"` and borrow from its scenes.
 
 When the person states a lasting preference ("never bounce the logo"), not a fix for one frame, ask whether to keep it
@@ -69,10 +69,12 @@ and the root's `data-duration` the film's length. Take the next beat, mark it wi
 render says: it shows the beat under its reference, to fix what differs.
 - **Motion comes from the profile.** `M.words`, `M.enter`, `M.tween(..., role)`, `M.count`, `M.camera`,
   `M.change`; in frame code `M.at(role, t, start)`. No hand-written eases or durations.
-- **Words on screen**: `Spliced.words("<beat>.title", "Line")`, so the person can edit them.
+- **Words on screen**: set a plain line with `el.textContent = Spliced.words("<beat>.title", "Line")`, so the person can
+  edit it. A line with styling inside (an accent word, a break), a list built in code or a counter stays in your
+  code. `M.words` moves both.
 - **Every frame renders on its own.** Everything moves on the beat's paused timeline, or is drawn from its time.
 - **3D** is `Spliced.three` (`film guide 3d`): models from Blender (`spliced model <file>` says their parts and clips),
-  SVGs made solid, finishes, camera shots. One stage can be a whole world, or the whole film.
+  SVGs made solid, finishes, camera shots. One stage can be a whole world, and a film can be 3D throughout.
 - **Pictures, clips, models, music** are files in the film's folder (`assets/...`). No URLs: put the file there first
   (generated: `spliced make`; stock: `spliced stock`; the person's own: ask, or `spliced uploads`).
 
@@ -88,16 +90,16 @@ the reference: its colours and type from the breakdown and frames, as CSS variab
 ```bash
 spliced film guide scenes                  # what a plan can hold (film guide scene <type> for one, with an example)
 #                                            write videos/<slug>/film.json
-spliced film compile <slug>                # Spliced writes the film; it prints the look and motion it used
+spliced film compile <slug>                # Spliced writes the film
 spliced film edit <slug> set fast value=17 label="faster checkout"   # every change is an edit; film guide edits
 ```
 
-A plan is `{"title", "format", "profile", "variables", "scenes": [...]}`; `film guide scene <type>` has examples.
+A plan is `{"title", "format", "profile", "variables", "scenes": [...]}`.
 
 Scenes play one after another (`dur` in seconds): title, text, stat, list, quote, media, split, device, logo, compare,
 chart, illustration (an SVG drawn on), model (3D), endcard, html (a composition you write, on the kit). `in`, `out` and
 `change` pick the moves; the profile sets their speed and curve. Never write or read the compiled `index.html`: change
-the plan with `film edit`, and an edit that would leave it wrong is refused with the reason.
+the plan with `film edit`.
 
 ## Make it look designed
 

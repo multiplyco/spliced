@@ -14,6 +14,8 @@ it and the film's length are changed in index.html, and nothing else in it. Any 
 import json
 import os
 import re
+from collections import Counter
+from html import unescape
 
 import hf
 import hfkit
@@ -23,15 +25,23 @@ FILE = "words.json"
 NAME = r"[a-z][a-z0-9_-]{0,39}"
 KEY = re.compile(rf"([a-z][a-z0-9-]{{0,39}})\.({NAME})")
 CALL = re.compile(r"""Spliced\.words\(\s*(["'`])([\w.-]{3,81})\1\s*,\s*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`[^`\\$]*`)\s*(?:,\s*)?\)""")
-IN_ATTRIBUTE = re.compile(r"""=\s*["']?[^"'`<>]*\$\{\s*$""")
-TAG = re.compile(r"<([a-zA-Z][\w-]*)")
-IN_TAG = re.compile(r"""[>"']""")
-COMMENT = re.compile(r"<!--|/\*|^[ \t]*//[^\n]*", re.M)
+# a page, read as a browser reads it
 KIT, KIT_END = "<!-- spliced:kit", "<!-- /spliced:kit -->"
-UNSEEN = re.compile(r"<!--|<(script|style)(?=[\s/>])", re.I)
+OPENS = re.compile(r"<!--|<(/?)([a-zA-Z][^\s/>]*)")
 COMMENT_END = re.compile(r"--!?>")   # (a browser ends a comment at --!> too)
-ENDS = {x: re.compile(rf"</{x}(?=[\s/>])", re.I) for x in ("script", "style")}
-ATTR = re.compile(r"""(?<![\w-])([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+RAW = {x: re.compile(rf"</{x}(?=[\s/>])", re.I) for x in ("script", "style", "title", "textarea", "xmp", "noembed", "noframes", "noscript")}   # no tags in these
+GAP, ATTRIBUTE, EQUALS, BARE = re.compile(r"[\s/]*"), re.compile(r"=?[^\s/>=]*"), re.compile(r"\s*=\s*"), re.compile(r"[^\s>]*")
+OWN_CLOCK = {"iframe", "object", "embed", "animate", "animatemotion", "animatetransform", "set"}   # tags that keep a time of their own
+CSS_CLOCK = re.compile(r"\banimation\b|@(-\w+-)?keyframes\b", re.I)
+# a script, read as far as where its strings, comments and templates begin and end
+TOKEN = re.compile(r"//[^\n\r]*|<!--[^\n\r]*|/\*|[\"'`{}/]|(?<![\w$.])Spliced\.words\s*\(")
+STRING = {q: re.compile(rf"{q}(?:[^{q}\\\n\r]|\\[\s\S])*{q}?") for q in "\"'"}
+TEMPLATE = re.compile(r"(?:[^`\\$]|\\[\s\S]|\$(?!\{))*")
+REGEX = re.compile(r"/(?:[^/\\\[\n\r]|\\.|\[(?:[^\]\\\n\r]|\\.)*\])+/")
+BEFORE_REGEX = re.compile(r"^$|[(,=:\[!&|?{;+*%~^<>-]$|\b(?:return|typeof|case|in|of|else|do|void|throw|yield|await)$")
+FUNCTION = re.compile(r"(?:^|[;{}\n])\s*(?:async\s+)?function\s*\*?\s*([\w$]+)\s*\([^()]*\)$|([\w$]+)\s*=\s*(?:async\s*)?(?:function\s*\([^()]*\)|(?:\([^()]*\)|[\w$]+)\s*=>)$")
+AS_TEXT = re.compile(r"\.(?:textContent|innerText)\s*=\s*$|\bcreateTextNode\(\s*$")
+AFTER = re.compile(r"(\s*)(.?)", re.S)
 NUMBER = re.compile(r"\d{1,6}(\.\d{1,6})?")
 SAME = 0.011   # seconds: a host starts where the last one ended
 # what the kit's own page says in its script, and all it may say for its lengths to be changed here
@@ -83,37 +93,143 @@ def _literal(js):
         return None
 
 
-def _uncommented(code):
-    """A beat's code without its comments. One pass, whatever is in it: the file is an AI's. A "/*" that never ends is no
-    comment (`accept="image/*"`); a "<!--" that never ends hides the rest, as it does in a browser."""
-    out, at, ends = [], 0, True
-    for m in iter(lambda: COMMENT.search(code, at), None):
-        cut, end = m.start(), m.end()
+def _page(html):
+    """The tags of a page as a browser reads it, each {name, attrs: {name: value}, spans: {name: where its value is written},
+    twice, body: a script's or a style's}. The kit's own block is left out. None when something in it never ends. One pass from
+    the start, whatever is in it: the file is an AI's."""
+    tags, at, kit = [], 0, True
+    for m in iter(lambda: OPENS.search(html, at), None):
+        at = m.end()
         if m.group(0) == "<!--":
-            e = COMMENT_END.search(code, cut + 2)
-            end = e.end() if e else len(code)
-        elif m.group(0) == "/*":
-            ends = ends and code.find("*/", end) + 1
-            cut, end = (cut, ends + 1) if ends else (end, end)
-        out.append(code[at:cut])
-        at = end
-    return "".join(out) + code[at:]
+            if kit and html.startswith(KIT, m.start()):
+                kit = html.find(KIT_END, at) + 1   # (looked for once, when there is none)
+                if kit:
+                    at = kit - 1 + len(KIT_END)
+                    continue
+            e = COMMENT_END.search(html, m.start() + 2)
+            if not e:
+                return None
+            at = e.end()
+            continue
+        tag = {"name": m.group(2).lower(), "attrs": {}, "spans": {}, "twice": False, "body": ""}
+        while True:
+            at = GAP.match(html, at).end()
+            if at >= len(html):
+                return None
+            if html[at] == ">":
+                at += 1
+                break
+            n = ATTRIBUTE.match(html, at)
+            name, at, value, span = n.group(0).lower(), n.end(), "", None
+            eq = EQUALS.match(html, at)
+            if eq:
+                start = eq.end()
+                if html[start:start + 1] in ('"', "'"):
+                    at = html.find(html[start], start + 1) + 1
+                    if not at:
+                        return None
+                    value = html[start + 1:at - 1]
+                else:
+                    at = BARE.match(html, start).end()
+                    value = html[start:at]
+                span = (start, at)
+            tag["twice"] = tag["twice"] or name in tag["attrs"]
+            tag["attrs"].setdefault(name, unescape(value)), tag["spans"].setdefault(name, span)
+        if m.group(1):
+            continue
+        if tag["name"] in RAW:
+            e = RAW[tag["name"]].search(html, at)
+            if not e:
+                return None
+            tag["body"], at = html[at:e.start()], e.start()
+        tags.append(tag)
+    return tags
+
+
+def _script(code):
+    """Each Spliced.words( that is code in this script, not in a comment, a string or a regular expression, as (at, the named
+    functions it is in, template); and the script with all of those blanked. template: None, or whether what is written there
+    in the template it is in becomes an element's text. One pass, as with _page."""
+    plain, stack, calls, at, tail = list(code), [], [], 0, ""   # stack: a function's name, None for another {, a template as a table
+
+    def hide(a, b):
+        plain[a:b] = " " * (b - a)
+    while at < len(code):
+        top = stack[-1] if stack else None
+        if isinstance(top, dict) and top["here"]:   # in a template's own text, up to its end or the next ${
+            e = TEMPLATE.match(code, at).end()
+            if top["html"] is not None:   # (what of it a browser hasn't come to the end of)
+                html = top["html"] + code[at:e]
+                tags = _page(html)
+                top["seen"] = top["seen"] or bool(tags)
+                top["html"] = None if re.search(r"</?$", html) or tags is None and len(html) > 1000 else html + " " if tags is None else ""
+            hide(at, e)
+            top["here"] = False
+            if code.startswith("${", e):
+                hide(e, e + 1)
+                at, tail = e + 2, "{"
+            else:
+                stack.pop()
+                at, tail = e + 1, '"'
+            continue
+        m = TOKEN.search(code, at)
+        if not m:
+            break
+        tail, t, here, at = code[at:m.start()].rstrip()[-12:] or tail, m.group(0), m.start(), m.end()
+        if t[:2] in ("//", "<!"):
+            hide(here, at)
+        elif t == "/*":
+            at = code.find("*/", at) + 2
+            at = at if at > 1 else len(code)
+            hide(here, at)
+        elif t in "\"'" or t == "/":
+            x = STRING[t].match(code, here) if t != "/" else BEFORE_REGEX.search(tail) and REGEX.match(code, here)
+            at, tail = x.end() if x else at, '"' if x else t
+            if x:
+                hide(here, at)
+                plain[here] = '"'
+        elif t == "`":
+            stack.append({"here": True, "html": "", "seen": False})
+        elif t == "{":
+            f = FUNCTION.search("".join(plain[max(0, here - 160):here]).rstrip()) if tail.endswith((")", "=>")) else None
+            stack.append(f and (f.group(1) or f.group(2)))
+            tail = t
+        elif t == "}":
+            tail = t
+            if isinstance(top, dict):
+                top["here"] = True
+            elif stack:
+                stack.pop()
+        else:
+            calls.append((here, [x for x in stack[-99:] if isinstance(x, str)], top["html"] == "" and top["seen"] if isinstance(top, dict) else None))
+            tail = "("
+    return calls, "".join(plain)
 
 
 def routed(code, beat):
     """{name: text} for each word this beat's code asks the kit for in a way that can be changed by hand: a plain line, given
-    in the call. Not one with markup in it, one set inside a tag, or one name with two texts."""
-    code = _uncommented(code)
+    in the call, that becomes an element's text (`el.textContent = Spliced.words(...)`, or `<h1>${Spliced.words(...)}</h1>`).
+    Not one with markup in it, one joined to other text or set in a tag, one in a function nothing calls, or one name with two
+    texts."""
     out, two = {}, set()
-    for m in CALL.finditer(code):
-        key, text = KEY.fullmatch(m.group(2)), _literal(m.group(3))
-        if not key or key.group(1) != beat or text is None:
-            continue
-        name = key.group(2)
-        if name in out and out[name] != text or "<" in text or not text.isprintable() or " ".join(text.split()) != text or not text \
-                or IN_ATTRIBUTE.search(code[max(0, m.start() - 200):m.start()]):
-            two.add(name)
-        out.setdefault(name, text)
+    for tag in _page(code) or []:
+        calls, plain = _script(tag["body"]) if tag["name"] == "script" and "src" not in tag["attrs"] else ([], "")
+        used = Counter(re.findall(r"[\w$]+", plain)) if calls else {}
+        for at, functions, template in calls:
+            m = CALL.match(tag["body"], at)
+            key, text = m and KEY.fullmatch(m.group(2)), m and _literal(m.group(3))
+            if not key or key.group(1) != beat or text is None:
+                continue
+            name, before = key.group(2), plain[max(0, at - 80):at]
+            gap, then = AFTER.match(plain, m.end()).groups()
+            if template is None:
+                shown = AS_TEXT.search(before) and (then in ("", ";", ",", "}", ")") or "\n" in gap and (then.isalnum() or then in "_$"))
+            else:
+                shown = template and before.rstrip().endswith("{") and then == "}"
+            if name in out and out[name] != text or "<" in text or not text.isprintable() or " ".join(text.split()) != text or not text \
+                    or not shown or any(used[f] < 2 for f in functions):
+                two.add(name)
+            out.setdefault(name, text)
     return {k: v for k, v in out.items() if k not in two}
 
 
@@ -122,88 +238,34 @@ def said(d, unread=None):
     return hfkit.words(d, unread)
 
 
-def _attrs(tag):
-    """A tag's attributes, and whether one is there twice."""
-    got = [(k, a or b) for k, a, b in ATTR.findall(tag)]
-    return dict(got), len({k for k, _v in got}) != len(got)
-
-
-def _seen(html):
-    """The page with what isn't a tag of it (comments, the kit's block, scripts, styles) blanked, every other character where
-    it was, and its own scripts as [(attributes, code)]. One pass from the start, as a browser reads it: a comment inside a
-    script is the script's, and what never ends runs to the end of the page (and is among the scripts: no page of the kit's has one)."""
-    out, scripts, at, kit = [], [], 0, True
-    for m in iter(lambda: UNSEEN.search(html, at), None):
-        end, kind = None, (m.group(1) or "").lower()
-        if kind:
-            opened = html.find(">", m.end()) + 1 or len(html)
-            e = ENDS[kind].search(html, opened)
-            end = e.end() if e else len(html)
-            if kind == "script" or not e:
-                scripts.append((html[m.end():opened], html[opened:e.start() if e else end]))
-        elif kit and html.startswith(KIT, m.start()):
-            kit = html.find(KIT_END, m.end()) + 1
-            end = kit and kit - 1 + len(KIT_END)
-        if not end:
-            e = COMMENT_END.search(html, m.start() + 2)
-            end = e.end() if e else len(html)
-            if not e:
-                scripts.append(("", html[m.start():]))
-        out += [html[at:m.start()], " " * (end - m.start())]
-        at = end
-    return "".join(out) + html[at:], scripts
-
-
-def _tags(html):
-    """Each tag of a page _seen has been through, as (at, end, name, attributes). None when one never ends."""
-    out, m = [], TAG.search(html)
-    while m:
-        at = m.end()
-        while True:
-            q = IN_TAG.search(html, at)
-            at = q and (q.end() if q.group(0) == ">" else html.find(q.group(0), q.end()) + 1)
-            if not at:
-                return None
-            if q.group(0) == ">":
-                break
-        out.append((m.start(), at, m.group(1).lower(), html[m.end():at - 1]))
-        m = TAG.search(html, at)
-    return out
-
-
 def _says_length(code, beat):
     """Whether a beat's composition says its own length, which would have to be changed in its code too. So does one that
     can't be told."""
-    tags = _tags(_seen(code)[0])
-    return tags is None or any(re.search(r"\bdata-(start|duration)\b", t[3]) for t in tags if _attrs(t[3])[0].get("data-composition-id") == beat)
+    own = [t["attrs"] for t in _page(code) or [] if t["attrs"].get("data-composition-id") == beat]
+    return not own or any({"data-start", "data-duration"} & set(a) for a in own)
 
 
 def page(html):
     """The parts of index.html that say when things happen, when it is in the kit's own form: {root, hosts, sounds}, each tag
-    as {at, end, id, start, dur, src}. None when it isn't."""
-    kept, scripts = _seen(html)
-    for attrs, body in scripts:
-        for own in OWN_SCRIPT:
-            body = own.sub("", body)
-        if "src" in _attrs(attrs)[0] or body.strip():
-            return None
+    as {id, src, start, dur, spans}. None when it isn't: when anything else in it has a time or code of its own."""
     root, hosts, sounds = [], [], []
-    for start, end, name, attrs in _tags(kept) or []:
-        a, twice = _attrs(attrs)
-        if not ({"data-start", "data-duration", "data-composition-src", "data-composition-id"} & set(a) or "clip" in a.get("class", "").split()):
-            if re.search(r"\bdata-(start|duration)\b", attrs):
+    for tag in _page(html) or []:
+        a, body = tag["attrs"], tag["body"]
+        if tag["name"] == "script":
+            for own in OWN_SCRIPT:
+                body = own.sub("", body)
+            if "src" in a or body.strip():
                 return None
-            continue
-        x = {"at": start, "end": end, "id": a.get("data-composition-id") or a.get("id", ""), "src": a.get("data-composition-src") or a.get("src", "")}
-        sound = name == "audio"
-        if twice or not NUMBER.fullmatch(a.get("data-start", "")) or not (NUMBER.fullmatch(a.get("data-duration", "")) or (sound and "data-duration" not in a)):
+        if tag["name"] in OWN_CLOCK or any(k.startswith("on") for k in a) or CSS_CLOCK.search(a.get("style", "")) or tag["name"] == "style" and CSS_CLOCK.search(body):
             return None
-        x.update(start=float(a["data-start"]), dur=float(a["data-duration"]) if "data-duration" in a else None)
-        if sound:
-            x["id"] = a.get("id", "")
-            if not hf.local_path(x["src"]):
-                return None
-        elif "data-composition-src" not in a and x["id"] != "main":
+        if not ({"data-start", "data-duration", "data-composition-src", "data-composition-id"} & set(a) or "clip" in a.get("class", "").split()):
+            continue
+        sound = tag["name"] == "audio"
+        if tag["twice"] or not NUMBER.fullmatch(a.get("data-start", "")) or not (NUMBER.fullmatch(a.get("data-duration", "")) or (sound and "data-duration" not in a)):
+            return None
+        x = {"id": a.get("id", "") if sound else a.get("data-composition-id") or a.get("id", ""), "src": a.get("data-composition-src") or a.get("src", ""), "spans": tag["spans"],
+             "start": float(a["data-start"]), "dur": float(a["data-duration"]) if "data-duration" in a else None}
+        if not hf.local_path(x["src"]) if sound else "data-composition-src" not in a and x["id"] != "main":
             return None
         (sounds if sound else root if x["id"] == "main" else hosts).append(x)
     names = [x["id"] for x in hosts + sounds]
@@ -242,12 +304,6 @@ def book(d, comps=None):
     return {"code": True, "scenes": scenes, "audio": sounds}
 
 
-def _set(tag, **to):
-    for k, v in to.items():
-        tag = re.sub(rf"(?<![\w-])(data-{k}\s*=\s*)(\"[^\"]*\"|'[^']*')", lambda m: f'{m.group(1)}"{round(v, 3):.10g}"', tag, count=1)
-    return tag
-
-
 def _retimed(html, new):
     """index.html with each host, the sounds and the film's length as `new` has them, and every other character as it was."""
     own = page(html)
@@ -255,9 +311,9 @@ def _retimed(html, new):
     todo = [(own["root"], {"duration": sum(x for _a, x in hosts.values())})]
     todo += [(x, {"start": hosts[x["id"]][0], "duration": hosts[x["id"]][1]}) for x in own["hosts"]]
     todo += [(x, {"start": sounds[x["id"]]["start"]}) for x in own["sounds"]]
-    for x, to in sorted(todo, key=lambda t: -t[0]["at"]):
-        to = {k: v for k, v in to.items() if abs(v - {"start": x["start"], "duration": x["dur"]}[k]) > 0.0005}
-        html = html[:x["at"]] + _set(html[x["at"]:x["end"]], **to) + html[x["end"]:]
+    put = [(*x["spans"]["data-" + k], v) for x, to in todo for k, v in to.items() if abs(v - {"start": x["start"], "duration": x["dur"]}[k]) > 0.0005]
+    for start, end, v in sorted(put, reverse=True):   # (where the attribute's value is, and nowhere that only looks like it)
+        html = f'{html[:start]}"{round(v, 3):.10g}"{html[end:]}'
     return html
 
 

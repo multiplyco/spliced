@@ -260,8 +260,8 @@ def save(png, name, to=OUT):
 
 
 def launch(p):
-    # Playwright's own Chromium, never the installed browser: nothing here can reach the screen or the clipboard
-    return p.chromium.launch()
+    # Playwright's own Chromium, never the installed browser: nothing here can reach the screen, the clipboard or the keychain
+    return p.chromium.launch(args=["--use-mock-keychain", "--password-store=basic"])
 
 
 def first_run(browser, tmp):

@@ -18,10 +18,14 @@ CLIPBOARD = """(() => {
 })();"""
 
 
+# Never the person's keychain or password store. Playwright passes both today; said here, it doesn't hang on that
+NO_KEYCHAIN = ["--use-mock-keychain", "--password-store=basic"]
+
+
 def own_browser(playwright, headless=True):
     """Playwright's own Chromium, never the person's Chrome, with every page's clipboard its own (CLIPBOARD)."""
     try:
-        browser = playwright.chromium.launch(headless=headless)
+        browser = playwright.chromium.launch(headless=headless, args=NO_KEYCHAIN)
     except Exception as e:  # noqa: BLE001
         raise SystemExit(f"{e}\n\nGet the tests' browser with: uv run --with playwright python -m playwright install chromium")
     new_context = browser.new_context

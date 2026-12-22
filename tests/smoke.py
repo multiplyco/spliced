@@ -209,6 +209,10 @@ print(film.making("offer")["stage"])"""], env={**env, "PYTHONPATH": support.TOOL
                 time.sleep(0.1)
         page.goto(base + "/app/#/scenes")
         page.wait_for_selector("#main .card")
+        page.wait_for_selector("#main .help-btn")
+        page.evaluate("() => { document.querySelector('#filter-btn').append(' · on') }")   # its longest
+        row, wide = box("#main .view-head > *"), page.evaluate("() => { const m = document.querySelector('#main'); return m.scrollWidth - m.clientWidth }")
+        check("the Library's top row is inside the window, its ? too", wide == 0 and max(b["r"] for b in row) <= 900, f"{wide} {row}")
         # more rows than fit, as a plug-in's add: the list scrolls
         page.evaluate("() => { const v = document.querySelector('.views'); for (let i = 0; i < 8; i++) v.append(v.querySelector('a').cloneNode(true)) }")
         rows = [r["h"] for r in box(".views > a")]
@@ -222,6 +226,8 @@ print(film.making("offer")["stage"])"""], env={**env, "PYTHONPATH": support.TOOL
         page.evaluate("() => { location.hash = '#/assets' }")
         page.wait_for_selector('#main [data-a="upload"]')
         page.wait_for_timeout(300)
+        search = box("#main .as-head input, #main .as-head [data-a=\"upload\"]")
+        check("Assets' search and Add files open inside the window", search and all(b["l"] >= 224 and b["r"] <= 900 for b in search), str(search))
         page.click('#main [data-a="upload"]')
         page.wait_for_selector(".as-up")
         up, btn, wide = box(".as-up")[0], box('#main [data-a="upload"]')[0], page.evaluate("() => { const m = document.querySelector('#main'); return [m.scrollWidth - m.clientWidth, m.scrollLeft] }")

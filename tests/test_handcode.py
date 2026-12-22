@@ -1,6 +1,6 @@
 """What a person changes by hand in a film written as code (handcode.py): the words its code asks the kit for, and its beats'
 lengths when the page is in the kit's own form. Everything else in the film's files stays to the letter."""
-import json, os, re, unittest, wave
+import json, os, re, subprocess, sys, unittest, wave
 from unittest import mock
 
 import support
@@ -226,6 +226,25 @@ class Code(unittest.TestCase):
         self.swap("index.html", SOUNDS, SOUNDS + '      <!-- <p data-start="2">not there</p> -->\n')
         self.assertTrue(self.film()["beats"][0]["timed"], "what is commented out is not there")
 
+    def test_code_cannot_hide_from_the_reading_of_the_page(self):
+        good, late = self.read("index.html"), 'setTimeout(go, 4000);'
+        self.assertTrue(handcode.page(good))
+        for x in (f"<script>{late}</script\t\n bar>", f"<script>{late}</script/>", f"<SCRIPT>{late}</Script >", f"<script>{late}", f'<script>"<!--"; {late} "-->"</script>',
+                  f"<!--><script>{late}</script><!-- -->", f"<!-- a --!><script>{late}</script><!-- -->", f"<!-- spliced:kit --><script>{late}</script>",
+                  "<!-- never ends", "<style>p {", "<p title='never ends"):
+            with self.subTest(x=x):
+                self.assertIsNone(handcode.page(good.replace(SOUNDS, SOUNDS + x)))
+        self.assertTrue(handcode.page(good.replace(SOUNDS, SOUNDS + "<style>p { color: red }</style\n x><script-note>hello</script-note>")))
+        self.assertEqual(handcode.routed('<input accept="image/*">${Spliced.words("open.a", "Hello")}<!-- ${Spliced.words("open.b", "Gone")}', "open"), {"a": "Hello"})
+
+    def test_an_odd_file_is_read_as_fast_as_any_other(self):
+        # each of these took minutes when it was read with one pattern
+        call = 'Spliced.words("open.a", "x"'
+        code = "import handcode as h\nn = 400000\n" + "".join(f"h.page({a!r} + {b!r} * n)\nh.routed({a!r} + {b!r} * n, 'open')\nh._says_length({a!r} + {b!r} * n, 'open')\n" for a, b in (
+            ("", "<!--a"), ("", "<!-- spliced:kit"), ("", "<!-- spliced:kit-->"), ("", "<a "), ("", '<a "'), ("", "<script>"), ("<script>", "</script "), ("", "<style>"), ("", "/*a"), (call, " "),
+            ("<script>window.__timelines.main = gsap.timeline({ paused: true", " ")))
+        subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(handcode.__file__), check=True, timeout=20)
+
     def test_something_shown_after_the_last_beat_is_not_a_beat(self):
         html = self.read("index.html").replace('data-duration="10">\n', 'data-duration="12">\n', 1)
         self.assertIsNone(handcode.page(html.replace(SOUNDS, SOUNDS + '      <div id="sale" class="clip" data-start="10" data-duration="2">Sale</div>\n')))
@@ -233,6 +252,8 @@ class Code(unittest.TestCase):
     def test_a_beat_that_says_its_own_length_keeps_it(self):
         self.swap("compositions/proof.html", 'data-composition-id="proof"', 'data-composition-id="proof" data-duration="4"')
         self.assertEqual([b["timed"] for b in self.film()["beats"]], [True, False, True])
+        self.swap("compositions/end.html", "<", "<p title='never ends\n<")
+        self.assertEqual([b["timed"] for b in self.film()["beats"]], [True, False, False], "one that can't be read to its end isn't offered")
 
     def test_a_file_that_cant_be_written_changes_nothing(self):
         self.words("open", "title", "Mine")

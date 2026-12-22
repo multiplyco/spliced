@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+A note names what you clicked
 Your AI sees how a scene moves
 Your AI asks before it deletes
 Deleted things go to the trash, and come back
@@ -32,6 +33,14 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## A note names what you clicked
+2026-12-22
+*Click a HyperFrames film while it plays live, and the note says which thing you mean.*
+
+A note used to give your AI a spot, and it had to work out what was there. It now also says what is under your click, such as
+**On scene 3's heading "One place for every client"**. You see the name in the note and an outline on the picture before you save. If it
+picked the wrong thing, the x drops the name and keeps the spot. A rendered video and a Remotion film give the spot, as before.
 
 ## Your AI sees how a scene moves
 2026-12-22

@@ -297,7 +297,7 @@ The right column can be hidden by the person; `SP.film.openTab(id)` shows it aga
 | `current()` | `{slug, title, engine, dir, profile, motion, duration, fps, render, version, scenes}`. `profile` is the look it is made in (`""` for none named, `"none"` for no profile); `render` the file on screen, or `"live"` for a film made in code playing from its code; `scenes` is `[{n, id, title, start, end, status, locked, building, refs, copy}]` |
 | `scene()` | The scene under the playhead, in the same form |
 | `time()`, `stamp(t)` | The playhead in seconds; the exact time as the app copies it (film, scene, time, frame and version) |
-| `notes(which)` | The notes: `"open"` (default), `"waiting"` (saved, not handed to an AI yet), `"done"` or `"all"`. Each is `{id, n, t, end, frame, version, scene, x, y, note, by, at, sent, state, replies, done, done_in}`: `x` and `y` are the spot on the picture (0 to 1), `end` the end of a stretch, `state` one of `waiting`, `sent`, `partly`, `done` |
+| `notes(which)` | The notes: `"open"` (default), `"waiting"` (saved, not handed to an AI yet), `"done"` or `"all"`. Each is `{id, n, t, end, frame, version, scene, x, y, what, note, by, at, sent, state, replies, done, done_in}`: `x` and `y` are the spot on the picture (0 to 1), `what` what the film's page said is there (when it did), `end` the end of a stretch, `state` one of `waiting`, `sent`, `partly`, `done` |
 | `notesPrompt(ids)` | The notes as one prompt for an AI, each at its exact place, with how to close it. All open notes, or only `ids` |
 | `markSent(ids)` | Says those notes were handed to an AI (`POST /api/productions/<slug>/pins/sent`). Returns the notes |
 | `seek(t)`, `play()`, `pause()` | Move the film |
@@ -313,7 +313,7 @@ Events on `document`: `sp:film` (the screen opened a film, its `detail` is `curr
 | `film.menu` | `fn(film)` returns `[{label, icon, title, run} \| {sep: true}]`: items for the film's ⋯ menu. `run(film)` |
 | `film.scene-menu` | `fn(film, scene)` returns items for a scene's menu (right-click a scene on the track, or its ⋯). `run(film, scene)` |
 | `film.export` | `fn(film)` returns (or promises) `{lock?, rows?, note?}` for the Export sheet, or `null`. See [The Export sheet](#the-export-sheet) |
-| `film.compose` | `fn({film, t, scene, x, y, end})` returns `true` when the plug-in takes a new note into its own composer; the screen then opens none. The plug-in saves the note itself, `POST /api/productions/<slug>/pins` with `{t, note, render, by, x, y, end}` |
+| `film.compose` | `fn({film, t, scene, x, y, end, what})` returns `true` when the plug-in takes a new note into its own composer; the screen then opens none. The plug-in saves the note itself, `POST /api/productions/<slug>/pins` with `{t, note, render, by, x, y, end, what}`. On a film playing live `what` is a promise of what is under the click, up to two `{scene, name, words}` (else `null`): the film page's own words, so show them as text |
 | `film.make-like` | `fn({film, profile, about, title})` returns `true` when the plug-in starts the new film itself from a reference film's **Make one like this**: `film` is the reference's slug, `profile` the chosen profile's slug or `"none"` for a study, `about` what the person wrote the new film is about (may be empty), `title` the reference's title. With any such slot, the sheet's button reads **Make it**. With none that takes it, the app copies the prompt for the person's AI |
 
 A note is saved to the film the moment it is made, so any AI working on the film reads it (`spliced film notes`).

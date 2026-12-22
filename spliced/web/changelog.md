@@ -40,7 +40,8 @@ Collections: gather scenes into mood boards
 
 A settings file, a film's plan or a list that couldn't be read could keep the app, your AI's session or a render from starting.
 Spliced now goes on without that file. When it is the one with your storyboards or your uploads, the app names it at the foot of the
-window for as long as it can't be read, a change to them is refused, and the file stays as it is.
+window for as long as it can't be read, a change to them is refused, and the file stays as it is. The same goes for the file
+with a film's notes and scenes, and the one with its takes: a change says which file can't be read, and nothing is written over it.
 
 ## A note names what you clicked
 2026-12-22

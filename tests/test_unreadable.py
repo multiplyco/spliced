@@ -178,6 +178,52 @@ class Unreadable(unittest.TestCase):
                 with open(at, "rb") as f:
                     self.assertEqual(f.read(), raw, "every byte is as it was")
 
+    def test_a_films_files_that_cannot_be_read_are_never_saved_over(self):
+        """A scene's status, a take, a note or a title, given while the file it goes into can't be read."""
+        page = "videos/page"
+        os.makedirs(os.path.join(self.good, "videos", "station"))
+        with open(os.path.join(self.good, "videos", "station", "cut.json"), "w") as f:
+            json.dump({"format": "32x18", "fps": 24, "scenes": [{"id": "a", "title": "A"}]}, f)
+        with open(os.path.join(self.good, page, "song.wav"), "wb") as f:
+            f.write(b"RIFF")
+        review = b'{\n  "beats": {"a": {"review": "Keep this", "status": "changes"}},\n  "pins": []\n}\n'
+        takes = b'{\n  "tracks": {"music": {"label": "Keep this", "chosen": "", "takes": []}},\n  "scenes": {"a": {"takes": []}}\n}\n'
+        describe = "cut.describe = lambda *a: {'kind': 'clip', 'dur': 1.0}\n"   # (no ffprobe needed)
+        cases = [(page + "/review.json", review, ["mark", "page", "a", "wip"]),
+                 (page + "/takes.json", takes, ["take", "page", "music", page + "/song.wav"]),
+                 (page + "/review.json", review, "film.add_pin('page', 1, 'A note')"),
+                 (page + "/review.json", review, "film.update_sound_note('page', 'music', {'note': 'Louder'})"),
+                 (page + "/review.json", review, "film.set_notes_mode('page', 'manual')"),
+                 (page + "/review.json", review, "film.rename_film('page', 'Another title')"),
+                 ("videos/station/takes.json", takes, describe + "cut.add_take(os.path.join(paths.ROOT, 'videos', 'station'), 'a', 'videos/page/song.wav')")]
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}, "SPLICED_PROJECT": self.good, "SPLICED_OFFLINE": "1", "HOME": self.tmp}
+        for name, whole, do in cases:
+            at, n = os.path.join(self.good, name), whole.index(b"\n") + 1
+            argv = [os.path.join(support.TOOLS, "film.py"), *do] if isinstance(do, list) else \
+                ["-c", "import os, sys\nsys.path.insert(0, sys.argv[1])\nimport film, cut, paths\ntry:\n    " + do.replace("\n", "\n    ") + "\nexcept paths.Unreadable as e: sys.exit(str(e))", support.TOOLS]
+
+            def run():
+                return subprocess.run([sys.executable, *argv], cwd=self.good, env=env, timeout=60, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            for what, raw in {"a stray byte": whole[:n] + b"\xe9" + whole[n:], "a merge's marks": whole[:n] + b"<<<<<<< ours\n" + whole[n:]}.items():
+                with self.subTest(file=name, what=what, do=do):
+                    with open(at, "wb") as f:
+                        f.write(raw)
+                    r = run()
+                    self.assertNotEqual(r.returncode, 0)
+                    self.assertIn(f"{name} can't be understood", r.stderr)
+                    self.assertNotIn("Traceback", r.stderr)
+                    with open(at, "rb") as f:
+                        self.assertEqual(f.read(), raw, "every byte is as it was")
+            with self.subTest(file=name, what="whole", do=do):
+                with open(at, "wb") as f:
+                    f.write(whole)
+                r = run()
+                self.assertEqual(r.returncode, 0, r.stderr)
+                with open(at, "rb") as f:
+                    now = f.read()
+                self.assertNotEqual(now, whole)
+                self.assertIn(b"Keep this", now)
+
     def test_the_reader(self):
         import readfile
         at = os.path.join(self.tmp, "a.json")

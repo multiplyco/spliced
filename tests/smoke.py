@@ -444,6 +444,138 @@ def code_changed_by_hand(browser, tmp, env):
         server.terminate(); server.wait(10); log.close()
 
 
+def look_changed_by_hand(browser, tmp, env):
+    """The film's colours and typefaces, changed in the Profile panel: in the film's own files and in the live preview at once,
+    for a film made from a plan and one written as code, in one history with its words."""
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    root = os.path.join(tmp, "look-by-hand")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    cli = lambda *a: subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, *a], capture_output=True, text=True, env=env, cwd=root, timeout=120)
+    os.makedirs(os.path.join(root, "profiles", "acme"))
+    with open(os.path.join(root, "profiles", "acme", "profile.json"), "w") as f:
+        json.dump({"name": "Acme", "palette": [{"name": "Paper", "hex": "#F6F3EC"}, {"name": "Ink", "hex": "#16181D"}, {"name": "Accent", "hex": "#0B57D0"}],
+                   "font": "Georgia", "font_source": "local", "text_font": "Verdana", "text_font_source": "local"}, f)
+    sys.path.insert(0, os.path.join(REPO, "spliced"))
+    import hfkit
+    plan, coded = (os.path.join(root, "videos", x) for x in ("planned", "coded"))
+    os.makedirs(plan)
+    with open(os.path.join(plan, "film.json"), "w") as f:
+        json.dump({"title": "Acme Pay", "format": "1280x720", "profile": "acme", "scenes": [
+            {"id": "open", "type": "title", "dur": 4, "kicker": "Acme Pay", "title": "One *place* for every client", "subtitle": "Checkout that gets out of the way"},
+            {"id": "less", "type": "stat", "dur": 4, "value": 40, "suffix": "%", "label": "less time at the till", "bg": "#0B57D0", "fg": "#FFFFFF", "accent": "#FFFFFF"}]}, f)
+    cli("film", "compile", "planned")
+    look = {"palette": [{"name": "Paper", "hex": "#F6F3EC"}, {"name": "Ink", "hex": "#16181D"}, {"name": "Accent", "hex": "#0B57D0"}],
+            "fonts": {"headline": {"family": "Georgia", "source": "local"}, "text": {"family": "Verdana", "source": "local"}}}
+    hfkit.write(coded, look, "acme", "1280x720", title="Acme Pay", beats=[{"id": "open", "length": 4, "heading": "One place", "line": "For every client"}, {"id": "end", "length": 2, "heading": "Acme Pay", "line": "Try it"}])
+
+    def read(*at):
+        with open(os.path.join(root, "videos", *at), encoding="utf-8") as fh:
+            return fh.read()
+
+    def put(text, *at):
+        with open(os.path.join(root, "videos", *at), "w", encoding="utf-8") as fh:
+            fh.write(text)
+    put(re.sub(r'<script src="https://[^>]*gsap[^>]*></script>', lambda _: FAKE_GSAP, read("coded", "index.html"), count=1), "coded", "index.html")
+    for b in ("open", "end"):   # (a beat nobody has written in yet is a film still being made)
+        put(read("coded", "compositions", b + ".html").replace("line-height: 1;", "line-height: 1.1;"), "coded", "compositions", b + ".html")
+    port = free_port()
+    base = f"http://localhost:{port}"
+    log = open(os.path.join(tmp, "look-by-hand.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+
+    def until(what, seconds=8):
+        for _ in range(int(seconds * 10)):
+            try:
+                if what():
+                    return True
+            except Exception:   # (the preview is loading again)
+                pass
+            page.wait_for_timeout(100)
+        return False
+
+    def film(slug):
+        page.goto(f"{base}/app/#/studio/{slug}")
+        page.wait_for_selector(".bx-live iframe", timeout=15000)
+        page.wait_for_selector('.fv-tr [data-a="play"]:not([disabled])', timeout=10000)
+        page.click('.fv-rail button[data-f="profile"]')
+        page.wait_for_selector(".fv-look-r, .fv-look-none", timeout=5000)
+    css = lambda slug, sel, prop: next(f for f in page.frames if f"/videos/{slug}/" in f.url).evaluate("([s, p]) => getComputedStyle(document.querySelector(s)).getPropertyValue(p)", [sel, prop])
+    at = lambda role, what: f'.fv-look-r[data-role="{role}"] {what}'
+    theme = lambda: json.loads(read("planned", "film.json")).get("theme")
+
+    def undo(redo=False):
+        page.evaluate("() => document.activeElement?.blur()")
+        page.keyboard.press("Meta+Shift+z" if redo else "Meta+z")
+    try:
+        for _ in range(300):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        film("planned")
+        got = page.evaluate("() => [...document.querySelectorAll('.fv-look-r')].map(x => [x.dataset.role, x.querySelector('.fv-look-hex')?.value ?? x.querySelector('select').value])")
+        check("the Profile panel has the film's colours and typefaces, as its profile has them", [r for r, _ in got] == ["bg", "fg", "accent", "muted", "font", "text_font"] and dict(got)["bg"] == "#F6F3EC" and dict(got)["font"] == "", str(got))
+        check("each with a name and a title", page.evaluate("() => [...document.querySelectorAll('.fv-look input, .fv-look select, .fv-look button')].every(x => x.title)"))
+        check("a scene with colours of its own is named", "Scene 2 has its own background, text and accent colours, and keeps them" in page.inner_text(".fv-look-say"), page.inner_text(".fv-look-say"))
+        page.fill(at("bg", 'input[type="color"]'), "#1a2b3c")
+        check("a colour picked is in the plan and in the live preview, with no render", until(lambda: theme() == {"bg": "#1A2B3C"} and css("planned", "#scene-open .title", "--bg").strip().upper() == "#1A2B3C"), str(theme()))
+        check("and text it leaves hard to read is said", until(lambda: "Text is hard to read on this background" in page.inner_text(".fv-look-hard >> nth=0")), page.inner_text(".fv-look-say"))
+        page.fill(at("fg", ".fv-look-hex"), "red"), page.keyboard.press("Enter")
+        check("what isn't a colour isn't taken, and says why", until(lambda: "A colour is # and six" in page.inner_text(at("fg", "[data-err]"))) and theme() == {"bg": "#1A2B3C"})
+        page.fill(at("fg", ".fv-look-hex"), "#fff"), page.keyboard.press("Enter")
+        check("a colour can be typed, and the warning goes", until(lambda: theme() == {"bg": "#1A2B3C", "fg": "#FFFFFF"} and "Text is hard" not in page.inner_text(".fv-look-say")), str(theme()))
+        page.select_option(at("font", "select"), "system-ui")
+        check("a typeface is one of the profile's or the system's", until(lambda: theme().get("font") == "system-ui" and "Georgia" not in css("planned", "#scene-open .title", "font-family"))
+              and page.evaluate("s => [...document.querySelector(s).options].map(x => x.value)", at("font", "select")) == ["", "Verdana", "system-ui"], str(theme()))
+        if shots:
+            page.mouse.move(700, 700), page.wait_for_timeout(700)
+            os.makedirs(shots, exist_ok=True)
+            page.screenshot(path=os.path.join(shots, "look-by-hand.png"))
+        told = page.evaluate("() => SP.film.notesPrompt()")
+        check("the prompt and `film status` tell the AI", all('the film\'s background colour, theme.bg: "#1A2B3C" (was the profile\'s own)' in t for t in (told, cli("film", "status", "planned").stdout)), told)
+        check("the picture is at a moment that shows the scene", page.evaluate("() => SP.film.time()") >= 1.4)
+        page.click(at("bg", '[data-a="own"]'))
+        check("back to the profile's own is one press", until(lambda: "bg" not in theme() and page.input_value(at("bg", ".fv-look-hex")) == "#F6F3EC"), str(theme()))
+        undo()
+        check("and a step \u2318Z takes back", until(lambda: theme().get("bg") == "#1A2B3C"), str(theme()))
+        page.wait_for_timeout(300)
+        page.evaluate("""s => { const x = document.querySelector(s); let n = 0; window.dragged = new Promise((ok) => { const go = () => { x.value = ['#aa0000', '#bb0000', '#cc0000'][n++]; x.dispatchEvent(new Event('input', { bubbles: true }));
+            n < 3 ? setTimeout(go, 600) : setTimeout(() => { x.dispatchEvent(new Event('change', { bubbles: true })); ok(); }, 600); }; go(); }); }""", at("accent", 'input[type="color"]'))
+        page.evaluate("() => window.dragged")
+        check("a colour dragged about in the picker shows as it goes", until(lambda: theme().get("accent") == "#CC0000"), str(theme()))
+        undo()
+        check("and is one step", until(lambda: "accent" not in theme()), str(theme()))
+        page.wait_for_timeout(300)
+        page.evaluate("() => { const f = fetch; window.fetch = (u, o) => /\\/hand$/.test(u) && !JSON.parse(o.body).all ? new Promise(() => {}) : f(u, o); }")
+        page.evaluate("s => { const x = document.querySelector(s); x.value = '#00aa55'; x.dispatchEvent(new Event('input', { bubbles: true })); }", at("accent", 'input[type="color"]'))
+        page.reload()
+        check("one picked just before the page is left is kept", until(lambda: theme().get("accent") == "#00AA55", 4), str(theme()))
+
+        film("coded")
+        check("in a film written as code, a typeface its code never asks for can't be changed, and says so", page.is_disabled(at("text_font", "select")) and "Other text: the film's code never asks" in page.inner_text(".fv-look-say"), page.inner_text(".fv-look-say"))
+        code = {b: read("coded", "compositions", b + ".html") for b in ("open", "end")}
+        page.fill(at("bg", 'input[type="color"]'), "#102030")
+        root_ = '#root[data-composition-id="open"]'
+        check("a colour is in the film's theme.json and in the live preview, with the code as it was", until(lambda: json.loads(read("coded", "theme.json")) == {"bg": "#102030"} and css("coded", root_, "background-color") == "rgb(16, 32, 48)")
+              and all(read("coded", "compositions", b + ".html") == t for b, t in code.items()), css("coded", root_, "background-color"))
+        page.click('.fv-rail button[data-f="words"]'), page.wait_for_selector('.fv-w.open [data-hand="words.title"]')
+        page.fill('.fv-w.open [data-hand="words.title"]', "Every client")
+        check("words changed after it", until(lambda: "Every client" in read("coded", "words.json")))
+        page.wait_for_timeout(500), undo()
+        check("are taken back first", until(lambda: json.loads(read("coded", "words.json")) == {}) and json.loads(read("coded", "theme.json")) == {"bg": "#102030"})
+        page.wait_for_timeout(300), undo()
+        check("and then the colour", until(lambda: json.loads(read("coded", "theme.json")) == {} and css("coded", root_, "background-color") == "rgb(246, 243, 236)"), read("coded", "theme.json"))
+        check("no errors while changing a film's look by hand", not errs, "; ".join(errs[:3]))
+    finally:
+        page.close()
+        server.terminate(); server.wait(10); log.close()
+
+
 def changed_by_hand(browser, tmp, env):
     """A scene's words and its length, changed by the person in the film screen: in the plan and in the live preview at
     once, undone and redone, never on top of what an AI wrote, and said to the AI. Only where the film is made from a plan."""
@@ -3519,6 +3651,7 @@ def main():
             what_was_clicked(browser, tmp, env)
             changed_by_hand(browser, tmp, env)
             code_changed_by_hand(browser, tmp, env)
+            look_changed_by_hand(browser, tmp, env)
             whats_new_with_a_plugin(browser, tmp, env)
             markup_in_the_name(browser, tmp, env)
             markup_in_the_library(browser, tmp, env)

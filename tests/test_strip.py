@@ -1,6 +1,8 @@
 """How the AI sees motion (strip.py, `film strip`, `film sheet --beat`) and the looks at each scene beside its reference
 before it is ready for review (film.py), on clips made here whose stillness is known."""
-import json, os, re, shutil, subprocess, sys, unittest
+import json, os, re, shutil, subprocess, sys, threading, unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest import mock
 
 import support
 
@@ -10,6 +12,27 @@ def clip(path, moves, dur=4.0, size="640x360", colour="orange"):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=0x15171c:s={size}:r=24:d={dur}", "-f", "lavfi", "-i", f"color={colour}:s=120x80:r=24:d={dur}",
                     "-filter_complex", f"[0][1]overlay=x='20+400*({moves})':y=120:eval=frame,format=yuv420p", "-c:v", "libx264", "-crf", "23", path], check=True, timeout=60)
+
+
+class SameFrameAtOnce(unittest.TestCase):
+    def test_many_grabs_of_one_frame_each_get_it(self):
+        # two scenes that borrow the same reference ask for the same frames at the same moment. Here every grab has
+        # written its frame before any of them puts it in place, so a file they share is gone for all but one
+        import film
+        n = 8
+        root = support.project(self)
+        video, all_written = os.path.join(root, "a.mp4"), threading.Barrier(n, timeout=20)
+        with open(video, "wb") as f:
+            f.write(b"a video")
+
+        def grab(cmd, **kw):
+            with open(cmd[-1], "wb") as f:
+                f.write(b"a frame")
+            all_written.wait()
+        with mock.patch.object(film, "CACHE", os.path.join(root, "frames")), mock.patch.object(film.subprocess, "run", grab), ThreadPoolExecutor(n) as ex:
+            got = [j.exception() or j.result() for j in [ex.submit(film.frame_jpg, video, 1.0) for _ in range(n)]]
+        self.assertEqual([x for x in got if not isinstance(x, str)], [], "a grab lost its frame to another")
+        self.assertEqual(os.listdir(os.path.join(root, "frames")), [os.path.basename(got[0])], "one frame kept, nothing left over")
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("uv"), "needs ffmpeg, and uv for the picture tools")

@@ -60,7 +60,7 @@ Statuses: todo -> wip (being built) -> review (rendered, waiting for the person)
 An approved scene is locked: the person's "this scene is done". A note on it leaves it locked; ask the person before
 changing it (`film edit ... --unlock` once they say yes).
 """
-import datetime as dt, hashlib, json, os, re, stat, subprocess, sys, time
+import datetime as dt, hashlib, json, os, re, stat, subprocess, sys, threading, time
 import html as htmllib
 
 import hf
@@ -2400,7 +2400,7 @@ def frame_jpg(path, t, w=320):
     key = hashlib.sha1(f"{path}|{os.path.getmtime(path)}|{t:.3f}|{w}".encode()).hexdigest()[:20]
     out = os.path.join(CACHE, key + ".jpg")
     if not os.path.exists(out):
-        tmp = out + ".tmp.jpg"
+        tmp = f"{out}.{os.getpid()}-{threading.get_ident()}.tmp.jpg"   # its own: the same frame may be asked for several times at once
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(0, t):.3f}", "-i", path, "-frames:v", "1",
                         "-vf", f"scale={w}:-2", "-q:v", "4", tmp], capture_output=True, timeout=30)
         if not os.path.exists(tmp):

@@ -1,4 +1,10 @@
-"""No browser the repo starts, for a test, a picture or a website read, may ask for the person's keychain."""
+"""No browser the repo starts, for a test, a picture or a website read, may ask for the person's keychain.
+
+It reads the source, so it isn't complete. It sees `chromium.launch` and an argument list or shell command with
+--headless in it. It does not see:
+  - Playwright reached through a variable (`b = p.chromium`, then `b.launch()`)
+  - Chrome run as a command without --headless
+A new way of starting a browser needs its own line here."""
 import ast, os, re, subprocess, tempfile, unittest, warnings
 
 import support
@@ -41,14 +47,39 @@ def shell_launches(src):
     return out
 
 
+def js_launches(src):
+    """The same for JavaScript and TypeScript, read as text: the flags must be written in the call or the list itself."""
+    src = re.sub(r"^[ \t]*(?://|/?\*).*$", "", src, flags=re.M)   # (a comment's words aren't a launch; its line stays)
+    starts = [m.end() - 1 for m in re.finditer(r"\bchromium\s*\.\s*(?:launch|launchPersistentContext)\s*\(", src)]
+    for m in re.finditer(r"""["'`]--headless""", src):   # the bracket it stands in
+        i, depth = m.start(), 0
+        while i > 0 and depth <= 0:
+            i -= 1
+            depth += (src[i] in "([{") - (src[i] in ")]}")
+        starts.append(i)
+    out = []
+    for i in sorted(set(starts)):
+        depth, end = 0, len(src)
+        for j in range(i, len(src)):
+            depth += (src[j] in "([{") - (src[j] in ")]}")
+            if depth <= 0 and src[j] in ")]}":
+                end = j
+                break
+        out.append((src.count("\n", 0, i) + 1, set(re.findall(r"""["'`](--[^"'`]*)["'`]""", src[i:end]))))
+    return out
+
+
+READ = {".py": python_launches, ".sh": shell_launches, ".js": js_launches, ".mjs": js_launches, ".ts": js_launches}
+
+
 def launches():
-    names = subprocess.run(["git", "-C", support.REPO, "ls-files", "*.py", "*.sh"], capture_output=True, text=True, timeout=30).stdout.split("\n")
+    names = subprocess.run(["git", "-C", support.REPO, "ls-files", *("*" + ext for ext in READ)], capture_output=True, text=True, timeout=30).stdout.split("\n")
     found = {}
     for rel in filter(None, names):
         p = os.path.join(support.REPO, rel)
         if os.path.isfile(p):
             with open(p, encoding="utf-8") as f:
-                found[rel] = (python_launches if rel.endswith(".py") else shell_launches)(f.read())
+                found[rel] = READ[os.path.splitext(rel)[1]](f.read())
     return {rel: v for rel, v in found.items() if v}
 
 
@@ -69,6 +100,13 @@ class BrowserFlags(unittest.TestCase):
         sh = '# --headless in a comment\n"$c" --headless=new \\\n  --use-mock-keychain{} "$f"\nls\n'
         self.assertEqual([(line, len(FLAGS - said)) for line, said in shell_launches(sh.format(""))], [(2, 1)])
         self.assertEqual([len(FLAGS - said) for _, said in shell_launches(sh.format(" --password-store=basic"))], [0])
+
+    def test_a_launch_in_javascript_is_seen(self):
+        both = "'--use-mock-keychain', \"--password-store=basic\""
+        for src, want in (("await chromium.launch()", [(1, 2)]), ("\nconst b = await pw.chromium.launch({ headless: true, args: ['--use-mock-keychain'] })", [(2, 1)]),
+                          ("chromium.launchPersistentContext(dir(), {\n  args: [" + both + "],\n})", [(1, 0)]), ("spawn(chrome, ['--headless=new', url(1)])", [(1, 2)]),
+                          ("spawn(chrome, [url[0], '--headless', " + both + "])", [(1, 0)]), ("// chromium.launch()\n * '--headless'\napp.launch()", [])):
+            self.assertEqual([(line, len(FLAGS - said)) for line, said in js_launches(src)], want, src)
 
     def test_the_example_films_frames_take_the_installed_chrome_only_as_a_fallback(self):
         with open(os.path.join(support.REPO, "starter", "films", "splice-explainer", "src", "demo_frames.py"), encoding="utf-8") as f:

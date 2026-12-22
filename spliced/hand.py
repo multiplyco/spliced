@@ -23,6 +23,7 @@ from collections import Counter
 
 import handcode
 import hf
+import paths
 import readfile
 
 FILE = "hand.json"
@@ -446,6 +447,10 @@ def change(slug, ask, by="person"):
         if any(b["id"] == sid and b.get("locked") for b in p["beats"]):
             raise HandError(f"Scene {n} is locked. Unlock it to change it")
         if path == "dur":
+            try:
+                paths.to_change(film._pin_store(slug, p)[1])   # (the notes move with the scenes: asked before anything is written)
+            except paths.Unreadable as e:
+                raise HandError(str(e).rstrip(".")) from None
             if s["type"] == "html" or not s.get("timed", True):
                 raise HandError(f"Scene {n} is written as code, so its length can't be changed here")
             if not (back or again):
@@ -485,7 +490,7 @@ def change(slug, ask, by="person"):
                 keep = _shift(review, end, delta, e.get("notes") or () if back else ())
                 if not back:
                     e["notes"] = keep
-                film.write_json(where, review)
+                film.change_json(where, review)
         if back:
             doc["at"] -= 1
         elif again:
@@ -525,8 +530,7 @@ def _save(film, d, spec):
     if problems:
         raise HandError("The film can't take that: " + problems[0])
     p = os.path.join(d, "film.json")
-    with open(p, encoding="utf-8") as f:
-        was = f.read()
+    was = readfile.read_text(p)
     hf.write_spec(d, spec)
     try:
         hf.compile_film(d, film.film_profile(spec, d))

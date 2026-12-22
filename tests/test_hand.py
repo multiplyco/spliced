@@ -332,6 +332,23 @@ class Hand(unittest.TestCase):
                 with open(p, "rb") as f:
                     self.assertEqual((f.read(), self.plan()), (held, plan))
 
+    def test_notes_that_cant_be_read_stop_a_length_before_anything_is_written(self):
+        p = os.path.join(self.d, "review.json")
+        for make in (os.mkfifo, lambda p: open(p, "w").write('{"pins": [') and None):
+            make(p)
+            was = os.lstat(p)
+            self.refused("review.json can't be understood", lambda: self.lasts("less", 6))
+            self.assertFalse(os.path.exists(os.path.join(self.d, hand.FILE)))
+            self.assertEqual((os.lstat(p).st_ino, os.lstat(p).st_mtime_ns), (was.st_ino, was.st_mtime_ns))
+            self.words("open", "subtitle", "Mine"), self.undo()   # (words have nothing to do with it)
+            os.remove(p), os.remove(os.path.join(self.d, hand.FILE))
+
+    def test_the_plan_and_the_list_are_never_waited_for(self):
+        real, seen = open, []
+        with mock.patch("builtins.open", lambda f, mode="r", *a, **k: seen.append(os.path.basename(str(f))) if "r" in mode and str(f).endswith(("film.json", hand.FILE, "review.json")) else real(f, mode, *a, **k)):
+            self.lasts("less", 6), self.undo()
+        self.assertEqual(seen, [], "each is read with the project's own reader")
+
     def test_undoing_a_length_says_which_sounds_it_took_along(self):
         self.assertNotIn("moved with it", " ".join(self.lasts("less", 6)["said"]))
         self.assertIn('The sound "line-2" moved with it', hand.change("planned", {"undo": True})["said"])

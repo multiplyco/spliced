@@ -305,6 +305,17 @@ class Hand(unittest.TestCase):
         self.assertIn('The sound "line-2" moved with it', hand.change("planned", {"undo": True})["said"])
         self.assertIn('The sound "line-2" moved with it', hand.change("planned", {"redo": True})["said"])
 
+    def test_what_is_sent_as_the_page_closes_is_done_in_order_and_a_refusal_stops_nothing(self):
+        ask = lambda was, to, field="subtitle": {"scene": "open", "field": field, "was": was, "to": to}
+        first = ask("Out of the way", "One")
+        hand.change("planned", first)   # (the one on its way got there first, and comes again)
+        got = hand.change_all("planned", [first, ask("One", "Two"), "no", ask("Two", "*new* accent"), ask("Two", "Three")])
+        self.assertEqual((self.scene("open")["subtitle"], len(got["refused"])), ("Three", 3))
+        for was in ("Two", "One", "Out of the way"):
+            self.undo()
+            self.assertEqual(self.scene("open")["subtitle"], was)
+        self.assertEqual(len(hand.change_all("planned", [{}] * 500)["refused"]), 100)
+
     def test_a_film_that_is_not_there_is_a_sentence(self):
         with mock.patch.object(film, "hf_dir", lambda slug: os.path.join(self.root, "videos", slug)), \
                 self.assertRaisesRegex(hand.HandError, "no such film"):

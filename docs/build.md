@@ -70,7 +70,7 @@ In a HyperFrames film you can change a scene's words and how long it lasts yours
 
 - **Words**: open the **Words** foldout. The scene you are on has a box for each of its words: the heading, the line below, each point of a list, a number. Type, and it is saved when you pause. Text goes in as plain text. Words between `*stars*` are in the accent colour and words in `[brackets]` sit in a box: you can reword or remove those, and your AI can add new ones.
 - **Length**: drag a scene's right edge on the **Scenes** track, or type the seconds under its words. <kbd>Esc</kbd> while you drag leaves it as it was. The scenes after it move along, and so do the sounds that start there and your open notes on the live film. A sound that starts earlier, like music under the whole film, stays where it is: Spliced never cuts it, and tells you what no longer lines up, at once and under the scene's length.
-- **Undo**: <kbd>⌘Z</kbd> takes back your last change and <kbd>⇧⌘Z</kbd> does it again; the two arrows beside the ruler do the same. It works after you close the film and open it again. It only takes back your own changes: when your AI has changed the same thing since, that stays, and Spliced says so.
+- **Undo**: <kbd>⌘Z</kbd> takes back your last change and <kbd>⇧⌘Z</kbd> does it again; the two arrows beside the ruler do the same. It works after you close the film and open it again. If the last thing you typed before closing couldn't be saved, Spliced says so the next time you open the film. It only takes back your own changes: when your AI has changed the same thing since, that stays, and Spliced says so.
 
 Your AI is told what you changed, so it keeps it. If it replaces something of yours, it is told that too. A locked scene has to be unlocked first.
 

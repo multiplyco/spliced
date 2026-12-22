@@ -271,6 +271,7 @@ async function render(main, slug, rest = []) {
   draw(main);
   if (P.making && R) lookAtMade();
   backToPlace();
+  tellUnsaved();
 }
 // a film being made can be looked at from its code as soon as one of its scenes is written
 const drawable = () => canLive() && !!P.making?.scenes?.some((s) => s.built);
@@ -1156,11 +1157,45 @@ function foldWords(body) {   // every scene a line (its number, its words, its n
 const byHand = () => !!(P?.hand && canLive());
 const secs = (n) => `${+(+n).toFixed(2)}s`;
 let handQueue = Promise.resolve(), handTyping = null;   // one change at a time, in order; what is typed and not saved yet
-const handWaiting = [];   // and what is saved but not sent: a page that closes sends it all at once, in requests that outlive it
+const handWaiting = [];   // and what is saved but not sent
+let handNow = null;       // the one on its way
+/* A page that closes sends all of it in one request that outlives it, so it is done in order. The one on its way goes again,
+   first: whichever arrives first, the other finds its words changed and is refused. Nobody is there to hear a refusal, so what
+   was sent is kept here until the film is next opened (tellUnsaved). */
+const closedKey = (slug) => `cr.fvClosed.${slug}`;
 addEventListener("pagehide", () => {
   handTyping?.();
-  for (const j of handWaiting.splice(0)) fetch(j.url, { method: "POST", body: JSON.stringify(j.ask), keepalive: true }).catch(() => {});
+  const films = new Map();
+  for (const j of [...(handNow?.ask.scene ? [handNow] : []), ...handWaiting.splice(0)]) films.set(j.slug, [...(films.get(j.slug) || []), j.ask]);
+  for (const [slug, all] of films) {
+    const last = {};
+    for (const a of all) if (a.scene) last[`${a.scene} ${a.field || "dur"}`] = { scene: a.scene, field: a.field || "dur", to: a.to ?? a.dur }; else for (const k in last) delete last[k];   // (an undo: what was before it needn't be there)
+    store.set(closedKey(slug), Object.values(last));
+    fetch(`${prodUrl(slug)}/hand`, { method: "POST", body: JSON.stringify({ all }), keepalive: true }).catch(() => {});
+  }
 });
+async function tellUnsaved() {
+  const slug = P.slug, sent = store.get(closedKey(slug));
+  if (!Array.isArray(sent) || !sent.length) return;
+  const flat = (v) => String(v ?? "").trim().split(/\s+/).join(" ");
+  const gone = (film) => sent.filter(({ scene, field, to }) => {
+    const b = film.beats.find((x) => x.id === scene), now = field === "dur" ? b?.dur : b?.fields?.find((f) => f.path === field)?.text;
+    return field === "dur" ? !(Math.abs(now - to) < 0.05) : flat(now) !== flat(to) && !(flat(to) && +now === +to);
+  });
+  let film = P;
+  for (let i = 0; i < 4 && gone(film).length; i++) {   // (it may still be being saved)
+    await new Promise((ok) => setTimeout(ok, 800));
+    try { film = await call(prodUrl(slug)); } catch { return; }
+  }
+  store.set(closedKey(slug), []);
+  const lost = gone(film);
+  if (!lost.length || P?.slug !== slug) return;
+  const what = lost.map(({ scene, field, to }) => {
+    const b = film.beats.find((x) => x.id === scene), name = field === "dur" ? "length" : (b?.fields?.find((f) => f.path === field)?.label || "words").toLowerCase();
+    return `${b ? `scene ${b.n}'s ${name}` : "a scene that is gone"}, "${flat(to).slice(0, 120)}${field === "dur" ? "s" : ""}"`;
+  });
+  toast(`Your last change before the page closed isn't in the film: ${what.join("; ")}`, 12000, null, "error");
+}
 function handFields(b) {
   const [off, why] = handOff(b);
   const none = b.timed === false ? `This scene is written as code. Leave a note on the picture, and ${SP.ai} changes it.` : "No words of its own. Leave a note on the picture to ask for some.";
@@ -1210,14 +1245,14 @@ function bindHand(el, b0) {
 }
 /* one change, or an undo or redo: done by the server, then shown in the live preview */
 function handEdit(ask, { ok, no } = {}) {
-  const slug = P.slug, job = { url: `${prodUrl(slug)}/hand`, ask };
+  const slug = P.slug, job = { slug, ask };
   handWaiting.push(job);
   return (handQueue = handQueue.then(async () => {
     const at = handWaiting.indexOf(job);
     if (at < 0) return;   // (sent as the page closed)
-    handWaiting.splice(at, 1);
+    handWaiting.splice(at, 1); handNow = job;
     try {
-      const r = await call(job.url, { method: "POST", body: JSON.stringify(ask), keepalive: true });
+      const r = await call(`${prodUrl(slug)}/hand`, { method: "POST", body: JSON.stringify(ask), keepalive: true });
       ok?.();
       if (P?.slug !== slug || !$(".fscreen")) return;
       if (r.done) toast([r.done, ...r.said].join(". ") + ".", r.said.length ? 9000 : 2400, ask.undo || r.left ? null : [{ label: "Undo", title: `Undo (${KB.get("fvUndo").map(KB.label)[0] || ""})`, run: () => handBack(false) }], "done");
@@ -1226,7 +1261,7 @@ function handEdit(ask, { ok, no } = {}) {
       no?.(e);
       if (!no) toast(e.message, 3600, null, "error");
       if (P?.slug === slug) { try { const np = await call(prodUrl(slug)); if (P?.slug === slug) showHand(np); } catch {} }
-    }
+    } finally { handNow = null; }
   }));
 }
 async function handBack(redo) {

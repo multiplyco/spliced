@@ -65,7 +65,8 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
   POST /api/productions/<slug>/seen {beats: {id: epoch}}  (scenes watched; GET /api/productions serves "new" and "looked" per film)
   PATCH .../beats/<id> {status?, review?, copy?, vo?, refs?, by?}   (approved locks the scene: locked_at, locked_by)
   GET  /api/productions/<slug>/making   how far a film being made has come, also before there is one
-  POST /api/productions/<slug>/hand {scene, field, was, to} | {scene, dur, was} | {undo: true} | {redo: true}   (hand.py)
+  POST /api/productions/<slug>/hand {scene, field, was, to} | {scene, dur, was} | {undo: true} | {redo: true}
+       | {all: [those, in order]} as the page closes   (hand.py)
   POST /api/productions/<slug>/rename {title}   another title for a film (spliced film rename)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
   POST /api/assets/upload (raw file; X-Filename, X-Film, X-Kind for a sound: music|effect)   the person's own files into a film
@@ -962,7 +963,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(403, {"error": "Changing a film by hand is the person's own. An AI changes it with `film edit`"})
             try:
                 with LOCK:
-                    r = hand.change(hm.group(1), body if isinstance(body, dict) else {}, by=self._by(body, "person"))
+                    body, by = body if isinstance(body, dict) else {}, self._by(body, "person")
+                    r = hand.change_all(hm.group(1), body["all"], by=by) if isinstance(body.get("all"), list) else hand.change(hm.group(1), body, by=by)
                     return self._json(200, {**r, "film": film.production(hm.group(1))})
             except hand.HandError as e:
                 return self._json(409 if e.stale else 400, {"error": str(e)})

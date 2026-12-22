@@ -551,6 +551,34 @@ def changed_by_hand(browser, tmp, env):
         page.click(".fv-hand [data-a='undo']")
         check("and can be undone after it", until(lambda: plan()["open"]["subtitle"] == before), plan()["open"]["subtitle"])
 
+        open_words = lambda: page.evaluate("() => { if (!document.querySelector('.fv-w.open')) document.querySelector('.fv-w')?.click(); }")
+        page.wait_for_timeout(500), open_words(), page.wait_for_selector(box("subtitle"))
+        page.evaluate("() => { window.realFetch = fetch; window.fetch = (u, o) => /\\/hand$/.test(u) && !JSON.parse(o.body).all ? new Promise(() => {}) : realFetch(u, o); }")   # (one that never gets there, and two more behind it)
+        for text in ("First of three", "Second of three"):
+            page.fill(box("subtitle"), text), page.keyboard.press("Enter")
+        page.fill(box("subtitle"), "Third of three")
+        page.reload()
+        check("several changes waiting as the page closes are saved in order, the last one last", until(lambda: plan()["open"]["subtitle"] == "Third of three", 4), plan()["open"]["subtitle"])
+        page.wait_for_selector(".fv-hand [data-a='undo']:not([disabled])", timeout=15000)
+        page.wait_for_timeout(4200)
+        check("and nothing is said about them", "isn't in the film" not in toast(), toast())
+        for _ in range(3):
+            undo(), page.wait_for_timeout(700)
+        check("each can be undone", until(lambda: plan()["open"]["subtitle"] == before), plan()["open"]["subtitle"])
+        page.wait_for_timeout(300), open_words(), page.wait_for_selector(box("subtitle"))
+        page.fill(box("subtitle"), "A *new* accent <b>")
+        page.reload()
+        check("one that is refused as the page closes is said when the film is next open, as text", until(lambda: "isn't in the film: scene 1's" in toast() and '"A *new* accent <b>"' in toast(), 9), toast())
+        check("and the film is as it was", plan()["open"]["subtitle"] == before, plan()["open"]["subtitle"])
+        page.reload(), page.wait_for_selector(".bx-live iframe", timeout=15000), page.wait_for_timeout(4200)
+        check("once", "isn't in the film" not in toast(), toast())
+        open_words(), page.wait_for_selector(box("subtitle"))
+        page.evaluate("() => { const f = fetch; window.fetch = (u, o) => /\\/hand$/.test(u) && !JSON.parse(o.body).all ? new Promise(() => {}) : f(u, o); }")
+        page.fill(box("subtitle"), "Another *new* one"), page.keyboard.press("Enter"), page.wait_for_timeout(200)
+        page.reload()
+        check("so is one already on its way", until(lambda: "Another *new* one" in toast(), 9), toast())
+        open_words()
+
         ask = json.dumps({"scene": "open", "field": "subtitle", "was": plan()["open"]["subtitle"], "to": "not theirs"}).encode()
         codes = []
         for origin in ({}, {"Origin": "null"}, {"Origin": "http://localhost:1"}):

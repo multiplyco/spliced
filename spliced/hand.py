@@ -501,6 +501,18 @@ def change(slug, ask, by="person"):
     return {"done": ("Undone. " if back else "Redone. " if again else "") + done, "said": (_moved(moved) if back or again else []) + [_sentence(x) for x in said]}
 
 
+def change_all(slug, asks, by="person"):
+    """What was still to be saved as the page closed, in the order it was made. One that is refused doesn't stop the next: the
+    page is gone, and says at its next opening what isn't in the film."""
+    refused = []
+    for ask in asks[:100]:
+        try:
+            change(slug, ask if isinstance(ask, dict) else {}, by=by)
+        except (KeyError, ValueError, OSError) as e:
+            refused.append(str(e).strip("'\""))
+    return {"done": "", "said": [], "refused": refused}
+
+
 def _save(film, d, spec):
     """Write the plan and compile the film, or neither."""
     if spec.get("code"):

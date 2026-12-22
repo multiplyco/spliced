@@ -451,7 +451,10 @@ def changed_by_hand(browser, tmp, env):
         check("only the person's own click changes a film this way: not a command, not a film's page", codes[0] == (403, "Changing a film by hand is the person's own. An AI changes it with `film edit`")
               and [c[0] for c in codes[1:]] == [403, 403] and plan()["open"]["subtitle"].startswith("Pay <img"), str(codes))
 
-        # its length, by dragging its right edge
+        # its length, by dragging its right edge, with the cursor still in a box of another scene
+        page.evaluate("() => SP.film.seek(1)")
+        page.wait_for_selector(box("title"), timeout=5000)
+        page.focus(box("title"))
         page.evaluate("() => SP.film.seek(5)")
         page.wait_for_timeout(300)
         check("nor does the list show them for a scene that isn't open", not page.evaluate("() => [...document.querySelectorAll('.fv-w-h')].some((x) => x.textContent.includes('*'))"))
@@ -474,6 +477,8 @@ def changed_by_hand(browser, tmp, env):
         check("a drag says the length as it goes, and Esc leaves the scene as it was", (moving[0] or "").startswith("5") and plan()["less"]["dur"] == 4 and not page.locator(".fv-trim-n").count(), str(moving))
         drag(1, 1)
         check("dropped, the scene lasts that long and the sounds after it moved with it", until(lambda: abs(plan()["less"]["dur"] - 5) < 0.1) and until(lambda: abs(plan()["sounds"][2] - 8.5 - (plan()["less"]["dur"] - 4)) < 0.001) and plan()["sounds"][:2] == [0, 4.5], str(plan()))
+        check("the boxes are the dragged scene's, never one scene's words under another's name", until(lambda: page.inner_text(".fv-w.open .fv-w-k") == "2" and page.locator(box("title")).count() == 0 and abs(float(page.input_value(box("dur"))) - plan()["less"]["dur"]) < 0.01),
+              page.inner_text(".fv-w.open .fv-w-k") + " " + page.input_value(box("dur")))
         check("the live preview is that much longer", until(lambda: abs(next(f for f in page.frames if "/videos/planned/" in f.url).evaluate("() => +document.querySelector('#root').dataset.duration") - 10 - plan()["less"]["dur"]) < 0.01))
         check("and what no longer lines up is said, at once and in the scene's words", '"bed"' in toast() and until(lambda: page.locator('.fv-fits', has_text='"bed"').count() > 0), toast())
         if shots:

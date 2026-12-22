@@ -1113,7 +1113,7 @@ function foldWords(body) {   // every scene a line (its number, its words, its n
       row.onclick = () => select(i, { seek: true });
       list.append(row); return;
     }
-    const el = h(`<div class="fv-w open" data-i="${i}"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t">${esc(shown(b.title))}</span>${locked(b) ? icon("lock") : ""}<span class="fv-w-m"><span class="tc">${at}</span></span></div>
+    const el = h(`<div class="fv-w open" data-i="${i}" data-scene="${esc(b.id)}"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t">${esc(shown(b.title))}</span>${locked(b) ? icon("lock") : ""}<span class="fv-w-m"><span class="tc">${at}</span></span></div>
       ${hand ? handFields(b) : `<label class="fv-field"><span class="fv-field-top"><span>On screen</span><span class="fv-w-n" title="Characters, of about ${cap} that read well">${words.length}/${cap}</span></span><textarea rows="1" maxlength="240" data-f="copy" placeholder="The words on screen" title="The words on screen in scene ${b.n}">${esc(words)}</textarea><span class="fv-w-was" data-was="copy"></span></label>`}
       ${voiced ? `<label class="fv-field"><span class="fv-field-top"><span>Spoken</span></span><textarea rows="1" maxlength="600" data-f="vo" placeholder="Nothing spoken" title="What is spoken over scene ${b.n}">${esc(scriptVo(b))}</textarea><span class="fv-w-was" data-was="vo"></span></label>` : ""}</div>`);
     const n = $(".fv-w-n", el);
@@ -1249,9 +1249,9 @@ function showHand(np, sceneId) {
 /* the Words foldout drawn again, unless something is being typed there: then only what isn't being typed in changes */
 function keepTyping() {
   if (fold !== "words") return;
-  const on = document.activeElement?.closest?.(".fv-fold-body [data-hand], .fv-fold-body textarea") || [...document.querySelectorAll(".fv-fold-body [data-hand]")].some((ta) => ta.value !== ta.saved);
-  if (!on) { paintFold(); return; }
-  const b = P.beats[sel];
+  const open = $(".fv-fold-body .fv-w.open"), b = P.beats.find((x) => x.id === open?.dataset.scene);   // (the scene those boxes are of, which may not be the one picked now)
+  const on = (b && b === P.beats[sel] && document.activeElement?.closest?.(".fv-fold-body [data-hand], .fv-fold-body textarea")) || [...document.querySelectorAll(".fv-fold-body [data-hand]")].some((ta) => ta.value !== ta.saved);
+  if (!on || !b) { paintFold(); return; }
   document.querySelectorAll(".fv-w.open [data-hand]").forEach((ta) => {
     if (ta.value !== ta.saved) return;
     const v = ta.dataset.hand === "dur" ? String(+(+b.dur).toFixed(2)) : b.fields?.find((f) => f.path === ta.dataset.hand)?.text;

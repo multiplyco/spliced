@@ -524,7 +524,7 @@ def look_changed_by_hand(browser, tmp, env):
         check("a scene with colours of its own is named", "Scene 2 has its own background, text and accent colours, and keeps them" in page.inner_text(".fv-look-say"), page.inner_text(".fv-look-say"))
         page.fill(at("bg", 'input[type="color"]'), "#1a2b3c")
         check("a colour picked is in the plan and in the live preview, with no render", until(lambda: theme() == {"bg": "#1A2B3C"} and css("planned", "#scene-open .title", "--bg").strip().upper() == "#1A2B3C"), str(theme()))
-        check("and text it leaves hard to read is said", until(lambda: "Text is hard to read on this background" in page.inner_text(".fv-look-hard >> nth=0")), page.inner_text(".fv-look-say"))
+        check("and text it leaves hard to read is said", until(lambda: "Text is hard to read on this background" in page.inner_text(".fv-look-say")), page.inner_text(".fv-look-say"))
         page.fill(at("fg", ".fv-look-hex"), "red"), page.keyboard.press("Enter")
         check("what isn't a colour isn't taken, and says why", until(lambda: "A colour is # and six" in page.inner_text(at("fg", "[data-err]"))) and theme() == {"bg": "#1A2B3C"})
         page.fill(at("fg", ".fv-look-hex"), "#fff"), page.keyboard.press("Enter")
@@ -555,6 +555,12 @@ def look_changed_by_hand(browser, tmp, env):
         page.evaluate("s => { const x = document.querySelector(s); x.value = '#00aa55'; x.dispatchEvent(new Event('input', { bubbles: true })); }", at("accent", 'input[type="color"]'))
         page.reload()
         check("one picked just before the page is left is kept", until(lambda: theme().get("accent") == "#00AA55", 4), str(theme()))
+        page.evaluate("""async () => { localStorage.setItem('cr.fvClosed.planned', JSON.stringify([{ look: 'fg', to: '#123456' }]));
+            await fetch('/api/productions/planned/beats/open', { method: 'PATCH', body: JSON.stringify({ status: 'approved' }) }); }""")
+        page.reload()
+        check("one that never got into the film is said when it is opened again", until(lambda: 'the film\'s text, "#123456"' in page.inner_text("body")))
+        page.click('.fv-rail button[data-f="profile"]') if not page.query_selector(".fv-look") else None
+        check("a locked scene is named, for it changes too", until(lambda: "Scene 1 is locked, and changes with the rest of the film" in page.inner_text(".fv-look-say")), page.inner_text(".fv-look-say"))
 
         film("coded")
         check("in a film written as code, a typeface its code never asks for can't be changed, and says so", page.is_disabled(at("text_font", "select")) and "Other text: the film's code never asks" in page.inner_text(".fv-look-say"), page.inner_text(".fv-look-say"))

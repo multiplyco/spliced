@@ -297,7 +297,7 @@ The right column can be hidden by the person; `SP.film.openTab(id)` shows it aga
 | `current()` | `{slug, title, engine, dir, profile, motion, duration, fps, render, version, scenes}`. `profile` is the look it is made in (`""` for none named, `"none"` for no profile); `render` the file on screen, or `"live"` for a film made in code playing from its code; `scenes` is `[{n, id, title, start, end, status, locked, building, refs, copy}]` |
 | `scene()` | The scene under the playhead, in the same form |
 | `time()`, `stamp(t)` | The playhead in seconds; the exact time as the app copies it (film, scene, time, frame and version) |
-| `notes(which)` | The notes: `"open"` (default), `"waiting"` (saved, not handed to an AI yet), `"done"` or `"all"`. Each is `{id, n, t, end, frame, version, scene, x, y, note, by, at, sent, state, replies, done, done_in}`: `x` and `y` are the spot on the picture (0 to 1), `end` the end of a stretch, `state` one of `waiting`, `sent`, `partly`, `done` |
+| `notes(which)` | The notes: `"open"` (default), `"waiting"` (saved, not handed to an AI yet), `"done"` or `"all"`. Each is `{id, n, t, end, frame, version, scene, x, y, what, note, by, at, sent, state, replies, done, done_in}`: `x` and `y` are the spot on the picture (0 to 1), `what` what the film's page said is there (when it did), `end` the end of a stretch, `state` one of `waiting`, `sent`, `partly`, `done` |
 | `notesPrompt(ids)` | The notes as one prompt for an AI, each at its exact place, with how to close it. All open notes, or only `ids` |
 | `markSent(ids)` | Says those notes were handed to an AI (`POST /api/productions/<slug>/pins/sent`). Returns the notes |
 | `seek(t)`, `play()`, `pause()` | Move the film |

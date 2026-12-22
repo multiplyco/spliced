@@ -97,8 +97,8 @@ function preview(s, { label = true, cls = "" } = {}) {
   el.addEventListener("mouseenter", start); el.addEventListener("focus", start);
   el.addEventListener("mouseleave", () => { if (live?.el === el) stopLive(); });
   el.addEventListener("blur", () => { if (live?.el === el) stopLive(); });
-  el.onclick = () => (location.hash = `#/scene/${s.key}`);
-  el.onkeydown = (e) => { if (e.key === "Enter") location.hash = `#/scene/${s.key}`; };
+  el.onclick = () => (location.hash = `#/scene/${SP.at(s.key)}`);
+  el.onkeydown = (e) => { if (e.key === "Enter") location.hash = `#/scene/${SP.at(s.key)}`; };
   return el;
 }
 // hex codes in the prose get a swatch, and copy on click
@@ -114,7 +114,7 @@ function hexes(html) {
 const swatches = (pal) => pal.length ? `<div class="st-pal">${pal.map(([hex, name]) => `<button class="st-sw" data-c="${esc(hex)}" title="${esc(`${hex}${name ? "  " + name : ""} (click to copy)`)}" style="--c:${esc(hex)}"></button>`).join("")}</div>` : "";
 const chips = (tags) => tags.length ? `<div class="st-tags">${tags.map((t) => `<a class="st-tag" href="#/scenes?motion=${encodeURIComponent(t)}" data-t="${esc(t)}">${esc(t)}</a>`).join("")}</div>` : "";
 const refLinks = (refs, skip = new Set()) => refs.filter((r) => !skip.has(r.scene ? `${r.film}/${r.scene}` : r.film))
-  .map((r) => `<a class="st-ref" href="${r.scene ? `#/scene/${esc(r.film)}/${esc(r.scene)}` : `#/film/${esc(r.film)}`}" title="${esc(r.note || "")}">${esc(r.scene ? `${r.film}/${r.scene}` : (FILMS[r.film]?.title || r.film))}${r.note ? `<small>${esc(r.note)}</small>` : ""}</a>`).join("");
+  .map((r) => `<a class="st-ref" href="${r.scene ? `#/scene/${esc(SP.at(r.film))}/${esc(SP.at(r.scene))}` : `#/film/${esc(SP.at(r.film))}`}" title="${esc(r.note || "")}">${esc(r.scene ? `${r.film}/${r.scene}` : (FILMS[r.film]?.title || r.film))}${r.note ? `<small>${esc(r.note)}</small>` : ""}</a>`).join("");
 function wire(box) {
   box.querySelectorAll(".st-hex").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); copyText(b.dataset.c, `Copied ${b.dataset.c}`); }));
   box.querySelectorAll(".st-sw").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); copyText(b.dataset.c, `Copied ${b.dataset.c}`); }));
@@ -169,7 +169,7 @@ function structure(row) {
   for (const r of row.refs) {
     const f = FILMS[r.film]; if (!f) continue;
     const s = best(f, 1)[0];
-    const w = h(`<div class="st-exf"><a href="#/film/${esc(f.slug)}">${esc(f.title)}</a></div>`);
+    const w = h(`<div class="st-exf"><a href="#/film/${esc(SP.at(f.slug))}">${esc(f.title)}</a></div>`);
     if (s) w.prepend(preview(s, { label: false }));
     ex.append(w);
   }
@@ -183,7 +183,7 @@ function paceTier(row) {
   for (const r of row.refs) {
     const f = FILMS[r.film]; if (!f) continue;
     const s = best(f, 1)[0];
-    const w = h(`<div class="st-pf"><div class="st-pf-l"><a href="#/film/${esc(f.slug)}" title="${esc(f.title)}">${esc(!f.brand || twice(f.brand) ? f.title : f.brand)}</a><span>${esc(r.note || (f.tempo?.avg_shot_s ? `${f.tempo.avg_shot_s}s` : ""))}</span></div></div>`);
+    const w = h(`<div class="st-pf"><div class="st-pf-l"><a href="#/film/${esc(SP.at(f.slug))}" title="${esc(f.title)}">${esc(!f.brand || twice(f.brand) ? f.title : f.brand)}</a><span>${esc(r.note || (f.tempo?.avg_shot_s ? `${f.tempo.avg_shot_s}s` : ""))}</span></div></div>`);
     if (s) w.prepend(preview(s, { label: false }));
     box.append(w);
   }

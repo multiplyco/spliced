@@ -149,6 +149,18 @@ uploads.remove("f1x7u0")
 print(json.dumps(json.load(open(uploads.INDEX))["items"]))""")
         self.assertEqual(got, [7, None, "x", {"title": "no id"}])
 
+    def test_an_odd_entry_in_the_list_of_uploads_never_stops_putting_one_back(self):
+        got = self.run_in("""import json, sys
+sys.path.insert(0, sys.argv[1])
+import trash, uploads
+uploads.remove("f1x7u0")
+d = json.load(open(uploads.INDEX)); d["items"] = [7, None, "x", {"title": "no id"}, {"id": 12}] + d["items"]
+json.dump(d, open(uploads.INDEX, "w"))
+trash.restore(next(e for e in trash.entries("upload"))["id"], {})
+print(json.dumps([x.get("id") if isinstance(x, dict) else x for x in json.load(open(uploads.INDEX))["items"]]))""")
+        self.assertEqual(got[0], "f1x7u0")   # (back in its old place, the odd ones after it as they were)
+        self.assertEqual(got[1:6], [7, None, "x", None, 12])
+
     def test_what_is_odd_in_a_file_that_can_be_understood_stays_in_it(self):
         with open(self.at("spliced.json")) as f:
             cfg = {**json.load(f), "brand": ["not", "a", "brand"], "layout": 7}
@@ -170,6 +182,49 @@ print(json.dumps([json.load(open(p)) for p in (paths.ROOT + "/spliced.json", pat
         self.assertEqual(got[1]["items"][3]["title"], "New")
         self.assertEqual({k: v for k, v in got[2].items() if k != "mine"}, motions)
         self.assertIn("mine", got[2])
+
+    def test_a_film_s_own_files(self):
+        os.makedirs(self.at("videos", "teaser"))
+        with open(self.at("videos", "teaser", "index.html"), "w") as f:
+            f.write('<div data-composition-id="main" data-width="320" data-height="180" data-duration="2">'
+                    '<div data-composition-id="a" data-composition-src="a.html" data-start="0" data-duration="2"></div></div>')
+        got = self.run_in("""import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import paths, film
+src, hf = os.path.join(paths.REMOTION, "src", "films", "demo"), os.path.join(paths.ROOT, "videos", "teaser")
+take = os.path.join(paths.REMOTION, "public", "films", "demo", "a.mp3"); open(take, "wb").write(b"x")
+json.dump({"tracks": [{"id": "vo", "file": "x.mp3"}]}, open(os.path.join(src, "sound.json"), "w"))
+t = film.add_take("demo", "vo", paths.rel(take))["id"]
+beat = film.production("teaser")["beats"][0]["id"]
+film.update_beat("teaser", beat, {"review": "Slower"}); pin = film.add_pin("teaser", 1, "Here")
+pid = (pin.get("id") if isinstance(pin, dict) else pin[0]["id"])
+acts = [(os.path.join(hf, "review.json"), {
+    "beat": lambda: film.update_beat("teaser", beat, {"review": "New"}), "pin": lambda: film.add_pin("teaser", 1, "New"),
+    "pin change": lambda: film.update_pin("teaser", pid, {"note": "New"}), "sent": lambda: film.mark_sent("teaser", [pid]),
+    "words": lambda: film.words_edited("teaser", beat), "close": lambda: film.close_notes("teaser", [pid], "Done"),
+    "mode": lambda: film.set_notes_mode("teaser", "manual"), "sound": lambda: film.update_sound_note("teaser", "m1", {"note": "New"}),
+    "title": lambda: film.rename_film("teaser", "New")}),
+  (os.path.join(src, "takes.json"), {"add": lambda: film.add_take("demo", "vo", paths.rel(take), name="b"), "use": lambda: film.use_take("demo", "vo", t)}),
+  (os.path.join(src, "sound.json"), {"use": lambda: film.use_take("demo", "vo", t)})]
+out = []
+for path, does in acts:
+    whole = open(path, "rb").read()
+    for name, act in does.items():
+        for raw in (whole[:len(whole) * 2 // 3], b"[]"):
+            open(path, "wb").write(raw)
+            try:
+                act(); said = "NOT REFUSED"
+            except Exception as e:
+                said = f"{type(e).__name__}: {e}"
+            out.append([os.path.basename(path), name, said, open(path, "rb").read() == raw])
+    open(path, "wb").write(whole)
+film.use_take("demo", "vo", t)
+print(json.dumps(out))""")
+        self.assertEqual(len(got), 24)
+        for file, name, said, same in got:
+            with self.subTest(file=file, act=name):
+                self.assertIn("Unreadable: ", said)
+                self.assertTrue(same, "every byte of the file stays")
 
 
 if __name__ == "__main__":

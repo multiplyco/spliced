@@ -102,7 +102,7 @@ function tracks(info) {
   document.querySelector(".mk-screen .sk-count").textContent = info.scenes.length ? `${info.scenes.length} scene${info.scenes.length === 1 ? "" : "s"}` : "";
   bx.innerHTML = `<div class="fv-trk-l sk-labels"><span></span><span></span><span>${icon("clapperboard")}Scenes</span><span><b class="fv-aa" data-g="Aa" aria-hidden="true"></b>Words</span><span>${icon("audio-lines")}Music</span></div>
     <div class="fv-trk-sc"><div class="sk-trk"><div class="sk-ruler">No timing yet</div>
-      <div class="sk-lane sk-scenes">${info.scenes.map((s) => `<div class="sk-clip mk-clip ${s.built ? "" : "blank"}" title="${esc(`Scene ${s.n}: ${s.title}${s.built ? "" : ", not written yet"}`)}"><span class="fv-n">${s.n}</span><span class="sk-nm">${esc(s.title)}</span></div>`).join("")}</div>
+      <div class="sk-lane sk-scenes">${info.scenes.map((s) => `<div class="sk-clip mk-clip ${s.built ? "" : "blank"}" title="${esc(`Scene ${s.n}: ${s.title}${s.built ? "" : ", not written yet"}`)}"><span class="fv-n">${esc(s.n)}</span><span class="sk-nm">${esc(s.title)}</span></div>`).join("")}</div>
       <div class="sk-lane sk-wordsrow"></div><div class="sk-lane sk-music"></div></div></div>`;
 }
 function side(info) {

@@ -220,7 +220,7 @@ def untrash(e, state):
     d, it = load(), e["data"].get("item")
     if not isinstance(it, dict) or not re.fullmatch(r"\w+", str(it.get("id") or "")):
         raise trash.Refused(f"what was kept of {e['title']} can't be read")
-    here = any(x["id"] == it["id"] for x in d["items"])
+    here = _entry(d, it["id"]) is not None
     if here and not (trash.carrying_on(e) or (trash.never_finished(e) and it in d["items"])):
         raise trash.Refused(f"{e['title']} is in the library already")
     trash.put_back(e)
@@ -234,7 +234,7 @@ def untrash(e, state):
 
 def _relist(e):
     d = load()
-    have, lost = {x["id"] for x in d["items"]}, [x for x in e["data"].get("items") or [] if isinstance(x, dict) and re.fullmatch(r"\w+", str(x.get("id") or ""))]
+    have, lost = {paths.as_id(x.get("id")) for x in d["items"] if isinstance(x, dict)}, [x for x in e["data"].get("items") or [] if isinstance(x, dict) and re.fullmatch(r"\w+", str(x.get("id") or ""))]
     back = [x for x in lost if x["id"] not in have and os.path.lexists(os.path.join(ROOT, str(x.get("file") or "")))]
     if not back:
         raise trash.Refused("those uploads are in the library already" if any(x["id"] in have for x in lost) else "the files of those uploads aren't in the project any more")

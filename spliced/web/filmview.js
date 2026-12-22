@@ -495,7 +495,7 @@ function paneFor(b, key, force) {
   }
   applyRefSound();
   const n = +((s.id || "").replace(/\D/g, "")) || s.id;
-  cap.innerHTML = `<span class="fv-cap-t">${icon("git-compare")}<span>${s.upload ? `<b>${esc(s.title || "An upload")}</b>` : `<a href="#/film/${esc(s.film)}" title="Open ${esc(film.title)} in the Library"><b>${esc(film.title)}</b></a>`}<small title="${esc(`${s.upload ? "Your upload" : `${film.title}, scene ${n}`}${s.title ? `: ${s.title}` : ""}${s.end != null ? `, ${tsf(s.start)} to ${tsf(s.end)}` : ""}`)}">${s.upload ? "Your upload" : `Scene ${esc(n)}`}${s.end != null ? `, ${(s.end - s.start).toFixed(1)} s` : ""} · <button class="linkish" data-a="bd" title="How this scene moves and how to recreate it">Breakdown</button></small></span></span>
+  cap.innerHTML = `<span class="fv-cap-t">${icon("git-compare")}<span>${s.upload ? `<b>${esc(s.title || "An upload")}</b>` : `<a href="#/film/${esc(SP.at(s.film))}" title="Open ${esc(film.title)} in the Library"><b>${esc(film.title)}</b></a>`}<small title="${esc(`${s.upload ? "Your upload" : `${film.title}, scene ${n}`}${s.title ? `: ${s.title}` : ""}${s.end != null ? `, ${tsf(s.start)} to ${tsf(s.end)}` : ""}`)}">${s.upload ? "Your upload" : `Scene ${esc(n)}`}${s.end != null ? `, ${(s.end - s.start).toFixed(1)} s` : ""} · <button class="linkish" data-a="bd" title="How this scene moves and how to recreate it">Breakdown</button></small></span></span>
     <span class="spacer"></span><button class="icon-btn ghost sm" data-a="swap" title="Pick a different scene, or add one to mix (opens the Library)">${icon("arrow-left-right")}Swap</button><button class="icon-btn ghost sm" data-a="unref" title="Stop borrowing it: scene ${b.n} borrows ${(b.refs || []).length > 1 ? "only the others" : "nothing"}">${icon("x")}Remove</button>${pinButton()}<button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference (${KB.get("fvRef").map(KB.label).join(" or ")})">${icon("eye-off")}</button>`;
   $('[data-a="swap"]', cap).onclick = () => picker(b);
   $('[data-a="unref"]', cap).onclick = () => setRefs(b, (b.refs || []).filter((k) => k !== s.key));
@@ -540,7 +540,7 @@ function breakdown(anchor, s) {
   const pop = popover(anchor, `<h3>${esc(film?.title || s.film)}, scene ${esc(+((s.id || "").replace(/\D/g, "")) || s.id)}</h3>
     <span class="fv-pop-m">${s.title ? `${esc(s.title)} · ` : ""}${s.end != null ? `${tsf(s.start)} to ${tsf(s.end)} · ${(s.end - s.start).toFixed(1)} s` : ""}</span>
     ${rows.length ? rows.map(([k, v]) => `<div class="fv-bd"><b>${k}</b><p>${esc(v)}</p></div>`).join("") : `<p class="dim">No breakdown written for this scene yet.</p>`}
-    <div class="fv-pop-foot"><a href="#/scene/${esc(s.key)}" title="Open the scene in the Library">Open the scene</a>${s.upload ? "" : `<button class="linkish" data-a="rtime" title="Copy where the reference is now, with its scene, for any AI">Copy the reference time</button>`}<span class="spacer"></span><button class="linkish" data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene, how it moves and how to recreate it">Copy prompt</button></div>`);
+    <div class="fv-pop-foot"><a href="#/scene/${esc(SP.at(s.key))}" title="Open the scene in the Library">Open the scene</a>${s.upload ? "" : `<button class="linkish" data-a="rtime" title="Copy where the reference is now, with its scene, for any AI">Copy the reference time</button>`}<span class="spacer"></span><button class="linkish" data-a="copy" title="Copy a prompt for ${esc(SP.ai)}: this scene, how it moves and how to recreate it">Copy prompt</button></div>`);
   $('[data-a="copy"]', pop).onclick = () => { copy(api.sceneBrief ? api.sceneBrief(s) : `${s.key}: ${s.title}`, `Copied. Paste it to ${SP.ai}.`); pop.close(); };
   $('[data-a="rtime"]', pop)?.addEventListener("click", () => { const t = refTime(s); copy(t, `Copied ${t}`); });
 }
@@ -842,7 +842,7 @@ function paintMusic(music, effects) {
     row.innerHTML = `<div class="fv-bed" title="${esc(`The music${name ? `: ${name}` : ""}${bpm ? `, ${Math.round(bpm)} bpm` : ""}. Double-click for the Music panel`)}"><span>${esc(name || "Music")}</span>
       ${pk ? `<canvas class="fv-wave"></canvas>` : beats.map((t) => `<i class="fv-beat ${bars.has(+(+t).toFixed(3)) ? "bar" : ""}" style="left:${(t / dur) * 100}%"></i>`).join("")}</div>
       ${cuts.map((c) => { const off = Math.round(c.off_ms ?? 0), miss = Math.abs(off) > 80, on = Math.abs(off) <= 35;
-        return `<button class="fv-cut ${miss ? "miss" : ""}" style="left:${(c.t / dur) * 100}%" data-t="${c.t}" title="${esc(`Cut into scene ${c.n}, ${tsf(c.t)}: ${on ? "on the beat" : `${Math.abs(off)} ms ${off > 0 ? "after" : "before"} the beat`}${miss ? ". More than 80 ms reads as a miss" : ""}`)}"></button>`; }).join("")}`;
+        return `<button class="fv-cut ${miss ? "miss" : ""}" style="left:${(c.t / dur) * 100}%" data-t="${esc(c.t)}" title="${esc(`Cut into scene ${c.n}, ${tsf(c.t)}: ${on ? "on the beat" : `${Math.abs(off)} ms ${off > 0 ? "after" : "before"} the beat`}${miss ? ". More than 80 ms reads as a miss" : ""}`)}"></button>`; }).join("")}`;
     row.querySelectorAll(".fv-cut").forEach((c, i) => (c.onclick = (e) => { e.stopPropagation(); if (vid) { vid.pause(); seekFilm(+c.dataset.t); } soundMenu(c, { kind: "cut", cut: cuts[i], t: +c.dataset.t }); }));
     $(".fv-bed", row).ondblclick = () => setFold("music");
     const cv = $(".fv-wave", row); if (cv) requestAnimationFrame(() => wave(cv, pk, SOUND?.peak_rate || 50, dur));
@@ -1341,7 +1341,7 @@ function foldNotes(body) {
     if (sn.length) {
       body.append(h(`<h3 class="fv-vh">Sound notes <span class="dim">${sn.length}</span></h3>`));
       for (const [id, v] of sn) {
-        const el = h(`<div class="fv-note"><div class="fv-note-h"><span class="fv-badge k-${esc(v.kind || "")}">${esc(v.kind || "sound")}</span><button class="linkish" data-t="${v.start || 0}" title="Go there">${tsf(v.start || 0)}${v.end > v.start ? ` to ${tsf(v.end)}` : ""}</button><span class="dim">${esc(v.label || "")}</span><span class="spacer"></span><button class="icon-btn ghost sm" data-a="done" title="Mark it done: files it in the note's log">${icon("check")}</button></div><p>${esc(v.note)}</p></div>`);
+        const el = h(`<div class="fv-note"><div class="fv-note-h"><span class="fv-badge k-${esc(v.kind || "")}">${esc(v.kind || "sound")}</span><button class="linkish" data-t="${esc(v.start || 0)}" title="Go there">${tsf(v.start || 0)}${v.end > v.start ? ` to ${tsf(v.end)}` : ""}</button><span class="dim">${esc(v.label || "")}</span><span class="spacer"></span><button class="icon-btn ghost sm" data-a="done" title="Mark it done: files it in the note's log">${icon("check")}</button></div><p>${esc(v.note)}</p></div>`);
         $("[data-t]", el).onclick = (e) => { if (vid) { vid.pause(); seekFilm(+e.currentTarget.dataset.t); } };
         $('[data-a="done"]', el).onclick = () => { const d = window.prompt("What changed? (filed with the note)", "Fixed in review"); if (d != null) saveSoundNote(id, { done: d || "done" }); };
         body.append(el);
@@ -1832,7 +1832,7 @@ function download(file) {
   toast(SP.native ? `Saving ${name}…` : `Downloading ${name}`, 2600);
 }
 let xSheet = null;
-const webLink = (x) => (x?.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="Open ${esc(x.url)}">${esc(x.link || "Learn more")}</a>` : "");
+const webLink = (x) => (SP.webUrl(x?.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="Open ${esc(x.url)}">${esc(x.link || "Learn more")}</a>` : "");
 async function exportSheet() {
   if (!P || P.making || exporting || xSheet) return;
   const slug = P.slug, film = current(), onScreen = R && !R.live ? R.file : "";

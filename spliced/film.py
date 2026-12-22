@@ -251,6 +251,8 @@ def remotion_film(slug, films_dir=None):
     lib = library()
     beats = []
     for i, b in enumerate(sb.get("beats", [])):
+        if not paths.is_id(b.get("id"), rel(os.path.join(d, "storyboard.json"))):
+            continue
         w = cue_window(cues, b)
         beats.append({
             "id": b["id"], "n": i + 1, "title": b.get("title") or b["id"],
@@ -462,6 +464,8 @@ def hf_film(slug):
     used, beats, lib = set(), [], library()
     said = hf_words(d, html) if spec is None else {}
     for i, c in enumerate(comps):
+        if not paths.is_id(c["id"], rel(d)):
+            continue
         fr = next((f for f in frames if f["src"] and os.path.basename(f["src"]) == os.path.basename(c["src"])), None)
         if fr is None and len(frames) == len(comps):
             fr = frames[i]
@@ -524,6 +528,8 @@ def cut_film(slug, d):
     lib = library()
     beats, play = [], []
     for s in tl:
+        if not paths.is_id(s["id"], rel(os.path.join(d, "cut.json"))):
+            continue
         rv = review.get("beats", {}).get(s["id"], {})
         tk = s["take"]
         refs = rv.get("refs") if "refs" in rv else s["refs"]
@@ -660,12 +666,12 @@ def board_lines(beats, board_name):
 # film seconds), "sent_at" (when the note was handed to an AI: Send in the app, `film watch`, or filed from the chat).
 # "at", "done_at" and "sent_at" are local date and time to the second (the app shows them); a "done_at" from before is a
 # date alone. As served (served_pins), each pin also says its "frame" (round(t * fps)) and its render's "version".
-def _pin_store(slug, p=None):
+def _pin_store(slug, p=None, change=False):
     p = p or (remotion_film(slug) or hf_film(slug))
     if not p:
         raise KeyError(f"no film called {slug}")
     path = _sb_path(slug) if p["engine"] == "remotion" else os.path.join(ROOT, p["review_file"])
-    return p, path, load_json(path, {}) or {}
+    return p, path, (paths.to_change(path) if change else load_json(path)) or {}
 
 
 def pins(slug, p=None):
@@ -721,7 +727,7 @@ def _range_end(p, t, end):
 
 
 def add_pin(slug, t, note, by="person", render=None, beat=None, x=None, y=None, end=None):
-    p, path, doc = _pin_store(slug)
+    p, path, doc = _pin_store(slug, change=True)
     if not str(note).strip():
         raise ValueError("a note needs some words")
     t = round(max(0.0, min(float(t), p["duration"] or float(t))), 3)
@@ -754,7 +760,7 @@ def add_pin(slug, t, note, by="person", render=None, beat=None, x=None, y=None, 
 
 
 def update_pin(slug, pid, patch=None, done=None, done_in=None, delete=False, reply=None, by="claude"):
-    p, path, doc = _pin_store(slug)
+    p, path, doc = _pin_store(slug, change=True)
     lst = doc.get("pins", [])
     pin = next((x for x in lst if x["id"] == pid), None)
     if not pin:
@@ -831,7 +837,7 @@ def _said(p, key):
 def mark_sent(slug, ids, sent=True):
     """Say that notes were handed to an AI (sent=True), or take that back. All or none: an id that isn't one of the
     film's notes is said, and nothing is written. Returns the pins."""
-    p, path, doc = _pin_store(slug)
+    p, path, doc = _pin_store(slug, change=True)
     lst = doc.get("pins", [])
     by_id = {x["id"]: x for x in lst}
     ids = [str(i) for i in (ids or [])]
@@ -854,7 +860,7 @@ def mark_sent(slug, ids, sent=True):
 def words_edited(slug, beat_id):
     """The person changed a scene's words in the app: if the film shows others, that is a note for the AI. (Words an AI
     planned and hasn't made yet are not.) Returns the production."""
-    p, path, doc = _pin_store(slug)
+    p, path, doc = _pin_store(slug, change=True)
     if beat_id not in doc.setdefault("edited", []):
         doc["edited"].append(beat_id)
         write_json(path, doc)
@@ -893,6 +899,8 @@ def served_pins(p, lst=None):
     fps = p.get("fps") or 30
     out = []
     for x in (p.get("pins", []) if lst is None else lst):
+        if not paths.is_id(x.get("id"), f"the notes of {p['slug']}"):
+            continue
         y = dict(x)
         y["frame"] = round(float(x.get("t") or 0) * fps)
         if x.get("end") is not None:
@@ -947,7 +955,7 @@ def note_line(p, x, words=None):
 def close_notes(slug, ids, done, done_in=None):
     """Close the person's notes once a render has the fix: note ids (pinned to a frame), beat ids (the beat's note box)
     or sound note ids. Returns what was closed and what wasn't found."""
-    p, path, doc = _pin_store(slug)
+    p, path, doc = _pin_store(slug, change=True)
     pins = {x["id"]: x for x in doc.get("pins", [])}
     done_in = done_in or (p["renders"][0]["name"] if p["renders"] else "")
     closed, missing = [], []
@@ -992,7 +1000,7 @@ def notes_mode(slug, p=None):
 def set_notes_mode(slug, mode):
     if mode not in NOTE_MODES:
         raise ValueError(f"notes mode is auto or manual, not {mode!r}")
-    p, path, doc = _pin_store(slug)
+    p, path, doc = _pin_store(slug, change=True)
     doc["notes_mode"] = mode
     write_json(path, doc)
     return mode
@@ -1589,12 +1597,12 @@ def cut_line(c):
 # Kept next to the beat notes: storyboard.json "sound" (Remotion) or review.json "sound" (HyperFrames), keyed by id:
 #   {"kind": "music"|"voice"|"sfx"|"mix", "label": "bars 9-12", "start": 16.0, "end": 21.3, "ref": "el-sfx-3",
 #    "note": "the bridge drags, cut a bar", "at": "2026-11-17", "log": [{"at", "note", "done"}]}
-def _sound_store(slug, p=None):
+def _sound_store(slug, p=None, change=False):
     p = p or (remotion_film(slug) or hf_film(slug))
     if not p:
         raise KeyError(f"no film called {slug}")
     path = _sb_path(slug) if p["engine"] == "remotion" else os.path.join(ROOT, p["review_file"])
-    return path, load_json(path, {}) or {}
+    return path, (paths.to_change(path) if change else load_json(path)) or {}
 
 
 def sound_notes(slug, p=None):
@@ -1603,7 +1611,7 @@ def sound_notes(slug, p=None):
 
 def update_sound_note(slug, nid, patch, done=None):
     """Upsert a sound note. An empty note without `done` deletes it; `done` files the note in its log and clears it."""
-    path, doc = _sound_store(slug)
+    path, doc = _sound_store(slug, change=True)
     notes = doc.setdefault("sound", {})
     n = notes.get(nid, {})
     if done is not None:
@@ -1685,7 +1693,7 @@ def add_take(slug, track, file, name="", note="", offset=0.0, label=""):
         raise ValueError(f"no such file: {file}")
     if p["engine"] == "remotion" and not rel(fp).startswith("remotion/public/"):
         raise ValueError("a take for a Remotion film has to live under remotion/public/ so the render can play it")
-    doc = load_json(path, {}) or {}
+    doc = paths.to_change(path) or {}
     doc["_note"] = TAKES_NOTE
     tr = doc.setdefault("tracks", {}).setdefault(track, {"label": label or track, "chosen": "", "takes": []})
     if label:
@@ -1706,7 +1714,7 @@ def add_take(slug, track, file, name="", note="", offset=0.0, label=""):
 def use_take(slug, track, take_id):
     """Make take_id the track's chosen take. Remotion: writes its file (and dur; name on the music lane) into sound.json."""
     path, p = _takes_path(slug)
-    doc = load_json(path, {}) or {}
+    doc = paths.to_change(path) or {}
     tr = doc.get("tracks", {}).get(track)
     if not tr:
         raise KeyError(f"no takes for track {track}: {', '.join(doc.get('tracks', {})) or 'none yet'}")
@@ -1718,7 +1726,7 @@ def use_take(slug, track, take_id):
     applied = False
     if p["engine"] == "remotion":
         sp = os.path.join(ROOT, p["dir"], "sound.json")
-        sj = load_json(sp)
+        sj = paths.to_change(sp)
         st = next((x for x in (sj or {}).get("tracks", []) if x.get("id") == track), None)
         if not st:
             raise KeyError(f"sound.json has no track {track}")
@@ -1955,11 +1963,11 @@ def update_beat(slug, beat_id, patch, done=None, by="person"):
     latest = p["renders"][0]["name"] if p["renders"] else ""
     if p["engine"] == "remotion":
         path = _sb_path(slug)
-        sb = load_json(path)
+        sb = paths.to_change(path) or {}
         b = next(x for x in sb["beats"] if x["id"] == beat_id)
     else:
         path = os.path.join(ROOT, p["review_file"])
-        sb = load_json(path, {}) or {}
+        sb = paths.to_change(path) or {}
         b = sb.setdefault("beats", {}).setdefault(beat_id, {})
     was = next(x for x in p["beats"] if x["id"] == beat_id)["status"]
     if was == "approved" and patch.get("status") == "changes" and patch.get("review"):
@@ -2255,8 +2263,9 @@ def untrash(e, state):
 def _board_is(slug, was, name):
     """A film's storyboard goes by another name now."""
     if os.path.isfile(_sb_path(slug)):
-        doc = load_json(_sb_path(slug)) or {}
-        write_json(_sb_path(slug), {**doc, "board": name})
+        doc = load_json(_sb_path(slug))
+        if isinstance(doc, dict):   # (one that can't be understood stays as it is: the film is back all the same)
+            write_json(_sb_path(slug), {**doc, "board": name})
         return
     path = os.path.join(hf_dir(slug), "STORYBOARD.md")
     try:
@@ -2309,7 +2318,7 @@ def rename_film(slug, title):
         raise KeyError(f"no film called {slug}")
     before = p["title"]
     if title != before:
-        path, doc = _sound_store(slug, p)
+        path, doc = _sound_store(slug, p, change=True)
         doc["title"] = title
         write_json(path, doc)
         plugins.renamed(slug, title)
@@ -2358,7 +2367,7 @@ def move_film(slug, folder):
         raise KeyError(f"no film called {slug}")
     if p["engine"] == "remotion":
         path = _sb_path(slug)
-        sb = load_json(path)
+        sb = paths.to_change(path) or {}
         was = film_folder(sb)
         sb.pop("folder", None)
         if folder:

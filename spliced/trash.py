@@ -678,7 +678,7 @@ def _parsed(raw):
     try:
         d = json.loads(raw) if raw else None
         return d if isinstance(d, dict) else None
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 

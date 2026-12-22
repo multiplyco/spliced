@@ -497,7 +497,7 @@ def markup_in_the_library(browser, tmp, env):
     with open(path) as f:
         d = json.load(f)
     one = d["items"][0]
-    d["items"] = [{**one, "id": "a" + MARKUP}, {**one, "width": MARKUP, "height": MARKUP}, {**one, "id": '"' + MARKUP}, {**one, "id": "n3xt00", "title": "Next to it"}]
+    d["items"] = [{**one, "id": 'a"' + MARKUP}, {**one, "width": MARKUP, "height": MARKUP}, {**one, "id": '"' + MARKUP}, {**one, "id": "n3xt00", "title": "Next to it"}]
     with open(path, "w") as f:
         json.dump(d, f)
     port = free_port()
@@ -551,12 +551,14 @@ def markup_in_the_library(browser, tmp, env):
         with open(path) as f:
             check("and uploads.json itself is left as it was", json.load(f) == d)
         # the page escapes them by itself too, whatever the server sends
-        page.route("**/api/uploads", lambda r: r.fulfill(content_type="application/json", body=json.dumps(d)))
+        page.route("**/api/uploads", lambda r: r.fulfill(content_type="application/json", body=json.dumps({**d, "items": [{**x, "title": MARKUP} if MARKUP in x["id"] else x for x in d["items"]]})))
         page.goto("about:blank"); page.goto(f"{base}/app/#/scene/uploads/f1x7u0")
         page.wait_for_selector("#detail .d-film", timeout=30000)
         page.wait_for_timeout(600)
         got = page.evaluate("() => document.querySelector('#detail .d-film')?.textContent")
         check("the page shows an upload's details as text by itself", not ran() and MARKUP in (got or "") and not page.evaluate(RISKY, "#detail"), str(got)[:200])
+        got = page.evaluate("() => [...document.querySelectorAll('#detail .nav-row a')].map(a => [a.getAttribute('href'), a.textContent.includes(\"<img src=x\")])")
+        check("and the links to the uploads before and after it", got == [['#/scene/uploads/"' + MARKUP, True], ['#/scene/uploads/a"' + MARKUP, True]], str(got))
     finally:
         page.close()
         server.terminate()
@@ -578,6 +580,12 @@ def names_a_person_would_give(browser, tmp, env):
     d["scenes"][0]["id"], d["scenes"][1]["id"] = scenes
     with open(path, "w") as f:
         json.dump(d, f)
+    os.rename(os.path.join(refs, "demo-two"), os.path.join(refs, "What? 50%25"))
+    with open(os.path.join(refs, "What? 50%25", "breakdown.json")) as f:
+        asked = json.load(f)
+    asked["signature_moves"], asked["scenes"][0]["id"] = [], "s01?"
+    with open(os.path.join(refs, "What? 50%25", "breakdown.json"), "w") as f:
+        json.dump(asked, f)
     os.makedirs(os.path.join(root, ".claude", "skills", skill))
     with open(os.path.join(root, ".claude", "skills", skill, "SKILL.md"), "w") as f:
         f.write("---\nname: x\ndescription: d\n---\n# Ours\n")
@@ -607,6 +615,25 @@ def names_a_person_would_give(browser, tmp, env):
         page.goto(f"{base}/app/#/film/{film}")
         page.wait_for_selector("#main .film-page", timeout=15000)
         check("so does the film", d["title"] in page.inner_text("#main .film-page"))
+        page.goto("about:blank")
+        page.goto(f"{base}/app/#/films")
+        page.locator("#main .film", has_text=asked["title"]).first.click(timeout=15000)
+        page.wait_for_selector("#main .film-page", timeout=15000)
+        check("a film with a question mark and a percent sign in its name opens from its card", asked["title"] in page.inner_text("#main .film-page"))
+        page.goto("about:blank")
+        page.goto(f"{base}/app/#/scenes")
+        for i, by in enumerate(("its card", "the link to the next one")):
+            if i:
+                page.locator("#detail .nav-row a.next").click()
+            else:
+                page.locator("#main .card", has_text=asked["scenes"][0]["title"]).locator(".ov").first.dispatch_event("click", timeout=30000)
+            want = f"What? 50%25/{asked['scenes'][i]['id']}"
+            try:
+                page.wait_for_function("k => document.querySelector('#detail .d-top .id')?.innerText.replace(/\\n/g, '') === k", arg=want, timeout=15000)
+            except Exception:
+                pass
+            got = page.locator("#detail .d-top .id").all_inner_texts()
+            check(f"and its scene opens from {by}", [x.replace("\n", "") for x in got] == [want], f"{got} {page.evaluate('location.hash')}")
         got = page.evaluate("async (n) => { const r = await fetch('/api/skill/' + encodeURIComponent(n)); return [r.status, (await r.json()).text || ''] }", skill)
         check("and a skill whose folder is named so", got[0] == 200 and "# Ours" in got[1], str(got))
         got = page.evaluate("async () => { const r = await fetch('/api/skill/' + encodeURIComponent('../../library')); return r.status }")
@@ -648,6 +675,8 @@ def markup_in_a_breakdown(browser, tmp, env):
         page.wait_for_selector("#main .card", timeout=30000)
         got = page.evaluate("() => LIBRARY.films.map(f => f.slug)")
         check("a film with a scene whose id isn't one is left out of the library", got == ["demo-two"], str(got))
+        got = page.evaluate("() => ['https://a.example/x', ' HTTP://a.example', 'javascript:x()', ' javascript:x()', 'data:text/html,x', '//a.example', null, 3].map(SP.webUrl)")
+        check("a link a file gives is one only when it leads to the web", got == ["https://a.example/x", "HTTP://a.example", "", "", "", "", "", ""], str(got))
 
         odd = [MARKUP]
 
@@ -690,7 +719,7 @@ def odd_shapes_in_the_library(browser, tmp, env):
     with the films that have nothing wrong and the wrong ones too, and a film with no length says so."""
     root = os.path.join(tmp, "odd-shapes")
     shutil.copytree(os.path.join(HERE, "fixture"), root)
-    made, ups = odd_shapes.films(root), odd_shapes.uploads(root)
+    made, ups, looks = odd_shapes.films(root), odd_shapes.uploads(root), odd_shapes.profiles(root)
     port = free_port()
     log = open(os.path.join(tmp, "odd-shapes.log"), "w")
     server = subprocess.Popen([sys.executable, os.path.join(REPO, "spliced", "toolbox.py"), "--port", str(port), "--no-open"],
@@ -716,13 +745,38 @@ def odd_shapes_in_the_library(browser, tmp, env):
             page.wait_for_timeout(300)
             n = page.evaluate("s => document.querySelectorAll(s).length", sel)
             check(f"{view} shows them all, with no error", not errs and (n >= len(shown) if view == "#/films" else n > 0), f"{n} {errs[:3]}")
+        # (one of each kind: films whose wrong field comes out of the server the same open the same way)
+        kinds = {}
+        for f in get(base + "/api/library")["films"]:
+            kinds.setdefault(json.dumps({k: str(v).replace(f["slug"], "<slug>") for k, v in f.items() if k not in ("slug", "title")}, sort_keys=True), f["slug"])
+        each = {}
+        for slug, (field, _) in sorted(made.items()):   # (and one for each field that is wrong: a scene's own may not show in the list)
+            if slug in shown:
+                each.setdefault(field, slug)
+        some = sorted(set(kinds.values()) | set(each.values()) | {"demo-two", length})
         bad = page.evaluate("""async ([slugs, ups]) => { const bad = [], see = async (h, sel) => { location.hash = h; await new Promise(r => setTimeout(r, 12)); if (!document.querySelector(sel)) bad.push(h) };
             for (const s of slugs) { await see("#/film/" + s, ".film-page .grid"); await see("#/scene/" + s + "/" + LIBRARY.films.find(f => f.slug === s).scenes[0].id, "#detail .d-body"); SP.filmBrief(s); }
             for (const u of ups) await see("#/scene/uploads/" + u, "#detail .d-body");
-            return bad }""", [shown, list(ups)])
+            return bad }""", [some, list(ups)])
         errs[:] = [e for e in errs if not re.search(r"reading '(paused|play)'", e)]   # (a scene's video that starts as its page is left: nobody leaves one this fast)
         said = [(made.get(b.split("/")[2]) or ups.get(b.split("/")[-1])) for b in bad]
-        check("and so do each film's page, its first scene, its brief and each upload", not bad and not errs, f"{len(bad)} {said[:5]} {errs[:5]}")
+        check("and so do the page, first scene and brief of each kind of film, and each upload", len(some) > 20 and not bad and not errs, f"{len(bad)} of {len(some)} {said[:5]} {errs[:5]}")
+        page.evaluate("() => { location.hash = '#/profiles' }")
+        page.wait_for_selector(".pf-card", timeout=30000)
+        page.wait_for_timeout(300)
+        n = page.evaluate("() => document.querySelectorAll('.pf-card').length")
+        check("Profiles lists the good one and every odd one beside it, with no error", n >= len(looks) + 1 and not errs, f"{n} of {len(looks) + 1} {errs[:3]}")
+        # (one page for each different answer: most wrong fields come out of the server the same, and each page reads all of them again)
+        answers = {}
+        for x in get(base + "/api/profiles")["profiles"]:
+            answers.setdefault(json.dumps({k: str(v).replace(x["slug"], "<slug>") for k, v in x.items() if k not in ("slug", "name")}, sort_keys=True), x)
+        named = {x["slug"]: x["name"] for x in answers.values()}
+        bad = page.evaluate("""async (named) => { const bad = [], on = (s) => document.querySelector(".pf-top") && document.querySelector(".pf-name")?.value === named[s];
+            for (const s of Object.keys(named)) { location.hash = "#/profiles/" + encodeURIComponent(s); const t = Date.now();
+                while (!on(s) && Date.now() - t < 30000) await new Promise(r => setTimeout(r, 10));   // (each page reads all of them again)
+                if (!on(s)) bad.push(s) }
+            return bad }""", named)
+        check("and the page of each kind of them opens", len(named) > 5 and not bad and not errs, f"{len(bad)} of {len(named)} {[looks.get(b, b) for b in bad][:8]} {errs[:5]}")
         page.evaluate("s => { location.hash = '#/film/' + s }", length)
         page.wait_for_selector(".lfp-meta", timeout=10000)
         got = page.evaluate("() => [document.querySelector('.lfp-meta').textContent, !!document.querySelector('.lfp-dur')]")

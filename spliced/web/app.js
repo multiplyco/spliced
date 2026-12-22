@@ -955,7 +955,7 @@ function card(s) {
     tags.append(c);
   }
   th.classList.toggle("has-tags", tags.children.length > 0);
-  const open = () => (location.hash = `#/scene/${s.key}`);
+  const open = () => (location.hash = `#/scene/${SP.at(s.key)}`);
   th.onclick = open; $(".title", el).onclick = open;
   $('[data-a="coll"]', el).onclick = (e) => { e.stopPropagation(); collectMenu(e.currentTarget, s.key); };
   $('[data-a="copy"]', el).onclick = (e) => { e.stopPropagation(); copy(window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), `Copied: paste it into ${SP.ai}`); };
@@ -964,7 +964,7 @@ function card(s) {
   el.ondragstart = (e) => { e.dataTransfer.setData(SCENE_DRAG, s.key); e.dataTransfer.effectAllowed = "copy"; document.body.classList.add("dragging-scene"); };
   el.ondragend = () => document.body.classList.remove("dragging-scene");
   paintBadges(el, s.key);
-  if (location.hash === `#/scene/${s.key}`) el.classList.add("sel");
+  if (named(location.hash.split("?")[0]) === `#/scene/${s.key}`) el.classList.add("sel");
   return el;
 }
 /* a card's ⋯: what the quick buttons used to hold (favourite, the board), and what a scene's page offers (its film, a moment, its time) */
@@ -982,7 +982,7 @@ function sceneMenu(anchor, s) {
   if (!s.upload && !s.own && f) items.push({ ...it("like", "sparkles", "Make one like its film…"), sep: true });
   menu(anchor, items, (v) => {
     if (v === "fav") setRev(s.key, { fav: !rev(s.key).fav });
-    else if (v === "open") location.hash = `#/scene/${s.key}`;
+    else if (v === "open") location.hash = `#/scene/${SP.at(s.key)}`;
     else if (v === "film") location.hash = film;
     else if (v === "moment") saveMoment(f, s.start, anchor);
     else if (v === "time") copy(stampRange(s.key, s.start, s.end), `Copied: ${stampRange(s.key, s.start, s.end)}`);
@@ -1413,7 +1413,7 @@ function renderUploadDetail(s) {
     <div class="d-sec"><h5>Your tags</h5><input class="inl" data-k="tags" value="${esc((x.tags || []).join(", "))}" placeholder="e.g. kinetic type, grain, split screen" spellcheck="false"></div>
     <div class="d-sec"><h5>Source</h5><input class="inl" data-k="source" value="${esc(x.source || "")}" placeholder="Where it's from (a link or a name)" spellcheck="false">${/^https?:/.test(x.source || "") ? `<a class="up-src" href="${esc(x.source)}" target="_blank" rel="noopener">${icon("external-link")}Open</a>` : ""}</div>
     <div class="up-acts">${x.analysis ? `<button class="icon-btn sm ghost" data-a="reanalyse" title="Analyse it again">${icon("rotate-cw")}Analyse again</button>` : ""}${SP.allows("finder") ? `<button class="icon-btn sm ghost" data-a="finder" title="Show the file in Finder">${icon("folder-open")}Show in Finder</button>` : ""}<button class="icon-btn sm ghost danger" data-a="del">${icon("trash-2")}Delete</button></div>
-    <div class="nav-row">${prev ? `<a href="#/scene/${esc(prev.key)}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${esc(next.key)}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div></div>`);
+    <div class="nav-row">${prev ? `<a href="#/scene/${esc(SP.at(prev.key))}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${esc(SP.at(next.key))}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div></div>`);
   d.append(body);
   body.querySelectorAll("[data-k]").forEach((el) => {
     let t1; el.oninput = () => { clearTimeout(t1); t1 = setTimeout(() => saveUpload(x, { [el.dataset.k]: el.value }), 600); };
@@ -1496,12 +1496,12 @@ function renderDetail(s) {
 
   const body = h(`<div class="d-body">
     <h2 class="d-title">${esc(s.title)}</h2>
-    <div class="d-film">${s.own ? `<a href="#/studio/${esc(s.own.slug)}" title="Open this film in Studio">${esc(f.title)}</a><span>·</span>Beat ${s.own.n}<span>·</span>` : `<a href="#/film/${esc(s.film)}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
+    <div class="d-film">${s.own ? `<a href="#/studio/${esc(s.own.slug)}" title="Open this film in Studio">${esc(f.title)}</a><span>·</span>Beat ${esc(s.own.n)}<span>·</span>` : `<a href="#/film/${esc(SP.at(s.film))}">${esc(f.title)}</a><span>·</span>${esc(f.brand)}<span>·</span>`}<span class="mono">${tcCopy(`${ts(s.start)} to ${ts(s.end)}`, stampRange(s.key, s.start, s.end))}</span>${s.own ? "" : `<span>·</span><span class="stars" title="Steal-worthy">${stars(s.steal)}</span>`}</div>
     <textarea class="inl d-note" id="note" rows="1" title="Your note on this scene. It is saved as you type and goes into the brief you copy" placeholder="Add a note: what to steal, what to change"></textarea>
     ${(s.moves || []).length ? `<div class="d-sec"><h5>Signature move</h5><p class="lead">${s.moves.map(esc).join(" · ")}</p></div>` : ""}
     ${s.own ? `${s.on_screen ? `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>` : ""}
       ${s.own.copy ? `<div class="d-sec"><h5>Copy</h5><p class="lead">${esc(s.own.copy)}</p></div>` : ""}${s.own.vo ? `<div class="d-sec"><h5>Voice-over</h5><p>${esc(s.own.vo)}</p></div>` : ""}
-      ${s.own.refs?.length ? `<div class="d-sec"><h5>Borrows from</h5><p>${s.own.refs.map((r) => BY_KEY[r] ? `<a href="#/scene/${esc(r)}">${esc(BY_KEY[r].title)}</a>` : esc(r)).join(" · ")}</p></div>` : ""}
+      ${s.own.refs?.length ? `<div class="d-sec"><h5>Borrows from</h5><p>${s.own.refs.map((r) => BY_KEY[r] ? `<a href="#/scene/${esc(SP.at(r))}">${esc(BY_KEY[r].title)}</a>` : esc(r)).join(" · ")}</p></div>` : ""}
       <div class="d-sec"><a class="icon-btn sm" href="#/studio/${esc(s.own.slug)}" title="Open the film, beside what it borrows from">${icon("list-video")}Open the film</a></div>`
     : `<div class="d-sec"><h5>On screen</h5><p class="lead">${esc(s.on_screen)}</p></div>
     <div class="d-sec"><h5>How it moves</h5><p>${esc(s.how_it_moves)}</p></div>
@@ -1509,7 +1509,7 @@ function renderDetail(s) {
     <div class="pin-slot"></div>
     ${s.palette?.length ? `<div class="d-sec"><h5>Palette</h5><div class="swatches">${s.palette.map((c) => `<span class="sw" data-c="${esc(c)}"><i style="background:${esc(c)}"></i>${esc(c)}</span>`).join("")}</div></div>` : ""}
     <details class="d-more"><summary>${icon("chevron-right")}Details<span>tags, camera, pace, energy</span></summary><div class="tagtable" id="tagtable"></div></details>
-    <div class="nav-row">${prev ? `<a href="#/scene/${esc(prev.key)}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${esc(next.key)}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div>
+    <div class="nav-row">${prev ? `<a href="#/scene/${esc(SP.at(prev.key))}"><small>Previous <kbd>[</kbd></small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#/scene/${esc(SP.at(next.key))}"><small><kbd>]</kbd> Next</small>${esc(next.title)}</a>` : "<span></span>"}</div>
   </div>`);
   d.append(body);
   $(".pin-slot", body).replaceWith(window.Profiles.pinRow(s.key));
@@ -1565,12 +1565,12 @@ function renderDetail(s) {
     onEnd: (t, moved) => {
       scrubbing = false;
       const x = sceneAt(f, t);
-      if (moved && x && x !== s && (t < loopRange[0] || t > loopRange[1])) { pendingStart = t; location.hash = `#/scene/${x.key}`; return; }
+      if (moved && x && x !== s && (t < loopRange[0] || t > loopRange[1])) { pendingStart = t; location.hash = `#/scene/${SP.at(x.key)}`; return; }
       if (moved) release();
     },
     onClick: (t) => {
       const x = sceneAt(f, t);
-      if (x && x !== s) { location.hash = `#/scene/${x.key}`; return; }
+      if (x && x !== s) { location.hash = `#/scene/${SP.at(x.key)}`; return; }
       try { video.currentTime = t; } catch {} video.play().catch(() => {});
     },
   });
@@ -1698,12 +1698,12 @@ function renderMoves() {
   const box = h(`<div class="moves"></div>`);
   list.forEach((m, i) => {
     const el = h(`<div class="move" style="animation-delay:${Math.min(i, 20) * 20}ms"><h3>${esc(m.name)}</h3>
-      <div class="from"><a href="#/film/${esc(m.f.slug)}">${esc(m.f.title)}</a> · ${esc(m.f.brand)}</div>
+      <div class="from"><a href="#/film/${esc(SP.at(m.f.slug))}">${esc(m.f.title)}</a> · ${esc(m.f.brand)}</div>
       <p>${esc(m.description)}</p><div class="scenes"></div>${m.recreate ? `<details class="rec"><summary>Recreate</summary><p>${esc(m.recreate)}</p></details>` : ""}</div>`);
     const sc = $(".scenes", el);
     for (const id of m.scenes || []) {
       const s = BY_KEY[`${m.f.slug}/${id}`]; if (!s) continue;
-      const th = thumb(s); th.title = `${s.key}  ${s.title}`; th.onclick = () => (location.hash = `#/scene/${s.key}`); sc.append(th);
+      const th = thumb(s); th.title = `${s.key}  ${s.title}`; th.onclick = () => (location.hash = `#/scene/${SP.at(s.key)}`); sc.append(th);
     }
     box.append(el);
   });
@@ -1791,7 +1791,7 @@ function renderFilms() {
     el.prepend(filmPreview(f));
     const who = f.slug !== "system-moves" && SP.who({ kind: "film", id: f.slug, where: "card" });   // (a plug-in's, core.js)
     if (who) $(".film-t h3", el).after(who);
-    el.onclick = () => (location.hash = `#/film/${f.slug}`);
+    el.onclick = () => (location.hash = `#/film/${SP.at(f.slug)}`);
     $('[data-a="more"]', el)?.addEventListener("click", (e) => { e.stopPropagation(); filmMenu(e.currentTarget, f); });
     grid.append(el);
   });
@@ -1899,7 +1899,7 @@ function renderFilm(slug) {
     copyAt: (t) => { const x = sceneAt(f, t) || f.scenes[0]; return stampAt(x.key, t, fps, x.start); },
     onStart: () => { heroWas = !hero.paused; hero.pause(); },
     onEnd: (t, moved) => { if (moved && heroWas) hero.play().catch(() => {}); },
-    onClick: (t) => { const x = sceneAt(f, t); if (x) location.hash = `#/scene/${x.key}`; },
+    onClick: (t) => { const x = sceneAt(f, t); if (x) location.hash = `#/scene/${SP.at(x.key)}`; },
   });
   const grid = $(".grid", page);
   f.scenes.forEach((s) => grid.append(card(s)));
@@ -2109,13 +2109,13 @@ function renderMoments() {
       <div class="mo-body"><div class="id">${tcCopy(`${esc(m.key)} @ ${tsf(m.t)}`, momentStamp(m))}${s ? ` · ${(m.t - s.start).toFixed(2)}s in` : ""}</div>
         <div class="t">${esc(s ? s.title : "Not in the library")}</div>${f ? `<div class="from">${esc(f.title)} · ${esc(f.brand)}</div>` : ""}
         <textarea class="inl" rows="1" placeholder="Add a note: what to take from this frame">${esc(m.note || "")}</textarea>
-        <div class="btns"><a class="icon-btn sm ghost" href="#/scene/${esc(m.key)}?t=${m.t}" title="Open the scene at this frame">${icon("play")}Open</a>
+        <div class="btns"><a class="icon-btn sm ghost" href="#/scene/${esc(SP.at(m.key))}?t=${esc(m.t)}" title="Open the scene at this frame">${icon("play")}Open</a>
           <button class="icon-btn sm sq ghost" data-a="coll" title="Save this frame to a collection">${icon("images")}</button>
           <span class="gap"></span><button class="icon-btn sm sq ghost" data-a="rm" title="Delete the moment">${icon("trash-2")}</button></div></div></div>`);
     const img = $(".mo-frame img", el);
     if (img) img.onerror = () => { img.remove(); if (s) $(".mo-frame", el).prepend(thumb(s, { scrub: false })); };
     else if (s) $(".mo-frame", el).prepend(thumb(s, { scrub: false }));
-    $(".mo-frame", el).onclick = () => (location.hash = `#/scene/${m.key}?t=${m.t}`);
+    $(".mo-frame", el).onclick = () => (location.hash = `#/scene/${SP.at(m.key)}?t=${m.t}`);
     const ta = $("textarea", el);
     ta.oninput = () => { m.note = ta.value; debounced(`moment:${m.uid}`, () => send([{ op: "moment.update", uid: m.uid, patch: { note: ta.value.trim() } }])); };
     $('[data-a="coll"]', el).onclick = (e) => collectMenu(e.currentTarget, m.key, m.t);
@@ -2469,7 +2469,7 @@ function neighbour(key, dir) {
   if (i >= 0) return BY_KEY[viewOrder[i + dir]] || null;
   const f = FILMS[s.film]; return f.scenes[f.scenes.indexOf(s) + dir] || null;
 }
-const goScene = (s) => s && (location.hash = `#/scene/${s.key}`);
+const goScene = (s) => s && (location.hash = `#/scene/${SP.at(s.key)}`);
 // Esc with nothing of the app's own open to close: said once every listener has had it (a sheet that closes on Esc says so
 // with preventDefault), so a plug-in's panel can close on it ("sp:escape", core.js)
 let escNothing = null;
@@ -2668,10 +2668,10 @@ CR.sources.push(() => [
 ]);
 CR.sources.push(() => [
   ...window.SketchView.list([]).map((b) => ({ id: `lib.b.${b.name}`, title: b.name, sub: `Storyboard · ${b.scenes} scene${b.scenes === 1 ? "" : "s"}`, group: "Films", hash: `#/new/${encodeURIComponent(b.name)}`, thumb: b.picture })),
-  ...state.moments.map((m) => { const x = BY_KEY[m.key]; return { id: `lib.m.${m.uid}`, title: m.note || x?.title || m.key, sub: `${m.key} @ ${tsf(m.t)}`, group: "Moments", hash: `#/scene/${m.key}?t=${m.t}`, thumb: x && FILMS[x.film]?.file ? frameThumb(FILMS[x.film].file, m.t) : "" }; }),
+  ...state.moments.map((m) => { const x = BY_KEY[m.key]; return { id: `lib.m.${m.uid}`, title: m.note || x?.title || m.key, sub: `${m.key} @ ${tsf(m.t)}`, group: "Moments", hash: `#/scene/${SP.at(m.key)}?t=${m.t}`, thumb: x && FILMS[x.film]?.file ? frameThumb(FILMS[x.film].file, m.t) : "" }; }),
   ...L.films.map((f) => { const best = [...f.scenes].sort((a, b) => b.steal - a.steal)[0];
-    return { id: `lib.f.${f.slug}`, title: f.title, sub: `${f.brand} · ${f.scenes.length} scenes`, text: `${f.title} ${f.brand} ${f.category} ${f.summary || ""}`, group: "Films", hash: `#/film/${f.slug}`, thumb: best ? frameThumb(f.file, (best.start + best.end) / 2) : "" }; }),
-  ...SCENES.map((x) => ({ id: `lib.s.${x.key}`, title: x.title, sub: x.upload ? `Uploaded · ${x.upload.kind}` : x.own ? `${FILMS[x.film]?.title || ""} · beat ${x.own.n}` : `${FILMS[x.film]?.brand || ""} · ${tsf(x.start)}`, text: `${x.key} ${x.text}`, group: x.upload ? "Uploads" : x.own ? "Studio" : "Scenes", hash: `#/scene/${x.key}`, thumb: sceneThumb(x), video: !x.upload || x.upload.kind === "video" })),
+    return { id: `lib.f.${f.slug}`, title: f.title, sub: `${f.brand} · ${f.scenes.length} scenes`, text: `${f.title} ${f.brand} ${f.category} ${f.summary || ""}`, group: "Films", hash: `#/film/${SP.at(f.slug)}`, thumb: best ? frameThumb(f.file, (best.start + best.end) / 2) : "" }; }),
+  ...SCENES.map((x) => ({ id: `lib.s.${x.key}`, title: x.title, sub: x.upload ? `Uploaded · ${x.upload.kind}` : x.own ? `${FILMS[x.film]?.title || ""} · beat ${x.own.n}` : `${FILMS[x.film]?.brand || ""} · ${tsf(x.start)}`, text: `${x.key} ${x.text}`, group: x.upload ? "Uploads" : x.own ? "Studio" : "Scenes", hash: `#/scene/${SP.at(x.key)}`, thumb: sceneThumb(x), video: !x.upload || x.upload.kind === "video" })),
 ]);
 // typing in search can also filter the Library itself
 window.CR.filterLibrary = (q) => { ui.q = q.trim(); $("#q").value = ui.q; closeDetail(false); location.hash = "#/scenes" + (filtersToQuery() ? "?" + filtersToQuery() : ""); };
@@ -2813,7 +2813,7 @@ window.addEventListener("hashchange", () => {
 // ⌘-click or middle-click a card or an in-app link: open it in a new tab, staying where you are
 function tabTarget(e) {
   const a = e.target.closest?.('a[href^="#/"]'); if (a) return a.getAttribute("href");
-  const c = e.target.closest?.(".card[data-key], .pal-tile, .as-tile"); if (c?.dataset.key) return `#/scene/${c.dataset.key}`;
+  const c = e.target.closest?.(".card[data-key], .pal-tile, .as-tile"); if (c?.dataset.key) return `#/scene/${SP.at(c.dataset.key)}`;
   return null;
 }
 document.addEventListener("click", (e) => { if (!(e.metaKey || e.ctrlKey) || !tabs) return; const t = tabTarget(e); if (!t) return; e.preventDefault(); e.stopPropagation(); openTab(t, { background: true }); }, true);
@@ -3350,7 +3350,7 @@ function decorateMentions(root) {
     for (const m of t.matchAll(MENTION_RE)) {
       const x = mentioned(m[1]); if (!x) continue; hit = true;
       frag.append(t.slice(last, m.index));
-      const c = h(`<a class="mn-chip" href="${x.whole ? `#/film/${esc(x.film)}` : `#/scene/${esc(x.key)}`}" title="${esc(x.whole ? `The whole film: ${x.title}` : `${x.key}: ${x.title}`)}"><img alt="" src="${esc(sceneThumb(x))}"><span>${esc(mlabel(x))}</span></a>`);
+      const c = h(`<a class="mn-chip" href="${x.whole ? `#/film/${esc(SP.at(x.film))}` : `#/scene/${esc(SP.at(x.key))}`}" title="${esc(x.whole ? `The whole film: ${x.title}` : `${x.key}: ${x.title}`)}"><img alt="" src="${esc(sceneThumb(x))}"><span>${esc(mlabel(x))}</span></a>`);
       c.onclick = (ev) => ev.stopPropagation();
       frag.append(c); last = m.index + m[0].length;
     }

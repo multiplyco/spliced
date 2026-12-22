@@ -65,3 +65,25 @@ def uploads(root):
     with open(p, "w") as f:
         f.write(text(d))
     return made
+
+
+GOOD_PROFILE = {"name": "Acme", "about": "Ours", "palette": [{"hex": "#0E3B43", "name": "teal"}], "font": "Inter", "font_source": "google",
+                "text_font": "Inter", "text_font_source": "local", "type": "Big", "default": True, "from_film": "demo-one", "drafted": "2026-12-01",
+                "created": "2026-12-01T10:00:00", "updated": "2026-12-02T10:00:00", "scenes": ["demo-one/s01"], "rules": [{"text": "Never red", "kind": "never"}],
+                "motion": {"base": "soft", "from": "soft", "pace": 1.2, "bounce": 0.1, "stagger": 0.05, "idle": 0.5, "transition": ["cut"], "text": ["sharpen"]}}
+
+
+def profiles(root):
+    """A good profile ("acme", the default) and, beside it, one for each field of it holding each kind of thing it shouldn't:
+    {folder: (field, what it holds)}."""
+    store, made = os.path.join(root, "profiles"), {}
+    for i, (field, name, d) in enumerate(cases(GOOD_PROFILE)):
+        slug = f"odd-{i:04d}"
+        os.makedirs(os.path.join(store, slug))
+        with open(os.path.join(store, slug, "profile.json"), "w") as f:
+            f.write(text({**d, **({} if field == "default" else {"default": False}), **({} if field == "name" else {"name": f"Odd {i}"})}))   # (a name of its own)
+        made[slug] = (field, name)
+    os.makedirs(os.path.join(store, "acme"))
+    with open(os.path.join(store, "acme", "profile.json"), "w") as f:
+        json.dump(GOOD_PROFILE, f)
+    return made

@@ -83,6 +83,32 @@ class Ids(unittest.TestCase):
             r = self.run_in("import sys; sys.path.insert(0, sys.argv[1]); import build_library as b; print([x['slug'] for x in b.read_films()])")
             self.assertEqual(r.stdout.splitlines()[-1], "['demo-two']")
 
+    def test_a_film_s_beats_and_notes_and_the_boards(self):
+        def plan(d):
+            d["beats"].append({"id": ODD, "title": "Odd"})
+            d["pins"] = [{"id": "n1", "t": 1, "note": "Ours"}, {"id": ODD, "t": 1, "note": "Not a name"}]
+        sb = ("remotion", "src", "films", "demo", "storyboard.json")
+        with open(self.path(*sb)) as f:
+            beats = [b["id"] for b in json.load(f)["beats"]]
+        self.change(plan, *sb)
+
+        def state(d):
+            d["moments"] = [{"uid": "m1", "key": "demo-one/s01", "t": 1.5}, {"uid": "m2", "key": f"demo-one/{ODD}", "t": 1}, {"uid": "m3", "key": "demo-one/s01", "t": ODD}, {"uid": ODD, "key": "demo-one/s01", "t": 1}]
+            d["collections"] = {"Ours": {"items": [{"uid": "c1", "key": "@demo/b1"}, {"uid": "c2", "key": ODD}]}}
+            d["boards"] = {"Plan": {"items": [{"uid": "i1", "id": "demo-one/s01", "beat": "a"}, {"uid": "i2", "id": ODD, "beat": "b"}, {"uid": "i3", "id": None, "beat": "c"}]}}
+            d["reviews"] = {"demo-one/s01": {"fav": True}, ODD: {"fav": True}}
+        self.change(state, "library", "state.json")
+        r = self.run_in("""import json, sys
+sys.path.insert(0, sys.argv[1])
+import film, toolbox_state as ts
+p = film.remotion_film("demo"); st = ts.load(); s = ts.shown(st)
+print(json.dumps({"beats": [b["id"] for b in p["beats"]], "notes": [x["id"] for x in film.served_pins(p, film.pins("demo", p))], "moments": [m["uid"] for m in s["moments"]],
+    "coll": [x["key"] for x in s["collections"]["Ours"]["items"]], "board": [(i["id"], i["beat"]) for i in s["boards"]["Plan"]["items"]], "reviews": list(s["reviews"]),
+    "kept": len(st["moments"]) + len(st["boards"]["Plan"]["items"]) + len(st["reviews"])}))""")
+        got = json.loads(r.stdout.splitlines()[-1])
+        self.assertEqual(got, {"beats": beats, "notes": ["n1"], "moments": ["m1"], "coll": ["@demo/b1"], "board": [["demo-one/s01", "a"], ["", "b"], [None, "c"]],
+                               "reviews": ["demo-one/s01"], "kept": 9})
+
     def test_one_field_of_the_wrong_kind_never_hides_its_film(self):
         """Every field of a breakdown holding every kind of thing it shouldn't, each in a film of its own (odd_shapes.py): those the
         Library can't do without (its scenes, their times, a tag TAXONOMY.md doesn't know) leave that film out; the rest show it."""
@@ -123,6 +149,18 @@ print(json.dumps([[s["id"] for s in f["scenes"]], f["signature_moves"][0]["scene
         self.change(lambda d: d.update(duration="long", category=[]), "library", "references", "demo-one", "breakdown.json")
         r = self.run_in("import sys; sys.path.insert(0, sys.argv[1]); import build_library as b; print(b.read_breakdown(b.LIB + '/references/demo-one/breakdown.json', b.taxonomy(), strict=True)[1])")
         self.assertEqual(r.stdout.splitlines()[-1], str(["film: category isn't what it should be", "film: duration isn't what it should be"]))
+
+    def test_one_field_of_the_wrong_kind_never_hides_the_other_profiles(self):
+        """Every field of a profile.json holding every kind of thing it shouldn't, each in a profile of its own: the list still has
+        every one of them, the good one as it was, and what the server sends of them is JSON."""
+        names = odd_shapes.profiles(self.root)
+        got = json.loads(self.run_in("""import json, sys
+sys.path.insert(0, sys.argv[1])
+import profiles
+every = profiles.every()
+print(json.dumps({"slugs": [p["slug"] for p in every], "acme": profiles.get("acme"), "default": profiles.default(), "sent": len(json.dumps(every, allow_nan=False))}, allow_nan=False))""").stdout.splitlines()[-1])
+        self.assertEqual(set(got["slugs"]), {"acme", *names}, [names[x] for x in names if x not in got["slugs"]][:5])
+        self.assertEqual((got["acme"]["scenes"], got["acme"]["rules"], got["acme"]["motion"]["base"], got["acme"]["motion"]["pace"]), (["demo-one/s01"], odd_shapes.GOOD_PROFILE["rules"], "soft", 1.2))
 
     def test_a_name_a_person_would_give_is_still_listed(self):
         """Spaces, capitals, dots and letters of any language, and an accented letter in either form (one character, or the
@@ -183,8 +221,8 @@ print(json.dumps([[c for c in one if len({paths.is_id("a" + f, "x") for f in for
         """What the server reads when it starts and what the Library's first screen is made of, with one thing wrong at a time."""
         code = """import json, sys
 sys.path.insert(0, sys.argv[1])
-import paths, build_library as b, film, toolbox_state, uploads
-b.words("STYLES.md"); b.tag_definitions();
+import paths, build_library as b, film, toolbox_state, trash, uploads
+b.words("STYLES.md"); b.tag_definitions(); trash.notice("uploads", uploads.INDEX)
 print(json.dumps({"films": [b.film_entry(x)["slug"] for x in b.read_films()], "scenes": len(film.library()), "known": len(toolbox_state.known_scenes()), "uploads": uploads.items(), "brand": paths.BRAND}))"""
         bd, an, up, cfg = (("library", "references", "demo-one", "breakdown.json"), ("library", "references", "demo-one", "analysis.json"),
                            ("library", "uploads", "uploads.json"), ("spliced.json",))

@@ -49,7 +49,7 @@ function sourceLine(s) {
   const src = s.source || {};
   const ic = { spliced: "sparkles", github: "git-branch", "skills.sh": "globe", file: "file-text", computer: "monitor", made: "message-square", here: "folder", team: "cloud" }[src.kind] || "folder";
   const label = esc(src.label || "Added in this workspace");
-  const inner = src.url ? `<a href="${esc(src.url)}" target="_blank" rel="noopener noreferrer" title="Open where it came from">${label}</a>` : label;
+  const inner = SP.webUrl(src.url) ? `<a href="${esc(src.url)}" target="_blank" rel="noopener noreferrer" title="Open where it came from">${label}</a>` : label;
   return `<span class="sk-meta" title="Where it came from">${icon(ic)}${inner}</span>`;
 }
 const scriptsLine = (s) => s.scripts?.length
@@ -154,12 +154,12 @@ function card(s, { act, onOpen } = {}) {
 function moreMenu(anchor, s) {
   const items = [{ value: "open", html: `${icon("file-text")}<span>Open</span>` }];
   if (SP.allows("finder")) items.push({ value: "finder", html: `${icon("folder-open")}<span>Show in Finder</span>` });
-  if (s.source?.url) items.push({ value: "web", html: `${icon("external-link")}<span>Open where it came from</span>` });
+  if (SP.webUrl(s.source?.url)) items.push({ value: "web", html: `${icon("external-link")}<span>Open where it came from</span>` });
   if (!s.builtin) items.push({ value: "remove", html: `${icon("trash-2")}<span>Remove</span>`, danger: true, sep: true });
   window.CR.menu(anchor, items, (v) => {
     if (v === "open") detail(s.name);
     else if (v === "finder") reveal(s.path);
-    else if (v === "web") window.open(s.source.url, "_blank", "noopener");
+    else if (v === "web") window.open(SP.webUrl(s.source.url), "_blank", "noopener");
     else if (v === "remove") remove(s);
   });
 }
@@ -328,7 +328,7 @@ function confirmInstall(j) {
   const ok = j.skills.filter((s) => !s.problem), many = j.skills.length > 1;
   const title = many ? `Install skills from ${j.source.label}` : `Install ${j.skills[0].title}?`;
   const extra = note("install", ok.map((s) => s.name));
-  const src = j.source.url ? `<a href="${esc(j.source.url)}" target="_blank" rel="noopener noreferrer" title="Look at it where it came from">${esc(j.source.label)}</a>` : esc(j.source.label);
+  const src = SP.webUrl(j.source.url) ? `<a href="${esc(j.source.url)}" target="_blank" rel="noopener noreferrer" title="Look at it where it came from">${esc(j.source.label)}</a>` : esc(j.source.label);
   const { el, close } = sheet(title, `<p class="sk-from">${icon({ github: "git-branch", "skills.sh": "globe", file: "file-text", computer: "monitor" }[j.source.kind] || "folder")}From ${src}</p>
     <div class="sk-pick">${j.skills.map((s) => `<label class="sk-row ${s.problem ? "bad" : ""}">${many ? `<input type="checkbox" data-n="${esc(s.name)}" ${s.problem ? "disabled" : ok.length <= 3 ? "checked" : ""} title="Install ${esc(s.title)}">` : ""}${avatar(s.name, 28)}<div><b>${esc(s.title)}</b><span>${esc(s.problem || s.description || "No description: its SKILL.md doesn't say what it does.")}</span>
       <span class="sk-facts">${s.count} file${s.count === 1 ? "" : "s"}${s.scripts.length ? ` · <em title="${esc(s.scripts.join(", "))}">${icon("terminal")}${s.scripts.length} script${s.scripts.length === 1 ? "" : "s"} ${esc(SP.ai)} may run: ${esc(s.scripts.slice(0, 3).join(", "))}${s.scripts.length > 3 ? "…" : ""}</em>` : " · no scripts"}${s.exists ? ` · <em>a skill of this name is here: it will be replaced, and the old one kept</em>` : ""}</span></div>
@@ -363,7 +363,7 @@ async function staged(j, s) {
   // the source's own page for the words
   const { el } = sheet(s.title, `<p class="sk-from">${esc(s.where && s.where !== "." ? s.where : j.source.label)}</p><p class="sk-lead2">${esc(s.description || "No description.")}</p>
     <h4>Files</h4><ul class="sk-files">${s.files.map((f) => `<li class="${s.scripts.includes(f) ? "run" : ""}">${s.scripts.includes(f) ? icon("terminal") : icon("file-text")}${esc(f)}</li>`).join("")}${s.count > s.files.length ? `<li>and ${s.count - s.files.length} more</li>` : ""}</ul>
-    ${j.source.url ? `<p><a class="sk-link" href="${esc(j.source.url)}${s.where && s.where !== "." && !/\/tree\//.test(j.source.url) ? `/tree/HEAD/${esc(s.where)}` : ""}" target="_blank" rel="noopener noreferrer" title="Read it on GitHub">${icon("external-link")}Read it on GitHub</a></p>` : ""}`, { wide: true });
+    ${SP.webUrl(j.source.url) ? `<p><a class="sk-link" href="${esc(j.source.url)}${s.where && s.where !== "." && !/\/tree\//.test(j.source.url) ? `/tree/HEAD/${esc(s.where)}` : ""}" target="_blank" rel="noopener noreferrer" title="Read it on GitHub">${icon("external-link")}Read it on GitHub</a></p>` : ""}`, { wide: true });
   return el;
 }
 

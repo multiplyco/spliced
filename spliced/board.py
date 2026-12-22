@@ -42,7 +42,7 @@ picks up the file within ~2s). SPLICED_OFFLINE=1 forces the file path.
   spliced board show-in-app "Areas launch v1" | film/s05 [--note "..."]   point the open app at it
   spliced board apply ops.json | -                      a batch of operations (see toolbox_state.py)
 """
-import argparse, json, os, sys, urllib.error, urllib.parse, urllib.request
+import argparse, json, os, subprocess, sys, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosted
@@ -322,6 +322,13 @@ def scene(key):
         print(f"review: {r}")
     for k in ("on_screen", "how_it_moves", "recreate"):
         print(f"\n{k.replace('_', ' ').capitalize()}: {s.get(k, '')}")
+    try:   # made by film.py, which has the packages a picture needs
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cli.py"), "film", "strip", key], capture_output=True, text=True, timeout=120)
+        said = r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        said = ""
+    if said:
+        print("\nIn motion, frame by frame (open it): " + said)
 
 
 def main():

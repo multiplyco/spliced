@@ -112,9 +112,10 @@ function exactLine(x) {
   const spot = x.x != null && x.y != null ? `, at ${Math.round(x.x * 100)}% across and ${Math.round(x.y * 100)}% down` : "";
   return `- [${x.id}] ${b ? `scene ${b.n} "${b.title}", ` : ""}${at}${v ? ` in v${v}` : x.render ? ` in ${x.render}` : ""}${spot}${b && locked(b) ? " (this scene is locked: ask before changing it)" : ""}: ${x.note}${(x.replies || []).map((r) => `\n  - ${r.by === "person" ? "the person" : "you"} replied: ${r.text || r.note || ""}`).join("")}`;
 }
+const skill = () => (P.engine === "remotion" ? "/make-film" : "/make-film-hf");   // the skill of the engine this film is made with
 const plugged = (slot) => SP.slots(slot).map((fn) => { try { return String(fn(P) || "").trim(); } catch (e) { console.error(e); return ""; } }).filter(Boolean);
 function styleLine() {
-  const own = !P.style ? "" : P.style === "none" ? "Made in no profile: each scene recreates its reference as it is (the make-film skill's \"A study of one film\")."
+  const own = !P.style ? "" : P.style === "none" ? "Made in no profile: each scene recreates its reference as it is (\"" + (P.engine === "remotion" ? "A study of one film" : "A film from a reference") + "\" in the film skill)."
     : `Made in the profile ${window.Profiles?.get(P.style)?.name || P.style}: read \`${SP.cmd("profile", "show", P.style)}\` first. If a note states a lasting preference rather than a fix for one frame, offer to keep it: \`${SP.cmd("profile", "learn", P.style, `"<the rule>"`)} --from "${P.slug} note <id>"\`.`;
   return [...plugged("build.prompt"), own].filter(Boolean).join(" ");
 }
@@ -125,7 +126,7 @@ function notesPrompt(ids) {
   const script = P.beats.filter((b) => picked(`words:${b.id}`)).flatMap(scriptLines), sounds = soundNotes().filter(([k]) => picked(`sound:${k}`)).map(([, v]) => `- ${v.label || v.kind || "sound"}${v.start != null ? ` at ${tsf(v.start)}` : ""}: ${v.note}`);
   const n = list.length + beatNotes.length + script.length + sounds.length;
   return [
-    `/make-film Notes on "${P.title}" (${P.dir}/)${R && !R.live ? `, from ${R.name}` : ""}: ${n} note${n === 1 ? "" : "s"} to work through. Leave the rest as it is.`, "",
+    `${skill()} Notes on "${P.title}" (${P.dir}/)${R && !R.live ? `, from ${R.name}` : ""}: ${n} note${n === 1 ? "" : "s"} to work through. Leave the rest as it is.`, "",
     ...(list.length ? ["Notes on the film, each at its exact moment (film time; the spot is on the picture):", ...list.map(exactLine), ""] : []),
     ...beatNotes.map((b) => `- scene ${b.n} \`${b.id}\` "${b.title}": ${b.review}`), ...(beatNotes.length ? [""] : []),
     ...(script.length ? ["Script changes (the plan says one thing, the film another):", ...script, ""] : []),
@@ -153,8 +154,8 @@ function scenePrompt(b) {
   const when = a == null ? "" : `, film time ${tsf(a)} to ${tsf(e)}`;
   const mark = `${SP.cmd("film")} mark ${P.slug} ${b.id} review${fixing ? ' --done "<what you changed>"' : ""}`;
   return [
-    fixing ? `/make-film Notes on scene ${b.n} of ${P.beats.length}, "${b.title}", in ${whereIs(b)}${when}${R && !R.live ? `, seen in ${R.name}` : ""}${b.review ? `:\n\n${b.review}` : "."}`
-      : `/make-film Build scene ${b.n} of ${P.beats.length}, "${b.title}", in ${whereIs(b)}${when}.`,
+    fixing ? `${skill()} Notes on scene ${b.n} of ${P.beats.length}, "${b.title}", in ${whereIs(b)}${when}${R && !R.live ? `, seen in ${R.name}` : ""}${b.review ? `:\n\n${b.review}` : "."}`
+      : `${skill()} Build scene ${b.n} of ${P.beats.length}, "${b.title}", in ${whereIs(b)}${when}.`,
     locked(b) && `This scene is locked: ask the person before changing it.`,
     styleLine(),
     `Read the whole plan first (${P.storyboard}) so this scene picks up from ${prev ? `scene ${prev.n} "${prev.title}"` : "the opening frame"} and hands off into ${next ? `scene ${next.n} "${next.title}"` : "the end"}. Leave the other scenes as they are.`,
@@ -172,8 +173,8 @@ function scenePrompt(b) {
     scriptLines(b).length && `Script changes (the plan says one thing, the film another):\n${scriptLines(b).join("\n")}`,
     b.log?.length && `Earlier notes on this scene:\n${b.log.map((l) => `- ${l.at || ""}${l.render ? ` (${l.render})` : ""}: "${l.note}" -> ${l.done}`).join("\n")}`,
     P.engine === "remotion"
-      ? `Work loop: \`${SP.cmd("film")} mark ${P.slug} ${b.id} wip\`, build it, \`${SP.cmd("film")} render ${P.slug} --beat ${b.id}\`, then \`${SP.cmd("film")} sheet ${P.slug} --beat ${b.id}\` and look at the sheet (plan, reference and render side by side). When the scene matches its plan: \`${mark}\`.`
-      : `Render as the project's AGENTS.md says, check it with \`${SP.cmd("film")} sheet ${P.slug} --beat ${b.id}\` (plan and render side by side), then \`${mark}\`.`,
+      ? `Work loop: \`${SP.cmd("film")} mark ${P.slug} ${b.id} wip\`, build it, \`${SP.cmd("film")} render ${P.slug} --beat ${b.id}\`, and do what the render says: it puts the scene under its reference, to compare and fix. Then: \`${mark}\`.`
+      : `\`${SP.cmd("film")} render ${P.slug} --beat ${b.id}\`, and do what the render says: it puts the scene under its reference, to compare and fix. Then: \`${mark}\`.`,
   ].filter(Boolean).join("\n\n");
 }
 async function markSent(ids) {
@@ -1547,7 +1548,7 @@ function sideNotes(body) {
   $('[data-a="copy"]', foot).onclick = async () => { await copy(notesPrompt(), `Copied ${all} note${all === 1 ? "" : "s"}. Paste ${all === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(w.map((x) => x.id)); };
   body.append(foot);
 }
-const listenPrompt = () => `/make-film Work through my notes on "${P.title}" (${P.dir}/) as I add them in Spliced. Notes are in auto mode: fix the open ones now (\`${SP.cmd("film")} status ${P.slug}\`), then run \`${SP.cmd("film")} watch ${P.slug} --by "<what you are and where, like Claude Code in Terminal>"\` in the background and pick up the next notes each time it returns.`;
+const listenPrompt = () => `${skill()} Work through my notes on "${P.title}" (${P.dir}/) as I add them in Spliced. Notes are in auto mode: fix the open ones now (\`${SP.cmd("film")} status ${P.slug}\`), then run \`${SP.cmd("film")} watch ${P.slug} --by "<what you are and where, like Claude Code in Terminal>"\` in the background and pick up the next notes each time it returns.`;
 async function setNotesMode(m) {
   if (!P || (P.notes_mode || "auto") === m) return;
   try { Object.assign(P, await call(prodUrl(P.slug), { method: "PATCH", body: JSON.stringify({ notes_mode: m }) })); paintNotes(); toast(m === "auto" ? "Auto: an AI working on this film picks up notes as you add them" : "Manual: notes wait for you to copy them"); }

@@ -213,7 +213,7 @@ def check(fresh=False):
         away = [c for c in paths.APP_CODE if c not in here]
         add("app-code", "make", "Your app's real code", "missing" if gone else "ok" if paths.APP_CODE else "off",
             (f"{', '.join(gone)} isn't on this machine" if gone else ", ".join(here) + (f" ({', '.join(away)} isn't on this machine)" if away else "") if here else f"Not set. {gh}"),
-            "The film's UI is rebuilt from the components, styles and copy that really ship, not from memory or a screenshot",
+            "The film's UI is rebuilt from the components, styles and copy that really ship, never from memory. When your AI can't read them, it uses what is in the project and says what is missing",
             ("Clone it, or correct \"app\": {\"code\"} in spliced.json" if gone else
              'spliced.json: "app": {"code": "~/code/your-app"} (a folder on this machine, or a GitHub address your AI can read)'), optional=not gone)
 

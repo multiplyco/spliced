@@ -74,8 +74,9 @@ Every screen of the product in a film is its real UI, rebuilt as components: sha
 on its own, and labels and data can be set to tell the beat.
 
 1. **Read the product's code, don't invent.** Where it is comes from `spliced.json` (`"app": {"code": ...}`); read
-   it without changing the checkout (`git show origin/main:<path>`). Take the views, the components and the design
-   tokens (colours, radii, type) from there. Logos come from the product's own SVGs, never retyped.
+   it without changing the checkout (`git show origin/main:<path>`). Take the views, components and design tokens
+   from there. If you can't read it, use what is in the project, say what is missing, and tell the person they can put
+   the code or screenshots in the project. Logos come from the product's own SVGs, never retyped.
 2. **Real labels and states, fictional data.** Keep one fictional cast across a project's films. Never real customer
    data.
 3. **Simplify to the concept.** Keep only the chrome a viewer needs to recognise the product; one prompt, one tile,

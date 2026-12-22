@@ -359,7 +359,7 @@ function aiPanel(body) {
 function profileLine() {
   const P = window.Profiles, r = P.resolve(board().style || ""), p = r !== P.NONE && P.get(r);
   return p ? `Profile: ${p.name}. Make it in this profile: read \`${SP.cmd("profile", "show", r)}\` first. Its look, its motion (built on \`${p.motion.base}\`) and its rules win over the kit's defaults.`
-    : "Profile: none chosen. Ask me what it should look like, or follow the look of the scenes it borrows.";
+    : "Profile: none chosen. Follow the look of the scenes it borrows; with none, choose one and say what you chose.";
 }
 const skill = () => ((window.SPLICED || {}).engine === "hyperframes" ? "/make-film-hf" : "/make-film");
 const q = SP.q;
@@ -381,7 +381,7 @@ function buildPrompt(film, title_) {
   return [
     `${skill()} Build the film ${JSON.stringify(title_)} (${film.dir}/) from its storyboard. I have laid it out in Spliced: build the first version, one beat per scene, in this order.`,
     plan(),
-    `Time the scenes yourself. A scene that borrows one follows its look and motion (\`${SP.cmd("board")} scene <film/sNN>\`). \`${SP.cmd("film")} context ${film.slug}\` has the plan scene by scene.`,
+    `Time the scenes yourself. A scene that borrows one follows its motion, and its look when no profile is chosen (\`${SP.cmd("board")} scene <film/sNN>\`). \`${SP.cmd("film")} context ${film.slug}\` has the plan scene by scene.`,
     profileLine(),
   ].join("\n\n");
 }

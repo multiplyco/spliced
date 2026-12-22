@@ -42,9 +42,9 @@ const name = (v) => { const r = resolve(v); return r === NONE ? "No profile" : g
 /** What a prompt says about the profile it is made in. many: a board (several references) rather than one film or scene. */
 function line(v, { many = false } = {}) {
   const r = resolve(v);
-  if (r === NONE) return `Profile: none. Recreate what ${many ? "each referenced scene" : "the reference"} shows, in its own look: its framing, palette, type, copy and motion as they are. Don't move it into a profile or house style; follow "A study of one film" in the make-film skill${many ? ", beat by beat" : ""}.`;
+  if (r === NONE) return `Profile: none. Recreate what ${many ? "each referenced scene" : "the reference"} shows, in its own look: its framing, palette, type, copy and motion as they are. Don't move it into a profile or house style; follow "${window.SPLICED?.engine === "hyperframes" ? "A film from a reference" : "A study of one film"}" in the film skill${many ? ", beat by beat" : ""}.`;
   const p = get(r);
-  return `Profile: ${p.name}. Make it in this profile: read \`${SP.cmd("profile", "show", r)}\` first. Its look, its motion (built on \`${p.motion.base}\`) and its rules win over the kit's defaults. Recreate the referenced ${many ? "scenes'" : "scene's"} choreography inside it: borrow the move, not the reference's look.`;
+  return `Profile: ${p.name}. Make it in this profile: read \`${SP.cmd("profile", "show", r)}\` first. Its look, its motion (built on \`${p.motion.base}\`) and its rules win over the kit's defaults. Recreate the referenced ${many ? "scenes'" : "scene's"} choreography inside it: borrow the move, not the reference's look, unless I ask you to match it.`;
 }
 
 const remembered = (ctx, fallback) => localStorage.getItem(`cr.profileFor.${ctx}`) ?? fallback;

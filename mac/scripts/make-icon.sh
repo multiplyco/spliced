@@ -4,13 +4,17 @@
 #   mac/scripts/make-icon.sh spliced/web/brand/splice-appicon-ink.svg mac/Resources/AppIcon.icns
 #
 # The artwork sits on Apple's icon grid: the rounded square 824 of 1024 wide, centred a little high, with the soft
-# shadow macOS icons have. Chrome draws it (headless, transparent background), sips makes each size, iconutil packs.
+# shadow macOS icons have. Playwright's own Chromium draws it (headless, transparent background), or the browser CHROME
+# names, never the installed Chrome by itself; sips makes each size, iconutil packs.
 set -eu
 svg=$1
 out=$2
-chrome=${CHROME:-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}
+chrome=${CHROME:-}
+if [ -z "$chrome" ]; then   # the newest one Playwright has here
+  chrome=$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/Library/Caches/ms-playwright}" -maxdepth 3 -type f -name chrome-headless-shell 2>/dev/null | sort -V | tail -n 1)
+fi
 [ -f "$svg" ] || { echo "No such picture: $svg" >&2; exit 1; }
-[ -x "$chrome" ] || { echo "This needs Google Chrome (or CHROME=<path to a Chrome-family browser>)." >&2; exit 1; }
+[ -x "$chrome" ] || { echo "No browser to draw with. Get Playwright's: uv run --with playwright python -m playwright install chromium (or set CHROME=<path to a Chrome-family browser>)" >&2; exit 1; }
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

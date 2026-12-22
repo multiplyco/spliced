@@ -1,5 +1,5 @@
 """No browser the repo starts, for a test, a picture or a website read, may ask for the person's keychain."""
-import ast, os, re, subprocess, unittest, warnings
+import ast, os, re, subprocess, tempfile, unittest, warnings
 
 import support
 from own_browser import own_browser
@@ -69,6 +69,50 @@ class BrowserFlags(unittest.TestCase):
         sh = '# --headless in a comment\n"$c" --headless=new \\\n  --use-mock-keychain{} "$f"\nls\n'
         self.assertEqual([(line, len(FLAGS - said)) for line, said in shell_launches(sh.format(""))], [(2, 1)])
         self.assertEqual([len(FLAGS - said) for _, said in shell_launches(sh.format(" --password-store=basic"))], [0])
+
+    def test_the_example_films_frames_take_the_installed_chrome_only_as_a_fallback(self):
+        with open(os.path.join(support.REPO, "starter", "films", "splice-explainer", "src", "demo_frames.py"), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        calls = lambda node: [n for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "launch"]
+        late = {id(c) for h in ast.walk(tree) if isinstance(h, ast.ExceptHandler) for c in calls(h)}
+        installed = [c for c in calls(tree) if {k.arg for k in c.keywords} & {"channel", "executable_path"}]
+        self.assertTrue([c for c in calls(tree) if id(c) not in late], "Playwright's own Chromium is tried first")
+        self.assertEqual([c.lineno for c in installed if id(c) not in late], [], "the installed Chrome is tried before Playwright's own Chromium")
+
+    @unittest.skipUnless(os.name == "posix", "a shell script")
+    def test_the_icon_script_never_reaches_for_the_installed_chrome(self):
+        script = os.path.join(support.REPO, "mac", "scripts", "make-icon.sh")
+        with open(script, encoding="utf-8") as f:   # (looked for first: below, it is run)
+            self.assertNotRegex(f.read(), r"/Applications|Google Chrome", "the installed Chrome is only for a person to name, in CHROME")
+        with tempfile.TemporaryDirectory() as tmp:
+            svg, out, ran = (os.path.join(tmp, n) for n in ("a.svg", "a.icns", "ran"))
+            open(svg, "w").close()
+            env = {**{k: v for k, v in os.environ.items() if k != "CHROME"}, "PLAYWRIGHT_BROWSERS_PATH": os.path.join(tmp, "none")}
+            go = lambda **more: subprocess.run(["sh", script, svg, out], env={**env, **more}, capture_output=True, text=True, timeout=30)
+            r = go()
+            self.assertEqual((r.returncode, len(r.stderr.strip().splitlines())), (1, 1), r.stderr)
+            self.assertIn("playwright install chromium", r.stderr)
+
+            def stand(*at):   # says which one ran, and draws nothing: the script stops there
+                p = os.path.join(tmp, *at)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w") as f:
+                    f.write(f'#!/bin/sh\necho "$0" "$@" > "{ran}"\nexit 1\n')
+                os.chmod(p, 0o755)
+                return p
+
+            def which():
+                with open(ran) as f:
+                    return f.read().split()
+            for n in ("999", "1260"):
+                stand("pw", f"chromium_headless_shell-{n}", "shell", "chrome-headless-shell")
+            pw = os.path.join(tmp, "pw")
+            go(PLAYWRIGHT_BROWSERS_PATH=pw)
+            self.assertEqual(which()[0], os.path.join(pw, "chromium_headless_shell-1260", "shell", "chrome-headless-shell"))
+            self.assertLessEqual(FLAGS, set(which()))
+            own = stand("mine")
+            go(PLAYWRIGHT_BROWSERS_PATH=pw, CHROME=own)
+            self.assertEqual(which()[0], own)
 
     def test_the_tests_browser_is_started_with_them(self):
         got = {}

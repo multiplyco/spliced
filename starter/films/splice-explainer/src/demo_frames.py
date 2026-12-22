@@ -84,10 +84,12 @@ def main(out):
     os.makedirs(out, exist_ok=True)
     flags = ["--use-mock-keychain", "--password-store=basic"]   # never the keychain of whoever runs this
     with sync_playwright() as p:
-        try:
-            b = p.chromium.launch(channel="chrome", args=flags)
-        except Exception:
+        try:   # Playwright's own Chromium (playwright install chromium); the installed Chrome only when that isn't there
             b = p.chromium.launch(args=flags)
+        except Exception as e:
+            if "Executable doesn't exist" not in str(e):
+                raise
+            b = p.chromium.launch(channel="chrome", args=flags)
         page = b.new_page(viewport={"width": W, "height": H})
         page.set_content(PAGE)
 

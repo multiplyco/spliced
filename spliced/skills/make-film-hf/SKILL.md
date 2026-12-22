@@ -9,7 +9,7 @@ A HyperFrames film is a web page rendered frame by frame. There are two ways to 
 
 - **In code (the way to make a film):** you write each beat as a composition, built on Spliced's film kit in the
   film's `kit/`: the profile's motion (`Spliced.motion`), its look (`Spliced.look`) and 3D (`Spliced.three`). Anything
-  code can draw: rebuilt product UI, kinetic type, charts, SVG, canvas, a whole 3D world. Spliced keeps the kit and the
+  code can draw: rebuilt product UI, kinetic type, charts, SVG, canvas, 3D. Spliced keeps the kit and the
   page's `<head>` current; you own everything else.
 - **As a plan (`film.json`):** a list of kit scenes Spliced turns into the film. Quick for a draft, and the way to make
   one film many times with variables (`film guide variables`). Its scenes are fixed kinds; for anything else, write
@@ -17,8 +17,8 @@ A HyperFrames film is a web page rendered frame by frame. There are two ways to 
 
 Make a film in code unless the person asks for a quick draft or a batch, or the film already has a `film.json`.
 
-(If `spliced` isn't on the PATH, use the command the project's `AGENTS.md` names, for example `npx -y <package>`. Over
-MCP the same commands are tools: film_kit, film_render and so on.)
+(If `spliced` isn't on the PATH, use the command the project's `AGENTS.md` names. Over MCP these are
+tools: film_kit, film_render.)
 
 **Read only what you need, when you need it.** `spliced film guide <topic>` gives one short section: `code` (the page, a
 beat and the kit), `3d`, `motion`, `craft <section>`, `sound <section>`, `check <code>`, `revise`, and for
@@ -69,9 +69,10 @@ and the root's `data-duration` the film's length. Take the next beat, mark it wi
 render says: it shows the beat under its reference, to fix what differs.
 - **Motion comes from the profile.** `M.words`, `M.enter`, `M.tween(..., role)`, `M.count`, `M.camera`,
   `M.change`; in frame code `M.at(role, t, start)`. No hand-written eases or durations.
+- **Words on screen**: `Spliced.words("<beat>.title", "Line")`, so the person can edit them.
 - **Every frame renders on its own.** Everything moves on the beat's paused timeline, or is drawn from its time.
 - **3D** is `Spliced.three` (`film guide 3d`): models from Blender (`spliced model <file>` says their parts and clips),
-  SVGs made solid, finishes, camera shots. One stage can be a whole world, and a film can be 3D throughout.
+  SVGs made solid, finishes, camera shots. One stage can be a whole world, or the whole film.
 - **Pictures, clips, models, music** are files in the film's folder (`assets/...`). No URLs: put the file there first
   (generated: `spliced make`; stock: `spliced stock`; the person's own: ask, or `spliced uploads`).
 

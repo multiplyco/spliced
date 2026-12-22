@@ -12,6 +12,7 @@
 //   M.count(tl, "#stat", 42, 1.0, { suffix: "%" });
 //   M.camera(tl, "#shot", { scale: 1 }, { scale: 1.06 }, 0, 4);
 //   M.tween(tl, "#bar", { scaleX: 0 }, { scaleX: 1 }, 1.4, "emphasis");
+//   el.textContent = Spliced.words("open.title", "One place");   // words the person can change in the app
 //   const k = M.at("camera", t, 0.5, 3);                 // in frame code (3D, canvas): eased 0..1 at time t
 //
 // Spliced.look is the profile's colours, typefaces and logo; Spliced.three(fn) loads the kit's 3D (kit/3d.js).
@@ -42,6 +43,12 @@
       safe = { top: m, right: m, bottom: m, left: m };
     }
     return { w, h, vertical: h > w, safe, minText: Math.round(Math.min(w, h) * 0.04) };
+  };
+  /** A line of the film's own words, by name ("<beat>.<name>"). The person can change it in the app: theirs shows in place of
+   * the text it was written over, until the text here is another one. A plain string: set it with textContent. */
+  S.words = (key, text) => {
+    const w = (window.SPLICED_WORDS || {})[key];
+    return w && w.from === text ? w.to : text;
   };
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const role = (r) => P.roles[r] || P.roles.move;

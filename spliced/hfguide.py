@@ -247,6 +247,8 @@ Layout
 The kit
 - Spliced.look: bg, fg, accent, muted, font, textFont, logo, colors.<name> (the profile's palette, by name). Colours
   and typefaces come from here, never typed in.
+- Spliced.words("<beat>.<name>", "The line"): every line on screen, so the person can change it in the app. The line is a plain
+  string in the call, set with textContent. One they changed is in words.json and shows until you change the line here.
 - Spliced.motion (M): never write an ease or a duration; ask for a role (enter, exit, move, ui, emphasis, camera,
   textReveal) and the profile decides.
     M.words(tl, el, at)                         a line's words, in the profile's word style

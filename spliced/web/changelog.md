@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Change words and lengths in films written as code
 Change words and scene lengths yourself
 A note names what you clicked
 Your AI sees how a scene moves
@@ -35,6 +36,17 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Change words and lengths in films written as code
+2026-12-22
+*The Words boxes and the scene edges now work in most new HyperFrames films too.*
+
+New HyperFrames films are usually written as code, and until now their words were a note for your AI. Your AI now writes the words on
+screen so that each has a box in the **Words** panel: type, and the live preview shows it. Drag a scene's right edge to change its length.
+⌘Z takes either back, and your AI is told what to keep.
+
+Words your AI wrote straight into the code are still a note, and so are lengths in a film that keeps its own timing: the scene says so.
+For a film you already have, ask your AI to move its words to the kit.
+
 ## Change words and scene lengths yourself
 2026-12-22
 *Fix a word or trim a scene in Studio, see it at once, and undo it.*
@@ -46,7 +58,7 @@ music under the whole film stays where it is, and Spliced tells you what no long
 ![A scene made longer by hand, with what that means for the music](changelog/by-hand.jpg)
 
 ⌘Z takes back your own changes one at a time, also after you close the film, and never a change your AI made. Your AI is told what you
-changed, so it keeps it. In a film written as code, changed words are still a note for your AI.
+changed, so it keeps it.
 
 ## A note names what you clicked
 2026-12-22

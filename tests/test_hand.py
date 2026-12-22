@@ -132,7 +132,7 @@ class Hand(unittest.TestCase):
         with open(os.path.join(self.d, "index.html"), "w") as f:
             f.write("<html>by hand</html>")
         self.assertNotIn("hand", film.hf_film("planned"))
-        self.refused("written from a plan", lambda: self.words("open", "subtitle", "x"))
+        self.refused("Nothing in this film", lambda: self.words("open", "subtitle", "x"))
 
     # ---- lengths
     def test_a_longer_scene_moves_what_comes_after_and_says_what_no_longer_fits(self):

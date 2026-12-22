@@ -9,7 +9,8 @@ serves only from inside one film's folder, so the kit lives in each film:
                    code) and Spliced.three(fn), which loads kit/3d.js. The package's hfkit/motion.js
   kit/3d.js        three.js on the film's clock: stages, models from Blender, SVGs made solid, finishes, shots. The
                    package's hfkit/3d.js, with the film kit's look.json (finishes and lights, shared with Remotion)
-  kit/profile.js   the film's profile as code: its motion as GSAP eases, its colours, typefaces and logo. Written again
+  kit/profile.js   the film's profile as code: its motion as GSAP eases, its colours, typefaces and logo, and the words a
+                   person changed by hand (words.json, handcode.py). Written again
                    from the profile every time (film kit, and before a render), never edited
   index.html       a block in <head> between <!-- spliced:kit --> markers: GSAP, the profile's fonts, the kit's
                    scripts, and the import map for three.js (pinned, every file by its hash) and "spliced/" -> kit/
@@ -50,6 +51,27 @@ def managed():
             text = text.replace("/*LOOK*/ {}", json.dumps(look(), separators=(",", ":")), 1)
         out[name] = text
     return out
+
+
+def words(film_dir):
+    """The words a person changed by hand in a film written as code (words.json, handcode.py): {key: {from, to}}, only what
+    is one. The page gets them with the profile, and Spliced.words puts each in place of the text it was written over."""
+    try:
+        with open(os.path.join(film_dir, "words.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return {k: {"from": v["from"], "to": v["to"]} for k, v in got.items() if re.fullmatch(r"[a-z][a-z0-9-]{0,39}\.[a-z][a-z0-9_-]{0,39}", k)
+            and isinstance(v, dict) and all(isinstance(v.get(x), str) for x in ("from", "to"))} if isinstance(got, dict) else {}
+
+
+WORDS = "window.SPLICED_WORDS = "
+
+
+def with_words(js, said):
+    """kit/profile.js with these words in it: one line at its end, as data (nothing in it can end the script)."""
+    js = "".join(x for x in js.splitlines(True) if not x.startswith(WORDS))
+    return js + (WORDS + json.dumps(said, separators=(",", ":")).replace("<", "\\u003c") + ";\n" if said else "")
 
 
 def profile_js(profile, name=""):
@@ -126,6 +148,7 @@ def starter_index(fmt, title, block, first="open", beats=None):
 
 def starter_beat(fmt, first="open", heading="A first beat", line="Words arrive in the profile's own style."):
     w, h = fmt.split("x")
+    js = lambda s: json.dumps(" ".join(s.split()), ensure_ascii=False).replace("<", "\\u003c")
     return f"""<!doctype html>
 <html>
   <body>
@@ -137,13 +160,15 @@ def starter_beat(fmt, first="open", heading="A first beat", line="Words arrive i
         #root p {{ font-size: {round(int(min(w, h, key=int)) * 0.035)}px; color: var(--muted); margin: 0.6em 0 0; }}
       </style>
       <div id="root" data-composition-id="{first}" data-width="{w}" data-height="{h}">
-        <h1 id="title">{hf.esc(heading)}</h1>
-        <p id="line">{hf.esc(line)}</p>
+        <h1 id="title"></h1>
+        <p id="line"></p>
       </div>
       <script>
         (() => {{
           const L = Spliced.look, M = Spliced.motion, root = document.querySelector('[data-composition-id="{first}"]');
           for (const [k, v] of Object.entries({{ bg: L.bg, fg: L.fg, muted: L.muted, accent: L.accent, font: L.font }})) root.style.setProperty("--" + k, v);
+          root.querySelector("#title").textContent = Spliced.words("{first}.title", {js(heading)});
+          root.querySelector("#line").textContent = Spliced.words("{first}.line", {js(line)});
           const tl = gsap.timeline({{ paused: true }});
           M.words(tl, root.querySelector("#title"), 0.05);
           M.enter(tl, root.querySelector("#line"), 0.6, {{ move: "rise" }});
@@ -246,7 +271,7 @@ def write_files(film_dir, profile, name="", force=False):
             continue
         hf._write(p, text)
         wrote.append(f"kit/{fname}")
-    pj = profile_js(profile, name)
+    pj = with_words(profile_js(profile, name), words(film_dir))
     p = os.path.join(kit, "profile.js")
     try:
         with open(p, encoding="utf-8") as f:

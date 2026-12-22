@@ -303,7 +303,7 @@ class Code(unittest.TestCase):
             code = f"import handcode as h\nn = {n}\nfor a, b in {odd!r}:\n    x = a + b * n\n    {read}\n"
             subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(handcode.__file__), check=True, timeout=20)
         quick(400000, "h.page(x), h._says_length(x, 'open')", (
-            ("", "<!--a"), ("", "<!-- spliced:kit"), ("", "<!-- spliced:kit-->"), ("", "<a "), ("", '<a "'), ("", "<script>"), ("<script>", "</script "), ("", "<style>"), ("", "<a b"), ("<a", " b=c")))
+            ("", "<!--a"), ("", "<!-- spliced:kit"), ("", "<!-- spliced:kit-->"), ("", "<a "), ("", '<a "'), ("", "<script>"), ("<script>", "</script "), ("", "<style>"), ("", "<a b"), ("<a", " b=c"), ("<a b", " ")))
         quick(400000, "h.page(x + '</script>')", (("<script>window.__timelines.main = gsap.timeline({ paused: true", " "),))
         call = 'Spliced.words("open.a", "x"'
         quick(150000, "h.routed('<script>' + x + '</script>', 'open')", (

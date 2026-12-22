@@ -30,7 +30,7 @@ KIT, KIT_END = "<!-- spliced:kit", "<!-- /spliced:kit -->"
 OPENS = re.compile(r"<!--|<(/?)([a-zA-Z][^\s/>]*)")
 COMMENT_END = re.compile(r"--!?>")   # (a browser ends a comment at --!> too)
 RAW = {x: re.compile(rf"</{x}(?=[\s/>])", re.I) for x in ("script", "style", "title", "textarea", "xmp", "noembed", "noframes", "noscript")}   # no tags in these
-GAP, ATTRIBUTE, EQUALS, BARE = re.compile(r"[\s/]*"), re.compile(r"=?[^\s/>=]*"), re.compile(r"\s*=\s*"), re.compile(r"[^\s>]*")
+GAP, ATTRIBUTE, SPACE, BARE = re.compile(r"[\s/]*"), re.compile(r"=?[^\s/>=]*"), re.compile(r"\s*"), re.compile(r"[^\s>]*")
 OWN_CLOCK = {"iframe", "object", "embed", "animate", "animatemotion", "animatetransform", "set"}   # tags that keep a time of their own
 CSS_CLOCK = re.compile(r"\banimation\b|@(-\w+-)?keyframes\b", re.I)
 # a script, read as far as where its strings, comments and templates begin and end
@@ -120,10 +120,9 @@ def _page(html):
                 at += 1
                 break
             n = ATTRIBUTE.match(html, at)
-            name, at, value, span = n.group(0).lower(), n.end(), "", None
-            eq = EQUALS.match(html, at)
-            if eq:
-                start = eq.end()
+            name, at, value, span = n.group(0).lower(), SPACE.match(html, n.end()).end(), "", None
+            if html.startswith("=", at):
+                start = SPACE.match(html, at + 1).end()
                 if html[start:start + 1] in ('"', "'"):
                     at = html.find(html[start], start + 1) + 1
                     if not at:

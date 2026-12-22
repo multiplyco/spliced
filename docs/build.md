@@ -64,6 +64,18 @@ Drag a picture from the Assets foldout onto the film to leave a note that uses i
 
 The **Notes** tab lists the open notes. **Copy notes prompt** copies every note you have left (on the picture, on a scene, words you changed and sound notes) as one prompt to paste into a chat with your AI, and marks them sent. At the top, a dot says whether an AI is listening, and who, when it gave its name (`spliced film watch <slug> --by "Claude Code in Terminal"`); the gear sets **Auto** (an AI picks notes up as you add them, while `spliced film watch` runs) or **Manual** (you send them). Your AI's answer shows under the note, and **Reply** answers it. The **Notes** foldout on the left has Open and Done; done notes are grouped by the version that fixed them, and **Reopen** puts one back.
 
+## Change words and lengths by hand
+
+In a HyperFrames film made from a [plan](rendering.md#a-hyperframes-film-as-a-plan), you can change a scene's words and how long it lasts yourself. The change is in the film at once and the live preview shows it: no AI, no render.
+
+- **Words**: open the **Words** foldout. The scene you are on has a box for each of its words: the heading, the line below, each point of a list, a number. Type, and it is saved when you pause. Text goes in as plain text. Words between `*stars*` are in the accent colour and words in `[brackets]` sit in a box: you can reword or remove those, and your AI can add new ones.
+- **Length**: drag a scene's right edge on the **Scenes** track, or type the seconds under its words. <kbd>Esc</kbd> while you drag leaves it as it was. The scenes after it move along, and so do the sounds that start there and your open notes on the live film. A sound that starts earlier, like music under the whole film, stays where it is: Spliced never cuts it, and tells you what no longer lines up, at once and under the scene's length.
+- **Undo**: <kbd>⌘Z</kbd> takes back your last change and <kbd>⇧⌘Z</kbd> does it again; the two arrows beside the ruler do the same. It works after you close the film and open it again. It only takes back your own changes: when your AI has changed the same thing since, that stays, and Spliced says so.
+
+Your AI is told what you changed, so it keeps it. If it replaces something of yours, it is told that too. A locked scene has to be unlocked first.
+
+Spoken words are still a note, because the voice has to be recorded again. So are the words of a film written as code, of a scene written as code and of a Remotion film: there your AI makes the change, and the Words foldout says so for a HyperFrames film.
+
 ## Lock a scene
 
 Right-click a scene on the track, or its ⋯, for its menu: leave a note, loop it, borrow or swap a scene, see its versions, copy its time, and **Lock**. A locked scene has a lock on the track: your AI reads LOCKED on it in `spliced film status` and `spliced film context`, and asks you before changing it. Locking is yours: your AI's Spliced tools refuse to lock or unlock a scene.
@@ -76,7 +88,7 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 
 | Foldout | What is in it |
 | --- | --- |
-| Words | Every scene's words on screen, one line each; the scene you are on opens with its words, and what is spoken when the film has a voice. Click another to open it. Edit them here; they are saved as you type, and your AI picks them up |
+| Words | Every scene's words on screen, one line each; the scene you are on opens with its words, and what is spoken when the film has a voice. Click another to open it. Edit them here: in a film made from a plan the change is [in the film at once](#change-words-and-lengths-by-hand), in any other it is saved for your AI to pick up |
 | Assets | This film's pictures and clips, its profile's, the house ones, and your uploads. Search, filter, **Add** a file, or drag one onto the picture |
 | Music | The film's music with its tempo, which cuts miss the beat, and your project's other music to play from the playhead; **Use** leaves a note. |
 | Profile | The [profile](profiles.md) the film is made in: its colours, type and latest rules. Type a rule and press <kbd>Enter</kbd> to teach it one |

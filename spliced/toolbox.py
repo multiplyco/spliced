@@ -65,6 +65,7 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
   POST /api/productions/<slug>/seen {beats: {id: epoch}}  (scenes watched; GET /api/productions serves "new" and "looked" per film)
   PATCH .../beats/<id> {status?, review?, copy?, vo?, refs?, by?}   (approved locks the scene: locked_at, locked_by)
   GET  /api/productions/<slug>/making   how far a film being made has come, also before there is one
+  POST /api/productions/<slug>/hand {scene, field, was, to} | {scene, dur, was} | {undo: true} | {redo: true}   (hand.py)
   POST /api/productions/<slug>/rename {title}   another title for a film (spliced film rename)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
   POST /api/assets/upload (raw file; X-Filename, X-Film, X-Kind for a sound: music|effect)   the person's own files into a film
@@ -117,6 +118,7 @@ PY_AT_START = _mtimes(PY_FILES)
 import paths
 import toolbox_state as ts
 import film
+import hand
 import importer
 import uploads
 import stock
@@ -953,6 +955,18 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     f = folders.add(body.get("folder") or film.slugify(str(body.get("name", "")), 48), str(body.get("name", "")))
                 return self._json(200, {"folder": f, "folders": paths.FOLDERS})
             except (OSError, ValueError) as e:
+                return self._json(400, {"error": str(e).strip("'\"")})
+        hm = re.fullmatch(r"/api/productions/([\w.-]+)/hand", urlsplit(self.path).path)
+        if hm:   # a scene's words or length, changed by the person in the film's plan, and undo and redo (hand.py)
+            if not person.clicked(self):   # what is kept as the person's own must be the person's own
+                return self._json(403, {"error": "Changing a film by hand is the person's own. An AI changes it with `film edit`"})
+            try:
+                with LOCK:
+                    r = hand.change(hm.group(1), body if isinstance(body, dict) else {}, by=self._by(body, "person"))
+                    return self._json(200, {**r, "film": film.production(hm.group(1))})
+            except hand.HandError as e:
+                return self._json(409 if e.stale else 400, {"error": str(e)})
+            except (KeyError, ValueError, OSError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         nm = re.fullmatch(r"/api/productions/([\w.-]+)/rename", urlsplit(self.path).path)
         if nm:   # another title for a film (film.rename_film); its folder and slug stay

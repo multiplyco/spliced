@@ -34,6 +34,7 @@ Files the compiler writes carry GENERATED in their first lines; one without it i
   spliced film compile <slug>       write the HyperFrames project from film.json; prints a short summary
   spliced film scenes               the scene types, their fields, the moves
 """
+import contextlib
 import html as _html
 import json
 import os
@@ -1744,10 +1745,36 @@ def _short(v):
     return t if len(t) <= 40 else t[:37] + "..."
 
 
+@contextlib.contextmanager
+def one_writer(film_dir):
+    """One change to a film's plan at a time, across processes: an AI's `film edit` and the person's hand edits (hand.py)
+    each read the plan and write it back, so neither may start inside the other."""
+    try:
+        import fcntl
+    except ImportError:   # (no flock here: two changes at the same moment are rare)
+        yield
+        return
+    held = os.open(film_dir, os.O_RDONLY)   # the film's own folder is what is locked, so nothing is written for it
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(held)
+
+
+def write_spec(film_dir, spec):
+    _write(os.path.join(film_dir, "film.json"), json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
+
+
 def edit_film(film_dir, ops, profile_for=None, locked=None, unlock=False, unlocked=None):
     """Apply edits to film_dir/film.json, all or none: the result must still be a good spec. Then compile.
     profile_for(spec) gives the look to compile in. locked, unlock, unlocked: see apply_op (a refused edit to a locked
     scene changes nothing). Returns (what each edit did, the compile result)."""
+    with one_writer(film_dir):
+        return _edit_film(film_dir, ops, profile_for, locked, unlock, unlocked)
+
+
+def _edit_film(film_dir, ops, profile_for, locked, unlock, unlocked):
     spec = load(film_dir)
     if spec is None:
         raise SpecError(f"no film.json in {film_dir}")
@@ -1760,11 +1787,7 @@ def edit_film(film_dir, ops, profile_for=None, locked=None, unlock=False, unlock
     problems = validate(spec)
     if problems:
         raise SpecError("nothing changed; after these edits film.json would have problems:\n" + "\n".join("  " + p for p in problems))
-    p = os.path.join(film_dir, "film.json")
-    with open(p + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(spec, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.replace(p + ".tmp", p)
+    write_spec(film_dir, spec)
     if unlocked is not None:
         unlocked += touched
     return done, compile_film(film_dir, profile_for(spec) if profile_for else None)

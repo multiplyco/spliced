@@ -63,6 +63,7 @@ changing it (`film edit ... --unlock` once they say yes).
 import datetime as dt, hashlib, json, os, re, shutil, stat, subprocess, sys, threading, time, unicodedata
 import html as htmllib
 
+import hand
 import hf
 import paths
 import plugins
@@ -93,6 +94,11 @@ def load_json(p, default=None):
             return json.load(f, **paths.READ)
     except (OSError, ValueError, RecursionError):
         return default
+
+
+def read_text(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
 
 
 def write_json(p, obj):
@@ -439,9 +445,8 @@ def hf_film(slug):
         spec = None
     if spec is None and not os.path.isfile(idx):
         return None
-    html = open(idx, encoding="utf-8").read() if os.path.isfile(idx) else ""
     sbp = os.path.join(d, "STORYBOARD.md")
-    md = open(sbp, encoding="utf-8").read() if os.path.isfile(sbp) else ""
+    html, md = (read_text(p) if os.path.isfile(p) else "" for p in (idx, sbp))
     fm, frames = hf_frontmatter(md), hf_frames(md)
     if spec is not None:   # built from film.json: the spec is the plan
         comps, frames = spec_frames(spec)
@@ -485,7 +490,11 @@ def hf_film(slug):
             "transition_in": f.get("transition_in", ""), "blueprint": f.get("blueprint", ""),
             "missing_refs": [r for r in rv.get("refs", []) if r not in lib], "compared": rv.get("compared") or [], "passed": rv.get("status") in PASSED, **_lock_fields(rv),
         })
-    code_t = newest_code(d, skip=("review.json",))
+    by_hand = hand.state(d, spec) if spec is not None else None   # what the person can change here without an AI (hand.py)
+    if by_hand:
+        for b, s in zip(beats, spec["scenes"]):
+            b.update(dur=s["dur"], fields=hand.fields(s), timed=s["type"] != "html")
+    code_t = newest_code(d, skip=("review.json", hand.FILE))
     renders = []
     for sd in hf_render_dirs(d):
         if os.path.isdir(sd):
@@ -503,6 +512,7 @@ def hf_film(slug):
         "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [own])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": fm.get("board", ""), "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
         "brief": brief or {},   # BRIEF.md's front matter, when the film has one
+        **({"hand": by_hand} if by_hand else {}),
         "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md"])
                     + ([] if md or not comps else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
@@ -2796,6 +2806,8 @@ def cmd_status(a):
         print(line)
     for w in p["warnings"]:
         print(f"! {w}")
+    for line in hand.lines(p):
+        print(line)
     print()
     for b in p["beats"]:
         print(f"{b['n']:>2}. [{b['status']:<8}] {b['id']:<22} {fmt_t(b['start'])}-{fmt_t(b['end'])}  {b['title']}")
@@ -2846,7 +2858,8 @@ def cmd_status(a):
 CONTEXT_LIMIT = 12000          # characters (about 3k tokens); past it the brief is cut, with a pointer to the rest
 _KNOWN = {"storyboard.json": "the plan beat by beat (this brief reads it)", "cues.json": "every time in the film (the beats' cues below)",
           "assets.json": "what made each still and clip (prompt, model, source)", "sound.json": "the mix: music, voice and effect tracks",
-          "takes.json": "alternatives for each sound track, the chosen one marked", "review.json": "the person's review notes"}
+          "takes.json": "alternatives for each sound track, the chosen one marked", "review.json": "the person's review notes",
+          "hand.json": "what the person changed by hand in the app (film status says it; Spliced's own)"}
 _EXPORT = re.compile(r"^export\s+(?:default\s+)?(?:async\s+)?(?:const|let|var|function\*?|class|type|interface|enum)\s+([A-Za-z_$][\w$]*)", re.M)
 _EXPORT_LIST = re.compile(r"^export\s*(?:type\s*)?\{([^}]*)\}", re.M)
 _DEFINES = re.compile(r"^(?:const|function)\s+([A-Z][\w$]*)", re.M)
@@ -3050,6 +3063,7 @@ def context(slug, limit=CONTEXT_LIMIT):
         L.append("Latest render: none yet")
     for w in p.get("warnings", [])[:3]:
         L.append(f"! {w}")
+    L += hand.lines(p, 15)
     L.append("Notes: " + ("MANUAL, work only on the notes a prompt names" if p.get("notes_mode") == "manual" else "AUTO, open notes are yours to fix"))
     # open notes, each under its beat
     nb, pin_beat = {b["id"]: b for b in p["beats"]}, {x["id"]: x for x in p.get("pins", [])}
@@ -3291,6 +3305,8 @@ def cmd_compile(a):
         print(f"{a.slug}: " + hf.summary(hf.compile_film(d, film_profile(spec, d))))
     except hf.SpecError as e:
         sys.exit(f"{a.slug}: {e}")
+    for line in hand.overwritten(d):
+        print(line)
 
 
 def cmd_kit(a):
@@ -3455,6 +3471,8 @@ def cmd_edit(a):
         sys.exit(f"{a.slug}: {e}")
     print(f"{a.slug}: " + "; ".join(done))
     print(f"{r['scenes']} scenes, {r['duration']:g}s" + (f"; missing media: {', '.join(r['missing'])}" if r["missing"] else ""))
+    for line in hand.overwritten(d):
+        print(line)
     for sid in dict.fromkeys(unlocked):   # changed with the person's yes: no longer the scene they locked
         try:
             update_beat(a.slug, sid, {"status": "wip"})
@@ -3934,6 +3952,8 @@ def hf_render(a):
         try:
             spec = hf.load(d)
             print(f"{a.slug}: film.json changed, compiling first: " + hf.summary(hf.compile_film(d, film_profile(spec, d))).splitlines()[0], flush=True)
+            for line in hand.overwritten(d):
+                print(line, flush=True)
         except hf.SpecError as e:
             sys.exit(f"{a.slug}: {e}")
     if not os.path.isfile(spec_p):
@@ -4329,6 +4349,8 @@ def cmd_notes(a):
         if x.get("status") == "done" and not a.all:
             continue
         print(note_line(p, x))
+    for line in hand.lines(p):
+        print(line)
 
 
 def cmd_note_done(a):
@@ -4370,6 +4392,8 @@ def cmd_watch(a):
     by_id = {x["id"]: x for x in p.get("pins", [])}
     for kind, nid, t, text in sorted(pending.values(), key=lambda v: v[2] or 0):
         print(f"  {note_line(p, by_id[nid])}" if kind == "note" and nid in by_id else f"  [{nid}] {kind} at {fmt_t(t)}: {text}")
+    for line in hand.lines(p):
+        print(line)
     sent = [v[1] for v in pending.values() if v[0] == "note" and v[1] in by_id and not by_id[v[1]].get("sent_at")]
     if sent:   # handed to this AI: the app says so
         try:

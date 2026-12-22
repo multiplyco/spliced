@@ -102,4 +102,4 @@ The best source for a film's interface is the code behind it. Say where it is in
 { "app": { "code": "~/code/your-app" } }
 ```
 
-`spliced agents install` then tells your AI to rebuild screens from the components, styles and words that ship there, never from memory or a screenshot. Setup shows it under Make films.
+`spliced agents install` then tells your AI to rebuild screens from the components, styles and words that ship there, never from memory. When it can't read them, it says so and works from your project's screenshots. Setup shows it under Make films.

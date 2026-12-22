@@ -60,7 +60,7 @@ Statuses: todo -> wip (being built) -> review (rendered, waiting for the person)
 An approved scene is locked: the person's "this scene is done". A note on it leaves it locked; ask the person before
 changing it (`film edit ... --unlock` once they say yes).
 """
-import datetime as dt, hashlib, json, os, re, stat, subprocess, sys, threading, time
+import datetime as dt, hashlib, json, os, re, shutil, stat, subprocess, sys, threading, time
 import html as htmllib
 
 import hf
@@ -2395,13 +2395,13 @@ def move_film(slug, folder):
 
 # ---------- frames ----------
 def frame_jpg(path, t, w=320):
-    """A cached JPEG of one frame of a video (ffmpeg)."""
+    """A cached JPEG of one frame of a video, or of a still picture at 0 (ffmpeg, which finds nothing in a still it has to seek in)."""
     os.makedirs(CACHE, exist_ok=True)
     key = hashlib.sha1(f"{path}|{os.path.getmtime(path)}|{t:.3f}|{w}".encode()).hexdigest()[:20]
     out = os.path.join(CACHE, key + ".jpg")
     if not os.path.exists(out):
         tmp = f"{out}.{os.getpid()}-{threading.get_ident()}.tmp.jpg"   # its own: the same frame may be asked for several times at once
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(0, t):.3f}", "-i", path, "-frames:v", "1",
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *(["-ss", f"{t:.3f}"] if t > 0 else []), "-i", path, "-frames:v", "1",
                         "-vf", f"scale={w}:-2", "-q:v", "4", tmp], capture_output=True, timeout=30)
         if not os.path.exists(tmp):
             return None
@@ -2425,9 +2425,27 @@ def _stills(path, start, end, n):
     return [(Image.open(f), f"{t - start:.2f} s") for t, f in zip(ts, files) if f]
 
 
+def _shows(path, t):
+    """Can a picture be made of this file at t? Tried, not guessed: a file may be there and not be readable, or ffmpeg missing."""
+    try:
+        return bool(path and os.path.isfile(path) and frame_jpg(path, t, 480))
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _ref_shows(s):
+    """Can this library scene be shown here: from its film, or from its kept stills?"""
+    import strip
+    dur = s["end"] - s["start"]
+    if dur > 0:
+        return _shows(paths.media(s["file"]), strip.times(s["start"], s["end"], strip.count(dur))[0]) or _shows(os.path.join(REFS_DIR, s["film"], "scenes", s["id"] + ".jpg"), 0)
+    return bool(s.get("upload")) and _shows(paths.media(s["file"]), 0)
+
+
 def _ref_key(b, lib):
-    """The scene a beat is put beside: the first it borrows that this machine has the film of, or at least its stills."""
-    return next((k for k in b["refs"] if k in lib and (paths.media(lib[k]["file"]) or os.path.isfile(os.path.join(REFS_DIR, lib[k]["film"], "scenes", lib[k]["id"] + ".jpg")))), None)
+    """The scene a beat is put beside: the first it borrows that a picture can be made of on this machine. None with no ffmpeg:
+    nothing can be compared then."""
+    return next((k for k in b["refs"] if k in lib and _ref_shows(lib[k])), None) if shutil.which("ffmpeg") else None
 
 
 def _ref_part(key, s, n=None):
@@ -2540,10 +2558,11 @@ def _in_numbers(x):
 def next_look(p, b, lib=None):
     """What a scene that borrows one needs before it is the person's to review: "render" (nothing to look at yet), "look" (at
     its newest render beside its reference), "fix" (looked at: fix the gaps and render it), or None when nothing. None too for a
-    scene that is locked, was already handed over, or has a note of the person's: from then on their words lead."""
+    scene that is locked, was already handed over, or has a note of the person's: from then on their words lead. And None when no
+    picture of the two can be made here: what can't be looked at never holds a scene up."""
     lib = lib if lib is not None else library()
-    if not _ref_key(b, lib) or b.get("passed") or b.get("locked") or b["review"] or any(x.get("note") for x in b["log"]) \
-            or any(x.get("beat") == b["id"] for x in p.get("pins", [])):
+    if b.get("passed") or b.get("locked") or b["review"] or any(x.get("note") for x in b["log"]) \
+            or any(x.get("beat") == b["id"] for x in p.get("pins", [])) or not _ref_key(b, lib):
         return None
     r, looks = _covering(p["renders"], b), _looks(b)
     if not r:
@@ -2565,7 +2584,8 @@ def record_look(slug, beat_id, gaps):
     gaps, lib = [" ".join(g.split()) for g in gaps if g.strip()], library()
     key, r = _ref_key(b, lib), _covering(p["renders"], b)
     if not key or not r:
-        raise ValueError(f"{b['id']} " + ("borrows no scene to compare it with" if not key else "isn't rendered yet: render it, then compare"))
+        raise ValueError(f"{b['id']} " + ("isn't rendered yet: render it, then compare" if key else "borrows no scene to compare it with" if not b["refs"] else
+                                          "can't be compared here: no picture can be made of the scene it borrows. Mark it review when it is done"))
     if len(gaps) != GAPS:
         raise ValueError(f"name the {GAPS} biggest gaps, each in quotes, not {len(gaps)}")
     if _looks(b) and _looks(b)[-1].get("render") == r["name"]:
@@ -2621,7 +2641,7 @@ def refs_in_motion(p):
     """Before a scene is built: the strip of the scene it borrows."""
     lib = library()
     todo = {**{b["id"]: _ref_key(b, lib) for b in p["beats"] if next_look(p, b, lib) == "render"},
-            **{i: k for i, k in _not_in_film(p).items() if k in lib}}
+            **{i: k for i, k in _not_in_film(p).items() if k in lib and shutil.which("ffmpeg")}}
 
     def one(key):
         try:
@@ -4022,6 +4042,9 @@ def _wrap(text, width):
 
 
 def cmd_sheet(a):
+    said = paths.missing("ffmpeg", "Seeing a film's scenes")
+    if said:
+        sys.exit(said)
     from PIL import Image, ImageDraw, ImageFont
     p = production(a.slug) or sys.exit(f"no film called {a.slug}")
     rs = p["renders"]

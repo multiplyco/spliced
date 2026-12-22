@@ -164,9 +164,9 @@ references; wait for a yes only when the person asked to see the storyboard. Rea
 
 ## 3. Screens
 
-Rebuild the product's UI in code from its own source, never from screenshots: `remotion/docs/CRAFT.md` §6 (the code
-`spliced.json` points at, read-only; real labels with fictional data). Logos come from the product's own SVGs.
-If you have UI or motion skills of your own (for restraint, framing, sequencing), use them for what's inside a panel,
+Rebuild the product's UI in code from its own source (the project's screenshots when you can't read it):
+`remotion/docs/CRAFT.md` §6 (the code `spliced.json` points at, read-only; real labels with fictional data). Logos
+come from the product's own SVGs. If you have UI or motion skills of your own, use them for what's inside a panel,
 with timings always from the film's motion profile.
 
 ## 4. Build

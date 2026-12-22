@@ -64,10 +64,10 @@ class Strips(unittest.TestCase):
             json.dump({"slug": "demo", "version": v, "beat": None, "span": [0.0, 6.0], "beats": {"hook": [0, 2], "demo": [2, 4], "end-card": [4, 6]}}, f)
         os.utime(out, (2_000_000_000 + v, 2_000_000_000 + v))
 
-    def cli(self, *args):
+    def cli(self, *args, path=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
         r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, *args],
-                           env={**env, "SPLICED_OFFLINE": "1"}, capture_output=True, text=True, cwd=support.REPO, timeout=180)
+                           env={**env, "SPLICED_OFFLINE": "1", **({"PATH": path} if path else {})}, capture_output=True, text=True, cwd=support.REPO, timeout=180)
         return r.returncode, r.stdout + r.stderr
 
     def after_render(self, v):
@@ -188,6 +188,63 @@ class Strips(unittest.TestCase):
         self.assertEqual(re.findall(r"^  ([\w-]+), look", self.after_render(1), re.M), ["end-card"])
         self.assertEqual(self.cli("film", "mark", "demo", "hook", "review")[0], 0)
         self.assertEqual(self.cli("film", "mark", "demo", "demo", "review", "--done", "Bigger")[0], 0)
+
+    def test_a_locked_scene_and_one_with_a_pinned_note_are_left_out(self):
+        sb = self.storyboard()
+        sb["beats"][0]["status"] = "approved"
+        sb["pins"] = [{"id": "n1", "t": 2.5, "beat": "demo", "render": "demo-v1.mp4", "note": "The box is late", "by": "person", "at": "2026-01-01", "status": "open"}]
+        self.write(sb)
+        self.assertEqual(re.findall(r"^  ([\w-]+), look", self.after_render(1), re.M), ["end-card"])
+        self.assertEqual(self.cli("film", "mark", "demo", "demo", "review")[0], 0)
+        got = self.film_py("lib, p = film.library(), film.production('demo')\nout = {b['id']: film.next_look(p, b, lib) for b in p['beats']}\n"
+                           "hook = p['beats'][0]\nout['locked only'] = film.next_look(p, {**hook, 'passed': False}, lib)\nout['unlocked'] = film.next_look(p, {**hook, 'passed': False, 'locked': False}, lib)")
+        self.assertEqual(got, {"hook": None, "demo": None, "end-card": "look", "locked only": None, "unlocked": "look"})
+
+    def film_py(self, code):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
+        r = subprocess.run([sys.executable, "-c", f"import json, sys; sys.path.insert(0, {support.TOOLS!r}); import film\n{code}\nprint(json.dumps(out))"],
+                           env={**env, "SPLICED_PROJECT": self.root}, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def never_held_up(self, beat, path=None):
+        """A scene no picture can be made of: nothing asks for a look, naming gaps answers in a sentence, and it goes to review."""
+        code, out = self.cli("film", "context", "demo", path=path)
+        self.assertEqual((code, "Traceback" in out, "no picture" in out), (0, False, False), out[-600:])
+        code, out = self.cli("film", "mark", "demo", beat, "wip", "--gaps", "One", "Two", "Three", path=path)
+        self.assertEqual((code, "Traceback" in out), (1, False), out)
+        self.assertIn("no picture can be made of the scene it borrows. Mark it review when it is done", out)
+        code, out = self.cli("film", "mark", "demo", beat, "review", path=path)
+        self.assertEqual(code, 0, out)
+
+    def test_a_reference_that_cant_be_read_never_blocks_a_scene(self):
+        with open(os.path.join(self.root, "reference", "demo-one.mp4"), "wb") as f:
+            f.write(b"not a video" * 500)
+        self.assertIn("  demo, look 1 of 2: .cache", self.after_render(1), "its kept stills still show it")
+        shutil.rmtree(os.path.join(self.root, "library", "references", "demo-one", "scenes"))
+        self.assertNotIn("look 1 of 2", self.after_render(1))
+        self.never_held_up("demo")
+
+    def test_an_uploaded_still_is_a_reference_too(self):
+        sb = self.storyboard()
+        sb["beats"][1]["refs"] = ["uploads/f1x7u0"]
+        self.write(sb)
+        self.assertIn("  demo, look 1 of 2: .cache", self.after_render(1))
+
+    def test_no_ffmpeg_never_blocks_a_scene(self):
+        self.cli("film", "strip", "demo-one/s02")   # (frames kept from when it was here don't bring the look back)
+        bare = os.path.join(self.root, "bin")   # the programs a command needs, and no ffmpeg
+        os.makedirs(bare)
+        for n in ("uv", "git", "python3"):
+            if shutil.which(n):
+                os.symlink(shutil.which(n), os.path.join(bare, n))
+        path = os.pathsep.join([bare, "/usr/bin", "/bin"])
+        if shutil.which("ffmpeg", path=path):
+            path = bare
+        self.never_held_up("demo", path)
+        for what in (("sheet", "demo", "--beat", "demo"), ("strip", "demo", "demo")):
+            code, out = self.cli("film", *what, path=path)
+            self.assertEqual((code, "Traceback" in out, "ffmpeg" in out), (1, False, True), out)
 
     def test_before_a_scene_is_built_its_reference_comes_in_motion(self):
         os.remove(os.path.join(self.root, "remotion", "out", "demo-v1.mp4"))

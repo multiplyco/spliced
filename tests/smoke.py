@@ -894,6 +894,7 @@ def names_in_commands(browser, tmp, env):
             if len(then) != 1 or then[0][3] != f"--board={board}" or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", then[0][2]):
                 bad.append((make, then))
         check("a film's brief: its folder, its title and its motion reach the command as they are, and nothing else runs", len(briefs) == 4 * len(titles) and not bad, f"{len(briefs)} {len(bad)} {bad[:2]}")
+        check("a brief in a profile leaves room for a reference the person asks to match", all("unless I ask you to match the film's" in t and "replace the film's" not in t for p, _, t in briefs if p != "none"))
         bad = []
         for n in TITLES:
             q = "'" + n.replace("'", "'\\''") + "'"

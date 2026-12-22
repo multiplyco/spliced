@@ -101,8 +101,8 @@ the plan with `film edit`, and an edit that would leave it wrong is refused with
 ## Make it look designed
 
 A film of plain type on colour looks like a template. Every film should have:
-- **Pictures for what words can't show.** The product: its real UI rebuilt in code from its own source (`film guide
-  craft`), or a real screenshot. An object: 3D or an SVG you draw. At least one in every film over 15 s.
+- **Pictures for what words can't show.** The product: its real UI rebuilt in code from what the project has (`film
+  guide craft`), or a real screenshot. An object: 3D or an SVG you draw. At least one in every film over 15 s.
 - **Words with a voice.** Accent and boxed words, display type where a line should hit hard (`film guide type`).
 - **A stage.** A background that isn't flat: a glow, grain, light and shadow.
 - **Variety.** No two beats in a row with the same layout; change the stage where the story turns.

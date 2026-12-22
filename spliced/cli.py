@@ -450,14 +450,14 @@ def agents(args, project, quiet=False):
         code = None
     code = [str(c) for c in (code if isinstance(code, list) else [code] if code else [])]
     line = (f"- The product's real code is at {', '.join('`' + c + '`' for c in code)}. Rebuild a film's UI from the components, styles and copy\n"
-            "  that ship there, never from memory. If you can't read it here, say so and work from the project's screenshots.\n") if code else ""
+            "  that ship there, never from memory. If you can't read it here, use what is\n  in the project, say what is missing, and tell the person they can put the code or screenshots in the project.\n") if code else ""
     os.environ["SPLICED_PROJECT"] = project
     import paths   # the project's engine (spliced.json "engine"): which way a new film is made here
-    engine = ("- New films here are made with HyperFrames (spliced.json `engine`): follow `.claude/skills/make-film-hf/SKILL.md`.\n"
-              "  Remotion, with its make-film skill, is for films already made with it, or when the person asks for it and has its licence.\n"
+    engine = ("- New films here are made with HyperFrames (spliced.json `engine`): follow `.claude/skills/make-film-hf/SKILL.md`,\n"
+              "  and no other film skill unless the film is already made with Remotion or the person asks for it and has its licence.\n"
               if paths.ENGINE == "hyperframes" else
               "- New films here are made with Remotion (spliced.json `engine`): follow `.claude/skills/make-film/SKILL.md`. The film kit in\n"
-              f"  `remotion/` is Spliced's (`{cli} kit` says whether it is in): don't edit it. The make-film-hf skill is only for a HyperFrames film.\n")
+              f"  `remotion/` is Spliced's (`{cli} kit` says whether it is in): don't edit it. Follow no other film skill unless the film is a HyperFrames one.\n")
     import plugins   # what installed plug-ins tell an agent (their AGENTS_MD)
     block = AGENTS_MD.format(begin=BLOCK[0], end=BLOCK[1], cli=cli, code=line, engine=engine, plugins=plugins.agents_md(cli),
                              keys=KEYS_MD.format(cli=cli) if _own_keys() else NO_KEYS_MD)

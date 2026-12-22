@@ -46,7 +46,8 @@ After each render it gets the same picture of its own scene under the one it bor
 three biggest gaps and fixes them, twice, before it can call the scene ready for you. The first version takes longer to arrive because of it.
 
 Your AI also goes from the storyboard straight to building now, unless you asked to see the storyboard first. And when you ask it to
-match a reference, the reference wins over the profile.
+match a reference, the reference wins over the profile. When it can't read your product's code, it uses what is
+in your project, says what is missing, and tells you that you can add the code or screenshots there.
 
 <!-- release 1.20.1 2026-12-22 -->
 

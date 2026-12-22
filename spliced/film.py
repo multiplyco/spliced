@@ -3575,11 +3575,12 @@ def git_rev():
 # ---------- a render in the background: for an agent whose tool call can't wait the minutes a render takes ----------
 RENDER_JOBS = os.path.join(paths.CACHE, "renders")
 # Runs the render, its output into the log, and writes how it ended into the job file. argv: log, job file, the command.
-_RENDER_WRAP = ("import json, subprocess, sys, datetime\n"
+_RENDER_WRAP = ("import json, os, subprocess, sys, datetime\n"
                 "log, job, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]\n"
                 "with open(log, 'w') as f:\n    code = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT)\n"
                 "j = json.load(open(job)); j.update(exit=code, ended=datetime.datetime.now().isoformat(timespec='seconds'))\n"
-                "json.dump(j, open(job, 'w'), indent=1)\n")
+                "with open(job + '.end', 'w') as f:\n    json.dump(j, f, indent=1)\n"
+                "os.replace(job + '.end', job)\n")   # (in one step: whoever asks meanwhile never finds it empty)
 
 
 def _pid_alive(pid):

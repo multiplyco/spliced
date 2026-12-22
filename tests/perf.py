@@ -9,7 +9,7 @@
   uv run tests/perf.py --json             # the numbers only
 
 The project is made here and thrown away: N films of 50 scenes each, with breakdowns as long as real ones and a
-strip picture per scene. Nothing in it is anyone's film. Measured in the installed Chrome, on this machine, so
+strip picture per scene. Nothing in it is anyone's film. Measured in Playwright's own Chromium, on this machine, so
 compare runs with each other, not with someone else's laptop.
 
 What is measured:

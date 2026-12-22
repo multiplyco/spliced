@@ -3991,6 +3991,7 @@ def _render_now(a):
     name = _render_file(a.slug, v, a.beat, label)
     out = os.path.join(out_dir, name + ".mp4")
     cmd = ["npx", "remotion", "render", "src/index.ts", comp, os.path.relpath(out, paths.REMOTION), f"--scale={a.scale}"]
+    cmd += _remotion_chrome()
     if a.beat:
         cmd.append(f"--frames={round(span[0] * fps)}-{max(round(span[0] * fps), round(span[1] * fps) - 1)}")
     print("$ (remotion) " + " ".join(cmd), flush=True)
@@ -4008,6 +4009,23 @@ def _render_now(a):
     _after_render(a, name, span)
     _worktree_line()
     print(f"Pair it with the storyboard: {paths.CLI} film sheet {a.slug}" + (f" --beat {a.beat}" if a.beat and ".." not in a.beat else "") + "   or Spliced's Studio.")
+
+
+def _remotion_chrome():
+    """SPIKE, not for merge: SPLICED_REMOTION_CHROME=hyperframes renders a Remotion film with the stable Chrome headless
+    shell HyperFrames manages (hfcli.chrome()) instead of the early build Remotion downloads. Off by default. When that
+    shell isn't on this machine yet, it says so and Remotion uses its own: Remotion refuses a browserExecutable path that
+    doesn't exist."""
+    if os.environ.get("SPLICED_REMOTION_CHROME") != "hyperframes":
+        return []
+    import hfcli
+    shell = hfcli.chrome()
+    if not shell:
+        print(f"HyperFrames' Chrome {hfcli.CHROME} isn't on this machine yet (npx --yes hyperframes@{hfcli.VERSION} browser ensure gets it): "
+              "rendering with Remotion's own", flush=True)
+        return []
+    print(f"Rendering with HyperFrames' Chrome {hfcli.CHROME} ({shell})", flush=True)
+    return [f"--browser-executable={shell}"]
 
 
 def _fit(im, W, H):

@@ -111,6 +111,13 @@ def write_json(p, obj):
     os.replace(tmp, p)
 
 
+def change_json(p, obj):
+    """Write back a file that holds a person's work (notes, scenes, takes), changed. One that is there and can't be read was
+    shown as if it were empty, so it is refused (paths.Unreadable), never written over."""
+    paths.to_change(p)
+    write_json(p, obj)
+
+
 def slugify(s, n=28):
     s = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
     return s[:n].strip("-")
@@ -784,7 +791,7 @@ def add_pin(slug, t, note, by="person", render=None, beat=None, x=None, y=None, 
         rb = doc.setdefault("beats", {}).setdefault(beat, {})
         if rb.get("status", "review") == "review":
             rb["status"] = "changes"
-    write_json(path, doc)
+    change_json(path, doc)
     return pin
 
 
@@ -841,7 +848,7 @@ def update_pin(slug, pid, patch=None, done=None, done_in=None, delete=False, rep
         if "end" in pin and not pin["end"] > pin["t"]:
             raise ValueError(f"a range note ends after it starts ({fmt_t(pin['t']).strip()})")
         lst.sort(key=lambda x: x["t"])
-    write_json(path, doc)
+    change_json(path, doc)
     return lst
 
 
@@ -888,7 +895,7 @@ def mark_sent(slug, ids, sent=True):
         else:
             doc.get("handed", {}).pop(i, None)
     if ids:
-        write_json(path, doc)
+        change_json(path, doc)
     return lst
 
 
@@ -898,7 +905,7 @@ def words_edited(slug, beat_id):
     p, path, doc = _pin_store(slug)
     if beat_id not in doc.setdefault("edited", []):
         doc["edited"].append(beat_id)
-        write_json(path, doc)
+        change_json(path, doc)
     return production(slug)
 
 
@@ -1040,7 +1047,7 @@ def set_notes_mode(slug, mode):
         raise ValueError(f"notes mode is auto or manual, not {mode!r}")
     p, path, doc = _pin_store(slug)
     doc["notes_mode"] = mode
-    write_json(path, doc)
+    change_json(path, doc)
     return mode
 
 
@@ -1661,10 +1668,10 @@ def update_sound_note(slug, nid, patch, done=None):
         n["at"] = today()
         if not n.get("note") and not n.get("log"):
             notes.pop(nid, None)
-            write_json(path, doc)
+            change_json(path, doc)
             return notes
     notes[nid] = n
-    write_json(path, doc)
+    change_json(path, doc)
     return notes
 
 
@@ -1742,7 +1749,7 @@ def add_take(slug, track, file, name="", note="", offset=0.0, label=""):
     if note:
         t["note"] = note
     tr["takes"].append(t)
-    write_json(path, doc)
+    change_json(path, doc)
     return t
 
 
@@ -1776,7 +1783,7 @@ def use_take(slug, track, take_id):
         applied = True
     tr["chosen"] = take_id
     doc["_note"] = TAKES_NOTE
-    write_json(path, doc)
+    change_json(path, doc)
     return {**takes(slug, p), "applied": applied}
 
 
@@ -2024,7 +2031,7 @@ def update_beat(slug, beat_id, patch, done=None, by="person"):
     if p["engine"] != "remotion":
         for k in [k for k, v in b.items() if v in ("", [], None)]:
             del b[k]
-    write_json(path, sb)
+    change_json(path, sb)
     return production(slug)
 
 
@@ -2293,24 +2300,26 @@ def untrash(e, state):
         if to != name:
             said.append(f"There is a storyboard called {name} again, so the film's is now {to}.")
             if name == was:
-                _board_is(slug, name, to)
+                said += filter(None, [_board_is(slug, name, to)])
     return {"said": said, "ops": [{"op": "put.back", "title": e["title"], "boards": boards, "entries": data.get("collections") or {},
                                    "moments": data.get("moments") or [], "reviews": data.get("reviews") or {}}]}
 
 
 def _board_is(slug, was, name):
-    """A film's storyboard goes by another name now."""
-    if os.path.isfile(_sb_path(slug)):
-        doc = load_json(_sb_path(slug)) or {}
-        write_json(_sb_path(slug), {**doc, "board": name})
-        return
-    path = os.path.join(hf_dir(slug), "STORYBOARD.md")
+    """A film's storyboard goes by another name now. Its file can't be read: left as it is, and what to say about it."""
+    path = _sb_path(slug)
     try:
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
+        if os.path.lexists(path):
+            write_json(path, {**(paths.to_change(path) or {}), "board": name})
+            return ""
+        path = os.path.join(hf_dir(slug), "STORYBOARD.md")
+        text = paths.read_text(path)
     except OSError:
-        return
+        return ""
+    except ValueError:
+        return f"{rel(path)} can't be understood, so it was left as it is and doesn't name {name} yet. Mend it, then write that name as its board."
     _write_text(path, re.sub(r"^board:[^\n]*$", lambda m: f"board: {json.dumps(name, ensure_ascii=False)}" if '"' in m.group(0) else f"board: {name}", text, count=1, flags=re.M))
+    return ""
 
 
 def _lines_back(slug, kept):
@@ -2357,7 +2366,7 @@ def rename_film(slug, title):
     if title != before:
         path, doc = _sound_store(slug, p)
         doc["title"] = title
-        write_json(path, doc)
+        change_json(path, doc)
         plugins.renamed(slug, title)
     return {"slug": slug, "title": title, "before": before}
 
@@ -3580,11 +3589,12 @@ def git_rev():
 # ---------- a render in the background: for an agent whose tool call can't wait the minutes a render takes ----------
 RENDER_JOBS = os.path.join(paths.CACHE, "renders")
 # Runs the render, its output into the log, and writes how it ended into the job file. argv: log, job file, the command.
-_RENDER_WRAP = ("import json, subprocess, sys, datetime\n"
+_RENDER_WRAP = ("import json, os, subprocess, sys, datetime\n"
                 "log, job, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]\n"
                 "with open(log, 'w') as f:\n    code = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT)\n"
                 "j = json.load(open(job)); j.update(exit=code, ended=datetime.datetime.now().isoformat(timespec='seconds'))\n"
-                "json.dump(j, open(job, 'w'), indent=1)\n")
+                "with open(job + '.end', 'w') as f:\n    json.dump(j, f, indent=1)\n"
+                "os.replace(job + '.end', job)\n")   # (in one step: whoever asks meanwhile never finds it empty)
 
 
 def _pid_alive(pid):

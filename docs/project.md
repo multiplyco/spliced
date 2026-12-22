@@ -28,7 +28,7 @@ Everything Spliced knows about your work is in one folder on your machine. There
 | `references/<slug>/breakdown.json` | One film's breakdown. This is the file to edit |
 | `references/<slug>/analysis.json`, `sheets/` | The machine pass |
 | `INDEX.md`, `breakdown.md` | Generated. Run `spliced library` to rebuild them |
-| `state.json` | Your boards, reviews and saved moments |
+| `state.json` | Your boards, reviews and saved moments. If it can't be read, the app opens without them, names the file at the foot of the window and never saves over it |
 | `uploads/` | Uploaded pictures, GIFs and clips |
 
 Breakdowns, boards and notes are JSON and Markdown, readable without Spliced.

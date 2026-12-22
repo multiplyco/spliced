@@ -17,7 +17,10 @@ profiles (profiles/<slug>/PROFILE.md), which the skills read first.
 
 Needs no project module (the command line calls it before one is loaded), and nothing but the standard library.
 """
-import hashlib, json, os, shutil, time
+import hashlib, json, os, shutil, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import readfile  # noqa: E402
 
 SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills")
 
@@ -47,10 +50,20 @@ def _dir(project):
     return os.path.join(project, ".claude", "skills")
 
 
+def unreadable(project):
+    """Is the record of what Spliced put here there, but not to be read?"""
+    try:
+        text = readfile.read_text(os.path.join(_dir(project), ".spliced.json"))
+        return bool(text.strip()) and not isinstance(json.loads(text), dict)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, RecursionError):
+        return True
+
+
 def _record(project):
     try:
-        with open(os.path.join(_dir(project), ".spliced.json")) as f:
-            d = json.load(f)
+        d = readfile.read_json(os.path.join(_dir(project), ".spliced.json"))
         return d.get("files") if isinstance(d.get("files"), dict) else {}
     except (OSError, ValueError, AttributeError):
         return {}
@@ -85,7 +98,9 @@ def install(project, force=False, asked=True):
     """Bring the project's skills up to date. Returns [(rel, what)]: what is new | updated | kept (changed by hand) |
     replaced (the old one saved) | left (no record, nobody asked) | current.
     asked=False is the quiet refresh after an update of Spliced: only files that are provably Spliced's own, in skills
-    the project already has, are touched."""
+    the project already has, are touched, and none when the record of them can't be read (it stays as it is)."""
+    if not asked and unreadable(project):
+        return [], None
     rec, done, saved = dict(_record(project)), [], None
     src_files, states = shipped(), files(project)
     have = {rel.split("/", 1)[0] for rel, st in states.items() if st != "missing"}

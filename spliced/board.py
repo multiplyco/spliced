@@ -55,8 +55,7 @@ import trash
 def _url():
     """Where this project's app runs: SPLICED_URL, else what the running server wrote in .cache/server.json, else 8765."""
     try:
-        with open(paths.SERVER_FILE) as f:
-            port = int(json.load(f)["port"])
+        port = int(paths.read_json(paths.SERVER_FILE)["port"])
     except (OSError, ValueError, KeyError, TypeError):
         port = 8765
     return paths.env("URL", f"http://127.0.0.1:{port}")

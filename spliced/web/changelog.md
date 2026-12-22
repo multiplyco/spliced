@@ -48,13 +48,14 @@ music under the whole film stays where it is, and Spliced tells you what no long
 ⌘Z takes back your own changes one at a time, also after you close the film, and never a change your AI made. Your AI is told what you
 changed, so it keeps it. In a film written as code, changed words are still a note for your AI.
 
-## A file that can't be read no longer stops a film
+## A file that can't be read no longer stops a film, or the app
 2026-12-22
-*Starting your AI on a project, or rendering a film, goes on when one of the project's files can't be read.*
+*The app opens, your AI starts and a film renders when one of the project's files can't be read.*
 
-A settings file, a film's plan or a list that couldn't be read could keep your AI's session or a render from starting. Spliced now
-goes on without that file. When it is the one with your storyboards, a change to them is refused with a message that names the file,
-and the file stays as it is.
+A settings file, a film's plan or a list that couldn't be read could keep the app, your AI's session or a render from starting.
+Spliced now goes on without that file. When it is the one with your storyboards or your uploads, the app names it at the foot of the
+window for as long as it can't be read, a change to them is refused, and the file stays as it is. The same goes for the file
+with a film's notes and scenes, and the one with its takes: a change says which file can't be read, and nothing is written over it.
 
 ## A note names what you clicked
 2026-12-22

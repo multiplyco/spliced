@@ -24,7 +24,7 @@ A project's layout (every name relative to ROOT; spliced.json may override a fol
 import json, math, os, re, shlex, shutil, subprocess, sys, unicodedata
 
 import locate
-from readfile import MOST_SETTINGS, read_json, read_text  # noqa: F401  (the way every tool reads a file of the project)
+from readfile import MOST_SETTINGS, read_bytes, read_json, read_text  # noqa: F401  (the way every tool reads a file of the project)
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 APP = TOOLS                                  # where Spliced's own instructions and templates are looked up

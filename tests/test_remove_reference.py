@@ -58,6 +58,34 @@ class Remove(unittest.TestCase):
 
     # ---- before anything goes
 
+    def test_a_film_is_never_called_unused_while_the_boards_cannot_be_read(self):
+        """Nor while a film's plan can't be: refused, and nothing is changed."""
+        boards, plan = self.at("library", "state.json"), self.at("remotion", "src", "films", "demo", "storyboard.json")
+        with open(boards, "rb") as f:
+            whole = f.read()
+        cut = whole.index(b"\n") + 1
+        for what, raw in {"a stray byte": whole[:cut] + b"\xe9" + whole[cut:], "a merge's marks": whole[:cut] + b"<<<<<<< ours\n" + whole[cut:]}.items():
+            with self.subTest(what):
+                with open(boards, "wb") as f:
+                    f.write(raw)
+                before = tree(self.root)
+                for how in (["--dry-run"], ["--yes"]):
+                    r = self.run_tool("remove", SLUG, *how)
+                    self.assertNotEqual(r.returncode, 0)
+                    self.assertIn("library/state.json can't be understood", self.said(r))
+                self.assertEqual(tree(self.root), before)
+        with open(boards, "wb") as f:
+            f.write(whole)
+        with open(plan, "ab") as f:   # a plan with a stray byte still says what it borrows
+            f.write(b"\xe9")
+        self.assertIn('film "demo": demo-two/s02', self.said(self.run_tool("remove", SLUG, "--dry-run")))
+        os.makedirs(self.at("videos", "acme", "film.json"))   # (not a plain file, as a pipe isn't)
+        with open(self.at("videos", "acme", "index.html"), "w") as f:
+            f.write("<p>a film</p>")
+        r = self.run_tool("remove", SLUG, "--dry-run")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("videos/acme/film.json can't be understood", self.said(r))
+
     def test_a_dry_run_says_what_goes_and_where_it_is_used_and_changes_nothing(self):
         before = tree(self.root)
         r = self.run_tool("remove", SLUG, "--dry-run")

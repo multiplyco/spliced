@@ -221,14 +221,12 @@ def add_kit_packages():
 def _needed():
     """Every package remotion/package.json lists, and whether its lock lists them all too."""
     try:
-        with open(os.path.join(paths.REMOTION, "package.json"), encoding="utf-8") as f:
-            pkg = json.load(f)
+        pkg = paths.read_json(os.path.join(paths.REMOTION, "package.json"))
     except (OSError, ValueError):
         return [], True
     names = sorted({**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})})
     try:
-        with open(os.path.join(paths.REMOTION, "package-lock.json"), encoding="utf-8") as f:
-            top = (json.load(f).get("packages") or {}).get("")
+        top = (paths.read_json(os.path.join(paths.REMOTION, "package-lock.json")).get("packages") or {}).get("")
     except (OSError, ValueError, AttributeError):
         top = None
     if not isinstance(top, dict):   # no lock, or one that doesn't say (an old format): nothing to hold against it
@@ -242,8 +240,7 @@ def packages():
     if not os.path.isfile(os.path.join(paths.REMOTION, "package.json")):
         return {"state": "none"}
     try:
-        with open(NPM_JOB) as f:
-            j = json.load(f)
+        j = paths.read_json(NPM_JOB)
     except (OSError, ValueError):
         j = {}
     if j and "exit" not in j and _alive(j.get("pid")):

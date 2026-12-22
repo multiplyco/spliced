@@ -41,14 +41,13 @@ def load(show=False):
     if not show:
         return paths.to_change(INDEX, lambda d: isinstance(d.get("items"), list)) or new
     try:
-        with open(INDEX, encoding="utf-8") as f:
-            d = json.load(f, **paths.READ)
+        d = paths.read_json(INDEX, **paths.READ)
         if isinstance(d, dict) and isinstance(d.get("items"), list):
             return d
         paths.odd("library/uploads/uploads.json", "it isn't a list of uploads, so none of it shows")
     except FileNotFoundError:
         pass
-    except (OSError, ValueError, RecursionError) as e:
+    except (OSError, ValueError) as e:
         paths.odd("library/uploads/uploads.json", f"it can't be read ({type(e).__name__}), so none of it shows")
     return new
 

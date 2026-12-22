@@ -33,6 +33,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A file that can't be read no longer stops a film
+2026-12-22
+*Starting your AI on a project, or rendering a film, goes on when one of the project's files can't be read.*
+
+A settings file, a film's plan or a list that couldn't be read could keep your AI's session or a render from starting. Spliced now
+treats every such file like one with a mistake in it: it goes on without it, and leaves the file as it is.
+
 ## Your AI sees how a scene moves
 2026-12-22
 *It gets each reference scene as frames in order with their times, and compares every scene it makes with the one it borrows.*

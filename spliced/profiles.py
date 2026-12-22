@@ -343,16 +343,14 @@ def _save(slug, p, code=True):
 
 def _read(slug):
     try:
-        with open(os.path.join(_dir(slug), "profile.json")) as f:
-            p = json.load(f)
+        p = paths.read_json(os.path.join(_dir(slug), "profile.json"))
     except (OSError, ValueError):
         return None
     if not isinstance(p, dict):
         return None
     try:
-        with open(os.path.join(_dir(slug), "PROFILE.md")) as f:
-            md = f.read()
-    except OSError:
+        md = paths.read_text(os.path.join(_dir(slug), "PROFILE.md"))
+    except (OSError, ValueError):
         md = ""
     return {"slug": slug, "name": str(p.get("name") or slug), "default": bool(p.get("default")), "about": str(p.get("about") or ""),
             "palette": _palette(p.get("palette") or []), "font": str(p.get("font") or ""), "type": str(p.get("type") or ""),
@@ -380,8 +378,7 @@ def _where_fields(slug, p):
         return {"away": {"name": c["name"], "branch": c["branch"], "main": c["main"], "path": c["path"], "label": paths.checkout_label(c)}} if c else {}
     for c, d in _away_stores():
         try:
-            with open(os.path.join(_in(d, slug), "profile.json")) as f:
-                other = json.load(f)
+            other = paths.read_json(os.path.join(_in(d, slug), "profile.json"))
         except (OSError, ValueError):
             continue
         if isinstance(other, dict) and str(other.get("updated") or "") > str(p.get("updated") or "") and not _same(other, p):
@@ -584,8 +581,7 @@ def set_motion(slug, changes, p=None):
 
 def saved_motions():
     try:
-        with open(motions_file()) as f:
-            d = json.load(f)
+        d = paths.read_json(motions_file())
     except (OSError, ValueError):
         return {}
     return {k: {"name": str(v.get("name") or k), **_motion(v)} for k, v in (d.items() if isinstance(d, dict) else []) if SLUG.match(k) and isinstance(v, dict)}
@@ -646,8 +642,7 @@ def has_own_motion(slug):
 def motion_data(slug):
     """(profile `slug`'s own motion as data, what is wrong with it): (None, []) when it has none."""
     try:
-        with open(os.path.join(_dir(slug), MOTION_JSON), encoding="utf-8") as f:
-            d = json.load(f)
+        d = paths.read_json(os.path.join(_dir(slug), MOTION_JSON))
     except FileNotFoundError:
         return None, []
     except (OSError, ValueError) as e:
@@ -1183,13 +1178,11 @@ def _used_here():
     films = os.path.join(paths.REMOTION, "src", "films")
     for slug in os.listdir(films) if os.path.isdir(films) else []:
         try:
-            with open(os.path.join(films, slug, "storyboard.json")) as f:
-                used.add(str(json.load(f).get("style") or ""))
+            used.add(str(paths.read_json(os.path.join(films, slug, "storyboard.json")).get("style") or ""))
         except (OSError, ValueError, AttributeError):
             pass
     try:
-        with open(paths.state_file()) as f:
-            used |= {str(b.get("style") or "") for b in (json.load(f).get("boards") or {}).values() if isinstance(b, dict)}
+        used |= {str(b.get("style") or "") for b in (paths.read_json(paths.state_file()).get("boards") or {}).values() if isinstance(b, dict)}
     except (OSError, ValueError, AttributeError):
         pass
     return used - {"", NONE}
@@ -1221,10 +1214,9 @@ def write_code(always=False):
     try:
         text = code_text()
         try:
-            with open(CODE, encoding="utf-8") as f:
-                if f.read() == text:
-                    return None
-        except OSError:
+            if paths.read_text(CODE) == text:
+                return None
+        except (OSError, ValueError):
             pass
         _write(CODE, text)
         return CODE

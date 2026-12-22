@@ -61,8 +61,7 @@ def rel(p):
 
 def _load(p, default=None):
     try:
-        with open(p, encoding="utf-8") as f:
-            return json.load(f)
+        return paths.read_json(p)
     except (OSError, ValueError):
         return default
 

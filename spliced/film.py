@@ -89,10 +89,17 @@ def today():
 
 def load_json(p, default=None):
     try:
-        with open(p, encoding="utf-8") as f:
-            return json.load(f, **paths.READ)
-    except (OSError, ValueError, RecursionError):
+        return paths.read_json(p, **paths.READ)
+    except (OSError, ValueError):
         return default
+
+
+def _text(p):
+    """A film's own text file, "" when it isn't there or can't be read."""
+    try:
+        return paths.read_text(p)
+    except (OSError, ValueError):
+        return ""
 
 
 def write_json(p, obj):
@@ -439,9 +446,9 @@ def hf_film(slug):
         spec = None
     if spec is None and not os.path.isfile(idx):
         return None
-    html = open(idx, encoding="utf-8").read() if os.path.isfile(idx) else ""
+    html = _text(idx)
     sbp = os.path.join(d, "STORYBOARD.md")
-    md = open(sbp, encoding="utf-8").read() if os.path.isfile(sbp) else ""
+    md = _text(sbp)
     fm, frames = hf_frontmatter(md), hf_frames(md)
     if spec is not None:   # built from film.json: the spec is the plan
         comps, frames = spec_frames(spec)
@@ -451,7 +458,7 @@ def hf_film(slug):
     else:
         comps = hf_compositions(html)
     bp = os.path.join(d, "BRIEF.md")   # a film started from its brief (a plug-in's way to start one) has no frames yet
-    brief = hf_frontmatter(open(bp, encoding="utf-8").read()) if os.path.isfile(bp) else None
+    brief = hf_frontmatter(_text(bp)) if os.path.isfile(bp) else None
     if not comps and brief is None:
         return None
     root = re.search(r'data-composition-id="main"[^>]*data-duration="([\d.]+)"', html)
@@ -1073,7 +1080,7 @@ def assets(slug):
     code = {}
     for f in sorted(os.listdir(src_dir)) if os.path.isdir(src_dir) else []:
         if f.endswith((".tsx", ".ts")) or f in ("cues.json",):
-            code[f] = open(os.path.join(src_dir, f), encoding="utf-8").read()
+            code[f] = _text(os.path.join(src_dir, f))
     cues = load_json(os.path.join(src_dir, "cues.json"), {}) or {}
     beat_of_cue = {}
     for b in p["beats"]:
@@ -1320,10 +1327,7 @@ def library_assets():
                 dn[:] = [x for x in dn if x not in SKIP_DIRS | {"assets"}]
                 for f in fn:
                     if f.endswith((".tsx", ".ts", ".json", ".html", ".js", ".md")) and f not in ("assets.json", "takes.json"):
-                        try:
-                            text += open(os.path.join(dp, f), encoding="utf-8").read()
-                        except (OSError, UnicodeDecodeError):
-                            pass
+                        text += _text(os.path.join(dp, f))
         n = 0
         for dp, dn, fn in os.walk(base):
             dn[:] = _folder_skip(base, dp, dn) if engine == "folder" else sorted(x for x in dn if x not in SKIP_DIRS)
@@ -2854,11 +2858,8 @@ def _plain_file(path):
 
 def _file_line(path, name):
     try:
-        if os.path.getsize(path) > CONTEXT_READ:
-            raise ValueError("too big to read for a brief")
-        with open(path, encoding="utf-8") as f:
-            text = f.read(CONTEXT_READ)
-    except (OSError, UnicodeDecodeError, ValueError):
+        text = paths.read_text(path, CONTEXT_READ)
+    except (OSError, ValueError):
         return f"{name}  {os.path.getsize(path) // 1024} KB"
     out = f"{name}  {text.count(chr(10)) + (0 if text.endswith(chr(10)) or not text else 1)} lines"
     what = _KNOWN.get(name) or _header(name, text)

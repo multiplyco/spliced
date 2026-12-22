@@ -91,15 +91,17 @@ def today():
 
 def load_json(p, default=None):
     try:
-        with open(p, encoding="utf-8") as f:
-            return json.load(f, **paths.READ)
-    except (OSError, ValueError, RecursionError):
+        return paths.read_json(p, **paths.READ)
+    except (OSError, ValueError):
         return default
 
 
-def read_text(p):
-    with open(p, encoding="utf-8") as f:
-        return f.read()
+def _text(p):
+    """A film's own text file, "" when it isn't there or can't be read."""
+    try:
+        return paths.read_text(p)
+    except (OSError, ValueError):
+        return ""
 
 
 def write_json(p, obj):
@@ -446,8 +448,9 @@ def hf_film(slug):
         spec = None
     if spec is None and not os.path.isfile(idx):
         return None
+    html = _text(idx)
     sbp = os.path.join(d, "STORYBOARD.md")
-    html, md = (read_text(p) if os.path.isfile(p) else "" for p in (idx, sbp))
+    md = _text(sbp)
     fm, frames = hf_frontmatter(md), hf_frames(md)
     if spec is not None:   # built from film.json: the spec is the plan
         comps, frames = spec_frames(spec)
@@ -457,7 +460,7 @@ def hf_film(slug):
     else:
         comps = hf_compositions(html)
     bp = os.path.join(d, "BRIEF.md")   # a film started from its brief (a plug-in's way to start one) has no frames yet
-    brief = hf_frontmatter(open(bp, encoding="utf-8").read()) if os.path.isfile(bp) else None
+    brief = hf_frontmatter(_text(bp)) if os.path.isfile(bp) else None
     if not comps and brief is None:
         return None
     root = re.search(r'data-composition-id="main"[^>]*data-duration="([\d.]+)"', html)
@@ -1117,7 +1120,7 @@ def assets(slug):
     code = {}
     for f in sorted(os.listdir(src_dir)) if os.path.isdir(src_dir) else []:
         if f.endswith((".tsx", ".ts")) or f in ("cues.json",):
-            code[f] = open(os.path.join(src_dir, f), encoding="utf-8").read()
+            code[f] = _text(os.path.join(src_dir, f))
     cues = load_json(os.path.join(src_dir, "cues.json"), {}) or {}
     beat_of_cue = {}
     for b in p["beats"]:
@@ -1364,10 +1367,7 @@ def library_assets():
                 dn[:] = [x for x in dn if x not in SKIP_DIRS | {"assets"}]
                 for f in fn:
                     if f.endswith((".tsx", ".ts", ".json", ".html", ".js", ".md")) and f not in ("assets.json", "takes.json"):
-                        try:
-                            text += open(os.path.join(dp, f), encoding="utf-8").read()
-                        except (OSError, UnicodeDecodeError):
-                            pass
+                        text += _text(os.path.join(dp, f))
         n = 0
         for dp, dn, fn in os.walk(base):
             dn[:] = _folder_skip(base, dp, dn) if engine == "folder" else sorted(x for x in dn if x not in SKIP_DIRS)
@@ -2238,7 +2238,8 @@ def delete_film(slug, state, by="someone", person=False):
     themselves deletes it (trash.put)."""
     if not plugins.allows("delete"):
         raise ValueError(plugins.refused("delete"))
-    import trash
+    import toolbox_state, trash
+    toolbox_state.changeable()   # (the film's storyboard and places are in there: nothing moves while they can't be read)
     p, gone, root_tsx = _delete_plan(slug)
     slug = p["slug"]
     ops, keys = _delete_ops(p, state), f"@{slug}/"
@@ -2903,11 +2904,8 @@ def _plain_file(path):
 
 def _file_line(path, name):
     try:
-        if os.path.getsize(path) > CONTEXT_READ:
-            raise ValueError("too big to read for a brief")
-        with open(path, encoding="utf-8") as f:
-            text = f.read(CONTEXT_READ)
-    except (OSError, UnicodeDecodeError, ValueError):
+        text = paths.read_text(path, CONTEXT_READ)
+    except (OSError, ValueError):
         return f"{name}  {os.path.getsize(path) // 1024} KB"
     out = f"{name}  {text.count(chr(10)) + (0 if text.endswith(chr(10)) or not text else 1)} lines"
     what = _KNOWN.get(name) or _header(name, text)
@@ -3607,7 +3605,11 @@ def _pid_alive(pid):
 
 def render_job(slug):
     """The film's last background render: {id, started, args, log, pid, exit?, ended?, state: running|done|failed|lost}, or None."""
-    j = load_json(os.path.join(RENDER_JOBS, f"{slug}.json"))
+    try:
+        at = paths.inside(RENDER_JOBS, f"{slug}.json")
+    except ValueError:
+        return None
+    j = load_json(at) if os.path.dirname(at) == os.path.realpath(RENDER_JOBS) else None   # (a film's name, never a path)
     if not j:
         return None
     j["state"] = ("done" if j["exit"] == 0 else "failed") if "exit" in j else "running" if _pid_alive(j.get("pid")) else "lost"

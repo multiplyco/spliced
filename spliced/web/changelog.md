@@ -60,6 +60,14 @@ music under the whole film stays where it is, and Spliced tells you what no long
 ⌘Z takes back your own changes one at a time, also after you close the film, and never a change your AI made. Your AI is told what you
 changed, so it keeps it.
 
+## A file that can't be read no longer stops a film
+2026-12-22
+*Starting your AI on a project, or rendering a film, goes on when one of the project's files can't be read.*
+
+A settings file, a film's plan or a list that couldn't be read could keep your AI's session or a render from starting. Spliced now
+goes on without that file. When it is the one with your storyboards, a change to them is refused with a message that names the file,
+and the file stays as it is.
+
 ## A note names what you clicked
 2026-12-22
 *Click a HyperFrames film while it plays live, and the note says which thing you mean.*

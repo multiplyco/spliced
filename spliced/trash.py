@@ -411,6 +411,7 @@ def change(state, ops, by="someone", known=None):
     """toolbox_state.apply, with every storyboard and collection the ops delete kept in the trash first:
     (new state, results, summary, [entries]). The caller saves the state."""
     import toolbox_state as ts
+    ts.changeable()   # (before anything is put in the trash)
     gone = []
     new, results, summary = ts.apply(state, ops, by=by, known=known, deleted=gone)
     kept = [put(kind, name, name, data={kind: value}, by=by) for kind, name, value, along in gone if not _has(along, kind, name, value)]

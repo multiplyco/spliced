@@ -92,7 +92,7 @@ it.
 
 ```bash
 spliced film sheet launch              # storyboard, reference frames and render frames, as one picture
-spliced film sheet launch --beat hook  # one beat: the scene it borrows in motion, yours under it
+spliced film sheet launch --beat hook  # one beat: the scenes it borrows in motion, yours under them
 spliced film strip launch hook         # only yours, in motion
 spliced film assets launch             # every still and clip, and where it is used
 ```
@@ -101,13 +101,14 @@ The sheet is how an agent that cannot watch video checks its own work. A scene i
 
 ### Each scene is compared with the scene it borrows
 
-After a render, `film render` makes that picture for every scene that borrows one and asks your AI to open each, name the three biggest gaps and fix them. It does that twice for each scene, on a new render each time, before the scene can be marked ready for your review:
+After every render, `film render` makes that picture for each scene that borrows one and is new or has changed since its last picture. Your AI opens each, says what still differs, fixes it and renders again. A scene is ready for your review once it has been compared since its last change:
 
 ```bash
-spliced film mark launch hook wip --gaps "Cards arrive all at once" "Type is half the size" "Nothing moves after 1.7 s"
+spliced film mark launch hook wip --render launch-v3 --gaps "Cards arrive all at once" "Nothing moves after 1.7 s"
+spliced film mark launch hook review --gaps none     # it matches
 ```
 
-The gaps are kept with the scene, and `spliced film status launch` shows the latest. A scene that borrows nothing is left out, and so is one you have locked or left a note on: from then on your notes lead.
+The gaps are kept with the scene and the render they were seen in (`--render`, needed only when there are pictures of several renders to choose from), and `spliced film status launch` shows the latest. A scene that borrows two or more shows the first two. One that borrows nothing has no picture. One you have locked or left a note on still gets its picture when it changes, but never has to be compared: from then on your notes lead.
 
 ## Git worktrees
 

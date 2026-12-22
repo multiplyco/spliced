@@ -42,8 +42,8 @@ An AI can't watch a film, so until now it knew your references mostly from words
 
 ![A reference scene in motion, and the AI's own scene under it](changelog/motion-strip.jpg)
 
-After each render it gets the same picture of its own scene under the one it borrows. For every scene that borrows one, it names the
-three biggest gaps and fixes them, twice, before it can call the scene ready for you. The first version takes longer to arrive because of it.
+After every render it gets the same picture of each scene that changed, under the one or two it borrows. It says what still differs and
+fixes it, and can call a scene ready for you once it has compared it since its last change. The first version takes longer to arrive because of it.
 
 Your AI also goes from the storyboard straight to building now, unless you asked to see the storyboard first. And when you ask it to
 match a reference, the reference wins over the profile. When it can't read your product's code, it uses what is

@@ -1,0 +1,177 @@
+"""How the AI sees motion (strip.py, `film strip`, `film sheet --beat`) and the looks at each scene beside its reference
+before it is ready for review (film.py), on clips made here whose stillness is known."""
+import json, os, re, shutil, subprocess, sys, unittest
+
+import support
+
+
+def clip(path, moves, dur=4.0, size="640x360", colour="orange"):
+    """A clip of a box that crosses a dark stage while `moves` (an ffmpeg expression of t, 0 to 1) grows, and stands when it doesn't."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=0x15171c:s={size}:r=24:d={dur}", "-f", "lavfi", "-i", f"color={colour}:s=120x80:r=24:d={dur}",
+                    "-filter_complex", f"[0][1]overlay=x='20+400*({moves})':y=120:eval=frame,format=yuv420p", "-c:v", "libx264", "-crf", "23", path], check=True, timeout=60)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("uv"), "needs ffmpeg, and uv for the picture tools")
+class Strips(unittest.TestCase):
+    def setUp(self):
+        self.root = support.project(self)
+        self.film = os.path.join(self.root, "remotion", "src", "films", "demo")
+        # the reference: two scenes, the first moving for its first half, the second all the way
+        clip(os.path.join(self.root, "reference", "demo-one.mp4"), "if(lt(t,2), min(t,1), (t-2)/2)")
+        sb = self.storyboard()
+        for b, ref in zip(sb["beats"], ("demo-one/s01", "demo-one/s02", "demo-one/s01")):
+            b.update(status="todo", refs=[ref])
+        self.write(sb)
+        self.render(1)
+
+    def storyboard(self):
+        with open(os.path.join(self.film, "storyboard.json")) as f:
+            return json.load(f)
+
+    def write(self, sb):
+        with open(os.path.join(self.film, "storyboard.json"), "w") as f:
+            json.dump(sb, f)
+
+    def render(self, v):
+        """A render of ours, as `film render` leaves one: beats of 2 s each, only the first of them moving."""
+        out = os.path.join(self.root, "remotion", "out", f"demo-v{v}.mp4")
+        clip(out, "min(t/2,1)", dur=6.0, colour="teal")
+        with open(out[:-4] + ".json", "w") as f:
+            json.dump({"slug": "demo", "version": v, "beat": None, "span": [0.0, 6.0], "beats": {"hook": [0, 2], "demo": [2, 4], "end-card": [4, 6]}}, f)
+        os.utime(out, (2_000_000_000 + v, 2_000_000_000 + v))
+
+    def cli(self, *args):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, *args],
+                           env={**env, "SPLICED_OFFLINE": "1"}, capture_output=True, text=True, cwd=support.REPO, timeout=180)
+        return r.returncode, r.stdout + r.stderr
+
+    def after_render(self, v):
+        """What `film render` prints once render v is made (the rendering itself needs Remotion)."""
+        with open(os.path.join(support.TOOLS, "film.py")) as f:
+            head = f.read().split('"""', 1)[0]
+        script = os.path.join(self.root, "after.py")
+        with open(script, "w") as f:
+            f.write(head + f"import sys; sys.path.insert(0, {support.TOOLS!r}); import film\nprint(chr(10).join(film.compare_lines('demo', 'demo-v{v}.mp4')))\n")
+        env = {k: x for k, x in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
+        r = subprocess.run(["uv", "run", "-q", script], env={**env, "SPLICED_PROJECT": self.root}, capture_output=True, text=True, timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def measured(self, name):
+        with open(os.path.join(self.root, ".cache", "strips", name + ".json")) as f:
+            return json.load(f)
+
+    def test_the_frames_are_spread_over_the_scene_in_order(self):
+        sys.path.insert(0, support.TOOLS)
+        import strip
+        for dur, n in ((0.8, 12), (4, 12), (6, 12), (7, 14), (8, 16), (30, 16)):
+            self.assertEqual(strip.count(dur), n)
+            ts = strip.times(10, 10 + dur, n)
+            self.assertEqual((len(ts), ts), (n, sorted(set(ts))), "each frame later than the one before")
+            self.assertTrue(10 < ts[0] <= 10.05 and 10 + dur - 0.06 <= ts[-1] < 10 + dur, "from the scene's first frame to its last, never a neighbour's")
+
+    def test_a_reference_scene_says_when_it_moves_and_when_it_stands_still(self):
+        code, out = self.cli("film", "strip", "demo-one/s01")
+        self.assertEqual(code, 0, out)
+        m = self.measured("demo-one--s01")["motion"]
+        self.assertAlmostEqual(m["still"], 0.5, delta=0.06, msg="it moves for 1 of its 2 seconds")
+        self.assertEqual((len(m["moves"]), len(m["stills"])), (1, 1))
+        self.assertAlmostEqual(m["stills"][0][0], 1.0, delta=0.15)
+        self.assertRegex(out, r"still \d+% of it\. Moves 0\.0-[\d.]+ s\. Stands still [\d.]+-2\.0 s\.")
+        self.assertIn(".cache/strips/demo-one--s01.jpg", out)
+        self.cli("film", "strip", "demo-one/s02")
+        self.assertEqual(self.measured("demo-one--s02")["motion"]["still"], 0, "a scene that never rests")
+        code, out = self.cli("board", "scene", "demo-one/s01")
+        self.assertIn("demo-one--s01.jpg", out, "reading a scene gives its strip")
+        self.assertIn("Stands still", out)
+
+    def test_ours_goes_under_its_reference(self):
+        code, out = self.cli("film", "sheet", "demo", "--beat", "demo")
+        self.assertEqual(code, 0, out)
+        got = self.measured("demo/demo-v1-demo")
+        self.assertEqual((got["ref"], got["reference"]["still"], got["ours"]["still"]), ("demo-one/s02", 0, 1))
+        self.assertIn("ours 2.0 s, still 100%; reference 2.0 s, still 0%", out)
+        code, out = self.cli("film", "strip", "demo", "hook")
+        self.assertRegex(out, r"still 0% of it\. Moves 0\.0-2\.0 s\. Never stands still\.")
+
+    def test_a_film_that_is_not_here_gives_its_kept_stills(self):
+        os.remove(os.path.join(self.root, "reference", "demo-one.mp4"))
+        code, out = self.cli("film", "strip", "demo-one/s01")
+        self.assertEqual(code, 0, out)
+        self.assertIn("kept stills", out)
+
+    def test_a_reference_with_nothing_of_it_here_never_blocks_a_scene(self):
+        os.remove(os.path.join(self.root, "reference", "demo-one.mp4"))
+        shutil.rmtree(os.path.join(self.root, "library", "references", "demo-one", "scenes"))
+        self.assertNotIn("look 1 of 2", self.after_render(1))
+        self.assertEqual(self.cli("film", "mark", "demo", "demo", "review")[0], 0)
+
+    def test_every_scene_with_a_reference_is_compared_twice_before_review(self):
+        ids = ["hook", "demo", "end-card"]
+        gaps = ("--gaps", "The box is teal", "It stops early", "Nothing else on stage")
+        code, out = self.cli("film", "context", "demo")
+        self.assertNotIn("How the borrowed scenes move", out, "it is rendered: the comparison is next")
+        for v in (1, 2):
+            if v > 1:
+                self.render(v)
+            said = self.after_render(v)
+            self.assertEqual(re.findall(rf"^  ([\w-]+), look {v} of 2: \.cache/strips/demo/demo-v{v}-\1\.jpg", said, re.M), ids, said)
+            for i in ids:
+                self.assertTrue(os.path.isfile(os.path.join(self.root, ".cache", "strips", "demo", f"demo-v{v}-{i}.jpg")))
+                code, out = self.cli("film", "mark", "demo", i, "review")
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"compared with it {v - 1} of 2 times", out)
+                code, out = self.cli("film", "mark", "demo", i, "wip", *gaps)
+                self.assertEqual(code, 0, out)
+            code, out = self.cli("film", "mark", "demo", "hook", "wip", *gaps)
+            self.assertIn("named already", out, "a second look needs a new render")
+            code, out = self.cli("film", "mark", "demo", "hook", "review")
+            self.assertIn("Fix the gaps you named, then render it", out)
+        self.render(3)
+        self.assertIn("Looked at 2 times and fixed: hook, demo, end-card", self.after_render(3))
+        for i in ids:
+            self.assertEqual(self.cli("film", "mark", "demo", i, "review")[0], 0)
+        looks = self.storyboard()["beats"][1]["compared"]
+        self.assertEqual([(x["render"], x["ref"], x["gaps"], x["still"], x["ref_still"]) for x in looks],
+                         [(f"demo-v{v}.mp4", "demo-one/s02", list(gaps[1:]), 1, 0) for v in (1, 2)], "kept with the scene")
+
+    def test_an_ai_without_a_shell_gets_the_same_pictures(self):
+        calls = [("library_scene", {"scene": "demo-one/s01"}), ("film_sheet", {"film": "demo", "beat": "demo"}),
+                 ("film_mark", {"film": "demo", "beat": "demo", "status": "review"}), ("film_mark", {"film": "demo", "beat": "demo", "status": "wip", "gaps": ["One", "Two", "Three"]})]
+        sent = "".join(json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": n, "arguments": a}}) + "\n" for i, (n, a) in enumerate(calls))
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "mcp"], input=sent, env={**env, "SPLICED_OFFLINE": "1"},
+                           capture_output=True, text=True, timeout=180)
+        got = {m["id"]: m["result"] for m in map(json.loads, r.stdout.splitlines())}
+        for i in (0, 1):
+            self.assertEqual([c["type"] for c in got[i]["content"]], ["text", "image"], got[i]["content"][0])
+        self.assertIn("Stands still", got[0]["content"][0]["text"])
+        self.assertTrue(got[2]["isError"])
+        self.assertFalse(got[3]["isError"], got[3])
+        self.assertEqual(self.storyboard()["beats"][1]["compared"][0]["gaps"], ["One", "Two", "Three"])
+
+    def test_fewer_than_three_gaps_is_no_look(self):
+        code, out = self.cli("film", "mark", "demo", "hook", "wip", "--gaps", "Fine")
+        self.assertEqual(code, 1)
+        self.assertIn("name the 3 biggest gaps", out)
+
+    def test_a_scene_with_no_reference_or_a_note_of_the_persons_is_left_out(self):
+        sb = self.storyboard()
+        sb["beats"][0]["refs"] = []
+        sb["beats"][1]["review"] = "Bigger type"
+        self.write(sb)
+        self.assertEqual(re.findall(r"^  ([\w-]+), look", self.after_render(1), re.M), ["end-card"])
+        self.assertEqual(self.cli("film", "mark", "demo", "hook", "review")[0], 0)
+        self.assertEqual(self.cli("film", "mark", "demo", "demo", "review", "--done", "Bigger")[0], 0)
+
+    def test_before_a_scene_is_built_its_reference_comes_in_motion(self):
+        os.remove(os.path.join(self.root, "remotion", "out", "demo-v1.mp4"))
+        code, out = self.cli("film", "context", "demo")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(re.findall(r"^  ([\w-]+): demo-one/s0\d  \.cache/strips/demo-one--s0\d\.jpg  2\.0 s, still \d+%", out, re.M), ["hook", "demo", "end-card"], out[-900:])
+
+
+if __name__ == "__main__":
+    unittest.main()

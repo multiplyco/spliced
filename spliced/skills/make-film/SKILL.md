@@ -1,6 +1,6 @@
 ---
 name: make-film
-description: Build a launch, feature, explainer or social film in Remotion with Spliced's film kit, from a Spliced board's build prompt or from a brief. Use when the person wants to make, storyboard, animate or render a film in a Spliced project ("make a launch film for X", "build this board", a pasted prompt starting with /make-film, notes on a film in Spliced). Covers brief, motion profile, storyboard, screen rebuilds, build, sound, checks and render. Not for adding reference films (/add-reference).
+description: Build a launch, feature, explainer or social film in Remotion with Spliced's film kit, from a Spliced board's build prompt or from a brief. Use when the person wants to make, storyboard, animate or render a film in a Spliced project ("make a launch film for X", "build this board", a pasted prompt starting with /make-film, notes on a film in Spliced). Not for HyperFrames films (/make-film-hf) or adding reference films (/add-reference).
 ---
 
 # Make a film
@@ -14,7 +14,7 @@ look to try): palette, typeface, its own words on stage and sound, its motion (a
 changes: pace, bounce, stagger, scene changes, how words arrive), the scenes that show it and the rules learned on
 earlier films. The prompt names it, or `spliced film status <slug>` does once the film is started; with neither,
 it is the project's default (`spliced profile` marks it). Read it with `spliced profile show <profile>`: it wins over
-the kit's defaults in `remotion/docs/CRAFT.md`. **No profile** ("none", or "as the reference") means recreate what the
+the kit's defaults in `remotion/docs/CRAFT.md`, and a reference the person asks you to match wins over it. **No profile** ("none", or "as the reference") means recreate what the
 references show, in their own look: see "A study of one film". A project with no profiles but a
 `remotion/docs/HOUSE.md` keeps its rules there.
 
@@ -47,7 +47,7 @@ spliced film status <slug>                  # the plan beat by beat, open notes,
 spliced film mark <slug> <beat> wip         # todo → wip → review; the person sets changes / approved (a lock)
 spliced film refs <slug> <beat> --add <film/sNN>   # the library scenes a beat borrows (--set, --remove; at most 6)
 spliced film render <slug> [--beat <id>]    # <slug>-vN[-beat].mp4 + a sidecar of the beat times, in remotion/out/ or the film's folder's renders/
-spliced film sheet <slug> [--beat <id>]     # storyboard | reference frames | render frames, per beat, as a JPEG
+spliced film sheet <slug> [--beat <id>]     # the render beside its plan; --beat: its reference in motion, ours under it
 spliced film mark <slug> <beat> review --done "what you changed"   # files the person's note in the beat's log
 spliced sound show <slug>                   # sound: beat grid, music sections, every effect on the grid
 spliced film sound-done <slug> <note-id> --done "what you changed" # closes a sound note
@@ -100,7 +100,6 @@ get`: both record it in the film's `assets.json`, which the Assets view shows.
   film's code to copy a pattern unless the note needs it.
 - Start a new session for each round of notes, or after a break of more than an hour, rather than resuming a long one:
   a long conversation is re-read on every call, and after an hour away all of it is written to the cache again.
-- Look at frames as one contact sheet (`spliced film sheet`) or crops of it, not many full-size stills.
 - Read a profile with `spliced profile show <profile>` (its digest, where it has one), never by opening its sources.
 - If the person asks why sessions are heavy, `spliced agents context` says what a session here loads.
 
@@ -116,7 +115,8 @@ get`: both record it in the film's `assets.json`, which the Assets view shows.
   beside that scene. Then the goal is the reference, not a profile: see "A study of one film" below.
 - **A beat prompt or notes prompt from the film screen:** the film exists. Run `spliced film status <slug>`, then do
   just that beat or those notes (step 4's loop).
-- **Only a brief or an idea:** ask for what's missing in one message: the feature or message, who it's for, where it
+- **Only a brief or an idea:** ask for what's missing in one message (told not to stop and ask, choose wherever a guide
+  says to ask, never for a locked scene or a cost, and say what you chose): the feature or message, who it's for, where it
   runs (aspect ratio) and roughly how long. Then build the board with the person, live: `spliced board new "<name>"
   --news .. --length ..`, find candidates with `spliced board find`, add beats with copy and seconds, and
   `spliced board show-in-app "<name>"` so they see it in Spliced. Iterate on the script in the chat; they can edit in
@@ -134,9 +134,7 @@ suit the project:
   durations match each scene's "How it moves", and build through it as usual, so `check:motion` still holds.
 - **Its screens from its frames.** Where it shows a product, rebuild that UI in code as it looks in the frames: §3's
   "from its own source" is for the project's own product.
-- **Same scenes, same lengths.** Keep the beats as the board has them, one per scene. Compare every beat with its
-  scene in `spliced film sheet <slug> --beat <id>` and fix what differs (position, size, timing, colour) before marking
-  it review. Say what you could not match.
+- **Same scenes, same lengths.** Keep the beats as the board has them, one per scene. Say what you could not match.
 
 ## 1. Brief
 
@@ -154,14 +152,14 @@ The board is the script (read it with `spliced board show "<name>" --md`). Creat
 the company's documentation, launch material, or the person. Find the moments the film shows with
 `remotion/docs/CRAFT.md` §1; if you can't get strong ones, ask its questions instead of inventing.
 
-## 2. Storyboard (get a yes before code)
+## 2. Storyboard
 
 Fill in `storyboard.json`, one entry per beat: `id` (its key in `cues.json` scenes, where its time on the beat grid
 lives), `title`, `refs` (the borrowed scene and system-move IDs; `spliced film refs` sets them), `on_screen`, exact `copy`, `roles` (which profile
 roles carry the motion: enter, move, ui, emphasis, camera, textReveal, viewChange), `sound`, `status` and `review`.
-Set `composition` once it's registered in `remotion/src/Root.tsx`. The person reads and approves it on the film screen
-(it shows each beat next to its references before anything is rendered). For each borrowed scene, read its section in
-`library/references/<film>/breakdown.md` (how it moves, recreate). Rules for copy, type, stage, camera and sound:
+Set `composition` once it's registered in `remotion/src/Root.tsx`. The film screen shows each beat next to its
+references; wait for a yes only when the person asked to see the storyboard. Read each borrowed scene
+(`spliced board scene <film/sNN>`) and open its motion strip. Rules for copy, type, stage, camera and sound:
 `remotion/docs/CRAFT.md` (§2 to §5, §8), then the film's profile.
 
 ## 3. Screens
@@ -177,8 +175,8 @@ with timings always from the film's motion profile.
   existing film's structure (`splice-explainer` from `spliced kit starter` is the smallest complete one): `cues.json`
   holds every time, components take film time `t`, `Film.tsx` lays the scenes on the cues.
 - **Beat by beat.** Take the next beat from `spliced film status` (open notes first). `mark` it wip, build it, render
-  just that beat (`spliced film render <slug> --beat <id>`), and read its sheet (`spliced film sheet <slug> --beat
-  <id>`): does the render do what the storyboard says, and does it borrow the reference's move? Then `mark` it review.
+  just that beat (`spliced film render <slug> --beat <id>`), and do what the render says: it puts the beat under its
+  reference, to compare and fix before review.
   Keep beat ids and `cues.json` scene keys in step: rename both or neither. A new beat goes in both files.
 - **All motion goes through the profile:** `const m = motion('<profile>')` from `../../lib/motion`, then `m.enter`,
   `m.exit`, `m.move`, `m.ui`, `m.emphasis`, `m.camera`, `m.textReveal(t, start, i)`, `m.word(t, start, i, ink)` (a word
@@ -240,7 +238,7 @@ spliced film render <slug>               # whole film, half size, versioned
 spliced film sheet <slug>                # every beat: storyboard | reference | render
 ```
 
-Look at the pairing sheet and full-size stills of every product close-up (`npx remotion still src/index.ts
+Look at full-size stills of every product close-up (`npx remotion still src/index.ts
 <Composition> out/x.png --frame=<n>`, or a frame from the render with `npx remotion ffmpeg -ss <seconds> -i
 out/<render>.mp4 -frames:v 1 out/x.png`), then go through the checklist in `remotion/docs/CRAFT.md` §10. You can't
 watch it in motion or hear it: say so.

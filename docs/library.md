@@ -120,7 +120,8 @@ Your AI can ask for it, with the same command or the `reference_remove` tool. [A
 ```bash
 spliced board find "slot reel"                    # search the library
 spliced board find "headline" --tag motion=typewriter --film launch
-spliced board scene launch-film/s05               # one scene's breakdown
+spliced board scene launch-film/s05               # one scene's breakdown, and how it moves as a picture
+spliced film strip launch-film/s05                # only the picture: 12 to 16 frames with times, and when it stands still
 spliced board review launch-film/s05 --fav        # favourite it
 spliced board moment launch-film/s12 0:42.51 "the whip"   # save a moment
 spliced board collections                         # the collections, and how many scenes each holds

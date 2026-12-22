@@ -335,6 +335,7 @@ MUSIC = _p(LAYOUT["music"])
 # rebuilt on demand
 CACHE = _p(".cache")
 FRAMES_CACHE = os.path.join(CACHE, "frames")
+STRIPS = os.path.join(CACHE, "strips")   # how scenes move, as pictures (strip.py)
 SOUND_CACHE = os.path.join(CACHE, "sound")
 UPLOADS_CACHE = os.path.join(CACHE, "uploads")
 JOBS = os.path.join(CACHE, "imports")
@@ -584,6 +585,11 @@ def abspath(relpath):
     relpath = str(relpath or "")
     m = main_checkout() if relpath.startswith(MAIN_PREFIX) else None
     return os.path.join(m, relpath[len(MAIN_PREFIX):]) if m else os.path.join(ROOT, relpath)
+
+
+def strip_file(key):
+    """A library scene's motion strip: where film.py keeps the picture of film/sNN."""
+    return os.path.join(STRIPS, key.replace("/", "--") + ".jpg")
 
 
 def media(relpath, hidden_ok=((".cache", "sound"),), here=True):

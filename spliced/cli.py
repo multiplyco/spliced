@@ -358,12 +358,8 @@ built from those scenes, and films in production. `spliced.json` holds its setti
 - Adding a reference film: follow `.claude/skills/add-reference/SKILL.md`. An import may be waiting for you: `{cli} imports next`.
 - A folder the person already has (pictures, clips, films): `{cli} import <folder>` says what is in it and what reading it
   will ask of you; tell them, and bring it in with `--go` once they agree.
-{engine}- Making a film: follow `.claude/skills/make-film/SKILL.md`. Films are built on Spliced's film kit in `remotion/`
-  (`{cli} kit` says whether it is in; its files are Spliced's, so don't edit them). A film is made in a profile (its
-  look: `{cli} profile` lists them, `{cli} profile show <profile>` before building in one), or in none, as the reference.
-- A HyperFrames film made from a plan (`videos/<slug>/film.json`): follow
-  `.claude/skills/make-film-hf/SKILL.md`. Change the plan with `{cli} film edit`, never the film's code; `{cli} film guide`
-  gives one short section of help at a time.
+{engine}- A film is made in a profile (its look: `{cli} profile` lists them, `{cli} profile show <profile>` before building in one),
+  or in none, as the reference.
 - Films in production: `{cli} film status <slug>`. File the person's feedback on its frame with `{cli} film note`, and
   close every note you fix with `{cli} film done`.
 - The project may sort its films, boards and assets into folders (`{cli} folders`), say one per kind of video or per
@@ -454,13 +450,14 @@ def agents(args, project, quiet=False):
         code = None
     code = [str(c) for c in (code if isinstance(code, list) else [code] if code else [])]
     line = (f"- The product's real code is at {', '.join('`' + c + '`' for c in code)}. Rebuild a film's UI from the components, styles and copy\n"
-            "  that ship there, never from memory or a screenshot.\n") if code else ""
+            "  that ship there, never from memory. If you can't read it here, say so and work from the project's screenshots.\n") if code else ""
     os.environ["SPLICED_PROJECT"] = project
     import paths   # the project's engine (spliced.json "engine"): which way a new film is made here
-    engine = ("- New films here are made with HyperFrames (spliced.json `engine`): from a plan, with the make-film-hf skill below.\n"
-              "  Remotion is the other engine, for a person who has its licence: only when they ask for it.\n"
+    engine = ("- New films here are made with HyperFrames (spliced.json `engine`): follow `.claude/skills/make-film-hf/SKILL.md`.\n"
+              "  Remotion, with its make-film skill, is for films already made with it, or when the person asks for it and has its licence.\n"
               if paths.ENGINE == "hyperframes" else
-              "- New films here are made with Remotion (spliced.json `engine`), in the film kit, with the make-film skill below.\n")
+              "- New films here are made with Remotion (spliced.json `engine`): follow `.claude/skills/make-film/SKILL.md`. The film kit in\n"
+              f"  `remotion/` is Spliced's (`{cli} kit` says whether it is in): don't edit it. The make-film-hf skill is only for a HyperFrames film.\n")
     import plugins   # what installed plug-ins tell an agent (their AGENTS_MD)
     block = AGENTS_MD.format(begin=BLOCK[0], end=BLOCK[1], cli=cli, code=line, engine=engine, plugins=plugins.agents_md(cli),
                              keys=KEYS_MD.format(cli=cli) if _own_keys() else NO_KEYS_MD)

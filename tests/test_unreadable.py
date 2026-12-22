@@ -77,6 +77,33 @@ class Unreadable(unittest.TestCase):
                 f.write('{"a":' * 200000 + "1" + "}" * 200000)
         self.each(put)
 
+    def damaged(self):
+        """The boards' file, whole but for one thing: {what is wrong: its bytes}."""
+        with open(os.path.join(self.good, "library", "state.json"), "rb") as f:
+            whole = f.read()
+        cut = whole.index(b"\n") + 1
+        return {"a stray byte": whole.replace(b'"note": "', b'"note": "\xe9', 1), "a merge's marks": whole[:cut] + b"<<<<<<< ours\n" + whole[cut:]}
+
+    def test_boards_that_cannot_be_read_are_never_saved_over(self):
+        at = os.path.join(self.good, "library", "state.json")
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}, "SPLICED_PROJECT": self.good, "SPLICED_OFFLINE": "1"}
+        for what, raw in self.damaged().items():
+            with self.subTest(what):
+                self.assertIn(b"\xe9" if "byte" in what else b"<<<<", raw)
+                with open(at, "wb") as f:
+                    f.write(raw)
+                r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "board.py"), "new", "Fresh"], cwd=self.good, env=env, timeout=60,
+                                   stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("library/state.json can't be understood", r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+                r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1])\nimport film, paths\n"
+                                    "try: film.delete_film('demo', film.load_json('none', {}), person=True)\nexcept paths.Unreadable: print('refused')", support.TOOLS],
+                                   cwd=self.good, env=env, timeout=60, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                self.assertEqual(r.stdout.strip(), "refused", "a film isn't deleted while its places can't be read")
+                with open(at, "rb") as f:
+                    self.assertEqual(f.read(), raw, "every byte is as it was")
+
     def test_the_reader(self):
         import readfile
         at = os.path.join(self.tmp, "a.json")
@@ -88,6 +115,13 @@ class Unreadable(unittest.TestCase):
             readfile.read_text(at, 5)
         with self.assertRaisesRegex(ValueError, "plain file"):
             readfile.read_text(self.tmp)
+        import socket
+        sock = os.path.join(tempfile.mkdtemp(dir="/tmp"), "s")   # (a socket's path has to be short)
+        self.addCleanup(shutil.rmtree, os.path.dirname(sock), ignore_errors=True)
+        with socket.socket(socket.AF_UNIX) as s:
+            s.bind(sock)
+            with self.assertRaisesRegex(ValueError, "plain file"):
+                readfile.read_text(sock)
         with self.assertRaises(FileNotFoundError):
             readfile.read_json(at + ".none")
 

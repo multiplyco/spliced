@@ -148,7 +148,7 @@ def run(ops, quiet=False):
     else:
         try:
             new, results, summary, kept = trash.change(ts.load(), ops, by=BY, known=ts.known_scenes())
-        except (ts.OpError, trash.Refused) as e:
+        except (ts.OpError, trash.Refused, paths.Unreadable) as e:
             sys.exit(f"error: {e}")
         ts.save(new)
         res = {"rev": new["rev"], "results": results, "summary": summary, "trash": [e["id"] for e in kept]}

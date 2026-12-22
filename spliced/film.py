@@ -2227,7 +2227,8 @@ def delete_film(slug, state, by="someone", person=False):
     themselves deletes it (trash.put)."""
     if not plugins.allows("delete"):
         raise ValueError(plugins.refused("delete"))
-    import trash
+    import toolbox_state, trash
+    toolbox_state.changeable()   # (the film's storyboard and places are in there: nothing moves while they can't be read)
     p, gone, root_tsx = _delete_plan(slug)
     slug = p["slug"]
     ops, keys = _delete_ops(p, state), f"@{slug}/"
@@ -3582,7 +3583,11 @@ def _pid_alive(pid):
 
 def render_job(slug):
     """The film's last background render: {id, started, args, log, pid, exit?, ended?, state: running|done|failed|lost}, or None."""
-    j = load_json(os.path.join(RENDER_JOBS, f"{slug}.json"))
+    try:
+        at = paths.inside(RENDER_JOBS, f"{slug}.json")
+    except ValueError:
+        return None
+    j = load_json(at) if os.path.dirname(at) == os.path.realpath(RENDER_JOBS) else None   # (a film's name, never a path)
     if not j:
         return None
     j["state"] = ("done" if j["exit"] == 0 else "failed") if "exit" in j else "running" if _pid_alive(j.get("pid")) else "lost"

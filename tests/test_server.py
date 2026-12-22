@@ -48,6 +48,25 @@ class Server(unittest.TestCase):
     def state(self):
         return json.loads(self.req("GET", "/api/state")[2])
 
+    def test_an_edit_never_saves_over_boards_that_cannot_be_read(self):
+        at = os.path.join(self.root, "library", "state.json")
+        with open(at, "rb") as f:
+            whole = f.read()
+        try:
+            for raw in (whole.replace(b'"note": "', b'"note": "\xe9', 1), b"<<<<<<< ours\n" + whole):
+                self.assertNotEqual(raw, whole)
+                with open(at, "wb") as f:
+                    f.write(raw)
+                code, _, body = self.req("POST", "/api/ops", {"ops": [{"op": "board.create", "name": "Fresh"}]}, {"Origin": f"http://localhost:{self.port}", "Content-Type": "application/json"})
+                self.assertEqual(code, 400, body)
+                self.assertIn("library/state.json can't be understood", json.loads(body)["error"])
+                self.assertNotIn("Fresh", self.state()["boards"], "the app doesn't show what wasn't saved")
+                with open(at, "rb") as f:
+                    self.assertEqual(f.read(), raw)
+        finally:
+            with open(at, "wb") as f:
+                f.write(whole)
+
     # ---- what is served
     def test_the_front_door(self):
         for path, to in (("/", "/app/"), ("/app", "/app/"), ("/library/toolbox/", "/app/"), ("/library/toolbox/index.html?both", "/app/index.html?both")):

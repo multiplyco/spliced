@@ -115,7 +115,14 @@ def load(path=None):
         return normalise(None)
 
 
+def changeable(path=STATE):
+    """Before the boards are changed: a file that is there and can't be read is refused (paths.Unreadable), since what would be
+    saved over it was never read from it."""
+    paths.to_change(paths.state_file() if path == STATE else path)
+
+
 def save(state, path=STATE):
+    changeable(path)
     if path == STATE:
         trash.notice("boards", path, saving=state)   # (storyboards an edit of the file took out since: kept, to put back)
     raw = json.dumps(state, indent=1, ensure_ascii=False, sort_keys=True)

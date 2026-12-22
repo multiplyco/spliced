@@ -1,6 +1,6 @@
 """Reading a file of the project, which anything may have written: never waiting for it, never without a limit, and whatever is
 wrong with it is a ValueError, as bad JSON is. By itself, for what runs before a project is known (cli.py). Standard library only."""
-import json, os, stat
+import errno, json, os, stat
 
 MOST = 64 * 1024 * 1024           # the most that is read of a project's file: far above any real one
 MOST_SETTINGS = 4 * 1024 * 1024   # and of a file of settings
@@ -9,7 +9,12 @@ MOST_SETTINGS = 4 * 1024 * 1024   # and of a file of settings
 def read_text(path, most=MOST):
     """A project file's text. Anything may have written the file, so reading it never waits for one and never fills the memory:
     what isn't a plain file, or is bigger than `most`, is a ValueError. One that isn't there is the OSError it always was."""
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    except OSError as e:
+        if e.errno in (errno.ENXIO, errno.EOPNOTSUPP):   # (a socket can't be opened at all)
+            raise ValueError("it isn't a plain file") from None
+        raise
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError("it isn't a plain file")

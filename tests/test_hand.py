@@ -300,6 +300,25 @@ class Hand(unittest.TestCase):
         with mock.patch.object(hand.json, "load", side_effect=RecursionError):
             self.assertTrue(hand._read(self.d)["unread"])
 
+    def test_a_hand_written_page_that_cant_be_read_is_never_written_over(self):
+        p, theirs = os.path.join(self.d, "index.html"), b"<html>written by hand</html>"
+        for kind, held, mode in (("no permission", theirs, 0), ("not text", b"\xff\xfe" + theirs, 0o644)):
+            if kind == "no permission" and getattr(os, "geteuid", lambda: 1)() == 0:
+                continue   # (root reads everything)
+            with self.subTest(kind=kind):
+                with open(p, "wb") as f:
+                    f.write(held)
+                os.chmod(p, mode)
+                self.addCleanup(lambda: os.chmod(p, 0o644))
+                plan = self.plan()
+                with self.assertRaises(hand.HandError):
+                    self.words("open", "subtitle", "Mine")
+                with self.assertRaisesRegex(hf.SpecError, "written by hand"):
+                    hf.compile_film(self.d)
+                os.chmod(p, 0o644)
+                with open(p, "rb") as f:
+                    self.assertEqual((f.read(), self.plan()), (held, plan))
+
     def test_undoing_a_length_says_which_sounds_it_took_along(self):
         self.assertNotIn("moved with it", " ".join(self.lasts("less", 6)["said"]))
         self.assertIn('The sound "line-2" moved with it', hand.change("planned", {"undo": True})["said"])

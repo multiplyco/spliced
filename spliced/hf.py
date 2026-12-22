@@ -1421,10 +1421,11 @@ def three_parts(film):
 
 def is_generated(path):
     try:
-        with open(path, encoding="utf-8") as f:
-            return GENERATED in f.read(400)
-    except OSError:
+        return GENERATED in readfile.read_text(path)[:400]
+    except FileNotFoundError:
         return True   # a file that isn't there may be written
+    except (OSError, ValueError):
+        return False   # (one that can't be read may be anyone's)
 
 
 def load(film_dir):

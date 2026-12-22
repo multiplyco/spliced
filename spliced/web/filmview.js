@@ -819,8 +819,8 @@ function paintScenes() {
     const q = rendering(b);
     const facts = [building(b) ? `${SP.Ai} is building this scene` : "", isNew(b) ? "Changed since you last watched it. Play it to clear this." : "", locked(b) ? `Locked: ${SP.ai} asks before changing this scene.` : "", refT,
       b.gap ? `No take yet${b.prompt ? `: ${b.prompt}` : ""}` : "", isCut() && !b.gap ? `Plays take ${b.take}${b.takes > 1 ? ` of ${b.takes}` : ""}` : "", q ? q.title : ""].filter(Boolean);
-    return `<div class="fv-clip ${i === sel ? "sel" : ""} ${locked(b) ? "locked" : ""} ${loop && i === sel ? "looping" : ""} ${nar ? "nar" : ""} ${b.gap ? "gap" : ""}" data-i="${i}" style="${span(a, e)}" title="${esc(`${b.n}. ${b.title}, ${tsf(a)} to ${tsf(e)}${facts.length ? `\n${facts.join("\n")}` : ""}`)}">
-      ${building(b) ? `<i class="fv-wip"></i>` : ""}${q ? `<i class="fv-prog ${q.stopped ? "stopped" : ""}" style="width:${q.pct}%"></i>` : ""}${locked(b) ? icon("lock") : ""}<span class="fv-n ${isNew(b) ? "new" : ""}">${b.n}</span><span class="fv-nm">${esc(b.title)}</span>${refs.length ? `<span class="fv-borrow ${refs.length > 1 ? "two" : ""}">${icon("git-compare")}</span>` : ""}
+    return `<div class="fv-clip ${i === sel ? "sel" : ""} ${locked(b) ? "locked" : ""} ${loop && i === sel ? "looping" : ""} ${nar ? "nar" : ""} ${b.gap ? "gap" : ""}" data-i="${i}" style="${span(a, e)}" title="${esc(`${b.n}. ${shown(b.title)}, ${tsf(a)} to ${tsf(e)}${facts.length ? `\n${facts.join("\n")}` : ""}`)}">
+      ${building(b) ? `<i class="fv-wip"></i>` : ""}${q ? `<i class="fv-prog ${q.stopped ? "stopped" : ""}" style="width:${q.pct}%"></i>` : ""}${locked(b) ? icon("lock") : ""}<span class="fv-n ${isNew(b) ? "new" : ""}">${b.n}</span><span class="fv-nm">${esc(shown(b.title))}</span>${refs.length ? `<span class="fv-borrow ${refs.length > 1 ? "two" : ""}">${icon("git-compare")}</span>` : ""}
       ${nar ? "" : `<button class="fv-clip-more" title="More for this scene: note, loop, what it borrows, lock">${icon("ellipsis")}</button>`}${byHand() && R?.live && b.timed && !locked(b) ? `<i class="fv-trim" title="Drag to change how long scene ${b.n} lasts (${secs(b.dur)} now). The scenes after it move with it"></i>` : ""}</div>`;
   }).join("");
   row.querySelectorAll(".fv-clip").forEach((c) => {
@@ -835,7 +835,7 @@ function paintWords() {
   const row = $("#fv-words"); if (!row || !P) return;
   const dur = D();
   row.innerHTML = P.beats.filter((b) => b.start != null).map((b) => {
-    const [a, e] = win(b), w = ((e - a) / dur) * 100, words = scriptCopy(b);
+    const [a, e] = win(b), w = ((e - a) / dur) * 100, words = shown(scriptCopy(b));
     return `<div class="fv-cell ${words ? "" : "none"} ${w < 4 ? "nar" : ""} ${P.beats.indexOf(b) === sel ? "sel" : ""}" data-i="${P.beats.indexOf(b)}" style="${span(a, e)}" title="${esc(words ? `Scene ${b.n}: ${words}\nDouble-click to change the words` : `Scene ${b.n} has no words on screen. Double-click to add some`)}">${esc(words)}</div>`;
   }).join("");
   row.querySelectorAll(".fv-cell").forEach((c) => (c.ondblclick = () => { if (+c.dataset.i !== sel) select(+c.dataset.i, { seek: true }); fold === "words" ? paintFold() : setFold("words"); setTimeout(() => $(`.fv-w.open textarea`)?.focus(), 30); }));
@@ -1100,6 +1100,8 @@ function paintFold() {
 const spokenText = (b) => (b.spoken || []).map((x) => x.text).join(" / ");
 const scriptCopy = (b) => (byHand() && b.in_film) || b.copy || b.in_film || b.board?.copy || "";
 const scriptVo = (b) => b.vo || spokenText(b) || b.board?.vo || "";
+/* a plan's words as they read on screen: without the marks for the accent colour (*so*) and the box ([so]) */
+const shown = (x) => (P?.spec ? String(x || "").replace(/\*([^*\n]+)\*|\[([^[\]\n]+)\]/g, "$1$2") : x || "");
 const norm = (x) => String(x || "").toLowerCase().replace(/[\u2019']/g, "'").replace(/[^a-z0-9']+/g, " ").trim();
 function foldWords(body) {   // every scene a line (its number, its words, its name, when); the scene picked opens with its fields
   const voiced = P.beats.some((b) => b.vo || (b.spoken || []).length || b.board?.vo);
@@ -1107,11 +1109,11 @@ function foldWords(body) {   // every scene a line (its number, its words, its n
   P.beats.forEach((b, i) => {
     const cap = 80, words = scriptCopy(b), at = b.start != null ? fmtT(win(b)[0]) : "";
     if (i !== sel) {
-      const row = h(`<div class="fv-w" data-i="${i}" title="Scene ${b.n}: ${esc(b.title)}. Click to change its words"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t ${words ? "" : "none"}">${esc(words || "No words")}</span><span class="fv-w-m">${esc(b.title)}<span class="tc">${at}</span></span></div></div>`);
+      const row = h(`<div class="fv-w" data-i="${i}" title="Scene ${b.n}: ${esc(shown(b.title))}. Click to change its words"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t ${words ? "" : "none"}">${esc(shown(words) || "No words")}</span><span class="fv-w-m">${esc(shown(b.title))}<span class="tc">${at}</span></span></div></div>`);
       row.onclick = () => select(i, { seek: true });
       list.append(row); return;
     }
-    const el = h(`<div class="fv-w open" data-i="${i}"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t">${esc(b.title)}</span>${locked(b) ? icon("lock") : ""}<span class="fv-w-m"><span class="tc">${at}</span></span></div>
+    const el = h(`<div class="fv-w open" data-i="${i}"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t">${esc(shown(b.title))}</span>${locked(b) ? icon("lock") : ""}<span class="fv-w-m"><span class="tc">${at}</span></span></div>
       ${hand ? handFields(b) : `<label class="fv-field"><span class="fv-field-top"><span>On screen</span><span class="fv-w-n" title="Characters, of about ${cap} that read well">${words.length}/${cap}</span></span><textarea rows="1" maxlength="240" data-f="copy" placeholder="The words on screen" title="The words on screen in scene ${b.n}">${esc(words)}</textarea><span class="fv-w-was" data-was="copy"></span></label>`}
       ${voiced ? `<label class="fv-field"><span class="fv-field-top"><span>Spoken</span></span><textarea rows="1" maxlength="600" data-f="vo" placeholder="Nothing spoken" title="What is spoken over scene ${b.n}">${esc(scriptVo(b))}</textarea><span class="fv-w-was" data-was="vo"></span></label>` : ""}</div>`);
     const n = $(".fv-w-n", el);
@@ -1154,6 +1156,11 @@ function foldWords(body) {   // every scene a line (its number, its words, its n
 const byHand = () => !!(P?.hand && canLive());
 const secs = (n) => `${+(+n).toFixed(2)}s`;
 let handQueue = Promise.resolve(), handTyping = null;   // one change at a time, in order; what is typed and not saved yet
+const handWaiting = [];   // and what is saved but not sent: a page that closes sends it all at once, in requests that outlive it
+addEventListener("pagehide", () => {
+  handTyping?.();
+  for (const j of handWaiting.splice(0)) fetch(j.url, { method: "POST", body: JSON.stringify(j.ask), keepalive: true }).catch(() => {});
+});
 function handFields(b) {
   const off = locked(b) ? "disabled" : "", why = locked(b) ? `Scene ${b.n} is locked. Unlock it to change it` : "";
   const none = b.timed === false ? `This scene is written as code. Leave a note on the picture, and ${SP.ai} changes it.` : "No words of its own. Leave a note on the picture to ask for some.";
@@ -1174,11 +1181,12 @@ function bindHand(el, b0) {
       clearTimeout(t1); if (handTyping === save) handTyping = null;
       const v = ta.value.trim(), b = scene();
       if (!b || v === ta.saved.trim() || (dur && !v)) { ta.was = null; return handQueue; }
-      const was = ta.saved, now = field();
-      ta.saved = ta.value;
-      return handEdit(dur ? { scene: id, dur: +v, was: b.dur } : { scene: id, field: path, was: ta.was ?? now?.text ?? "", to: v }, {
-        ok: () => { err.textContent = ""; ta.was = null; },
-        no: (e) => { err.textContent = `${e.message}.`; ta.saved = was; ta.was = null; if (!ta.isConnected) toast(`Not saved: ${e.message}`, 3600, null, "error"); } });
+      const was = ta.saved, now = field(), had = dur ? ta.sent ?? b.dur : ta.sent ?? ta.was ?? now?.text ?? "";   // (a change on its way counts as there)
+      ta.saved = ta.value; ta.sent = dur ? +v : v;
+      const back = () => { if (ta.sent === (dur ? +v : v)) ta.sent = null; };
+      return handEdit(dur ? { scene: id, dur: +v, was: had } : { scene: id, field: path, was: had, to: v }, {
+        ok: () => { back(); err.textContent = ""; ta.was = null; },
+        no: (e) => { back(); err.textContent = `${e.message}.`; ta.saved = was; ta.was = null; if (!ta.isConnected) toast(`Not saved: ${e.message}`, 3600, null, "error"); } });
     };
     ta.oninput = () => {
       err.textContent = ""; if (n) n.textContent = `${ta.value.length}/${n.textContent.split("/")[1]}`;
@@ -1197,10 +1205,14 @@ function bindHand(el, b0) {
 }
 /* one change, or an undo or redo: done by the server, then shown in the live preview */
 function handEdit(ask, { ok, no } = {}) {
-  const slug = P.slug;
+  const slug = P.slug, job = { url: `${prodUrl(slug)}/hand`, ask };
+  handWaiting.push(job);
   return (handQueue = handQueue.then(async () => {
+    const at = handWaiting.indexOf(job);
+    if (at < 0) return;   // (sent as the page closed)
+    handWaiting.splice(at, 1);
     try {
-      const r = await call(`${prodUrl(slug)}/hand`, { method: "POST", body: JSON.stringify(ask) });
+      const r = await call(job.url, { method: "POST", body: JSON.stringify(ask), keepalive: true });
       ok?.();
       if (P?.slug !== slug || !$(".fscreen")) return;
       if (r.done) toast([r.done, ...r.said].join(". ") + ".", r.said.length ? 9000 : 2400, ask.undo || r.left ? null : [{ label: "Undo", title: `Undo (${KB.get("fvUndo").map(KB.label)[0] || ""})`, run: () => handBack(false) }], "done");
@@ -2076,7 +2088,7 @@ function toggleFull() {
   else (c.requestFullscreen ? c.requestFullscreen() : Promise.reject()).catch(() => toast("Full screen isn't available in this browser"));
 }
 // the scene playing, named in full screen (the tracks aren't there to say it)
-function paintNow() { const el = $(".fv-now"), b = P?.beats[nowIdx]; if (el) el.textContent = b ? `Scene ${b.n} · ${b.title}` : ""; }
+function paintNow() { const el = $(".fv-now"), b = P?.beats[nowIdx]; if (el) el.textContent = b ? `Scene ${b.n} · ${shown(b.title)}` : ""; }
 // only what is inside the full-screen element shows: the toast goes in with it, and comes back out
 document.addEventListener("fullscreenchange", () => {
   const t = $("#toast"); if (t) (document.fullscreenElement || document.body).append(t);

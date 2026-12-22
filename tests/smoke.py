@@ -420,6 +420,26 @@ def changed_by_hand(browser, tmp, env):
         undo(redo=True)
         check("\u21e7\u2318Z does it again", until(lambda: plan()["open"]["title"] == "One *home* for every client" and "home" in on_screen("#scene-open .title")))
 
+        check("the tracks and the list show the words without the plan's marks", until(lambda: "One home for every client" in page.inner_text("#fv-words")) and not page.evaluate("() => /\\*home\\*/.test([...document.querySelectorAll('.fv-trk, .fv-w-h')].map((x) => x.textContent).join())"))
+        before, held = plan()["open"]["subtitle"], []
+        page.route("**/planned/hand", lambda r: r.continue_() if held else held.append(r))   # (a slow answer: typing goes on while the first change is on its way)
+        page.fill(box("subtitle"), "Typed")
+        until(lambda: held)
+        page.fill(box("subtitle"), "Typed on"), page.keyboard.press("Enter")
+        held[0].continue_()
+        check("typing on while a change is being saved is saved too", until(lambda: plan()["open"]["subtitle"] == "Typed on"), plan()["open"]["subtitle"] + said("subtitle"))
+        page.unroute("**/planned/hand")
+        page.wait_for_timeout(500)
+        undo(), page.wait_for_timeout(600), undo()
+        check("as two changes", until(lambda: plan()["open"]["subtitle"] == before), plan()["open"]["subtitle"])
+        page.wait_for_timeout(500)
+        page.fill(box("subtitle"), "Typed just before leaving")
+        page.reload()
+        check("words typed just before the page is left are kept", until(lambda: plan()["open"]["subtitle"] == "Typed just before leaving", 4), plan()["open"]["subtitle"])
+        page.wait_for_selector(".fv-hand [data-a='undo']:not([disabled])", timeout=15000)
+        page.click(".fv-hand [data-a='undo']")
+        check("and can be undone after it", until(lambda: plan()["open"]["subtitle"] == before), plan()["open"]["subtitle"])
+
         ask = json.dumps({"scene": "open", "field": "subtitle", "was": plan()["open"]["subtitle"], "to": "not theirs"}).encode()
         codes = []
         for origin in ({}, {"Origin": "null"}, {"Origin": "http://localhost:1"}):
@@ -434,6 +454,7 @@ def changed_by_hand(browser, tmp, env):
         # its length, by dragging its right edge
         page.evaluate("() => SP.film.seek(5)")
         page.wait_for_timeout(300)
+        check("nor does the list show them for a scene that isn't open", not page.evaluate("() => [...document.querySelectorAll('.fv-w-h')].some((x) => x.textContent.includes('*'))"))
 
         def drag(i, seconds, drop=True):
             g, w = page.evaluate("i => { const r = document.querySelector(`.fv-clip[data-i='${i}'] .fv-trim`).getBoundingClientRect(); return [[r.left + r.width / 2, r.top + r.height / 2], document.querySelector('#fv-trk').getBoundingClientRect().width / document.querySelectorAll('#fv-trk').length] }", i)
@@ -461,6 +482,7 @@ def changed_by_hand(browser, tmp, env):
         page.wait_for_selector(".fv-hand [data-a='undo']:not([disabled])", timeout=15000)
         page.click(".fv-hand [data-a='undo']")
         check("undo is still there after a reload, and puts the scene and the sounds back", until(lambda: plan()["less"]["dur"] == 4) and plan()["sounds"] == [0, 4.5, 8.5], str(plan()))
+        check("and says which sound went with it", until(lambda: "moved with it" in toast()), toast())
         page.wait_for_timeout(500)
         page.evaluate("() => SP.film.seek(5)")
         page.wait_for_selector(box("value"), timeout=5000)

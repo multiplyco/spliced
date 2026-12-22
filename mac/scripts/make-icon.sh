@@ -22,7 +22,7 @@ img { position: absolute; left: 100px; top: 92px; width: 824px; height: 824px;
       filter: drop-shadow(0 12px 14px rgba(0, 0, 0, .28)) drop-shadow(0 2px 3px rgba(0, 0, 0, .18)) }
 </style></head><body><img src="art.svg"></body></html>
 HTML
-"$chrome" --headless=new --disable-gpu --hide-scrollbars --default-background-color=00000000 \
+"$chrome" --headless=new --disable-gpu --hide-scrollbars --default-background-color=00000000 --use-mock-keychain --password-store=basic \
   --window-size=1024,1024 --screenshot="$work/icon_1024.png" "file://$work/icon.html" >/dev/null 2>&1
 
 set_dir="$work/AppIcon.iconset"

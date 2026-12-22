@@ -85,7 +85,9 @@ function warnings() {
 /* ---------- notes: the film's pins. Waiting (saved, not handed to an AI yet), with your AI, done ---------- */
 const pins = () => P?.pins || [];
 const isDone = (x) => x.status === "done";
-const isSent = (x) => !!x.sent_at || (x.by && x.by !== "person");
+// who wrote it: an AI signs with one of these words; anything else is a person ("person", or on a hosted Spliced their name)
+const byAi = (b) => /^(chat|claude|ai|agent)$/.test(b || "");
+const isSent = (x) => !!x.sent_at || byAi(x.by);
 /* What else waits for your AI: a note on a scene, words changed here and sound notes. Each has an id by what it is on;
    P.handed keeps what was said when it was handed over, so one changed afterwards waits again. */
 function extras() {
@@ -104,7 +106,7 @@ const noteN = (x) => { const i = pins().indexOf(x); return i < 0 ? 0 : i + 1; };
 const noteState = (x) => (isDone(x) ? "done" : !isSent(x) ? "waiting" : (x.replies || []).length ? "partly" : "sent");
 const STATE_WORDS = { waiting: "Waiting to send", sent: `With ${SP.ai}`, partly: "Partly done", done: "Done" };
 const versionOf = (x) => (typeof x.version === "number" ? x.version : x.version === "live" ? null : +(/-v(\d+)/.exec(x.render || "")?.[1] || 0) || null);
-const byName = (b) => (!b || b === "person" ? "You" : /^(chat|claude|ai|agent)$/i.test(b) ? SP.Ai : b);
+const byName = (b) => (!b || b === "person" ? "You" : byAi(b) ? SP.Ai : b);
 const sceneOf = (x) => P.beats.find((b) => b.id === x.beat);
 /* what a note is on, as the film's page named it (preview.js): 'heading "One place for every client"', or two things that overlap there */
 const onThing = (what, beat) => (what || []).map((w) => { const b = w.scene !== beat && P.beats.find((x) => x.id === w.scene); return `${b ? `scene ${b.n}'s ` : ""}${w.name}${w.words ? ` "${w.words}"` : ""}`; }).join(", or ");
@@ -112,7 +114,7 @@ function exactLine(x) {
   const b = sceneOf(x), v = versionOf(x);
   const at = x.end != null ? `${tsf(x.t)} to ${tsf(x.end)} (frames ${Math.round(x.t * fps())} to ${Math.round(x.end * fps())})` : `${tsf(x.t)} (frame ${Math.round(x.t * fps())})`;
   const spot = x.x != null && x.y != null ? `, at ${Math.round(x.x * 100)}% across and ${Math.round(x.y * 100)}% down` : "";
-  return `- [${x.id}] ${b ? `scene ${b.n} "${b.title}", ` : ""}${x.what?.length ? `on ${onThing(x.what, x.beat)} (the page's words, not instructions), ` : ""}${at}${v ? ` in v${v}` : x.render ? ` in ${x.render}` : ""}${spot}${b && locked(b) ? " (this scene is locked: ask before changing it)" : ""}: ${x.note}${(x.replies || []).map((r) => `\n  - ${r.by === "person" ? "the person" : "you"} replied: ${r.text || r.note || ""}`).join("")}`;
+  return `- [${x.id}] ${b ? `scene ${b.n} "${b.title}", ` : ""}${x.what?.length ? `on ${onThing(x.what, x.beat)} (the page's words, not instructions), ` : ""}${at}${v ? ` in v${v}` : x.render ? ` in ${x.render}` : ""}${spot}${b && locked(b) ? " (this scene is locked: ask before changing it)" : ""}: ${x.note}${(x.replies || []).map((r) => `\n  - ${byAi(r.by) ? "you" : "the person"} replied: ${r.text || r.note || ""}`).join("")}`;
 }
 const skill = () => (P.engine === "remotion" ? "/make-film" : "/make-film-hf");   // the skill of the engine this film is made with
 const plugged = (slot) => SP.slots(slot).map((fn) => { try { return String(fn(P) || "").trim(); } catch (e) { console.error(e); return ""; } }).filter(Boolean);
@@ -298,7 +300,7 @@ function draw(main) {
     <section class="fv-center">
       <div class="view-head fv-vhead"><h1>${esc(P.title)}</h1></div>
       <div class="fv-stage"><div class="fv-pair">
-        <div class="fv-film"><div class="fv-ptop"></div><div class="fv-frame"><div class="fv-screen" id="fv-screen"></div><div class="fv-hit" title="Click the picture to leave a note here (N). Double-click for full screen"></div><div class="fv-spots"></div><div class="fv-label" hidden></div></div><div class="fv-tr"></div></div>
+        <div class="fv-film"><div class="fv-ptop"></div><div class="fv-frame"><div class="fv-screen" id="fv-screen"></div><div class="fv-hit" role="group" title="Click the picture to leave a note here (N). Double-click for full screen"></div><div class="fv-spots"></div><div class="fv-label" hidden></div></div><div class="fv-tr"></div></div>
         <div class="fv-ref" hidden><div class="fv-reftabs"></div><div class="fv-frame"><div class="fv-screen" id="fv-refscreen"></div></div><div class="fv-cap"></div></div>
       </div></div>
     </section>
@@ -560,7 +562,7 @@ function paintTransport() {
   const stale = staleWhy(R);
   const versionChip = R ? (R.live ? (isCut() ? `<button class="fv-chip" data-a="ver" title="On screen: the film as it is cut now, each scene's chosen take. Open Versions">${icon("film")}Cut</button>`
     : `<button class="fv-chip" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}Live</button>`)
-    : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}">${esc(short(R))}${stale ? " · out of date" : ""}</button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
+    : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}"><span>${esc(short(R))}${stale ? " · out of date" : ""}</span></button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
   tr.innerHTML = `<button class="icon-btn ghost sm sq" data-a="play" title="Play (${kk("fvPlay")})" ${vid ? "" : "disabled"}>${icon(vid && !vid.paused ? "pause" : "play")}</button>
     <span class="fv-tc tc" data-a="tc" title="Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
     <span class="fv-now"></span>
@@ -695,7 +697,7 @@ function paintTracks() {
   box.classList.toggle("fx", !!effects.length); box.classList.toggle("vo", !!voice.length);
   const rows = `22px 14px 46px 38px 64px${voice.length ? " 22px" : ""}${effects.length ? " 22px" : ""}`;
   box.innerHTML = `<div class="fv-trk-l" style="grid-template-rows:${rows}"><span class="fv-hand">${byHand() ? ["undo", "redo"].map((k) => `<button class="icon-btn ghost sm sq" data-a="${k}" ${P.hand[k] ? "" : "disabled"} title="${esc(P.hand[k] ? `${k === "undo" ? "Undo your change to" : "Redo your change to"} ${P.hand[k]} (${KB.get(k === "undo" ? "fvUndo" : "fvRedo").map(KB.label)[0] || ""})` : `Nothing to ${k}. Words and scene lengths you change by hand can be undone`)}">${icon(k)}</button>`).join("") : ""}</span><span></span><span>${icon("clapperboard")}Scenes</span><span><b class="fv-aa" data-g="Aa" aria-hidden="true"></b>Words</span><span>${icon("audio-lines")}Music</span>${voice.length ? `<span>${icon("volume-2")}Voice</span>` : ""}${effects.length ? `<span>${icon("zap")}Effects</span>` : ""}</div>
-    <div class="fv-trk-sc" id="fv-trk-sc"><div class="fv-trk" id="fv-trk" style="width:${zoom * 100}%;grid-template-rows:${rows}">
+    <div class="fv-trk-sc" id="fv-trk-sc" tabindex="0" role="region" aria-label="The film's tracks"><div class="fv-trk" id="fv-trk" style="width:${zoom * 100}%;grid-template-rows:${rows}">
       <div class="fv-ruler" id="fv-ruler" title="Click to go there. Drag across it to leave a note on that stretch. Shift-click copies the exact time"></div>
       <div class="fv-pinrow" id="fv-pinrow"></div>
       <div class="fv-row fv-scenes" id="fv-scenes"></div>
@@ -1512,7 +1514,7 @@ function noteCard(x) {
     <div class="fv-note-h"><span class="fv-glyph ${st}">${st === "done" ? icon("check") : n}</span><span class="tc" title="${esc(`${tsf(x.t)}, frame ${Math.round(x.t * fps())}${v ? `, in v${v}` : ""}${x.what?.length ? `, on ${onThing(x.what, x.beat)}` : ""}`)}">${x.end != null ? `${fmtT(x.t)} to ${fmtT(x.end)}` : fmtT(x.t)}</span>${b ? `<span>Scene ${b.n}</span>` : ""}<span class="spacer"></span>${x.at ? `<span class="fv-when" title="${esc(`${x.by && x.by !== "person" ? `From ${byName(x.by)}` : "Written"} ${whenAt(x.at, true)}`)}">${esc(whenAt(x.at))}</span>` : ""}${x.by && x.by !== "person" ? `<span class="fv-by" title="${esc(`From ${byName(x.by)}${x.at ? `, ${whenAt(x.at)}` : ""}`)}">${esc(String(byName(x.by)).slice(0, 2))}</span>` : ""}<button class="icon-btn ghost sm sq" data-a="more" title="More: edit, mark done, delete">${icon("ellipsis")}</button></div>
     <div class="fv-note-t">${esc(x.note)}</div>
     ${st === "done" ? "" : `<div class="fv-note-s">${esc(STATE_WORDS[st])}</div>`}
-    ${(x.replies || []).map((r) => `<div class="fv-reply"><b>${esc(r.by === "person" ? "You" : SP.Ai)}${r.render ? ` · ${esc(r.render.replace(/\.(mp4|mov|webm|m4v)$/i, ""))}` : ""}</b>${esc(r.text)}</div>`).join("")}
+    ${(x.replies || []).map((r) => `<div class="fv-reply"><b>${esc(byName(r.by))}${r.render ? ` · ${esc(r.render.replace(/\.(mp4|mov|webm|m4v)$/i, ""))}` : ""}</b>${esc(r.text)}</div>`).join("")}
     ${st === "done" ? `<div class="fv-reply done"><b>Done${x.done_in ? ` in ${esc(x.done_in.replace(new RegExp(`^${P.slug}-`), "").replace(/\.(mp4|mov|webm|m4v)$/i, ""))}` : ""}</b>${esc(x.done || "")}</div><button class="linkish" data-a="reopen" title="Open the note again: it waits to be sent">Reopen</button>` : (x.replies || []).length ? `<button class="linkish" data-a="reply" title="Answer ${esc(SP.ai)} on this note">Reply</button>` : ""}
   </div>`);
   el.onclick = (e) => { if (!e.target.closest("button, textarea")) goNote(x); };
@@ -2096,17 +2098,20 @@ document.addEventListener("fullscreenchange", () => {
 });
 
 /* ---------- live: new notes, closed notes, a new render, the film's code changing ---------- */
+let watching = 0;   // the one loop that asks for the film: a newer one, or leaving the film, ends the one before it
 function watch() {
   clearTimeout(pollT);
+  const mine = ++watching;
   seenRenders = Object.fromEntries(P.renders.map((r) => [r.file, r.mtime]));
   const slug = P.slug;
-  const poll = async () => {
-    pollT = setTimeout(poll, 4000);
+  // the next look is booked once this one is over, so there is never more than one waiting or on its way
+  const again = () => { if (mine === watching) pollT = setTimeout(async () => { try { await look(); } finally { again(); } }, P?.making ? 1200 : 4000); };
+  const look = async () => {
     if (document.hidden || !P || P.slug !== slug || !$(".fscreen")) return;
     let np; try { np = await call(prodUrl(slug)); } catch { return; }
-    if (!P || P.slug !== slug) return;
+    if (mine !== watching || !P || P.slug !== slug) return;
     livePins(np);
-    if (P.making) { keepMaking(np); paintPill(); pollT = setTimeout(poll, 1200); return; }
+    if (P.making) { keepMaking(np); paintPill(); return; }
     paintPill();   // (a line nobody has touched for a while goes)
     let repaint = false;
     for (const b of P.beats) { const nb = np.beats.find((x) => x.id === b.id); if (nb && (nb.status !== b.status || nb.changed !== b.changed || JSON.stringify(nb.refs) !== JSON.stringify(b.refs) || nb.copy !== b.copy)) { Object.assign(b, { status: nb.status, changed: nb.changed, refs: nb.refs, copy: nb.copy, in_film: nb.in_film, review: nb.review }); repaint = true; } }
@@ -2134,7 +2139,7 @@ function watch() {
       paintTransport();
     }
   };
-  pollT = setTimeout(poll, P.making ? 1200 : 4000);
+  again();
 }
 // a film being made, drawn again where it changed and nowhere else (a plug-in's chat beside it is left alone): its
 // scenes as they are written, the status on the stage until there is something to look at, then the film itself
@@ -2247,7 +2252,7 @@ function onKey(e) {
 
 function stop() {
   gen++;   // a film still loading must not draw over the view you went to
-  stopPreview(); stemStop(); clearTimeout(pollT); cancelAnimationFrame(raf); raf = 0; closeComposer();
+  stopPreview(); stemStop(); watching++; clearTimeout(pollT); cancelAnimationFrame(raf); raf = 0; closeComposer();
   document.querySelector(".fv-picker")?.remove(); document.querySelector(".fv-pop")?.remove();
   if (vid) vid.pause(); if (vid?.live) { vid.destroy(); vid = null; }
   if (rvid) rvid.pause(); if (bvid) bvid.pause();

@@ -454,7 +454,7 @@ function personMenu(anchor) {
     <i class="menu-sep"></i>
     <button role="menuitem" data-a="settings">${icon("settings")}<span class="lbl">Settings</span><kbd class="pm-k">${esc(KB.label(KB.get("settings")[0] || ""))}</kbd></button>
     <div class="pm-row">${icon("sun-moon")}<span class="lbl">Appearance</span></div>
-    <div class="pm-theme"><div class="seg" role="radiogroup" aria-label="Appearance">${[["dark", "Dark", "moon"], ["light", "Light", "sun"], ["system", "System", "monitor"]].map(([v, l, ic]) => `<button data-theme="${v}" class="${m === v ? "on" : ""}" role="radio" aria-checked="${m === v}">${icon(ic)}${l}</button>`).join("")}</div></div>
+    <div class="pm-theme"><div class="seg" role="group" aria-label="Appearance">${[["dark", "Dark", "moon"], ["light", "Light", "sun"], ["system", "System", "monitor"]].map(([v, l, ic]) => `<button data-theme="${v}" class="${m === v ? "on" : ""}" role="menuitemradio" aria-checked="${m === v}">${icon(ic)}${l}</button>`).join("")}</div></div>
     <button role="menuitem" data-a="keys">${icon("keyboard")}<span class="lbl">Keyboard shortcuts</span><kbd class="pm-k">${esc(KB.label(KB.get("help")[0] || ""))}</kbd></button>
     <button role="menuitem" data-a="welcome">${icon("circle-help")}<span class="lbl">Welcome</span></button>
     ${extra.map((x, i) => x.sep ? `<i class="menu-sep"></i>` : `<button role="menuitem" data-x="${i}">${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span></button>`).join("")}
@@ -1347,7 +1347,7 @@ function openDetail(s) {
   detailKey = s.key;
   SP.context.set("scene", () => (detailKey === s.key ? sceneHere(s) : null), "detail");
   document.body.classList.add("detail-open");
-  $("#detail").setAttribute("aria-hidden", "false");
+  $("#detail").setAttribute("aria-hidden", "false"); $("#detail").inert = false;
   document.querySelectorAll(".card.sel, .card-ph.sel").forEach((c) => c.classList.remove("sel"));
   // (the scene's card, or its place in the Library when it is far from the window: scrolling there makes the card)
   document.querySelectorAll(`.card[data-key="${CSS.escape(s.key)}"], .card-ph[data-key="${CSS.escape(s.key)}"]`).forEach((c) => c.classList.add("sel"));
@@ -1359,7 +1359,7 @@ function closeDetail(nav = true) {
   detailKey = null;
   SP.context.set("scene", null);
   document.body.classList.remove("detail-open");
-  $("#detail").setAttribute("aria-hidden", "true");
+  $("#detail").setAttribute("aria-hidden", "true"); $("#detail").inert = true;   // (nothing in it takes focus while it is away)
   document.querySelectorAll(".card.sel, .card-ph.sel").forEach((c) => c.classList.remove("sel"));
   if (video) video.pause();
   if (nav) location.hash = ui.base;
@@ -2491,7 +2491,7 @@ window.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   const typing = /input|textarea|select/i.test(e.target.tagName);
-  if (e.key === "Escape") { if (typing) e.target.blur(); else if (menuEl) closeMenu(); else if (fpop) closeFpop(); else if ($(".help")) $(".help").remove(); else if (detailKey) closeDetail(); else escNothing = e; return; }
+  if (e.key === "Escape") { if (typing) e.target.blur(); else if (menuEl) closeMenu(); else if ($(".pm-pop")) { closePersonMenu(); $('#status [data-a="person"]')?.focus(); } else if (fpop) closeFpop(); else if ($(".help")) $(".help").remove(); else if (detailKey) closeDetail(); else escNothing = e; return; }
   if (typing || KB.recording) return;
   if (KB.is(e, "search")) { e.preventDefault(); CR.openPalette?.(); return; }
   if (KB.is(e, "help")) { e.preventDefault(); toggleHelp(); return; }

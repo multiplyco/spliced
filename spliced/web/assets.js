@@ -205,7 +205,7 @@ function draw(main) {
   main.innerHTML = "";
   const kind = f.view === "sound" ? "sound" : f.kind;
   const head = h(`<div class="view-head as-head"><h1>Assets</h1><span class="spacer"></span>
-    <div class="seg as-seg" id="as-kind" role="tablist" aria-label="Kind">${[...VKINDS, ["sound", "Sound", "Music, effects and voice, as a list with a player"]].map(([k, l, tip]) => `<button data-v="${k}" class="${kind === k ? "on" : ""}" title="${esc(tip)}">${l}</button>`).join("")}</div>
+    <div class="seg as-seg" id="as-kind" role="group" aria-label="Kind">${[...VKINDS, ["sound", "Sound", "Music, effects and voice, as a list with a player"]].map(([k, l, tip]) => `<button data-v="${k}" class="${kind === k ? "on" : ""}" aria-pressed="${kind === k}" title="${esc(tip)}">${l}</button>`).join("")}</div>
     <button class="as-from" data-a="from" title="Where it comes from: everywhere, a profile, a film, uploads, stock footage, or what made it. Drafts are here too">From <b>${esc(fromLabel())}</b>${icon("chevron-down")}</button>
     <label class="as-search" title="${f.view === "sound" ? "Search the names, prompts and notes of the films' sounds" : stockOn() ? "Search your films' and profiles' pictures and video, and below them photos and clips from free libraries (Pexels, Pixabay, Unsplash, NASA, Openverse) to add to a film" : "Search your films' and profiles' pictures and video"}">${icon("search")}<input placeholder="Search" value="${esc(f.q)}" spellcheck="false" aria-label="Search assets"></label>
     <button class="as-add" data-a="upload" title="Add your own files to a film from this computer (or drop them anywhere here)">${icon("plus")}Add files</button></div>`);
@@ -698,7 +698,7 @@ function uploadPop(anchor, main) {
     <p class="as-up-hint">Or drop files anywhere on Assets. Links go in the Library, with Add reference.</p></div>`);
   document.body.append(upPop);
   const r = anchor.getBoundingClientRect();
-  upPop.style.top = `${r.bottom + 8}px`; upPop.style.left = `${Math.max(12, r.right - upPop.offsetWidth)}px`;
+  upPop.style.top = `${r.bottom + 8}px`; upPop.style.left = `${Math.max(12, Math.min(r.right, innerWidth - 12) - upPop.offsetWidth)}px`;
   $("select", upPop).onchange = (e) => { target = e.target.value; localStorage.setItem("cr.stockFilm", target); document.body.dataset.dropFilm = target; };
   $('[data-a="x"]', upPop).onclick = closeUpPop;
   $('[data-a="pick"]', upPop).onclick = () => {

@@ -35,6 +35,16 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Small fixes in Studio and small windows
+2026-12-22
+*Watching a film being made no longer slows Spliced down, and a small window shows everything.*
+
+While a film was being made, its page asked how it was going more and more often, until Spliced answered slowly. Now it
+asks about once a second, and stops when you leave the film. In a Spliced your team shares, a note you leave on the
+picture waits to be sent to your AI, as it should; before, it counted as sent already. Escape closes the menu under your
+name. In a small window the sidebar's rows keep their height, a storyboard scene's words and Add a reference are whole,
+the version stays inside its box, and Add files opens inside the window.
+
 ## Change words and scene lengths yourself
 2026-12-22
 *Fix a word or trim a scene in Studio, see it at once, and undo it.*

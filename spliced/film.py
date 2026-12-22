@@ -521,6 +521,7 @@ def hf_film(slug):
         "brief": brief or {},   # BRIEF.md's front matter, when the film has one
         **({"hand": by_hand} if by_hand else {}),
         "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md"])
+                    + (["words.json can't be read, so words changed by hand may not show: mend it, or move it away"] if handcode.said(d, unread=False) is False else [])
                     + ([] if md or not comps else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),

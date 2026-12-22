@@ -17,6 +17,7 @@ import re
 
 import hf
 import hfkit
+import readfile
 
 FILE = "words.json"
 NAME = r"[a-z][a-z0-9_-]{0,39}"
@@ -35,11 +36,32 @@ OWN_SCRIPT = [re.compile(x) for x in (
 
 
 def _text(path):
+    """For showing the film only: what is written back is read with _whole."""
     try:
-        with open(path, encoding="utf-8") as f:
-            return f.read()
+        return readfile.read_text(path)
     except (OSError, ValueError):
         return ""
+
+
+def _whole(path):
+    """The text of a file that is about to be written back, None when there is none. One that is there and can't be read is
+    refused: what can't be read is never taken for empty, and never written over."""
+    try:
+        return readfile.read_text(path)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        why = e.strerror if isinstance(e, OSError) and e.strerror else "it isn't text" if isinstance(e, UnicodeError) else e
+        raise OSError(f"{os.path.basename(path)} can't be read ({why}). Mend it, or put an earlier copy of it back") from None
+
+
+def readable(d, slug):
+    """A film with nothing to change by hand because its page can't be read says so (hand.HandError)."""
+    import hand
+    try:
+        _whole(os.path.join(d, "index.html"))
+    except OSError as e:
+        raise hand.HandError(f"Nothing was changed: videos/{slug}/{e}") from None
 
 
 def _literal(js):
@@ -72,9 +94,9 @@ def routed(code, beat):
     return {k: v for k, v in out.items() if k not in two}
 
 
-def said(d):
+def said(d, unread=None):
     """words.json, as far as it can be used: {key: {from, to}}. The kit's own reading of it (hfkit.words)."""
-    return hfkit.words(d)
+    return hfkit.words(d, unread)
 
 
 def _attrs(tag):
@@ -178,27 +200,31 @@ def save(d, new):
     """Write what a hand edit made of `book`: words.json and the kit's copy of it, and index.html when a length changed. All
     of it, or none."""
     idx, words = os.path.join(d, "index.html"), os.path.join(d, FILE)
-    over, here = said(d), {}
-    if os.path.isfile(words) and not over and _text(words).strip() not in ("{}", ""):
-        raise OSError(f"{FILE} is there but can't be read. Fix it, or move it away")   # (never written over: it may hold somebody's words)
+    over, here = hfkit.words(d, unread=False), {}
+    if over is False:   # (it may hold somebody's words)
+        raise OSError(f"{FILE} is there but can't be read. Mend it, or move it away")
     for s in new["scenes"]:
         for k, text in s["words"].items():
             here[f"{s['id']}.{k}"] = {"from": s["from"][k], "to": text} if text != s["from"][k] else None
     over = {k: v for k, v in {**over, **here}.items() if v}
-    todo = {}
-    html = _text(idx)
+    profile = os.path.join(d, "kit", "profile.js")
+    todo, was = {}, {p: _whole(p) for p in (idx, words, profile)}
     if any(s["timed"] for s in new["scenes"]):
-        todo[idx] = _retimed(html, new)
+        if not page(was[idx] or ""):
+            raise OSError("index.html has changed since. Try again")
+        todo[idx] = _retimed(was[idx], new)
     if over != said(d):
         todo[words] = json.dumps(over, indent=2, ensure_ascii=False) + "\n"
-        todo[os.path.join(d, "kit", "profile.js")] = hfkit.with_words(_text(os.path.join(d, "kit", "profile.js")), over)
-    was = {p: _text(p) if os.path.isfile(p) else None for p in todo}
+        if not was[profile]:
+            raise OSError("kit/profile.js is missing. `film kit` puts it back")
+        todo[profile] = hfkit.with_words(was[profile], over)
     try:
         for p, text in todo.items():
             if text != was[p]:
                 hf._write(p, text)
     except OSError:
-        for p, text in was.items():
+        for p in todo:
+            text = was[p]
             if text is None:
                 if os.path.isfile(p):
                     os.remove(p)   # (this edit made it, a moment ago)

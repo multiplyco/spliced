@@ -21,7 +21,7 @@ STORYBOARD.md (the plan Build reads: a frame per beat, naming its composition); 
 """
 import hashlib, json, os, re
 
-import hf, hfmotion, paths
+import hf, hfmotion, paths, readfile
 
 SRC = os.path.join(paths.TOOLS, "hfkit")
 LOOK = os.path.join(paths.TOOLS, "kit", "managed", "src", "lib", "three", "look.json")
@@ -53,16 +53,21 @@ def managed():
     return out
 
 
-def words(film_dir):
+def words(film_dir, unread=None):
     """The words a person changed by hand in a film written as code (words.json, handcode.py): {key: {from, to}}, only what
-    is one. The page gets them with the profile, and Spliced.words puts each in place of the text it was written over."""
+    is one. The page gets them with the profile, and Spliced.words puts each in place of the text it was written over.
+    `unread` is the answer for a file that is there and can't be read, {} when it isn't given."""
     try:
-        with open(os.path.join(film_dir, "words.json"), encoding="utf-8") as f:
-            got = json.load(f)
-    except (OSError, ValueError, RecursionError):
+        text = readfile.read_text(os.path.join(film_dir, "words.json"))
+        got = json.loads(text) if text.strip() else {}
+        if not isinstance(got, dict):
+            raise ValueError
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError, RecursionError):
+        return {} if unread is None else unread
     return {k: {"from": v["from"], "to": v["to"]} for k, v in got.items() if re.fullmatch(r"[a-z][a-z0-9-]{0,39}\.[a-z][a-z0-9_-]{0,39}", k)
-            and isinstance(v, dict) and all(isinstance(v.get(x), str) for x in ("from", "to"))} if isinstance(got, dict) else {}
+            and isinstance(v, dict) and all(isinstance(v.get(x), str) for x in ("from", "to"))}
 
 
 WORDS = "window.SPLICED_WORDS = "
@@ -271,14 +276,15 @@ def write_files(film_dir, profile, name="", force=False):
             continue
         hf._write(p, text)
         wrote.append(f"kit/{fname}")
-    pj = with_words(profile_js(profile, name), words(film_dir))
-    p = os.path.join(kit, "profile.js")
+    p, said = os.path.join(kit, "profile.js"), words(film_dir, unread=False)
     try:
-        with open(p, encoding="utf-8") as f:
-            same = f.read() == pj
-    except OSError:
-        same = False
-    if not same:
+        was = readfile.read_text(p)
+    except (OSError, ValueError):
+        was = ""
+    pj = with_words(profile_js(profile, name), said or {})
+    if said is False:   # words.json can't be read: the page keeps the words it had
+        pj += "".join(x for x in was.splitlines(True) if x.startswith(WORDS))
+    if was != pj:
         hf._write(p, pj)
         wrote.append("kit/profile.js")
     with open(mp, "w", encoding="utf-8") as f:

@@ -4,7 +4,7 @@ import json, os, re, unittest, wave
 from unittest import mock
 
 import support
-import film, hand, handcode, hfkit, paths
+import film, hand, handcode, hfkit, paths, readfile
 
 BEATS = [{"id": "open", "length": 4, "heading": "One place", "line": "For every client"}, {"id": "proof", "length": 4, "heading": "40% less", "line": "at the till"},
          {"id": "end", "length": 2, "heading": "Acme Pay", "line": "Try it"}]
@@ -87,6 +87,72 @@ class Code(unittest.TestCase):
         for bad in ("[]", "no", "[" * 100000):
             self.write("words.json", bad)
             self.assertEqual((hfkit.words(self.d), self.fields()["words.title"]), ({}, "One place"))
+
+    def unreadable(self, name):
+        """The file as something nobody can read, one way after another; each is still exactly that afterwards."""
+        p = os.path.join(self.d, name)
+        good = self.read(name) if os.path.isfile(p) else None
+        for kind in ("pipe", "bytes", "huge", "folder"):
+            if os.path.isfile(p):
+                os.remove(p)
+            how = {"pipe": os.mkfifo, "folder": os.mkdir}.get(kind)
+            if how:
+                how(p)
+            else:
+                with open(p, "wb") as f:
+                    f.write(b"\xff\xfe bad" if kind == "bytes" else b" ")
+                    f.truncate(readfile.MOST + 9 if kind == "huge" else None)
+            was = os.lstat(p)
+            with self.subTest(file=name, kind=kind):
+                yield kind
+                now = os.lstat(p)
+                self.assertEqual((now.st_ino, now.st_mtime_ns, now.st_size, now.st_mode), (was.st_ino, was.st_mtime_ns, was.st_size, was.st_mode), "left as it was")
+            os.rmdir(p) if kind == "folder" else os.remove(p)
+            if good is not None:
+                self.write(name, good)
+
+    def test_a_page_that_cant_be_read_is_never_taken_for_an_empty_one(self):
+        for _ in self.unreadable("index.html"):
+            for ask in ({"scene": "proof", "dur": 5, "was": "4"}, {"scene": "open", "field": "words.title", "was": "One place", "to": "Mine"}):
+                with self.assertRaisesRegex(hand.HandError, "index.html can't be read"):
+                    hand.change("coded", ask)
+            self.assertFalse(os.path.exists(os.path.join(self.d, "words.json")))
+        # and one that goes bad after the film was read, before it is written
+        book = handcode.book(self.d)
+        book["scenes"][1]["dur"] = 5
+        for _ in self.unreadable("index.html"):
+            with self.assertRaisesRegex(OSError, "index.html can't be read"):
+                handcode.save(self.d, book)
+        good = self.read("index.html")
+        self.write("index.html", "")
+        with self.assertRaisesRegex(OSError, "has changed since"):
+            handcode.save(self.d, book)
+        self.assertEqual(self.read("index.html"), "")
+        self.write("index.html", good)
+        handcode.save(self.d, book)
+        self.assertIn(("end", 9.0), self.times())
+
+    def test_nor_are_the_words_the_kits_copy_or_the_list(self):
+        for name in ("words.json", "kit/profile.js", "hand.json"):
+            for _ in self.unreadable(name):
+                self.assertTrue(self.film()["beats"][0]["fields"], "the film is still there")
+                page = self.read("index.html")
+                with self.assertRaisesRegex(hand.HandError, "can't be read"):
+                    self.words("open", "title", "Mine")
+                with self.assertRaisesRegex(hand.HandError, "can't be read"):
+                    self.lasts("proof", 5)
+                self.assertEqual(self.read("index.html"), page)
+        os.remove(os.path.join(self.d, "kit", "profile.js"))
+        with self.assertRaisesRegex(hand.HandError, "profile.js is missing"):
+            self.words("open", "title", "Mine")
+
+    def test_words_that_cant_be_read_stay_on_the_page_and_are_said(self):
+        self.words("open", "title", "Mine")
+        for _ in self.unreadable("words.json"):
+            film.refresh_kit(self.d)
+            self.assertIn('"to":"Mine"', self.read("kit/profile.js"))
+            self.assertTrue([w for w in self.film()["warnings"] if "words.json can't be read" in w])
+        self.assertEqual([w for w in self.film()["warnings"] if "words.json" in w], [])
 
     def test_a_words_json_that_cant_be_read_is_never_written_over(self):
         self.write("words.json", '{"open.title": {"from": "One pl')

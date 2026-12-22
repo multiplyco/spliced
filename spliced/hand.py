@@ -23,6 +23,7 @@ from collections import Counter
 
 import handcode
 import hf
+import readfile
 
 FILE = "hand.json"
 KEEP = 100     # edits remembered
@@ -298,11 +299,10 @@ def _good(e):
 def _read(d):
     """{edits, at}, and `unread` when there is a file and it can't be read: nothing is saved over that one."""
     try:
-        with open(os.path.join(d, FILE), encoding="utf-8") as f:
-            doc = json.load(f)
+        doc = readfile.read_json(os.path.join(d, FILE))
     except FileNotFoundError:
         return {"edits": [], "at": 0}
-    except (OSError, ValueError, RecursionError):
+    except (OSError, ValueError):
         doc = None
     if not isinstance(doc, dict) or not isinstance(doc.get("edits"), list) or not isinstance(doc.get("at"), (int, float)) or doc["at"] != doc["at"]:
         return {"edits": [], "at": 0, "unread": True}
@@ -416,6 +416,7 @@ def change(slug, ask, by="person"):
     with hf.one_writer(d):
         p = film.hf_film(slug)
         if not p or not p.get("hand"):
+            handcode.readable(d, slug)
             raise HandError("Nothing in this film can be changed by hand")
         spec, doc = _book(d), _read(d)
         if doc.get("unread"):

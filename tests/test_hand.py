@@ -296,9 +296,22 @@ class Hand(unittest.TestCase):
                     self.assertEqual(f.read(), text)
 
     def test_one_nested_too_deep_is_one_that_cant_be_read(self):   # (how deep that is depends on the Python)
-        self.history([])
-        with mock.patch.object(hand.json, "load", side_effect=RecursionError):
+        with open(os.path.join(self.d, hand.FILE), "w") as f:
+            f.write("{}")
+        with mock.patch("json.loads", side_effect=RecursionError):
             self.assertTrue(hand._read(self.d)["unread"])
+
+    def test_a_page_that_cant_be_read_doesnt_stop_the_film_and_isnt_written_over(self):
+        p = os.path.join(self.d, "index.html")
+        for make in (os.mkfifo, lambda p: open(p, "wb").write(b"\xff\xfe bad") and None):
+            os.remove(p), make(p)
+            was = os.lstat(p)
+            self.assertNotIn("hand", film.hf_film("planned"))
+            with self.assertRaisesRegex(hand.HandError, "index.html can't be read"):
+                self.words("open", "title", "Mine")
+            with self.assertRaises(hf.SpecError):
+                hf.compile_film(self.d)
+            self.assertEqual((os.lstat(p).st_ino, os.lstat(p).st_mtime_ns), (was.st_ino, was.st_mtime_ns))
 
     def test_undoing_a_length_says_which_sounds_it_took_along(self):
         self.assertNotIn("moved with it", " ".join(self.lasts("less", 6)["said"]))

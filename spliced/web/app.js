@@ -343,11 +343,12 @@ function connectLive() {
       if (booted.web && m.web && m.web !== booted.web) codeChanged("code");
       if (booted.data && m.data && m.data !== booted.data) codeChanged("library");
       booted.web ||= m.web; booted.data ||= m.data;
-      codeError(m.error || "");
+      codeError(m.error || ""); unreadBar(m.unread);
       window.Asks.load();
     }
     else if (m.type === "restart") toast("The toolbox's code changed: restarting it", 2400);
     else if (m.type === "code-error") codeError(m.error);
+    else if (m.type === "unread") unreadBar(m.files);
     else if (m.type === "code") codeChanged("code");
     else if (m.type === "library") { if (m.removed) { dropFilms(m.removed); if (m.data) booted.data = m.data; } else codeChanged("library"); }   // a film taken out: its scenes go where they stand
     else if (m.type === "uploads") loadUploads().then(() => { if (!detailKey || !detailKey.startsWith("uploads/") || BY_KEY[detailKey]) rerender(); });
@@ -411,6 +412,15 @@ function codeError(msg) {
   if (!msg) { bar?.remove(); return; }
   if (!bar) { bar = h(`<div class="upd-bar err" id="err-bar"><span class="dot"></span><span>The toolbox's code has an error: still running the old version</span></div>`); document.body.append(bar); }
   bar.title = msg;
+}
+/* A list of the person's that can't be read (toolbox.unread): said for as long as it is so, and never saved over. */
+function unreadBar(files) {
+  $("#unread-bar")?.remove();
+  if (!files?.length) return;
+  const bar = h(`<div class="upd-bar err" id="unread-bar" role="status"><span class="dot"></span><span></span></div>`);
+  bar.lastElementChild.textContent = `${files.join(" and ")} can't be read, so what is in ${files.length > 1 ? "them" : "it"} doesn't show`;
+  bar.title = "Nothing is saved over it. Mend the file, or put an earlier copy of it back, and it shows again.";
+  document.body.append(bar);
 }
 function paintStatus() {
   const st = $("#status"); if (!st) return;
@@ -2598,7 +2608,7 @@ function deleteFilm(slug, title, after) {
     forgetFilm(slug);
     window.Trash.said(title, j.trash);
     await pull(); await loadOwn(true);
-    if (route().view === "studio") after?.();
+    if (route().view === "studio" && !route().parts[1]) after?.();   // (`after` draws the list: not over a film opened meanwhile)
   };
 }
 // a film that is gone: its tabs close, no tab steps back to it, and the page you are on moves to Studio

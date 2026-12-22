@@ -110,6 +110,7 @@ def scene_takes(d, sid, doc=None):
 
 
 def save_takes(d, doc):
+    paths.to_change(os.path.join(d, TAKES))   # (one that can't be read was taken for empty: refused, never written over)
     doc["_scenes_note"] = TAKES_SCENES_NOTE
     _write(os.path.join(d, TAKES), doc)
 

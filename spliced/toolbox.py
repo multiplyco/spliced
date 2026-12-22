@@ -567,8 +567,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         with LIB_LOCK:
             body = LIB_BODY.get(etag)
             if body is None:
-                with open(paths.LIBRARY_JSON, "rb") as f:
-                    body = f.read()
+                try:
+                    body = paths.read_bytes(paths.LIBRARY_JSON)
+                except (OSError, ValueError):
+                    return self._json(503, {"error": "the library index can't be read: run `spliced library`"})
                 if as_js:
                     body = b"window.LIBRARY = " + body + b";\n"
                 if gz:
@@ -590,7 +592,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         with LOCK:
             last = SEQ[0]
             LIVE[0] += 1
-            hello = {"type": "hello", "rev": STATE[0]["rev"], "web": CODE["web"], "data": CODE["data"], "error": CODE["error"]}
+            hello = {"type": "hello", "rev": STATE[0]["rev"], "web": CODE["web"], "data": CODE["data"], "error": CODE["error"], "unread": UNREAD[0]}
         try:
             self.wfile.write(f"data: {json.dumps(hello)}\n\n".encode()); self.wfile.flush()
             while True:
@@ -1482,6 +1484,36 @@ def watch_asks():
                 publish({"type": "asks"})
 
 
+def unread():
+    """The person's own lists that are there and can't be read, by path: the app shows without them and never saves over one
+    (paths.to_change), and says so for as long as it is so."""
+    out = []
+    for p in (paths.state_file(), uploads.INDEX):
+        try:
+            paths.to_change(p)
+        except paths.Unreadable:
+            out.append(paths.rel(p))
+            paths.odd(paths.rel(p), "it can't be read, so the app shows without what is in it, and the file stays as it is")
+    return out
+
+
+UNREAD = [unread()]
+
+
+def watch_unread():
+    """Tell the tabs when one of those lists can't be read any more, or can again."""
+    last = None
+    while True:
+        time.sleep(1.5)
+        now = _mtimes([ts.STATE, paths.STATE_OLD, uploads.INDEX])
+        if now != last:
+            last, files = now, unread()
+            if files != UNREAD[0]:
+                with LOCK:
+                    UNREAD[0] = files
+                    publish({"type": "unread", "files": files})
+
+
 def watch_file():
     """Pick up edits made to state.json while the server runs (e.g. board.py with the server down, or a git pull). Storyboards
     and collections an edit took out are kept in the trash (trash.notice)."""
@@ -1558,8 +1590,7 @@ CODE = {"web": _stamp(_web_files()), "data": _stamp([DATA_JS]), "error": ""}
 def _library_films():
     """The films' slugs in the library index as it is on disk (None when it can't be read)."""
     try:
-        with open(DATA_JS) as f:
-            return {x.get("slug") for x in json.load(f).get("films", []) if isinstance(x, dict)}
+        return {x.get("slug") for x in paths.read_json(DATA_JS).get("films", []) if isinstance(x, dict)}
     except (OSError, ValueError, AttributeError):
         return None
 
@@ -1584,9 +1615,8 @@ def library_is_stale():
     films were held to their shape (paths.LIBRARY_FORMAT)."""
     try:
         built = os.path.getmtime(DATA_JS)
-        with open(DATA_JS) as f:
-            if json.load(f).get("format") != paths.LIBRARY_FORMAT:
-                return True
+        if paths.read_json(DATA_JS).get("format") != paths.LIBRARY_FORMAT:
+            return True
     except (OSError, ValueError, AttributeError):
         return True
     src = [paths.STYLES, paths.TAXONOMY]
@@ -1598,8 +1628,7 @@ def library_is_stale():
 def running():
     """The server already serving this project, from .cache/server.json, if it is still up and still ours."""
     try:
-        with open(paths.SERVER_FILE) as f:
-            info = json.load(f)
+        info = paths.read_json(paths.SERVER_FILE)
         if int(info["pid"]) == os.getpid():
             return None
         os.kill(int(info["pid"]), 0)
@@ -1625,9 +1654,8 @@ def announce(port, url):
 
     def gone():
         try:
-            with open(paths.SERVER_FILE) as f:
-                if json.load(f).get("pid") == os.getpid():
-                    os.remove(paths.SERVER_FILE)
+            if paths.read_json(paths.SERVER_FILE).get("pid") == os.getpid():
+                os.remove(paths.SERVER_FILE)
         except (OSError, ValueError):
             pass
     atexit.register(gone)
@@ -1701,8 +1729,7 @@ def pick_port():
     FIRST_PORT's PORTS (the Mac app's too), so what must keep away from the app knows where it can be before it starts;
     only a port named with --port is anywhere else."""
     try:
-        with open(PORT_FILE) as f:
-            last = int(f.read().strip())
+        last = int(paths.read_text(PORT_FILE).strip())
     except (OSError, ValueError):
         last = None
     for port in ([last] if last and FIRST_PORT <= last < FIRST_PORT + PORTS else []) + list(range(FIRST_PORT, FIRST_PORT + PORTS)):
@@ -1710,8 +1737,9 @@ def pick_port():
             if port != last:
                 try:
                     os.makedirs(paths.CACHE, exist_ok=True)
-                    with open(PORT_FILE, "w") as f:
+                    with open(PORT_FILE + ".tmp", "w") as f:
                         f.write(str(port))
+                    os.replace(PORT_FILE + ".tmp", PORT_FILE)
                 except OSError:
                     pass
             return port
@@ -1770,6 +1798,8 @@ def refresh_skills():
     changed is theirs and stays (skillset.py). The film kit is left for the person to update, since it can change how
     a film in production moves."""
     try:
+        if skillset.unreadable(ROOT):
+            print("Spliced: .claude/skills/.spliced.json can't be read, so this project's skills stay as they are", flush=True)
         done, _ = skillset.install(ROOT, asked=False)
         import cli as commands
         if commands.keys_md(ROOT):   # (own keys are off here: AGENTS.md stops saying where to add one)
@@ -1863,6 +1893,7 @@ if __name__ == "__main__":
         if kit.packages()["state"] == "missing":
             kit.install_packages(background=True)
     threading.Thread(target=watch_file, daemon=True).start()
+    threading.Thread(target=watch_unread, daemon=True).start()
     threading.Thread(target=watch_family, daemon=True).start()
     threading.Thread(target=watch_uploads, daemon=True).start()
     threading.Thread(target=watch_asks, daemon=True).start()

@@ -119,8 +119,8 @@ restrictions don't reach them.
 
 ## The icon
 
-`Resources/AppIcon.icns` is made from the brand's app icon with `scripts/make-icon.sh` (Chrome draws it on Apple's
-icon grid, `sips` and `iconutil` pack it):
+`Resources/AppIcon.icns` is made from the brand's app icon with `scripts/make-icon.sh` (Playwright's own
+Chromium, or the browser `CHROME` names, draws it on Apple's icon grid, `sips` and `iconutil` pack it):
 
 ```sh
 mac/scripts/make-icon.sh spliced/web/brand/splice-appicon-ink.svg mac/Resources/AppIcon.icns

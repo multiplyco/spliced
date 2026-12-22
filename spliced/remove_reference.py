@@ -58,8 +58,7 @@ def _write_tsv(head, rows):
 
 def _load(p, default=None):
     try:
-        with open(p, encoding="utf-8") as f:
-            return json.load(f)
+        return paths.read_json(p)
     except (OSError, ValueError):
         return default
 
@@ -99,8 +98,13 @@ def _jobs(slug):
 
 def _uses(slug, ids):
     """Where the film's scenes are still used, as [{kind, name, what, where?}]: boards, films in production, moments,
-    reviews, profiles, and the library's hand-written pages."""
+    reviews, profiles, and the library's hand-written pages. Refused while the boards or a film's plan can't be read: the film
+    could be used there."""
     import toolbox_state
+    try:
+        toolbox_state.changeable()
+    except paths.Unreadable as e:
+        raise Refused(str(e)) from None
     key = re.compile(rf"(?<![\w@/-]){re.escape(slug)}/([\w-]+)")
     mine = lambda k: isinstance(k, str) and k.startswith(slug + "/") and (not ids or k[len(slug) + 1:] in ids)
     out = []
@@ -159,9 +163,11 @@ def _films_using(slug, key):
         for name in PLAN_FILES:
             p = os.path.join(d, name)
             try:
-                text = open(p, encoding="utf-8").read()
-            except OSError:
+                text = paths.read_bytes(p).decode("utf-8", "replace")   # (a stray byte hides no scene's name)
+            except FileNotFoundError:
                 continue
+            except (OSError, ValueError):
+                raise Refused(str(paths.Unreadable(p))) from None
             found = {f"{slug}/{m}" for m in key.findall(text)}
             if not found:
                 continue

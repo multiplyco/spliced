@@ -235,12 +235,10 @@ class Unreadable(unittest.TestCase):
             readfile.read_text(at, 5)
         with self.assertRaisesRegex(ValueError, "plain file"):
             readfile.read_text(self.tmp)
-        sock = os.path.join(tempfile.mkdtemp(dir="/tmp"), "s")   # (a socket's path has to be short)
-        self.addCleanup(shutil.rmtree, os.path.dirname(sock), ignore_errors=True)
-        with socket.socket(socket.AF_UNIX) as s:
-            s.bind(sock)
+        with tempfile.TemporaryDirectory(dir="/tmp") as short, socket.socket(socket.AF_UNIX) as s:   # (a socket's path has to be short; gone however this ends)
+            s.bind(os.path.join(short, "s"))
             with self.assertRaisesRegex(ValueError, "plain file"):
-                readfile.read_text(sock)
+                readfile.read_text(os.path.join(short, "s"))
         with self.assertRaises(FileNotFoundError):
             readfile.read_json(at + ".none")
 

@@ -64,6 +64,7 @@ import datetime as dt, hashlib, json, os, re, shutil, stat, subprocess, sys, thr
 import html as htmllib
 
 import hand
+import handcode
 import hf
 import paths
 import plugins
@@ -500,10 +501,13 @@ def hf_film(slug):
             "transition_in": f.get("transition_in", ""), "blueprint": f.get("blueprint", ""),
             "missing_refs": [r for r in rv.get("refs", []) if r not in lib], "compared": rv.get("compared") or [], "passed": rv.get("status") in PASSED, **_lock_fields(rv),
         })
-    by_hand = hand.state(d, spec) if spec is not None else None   # what the person can change here without an AI (hand.py)
+    book = spec if spec is not None else handcode.book(d, comps)
+    by_hand = hand.state(d, book) if book else None   # what the person can change here without an AI (hand.py)
     if by_hand:
-        for b, s in zip(beats, spec["scenes"]):
-            b.update(dur=s["dur"], fields=hand.fields(s), timed=s["type"] != "html")
+        for b, s in zip(beats, book["scenes"]):
+            b.update(dur=s["dur"], fields=hand.fields(s), timed=s["type"] != "html" and s.get("timed", True))
+            if s.get("words"):   # (a code film's: what those words are now)
+                b["shows"] = " / ".join(s["words"].values())
     code_t = newest_code(d, skip=("review.json", hand.FILE))
     renders = []
     for sd in hf_render_dirs(d):
@@ -524,6 +528,7 @@ def hf_film(slug):
         "brief": brief or {},   # BRIEF.md's front matter, when the film has one
         **({"hand": by_hand} if by_hand else {}),
         "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md"])
+                    + (["words.json can't be read, so words changed by hand may not show: mend it, or move it away"] if handcode.said(d, unread=False) is False else [])
                     + ([] if md or not comps else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),
@@ -1530,11 +1535,12 @@ def _untouched_starter(path, beat_id):
     except OSError:
         return False
     size = re.search(r'data-width="(\d+)" data-height="(\d+)"', text)
-    h1, line = re.search(r'<h1 id="title">(.*?)</h1>', text, re.S), re.search(r'<p id="line">(.*?)</p>', text, re.S)
+    h1, line = (re.search(rf'"{re.escape(beat_id)}\.{k}", ("(?:[^"\\]|\\.)*")\);', text) for k in ("title", "line"))
     if not (size and h1 and line):
         return False
+    h1, line = h1.group(1), line.group(1)
     import hfkit
-    return text == hfkit.starter_beat("x".join(size.groups()), beat_id, htmllib.unescape(h1.group(1)), htmllib.unescape(line.group(1)))
+    return text == hfkit.starter_beat("x".join(size.groups()), beat_id, json.loads(h1), json.loads(line))
 
 
 def making(slug, p=None):
@@ -2869,6 +2875,7 @@ CONTEXT_LIMIT = 12000          # characters (about 3k tokens); past it the brief
 _KNOWN = {"storyboard.json": "the plan beat by beat (this brief reads it)", "cues.json": "every time in the film (the beats' cues below)",
           "assets.json": "what made each still and clip (prompt, model, source)", "sound.json": "the mix: music, voice and effect tracks",
           "takes.json": "alternatives for each sound track, the chosen one marked", "review.json": "the person's review notes",
+          "words.json": "words the person changed by hand in the app, over the lines in the code (Spliced's own)",
           "hand.json": "what the person changed by hand in the app (film status says it; Spliced's own)"}
 _EXPORT = re.compile(r"^export\s+(?:default\s+)?(?:async\s+)?(?:const|let|var|function\*?|class|type|interface|enum)\s+([A-Za-z_$][\w$]*)", re.M)
 _EXPORT_LIST = re.compile(r"^export\s*(?:type\s*)?\{([^}]*)\}", re.M)
@@ -3501,6 +3508,8 @@ def cmd_check(a):
         sys.exit(f"no HyperFrames film called {a.slug}")
     if not hfcli.available():
         sys.exit(f"HyperFrames can't run here: it needs Node 22 or newer ({paths.CLI} doctor)")
+    for line in hand.overwritten(d) if not os.path.isfile(os.path.join(d, "film.json")) else []:
+        print(line)
     try:
         r = subprocess.run(hfcli.argv("check", "--json"), cwd=d, capture_output=True, text=True, env=hfcli.env(), timeout=a.timeout)
     except subprocess.TimeoutExpired:
@@ -3970,6 +3979,8 @@ def hf_render(a):
             sys.exit(f"{a.slug}: {e}")
     if not os.path.isfile(spec_p):
         refresh_kit(d, slug=a.slug)   # a code film renders with its profile and kit as they are now
+        for line in hand.overwritten(d):
+            print(line, flush=True)
     p = hf_film(a.slug) or sys.exit(f"{a.slug}: index.html has no compositions to render ({rel(idx)})")
     if not hfcli.available():
         sys.exit(f"HyperFrames can't run here: it needs Node.js 22 or newer (npx fetches the HyperFrames command line). {paths.CLI} doctor says what to install")

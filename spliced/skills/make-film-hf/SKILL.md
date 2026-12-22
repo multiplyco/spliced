@@ -17,8 +17,8 @@ A HyperFrames film is a web page rendered frame by frame. There are two ways to 
 
 Make a film in code unless the person asks for a quick draft or a batch, or the film already has a `film.json`.
 
-(If `spliced` isn't on the PATH, use the command the project's `AGENTS.md` names, for example `npx -y <package>`. Over
-MCP the same commands are tools: film_kit, film_render and so on.)
+(If `spliced` isn't on the PATH, use the command the project's `AGENTS.md` names. Over MCP these are
+tools: film_kit, film_render.)
 
 **Read only what you need, when you need it.** `spliced film guide <topic>` gives one short section: `code` (the page, a
 beat and the kit), `3d`, `motion`, `craft <section>`, `sound <section>`, `check <code>`, `revise`, and for
@@ -31,7 +31,7 @@ show <profile>`: palette, typefaces, logo, motion and its rules. What wins: the 
 to match, then the profile. In code its colours, typefaces and
 logo are `Spliced.look` and its motion is `Spliced.motion`: never type a colour, a typeface, an ease or a duration.
 "none" is the kit's own look; a film keeps the profile it was started in (STORYBOARD.md `profile:`, film.json
-`"profile"`). A collection named in the prompt ("in the look of my Soft product shots collection"): read it with
+`"profile"`). A collection named in the prompt: read it with
 `spliced board collection "<name>"` and borrow from its scenes.
 
 When the person states a lasting preference ("never bounce the logo"), not a fix for one frame, ask whether to keep it
@@ -69,6 +69,9 @@ and the root's `data-duration` the film's length. Take the next beat, mark it wi
 render says: it shows the beat under its reference, to fix what differs.
 - **Motion comes from the profile.** `M.words`, `M.enter`, `M.tween(..., role)`, `M.count`, `M.camera`,
   `M.change`; in frame code `M.at(role, t, start)`. No hand-written eases or durations.
+- **Words on screen**: set a plain line with `el.textContent = Spliced.words("<beat>.title", "Line")`, so the person can
+  edit it. A line with styling inside (an accent word, a break), a list built in code or a counter stays in your
+  code. `M.words` moves both.
 - **Every frame renders on its own.** Everything moves on the beat's paused timeline, or is drawn from its time.
 - **3D** is `Spliced.three` (`film guide 3d`): models from Blender (`spliced model <file>` says their parts and clips),
   SVGs made solid, finishes, camera shots. One stage can be a whole world, and a film can be 3D throughout.
@@ -87,16 +90,16 @@ the reference: its colours and type from the breakdown and frames, as CSS variab
 ```bash
 spliced film guide scenes                  # what a plan can hold (film guide scene <type> for one, with an example)
 #                                            write videos/<slug>/film.json
-spliced film compile <slug>                # Spliced writes the film; it prints the look and motion it used
+spliced film compile <slug>                # Spliced writes the film
 spliced film edit <slug> set fast value=17 label="faster checkout"   # every change is an edit; film guide edits
 ```
 
-A plan is `{"title", "format", "profile", "variables", "scenes": [...]}`; `film guide scene <type>` has examples.
+A plan is `{"title", "format", "profile", "variables", "scenes": [...]}`.
 
 Scenes play one after another (`dur` in seconds): title, text, stat, list, quote, media, split, device, logo, compare,
 chart, illustration (an SVG drawn on), model (3D), endcard, html (a composition you write, on the kit). `in`, `out` and
 `change` pick the moves; the profile sets their speed and curve. Never write or read the compiled `index.html`: change
-the plan with `film edit`, and an edit that would leave it wrong is refused with the reason.
+the plan with `film edit`.
 
 ## Make it look designed
 

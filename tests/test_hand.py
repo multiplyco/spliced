@@ -132,7 +132,7 @@ class Hand(unittest.TestCase):
         with open(os.path.join(self.d, "index.html"), "w") as f:
             f.write("<html>by hand</html>")
         self.assertNotIn("hand", film.hf_film("planned"))
-        self.refused("written from a plan", lambda: self.words("open", "subtitle", "x"))
+        self.refused("Nothing in this film", lambda: self.words("open", "subtitle", "x"))
 
     # ---- lengths
     def test_a_longer_scene_moves_what_comes_after_and_says_what_no_longer_fits(self):
@@ -296,9 +296,22 @@ class Hand(unittest.TestCase):
                     self.assertEqual(f.read(), text)
 
     def test_one_nested_too_deep_is_one_that_cant_be_read(self):   # (how deep that is depends on the Python)
-        self.history([])
-        with mock.patch.object(hand.json, "load", side_effect=RecursionError):
+        with open(os.path.join(self.d, hand.FILE), "w") as f:
+            f.write("{}")
+        with mock.patch("json.loads", side_effect=RecursionError):
             self.assertTrue(hand._read(self.d)["unread"])
+
+    def test_a_page_that_cant_be_read_doesnt_stop_the_film_and_isnt_written_over(self):
+        p = os.path.join(self.d, "index.html")
+        for make in (os.mkfifo, lambda p: open(p, "wb").write(b"\xff\xfe bad") and None):
+            os.remove(p), make(p)
+            was = os.lstat(p)
+            self.assertNotIn("hand", film.hf_film("planned"))
+            with self.assertRaisesRegex(hand.HandError, "index.html can't be read"):
+                self.words("open", "title", "Mine")
+            with self.assertRaises(hf.SpecError):
+                hf.compile_film(self.d)
+            self.assertEqual((os.lstat(p).st_ino, os.lstat(p).st_mtime_ns), (was.st_ino, was.st_mtime_ns))
 
     def test_a_hand_written_page_that_cant_be_read_is_never_written_over(self):
         p, theirs = os.path.join(self.d, "index.html"), b"<html>written by hand</html>"
@@ -319,10 +332,38 @@ class Hand(unittest.TestCase):
                 with open(p, "rb") as f:
                     self.assertEqual((f.read(), self.plan()), (held, plan))
 
+    def test_notes_that_cant_be_read_stop_a_length_before_anything_is_written(self):
+        p = os.path.join(self.d, "review.json")
+        for make in (os.mkfifo, lambda p: open(p, "w").write('{"pins": [') and None):
+            make(p)
+            was = os.lstat(p)
+            self.refused("review.json can't be understood", lambda: self.lasts("less", 6))
+            self.assertFalse(os.path.exists(os.path.join(self.d, hand.FILE)))
+            self.assertEqual((os.lstat(p).st_ino, os.lstat(p).st_mtime_ns), (was.st_ino, was.st_mtime_ns))
+            self.words("open", "subtitle", "Mine"), self.undo()   # (words have nothing to do with it)
+            os.remove(p), os.remove(os.path.join(self.d, hand.FILE))
+
+    def test_the_plan_and_the_list_are_never_waited_for(self):
+        real, seen = open, []
+        with mock.patch("builtins.open", lambda f, mode="r", *a, **k: seen.append(os.path.basename(str(f))) if "r" in mode and str(f).endswith(("film.json", hand.FILE, "review.json")) else real(f, mode, *a, **k)):
+            self.lasts("less", 6), self.undo()
+        self.assertEqual(seen, [], "each is read with the project's own reader")
+
     def test_undoing_a_length_says_which_sounds_it_took_along(self):
         self.assertNotIn("moved with it", " ".join(self.lasts("less", 6)["said"]))
         self.assertIn('The sound "line-2" moved with it', hand.change("planned", {"undo": True})["said"])
         self.assertIn('The sound "line-2" moved with it', hand.change("planned", {"redo": True})["said"])
+
+    def test_what_is_sent_as_the_page_closes_is_done_in_order_and_a_refusal_stops_nothing(self):
+        ask = lambda was, to, field="subtitle": {"scene": "open", "field": field, "was": was, "to": to}
+        first = ask("Out of the way", "One")
+        hand.change("planned", first)   # (the one on its way got there first, and comes again)
+        got = hand.change_all("planned", [first, ask("One", "Two"), "no", ask("Two", "*new* accent"), ask("Two", "Three")])
+        self.assertEqual((self.scene("open")["subtitle"], len(got["refused"])), ("Three", 3))
+        for was in ("Two", "One", "Out of the way"):
+            self.undo()
+            self.assertEqual(self.scene("open")["subtitle"], was)
+        self.assertEqual(len(hand.change_all("planned", [{}] * 500)["refused"]), 100)
 
     def test_a_film_that_is_not_there_is_a_sentence(self):
         with mock.patch.object(film, "hf_dir", lambda slug: os.path.join(self.root, "videos", slug)), \

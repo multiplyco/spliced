@@ -333,6 +333,117 @@ def silence(path, seconds):
         w.writeframes(b"\0\0" * int(8000 * seconds))
 
 
+# GSAP as far as a film's page needs it to load with no network: a timeline that takes anything
+FAKE_GSAP = """<script>window.gsap = { timeline() { const t = { duration: () => 2, seek() {}, pause() {} }, p = new Proxy(t, { get: (o, k) => o[k] || (() => p) }); return p; }, set() {}, parseEase: () => (x) => x, registerPlugin() {} };</script>"""
+
+
+def code_changed_by_hand(browser, tmp, env):
+    """The same in a film written as code on the kit: the words its code asks the kit for and the length of its beats, in the
+    film's own files and in the live preview at once. What the code keeps to itself is a note, and says so."""
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    root = os.path.join(tmp, "code-by-hand")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    d = os.path.join(root, "videos", "coded")
+    sys.path.insert(0, os.path.join(REPO, "spliced"))
+    import hfkit
+    beats = [{"id": "open", "length": 4, "heading": "One place for every client", "line": "Checkout that gets out of the way"},
+             {"id": "proof", "length": 4, "heading": "40% less time", "line": "at the till"}, {"id": "own", "length": 2}]
+    hfkit.write(d, {}, "none", "1280x720", title="Acme Pay", beats=beats)
+    read = lambda f: open(os.path.join(d, f), encoding="utf-8").read()
+
+    def put(f, text):
+        with open(os.path.join(d, f), "w", encoding="utf-8") as fh:
+            fh.write(text)
+    os.makedirs(os.path.join(d, "assets"))
+    silence(os.path.join(d, "assets", "bed.wav"), 10), silence(os.path.join(d, "assets", "line.wav"), 1)
+    page_ = re.sub(r'<script src="https://[^>]*gsap[^>]*></script>', lambda _: FAKE_GSAP, read("index.html"), count=1)
+    put("index.html", page_.replace("    </div>\n    <script>", """      <audio id="bed" src="assets/bed.wav" data-start="0" data-duration="10" data-track-index="2"></audio>
+      <audio id="line" src="assets/line.wav" data-start="8.5" data-track-index="3"></audio>
+    </div>
+    <script>""", 1))
+    put("compositions/own.html", '<template><div id="root" data-composition-id="own" data-width="1280" data-height="720"><h1>All in code</h1></div><script>window.__timelines["own"] = gsap.timeline({ paused: true });</script></template>')
+    for b in ("open", "proof"):   # (a beat nobody has written in yet is a film still being made)
+        put(f"compositions/{b}.html", read(f"compositions/{b}.html").replace("line-height: 1;", "line-height: 1.1;"))
+    code = {f: read(f) for f in ("compositions/open.html", "compositions/proof.html", "compositions/own.html")}
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    cli = lambda *a: subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, *a], capture_output=True, text=True, env=env, cwd=root, timeout=120)
+    port = free_port()
+    base = f"http://localhost:{port}"
+    log = open(os.path.join(tmp, "code-by-hand.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+
+    def until(what, seconds=8):
+        for _ in range(int(seconds * 10)):
+            try:
+                if what():
+                    return True
+            except Exception:   # (the preview is loading again)
+                pass
+            page.wait_for_timeout(100)
+        return False
+    film_page = lambda: next(f for f in page.frames if "/videos/coded/" in f.url)
+    shows = lambda beat: " ".join(film_page().evaluate("b => document.querySelector(`#root[data-composition-id=\"${b}\"] h1`)?.textContent || ''", beat).split())
+    box = lambda field: f'.fv-w.open [data-hand="{field}"]'
+    times = lambda: [float(x) for x in re.findall(r'data-start="([\d.]+)"', read("index.html"))]
+    try:
+        for _ in range(300):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"{base}/app/#/studio/coded")
+        page.wait_for_selector(".bx-live iframe", timeout=15000)
+        page.wait_for_selector('.fv-tr [data-a="play"]:not([disabled])', timeout=10000)
+        page.click('.fv-rail button[data-f="words"]')
+        page.wait_for_selector(box("words.title"), timeout=5000)
+        got = page.evaluate("() => [...document.querySelectorAll('.fv-w.open [data-hand]')].map(x => [x.dataset.hand, x.value])")
+        check("in a film written as code, the words its code asks the kit for have a box each, and so has the length",
+              got == [["words.title", "One place for every client"], ["words.line", "Checkout that gets out of the way"], ["dur", "4"]], str(got))
+        page.fill(box("words.title"), 'One "home" & more </script>')
+        check("a < isn't taken there, and says why", until(lambda: "can't be typed here" in page.inner_text(".fv-w.open")) and not os.path.exists(os.path.join(d, "words.json")))
+        page.keyboard.press("Escape")
+        page.fill(box("words.title"), 'One "home" & more')
+        check("other words are in the live preview at once, as text", until(lambda: shows("open") == 'One "home" & more'), shows("open"))
+        check("in words.json, with the code as it was", json.loads(read("words.json")) == {"open.title": {"from": "One place for every client", "to": 'One "home" & more'}} and all(read(f) == t for f, t in code.items()), read("words.json"))
+        check("and on the Words track", until(lambda: 'One "home" & more' in page.inner_text("#fv-words")))
+        page.evaluate("() => SP.film.seek(5)")
+        page.wait_for_selector(box("words.line"), timeout=5000)
+        before = read("index.html")
+        g, w = page.evaluate("() => { const r = document.querySelector(\".fv-clip[data-i='1'] .fv-trim\").getBoundingClientRect(); return [[r.left + r.width / 2, r.top + r.height / 2], document.querySelector('#fv-trk').getBoundingClientRect().width] }")
+        page.mouse.move(*g), page.mouse.down(), page.mouse.move(g[0] + w / 20, g[1]), page.mouse.move(g[0] + w / 10, g[1]), page.mouse.up()
+        check("dragging a beat's edge changes its length in the page, and moves the beat and the sound after it", until(lambda: read("index.html") != before) and until(lambda: abs(times()[3] - 9) < 0.1 and abs(times()[5] - times()[3] - 0.5) < 0.002) and times()[4] == 0, str(times()))
+        check("the live preview is that much longer", until(lambda: abs(float(film_page().evaluate("() => document.querySelector('#main').dataset.duration")) - times()[3] - 2) < 0.002))
+        check("and the music that ends early now is said", until(lambda: page.locator(".fv-fits", has_text='"bed"').count() > 0))
+        if shots:
+            os.makedirs(shots, exist_ok=True)
+            page.screenshot(path=os.path.join(shots, "code-by-hand.png"))
+        told = page.evaluate("() => SP.film.notesPrompt()")
+        out = cli("film", "status", "coded").stdout
+        check("the prompt and `film status` tell the AI what to keep, and where it is", all('`open` words.title: "One \'home\' & more" (was "One place for every client")' in t and "words in words.json" in t for t in (told, out)), told + out)
+        page.evaluate("() => document.activeElement?.blur()")
+        page.keyboard.press("Meta+z")
+        check("\u2318Z puts the page back to the letter", until(lambda: read("index.html") == before), str(times()))
+
+        # the AI changes the line in the code: its line shows, and the person's edit is no longer theirs to undo
+        put("compositions/open.html", code["compositions/open.html"].replace("One place for every client", "Every client, one place"))
+        check("a line the AI changes in the code shows, over the person's", until(lambda: shows("open") == "Every client, one place", 14), shows("open"))
+        page.wait_for_timeout(600)
+        page.keyboard.press("Meta+z")
+        check("and undo leaves it", until(lambda: "changed since, so it stays" in page.evaluate("() => document.querySelector('#toast').textContent")) and shows("open") == "Every client, one place")
+        page.evaluate("() => SP.film.seek(9)")
+        check("a beat whose words are only in its code says a change is a note, and still has its length", until(lambda: "as a note" in page.inner_text(".fv-w.open")) and page.evaluate("() => [...document.querySelectorAll('.fv-w.open [data-hand]')].map(x => x.dataset.hand)") == ["dur"])
+        put("index.html", read("index.html").replace('window.__timelines["main"] = gsap.timeline({ paused: true });', 'window.__timelines["main"] = gsap.timeline({ paused: true }).to("#own", { x: 1 }, 7);'))
+        check("a page that times things in its own script keeps its lengths to itself, and says so", until(lambda: page.locator(".fv-trim").count() == 0 and "How long it lasts is written as code" in page.inner_text(".fv-w.open"), 14))
+        check("no errors while changing a film in code by hand", not errs, "; ".join(errs[:3]))
+    finally:
+        page.close()
+        server.terminate(); server.wait(10); log.close()
+
+
 def changed_by_hand(browser, tmp, env):
     """A scene's words and its length, changed by the person in the film screen: in the plan and in the live preview at
     once, undone and redone, never on top of what an AI wrote, and said to the AI. Only where the film is made from a plan."""
@@ -439,6 +550,34 @@ def changed_by_hand(browser, tmp, env):
         page.wait_for_selector(".fv-hand [data-a='undo']:not([disabled])", timeout=15000)
         page.click(".fv-hand [data-a='undo']")
         check("and can be undone after it", until(lambda: plan()["open"]["subtitle"] == before), plan()["open"]["subtitle"])
+
+        open_words = lambda: page.evaluate("() => { if (!document.querySelector('.fv-w.open')) document.querySelector('.fv-w')?.click(); }")
+        page.wait_for_timeout(500), open_words(), page.wait_for_selector(box("subtitle"))
+        page.evaluate("() => { window.realFetch = fetch; window.fetch = (u, o) => /\\/hand$/.test(u) && !JSON.parse(o.body).all ? new Promise(() => {}) : realFetch(u, o); }")   # (one that never gets there, and two more behind it)
+        for text in ("First of three", "Second of three"):
+            page.fill(box("subtitle"), text), page.keyboard.press("Enter")
+        page.fill(box("subtitle"), "Third of three")
+        page.reload()
+        check("several changes waiting as the page closes are saved in order, the last one last", until(lambda: plan()["open"]["subtitle"] == "Third of three", 4), plan()["open"]["subtitle"])
+        page.wait_for_selector(".fv-hand [data-a='undo']:not([disabled])", timeout=15000)
+        page.wait_for_timeout(4200)
+        check("and nothing is said about them", "isn't in the film" not in toast(), toast())
+        for _ in range(3):
+            undo(), page.wait_for_timeout(700)
+        check("each can be undone", until(lambda: plan()["open"]["subtitle"] == before), plan()["open"]["subtitle"])
+        page.wait_for_timeout(300), open_words(), page.wait_for_selector(box("subtitle"))
+        page.fill(box("subtitle"), "A *new* accent <b>")
+        page.reload()
+        check("one that is refused as the page closes is said when the film is next open, as text", until(lambda: "isn't in the film: scene 1's" in toast() and '"A *new* accent <b>"' in toast(), 9), toast())
+        check("and the film is as it was", plan()["open"]["subtitle"] == before, plan()["open"]["subtitle"])
+        page.reload(), page.wait_for_selector(".bx-live iframe", timeout=15000), page.wait_for_timeout(4200)
+        check("once", "isn't in the film" not in toast(), toast())
+        open_words(), page.wait_for_selector(box("subtitle"))
+        page.evaluate("() => { const f = fetch; window.fetch = (u, o) => /\\/hand$/.test(u) && !JSON.parse(o.body).all ? new Promise(() => {}) : f(u, o); }")
+        page.fill(box("subtitle"), "Another *new* one"), page.keyboard.press("Enter"), page.wait_for_timeout(200)
+        page.reload()
+        check("so is one already on its way", until(lambda: "Another *new* one" in toast(), 9), toast())
+        open_words()
 
         ask = json.dumps({"scene": "open", "field": "subtitle", "was": plan()["open"]["subtitle"], "to": "not theirs"}).encode()
         codes = []
@@ -3379,6 +3518,7 @@ def main():
             family(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
             changed_by_hand(browser, tmp, env)
+            code_changed_by_hand(browser, tmp, env)
             whats_new_with_a_plugin(browser, tmp, env)
             markup_in_the_name(browser, tmp, env)
             markup_in_the_library(browser, tmp, env)

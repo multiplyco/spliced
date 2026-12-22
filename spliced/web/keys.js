@@ -34,6 +34,8 @@ const DEFS = [
   ["Film", "tlOut", "Zoom out on the timeline", ["-"]],
   ["Film", "tlFit", "Show the whole film on the timeline", ["0"]],
   ["Film", "export", "Export: save the film as a file", ["Meta+e"]],
+  ["Film", "fvUndo", "Undo the last change made by hand", ["Meta+z", "Ctrl+z"]],
+  ["Film", "fvRedo", "Redo it", ["Meta+Shift+z", "Ctrl+Shift+z"]],
   ["Film", "fvPlay", "Play or pause", [" "]],
   ["Film", "fvScenePrev", "Previous scene", ["ArrowLeft"]],
   ["Film", "fvSceneNext", "Next scene", ["ArrowRight"]],
@@ -68,7 +70,7 @@ function of(e) {
   else if (e.altKey && /^Digit\d$/.test(e.code)) k = e.code.slice(5);
   if (k.length === 1) k = k.toLowerCase();
   if (k === "Dead" || ["Shift", "Meta", "Control", "Alt"].includes(k)) return "";
-  const mods = [e.metaKey && "Meta", e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && k.length > 1 && "Shift"].filter(Boolean);
+  const mods = [e.metaKey && "Meta", e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && (k.length > 1 || ((e.metaKey || e.ctrlKey) && /^[a-z]$/.test(k))) && "Shift"].filter(Boolean);
   return [...mods, k].join("+");
 }
 // does this keydown trigger the action? Shift on arrows counts as the same action (the fine step)

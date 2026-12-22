@@ -67,6 +67,10 @@ html:not(.dark) .fv-cell:not(.none), html:not(.dark) .fv-bed { box-shadow: inset
 .fv-field textarea { display: block; width: 100%; field-sizing: content; min-height: 34px; resize: none; padding: 8px 10px; border: 0; border-radius: 8px; background: var(--splice-bg-app); box-shadow: inset 0 0 0 1px var(--splice-border);
   color: var(--splice-text); font: 400 13px/18px var(--sans); outline: 0; }
 .fv-field textarea:focus { box-shadow: inset 0 0 0 1px var(--line3), 0 0 0 3px rgb(244 244 241 / 0.05); }
+.fv-field textarea:disabled, .fv-field input:disabled { opacity: 0.55; cursor: default; }
+.fv-field input { width: 96px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--splice-bg-app); box-shadow: inset 0 0 0 1px var(--splice-border); color: var(--splice-text); font: 400 13px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.fv-field input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--line3), 0 0 0 3px rgb(244 244 241 / 0.05); }
+.fv-hand-none, .fv-fits { margin: 0 0 0 20px !important; }
 .fv-w-was { font-size: 11.5px; color: var(--splice-text-tertiary); }
 .fv-w-was:empty { display: none; }
 .fv-foot-hint { margin-top: auto !important; padding-top: 14px; }
@@ -313,7 +317,15 @@ html:not(.dark) .fv-n.new { background: var(--splice-accent); box-shadow: inset 
 .bx-cut-bar { width: min(280px, 60%); height: 4px; margin: 6px 0 2px; }
 .fv-prog { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 0 1px 1px 0; background: var(--splice-text-secondary); transition: width .6s linear; }
 .fv-prog.stopped { background: var(--amber); }
-.fv-clip-more { display: none; position: absolute; right: 4px; width: 22px; height: 22px; place-items: center; border-radius: 6px; background: var(--splice-bg-overlay); color: var(--splice-text-secondary); flex: none; }
+.fv-trim { position: absolute; top: 0; bottom: 0; right: 0; width: 8px; cursor: ew-resize; touch-action: none; z-index: 2; }
+.fv-trim::after { content: ""; position: absolute; top: 25%; bottom: 25%; right: 2px; width: 3px; border-radius: 2px; background: var(--splice-text-tertiary); opacity: 0; }
+.fv-clip:hover .fv-trim::after, .fv-clip.sel .fv-trim::after { opacity: 0.6; }
+.fv-trim:hover::after, .fv-clip.trimming .fv-trim::after { opacity: 1 !important; background: var(--splice-text); }
+.fv-clip.trimming { overflow: visible; z-index: 3; }
+.fv-trim-n { position: absolute; right: 0; bottom: calc(100% + 4px); padding: 3px 6px; border-radius: 6px; background: var(--splice-text); color: var(--splice-bg-app); font: 500 11px/1 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.fv-trk-l .fv-hand { gap: 2px; }
+.fv-trk-l .fv-hand button { width: 22px; height: 22px; }
+.fv-clip-more { display: none; position: absolute; right: 10px; width: 22px; height: 22px; place-items: center; border-radius: 6px; background: var(--splice-bg-overlay); color: var(--splice-text-secondary); flex: none; }
 .fv-clip-more .i { width: 13px; height: 13px; }
 .fv-clip.sel:hover .fv-clip-more { display: grid; }
 .fv-clip-more:hover { background: var(--splice-border); color: var(--splice-text); }

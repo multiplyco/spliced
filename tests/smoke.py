@@ -318,6 +318,237 @@ def what_was_clicked(browser, tmp, env):
         log.close()
 
 
+# A film from a plan with a voice line in each scene and a bed under all of it (silence, made here)
+HAND_PLAN = {"title": "Acme Pay", "format": "1280x720", "scenes": [
+    {"id": "open", "type": "title", "dur": 4, "title": "One *place* for every client", "subtitle": "Checkout that gets out of the way"},
+    {"id": "less", "type": "stat", "dur": 4, "value": 40, "suffix": "%", "label": "less time at the till"},
+    {"id": "shut", "type": "text", "dur": 4, "heading": "Open late", "body": "Every day"},
+    {"id": "own", "type": "html", "dur": 2, "src": "compositions/one.html"}],
+    "audio": [{"id": "bed", "src": "assets/bed.wav"}, {"id": "line-1", "src": "assets/line.wav", "start": 4.5}, {"id": "line-2", "src": "assets/line.wav", "start": 8.5}]}
+
+
+def silence(path, seconds):
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000)
+        w.writeframes(b"\0\0" * int(8000 * seconds))
+
+
+def changed_by_hand(browser, tmp, env):
+    """A scene's words and its length, changed by the person in the film screen: in the plan and in the live preview at
+    once, undone and redone, never on top of what an AI wrote, and said to the AI. Only where the film is made from a plan."""
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    root = os.path.join(tmp, "by-hand")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    for slug in ("planned", "coded"):
+        d = os.path.join(root, "videos", slug)
+        os.makedirs(os.path.join(d, "assets")), os.makedirs(os.path.join(d, "compositions"))
+        shutil.copy(os.path.join(root, "remotion", "public", "films", "demo", "plate.png"), os.path.join(d, "assets", "plate.png"))
+        with open(os.path.join(d, "compositions", "one.html"), "w") as f:
+            f.write(CLICKED_SCENE)
+    with open(os.path.join(root, "videos", "coded", "index.html"), "w") as f:
+        f.write(CLICKED_CODE)
+    d = os.path.join(root, "videos", "planned")
+    silence(os.path.join(d, "assets", "bed.wav"), 14), silence(os.path.join(d, "assets", "line.wav"), 3)
+    with open(os.path.join(d, "film.json"), "w") as f:
+        json.dump(HAND_PLAN, f)
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    cli = lambda *a: subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, *a], capture_output=True, text=True, env=env, cwd=root, timeout=120)
+    cli("film", "compile", "planned")
+
+    def plan():
+        with open(os.path.join(d, "film.json")) as f:
+            spec = json.load(f)
+        return {**{s["id"]: s for s in spec["scenes"]}, "sounds": [a.get("start", 0) for a in spec["audio"]]}
+    port = free_port()
+    base = f"http://localhost:{port}"
+    log = open(os.path.join(tmp, "by-hand.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+
+    def film(slug):
+        page.goto(f"{base}/app/#/studio/{slug}")
+        page.wait_for_selector(".bx-live iframe", timeout=15000)
+        page.wait_for_selector('.fv-tr [data-a="play"]:not([disabled])', timeout=10000)
+
+    def until(what, seconds=8):
+        for _ in range(int(seconds * 10)):
+            try:
+                if what():
+                    return True
+            except Exception:   # (the preview is loading again)
+                pass
+            page.wait_for_timeout(100)
+        return False
+
+    def on_screen(sel):
+        return " ".join(next(f for f in page.frames if "/videos/planned/" in f.url).evaluate("s => document.querySelector(s)?.textContent || ''", sel).split())
+    box = lambda field: f'.fv-w.open [data-hand="{field}"]'
+    said = lambda field: page.evaluate("s => document.querySelector(s).parentElement.querySelector('[data-err]').textContent", box(field))
+    still = lambda: page.evaluate("() => document.activeElement?.blur()")
+    toast = lambda: page.evaluate("() => document.querySelector('#toast').textContent")
+
+    def undo(redo=False):
+        still()
+        page.keyboard.press("Meta+Shift+z" if redo else "Meta+z")
+    try:
+        for _ in range(300):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        film("planned")
+        page.click('.fv-rail button[data-f="words"]')
+        page.wait_for_selector(box("title"), timeout=5000)
+        got = page.evaluate("() => [...document.querySelectorAll('.fv-w.open [data-hand]')].map(x => [x.dataset.hand, x.value])")
+        check("the scene that is open has each of its words in a box of its own, and its length", got == [["title", "One *place* for every client"], ["subtitle", "Checkout that gets out of the way"], ["dur", "4"]], str(got))
+        page.fill(box("subtitle"), 'Pay <img src=x onerror="window.top.__owned=1"> here')
+        check("typed words are in the plan and in the live preview, with no render", until(lambda: "Pay <img" in on_screen("#scene-open .subtitle, #scene-open .sub")) and plan()["open"]["subtitle"].startswith("Pay <img"), str(plan()["open"]) + on_screen("#scene-open"))
+        fr = next(f for f in page.frames if "/videos/planned/" in f.url)
+        check("as words, never markup", fr.evaluate("() => document.querySelectorAll('#scene-open img').length") == 0 and not page.evaluate("() => window.__owned || document.querySelectorAll('.fv-fold img').length"))
+        check("and the picture is at a moment that shows them", until(lambda: page.evaluate("() => SP.film.time()") >= 1.4), str(page.evaluate("() => SP.film.time()")))
+        page.fill(box("title"), "One *place* for [all]")
+        check("a mark the words didn't have isn't taken, and says why", until(lambda: "can't be added here" in said("title")) and plan()["open"]["title"] == "One *place* for every client", said("title"))
+        page.keyboard.press("Escape")
+        page.fill(box("title"), "One *home* for every client")
+        check("words between marks that were there can be reworded", until(lambda: plan()["open"]["title"] == "One *home* for every client"))
+        page.wait_for_timeout(500)
+        page.keyboard.press("Meta+z")
+        check("\u2318Z in a box whose words are saved undoes that change, in the box too", until(lambda: plan()["open"]["title"] == "One *place* for every client" and page.input_value(box("title")) == "One *place* for every client"), page.input_value(box("title")))
+        undo(redo=True)
+        check("\u21e7\u2318Z does it again", until(lambda: plan()["open"]["title"] == "One *home* for every client" and "home" in on_screen("#scene-open .title")))
+
+        check("the tracks and the list show the words without the plan's marks", until(lambda: "One home for every client" in page.inner_text("#fv-words")) and not page.evaluate("() => /\\*home\\*/.test([...document.querySelectorAll('.fv-trk, .fv-w-h')].map((x) => x.textContent).join())"))
+        before, held = plan()["open"]["subtitle"], []
+        page.route("**/planned/hand", lambda r: r.continue_() if held else held.append(r))   # (a slow answer: typing goes on while the first change is on its way)
+        page.fill(box("subtitle"), "Typed")
+        until(lambda: held)
+        page.fill(box("subtitle"), "Typed on"), page.keyboard.press("Enter")
+        held[0].continue_()
+        check("typing on while a change is being saved is saved too", until(lambda: plan()["open"]["subtitle"] == "Typed on"), plan()["open"]["subtitle"] + said("subtitle"))
+        page.unroute("**/planned/hand")
+        page.wait_for_timeout(500)
+        undo(), page.wait_for_timeout(600), undo()
+        check("as two changes", until(lambda: plan()["open"]["subtitle"] == before), plan()["open"]["subtitle"])
+        page.wait_for_timeout(500)
+        page.fill(box("subtitle"), "Typed just before leaving")
+        page.reload()
+        check("words typed just before the page is left are kept", until(lambda: plan()["open"]["subtitle"] == "Typed just before leaving", 4), plan()["open"]["subtitle"])
+        page.wait_for_selector(".fv-hand [data-a='undo']:not([disabled])", timeout=15000)
+        page.click(".fv-hand [data-a='undo']")
+        check("and can be undone after it", until(lambda: plan()["open"]["subtitle"] == before), plan()["open"]["subtitle"])
+
+        ask = json.dumps({"scene": "open", "field": "subtitle", "was": plan()["open"]["subtitle"], "to": "not theirs"}).encode()
+        codes = []
+        for origin in ({}, {"Origin": "null"}, {"Origin": "http://localhost:1"}):
+            try:
+                urllib.request.urlopen(urllib.request.Request(f"{base}/api/productions/planned/hand", ask, {"Content-Type": "application/json", **origin}), timeout=10)
+                codes.append(200)
+            except urllib.error.HTTPError as e:
+                codes.append((e.code, json.loads(e.read())["error"]))
+        check("only the person's own click changes a film this way: not a command, not a film's page", codes[0] == (403, "Changing a film by hand is the person's own. An AI changes it with `film edit`")
+              and [c[0] for c in codes[1:]] == [403, 403] and plan()["open"]["subtitle"].startswith("Pay <img"), str(codes))
+
+        # its length, by dragging its right edge, with the cursor still in a box of another scene
+        page.evaluate("() => SP.film.seek(1)")
+        page.wait_for_selector(box("title"), timeout=5000)
+        page.focus(box("title"))
+        page.evaluate("() => SP.film.seek(5)")
+        page.wait_for_timeout(300)
+        check("nor does the list show them for a scene that isn't open", not page.evaluate("() => [...document.querySelectorAll('.fv-w-h')].some((x) => x.textContent.includes('*'))"))
+
+        def drag(i, seconds, drop=True):
+            g, w = page.evaluate("i => { const r = document.querySelector(`.fv-clip[data-i='${i}'] .fv-trim`).getBoundingClientRect(); return [[r.left + r.width / 2, r.top + r.height / 2], document.querySelector('#fv-trk').getBoundingClientRect().width / document.querySelectorAll('#fv-trk').length] }", i)
+            total = sum(plan()[k]["dur"] for k in ("open", "less", "shut", "own"))
+            page.mouse.move(*g), page.mouse.down()
+            page.mouse.move(g[0] + w * seconds / total / 2, g[1]), page.mouse.move(g[0] + w * seconds / total, g[1])
+            if drop:
+                page.mouse.up()
+        drag(1, 1, drop=False)
+        moving = page.evaluate("() => [document.querySelector('.fv-trim-n')?.textContent, document.querySelector('.fv-clip[data-i=\"2\"]').style.left]")
+        if shots:
+            os.makedirs(shots, exist_ok=True)
+            page.screenshot(path=os.path.join(shots, "dragging.png"))
+        page.keyboard.press("Escape")
+        page.mouse.up()
+        page.wait_for_timeout(400)
+        check("a drag says the length as it goes, and Esc leaves the scene as it was", (moving[0] or "").startswith("5") and plan()["less"]["dur"] == 4 and not page.locator(".fv-trim-n").count(), str(moving))
+        drag(1, 1)
+        check("dropped, the scene lasts that long and the sounds after it moved with it", until(lambda: abs(plan()["less"]["dur"] - 5) < 0.1) and until(lambda: abs(plan()["sounds"][2] - 8.5 - (plan()["less"]["dur"] - 4)) < 0.001) and plan()["sounds"][:2] == [0, 4.5], str(plan()))
+        check("the boxes are the dragged scene's, never one scene's words under another's name", until(lambda: page.inner_text(".fv-w.open .fv-w-k") == "2" and page.locator(box("title")).count() == 0 and abs(float(page.input_value(box("dur"))) - plan()["less"]["dur"]) < 0.01),
+              page.inner_text(".fv-w.open .fv-w-k") + " " + page.input_value(box("dur")))
+        check("the live preview is that much longer", until(lambda: abs(next(f for f in page.frames if "/videos/planned/" in f.url).evaluate("() => +document.querySelector('#root').dataset.duration") - 10 - plan()["less"]["dur"]) < 0.01))
+        check("and what no longer lines up is said, at once and in the scene's words", '"bed"' in toast() and until(lambda: page.locator('.fv-fits', has_text='"bed"').count() > 0), toast())
+        if shots:
+            page.screenshot(path=os.path.join(shots, "by-hand.png"))
+        page.reload()
+        page.wait_for_selector(".fv-hand [data-a='undo']:not([disabled])", timeout=15000)
+        page.click(".fv-hand [data-a='undo']")
+        check("undo is still there after a reload, and puts the scene and the sounds back", until(lambda: plan()["less"]["dur"] == 4) and plan()["sounds"] == [0, 4.5, 8.5], str(plan()))
+        check("and says which sound went with it", until(lambda: "moved with it" in toast()), toast())
+        page.wait_for_timeout(500)
+        page.evaluate("() => SP.film.seek(5)")
+        page.wait_for_selector(box("value"), timeout=5000)
+        page.fill(box("dur"), "2.5"), page.keyboard.press("Enter")
+        check("a length can be typed", until(lambda: plan()["less"]["dur"] == 2.5))
+        until(lambda: "lasts 2.5s" in page.evaluate("() => SP.film.notesPrompt()"))   # (the plan is written a moment before the page has its answer)
+        told = page.evaluate("() => SP.film.notesPrompt()")
+        out = [cli("film", c, "planned").stdout for c in ("status", "context", "notes")]
+        check("the prompt, `film status`, `context` and `notes` tell the AI what to keep", all("scene 2 `less` lasts 2.5s (was 4s)" in t and "Changed by hand by the person" in t for t in [told, *out]), told)
+
+        # the AI changes the same thing, and something else
+        page.fill(box("value"), "45")
+        check("a number is a number", until(lambda: plan()["less"]["value"] == 45))
+        still()
+        r = cli("film", "edit", "planned", '[{"op": "set", "scene": "less", "set": {"value": 60, "label": "less waiting"}}]')
+        check("an AI's edit over it is told so", "! this replaced what the person had set by hand, scene 2's number: 45" in r.stdout, r.stdout + r.stderr)
+        check("the AI's change shows in the open film", until(lambda: page.input_value(box("value")) == "60", 12))
+        undo()
+        check("undo leaves what the AI wrote, and says so", until(lambda: "changed since, so it stays" in toast()) and plan()["less"]["value"] == 60, toast())
+        page.wait_for_timeout(600)
+        undo()
+        check("the next one goes on to the person's own change before it", until(lambda: plan()["less"]["dur"] == 4) and plan()["less"]["value"] == 60 and plan()["less"]["label"] == "less waiting", str(plan()["less"]))
+
+        # words changed under the person's hands
+        page.wait_for_timeout(600)
+        page.focus(box("label"))
+        page.keyboard.type("Much ")
+        cli("film", "edit", "planned", "set", "less", "label=no waiting")
+        for _ in range(40):   # (typing on, past the moment the open film hears of it)
+            page.keyboard.type("o")
+            page.wait_for_timeout(250)
+            if "no waiting" in page.inner_text("#fv-words"):
+                break
+        page.keyboard.type("h")
+        check("words an AI changed while they were being typed over are not lost", until(lambda: "has changed since you opened it" in said("label")) and plan()["less"]["label"] == "no waiting", str(plan()["less"]))
+        page.keyboard.press("Escape")
+
+        # a locked scene, a scene in code, a film in code, a rendered film
+        page.evaluate("() => SP.film.seek(9)")
+        page.wait_for_selector(box("heading"), timeout=5000)
+        page.click(".fv-clip.sel", button="right")
+        page.get_by_text("Lock this scene").click()
+        check("a locked scene has no edge to drag and its boxes are closed", until(lambda: page.locator(".fv-clip.sel .fv-trim").count() == 0 and page.locator(".fv-w.open [data-hand]:not([disabled])").count() == 0 and page.locator(".fv-w.open [data-hand]").count() == 3))
+        page.evaluate("() => SP.film.seek(13)")
+        check("a scene written as code has neither, and says why", until(lambda: "written as code" in page.inner_text(".fv-w.open")) and page.locator(".fv-w.open [data-hand]").count() == 0 and page.locator(".fv-clip[data-i='3'] .fv-trim").count() == 0)
+        film("coded")
+        page.click('.fv-rail button[data-f="words"]')
+        page.wait_for_selector(".fv-w.open", timeout=5000)
+        check("nor does a film written as code: its words are a note, and it says so", "written as code, so a change here is a note" in page.inner_text(".fv-fold") and page.locator("[data-hand], .fv-trim, .fv-hand button").count() == 0)
+        page.goto(f"{base}/app/#/studio/demo")
+        page.wait_for_function("() => SP.film.current()?.slug === 'demo'", timeout=15000)
+        page.click('.fv-rail button[data-f="words"]')
+        page.wait_for_selector(".fv-w.open", timeout=15000)
+        check("nor a Remotion film", page.locator("[data-hand], .fv-trim, .fv-hand button").count() == 0)
+        check("no errors while changing films by hand", not errs, "; ".join(errs[:3]))
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 # What's new as it opens: its entries, whether anything of the whole list is there, and See every update
 CL_SHORT = """() => { const l = document.querySelector('.cl-list'), seen = (q) => [...document.querySelectorAll(q)].some(x => x.offsetParent);
     return { n: l.querySelectorAll('.cl-entry').length, titles: [...l.querySelectorAll('h3')].map(x => x.firstChild.textContent), dates: [...l.querySelectorAll('.cl-entry time')].map(t => t.dateTime),
@@ -3147,6 +3378,7 @@ def main():
                 log3.close()
             family(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
+            changed_by_hand(browser, tmp, env)
             whats_new_with_a_plugin(browser, tmp, env)
             markup_in_the_name(browser, tmp, env)
             markup_in_the_library(browser, tmp, env)

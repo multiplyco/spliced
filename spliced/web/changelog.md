@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Change words and scene lengths yourself
 A note names what you clicked
 Your AI sees how a scene moves
 Your AI asks before it deletes
@@ -33,6 +34,19 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Change words and scene lengths yourself
+2026-12-22
+*Fix a word or trim a scene in Studio, see it at once, and undo it.*
+
+In a HyperFrames film made from a plan, the **Words** panel now has a box for each of a scene's words. Type, and the live preview shows
+it: no AI, no render. Drag a scene's right edge on the track to make it longer or shorter. The scenes and sounds after it move along,
+music under the whole film stays where it is, and Spliced tells you what no longer lines up.
+
+![A scene made longer by hand, with what that means for the music](changelog/by-hand.jpg)
+
+⌘Z takes back your own changes one at a time, also after you close the film, and never a change your AI made. Your AI is told what you
+changed, so it keeps it. In a film written as code, changed words are still a note for your AI.
 
 ## A file that can't be read no longer stops a film, or the app
 2026-12-22

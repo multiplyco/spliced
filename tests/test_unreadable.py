@@ -71,6 +71,12 @@ class Unreadable(unittest.TestCase):
     def test_a_pipe_is_never_waited_for(self):
         self.each(os.mkfifo)
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no named pipes here")
+    def test_film_status_never_waits_for_a_planned_films_page(self):
+        os.mkfifo(os.path.join(self.good, "videos", "plan", "index.html"))
+        self.assertIsNone(self.start("import film\nsys.argv = ['film', 'status', 'plan']\nfilm.main()", "", self.good))
+        self.assertIsNone(self.start(JOB, "", self.good))
+
     def test_nesting_without_end(self):
         def put(at):
             with open(at, "w") as f:

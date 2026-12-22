@@ -149,4 +149,6 @@ yet: `film note-reply <slug> <id> "what's left"`. Feedback in the chat: file it 
 
 Before a round of fixes, read `film guide revise`: one axis per pass.
 
+**Changed by hand** (`film status` lists it): keep it unless they ask.
+
 **A locked scene is the person's** (LOCKED in `film status`): ask before changing it.

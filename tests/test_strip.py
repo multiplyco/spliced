@@ -231,6 +231,14 @@ class Strips(unittest.TestCase):
         self.write(sb)
         self.assertIn("  demo, look 1 of 2: .cache", self.after_render(1))
 
+    def test_a_kept_still_gives_its_frame(self):
+        # what the library keeps of a film is JPEGs, and ffmpeg gives nothing of one when told to seek, even to 0
+        # (a PNG or a flat colour survives it, so this is a real one)
+        import film
+        still = os.path.join(self.root, "library", "references", "demo-one", "scenes", "s01.jpg")
+        with mock.patch.object(film, "CACHE", os.path.join(self.root, "frames")):
+            self.assertTrue(film.frame_jpg(still, 0))
+
     def test_no_ffmpeg_never_blocks_a_scene(self):
         self.cli("film", "strip", "demo-one/s02")   # (frames kept from when it was here don't bring the look back)
         bare = os.path.join(self.root, "bin")   # the programs a command needs, and no ffmpeg

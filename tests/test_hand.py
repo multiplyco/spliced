@@ -239,7 +239,8 @@ class Hand(unittest.TestCase):
         self.assertEqual((p["code_t"], p["hand"]["undo"]), (t, ""), "and a list that can't be read is an empty one")
 
     def test_a_film_that_is_not_there_is_a_sentence(self):
-        with self.assertRaisesRegex(hand.HandError, "no such film"):
+        with mock.patch.object(film, "hf_dir", lambda slug: os.path.join(self.root, "videos", slug)), \
+                self.assertRaisesRegex(hand.HandError, "no such film"):
             hand.change("not-here", {"undo": True})
 
     def test_one_change_to_a_plan_at_a_time(self):

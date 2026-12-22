@@ -6,8 +6,8 @@ MOST = 64 * 1024 * 1024           # the most that is read of a project's file: f
 MOST_SETTINGS = 4 * 1024 * 1024   # and of a file of settings
 
 
-def read_text(path, most=MOST):
-    """A project file's text. Anything may have written the file, so reading it never waits for one and never fills the memory:
+def read_bytes(path, most=MOST):
+    """What a project's file holds. Anything may have written the file, so reading it never waits for one and never fills the memory:
     what isn't a plain file, or is bigger than `most`, is a ValueError. One that isn't there is the OSError it always was."""
     try:
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
@@ -24,7 +24,12 @@ def read_text(path, most=MOST):
         os.close(fd)
     if len(raw) > most:
         raise ValueError(f"it is bigger than {most // (1024 * 1024)} MB")
-    return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")   # (as open() reads a text file)
+    return raw
+
+
+def read_text(path, most=MOST):
+    """A project file's text."""
+    return read_bytes(path, most).decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")   # (as open() reads a text file)
 
 
 def read_json(path, most=MOST, **how):

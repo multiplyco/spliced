@@ -187,9 +187,8 @@ def film_entry(b):
     a = {}
     if os.path.exists(ap):
         try:
-            with open(ap) as fh:
-                a = json.load(fh, **paths.READ)
-        except (OSError, ValueError, RecursionError):
+            a = paths.read_json(ap, **paths.READ)
+        except (OSError, ValueError):
             a = None
         if not isinstance(a, dict):
             paths.odd(paths.rel(ap), "it can't be read, so the film shows without its frame rate and size")
@@ -449,8 +448,7 @@ def read_breakdown(p, tax, strict=False):
     """(a film's breakdown, its problems). A field of the wrong kind is empty, and said in the log (strict, for --check: a problem).
     A file that can't be read at all is a problem, so that film is left out and the others still load."""
     try:
-        with open(p) as f:
-            b = json.load(f, **paths.READ)
+        b = paths.read_json(p, **paths.READ)
         b["slug"] = os.path.basename(os.path.dirname(p))
         old = next((k for k in b if k.startswith("takeaways_for_")), None)   # the field once carried a brand's name: still read
         if old:

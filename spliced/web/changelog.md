@@ -34,13 +34,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
-## A file that can't be read no longer stops a film
+## A file that can't be read no longer stops a film, or the app
 2026-12-22
-*Starting your AI on a project, or rendering a film, goes on when one of the project's files can't be read.*
+*The app opens, your AI starts and a film renders when one of the project's files can't be read.*
 
-A settings file, a film's plan or a list that couldn't be read could keep your AI's session or a render from starting. Spliced now
-goes on without that file. When it is the one with your storyboards, a change to them is refused with a message that names the file,
-and the file stays as it is.
+A settings file, a film's plan or a list that couldn't be read could keep the app, your AI's session or a render from starting.
+Spliced now goes on without that file. When it is the one with your storyboards or your uploads, the app names it at the foot of the
+window for as long as it can't be read, a change to them is refused, and the file stays as it is.
 
 ## A note names what you clicked
 2026-12-22

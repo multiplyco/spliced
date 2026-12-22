@@ -669,9 +669,8 @@ LAST = {"boards": "state.last.json", "uploads": "uploads.last.json"}   # in .cac
 
 def _bytes(path):
     try:
-        with open(path, "rb") as f:
-            return f.read()
-    except OSError:
+        return paths.read_bytes(path)
+    except (OSError, ValueError):
         return None
 
 
@@ -679,7 +678,7 @@ def _parsed(raw):
     try:
         d = json.loads(raw) if raw else None
         return d if isinstance(d, dict) else None
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 

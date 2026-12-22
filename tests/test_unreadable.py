@@ -1,7 +1,7 @@
 """A file of the project that can't be read (not a plain file, nested without end, far too big) is like one with bad JSON in it: what
 a chat or a film job starts with goes on without it. Each read runs in a process of its own that is stopped after a while, so a
 reader that waits again fails its test and never holds up the others."""
-import json, os, shutil, subprocess, sys, tempfile, unittest
+import concurrent.futures, http.client, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, unittest
 import support
 
 WAIT = 20   # seconds: a read takes well under one
@@ -77,6 +77,80 @@ class Unreadable(unittest.TestCase):
                 f.write('{"a":' * 200000 + "1" + "}" * 200000)
         self.each(put)
 
+    def app(self, name, put, says):
+        """The app, started on a project where `put` made `name`: what went wrong, or None. `says`: it is a list of the person's, so the
+        page is told; it and the skills' record are said in the log and left as they are."""
+        root = tempfile.mkdtemp(dir=self.tmp) + "/p"
+        shutil.copytree(self.good, root)
+        at = os.path.join(root, name)
+        os.makedirs(os.path.dirname(at), exist_ok=True)
+        if os.path.exists(at):
+            os.remove(at)
+        put(at)
+        kept = not name.startswith((".cache", "library/references"))
+        before = (os.stat(at).st_ino, os.stat(at).st_size, os.stat(at).st_mtime_ns)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
+        with open(root + ".log", "w+") as log:
+            p = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "toolbox.py"), "--port", str(port), "--no-open"], cwd=root, stdin=subprocess.DEVNULL,
+                                 stdout=log, stderr=log, env={**env, "SPLICED_PROJECT": root, "HOME": self.tmp, "XDG_CONFIG_HOME": self.tmp + "/config",
+                                                              "SPLICED_NO_UPDATE_CHECK": "1", "DO_NOT_TRACK": "1"})
+            stop = threading.Timer(2 * WAIT, p.kill)   # (the stream is kept open with blank lines: only this ends a wait on it)
+            stop.start()
+            try:
+                hello, until = None, time.monotonic() + 2 * WAIT
+                while hello is None and p.poll() is None and time.monotonic() < until:
+                    c = http.client.HTTPConnection("127.0.0.1", port, timeout=WAIT)
+                    try:
+                        c.request("GET", "/api/events", headers={"Host": f"localhost:{port}"})
+                        r = c.getresponse()
+
+                        def told(kind):
+                            while True:
+                                line = r.readline()
+                                if not line:
+                                    raise OSError("cut")
+                                if line.startswith(b"data:") and json.loads(line[5:])["type"] == kind:
+                                    return json.loads(line[5:])
+                        hello = told("hello")
+                        after = (os.stat(at).st_ino, os.stat(at).st_size, os.stat(at).st_mtime_ns)
+                        if says:   # taken away (or mended), the page hears it
+                            os.remove(at)
+                            hello["again"] = told("unread")["files"]
+                    except (OSError, http.client.HTTPException):
+                        time.sleep(.1)
+                    finally:
+                        c.close()
+            finally:
+                stop.cancel()
+                p.kill()
+                p.wait()
+            log.seek(0)
+            said = log.read()
+        if hello is None:
+            return "the app doesn't start"
+        if hello["unread"] != ([name] if says else []):
+            return f"the page is told {hello['unread']}"
+        if says and hello.get("again") != []:
+            return "the page isn't told it is right again"
+        if kept and (name not in said or before != after):
+            return "it isn't said in the log, or it was written over"
+
+    def test_the_app_starts_and_names_the_file(self):
+        def deep(at):
+            with open(at, "w") as f:
+                f.write('{"a":' * 200000 + "1" + "}" * 200000)
+        jobs = [(name, put, name in ("library/state.json", "library/uploads/uploads.json"))
+                for name in ("library/state.json", "library/uploads/uploads.json", ".claude/skills/.spliced.json", ".cache/server.json", ".cache/state.last.json",
+                             ".cache/library.json", ".cache/port", "library/references/demo-one/breakdown.json", "library/references/demo-one/analysis.json")
+                for put in ([os.mkfifo] if hasattr(os, "mkfifo") else []) + [deep]]
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (name, put, _), wrong in zip(jobs, pool.map(lambda j: self.app(*j), jobs)):
+                with self.subTest(file=name, how=put.__name__):
+                    self.assertIsNone(wrong)
+
     def damaged(self):
         """The boards' file, whole but for one thing: {what is wrong: its bytes}."""
         with open(os.path.join(self.good, "library", "state.json"), "rb") as f:
@@ -115,7 +189,6 @@ class Unreadable(unittest.TestCase):
             readfile.read_text(at, 5)
         with self.assertRaisesRegex(ValueError, "plain file"):
             readfile.read_text(self.tmp)
-        import socket
         sock = os.path.join(tempfile.mkdtemp(dir="/tmp"), "s")   # (a socket's path has to be short)
         self.addCleanup(shutil.rmtree, os.path.dirname(sock), ignore_errors=True)
         with socket.socket(socket.AF_UNIX) as s:

@@ -13,7 +13,7 @@ Needs no project to be asked, and nothing but the standard library.
 import json, os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import locate
+import locate, readfile
 
 KEEP = 30
 
@@ -79,8 +79,7 @@ def note(root):
 def running(root):
     """Where this project's app is served right now ({port, url, pid}), or None. Its server wrote .cache/server.json."""
     try:
-        with open(os.path.join(root, ".cache", "server.json")) as f:
-            info = json.load(f)
+        info = readfile.read_json(os.path.join(root, ".cache", "server.json"))
         os.kill(int(info["pid"]), 0)
         return info if os.path.realpath(str(info.get("root") or "")) == os.path.realpath(root) else None
     except (OSError, ValueError, KeyError, TypeError):

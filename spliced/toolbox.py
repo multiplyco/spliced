@@ -1868,7 +1868,10 @@ if __name__ == "__main__":
     trash.notice("boards", ts.STATE)   # (what an edit took out of them while the app was closed)
     trash.notice("uploads", uploads.INDEX)
     if not os.path.exists(ts.STATE):
-        ts.save(STATE[0])
+        try:
+            ts.save(STATE[0])
+        except paths.Unreadable as e:   # (the boards are still where an older Spliced kept them)
+            print(f"Spliced: {e}", file=sys.stderr, flush=True)
     if not restarted and not running():   # a fresh clone or worktree: its films can't render until remotion/ has its packages
         import kit
         if kit.packages()["state"] == "missing":

@@ -578,8 +578,8 @@ def note_command(name, project):
         import analytics
         cfg = None
         if project:
-            with open(os.path.join(project, locate.MARKER)) as f:
-                cfg = json.load(f)
+            import readfile
+            cfg = readfile.read_json(os.path.join(project, locate.MARKER), readfile.MOST_SETTINGS)
         mcp = bool(os.environ.get("SPLICED_BY"))   # set by the MCP server for the commands it runs
         agent = mcp or any(os.environ.get(v) for v in ("CLAUDECODE", "CODEX_SANDBOX", "CURSOR_AGENT", "GEMINI_CLI"))
         analytics.note("command", {"command": name, "agent": agent, "mcp": mcp}, project_config=cfg)

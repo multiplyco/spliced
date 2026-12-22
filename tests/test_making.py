@@ -26,6 +26,14 @@ open(os.path.join(d, "STORYBOARD.md"), "a").write("\\n## Frame 2: More (composit
 print(json.dumps([[x["stage"], x["n"], x["m"]] for x in seen]))""")
         self.assertEqual(got, [["waiting", 0, 0], ["planning", 0, 0], ["planning", 0, 1], ["ready", 1, 1], ["building", 2, 2]])
 
+    def test_a_render_job_is_asked_for_by_a_films_name(self):
+        got = self.py("""
+os.makedirs(film.RENDER_JOBS)
+for at in (os.path.join(film.RENDER_JOBS, "demo.json"), os.path.join(film.RENDER_JOBS, "..", "other.json")):
+    open(at, "w").write('{"id": "1", "exit": 0}')
+print(json.dumps([bool(film.render_job(n)) for n in ("demo", "../other", "/etc/hosts")]))""")
+        self.assertEqual(got, [True, False, False])
+
     def test_a_render_and_a_name_that_is_a_path(self):
         got = self.py("""
 a = film.making("demo")["stage"]

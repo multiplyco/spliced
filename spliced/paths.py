@@ -24,6 +24,7 @@ A project's layout (every name relative to ROOT; spliced.json may override a fol
 import json, math, os, re, shlex, shutil, subprocess, sys, unicodedata
 
 import locate
+from readfile import MOST_SETTINGS, read_json, read_text  # noqa: F401  (the way every tool reads a file of the project)
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 APP = TOOLS                                  # where Spliced's own instructions and templates are looked up
@@ -135,8 +136,7 @@ def to_change(path, ok=lambda d: True):
     """What a JSON file holds, for whoever writes the whole file back; None when there is none. Showing a file may leave out what
     is wrong in it. Writing it back that way would lose it, so one that isn't whole, or isn't `ok`, is refused (Unreadable)."""
     try:
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
+        text = read_text(path)
         if not text.strip():   # (a blank file is no file)
             return None
         d = json.loads(text, **READ)
@@ -155,11 +155,10 @@ SETTINGS = {"brand": dict, "profiles": dict, "layout": dict, "app": dict, "voice
 def _config():
     """spliced.json, with a setting of the wrong kind (a teammate's sync, a slip of the hand) left out, so the app starts all the same."""
     try:
-        with open(os.path.join(ROOT, MARKER)) as f:
-            c = json.load(f, **READ)
+        c = read_json(os.path.join(ROOT, MARKER), MOST_SETTINGS, **READ)
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError, RecursionError) as e:
+    except (OSError, ValueError) as e:
         odd(MARKER, f"it can't be read ({type(e).__name__}), so the project has its usual settings")
         return {}
     if not isinstance(c, dict):

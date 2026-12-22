@@ -7,11 +7,11 @@ from unittest import mock
 import support
 
 
-def clip(path, moves, dur=4.0, size="640x360", colour="orange"):
+def clip(path, moves, dur=4.0, size="640x360", colour="orange", y="120", crf="23"):
     """A clip of a box that crosses a dark stage while `moves` (an ffmpeg expression of t, 0 to 1) grows, and stands when it doesn't."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=0x15171c:s={size}:r=24:d={dur}", "-f", "lavfi", "-i", f"color={colour}:s=120x80:r=24:d={dur}",
-                    "-filter_complex", f"[0][1]overlay=x='20+400*({moves})':y=120:eval=frame,format=yuv420p", "-c:v", "libx264", "-crf", "23", path], check=True, timeout=60)
+                    "-filter_complex", f"[0][1]overlay=x='20+400*({moves})':y='{y}':eval=frame,format=yuv420p", "-c:v", "libx264", "-crf", crf, path], check=True, timeout=60)
 
 
 class SameFrameAtOnce(unittest.TestCase):
@@ -56,10 +56,12 @@ class Strips(unittest.TestCase):
         with open(os.path.join(self.film, "storyboard.json"), "w") as f:
             json.dump(sb, f)
 
-    def render(self, v):
-        """A render of ours, as `film render` leaves one: beats of 2 s each, only the first of them moving."""
+    def render(self, v, changed=(), crf="23"):
+        """A render of ours, as `film render` leaves one: beats of 2 s each, only the first of them moving. In the beats
+        `changed` names, the box sits lower."""
+        at = {"hook": 0, "demo": 2, "end-card": 4}
         out = os.path.join(self.root, "remotion", "out", f"demo-v{v}.mp4")
-        clip(out, "min(t/2,1)", dur=6.0, colour="teal")
+        clip(out, "min(t/2,1)", dur=6.0, colour="teal", crf=crf, y="120" + "".join(f"+40*gte(t,{at[b]})*lt(t,{at[b] + 2})" for b in changed))
         with open(out[:-4] + ".json", "w") as f:
             json.dump({"slug": "demo", "version": v, "beat": None, "span": [0.0, 6.0], "beats": {"hook": [0, 2], "demo": [2, 4], "end-card": [4, 6]}}, f)
         os.utime(out, (2_000_000_000 + v, 2_000_000_000 + v))
@@ -81,6 +83,13 @@ class Strips(unittest.TestCase):
         r = subprocess.run(["uv", "run", "-q", script], env={**env, "SPLICED_PROJECT": self.root}, capture_output=True, text=True, timeout=180)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout
+
+    def pictured(self, v):
+        """The scenes the end of render v hands over a picture of."""
+        return re.findall(rf"^  ([\w-]+): \.cache/strips/demo/demo-v{v}-\1\.jpg", self.after_render(v), re.M)
+
+    def gaps(self, beat, *said, render=None, status="wip"):
+        return self.cli("film", "mark", "demo", beat, status, *(["--render", render] if render else []), "--gaps", *said)
 
     def measured(self, name):
         with open(os.path.join(self.root, ".cache", "strips", name + ".json")) as f:
@@ -114,7 +123,7 @@ class Strips(unittest.TestCase):
         code, out = self.cli("film", "sheet", "demo", "--beat", "demo")
         self.assertEqual(code, 0, out)
         got = self.measured("demo/demo-v1-demo")
-        self.assertEqual((got["ref"], got["reference"]["still"], got["ours"]["still"]), ("demo-one/s02", 0, 1))
+        self.assertEqual((got["refs"], [m["still"] for m in got["references"]], got["ours"]["still"]), (["demo-one/s02"], [0], 1))
         self.assertIn("ours 2.0 s, still 100%; reference 2.0 s, still 0%", out)
         code, out = self.cli("film", "strip", "demo", "hook")
         self.assertRegex(out, r"still 0% of it\. Moves 0\.0-2\.0 s\. Never stands still\.")
@@ -128,37 +137,73 @@ class Strips(unittest.TestCase):
     def test_a_reference_with_nothing_of_it_here_never_blocks_a_scene(self):
         os.remove(os.path.join(self.root, "reference", "demo-one.mp4"))
         shutil.rmtree(os.path.join(self.root, "library", "references", "demo-one", "scenes"))
-        self.assertNotIn("look 1 of 2", self.after_render(1))
+        self.assertEqual(self.pictured(1), [])
         self.assertEqual(self.cli("film", "mark", "demo", "demo", "review")[0], 0)
 
-    def test_every_scene_with_a_reference_is_compared_twice_before_review(self):
+    def test_every_render_pictures_every_scene_that_changed(self):
         ids = ["hook", "demo", "end-card"]
-        gaps = ("--gaps", "The box is teal", "It stops early", "Nothing else on stage")
         code, out = self.cli("film", "context", "demo")
         self.assertNotIn("How the borrowed scenes move", out, "it is rendered: the comparison is next")
-        for v in (1, 2):
-            if v > 1:
-                self.render(v)
-            said = self.after_render(v)
-            self.assertEqual(re.findall(rf"^  ([\w-]+), look {v} of 2: \.cache/strips/demo/demo-v{v}-\1\.jpg", said, re.M), ids, said)
-            for i in ids:
-                self.assertTrue(os.path.isfile(os.path.join(self.root, ".cache", "strips", "demo", f"demo-v{v}-{i}.jpg")))
-                code, out = self.cli("film", "mark", "demo", i, "review")
-                self.assertEqual(code, 1, out)
-                self.assertIn(f"compared with it {v - 1} of 2 times", out)
-                code, out = self.cli("film", "mark", "demo", i, "wip", *gaps)
-                self.assertEqual(code, 0, out)
-            code, out = self.cli("film", "mark", "demo", "hook", "wip", *gaps)
-            self.assertIn("named already", out, "a second look needs a new render")
-            code, out = self.cli("film", "mark", "demo", "hook", "review")
-            self.assertIn("Fix the gaps you named, then render it", out)
-        self.render(3)
-        self.assertIn("Looked at 2 times and fixed: hook, demo, end-card", self.after_render(3))
+        self.assertEqual(self.pictured(1), ids, "none has a picture yet")
         for i in ids:
-            self.assertEqual(self.cli("film", "mark", "demo", i, "review")[0], 0)
+            self.assertTrue(os.path.isfile(os.path.join(self.root, ".cache", "strips", "demo", f"demo-v1-{i}.jpg")))
+            self.assertEqual(self.gaps(i, "none")[0], 0)
+        self.render(2, crf="30")
+        said = self.after_render(2)
+        self.assertNotIn(".cache/strips", said, "encoded another way, and nothing in it changed")
+        self.assertIn("mark each review: hook, demo, end-card.", said)
+        for v, changed in ((3, ["demo"]), (4, []), (5, ["demo"]), (6, ["hook"])):   # (4 and 6 put demo back where it was: a change too)
+            self.render(v, changed)
+            self.assertEqual(self.pictured(v), {6: ["hook", "demo"]}.get(v, ["demo"]), f"render {v}: however often it was compared before")
+
+    def test_a_scene_is_ready_once_compared_since_its_last_change(self):
+        code, out = self.cli("film", "mark", "demo", "demo", "review")
+        self.assertEqual((code, "was never compared" in out), (1, True), out)
+        self.after_render(1)
+        code, out = self.gaps("demo", "The box is teal", "It stops early")   # (two, not three)
+        self.assertEqual((code, "2 gaps kept for demo-v1.mp4" in out), (0, True), out)
+        self.assertIn("kept already", self.gaps("demo", "Another")[1])
+        self.render(2, ["demo"])
+        code, out = self.cli("film", "mark", "demo", "demo", "review")
+        self.assertEqual((code, "changed since it was compared" in out), (1, True), out)
+        self.after_render(2)
+        code, out = self.gaps("demo", "none", status="review")
+        self.assertEqual((code, "it matches its reference in demo-v2.mp4" in out), (0, True), out)
         looks = self.storyboard()["beats"][1]["compared"]
-        self.assertEqual([(x["render"], x["ref"], x["gaps"], x["still"], x["ref_still"]) for x in looks],
-                         [(f"demo-v{v}.mp4", "demo-one/s02", list(gaps[1:]), 1, 0) for v in (1, 2)], "kept with the scene")
+        self.assertEqual([(x["render"], x["refs"], x["gaps"], x["still"], x["ref_still"]) for x in looks],
+                         [("demo-v1.mp4", ["demo-one/s02"], ["The box is teal", "It stops early"], 1, 0), ("demo-v2.mp4", ["demo-one/s02"], [], 1, 0)])
+        self.assertIn("compared with its reference in demo-v2.mp4: it matches", self.cli("film", "status", "demo")[1])
+
+    def test_what_differs_is_kept_for_the_render_it_was_seen_in(self):
+        self.assertIn("no picture of demo beside its reference was made yet", self.gaps("demo", "One")[1])
+        self.after_render(1)
+        self.render(2, ["demo"])
+        code, out = self.gaps("demo", "One")   # v2 is there, and no picture was made of it
+        self.assertIn("1 gap kept for demo-v1.mp4", out)
+        self.after_render(2)
+        self.render(3)
+        self.after_render(3)
+        code, out = self.gaps("demo", "Two")
+        self.assertEqual((code, "pictures of demo-v3, demo-v2: add --render" in out), (1, True), out)
+        self.assertIn("1 gap kept for demo-v2.mp4", self.gaps("demo", "Two", render="demo-v2")[1])
+        self.assertIn("changed since it was compared", self.cli("film", "mark", "demo", "demo", "review")[1], "v2 was compared, v3 wasn't")
+
+    def test_two_references_are_both_shown(self):
+        sb = self.storyboard()
+        sb["beats"][1]["refs"] = ["demo-one/s02"]
+        self.write(sb)
+        self.after_render(1)
+        self.gaps("demo", "none")
+        sb = self.storyboard()
+        sb["beats"][1]["refs"] = ["demo-one/s02", "demo-one/s01"]
+        self.write(sb)
+        self.render(2)
+        self.assertIn("demo", self.pictured(2), "the same scene, beside one more")
+        got = self.measured("demo/demo-v2-demo")
+        self.assertEqual((got["refs"], got["references"][0]["still"]), (["demo-one/s02", "demo-one/s01"], 0))
+        self.assertAlmostEqual(got["references"][1]["still"], 0.5, delta=0.06)
+        self.assertIn("changed since it was compared", self.cli("film", "mark", "demo", "demo", "review")[1])
+        self.assertEqual(self.gaps("demo", "none", status="review")[0], 0)
 
     def test_an_ai_without_a_shell_gets_the_same_pictures(self):
         calls = [("library_scene", {"scene": "demo-one/s01"}), ("film_sheet", {"film": "demo", "beat": "demo"}),
@@ -175,26 +220,22 @@ class Strips(unittest.TestCase):
         self.assertFalse(got[3]["isError"], got[3])
         self.assertEqual(self.storyboard()["beats"][1]["compared"][0]["gaps"], ["One", "Two", "Three"])
 
-    def test_fewer_than_three_gaps_is_no_look(self):
-        code, out = self.cli("film", "mark", "demo", "hook", "wip", "--gaps", "Fine")
-        self.assertEqual(code, 1)
-        self.assertIn("name the 3 biggest gaps", out)
-
-    def test_a_scene_with_no_reference_or_a_note_of_the_persons_is_left_out(self):
+    def test_no_reference_or_a_note_of_the_persons_never_holds_a_scene_up(self):
         sb = self.storyboard()
         sb["beats"][0]["refs"] = []
         sb["beats"][1]["review"] = "Bigger type"
         self.write(sb)
-        self.assertEqual(re.findall(r"^  ([\w-]+), look", self.after_render(1), re.M), ["end-card"])
+        self.assertEqual(self.pictured(1), ["demo", "end-card"])
+        self.assertRegex(self.after_render(1), r"  demo: .*The person's note or lock leads here")
         self.assertEqual(self.cli("film", "mark", "demo", "hook", "review")[0], 0)
         self.assertEqual(self.cli("film", "mark", "demo", "demo", "review", "--done", "Bigger")[0], 0)
 
-    def test_a_locked_scene_and_one_with_a_pinned_note_are_left_out(self):
+    def test_a_locked_scene_and_one_with_a_pinned_note_are_never_held_up(self):
         sb = self.storyboard()
         sb["beats"][0]["status"] = "approved"
         sb["pins"] = [{"id": "n1", "t": 2.5, "beat": "demo", "render": "demo-v1.mp4", "note": "The box is late", "by": "person", "at": "2026-01-01", "status": "open"}]
         self.write(sb)
-        self.assertEqual(re.findall(r"^  ([\w-]+), look", self.after_render(1), re.M), ["end-card"])
+        self.assertEqual(len(re.findall("note or lock leads here", self.after_render(1))), 2)
         self.assertEqual(self.cli("film", "mark", "demo", "demo", "review")[0], 0)
         got = self.film_py("lib, p = film.library(), film.production('demo')\nout = {b['id']: film.next_look(p, b, lib) for b in p['beats']}\n"
                            "hook = p['beats'][0]\nout['locked only'] = film.next_look(p, {**hook, 'passed': False}, lib)\nout['unlocked'] = film.next_look(p, {**hook, 'passed': False, 'locked': False}, lib)")
@@ -220,16 +261,16 @@ class Strips(unittest.TestCase):
     def test_a_reference_that_cant_be_read_never_blocks_a_scene(self):
         with open(os.path.join(self.root, "reference", "demo-one.mp4"), "wb") as f:
             f.write(b"not a video" * 500)
-        self.assertIn("  demo, look 1 of 2: .cache", self.after_render(1), "its kept stills still show it")
+        self.assertIn("demo", self.pictured(1), "its kept stills still show it")
         shutil.rmtree(os.path.join(self.root, "library", "references", "demo-one", "scenes"))
-        self.assertNotIn("look 1 of 2", self.after_render(1))
+        self.assertEqual(self.pictured(1), [])
         self.never_held_up("demo")
 
     def test_an_uploaded_still_is_a_reference_too(self):
         sb = self.storyboard()
         sb["beats"][1]["refs"] = ["uploads/f1x7u0"]
         self.write(sb)
-        self.assertIn("  demo, look 1 of 2: .cache", self.after_render(1))
+        self.assertIn("demo", self.pictured(1))
 
     def test_a_kept_still_gives_its_frame(self):
         # what the library keeps of a film is JPEGs, and ffmpeg gives nothing of one when told to seek, even to 0

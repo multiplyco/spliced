@@ -39,7 +39,7 @@ Collections: gather scenes into mood boards
 *Starting your AI on a project, or rendering a film, goes on when one of the project's files can't be read.*
 
 A settings file, a film's plan or a list that couldn't be read could keep your AI's session or a render from starting. Spliced now
-treats every such file like one with a mistake in it: it goes on without it, and leaves the file as it is.
+goes on without that file, as it already did when there was a mistake in it.
 
 ## A note names what you clicked
 2026-12-22

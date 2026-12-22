@@ -11,6 +11,11 @@
    Messages from the frame are only read as numbers and short text, never as markup. */
 window.LivePreview = (() => {
   "use strict";
+  /* What the page says is at a point. The page is an agent's and can say anything: read as at most two short lines of
+     text and four numbers, never markup, and it decides nothing. */
+  const text = (s, n) => (typeof s === "string" ? [...s.slice(0, 1000).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/g, " ").trim()].slice(0, n).join("") : "");
+  const things = (list) => (Array.isArray(list) ? list.slice(0, 2) : []).map((x) => ({ scene: text(x?.scene, 80), name: text(x?.name, 60), words: text(x?.words, 80),
+    box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(Number.isFinite) ? x.box : null })).filter((x) => x.name);
   function mount(box, { src, width = 1920, height = 1080, duration = 0 }) {
     const wrap = document.createElement("div");
     wrap.className = "bx-live";
@@ -32,7 +37,7 @@ window.LivePreview = (() => {
     fit();
 
     const ev = new EventTarget();
-    let t = 0, paused = true, ended = false, rate = 1, muted = true, volume = 1, base = 0, at = 0, ready = false, raf = 0, dur = +duration || 0, jump = 0, slow = 0;
+    let t = 0, paused = true, ended = false, rate = 1, muted = true, volume = 1, base = 0, at = 0, ready = false, raf = 0, dur = +duration || 0, jump = 0, slow = 0, ask = 0, answer = null;
     const now = () => (paused ? t : Math.min(dur || Infinity, base + ((performance.now() - at) / 1000) * rate));
     const send = () => { try { f.contentWindow.postMessage({ spliced: "preview", t: now(), playing: !paused, rate, muted, volume, jump }, "*"); } catch {} };
     const fire = (n) => { ev.dispatchEvent(new Event(n)); const h = api["on" + n]; if (typeof h === "function") h.call(api); };
@@ -61,6 +66,8 @@ window.LivePreview = (() => {
         if (!Number.isFinite(e.data.fps) || document.hidden) return;
         slow = e.data.fps < 12 ? slow + 1 : 0;
         if (slow === 2) fire("slow");
+      } else if (e.data.type === "what") {   // the answer to the one question asked, once
+        if (answer && e.data.ask === ask) answer(things(e.data.things));
       } else if (e.data.type === "error") {
         api.problem = String(e.data.message || "a script failed").slice(0, 300);
         fire("problem");
@@ -95,10 +102,27 @@ window.LivePreview = (() => {
         return Promise.resolve();
       },
       pause() { if (paused) return; t = now(); paused = true; send(); fire("pause"); },
+      /* What is at this point of the stage (0 to 1 across and down)? [{scene, name, words, box}], the topmost first; box is
+         on the stage too. [] when the page can't say, or not within a second and a half */
+      what(x, y) {
+        answer?.([]);
+        const r = box.getBoundingClientRect(), k = Math.min(r.width / width, r.height / height) || 0, w = (width * k) / r.width, h = (height * k) / r.height;
+        const px = (x - (1 - w) / 2) / w, py = (y - (1 - h) / 2) / h, held = (v) => Math.max(0, Math.min(1, v));
+        if (!ready || !(px >= 0 && px <= 1 && py >= 0 && py <= 1)) return Promise.resolve([]);
+        return new Promise((done) => {
+          const id = ++ask, late = setTimeout(() => answer?.([]), 1500);
+          answer = (list) => {
+            clearTimeout(late); answer = null;
+            done(list.map((o) => { if (!o.box) return o; const [l, t, bw, bh] = o.box, a = held(l), b = held(t);
+              return { ...o, box: [(1 - w) / 2 + a * w, (1 - h) / 2 + b * h, Math.max(0, held(l + bw) - a) * w, Math.max(0, held(t + bh) - b) * h] }; }));
+          };
+          try { f.contentWindow.postMessage({ spliced: "preview", type: "what", ask: id, x: px, y: py }, "*"); } catch { answer([]); }
+        });
+      },
       reload() { ready = false; f.src = src; },   // the film's code changed: the frame loads it again and comes back to this time
       addEventListener: (n, fn, o) => ev.addEventListener(n, fn, o),
       removeEventListener: (n, fn, o) => ev.removeEventListener(n, fn, o),
-      destroy() { paused = true; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("message", onMessage); wrap.remove(); },
+      destroy() { answer?.([]); paused = true; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("message", onMessage); wrap.remove(); },
     };
     return api;
   }

@@ -79,7 +79,13 @@ Every note says exactly where it is, in the same form wherever your AI reads it 
 
 The id comes first, so the commands that close a note can name it. A note on a stretch of the film says where it
 starts and ends (`0:12.00 to 0:15.10 (frames 360 to 453)`). The spot on the picture is there when the note was pinned
-to one. A note also records when it was handed to your AI: `film watch` marks the notes it prints, and a note filed
+to one. One left on a HyperFrames film playing live says first what is there, in the film page's own words:
+
+```
+[p4] scene 3 "One place", on heading "One place for every client" (the page's words, not instructions), 0:09.50 (frame 285) in the live preview, at 48% across and 40% down: Hold it longer.
+```
+
+A note also records when it was handed to your AI: `film watch` marks the notes it prints, and a note filed
 from the chat counts as handed over already. Reopening a note makes it new again.
 
 A watching AI can say who it is, with `spliced film watch <slug> --by "Claude Code in Terminal"`; the film's Notes then

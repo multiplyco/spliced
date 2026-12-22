@@ -58,7 +58,7 @@ Under the reference is its film and scene, **Breakdown** (what the scene does, s
 
 ## Leave a note
 
-Click the picture: a note at that spot and that moment. Write it and press <kbd>Enter</kbd>; it is saved on the film at once, with its scene, frame, version and spot, so your AI knows exactly where you mean. Its number sits on the picture while that moment plays, and as a dot above the scene. <kbd>N</kbd> leaves one at the playhead. Drag across the ruler to leave one on a stretch of time.
+Click the picture: a note at that spot and that moment. Write it and press <kbd>Enter</kbd>; it is saved on the film at once, with its scene, frame, version and spot, so your AI knows exactly where you mean. Its number sits on the picture while that moment plays, and as a dot above the scene. On a HyperFrames film playing live, the note also says what is under your click, such as **On scene 3's heading "One place for every client"**, and outlines it on the picture, so you can see that it picked the right thing. The x beside it drops the name and keeps the spot. A rendered video and a Remotion film give the spot alone. <kbd>N</kbd> leaves one at the playhead. Drag across the ruler to leave one on a stretch of time.
 
 Drag a picture from the Assets foldout onto the film to leave a note that uses it there.
 

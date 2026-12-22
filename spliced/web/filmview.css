@@ -416,6 +416,9 @@ html:not(.dark) .fv-switch.on i { background: #FFF; }
 .fv-compose-h { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .fv-compose-h .i { width: 14px; height: 14px; color: var(--muted-foreground); }
 .fv-compose-h span { margin-left: auto; font-size: 11.5px; color: var(--muted-foreground); }
+.fv-compose-on { display: flex; align-items: center; gap: 6px; padding: 2px 2px 2px 8px; border-radius: 8px; background: var(--muted); font-size: 12px; }
+.fv-compose-on[hidden] { display: none; }
+.fv-compose-on span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fv-compose textarea { width: 100%; resize: vertical; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--input); background: var(--background); color: var(--foreground); font: 13px/1.45 var(--sans); outline: 0; }
 .fv-compose textarea:focus { border-color: var(--cue); }
 .fv-compose-hint { margin-top: -3px; font-size: 11.5px; }
@@ -512,6 +515,7 @@ html:not(.dark) .fv-asset { background: #0B0B0C; }
 .fv-asset.add::after { box-shadow: inset 0 0 0 1px var(--splice-border); }
 .fv-asset.add:hover { color: var(--splice-text); background: var(--splice-bg-hover); }
 .fv-asset.add .i { width: 15px; height: 15px; }
+.fv-what { position: absolute; box-sizing: border-box; border-radius: 4px; outline: 2px solid var(--splice-accent); outline-offset: 3px; box-shadow: 0 0 0 5px rgb(0 0 0 / 0.35); }
 .fv-hit.drop { box-shadow: inset 0 0 0 2px var(--cue); border-radius: 10px; }
 .fv-mrow { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; }
 .fv-mrow:hover { background: var(--accent); }

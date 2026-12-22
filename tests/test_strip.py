@@ -188,6 +188,13 @@ class Strips(unittest.TestCase):
         self.assertIn("1 gap kept for demo-v2.mp4", self.gaps("demo", "Two", render="demo-v2")[1])
         self.assertIn("changed since it was compared", self.cli("film", "mark", "demo", "demo", "review")[1], "v2 was compared, v3 wasn't")
 
+    def test_an_empty_gap_is_not_a_match(self):
+        self.after_render(1)
+        for said in ([""], ["  "], ["It stops early", ""]):
+            code, out = self.gaps("demo", *said, status="review")
+            self.assertEqual((code, "write none when the scene matches" in out, "Traceback" in out), (1, True, False), out)
+        self.assertFalse(self.storyboard()["beats"][1].get("compared"), "nothing is kept")
+
     def test_two_references_are_both_shown(self):
         sb = self.storyboard()
         sb["beats"][1]["refs"] = ["demo-one/s02"]

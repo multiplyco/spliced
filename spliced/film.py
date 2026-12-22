@@ -2628,7 +2628,9 @@ def record_look(slug, beat_id, gaps, render=None):
     the one named, or the only one pictured since the last time. Returns (the render's name, the gaps); none: it matches."""
     p = production(slug)
     b = _beat_arg(p, beat_id)
-    gaps = [g for g in (" ".join(g.split()) for g in gaps) if g and g.lower().rstrip(".") != "none"]
+    if not all(g.strip() for g in gaps):
+        raise ValueError("a gap is empty: say what differs, or write none when the scene matches")
+    gaps = [g for g in (" ".join(g.split()) for g in gaps) if g.lower().rstrip(".") != "none"]
     if not _ref_keys(b, library()):
         raise ValueError(f"{b['id']} " + ("borrows no scene to compare it with" if not b["refs"] else
                                           "can't be compared here: no picture can be made of the scene it borrows. Mark it review when it is done"))

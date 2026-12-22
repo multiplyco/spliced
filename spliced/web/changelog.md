@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Your AI sees how a scene moves
 Your AI asks before it deletes
 Deleted things go to the trash, and come back
 What's new is short, and tips wait a moment
@@ -31,6 +32,22 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Your AI sees how a scene moves
+2026-12-22
+*It gets each reference scene as frames in order with their times, and compares every scene it makes with the one it borrows.*
+
+An AI can't watch a film, so until now it knew your references mostly from words and a few stills. It now gets one picture per scene:
+12 to 16 frames in order, each with its time, and a line that says when things move and when they stand still.
+
+![A reference scene in motion, and the AI's own scene under it](changelog/motion-strip.jpg)
+
+After each render it gets the same picture of its own scene under the one it borrows. For every scene that borrows one, it names the
+three biggest gaps and fixes them, twice, before it can call the scene ready for you. The first version takes longer to arrive because of it.
+
+Your AI also goes from the storyboard straight to building now, unless you asked to see the storyboard first. And when you ask it to
+match a reference, the reference wins over the profile. When it can't read your product's code, it uses what is
+in your project, says what is missing, and tells you that you can add the code or screenshots there.
 
 <!-- release 1.20.1 2026-12-22 -->
 

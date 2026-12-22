@@ -66,7 +66,7 @@ Builds a launch, feature, explainer or social film in Remotion with Spliced's [f
 What it covers:
 
 1. **Brief.** What the film says and who it is for.
-2. **Storyboard.** It gets a yes from you before writing code.
+2. **Storyboard.** One entry per beat. It goes on to build unless you asked to see the storyboard first.
 3. **Screens.** Your product's interface, rebuilt from its real code if the project says where that is.
 4. **Build.** The film, beat by beat, with motion from its motion profile.
 5. **Sound.** Once the picture is close to locked.
@@ -85,7 +85,7 @@ What it covers:
 2. **The storyboard.** One frame per beat in `STORYBOARD.md`, the plan Studio shows beside the film, with the second each element arrives and settles.
 3. **Beats in code.** Each beat written as code on Spliced's film kit: the profile's motion, its look and [3D](3d.md), and anything else code can draw (see [Render and review](rendering.md#a-hyperframes-film-in-code)). Checked and rendered beat by beat, in order.
 4. **Or a plan.** For a quick draft, or one film made many times with variables: `film.json`, the film's scenes with their words and lengths, and Spliced writes the film from it. Every change is a small edit to the plan.
-5. **Check and render.** HyperFrames' own check, cut to what to fix, before every render; a draft in the background, then a look at it beside the storyboard.
+5. **Check and render.** HyperFrames' own check, cut to what to fix, before every render; a draft in the background, then each scene compared with the one it borrows and fixed, twice.
 6. **Your notes.** Each note fixed on its moment, one kind of change at a time (camera, pacing, light, material, type or sound), so what you approved stays as it is.
 
 It reads one short section of help at a time (`spliced film guide <topic>`) instead of a manual.
@@ -102,4 +102,4 @@ The best source for a film's interface is the code behind it. Say where it is in
 { "app": { "code": "~/code/your-app" } }
 ```
 
-`spliced agents install` then tells your AI to rebuild screens from the components, styles and words that ship there, never from memory or a screenshot. Setup shows it under Make films.
+`spliced agents install` then tells your AI to rebuild screens from the components, styles and words that ship there, never from memory. When it can't read them, it uses what is in your project, says what is missing, and tells you that you can put the code or screenshots in the project. Setup shows it under Make films.

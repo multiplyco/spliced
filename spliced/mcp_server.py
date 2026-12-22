@@ -99,9 +99,11 @@ def library_scene(a):
     ok, out = run("board", "scene", scene)
     content = [{"type": "text", "text": out}]
     film, sid = scene.split("/", 1)
-    strip = image(os.path.join(paths.REFS, film, "scenes", f"{sid}.jpg")) if ok and film != "uploads" else None
+    strip = image(paths.strip_file(scene)) if ok and "In motion" in out else None   # how it moves, frame by frame (film.py)
+    if ok and not strip and film != "uploads":
+        strip = image(os.path.join(paths.REFS, film, "scenes", f"{sid}.jpg"))   # else its few kept stills
     if strip:
-        content.append(strip)  # the scene's frames, left to right
+        content.append(strip)
     return {"content": content, "isError": not ok}
 
 
@@ -178,7 +180,10 @@ def film_mark(a):
     if a.get("status") == "approved":
         return text(False, "Only the person locks or unlocks a scene, in the app. Set todo, wip or review as you work.")
     args = ["film", "mark", need(a, "film", SLUG), need(a, "beat"), need(a, "status", "todo|wip|review|changes", "todo, wip, review or changes"), "--agent"]
-    return text(*run(*args, *(["--done", str(a["done"])] if a.get("done") else [])))
+    gaps = a.get("gaps") or []
+    if not isinstance(gaps, list) or not all(isinstance(g, str) and not g.startswith("-") for g in gaps):
+        raise Bad("`gaps` is a list of sentences")
+    return text(*run(*args, *(["--done", str(a["done"])] if a.get("done") else []), *(["--gaps", *gaps] if gaps else []), timeout=240))
 
 
 def film_refs(a):
@@ -566,7 +571,7 @@ TOOLS = [
         "tags": {"type": "object", "description": "Field to tag, from the project's library/TAXONOMY.md, e.g. {\"motion\": \"slot-reel\", \"world\": \"white-stage\"}", "additionalProperties": STR},
         "min_steal": {"type": "integer", "minimum": 1, "maximum": 3, "description": "Only scenes rated at least this worth borrowing"},
         "film": {"type": "string", "description": "Only this film (its slug, or part of it)"}, "limit": {"type": "integer", "minimum": 1, "maximum": 60}})),
-    ("library_scene", library_scene, "One scene's breakdown: what is on screen, how it moves (with numbers), how to recreate it, and its frames as a picture. Read it before writing a beat that borrows it.",
+    ("library_scene", library_scene, "One scene's breakdown: what is on screen, how it moves (with numbers), how to recreate it, and its motion as a picture: frames in order with times, when it stands still. Read it before a beat that borrows it.",
      S({"scene": {"type": "string", "description": "A scene id like acme-launch/s05, or uploads/<id>"}}, ["scene"])),
     ("board_read", board_read, "A board as a script: its brief, motion profile and beats with copy, voice-over, seconds and notes. With no board, the list of boards. Read a board back before discussing it.",
      S({"board": {"type": "string", "description": "The board's exact name"}})),
@@ -599,8 +604,8 @@ TOOLS = [
         "text": {"type": "string", "description": "The note, the reply, or what you changed"}}, ["film", "action", "text"])),
     ("film_mark", film_mark, "Set a beat's status as you work: todo, wip (being built), review (rendered, waiting for the person). The person sets changes and approved. "
      "Approved is a lock, the person's \"this scene is done\". Only the person locks or unlocks a scene, in the app: this refuses to set approved or to change a locked scene's status. "
-     "Ask the person before changing a locked scene. `done` files their open note with what you changed.",
-     S({"film": FILM, "beat": {"type": "string", "description": "The beat's id"}, "status": {"type": "string", "enum": ["todo", "wip", "review", "changes"]}, "done": STR}, ["film", "beat", "status"])),
+     "`done` files their open note with what you changed. `gaps`: the 3 biggest differences film_sheet shows between a beat and its reference; two rounds before review.",
+     S({"film": FILM, "beat": {"type": "string", "description": "The beat's id"}, "status": {"type": "string", "enum": ["todo", "wip", "review", "changes"]}, "done": STR, "gaps": {"type": "array", "items": STR}}, ["film", "beat", "status"])),
     ("film_refs", film_refs, "The library scenes a beat borrows (its references, at most 6), as Build shows them beside the render. With no set, add or remove: read them with their titles. "
      "set: the whole list (empty for none); add: one or more more; remove: one or more it no longer borrows. Each must be a scene in the library (library_search) or an upload.",
      S({"film": FILM, "beat": {"type": "string", "description": "The beat's id or number"},
@@ -684,7 +689,7 @@ TOOLS = [
         "transition": {"type": "string", "description": "motion: one or more scene changes, comma-separated, the first leading (`spliced profile motion <profile>` lists them), or base"},
         "words": {"type": "string", "description": "motion: one or more word styles, comma-separated, the first leading, or base"}, "idle": {"type": ["number", "string"], "description": "motion: 0 to 1, how much held things float"},
         "about": {"type": "string", "description": "new: one line about it"}, "from_film": {"type": "string", "description": "new: a reference film's slug to start from"}})),
-    ("film_sheet", film_sheet, "See a film's newest render against its plan: storyboard, reference frames and render frames, beat by beat, as one picture. Ask for one beat to see it larger.",
+    ("film_sheet", film_sheet, "A film's newest render against its plan, as one picture. With `beat`: its reference in motion and ours under it, frame by frame.",
      S({"film": FILM, "beat": {"type": "string", "description": "One beat's id"}}, ["film"])),
     ("film_render", film_render, "Render a film, or one beat of it, in the background (a render takes minutes): a Remotion film with Remotion, a HyperFrames film "
      "with the HyperFrames command line (its film.json compiled first when it changed), a cut by rendering its Blender scenes that changed (in order, "

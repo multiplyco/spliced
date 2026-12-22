@@ -1,5 +1,5 @@
 """spliced doctor: what is set up, what each thing unlocks, and the next step."""
-import json, os, shutil, subprocess, sys, unittest
+import json, os, re, shutil, subprocess, sys, unittest
 
 import support
 
@@ -287,7 +287,22 @@ class Doctor(unittest.TestCase):
         self.assertFalse(i["optional"], "a folder that is named but not there is a fault, and the next thing to fix")
         subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "agents", "install"], check=True, capture_output=True)
         with open(os.path.join(self.root, "AGENTS.md")) as f:
-            self.assertIn("The product's real code is at `~/no/such/folder-for-spliced-tests`", f.read(), "the agent is told where to look")
+            said = " ".join(f.read().split())
+        self.assertIn("The product's real code is at `~/no/such/folder-for-spliced-tests`", said, "the agent is told where to look")
+        self.assertIn("use what is in the project, say what is missing, and tell the person they can put the code or screenshots in the project", said)
+
+    def test_only_the_engine_in_use_has_its_film_skill_named(self):
+        cfg_path = os.path.join(self.root, "spliced.json")
+        with open(cfg_path) as f:
+            cfg = json.load(f)
+        for engine, skill, other in (("hyperframes", "make-film-hf", "make-film"), ("remotion", "make-film", "make-film-hf")):
+            cfg["engine"] = engine
+            with open(cfg_path, "w") as f:
+                json.dump(cfg, f)
+            subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "agents", "install"], check=True, capture_output=True)
+            with open(os.path.join(self.root, "AGENTS.md")) as f:
+                named = set(re.findall(r"make-film(?:-hf)?\b(?!-)", f.read()))
+            self.assertEqual(named, {skill}, f"{engine}: {other} isn't pointed at")
 
     def test_the_render_engine(self):
         d, items = self.items()

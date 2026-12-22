@@ -92,11 +92,22 @@ it.
 
 ```bash
 spliced film sheet launch              # storyboard, reference frames and render frames, as one picture
-spliced film sheet launch --beat hook  # one beat, larger
+spliced film sheet launch --beat hook  # one beat: the scene it borrows in motion, yours under it
+spliced film strip launch hook         # only yours, in motion
 spliced film assets launch             # every still and clip, and where it is used
 ```
 
-The sheet is how an agent that cannot watch video checks its own work.
+The sheet is how an agent that cannot watch video checks its own work. A scene in motion is 12 to 16 frames in order, each with its time, and a line that says when things move, when they stand still and how much of the scene is still.
+
+### Each scene is compared with the scene it borrows
+
+After a render, `film render` makes that picture for every scene that borrows one and asks your AI to open each, name the three biggest gaps and fix them. It does that twice for each scene, on a new render each time, before the scene can be marked ready for your review:
+
+```bash
+spliced film mark launch hook wip --gaps "Cards arrive all at once" "Type is half the size" "Nothing moves after 1.7 s"
+```
+
+The gaps are kept with the scene, and `spliced film status launch` shows the latest. A scene that borrows nothing is left out, and so is one you have locked or left a note on: from then on your notes lead.
 
 ## Git worktrees
 

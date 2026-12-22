@@ -815,8 +815,9 @@ function moved(hash) {
 // Back goes where it did from New film
 function becomes(slug) {
   window.Making.expect(slug);
+  // on the move itself, after the tab has noted it: a timer can come before it, and Back would then go to New film
+  addEventListener("hashchange", () => { const t = tabs && curTab(); if (!t) return; t.back = (t.back || []).filter((x) => !/^#\/new(?=$|[/?])/.test(x)); saveTabs(); paintTabs(); }, { once: true });
   location.replace(`#/studio/${encodeURIComponent(slug)}`);
-  setTimeout(() => { const t = tabs && curTab(); if (!t) return; t.back = (t.back || []).filter((x) => !/^#\/new(?=$|[/?])/.test(x)); saveTabs(); paintTabs(); }, 0);
 }
 // a plug-in's view (SP.view): drawn into the main area; one that fails says so in a sentence and leaves the app as it is
 function plugView(v, parts) {

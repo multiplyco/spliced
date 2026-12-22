@@ -2238,7 +2238,9 @@ def main():
             still_ = page.evaluate(spin)
             page.emulate_media(reduced_motion="no-preference")
             check("the spinner turns, and holds still with reduced motion", moving == "mk-turn" and still_ == "none", f"{moving} {still_}")
-            went = page.evaluate("() => window.__handle.becomes('second-offer')")
+            # (a timer set here runs at once, before the page has moved: a slow machine's order, every time)
+            went = page.evaluate("""() => { const real = window.setTimeout; window.setTimeout = (fn, ms, ...a) => ms ? real(fn, ms, ...a) : (fn(...a), 0);
+                try { return window.__handle.becomes('second-offer') } finally { window.setTimeout = real } }""")
             page.wait_for_selector(".mk-screen", timeout=5000)
             carried = page.evaluate("() => [document.querySelector('.mk b').textContent, document.querySelector('.mk-plug').textContent, SP.film.statusOf(null)]")
             check("the line goes with New film when it becomes the film", carried == ["Your AI is making the film", "Reading the website", ""], str(carried))

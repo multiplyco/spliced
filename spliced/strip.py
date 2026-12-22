@@ -17,6 +17,8 @@ SIZE = (320, 180)        # what the measuring looks at: small, so film grain and
 NOISE = 6                # of 255
 STILL_SHARE = 0.002
 SHORTEST = 0.25          # seconds: a shorter pause or move isn't told as one of its own
+SAME_SIZE, SAME = (96, 54), 16   # two renders of a scene are the same while no pixel of a picture this small differs by more: re-encoding moves
+                         # one by about 10 of 255, a dot 14 pixels wide by 70
 EDGE = 0.05              # kept off a scene's two ends, so a neighbour's frame across a cut never counts
 GAP, MARGIN = 8, 12
 BG, INK, DIM, AMBER = (20, 19, 17), (236, 229, 217), (160, 152, 140), (255, 176, 0)
@@ -45,18 +47,39 @@ def times(start, end, n):
     return [a + (b - a) * i / (n - 1) for i in range(n)]
 
 
+def _looks(path, start, end, size, pixels):
+    """The raw pictures of a stretch of video, FPS a second, `size` large: [bytes]. Raises when ffmpeg can't be run."""
+    edge = min(EDGE, (end - start) / 4)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start + edge:.3f}", "-t", f"{end - start - 2 * edge:.3f}", "-i", path, "-an",
+                          "-vf", f"fps={FPS},scale={size[0]}:{size[1]}:flags=area,format={pixels}", "-f", "rawvideo", "-"], capture_output=True, timeout=120).stdout
+    n = size[0] * size[1] * (3 if pixels == "rgb24" else 1)
+    return [raw[i:i + n] for i in range(0, len(raw) - n + 1, n)]
+
+
+def same(one, other):
+    """Does a scene look and move the same in two renders? Each is (path, start, end). False when either can't be read."""
+    from PIL import Image, ImageChops
+    if abs((one[2] - one[1]) - (other[2] - other[1])) > 0.02:
+        return False
+    try:
+        a, b = (_looks(*x, SAME_SIZE, "rgb24") for x in (one, other))
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if not a or not b or abs(len(a) - len(b)) > 1:
+        return False
+    im = lambda raw: Image.frombytes("RGB", SAME_SIZE, raw)
+    return all(max(hi for _, hi in ImageChops.difference(im(x), im(y)).getextrema()) <= SAME for x, y in zip(a, b))
+
+
 def motion(path, start, end):
     """{"dur", "still" (a share, 0 to 1), "moves": [[from, to]], "stills": [[from, to]]} in seconds from the scene's
     start, or None when the video can't be read there."""
     from PIL import Image, ImageChops
-    edge = min(EDGE, (end - start) / 4)
     w, h = SIZE
     try:
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start + edge:.3f}", "-t", f"{end - start - 2 * edge:.3f}", "-i", path, "-an",
-                              "-vf", f"fps={FPS},scale={w}:{h}:flags=area,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=120).stdout
+        looks = [Image.frombytes("L", SIZE, raw) for raw in _looks(path, start, end, SIZE, "gray")]
     except (OSError, subprocess.SubprocessError):
         return None
-    looks = [Image.frombytes("L", SIZE, raw[i:i + w * h]) for i in range(0, len(raw) - w * h + 1, w * h)]
     if len(looks) < 2:
         return None
     still = [sum(ImageChops.difference(a, b).histogram()[NOISE + 1:]) < STILL_SHARE * w * h for a, b in zip(looks, looks[1:])]
@@ -116,7 +139,7 @@ def _wrap(d, text, f, width):
 
 
 def picture(parts, out, head=""):
-    """One picture of one or two strips, the reference above ours: parts is [(title, sentence, sheet)]."""
+    """One picture of up to three strips, the references above ours: parts is [(title, sentence, sheet)]."""
     from PIL import Image, ImageDraw
     W = max([p[2].width for p in parts] + [1200])
     probe, big, small = ImageDraw.Draw(Image.new("RGB", (8, 8))), font(28), font(22)

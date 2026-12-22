@@ -174,8 +174,8 @@ or motion skills of your own, use them for what's inside a panel, with timings a
   existing film's structure (`splice-explainer` from `spliced kit starter` is the smallest complete one): `cues.json`
   holds every time, components take film time `t`, `Film.tsx` lays the scenes on the cues.
 - **Beat by beat.** Take the next beat from `spliced film status` (open notes first). `mark` it wip, build it, render
-  just that beat (`spliced film render <slug> --beat <id>`), and do what the render says: it puts the beat under its
-  reference, to compare and fix before review.
+  just that beat (`spliced film render <slug> --beat <id>`), and do what the render says: it shows the beat under its
+  reference, to fix what differs.
   Keep beat ids and `cues.json` scene keys in step: rename both or neither. A new beat goes in both files.
 - **All motion goes through the profile:** `const m = motion('<profile>')` from `../../lib/motion`, then `m.enter`,
   `m.exit`, `m.move`, `m.ui`, `m.emphasis`, `m.camera`, `m.textReveal(t, start, i)`, `m.word(t, start, i, ink)` (a word

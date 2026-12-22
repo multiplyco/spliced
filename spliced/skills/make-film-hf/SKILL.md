@@ -66,7 +66,7 @@ film before code. Wait for a yes only when the person asked to see the storyboar
 **3. Beats.** Each beat is `compositions/<id>.html` and a host in `index.html` (`film guide code` has the shape; the
 first beat, `compositions/open.html`, is a working example). Keep hosts in order, each starting where the last ends,
 and the root's `data-duration` the film's length. Take the next beat, mark it wip, write it, `film check`, render just that beat, and do what the
-render says: it puts the beat under its reference, to compare and fix before review.
+render says: it shows the beat under its reference, to fix what differs.
 - **Motion comes from the profile.** `M.words`, `M.enter`, `M.tween(..., role)`, `M.count`, `M.camera`,
   `M.change`; in frame code `M.at(role, t, start)`. No hand-written eases or durations.
 - **Every frame renders on its own.** Everything moves on the beat's paused timeline, or is drawn from its time.

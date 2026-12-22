@@ -183,7 +183,7 @@ def film_mark(a):
     gaps = a.get("gaps") or []
     if not isinstance(gaps, list) or not all(isinstance(g, str) and not g.startswith("-") for g in gaps):
         raise Bad("`gaps` is a list of sentences")
-    return text(*run(*args, *(["--done", str(a["done"])] if a.get("done") else []), *(["--gaps", *gaps] if gaps else []), timeout=240))
+    return text(*run(*args, *(["--done", str(a["done"])] if a.get("done") else []), *([f"--render={a['render']}"] if a.get("render") else []), *(["--gaps", *gaps] if gaps else []), timeout=240))
 
 
 def film_refs(a):
@@ -604,8 +604,8 @@ TOOLS = [
         "text": {"type": "string", "description": "The note, the reply, or what you changed"}}, ["film", "action", "text"])),
     ("film_mark", film_mark, "Set a beat's status as you work: todo, wip (being built), review (rendered, waiting for the person). The person sets changes and approved. "
      "Approved is a lock, the person's \"this scene is done\". Only the person locks or unlocks a scene, in the app: this refuses to set approved or to change a locked scene's status. "
-     "`done` files their open note with what you changed. `gaps`: the 3 biggest differences film_sheet shows between a beat and its reference; two rounds before review.",
-     S({"film": FILM, "beat": {"type": "string", "description": "The beat's id"}, "status": {"type": "string", "enum": ["todo", "wip", "review", "changes"]}, "done": STR, "gaps": {"type": "array", "items": STR}}, ["film", "beat", "status"])),
+     "`done` files their open note with what you changed. `gaps`: what differs from its reference in `render`'s picture, or ['none']; compare after its last change, before review.",
+     S({"film": FILM, "beat": {"type": "string", "description": "The beat's id"}, "status": {"type": "string", "enum": ["todo", "wip", "review", "changes"]}, "done": STR, "gaps": {"type": "array", "items": STR}, "render": STR}, ["film", "beat", "status"])),
     ("film_refs", film_refs, "The library scenes a beat borrows (its references, at most 6), as Build shows them beside the render. With no set, add or remove: read them with their titles. "
      "set: the whole list (empty for none); add: one or more more; remove: one or more it no longer borrows. Each must be a scene in the library (library_search) or an upload.",
      S({"film": FILM, "beat": {"type": "string", "description": "The beat's id or number"},

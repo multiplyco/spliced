@@ -36,7 +36,7 @@ usage:
   spliced film guide [<topic> [<arg>]]             # one short section: scenes, scene <type>, edits, motion, variables, check, craft, sound
   spliced film move <slug> <folder>                # put a film in one of the project's folders (- for none), renders too
   spliced film mark <slug> <beat> <status> [--done "what changed"]   # approved locks a scene: the person's
-  spliced film mark <slug> <beat> wip --gaps "<gap>" "<gap>" "<gap>"   # a look at it beside its reference: what differs most
+  spliced film mark <slug> <beat> wip --render <render> --gaps "<gap>" "<gap>"   # what differs from its reference in that render's picture (or: --gaps none)
   spliced film refs <slug> <beat> [--set k1,k2 | --add k | --remove k]  # the library scenes a beat borrows
   spliced film render <slug> [--beat <id>] [--scale 0.5] [--note "..."]
   spliced film render <slug> ... --background        # start it and return; then: spliced film render-status <slug>
@@ -2000,7 +2000,7 @@ def update_beat(slug, beat_id, patch, done=None, by="person"):
     if done is not None:
         b.setdefault("log", []).append({"at": today(), "render": latest, "note": b.get("review", ""), "done": done})
         b["review"] = ""
-    if patch.get("compared"):   # one look at it beside its reference (record_look)
+    if patch.get("compared"):   # it was compared with its reference (record_look)
         b.setdefault("compared", []).append(patch["compared"])
     for k in ("status", "review", "copy", "vo", "refs"):
         if k in patch:
@@ -2440,8 +2440,7 @@ def frame_jpg(path, t, w=320):
 
 
 # ---------- how a scene moves: motion strips (strip.py), a reference's and ours, and the looks at the two together ----------
-LOOKS = 2   # rounds of looking at a scene beside its reference and fixing what differs, before it is the person's to review
-GAPS = 3    # what each round names: the biggest differences
+BESIDE = 2   # how many of the scenes a beat borrows go into its picture: more, and none is large enough to read
 
 
 def _stills(path, start, end, n):
@@ -2472,10 +2471,14 @@ def _ref_shows(s):
     return bool(s.get("upload")) and _shows(paths.media(s["file"]), 0)
 
 
-def _ref_key(b, lib):
-    """The scene a beat is put beside: the first it borrows that a picture can be made of on this machine. None with no ffmpeg:
-    nothing can be compared then."""
-    return next((k for k in b["refs"] if k in lib and _ref_shows(lib[k])), None) if shutil.which("ffmpeg") else None
+def _ref_keys(b, lib):
+    """The scenes a beat is put beside: the first BESIDE it borrows that a picture can be made of on this machine. None with no
+    ffmpeg: nothing can be compared then."""
+    keys = []
+    for k in b["refs"] if shutil.which("ffmpeg") else []:
+        if len(keys) < BESIDE and k not in keys and k in lib and _ref_shows(lib[k]):
+            keys.append(k)
+    return keys
 
 
 def _ref_part(key, s, n=None):
@@ -2533,11 +2536,14 @@ def ref_strip(key):
 
 def _covering(rs, b):
     """The newest of these renders that shows this whole beat, or None."""
+    return next(_all_covering(rs, b), None)
+
+
+def _all_covering(rs, b):
     for r in rs:
         sp = r.get("span") or [0, 1e9]
         if b["start"] is not None and sp[0] - 0.01 <= b["start"] and b["end"] <= sp[1] + 0.01:
-            return r
-    return None
+            yield r
 
 
 def _our_window(b, r):
@@ -2546,23 +2552,28 @@ def _our_window(b, r):
     return a - r.get("offset", 0), e - r.get("offset", 0)
 
 
+def _strip_out(p, b, r):
+    return os.path.join(paths.STRIPS, slugify(p["slug"], 100), (os.path.splitext(r["name"])[0] if r else "reference") + f"-{b['id']}.jpg")
+
+
 def beat_strip(p, b, r, out=None):
-    """A scene of ours as a strip, under the strip of the scene it borrows (the first, with several), in one picture:
-    {"file", "ref", "reference", "ours"} (the last two: the measured motion). r None: the reference alone."""
+    """A scene of ours as a strip, under the strips of the scenes it borrows (BESIDE of them), in one picture: {"file", "refs",
+    "references", "ours"} (the last two: the measured motion). r None: the references alone."""
     import strip
     lib = library()
-    key = _ref_key(b, lib)
+    keys = _ref_keys(b, lib)
     path = paths.abspath(r["file"]) if r else None
-    if not (path or key):
+    if not (path or keys):
         raise ValueError(f"{b['id']} has no render and borrows no scene")
-    others = [k for k in b["refs"] if k != key]
+    others = [k for k in b["refs"] if k not in keys]
     head = " ".join(x for x in (f"{b['n']}. {b['title']} ({b['id']}).", b["on_screen"] or b["copy"], f"NOTE: {b['review']}" if b["review"] else "",
                                 f"Also borrows {', '.join(others)}." if others else "") if x)
 
     def make(to):
-        n, parts, found = 12 if key and r else None, [], {"ref": key, "reference": None, "ours": None}
-        if key:
-            title, said, sheet, found["reference"] = _ref_part(key, lib[key], n)
+        n, parts, found = 12 if len(keys) + bool(r) > 1 else None, [], {"refs": keys, "references": [], "ours": None}
+        for key in keys:
+            title, said, sheet, m = _ref_part(key, lib[key], n)
+            found["references"].append(m)
             parts.append((title, said, sheet))
         if r:
             a, e = _our_window(b, r)
@@ -2573,57 +2584,106 @@ def beat_strip(p, b, r, out=None):
             parts.append((f"OURS  {r['name']}", strip.words(found["ours"]), strip.sheet(*zip(*got))))
         strip.picture(parts, to, head)
         return found
-    out = out or os.path.join(paths.STRIPS, slugify(p["slug"], 100), (os.path.splitext(r["name"])[0] if r else "reference") + f"-{b['id']}.jpg")
-    return _made(out, [head, key, [lib[key]["start"], lib[key]["end"], _mtime_of(lib[key])] if key else None, _our_window(b, r) if r else None,
-                       os.path.getmtime(path) if r else None], make)
+    return _made(out or _strip_out(p, b, r), [head, [[k, lib[k]["start"], lib[k]["end"], _mtime_of(lib[k])] for k in keys], _our_window(b, r) if r else None,
+                                       os.path.getmtime(path) if r else None], make)
 
 
 def _in_numbers(x):
-    """What two strips measured, in a few words: ours, then the reference."""
-    o, r = x.get("ours"), x.get("reference")
+    """What the strips measured, in a few words: ours, then each reference."""
     say = lambda m: f"{m['dur']:.1f} s, still {m['still'] * 100:.0f}%"
-    return "; ".join(([f"ours {say(o)}"] if o else []) + ([f"reference {say(r)}"] if r else []))
+    return "; ".join(([f"ours {say(x['ours'])}"] if x.get("ours") else []) + [f"reference {say(m)}" for m in x.get("references") or [] if m])
+
+
+def _pictured(p, b):
+    """The renders a picture of this scene beside its references was made of, newest first: [(render, what was kept with it)]."""
+    had = ((r, load_json(os.path.splitext(_strip_out(p, b, r))[0] + ".json")) for r in _all_covering(p["renders"], b))
+    return [(r, x) for r, x in had if isinstance(x, dict) and x.get("refs") and x.get("ours")]
+
+
+def _same_scene(b, r, was):
+    """Is this scene the same in two renders, to look at and as it moves? Measured once, then kept."""
+    import strip
+    if r["name"] == was["name"]:
+        return True
+    try:
+        sides = [(paths.abspath(x["file"]), *_our_window(b, x)) for x in (r, was)]
+        kept = os.path.join(CACHE, hashlib.sha1(json.dumps(["same", sides, [os.path.getmtime(s[0]) for s in sides]]).encode()).hexdigest()[:20] + ".json")
+        had = load_json(kept)
+        if not (isinstance(had, dict) and "same" in had):
+            had = {"same": strip.same(*sides)}
+            os.makedirs(CACHE, exist_ok=True)
+            write_json(kept, had)
+        return had["same"]
+    except OSError:
+        return False
+
+
+def _new_to_see(p, b, r, keys):
+    """Has this scene, as render r shows it, changed since the last picture of it (or is there none, or was that beside others)?"""
+    was = next(((x, had) for x, had in _pictured(p, b) if x["name"] != r["name"] and x["mtime"] <= r["mtime"]), None)
+    return not was or not set(keys) <= set(was[1]["refs"]) or not _same_scene(b, r, was[0])
 
 
 def next_look(p, b, lib=None):
-    """What a scene that borrows one needs before it is the person's to review: "render" (nothing to look at yet), "look" (at
-    its newest render beside its reference), "fix" (looked at: fix the gaps and render it), or None when nothing. None too for a
-    scene that is locked, was already handed over, or has a note of the person's: from then on their words lead. And None when no
-    picture of the two can be made here: what can't be looked at never holds a scene up."""
+    """What a scene that borrows one needs before it is the person's to review: "render" (nothing to look at yet), "look" (it
+    changed since it was last compared with its references, or never was), or None when nothing. None too for a scene that is
+    locked, was already handed over, or has a note of the person's: from then on their words lead. And None when no picture of
+    them together can be made here: what can't be looked at never holds a scene up."""
     lib = lib if lib is not None else library()
-    if b.get("passed") or b.get("locked") or b["review"] or any(x.get("note") for x in b["log"]) \
-            or any(x.get("beat") == b["id"] for x in p.get("pins", [])) or not _ref_key(b, lib):
+    if _persons(p, b) or b.get("passed"):
         return None
-    r, looks = _covering(p["renders"], b), _looks(b)
+    keys = _ref_keys(b, lib)
+    if not keys:
+        return None
+    r = _covering(p["renders"], b)
     if not r:
         return "render"
-    if looks and looks[-1].get("render") == r["name"]:
-        return "fix"
-    return "look" if len(looks) < LOOKS else None
+    seen = {x.get("render") for x in _looks(b) if set(keys) <= set(x.get("refs") or [x.get("ref")])}
+    was = next((x for x in p["renders"] if x["name"] in seen), None)   # the newest it was compared in
+    return None if was and _same_scene(b, r, was) else "look"
+
+
+def _persons(p, b):
+    """Has the person locked this scene, or left a note on it?"""
+    return bool(b.get("locked") or b["review"] or any(x.get("note") for x in b["log"]) or any(x.get("beat") == b["id"] for x in p.get("pins", [])))
 
 
 def _looks(b):
-    """The looks at this scene beside a reference it still borrows."""
+    """The times this scene was compared with a scene it still borrows."""
     return [x for x in b.get("compared") or [] if isinstance(x, dict) and x.get("ref") in b["refs"]]
 
 
-def record_look(slug, beat_id, gaps):
-    """One look at a scene's newest render beside its reference: the gaps named, kept with the scene."""
+def record_look(slug, beat_id, gaps, render=None):
+    """What differs between a scene and its references, kept with the scene against the render whose picture was looked at:
+    the one named, or the only one pictured since the last time. Returns (the render's name, the gaps); none: it matches."""
     p = production(slug)
     b = _beat_arg(p, beat_id)
-    gaps, lib = [" ".join(g.split()) for g in gaps if g.strip()], library()
-    key, r = _ref_key(b, lib), _covering(p["renders"], b)
-    if not key or not r:
-        raise ValueError(f"{b['id']} " + ("isn't rendered yet: render it, then compare" if key else "borrows no scene to compare it with" if not b["refs"] else
+    if not all(g.strip() for g in gaps):
+        raise ValueError("a gap is empty: say what differs, or write none when the scene matches")
+    gaps = [g for g in (" ".join(g.split()) for g in gaps) if g.lower().rstrip(".") != "none"]
+    if not _ref_keys(b, library()):
+        raise ValueError(f"{b['id']} " + ("borrows no scene to compare it with" if not b["refs"] else
                                           "can't be compared here: no picture can be made of the scene it borrows. Mark it review when it is done"))
-    if len(gaps) != GAPS:
-        raise ValueError(f"name the {GAPS} biggest gaps, each in quotes, not {len(gaps)}")
-    if _looks(b) and _looks(b)[-1].get("render") == r["name"]:
-        raise ValueError(f"{b['id']}: the gaps in {r['name']} are named already. Fix them, render it, then look again")
-    x = beat_strip(p, b, r)
-    update_beat(slug, b["id"], {"compared": {"at": today(), "render": r["name"], "ref": key, "gaps": gaps,
-                                             **{k: x[m]["still"] for k, m in (("still", "ours"), ("ref_still", "reference")) if x.get(m)}}})
-    return len(_looks(b)) + 1
+    if not _covering(p["renders"], b):
+        raise ValueError(f"{b['id']} isn't rendered yet: render it, then compare")
+    had, done = _pictured(p, b), {x.get("render") for x in _looks(b)}
+    stem = lambda n: os.path.splitext(os.path.basename(n))[0]
+    if render:
+        had = [x for x in had if stem(x[0]["name"]) == stem(render)]
+    else:
+        last = next((i for i, x in enumerate(had) if x[0]["name"] in done), len(had))
+        had = had[:last] or had[:1]
+    if not had:
+        raise ValueError(f"no picture of {b['id']} beside its reference was made" + (f" of {render}" if render else "") + f" yet. Make one, open it, then say what differs: {paths.CLI} film sheet {slug} --beat {b['id']}")
+    if len(had) > 1:
+        raise ValueError(f"{b['id']} has pictures of {', '.join(stem(x[0]['name']) for x in had)}: add --render with the one you looked at (its name is over OURS)")
+    r, x = had[0]
+    if r["name"] in done:
+        raise ValueError(f"{b['id']}: what differs in {r['name']} is kept already")
+    update_beat(slug, b["id"], {"compared": {"at": today(), "render": r["name"], "ref": x["refs"][0], "refs": x["refs"], "gaps": gaps,
+                                             **({"still": x["ours"]["still"]} if x.get("ours") else {}),
+                                             **({"ref_still": x["references"][0]["still"]} if (x.get("references") or [None])[0] else {})}})
+    return r["name"], gaps
 
 
 def _each_strip(p, beats, rs=None):
@@ -2640,23 +2700,27 @@ def _each_strip(p, beats, rs=None):
 
 
 def compare_lines(slug, name):
-    """After a render: every scene it shows that is due a look beside its reference, with the picture, and what to do."""
+    """After a render: the picture of every scene it shows that borrows one and changed since its last picture, and what to do."""
     p, lib = production(slug), library()
-    beats = [b for b in p["beats"] if (_covering(p["renders"], b) or {}).get("name") == name]
-    due = [b for b in beats if next_look(p, b, lib) == "look"]
-    ready = [b["id"] for b in beats if len(_looks(b)) >= LOOKS and not b.get("passed") and next_look(p, b, lib) is None]
+    beats = [(b, _ref_keys(b, lib)) for b in p["beats"] if (_covering(p["renders"], b) or {}).get("name") == name]
+    new = [b for b, keys in beats if keys and _new_to_see(p, b, _covering(p["renders"], b), keys)]
+    old = [b for b, keys in beats if keys and b not in new and not b.get("passed") and not _persons(p, b)]
+    owed = {b["id"] for b in old if next_look(p, b, lib) == "look"}
     out = []
-    if due:
-        out.append(f"\nBefore you go on, open every picture below: each scene's reference in motion, ours under it ({len(due)}).")
-        for b, x in _each_strip(p, due):
-            out.append(f"  {b['id']}, look {len(_looks(b)) + 1} of {LOOKS}: " + (x if isinstance(x, str) else f"{rel(x['file'])}  ({_in_numbers(x)})"))
-        out.append(f"For each, name the {GAPS} biggest gaps, fix them and render again. Only a headline on a background is a gap, unless the reference is that too.\n"
-                   f"  {paths.CLI} film mark {slug} <beat> wip --gaps \"<gap>\" \"<gap>\" \"<gap>\"")
+    if new:
+        out.append(f"\nBefore you go on, open every picture below: each scene that is new or changed, under its reference ({len(new)}).")
+        for b, x in _each_strip(p, new):
+            out.append(f"  {b['id']}: " + (x if isinstance(x, str) else f"{rel(x['file'])}  ({_in_numbers(x)})") + ("  The person's note or lock leads here." if _persons(p, b) else ""))
+        out.append(f"For each, say what differs (none when it matches), fix it and render again. Only a headline on a background is a gap, unless the reference is that too.\n"
+                   f"  {paths.CLI} film mark {slug} <beat> wip --render {os.path.splitext(name)[0]} --gaps \"<gap>\" \"<gap>\"   (or: --gaps none)")
     left = {} if any((r.get("name") == name and r.get("beat")) for r in p["renders"]) else _not_in_film(p)
     if left:
         out.append("\nPlanned with a reference, but no scene of the film has their id: " + ", ".join(f"{i} ({k})" for i, k in left.items()))
-    if ready:
-        out.append(f"\nLooked at {LOOKS} times and fixed: {', '.join(ready)}. Mark each review.")
+    for said, ids in (("Unchanged, and not compared yet", [b["id"] for b in old if b["id"] in owed]),
+                      ("Unchanged since you named what differs", [b["id"] for b in old if b["id"] not in owed and _looks(b)[-1].get("gaps")]),
+                      ("Unchanged since you found them to match: mark each review", [b["id"] for b in old if b["id"] not in owed and not _looks(b)[-1].get("gaps")])):
+        if ids:
+            out.append(f"\n{said}: {', '.join(ids)}.")
     return out
 
 
@@ -2670,8 +2734,8 @@ def _not_in_film(p):
 def refs_in_motion(p):
     """Before a scene is built: the strip of the scene it borrows."""
     lib = library()
-    todo = {**{b["id"]: _ref_key(b, lib) for b in p["beats"] if next_look(p, b, lib) == "render"},
-            **{i: k for i, k in _not_in_film(p).items() if k in lib and shutil.which("ffmpeg")}}
+    todo = [*((b["id"], k) for b in p["beats"] if next_look(p, b, lib) == "render" for k in _ref_keys(b, lib)),
+            *((i, k) for i, k in _not_in_film(p).items() if k in lib and shutil.which("ffmpeg"))]
 
     def one(key):
         try:
@@ -2679,7 +2743,7 @@ def refs_in_motion(p):
             return f"{rel(x['file'])}  {x['words']}"
         except Exception as e:   # noqa: BLE001  (never in the way of the brief it ends)
             return f"no picture: {e}"
-    return ["", "How the borrowed scenes move (open each picture before you build its scene):"] + [f"  {i}: {k}  {one(k)}" for i, k in todo.items()] if todo else []
+    return ["", "How the borrowed scenes move (open each picture before you build its scene):"] + [f"  {i}: {k}  {one(k)}" for i, k in todo] if todo else []
 
 
 def cmd_strip(a):
@@ -2747,8 +2811,8 @@ def cmd_status(a):
             print(f"       last fix ({last.get('at')}, {last.get('render')}): {last.get('done')}")
         looks, step = _looks(b), next_look(p, b, lib)
         if looks or step:
-            print(f"       compared with its reference {len(looks)} of {LOOKS} times" + (f"; next: {step}" if step else "")
-                  + (f"; gaps in {looks[-1].get('render')}: {'; '.join(map(str, looks[-1].get('gaps') or []))}" if looks else ""))
+            print("       " + (f"compared with its reference in {looks[-1].get('render')}: {'; '.join(map(str, looks[-1].get('gaps') or ['it matches']))}" if looks else "not compared with its reference yet")
+                  + ({"look": "; changed since: compare it again" if looks else "", "render": "; render it first"}.get(step, "")))
     print()
     if p["renders"]:
         print("Renders (newest first):")
@@ -3473,17 +3537,16 @@ def cmd_mark(a):
             sys.exit(f"{LOCK_REFUSED}" + (f": scene {b['n']} ({b['id']}) is locked; ask the person before changing it." if b and b["status"] == "approved" else
                                            ". Set todo, wip or review as you work."))
     if a.gaps:
-        n = record_look(a.slug, a.beat, a.gaps)
-        print(f"{a.slug}/{a.beat}: look {n} of {LOOKS} kept. Fix the {GAPS} gaps, then render it")
+        at, gaps = record_look(a.slug, a.beat, a.gaps, a.render)
+        print(f"{a.slug}/{a.beat}: " + (f"{len(gaps)} gap{'s' if len(gaps) > 1 else ''} kept for {at}. Fix, then render it" if gaps else f"kept: it matches its reference in {at}"))
     if a.status == "review":
         p = production(a.slug) or sys.exit(f"no film called {a.slug} ({paths.CLI} film list)")
         b = next((x for x in p["beats"] if x["id"] == a.beat), None)
         todo = b and next_look(p, b)
         if todo and not __import__("person").at_keyboard():   # (a person says so when they like, here or in the app)
-            render, look = f"{paths.CLI} film render {a.slug} --beat {b['id']}", f"{paths.CLI} film sheet {a.slug} --beat {b['id']}"
-            sys.exit(f"{a.slug}/{b['id']} isn't ready for review: it borrows a scene, and has been compared with it {len(_looks(b))} of {LOOKS} times. "
-                     + {"render": f"Render it: {render}", "fix": f"Fix the gaps you named, then render it: {render}",
-                        "look": f"Look: {look}, then: {paths.CLI} film mark {a.slug} {b['id']} wip --gaps \"<gap>\" \"<gap>\" \"<gap>\""}[todo])
+            sys.exit(f"{a.slug}/{b['id']} isn't ready for review: it borrows a scene, and " + (f"isn't rendered yet: {paths.CLI} film render {a.slug} --beat {b['id']}" if todo == "render" else
+                     f"{'changed since it was' if _looks(b) else 'was never'} compared with it. Open {paths.CLI} film sheet {a.slug} --beat {b['id']}, then: "
+                     f"{paths.CLI} film mark {a.slug} {b['id']} wip --gaps \"<gap>\" \"<gap>\"   (or: --gaps none)"))
     p = update_beat(a.slug, a.beat, {"status": a.status}, done=a.done)
     b = next(x for x in p["beats"] if x["id"] == a.beat)
     print(f"{a.slug}/{a.beat}: {b['status']}" + (" (note filed in the log)" if a.done is not None else ""))
@@ -4084,9 +4147,11 @@ def cmd_sheet(a):
     if not beats:
         sys.exit(f"no beat {a.beat}")
     lib = library()
-    if a.beat and (_covering(rs, beats[0]) or _ref_key(beats[0], lib)):   # one scene: the two strips
-        x = beat_strip(p, beats[0], _covering(rs, beats[0]), os.path.abspath(a.out) if a.out else None)
-        return print("\n".join(s for s in (rel(x["file"]), _in_numbers(x), "" if x["ours"] or _covering(rs, beats[0]) else "not rendered yet: the reference alone") if s))
+    if a.beat and (_covering(rs, beats[0]) or _ref_keys(beats[0], lib)):   # one scene: the strips
+        x = beat_strip(p, beats[0], _covering(rs, beats[0]))   # (kept where record_look finds it; --out is a copy)
+        if a.out:
+            shutil.copyfile(x["file"], a.out)
+        return print("\n".join(s for s in (rel(os.path.abspath(a.out)) if a.out else rel(x["file"]), _in_numbers(x), "" if x["ours"] or _covering(rs, beats[0]) else "not rendered yet: the reference alone") if s))
     FW, FH, LW, PAD = 256, 144, 330, 10
     with_refs = any(b["refs"] for b in beats)
 
@@ -4364,7 +4429,8 @@ def main():
     s = sub.add_parser("mark", help="set a beat's status; approved locks the scene (the person's), any other unlocks it")
     s.add_argument("slug"); s.add_argument("beat"); s.add_argument("status", choices=STATUSES)
     s.add_argument("--done", help="what you changed: files the open note in the beat's log and clears it")
-    s.add_argument("--gaps", nargs="+", metavar="GAP", help=f"the {GAPS} biggest gaps between the scene's newest render and its reference, one look at the two together")
+    s.add_argument("--gaps", nargs="+", metavar="GAP", help="what differs between the scene and its reference in the picture you opened, or none when it matches")
+    s.add_argument("--render", help="--gaps: the render that picture is of (needed when there are several you haven't answered)")
     s.add_argument("--agent", action="store_true", help="an AI marking as it works: never locks or unlocks a scene (approved)"); s.set_defaults(fn=cmd_mark)
     s = sub.add_parser("refs", help="the library scenes a beat borrows (at most 6): read them, or --set, --add, --remove")
     s.add_argument("slug"); s.add_argument("beat", help="the beat's id or number")

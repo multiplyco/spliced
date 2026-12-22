@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["pymupdf", "pillow", "numpy"]
 # ///
 """A profile's sources, digested once so an agent never has to open them: profiles/<slug>/digest/.

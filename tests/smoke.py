@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["playwright"]
 # ///
 """The app in a real browser, against the fixture project: every view loads clean, media plays, a change made in

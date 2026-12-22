@@ -36,6 +36,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Spliced needs Python 3.12
+2026-12-23
+*With an older Python on your computer, Spliced now gets its own instead of failing.*
+
+If the newest Python on your computer was 3.10 or 3.11, Spliced used it and the app didn't start. It now asks for 3.12 or newer, and has
+uv fetch one when you don't have it. Without uv, it says in a sentence how to install it. Your own Python stays as it is.
+
 ## Change words and lengths in films written as code
 2026-12-22
 *The Words boxes and the scene edges now work in most new HyperFrames films too.*

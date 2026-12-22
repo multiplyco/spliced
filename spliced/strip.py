@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["pillow"]
 # ///
 """Motion strips: how a stretch of film moves, as one picture and a sentence (film.py's `film strip` and `film sheet --beat`).

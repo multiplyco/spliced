@@ -2608,7 +2608,7 @@ function deleteFilm(slug, title, after) {
     forgetFilm(slug);
     window.Trash.said(title, j.trash);
     await pull(); await loadOwn(true);
-    if (route().view === "studio") after?.();
+    if (route().view === "studio" && !route().parts[1]) after?.();   // (`after` draws the list: not over a film opened meanwhile)
   };
 }
 // a film that is gone: its tabs close, no tab steps back to it, and the page you are on moves to Studio

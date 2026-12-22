@@ -36,8 +36,7 @@ def _home():
 
 def _json(path, default=None):
     try:
-        with open(path, encoding="utf-8") as f:
-            v = json.load(f)
+        v = paths.read_json(path)
         return v if isinstance(v, dict) else default
     except (OSError, ValueError):
         return default

@@ -110,13 +110,19 @@ def load(path=None):
     """The state on disk (an empty one if there is none). Saving always writes STATE; a project last saved before
     the file moved is read from its old place once, and lands in the new one on its next change."""
     try:
-        with open(path or paths.state_file()) as f:
-            return normalise(json.load(f))
-    except (FileNotFoundError, json.JSONDecodeError):
+        return normalise(paths.read_json(path or paths.state_file()))
+    except (FileNotFoundError, ValueError):
         return normalise(None)
 
 
+def changeable(path=STATE):
+    """Before the boards are changed: a file that is there and can't be read is refused (paths.Unreadable), since what would be
+    saved over it was never read from it."""
+    paths.to_change(paths.state_file() if path == STATE else path)
+
+
 def save(state, path=STATE):
+    changeable(path)
     if path == STATE:
         trash.notice("boards", path, saving=state)   # (storyboards an edit of the file took out since: kept, to put back)
     raw = json.dumps(state, indent=1, ensure_ascii=False, sort_keys=True)
@@ -131,8 +137,7 @@ def save(state, path=STATE):
 def unreadable(path=STATE):
     """Is the file there but not whole: half written, or with a merge's marks in it?"""
     try:
-        with open(path, encoding="utf-8") as f:
-            return not isinstance(json.load(f), dict)
+        return not isinstance(paths.read_json(path), dict)
     except FileNotFoundError:
         return False
     except (OSError, ValueError):

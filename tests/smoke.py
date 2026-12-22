@@ -488,6 +488,7 @@ def changed_by_hand(browser, tmp, env):
         page.wait_for_selector(box("value"), timeout=5000)
         page.fill(box("dur"), "2.5"), page.keyboard.press("Enter")
         check("a length can be typed", until(lambda: plan()["less"]["dur"] == 2.5))
+        until(lambda: "lasts 2.5s" in page.evaluate("() => SP.film.notesPrompt()"))   # (the plan is written a moment before the page has its answer)
         told = page.evaluate("() => SP.film.notesPrompt()")
         out = [cli("film", c, "planned").stdout for c in ("status", "context", "notes")]
         check("the prompt, `film status`, `context` and `notes` tell the AI what to keep", all("scene 2 `less` lasts 2.5s (was 4s)" in t and "Changed by hand by the person" in t for t in [told, *out]), told)

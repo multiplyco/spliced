@@ -92,7 +92,7 @@ class Code(unittest.TestCase):
         """The file as something nobody can read, one way after another; each is still exactly that afterwards."""
         p = os.path.join(self.d, name)
         good = self.read(name) if os.path.isfile(p) else None
-        for kind in ("pipe", "bytes", "huge", "folder"):
+        for kind in ("pipe", "bytes", "huge", "folder", *(["no permission"] if os.geteuid() else [])):
             if os.path.isfile(p):
                 os.remove(p)
             how = {"pipe": os.mkfifo, "folder": os.mkdir}.get(kind)
@@ -102,6 +102,8 @@ class Code(unittest.TestCase):
                 with open(p, "wb") as f:
                     f.write(b"\xff\xfe bad" if kind == "bytes" else b" ")
                     f.truncate(readfile.MOST + 9 if kind == "huge" else None)
+                if kind == "no permission":
+                    os.chmod(p, 0)
             was = os.lstat(p)
             with self.subTest(file=name, kind=kind):
                 yield kind

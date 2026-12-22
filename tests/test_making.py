@@ -1,5 +1,5 @@
 """film.making: how far a film being made has come, read from its files."""
-import json, os, subprocess, sys, unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest
 
 import support
 
@@ -25,6 +25,22 @@ open(os.path.join(d, "compositions", "open.html"), "a").write("<!-- written -->"
 open(os.path.join(d, "STORYBOARD.md"), "a").write("\\n## Frame 2: More (compositions/more.html)\\n- status: todo\\n"); seen.append(film.making("offer"))
 print(json.dumps([[x["stage"], x["n"], x["m"]] for x in seen]))""")
         self.assertEqual(got, [["waiting", 0, 0], ["planning", 0, 0], ["planning", 0, 1], ["ready", 1, 1], ["building", 2, 2]])
+
+    def test_how_a_render_ended_is_written_whole(self):
+        """Asked at that moment, the job is as it was or as it ended, never an empty file (which reads as: nothing was started)."""
+        import film
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        job = os.path.join(d, "demo.json")
+        with open(job, "w") as f:
+            json.dump({"id": "abc"}, f)
+        with open(job) as asked:   # opened just before the end is written
+            subprocess.run([sys.executable, "-c", film._RENDER_WRAP, os.path.join(d, "demo.log"), job, sys.executable, "-c", "raise SystemExit(3)"], check=True, timeout=60)
+            self.assertEqual(json.load(asked), {"id": "abc"})
+        with open(job) as f:
+            now = json.load(f)
+        self.assertEqual((now["id"], now["exit"]), ("abc", 3))
+        self.assertEqual(sorted(os.listdir(d)), ["demo.json", "demo.log"])
 
     def test_a_render_job_is_asked_for_by_a_films_name(self):
         got = self.py("""

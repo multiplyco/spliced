@@ -113,6 +113,31 @@ class Restore(Base):
         for part in ("films/new/Film", "import {Film as Demo, DEMO_SECONDS} from './films/demo/Film';", '<Composition id="Demo" component={Demo}', 'id="DemoTwo"'):
             self.assertEqual(now.count(part), 1, part)
 
+    def restored(self, wrong):
+        """A film whose storyboard.json has `wrong` in it, put back when its storyboard has to go by another name."""
+        at = self.at("remotion", "src", "films", "demo", "storyboard.json")
+        sb = json.dumps({**json.loads(read(at)), "board": "Looks"}, indent=1)
+        write(at, sb)
+        self.delete("film", "delete", "demo")
+        kept, = [os.path.join(d, "storyboard.json") for d, _, files in os.walk(self.at(".trash")) if "storyboard.json" in files]
+        raw = sb.encode().replace(b"\n", b"\n" + wrong, 1)
+        with open(kept, "wb") as f:
+            f.write(raw)
+        s = self.state()
+        s["boards"]["Looks"] = {"items": [], "profile": "soft", "brief": {"news": "a new one"}}
+        self.save(s)
+        out = self.cli("trash", "restore", "demo")
+        self.assertIn("demo/storyboard.json can't be understood, so it was left as it is and doesn't name Looks (restored) yet", out)
+        with open(at, "rb") as f:
+            self.assertEqual(f.read(), raw, "every byte is as it was")
+        self.assertIn("Looks (restored)", self.state()["boards"], "the rest of the film is back")
+
+    def test_a_restored_storyboard_file_with_a_stray_byte_stays_as_it_is(self):
+        self.restored(b"\xe9")
+
+    def test_a_restored_storyboard_file_with_a_merges_marks_stays_as_it_is(self):
+        self.restored(b"<<<<<<< ours\n")
+
     def test_a_film_is_not_put_over_a_new_one_of_its_name(self):
         self.delete("film", "delete", "demo")
         write(self.at("videos", "demo", "index.html"), "<p>new</p>")

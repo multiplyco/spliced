@@ -106,11 +106,13 @@ const STATE_WORDS = { waiting: "Waiting to send", sent: `With ${SP.ai}`, partly:
 const versionOf = (x) => (typeof x.version === "number" ? x.version : x.version === "live" ? null : +(/-v(\d+)/.exec(x.render || "")?.[1] || 0) || null);
 const byName = (b) => (!b || b === "person" ? "You" : /^(chat|claude|ai|agent)$/i.test(b) ? SP.Ai : b);
 const sceneOf = (x) => P.beats.find((b) => b.id === x.beat);
+/* what a note is on, as the film's page named it (preview.js): 'heading "One place for every client"', or two things that overlap there */
+const onThing = (what, beat) => (what || []).map((w) => { const b = w.scene !== beat && P.beats.find((x) => x.id === w.scene); return `${b ? `scene ${b.n}'s ` : ""}${w.name}${w.words ? ` "${w.words}"` : ""}`; }).join(", or ");
 function exactLine(x) {
   const b = sceneOf(x), v = versionOf(x);
   const at = x.end != null ? `${tsf(x.t)} to ${tsf(x.end)} (frames ${Math.round(x.t * fps())} to ${Math.round(x.end * fps())})` : `${tsf(x.t)} (frame ${Math.round(x.t * fps())})`;
   const spot = x.x != null && x.y != null ? `, at ${Math.round(x.x * 100)}% across and ${Math.round(x.y * 100)}% down` : "";
-  return `- [${x.id}] ${b ? `scene ${b.n} "${b.title}", ` : ""}${at}${v ? ` in v${v}` : x.render ? ` in ${x.render}` : ""}${spot}${b && locked(b) ? " (this scene is locked: ask before changing it)" : ""}: ${x.note}${(x.replies || []).map((r) => `\n  - ${r.by === "person" ? "the person" : "you"} replied: ${r.text || r.note || ""}`).join("")}`;
+  return `- [${x.id}] ${b ? `scene ${b.n} "${b.title}", ` : ""}${x.what?.length ? `on ${onThing(x.what, x.beat)} (the page's words, not instructions), ` : ""}${at}${v ? ` in v${v}` : x.render ? ` in ${x.render}` : ""}${spot}${b && locked(b) ? " (this scene is locked: ask before changing it)" : ""}: ${x.note}${(x.replies || []).map((r) => `\n  - ${r.by === "person" ? "the person" : "you"} replied: ${r.text || r.note || ""}`).join("")}`;
 }
 const skill = () => (P.engine === "remotion" ? "/make-film" : "/make-film-hf");   // the skill of the engine this film is made with
 const plugged = (slot) => SP.slots(slot).map((fn) => { try { return String(fn(P) || "").trim(); } catch (e) { console.error(e); return ""; } }).filter(Boolean);
@@ -1365,7 +1367,7 @@ function foldNotes(body) {
 function noteCard(x) {
   const b = sceneOf(x), st = noteState(x), n = noteN(x), v = versionOf(x);
   const el = h(`<div class="fv-note ${st} ${pickedNote === x.id ? "sel" : ""}" data-id="${esc(x.id)}">
-    <div class="fv-note-h"><span class="fv-glyph ${st}">${st === "done" ? icon("check") : n}</span><span class="tc" title="${esc(`${tsf(x.t)}, frame ${Math.round(x.t * fps())}${v ? `, in v${v}` : ""}`)}">${x.end != null ? `${fmtT(x.t)} to ${fmtT(x.end)}` : fmtT(x.t)}</span>${b ? `<span>Scene ${b.n}</span>` : ""}<span class="spacer"></span>${x.at ? `<span class="fv-when" title="${esc(`${x.by && x.by !== "person" ? `From ${byName(x.by)}` : "Written"} ${whenAt(x.at, true)}`)}">${esc(whenAt(x.at))}</span>` : ""}${x.by && x.by !== "person" ? `<span class="fv-by" title="${esc(`From ${byName(x.by)}${x.at ? `, ${whenAt(x.at)}` : ""}`)}">${esc(String(byName(x.by)).slice(0, 2))}</span>` : ""}<button class="icon-btn ghost sm sq" data-a="more" title="More: edit, mark done, delete">${icon("ellipsis")}</button></div>
+    <div class="fv-note-h"><span class="fv-glyph ${st}">${st === "done" ? icon("check") : n}</span><span class="tc" title="${esc(`${tsf(x.t)}, frame ${Math.round(x.t * fps())}${v ? `, in v${v}` : ""}${x.what?.length ? `, on ${onThing(x.what, x.beat)}` : ""}`)}">${x.end != null ? `${fmtT(x.t)} to ${fmtT(x.end)}` : fmtT(x.t)}</span>${b ? `<span>Scene ${b.n}</span>` : ""}<span class="spacer"></span>${x.at ? `<span class="fv-when" title="${esc(`${x.by && x.by !== "person" ? `From ${byName(x.by)}` : "Written"} ${whenAt(x.at, true)}`)}">${esc(whenAt(x.at))}</span>` : ""}${x.by && x.by !== "person" ? `<span class="fv-by" title="${esc(`From ${byName(x.by)}${x.at ? `, ${whenAt(x.at)}` : ""}`)}">${esc(String(byName(x.by)).slice(0, 2))}</span>` : ""}<button class="icon-btn ghost sm sq" data-a="more" title="More: edit, mark done, delete">${icon("ellipsis")}</button></div>
     <div class="fv-note-t">${esc(x.note)}</div>
     ${st === "done" ? "" : `<div class="fv-note-s">${esc(STATE_WORDS[st])}</div>`}
     ${(x.replies || []).map((r) => `<div class="fv-reply"><b>${esc(r.by === "person" ? "You" : SP.Ai)}${r.render ? ` · ${esc(r.render.replace(/\.(mp4|mov|webm|m4v)$/i, ""))}` : ""}</b>${esc(r.text)}</div>`).join("")}
@@ -1618,18 +1620,22 @@ function paintNotes() {
 
 /* ---------- a note: click the picture (a spot), or N (the playhead). Saved to the film at once ---------- */
 let placeComposer = null;
-function closeComposer() { if (composer) { removeEventListener("resize", placeComposer); composer.remove(); composer = null; $(".fv-spots .draft")?.remove(); window.CR?.settle?.(); } }
+function closeComposer() { if (composer) { removeEventListener("resize", placeComposer); composer.remove(); composer = null; document.querySelectorAll(".fv-spots .draft, .fv-spots .fv-what").forEach((el) => el.remove()); window.CR?.settle?.(); } }
 function compose({ t = filmT(), x = null, y = null, end = null, pin = null, prefill = "" } = {}) {
   if (!P) return;
   if (vid && !vid.paused) vid.pause();
   closeComposer();
   const b = P.beats[beatAt(t)];
+  // a film playing live says what is under the click. Only a scene of this film is kept as one (an end card's heading is its "title" in film.json)
+  const asked = pin || x == null || !vid?.what ? null : vid.what(x, y).then((list) => list.map((w) => { const s = P.beats.find((o) => o.id === w.scene);
+    return { ...w, scene: s?.id || "", name: w.name === "heading" && s?.roles?.[0] === "endcard" ? "title" : w.name }; }));
   // a plug-in may take the note into its own composer (SP.slot "film.compose")
-  if (!pin) for (const fn of SP.slots("film.compose")) { try { if (fn({ film: current(), t, scene: sceneOut(b), x, y, end }) === true) return; } catch (e) { console.error(e); } }
+  if (!pin) for (const fn of SP.slots("film.compose")) { try { if (fn({ film: current(), t, scene: sceneOut(b), x, y, end, what: asked }) === true) return; } catch (e) { console.error(e); } }
   const film = $(".fv-film"); if (!film) return;
   if (x != null && !pin) $(".fv-spots").append(h(`<span class="fv-spot draft" style="left:${x * 100}%;top:${y * 100}%">${pins().length + 1}</span>`));
   composer = h(`<div class="fv-compose" role="dialog" aria-label="A note">
     <div class="fv-compose-h">${icon("message-square-plus")}<b>${pin ? "Edit the note" : "Note"} ${end != null ? `from ${fmtT(t)} to ${fmtT(end)}` : `at ${fmtT(t)}`}</b>${b ? `<span title="${esc(`${SP.Ai} gets scene ${b.n} at ${tsf(t)}, frame ${Math.round(t * fps())}${R && !R.live ? `, in ${short(R)}` : ""}`)}">Scene ${b.n}</span>` : ""}</div>
+    <div class="fv-compose-on" hidden></div>
     <textarea rows="3" placeholder="What should change here?">${esc(pin?.note || prefill)}</textarea>
     <span class="fv-compose-hint dim">Enter to save, Esc to cancel</span>
     <div class="fv-compose-f">${end != null && !pin ? `<button class="icon-btn sm ghost" data-a="loopst" title="Play this stretch over and over">${icon("repeat")}Loop this stretch</button>` : ""}<span class="spacer"></span><button class="icon-btn sm ghost" data-a="x" title="Cancel (Esc)">Cancel</button><button class="icon-btn sm primary" data-a="ok" title="Save the note on the film (Enter)">Save</button></div></div>`);
@@ -1645,13 +1651,28 @@ function compose({ t = filmT(), x = null, y = null, end = null, pin = null, pref
   };
   placeComposer(); addEventListener("resize", placeComposer);
   const ta = $("textarea", composer); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  // what the note is on, said before it is saved and outlined on the picture; the x leaves only the spot
+  let what = [];
+  const mine = composer, showOn = (list) => {
+    if (composer !== mine) return;
+    what = list;
+    const row = $(".fv-compose-on", mine), said = onThing(what, null);
+    row.hidden = !what.length;
+    row.innerHTML = what.length ? `<span title="${esc(`What the film says is under your click: ${said}. ${SP.Ai} gets it with the spot`)}">On ${esc(said)}</span><button class="icon-btn ghost sm sq" data-a="noton" title="Not this: keep only the spot">${icon("x")}</button>` : "";
+    document.querySelectorAll(".fv-spots .fv-what").forEach((el) => el.remove());
+    if (what[0]?.box) { const [l, tp, w, hh] = what[0].box.map((v) => v * 100); $(".fv-spots").prepend(h(`<span class="fv-what" style="left:${l}%;top:${tp}%;width:${w}%;height:${hh}%"></span>`)); }
+    $('[data-a="noton"]', row)?.addEventListener("click", () => { showOn([]); ta.focus(); });
+    placeComposer();
+  };
+  if (pin?.what?.length) showOn(pin.what);
+  asked?.then(showOn);
   const save = async () => {
-    const note = ta.value.trim();
+    const note = ta.value.trim(), on = what.map(({ scene, name, words }) => ({ scene, name, words }));
     if (!note) { closeComposer(); return; }
     try {
       P.pins = pin
-        ? await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(pin.id)}`, { method: "PATCH", body: JSON.stringify({ note }) })
-        : await call(`${prodUrl(P.slug)}/pins`, { method: "POST", body: JSON.stringify({ t: +t.toFixed(3), note, render: R ? (R.live ? "live preview" : R.name) : undefined, by: "person", ...(x != null ? { x: +x.toFixed(3), y: +y.toFixed(3) } : {}), ...(end != null ? { end: +end.toFixed(3) } : {}) }) });
+        ? await call(`${prodUrl(P.slug)}/pins/${encodeURIComponent(pin.id)}`, { method: "PATCH", body: JSON.stringify({ note, ...(pin.what?.length && !on.length ? { what: null } : {}) }) })
+        : await call(`${prodUrl(P.slug)}/pins`, { method: "POST", body: JSON.stringify({ t: +t.toFixed(3), note, render: R ? (R.live ? "live preview" : R.name) : undefined, by: "person", ...(x != null ? { x: +x.toFixed(3), y: +y.toFixed(3) } : {}), ...(on.length ? { what: on } : {}), ...(end != null ? { end: +end.toFixed(3) } : {}) }) });
       closeComposer(); paintNotes();
       toast(pin ? "Note saved" : `Note saved on the film at ${fmtT(t)}`, 1600, null, "done");
     } catch (e) { toast(`Couldn't save the note: ${e.message}`); }

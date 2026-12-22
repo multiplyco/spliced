@@ -13,7 +13,9 @@
    slowly drops frames instead of falling behind.
    Messages in: {spliced: "preview", t, playing, rate, muted, volume, jump} (jump counts the person's moves). Messages
    out (to the parent only): {spliced: "preview", type: "ready", duration, width, height}, {type: "clock", t, at, jump}
-   (where the sound is), {type: "pace", fps} (how fast it draws while playing) and {type: "error", message}. */
+   (where the sound is), {type: "pace", fps} (how fast it draws while playing) and {type: "error", message}.
+   One question: {spliced: "preview", type: "what", ask, x, y} (a point, 0 to 1 across and down) is answered once with
+   {type: "what", ask, things}: what is there, as data. */
 (() => {
   "use strict";
   if (window.__splicedPreview) return;
@@ -145,9 +147,109 @@
     if (spent >= 2000) { tell({ type: "pace", fps: (draws * 1000) / spent }); since = performance.now(); draws = 0; }
   }
 
+  /* What is at a point of the picture (a note was left there): up to two things, the topmost a person would mean and,
+     when another one overlaps it there, that one too. Each is {scene, name, words, box}: in a film made from a plan the
+     name is film.json's field (the classes hf.py writes), in one written as code the best the page itself says. Words
+     count only where they are on screen, a box only when it is painted, a picture that fills the frame only when nothing
+     is on it; with nothing sure, nothing is named. */
+  const WORDY = "h1,h2,h3,h4,h5,h6,p,li,button,blockquote,figcaption,label,td,th", INLINE = /^(span|a|b|i|em|strong|small|mark|sub|sup|u|br)$/i;
+  const DULL = /^(clip|scene|stage|root|main|wrap(per)?|inner|outer|container|content|layer|words?|chars?|lines?|span|div|box|cols?|rows?|text|part|pic|absolute|relative|fixed|block|hidden|(css|sc|jsx|flex|grid|inline|text|font|bg|items|justify|rounded|shadow)-.*|flex|grid)$/i;
+  const FIELDS = {
+    kicker: "kicker", title: "title", sub: (el, sc) => (sc.querySelector(".title") ? "subtitle" : "tagline"), heading: "heading", body: "body", label: "label",
+    quote: "quote", by: "by", caption: "caption", name: "name", url: "url", addr: "url", logo: "logo", stat: "number (value)", cta: "button (cta)",
+    pic: "picture (src)", illo: "drawing (src)", gl3d: "3D model (src)", bgimg: "background (bg)", device: "device", toast: "note (ui.note)", uit: "title (ui.title)", btn: "button (ui.button)",
+    item: (el) => `item ${nth(el)} (items)`, ctitle: (el) => `${side(el)} title (${side(el)}_title)`,
+    row: (el) => (el.closest(".ui") ? (el.matches(".total") ? "total (ui.total)" : `row ${nth(el)} (ui.rows)`) : `bar ${nth(el)} (bars)`),
+  };
+  const nth = (el) => [...el.parentElement.children].indexOf(el) + 1, side = (el) => (el.closest(".card.right") ? "right" : "left");
+  const seen = (el) => { let o = 1; for (let p = el; p && p !== doc; p = p.parentElement) o *= +getComputedStyle(p).opacity; return o; };
+  const solid = (css) => { const m = /^rgba?\(([^)]+)\)/.exec(css), p = m && m[1].split(/[\s,/]+/); return p ? (p.length > 3 ? +p[3] : 1) : css && css !== "transparent" ? 1 : 0; };
+  const line = (s, n) => String(s || "").slice(0, 2000).replace(/\s+/g, " ").trim().slice(0, n);
+  const around = (rs) => { const l = Math.min(...rs.map((r) => r.left)), t = Math.min(...rs.map((r) => r.top)); return { left: l, top: t, width: Math.max(...rs.map((r) => r.right)) - l, height: Math.max(...rs.map((r) => r.bottom)) - t }; };
+
+  // where an element's words are on screen now, when the point is on them (or within a third of a line of them)
+  function wordsAt(el, x, y) {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), rects = [];
+    for (let n = walk.nextNode(), i = 0; n && i < 400; n = walk.nextNode(), i++) {
+      if (!n.data.trim() || seen(n.parentElement) < 0.15) continue;
+      const r = document.createRange(); r.selectNodeContents(n);
+      rects.push(...[...r.getClientRects()].filter((q) => q.width && q.height));
+    }
+    return rects.some((r) => { const m = r.height / 3; return x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m; }) ? around(rects) : null;
+  }
+  const called = (el) => {
+    const said = el.getAttribute("aria-label") || el.getAttribute("data-name");
+    if (said) return `(${line(said, 30)})`;
+    const ok = (s) => /^[a-z]{3,}[a-z0-9]*([-_]+[a-z0-9]+)*$/i.test(s) && s.length <= 32 && !DULL.test(s);
+    if (ok(el.id || "")) return `#${el.id}`;
+    const c = [...el.classList].find(ok);
+    return c ? `.${c}` : "";
+  };
+  function owner(el, sc) {   // the thing a hit belongs to: the headline a letter is in, the drawing a line is in
+    if (el.ownerSVGElement) { for (let p = el; p.ownerSVGElement; p = p.parentElement) if (called(p)) return p; return el.closest("svg:not(svg svg)") || el; }
+    const w = el.closest(WORDY);
+    if (w && w !== sc && sc.contains(w)) return w;
+    while (INLINE.test(el.tagName) && el.parentElement !== sc && [...el.parentElement.children].every((c) => INLINE.test(c.tagName))) el = el.parentElement;
+    return el;
+  }
+  function thing(hit, x, y, W, H) {
+    const sc = hit.closest("[data-scene], [data-composition-src]") || root;
+    if (hit === sc) return null;
+    const plan = sc.hasAttribute("data-scene") && sc.id === `scene-${sc.getAttribute("data-scene")}`;
+    let el = null, name = "";
+    if (plan) {
+      for (let p = hit; p && p !== sc && !name; p = p.parentElement) {
+        const c = p.matches(".card li") ? "li" : [...p.classList].find((k) => Object.hasOwn(FIELDS, k));
+        if (c) { el = p; name = c === "li" ? `${side(p)} ${nth(p)} (${side(p)})` : typeof FIELDS[c] === "function" ? FIELDS[c](p, sc) : FIELDS[c]; }
+      }
+      if (!el) return null;
+    } else el = owner(hit, sc);
+    const tag = el.tagName.toLowerCase(), media = /^(img|video|canvas|svg)$/.test(tag) || !!el.ownerSVGElement || (plan && /\((src|bg)\)$|^(logo|device)$/.test(name));
+    const at = wordsAt(el, x, y), css = getComputedStyle(el), r = el.getBoundingClientRect(), fills = r.width >= W * 0.9 && r.height >= H * 0.9;
+    const painted = !fills && (solid(css.backgroundColor) > 0.1 || css.backgroundImage !== "none" || css.boxShadow !== "none" || (parseFloat(css.borderTopWidth) > 0 && solid(css.borderTopColor) > 0.1));
+    if (!at && !media && !painted) return null;
+    if (!plan) {
+      const role = el.getAttribute("role") || "";
+      const kind = /^[a-z]{3,20}$/.test(role) ? role : /^h[1-6]$/.test(tag) ? "heading" : { img: "picture", video: "video", canvas: "canvas", button: "button", a: "link" }[tag] || (at ? "text" : media ? "drawing" : "box");
+      let own = called(el);
+      for (let p = el.parentElement, i = 0; !own && p && p !== sc && p !== root && i < 3; p = p.parentElement, i++) if (called(p)) own = `in ${called(p)}`;
+      name = own ? `${kind} ${own}` : kind;
+    }
+    const pic = el.matches("img, video") ? el : el.querySelector("img, video"), src = pic ? pic.getAttribute("src") || "" : "";
+    const words = line(el.tagName === "CANVAS" ? "" : el.innerText || el.textContent, 80) || (pic && (line(pic.getAttribute("alt"), 80) || (src.startsWith("data:") ? "" : line(src.split(/[?#]/)[0].split("/").pop(), 80)))) || "";
+    const b = at && !painted ? at : r;
+    return { el, fills, scene: line(sc.getAttribute("data-scene") || (sc === root ? "" : sc.getAttribute("data-composition-id")), 80), name, words, box: [b.left / W, b.top / H, b.width / W, b.height / H] };
+  }
+  function what(fx, fy) {
+    const W = num(root, "data-width", 1920), H = num(root, "data-height", 1080), x = fx * W, y = fy * H, found = [];
+    picture(now());   // the moment Build shows, drawn (the newest one may still be waiting for its frame)
+    const all = document.createElement("style");   // an overlay that lets clicks through is on the picture too
+    all.textContent = "* { pointer-events: auto !important; }";
+    doc.append(all);
+    let hits;
+    try { hits = document.elementsFromPoint(x, y); } finally { all.remove(); }
+    for (const hit of hits.slice(0, 80)) {
+      if (hit === root || !root.contains(hit)) continue;
+      const shown = seen(hit);
+      if (shown < 0.15) continue;
+      const it = thing(hit, x, y, W, H);
+      if (it && !found.some((f) => f.el === it.el)) found.push(it);
+      if (shown > 0.95 && (hit.tagName === "VIDEO" || solid(getComputedStyle(hit).backgroundColor) > 0.95)) break;   // nothing under it shows
+    }
+    const on = found.filter((f) => !f.fills), first = on[0] || found[0];
+    const next = first && on.find((f) => f !== first && !f.el.contains(first.el) && !first.el.contains(f.el));
+    return [first, next].filter(Boolean).map(({ scene, name, words, box }) => ({ scene, name, words, box }));
+  }
+
   window.addEventListener("message", (e) => {
     if (e.source !== window.parent || !e.data || e.data.spliced !== "preview" || !root) return;
     const d = e.data, n = (v, x) => (typeof v === "number" && Number.isFinite(v) ? v : x);
+    if (d.type === "what") {
+      let things = [];
+      try { things = what(n(d.x, -1), n(d.y, -1)); } catch {}   // (a page that can't be read names nothing)
+      tell({ type: "what", ask: n(d.ask, 0), things });
+      return;
+    }
     const was = state;
     state = { t: Math.max(0, n(d.t, state.t)), playing: !!d.playing, rate: n(d.rate, 1), muted: d.muted !== false, volume: n(d.volume, 1), jump: n(d.jump, 0) };
     got = performance.now();

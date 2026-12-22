@@ -59,8 +59,8 @@ Its data comes live from film.py: Remotion films in remotion/src/films/<slug>/st
 HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in .cache/frames.
   GET  /api/productions, /api/productions/<slug>, /api/frame?file=&t=&w=   POST /api/productions   PATCH .../beats/<id>
   PATCH /api/productions/<slug> {notes_mode: auto|manual}   (who picks up the notes: spliced film mode / watch)
-  POST /api/productions/<slug>/pins {t, note, render?, x?, y?, end?}   PATCH/DELETE .../pins/<id> {note?, t?, status?, done?,
-       x?, y?, end?, sent?}  (notes at a moment)   POST .../pins/sent {ids, sent}  (notes handed to an AI)
+  POST /api/productions/<slug>/pins {t, note, render?, x?, y?, end?, what?}   PATCH/DELETE .../pins/<id> {note?, t?, status?, done?,
+       x?, y?, end?, what?, sent?}  (notes at a moment)   POST .../pins/sent {ids, sent}  (notes handed to an AI)
        (sent and DELETE also take scene:<beat>, words:<beat>, sound:<id>: a scene's note, changed words, a sound note)
   POST /api/productions/<slug>/seen {beats: {id: epoch}}  (scenes watched; GET /api/productions serves "new" and "looked" per film)
   PATCH .../beats/<id> {status?, review?, copy?, vo?, refs?, by?}   (approved locks the scene: locked_at, locked_by)
@@ -719,7 +719,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                         b = {k: v for k, v in b.items() if k == "sent"}
                         if not b:
                             return self._json(200, self._pins(pm.group(1)))
-                    film.update_pin(pm.group(1), pm.group(2), {k: v for k, v in b.items() if k in ("note", "t", "status", "x", "y", "end", "sent")},
+                    film.update_pin(pm.group(1), pm.group(2), {k: v for k, v in b.items() if k in ("note", "t", "status", "x", "y", "end", "what", "sent")},
                                     done=b.get("done"), done_in=b.get("done_in"))
                     return self._json(200, self._pins(pm.group(1)))
             except (KeyError, ValueError) as e:
@@ -942,7 +942,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             try:
                 with LOCK:
                     film.add_pin(pm.group(1), float(body.get("t", 0)), body.get("note", ""), by=self._by(body, "person"),
-                                 render=body.get("render"), x=body.get("x"), y=body.get("y"), end=body.get("end"))
+                                 render=body.get("render"), x=body.get("x"), y=body.get("y"), end=body.get("end"), what=body.get("what"))
                     return self._json(200, self._pins(pm.group(1)))
             except (KeyError, ValueError, TypeError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})

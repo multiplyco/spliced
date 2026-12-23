@@ -168,6 +168,8 @@ def choose(switch, off):
         d = _read(root)
     except (OSError, ValueError) as e:
         raise ValueError(f"{_file()} can't be used ({e}), so it was left as it is, and the limits are on. Mend it or move it away, then try again") from None
+    if switch == "web" and lifted("fence", root):
+        raise ValueError(INCLUDED)
     mine = {k: True for k in SWITCHES if k != switch and _same(root, d.get(root)) and d[root].get(k) is True}
     if off:
         mine[switch] = True

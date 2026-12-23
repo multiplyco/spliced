@@ -78,7 +78,8 @@ class Limits(unittest.TestCase):
         os.rename(moved, self.root)
         self.assertEqual(self.py(self.ALL), "True True True True", "a program reaches the web by itself")
         self.assertEqual(self.py("print([s.get('included') for s in limits.status()['switches']])", PYTHONPATH=GOOD), "[None, 'Included while your AI may run any program.']")
-        self.py("limits.choose('web', True); limits.choose('fence', False)")
+        self.assertEqual(self.py("try: limits.choose('web', False)\nexcept ValueError as e: print(e)"), "Included while your AI may run any program.")
+        self.py("limits.choose('fence', False); limits.choose('web', True); limits.choose('fence', True); limits.choose('fence', False)")
         self.assertEqual(self.py(self.ALL), "False True False False")
         self.py("limits.choose('web', False)")
         with open(self.store) as f:
@@ -100,7 +101,7 @@ class Limits(unittest.TestCase):
             d = json.load(f)
         with open(self.store, "w") as f:
             json.dump({**d, gone: {"fence": True, "folder": [1, 2]}, "/not/here/now/films": {"fence": True, "folder": [1, 2]}}, f)
-        self.py("limits.choose('web', True)")
+        self.py("limits.choose('fence', True)")
         with open(self.store) as f:
             self.assertEqual(set(json.load(f)), {os.path.realpath(self.root), "/not/here/now/films"}, "one on a disk that isn't here now is kept")
 

@@ -46,6 +46,8 @@ When Spliced starts your AI for you, it can use Spliced and this project's files
 in `spliced.json`. Now it is a switch in **Settings**, **AI models**, kept on your computer for each project, and only you can
 turn it on. If a project had that line, its limits are back until you do.
 
+A session Spliced starts in the background no longer edits a `library` or `profiles` folder you keep on another disk and link in.
+
 ## Tall, square and portrait films fit their frame
 2026-12-23
 *A film made from a plan keeps its words readable and its pictures inside the frame in every shape.*

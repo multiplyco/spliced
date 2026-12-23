@@ -2421,13 +2421,14 @@ function renderSettings() {
       for (const s of st.switches) {
         const row = rows[s.id], b = row && $("button", row); if (!b) continue;
         $("span", row).textContent = s.included || s.what;
-        b.classList.toggle("on", s.lifted); b.setAttribute("aria-checked", s.lifted); b.disabled = !!s.included; b.title = s.included || s.name;
+        b.classList.toggle("on", s.lifted); b.setAttribute("aria-checked", s.lifted); b.setAttribute("aria-disabled", !!s.included); b.title = s.included || s.name;   // (still reached by the keyboard, so it can say why)
       }
     };
     for (const { id, name, ask } of st.switches) {
-      const row = rows[id] = h(`<div class="set-row"><div><b>${esc(name)}</b><span></span></div><button class="set-switch" role="switch" data-limit="${esc(id)}" aria-label="${esc(name)}"><i></i></button></div>`);
+      const row = rows[id] = h(`<div class="set-row"><div><b>${esc(name)}</b><span id="limit-${esc(id)}"></span></div><button class="set-switch" role="switch" data-limit="${esc(id)}" aria-describedby="limit-${esc(id)}" aria-label="${esc(name)}"><i></i></button></div>`);
       $("button", row).onclick = async () => {
-        const on = st.switches.find((x) => x.id === id).lifted;
+        const { lifted: on, included } = st.switches.find((x) => x.id === id);
+        if (included) { toast(included); return; }
         if (!on && !confirm(`${ask}\n\nTurn it off again any time here.`)) return;
         try {
           const r = await fetch("/api/limits", { method: "POST", body: JSON.stringify({ switch: id, lifted: !on }) });

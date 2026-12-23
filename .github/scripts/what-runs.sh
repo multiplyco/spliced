@@ -14,8 +14,8 @@ APP="mac .github/workflows/ci.yml .github/scripts/what-runs.sh scripts/check.sh"
 # (tests/test_ci.py holds this list to what those import)
 MAC="$APP
   spliced/__init__.py spliced/__main__.py spliced/bounds.py spliced/cli.py spliced/locate.py spliced/paths.py spliced/person.py spliced/plugins.py
-  spliced/readfile.py spliced/writefile.py
-  tests/support.py tests/test_writefile.py tests/test_mac_window.py tests/mac_window.swift"
+  spliced/projects.py spliced/readfile.py spliced/writefile.py
+  tests/support.py tests/test_writefile.py tests/test_opening.py tests/test_mac_window.py tests/mac_window.swift"
 
 changed() {   # <since> <path>...
   since="$1"; shift

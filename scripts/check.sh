@@ -5,7 +5,8 @@
 # unit     the app's JavaScript parses, every Python file compiles on the oldest Python Spliced promises, the unit tests on it (four
 #          classes at a time, tests/parallel.py), and that Spliced installs and runs: with uv, with `spliced setup`, and through npx.
 # browser  the app in a real browser: Playwright's own Chromium, headless, never yours.
-# mac      on a Mac with Xcode's tools: how files are written there, and the Mac app builds and its engine runs on its own. Opens no window.
+# mac      on a Mac with Xcode's tools: how files are written there, which folders its app opens, and the Mac app builds and
+#          its engine runs on its own. Opens no window.
 # Needs uv, Node.js and ffmpeg. What it installs goes into a temporary folder, removed at the end; your own Spliced is left alone.
 # Any failure ends it with an error, and so does a test that was expected to fail and passed. The last lines say what passed, on which
 # commit, how many files were changed or untracked, and whether that commit has the current main in it: two pull requests that pass
@@ -101,6 +102,8 @@ mac() {
   [ "$(uname)" = Darwin ] || { echo "The mac part runs on a Mac" >&2; return 1; }
   step "how files are written, with a Mac's own locks and sandbox"
   python -m unittest discover tests -p test_writefile.py
+  step "which folders open as projects, with the Mac app's own code"
+  python -m unittest discover tests -p test_opening.py
   step "a click in the Mac app's kind of window is the person's (on GitHub's Mac only)"
   python -m unittest discover tests -p test_mac_window.py
   step "the Mac app builds"

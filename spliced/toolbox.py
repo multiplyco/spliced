@@ -603,7 +603,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         with LOCK:
             last = SEQ[0]
             LIVE[0] += 1
-            hello = {"type": "hello", "rev": STATE[0]["rev"], "web": CODE["web"], "data": CODE["data"], "error": CODE["error"], "unread": UNREAD[0]}
+            hello = {"type": "hello", "rev": STATE[0]["rev"], "web": CODE["web"], "data": CODE["data"], "error": CODE["error"], "unread": UNREAD[0], "leads": LEADS[0]}
         try:
             self.wfile.write(f"data: {json.dumps(hello)}\n\n".encode()); self.wfile.flush()
             while True:
@@ -1204,6 +1204,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 known = {"root": fam["path"], "name": paths.checkout_label(fam)}
             if not known:
                 return self._json(404, {"error": "that isn't a project that has been opened on this machine"})
+            no = projects.closed(known["root"])
+            if no:
+                return self._json(403, {**no, "error": no["said"]})
             url_, why = start_project(known["root"])
             if not url_:
                 return self._json(500, {"error": why})
@@ -1222,6 +1225,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             root = os.path.realpath(os.path.expanduser(where)) if where else ""
             if not root or not os.path.isabs(os.path.expanduser(where)):
                 return self._json(400, {"error": "name the folder with its whole path, like ~/films/mine"})
+            no = projects.closed(root, os.path.expanduser(where), new=not os.path.isfile(os.path.join(root, paths.MARKER)))
+            if no:
+                return self._json(403, {**no, "error": no["said"]})
             if not os.path.isfile(os.path.join(root, paths.MARKER)):
                 if os.path.isfile(root) or (os.path.isdir(root) and any(not n.startswith(".") for n in os.listdir(root))):
                     return self._json(400, {"error": f"{where} has files in it. Choose a new or empty folder for the project"})
@@ -1570,6 +1576,20 @@ def unread():
 UNREAD = [unread()]
 
 
+LEADS = [""]   # what leads out of this project and is left alone, where links may not (paths.leading_out)
+
+
+def look_for_links():
+    """Said once as the app opens: in its log, and in each tab. On the side: it looks through every folder of the project."""
+    import bounds
+    said = bounds.told(paths.leading_out(), 3)
+    if said:
+        print(f"Spliced: {said}. Spliced keeps to what is in the project, so it leaves that alone", flush=True)
+        with LOCK:
+            LEADS[0] = said
+            publish({"type": "leads", "said": said})
+
+
 def watch_unread():
     """Tell the tabs when one of those lists can't be read any more, or can again."""
     last = None
@@ -1835,6 +1855,10 @@ def background(args):
         print(f"Spliced: the app didn't start.{chr(10) + tail if tail else ''}\nThe whole log: {log}", file=sys.stderr)
         return 1
     print(f"Spliced: {live['url']}  (serving {ROOT} in the background; stop it with: {paths.CLI} open --stop)", flush=True)
+    import bounds
+    away = bounds.told(paths.leading_out())
+    if away:
+        print(f"Spliced: {away}. Spliced keeps to what is in the project, so it leaves that alone", flush=True)
     return 0
 
 
@@ -1958,6 +1982,8 @@ if __name__ == "__main__":
         npmkit.on_open()
     threading.Thread(target=watch_file, daemon=True).start()
     threading.Thread(target=watch_unread, daemon=True).start()
+    if not plugins.links_out():
+        threading.Thread(target=look_for_links, daemon=True).start()
     threading.Thread(target=watch_kit, daemon=True).start()
     threading.Thread(target=watch_family, daemon=True).start()
     threading.Thread(target=watch_uploads, daemon=True).start()

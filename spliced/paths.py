@@ -667,7 +667,7 @@ def places():
     """The project's own folders and files a link could be put in place of: [(what it is called, its path, whether spliced.json names it)]."""
     said = CONFIG.get("layout") or {}
     named = [(v if k not in said else k, _p(v), k in said) for k, v in LAYOUT.items() if isinstance(v, str)]
-    inner = [MARKER, ".cache", ".trash", *sorted(FOLDER_NAMES), *(rel(p) for p in (REFS, UPLOADS, STATE, FILMS, OUT, PUBLIC, PUBLIC_FILMS))]
+    inner = [MARKER, ".env", ".claude", ".cache", ".trash", *sorted(FOLDER_NAMES), *(rel(p) for p in (REFS, UPLOADS, STATE, FILMS, OUT, PUBLIC, PUBLIC_FILMS))]
     return named + [(n, _p(n), False) for n in inner]
 
 
@@ -678,15 +678,25 @@ def outside():
     return projects.refusal(ROOT, locate.NAMED, places())
 
 
+def leading_out():
+    """What leads out of this project and is therefore left alone (bounds.leading_out), said once by the doctor and as the app opens: a tool
+    that skips what it can't read skips these without a word. Nothing, as Spliced comes: there they are followed."""
+    import bounds, plugins
+    return [] if plugins.links_out() else bounds.leading_out(ROOT, places())
+
+
 def hold():
-    """Hold this process to the project when a plug-in says links may not lead out. As Spliced comes, nothing is asked and nothing changes."""
+    """Stop when this isn't a project to open here (projects.closed), and hold this process to it when links may not lead out. As Spliced comes, nothing is asked and nothing changes."""
     import plugins
     plugins.loaded()
-    if not plugins._READY or plugins.links_out():
+    if not plugins._READY:
         return
-    why = outside()
-    if why:
-        sys.exit(f"Spliced: {why}")
+    import projects
+    no = projects.closed(ROOT, locate.NAMED, places=places())
+    if no:
+        sys.exit(f"Spliced: {no['said']}")
+    if plugins.links_out():
+        return
     import bounds
     bounds.hold(lambda: [ROOT] + [m for m in _MAIN if m])   # (and the main checkout, once a worktree has asked where it is)
 

@@ -15,7 +15,7 @@ import argparse, concurrent.futures, glob, json, os, shutil, signal, subprocess,
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIMIT = 600   # seconds for one class
 # Classes with a test that measures time: run after the others, one by one, so a busy processor isn't taken for slow code
-ALONE = {"test_digest_safety.ASourceCantReachOut", "test_feedback.Feedback", "test_handcode.Code", "test_stacks.FrameSequences"}
+ALONE = {"test_digest_safety.ASourceCantReachOut", "test_feedback.Feedback", "test_handcode.Code", "test_opening.MacApp", "test_stacks.FrameSequences"}
 
 
 def held():

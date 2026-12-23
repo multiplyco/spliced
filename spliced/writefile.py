@@ -317,6 +317,28 @@ def leftover(name):
     return bool(LEFTOVER.match(name))
 
 
+def _deserted():
+    """The rooms among this person's whose process ended without clearing them."""
+    out = []
+    for top, name in ((rooms(), ROOMS), (tempfile.gettempdir(), re.compile(ROOM + r"(\d+)-"))):
+        try:
+            _own(top, above=name is not ROOMS)
+            out += [os.path.join(top, n) for n in os.listdir(top) if (m := name.match(n)) and not _running(int(m[1]))]
+        except OSError:
+            pass
+    return out
+
+
+def abandoned(holds):
+    """Clear the rooms a killed run left that hold a folder of this name, at once: for a tool whose rooms nobody would look in."""
+    for p in _deserted():
+        try:
+            if os.path.isdir(os.path.join(p, holds)) and not os.path.islink(p) and (not hasattr(os, "getuid") or os.lstat(p).st_uid == os.getuid()):
+                _clear(p)
+        except OSError:
+            pass
+
+
 def sweep(root, older=86400):
     """Remove what killed runs left more than a day ago, in the project and among this person's rooms. One whose process still runs
     stays, however old. How many."""
@@ -324,12 +346,7 @@ def sweep(root, older=86400):
     for d, dirs, files in os.walk(root):
         found += [os.path.join(d, n) for n in dirs + files if leftover(n)]
         dirs[:] = [n for n in dirs if not leftover(n) and n not in ("node_modules", ".git", ".trash")]
-    for top, name in ((rooms(), ROOMS), (tempfile.gettempdir(), re.compile(ROOM + r"(\d+)-"))):
-        try:
-            _own(top, above=name is not ROOMS)
-            found += [os.path.join(top, n) for n in os.listdir(top) if (m := name.match(n)) and not _running(int(m[1]))]
-        except OSError:
-            pass
+    found += _deserted()
     n = 0
     for p in found:
         try:

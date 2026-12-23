@@ -3552,13 +3552,56 @@ def cmd_check(a):
     print(f"{a.slug}: " + hf.summarize_check(report, spec, a.limit, a.all))
     if not spec:
         import hfkit
-        for line in hfkit.typed_lines(hfkit.fitting(d, hf_compositions(_text(os.path.join(d, "index.html"))))):
+        fits = hfkit.fitting(d, hf_compositions(_text(os.path.join(d, "index.html"))))
+        for line in hfkit.typed_lines(fits):
             print(line)
+        if not a.shapes and any(v is not None for v in fits.values()):
+            print(f"  its words in every shape (wide, square, portrait, tall): {paths.CLI} film check {a.slug} --shapes")
     saved = (report.get("saved") or {}).get("report")
     if saved and os.path.isfile(saved):
         print(f"  full report: {rel(saved)}")
-    if not report.get("ok"):
+    try:
+        past = check_shapes(a, d, spec) if a.shapes else False
+    except KeyboardInterrupt:
+        print("stopped", file=sys.stderr)
+        sys.exit(130)
+    if past or not report.get("ok"):
         sys.exit(1)
+
+
+def check_shapes(a, d, spec):
+    """The words of a film written as code, in the four shapes (hfshapes.py). True when some don't fit, or it couldn't be told."""
+    import hfkit
+    import hfshapes
+    if spec:
+        print("  --shapes is for films written as code: Spliced lays out a film from a plan in every shape itself")
+        return False
+    try:
+        pages = {"index.html": paths.read_text(os.path.join(d, "index.html"))}
+        comps = hf_compositions(pages["index.html"])
+        fits = hfkit.fitting(d, comps)
+        mine = [c for c in comps if fits.get(c["id"]) is not None]
+        if not mine:
+            print("  no scene calls Spliced.fit, so this film is for its own shape only: nothing to look at in the others")
+            return False
+        for c in comps:
+            src = os.path.normpath(c["src"])
+            if not (os.path.isabs(src) or src.startswith("..")):
+                pages[src] = paths.read_text(os.path.join(d, src))
+        size = next((tuple(int(m.group(k)) for k in (1, 2)) for m in [re.search(r'data-width="(\d{2,5})" data-height="(\d{2,5})"', pages["index.html"])] if m), None)
+        if not size:
+            raise hfshapes.NoMeasure("its index.html doesn't say the frame's size (data-width and data-height)")
+        found = hfshapes.measure(d, mine, pages, size, a.timeout)
+    except (hfshapes.NoMeasure, OSError, ValueError) as e:
+        print(f"  NOT measured in every shape: {e}")
+        return True
+    others = [c["id"] for c in comps if fits.get(c["id"]) is None]
+    said, wrong = hfshapes.lines(found, hfshapes.shape_of(*size))
+    print(f"{a.slug} in every shape: " + ("NOT OK" if wrong else "ok"))
+    print("\n".join(said))
+    if others:
+        print(f"  not looked at: {', '.join(others)} (no Spliced.fit: made for one shape)")
+    return wrong
 
 
 def cut_check(a):
@@ -4622,6 +4665,7 @@ def main():
     s.add_argument("--unlock", action="store_true", help="the person said yes: change a locked (approved) scene, and unlock it"); s.set_defaults(fn=cmd_edit)
     s = sub.add_parser("check", help="HyperFrames' check of a film (lint, layout, contrast, timing), in a few lines")
     s.add_argument("slug"); s.add_argument("--limit", type=int, default=8); s.add_argument("--all", action="store_true", help="every finding, also the ones a compiled film always has")
+    s.add_argument("--shapes", action="store_true", help="also lay a film written as code out in all four shapes, and name words outside the clear area or too small to read")
     s.add_argument("--timeout", type=int, default=600); s.set_defaults(fn=cmd_check)
     s = sub.add_parser("guide", help="one short section on making a HyperFrames film: scenes, scene <type>, edits, motion, variables, check, craft, sound")
     s.add_argument("topic", nargs="?"); s.add_argument("arg", nargs="?"); s.add_argument("--film", help="motion: the film whose profile to describe")

@@ -419,7 +419,7 @@ function unreadBar(files) {
   if (!files?.length) return;
   const bar = h(`<div class="upd-bar err" id="unread-bar" role="status"><span class="dot"></span><span></span></div>`);
   bar.lastElementChild.textContent = `${files.join(" and ")} can't be read, so what is in ${files.length > 1 ? "them" : "it"} doesn't show`;
-  bar.title = "Nothing is saved over it. Mend the file, or put an earlier copy of it back, and it shows again.";
+  bar.title = `${bar.lastElementChild.textContent}. Nothing is saved over it. Mend the file, or put an earlier copy of it back, and it shows again.`;
   document.body.append(bar);
 }
 function paintStatus() {

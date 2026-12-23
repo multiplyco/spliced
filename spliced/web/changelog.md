@@ -37,6 +37,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Messages keep off the box you write in
+2026-12-23
+*What the app says while a film is open no longer covers the column beside it.*
+
+The message after a change, and the one that says a file can't be read, now sit under the film's tracks instead of over the right column, so the box you write in there stays free, in a small window too. In Words, a scene's name that doesn't fit ends in dots, with the time beside it whole and the full name in its tooltip. The edge you drag to change how long a scene lasts now has a name screen readers say.
+
 ## Spliced needs Python 3.12
 2026-12-23
 *With an older Python on your computer, Spliced now gets its own instead of failing.*
@@ -987,7 +993,6 @@ Spliced use the sign-in of a browser on this machine for those links. It is off 
 A link is always tried without it first, and the browser's cookies are read here and never sent to Spliced. Pick
 **Off** to stop, or run `spliced reference cookies off`.
 
-
 ## A skill for films made from a plan
 2026-11-30
 *Your AI has a short skill for HyperFrames films, and reads help one section at a time instead of a manual.*
@@ -1040,7 +1045,6 @@ of every scene and move, to see the kit in a profile.
 In the Mac app, putting Build's player in full screen showed nothing but black, while the same button worked in a
 browser. The film, the beat bar and the transport now fill the screen as they should, and leaving full screen puts
 everything back where it was.
-
 
 ## HyperFrames films from a short plan
 2026-11-30

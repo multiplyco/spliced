@@ -48,6 +48,7 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 | `film_cut` | A film made as a cut: see it, or add, trim, move or drop a scene |
 | `film_take` | A scene's takes in a cut (or a sound track's): list them, add one with what made it, choose the one that plays |
 | `film_rename` | Give a film another title (its folder keeps its name) |
+| `film_shape` | Copy a HyperFrames film into another shape: wide, tall, square or portrait |
 | `film_delete` | Ask to delete a film. `confirm` false only says what would go; `confirm` true [asks you on a card in Spliced](trash.md#your-ai-asks-first) |
 | `film_status` | A film beat by beat: each beat's window, status, references and open notes, and its renders |
 | `film_compile` | Build a HyperFrames film from its `film.json`; with no film, the scene types and moves it can use |

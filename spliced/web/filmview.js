@@ -319,7 +319,7 @@ function draw(main) {
   bindRefHover(el);
   tabsKnown = new Set(SP.filmTabs().map((t) => t.id));
   paintRail(); paintTransport(); paintTracks(); paintSide(); setFold(fold, false);
-  paintStage(); paintTop();
+  paintFrom(); paintStage(); paintTop();
   stageObs?.disconnect(); stageObs = new ResizeObserver(() => layoutStage()); stageObs.observe($(".fv-stage", el));
   select(sel, { seek: true });
   cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
@@ -439,6 +439,20 @@ function layoutStage() {
   fp.style.width = `${Math.floor(fw)}px`; rp.style.width = `${Math.floor(rw)}px`;
   rp.hidden = !on; rp.classList.toggle("wide", rw >= 360); rp.classList.toggle("big", on && big);
   st.classList.toggle("pane", on);
+}
+/* A copy in another shape (shapes.py): where it is from, at the top of the stage, and while its code isn't fitted to the shape, that and what
+   to ask the AI for */
+function paintFrom() {
+  const st = $(".fv-stage"), m = P?.made_from; if (!st) return;
+  $(".fv-from", st)?.remove();
+  if (!m) return;
+  const name = (s) => ({ wide: "wide", tall: "tall", square: "square", portrait: "portrait" })[s] || s, many = m.scenes.length;
+  const rest = m.waits ? `Still ${name(m.was)}: ask ${SP.ai} to fit it to ${name(m.now)}` : many ? `${many} scene${many === 1 ? " is" : "s are"} still ${name(m.was)}: ask ${SP.ai} to fit ${many === 1 ? "it" : "them"}` : P.renders.length ? "" : "Look through each scene before you use it";
+  const from = m.here ? `<a href="#/studio/${encodeURIComponent(m.film)}" title="Open ${esc(m.title)}">${esc(m.title)}</a>` : esc(m.title);
+  const said = `Made from ${m.title} (${name(m.was)})${rest ? `. ${rest}` : ""}`;
+  const box = h(`<div class="fv-from"><span title="${esc(said)}">Made from ${from} (${esc(name(m.was))})${rest ? `. ${esc(rest)}` : ""}</span>${m.ask ? `<button data-a="fit" title="Copy what to ask ${esc(SP.ai)}, to paste in your chat">${icon("copy")}Copy the request</button>` : ""}</div>`);
+  st.append(box);
+  $('[data-a="fit"]', box)?.addEventListener("click", () => copy(m.ask, `Copied. Paste it to ${SP.ai}.`));
 }
 function setRefShown(on) { store.set(`cr.fvRef.${P.slug}`, !!on); if (!on && paneMode === "before") paneMode = "ref"; paintStage(); paneFor(P.beats[sel], null, true); }
 
@@ -579,7 +593,7 @@ function paintTransport() {
     <button class="icon-btn ghost sm sq ${refShown() ? "on" : ""}" data-a="ref" ${borrows() ? "" : "disabled"} title="${borrows() ? `${refShown() ? "Hide" : "Show"} the reference (${kk("fvRef")})` : "No scene of this film borrows from the Library yet"}">${icon("git-compare")}</button>
     <button class="icon-btn ghost sm sq" data-a="sound" title="${soundOn ? "Sound on" : "Sound off"} (${kk("fvSound")})">${icon(soundOn ? "volume-2" : "volume-x")}</button>
     <button class="icon-btn ghost sm sq" data-a="full" title="Full screen (${kk("fvFull")})">${icon(document.fullscreenElement ? "minimize" : "maximize")}</button>
-    <button class="icon-btn ghost sm sq" data-a="more" title="More: rename, copy the notes or the exact time, move to a folder, the film's files${SP.allows("delete") ? ", delete" : ""}">${icon("ellipsis")}</button>`;
+    <button class="icon-btn ghost sm sq" data-a="more" title="More: rename, make another shape, copy the notes or the exact time, move to a folder, the film's files${SP.allows("delete") ? ", delete" : ""}">${icon("ellipsis")}</button>`;
   $('[data-a="play"]', tr).onclick = togglePlay;
   $('[data-a="tc"]', tr).onclick = (e) => { if (e.shiftKey) copy(stamp(), `Copied the exact time. Paste it to any AI.`); else { tcFrames = !tcFrames; store.set("cr.fvFrames", tcFrames); lastTc = ""; } };
   $('[data-a="ver"]', tr)?.addEventListener("click", () => setFold("versions"));
@@ -1988,6 +2002,7 @@ function filmMenu(anchor) {
     ...warnings().map((w) => ({ head: true, cls: "warn", html: `${icon("triangle-alert")}<span>${esc(w)}</span>` })),
     { head: true, cls: "about", html: esc(about) },
     { value: "rename", sep: true, html: `${icon("pencil")}<span class="lbl">Rename…</span>` },
+    ...(P.engine === "hyperframes" && P.beats.length ? [{ value: "shape", html: `${icon("copy")}<span class="lbl">Make another shape…</span>` }] : []),
     { value: "copynotes", sep: true, html: `${icon("copy")}<span class="lbl">Copy notes for another AI</span>` },
     { value: "copytime", html: `${icon("copy")}<span class="lbl">Copy the exact time</span>`, hint: KB.get("fvTime").map(KB.label)[0] },
     ...extra.map((x, i) => (x.sep ? null : { value: `x${i}`, sep: !!extra[i - 1]?.sep, html: `${x.icon ? icon(x.icon) : ""}<span class="lbl">${esc(x.label)}</span>` })).filter(Boolean),
@@ -2003,6 +2018,7 @@ function filmMenu(anchor) {
     else if (v === "finder") reveal(R.file);
     else if (v === "delete") { vid?.pause(); api.deleteFilm(P.slug, P.title); }
     else if (v === "rename") api.renameFilm(P.slug, P.title);
+    else if (v === "shape") { vid?.pause(); api.anotherShape(P.slug); }
     else if (v.startsWith("x")) { try { extra[+v.slice(1)].run?.(current()); } catch (e) { console.error(e); toast(e.message || String(e)); } }
   });
 }
@@ -2244,6 +2260,12 @@ function watch() {
     if (repaint) { paintScenes(); paintWords(); keepTyping(); }
     if (np.title !== P.title) { retitle(slug, np.title); api.titled(slug, np.title); }   // renamed by the AI or in another window
     if (np.notes_mode !== P.notes_mode || JSON.stringify(np.watcher) !== JSON.stringify(P.watcher)) { P.notes_mode = np.notes_mode; P.watcher = np.watcher; if (side === "notes") paintSideBody(); }
+    if (np.format !== P.format || JSON.stringify(np.made_from) !== JSON.stringify(P.made_from)) {   // fitted to its shape by the AI
+      const size = np.format !== P.format;
+      P.format = np.format; P.made_from = np.made_from;
+      if (size) { $(".fscreen")?.style.setProperty("--ar", aspect()); if (vid?.live) mountFilm(); }
+      paintFrom(); layoutStage();
+    }
     if (isCut()) {   // a take chosen, a trim, a scene added, a render under way: the new cut plays at once
       const cutState = (f) => JSON.stringify([f.play, f.queue, f.beats.map((b) => [b.id, b.title, b.takes, b.take])]);
       if (cutState(np) !== cutState(P)) {
@@ -2337,6 +2359,7 @@ function commands() {
   cmd("redo", "Redo the change made by hand", () => handBack(true), { keys: "⇧⌘Z", when: () => on() && byHand() && !!P.hand.redo });
   cmd("reload", "Reload the plan and renders", () => reload());
   cmd("rename", "Rename the film…", () => api.renameFilm(P.slug, P.title));
+  cmd("shape", "Make another shape of the film…", () => api.anotherShape(P.slug), { when: () => on() && P.engine === "hyperframes" && P.beats.length > 0 });
   cmd("folder", "Open the film's folder", () => reveal(P.dir, "open"), { when: () => on() && SP.allows("folder") });
   for (const f of FOLDS()) if (!f.sep) cmd(`fold-${f.id}`, `Show ${f.label}`, () => setFold(f.id));
   for (const t of TABS()) cmd(`tab-${t.id}`, `Show ${t.label} on the right`, () => setSide(t.id));

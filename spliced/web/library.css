@@ -48,6 +48,17 @@ html:not(.dark) {
 .lb-btn.destroy:hover { filter: brightness(1.08); }
 .ren-in { width: 100%; box-sizing: border-box; margin: 8px 0 2px; height: 36px; padding: 0 10px; border: 1px solid var(--splice-border); border-radius: var(--splice-radius-sm); background: var(--splice-bg); color: var(--splice-text); font: inherit; font-size: 14px; }
 .ren-in:focus-visible { outline: 2px solid var(--splice-accent); outline-offset: 0; border-color: transparent; }
+.shp-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 0 14px; }
+.shp-row button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 6px 10px; border: 0; border-radius: 10px; background: transparent; box-shadow: inset 0 0 0 1px var(--lb-line-2); color: var(--lb-text-3); font: 400 12px/1.4 var(--sans); cursor: pointer; }
+.shp-row button b { font-weight: 500; font-size: 13px; color: var(--lb-text); }
+.shp-row button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--lb-line-3); }
+.shp-row button[aria-checked="true"] { background: var(--lb-hover); box-shadow: inset 0 0 0 1.5px var(--splice-accent); }
+.shp-row button:focus-visible { outline: 2px solid var(--splice-accent); outline-offset: 2px; }
+.shp-row button:disabled { cursor: default; opacity: 0.5; }
+.shp-box { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-bottom: 8px; }
+.shp-box i { display: block; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 4px; }
+.shp-row button[aria-checked="true"] .shp-box { color: var(--lb-text); }
+.shp-name span { font-size: 12.5px; color: var(--lb-text-3); }
 .del-say { margin: 6px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; }
 .lb-btn.primary:active { background: var(--splice-accent-press); }
 .lb-btn.primary .i { stroke-width: 1.75; }

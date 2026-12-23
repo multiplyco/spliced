@@ -954,6 +954,115 @@ def films_in_every_shape(browser, tmp, env):
         ctx.close()
 
 
+def another_shape(browser, tmp, env):
+    """A film copied into another shape: from a plan, laid out at once; written as code, with what to ask the AI for until it is fitted.
+    Not offered for a Remotion film or a cut."""
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    root = os.path.join(tmp, "another-shape")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    sys.path.insert(0, os.path.join(REPO, "spliced"))
+    import hf, hfkit
+    d = lambda *x: os.path.join(root, "videos", *x)
+    read = lambda *x: open(d(*x), encoding="utf-8").read()
+
+    def put(text, *x):
+        os.makedirs(os.path.dirname(d(*x)), exist_ok=True)
+        with open(d(*x), "w", encoding="utf-8") as f:
+            f.write(text)
+    put(json.dumps({"title": "Launch film", "format": "1280x720", "scenes": [
+        {"id": "open", "type": "title", "dur": 4, "kicker": "Acme Pay", "title": "One place for every client", "subtitle": "Checkout that gets out of the way"},
+        {"id": "less", "type": "stat", "dur": 4, "value": 40, "suffix": "%", "label": "less time at the till"}]}), "launch", "film.json")
+    hf.compile_film(d("launch"))
+    hfkit.write(d("coded"), {}, "none", "1280x720", title="Globex tour", beats=[{"id": "open", "length": 4, "heading": "See every order", "line": "in one place"}, {"id": "proof", "length": 4, "heading": "40% less time", "line": "at the till"}])
+    for b in ("open", "proof"):   # (a beat nobody has written in yet is a film still being made)
+        put(read("coded", "compositions", f"{b}.html").replace("line-height: 1;", "line-height: 1.1;"), "coded", "compositions", f"{b}.html")
+    for a in (["new", "acut", "--cut"], ["cut", "acut", "street"], ["take", "acut", "street", "reference/demo-one.mp4"]):
+        subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "film", *a], capture_output=True, env=env, cwd=root, timeout=60, check=True)
+    for slug in ("launch", "coded"):
+        put(re.sub(r'<script src="https://[^>]*gsap[^>]*></script>', lambda _: FAKE_GSAP, read(slug, "index.html"), count=1), slug, "index.html")
+    before = {s: {f: read(s, f) for f in os.listdir(d(s)) if os.path.isfile(d(s, f))} for s in ("launch", "coded")}
+    port = free_port()
+    base = f"http://localhost:{port}"
+    log = open(os.path.join(tmp, "another-shape.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}; navigator.clipboard.writeText = async (t) => { window.copied = t; }")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    line = lambda: " ".join(page.inner_text(".fv-from").split())
+
+    def ask(slug):
+        page.goto(f"{base}/app/#/studio/{slug}")
+        page.wait_for_selector('.fv-tr [data-a="more"]', timeout=15000)
+        page.wait_for_function("t => document.querySelector('.fv-vhead h1')?.textContent && location.hash.endsWith(t)", arg=slug, timeout=8000)
+        page.wait_for_timeout(300)
+        page.click('.fv-tr [data-a="more"]')
+        page.wait_for_selector(".menu")
+        return page.locator('.menu [data-v="shape"]').count()
+    try:
+        for _ in range(300):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        got = {s: ask(s) for s in ("demo", "launch")}
+        check("another shape is offered for a HyperFrames film, not a Remotion one", got == {"demo": 0, "launch": 1}, str(got))
+        page.click('.menu [data-v="shape"]')
+        page.wait_for_selector(".imp-scrim.shp.in")
+        own = page.evaluate("() => [...document.querySelectorAll('.shp-row button')].map((b) => [b.dataset.shape, b.disabled, b.getAttribute('aria-checked')])")
+        check("the sheet has four shapes, the film's own is off and another is picked", own == [["wide", True, "false"], ["tall", False, "true"], ["square", False, "false"], ["portrait", False, "false"]], str(own))
+        names = [page.input_value(".shp .ren-in")]
+        page.keyboard.press("ArrowRight")
+        names.append(page.input_value(".shp .ren-in"))
+        page.keyboard.press("ArrowLeft")
+        check("its name goes by the shape, picked with the arrow keys too", names == ["Launch film, tall", "Launch film, square"] and page.input_value(".shp .ren-in") == "Launch film, tall", str(names))
+        if shots:
+            page.wait_for_timeout(350); page.screenshot(path=os.path.join(shots, "shape-sheet.png"))
+        page.click('.shp [data-a="go"]')
+        page.wait_for_selector(".fv-from", timeout=15000)
+        page.wait_for_selector(".bx-live iframe", timeout=15000)
+        fits = page.evaluate("() => { const b = document.querySelector('.fv-film .fv-frame').getBoundingClientRect(), s = document.querySelector('.fv-stage').getBoundingClientRect(), l = document.querySelector('.fv-from').getBoundingClientRect(), t = document.querySelector('.fv-tr'); return [Math.round(100 * b.width / b.height), b.bottom <= s.bottom && l.top >= s.top && l.bottom <= b.top, t.scrollWidth <= t.clientWidth && [...t.children].every((x, i, a) => !i || !x.offsetWidth || x.getBoundingClientRect().left >= a[i - 1].getBoundingClientRect().right - 1)] }")
+        check("the copy opens in its new shape, with where it is from over the picture",
+              page.url.endswith("#/studio/launch-film-tall") and line() == "Made from Launch film (wide). Look through each scene before you use it" and abs(fits[0] - 56) <= 1 and fits[1], f"{page.url} {line()} {fits}")
+        check("the controls under a tall picture have their room", fits[2], str(fits))
+        check("a film from a plan has nothing to ask the AI for", page.locator('.fv-from [data-a="fit"]').count() == 0)
+        if shots:
+            page.mouse.click(330, 528); page.wait_for_timeout(5500); page.screenshot(path=os.path.join(shots, "shape-plan.png"))
+        page.click(".fv-from a")
+        page.wait_for_function("() => location.hash === '#/studio/launch'", timeout=5000)
+        page.wait_for_function("() => document.querySelector('.fv-vhead h1')?.textContent === 'Launch film' && !document.querySelector('.fv-from')", timeout=5000)
+        check("its line opens the film it is from, which has none", True)
+        check("a cut isn't offered another shape", ask("acut") == 0)
+        page.keyboard.press("Escape")
+        ask("coded")
+        page.click('.menu [data-v="shape"]')
+        page.wait_for_selector(".imp-scrim.shp.in")
+        check("a film written as code says the AI fits it", "Its layout is in its code" in page.inner_text(".shp"))
+        page.fill(".shp .ren-in", "Globex <b>tall</b>")
+        page.keyboard.press("Enter")
+        page.wait_for_selector('.fv-from [data-a="fit"]', timeout=15000)
+        check("its copy says it is still wide", line().startswith("Made from Globex tour (wide). Still wide: ask your AI to fit it to tall"), line())
+        page.click('.fv-from [data-a="fit"]')
+        page.wait_for_function("() => window.copied", timeout=3000)
+        new = page.url.split("/")[-1]
+        said = page.evaluate("() => window.copied")
+        check("and what to ask for is copied", said.startswith(f"Fit the film `{new}` to 720x1280 (tall)"), said[:120])
+        if shots:
+            page.mouse.click(330, 528); page.wait_for_timeout(5500); page.screenshot(path=os.path.join(shots, "shape-code.png"))
+        for f in ("index.html", "compositions/open.html", "compositions/proof.html"):   # what the AI does
+            put(read(new, f).replace('data-width="1280" data-height="720"', 'data-width="720" data-height="1280"'), new, f)
+        page.wait_for_function("() => document.querySelector('.fv-from') && !document.querySelector('.fv-from [data-a=\"fit\"]')", timeout=15000)
+        r = page.evaluate("() => { const b = document.querySelector('.fv-film .fv-frame').getBoundingClientRect(); return Math.round(100 * b.width / b.height) }")
+        check("once it is fitted the line stops asking, and the picture has the new shape", abs(r - 56) <= 1 and "Still" not in line(), f"{r} {line()}")
+        check("the films they are from are as they were", all(read(s, f) == t for s, fs in before.items() for f, t in fs.items()))
+        check("no errors in another shape", not errs, "; ".join(errs[:3]))
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 def the_chosen_scene(browser, tmp, env):
     """SP.context() and SP.film.scene() name the scene the person chose: in a film just made from a storyboard, where nothing plays yet,
     in one that plays, and after going from one film to another."""
@@ -4171,6 +4280,7 @@ def main():
             undo_on_a_hosted_one(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
             films_in_every_shape(browser, tmp, env)
+            another_shape(browser, tmp, env)
             the_chosen_scene(browser, tmp, env)
             changed_by_hand(browser, tmp, env)
             code_changed_by_hand(browser, tmp, env)

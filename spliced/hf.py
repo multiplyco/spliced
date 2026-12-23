@@ -1242,6 +1242,79 @@ def scene_css(sc):
     r(".cta", f"font-size:{px(0.038)}; font-weight:700; padding:{px(0.016)} {px(0.036)}; border-radius:999px; background:{accent}; color:{f.look.on_accent};")
 
 
+# ---------- square and tall frames: what a wide frame has room for and these don't ----------
+# How wide a letter is in a heavy sans, as a share of its size: enough to know which word won't fit its column.
+NARROW, WIDE = set("iljtfrI.,:;!|'()[]-"), set("mwMW@%&")
+
+
+def word_width(word, caps=False):
+    """About how wide a word is in a headline, as a share of the type size."""
+    if caps:
+        word = word.upper()
+    return sum(0.4 if c in NARROW else 0.98 if c in WIDE else 0.74 if c.isupper() else 0.62 for c in word) * (1.05 if caps else 1)
+
+
+def fit_words(text, size, width, caps=False):
+    """A headline's type size (pixels), smaller when its longest word would be wider than `width`: a word never breaks."""
+    longest = max((word_width(w, caps) for w in plain(text).split()), default=0)
+    return min(round(size), int(width / longest)) if longest else round(size)
+
+
+def narrow_css(sc):
+    """The rules a square or tall film's scene has on top of the ones every film has. A wide film has none of them."""
+    f, s, r = sc.f, sc.s, sc.rule
+    kind, side = s["type"], s.get("side")
+    pad, stage = safe_area(f.w, f.h), f.stage_width()
+    tall = f.vertical and f.h / f.w > 1.6
+    centred = s.get("align") != "left" and not (s.get("align") is None and tall)
+    bleed = pad["bottom"] - round(f.unit * 0.05)   # pictures may go lower than words (safe_area)
+    column = stage
+    if kind == "split" and not f.vertical or kind == "model" and side in ("left", "right"):
+        column = (stage - f.unit * 0.026) / 2
+    elif kind == "illustration" and (side or ("below" if f.vertical else "right")) != "below":
+        column = (stage - f.unit * 0.026) / 2.4
+    caps = (s.get("style") or f.look.type) == "display"
+    small = kind in ("device", "compare", "chart")
+    head = 0.105 if f.vertical and not (kind in ("split", "illustration") and len(plain(s.get("heading", ""))) > 30) else 0.088   # a long one leaves the picture its room
+    for sel, key, size in ((".title", "title", 0.15 if f.vertical else 0.13), (".heading", "title" if kind == "endcard" else "heading", 0.064 if small else head),
+                           (".name", "name", 0.1), (".quote", "quote", 0.072)):
+        if s.get(key) and (sel == ".title") == (kind == "title"):
+            fits = fit_words(s[key], f.unit * size, column, caps and sel != ".quote")
+            if fits < round(f.unit * size) or sel == ".heading" and size == 0.088 and f.vertical:
+                r(sel + (".small" if small else ""), f"font-size:{fits}px;")
+    if kind == "split" and f.vertical:   # no room side by side: the words, then the picture ("left": the picture first)
+        r("&", f"flex-direction:column; justify-content:{'flex-start' if tall else 'center'}; align-items:stretch; text-align:{'center' if centred else 'left'};")
+        r(".col.words", "flex:none;" + (" align-items:center;" if centred else ""))
+        r(".col.shot", f"flex:0 1 {round(f.h * 0.42)}px; min-height:{round(f.h * 0.18)}px; height:auto;" + (" order:-1;" if side == "left" else f" margin-bottom:-{bleed}px;"))
+    if kind == "illustration" and column == stage:
+        r(".illo", f"height:auto; min-height:{round(f.h * 0.2)}px;")
+        if centred:
+            r(".col.words", "align-items:center;")
+    if kind == "compare" and f.vertical and centred:
+        r(".cards", "align-items:center;")
+        r(".card", "width:100%; box-sizing:border-box;")
+    if kind == "chart":   # the longest name has its room beside the bars
+        name = f.unit * 0.034 * max(word_width(w) for b in s["bars"] for w in plain(b["label"]).split() or [""])
+        if name > f.w * 0.16:
+            r(".row", f"grid-template-columns:{round(min(name, f.w * 0.36))}px 1fr {round(f.w * 0.12)}px;")
+    if kind == "device":
+        frame = s.get("frame") or ("phone" if f.vertical else "laptop")
+        if frame == "phone":   # as tall as the room left by the words over and under it
+            w = f.w * 0.62 if f.vertical else f.h * 0.36
+            edge = f.unit * 0.028
+            h = (w - edge) * 19.5 / 9 + edge
+            r(".phone", f"flex:0 1 {round(h)}px; min-height:0; width:auto; aspect-ratio:{round(w)}/{round(h)};" + (f" margin-bottom:-{bleed}px;" if not s.get("caption") else ""))
+            r(".phone .bezel", "height:100%;")
+            r(".phone .screen", "height:100%; aspect-ratio:auto;")
+        elif s.get("ui"):   # tall enough for its tiles, its chart and its button
+            lines = -(-len(s["ui"].get("rows") or []) // 3)
+            w = f.w * (0.62 if f.vertical else 0.66)
+            r(".device", "flex:0 1 auto; min-height:0;")
+            r(".bezel", "display:flex; flex-direction:column; flex:0 1 auto; min-height:0;")
+            r(".screen", f"aspect-ratio:{round(w)}/{round(f.unit * (0.33 + 0.17 * lines))}; flex:0 1 auto; min-height:0;")
+            r(".bar, .base", "flex:none;")
+
+
 def view_change(sc, kind, secs, leaving):
     """The scene's own half of a change between scenes. The two overlap: the old scene stays on screen for the change
     (its section runs `secs` past its own length) while the new one arrives over it, so the screen is never empty."""
@@ -1278,6 +1351,8 @@ def build_scene(film, s, start, index, change_in, change_out):
     sc.base = True
     scene_css(sc)
     sc.css += sc.own_css
+    if film.w <= film.h:
+        narrow_css(sc)
     out = EXIT.get(s.get("out") or "none")
     if out:
         ease, od = film.role("exit")

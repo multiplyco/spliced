@@ -1,5 +1,6 @@
 """HyperFrames films from a scene spec (spliced/hf.py, hfmotion.py): film.json in, one index.html out."""
 import html, json, os, re, shutil, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 import support
 import hf
@@ -262,6 +263,27 @@ class Compile(unittest.TestCase):
         self.assertIn("'acme' isn't one HyperFrames films have", r["motion_note"])
         self.assertIn(r["motion_note"], hf.summary(r))
         self.assertIn("moves as soft", hfmotion.describe(hfmotion.derive({"base": "acme"})))
+
+    def test_the_rules_for_less_room_never_reach_a_wide_film(self):
+        def page(fmt, rules):
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(hf, "narrow_css", rules):
+                spec = {**hf.write_specimen(d), "format": fmt}
+                with open(os.path.join(d, "film.json"), "w") as f:
+                    json.dump(spec, f)
+                hf.compile_film(d)
+                with open(os.path.join(d, "index.html"), encoding="utf-8") as f:
+                    return f.read()
+        real, none = hf.narrow_css, lambda sc: None
+        for fmt in ("1920x1080", "1280x720", "1440x1080"):
+            self.assertTrue(page(fmt, real) == page(fmt, none), f"{fmt} changed")
+        for fmt in ("1080x1920", "1080x1080", "1080x1350"):
+            self.assertFalse(page(fmt, real) == page(fmt, none), fmt)
+
+    def test_a_long_word_makes_a_headline_smaller_and_a_short_one_never_does(self):
+        self.assertEqual(hf.fit_words("One place for it", 162, 739), 162)
+        self.assertLess(hf.fit_words("Internationalization", 162, 739), 90)
+        self.assertLess(hf.fit_words("reconciled", 162, 739, caps=True), hf.fit_words("reconciled", 162, 739))
+        self.assertEqual(hf.fit_words("", 162, 739), 162)
 
     def test_a_vertical_film_keeps_to_the_social_safe_area_and_numbers_fit(self):
         spec = {"format": "1080x1920", "theme": {"font": "Archivo Black"}, "scenes": [

@@ -57,9 +57,7 @@ jobs:
       - name: The app's JavaScript parses
         run: for f in spliced/web/*.js; do node --check "$f"; done
       - name: Unit tests
-        # a file at a time on each processor, its output kept together
-        run: |
-          ls tests/test_*.py | xargs -P "$(nproc)" -I{} sh -c 'out=$(python -W error -m unittest discover tests -v -p "$(basename {})" 2>&1); code=$?; printf "== %s\n%s\n" {} "$out"; exit $code'
+        run: python -W error -m unittest discover tests -v
       - name: It installs, and the installed command works
         run: |
           uv tool install .

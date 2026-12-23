@@ -45,7 +45,7 @@ struct StartView: View {
                 Spacer()
                 VStack(alignment: .leading, spacing: 8) {
                     StartButton(title: "New workspace…", detail: "Its own library and films", primary: true, action: newProject)
-                    StartButton(title: "Open a folder…", detail: "A workspace made elsewhere (a spliced.json)", primary: false, action: openPanel)
+                    if !Gate.keeps { StartButton(title: "Open a folder…", detail: "A workspace made elsewhere (a spliced.json)", primary: false, action: openPanel) }
                 }
             }
             .padding(32)
@@ -59,7 +59,7 @@ struct StartView: View {
                 if recents.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("No workspaces yet.").font(.system(size: 13)).foregroundColor(.white)
-                        Text("Make a new one, or open a folder that already is one. You can also drop a workspace's folder on Spliced in the Dock.")
+                        Text(Gate.keeps ? "Make a new one to start." : "Make a new one, or open a folder that already is one. You can also drop a workspace's folder on Spliced in the Dock.")
                             .font(.system(size: 12)).foregroundColor(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 20)

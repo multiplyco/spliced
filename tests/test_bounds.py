@@ -1,6 +1,6 @@
 """Whether a link may lead out of a project (spliced/bounds.py). It may, as Spliced comes; a plug-in with LINKS_OUT = False (the stand-in,
 STANDIN_LINKS_OUT=no) says it may not. Every link here, and what it leads to, is in a folder of the test's own."""
-import concurrent.futures, http.client, json, os, shutil, signal, socket, subprocess, sys, time, unittest
+import concurrent.futures, http.client, json, os, shutil, signal, socket, subprocess, sys, time, unittest, urllib.request
 
 import support
 import bounds
@@ -201,6 +201,30 @@ class Inside(Case):
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(r.stdout.split(), ["opened", "refused", "refused"], r.stderr)
 
+    def test_its_keys_and_its_ai_settings_are_its_own(self):
+        for place in (".env", ".claude"):
+            root = support.project(self)
+            here, there = os.path.join(root, place), os.path.join(os.path.dirname(root), "theirs")
+            os.rename(here, there) if os.path.exists(here) else os.makedirs(there)
+            os.symlink(there, here)
+            code, out = cli(root, "board", "boards", **NO)
+            self.assertEqual((code, f"{place} in this project is a link to another place" in out), (1, True), out)
+            self.assertEqual(cli(root, "board", "boards")[0], 0, "as Spliced comes, it is followed")
+
+    def test_what_is_left_alone_is_said_once(self):
+        root = support.project(self)
+        away = os.path.join(os.path.dirname(root), "elsewhere")
+        os.makedirs(away)
+        for n in ("a", "b", "c", "d"):
+            os.symlink(away, os.path.join(root, "library", n))
+        code, out = cli(root, "doctor", **NO)
+        self.assertEqual(code, 0, out)
+        row = next(x for x in out.splitlines() if "Links that lead out of this project" in x)
+        for n in ("a", "b", "c", "d"):
+            self.assertIn(f"library/{n} leads to {away}", row)
+        self.assertNotIn("Links that lead out", cli(root, "doctor")[1], "as Spliced comes, they are followed")
+        self.assertEqual(bounds.told([{"path": x, "to": "/x"} for x in ("a", "b\x1b", "c", "d")], 2), "a leads to /x; b leads to /x; and 2 more")
+
     def test_everything_that_leads_out_is_listed(self):
         root, there = self.away("music", "layout")
         self.away("videos/away", root=root)
@@ -215,6 +239,7 @@ class Inside(Case):
 class App(Case):
     def test_a_folder_swapped_for_a_link_while_the_app_runs(self):
         root = support.project(self)
+        self.away("videos/before", root=root)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -247,6 +272,11 @@ class App(Case):
                 if time.time() > until or p.poll() is not None:
                     raise
                 time.sleep(0.1)
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/events?tab=t", timeout=20) as r:   # each tab is told, as it opens or when the look is done
+            line, until = "", time.time() + 20
+            while "videos/before leads to" not in line and time.time() < until:   # (the stream never ends by itself)
+                line = r.readline().decode()
+        self.assertIn("elsewhere/videos/before", line)
         self.away("videos/away", root=root)   # one film that leads out: the app goes on
         self.assertEqual(ask("/api/own-films")[0], 200)
         _, there = self.away("library", root=root)

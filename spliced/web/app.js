@@ -343,13 +343,14 @@ function connectLive() {
       if (booted.web && m.web && m.web !== booted.web) codeChanged("code");
       if (booted.data && m.data && m.data !== booted.data) codeChanged("library");
       booted.web ||= m.web; booted.data ||= m.data;
-      codeError(m.error || ""); unreadBar(m.unread);
+      codeError(m.error || ""); unreadBar(m.unread); linksOut(m.leads);
       window.Asks.load(); window.KitUp.load();
     }
     else if (m.type === "kit") window.KitUp.load();   // the packages Remotion films render with (kitup.js)
     else if (m.type === "restart") toast("The toolbox's code changed: restarting it", 2400);
     else if (m.type === "code-error") codeError(m.error);
     else if (m.type === "unread") unreadBar(m.files);
+    else if (m.type === "leads") linksOut(m.said);
     else if (m.type === "code") codeChanged("code");
     else if (m.type === "library") { if (m.removed) { dropFilms(m.removed); if (m.data) booted.data = m.data; } else codeChanged("library"); }   // a film taken out: its scenes go where they stand
     else if (m.type === "uploads") loadUploads().then(() => { if (!detailKey || !detailKey.startsWith("uploads/") || BY_KEY[detailKey]) rerender(); });
@@ -422,6 +423,12 @@ function unreadBar(files) {
   bar.lastElementChild.textContent = `${files.join(" and ")} can't be read, so what is in ${files.length > 1 ? "them" : "it"} doesn't show`;
   bar.title = `${bar.lastElementChild.textContent}. Nothing is saved over it. Mend the file, or put an earlier copy of it back, and it shows again.`;
   document.body.append(bar);
+}
+/* Links that lead out of the project, where Spliced leaves them alone (toolbox.look_for_links): said once in a tab, not at each reload. Setup names every one. */
+function linksOut(said) {
+  if (!said || sessionStorage.getItem("cr.links") === said) return;
+  sessionStorage.setItem("cr.links", said);
+  toast(`${said}. Spliced keeps to what is in the project, so it leaves that alone`, 12000, SP.hosted ? null : [{ label: "Setup", run: () => (location.hash = "#/setup") }]);
 }
 function paintStatus() {
   const st = $("#status"); if (!st) return;

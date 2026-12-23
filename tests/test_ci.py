@@ -32,7 +32,7 @@ class WhatRunsOnAMac(unittest.TestCase):
 
     def test_the_list_holds_what_starts_the_engine_and_writes_files(self):
         self.assertEqual(sorted(p for p in self.mac.split() if p.startswith("spliced/")),
-                         sorted(["spliced/__init__.py", *(f"spliced/{n}.py" for n in needs("__main__", "cli", "person", "plugins", "writefile", "paths"))]))
+                         sorted(["spliced/__init__.py", *(f"spliced/{n}.py" for n in needs("__main__", "cli", "person", "plugins", "writefile", "paths", "projects", "bounds"))]))
         for p in self.mac.split():
             self.assertTrue(os.path.exists(os.path.join(REPO, p)), p)
 

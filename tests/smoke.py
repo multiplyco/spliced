@@ -401,7 +401,10 @@ def undo_on_a_hosted_one(browser, tmp, env):
         if has:
             page.click("#toast button:has-text('Undo')")
             page.wait_for_function("async () => 'Old ideas' in (await (await fetch('/api/state')).json()).boards", timeout=8000)
-            check("and that Undo puts it back", True)
+            page.wait_for_function("() => window.told.some((x) => /Old ideas is back/.test(x))", timeout=8000)
+            page.wait_for_timeout(1500)
+            told = undo()[2]
+            check("and that Undo puts it back, and says so with no word of who did", not any("Ada" in x for x in told), str(told))
 
         # a film deleted by hand, whose storyboard goes with it
         made = page.evaluate("""async () => { const post = (u, b) => fetch(u, { method: 'POST', body: JSON.stringify(b) });

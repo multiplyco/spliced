@@ -33,7 +33,7 @@ async function call(path, body) {
 
 async function restore(id) {
   try {
-    const j = await call(`/api/trash/${encodeURIComponent(id)}/restore`, {});
+    const j = await call(`/api/trash/${encodeURIComponent(id)}/restore`, { client: SP.client });
     SP.toast([`${j.title} is back`, ...(j.said || [])].join(". ").replace(/\.$/, ""), { ms: j.said?.length ? 7000 : 2600, kind: "done",
       actions: j.replaced ? [{ label: "Undo", title: `Swap ${j.title} back`, run: () => restore(j.replaced) }] : null });
     paint(j.trash);

@@ -66,7 +66,7 @@ had chosen. They now go by the scene you chose, and so does what a chat beside t
 *The message that says it is in the trash keeps its Undo, when your team's Spliced runs on a server.*
 
 There, a storyboard you let your AI delete, or a film you deleted yourself, was told to you a moment later as somebody else's change, and
-that message took the place of the one with **Undo**. Now your own click is yours. What other people delete is still said, with their name.
+that message took the place of the one with **Undo**. Now your own click is yours, and so is **Undo**: it says what is back. What other people delete is still said, with their name.
 
 ## Files are saved more carefully
 2026-12-23
@@ -74,7 +74,8 @@ that message took the place of the one with **Undo**. Now your own click is your
 
 Spliced now saves its files in a project through a fresh temporary file, which takes the old one's place in one step. Renders and
 films added from a link are made apart, then put in their place in the same way. What a render that was cut short left behind is
-no longer listed as a render, and is cleared away after a day. If one of a project's files is really a link to
+no longer listed as a render, and is cleared away after a day. If Spliced's own cache folder is locked, a render
+stops and says so. If one of a project's files is really a link to
 somewhere else on your computer, Spliced leaves it alone and tells you which one. Folders you keep on another disk and link into a
 project work as before.
 

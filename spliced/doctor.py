@@ -14,7 +14,7 @@ Standard library only: the server imports this to answer /api/doctor.
 """
 import json, os, shutil, subprocess, sys, time
 
-import connect, hfcli, npmkit, paths, plugins, runners, skillset, updates
+import connect, hfcli, limits, npmkit, paths, plugins, runners, skillset, updates
 import kit as film_kit
 
 LEVELS = [("browse", "Browse", "Open the app on what is already in the project"),
@@ -165,8 +165,11 @@ def check(fresh=False):
             f"{paths.CLI} agents context shows what a session here loads; {paths.CLI} agents install --lean trims it to Spliced's own tools (undo: --lean off)", optional=True)
     r = runners.name()
     add("runner", "analyse", "Who reads imported films", "ok" if r == "none" or runners.available() else "missing",
-        "Your own agent, when you ask it (imports wait for it)" if r == "none" else f"A background {r} session per film" + (", unfenced (bypass)" if runners.bypass() else ", fenced in") + ("" if runners.available() else f": but {r} isn't installed"),
-        "Whether a breakdown starts on its own after a download", 'spliced.json: "agent": {"runner": "claude", "permissions": "ask"} for background runs', optional=True)
+        "Your own agent, when you ask it (imports wait for it)" if r == "none" else f"A background {r} session per film" + (", free to run any program (Settings, AI models)" if runners.bypass() else ", kept inside this project") + ("" if runners.available() else f": but {r} isn't installed"),
+        "Whether a breakdown starts on its own after a download", 'spliced.json: "agent": {"runner": "claude"} for background runs', optional=True)
+    if set(limits.asked()) & set(limits.followed()):
+        add("limits", "analyse", "What your AI may do", "off", limits.ASKED, "Nothing you need: your AI works within its limits",
+            'Turn it on yourself in Settings, AI models, or take "permissions" and "network" out of "agent" in spliced.json', optional=True)
 
     # ---- make films
     # what renders the films is the project's engine (spliced.json "engine"): that one is needed, the other is an extra

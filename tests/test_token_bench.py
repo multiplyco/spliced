@@ -145,6 +145,37 @@ class Setup(unittest.TestCase):
         bench.stop(found)
         self.assertIsNotNone(p.wait(timeout=10))
 
+    def test_another_checkouts_skill_and_kit_can_be_the_ones_measured(self):
+        old = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, old, True)
+        shutil.copytree(os.path.join(support.REPO, "spliced"), os.path.join(old, "spliced"), ignore=shutil.ignore_patterns("__pycache__", "*.mp4"))
+        skill = os.path.join(old, "spliced", "skills", "make-film-hf", "SKILL.md")
+        with open(skill, "a") as f:
+            f.write("\nthe older guide\n")
+        scratch = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, scratch, True)
+        bench.setup_spliced(scratch, old)
+        with open(os.path.join(scratch, ".claude", "skills", "make-film-hf", "SKILL.md")) as f:
+            self.assertIn("the older guide", f.read())
+        with open(os.path.join(scratch, ".bench-bin", "spliced")) as f:
+            self.assertIn(os.path.join(old, "spliced", "cli.py"), f.read())
+
+    def test_the_films_files_are_kept_without_its_renders(self):
+        scratch = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, scratch, True)
+        for f in ("videos/halo/index.html", "videos/halo/renders/a.mp4"):
+            os.makedirs(os.path.dirname(os.path.join(scratch, f)), exist_ok=True)
+            open(os.path.join(scratch, f), "w").close()
+        bench.keep_film(scratch, os.path.join(scratch, "kept"))
+        self.assertEqual(os.listdir(os.path.join(scratch, "kept", "halo")), ["index.html"])
+
+    def test_two_runs_side_by_side(self):
+        run = lambda brief, mark, total: {"brief": brief, "tokens": {"total": total}, "authored_bytes": 10, "quality": {"overall": mark, "spread": 1} if mark else None}
+        out = bench.compare({"runs": [run("teaser", 7, 1000), run("social", 6, 5), run("gone", 9, 5)]}, {"runs": [run("teaser", 7.5, 1200), run("social", None, 5)]})
+        self.assertIn("| teaser | 7 | 7.5 | +0.5 | 1, 1 | 1,000 | 1,200 | 10 | 10 |", out)
+        self.assertEqual(out.count("not both scored"), 2)
+        self.assertIn("Mean difference over 1 brief: +0.50 of 10", out)
+
     def test_our_own_setup_is_a_spliced_project_with_its_skill(self):
         root = tempfile.mkdtemp(prefix="bench-spliced-")
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)

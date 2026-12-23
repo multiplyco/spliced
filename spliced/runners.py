@@ -1,26 +1,27 @@
 """Who does the reading: the agent that writes a film's breakdown or analyses uploads for an import job.
 
 Spliced does no AI work itself. A job's download and machine pass run here; the part that needs judgement is handed
-to the person's own agent, in one of these ways (spliced.json "agent": {"runner": ..., "permissions": ...}, or the
-SPLICED_RUNNER environment variable):
+to the person's own agent, in one of these ways (spliced.json "agent": {"runner": ...}, or the SPLICED_RUNNER
+environment variable):
 
   none     (the default) Nothing is started. The job waits as "needs your AI" with its prompt; the person's own
            agent session picks it up (`spliced imports next`), does the work and reports it done
            (`spliced imports done <id>`). Nothing runs that the person can't see.
   claude   A headless Claude Code session per job (`claude -p`), streamed into the job's activity.
 
-"permissions" says how much a headless session may do without asking, since nobody is there to ask:
-  ask      (the default) It may read, edit files in the project, and run Spliced's own tools; anything else is refused.
-  bypass   It may do anything (Claude Code's bypassPermissions). Only for a project you trust the prompts and
-           sources of: a film's page or an uploaded file is content from the internet, read by an agent.
+Nobody is there to ask while a headless session runs, so it is fenced in: it may read, edit files in the project, and run
+Spliced's own tools; anything else is refused. Only the person turns that off, in Settings, AI models (limits.py), and then
+it may do anything (Claude Code's bypassPermissions). Nothing in the project does: a film's page or an uploaded file is
+content from the internet, read by an agent that writes in the project.
 """
-import json, os, shutil, unicodedata
+import json, os, re, shutil, unicodedata
 
-import paths
+import limits, paths
 
 RUNNERS = ("none", "claude")
 NAME_MAX = 40   # characters in what the app calls the AI
-# what a headless session needs for an import job and nothing more: files in the project, and Spliced's own tools
+# what a headless session needs for an import job and nothing more: to read, and Spliced's own tools. Edit and Write aren't here:
+# acceptEdits lets it edit in the project, and naming them would let it edit anywhere
 # (by the installed command, and by this checkout's own, since a prompt names whichever paths.CLI is). A profile job
 # fills the profile in with these profile commands and no others: `profile draft` would have Spliced open any web
 # address, which a page the agent reads must not be able to ask for.
@@ -30,7 +31,7 @@ FENCED_COMMANDS = ("library", "uploads", "reference", "analyze", "imports",
 
 def allowed():
     forms = sorted({"spliced", paths.CLI})
-    return ["Read", "Glob", "Grep", "Edit", "Write"] + [f"Bash({f} {c}:*)" for f in forms for c in FENCED_COMMANDS]
+    return ["Read", "Glob", "Grep"] + [f"Bash({f} {c}:*)" for f in forms for c in FENCED_COMMANDS]
 
 
 def _agent():
@@ -55,7 +56,26 @@ def called():
 
 
 def bypass():
-    return str(os.environ.get("SPLICED_PERMISSIONS") or _agent().get("permissions") or "ask").strip().lower() == "bypass"
+    """Is the fence off? Only when the person turned it off for this project (limits.py)."""
+    return limits.lifted("fence")
+
+
+def kept_out():
+    """What no session's edit tools write, fenced or not, as Claude Code's deny rules: the person's own Spliced settings, their own
+    Claude Code settings, and the settings the next session here would start with."""
+    home = os.path.expanduser("~")
+    theirs = [os.path.join(home, ".claude")] + ([os.path.join(paths.ROOT, os.environ["CLAUDE_CONFIG_DIR"])] if os.environ.get("CLAUDE_CONFIG_DIR") else [])
+    files, own = [os.path.join(home, ".claude.json")], [limits.folder()]
+    for d in theirs:
+        if os.path.realpath(paths.ROOT).startswith(os.path.join(os.path.realpath(d), "")):   # (a project kept in there is still worked on)
+            files += [os.path.join(d, "settings*.json"), os.path.join(d, ".claude.json")]
+        else:
+            own.append(d)
+
+    def rule(p, tail=""):
+        folder, name = os.path.split(p) if not tail else (p, "")
+        return {f"Edit(/{re.sub(r'([][*?!#\\])', r'\\\1', x)}{tail or '/' + name})" for x in (os.path.abspath(folder), os.path.realpath(folder))}
+    return sorted(set().union(*(rule(d, "/**") for d in own), *(rule(f) for f in files))) + ["Edit(./.claude/settings*.json)"]
 
 
 def available(n=None):
@@ -72,6 +92,7 @@ def argv(prompt):
     home = paths.profile_home()
     if home != paths.ROOT:   # a worktree: its profiles are the main checkout's, and a profile job writes there
         cmd += ["--add-dir", os.path.join(home, paths.LAYOUT["profiles"])]
+    cmd += ["--settings", json.dumps({"permissions": {"deny": kept_out()}})]
     if bypass():
         return cmd + ["--permission-mode", "bypassPermissions"]
     return cmd + ["--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed())]

@@ -11,6 +11,7 @@ whole list, one click away. An entry that is one of them adds its title at the t
 
 <!-- highlights
 Update a project's packages from the app
+What your AI may do is your choice
 Change a film's colours and typefaces yourself
 Change words and lengths in films written as code
 Change words and scene lengths yourself
@@ -49,6 +50,38 @@ the reason and **Try again**. Versions you chose yourself are left alone, and Se
 
 Opening a project is safer too: installing its packages no longer uses the npm settings that came with the project, and runs none
 of the packages' own install scripts. A project that needs its own package registry says so in Setup, with the command to run.
+
+## New films written as code are made to fit every shape
+2026-12-23
+*Your AI measures a new film from its frame, so the same code can be wide, tall, square or portrait.*
+
+Until now your AI sized a film written as code in pixels, for the one shape you asked for. Now it is asked to measure from the
+frame, and to say in each scene what has to move, such as two columns that stack in a tall film. For another shape it then
+changes the frame's size, not the layout. Nothing extra is made or rendered. The film check names a scene that still has sizes
+for one shape, and the films you have stay as they are.
+
+The scene a new film starts from looks a little different in wide: its words begin closer to the left edge, and its second line
+is slightly larger, because it was below the smallest size that reads well.
+
+## Tall films use more of their frame
+2026-12-23
+*In a tall film made from a plan, words, cards and charts are larger, and scenes that fit are centred in the clear area.*
+
+A 9:16 film keeps its words out of the bottom third, where TikTok, Reels and Shorts put their own text and buttons. In
+the area above it, scenes used to start at the top at one size, which left many of them small. Now a scene of words,
+cards or bars is drawn larger, up to 1.6 times, as long as all of it fits, and scenes that fit are centred there. A tall film
+you already have changes the next time it is compiled: when you or your AI change something in it. Wide, square and
+portrait films stay as they are.
+
+## What your AI may do is your choice
+2026-12-23
+*A project's settings file can no longer give your AI more freedom. You can, in Settings, AI models.*
+
+When Spliced starts your AI for you, it can use Spliced and this project's files. Letting it run any program used to be a line
+in `spliced.json`. Now it is a switch in **Settings**, **AI models**, kept on your computer for each project, and no AI
+that Spliced keeps within limits can turn it on. If a project had that line, its limits are back until you turn it on.
+
+A session Spliced starts in the background no longer edits a `library` or `profiles` folder you keep on another disk and link in.
 
 ## Tall, square and portrait films fit their frame
 2026-12-23

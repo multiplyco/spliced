@@ -490,7 +490,7 @@ def packages_an_older_spliced_wrote(browser, tmp, env):
         check("under the welcome it waits", until("() => !document.querySelector('#kit-bar').checkVisibility()"), "")
         page.evaluate("() => window.Welcome.close()")
         check("and it is there once that closes", until("() => document.querySelector('#kit-bar').checkVisibility()"), "")
-        check("with what would move", "Remotion 4.0.527 to " + json.loads(new)["dependencies"]["remotion"] in bar(), bar())
+        check("with what would move", bar().startswith("This project's packages need an update") and "Remotion 4.0.527 to " + json.loads(new)["dependencies"]["remotion"] in bar(), bar())
         shot("ask")
         page.click("#kit-bar .ghost")
         check("Not now puts it away", until("() => !document.querySelector('#kit-bar')"), bar())
@@ -1022,6 +1022,40 @@ OUT_OF_PLACE = """([W, H, id]) => { const out = new Set(), root = document.query
   return [...out]; }"""
 
 
+# A tall film's scenes all the way through: how far what shows is past the area for words (the top 16% and the bottom 36%
+# are not), how much two parts lie over each other, how far off its middle a scene comes to rest, and a chart's names on two lines.
+TALL_MOVES = """([scenes, top, bottom]) => { const out = {}, tl = Object.values(window.__timelines)[0], box = (e) => e.getBoundingClientRect();
+  const shown = (e, root) => { let o = 1; for (let n = e; n !== root.parentElement; n = n.parentElement) o *= +getComputedStyle(n).opacity; return o > 0.05; };
+  for (const [id, start, dur] of scenes) { const root = document.querySelector(`[data-scene="${id}"]`), bad = new Set();
+    root.style.visibility = "visible";
+    const parts = [...root.querySelectorAll(".stage > *")].filter((e) => getComputedStyle(e).position !== "absolute"), all = [...parts, ...root.querySelectorAll(".w, .item, .card, .row")];
+    for (let t = 0; t < dur - 0.02; t += 0.1) { tl.time(start + t);
+      for (const e of all) if (shown(e, root) && (box(e).top < top - 1 || box(e).bottom > bottom + 1)) bad.add("past the area for words: " + e.className);
+      const b = parts.filter((e) => shown(e, root)).map(box); b.forEach((x, i) => b.slice(i + 1).forEach((y) => { if (Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1) bad.add("two things over each other"); })); }
+    const mid = (Math.min(...parts.map((e) => box(e).top)) + Math.max(...parts.map((e) => box(e).bottom))) / 2;
+    if (Math.abs(mid - (top + bottom) / 2) > 20) bad.add("not in the middle: " + Math.round(mid));
+    root.querySelectorAll(".lab, .val, .cta").forEach((e) => { const r = document.createRange(); r.selectNodeContents(e); if (new Set([...r.getClientRects()].map((q) => Math.round(q.top / 12))).size > 1) bad.add("on two lines: " + e.textContent); });
+    if (bad.size) out[id] = [...bad]; }
+  return out; }"""
+
+
+def tall_films_move(browser, folder, spec, hf):
+    """The tall specimen's scenes that grow, played through on their own timeline."""
+    film, page, errs = hf.Film(spec, folder), browser.new_page(viewport={"width": 1080, "height": 1920}), []
+    try:
+        page.on("pageerror", lambda e: errs.append(str(e)))
+        page.add_init_script("window.__timelines = {}")
+        page.goto("file://" + os.path.join(folder, "index.html"))
+        page.wait_for_function("Object.keys(window.__timelines).length", timeout=15000)
+        page.add_style_tag(content="#root { width: 1080px !important; height: 1920px !important; }")   # as HyperFrames sets it
+        larger = [(s["id"], start, s["dur"]) for s, start in hf.timeline(spec) if hf.grown(film, s).grow > 1]
+        room = hf.safe_area(1080, 1920)
+        wrong = page.evaluate(TALL_MOVES, [larger, room["top"], 1920 - room["bottom"]])
+        check(f"a tall film's scenes grow, and stay inside the area for words as they move: {len(larger)} scenes", len(larger) >= 10 and not wrong and not errs, json.dumps([wrong, errs])[:600])
+    finally:
+        page.close()
+
+
 def films_in_every_shape(browser, tmp, env):
     """The kit's specimen in the four shapes a film is made in, and in the three with less room the same scenes with long
     words and full fields: every scene measured in the browser. No scripts: how a scene stands is its CSS."""
@@ -1039,7 +1073,8 @@ def films_in_every_shape(browser, tmp, env):
             {"type": "logo", "src": "assets/specimen/logo.svg", "name": "Internationalization"}, {"type": "endcard", "title": long, "cta": "Start today"},
             {"type": "title", "title": "See acme.example.com/pricing-and-plans today"}, {"type": "endcard", "title": "acme.example.com/pricing-and-plans", "cta": "Start today"},
             {"type": "split", "heading": "Internationalization", "body": body, "src": photo, "side": "left"}, {"type": "title", "title": "すべてのクライアントを一つの場所で管理する"},
-            {"type": "illustration", "heading": "すべてのクライアントを一つの場所で管理する", "body": body, "src": lamp, "side": "left"}, {"type": "quote", "quote": "See acme.example.com/pricing-and-plans today"}]
+            {"type": "illustration", "heading": "すべてのクライアントを一つの場所で管理する", "body": body, "src": lamp, "side": "left"}, {"type": "quote", "quote": "See acme.example.com/pricing-and-plans today"},
+            {"type": "chart", "heading": "Orders, week by week", "bars": [{"label": f"Week {i}", "value": i * 450} for i in (1, 2, 3, 4)]}]
     ctx = browser.new_context(java_script_enabled=False)
     page = ctx.new_page()
     try:
@@ -1064,8 +1099,81 @@ def films_in_every_shape(browser, tmp, env):
                 page.goto("file://" + os.path.join(d, "still.html"))
                 wrong = {s["id"]: got for s in spec["scenes"] if (got := page.evaluate(OUT_OF_PLACE, [w, h, s["id"]]))}
                 check(f"a film from a plan fits a {name} frame in {face}: {len(spec['scenes'])} scenes", not wrong, json.dumps(wrong)[:600])
+            if name == "tall":
+                tall_films_move(browser, d, spec, hf)
     finally:
         ctx.close()
+
+
+# A film written as code the way `film guide code` asks, measured at every tenth of a second: words off the frame or, once they have arrived, out of the
+# area for words; two lines over each other; type smaller than a phone reads.
+CODE_MOVES = """async () => { const out = new Set(), f = Spliced.frame(), box = (e) => e.getBoundingClientRect(), hosts = [...document.querySelectorAll("[data-composition-src]")];
+  for (const host of hosts) { const id = host.dataset.compositionId, tl = window.__timelines[id], dur = +host.dataset.duration, texts = [];
+    host.style.visibility = "visible";
+    for (const w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT); w.nextNode();) if (w.currentNode.data.trim() && !w.currentNode.parentElement.closest("style, script")) texts.push(w.currentNode.parentElement);
+    const lines = [...new Set(texts.map((e) => e.closest("h1, p, span, i, b, .label") || e))];
+    for (let t = 0; t <= dur; t += 0.1) { tl.seek(t, false); const rest = t > dur - 0.15, all = lines.map((e) => [e, box(e)]);
+      for (const [e, b] of all) { const in_ = rest ? f.safe : { left: 0, top: 0, right: 0, bottom: 0 }, name = id + ": " + e.textContent.trim().slice(0, 20);
+        if (b.left < in_.left - 1 || b.top < in_.top - 1 || b.right > f.w - in_.right + 1 || b.bottom > f.h - in_.bottom + 1) out.add((rest ? "out of the area for words, " : "off the frame, ") + name);
+        if (rest && parseFloat(getComputedStyle(e).fontSize) < f.minText - 0.5) out.add("too small, " + name); }
+      if (rest) all.forEach(([e, a], i) => all.slice(i + 1).forEach(([g, b]) => { if (!e.contains(g) && !g.contains(e) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) out.add(`over each other, ${id}: ${e.textContent.slice(0, 20)} and ${g.textContent.slice(0, 20)}`); })); }
+    host.style.visibility = "hidden"; }
+  return [...out]; }"""
+
+
+def a_code_film_in_every_shape(browser, tmp, env):
+    """A film written as code from the kit's own starting beat, and with two columns and three cards that have a rule for the
+    narrower shapes: the same code in four frames, played in the live preview with only the frame's size changed."""
+    root = os.path.join(tmp, "code-shapes")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    sys.path.insert(0, os.path.join(REPO, "spliced"))
+    import hfkit
+    beats = [{"id": "open", "length": 2, "heading": "See every order in one place", "line": "Globex keeps the whole day on one screen"},
+             {"id": "cols", "length": 2, "heading": "See every order", "line": "The whole day on one screen"}, {"id": "cards", "length": 2, "heading": "A quieter day", "line": ""}]
+    css = {"cols": """#root { display: grid; grid-template-columns: 42% 1fr; gap: calc(90 * var(--u)); align-items: center; }
+        #root .row { display: flex; justify-content: space-between; font-size: calc(46 * var(--u)); padding: calc(26 * var(--u)) 0; }
+        #root:not([data-shape="wide"]) { grid-template-columns: 1fr; align-content: center; }""",
+           "cards": """#root .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(44 * var(--u)); margin-top: calc(60 * var(--u)); font-size: calc(46 * var(--u)); }
+        #root:not([data-shape="wide"]) .three { grid-template-columns: 1fr; gap: calc(20 * var(--u)); }"""}
+    more = {"cols": "<div>" + "".join(f'<div class="row"><span>Order {n}</span><i>{s}</i></div>' for n, s in ((1042, "Packed"), (1043, "On its way"), (1044, "Delivered"))) + "</div>",
+            "cards": '<div class="three">' + "".join(f'<div class="label">{x}</div>' for x in ("Three tools fewer", "Forty minutes saved", "Six shops, one list")) + "</div>"}
+    shapes = {"wide": (1920, 1080), "tall": (1080, 1920), "square": (1080, 1080), "portrait": (1080, 1350)}
+    for name, (w, h) in shapes.items():
+        d = os.path.join(root, "videos", "code-" + name)
+        hfkit.write(d, {}, "none", "1920x1080", title="Globex tour", beats=beats)
+        for f in ["index.html"] + [f"compositions/{b['id']}.html" for b in beats]:
+            with open(os.path.join(d, f), encoding="utf-8") as fh:
+                text = fh.read()
+            b = f[13:-5]
+            if b in css:
+                text = text.replace("      </style>", css[b] + "\n      </style>").replace("      </div>\n      <script>", more[b] + "      </div>\n      <script>")
+                text = text.replace('<h1 id="title"></h1>\n        <p id="line"></p>', '<div><h1 id="title"></h1><p id="line"></p></div>')
+            text = text.replace('data-width="1920" data-height="1080"', f'data-width="{w}" data-height="{h}"').replace("width: 1920px; height: 1080px", f"width: {w}px; height: {h}px")
+            with open(os.path.join(d, f), "w", encoding="utf-8") as fh:
+                fh.write(text)
+    port, page, errs = free_port(), browser.new_page(), []
+    log = open(os.path.join(tmp, "code-shapes.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}, stdout=log, stderr=subprocess.STDOUT)
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    try:
+        for _ in range(300):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        with urllib.request.urlopen(f"http://localhost:{port}/api/boot.js", timeout=5) as r:
+            at = re.search(r'"preview": ?"([^"]+)"', r.read().decode()).group(1)
+        for name, (w, h) in shapes.items():
+            page.set_viewport_size({"width": w, "height": h})
+            page.goto(f"{at}videos/code-{name}/index.html")
+            page.wait_for_function("window.__timelines && ['open', 'cols', 'cards'].every((x) => window.__timelines[x])", timeout=15000)
+            got = page.evaluate("() => { const r = document.querySelector('[data-composition-src] > [data-composition-id]'); return [r.dataset.shape, getComputedStyle(r).paddingTop, getComputedStyle(r.querySelector('h1')).fontSize] }")
+            want = [name, {"wide": "97px", "square": "97px", "tall": "307px", "portrait": "108px"}[name], "108px"]
+            wrong = page.evaluate(CODE_MOVES)
+            check(f"the same code fits a {name} frame, all through its moves", got == want and not wrong and not errs, json.dumps([got, wrong, errs])[:600])
+    finally:
+        page.close()
+        server.terminate(); server.wait(10); log.close()
 
 
 def the_chosen_scene(browser, tmp, env):
@@ -1533,6 +1641,12 @@ def whats_new_with_a_plugin(browser, tmp, env):
         page.wait_for_timeout(300)
         ran = page.evaluate("() => { SPLICED.product = window.was; return !!window.ran }")
         check("the menu under the person's name says the plug-in's product and its version, as text", said == "Stand-in <Films> 2.1.0" and hostile == f"{bad} 2.1.0" and not ran, f"{said} {hostile} {ran}")
+        page.evaluate("() => { location.hash = '#/settings?sec=ai-models' }")
+        page.wait_for_selector("[data-limit=web]", timeout=5000)
+        page.evaluate("() => { window.asked = 0; window.confirm = () => { window.asked++; return false } }")
+        page.click("[data-limit=fence]")
+        lim = page.evaluate("() => ({ on: [...document.querySelectorAll('[data-limit]')].map(b => b.dataset.limit + ' ' + b.getAttribute('aria-checked')), asked: window.asked, folder: document.querySelector('.set-limits').innerText.includes('Only for this folder') })")
+        check("Settings, AI models: what the AI may do is off, asks before it goes on, and says which folder it is for", lim == {"on": ["fence false", "web false"], "asked": 1, "folder": True}, str(lim))
         page.evaluate("() => { location.hash = '#/settings?sec=help' }")
         page.wait_for_selector('.set [data-a="upd"]', timeout=5000)
         row = page.inner_text('.set-row:has([data-a="upd"])')
@@ -4285,6 +4399,7 @@ def main():
             undo_on_a_hosted_one(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
             films_in_every_shape(browser, tmp, env)
+            a_code_film_in_every_shape(browser, tmp, env)
             the_chosen_scene(browser, tmp, env)
             packages_an_older_spliced_wrote(browser, tmp, env)
             changed_by_hand(browser, tmp, env)

@@ -49,6 +49,7 @@ enum Engine {
         env["PYTHONUNBUFFERED"] = "1"
         env.removeValue(forKey: "SPLICED_PROJECT")
         if let b = bundled { env["SPLICED_COMMAND"] = b.path }
+        if Gate.keeps { env["SPLICED_KEEPS_PROJECTS"] = "1" }   // (whichever engine it runs: projects.keeps)
         return env
     }()
 
@@ -78,21 +79,43 @@ enum Engine {
 
     struct Result { let status: Int32; let output: String }
 
-    /// Run a short engine command to its end (init, agents install, --version). Not for the server.
+    struct TooLong: LocalizedError { var errorDescription: String? { "Spliced's engine didn't answer in time, so it was stopped. Try again." } }
+    private final class Read { var data = Data() }
+
+    /// Run a short engine command to its end (init, agents install, --version). Not for the server. With a `limit`, in seconds, one
+    /// that takes longer is ended, with whatever it started, and TooLong is thrown.
     @discardableResult
-    static func run(_ cmd: URL, _ args: [String], in dir: URL? = nil) throws -> Result {
+    static func run(_ cmd: URL, _ args: [String], in dir: URL? = nil, limit: TimeInterval? = nil, adding: [String: String] = [:]) throws -> Result {
         let p = Process()
         p.executableURL = cmd
         p.arguments = args
-        p.environment = environment
+        p.environment = environment.merging(adding) { $1 }
         if let dir { p.currentDirectoryURL = dir }
         let out = Pipe()
         p.standardOutput = out
         p.standardError = out
         p.standardInput = FileHandle.nullDevice
         try p.run()
-        let data = out.fileHandleForReading.readDataToEndOfFile()
+        let got = Read()
+        if let limit {
+            let until = Date().addingTimeInterval(limit), done = DispatchSemaphore(value: 0)
+            DispatchQueue.global(qos: .userInitiated).async { got.data = out.fileHandleForReading.readDataToEndOfFile(); done.signal() }
+            let late = done.wait(timeout: .now() + limit) == .timedOut
+            while !late && p.isRunning && Date() < until { usleep(10_000) }   // (it may close what it says and stay)
+            if late || p.isRunning { end(p); throw TooLong() }
+        } else {
+            got.data = out.fileHandleForReading.readDataToEndOfFile()
+        }
         p.waitUntilExit()
-        return Result(status: p.terminationStatus, output: String(decoding: data, as: UTF8.self))
+        return Result(status: p.terminationStatus, output: String(decoding: got.data, as: UTF8.self))
+    }
+
+    /// End a process and what it started: asked first, then for good.
+    private static func end(_ p: Process) {
+        let pid = p.processIdentifier, all = getpgid(pid) == pid ? -pid : pid   // (its own group, where the system gave it one: never this app's)
+        kill(all, SIGTERM)
+        let until = Date().addingTimeInterval(1)
+        while p.isRunning && Date() < until { usleep(20_000) }
+        if all < 0 || p.isRunning { kill(all, SIGKILL) }
     }
 }

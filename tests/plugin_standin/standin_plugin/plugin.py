@@ -1,5 +1,5 @@
 """A stand-in Spliced plug-in for the tests: one of everything plugins.py offers."""
-import json, os
+import json, os, sys
 
 COMMANDS = {
     "hello": {"script": "hello.py", "about": "The stand-in's command"},
@@ -137,6 +137,33 @@ def _denied():
 
 # Where links may not lead out of a project (bounds.py), as a test asks
 LINKS_OUT = {"no": False, "odd": "no"}.get(os.environ.get("STANDIN_LINKS_OUT"), True)
+
+
+def _may_open(info):
+    """Only a project in the library's own folder, by no link, and no git worktree. Each question is written down where a test says."""
+    if os.environ.get("STANDIN_OPEN_LOG"):
+        with open(os.environ["STANDIN_OPEN_LOG"], "a") as f:
+            f.write(json.dumps(info) + "\n")
+    how = os.environ["STANDIN_MAY_OPEN"]
+    if how == "breaks":
+        raise RuntimeError("the stand-in can't tell")
+    if how == "leaves":
+        sys.exit(0)
+    if how == "unsayable":
+        raise type("Odd", (Exception,), {"__str__": lambda self: 1 / 0})()
+    if how in ("true", "false", "number"):
+        return {"true": True, "false": False, "number": 1}[how]
+    if how == "colours":
+        return {"title": "\x1b[31mNo\x07", "said": "Not \u202ehere\x1b]0;x\x07 today.\nTry another.", "instead": None, "label": "\x9bGo"}
+    if info["link"]:
+        return f"The stand-in opens nothing through {info['link']['at']}, which leads to {info['link']['to']}."
+    if info["worktree"]:
+        return {"title": "A working copy", "said": "The stand-in opens the main project.", "instead": info["main"], "label": "Open the main project"}
+    return None if info["in_library"] else "The stand-in opens only what is in its folder."
+
+
+if os.environ.get("STANDIN_MAY_OPEN"):
+    may_open = _may_open
 
 
 def allows(capability):

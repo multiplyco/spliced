@@ -393,7 +393,8 @@ When it says a pin is behind, the owner or whoever releases the engine bumps it:
    project gets the new Remotion, and an existing one when its person presses **Update packages**.
 4. Check it: `python3 -m unittest discover tests`, `uv run tests/smoke.py`, and `tests/test_hf.py` once more with
    `HYPERFRAMES_CLI` set to the new `hyperframes` (`npm i hyperframes@<version>` in a temporary folder), which lints
-   real output. Then render the same films with the old pins and the new, and compare the frames. Use a second
+   real output. Run `tests/test_hfshapes.py` the same way: CI has no HyperFrames, and `film check --shapes` depends on how
+   HyperFrames asks a page for its elements, which a new version may change. Then render the same films with the old pins and the new, and compare the frames. Use a second
    checkout of `main` for the old (`git worktree add <folder> main`), run each with
    `python3 <checkout>/spliced/cli.py`, and keep the projects in a temporary folder with `XDG_CONFIG_HOME` set to one
    too, so they don't join your own list of projects:

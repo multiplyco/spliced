@@ -10,6 +10,8 @@ import glob, os, re, shutil, subprocess
 
 VERSION = "0.10.52"
 CHROME = "158.0.8127.107"   # the Chrome headless shell hyperframes@VERSION pins (its managedChromeVersion): moves with VERSION
+# Moving them: README.md, "Keeping its Chrome current". CI has no HyperFrames, so tests/test_hfshapes.py and tests/test_hf.py must be
+# run by hand with HYPERFRAMES_CLI set to the new one: `film check --shapes` answers a question HyperFrames asks inside its page.
 QUIET = {"HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1", "HYPERFRAMES_SKIP_SKILLS": "1"}
 
 

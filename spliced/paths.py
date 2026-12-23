@@ -661,3 +661,34 @@ def preview_file(relpath):
     if inner[0] in PREVIEW_SKIP or any(s.startswith(".") for s in inner):
         return None
     return p
+
+
+def places():
+    """The project's own folders and files a link could be put in place of: [(what it is called, its path, whether spliced.json names it)]."""
+    said = CONFIG.get("layout") or {}
+    named = [(v if k not in said else k, _p(v), k in said) for k, v in LAYOUT.items() if isinstance(v, str)]
+    inner = [MARKER, ".cache", ".trash", *sorted(FOLDER_NAMES), *(rel(p) for p in (REFS, UPLOADS, STATE, FILMS, OUT, PUBLIC, PUBLIC_FILMS))]
+    return named + [(n, _p(n), False) for n in inner]
+
+
+def outside():
+    """Why this project can't be worked on where links may not lead out (bounds.py), or "": asked at the start, and by the server for
+    every request, since a folder can be swapped for a link while it runs."""
+    import projects
+    return projects.refusal(ROOT, locate.NAMED, places())
+
+
+def hold():
+    """Hold this process to the project when a plug-in says links may not lead out. As Spliced comes, nothing is asked and nothing changes."""
+    import plugins
+    plugins.loaded()
+    if not plugins._READY or plugins.links_out():
+        return
+    why = outside()
+    if why:
+        sys.exit(f"Spliced: {why}")
+    import bounds
+    bounds.hold(lambda: [ROOT] + [m for m in _MAIN if m])   # (and the main checkout, once a worktree has asked where it is)
+
+
+hold()

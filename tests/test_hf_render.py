@@ -24,7 +24,7 @@ if "--batch" in args:
         p = out.replace("{index}", str(i))
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "wb").write(b"\0" * 64)
-    json.dump({"rows": len(rows)}, open(os.path.join(os.path.dirname(out), "manifest.json"), "w"))
+    json.dump({"rows": [{"outputPath": out.replace("{index}", str(i))} for i in range(len(rows))]}, open(os.path.join(os.path.dirname(out), "manifest.json"), "w"))
 else:
     os.makedirs(os.path.dirname(out), exist_ok=True)
     open(out, "wb").write(b"\0" * 64)
@@ -67,11 +67,11 @@ class HyperFramesRender(unittest.TestCase):
             return [json.loads(l) for l in f if l.strip()]
 
     def made_apart(self, call, out):
-        """The render was made in a new folder beside its place, then put there; nothing is left of the folder."""
+        """The render was made in a new folder outside the project, then put in its place; nothing is left of the folder."""
         flag, to = call["args"][-2:]
         d, name = os.path.split(to)
-        self.assertEqual((flag, name, os.path.dirname(d)), ("-o", os.path.basename(out), os.path.dirname(out)))
-        self.assertRegex(os.path.basename(d), r"^\.spliced-[0-9a-f]{16}$")
+        self.assertEqual((flag, name, d.startswith(os.path.realpath(self.root))), ("-o", os.path.basename(out), False))
+        self.assertTrue(os.path.basename(d).startswith("spliced-room-"))
         self.assertTrue(os.path.isfile(out) and not os.path.exists(d))
 
     def test_a_render_is_a_file_of_its_own(self):
@@ -145,11 +145,30 @@ class HyperFramesRender(unittest.TestCase):
         r = self.cli("film", "render", "teaser", "--batch", rows)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         args = self.asked()[-1]["args"]
-        self.assertEqual(args[args.index("-o") + 1], os.path.join(self.film, "renders", "teaser-batch-1", "{index}.mp4"))
+        made = args[args.index("-o") + 1]
+        self.assertEqual((os.path.basename(made), os.path.exists(os.path.dirname(made))), ("{index}.mp4", False))
+        with open(os.path.join(self.film, "renders", "teaser-batch-1", "manifest.json")) as f:
+            self.assertEqual([x["outputPath"] for x in json.load(f)["rows"]], [os.path.join(self.film, "renders", "teaser-batch-1", f"{i}.mp4") for i in (0, 1)])
         self.assertEqual(sorted(os.listdir(os.path.join(self.film, "renders", "teaser-batch-1"))), ["0.mp4", "1.mp4", "manifest.json"])
         self.assertIn("videos/teaser/renders/teaser-batch-1/  (2 videos", r.stdout)
         self.cli("film", "render", "teaser", "--batch", rows)
         self.assertTrue(os.path.isdir(os.path.join(self.film, "renders", "teaser-batch-2")), "the next batch gets the next folder")
+
+    def test_what_a_killed_render_left_is_no_render(self):
+        r = self.cli("film", "render", "teaser")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        left = ".spliced-" + "a" * 16
+        for p in (("renders", left + ".part.mp4"), ("renders", left, "teaser-v9.mp4"), ("assets", left + ".mp4"), ("assets", left, "b.mp4")):
+            p = os.path.join(self.film, *p)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as f:
+                f.write(b"0" * 64)
+        code = "import json, film; print(json.dumps([film.production('teaser'), film.assets('teaser'), film.library_assets()], default=str))"
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
+        r = subprocess.run([sys.executable, "-c", code], env={**env, "SPLICED_PROJECT": self.root, "PYTHONPATH": support.TOOLS}, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+        self.assertIn("teaser-v1.mp4", r.stdout)
+        self.assertNotIn(left, r.stdout)
 
     def test_in_the_background_like_a_remotion_film(self):
         r = self.cli("film", "render", "teaser", "--beat", "1", "--background")

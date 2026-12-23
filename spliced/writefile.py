@@ -1,8 +1,11 @@
 """Writing a file of the project, in a folder anything may write in: whole or not at all, through a new file of its own, and never
 through a file that is a link out of the project. By itself, for what runs before a project is known (cli.py). Standard library only."""
-import contextlib, errno, os, secrets, shutil, stat, sys
+import contextlib, errno, os, re, secrets, shutil, stat, sys, tempfile, time
 
 import locate
+
+LEFTOVER = re.compile(r"\.spliced-[0-9a-f]{16}(\.|$)")   # what `_new` makes
+ROOM = "spliced-room-"
 
 
 class LeadsOut(OSError, ValueError):
@@ -48,11 +51,11 @@ def check(path):
     raise LeadsOut(path, project)
 
 
-def _new(folder, suffix=".tmp", mode=0o666):
+def _new(folder, mode=0o666):
     """A file made just now, under a name nobody could know: never one that was there, never through a link. (its descriptor, its path)"""
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     while True:
-        p = os.path.join(folder, f".spliced-{secrets.token_hex(8)}{suffix}")
+        p = os.path.join(folder, f".spliced-{secrets.token_hex(8)}.tmp")
         try:
             return os.open(p, flags, mode), p
         except FileExistsError:
@@ -69,6 +72,16 @@ def _gone(tmp):
             os.remove(tmp)
         except OSError:
             pass
+
+
+@contextlib.contextmanager
+def near(path):
+    """A new, empty file in the same folder, for a copy the system makes itself (cp -c). The caller puts it in place."""
+    check(path)
+    fd, tmp = _new(os.path.dirname(path))
+    os.close(fd)
+    with _gone(tmp):
+        yield tmp
 
 
 @contextlib.contextmanager
@@ -98,43 +111,87 @@ def copy(src, dst, like=False):
 
 
 @contextlib.contextmanager
-def beside(path, suffix):
-    """A new, empty file in the same folder, for a program that is given a name to write to (ffmpeg -y). The caller puts it in place
-    with `settle`; one that isn't is gone when the block ends."""
-    check(path)
-    fd, tmp = _new(os.path.dirname(path), suffix)
-    os.close(fd)
-    with _gone(tmp):
-        yield tmp
-
-
-def settle(tmp, path):
-    """Put what a program wrote in its place. False when it wrote nothing."""
-    try:
-        if os.path.islink(tmp) or not os.path.getsize(tmp):
-            return False
-    except OSError:
-        return False
-    os.replace(tmp, path)
-    return True
-
-
-@contextlib.contextmanager
 def room(path):
-    """A new, empty folder beside `path`, for a program that makes files of its own next to what it writes (a renderer). It writes
-    to a name in there, `settle` puts that in place, and the folder is gone when the block ends."""
+    """A new, empty folder outside the project, only this person's, for a program that is given a name to write to (a renderer,
+    ffmpeg -y): it writes in there, where nothing in the project can put a link in its way, and `settle` brings the file to `path`.
+    The folder is gone when the block ends."""
     check(path)
-    while True:
-        d = os.path.join(os.path.dirname(path), f".spliced-{secrets.token_hex(8)}")
-        try:
-            os.mkdir(d, 0o700)
-            break
-        except FileExistsError:
-            continue
+    d = os.path.realpath(tempfile.mkdtemp(prefix=ROOM))
     try:
         yield d
     finally:
-        shutil.rmtree(d, ignore_errors=True)
+        _clear(d)
+
+
+@contextlib.contextmanager
+def beside(path, suffix):
+    """A name in a `room` of its own, for a program that writes one file. The caller brings it to `path` with `settle`."""
+    with room(path) as d:
+        yield os.path.join(d, "new" + suffix)
+
+
+def settle(tmp, path):
+    """Bring what a program wrote to its place, in one step. False when it wrote nothing, or when what is there isn't a plain file
+    made in that folder (a link, a file with another name too, a folder that was swapped for a link): none of that is brought in."""
+    try:
+        st = os.lstat(tmp)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink > 1 or not st.st_size or os.path.islink(os.path.dirname(tmp)):
+            return False
+    except OSError:
+        return False
+    check(path)
+    try:
+        os.replace(tmp, path)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        fd = os.open(tmp, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))   # (the project is on another disk)
+        with open(fd, "rb") as a, writing(path, "wb") as b:
+            shutil.copyfileobj(a, b, 1 << 20)
+    return True
+
+
+def _clear(p):
+    """A leftover or a room, gone: a link is removed as a link, and what it leads to is never touched."""
+    try:
+        if os.path.isdir(p) and not os.path.islink(p):
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            os.remove(p)
+    except OSError:
+        pass
+
+
+def leftover(name):
+    """Is this a temporary file or folder of the writer's? One that is still there was left by a run that was killed."""
+    return bool(LEFTOVER.match(name))
+
+
+def sweep(root, older=86400):
+    """Remove what killed runs left more than a day ago, in the project and among this person's temporary files. How many."""
+    now, found = time.time(), []
+    for d, dirs, files in os.walk(root):
+        found += [os.path.join(d, n) for n in dirs + files if leftover(n)]
+        dirs[:] = [n for n in dirs if not leftover(n) and n not in ("node_modules", ".git", ".trash")]
+    try:
+        tmp = tempfile.gettempdir()
+        found += [os.path.join(tmp, n) for n in os.listdir(tmp) if n.startswith(ROOM)]
+    except OSError:
+        pass
+    n = 0
+    for p in found:
+        try:
+            st = os.lstat(p)
+            times = [st.st_mtime]
+            if stat.S_ISDIR(st.st_mode):   # (a long render: what is in the folder is newer than the folder)
+                times += [e.stat(follow_symlinks=False).st_mtime for e in os.scandir(p)]
+            if now - max(times) < older or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
+                continue
+        except OSError:
+            continue
+        _clear(p)
+        n += not os.path.lexists(p)
+    return n
 
 
 def tree(src, dst):

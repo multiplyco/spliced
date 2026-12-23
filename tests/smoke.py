@@ -998,6 +998,72 @@ def look_changed_by_hand(browser, tmp, env):
         server.terminate(); server.wait(10); log.close()
 
 
+# What a film made from a plan shows that it shouldn't, in one scene as it stands once everything has arrived: words cut in two,
+# off the frame or cut off, a headline smaller than the text under it, two things over each other, a chart or a picture squeezed to nothing, a name under its bar.
+OUT_OF_PLACE = """([W, H, id]) => { const out = new Set(), root = document.querySelector(`[data-scene="${id}"]`), box = (e) => e.getBoundingClientRect();
+  const past = (b, c) => b.left < c.left - 1 || b.top < c.top - 1 || b.right > c.right + 1 || b.bottom > c.bottom + 1, frame = { left: 0, top: 0, right: W, bottom: H };
+  for (const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); w.nextNode();) { const t = w.currentNode, r = document.createRange(); if (!t.data.trim()) continue;
+    r.selectNodeContents(t); const b = r.getBoundingClientRect(), name = t.data.trim().slice(0, 24); if (past(b, frame)) out.add("off the frame: " + name);
+    for (const m of t.data.matchAll(/[^\\s\\u3000-\\u9fff]+/g)) { r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); if (new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1) out.add("cut in two: " + m[0]); }
+    for (let n = t.parentElement; n && n !== root; n = n.parentElement) if (getComputedStyle(n).overflow === "hidden" && past(b, box(n))) out.add("cut off: " + name); }
+  root.querySelectorAll(".device, .shot, .illo, .card").forEach((e) => { if (past(box(e), frame)) out.add("off the frame: " + e.className); });
+  root.querySelectorAll(".title, .heading, .quote, .name").forEach((e) => { if (parseFloat(getComputedStyle(e).fontSize) < Math.min(W, H) * 0.0455) out.add("smaller than its text: " + e.textContent.slice(0, 24)); });
+  root.querySelectorAll(".fill-chart").forEach((e) => { if (box(e).height < H * 0.04) out.add("a flat chart"); });
+  root.querySelectorAll(".shot, .illo").forEach((e) => { if (box(e).height < H * 0.12) out.add("a sliver of a picture"); });
+  root.querySelectorAll(".lab").forEach((e) => { if (e.scrollWidth > e.clientWidth + 1) out.add("under its bar: " + e.textContent); });
+  const parts = [...root.querySelectorAll(".stage > *")].filter((e) => getComputedStyle(e).position !== "absolute").map(box);
+  parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4) out.add("two things over each other"); }));
+  const middle = (e) => (box(e).left + box(e).right) / 2, head = root.querySelector(".stage > .heading"), cards = [...root.querySelectorAll(".card")];
+  if (head && cards.length && getComputedStyle(head).textAlign === "center" && Math.abs(cards.reduce((n, e) => n + middle(e), 0) / cards.length - middle(head)) > W * 0.02) out.add("cards beside their heading");
+  return [...out]; }"""
+
+
+def films_in_every_shape(browser, tmp, env):
+    """The kit's specimen in the four shapes a film is made in, and in the three with less room the same scenes with long
+    words and full fields: every scene measured in the browser. No scripts: how a scene stands is its CSS."""
+    sys.path.insert(0, os.path.join(REPO, "spliced"))
+    import hf
+    photo, lamp, long = "assets/specimen/photo.png", "assets/specimen/lamp.svg", "Automatically reconciled statements for international teams"
+    body = "Everything your accountants reconcile, approved automatically and sent to headquarters before Wednesday."
+    rows = [["Submitted", "128"], ["Reconciled", "1,204"], ["Late", "1"], ["Approved", "96"], ["Disputed", "4"]]
+    full = [{"type": "title", "title": "Internationalization made straightforward", "subtitle": body[:80]}, {"type": "title", "title": "Automatically [reconciled] statements", "style": "display"},
+            {"type": "split", "heading": long, "body": body, "src": photo}, {"type": "split", "heading": "Reconciliation", "body": body, "src": photo, "side": "left"},
+            {"type": "illustration", "heading": long, "body": body, "src": lamp}, {"type": "illustration", "heading": "Reconciliation", "src": lamp, "side": "left"},
+            {"type": "device", "frame": "laptop", "ui": {"title": "Outstanding invoices", "rows": rows, "button": "Send reminders"}},
+            {"type": "compare", "heading": long, "left_title": "Before", "left": ["Reconciliation by hand", "Queues"], "right_title": "Afterwards", "right": ["Automatically approved", "Straightforward"]},
+            {"type": "chart", "heading": long, "bars": [{"label": x, "value": v} for x, v in (("International", 40), ("Subscriptions", 75), ("Retail", 12))]},
+            {"type": "logo", "src": "assets/specimen/logo.svg", "name": "Internationalization"}, {"type": "endcard", "title": long, "cta": "Start today"},
+            {"type": "title", "title": "See acme.example.com/pricing-and-plans today"}, {"type": "endcard", "title": "acme.example.com/pricing-and-plans", "cta": "Start today"},
+            {"type": "split", "heading": "Internationalization", "body": body, "src": photo, "side": "left"}, {"type": "title", "title": "すべてのクライアントを一つの場所で管理する"},
+            {"type": "illustration", "heading": "すべてのクライアントを一つの場所で管理する", "body": body, "src": lamp, "side": "left"}, {"type": "quote", "quote": "See acme.example.com/pricing-and-plans today"}]
+    ctx = browser.new_context(java_script_enabled=False)
+    page = ctx.new_page()
+    try:
+        for name, size in (("wide", "1920x1080"), ("tall", "1080x1920"), ("square", "1080x1080"), ("portrait", "1080x1350")):
+            d, (w, h) = os.path.join(tmp, "shape-" + name), map(int, size.split("x"))
+            spec = hf.write_specimen(d)
+            spec["format"] = size
+            spec["scenes"] = [s for s in spec["scenes"] if not s["id"].startswith(("in-", "out-", "change-"))]
+            if name != "wide":
+                spec["scenes"] += [{"id": f"full-{i}", "dur": 3, **s} for i, s in enumerate(full)]
+            with open(os.path.join(d, "film.json"), "w") as f:
+                json.dump(spec, f)
+            hf.compile_film(d)
+            with open(os.path.join(d, "index.html"), encoding="utf-8") as f:
+                html = f.read()
+            page.set_viewport_size({"width": w, "height": h})
+            for face, css in (("its own typeface", ""), ("a wide typeface", "#root * { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }")):
+                if css and name == "wide":
+                    continue
+                with open(os.path.join(d, "still.html"), "w", encoding="utf-8") as f:
+                    f.write(html.replace("</head>", f"<style>#root {{ width: {w}px !important; height: {h}px !important; }} {css}</style></head>"))
+                page.goto("file://" + os.path.join(d, "still.html"))
+                wrong = {s["id"]: got for s in spec["scenes"] if (got := page.evaluate(OUT_OF_PLACE, [w, h, s["id"]]))}
+                check(f"a film from a plan fits a {name} frame in {face}: {len(spec['scenes'])} scenes", not wrong, json.dumps(wrong)[:600])
+    finally:
+        ctx.close()
+
+
 def the_chosen_scene(browser, tmp, env):
     """SP.context() and SP.film.scene() name the scene the person chose: in a film just made from a storyboard, where nothing plays yet,
     in one that plays, and after going from one film to another."""
@@ -4214,6 +4280,7 @@ def main():
             in_a_small_window(browser, tmp, env)
             undo_on_a_hosted_one(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
+            films_in_every_shape(browser, tmp, env)
             the_chosen_scene(browser, tmp, env)
             packages_an_older_spliced_wrote(browser, tmp, env)
             changed_by_hand(browser, tmp, env)

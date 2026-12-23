@@ -141,7 +141,12 @@ function paint(main, d) {
     for (const i of items) {
       const [ic, word] = STATE[i.state] || STATE.off;
       const row = h(`<div class="set-row su-row s-${esc(i.state)}"><div><b>${esc(i.label)}</b><span>${rich(i.detail)}</span><span class="su-why">${rich(i.unlocks)}</span>${fixLine(i)}</div>
-        <span class="su-state">${icon(ic)}${word}</span></div>`);
+        <span class="su-state">${icon(ic)}${esc(i.word || word)}</span></div>`);
+      if (i.update) {   // the packages Remotion films render with (kitup.js): a button in place of the command
+        const b = window.KitUp.button(i.update);
+        if (b) $(".su-fix", row).replaceChildren(b);
+        window.KitUp.changed(() => { if (!row.isConnected) return false; render(main, "quiet"); return false; });
+      }
       if (i.key && i.state !== "ok") {   // a key it needs: paste it right here
         const k = keys.find((x) => x.id === i.key);
         if (k) $("div", row).append(window.ApiKeys.control(k, () => render(main, true)));
@@ -165,12 +170,12 @@ function paint(main, d) {
 async function render(main, again) {
   if (!again) main.innerHTML = `<div class="view-head"><h1>Setup</h1></div><div class="empty">Checking this machine…</div>`;
   try {
-    const r = await fetch(again ? "/api/doctor?fresh=1" : "/api/doctor", { cache: "no-store" });   // Check again asks every program afresh
+    const r = await fetch(again && again !== "quiet" ? "/api/doctor?fresh=1" : "/api/doctor", { cache: "no-store" });   // Check again asks every program afresh
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     keys = await window.ApiKeys.list().catch(() => []);
     if ((main.dataset.view || "setup") !== "setup") return;   // they moved on while the checks ran
     paint(main, await r.json());
-    if (again) window.crToast?.("Checked again");
+    if (again && again !== "quiet") window.crToast?.("Checked again");
   } catch (e) {
     main.innerHTML = `<div class="view-head"><h1>Setup</h1></div><div class="empty">Couldn't check this machine: ${esc(e.message)}.<br>From a terminal, <b>${esc(SP.cmd("doctor"))}</b> gives the same answer.</div>`;
   }

@@ -14,7 +14,7 @@ Standard library only: the server imports this to answer /api/doctor.
 """
 import json, os, shutil, subprocess, sys, time
 
-import connect, hfcli, paths, plugins, runners, skillset, updates
+import connect, hfcli, npmkit, paths, plugins, runners, skillset, updates
 import kit as film_kit
 
 LEVELS = [("browse", "Browse", "Open the app on what is already in the project"),
@@ -180,9 +180,11 @@ def check(fresh=False):
     engine = {   # state, detail, fix
         "ok": ("ok", f"Remotion in {where}/, {n_films} film{'' if n_films == 1 else 's'}", ""),
         "installing": ("missing", f"Remotion in {where}/: its packages are being installed now (since {str(pk.get('started', ''))[11:16]}). Check again in a minute", ""),
-        "failed": ("missing", f"Remotion in {where}/: installing its packages failed" + (f" ({pk['tail'][-1].strip()[:120]})" if pk.get("tail") else "") + f". The whole log: {pk.get('log')}", f"{paths.CLI} kit packages"),
+        "failed": ("missing", f"Remotion in {where}/: installing its packages failed. {pk.get('said') or (pk.get('tail') or [''])[-1].strip()[:120]}. The whole log: {pk.get('log')}", f"{paths.CLI} kit packages"),
         "missing": ("missing", f"{where}/ is there but its packages are not installed. Opening the project in Spliced installs them", f"{paths.CLI} kit packages"),
         "no-npm": ("missing", f"{where}/ is there but its packages are not installed, and npm comes with Node.js", f"Install Node.js, then {paths.CLI} kit packages"),
+        "older": ("ok", f"Remotion in {where}/, {n_films} film{'' if n_films == 1 else 's'}", ""),
+        "left": ("missing", f"{where}/ is there but its packages are not installed. {pk.get('why')}, so installing them is yours", npmkit.by_hand()),
         "none": ("off", "None yet. `kit install` brings Spliced's film kit and its packages (Remotion, React, three.js)", f"{paths.CLI} kit install"),
     }[pk["state"]]
     if hf and pk["state"] == "none":
@@ -191,17 +193,24 @@ def check(fresh=False):
         engine = (engine[0], f"{engine[1]}. {film_kit.LICENCE}. HyperFrames is the open-source alternative", engine[2])
     add("engine", "make", "Remotion, the other engine" if hf else "A render engine in the project", engine[0], engine[1],
         "Studio: your film beside its references, rendered beat by beat" + (", for films made in Remotion" if hf else ""), engine[2], optional=hf)
-    old = film_kit.remotion_behind()
-    if old:   # the project's own Remotion, older than the kit's: said, never upgraded for them
-        add("remotion-version", "make", "Remotion's version", "off",
-            f"{old['project']}, {old['where']}: older than the {old['kit']} Spliced's film kit brings, so its films render with an older Chrome",
-            "A newer Chrome for Remotion films. Spliced leaves your package.json as it is", old["fix"], optional=True)
+    up = npmkit.state()   # the packages and the kit's files, older than this Spliced's: the app has a button for it (`update`)
+    if up["kind"] in ("offer", "lock", "left", "working", "failed"):
+        words = {"offer": "Older", "lock": "Not the lock's", "left": "Left alone", "working": "Updating", "failed": "Didn't finish"}[up["kind"]]
+        own = f"{paths.CLI} kit packages --update"
+        add("remotion-version", "make", "This project's packages", "off",
+            {"offer": f"Older than this Spliced's: {up.get('detail')}", "lock": f"Not the versions this project's lock file names: {up.get('detail')}",
+             "left": f"Older than this Spliced's: {up.get('detail')}. Left alone: {up.get('why')}", "working": f"Being updated now. {up.get('step')}",
+             "failed": f"The update didn't finish{'' if up.get('placed') else ', and nothing was changed'}. {up.get('said')}"}[up["kind"]]
+            + (f". Changed by hand, so kept: {', '.join(up['edited'])}" if up.get("edited") else ""),
+            "A newer Remotion renders with a newer Chrome, and the film kit's newer moves need it. A new render of an older film can look slightly different",
+            {"left": "They are yours to change, in " + where + "/package.json", "working": "It takes a minute or two"}.get(up["kind"], own), optional=True)
+        items[-1].update(word=words, update=up["kind"])
     ks = film_kit.status()
     add("kit", "make", "Spliced's film kit", "ok" if ks["installed"] and ks["current"] else "missing" if ks["installed"] else "off",
         (f"Version {ks['version']}, current" if ks["current"] else f"Version {ks['version']}: {len(ks['stale']) + len(ks['missing'])} file(s) older than this Spliced")
         + (f"; changed by hand: {', '.join(ks['edited'][:3])}" if ks["edited"] else "") if ks["installed"] else "Not installed" + (" (it is for Remotion films)" if hf else ""),
         "Motion profiles, the moves in Systems, the craft and sound recipes, UI sounds, and example films to start from",
-        f"{paths.CLI} kit update" if ks["installed"] else f"{paths.CLI} kit engine remotion, then {paths.CLI} kit install" if hf else f"{paths.CLI} kit install", optional=True)
+        (own if up["kind"] in ("offer", "failed", "working") else f"{paths.CLI} kit update") if ks["installed"] else f"{paths.CLI} kit engine remotion, then {paths.CLI} kit install" if hf else f"{paths.CLI} kit install", optional=True)
 
     # the product's real code: what a film's UI is rebuilt from (hosted: not asked of this machine)
     if not far:

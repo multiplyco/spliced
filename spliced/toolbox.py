@@ -130,6 +130,7 @@ import folder
 import folders
 import profiles
 import doctor
+import npmkit
 import apikeys
 import signin
 import analytics
@@ -428,6 +429,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, analytics.status(paths.CONFIG))
         if url.path == "/api/doctor":  # what this machine and project can do now (the Setup view; spliced doctor)
             return self._json(200, doctor.check(fresh="fresh=1" in url.query))
+        if url.path == "/api/kit":  # are the packages Remotion films render with what this Spliced ships (npmkit.py; the notice and Setup's button)
+            return self._json(200, npmkit.state())
         if url.path == "/api/projects":  # the projects this person has opened, for the sidebar's menu (projects.py)
             return self._json(200, {"current": ROOT, "projects": [{**p, "here": os.path.realpath(p["root"]) == os.path.realpath(ROOT)} for p in projects.recent()]})
         if url.path == "/api/skills":  # the project's skills, Spliced's own first (skillstore.py; Settings, Skills)
@@ -1244,6 +1247,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             except OSError as e:
                 return self._json(500, {"error": str(e)})
             return self._json(200, {"ok": True, "path": paths.rel(target)})
+        if self.path == "/api/kit":   # the person's answer: {do: "update"} (npmkit.py, in a process of its own) or {do: "later"}
+            if not person.clicked(self):
+                return self._json(403, {"error": "Updating a project's packages is the person's own: in their own browser or in the app"})
+            if body.get("do") == "later":
+                npmkit.later()
+            elif body.get("do") != "update":
+                return self._json(400, {"error": "do: update or later"})
+            elif npmkit.state()["kind"] in ("offer", "lock", "failed"):   # (not one that is running, or a project it leaves alone)
+                npmkit.start("update")
+            return self._json(200, npmkit.state())
         if self.path == "/api/focus":
             target = str(body.get("target") or "")
             if not target.startswith("#/"):
@@ -1507,6 +1520,18 @@ def watch_asks():
             last = now
             with LOCK:
                 publish({"type": "asks"})
+
+
+def watch_kit():
+    """The packages Remotion films render with: a step of an install or an update, or a package.json or lock that git brought."""
+    files, last = [npmkit.JOB, npmkit.LOCK, npmkit.PACKAGE, npmkit.ASKED], None
+    while True:
+        now = _mtimes(files)
+        if last is not None and now != last:
+            with LOCK:
+                publish({"type": "kit"})
+        last = now
+        time.sleep(1)
 
 
 def unread():
@@ -1910,11 +1935,10 @@ if __name__ == "__main__":
         except (paths.Unreadable, paths.LeadsOut) as e:   # (the boards are still where an older Spliced kept them)
             print(f"Spliced: {e}", file=sys.stderr, flush=True)
     if not restarted and not running():   # a fresh clone or worktree: its films can't render until remotion/ has its packages
-        import kit
-        if kit.packages()["state"] == "missing":
-            kit.install_packages(background=True)
+        npmkit.on_open()
     threading.Thread(target=watch_file, daemon=True).start()
     threading.Thread(target=watch_unread, daemon=True).start()
+    threading.Thread(target=watch_kit, daemon=True).start()
     threading.Thread(target=watch_family, daemon=True).start()
     threading.Thread(target=watch_uploads, daemon=True).start()
     threading.Thread(target=watch_asks, daemon=True).start()

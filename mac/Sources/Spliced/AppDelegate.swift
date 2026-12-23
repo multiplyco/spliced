@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             NSApp.dockTile.badgeLabel = n > 0 ? String(n) : nil
         }
         Notifier.onOpen = { [weak self] path in self?.open(URL(fileURLWithPath: path)) }
+        Work.show = Waiting.show
         _ = Engine.environment   // the login shell's PATH, once, before the first project needs it
         if launchedWithFolders { return }
         let again = Projects.reopen ? Projects.openAtQuit.filter(Projects.isProject) : []
@@ -112,12 +113,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     private func ask(_ url: URL, then go: @escaping () -> Void) {
         guard Gate.keeps else { return go() }
         let cmd = Engine.command
-        DispatchQueue.global(qos: .userInitiated).async {
-            let no = Gate.why(cmd, url)
-            DispatchQueue.main.async { [weak self] in
-                guard let no else { return go() }
-                self?.refuse(no, url)
-            }
+        Work.start("Opening “\(url.lastPathComponent)”…", { Gate.why(cmd, url) }) { [weak self] no in
+            guard let no else { return go() }
+            self?.refuse(no, url)
         }
     }
 
@@ -181,11 +179,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     private func initAndOpen(_ url: URL, replacing old: ProjectWindowController? = nil) {
         guard let cmd = Engine.command else { return fail("Spliced's engine is missing from this copy of the app.") }
-        do {
-            let r = try Engine.run(cmd, ["init", url.path])
-            if r.status != 0 || !Projects.isProject(url) { return fail(r.output) }
-            open(url, replacing: old)
-        } catch { fail(error.localizedDescription) }
+        Work.start("Making “\(url.lastPathComponent)”…", { Work.make(cmd, url) }) { [weak self] why in
+            if let why { self?.fail(why) } else { self?.open(url, replacing: old) }
+        }
     }
 
     private func fail(_ why: String) {
@@ -231,10 +227,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             .split(separator: " ").joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
         guard !clean.isEmpty else { return }
         guard let cmd = Engine.command else { return fail("Spliced's engine is missing from this copy of the app.") }
-        let place = Gate.place(cmd, clean)
-        guard let url = place.folder else { return fail(place.why) }
-        do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) } catch { return fail(error.localizedDescription) }
-        initAndOpen(url, replacing: old)
+        Work.start("Making “\(clean)”…", { Work.new(cmd, clean) }) { [weak self] made in
+            if let url = made.folder { self?.open(url, replacing: old) } else { self?.fail(made.why) }
+        }
     }
 
     @objc func openProject(_ sender: Any?) { chooseProject() }

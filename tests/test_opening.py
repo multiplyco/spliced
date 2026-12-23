@@ -77,6 +77,13 @@ class Opening(unittest.TestCase):
             self.assertEqual((code, "couldn't be told" in out, "Traceback" in out), (1, True, False), out)
         self.assertTrue(self.check(self.mine, STANDIN_MAY_OPEN="true")["ok"], "True is a yes, as None is")
 
+    def test_a_command_the_person_stops_ends_quietly(self):
+        new = os.path.join(self.lib, "New")
+        for args in ((self.mine, "board", "boards"), (None, "init", new), (None, "projects", "check", self.mine, "--json")):
+            code, out = cli(*args, **{**self.on, "STANDIN_MAY_OPEN": "stopped"})
+            self.assertEqual((code, [x for x in out.splitlines() if "was left out: its command" not in x]), (130, []), args)
+        self.assertFalse(os.path.exists(new))
+
     def test_a_plugins_words_are_only_words(self):
         got = self.check(self.mine, STANDIN_MAY_OPEN="colours")
         self.assertEqual((got["title"], got["said"], got["label"]), ("[31mNo", "Not here]0;x today. Try another.", "Go"))
@@ -197,14 +204,31 @@ class Opening(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "darwin" and shutil.which("swiftc"), "the Mac app's own code, on a Mac")
 class MacApp(unittest.TestCase):
-    MAIN = """import Foundation
+    MAIN = r"""import Foundation
 let cmd = URL(fileURLWithPath: CommandLine.arguments[1])
+if CommandLine.arguments.last == "new" {
+    Work.limit = 2
+    var done = false, last = Date(), longest = 0.0
+    let beat = Timer(timeInterval: 0.02, repeats: true) { _ in longest = max(longest, Date().timeIntervalSince(last)); last = Date() }
+    RunLoop.main.add(beat, forMode: .common)
+    Work.show = { say in print("shows", say, Thread.isMainThread); return { print("hides", Thread.isMainThread) } }
+    last = Date()
+    let moment = Double(CommandLine.arguments[3])!, past = Date().addingTimeInterval(moment < 10 ? moment + 0.2 : 0)
+    Work.start("Making it", after: moment, { Work.new(cmd, "Acme") }) { made in
+        print(made.folder?.path ?? made.why, Thread.isMainThread)
+        done = true
+    }
+    while !done { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) } while Date() < past
+    print(longest < 0.8 ? "went on" : "stood still for \(longest) s")
+    exit(0)
+}
 if CommandLine.arguments.count > 3 { Gate.limit = 1.5 }
 let no = Gate.why(cmd, URL(fileURLWithPath: CommandLine.arguments[2]))
 print(Gate.keeps, no.map { [$0.title, $0.said, $0.instead?.path ?? "-", $0.label].joined(separator: "|") } ?? "opens")
 let at = Gate.place(cmd, "Acme")
 print(at.folder?.path ?? at.why)
-print(no.map { Gate.buttons($0, there: true).map(\\.title).joined(separator: "|") } ?? "-", Gate.why(nil, cmd) == Gate.unsaid)
+print(no.map { Gate.buttons($0, there: true).map(\.title).joined(separator: "|") } ?? "-", Gate.why(nil, cmd) == Gate.unsaid)
 """
     UNSAID = "couldn't tell whether this folder may be opened"
 
@@ -216,7 +240,7 @@ print(no.map { Gate.buttons($0, there: true).map(\\.title).joined(separator: "|"
             f.write(cls.MAIN)
         src = os.path.join(support.REPO, "mac", "Sources", "Spliced")
         cls.exe = os.path.join(cls.top, "gate")
-        subprocess.run(["swiftc", "-o", cls.exe, os.path.join(cls.top, "main.swift"), os.path.join(src, "Gate.swift"), os.path.join(src, "Engine.swift")], check=True, timeout=300)
+        subprocess.run(["swiftc", "-o", cls.exe, os.path.join(cls.top, "main.swift"), *(os.path.join(src, f"{x}.swift") for x in ("Gate", "Engine", "Work"))], check=True, timeout=300)
 
     def app(self, key):
         """The gate in an app of its own, with this in its Info.plist."""
@@ -227,8 +251,8 @@ print(no.map { Gate.buttons($0, there: true).map(\\.title).joined(separator: "|"
         return shutil.copy(self.exe, os.path.join(d, "Contents", "MacOS", "gate"))
 
     def run_(self, exe, engine, *more, **extra):
-        root = support.project(self)
-        cmd = os.path.join(os.path.dirname(root), "spliced")
+        root = self.root = support.project(self)
+        cmd = os.path.join(os.path.dirname(root), "engine")   # (not "spliced": ~/Spliced is the same name on a Mac)
         with open(cmd, "w") as f:
             f.write("#!/bin/sh\n" + engine)
         os.chmod(cmd, 0o755)
@@ -271,6 +295,29 @@ print(no.map { Gate.buttons($0, there: true).map(\\.title).joined(separator: "|"
         for pid in left:
             with self.assertRaises(ProcessLookupError, msg="nothing it started is left"):
                 os.kill(pid, 0)
+
+    def test_a_new_workspace_is_made_beside_the_app(self):
+        exe, pids = self.app({}), os.path.join(self.top, "making")
+        said = lambda: os.path.join(os.path.dirname(self.root), "Spliced", "Acme")
+        self.assertEqual(self.run_(exe, self.REAL, "60", "new"), ["~/Spliced/Acme true", "went on"], "one that is soon done shows nothing")
+        self.assertTrue(os.path.isfile(os.path.join(said(), "spliced.json")))
+        place = "case \"$1\" in --version) exit 0;; projects) echo \"{\\\"folder\\\": \\\"$HOME/Spliced/Acme\\\"}\"; exit 0;; esac\n"
+        got = self.run_(exe, place + f"echo $$ >> '{pids}'; exec sleep 300\n", "0.3", "new")
+        self.assertEqual((got[:2], "didn't answer in time" in got[2], got[3:]), (["shows Making it true", "hides true"], True, ["went on"]), got)
+        self.assertFalse(os.path.exists(said()), "nothing half made is left")
+        with open(pids) as f, self.assertRaises(ProcessLookupError):
+            os.kill(int(f.read()), 0)
+        self.assertEqual(self.run_(exe, place + "echo No room; echo x > \"$2/theirs\"; exit 1\n", "2", "new"), ["No room", " true", "went on"], "nor when its moment comes after it is done")
+        self.assertEqual(os.listdir(said()), ["theirs"], "a folder with something in it stays")
+        self.assertIn("without saying why", self.run_(exe, place + "exit 0\n", "60", "new")[0], "no project was made, whatever it says")
+
+    def test_the_app_never_waits_for_the_engine_itself(self):
+        with open(os.path.join(support.REPO, "mac", "Sources", "Spliced", "AppDelegate.swift")) as f:
+            code = f.read()
+        self.assertEqual(re.findall(r"Engine\.(?:run|version)\(", code), [])
+        calls = re.findall(r".*(?:Gate\.(?:why|place|prepare)|Work\.(?:make|new))\(.*", code)
+        self.assertEqual((len(calls), [x for x in calls if not re.search(r"Work\.start\(.*, \{ (?:Gate|Work)\.\w+\(.*\) \}\) \{", x)]), (3, []))
+        self.assertIn("Work.show = Waiting.show", code)
 
     def test_every_way_in_goes_through_the_question(self):
         with open(os.path.join(support.REPO, "mac", "Sources", "Spliced", "AppDelegate.swift")) as f:

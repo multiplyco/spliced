@@ -59,7 +59,7 @@ enum Gate {
 
     /// The first run of an engine may fetch a Python, which takes as long as it takes and must not be cut off by the question's limit.
     /// No plug-in is loaded for it, so nothing of a host's can hold it up.
-    private static func prepare(_ cmd: URL) {
+    static func prepare(_ cmd: URL) {
         line.sync {
             if ready.contains(cmd) { return }
             if (try? Engine.run(cmd, ["--version"], limit: 300, adding: ["SPLICED_NO_PLUGINS": "1"]))?.status == 0 { ready.insert(cmd) }

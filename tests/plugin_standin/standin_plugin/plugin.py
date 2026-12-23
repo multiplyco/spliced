@@ -149,6 +149,8 @@ def _may_open(info):
         raise RuntimeError("the stand-in can't tell")
     if how == "leaves":
         sys.exit(0)
+    if how == "stopped":
+        raise KeyboardInterrupt
     if how == "unsayable":
         raise type("Odd", (Exception,), {"__str__": lambda self: 1 / 0})()
     if how in ("true", "false", "number"):

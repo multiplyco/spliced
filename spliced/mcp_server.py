@@ -748,10 +748,10 @@ TOOLS = [
         "confirm": {"type": "boolean", "description": "true asks the person, in Spliced. false only says what would go"}}, ["film", "confirm"])),
     ("reference_restore", reference_restore, "Put back a reference film removed from the library (the newest removal of it), with its scenes.",
      S({"film": {"type": "string", "description": "The removed film's slug"}}, ["film"])),
-    ("trash", trash_tool, "What was deleted in this project and can be put back (films, storyboards, collections, uploads, reference films, profiles, skills), "
+    ("trash", trash_tool, "What was deleted in this project and can be put back (films, storyboards, collections, uploads, reference films, profiles, skills), or was replaced by a plug-in, "
      "newest first, with the id, size, and when and by whom. Emptying it is the person's own, in the app's Settings.", S()),
     ("trash_restore", trash_restore, "Put something deleted back where it was. A film brings its storyboard and its places in collections along. It never writes over "
-     "anything: when its name is taken again it says so.",
+     "anything: when its name is taken again it says so. A replaced file is swapped with the one there now, which goes to the trash.",
      S({"what": {"type": "string", "description": "Its id in the trash, or its name (the newest of that name)"}}, ["what"])),
     ("film_kit", film_kit, "The film kit in the project's remotion/ folder (the motion library, specimens, craft and sound docs, UI sounds). status: installed and current? "
      "install / update: put this Spliced's kit in (files changed by hand are left alone and listed) and start installing its packages "

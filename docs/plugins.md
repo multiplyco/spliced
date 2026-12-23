@@ -40,6 +40,9 @@ Every name below is optional. Spliced's own modules are importable by their plai
 | `feedback()` | What a report from Share feedback says about who sent it: `{"details": {"Account": "...", "Edition": "..."}, "from": "an email address"}`. The details go with every report and the sheet shows them first; `from` is where an answer goes, in place of the email field |
 | `missing_media(path)` | What the plug-in knows of a picture, clip or sound the project names that isn't on this machine, such as a reference film's video kept somewhere else (`path` is the project path, `reference/Film.mp4`). `None` when it knows nothing of it; else `{"said": "who added it and what to do", "can_bring": True, "size": 24000000, "from": "Acme's library"}`. Asked only when the app can't play a file. Below |
 | `bring_media(path, progress)` | Bring that file into the project at `path`, calling `progress(done, total)` in bytes as it comes. Raise with a sentence when it can't. Run by Spliced in a thread of its own, one per file, only after `missing_media` said `can_bring` |
+| `trash_place(path)` | Whether a file, by its project path, is one of the plug-in's own places: `True`, or it is neither kept nor put back. [Before you replace something](#before-you-replace-something) |
+| `trash_values(name, data=None)` | Read (`data` is `None`) or write values that aren't a file of their own, when they are swapped back from the trash. Same section |
+| `trash_restoring(entry, put)` | Around the restore of something the plug-in kept: hold a lock, call `put()`, then do what follows. Same section |
 | `allows(capability)` | Whether something Spliced offers may be used here: `"stock"` (pictures and footage from the free libraries), `"voice"` (a voice made by a service), `"keys"` (a person's own service keys; below), `"prices"` (what generated media costs: `False` and `spliced make` says, records and stops for no cost, below), `"delete"` (deleting: `False` takes **Delete film…** out of the menus, and `spliced film delete` and its route refuse, and so do the commands that delete a board, a collection, a reference film, an upload or a profile: `board delete`, `board apply` with a `board.delete` or `collection.delete` operation (the AI's `board_edit` tool too), `board bring --replace`, `reference remove`, `uploads rm` and `profile remove`), `"folder"` (`False` takes **Open the film's folder** out of the Studio card menu, the film's ⋯ menu and ⌘K) or `"finder"` (`False` takes **Show the render in Finder** out of those menus; Export still shows the file it saved). `"folder"` and `"finder"` change only the page. `False` turns it off: `spliced stock` and the `/api/stock/` routes refuse with a sentence, the Assets view searches only the project's own files, Settings and Setup don't offer its keys, and `spliced voice record` (and `voice file` of a read that isn't `--source recording`) refuses. With no plug-in, or a capability it doesn't know, everything is allowed. Asked each time, so the answer may change while Spliced runs. Below |
 | `rendered(path, info)` | A render has finished. Below |
 | `verify(request)` | Hosted mode only (`SPLICED_HOSTED=1`): whether a request to the app or the film preview may be answered, in place of the localhost check. Returns who sent it (`{"name": "Ada", ...}`) or `None`. Below |
@@ -173,6 +176,50 @@ Return a sentence to refuse it ("Your team's budget for pictures is used up this
 
 When a video won't play (a reference film's page, a scene, a film in Studio), the app asks the server whether the file is there (`GET /api/media?file=<path>`). With no plug-in, a missing file is said in a sentence: the video isn't on this Mac, and where it belongs. A plug-in with `missing_media` adds what it knows (who added the film, where its video is kept) and, with `can_bring`, the app asks for it at once (`POST /api/media`): Spliced runs `bring_media` in the background and the player shows how far it has come, then plays it. A failure is said with the plug-in's sentence, and the player offers to try again. Nothing is brought unless someone opens that file.
 
+## Before you replace something
+
+A plug-in that writes over a file the person may have changed (a copy that comes from somewhere else, say) keeps theirs in the [trash](trash.md) first:
+
+```python
+import trash
+
+try:
+    kept = trash.keep("acme", "shared/notes.md", "Notes", by="Ada")   # your entry point's name, the project path, a plain title, who
+except trash.Refused as e:
+    return say(str(e))          # it couldn't be kept: replace nothing
+replace_the_file()
+offer_undo(kept["id"])          # POST /api/trash/<id>/restore
+```
+
+The trash gets a copy and the file stays where it is. The copy is made in pieces, of a file up to 500 MB. One that is bigger, a full disk or a file that changes meanwhile raises `trash.Refused`, with the file's size in its sentence, and leaves nothing behind.
+
+Restoring swaps: the file that is there now goes into the trash as a new entry, then the kept one takes its place in one step. The answer has the new entry's id in `replaced`, so an undo can be undone. It isn't there when the place was empty or held the same file. Keep a file twice and there are two entries, each with its own copy.
+
+`trash_place(path)` says which places are yours. It is asked when a file is kept and again when it goes back, since the trash's record is a file anyone can edit. Whatever it answers, Spliced keeps and puts back only plain files inside the project: never through a link, never in a hidden folder other than `.claude/skills/`, and never `spliced.json`. When a place isn't yours any more, the refusal says where the kept file is.
+
+For values that aren't a file of their own, such as a few keys of a settings file, call `trash.keep_values("acme", "team", "Team settings", {"look": "calm"}, by="Ada")`: a short name in lower case, and a table of up to 1 MB as JSON. Restoring calls `trash_values(name)` for the values as they are now, keeps those, then calls `trash_values(name, data)`:
+
+- `data` is `None` when you are asked to read. An empty table is a real value.
+- Write all of it or none. A key that isn't in `data` is unset.
+- Raise when the values can't be read or written: the restore is refused in your words.
+- `data` comes from a file in the project. Check it as you would any other.
+
+`trash_restoring(entry, put)` runs around every restore of what you kept, from your own Undo, from **Settings**, **Trash** and from `spliced trash restore`:
+
+```python
+def trash_restoring(entry, put):
+    # entry: {"id", "kind": "replaced" or "values", "name": the path or the values' name, "title", "by", "at", "size"}
+    with sync_lock():
+        put()                       # swaps them, and the entry leaves the trash. Returns {"replaced": id or None}
+        open_the_conflict_again(entry["name"])
+```
+
+Raise before `put()` and the restore is refused in your words, with the entry still in the trash. Raise after it and the restore stands, with your words said beside it. A hook that never calls `put()` restores nothing, and a second call is refused. Without the hook the restore just runs. In the app it runs in the request's own thread, and the server answers others meanwhile.
+
+What you keep takes room until the person empties the trash: each entry is as big as the file it is a copy of, and Settings, Trash shows the size of each and of all of it.
+
+One thing is kept or put back at a time, whichever process asks (the app, a command, a tool of the AI's). Another waits up to five seconds, then is refused with a sentence and nothing changes. So call `trash.keep` before you start to replace or inside `trash_restoring`, never from `trash_values`, which runs while the restore holds that turn. The turn is a lock on the file `.lock` in the trash's folder. Where it can't be had, because the disk can't lock a file or `.trash` is a link, keeping and restoring these are refused: nothing is replaced on a chance.
+
 ## Hosted mode
 
 A plug-in can serve Spliced to a team from a machine that isn't theirs: the host starts the server with `SPLICED_HOSTED=1`, puts a gateway in front that signs every request it forwards, and the plug-in checks the signature in `verify(request)`:
@@ -295,7 +342,7 @@ The right column can be hidden by the person; `SP.film.openTab(id)` shows it aga
 | Call | What it gives |
 | --- | --- |
 | `current()` | `{slug, title, engine, dir, profile, motion, duration, fps, render, version, scenes}`. `profile` is the look it is made in (`""` for none named, `"none"` for no profile); `render` the file on screen, or `"live"` for a film made in code playing from its code; `scenes` is `[{n, id, title, start, end, status, locked, building, refs, copy}]` |
-| `scene()` | The scene under the playhead, in the same form |
+| `scene()` | The scene under the playhead, in the same form. While nothing plays (a film not built yet), the scene the person chose |
 | `time()`, `stamp(t)` | The playhead in seconds; the exact time as the app copies it (film, scene, time, frame and version) |
 | `notes(which)` | The notes: `"open"` (default), `"waiting"` (saved, not handed to an AI yet), `"done"` or `"all"`. Each is `{id, n, t, end, frame, version, scene, x, y, what, note, by, at, sent, state, replies, done, done_in}`: `x` and `y` are the spot on the picture (0 to 1), `what` what the film's page said is there (when it did), `end` the end of a stretch, `state` one of `waiting`, `sent`, `partly`, `done` |
 | `notesPrompt(ids)` | The notes as one prompt for an AI, each at its exact place, with how to close it. All open notes, or only `ids` |

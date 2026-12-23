@@ -71,6 +71,20 @@ is imported when a command, the server or the MCP server needs it, and may defin
       Bring that file into the project, at that path: progress(done, total) in bytes as it comes (total may be None).
       Raises with a sentence when it can't. Run by the server in a thread of its own, one per file (bring.py), only
       after missing_media said can_bring. With no plug-in that answers, the app says the file isn't on this machine.
+  trash_place(path) -> bool
+      Whether a file (its project path, which need not be there) is one of the plug-in's own places. Needed for trash.keep(plugin,
+      path, title, by), which a plug-in calls before it replaces a file: the trash keeps a copy, and restoring it swaps the two
+      (keep.py). Asked when a file is kept and again when it goes back, only of the plug-in that kept it; anything but True refuses.
+  trash_values(name, data=None) -> dict
+      The same for values that aren't a file of their own (trash.keep_values(plugin, name, title, data, by)). With no data (None;
+      an empty table is data): the values as they are now. With data: make them exactly that, all or none of it; a key that isn't
+      in it is unset. An exception refuses, in its words. `data` comes from a file in the project: check it as such.
+  trash_restoring(entry, put)
+      Around the restore of something the plug-in kept, wherever the person asked for it: hold a lock, call put(), then do what
+      follows. entry is {id, kind ("replaced" or "values"), name (the path, or the values' name), title, by, at, size}. put()
+      swaps the two and takes the entry out of the trash, and returns {"replaced": the new entry's id, or None}. An exception
+      before put() refuses the restore in its words; after it, the restore stands and the words are said with it. With no
+      trash_restoring the restore just runs.
   allows(capability) -> bool
       Whether something Spliced offers may be used here: "stock" (pictures and footage from the free libraries:
       `spliced stock`, /api/stock/*, the Assets view's free-library search, their service keys), "voice" (a voice

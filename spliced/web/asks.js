@@ -47,7 +47,7 @@ function question(list, empty) {
     busy = true;
     buttons.forEach((b) => (b.disabled = true));
     try {
-      const j = await call("/api/asks/decide", { yes, things: list.map((x) => ({ kind: x.kind, name: x.name })) });
+      const j = await call("/api/asks/decide", { yes, client: SP.client, things: list.map((x) => ({ kind: x.kind, name: x.name })) });
       busy = false;
       paint(j.asks);
       if (yes) tell(j.done, empty);

@@ -202,6 +202,9 @@ class Kept(Base):
     def test_it_is_out_of_the_cache_and_out_of_git(self):
         self.delete("film", "delete", "demo")
         self.assertEqual(read(self.at(".trash", ".gitignore")), "*\n")
+        for x in self.kept():
+            self.assertRegex(x, r"-[0-9a-f]{4}-[0-9a-f]{4}$")
+            self.assertRegex(x, r"^\d{8}-\d{6}-[a-z]+-[a-z0-9._-]{1,60}-[0-9a-f]{4}$", "what a Spliced from before reads")
         shutil.rmtree(self.at(".cache"), ignore_errors=True)
         self.cli("trash", "restore", "demo")
         self.assertTrue(os.path.isfile(self.at("remotion", "src", "films", "demo", "storyboard.json")))
@@ -315,6 +318,16 @@ class Stopped(Base):
                            capture_output=True, text=True, env=self.env(), cwd=self.root, timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout
+
+    def test_an_id_that_is_taken_leaves_the_entry_that_has_it(self):
+        out = self.py("""
+import datetime
+long = trash._new_id(datetime.datetime.now(), "collection", "x" * 200)
+trash._new_id = lambda *x: "20260101-000000-board-same-0000-0000"
+trash.put("board", "one", "one", data={"board": 1})
+try: trash.put("board", "two", "two", data={"board": 2})
+except trash.Refused as e: print(json.dumps([bool(trash.ID.fullmatch(long)), [e["name"] for e in trash.entries()]]))""")
+        self.assertEqual(json.loads(out), [True, ["one"]])
 
     OTHER_DISK = ("real = os.rename\n"
                   "def rename(a, b, **k):\n"

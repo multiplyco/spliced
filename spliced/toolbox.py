@@ -113,7 +113,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "asks.py", "person.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -779,14 +779,15 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             self._json(202, {"asked": found, "summary": asks.asked(found, True) if found else "There is nothing to delete."})
         return True
 
-    def _changed(self, ops, by):
-        """Operations of Spliced's own on the state (what a deleted or a restored film changes). Call with LOCK held."""
+    def _changed(self, ops, by, tab=None):
+        """Operations of Spliced's own on the state (what a deleted or a restored film changes). Call with LOCK held. `tab`:
+        the open tab whose click this is, which says itself what it did (the others say who changed what)."""
         if not ops:
             return []
         new, _, summary, kept = trash.change(STATE[0], ops, by=by)
         ts.save(new)   # (first: when it can't be saved, what the app holds is still what is on disk)
         STATE[0] = new
-        publish({"type": "state", "rev": new["rev"], "by": by, "client": None, "summary": summary})
+        publish({"type": "state", "rev": new["rev"], "by": by, "client": None, "tab": tab, "summary": summary})
         return [e["id"] for e in kept]
 
     def _restore(self, tid, by):
@@ -1250,7 +1251,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             with LOCK:
                 publish({"type": "focus", "target": target, "by": self._by(body, "claude"), "note": body.get("note", "")})
             return self._json(200, {"ok": True})
-        if urlsplit(self.path).path == "/api/asks/decide":   # the person's answer to what an AI asked to delete: {yes, things: [{kind, name}], as the card showed them}
+        if urlsplit(self.path).path == "/api/asks/decide":   # the person's answer to what an AI asked to delete: {yes, things: [{kind, name}], as the card showed them, client: the tab}
             if not person.clicked(self):
                 return self._json(403, {"error": "Only the person answers this, in their own browser or in the app"})
             if not plugins.allows("delete"):
@@ -1263,7 +1264,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 paths.reload_folders()
                 shown = {(str(x.get("kind")), str(x.get("name"))) for x in shown if isinstance(x, dict)}
                 things = [(x["kind"], x["name"]) for x in asks.pending(STATE[0]) if (x["kind"], x["name"]) in shown]   # (both asked for and shown)
-                done = asks.do_all(things, by, lambda: STATE[0], lambda ops: self._changed(ops, by)) if body["yes"] else None
+                done = asks.do_all(things, by, lambda: STATE[0], lambda ops: self._changed(ops, by, body.get("client"))) if body["yes"] else None
                 asks.settle(things, body["yes"], by, done)
                 kinds = {x["kind"] for x in done or [] if not x.get("error")}
                 if "reference" in kinds:
@@ -1276,8 +1277,14 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         tm = re.fullmatch(r"/api/trash/([\w.-]+)/restore", urlsplit(self.path).path)
         if tm:   # one thing out of the trash and back where it was (trash.restore)
             try:
+                e, by = trash.entry(tm.group(1)), self._by(body, "browser")
+                if e and e["kind"] in trash.SWAPPED:   # (never the state's, and the plug-in may hold a lock of its own around it: without LOCK)
+                    r = trash.put_right(e["id"], None, None, by=by)
+                    with LOCK:
+                        publish({"type": "restored", "kind": r["kind"], "name": r["name"]})
+                    return self._json(200, {**r, "trash": trash.listing()})
                 with LOCK:
-                    return self._json(200, {**self._restore(tm.group(1), self._by(body, "browser")), "trash": trash.listing()})
+                    return self._json(200, {**self._restore(tm.group(1), by), "trash": trash.listing()})
             except (KeyError, ValueError, OSError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         if urlsplit(self.path).path == "/api/trash/empty":   # for good: the person's own click only, and only what they were shown
@@ -1344,7 +1351,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     paths.reload_folders()
                     by = self._by(None, "browser")
                     r = film.delete_film(fm.group(1), STATE[0], by=by, person=person.clicked(self))
-                    self._changed(r.pop("ops"), by)
+                    self._changed(r.pop("ops"), by, parse_qs(urlsplit(self.path).query).get("client", [None])[0])
                 return self._json(200, r)
             except KeyError as e:
                 return self._json(404, {"error": str(e).strip("'\"")})

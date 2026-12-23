@@ -1000,6 +1000,7 @@ def another_shape(browser, tmp, env):
     line = lambda: " ".join(page.inner_text(".fv-from").split())
 
     def ask(slug):
+        page.keyboard.press("Escape")   # (the last film's menu, still open, lies over the button in a small window)
         page.goto(f"{base}/app/#/studio/{slug}")
         page.wait_for_selector('.fv-tr [data-a="more"]', timeout=15000)
         page.wait_for_function("t => document.querySelector('.fv-vhead h1')?.textContent && location.hash.endsWith(t)", arg=slug, timeout=8000)
@@ -1062,6 +1063,9 @@ def another_shape(browser, tmp, env):
         page.wait_for_function("() => document.querySelector('.fv-from') && !document.querySelector('.fv-from [data-a=\"fit\"]')", timeout=15000)
         r = page.evaluate("() => { const b = document.querySelector('.fv-film .fv-frame').getBoundingClientRect(); return Math.round(100 * b.width / b.height) }")
         check("once it is fitted the line stops asking, and the picture has the new shape", abs(r - 56) <= 1 and "Still" not in line(), f"{r} {line()}")
+        said = page.evaluate("""async () => { const out = []; for (const x of [{ shape: ["tall"] }, { shape: { a: 1 } }, { title: 123 }, { title: { a: 1 } }, { from: ["launch"] }]) {
+          const r = await fetch("/api/productions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from: "launch", shape: "tall", ...x }) }); out.push([r.status, (await r.json()).error]); } return out; }""")
+        check("a shape or a title that isn't words is refused in a sentence", all(c == 400 and e.startswith(("a shape is one of", "A title is words", "Say which film")) for c, e in said), str(said))
         check("the films they are from are as they were", all(read(s, f) == t for s, fs in before.items() for f, t in fs.items()))
         check("no errors in another shape", not errs, "; ".join(errs[:3]))
     finally:

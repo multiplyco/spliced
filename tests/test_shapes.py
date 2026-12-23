@@ -202,6 +202,44 @@ os.rmdir(new)
 print(json.dumps([e, os.path.exists(os.path.join(base, "..", "out"))]))""")
         self.assertEqual(got, ["That title can't name a film", False])
 
+    def test_a_link_where_the_copy_would_go_is_left_alone(self):
+        self.plan(own=False)
+        outside = self.root + "-elsewhere"
+        os.makedirs(outside)
+        self.addCleanup(shutil.rmtree, outside, True)
+        for to in (outside, os.path.join(outside, "nothing-here")):
+            at = os.path.join(self.videos, "launch-film-tall")
+            os.symlink(to, at)
+            r = self.cli("shape", "launch", "tall")
+            self.assertIn("(launch-film-tall-2)", r.stdout, r.stderr)
+            self.assertEqual((os.readlink(at), os.listdir(outside)), (to, []))
+            os.remove(at)
+            shutil.rmtree(os.path.join(self.videos, "launch-film-tall-2"))
+
+    def test_only_words_name_a_film_a_shape_or_a_title(self):
+        self.plan(own=False)
+        got = self.py("""
+import mcp_server
+out = []
+for args in (("launch", ["tall"]), ("launch", {"a": 1}), ("launch", None), ("launch", "tall", 123), ("launch", "tall", {"a": 1}), ("launch", "tall", ["x"]), ("launch", "tall", False), (["launch"], "tall")):
+    try: out.append(shapes.another(*args)["slug"])
+    except ValueError as e: out.append(str(e))
+for a in ({"shape": ["tall"]}, {"title": {"a": 1}}, {"title": 0}, {"film": 7}):
+    try: out.append(str(mcp_server.film_shape({"film": "launch", "shape": "tall", **a})))
+    except mcp_server.Bad as e: out.append(str(e))
+print(json.dumps([out, sorted(os.listdir(film.VIDEOS_DIR))]))""")
+        for said, want in zip(got[0], ["a shape is one of"] * 3 + ["A title is words"] * 4 + ["Say which film"] + ["`shape` should be text", "`title` should be text", "`title` should be text", "`film` should be text"], strict=True):
+            self.assertIn(want, said)
+        self.assertEqual([x for x in got[1] if x.startswith("launch")], ["launch"])
+
+    def test_a_copy_names_its_film_as_it_is_called_now(self):
+        self.plan(own=False)
+        self.cli("shape", "launch", "tall")
+        self.cli("rename", "launch", "Acme Pay")
+        self.assertEqual(self.film("launch-film-tall")["made_from"]["title"], "Acme Pay")
+        self.put("launch/review.json", {"title": ["x"]})
+        self.assertEqual(self.film("launch-film-tall")["made_from"]["title"], "Launch film")
+
     def test_two_copies_at_once_get_two_names(self):
         self.plan(own=False)
         got = self.py("""
@@ -225,7 +263,7 @@ print(json.dumps(sorted(out)))""")
         got = self.py("""
 import collections
 U = collections.namedtuple("U", "total used free")
-with mock.patch.object(shapes.shutil, "disk_usage", lambda p: U(1, 1, 100 << 20)):
+with mock.patch.object(shapes.shutil, "disk_usage", lambda p: U(500e9, 1, 9e9)):
     o = shapes.options("launch")
     try: shapes.another("launch", "tall"); e = ""
     except ValueError as x: e = str(x)
@@ -233,8 +271,10 @@ full = OSError(28, "No space left on device")
 with mock.patch.object(shapes.shutil, "copyfileobj", side_effect=full):
     try: shapes.another("launch", "tall"); f = ""
     except ValueError as x: f = str(x)
-print(json.dumps([o["no"], e, f, sorted(x for x in os.listdir(film.VIDEOS_DIR) if x.startswith((".", "launch")))]))""")
+print(json.dumps([o["no"], e, f, sorted(x for x in os.listdir(film.VIDEOS_DIR) if x.startswith((".", "launch"))), [shapes._spare(x) for x in (10e9, 100e9, 4e12)]]))""")
         self.assertIn("Make room on it", got[0])
+        self.assertIn("has 9.0 GB left, of which Spliced keeps 10.0 GB free", got[0])
+        self.assertEqual(got[4], [2e9, 5e9, 10e9])
         self.assertEqual(got[0], got[1])
         self.assertIn("nothing was made", got[2])
         self.assertEqual(got[3], ["launch"])

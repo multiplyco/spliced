@@ -413,7 +413,10 @@ def film_rename(a):
 
 
 def film_shape(a):
-    return text(*run("film", "shape", need(a, "film", SLUG), need(a, "shape", "wide|tall|square|portrait"), *(["--title", str(a["title"])] if a.get("title") else [])))
+    for k in ("film", "shape", "title"):
+        if a.get(k) is not None and not isinstance(a[k], str):
+            raise Bad(f"`{k}` should be text, got {a[k]!r}")
+    return text(*run("film", "shape", need(a, "film", SLUG), need(a, "shape", "wide|tall|square|portrait"), *(["--title", a["title"]] if a.get("title") else [])))
 
 
 def reference_restore(a):

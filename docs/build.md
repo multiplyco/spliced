@@ -37,7 +37,7 @@ The **⋯** on a film's picture opens it, renames it, shows its render or its fo
 - The copy has the film's words, times, colours, sounds, borrowed scenes and the changes you made by hand. It starts with no notes, locks, approvals or renders.
 - A film made from a plan is laid out for the new shape at once. Look through each scene before you use it. A scene in it that is written as code is still the AI's to fit, and the line over the picture says so.
 - A film written as code keeps its old layout until your AI has fitted it. The line says **Still wide**, and **Copy the request** copies what to ask for. The line goes back to **Made from** once the film's pages have the new size.
-- The copy has its own files, so it takes as much room as the film without its renders. The sheet says how much, and says so when the disk hasn't got it.
+- The copy has its own files, so it takes as much room as the film without its renders. The sheet says how much, and says so when the disk hasn't got it: Spliced leaves a twentieth of the disk free, at least 2 GB and at most 10 GB.
 
 `spliced film shape <film> tall` does the same (`--title` names the copy). A Remotion film and a film made as a cut can't be copied this way.
 

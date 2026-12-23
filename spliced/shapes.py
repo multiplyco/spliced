@@ -17,7 +17,6 @@ import writefile
 
 SHAPES = {"wide": (16, 9), "tall": (9, 16), "square": (1, 1), "portrait": (4, 5)}
 SKIP = {"node_modules", "renders", "exports", "snapshots", "out", "__pycache__"}   # what a film makes, never what it is made of
-SPARE = 200 << 20      # bytes left free on the project's disk
 PIECE = 1 << 20
 SIZE = re.compile(r"([1-9]\d{1,4})x([1-9]\d{1,4})")
 
@@ -86,10 +85,16 @@ def _files(d):
     return out
 
 
+def _spare(total):
+    """The bytes a copy leaves free on a disk of this size: a twentieth of it, from 2 GB to 10 GB."""
+    return int(min(max(total / 20, 2e9), 10e9))
+
+
 def _room(base, size):
-    free = shutil.disk_usage(base).free
-    if size + SPARE > free:
-        raise ValueError(f"The copy needs {size_text(size)} and the project's disk has {size_text(free)} left. Make room on it, then try again")
+    disk = shutil.disk_usage(base)
+    if size + _spare(disk.total) > disk.free:
+        raise ValueError(f"The copy needs {size_text(size)}, and the project's disk has {size_text(disk.free)} left, of which Spliced keeps {size_text(_spare(disk.total))} free. "
+                         "Make room on it, then try again")
 
 
 def options(slug):
@@ -130,13 +135,17 @@ def _copy(d, to):
 def another(slug, shape, title=None):
     """Copy a film into another shape. Returns the new film (film.production). KeyError or ValueError says why nothing was made."""
     import film
-    if shape not in SHAPES:
+    if not isinstance(slug, str):
+        raise ValueError("Say which film to copy, by its name")
+    if not isinstance(shape, str) or shape not in SHAPES:
         raise ValueError(f"a shape is one of {', '.join(SHAPES)}")
+    if title is not None and not isinstance(title, str):
+        raise ValueError("A title is words: 1 to 120 characters")
     p, d = _why_not(slug)
     w, h = film.film_size(p)
     if name_of(w, h) == shape:
         raise ValueError(f"{p['title']} is {shape} already")
-    title = " ".join(str(title or "").split()) or _title(p["title"], shape)
+    title = " ".join((title or "").split()) or _title(p["title"], shape)
     if len(title) > 120 or not title.isprintable():
         raise ValueError("A title is 1 to 120 characters")
     size = "{}x{}".format(*size_of(shape, w, h))
@@ -179,14 +188,14 @@ def another(slug, shape, title=None):
 
 
 def _place(new, base, name):
-    """The finished copy under the first free name, never over anything that is there."""
+    """The finished copy under the first free name, never over anything that is there (a link counts, wherever it leads)."""
     import film
     base, slug, n = os.path.normpath(base), name, 2
     while True:
         to = os.path.normpath(os.path.join(base, slug))
         if not to.startswith(base + os.sep):
             raise ValueError("That title can't name a film")
-        if not film.taken(slug):
+        if not os.path.lexists(to) and not os.path.islink(os.path.join(film.VIDEOS_DIR, slug)) and not film.taken(slug):
             try:
                 os.mkdir(to)   # (never onto what is there; the name is ours from here, so two copies at once get two)
             except FileExistsError:
@@ -225,8 +234,11 @@ def state(d, slug, review, beats, html, spec):
     pages = [(b["id"], b["src"]) for b in beats if isinstance(b.get("src"), str) and "#" not in b["src"] and b["src"].endswith(".html")]
     old = [i for i, src in pages if os.path.realpath(os.path.join(d, src)).startswith(os.path.realpath(d) + os.sep)
            and _page_size(film._text(os.path.join(d, src))) not in ("", m["to"])]
-    out = {"film": m["film"], "title": _plain(m["title"]), "format": m["format"], "to": m["to"], "was": shape(m["format"]), "now": shape(m["to"]),
-           "here": m["film"] in film.hf_dirs(), "waits": not spec and _page_size(html) not in ("", m["to"]), "scenes": old}
+    there = film.hf_dirs().get(m["film"])
+    named = (film.load_json(os.path.join(there, "review.json")) or {}) if there else {}   # (its title as it is now: it may have been renamed since)
+    title = named.get("title") if isinstance(named, dict) and isinstance(named.get("title"), str) else ""
+    out = {"film": m["film"], "title": _plain(title) or _plain(m["title"]), "format": m["format"], "to": m["to"], "was": shape(m["format"]), "now": shape(m["to"]),
+           "here": there is not None, "waits": not spec and _page_size(html) not in ("", m["to"]), "scenes": old}
     return {**out, "ask": request(slug, out) if out["waits"] or old else ""}
 
 

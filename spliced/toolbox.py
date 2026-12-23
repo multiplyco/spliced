@@ -1035,7 +1035,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             # and one that changes meanwhile is seen.
             try:
                 paths.reload_folders()
-                return self._json(200, shapes.another(str(body["from"]), body.get("shape"), body.get("title")))
+                return self._json(200, shapes.another(body["from"], body.get("shape"), body.get("title")))
             except KeyError as e:
                 return self._json(404, {"error": str(e).strip("'\"")})
             except ValueError as e:

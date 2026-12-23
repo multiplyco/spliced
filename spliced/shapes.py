@@ -181,9 +181,11 @@ def another(slug, shape, title=None):
 def _place(new, base, name):
     """The finished copy under the first free name, never over anything that is there."""
     import film
-    slug, n = name, 2
+    base, slug, n = os.path.normpath(base), name, 2
     while True:
-        to = os.path.join(base, slug)
+        to = os.path.normpath(os.path.join(base, slug))
+        if not to.startswith(base + os.sep):
+            raise ValueError("That title can't name a film")
         if not film.taken(slug):
             try:
                 os.mkdir(to)   # (never onto what is there; the name is ours from here, so two copies at once get two)

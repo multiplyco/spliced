@@ -189,6 +189,19 @@ print(json.dumps(out))"""
         self.assertIn("was being changed while it was copied", self.py(code.replace("WHEN", "(2, 4)")))
         self.assertEqual(sorted(x for x in os.listdir(self.videos) if x.startswith(("launch", "."))), ["launch", "launch-film-tall"])
 
+    def test_a_copy_only_ever_lands_beside_the_film(self):
+        self.plan(own=False)
+        r = self.cli("shape", "launch", "tall", "--title", "../../Up and out")
+        self.assertIn("(up-and-out)", r.stdout)
+        got = self.py("""
+base, new = film.VIDEOS_DIR, os.path.join(film.VIDEOS_DIR, "x.tmp")
+os.mkdir(new)
+try: shapes._place(new, base, "../out"); e = ""
+except ValueError as x: e = str(x)
+os.rmdir(new)
+print(json.dumps([e, os.path.exists(os.path.join(base, "..", "out"))]))""")
+        self.assertEqual(got, ["That title can't name a film", False])
+
     def test_two_copies_at_once_get_two_names(self):
         self.plan(own=False)
         got = self.py("""

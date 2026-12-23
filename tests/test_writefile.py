@@ -325,6 +325,14 @@ class Writing(Base):
             with self.subTest(no.errorcode[code]):
                 self.assertIn("isn't locked and is yours to write in", self.refused(code))
 
+    def test_a_hosted_one_never_uses_the_temporary_folder(self):
+        self.home()
+        no = writefile.errno
+        with mock.patch.object(writefile, "_confined", lambda: True), mock.patch.dict(os.environ, {"SPLICED_HOSTED": "1"}):
+            for on, code in (("linux", no.EROFS), ("linux", no.EACCES), (sys.platform, no.EPERM)):
+                with self.subTest(f"{on} {no.errorcode[code]}"), mock.patch.object(sys, "platform", on):
+                    self.assertIn("isn't locked and is yours to write in", self.refused(code))
+
     @unittest.skipUnless(sys.platform == "darwin", "a Mac's own locks and rules")
     def test_a_folder_the_person_locked_is_said(self):
         _, rooms = self.home()

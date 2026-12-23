@@ -96,6 +96,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+      - name: How files are written, with a Mac's own locks and sandbox (the unit job runs on Linux)
+        run: uv run --no-project --python 3.12 python -W error -m unittest discover tests -p test_writefile.py -v
       - name: Build Spliced.app
         run: mac/build.sh --dmg
       - name: The engine inside the app runs on its own

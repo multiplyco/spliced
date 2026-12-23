@@ -6,6 +6,12 @@
   python3 scripts/token_bench.py --setup spliced --brief all --score                 cost and quality
   python3 scripts/token_bench.py --score-only .cache/token-bench/*/results.json --reviews 2   score earlier films
 
+One Spliced against another (a change to the guide or the kit), the same briefs and the same blind reviews:
+  git worktree add --detach .cache/old <commit>
+  python3 scripts/token_bench.py --setup spliced-code --checkout .cache/old --out .cache/token-bench/old --score --reviews 3
+  python3 scripts/token_bench.py --setup spliced-code --out .cache/token-bench/new --score --reviews 3
+  python3 scripts/token_bench.py --compare .cache/token-bench/old/results.json .cache/token-bench/new/results.json
+
 Quality, so a cheaper run can't hide a worse film: with --score (or --score-only on earlier runs) each rendered film
 is cut into a contact sheet (eight frames evenly spaced, tiled 4x2) and a separate headless session (--review-model,
 default opus) reads the sheet and the brief and scores it against RUBRIC: five criteria from 1 to 5 and an overall
@@ -95,10 +101,10 @@ def setup_upstream(scratch, skills_dir):
     return names
 
 
-def setup_spliced(scratch):
-    """Make the scratch folder a Spliced project with this checkout's skills, and put a `spliced` command for this
+def setup_spliced(scratch, repo=REPO):
+    """Make the scratch folder a Spliced project with this checkout's skills (or another's: repo), and put a `spliced` command for that
     checkout in scratch/.bench-bin (added to the session's PATH by run_brief). Nothing global is touched."""
-    cli = os.path.join(REPO, "spliced", "cli.py")
+    cli = os.path.join(repo, "spliced", "cli.py")
     env = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
     env["SPLICED_NO_UPDATE_CHECK"] = "1"
     for args in (["init", scratch, "--name", "Bench"], ["--project", scratch, "agents", "install"]):
@@ -326,9 +332,16 @@ def warm_cli(env):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def run_brief(name, brief, setup, skills_dir, model, out_dir, timeout, env):
+def keep_film(scratch, to):
+    """The film's own files, kept beside its render (its code can then be looked at, or tried in another shape)."""
+    films = os.path.join(scratch, "videos")
+    if os.path.isdir(films):
+        shutil.copytree(films, to, dirs_exist_ok=True, symlinks=True, ignore=shutil.ignore_patterns("renders", "node_modules", ".*"))
+
+
+def run_brief(name, brief, setup, skills_dir, model, out_dir, timeout, env, repo=REPO):
     scratch = tempfile.mkdtemp(prefix=f"token-bench-{name}-")
-    linked = setup_upstream(scratch, skills_dir) if setup == "upstream" else setup_spliced(scratch)
+    linked = setup_upstream(scratch, skills_dir) if setup == "upstream" else setup_spliced(scratch, repo)
     if setup in ("spliced", "spliced-code"):
         env = dict(env, PATH=os.path.join(scratch, ".bench-bin") + os.pathsep + env.get("PATH", ""))
     stream_path = os.path.join(out_dir, f"{name}.jsonl")
@@ -360,6 +373,7 @@ def run_brief(name, brief, setup, skills_dir, model, out_dir, timeout, env):
     render = check_render(os.path.join(scratch, "out.mp4"), brief["seconds"])
     if render["exists"] and render["bytes"]:
         shutil.copyfile(render["path"], os.path.join(out_dir, f"{name}.mp4"))
+    keep_film(scratch, os.path.join(out_dir, f"{name}-film"))
     return dict(brief=name, setup=setup, title=brief["title"], format=brief["format"], target_seconds=brief["seconds"],
                 status=status, exit_code=rc, ok=render["rendered"], render=render, scratch=scratch,
                 skills_linked=linked, wall_seconds=round(wall, 1), minutes=round(wall / 60, 1),
@@ -553,6 +567,26 @@ def quality_table(runs):
     return "\n".join(rows)
 
 
+def compare(old, new):
+    """Two results.json of the same briefs, old and new: each brief's mark, tokens and what was written, and the difference.
+    A brief that only one of them made, or that wasn't scored, says so and is in no mean."""
+    rows = ["| Brief | Mark, old | Mark, new | Difference | Reviews' spread | Tokens, old | Tokens, new | Written, old | Written, new |",
+            "| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |"]
+    a, b = ({r["brief"]: r for r in d["runs"]} for d in (old, new))
+    diffs = []
+    for k in dict.fromkeys([*a, *b]):
+        x, y = a.get(k), b.get(k)
+        qx, qy = ((r or {}).get("quality") or {} for r in (x, y))
+        mx, my = qx.get("overall"), qy.get("overall")
+        both = mx is not None and my is not None
+        if both:
+            diffs.append(my - mx)
+        rows.append(f"| {k} | {_num(mx)} | {_num(my)} | {f'{my - mx:+.1f}' if both else 'not both scored'} | {_num(qx.get('spread'))}, {_num(qy.get('spread'))} | "
+                    + " | ".join(_n(v) or "-" for v in ((x or {}).get("tokens", {}).get("total"), (y or {}).get("tokens", {}).get("total"), (x or {}).get("authored_bytes"), (y or {}).get("authored_bytes"))) + " |")
+    end = f"Mean difference over {len(diffs)} brief{'s' if len(diffs) != 1 else ''}: {sum(diffs) / len(diffs):+.2f} of 10" if diffs else "No brief was made and scored by both"
+    return "\n".join(rows) + f"\n\n{end}. A difference inside the reviews' spread says nothing either way: run it again."
+
+
 def _n(v):
     return "" if v is None else f"{v:,}"
 
@@ -579,6 +613,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--setup", choices=("upstream", "spliced", "spliced-code"), default="upstream")
     ap.add_argument("--brief", default="all", help="a brief's name in token_bench_briefs.json, or all")
+    ap.add_argument("--checkout", default=REPO, metavar="FOLDER", help="the Spliced a spliced setup runs on: another checkout (an older guide or kit); default this one")
+    ap.add_argument("--compare", metavar="RESULTS_JSON", nargs=2, help="the old run and the new one, brief by brief, and stop")
     ap.add_argument("--model", default=None, help="passed to claude --model; default: the session's default")
     ap.add_argument("--out", default=None, help="default .cache/token-bench/<timestamp>/ in the repo")
     ap.add_argument("--skills-dir", default=os.path.expanduser("~/.agents/skills"))
@@ -601,6 +637,12 @@ def main(argv=None):
         if any(r.get("quality") for r in runs):
             print("\n" + quality_table(runs))
         return 0
+    if a.compare:
+        print(compare(*(json.load(open(p)) for p in a.compare)))
+        return 0
+    repo = os.path.abspath(a.checkout)
+    if not os.path.isfile(os.path.join(repo, "spliced", "cli.py")):
+        raise SystemExit(f"no Spliced in {a.checkout} (--checkout)")
     briefs = load_briefs()
     if a.score or a.score_only:
         for tool in ("claude", "ffmpeg", "ffprobe"):
@@ -619,10 +661,10 @@ def main(argv=None):
     out_dir = os.path.abspath(a.out or os.path.join(REPO, ".cache", "token-bench", stamp))
     os.makedirs(out_dir, exist_ok=True)
     env = dict(os.environ, **QUIET)
-    results = {"setup": a.setup, "started": stamp, "model_asked": a.model, "hyperframes": HF,
+    results = {"setup": a.setup, "started": stamp, "model_asked": a.model, "hyperframes": HF, "checkout": repo,
                "hyperframes_version": warm_cli(env), "skills_dir": a.skills_dir, "runs": []}
     for n in names:
-        results["runs"].append(run_brief(n, briefs[n], a.setup, a.skills_dir, a.model, out_dir, a.timeout, env))
+        results["runs"].append(run_brief(n, briefs[n], a.setup, a.skills_dir, a.model, out_dir, a.timeout, env, repo))
         with open(os.path.join(out_dir, "results.json"), "w") as f:
             json.dump(results, f, indent=2)
         r = results["runs"][-1]

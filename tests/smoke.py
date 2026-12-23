@@ -432,6 +432,110 @@ def undo_on_a_hosted_one(browser, tmp, env):
         server.terminate(); server.wait(timeout=10); log.close()
 
 
+def packages_an_older_spliced_wrote(browser, tmp, env):
+    """A project whose Remotion packages an older Spliced wrote: the app asks once, updates them on the person's click with each step
+    said, says what went wrong with a way to try again, and Setup has the button and the reason when a project is left alone."""
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else os.environ.get("SHOTS")
+    root, top = os.path.join(tmp, "packages", "acme-films"), os.path.join(tmp, "packages")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    os.makedirs(os.path.join(top, "bin"))
+    support.fake_npm(os.path.join(top, "bin"))
+    says = os.path.join(top, "says")
+    pkg = os.path.join(root, "remotion", "package.json")
+
+    def npm(what):
+        with open(says, "w") as f:
+            f.write(what)
+    npm("")
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1", "PATH": os.path.join(top, "bin") + os.pathsep + env["PATH"], "FAKE_NPM_SAYS": says, "HOME": os.path.join(top, "home")}
+    os.makedirs(env["HOME"], mode=0o700)
+    kit = lambda *a: subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "kit", *a], capture_output=True, text=True, env=env, cwd=root, timeout=60)
+    kit("install", "--no-npm")
+    with open(pkg) as f:
+        new = f.read()
+    with open(pkg, "w") as f:
+        f.write(new.replace(json.loads(new)["dependencies"]["remotion"], "4.0.527"))
+    made = kit("packages")
+    check("a project an older Spliced made has its packages", made.returncode == 0, made.stdout + made.stderr)
+    port = free_port()
+    log = open(os.path.join(top, "server.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page.add_init_script("localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1')")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    bar = lambda: page.evaluate("() => document.querySelector('#kit-bar')?.innerText.replace(/\\s+/g, ' ') || ''")
+    row = lambda: page.evaluate("() => { const r = [...document.querySelectorAll('.su-row, .set-row')].find(r => r.innerText.startsWith(\"This project's packages\")); return r ? r.innerText.replace(/\\s+/g, ' ') : '' }")
+
+    def until(js, wait=15000):
+        try:
+            page.wait_for_function(js, timeout=wait)
+            return True
+        except Exception:
+            return False
+
+    def shot(name):
+        if shots:
+            page.wait_for_timeout(300)
+            page.screenshot(path=os.path.join(shots, f"packages-{name}.png"))
+    try:
+        for _ in range(300):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"http://localhost:{port}/app/#/scenes")
+        check("packages an older Spliced wrote are asked about", until("() => document.querySelector('#kit-bar .primary')"), bar())
+        page.evaluate("() => window.Welcome.open()")
+        check("under the welcome it waits", until("() => !document.querySelector('#kit-bar').checkVisibility()"), "")
+        page.evaluate("() => window.Welcome.close()")
+        check("and it is there once that closes", until("() => document.querySelector('#kit-bar').checkVisibility()"), "")
+        check("with what would move", bar().startswith("This project's packages need an update") and "Remotion 4.0.527 to " + json.loads(new)["dependencies"]["remotion"] in bar(), bar())
+        shot("ask")
+        page.click("#kit-bar .ghost")
+        check("Not now puts it away", until("() => !document.querySelector('#kit-bar')"), bar())
+        page.reload()
+        page.wait_for_selector("#main .card")
+        page.wait_for_timeout(600)
+        check("and it isn't asked again", bar() == "", bar())
+        page.goto(f"http://localhost:{port}/app/#/setup")
+        check("the button stays in Setup, in place of a command", until("() => [...document.querySelectorAll('.su-fix button')].some(b => b.innerText === 'Update packages')") and "kit packages" not in row(), row())
+        page.evaluate("() => [...document.querySelectorAll('.su-fix button')].find(b => b.innerText === 'Update packages').scrollIntoView({ block: 'center' })")
+        shot("setup")
+        npm("wait")
+        page.click(".su-fix button:text-is('Update packages')")
+        check("the click starts it, and each step is said", until("() => document.querySelector('#kit-bar.k-working')?.innerText.includes('Downloading the packages')"), bar())
+        check("in Setup too", until("() => [...document.querySelectorAll('.su-state')].some(s => s.innerText.trim() === 'Updating')"), row())
+        shot("working")
+        npm("fail")
+        check("one that fails says so, with a way to try again", until("() => document.querySelector('#kit-bar.k-failed .primary')?.innerText === 'Try again'") and "Check the connection" in bar(), bar())
+        shot("failed")
+        with open(pkg) as f:
+            check("and the project is as it was", '"4.0.527"' in f.read(), "")
+        npm("")
+        page.click("#kit-bar .primary")
+        check("tried again, it is done and said", until("() => !document.querySelector('#kit-bar') && [...document.querySelectorAll('.toast')].some(t => t.innerText.includes('up to date'))"), bar())
+        with open(pkg) as f:
+            check("with the versions this Spliced ships", f.read() == new, "")
+        check("and Setup has nothing left to say of it", until("() => !document.querySelector('#main').innerText.includes(\"This project's packages\")"), row())
+        with open(pkg, "w") as f:   # (a version no Spliced wrote)
+            f.write(new.replace(json.loads(new)["dependencies"]["remotion"], "4.0.400"))
+        os.remove(os.path.join(root, "remotion", "package-lock.json"))
+        shutil.rmtree(os.path.join(root, "remotion", "node_modules"))
+        kit("packages")
+        page.goto(f"http://localhost:{port}/app/#/films")
+        page.goto(f"http://localhost:{port}/app/#/setup")
+        page.wait_for_timeout(1500)
+        check("a project with versions of its own is left alone, with the reason and no button", until("() => [...document.querySelectorAll('.su-state')].some(s => s.innerText.trim() === 'Left alone')") and "versions of its own" in row() and bar() == "" and "Update packages" not in row(), row() + bar())
+        page.evaluate("() => [...document.querySelectorAll('.su-state')].find(s => s.innerText.trim() === 'Left alone').scrollIntoView({ block: 'center' })")
+        shot("left")
+        check("no errors while the packages are updated", not errs, "; ".join(errs[:3]))
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 def what_was_clicked(browser, tmp, env):
     """A click on a HyperFrames film playing live names what is under it, in the note and on the picture, before the note
     is saved: by film.json's fields in a planned film, by what the page says in one written as code. What the page
@@ -999,6 +1103,77 @@ def films_in_every_shape(browser, tmp, env):
                 tall_films_move(browser, d, spec, hf)
     finally:
         ctx.close()
+
+
+# A film written as code the way `film guide code` asks, measured at every tenth of a second: words off the frame or, once they have arrived, out of the
+# area for words; two lines over each other; type smaller than a phone reads.
+CODE_MOVES = """async () => { const out = new Set(), f = Spliced.frame(), box = (e) => e.getBoundingClientRect(), hosts = [...document.querySelectorAll("[data-composition-src]")];
+  for (const host of hosts) { const id = host.dataset.compositionId, tl = window.__timelines[id], dur = +host.dataset.duration, texts = [];
+    host.style.visibility = "visible";
+    for (const w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT); w.nextNode();) if (w.currentNode.data.trim() && !w.currentNode.parentElement.closest("style, script")) texts.push(w.currentNode.parentElement);
+    const lines = [...new Set(texts.map((e) => e.closest("h1, p, span, i, b, .label") || e))];
+    for (let t = 0; t <= dur; t += 0.1) { tl.seek(t, false); const rest = t > dur - 0.15, all = lines.map((e) => [e, box(e)]);
+      for (const [e, b] of all) { const in_ = rest ? f.safe : { left: 0, top: 0, right: 0, bottom: 0 }, name = id + ": " + e.textContent.trim().slice(0, 20);
+        if (b.left < in_.left - 1 || b.top < in_.top - 1 || b.right > f.w - in_.right + 1 || b.bottom > f.h - in_.bottom + 1) out.add((rest ? "out of the area for words, " : "off the frame, ") + name);
+        if (rest && parseFloat(getComputedStyle(e).fontSize) < f.minText - 0.5) out.add("too small, " + name); }
+      if (rest) all.forEach(([e, a], i) => all.slice(i + 1).forEach(([g, b]) => { if (!e.contains(g) && !g.contains(e) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) out.add(`over each other, ${id}: ${e.textContent.slice(0, 20)} and ${g.textContent.slice(0, 20)}`); })); }
+    host.style.visibility = "hidden"; }
+  return [...out]; }"""
+
+
+def a_code_film_in_every_shape(browser, tmp, env):
+    """A film written as code from the kit's own starting beat, and with two columns and three cards that have a rule for the
+    narrower shapes: the same code in four frames, played in the live preview with only the frame's size changed."""
+    root = os.path.join(tmp, "code-shapes")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    sys.path.insert(0, os.path.join(REPO, "spliced"))
+    import hfkit
+    beats = [{"id": "open", "length": 2, "heading": "See every order in one place", "line": "Globex keeps the whole day on one screen"},
+             {"id": "cols", "length": 2, "heading": "See every order", "line": "The whole day on one screen"}, {"id": "cards", "length": 2, "heading": "A quieter day", "line": ""}]
+    css = {"cols": """#root { display: grid; grid-template-columns: 42% 1fr; gap: calc(90 * var(--u)); align-items: center; }
+        #root .row { display: flex; justify-content: space-between; font-size: calc(46 * var(--u)); padding: calc(26 * var(--u)) 0; }
+        #root:not([data-shape="wide"]) { grid-template-columns: 1fr; align-content: center; }""",
+           "cards": """#root .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(44 * var(--u)); margin-top: calc(60 * var(--u)); font-size: calc(46 * var(--u)); }
+        #root:not([data-shape="wide"]) .three { grid-template-columns: 1fr; gap: calc(20 * var(--u)); }"""}
+    more = {"cols": "<div>" + "".join(f'<div class="row"><span>Order {n}</span><i>{s}</i></div>' for n, s in ((1042, "Packed"), (1043, "On its way"), (1044, "Delivered"))) + "</div>",
+            "cards": '<div class="three">' + "".join(f'<div class="label">{x}</div>' for x in ("Three tools fewer", "Forty minutes saved", "Six shops, one list")) + "</div>"}
+    shapes = {"wide": (1920, 1080), "tall": (1080, 1920), "square": (1080, 1080), "portrait": (1080, 1350)}
+    for name, (w, h) in shapes.items():
+        d = os.path.join(root, "videos", "code-" + name)
+        hfkit.write(d, {}, "none", "1920x1080", title="Globex tour", beats=beats)
+        for f in ["index.html"] + [f"compositions/{b['id']}.html" for b in beats]:
+            with open(os.path.join(d, f), encoding="utf-8") as fh:
+                text = fh.read()
+            b = f[13:-5]
+            if b in css:
+                text = text.replace("      </style>", css[b] + "\n      </style>").replace("      </div>\n      <script>", more[b] + "      </div>\n      <script>")
+                text = text.replace('<h1 id="title"></h1>\n        <p id="line"></p>', '<div><h1 id="title"></h1><p id="line"></p></div>')
+            text = text.replace('data-width="1920" data-height="1080"', f'data-width="{w}" data-height="{h}"').replace("width: 1920px; height: 1080px", f"width: {w}px; height: {h}px")
+            with open(os.path.join(d, f), "w", encoding="utf-8") as fh:
+                fh.write(text)
+    port, page, errs = free_port(), browser.new_page(), []
+    log = open(os.path.join(tmp, "code-shapes.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}, stdout=log, stderr=subprocess.STDOUT)
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    try:
+        for _ in range(300):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        with urllib.request.urlopen(f"http://localhost:{port}/api/boot.js", timeout=5) as r:
+            at = re.search(r'"preview": ?"([^"]+)"', r.read().decode()).group(1)
+        for name, (w, h) in shapes.items():
+            page.set_viewport_size({"width": w, "height": h})
+            page.goto(f"{at}videos/code-{name}/index.html")
+            page.wait_for_function("window.__timelines && ['open', 'cols', 'cards'].every((x) => window.__timelines[x])", timeout=15000)
+            got = page.evaluate("() => { const r = document.querySelector('[data-composition-src] > [data-composition-id]'); return [r.dataset.shape, getComputedStyle(r).paddingTop, getComputedStyle(r.querySelector('h1')).fontSize] }")
+            want = [name, {"wide": "97px", "square": "97px", "tall": "307px", "portrait": "108px"}[name], "108px"]
+            wrong = page.evaluate(CODE_MOVES)
+            check(f"the same code fits a {name} frame, all through its moves", got == want and not wrong and not errs, json.dumps([got, wrong, errs])[:600])
+    finally:
+        page.close()
+        server.terminate(); server.wait(10); log.close()
 
 
 def the_chosen_scene(browser, tmp, env):
@@ -4224,7 +4399,9 @@ def main():
             undo_on_a_hosted_one(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
             films_in_every_shape(browser, tmp, env)
+            a_code_film_in_every_shape(browser, tmp, env)
             the_chosen_scene(browser, tmp, env)
+            packages_an_older_spliced_wrote(browser, tmp, env)
             changed_by_hand(browser, tmp, env)
             code_changed_by_hand(browser, tmp, env)
             look_changed_by_hand(browser, tmp, env)

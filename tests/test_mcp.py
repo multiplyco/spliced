@@ -325,7 +325,7 @@ class Mcp(unittest.TestCase):
                 break
             time.sleep(0.25)
         self.assertIn("finished", text)
-        self.assertIn("Installing remotion/'s packages", text)
+        self.assertIn("installing remotion/'s packages", text)
         self.assertTrue(os.path.isdir(os.path.join(self.root, "remotion", "node_modules", "remotion")))
 
     def test_a_render_whose_install_fails_says_so_and_renders_nothing(self):

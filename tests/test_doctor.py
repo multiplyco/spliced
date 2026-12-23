@@ -48,42 +48,39 @@ class Doctor(unittest.TestCase):
             with open(os.path.join(rem, "node_modules", "remotion", "package.json"), "w") as f:
                 json.dump({"name": "remotion", "version": installed}, f)
 
-    def test_an_older_remotion_than_the_kits_is_said_with_the_command(self):
+    def test_packages_an_older_spliced_wrote_have_a_button(self):
         with open(os.path.join(support.TOOLS, "kit", "project", "package.json")) as f:
             kit = json.load(f)["dependencies"]["remotion"]
-        self.remotion(declared="4.0.400")
+        self.remotion(declared="4.0.527", installed="4.0.527")
         i = self.items()[1]["remotion-version"]
-        self.assertEqual((i["state"], i["optional"], i["level"]), ("off", True, "make"), "a nudge, not a fault")
-        self.assertEqual(i["detail"], f"4.0.400, in remotion/package.json: older than the {kit} Spliced's film kit brings, so its films render with an older Chrome")
-        self.assertEqual(i["fix"], f"cd remotion && npx remotion upgrade --version={kit} --skip-skills")
+        self.assertEqual((i["state"], i["optional"], i["level"], i["update"]), ("off", True, "make", "offer"), "a nudge, not a fault")
+        self.assertEqual(i["detail"], f"Older than this Spliced's: Remotion 4.0.527 to {kit}")
+        self.assertTrue(i["fix"].endswith("kit packages --update"), i["fix"])
         self.assertIn(i["fix"], self.doctor())
 
     def test_what_npm_installed_is_what_counts(self):
         with open(os.path.join(support.TOOLS, "kit", "project", "package.json")) as f:
             kit = json.load(f)["dependencies"]["remotion"]
-        cases = [   # (what the project has, the version said or None for no notice)
+        own = "left"
+        cases = [   # (what the project has, what is said of it or None for no notice)
             (dict(declared="^4.0", installed=kit), None),                   # a range npm resolved to the kit's: nothing to say
             (dict(declared="4.0.400", installed="99.0.0"), None),           # installed wins over what package.json asks for
-            (dict(declared="^4.0", installed="4.0.400"), "4.0.400, installed in remotion/"),
-            (dict(declared="^4.0.527", locked="4.0.400"), "4.0.400, pinned in remotion/package-lock.json"),
-            (dict(declared="^4.0.527", locked=kit), None),
-            (dict(declared="^4.0.400"), None),                              # a range with nothing installed or locked: npm decides
-            (dict(declared="4"), None),
-            (dict(declared="4.0.400", section="devDependencies"), "4.0.400, in remotion/package.json"),
-            (dict(declared=kit), None),
-            (dict(declared="99.0.0"), None),
-            (dict(declared="latest"), None),
+            (dict(declared="^4.0", installed="4.0.400"), own),              # a range is the person's own choice
+            (dict(declared="4.0.400", installed="4.0.400"), own),           # and so is a version no Spliced wrote
+            (dict(declared="4.0.400", section="devDependencies", installed="4.0.400"), own),
+            (dict(declared="4.0.527", installed="4.0.527", locked=kit), "lock"),   # another lock came in, with git: these aren't its packages
+            (dict(declared="4.0.527", locked="4.0.527"), None),             # nothing installed: that comes first, and has its own row
+            (dict(declared=kit, installed=kit), None),
+            (dict(declared="99.0.0", installed="99.0.0"), None),            # newer: never lowered
+            (dict(declared="latest", installed=kit), None),
             (dict(declared="4.0." + "9" * 5000), None),                     # too long to be a version: no crash
-            (dict(declared="4.0.400", installed="9" * 5000), "4.0.400, in remotion/package.json"),
             (dict(), None),                                                 # no package.json at all
         ]
         for setup, said in cases:
             self.remotion(**setup)
-            items = self.items()[1]
-            if said is None:
-                self.assertNotIn("remotion-version", items, setup if len(str(setup)) < 200 else "a long one")
-            else:
-                self.assertTrue(items["remotion-version"]["detail"].startswith(said + ":"), (setup, items["remotion-version"]["detail"]))
+            i = self.items()[1].get("remotion-version") or {}
+            self.assertEqual(i.get("update"), said, setup if len(str(setup)) < 200 else "a long one")
+            self.assertEqual("Left alone: This project has versions of its own" in i.get("detail", ""), said == own, i.get("detail"))
 
     def test_every_item_says_what_it_unlocks_and_how_to_get_it(self):
         d, items = self.items()

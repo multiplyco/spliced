@@ -70,17 +70,16 @@ class Kit(unittest.TestCase):
             json.dump(pkg, f, indent=2)
 
     def test_a_project_whose_remotion_is_older_than_the_kits_is_told_never_upgraded(self):
-        kit = self.kit_remotion()
-        self.assertEqual(self.cli("install", "--no-npm")[0], 0)
-        self.pin_remotion("4.0.400")
-        upgrade = f"cd remotion && npx remotion upgrade --version={kit} --skip-skills"
-        code, out = self.cli("update", "--no-npm")
-        self.assertEqual(code, 0, out)
-        self.assertIn(f"This project's Remotion is 4.0.400, older than the {kit} Spliced's film kit brings, so its films render "
-                      f"with an older Chrome. Spliced leaves it as it is; to bring it up to date: {upgrade}", out)
-        self.assertIn(upgrade, self.cli()[1], "kit status says it too")
-        with open(os.path.join(self.rem, "package.json")) as f:
-            self.assertEqual(json.load(f)["dependencies"]["remotion"], "4.0.400", "the project's package.json is left as it is")
+        for version, says in (("4.0.527", "press Update packages"), ("4.0.400", "Spliced leaves them alone: This project has versions of its own: ")):
+            self.assertEqual(self.cli("install", "--no-npm")[0], 0)
+            self.pin_remotion(version)
+            self.assertEqual(self.cli("packages")[0], 0)
+            for args in (("update",), ()):   # (`kit` alone is the status)
+                code, out = self.cli(*args)
+                self.assertEqual(code, 0, out)
+                self.assertIn(says.lower(), out.lower(), (version, args))
+            self.assertEqual(json.loads(self.read("package.json"))["dependencies"]["remotion"], version, "the project's package.json is left as it is")
+            shutil.rmtree(self.rem)
 
     def test_the_kits_remotion_or_a_newer_one_says_nothing(self):
         self.assertEqual(self.cli("install", "--no-npm")[0], 0)
@@ -88,12 +87,13 @@ class Kit(unittest.TestCase):
             self.pin_remotion(version)
             for args in (("update", "--no-npm"), ()):
                 code, out = self.cli(*args)
-                self.assertNotIn("npx remotion upgrade", out, f"{version}, kit {' '.join(args) or 'status'}")
+                self.assertNotIn("Update packages", out, f"{version}, kit {' '.join(args) or 'status'}")
 
     def test_install_puts_the_packages_in_too(self):
         code, out = self.cli("install")
         self.assertEqual(code, 0, out)
-        self.assertIn("npm install (stand-in)", out)                       # no lock yet: install, not ci
+        self.assertIn("npm ci (stand-in)", out)                            # no lock yet: the one the kit ships
+        self.assertEqual(json.loads(self.read("package-lock.json"))["packages"]["node_modules/remotion"]["version"], self.kit_remotion())
         self.assertIn("remotion.dev/license", out)                          # the licence is said every time
         self.assertTrue(os.path.isdir(os.path.join(self.rem, "node_modules", "remotion")))
         self.assertIn("Packages (Remotion, React, three.js): installed", self.cli()[1])

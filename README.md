@@ -178,6 +178,7 @@ Library: Moves, From the film kit), recipes for craft and sound, and a set of UI
 ```bash
 spliced kit install              # into remotion/, with its packages (Remotion, React) from npm
 spliced kit packages             # a clone without them: install them (opening the project in Spliced does it too)
+spliced kit packages --update    # bring them to what this Spliced ships (or Update packages, in the app)
 spliced kit starter              # the example film (Spliced's own introduction), to read, render and borrow from
 spliced kit update               # after updating Spliced: its files replaced with the new ones
 ```
@@ -353,10 +354,10 @@ When it says a pin is behind, the owner or whoever releases the engine bumps it:
    `scripts/token_bench.py` and `tests/token_bench_stream.jsonl` (the other tests read `hfcli.VERSION`). Run the check
    again: it says so if `CHROME` doesn't match what that `hyperframes` fetches.
 3. **Remotion**: set `remotion` and every `@remotion/*` in `spliced/kit/project/package.json`, and the fallback in
-   `kit_packages` (`spliced/kit.py`), to that `remotion`. A project's own `remotion/package.json` is the project's, and
-   `spliced kit update` doesn't move it: a new project gets the new Remotion, and an existing one is told by
-   `spliced doctor` and `spliced kit` (`kit.remotion_behind`), with the command to run in its folder:
-   `cd remotion && npx remotion upgrade --version=<the kit's> --skip-skills`.
+   `kit_packages` (`spliced/kit.py`), to that `remotion`. Add the version it had to `WAS` in
+   `spliced/npmkit.py` (what an older Spliced wrote, so an existing project is offered the new one), and run
+   `python3 scripts/kit_lock.py`, which writes `spliced/kit/lock.json` again from npm: every install is held to it. A new
+   project gets the new Remotion, and an existing one when its person presses **Update packages**.
 4. Check it: `python3 -m unittest discover tests`, `uv run tests/smoke.py`, and `tests/test_hf.py` once more with
    `HYPERFRAMES_CLI` set to the new `hyperframes` (`npm i hyperframes@<version>` in a temporary folder), which lints
    real output. Then render the same films with the old pins and the new, and compare the frames. Use a second

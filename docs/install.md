@@ -83,4 +83,4 @@ npm install -g spliced-app@latest # get it, if you installed with npm
 spliced setup                     # then, in your project: the newest skills and film kit
 ```
 
-Run through `npx`, Spliced is the newest each time it starts. To turn the check off, put `"updates": false` in `spliced.json`. A skill file you changed is kept: `setup` and `agents install` leave it alone.
+Run through `npx`, Spliced is the newest each time it starts. A Remotion project's own packages are brought up to date separately, when you say so: see [the film kit](film-kit.md#keep-the-packages-up-to-date). To turn the check off, put `"updates": false` in `spliced.json`. A skill file you changed is kept: `setup` and `agents install` leave it alone.

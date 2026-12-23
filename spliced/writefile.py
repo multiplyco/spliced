@@ -142,9 +142,10 @@ def _own(p, above=False):
                      "write in it, then try again.")
 
 
-def _rooms():
-    """`rooms`, made if it isn't there, once everything over it is known to be this person's or the system's."""
-    d = rooms()
+def _rooms(d=None):
+    """`rooms` (or the folder `d` beside it), made if it isn't there, once everything over it is known to be this person's or the
+    system's."""
+    d = d or rooms()
     top = os.path.dirname(d)
     base = os.path.dirname(top)
     os.makedirs(base, 0o700, exist_ok=True)
@@ -229,6 +230,27 @@ def beside(path, suffix):
     """A name in a `room` of its own, for a program that writes one file. The caller brings it to `path` with `settle`."""
     with room(path) as d:
         yield os.path.join(d, "new" + suffix)
+
+
+def bring(made, folder):
+    """A folder a program made in a room, brought beside where it goes in the project's `folder`, under a name nobody could know: its
+    path there. The caller puts it in place with a rename. Links in it stay links."""
+    to = os.path.join(folder, f".spliced-{secrets.token_hex(8)}.d")
+    if os.path.islink(made) or not os.path.isdir(made):
+        raise OSError(errno.ENOENT, os.strerror(errno.ENOENT), made)
+    try:
+        os.rename(made, to)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        try:
+            shutil.copytree(made, to, symlinks=True)   # (the project is on another disk; a new folder, or it stops)
+        except (OSError, shutil.Error) as e:
+            _clear(to)
+            if shutil.disk_usage(folder).free < 50 << 20:
+                raise Full(full(folder, least=None, project=True)) from e
+            raise
+    return to
 
 
 def settle(tmp, path):
@@ -345,9 +367,9 @@ def adding(path, mode="a"):
 
 
 @contextlib.contextmanager
-def alone(folder, name=".lock", wait=5):
+def alone(folder, name=".lock", wait=5, busy="something else is being kept or put back just now. Try again"):
     """One at a time in this block, of every process and thread that asks for the same file in `folder`. The file is opened as `adding`
-    opens one, and neither it nor the folder may be a link. Waits `wait` seconds at most. A ValueError says why it can't be had: a disk
+    opens one, and neither it nor the folder may be a link. Waits `wait` seconds at most (then `busy` is what it says). A ValueError says why it can't be had: a disk
     that can't lock a file is refused too, never taken a chance on."""
     import fcntl
     until = time.monotonic() + wait
@@ -379,7 +401,7 @@ def alone(folder, name=".lock", wait=5):
             os.close(fd)
             fd = None
             if time.monotonic() > until:
-                raise ValueError("something else is being kept or put back just now. Try again")
+                raise ValueError(busy)
             time.sleep(0.05)
         yield
     finally:

@@ -714,6 +714,7 @@ class Guard(unittest.TestCase):
            ("skillstore.py", "shutil.move("): "a staging folder it made", ("skillstore.py", "shutil.copy2(os.path.join(real"): "a staging folder it made",
            ("skillstore.py", "shutil.copytree(folder, dst"): "a folder that isn't there yet (copytree makes it, or stops)",
            ("profiles.py", "shutil.copytree(src, dest"): "a folder that isn't there yet", ("profiles.py", "shutil.copytree(os.path.join(LOCAL, slug), home)"): "a folder that isn't there yet",
+           ("npmkit.py", '_npm(["install", "--package-lock-only"]'): "a room of its own", ("npmkit.py", 'shutil.copytree(os.path.join(paths.REMOTION, "src")'): "a room of its own",
            ("trash.py", "shutil.copytree(src, copy"): "a new name in the trash, links kept as links", ("trash.py", "shutil.copy2("): "a new name in the trash, links kept as links"}
 
     def test_every_file_is_written_through_the_one_writer(self):

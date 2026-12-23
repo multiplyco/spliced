@@ -1558,7 +1558,7 @@ def _untouched_starter(path, beat_id):
         return False
     h1, line = h1.group(1), line.group(1)
     import hfkit
-    return text == hfkit.starter_beat("x".join(size.groups()), beat_id, json.loads(h1), json.loads(line))
+    return any(text == hfkit.starter_beat("x".join(size.groups()), beat_id, json.loads(h1), json.loads(line), fit) for fit in (True, False))
 
 
 def making(slug, p=None):
@@ -3550,6 +3550,10 @@ def cmd_check(a):
     except hf.SpecError:
         spec = None
     print(f"{a.slug}: " + hf.summarize_check(report, spec, a.limit, a.all))
+    if not spec:
+        import hfkit
+        for line in hfkit.typed_lines(hfkit.fitting(d, hf_compositions(_text(os.path.join(d, "index.html"))))):
+            print(line)
     saved = (report.get("saved") or {}).get("report")
     if saved and os.path.isfile(saved):
         print(f"  full report: {rel(saved)}")
@@ -4167,9 +4171,10 @@ def _render_now(a):
     size = _wanted_size(a, p)
     if size:
         a.scale = min(size["width"], size["height"]) / min(film_size(p))
-    import kit   # without its packages npx would fetch whatever Remotion is newest and fail far from the cause: put them in first
-    if kit.packages()["state"] != "ok" and not kit.install_packages():
-        sys.exit(f"Remotion's packages aren't installed in {rel(paths.REMOTION)}/, so nothing was rendered ({paths.CLI} kit packages)")
+    import npmkit   # without its packages npx would fetch whatever Remotion is newest and fail far from the cause: put them in first
+    why = npmkit.before_render()
+    if why:
+        sys.exit(why)
     profiles.write_code()   # the profiles as code, current with the shared store (another worktree may have changed one)
     out_dir = paths.renders_dir(p["folder"])
     os.makedirs(out_dir, exist_ok=True)

@@ -33,10 +33,26 @@ spliced kit install      # into remotion/, with its packages (Remotion, React, t
 spliced kit starter      # the example film (Spliced's own introduction), to read, render and borrow from
 spliced kit update       # after updating Spliced: its files replaced with the new ones
 spliced kit packages     # a clone without the packages: install them
+spliced kit packages --update   # bring them, and the kit, to what this Spliced ships
 spliced kit              # what is installed, and whether it is current
 ```
 
-**Your Remotion version is yours.** A project's `remotion/package.json` is written once, so `kit update` never moves its Remotion. When it is older than the one the kit brings, `spliced kit`, `kit update` and Setup say so, with the command that upgrades it, for example `cd remotion && npx remotion upgrade --version=4.0.550 --skip-skills`. A newer Remotion renders with a newer Chrome. The version compared is the one npm installed in `remotion/node_modules`, else the one `package-lock.json` pins, else the exact version `package.json` asks for; a range such as `^4.0` says nothing about what npm chose, so it isn't compared.
+### Keep the packages up to date
+
+A new Spliced can bring a newer Remotion, which renders with a newer Chrome, and newer files of the film kit. Your project keeps the packages it has until you say so: the app asks once, with **Update packages** and **Not now**, and the button stays in **Setup**, under **This project's packages**. In your own terminal it is `spliced kit packages --update`. It is yours to press: your AI can't.
+
+The new packages are made ready beside your project first. They go in only when they are all there and your films still build with them, so an update that fails changes nothing and says why, with **Try again**. It needs about 2 GB free and a connection, and waits for a render to finish. A new render of an older film can look slightly different. The `package.json` and lock file it replaced are kept in `.cache/packages-before/`.
+
+If your team shares the project with git, one of you updates and commits `remotion/package.json` and its lock file. The others are told that their packages are the old ones, with the same button.
+
+Spliced leaves these alone, and Setup says which it is:
+
+- versions you chose yourself (Spliced only moves the ones it wrote, and never to a lower one), and a `package.json` with `overrides` or `resolutions`
+- a project with its own package registry or sign-in in `remotion/.npmrc`, or in a `.npmrc` at the top of the project
+- a project that uses yarn, pnpm or bun
+- a package that needs an install script, or that comes from anywhere but npm's public registry (git, a folder, another address)
+
+**What opening a project installs.** Missing packages are still installed when you open the project. Spliced doesn't use the project's own `.npmrc` for that, however it was started, and runs no package's install script. Where a package has one, the film kit's own aside, `spliced kit packages` names it with the command to run yourself. A project with a registry of its own, or a package from anywhere but npm's, isn't installed: Setup says so, with `cd remotion && npm install` to run yourself.
 
 > **Remotion is not part of Spliced, and is optional.** `spliced kit install` fetches it from npm. Remotion is free for individuals and small teams and needs a paid licence of your own above that. Spliced says so each time it installs it.
 

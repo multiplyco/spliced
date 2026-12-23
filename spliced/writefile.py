@@ -186,8 +186,9 @@ def _confined():
 def _fenced(e):
     """Was this refused by a fence round this very process, and not by anything about the folder? What it starts is in the fence too.
     Both must hold: the process is in one (`_confined`), and the refusal is the one such a fence gives. A folder that is locked, that
-    has a rule or permissions against it, or a disk that is full or read-only is said in a sentence, and nothing is made."""
-    if not _confined():
+    has a rule or permissions against it, or a disk that is full or read-only is said in a sentence, and nothing is made. Never when hosted
+    (hosted.on, which needs a project): what a host runs the app in can look like a fence."""
+    if (os.environ.get("SPLICED_HOSTED") or os.environ.get("CUTTING_ROOM_HOSTED") or "").strip() == "1" or not _confined():
         return False
     p = rooms()
     while not os.path.lexists(p):

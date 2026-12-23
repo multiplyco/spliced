@@ -2,15 +2,29 @@
    tracks, and a right column of tabs. One light ground; volt only for the playhead, selection and the primary button. */
 
 body.fv-on .main { padding: 0; overflow: hidden; }
+/* the right column's width, on the body: the app's messages are drawn outside the screen and keep clear of that column (a
+   plug-in's box to write in is at its foot). They sit at the foot of the tracks, under the last lane, over no control */
+body:has(.fscreen) { --side: 384px; }
+body:has(.fscreen.fold-on) { --side: 320px; }
+body:has(.fscreen.side-off) { --side: 0px; }
+body:has(.fscreen) { --from: calc(var(--sidebar-w) + 56px); }
+html.sb-off body:has(.fscreen) { --from: 56px; }
+body:has(.fscreen) .upd-bar { left: var(--from); right: var(--side); max-width: calc(100vw - var(--from) - var(--side) - 32px); }
+body:has(.fscreen) .upd-bar .dot, body:has(.fscreen) .toast::before { flex: none; }
+body:has(.fscreen):not(:has(#upd-bar)) .upd-bar.err { bottom: 10px; }
+body:has(.fscreen):not(:has(#upd-bar)):has(#err-bar) #unread-bar { bottom: 66px; }
+body:has(.fscreen) #unread-bar span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* (whole in its tooltip) */
+body:has(.fscreen) .toast { right: calc(var(--side) + 24px); max-width: calc(100vw - var(--from) - var(--side) - 48px); }
+body:has(.fscreen):has(.upd-bar) .toast { bottom: 76px; }
 .fv-loading { padding: 40px 56px; color: var(--muted-foreground); }
 .linkish { padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: 12.5px; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
 .linkish:hover { color: var(--foreground); text-decoration-color: currentColor; }
 
 /* rail | [ foldout + stage ] over tracks that keep the whole width | the right column (narrower while a foldout is open) */
-.fscreen { --rail: 56px; --fold: 280px; --side: 384px; --lane: #161617; --lane-hover: #1C1C1E; --lane-sel: #1E1E20; --line3: #55555A;
+.fscreen { --rail: 56px; --fold: 280px; --lane: #161617; --lane-hover: #1C1C1E; --lane-sel: #1E1E20; --line3: #55555A;
   position: absolute; inset: 0; display: grid; grid-template-areas: "rail fold center side" "rail under under side";
   grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: var(--rail) 0 minmax(0, 1fr) var(--side); background: var(--splice-bg-app); }
-.fscreen.fold-on { --side: 320px; grid-template-columns: var(--rail) var(--fold) minmax(0, 1fr) var(--side); }
+.fscreen.fold-on { grid-template-columns: var(--rail) var(--fold) minmax(0, 1fr) var(--side); }
 .fscreen.side-off { grid-template-columns: var(--rail) 0 minmax(0, 1fr) 0; }
 .fscreen.fold-on.side-off { grid-template-columns: var(--rail) var(--fold) minmax(0, 1fr) 0; }
 .fscreen.side-off .fv-side { display: none; }
@@ -57,6 +71,8 @@ html:not(.dark) .fv-cell:not(.none), html:not(.dark) .fv-bed { box-shadow: inset
 .fv-w-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fv-w-t.none { color: var(--splice-text-disabled); }
 .fv-w-m { flex: none; display: inline-flex; align-items: baseline; gap: 7px; max-width: 45%; font: 400 11.5px/18px var(--sans); color: var(--splice-text-tertiary); white-space: nowrap; overflow: hidden; }
+/* (a long name ends in dots; when the scene starts is always whole) */
+.fv-w-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fv-w-m .tc { font-variant-numeric: tabular-nums; }
 .fv-w.open { gap: 12px; padding-bottom: 14px; background: var(--splice-bg-raised); box-shadow: inset 0 0 0 1px var(--splice-border-subtle); cursor: default; }
 .fv-w.open .fv-w-t { color: var(--splice-text-secondary); font-size: 12.5px; }
@@ -486,7 +502,7 @@ html:not(.dark) .fv-switch.on i { background: #FFF; }
 .fv-chip2 button:hover { background: var(--border); }
 .fv-chip2 .i { width: 10px; height: 10px; }
 
-@media (max-width: 1180px) { .fscreen { --side: 300px; --fold: 260px; } }
+@media (max-width: 1180px) { body:has(.fscreen) { --side: 300px; } .fscreen { --fold: 260px; } }
 
 /* ---------- the person row at the foot of the sidebar, and its menu ---------- */
 .sb-person { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 44px; padding: 0 8px; border-radius: 9px; text-align: left; color: var(--foreground); }

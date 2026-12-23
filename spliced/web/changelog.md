@@ -37,6 +37,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Messages keep off the box you write in
+2026-12-23
+*What the app says while a film is open no longer covers the column beside it.*
+
+The message after a change, and the one that says a file can't be read, now sit under the film's tracks instead of over the right column, so the box you write in there stays free, in a small window too. In Words, a scene's name that doesn't fit ends in dots, with the time beside it whole and the full name in its tooltip. The edge you drag to change how long a scene lasts now has a name screen readers say.
+
 ## Change a film's colours and typefaces yourself
 2026-12-23
 *Pick another background, text or accent colour in Studio, see it at once, and undo it.*

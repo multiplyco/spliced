@@ -821,7 +821,7 @@ function paintScenes() {
       b.gap ? `No take yet${b.prompt ? `: ${b.prompt}` : ""}` : "", isCut() && !b.gap ? `Plays take ${b.take}${b.takes > 1 ? ` of ${b.takes}` : ""}` : "", q ? q.title : ""].filter(Boolean);
     return `<div class="fv-clip ${i === sel ? "sel" : ""} ${locked(b) ? "locked" : ""} ${loop && i === sel ? "looping" : ""} ${nar ? "nar" : ""} ${b.gap ? "gap" : ""}" data-i="${i}" style="${span(a, e)}" title="${esc(`${b.n}. ${shown(b.title)}, ${tsf(a)} to ${tsf(e)}${facts.length ? `\n${facts.join("\n")}` : ""}`)}">
       ${building(b) ? `<i class="fv-wip"></i>` : ""}${q ? `<i class="fv-prog ${q.stopped ? "stopped" : ""}" style="width:${q.pct}%"></i>` : ""}${locked(b) ? icon("lock") : ""}<span class="fv-n ${isNew(b) ? "new" : ""}">${b.n}</span><span class="fv-nm">${esc(shown(b.title))}</span>${refs.length ? `<span class="fv-borrow ${refs.length > 1 ? "two" : ""}">${icon("git-compare")}</span>` : ""}
-      ${nar ? "" : `<button class="fv-clip-more" title="More for this scene: note, loop, what it borrows, lock">${icon("ellipsis")}</button>`}${byHand() && R?.live && b.timed && !locked(b) ? `<i class="fv-trim" title="Drag to change how long scene ${b.n} lasts (${secs(b.dur)} now). The scenes after it move with it"></i>` : ""}</div>`;
+      ${nar ? "" : `<button class="fv-clip-more" title="More for this scene: note, loop, what it borrows, lock">${icon("ellipsis")}</button>`}${byHand() && R?.live && b.timed && !locked(b) ? `<i class="fv-trim" role="separator" aria-orientation="vertical" aria-label="Scene ${b.n}'s end: drag to change how long it lasts (${secs(b.dur)} now). Its length in seconds is in Words" title="Drag to change how long scene ${b.n} lasts (${secs(b.dur)} now). The scenes after it move with it"></i>` : ""}</div>`;
   }).join("");
   row.querySelectorAll(".fv-clip").forEach((c) => {
     const b = P.beats[+c.dataset.i];
@@ -1109,11 +1109,11 @@ function foldWords(body) {   // every scene a line (its number, its words, its n
   P.beats.forEach((b, i) => {
     const cap = 80, words = scriptCopy(b), at = b.start != null ? fmtT(win(b)[0]) : "";
     if (i !== sel) {
-      const row = h(`<div class="fv-w" data-i="${i}" title="Scene ${b.n}: ${esc(shown(b.title))}. Click to change its words"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t ${words ? "" : "none"}">${esc(shown(words) || "No words")}</span><span class="fv-w-m">${esc(shown(b.title))}<span class="tc">${at}</span></span></div></div>`);
+      const row = h(`<div class="fv-w" data-i="${i}" title="Scene ${b.n}: ${esc(shown(b.title))}. Click to change its words"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t ${words ? "" : "none"}">${esc(shown(words) || "No words")}</span><span class="fv-w-m"><span class="fv-w-nm">${esc(shown(b.title))}</span><span class="tc">${at}</span></span></div></div>`);
       row.onclick = () => select(i, { seek: true });
       list.append(row); return;
     }
-    const el = h(`<div class="fv-w open" data-i="${i}" data-scene="${esc(b.id)}"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t">${esc(shown(b.title))}</span>${locked(b) ? icon("lock") : ""}<span class="fv-w-m"><span class="tc">${at}</span></span></div>
+    const el = h(`<div class="fv-w open" data-i="${i}" data-scene="${esc(b.id)}"><div class="fv-w-h"><span class="fv-w-k">${b.n}</span><span class="fv-w-t" title="Scene ${b.n}: ${esc(shown(b.title))}">${esc(shown(b.title))}</span>${locked(b) ? icon("lock") : ""}<span class="fv-w-m"><span class="tc">${at}</span></span></div>
       ${hand && (P.spec || b.fields?.length) ? handFields(b) : `<label class="fv-field"><span class="fv-field-top"><span>${hand ? "On screen, as a note" : "On screen"}</span><span class="fv-w-n" title="Characters, of about ${cap} that read well">${words.length}/${cap}</span></span><textarea rows="1" maxlength="240" data-f="copy" placeholder="The words on screen" title="The words on screen in scene ${b.n}">${esc(words)}</textarea><span class="fv-w-was" data-was="copy"></span></label>${hand ? handLength(b) : ""}`}
       ${voiced ? `<label class="fv-field"><span class="fv-field-top"><span>Spoken</span></span><textarea rows="1" maxlength="600" data-f="vo" placeholder="Nothing spoken" title="What is spoken over scene ${b.n}">${esc(scriptVo(b))}</textarea><span class="fv-w-was" data-was="vo"></span></label>` : ""}</div>`);
     const n = $(".fv-w-n", el);

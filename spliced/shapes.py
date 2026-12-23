@@ -190,12 +190,13 @@ def another(slug, shape, title=None):
 def _place(new, base, name):
     """The finished copy under the first free name, never over anything that is there (a link counts, wherever it leads)."""
     import film
-    base, slug, n = os.path.normpath(base), name, 2
+    base, videos, slug, n = os.path.normpath(base), os.path.normpath(film.VIDEOS_DIR), name, 2
     while True:
         to = os.path.normpath(os.path.join(base, slug))
-        if not to.startswith(base + os.sep):
+        beside = os.path.normpath(os.path.join(videos, slug))   # (the same place, unless the film is in one of the project's folders)
+        if not to.startswith(base + os.sep) or not beside.startswith(videos + os.sep):
             raise ValueError("That title can't name a film")
-        if not os.path.lexists(to) and not os.path.islink(os.path.join(film.VIDEOS_DIR, slug)) and not film.taken(slug):
+        if not os.path.lexists(to) and not os.path.lexists(beside) and not film.taken(slug):
             try:
                 os.mkdir(to)   # (never onto what is there; the name is ours from here, so two copies at once get two)
             except FileExistsError:

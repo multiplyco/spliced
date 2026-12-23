@@ -64,7 +64,8 @@ that message took the place of the one with **Undo**. Now your own click is your
 
 Spliced now saves its files in a project through a fresh temporary file, which takes the old one's place in one step. Renders and
 films added from a link are made apart, then put in their place in the same way. What a render that was cut short left behind is
-no longer listed as a render, and is cleared away after a day. If one of a project's files is really a link to
+no longer listed as a render, and is cleared away after a day. If Spliced's own cache folder is locked, a render
+stops and says so. If one of a project's files is really a link to
 somewhere else on your computer, Spliced leaves it alone and tells you which one. Folders you keep on another disk and link into a
 project work as before.
 

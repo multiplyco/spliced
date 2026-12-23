@@ -38,6 +38,18 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## New films written as code are made to fit every shape
+2026-12-23
+*Your AI measures a new film from its frame, so the same code can be wide, tall, square or portrait.*
+
+Until now your AI sized a film written as code in pixels, for the one shape you asked for. Now it is asked to measure from the
+frame, and to say in each scene what has to move, such as two columns that stack in a tall film. For another shape it then
+changes the frame's size, not the layout. Nothing extra is made or rendered. The film check names a scene that still has sizes
+for one shape, and the films you have stay as they are.
+
+The scene a new film starts from looks a little different in wide: its words begin closer to the left edge, and its second line
+is slightly larger, because it was below the smallest size that reads well.
+
 ## Tall films use more of their frame
 2026-12-23
 *In a tall film made from a plan, words, cards and charts are larger, and scenes that fit are centred in the clear area.*

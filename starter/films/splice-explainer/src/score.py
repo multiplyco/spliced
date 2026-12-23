@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["librosa", "numpy", "scipy", "soundfile"]
 # ///
 """The Spliced explainer's score: an ElevenLabs Music take (deep techno, 120 BPM) fitted to the picture.

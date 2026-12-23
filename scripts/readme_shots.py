@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["playwright", "pillow"]
 # ///
 """The pictures of the app in the README and the docs, taken on a project made up here.

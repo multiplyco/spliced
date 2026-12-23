@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["librosa", "numpy", "scipy", "soundfile"]
 # ///
 """The Spliced explainer's UI sound design: light, soft, low-passed hits that follow the picture.

@@ -2331,6 +2331,7 @@ function renderSettings() {
     <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p><div class="set-card">
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </div></section>
+    ${SP.hosted ? "" : `<section data-sec="ai-models" data-icon="shield-check"><h2>AI models</h2><p class="set-lead">What your AI may do when Spliced starts it for you. Only you can change this.</p><p class="set-lead set-asked" hidden></p><div class="set-card set-limits"></div></section>`}
     <section data-sec="usage" data-icon="sliders"><h2>Usage analytics</h2><p class="set-lead">What Spliced may tell its makers about how it is used.</p><div class="set-card set-usage"></div></section>
     ${SP.native ? `<section data-sec="mac" data-icon="monitor"><h2>Mac app</h2><p class="set-lead">What belongs to the app itself, not to this workspace.</p><div class="set-card set-mac"></div></section>` : ""}
     <section data-sec="help" data-icon="circle-help"><h2>Help</h2><p class="set-lead">How Spliced works, and which version this is.</p><div class="set-card">
@@ -2410,6 +2411,28 @@ function renderSettings() {
     }
   }
   paintKeys();
+  // what the person's AI may do here (limits.py): each switch is off until they turn it on and say yes
+  const lim = $(".set-limits", page);
+  if (lim) fetch("/api/limits", { cache: "no-store" }).then((r) => r.json()).then((st) => {
+    if (!st.switches?.length) { lim.closest("section").remove(); settingsNav(page); return; }   // Spliced starts no AI here: nothing to choose
+    const said = $(".set-asked", page), tell = (s) => { said.textContent = s.asked || ""; said.hidden = !s.asked; };
+    tell(st);
+    for (const s of st.switches) {
+      const row = h(`<div class="set-row"><div><b>${esc(s.name)}</b><span>${esc(s.what)}</span></div><button class="set-switch" role="switch" data-limit="${esc(s.id)}" title="${esc(s.name)}" aria-label="${esc(s.name)}"><i></i></button></div>`);
+      const b = $("button", row), paint = () => { b.classList.toggle("on", s.lifted); b.setAttribute("aria-checked", s.lifted); };
+      paint();
+      b.onclick = async () => {
+        if (!s.lifted && !confirm(`${s.ask}\n\nTurn it off again any time here.`)) return;
+        try {
+          const r = await fetch("/api/limits", { method: "POST", body: JSON.stringify({ switch: s.id, lifted: !s.lifted }) });
+          const j = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn't change it");
+          s.lifted = !!j.switches.find((x) => x.id === s.id)?.lifted; paint(); tell(j);
+        } catch (e) { toast(e.message, 6000); }
+      };
+      lim.append(row);
+    }
+    lim.append(h(`<div class="set-row"><div><b>Only for this folder</b><span>${esc(st.folder)}<br>Kept on this computer, for the project in this folder. If you move or copy it, ${st.switches.length > 1 ? "both start" : "this starts"} off again there.</span></div></div>`));
+  }).catch(() => { lim.closest("section")?.remove(); settingsNav(page); });
   // a browser's sign-in for links that need one (signin.py): off until the person picks a browser and says yes
   const sel = $(".set-signin", page), what = $(".set-signin-what", page);
   if (SP.hosted) { sel.closest("section")?.remove(); settingsNav(page); }   // a browser's sign-in on this machine isn't the person's when hosted

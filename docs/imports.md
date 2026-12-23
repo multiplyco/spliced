@@ -50,17 +50,14 @@ spliced imports cancel <id>
 If you would rather have it happen in the background, say so in `spliced.json`:
 
 ```json
-{ "agent": { "runner": "claude", "permissions": "ask" } }
+{ "agent": { "runner": "claude" } }
 ```
 
 With `claude`, each import starts a headless Claude Code session. It costs a session per film.
 
-| Permissions | What the background session may do |
-| --- | --- |
-| `ask` | The default. Read, edit files in the project, and run Spliced's own commands. Anything else is refused |
-| `bypass` | Anything. Removes the fence |
+The session may read, edit files in the project and run Spliced's own commands. Anything else is refused. To let it do more, turn on **Let your AI run any program in this project** in **Settings**, **AI models**. Only you can: nothing in `spliced.json` changes it. See [Settings](search-and-settings.md#ai-models).
 
-> A film's page or an uploaded file is content from the internet, read by an agent. Choose `bypass` knowingly, and only for a project whose sources you trust.
+> A film's page or an uploaded file is content from the internet, read by an agent. Turn that on only for a project whose sources you trust.
 
 ## The breakdown
 

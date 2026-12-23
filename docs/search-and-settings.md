@@ -53,9 +53,19 @@ Settings takes the whole window. Its left column has **Back to app**, a search (
 | Keyboard shortcuts | Click a shortcut, then press the key you want. Stored in this browser. **Reset all shortcuts** puts them back |
 | Service keys | Paste a key for voice-over, music and sound effects, pictures, or a footage library. See [Setup](setup.md) and [Generated media](make.md) |
 | Trash | What was deleted in this workspace, with **Restore** for each and **Empty trash…**. See [The trash](trash.md) |
+| AI models | What your AI may do when Spliced starts it for you. There only when Spliced starts one here. Below |
 | Links | Whether Spliced may use a browser's sign-in for links whose video only shows to a signed-in account. Off until you pick a browser |
 | Usage analytics | Whether anonymous usage is shared with Spliced's makers. Off until you choose. Below |
 | Help | Setup, the welcome, the [Glossary](glossary.md), whether explainers open by themselves, and the version: which Spliced is running, with **Check for updates** |
+
+## AI models
+
+When Spliced starts your AI for you, to break down an import in the background for instance, it works within limits: it can use Spliced and this project's files. **Settings**, **AI models** has a switch for each, off until you turn it on and confirm:
+
+- **Let your AI run any program in this project.** Turn it on only if you trust everything it reads here.
+- **Let your AI use the web in this project.** Shown only when something here can use it, such as a plug-in.
+
+Only you can change them, in the app. Nothing in the project and no command can. The choice is kept on this computer, for the project in the folder the page names: move or copy the project, and it starts off again there. If `spliced.json` asks for more, as it once could, the page says so and nothing changes. A Spliced that is hosted for a team has no switches: the limits are always on.
 
 ## Usage analytics
 

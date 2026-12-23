@@ -1,22 +1,22 @@
 """Who does the reading: the agent that writes a film's breakdown or analyses uploads for an import job.
 
 Spliced does no AI work itself. A job's download and machine pass run here; the part that needs judgement is handed
-to the person's own agent, in one of these ways (spliced.json "agent": {"runner": ..., "permissions": ...}, or the
-SPLICED_RUNNER environment variable):
+to the person's own agent, in one of these ways (spliced.json "agent": {"runner": ...}, or the SPLICED_RUNNER
+environment variable):
 
   none     (the default) Nothing is started. The job waits as "needs your AI" with its prompt; the person's own
            agent session picks it up (`spliced imports next`), does the work and reports it done
            (`spliced imports done <id>`). Nothing runs that the person can't see.
   claude   A headless Claude Code session per job (`claude -p`), streamed into the job's activity.
 
-"permissions" says how much a headless session may do without asking, since nobody is there to ask:
-  ask      (the default) It may read, edit files in the project, and run Spliced's own tools; anything else is refused.
-  bypass   It may do anything (Claude Code's bypassPermissions). Only for a project you trust the prompts and
-           sources of: a film's page or an uploaded file is content from the internet, read by an agent.
+Nobody is there to ask while a headless session runs, so it is fenced in: it may read, edit files in the project, and run
+Spliced's own tools; anything else is refused. Only the person turns that off, in Settings, AI models (limits.py), and then
+it may do anything (Claude Code's bypassPermissions). Nothing in the project does: a film's page or an uploaded file is
+content from the internet, read by an agent that writes in the project.
 """
-import json, os, shutil, unicodedata
+import json, os, re, shutil, unicodedata
 
-import paths
+import limits, paths
 
 RUNNERS = ("none", "claude")
 NAME_MAX = 40   # characters in what the app calls the AI
@@ -55,7 +55,15 @@ def called():
 
 
 def bypass():
-    return str(os.environ.get("SPLICED_PERMISSIONS") or _agent().get("permissions") or "ask").strip().lower() == "bypass"
+    """Is the fence off? Only when the person turned it off for this project (limits.py)."""
+    return limits.lifted("fence")
+
+
+def kept_out():
+    """What a fenced session never writes, as Claude Code's deny rules: the person's own Spliced settings, and the settings the
+    next session here would start with."""
+    own = sorted({os.path.abspath(limits.folder()), os.path.realpath(limits.folder())})
+    return [f"Edit(/{re.sub(r'([][*?!#\\])', r'\\\1', d)}/**)" for d in own] + ["Edit(./.claude/settings*.json)"]
 
 
 def available(n=None):
@@ -74,7 +82,8 @@ def argv(prompt):
         cmd += ["--add-dir", os.path.join(home, paths.LAYOUT["profiles"])]
     if bypass():
         return cmd + ["--permission-mode", "bypassPermissions"]
-    return cmd + ["--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed())]
+    return cmd + ["--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed()),
+                  "--settings", json.dumps({"permissions": {"deny": kept_out()}})]
 
 
 def activity_of(c):

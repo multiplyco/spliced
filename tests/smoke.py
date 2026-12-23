@@ -353,6 +353,74 @@ print(film.making("offer")["stage"])"""], env={**env, "PYTHONPATH": support.TOOL
         log.close()
 
 
+def undo_on_a_hosted_one(browser, tmp, env):
+    """Hosted, a change carries the person's name. What they deleted themselves keeps its Undo, and is never told to them
+    as somebody else's change; what another person deletes still is."""
+    root = os.path.join(tmp, "hosted")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    port = free_port()
+    base = f"http://localhost:{port}"
+    own = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    cli = lambda *a: subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, *a], capture_output=True, text=True, env=own, timeout=60)
+    for name in ("Old ideas", "Grinder"):
+        cli("board", "new", name)
+    log = open(os.path.join(tmp, "hosted.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], stdout=log, stderr=subprocess.STDOUT,
+                              env={**own, "PYTHONPATH": os.path.join(HERE, "plugin_gate"), "SPLICED_HOSTED": "1", "SPLICED_HOST": "127.0.0.1", "SPLICED_PUBLIC_URL": base + "/", "GATE_MODE": "header"})
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800}, extra_http_headers={"X-Gate": "good"})   # Ada Lovelace
+    page = ctx.new_page()
+    # every word the toast ever says, however soon the next one takes its place
+    page.add_init_script("""try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}
+        window.told = []; new MutationObserver(() => { const t = document.querySelector('#toast')?.innerText.trim(); if (t && t !== window.told.at(-1)) window.told.push(t) }).observe(document, { subtree: true, childList: true, characterData: true })""")
+    undo = lambda: page.evaluate("() => { const t = document.querySelector('#toast'); return [[...t.querySelectorAll('button')].some(b => b.textContent.trim() === 'Undo'), t.innerText, window.told] }")
+    def ready():
+        for _ in range(300):
+            try:
+                urllib.request.urlopen(urllib.request.Request(base + "/api/info", headers={"X-Gate": "good"}), timeout=5).read(); return
+            except OSError:
+                time.sleep(0.1)
+    try:
+        ready()
+        page.goto(base + "/app/#/studio")
+        page.wait_for_function("() => window.Asks && SP.hosted")
+        page.wait_for_timeout(500)
+        cli("delete", "board:Old ideas")
+        page.click(".ask-card [data-a='yes']", timeout=10000)
+        page.wait_for_function("() => /Old ideas is in the trash/.test(window.told.join())", timeout=8000)
+        page.wait_for_timeout(1500)
+        has, now, told = undo()
+        check("hosted, Move to trash keeps its Undo", has and "Old ideas is in the trash" in now and not any("Ada" in x for x in told), str(told))
+        if has:
+            page.click("#toast button:has-text('Undo')")
+            page.wait_for_function("async () => 'Old ideas' in (await (await fetch('/api/state')).json()).boards", timeout=8000)
+            check("and that Undo puts it back", True)
+
+        # a film deleted by hand, whose storyboard goes with it
+        made = page.evaluate("""async () => { const post = (u, b) => fetch(u, { method: 'POST', body: JSON.stringify(b) });
+            const r = await post('/api/productions', { slug: 'old-cut', board: 'Old cut', items: [{ uid: 'a', note: 'One' }] });
+            await post('/api/ops', { client: SP.client, ops: [{ op: 'board.create', name: 'Old cut' }] }); return r.status }""")
+        page.reload()   # (the messages so far are gone)
+        page.wait_for_function("() => window.Asks && SP.hosted")
+        card = '.bx-films .yf-film[href="#/studio/old-cut"]'
+        page.wait_for_selector(card, timeout=10000)
+        card_menu(page, card)
+        page.click(".menu button[data-v='delete']")
+        page.click(".imp-scrim.del.in [data-a='go']")
+        page.wait_for_selector(card, state="detached", timeout=8000)
+        page.wait_for_timeout(1500)
+        has, now, told = undo()
+        check("and so does a film they delete, storyboard and all", made == 200 and has and "in the trash" in now and not any("Ada" in x for x in told), str(told))
+        # another person's change is still said
+        page.evaluate("() => { window.told.length = 0 }")
+        urllib.request.urlopen(urllib.request.Request(base + "/api/ops", method="POST", data=json.dumps({"ops": [{"op": "board.delete", "name": "Grinder"}]}).encode(),
+                                                      headers={"X-Gate": "grace", "Content-Type": "application/json"}), timeout=10).read()
+        page.wait_for_timeout(1000)
+        check("and what somebody else deletes is still said, with their name", any("Grace Hopper" in x and "Grinder" in x for x in undo()[2]), str(undo()[2]))
+    finally:
+        ctx.close()
+        server.terminate(); server.wait(timeout=10); log.close()
+
+
 def what_was_clicked(browser, tmp, env):
     """A click on a HyperFrames film playing live names what is under it, in the note and on the picture, before the note
     is saved: by film.json's fields in a planned film, by what the page says in one written as code. What the page
@@ -4004,6 +4072,7 @@ def main():
                 log3.close()
             family(browser, tmp, env)
             in_a_small_window(browser, tmp, env)
+            undo_on_a_hosted_one(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
             the_chosen_scene(browser, tmp, env)
             changed_by_hand(browser, tmp, env)

@@ -254,7 +254,7 @@ let state = { rev: 0, reviews: {}, boards: {}, log: [] };
 let server = false, live = false;
 // random hex from the browser's own generator: ids for this tab's changes, board items and tabs
 const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
-const CLIENT = randomHex(4);
+const CLIENT = SP.client = randomHex(4);
 const ui = {
   filters: {}, q: "", fav: false, verdicts: new Set(), minSteal: 0, notes: false, mine: false, sort: "best", coll: "",
   closed: new Set(JSON.parse(localStorage.getItem("cr.closed") || "null") || FACETS.map((f) => f[0]).filter((f) => !OPEN_DEFAULT.has(f))),
@@ -367,7 +367,7 @@ function connectLive() {
     else if (m.type === "kept") {   // storyboards or uploads an edit took out of their file (trash.notice)
       window.Trash.said(m.title, m.id, `An edit removed ${m.title.replace(", as before an edit", "")}. They are in the trash`); window.Trash.changed();
     }
-    else if (m.type === "state") { if (m.client !== CLIENT && m.rev !== state.rev) pull(m.by, m.summary); }
+    else if (m.type === "state") { if (m.client !== CLIENT && m.rev !== state.rev) pull(m.tab === CLIENT ? "" : m.by, m.summary); }   // (this tab's own click has said what it did, with its Undo)
     else if (m.type === "family") loadElsewhere().then(() => {   // another workspace changed: lists redraw, open pages stay put
       const { view, parts } = route();
       if ((view === "studio" || view === "profiles") && !parts[1]) rerender();
@@ -2601,7 +2601,7 @@ function deleteFilm(slug, title, after) {
   go.onclick = async () => {
     go.disabled = true;
     let r, j;
-    try { r = await fetch(`/api/productions/${encodeURIComponent(slug)}`, { method: "DELETE" }); j = await r.json(); }
+    try { r = await fetch(`/api/productions/${encodeURIComponent(slug)}?client=${CLIENT}`, { method: "DELETE" }); j = await r.json(); }
     catch { r = null; }
     if (!r?.ok) { go.disabled = false; toast(j?.error || "Couldn't reach the toolbox server"); return; }
     close();

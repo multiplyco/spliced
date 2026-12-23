@@ -165,17 +165,37 @@ def _rooms():
     return d
 
 
+def _confined():
+    """Does the system say this very process runs inside a fence? It is asked, never guessed from what was refused, and nothing outside
+    the process can make it say yes. An agent's fence on a Mac is the system's sandbox; on Linux one always gives up new privileges
+    first, which a program a person starts hasn't. False when it can't be told."""
+    try:
+        if sys.platform == "darwin":
+            import ctypes
+            ask = ctypes.CDLL(None).sandbox_check
+            ask.argtypes, ask.restype = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int], ctypes.c_int
+            return ask(os.getpid(), None, 0) == 1
+        if sys.platform == "linux":
+            with open("/proc/self/status", encoding="utf-8", errors="replace") as f:
+                return any(x.split() == ["NoNewPrivs:", "1"] for x in f)
+    except (ImportError, OSError, AttributeError):
+        pass
+    return False
+
+
 def _fenced(e):
-    """Was this refused by a fence round this very process, not by the folder's own permissions? What it starts is in the fence too.
-    Only a write that was tried and refused gets here: a full disk, too many open files or a folder others could change never does,
-    as those a fenced program could bring about for the app, which must then stop and say so."""
-    if e.errno in (errno.EPERM, errno.EROFS):
-        return True
+    """Was this refused by a fence round this very process, and not by anything about the folder? What it starts is in the fence too.
+    Both must hold: the process is in one (`_confined`), and the refusal is the one such a fence gives. A folder that is locked, that
+    has a rule or permissions against it, or a disk that is full or read-only is said in a sentence, and nothing is made."""
+    if not _confined():
+        return False
     p = rooms()
     while not os.path.lexists(p):
         p = os.path.dirname(p)
     st = os.stat(p)
-    return e.errno == errno.EACCES and hasattr(os, "getuid") and st.st_uid == os.getuid() and st.st_mode & 0o300 == 0o300
+    if sys.platform == "darwin":   # (a rule on the folder is EACCES; one locked in Finder is EPERM too)
+        return e.errno == errno.EPERM and not st.st_flags & (stat.UF_IMMUTABLE | stat.SF_IMMUTABLE)
+    return e.errno == errno.EROFS or (e.errno == errno.EACCES and st.st_uid == os.getuid() and st.st_mode & 0o300 == 0o300)
 
 
 @contextlib.contextmanager
@@ -194,7 +214,8 @@ def room(path):
             raise Full(full(os.path.expanduser("~"), least=None)) from e
         if not _fenced(e):
             raise Unsafe(f"{rooms()} can't be written in ({(os.strerror(e.errno) if e.errno else str(e)).lower()}), so nothing was made. "
-                         "Spliced makes renders there before they come into the project.") from e
+                         "Spliced makes renders there before they come into the project. Check that the folder isn't locked and is yours to write "
+                         "in, then try again.") from e
         d = os.path.realpath(tempfile.mkdtemp(prefix=f"{ROOM}{os.getpid()}-"))
     try:
         yield d

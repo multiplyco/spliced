@@ -1,5 +1,6 @@
 """Writing a file of the project (writefile.py): whole or not at all, through a new file of its own, and never through one that leads out of the project."""
 import ast, json, os, shutil, stat, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 from support import FIXTURE, TOOLS, fake_npm
 
@@ -275,42 +276,93 @@ class Writing(Base):
                 shutil.rmtree(os.path.join(h, x))
         self.assertEqual(os.listdir(os.path.dirname(self.theirs)), ["notes.txt"])
 
+    def refused(self, code=None):
+        """No room is had, it is said in a sentence, and none is made in the temporary folder. `code`: what making one is answered with."""
+        made, was = [], tempfile.mkdtemp
+
+        def mkdtemp(prefix=None, dir=None):
+            if dir and code:
+                raise OSError(code, os.strerror(code))
+            made.append(was(prefix=prefix, dir=dir or self.tmp))
+            return made[-1]
+        with mock.patch.object(writefile.tempfile, "mkdtemp", mkdtemp), self.assertRaises((writefile.Unsafe, writefile.Full)) as e:
+            writefile.room(self.p).__enter__()
+        self.assertEqual(made, [])
+        return str(e.exception)
+
     def test_inside_an_agents_fence_it_is_the_temporary_folder(self):
-        _, rooms = self.home()
-        was, find = writefile.tempfile.mkdtemp, writefile._rooms
+        self.home()
+        was, no = tempfile.mkdtemp, writefile.errno
+
         def fenced(code):
             def mkdtemp(prefix=None, dir=None):
                 if dir:
                     raise OSError(code, "no")
                 return was(prefix=prefix, dir=self.tmp)
-            return mkdtemp
-        try:
-            for code in (writefile.errno.EPERM, writefile.errno.EROFS, writefile.errno.EACCES):
-                writefile.tempfile.mkdtemp = fenced(code)
-                with writefile.room(self.p) as d:
-                    self.assertTrue(os.path.basename(d).startswith(f"{writefile.ROOM}{os.getpid()}-"))
-            for code in (writefile.errno.EMFILE, writefile.errno.ENOSPC, writefile.errno.EDQUOT, writefile.errno.EIO):   # (what the project's side could cause)
-                writefile.tempfile.mkdtemp = fenced(code)
-                with self.assertRaises((writefile.Unsafe, writefile.Full)):
-                    writefile.room(self.p).__enter__()
-            writefile.tempfile.mkdtemp = fenced(writefile.errno.EACCES)
-            os.chmod(rooms, 0o500)   # (its own permissions say no: that is no fence)
-            writefile._rooms = lambda: rooms
-            with self.assertRaises(writefile.Unsafe):
-                writefile.room(self.p).__enter__()
-        finally:
-            writefile.tempfile.mkdtemp, writefile._rooms = was, find
-            os.chmod(rooms, 0o700)
+            return mock.patch.object(writefile.tempfile, "mkdtemp", mkdtemp)
+        os.makedirs(writefile.rooms(), 0o700)
+        for on, its in (("darwin", (no.EPERM,)), ("linux", (no.EROFS, no.EACCES))):
+            if on == "darwin" and sys.platform != on:   # (its folders have flags, which only a Mac's do)
+                continue
+            with mock.patch.object(sys, "platform", on), mock.patch.object(writefile, "_confined", lambda: True):
+                rooms = writefile._rooms()
+                for code in its:
+                    with self.subTest(f"{on} {no.errorcode[code]}"), fenced(code), writefile.room(self.p) as d:
+                        self.assertTrue(os.path.basename(d).startswith(f"{writefile.ROOM}{os.getpid()}-"))
+                for code in {no.EPERM, no.EROFS, no.EACCES, no.EMFILE, no.ENOSPC, no.EDQUOT, no.EIO} - set(its):   # (not what a fence says there)
+                    with self.subTest(f"{on} {no.errorcode[code]}"):
+                        self.refused(code)
+                os.chmod(rooms, 0o500)   # (its own permissions say no: that is no fence)
+                with self.subTest(f"{on}, its own permissions"), mock.patch.object(writefile, "_rooms", lambda: rooms):
+                    self.refused(no.EACCES)
+                os.chmod(rooms, 0o700)
+
+    def test_outside_a_fence_it_is_never_the_temporary_folder(self):
+        self.home()
+        self.assertFalse(writefile._confined())
+        no = writefile.errno
+        for code in (no.EPERM, no.EROFS, no.EACCES):
+            with self.subTest(no.errorcode[code]):
+                self.assertIn("isn't locked and is yours to write in", self.refused(code))
+
+    @unittest.skipUnless(sys.platform == "darwin", "a Mac's own locks and rules")
+    def test_a_folder_the_person_locked_is_said(self):
+        _, rooms = self.home()
+        os.makedirs(rooms, 0o700)
+        os.chmod(os.path.dirname(rooms), 0o700)
+        rule = "everyone deny add_file,add_subdirectory"
+        for name, on, off in (("locked", ["chflags", "uchg"], ["chflags", "nouchg"]), ("a rule", ["chmod", "+a", rule], ["chmod", "-N"])):
+            for there in (True, False):   # (the folder itself, and the one over it before there are any rooms)
+                if there:
+                    os.makedirs(rooms, 0o700, exist_ok=True)
+                else:
+                    os.rmdir(rooms)
+                p = rooms if there else os.path.dirname(rooms)
+                subprocess.run([*on, p], check=True)
+                try:
+                    for inside in (False, True):   # (a fence that isn't what said no changes nothing)
+                        with self.subTest(f"{name}, {os.path.basename(p)}, {inside}"), mock.patch.object(writefile, "_confined", lambda: inside):
+                            self.assertIn(rooms, self.refused())
+                finally:
+                    subprocess.run([*off, p], check=True)
+
+    @unittest.skipUnless(sys.platform == "linux", "how Linux says it")
+    def test_a_process_that_gave_up_new_privileges(self):
+        code = "import ctypes, writefile as w\na = w._confined()\nctypes.CDLL(None).prctl(38, 1, 0, 0, 0)\nprint(a, w._confined())"
+        r = subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": TOOLS}, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.stdout.strip(), "False True", r.stderr[-800:])
 
     @unittest.skipUnless(sys.platform == "darwin" and shutil.which("sandbox-exec"), "a Mac's own fence")
     def test_in_a_real_fence(self):
         _, rooms = self.home()
         open_to = [self.root, os.path.join(self.tmp, "t")]   # the project and the temporary folder, as an agent's fence has it
         os.mkdir(open_to[1])
-        fence = "(version 1)(allow default)(deny file-write*)(allow file-write* (subpath \"/dev\") " + " ".join(f'(subpath "{p}")' for p in open_to) + ")"
+        opened = "(allow file-write* (subpath \"/dev\") " + " ".join(f'(subpath "{p}")' for p in open_to) + ")"
+        fence = "(version 1)(allow default)(deny file-write*)" + opened
+        closed = "(version 1)(deny default)(allow process*)(allow file-read*)(allow sysctl-read)" + opened   # (all that isn't named is refused)
         code = ("import os, sys, writefile as w\nwith w.beside(sys.argv[1], '.mp4') as n:\n    open(n, 'w').write('film')\n"
                 "    print(os.path.dirname(os.path.dirname(n)), w.settle(n, sys.argv[1]))")
-        for start, at in (([], rooms), (["sandbox-exec", "-p", fence], open_to[1])):
+        for start, at in (([], rooms), (["sandbox-exec", "-p", fence], open_to[1]), (["sandbox-exec", "-p", closed], open_to[1])):
             r = subprocess.run([*start, sys.executable, "-c", code, self.p], env={**os.environ, "PYTHONPATH": TOOLS, "TMPDIR": open_to[1], "PYTHONDONTWRITEBYTECODE": "1"},
                                capture_output=True, text=True, timeout=30)
             self.assertEqual((r.stdout.strip(), text(self.p)), (f"{at} True", "film"), r.stderr[-800:])

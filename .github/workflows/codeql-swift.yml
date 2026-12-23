@@ -31,6 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          for t in git gh; do command -v "$t" >/dev/null || echo "::warning::this runner has no $t"; done
           # Scans of main only: a pull request's scan isn't one, even from a fork's branch called main. Assigned first, exported after, so
           # a look-up that failed is seen
           LAST_GREEN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/codeql-swift.yml/runs?branch=main&status=success&per_page=100" --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")][0].head_sha // ""')"

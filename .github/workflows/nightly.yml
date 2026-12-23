@@ -1,6 +1,6 @@
 name: nightly
 # main, once a night when it has moved since the last green night: the unit tests, the app in a real browser, and the Mac app when one of
-# its files changed. A red night stays red, and is tried again every night, until main is fixed. README.md says who is told.
+# its files changed. A red night stays red, and is tried again every night, until main is fixed, and one issue says so.
 # The same parts on request: a label on a pull request (run-browser, run-mac, run-all; it takes triage rights to put one on), once each
 # time it is put on, or Run workflow on a branch. Its jobs are never named "tests" or "mac": a merge waits for those, from ci.yml.
 run-name: ${{ github.event_name == 'pull_request' && format('{0}, asked for on a pull request', github.event.label.name) || github.event_name == 'schedule' && 'nightly' || 'by hand' }}
@@ -42,16 +42,18 @@ jobs:
             ${{ github.event.label.name }} ${{ inputs.unit && 'run-unit' || '' }} ${{ inputs.browser && 'run-browser' || '' }}
             ${{ inputs.mac && 'run-mac' || '' }}
         run: |
+          for t in git gh; do command -v "$t" >/dev/null || echo "::warning::this runner has no $t"; done
           if [ "$EVENT" != schedule ]; then .github/scripts/what-runs.sh asked | tee -a "$GITHUB_OUTPUT"; exit; fi
           # Assigned first, exported after: `export X="$(...)"` would hide a look-up that failed, and this has to go red then
           LAST_GREEN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?event=schedule&branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')"
           export LAST_GREEN
           [ -z "$LAST_GREEN" ] || git fetch -q --depth 1 origin "$LAST_GREEN" || true   # (without it, everything runs)
           .github/scripts/what-runs.sh nightly | tee -a "$GITHUB_OUTPUT"
+  # Each part below runs unless `look` said no: when `look` itself failed, they all run. Skipped is another label, which starts nothing.
   unit:
     name: Unit tests
     needs: look
-    if: needs.look.outputs.unit == 'yes'
+    if: ${{ !cancelled() && needs.look.result != 'skipped' && needs.look.outputs.unit != 'no' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -61,7 +63,7 @@ jobs:
   browser:
     name: The app in a real browser
     needs: look
-    if: needs.look.outputs.browser == 'yes'
+    if: ${{ !cancelled() && needs.look.result != 'skipped' && needs.look.outputs.browser != 'no' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -71,10 +73,27 @@ jobs:
   mac-app:
     name: The Mac app
     needs: look
-    if: needs.look.outputs.mac == 'yes'
+    if: ${{ !cancelled() && needs.look.result != 'skipped' && needs.look.outputs.mac != 'no' }}
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: scripts/check.sh mac
+  tell:
+    name: Say it in an issue
+    needs: [look, unit, browser, mac-app]
+    if: ${{ always() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:   # (this job's alone: it never runs for a pull request)
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/night_issue.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs) }}

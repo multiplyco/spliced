@@ -330,9 +330,10 @@ whether that commit has the current `main` in it. GitHub runs the same script, i
   change where that isn't enough.
 - **Forks.** Everything runs on `pull_request`, never `pull_request_target`: code from a fork gets no secret, and a token
   that can only read.
-- **A red night.** GitHub notifies one person: whoever last changed the schedule's `cron` line in `nightly.yml`, in the way
-  their own notification settings say (Settings, Notifications, Actions). Nobody else is told, so the badge at the top of this
-  page shows the last night too. A red night is run again every night until it is green. GitHub stops scheduled
+- **A red night.** One issue opens, "The nightly checks of main are failing", which names what failed and links to the run, so
+  everyone who watches this repository's issues hears of it. It is updated while the nights stay red (they run again until
+  they pass), and closes itself on a green one. The scans have no such issue: what CodeQL finds is under Security, and a scan that
+  couldn't run is told to one person, whoever last changed its `cron` line. GitHub stops scheduled
   runs in a public repository after 60 days without activity; Actions, the workflow, Enable workflow starts them again.
 
 ## How Spliced is published

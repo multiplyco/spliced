@@ -1,7 +1,10 @@
 """What GitHub runs, and when: the Mac's jobs only where a Mac can matter, and no required check that never reports."""
-import ast, os, re, shutil, subprocess, sys, tempfile, unittest
+import ast, contextlib, io, json, os, re, shutil, subprocess, sys, tempfile, unittest
 
 from support import REPO
+
+sys.path.insert(0, os.path.join(REPO, "scripts"))
+import night_issue  # noqa: E402
 
 
 FLOWS = os.path.join(REPO, ".github", "workflows")
@@ -134,7 +137,7 @@ class WhatRuns(unittest.TestCase):
     def test_the_list_holds_what_starts_the_engine_and_writes_files(self):
         app, mac = lists()
         self.assertEqual(sorted(p for p in mac if p.startswith("spliced/")),
-                         sorted(["spliced/__init__.py", *(f"spliced/{n}.py" for n in needs("__main__", "cli", "person", "plugins", "writefile", "paths"))]))
+                         sorted(["spliced/__init__.py", *(f"spliced/{n}.py" for n in needs("__main__", "cli", "person", "plugins", "writefile", "paths", "bounds"))]))
         self.assertIn("mac", app)
         with open(os.path.join(REPO, "scripts", "check.sh"), encoding="utf-8") as f:
             for t in re.findall(r"discover tests -p (\S+)", f.read()):
@@ -189,10 +192,23 @@ class Workflows(unittest.TestCase):
         self.assertIn("branch=main&status=success", workflow("codeql-swift.yml"))
         self.assertIn('select(.event == "schedule" or .event == "workflow_dispatch")', workflow("codeql-swift.yml"))
 
+    def test_a_night_whose_look_failed_runs_everything(self):
+        night = jobs(workflow("nightly.yml"))
+        for job, part in (("unit", "unit"), ("browser", "browser"), ("mac-app", "mac")):   # (skipped: a label that asks for nothing)
+            self.assertIn(f"    if: ${{{{ !cancelled() && needs.look.result != 'skipped' && needs.look.outputs.{part} != 'no' }}}}\n", night[job])
+
+    def test_a_red_night_is_said_in_an_issue(self):
+        text = workflow("nightly.yml")
+        night = jobs(text)
+        self.assertEqual({job: re.search(r"(?m)^    name: (.+)$", night[job]).group(1) for job in night if job != "tell"}, night_issue.JOBS)
+        self.assertIn(f"    needs: [{', '.join(night_issue.JOBS)}]\n    if: ${{{{ always() && github.event_name == 'schedule' }}}}\n", night["tell"])
+        self.assertIn("      issues: write\n", night["tell"])
+        writes = {n: len(re.findall(r"issues: write", workflow(n))) for n in os.listdir(FLOWS)}
+        self.assertEqual({n: c for n, c in writes.items() if c}, {"nightly.yml": 1, "chrome.yml": 1}, "no job a pull request can start")
+
     def test_the_mac_is_used_only_where_it_is_asked_for(self):
         on = {(n, job) for n in os.listdir(FLOWS) for job, text in jobs(workflow(n)).items() if "runs-on: macos" in text}
         self.assertEqual(on, {("ci.yml", "mac"), ("nightly.yml", "mac-app"), ("codeql-swift.yml", "analyze"), ("release.yml", "dmg")})
-        self.assertIn("if: needs.look.outputs.mac == 'yes'", jobs(workflow("nightly.yml"))["mac-app"])
         self.assertIn("language: [actions, javascript-typescript, python]", workflow("codeql.yml"))
 
     def test_a_pull_requests_older_runs_are_ended_and_mains_are_not(self):
@@ -200,6 +216,46 @@ class Workflows(unittest.TestCase):
         for n in ("nightly.yml", "codeql.yml", "codeql-swift.yml"):
             self.assertIn("  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.label.name }}\n"
                           "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n", workflow(n))
+
+
+class ANightsIssue(unittest.TestCase):
+    """scripts/night_issue.py, against a GitHub made here."""
+
+    def night(self, issues, **results):
+        needs = {job: {"result": results.get(job.replace("-", "_"), "success"), "outputs": {}} for job in night_issue.JOBS}
+        sent = []
+
+        def api(method, path, payload, token, repo):
+            self.assertEqual((token, repo), ("t", "acme/films"))
+            if method == "GET":
+                return issues
+            sent.append((method, path, payload))
+        with contextlib.redirect_stdout(io.StringIO()):
+            night_issue.main({"GITHUB_REPOSITORY": "acme/films", "GITHUB_TOKEN": "t", "GITHUB_RUN_ID": "7", "RESULTS": json.dumps(needs)}, api)
+        return sent
+
+    def test_what_counts_as_red(self):
+        for results, failed in (({}, []), ({"unit": "skipped", "browser": "skipped", "mac_app": "skipped"}, []), ({"unit": "failure"}, ["Unit tests"]),
+                                ({"mac_app": "cancelled"}, ["The Mac app"]), ({"look": "failure"}, ["What to check"]), ({"look": "skipped"}, ["What to check"])):
+            with self.subTest(results):
+                self.assertEqual(night_issue.red({j: {"result": results.get(j.replace("-", "_"), "success")} for j in night_issue.JOBS}), failed)
+        self.assertEqual(night_issue.red({}), list(night_issue.JOBS.values()), "nothing said is not green")
+
+    def test_one_issue_from_red_to_green(self):
+        self.assertEqual(self.night([]), [], "green, and no issue")
+        [(method, path, new)] = self.night([], browser="failure")
+        self.assertEqual((method, path, new["title"]), ("POST", "issues", night_issue.TITLE))
+        self.assertIn("- The app in a real browser\n", new["body"])
+        self.assertIn("https://github.com/acme/films/actions/runs/7", new["body"])
+        self.assertNotIn("Unit tests", new["body"])
+        others = [{"number": 1, "body": None}, {"number": 2, "body": "another"}, {"number": 3, "body": night_issue.MARKER, "pull_request": {}}]
+        ours = [*others, {"number": 9, "body": new["body"]}, {"number": 5, "body": new["body"].replace("\n", "\r\n")}]
+        self.assertEqual([s[:2] for s in self.night(others, browser="failure")], [("POST", "issues")])
+        self.assertEqual([s[:2] for s in self.night(ours, browser="failure")], [("PATCH", "issues/5")], "the same parts: no comment")
+        self.assertEqual([s[:2] for s in self.night(ours, unit="failure")], [("PATCH", "issues/5"), ("POST", "issues/5/comments")])
+        done = self.night(ours)
+        self.assertEqual([s[:2] for s in done], [("POST", "issues/5/comments"), ("PATCH", "issues/5")])
+        self.assertEqual(done[1][2]["state"], "closed")
 
 
 class Parallel(unittest.TestCase):
@@ -210,6 +266,7 @@ class Parallel(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
         shutil.copy(os.path.join(REPO, "tests", "parallel.py"), d)
         for name, text in {"test_a": body, **more}.items():
+            os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
             with open(os.path.join(d, name + ".py"), "w", encoding="utf-8") as f:
                 f.write("import os, unittest\n" + text)
         r = subprocess.run([sys.executable, os.path.join(d, "parallel.py"), "-j", "2"], capture_output=True, text=True, timeout=120)
@@ -230,16 +287,26 @@ class Parallel(unittest.TestCase):
         self.assertIn("Ran 2 of 2 tests", out)
         self.assertIn("OK (failures=0, errors=0, skipped=1, unexpected=0)", out)
         case = "class C(unittest.TestCase):\n"
+        code, out = self.run_on(ok, test_b=case + "    @classmethod\n    def setUpClass(cls): raise unittest.SkipTest('not here')\n    def test_3(self): pass\n    def test_4(self): pass\n")
+        self.assertEqual(code, 0, "a class that skips itself: " + out)
+        self.assertIn("Ran 4 of 4 tests", out)
+        self.assertIn("skipped=3,", out)
         for why, body in (("fails", case + "    def test_3(self): self.fail()\n"),
                           ("passes, and was expected to fail", case + "    @unittest.expectedFailure\n    def test_3(self): pass\n"),
                           ("ends its process", case + "    def test_3(self): os._exit(0)\n"),
                           ("its class can't be set up", case + "    @classmethod\n    def setUpClass(cls): raise OSError('x')\n    def test_3(self): pass\n"),
+                          ("has a test that never ran", case + "    def run(self, result=None): pass\n    def test_3(self): pass\n"),
                           ("imports what isn't there", "import not_there_at_all\n"),
                           ("doesn't load", "raise ValueError('x')\n")):
             with self.subTest(why):
                 code, out = self.run_on(ok, test_b=body)
                 self.assertEqual(code, 1, out)
                 self.assertIn("FAILED", out)
+        for why, files in (("no tests", {}), ("tests in a folder of their own", {"test_b": ok, "more/__init__": "", "more/test_c": ok})):
+            with self.subTest(why):
+                code, out = self.run_on("", **files)
+                self.assertEqual(code, 1, out)
+                self.assertIn("no tests here" if not files else "finds 4 tests, and the files here hold 2", out)
 
 
 if __name__ == "__main__":

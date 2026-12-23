@@ -5,8 +5,9 @@
   python3 tests/parallel.py -v       # with every class's own output, not only a failing one's
 
 Each test class runs in a Python of its own, started fresh, so nothing one class leaves behind in memory reaches another. A class
-is never split, and the few that measure time run alone at the end (ALONE). It fails when a test fails, when one that was expected to fail passes, when a file doesn't load, when a class takes
-longer than ten minutes, and when fewer tests ran than the files hold. Run one class by hand, as here:
+is never split, and the few that measure time run alone at the end (ALONE). It fails when a test fails, when one that was
+expected to fail passes, when a file doesn't load, when a class takes longer than ten minutes, when a class ran fewer tests than
+it holds, and when there are none or not as many as `unittest discover tests` finds. Run one class by hand, as here:
   python3 -W error -m unittest discover tests -p test_x.py -k SomeClass
 """
 import argparse, concurrent.futures, glob, json, os, shutil, signal, subprocess, sys, tempfile, time, unittest
@@ -18,7 +19,8 @@ ALONE = {"test_digest_safety.ASourceCantReachOut", "test_feedback.Feedback", "te
 
 
 def held():
-    """{"module.Class": how many tests it holds}, as `unittest discover` finds them, and the files that don't load."""
+    """{"module.Class": how many tests it holds}, from the files here, the files that don't load, and how many tests `unittest discover` finds
+    (more than here: some are where this doesn't look, a folder of its own say)."""
     found, broken = {}, []
     for f in sorted(glob.glob(os.path.join(HERE, "test_*.py"))):
         name = os.path.basename(f)[:-3]
@@ -34,14 +36,18 @@ def held():
             else:
                 k = f"{name}.{type(t).__name__}"
                 found[k] = found.get(k, 0) + 1
-    return found, broken
+    return found, broken, unittest.defaultTestLoader.discover(HERE).countTestCases()
 
 
 def one(name, out):
     """In a process of its own: one class (or, with no name, the list of them), and what came of it as JSON in `out`."""
     if name:
-        r = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromName(name))
+        tests = unittest.defaultTestLoader.loadTestsFromName(name)
+        holds = tests.countTestCases()
+        r = unittest.TextTestRunner(verbosity=2).run(tests)
         said = {"run": r.testsRun, "failures": len(r.failures), "errors": len(r.errors), "skipped": len(r.skipped), "unexpected": len(r.unexpectedSuccesses)}
+        if not r.testsRun and any(not isinstance(t, unittest.TestCase) for t, _ in r.skipped):   # (setUpClass or setUpModule skipped them all)
+            said["run"] = said["skipped"] = holds
     else:
         said = held()
     with open(out, "w") as f:
@@ -82,7 +88,11 @@ def main():
         if not listed:
             print(text + "\nFAILED: the tests couldn't be listed")
             return 1
-        classes, broken = listed
+        classes, broken, finds = listed
+        if not classes:
+            broken.append("there are no tests here")
+        elif not broken and finds != sum(classes.values()):
+            broken.append(f"`unittest discover` finds {finds} tests, and the files here hold {sum(classes.values())}")
         for b in broken:
             print(f"FAIL {b}")
         size = {k: os.path.getsize(os.path.join(HERE, k.split(".")[0] + ".py")) for k in classes}   # (the big files are the slow ones)
@@ -104,7 +114,7 @@ def main():
             if wrong:
                 bad.append(k)
             if wrong or a.v:
-                print(f"{'FAIL' if wrong else 'ok  '} {k} ({took[k]:.0f}s)\n{text}", flush=True)
+                print(f"{'FAIL' if wrong else 'ok  '} {k} (ran {(said or {}).get('run', 0)} of {classes[k]}, {took[k]:.0f}s)\n{text}", flush=True)
     finally:
         shutil.rmtree(logs, ignore_errors=True)
     print("Slowest: " + ", ".join(f"{k} {s:.0f}s" for k, s in sorted(took.items(), key=lambda x: -x[1])[:6]))

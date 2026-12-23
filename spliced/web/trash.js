@@ -10,7 +10,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const icon = (n) => window.icon(n);
-const ICONS = { film: "film", board: "clapperboard", collection: "images", upload: "image", reference: "library-big", profile: "palette", skill: "sparkles", boards: "clapperboard", uploads: "image" };
+const ICONS = { film: "film", board: "clapperboard", collection: "images", upload: "image", reference: "library-big", profile: "palette", skill: "sparkles", boards: "clapperboard", uploads: "image", replaced: "file-text", values: "settings" };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e5 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const things = (n) => `${n} thing${n === 1 ? "" : "s"}`;
@@ -34,7 +34,8 @@ async function call(path, body) {
 async function restore(id) {
   try {
     const j = await call(`/api/trash/${encodeURIComponent(id)}/restore`, {});
-    SP.toast([`${j.title} is back`, ...(j.said || [])].join(". ").replace(/\.$/, ""), { ms: j.said?.length ? 7000 : 2600, kind: "done" });
+    SP.toast([`${j.title} is back`, ...(j.said || [])].join(". ").replace(/\.$/, ""), { ms: j.said?.length ? 7000 : 2600, kind: "done",
+      actions: j.replaced ? [{ label: "Undo", title: `Swap ${j.title} back`, run: () => restore(j.replaced) }] : null });
     paint(j.trash);
     return true;
   } catch (e) { SP.toast(`Not put back: ${e.message}`, { ms: 7000, kind: "error" }); return false; }
@@ -68,8 +69,8 @@ function paint(t) {
   if (!card || !t) return;
   if (!t.entries.length) { card.innerHTML = `<p class="set-trash-none">Nothing here. What you delete in this workspace lands here first.</p>`; return; }
   card.innerHTML = t.entries.map((e) => `<div class="set-row" data-id="${esc(e.id)}"><span class="ws-av">${icon(ICONS[e.kind] || "trash-2")}</span>
-      <div><b>${esc(e.title)}</b><span>${esc(cap(e.what))} · ${size(e.size || 0)} · deleted ${esc(when(e.at))}${who(e.by)}${e.from ? ` in ${esc(e.from)}` : ""}</span></div>
-      <button class="icon-btn sm" data-a="back" title="${esc(`Put ${e.title} back where it was`)}">Restore</button></div>`).join("")
+      <div><b>${esc(e.title)}</b><span>${esc(cap(e.what))} · ${size(e.size || 0)} · ${e.kind === "replaced" || e.kind === "values" ? "replaced" : "deleted"} ${esc(when(e.at))}${who(e.by)}${e.from ? ` in ${esc(e.from)}` : ""}</span></div>
+      <button class="icon-btn sm" data-a="back" title="${esc(e.kind === "replaced" || e.kind === "values" ? `Put ${e.title} back. What is there now comes here` : `Put ${e.title} back where it was`)}">Restore</button></div>`).join("")
     + `<div class="set-row set-trash-all"><div><b>${things(t.entries.length)}, ${size(t.size)}</b><span>Nothing leaves the trash by itself</span></div>
       ${SP.allows("delete") ? `<button class="icon-btn sm" data-a="empty" title="Delete everything in the trash for good. Asks first">Empty trash…</button>` : ""}</div>`;
   card.querySelectorAll('[data-a="back"]').forEach((b) => (b.onclick = async () => { b.disabled = true; if (!(await restore(b.closest(".set-row").dataset.id))) b.disabled = false; }));

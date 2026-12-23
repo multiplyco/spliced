@@ -54,6 +54,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/web/sketch.js` | New film (`#/new`, `#/new/<board>`): the film screen, empty. A storyboard is a board in `library/state.json`; Build the film makes the film from it (`film.new_from_board`) |
 | `spliced/web/welcome.js` | The first-run welcome (three steps; plays `web/intro.mp4` when the app ships one) |
 | `spliced/skills/`, `skillset.py` | What an agent follows; `spliced agents install` copies them into a project. `skillset.py` remembers what it put there, so a file the person changed is kept |
+| `spliced/keep.py` | What a plug-in replaces (one file, or values of its own), kept in the trash first (`trash.keep`, `trash.keep_values`) and swapped with what is there now on restore. The plug-in says which places are its own (`trash_place`, `trash_values`) and may hold a lock around a restore (`trash_restoring`) |
 | `spliced/skillstore.py`, `web/skills.js` | Settings, Skills: the skills in a project's `.claude/skills/`, and the ways one comes in (a .zip, .skill or SKILL.md; GitHub; skills.sh; a folder on this computer; written with the person's AI). Everything from outside is staged in `.cache/skills-staging/` and shown (its files, its scripts, a word on trust) before Install copies it; removed or replaced ones go to the project's trash. Plug-in slots `skills.tab`, `skills.discover`, `skills.note` |
 | `skills/` | Free skills that stand alone, outside the package: they need nothing of Spliced and never run a `spliced` command (`skills/README.md`). One goes in only once it has been run start to finish and did what its `SKILL.md` says |
 | `spliced/templates/project/` | What `spliced init` writes |
@@ -235,7 +236,7 @@ offers the switch, the settings and one plug-in point, and a hosting plug-in doe
 | `SPLICED_PREVIEW_HOST` | The address the film preview binds. Default: `SPLICED_HOST` |
 | `SPLICED_PREVIEW_PORT` | The film preview's port, from the first start. It is never moved to another port when taken: previews are off instead |
 | `SPLICED_PREVIEW_URL` | Where the browser reaches the film preview, on another origin than the app's (a same-origin address is ignored). The page is given `<SPLICED_PREVIEW_URL><token>/`. Without it, or without `SPLICED_PUBLIC_URL`, live previews are off and the app works on |
-| `SPLICED_TRASH` | As before, another folder for the project's trash. Unset: `.trash/` in the project, hosted or not |
+| `SPLICED_TRASH` | As before, another folder for the project's trash. Unset: `.trash/` in the project, hosted or not. Never a folder in the project or in the temporary folder: an agent's session may be fenced to those, and where kept copies are written isn't its to choose |
 
 **The verifier** is the plug-in point `verify(request)` (`plugins.verify`, `docs/plugins.md`):
 

@@ -174,6 +174,27 @@ class Inside(Case):
             self.assertEqual((r.returncode, r.stdout), (1, ""), r.stderr)
             self.assertIn(there, r.stderr)
 
+    def test_a_path_that_says_itself_it_is_outside_is_no_link(self):
+        root = support.project(self)
+        repo = os.path.dirname(root)   # the project is a folder in a repository: git names its own files as ../.git
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        code, out = cli(root, "agents", "install", "--lean", **NO)
+        self.assertEqual(code, 0, out)
+        self.assertIn("(kept out of git)", out)
+        away = os.path.join(repo, "elsewhere", "far", "deep")
+        os.makedirs(away)
+        os.symlink(away, os.path.join(root, "way"))
+        for d in (repo, os.path.join(repo, "elsewhere"), os.path.dirname(away)):
+            with open(os.path.join(d, "note.txt"), "w") as f:
+                f.write("x")
+        look = ("import sys; sys.path.insert(0, sys.argv[1]); import bounds; bounds.hold(lambda: [sys.argv[2]])\n"
+                "for p in sys.argv[3:]:\n"
+                "    try: open(sys.argv[2] + p).close(); print('opened')\n"
+                "    except bounds.Out: print('refused')")
+        r = subprocess.run([sys.executable, "-c", look, support.TOOLS, os.path.realpath(root), "/../note.txt", "/way/../note.txt", "/way/../../note.txt"],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.stdout.split(), ["opened", "refused", "refused"], r.stderr)
+
     def test_everything_that_leads_out_is_listed(self):
         root, there = self.away("music", "layout")
         self.away("videos/away", root=root)

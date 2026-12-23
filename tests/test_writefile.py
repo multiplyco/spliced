@@ -148,19 +148,204 @@ class Writing(Base):
         with writefile.beside(self.p, ".jpg") as new:
             put(new, "picture")
             self.assertTrue(writefile.settle(new, self.p))
+            self.assertFalse(os.path.exists(new))
         self.assertEqual((text(self.p), self.left()), ("picture", []))
 
+    def test_only_a_plain_file_made_there_is_brought_in(self):
+        def link(new): os.symlink(self.theirs, new)
+        def same(new): os.link(self.theirs, new)
+        def swapped(new):   # the folder itself, for a link to another one
+            d = os.path.dirname(new)
+            os.rmdir(d)
+            os.symlink(os.path.dirname(self.theirs), d)
+            put(new, "film")
+        for how in (link, same, swapped):
+            with writefile.beside(self.p, ".mp4") as new:
+                how(new)
+                self.assertFalse(writefile.settle(new, self.p), how.__name__)
+            self.assertFalse(os.path.lexists(os.path.dirname(new)), f"{how.__name__}: the link goes too")
+            self.assertFalse(os.path.lexists(self.p))
+        self.assertEqual(text(self.theirs), "mine")
+
+    def test_a_project_on_another_disk(self):
+        was, far = os.replace, []
+        def replace(a, b):
+            if not far:
+                far.append(a)
+                raise OSError(writefile.errno.EXDEV, "another disk")
+            was(a, b)
+        with writefile.beside(self.p, ".jpg") as new:
+            put(new, "picture")
+            os.replace = replace
+            try:
+                self.assertTrue(writefile.settle(new, self.p))
+            finally:
+                os.replace = was
+        self.assertEqual((text(self.p), self.left(), len(far)), ("picture", [], 1))
+
+    def test_what_a_killed_run_left_goes_after_a_day(self):
+        name = lambda k, end="": f".spliced-{k * 16}{end}"
+        old = [put(os.path.join(self.root, "videos", "a", name("a", ".part.mp4"))), os.path.dirname(put(os.path.join(self.root, "videos", name("b"), "x.mp4")))]
+        link = os.path.join(self.root, name("c"))
+        os.symlink(os.path.dirname(self.theirs), link)
+        kept = [put(os.path.join(self.root, *p)) for p in ((".spliced.json",), (".spliced-notes.md",), ("node_modules", name("d", ".tmp")), ("a.mp4",))]
+        long = put(os.path.join(self.root, name("e"), "still-rendering.mp4"))
+        put(os.path.join(self.root, name("f", ".tmp")))
+        rooms, was = os.path.join(self.tmp, "t"), writefile.tempfile.tempdir
+        os.mkdir(rooms, 0o700)
+        ended = subprocess.Popen([sys.executable, "-c", ""])
+        ended.wait()
+        room = os.path.dirname(put(os.path.join(rooms, f"{writefile.ROOM}{ended.pid}-x", "v.mp4")))
+        cached = os.path.dirname(put(os.path.join(writefile._rooms(), f"{ended.pid}-x", "v.mp4")))
+        alive = os.path.dirname(put(os.path.join(writefile.rooms(), f"{os.getpid()}-x", "v.mp4")))   # (a render that takes days)
+        self.addCleanup(shutil.rmtree, alive)
+        made = [os.path.join(x, "v.mp4") for x in (room, cached, alive)]
+        for p in (old[0], os.path.join(old[1], "x.mp4"), old[1], link, *kept, os.path.dirname(long), *made, room, cached, alive):
+            os.utime(p, (1e9, 1e9), follow_symlinks=False)
+        writefile.tempfile.tempdir = rooms
+        try:
+            self.assertEqual(writefile.sweep(self.root), 5)
+        finally:
+            writefile.tempfile.tempdir = was
+        self.assertEqual([p for p in (*old, link, room, cached) if os.path.lexists(p)], [])
+        self.assertTrue(all(map(os.path.exists, (*kept, long, made[2], os.path.join(self.root, name("f", ".tmp")), self.theirs))))
 
     def test_a_room_is_new_and_gone_after(self):
         with self.assertRaises(ZeroDivisionError):
             with writefile.room(self.p) as d:
-                self.assertEqual((os.path.dirname(d), os.listdir(d), stat.S_IMODE(os.stat(d).st_mode)), (self.root, [], 0o700))
+                self.assertEqual((d.startswith(self.root), os.listdir(d), stat.S_IMODE(os.stat(d).st_mode)), (False, [], 0o700))
                 put(os.path.join(d, "a.mp4"))
                 1 / 0
+        self.assertFalse(os.path.exists(d))
         self.assertEqual(os.listdir(self.root), ["spliced.json"])
         os.symlink(self.theirs, self.p)
         with self.assertRaises(writefile.LeadsOut):
             writefile.room(self.p).__enter__()
+
+    def home(self):
+        """A home of this test's own, and where rooms are in it."""
+        h, was = os.path.join(self.tmp, "home"), os.environ["HOME"]
+        os.mkdir(h, 0o700)
+        os.environ["HOME"] = h
+        self.addCleanup(os.environ.__setitem__, "HOME", was)
+        return h, writefile.rooms()
+
+    def test_rooms_are_in_the_persons_own_cache(self):
+        import pwd
+        real = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+        self.assertNotIn(os.path.realpath(writefile.rooms()), [os.path.join(real, *p, "rooms") for p in (("Library", "Caches", "Spliced"), (".cache", "spliced"))],
+                         "a test never makes one in the real cache")
+        h, _ = self.home()
+        was, base = sys.platform, os.environ.get("XDG_CACHE_HOME")
+        try:
+            for on, cache, at in (("darwin", None, "Library/Caches/Spliced/rooms"), ("darwin", "/elsewhere", "Library/Caches/Spliced/rooms"), ("linux", None, ".cache/spliced/rooms"),
+                                  ("linux", "not/whole", ".cache/spliced/rooms"), ("linux", os.path.join(h, "c"), "c/spliced/rooms")):
+                sys.platform = on
+                os.environ.pop("XDG_CACHE_HOME", None)
+                if cache:
+                    os.environ["XDG_CACHE_HOME"] = cache
+                self.assertEqual(writefile.rooms(), os.path.join(h, at))
+        finally:
+            sys.platform = was
+            os.environ.pop("XDG_CACHE_HOME", None)
+            if base:
+                os.environ["XDG_CACHE_HOME"] = base
+        with writefile.room(self.p) as d:
+            self.assertEqual(os.path.dirname(d), writefile.rooms())
+            self.assertTrue(os.path.basename(d).startswith(f"{os.getpid()}-"))
+            for x in (d, writefile.rooms(), os.path.dirname(writefile.rooms())):
+                self.assertEqual(stat.S_IMODE(os.stat(x).st_mode), 0o700, x)
+
+    def test_a_cache_others_could_change_is_refused(self):
+        h, rooms = self.home()
+        top = os.path.dirname(rooms)
+        def opened(p):
+            os.makedirs(p, exist_ok=True)
+            os.chmod(p, 0o777)
+        def linked(p):
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            os.symlink(os.path.dirname(self.theirs), p)
+        for how, p in ((opened, h), (opened, os.path.dirname(top)), (opened, top), (opened, rooms), (linked, top), (linked, rooms)):
+            how(p)
+            with self.assertRaises(writefile.Unsafe, msg=f"{how.__name__} {p}") as e:
+                writefile.room(self.p).__enter__()
+            self.assertIn("a folder only you can write in", str(e.exception))
+            os.chmod(h, 0o700)
+            for x in os.listdir(h):
+                shutil.rmtree(os.path.join(h, x))
+        self.assertEqual(os.listdir(os.path.dirname(self.theirs)), ["notes.txt"])
+
+    def test_inside_an_agents_fence_it_is_the_temporary_folder(self):
+        _, rooms = self.home()
+        was, find = writefile.tempfile.mkdtemp, writefile._rooms
+        def fenced(code):
+            def mkdtemp(prefix=None, dir=None):
+                if dir:
+                    raise OSError(code, "no")
+                return was(prefix=prefix, dir=self.tmp)
+            return mkdtemp
+        try:
+            for code in (writefile.errno.EPERM, writefile.errno.EROFS, writefile.errno.EACCES):
+                writefile.tempfile.mkdtemp = fenced(code)
+                with writefile.room(self.p) as d:
+                    self.assertTrue(os.path.basename(d).startswith(f"{writefile.ROOM}{os.getpid()}-"))
+            for code in (writefile.errno.EMFILE, writefile.errno.ENOSPC, writefile.errno.EDQUOT, writefile.errno.EIO):   # (what the project's side could cause)
+                writefile.tempfile.mkdtemp = fenced(code)
+                with self.assertRaises((writefile.Unsafe, writefile.Full)):
+                    writefile.room(self.p).__enter__()
+            writefile.tempfile.mkdtemp = fenced(writefile.errno.EACCES)
+            os.chmod(rooms, 0o500)   # (its own permissions say no: that is no fence)
+            writefile._rooms = lambda: rooms
+            with self.assertRaises(writefile.Unsafe):
+                writefile.room(self.p).__enter__()
+        finally:
+            writefile.tempfile.mkdtemp, writefile._rooms = was, find
+            os.chmod(rooms, 0o700)
+
+    @unittest.skipUnless(sys.platform == "darwin" and shutil.which("sandbox-exec"), "a Mac's own fence")
+    def test_in_a_real_fence(self):
+        _, rooms = self.home()
+        open_to = [self.root, os.path.join(self.tmp, "t")]   # the project and the temporary folder, as an agent's fence has it
+        os.mkdir(open_to[1])
+        fence = "(version 1)(allow default)(deny file-write*)(allow file-write* (subpath \"/dev\") " + " ".join(f'(subpath "{p}")' for p in open_to) + ")"
+        code = ("import os, sys, writefile as w\nwith w.beside(sys.argv[1], '.mp4') as n:\n    open(n, 'w').write('film')\n"
+                "    print(os.path.dirname(os.path.dirname(n)), w.settle(n, sys.argv[1]))")
+        for start, at in (([], rooms), (["sandbox-exec", "-p", fence], open_to[1])):
+            r = subprocess.run([*start, sys.executable, "-c", code, self.p], env={**os.environ, "PYTHONPATH": TOOLS, "TMPDIR": open_to[1], "PYTHONDONTWRITEBYTECODE": "1"},
+                               capture_output=True, text=True, timeout=30)
+            self.assertEqual((r.stdout.strip(), text(self.p)), (f"{at} True", "film"), r.stderr[-800:])
+            os.remove(self.p)
+        with writefile.room(self.p) as d:   # the app's own: what is in the fence can put nothing in it
+            r = subprocess.run(["sandbox-exec", "-p", fence, "/bin/ln", "-s", self.theirs, os.path.join(d, "v.mp4")], capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertEqual(os.listdir(d), [])
+
+    def test_which_disk_is_full(self):
+        usage, was = writefile.shutil.disk_usage, os.replace
+        left = {}
+        writefile.shutil.disk_usage = lambda p: shutil._ntuple_diskusage(0, 0, left[p])
+        try:
+            left.update(mac=5 << 20, disk=9 << 30)
+            self.assertRegex(writefile.full("mac", "disk"), "^this computer's own disk, .* is nearly full \\(5 MB left\\)")
+            left.update(mac=9 << 30, disk=0)
+            self.assertRegex(writefile.full("mac", "disk"), "^the project's disk is full \\(0 MB left\\)")
+            left.update(disk=9 << 30)
+            self.assertEqual(writefile.full("mac", "disk"), "")
+            put(self.p, "old")
+            left[self.root] = 0
+            with writefile.beside(self.p, ".mp4") as new:
+                put(new, "film")
+                calls = []
+                def replace(a, b):
+                    calls.append(a)
+                    raise OSError(writefile.errno.EXDEV if len(calls) == 1 else writefile.errno.ENOSPC, "no")
+                os.replace = replace
+                with self.assertRaises(writefile.Full) as e:
+                    writefile.settle(new, self.p)
+            self.assertIn("the project's disk is full", str(e.exception))
+        finally:
+            writefile.shutil.disk_usage, os.replace = usage, was
+        self.assertEqual((text(self.p), self.left()), ("old", []))
 
     def test_a_folder_copied_into_one_that_is_there(self):
         src, dst = os.path.join(self.root, "from"), os.path.join(self.root, "to")
@@ -321,10 +506,13 @@ print(json.dumps(say))
 class Writes(ast.NodeVisitor):
     """Every place in a source that writes a file, but for one that goes by a name from writefile.py (check, beside, room) or from a
     folder made for it (TemporaryDirectory, mkdtemp). Names are followed inside a function, and from it into the ones it holds. What it
-    can't see: a path handed to another function to write, code kept in a string, and a program whose output isn't last or after -o."""
-    SAFE = {"check", "beside", "room", "writing", "adding", "TemporaryDirectory", "NamedTemporaryFile", "TemporaryFile", "mkdtemp", "mkstemp", "BytesIO", "StringIO"}
+    can't see: a path handed to another function to write; code kept in a string, a script given to `sh -c` among it; a program whose
+    output isn't last or after -o (ffmpeg's second of two, say), or whose name is in a variable (but for ffmpeg, told by its flags); a program that writes in the
+    folder it is run in; a writer reached under another name (`w = open`, getattr). os.replace, rename and link are left out on
+    purpose: they put a name in place and never write through the one that was there."""
+    SAFE = {"check", "beside", "room", "near", "writing", "adding", "TemporaryDirectory", "NamedTemporaryFile", "TemporaryFile", "mkdtemp", "mkstemp", "BytesIO", "StringIO"}
     READERS = {"Image", "fitz", "webbrowser", "z", "opener", "_OPENER"}   # (an .open() of theirs takes no mode, and opens to read)
-    VIDEO, ALONE = {"-i", "-y", "-frames:v", "-c:v", "-movflags", "-crf"}, {"-y", "-n", "-an", "-vn", "-sn", "-shortest"}   # (ALONE: no value after it)
+    VIDEO, ALONE = {"-i", "-y", "-frames:v", "-c:v", "-movflags", "-crf"}, {"-y", "-n", "-an", "-vn", "-sn", "-shortest", "--"}   # (ALONE: no value after it)
 
     def __init__(self, source):
         self.lines, self.found, self.safe, self.lists = source.splitlines(), [], [set()], {}
@@ -400,12 +588,12 @@ class Writes(ast.NodeVisitor):
         of = getattr(on, "id", "")
         arg = lambda i, *names: args[i] if len(args) > i else next((kw[x] for x in names if x in kw), None)
         if f == "open" and of == "os":
-            flags = {x.attr for x in ast.walk(args[1]) if isinstance(x, ast.Attribute)} if len(args) > 1 else set()
+            flags = {x.attr for x in ast.walk(arg(1, "flags")) if isinstance(x, ast.Attribute)} if arg(1, "flags") is not None else set()
             if "O_EXCL" not in flags and (not flags or flags & {"O_WRONLY", "O_RDWR", "O_CREAT", "O_APPEND", "O_TRUNC"}):
-                self.wrote(n, args[0])
+                self.wrote(n, arg(0, "path"))
         elif f in ("open", "ZipFile") and (on is None or of in ("io", "gzip", "zipfile", "bz2", "lzma", "codecs", "tarfile")):
             if arg(1, "mode") is not None and self.writing(arg(1, "mode")):
-                self.wrote(n, args[0])
+                self.wrote(n, arg(0, "file", "filename", "name"))
         elif f == "open" and of not in self.READERS and arg(0, "mode") is not None and self.writing(arg(0, "mode")):
             self.wrote(n, on)
         elif f in ("write_text", "write_bytes"):
@@ -417,6 +605,16 @@ class Writes(ast.NodeVisitor):
             self.wrote(n, arg(0, "fp", "file", "path"))
         elif f == "urlretrieve":
             self.wrote(n, arg(1, "filename"))
+        elif (of, f) in (("os", "truncate"), ("sqlite3", "connect"), ("shutil", "make_archive")):
+            self.wrote(n, arg(0, "path", "database", "base_name"))
+        elif f == "touch" and on is not None:
+            self.wrote(n, on)
+        elif (of, f) in (("os", "mkfifo"), ("os", "symlink")):   # (what is made, not written: but a name in a project all the same)
+            self.wrote(n, arg(0, "path") if f == "mkfifo" else arg(1, "dst"))
+        elif (of, f) == ("shutil", "unpack_archive"):
+            self.wrote(n, arg(1, "extract_dir"))
+        elif (of, f) in (("os", "system"), ("os", "popen")) or getattr(kw.get("shell"), "value", False):   # (what a shell is told can't be read here)
+            self.wrote(n, None)
         self.program(n, args)
         self.generic_visit(n)
 
@@ -431,6 +629,8 @@ class Writes(ast.NodeVisitor):
         first, before = str(said[0] or "-") if said else "", str(said[-2] or "") if len(said) > 1 else ""
         value = before.startswith("-") and before not in self.ALONE   # (what a flag is given, such as -i <file>: read, not written)
         if self.VIDEO & {s for s in said if isinstance(s, str)} and first in ("ffmpeg", "-") + tuple(self.VIDEO) and not value and not isinstance(last, ast.Constant):
+            self.wrote(n, None if isinstance(last, ast.Call) and self.name(last.func) == "check" else last)   # (checked, then written by name: too late)
+        if first in ("cp", "mv", "ditto", "rsync", "install", "tee") and len(said) > 1:
             self.wrote(n, last)
         self.generic_visit(n)
 
@@ -447,7 +647,8 @@ class Writes(ast.NodeVisitor):
 
 class Guard(unittest.TestCase):
     # what writes a file in a way of its own, and why that is right
-    OWN = {("film.py", 'hfcli.argv(*args, "-o", to)'): "a room of its own, or a batch's folder made just before",
+    OWN = {("paths.py", "os.symlink(real[n], p)"): "a link of Spliced's own to a program, beside the person's settings, whatever was there removed first",
+           ("film.py", 'hfcli.argv(*args, "-o", to)'): "a room of its own",
            ("digest.py", 'shutil.copytree(os.path.join(final, "fetched")'): "a folder it made", ("skillstore.py", "open(os.path.join(stage"): "a staging folder it made",
            ("skillstore.py", "z.open(info) as src, open(dst"): "a staging folder it made, each name checked to be in it",
            ("skillstore.py", "shutil.move("): "a staging folder it made", ("skillstore.py", "shutil.copy2(os.path.join(real"): "a staging folder it made",
@@ -479,7 +680,11 @@ class Guard(unittest.TestCase):
                      'rest = ["-crf", "18", p]\nrun(["ffmpeg", "-i", a, *rest])', 'tool("-f", x, "-o", p)', 'run(["hyperframes", "render", "-o", p])',
                      'run(["npx", "remotion", "render", "src/index.ts", comp, p])', 'tmp = p + ".tmp"',
                      'def f():\n    with paths.beside(p, ".jpg") as q:\n        pass\ndef g(q):\n    open(q, "w")', 'q = paths.check(p)\nq = p\nopen(q, "w")',
-                     'with paths.beside(p, ".jpg") as q:\n    open(os.path.join(d, os.path.basename(q)), "w")'):
+                     'with paths.beside(p, ".jpg") as q:\n    open(os.path.join(d, os.path.basename(q)), "w")',
+                     'open(file=p, mode="w")', 'os.open(path=p, flags=os.O_WRONLY)', "os.truncate(p, 0)", "sqlite3.connect(p)", 'shutil.make_archive(p, "zip", a)',
+                     "shutil.unpack_archive(a, p)", "shutil.unpack_archive(a, extract_dir=p)", 'run(["cp", a, p])', 'run(["rsync", "-a", a, p])',
+                     "Path(p).touch()", "os.symlink(a, p)", "os.mkfifo(p)", 'run(["ffmpeg", "-i", a, "--", p])',
+                     "os.system(s)", "run(s, shell=True)", 'run(["ffmpeg", "-y", "-i", a, paths.check(p)])'):
             self.assertTrue(Writes("import subprocess, shutil, os, numpy as np\n" + code).found, code)
 
     def test_what_goes_through_the_writer_or_only_reads_is_not(self):

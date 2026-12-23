@@ -575,7 +575,8 @@ def assemble(d, out_path, progress=print):
     progress(f"$ (ffmpeg) putting {n} scene{'s' if n != 1 else ''} together")
     with paths.beside(out_path, ".part.mp4") as tmp:
         if subprocess.run([*args, tmp]).returncode or not paths.settle(tmp, out_path):
-            raise CutError("ffmpeg couldn't put the film together (its message is above)")
+            why = paths.full(os.path.expanduser("~"), os.path.dirname(out_path))
+            raise CutError("ffmpeg couldn't put the film together (its message is above)" + (f": {why}" if why else ""))
     return timeline(d, doc)
 
 

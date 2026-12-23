@@ -476,7 +476,7 @@ def hf_film(slug):
     own = f'{size["data-width"]}x{size["data-height"]}' if size.get("data-width", "").isdigit() and size.get("data-height", "").isdigit() else ""
     duration = max(ends) if spec is not None or not root else float(root.group(1)) if comps else 0.0
     review = load_json(os.path.join(d, "review.json"), {}) or {}
-    has_render = any(os.path.isdir(os.path.join(d, x)) and any(f.lower().endswith(VIDEO_EXT) for f in os.listdir(os.path.join(d, x))) for x in ("renders", "exports"))
+    has_render = any(os.path.isdir(os.path.join(d, x)) and any(f.lower().endswith(VIDEO_EXT) and not paths.leftover(f) for f in os.listdir(os.path.join(d, x))) for x in ("renders", "exports"))
     used, beats, lib = set(), [], library()
     said = hf_words(d, html) if spec is None else {}
     for i, c in enumerate(comps):
@@ -512,7 +512,7 @@ def hf_film(slug):
     for sd in hf_render_dirs(d):
         if os.path.isdir(sd):
             for f in os.listdir(sd):
-                if f.lower().endswith(VIDEO_EXT) and os.path.isfile(os.path.join(sd, f)):
+                if f.lower().endswith(VIDEO_EXT) and not paths.leftover(f) and os.path.isfile(os.path.join(sd, f)):
                     r = render_entry(os.path.join(sd, f), side=load_json(os.path.join(sd, os.path.splitext(f)[0] + ".json")))
                     r["stale"] = False
                     r["code_newer"] = code_t > r["mtime"] + 1
@@ -570,7 +570,7 @@ def cut_film(slug, d):
     for sd in hf_render_dirs(d):
         if os.path.isdir(sd):
             for f in os.listdir(sd):
-                if f.lower().endswith(VIDEO_EXT) and not f.endswith(".part.mp4") and os.path.isfile(os.path.join(sd, f)):
+                if f.lower().endswith(VIDEO_EXT) and not f.endswith(".part.mp4") and not paths.leftover(f) and os.path.isfile(os.path.join(sd, f)):
                     r = render_entry(os.path.join(sd, f), side=load_json(os.path.join(sd, os.path.splitext(f)[0] + ".json")))
                     r["stale"] = False
                     r["code_newer"] = code_t > r["mtime"] + 1
@@ -1136,9 +1136,9 @@ def assets(slug):
             beat_of_cue.setdefault(k, []).append(b["n"])
     out = []
     for dp, dn, fn in os.walk(base):
-        dn[:] = sorted(x for x in dn if x not in ("audio",))
+        dn[:] = sorted(x for x in dn if x not in ("audio",) and not paths.leftover(x))
         for f in sorted(fn):
-            if not f.lower().endswith(IMG_EXT + VIDEO_EXT):
+            if not f.lower().endswith(IMG_EXT + VIDEO_EXT) or paths.leftover(f):
                 continue
             full = os.path.join(dp, f)
             under = os.path.relpath(full, pub)          # what staticFile() takes: films/<slug>/shots/x.png
@@ -1378,9 +1378,9 @@ def library_assets():
                         text += _text(os.path.join(dp, f))
         n = 0
         for dp, dn, fn in os.walk(base):
-            dn[:] = _folder_skip(base, dp, dn) if engine == "folder" else sorted(x for x in dn if x not in SKIP_DIRS)
+            dn[:] = [x for x in (_folder_skip(base, dp, dn) if engine == "folder" else sorted(x for x in dn if x not in SKIP_DIRS)) if not paths.leftover(x)]
             for f in sorted(fn):
-                if not f.lower().endswith(MEDIA_EXT):
+                if not f.lower().endswith(MEDIA_EXT) or paths.leftover(f):
                     continue
                 full = os.path.join(dp, f)
                 inner = os.path.relpath(full, base)
@@ -3765,6 +3765,21 @@ def _export_choice(a):
     return {"resolution": str(getattr(a, "resolution", None) or "").lower(), "options": options if isinstance(options, dict) else {}}
 
 
+def _why_full(folder):
+    """What to add to a render that failed: which disk is full, or nothing."""
+    s = paths.full(os.path.expanduser("~"), folder)
+    return f": {s}" if s else ""
+
+
+def _moved(x, was, now):
+    """What a program wrote about its files, with the folder they were moved to in place of the one they were made in."""
+    if isinstance(x, dict):
+        return {k: _moved(v, was, now) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_moved(v, was, now) for v in x]
+    return now + x[len(was):] if isinstance(x, str) and (x == was or x.startswith(was + os.sep)) else x
+
+
 def _scaled_down(out, size):
     """HyperFrames has no smaller render: the full one, scaled to size in its place."""
     print(f"$ (ffmpeg) scaling to {size['width']}x{size['height']}", flush=True)
@@ -3772,7 +3787,7 @@ def _scaled_down(out, size):
         r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out, "-vf", f"scale={size['width']}:{size['height']}:flags=lanczos", "-c:v", "libx264", "-crf", "16",
                             "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp])
         if r.returncode or not paths.settle(tmp, out):
-            sys.exit("the render couldn't be scaled to that size")
+            sys.exit("the render couldn't be scaled to that size" + _why_full(os.path.dirname(out)))
 
 
 def render_in_background(a):
@@ -4014,8 +4029,7 @@ def hf_render(a):
             sys.exit(f"no file {batch}: --batch takes a JSON list of variable rows")
         n = 1 + max([int(m.group(1)) for f in os.listdir(out_dir) for m in [re.match(rf"^{re.escape(a.slug)}-batch-(\d+)$", f)] if m], default=0)
         folder = os.path.join(out_dir, f"{a.slug}-batch-{n}")
-        os.mkdir(folder)   # (new, so nothing is in it: HyperFrames writes straight into it)
-        out = os.path.join(folder, "{index}.mp4")
+        os.mkdir(folder)   # (new, so nothing is in it)
     else:
         name = _render_file(a.slug, v, a.beat, label)
         out = os.path.join(out_dir, name + ".mp4")
@@ -4040,9 +4054,15 @@ def hf_render(a):
             r = subprocess.run(cmd, cwd=d, env=hfcli.env())
         return not r.returncode
     if batch:
-        if not run(out):
-            sys.exit("render failed")
-        made = sorted(f for f in os.listdir(folder) if f.lower().endswith(VIDEO_EXT))
+        with paths.room(os.path.join(folder, "manifest.json")) as new:
+            whole = run(os.path.join(new, "{index}.mp4"))
+            names = sorted(os.listdir(new))
+            made = [f for f in names if f.lower().endswith(VIDEO_EXT) and paths.settle(os.path.join(new, f), os.path.join(folder, f))]
+            listed = load_json(os.path.join(new, "manifest.json")) if "manifest.json" in names else None
+            if listed is not None:   # (it names each video where it was made)
+                write_json(os.path.join(folder, "manifest.json"), _moved(listed, new, folder))
+        if not whole:   # (the rows that did render are kept)
+            sys.exit("render failed" + (f": {len(made)} of its videos were made, in {rel(folder)}/" if made else "") + _why_full(folder))
         for f in made:   # each video of the batch, for the plug-ins that finish a render (plugins.rendered)
             stem = os.path.splitext(f)[0]
             _rendered(os.path.join(folder, f), a.slug, "hyperframes", v=None, label=None, span=span, sidecar=None,
@@ -4052,10 +4072,10 @@ def hf_render(a):
     with paths.room(out) as new:
         made = os.path.join(new, name + ".mp4")
         if not run(made) or not os.path.isfile(made):
-            sys.exit("render failed")
+            sys.exit("render failed" + _why_full(out_dir))
         if size and min(size["width"], size["height"]) < own:
             _scaled_down(made, size)
-        paths.settle(made, out) or sys.exit("render failed")
+        paths.settle(made, out) or sys.exit("render failed" + _why_full(out_dir))
     write_json(os.path.join(out_dir, name + ".json"), {
         "slug": a.slug, "version": v, "file": rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"),
         **({"size": [size["width"], size["height"]]} if size else {}),
@@ -4141,13 +4161,13 @@ def _render_now(a):
     out = os.path.join(out_dir, name + ".mp4")
     with paths.room(out) as new:
         made = os.path.join(new, name + ".mp4")
-        cmd = ["npx", "remotion", "render", "src/index.ts", comp, os.path.relpath(made, paths.REMOTION), f"--scale={a.scale}"]
+        cmd = ["npx", "remotion", "render", "src/index.ts", comp, made, f"--scale={a.scale}"]
         if a.beat:
             cmd.append(f"--frames={round(span[0] * fps)}-{max(round(span[0] * fps), round(span[1] * fps) - 1)}")
         print("$ (remotion) " + " ".join(cmd), flush=True)
         r = subprocess.run(cmd, cwd=paths.REMOTION)
         if r.returncode or not paths.settle(made, out):
-            sys.exit("render failed")
+            sys.exit("render failed" + _why_full(out_dir))
     cues = load_json(os.path.join(ROOT, p["cues"]), {}) or {}
     write_json(os.path.join(out_dir, name + ".json"), {
         "slug": a.slug, "version": v, "file": rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"),

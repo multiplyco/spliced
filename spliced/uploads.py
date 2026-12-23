@@ -264,7 +264,9 @@ def sheet(it):
         if path.lower().endswith((".svg", ".avif")):
             os.makedirs(CACHE, exist_ok=True)
             out = os.path.join(CACHE, f"{it['id']}.png")
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-frames:v", "1", paths.check(out)], capture_output=True)
+            with paths.beside(out, ".png") as tmp:
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-frames:v", "1", tmp], capture_output=True)
+                paths.settle(tmp, out)
             return out if os.path.exists(out) else path
         return path
     os.makedirs(CACHE, exist_ok=True)
@@ -272,8 +274,10 @@ def sheet(it):
     if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(path):
         dur = it.get("duration") or probe(path)[2] or 2
         fps = 6 / max(0.5, dur)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", f"fps={fps:.4f},scale=640:-2,tile=3x2:padding=6:color=black",
-                        "-frames:v", "1", "-q:v", "4", paths.check(out)], capture_output=True)
+        with paths.beside(out, ".jpg") as tmp:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", f"fps={fps:.4f},scale=640:-2,tile=3x2:padding=6:color=black",
+                            "-frames:v", "1", "-q:v", "4", tmp], capture_output=True)
+            paths.settle(tmp, out)
     return out if os.path.exists(out) else path
 
 

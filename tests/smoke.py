@@ -944,12 +944,15 @@ def films_in_every_shape(browser, tmp, env):
             hf.compile_film(d)
             with open(os.path.join(d, "index.html"), encoding="utf-8") as f:
                 html = f.read()
-            with open(os.path.join(d, "still.html"), "w", encoding="utf-8") as f:
-                f.write(html.replace("</head>", f"<style>#root {{ width: {w}px !important; height: {h}px !important; }}</style></head>"))
             page.set_viewport_size({"width": w, "height": h})
-            page.goto("file://" + os.path.join(d, "still.html"))
-            wrong = {s["id"]: got for s in spec["scenes"] if (got := page.evaluate(OUT_OF_PLACE, [w, h, s["id"]]))}
-            check(f"a film from a plan fits a {name} frame: {len(spec['scenes'])} scenes", not wrong, json.dumps(wrong)[:600])
+            for face, css in (("its own typeface", ""), ("a wide typeface", "#root * { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }")):
+                if css and name == "wide":
+                    continue
+                with open(os.path.join(d, "still.html"), "w", encoding="utf-8") as f:
+                    f.write(html.replace("</head>", f"<style>#root {{ width: {w}px !important; height: {h}px !important; }} {css}</style></head>"))
+                page.goto("file://" + os.path.join(d, "still.html"))
+                wrong = {s["id"]: got for s in spec["scenes"] if (got := page.evaluate(OUT_OF_PLACE, [w, h, s["id"]]))}
+                check(f"a film from a plan fits a {name} frame in {face}: {len(spec['scenes'])} scenes", not wrong, json.dumps(wrong)[:600])
     finally:
         ctx.close()
 

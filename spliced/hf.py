@@ -1243,7 +1243,8 @@ def scene_css(sc):
 
 
 # ---------- square and tall frames: what a wide frame has room for and these don't ----------
-# How wide a letter is in a heavy sans, as a share of its size: enough to know which word won't fit its column.
+# How wide a letter is in a wide, heavy sans (Verdana's bold), as a share of its size: enough to know which word won't fit its
+# column, in the film's typeface or in the one a machine without it shows.
 NARROW, WIDE = set("iljtfrI.,:;!|'()[]-"), set("mwMW@%&")
 
 
@@ -1251,7 +1252,7 @@ def word_width(word, caps=False):
     """About how wide a word is in a headline, as a share of the type size."""
     if caps:
         word = word.upper()
-    return sum(0.4 if c in NARROW else 0.98 if c in WIDE else 0.74 if c.isupper() else 0.62 for c in word) * (1.05 if caps else 1)
+    return sum(0.46 if c in NARROW else 1.06 if c in WIDE else 0.8 if c.isupper() else 0.7 for c in word) * (1.05 if caps else 1)
 
 
 def fit_words(text, size, width, caps=False):

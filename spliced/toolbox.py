@@ -1043,10 +1043,12 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             with LOCK:
                 try:
                     new, results, summary, kept = trash.change(STATE[0], ops, by=by, known=KNOWN[0])   # (a deleted storyboard or collection: to the trash)
+                    ts.save(new)   # (first: when it can't be saved, what the app holds is still what is on disk)
                 except (ts.OpError, KeyError, TypeError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
+                except OSError as e:
+                    return self._json(500, {"error": ts.unsaved(e)})
                 STATE[0] = new
-                ts.save(new)
                 publish({"type": "state", "rev": new["rev"], "by": by, "client": client, "summary": summary})
                 return self._json(200, {"rev": new["rev"], "results": results, "summary": summary, **({"trash": [e["id"] for e in kept]} if kept else {})})
         if self.path == "/api/profiles":
@@ -1658,15 +1660,11 @@ def running():
 def announce(port, url):
     """Say where this project is served, so its command line (spliced board) and the Mac app find it on any port."""
     os.makedirs(paths.CACHE, exist_ok=True)
-    tmp = paths.SERVER_FILE + ".tmp"
     info = {"port": port, "url": url, "pid": os.getpid(), "root": ROOT, "preview": PREVIEW[0].server_port if PREVIEW[0] else None}
     if LOCAL_KEY[0]:   # hosted: what the engine's own processes show the server (hosted.local_headers)
         info["local_key"] = LOCAL_KEY[0]
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # owner only, from the first byte
-    os.fchmod(fd, 0o600)   # (a leftover .tmp keeps its old mode through O_CREAT: make it owner only too)
-    with os.fdopen(fd, "w") as f:
+    with paths.writing(paths.SERVER_FILE, private=True) as f:   # owner only, from the first byte
         json.dump(info, f)
-    os.replace(tmp, paths.SERVER_FILE)
 
     def gone():
         try:
@@ -1753,9 +1751,8 @@ def pick_port():
             if port != last:
                 try:
                     os.makedirs(paths.CACHE, exist_ok=True)
-                    with open(PORT_FILE + ".tmp", "w") as f:
+                    with paths.writing(PORT_FILE) as f:
                         f.write(str(port))
-                    os.replace(PORT_FILE + ".tmp", PORT_FILE)
                 except OSError:
                     pass
             return port
@@ -1770,7 +1767,7 @@ def background(args):
         return 0
     os.makedirs(paths.CACHE, exist_ok=True)
     log = os.path.join(paths.CACHE, "server.log")
-    with open(log, "ab") as out:
+    with paths.adding(log, "ab") as out:
         p = subprocess.Popen([sys.executable, os.path.abspath(__file__), *args], stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
     for _ in range(300):   # up to a minute: a big library's index is built before the server answers
         time.sleep(0.2)
@@ -1902,7 +1899,7 @@ if __name__ == "__main__":
     if not os.path.exists(ts.STATE):
         try:
             ts.save(STATE[0])
-        except paths.Unreadable as e:   # (the boards are still where an older Spliced kept them)
+        except (paths.Unreadable, paths.LeadsOut) as e:   # (the boards are still where an older Spliced kept them)
             print(f"Spliced: {e}", file=sys.stderr, flush=True)
     if not restarted and not running():   # a fresh clone or worktree: its films can't render until remotion/ has its packages
         import kit

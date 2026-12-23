@@ -608,7 +608,7 @@ class _Lock:
         self.f = None
 
     def __enter__(self):
-        self.f = open(self.path, "a")
+        self.f = paths.adding(self.path)
         try:
             import fcntl
             fcntl.flock(self.f, fcntl.LOCK_EX)
@@ -685,11 +685,9 @@ def file_it(kind, film, stem, ext, data, entry):
             meta.setdefault("_note", note)
             meta[k] = entry
             os.makedirs(os.path.dirname(reg), exist_ok=True)
-            part = reg + f".{os.getpid()}.tmp"
-            with open(part, "w", encoding="utf-8") as f:
+            with paths.writing(reg) as f:
                 json.dump(meta, f, indent=2, ensure_ascii=False)
                 f.write("\n")
-            os.replace(part, reg)
     finally:
         try:
             os.remove(tmp)
@@ -700,7 +698,7 @@ def file_it(kind, film, stem, ext, data, entry):
 
 def _ledger(entry):
     with _Lock(_cache(*LEDGER)):
-        with open(_cache(*LEDGER), "a", encoding="utf-8") as f:
+        with paths.adding(_cache(*LEDGER)) as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 

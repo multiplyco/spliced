@@ -20,7 +20,7 @@ Needs no project module (the command line calls it before one is loaded), and no
 import hashlib, json, os, shutil, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import readfile  # noqa: E402
+import readfile, writefile  # noqa: E402
 
 SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills")
 
@@ -111,7 +111,7 @@ def install(project, force=False, asked=True):
         nonlocal saved
         saved = saved or os.path.join(project, ".cache", "skills-kept", time.strftime("%Y%m%d-%H%M%S"))
         os.makedirs(os.path.dirname(os.path.join(saved, rel)), exist_ok=True)
-        shutil.copy2(os.path.join(_dir(project), rel), os.path.join(saved, rel))
+        writefile.copy(os.path.join(_dir(project), rel), os.path.join(saved, rel), like=True)
 
     for rel, src in src_files.items():
         st, dst = states[rel], os.path.join(_dir(project), rel)
@@ -130,7 +130,7 @@ def install(project, force=False, asked=True):
         if st in ("edited", "unknown"):
             keep(rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copyfile(src, dst)
+        writefile.copy(src, dst)
         rec[rel] = _sha(src)
         done.append((rel, {"missing": "new", "older": "updated"}.get(st, "replaced")))
     for rel in [r for r in rec if r not in src_files]:   # a file Spliced no longer ships: gone if it is still as we left it
@@ -140,7 +140,7 @@ def install(project, force=False, asked=True):
         del rec[rel]
     try:
         os.makedirs(_dir(project), exist_ok=True)
-        with open(os.path.join(_dir(project), ".spliced.json"), "w") as f:
+        with writefile.writing(os.path.join(_dir(project), ".spliced.json"), keep=True) as f:
             json.dump({"_note": "What each of Spliced's skill files held when Spliced put it here, so a file you change is noticed and left alone.",
                        "files": {k: rec[k] for k in sorted(rec)}}, f, indent=1)
             f.write("\n")

@@ -146,7 +146,7 @@ def analyze(video, slug, threshold=0.22, min_scene=0.25):
         frames = [grab(video, a + f * (b - a), 480) for f in fracs]
         for im, f in zip(frames, fracs):
             label(im, f"shot {i + 1:02d}  {a + f * (b - a):.2f}s")
-        sheet(frames, len(frames)).save(os.path.join(sh, f"shot-{i + 1:02d}.jpg"), quality=82)
+        sheet(frames, len(frames)).save(paths.check(os.path.join(sh, f"shot-{i + 1:02d}.jpg")), quality=82)
         mid = frames[len(frames) // 2]
         scenes.append({"id": f"c{i + 1:02d}", "start": round(a, 3), "end": round(b, 3), "dur": round(b - a, 3),
                        "motion_energy": round(energy, 2), "brightness": round(float(np.asarray(mid.convert("L")).mean()), 1),
@@ -155,7 +155,7 @@ def analyze(video, slug, threshold=0.22, min_scene=0.25):
     step = max(0.5, round(dur / 72 * 2) / 2)  # <= ~72 tiles, 0.5s steps for short films
     ts = np.arange(0, dur - 0.05, step)
     tiles = [label(grab(video, float(t), 320), f"{t:.1f}s") for t in ts]
-    sheet(tiles, 8).save(os.path.join(sh, "overview.jpg"), quality=80)
+    sheet(tiles, 8).save(paths.check(os.path.join(sh, "overview.jpg")), quality=80)
 
     # Soft changes that aren't hard cuts: fades on white, blur-outs, big reshuffles. Peaks of the change over
     # ~0.33s, local max within +-0.5s. Some are scene boundaries, some are events inside a scene (a sort, a
@@ -177,7 +177,7 @@ def analyze(video, slug, threshold=0.22, min_scene=0.25):
            "cuts_per_min": round(len(merged) / dur * 60, 1),
            "motion_energy_mean": round(float(diff.mean()), 2),
            "overview_step_s": step, "shots": scenes, "change_events": events, "audio": audio(video, merged)}
-    with open(os.path.join(out, "analysis.json"), "w") as f:
+    with paths.writing(os.path.join(out, "analysis.json"), keep=True) as f:
         json.dump(res, f, indent=1)
     print(f"{slug}: {dur:.1f}s, {len(scenes)} shots, avg shot {res['avg_shot_s']}s, "
           f"bpm {res['audio'].get('bpm')}, cuts on beat {res['audio'].get('cuts_within_80ms_of_beat')}")
@@ -186,7 +186,7 @@ def analyze(video, slug, threshold=0.22, min_scene=0.25):
 def strip(video, t0, t1, n, out):
     ts = np.linspace(float(t0), float(t1), int(n))
     ims = [label(grab(video, float(t), 480), f"{t:.2f}s") for t in ts]
-    sheet(ims, min(len(ims), 5)).save(out, quality=82)
+    sheet(ims, min(len(ims), 5)).save(paths.check(out), quality=82)
     print(out)
 
 

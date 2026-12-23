@@ -37,6 +37,15 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Files are saved more carefully
+2026-12-23
+*A save that can't finish leaves the file as it was, and a file that leads outside your project is left alone.*
+
+Spliced now saves its files in a project through a fresh temporary file, which takes the old one's place in one step. Renders and
+films added from a link are made apart, then put in their place in the same way. If one of a project's files is really a link to
+somewhere else on your computer, Spliced leaves it alone and tells you which one. Folders you keep on another disk and link into a
+project work as before.
+
 ## Messages keep off the box you write in
 2026-12-23
 *What the app says while a film is open no longer covers the column beside it.*

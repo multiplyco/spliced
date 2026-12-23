@@ -26,7 +26,7 @@ usage:
                                                          # scene cut against the beat, with open sound notes
   spliced sound analyze --video <file> [--separate]      # any video or audio file (e.g. a reference)
 """
-import hashlib, json, os, re, subprocess, sys, warnings
+import hashlib, json, os, re, subprocess, sys, tempfile, warnings
 
 import numpy as np
 
@@ -308,10 +308,14 @@ def separate(wav, outdir):
         "out = out * (ref.std() + 1e-8) + ref.mean()\n"
         "for name, s in zip(m.sources, out): sf.write(f'{sys.argv[2]}/{name}.wav', s.cpu().numpy().T, sr)\n"
     )
-    r = subprocess.run(["uv", "run", "--quiet", "--python", "3.12", "--with", "demucs", "--with", "soundfile", "python", "-c", code, wav, outdir],
-                       capture_output=True, text=True)
-    if r.returncode or not all(os.path.exists(p) for p in stems.values()):
-        raise RuntimeError("Demucs failed: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
+    with tempfile.TemporaryDirectory() as td:
+        r = subprocess.run(["uv", "run", "--quiet", "--python", "3.12", "--with", "demucs", "--with", "soundfile", "python", "-c", code, wav, td],
+                           capture_output=True, text=True)
+        made = {s: os.path.join(td, f"{s}.wav") for s in stems}
+        if r.returncode or not all(os.path.exists(p) for p in made.values()):
+            raise RuntimeError("Demucs failed: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
+        for s, p in made.items():
+            paths.copy(p, stems[s])
     return stems
 
 
@@ -343,7 +347,7 @@ def analyze_mix(path, out, dur, want_sep, notes):
     if want_sep:
         wav = os.path.join(out, "mix-44k.wav")
         if not os.path.exists(wav):
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vn", "-ac", "2", "-ar", "44100", wav], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vn", "-ac", "2", "-ar", "44100", paths.check(wav)], check=True)
         try:
             sep = separate(wav, os.path.join(out, "stems"))
         except Exception as e:  # report, fall back to the mix
@@ -353,7 +357,7 @@ def analyze_mix(path, out, dur, want_sep, notes):
         if not os.path.exists(music_path):
             import soundfile as sf
             parts = [sf.read(sep[s], dtype="float32", always_2d=True) for s in ("drums", "bass", "other")]
-            sf.write(music_path, sum(p[0] for p in parts), parts[0][1])
+            sf.write(paths.check(music_path), sum(p[0] for p in parts), parts[0][1])
         voice = decode(sep["vocals"])
         music = decode(music_path)
         if db(voice) > -45:

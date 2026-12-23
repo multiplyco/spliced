@@ -147,9 +147,11 @@ def run(ops, quiet=False):
     else:
         try:
             new, results, summary, kept = trash.change(ts.load(), ops, by=BY, known=ts.known_scenes())
-        except (ts.OpError, trash.Refused, paths.Unreadable) as e:
+            ts.save(new)
+        except (ts.OpError, trash.Refused, paths.Unreadable, paths.LeadsOut) as e:
             sys.exit(f"error: {e}")
-        ts.save(new)
+        except OSError as e:
+            sys.exit(f"error: {ts.unsaved(e)}")
         res = {"rev": new["rev"], "results": results, "summary": summary, "trash": [e["id"] for e in kept]}
         where = f"saved to state.json ({offline_note()})"
     if not quiet:

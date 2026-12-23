@@ -94,7 +94,7 @@ def _ignored(top):
     """The trash's folder, made, and left out of git."""
     os.makedirs(top, exist_ok=True)
     if not os.path.exists(os.path.join(top, ".gitignore")):
-        with open(os.path.join(top, ".gitignore"), "w") as f:
+        with paths.writing(os.path.join(top, ".gitignore")) as f:
             f.write("*\n")
 
 
@@ -114,10 +114,8 @@ def _slug(name):
 
 
 def _write(path, obj):
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with paths.writing(path) as f:
         json.dump(obj, f, indent=1, ensure_ascii=False)
-    os.replace(tmp, path)
 
 
 def _size(path):
@@ -739,9 +737,8 @@ def seen(which, raw):
     last = os.path.join(paths.CACHE, LAST[which])
     try:
         os.makedirs(paths.CACHE, exist_ok=True)
-        with open(last + ".tmp", "wb") as f:
+        with paths.writing(last, "wb") as f:
             f.write(raw)
-        os.replace(last + ".tmp", last)
     except OSError:
         pass   # (a disk that is full, a folder that can't be written: the save itself says so)
 

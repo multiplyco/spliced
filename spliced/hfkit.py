@@ -328,7 +328,7 @@ def write_files(film_dir, profile, name="", force=False):
     if was != pj:
         hf._write(p, pj)
         wrote.append("kit/profile.js")
-    with open(mp, "w", encoding="utf-8") as f:
+    with paths.writing(mp, keep=True) as f:
         json.dump({"_note": "Written by spliced film kit: what each kit file held, so one changed by hand is kept. "
                             "The kit's files are Spliced's; put your own code beside them.", "files": files}, f, indent=1)
         f.write("\n")

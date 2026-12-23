@@ -208,6 +208,19 @@ class Kit(unittest.TestCase):
         self.assertEqual(self.cli("starter")[0], 0)
         self.assertEqual(self.read("src/Root.tsx").count('id="SpliceExplainer"'), 1, "a second run adds nothing")
 
+    def test_the_starter_films_files_are_files_of_their_own(self):
+        audio, theirs = os.path.join(self.rem, "public", "films", "splice-explainer", "audio"), os.path.join(os.path.dirname(self.root), "theirs")
+        os.makedirs(audio)
+        with open(theirs, "w") as f:
+            f.write("mine")
+        os.symlink(theirs, os.path.join(audio, "score-deep-techno.mp3"))
+        code, out = self.cli("starter")
+        self.assertNotEqual(code, 0)
+        self.assertIn("audio/score-deep-techno.mp3 leads outside this project", out)
+        self.assertNotIn("Traceback", out)
+        with open(theirs) as f:
+            self.assertEqual(f.read(), "mine")
+
     def test_the_starter_shows_only_what_is_ours(self):
         # no citations of other companies' films, no review history, nothing private
         start = os.path.join(support.REPO, "starter")

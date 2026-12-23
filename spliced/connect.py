@@ -87,12 +87,10 @@ def _read_json(path):
 def _write_json(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path) and not os.path.exists(path + ".before-spliced"):   # the first time we touch it, keep the original
-        shutil.copy2(path, path + ".before-spliced")
-    tmp = path + ".spliced-tmp"
-    with open(tmp, "w") as f:
+        paths.copy(path, path + ".before-spliced", like=True)
+    with paths.writing(path) as f:
         json.dump(data, f, indent=2)
         f.write("\n")
-    os.replace(tmp, path)
 
 
 def present(app):

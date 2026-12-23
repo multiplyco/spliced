@@ -12,6 +12,8 @@ Still: under STILL_SHARE of the picture's pixels change (by more than NOISE) fro
 """
 import math, os, subprocess
 
+import writefile
+
 FPS = 12
 SIZE = (320, 180)        # what the measuring looks at: small, so film grain and compression average out
 NOISE = 6                # of 255
@@ -160,4 +162,4 @@ def picture(parts, out, head=""):
         img.paste(sh, (MARGIN, y))
         y += sh.height + 24
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    img.save(out, quality=85)
+    img.save(writefile.check(out), quality=85)

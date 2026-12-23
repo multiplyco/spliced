@@ -276,6 +276,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             origin, site = self.headers.get("Origin"), (self.headers.get("Sec-Fetch-Site") or "").lower()
             if (origin is not None and origin.lower() not in {f"http://{o}" for o in own}) or site not in ("", "same-origin", "none"):
                 why = "Spliced only takes requests from its own page"
+        if not why and (self.path.startswith("/api/") or self.path.startswith("/project/")):
+            why = paths.outside()   # (a folder swapped for a link since the start, where links may not lead out)
         if not why:
             return True
         if self.command == "HEAD":

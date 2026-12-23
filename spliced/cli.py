@@ -161,6 +161,7 @@ def init(args, quiet=False):
     marker = os.path.join(root, locate.MARKER)
     if os.path.exists(marker):
         sys.exit(f"Spliced: {root} is already a project")
+    _may_open(root)
     name = name or os.path.basename(root)
     template = os.path.join(HERE, "templates", "project")
     for d, _, files in os.walk(template):
@@ -231,6 +232,7 @@ def setup(args):
             init([root] + (["--name", name] if name else []) + (["--engine", engine] if engine else []), quiet=True)
             project = root
             print(f"A new project at {project}")
+    _may_open(project)
     project = os.path.realpath(project)
     os.environ["SPLICED_PROJECT"] = project
     run = lambda *x: subprocess.run([sys.executable, os.path.abspath(__file__), "--project", project, *x]).returncode
@@ -570,6 +572,14 @@ def is_uv_script(path):
         return f.readline().startswith("# /// script")
 
 
+def _may_open(root, named=None):
+    """Stop here, with the sentence, when a project isn't opened or made there (projects.refusal): asked with the folder as it was named."""
+    import projects
+    why = projects.refusal(os.path.realpath(root), named or root)
+    if why:
+        sys.exit(f"Spliced: {why}")
+
+
 def note_command(name, project):
     """The command's name (never its arguments) in the usage queue, when the person shares usage (analytics.py)."""
     try:
@@ -613,6 +623,8 @@ def main():
         print(usage(project))
         return
     if a[0] == "agents":
+        if project:
+            _may_open(project, locate.NAMED)
         return agents(a[1:], project)
     name = ALIASES.get(a[0], a[0])
     added = plugin_commands() if name not in COMMANDS else {}
@@ -621,6 +633,7 @@ def main():
     if not project and (name in COMMANDS or added[name]["project"]):
         sys.exit(locate.NO_PROJECT)
     if project:
+        _may_open(project, locate.NAMED)
         os.environ["SPLICED_PROJECT"] = project
     note_command(name, project)   # Spliced's or a plug-in's, by its name (never its arguments)
     # a plug-in's command runs as Spliced's own tools do, with Spliced's folder on its path (plugins.py)

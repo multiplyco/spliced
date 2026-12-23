@@ -171,6 +171,9 @@ def _held(path, root, kind, name, person):
 def _through(base, inner, kind, film, person):
     """The place of a film that is in a folder the person linked out of the project (videos/ on another disk). Only a film's own
     folder or a render of it, only when the person asks, and never in a hidden folder there."""
+    import plugins
+    if not plugins.links_out():
+        raise Refused(f"{inner} is in a folder that is linked to a place outside the project, and Spliced keeps to what is in the project")
     if kind != "film":
         raise Refused(f"{inner} is in a folder that is linked to a place outside the project. Spliced deletes and restores only films there")
     if not person:

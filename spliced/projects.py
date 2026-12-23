@@ -42,8 +42,19 @@ def name_of(root):
 
 # Where a new workspace's folder goes when the person names it and nothing more (the switcher's New workspace): a
 # workspace is a project, and its folder is Spliced's to keep, in ~/Spliced unless SPLICED_WORKSPACES says otherwise.
+def library():
+    """That folder as it is named, links on the way and all."""
+    return os.path.abspath(os.path.expanduser(os.environ.get("SPLICED_WORKSPACES") or os.path.join("~", "Spliced")))
+
+
 def home():
-    return os.path.realpath(os.path.expanduser(os.environ.get("SPLICED_WORKSPACES") or os.path.join("~", "Spliced")))
+    return os.path.realpath(library())
+
+
+def refusal(root=None, named=None, places=()):
+    """Why a project isn't opened or made here where links may not lead out (bounds.why_not), or "": always "" as Spliced comes."""
+    import bounds, plugins
+    return "" if plugins.links_out() else bounds.why_not(root, named, library(), places)
 
 
 def place_for(name):
@@ -53,6 +64,9 @@ def place_for(name):
     if not clean:
         raise ValueError("give the workspace a name")
     base = home()
+    why = refusal(named=library())
+    if why:
+        raise ValueError(why)
     for n in range(1, 100):
         root = os.path.realpath(os.path.join(base, clean if n == 1 else f"{clean} {n}"))
         if not root.startswith(base + os.sep):   # a cleaned name can't leave ~/Spliced; held there all the same

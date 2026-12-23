@@ -670,7 +670,7 @@ def code_changed_by_hand(browser, tmp, env):
         check("a line the AI changes in the code shows, over the person's", until(lambda: shows("open") == "Every client, one place", 14), shows("open"))
         page.wait_for_timeout(600)
         page.keyboard.press("Meta+z")
-        check("and undo leaves it", until(lambda: "changed since, so it stays" in page.evaluate("() => document.querySelector('#toast').textContent")) and shows("open") == "Every client, one place")
+        check("and undo leaves it", until(lambda: "changed since, so it stays" in page.evaluate("() => document.querySelector('#toast').textContent") and shows("open") == "Every client, one place"))   # (the preview may be loading again)
         page.evaluate("() => SP.film.seek(9)")
         check("a beat whose words are only in its code says a change is a note, and still has its length", until(lambda: "as a note" in page.inner_text(".fv-w.open")) and page.evaluate("() => [...document.querySelectorAll('.fv-w.open [data-hand]')].map(x => x.dataset.hand)") == ["dur"])
         put("index.html", read("index.html").replace('window.__timelines["main"] = gsap.timeline({ paused: true });', 'window.__timelines["main"] = gsap.timeline({ paused: true }).to("#own", { x: 1 }, 7);'))
@@ -1995,7 +1995,7 @@ def plugin_seams(browser, tmp, env):
         # the Export sheet: the sizes the film's allows, its own picked, its length; Escape closes it
         page.click('#tabs-view [data-a="export"]')
         page.wait_for_selector(".imp-scrim.xp .xp-card", timeout=5000)
-        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card')].map(c => c.innerText.replace(/\s+/g, ' ').trim()), on: document.querySelector('.xp-card.on b').textContent,
+        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card')].map(c => c.innerText.replace(/\\s+/g, ' ').trim()), on: document.querySelector('.xp-card.on b').textContent,
             dur: document.querySelector('.xp-dur').textContent, rows: document.querySelectorAll('.xp-k').length, note: document.querySelector('.xp-note').hidden })""")
         check("Export opens a sheet with the sizes, each in pixels, the film's own picked, and its length",
               x["cards"] == ["180p 320x180", "720p 1280x720", "1080p 1920x1080", "4K 3840x2160"] and x["on"] == "180p" and "0:06" in x["dur"] and x["rows"] == 1 and x["note"], str(x))

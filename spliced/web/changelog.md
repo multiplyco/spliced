@@ -64,7 +64,7 @@ The message after a change, and the one that says a file can't be read, now sit 
 *With an older Python on your computer, Spliced now gets its own instead of failing.*
 
 If the newest Python on your computer was 3.10 or 3.11, Spliced used it and the app didn't start. It now asks for 3.12 or newer, and has
-uv fetch one when you don't have it. Without uv, it says in a sentence how to install it. Your own Python stays as it is.
+uv fetch one when you don't have it. Without uv, it says in a sentence how to install it. Your own Python stays as it is. On a Mac, a Python from pyenv or conda counts too.
 
 ## Change a film's colours and typefaces yourself
 2026-12-23

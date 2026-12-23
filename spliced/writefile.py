@@ -348,6 +348,8 @@ def alone(folder, name=".lock", wait=5):
                 with contextlib.suppress(FileNotFoundError):
                     if os.path.samestat(os.stat(name, dir_fd=at, follow_symlinks=False), st):
                         break   # (else somebody removed the file meanwhile, and the next one would lock another)
+                # Removed while it is held, it lets a second one in. Only what can write in the folder already can do that, and in the
+                # trash that could remove the kept copies themselves.
             except BlockingIOError:
                 pass
             except OSError as e:

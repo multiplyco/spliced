@@ -236,7 +236,7 @@ offers the switch, the settings and one plug-in point, and a hosting plug-in doe
 | `SPLICED_PREVIEW_HOST` | The address the film preview binds. Default: `SPLICED_HOST` |
 | `SPLICED_PREVIEW_PORT` | The film preview's port, from the first start. It is never moved to another port when taken: previews are off instead |
 | `SPLICED_PREVIEW_URL` | Where the browser reaches the film preview, on another origin than the app's (a same-origin address is ignored). The page is given `<SPLICED_PREVIEW_URL><token>/`. Without it, or without `SPLICED_PUBLIC_URL`, live previews are off and the app works on |
-| `SPLICED_TRASH` | As before, another folder for the project's trash. Unset: `.trash/` in the project, hosted or not |
+| `SPLICED_TRASH` | As before, another folder for the project's trash. Unset: `.trash/` in the project, hosted or not. Never a folder in the project or in the temporary folder: an agent's session may be fenced to those, and where kept copies are written isn't its to choose |
 
 **The verifier** is the plug-in point `verify(request)` (`plugins.verify`, `docs/plugins.md`):
 

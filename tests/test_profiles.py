@@ -43,12 +43,21 @@ class Profiles(unittest.TestCase):
         self.cli("profile", "setup")
         self.assertEqual(self.profile("fixture")["palette"], [{"hex": "#0B152B", "name": "ink"}, {"hex": "#F9F9F9", "name": "paper"}, {"hex": "#615FF8", "name": "highlight"}])
 
+    def next(self):
+        """What an agent is handed next. A job is queued first; the worker, in the background, hands it over."""
+        for _ in range(50):
+            out = self.cli("imports", "next")[1]
+            if "Nothing is waiting" not in out:
+                break
+            time.sleep(0.2)
+        return out
+
     def test_the_person_asks_their_ai_for_a_change(self):
         self.cli("profile", "new", "Calm")
         code, out = self.cli("profile", "ask", "calm", "make it warmer")
         self.assertEqual(code, 0, out)
         self.cli("profile", "ask", "calm", "and slower")
-        code, out = self.cli("imports", "next")
+        out = self.next()
         self.assertIn("Change the Spliced profile `calm`", out)
         self.assertIn("make it warmer\nand slower", out, "a second request joins the first while it waits")
         self.assertEqual(len([ln for ln in self.cli("imports", "list")[1].splitlines() if ln.strip()]), 1)
@@ -57,11 +66,7 @@ class Profiles(unittest.TestCase):
         self.cli("profile", "drafted", "calm")
         code, out = self.cli("imports", "done", jid)
         self.assertEqual(code, 0, out)
-        for _ in range(50):   # the new round is queued; the worker, in the background, hands it to the agent
-            code, out = self.cli("imports", "next")
-            if "Nothing is waiting" not in out:
-                break
-            time.sleep(0.2)
+        out = self.next()
         self.assertIn("and bolder", out, "a request that came in later gets a round of its own")
         self.assertNotIn("make it warmer", out, "and the ones already dealt with don't come back")
 

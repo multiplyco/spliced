@@ -100,8 +100,8 @@ def place_for(name):
     if why:
         raise ValueError(why)
     for n in range(1, 100):
-        root = os.path.join(base, clean if n == 1 else f"{clean} {n}")
-        if os.path.dirname(os.path.normpath(root)) != base:   # a cleaned name can't leave ~/Spliced; held there all the same
+        root = os.path.normpath(os.path.join(base, clean if n == 1 else f"{clean} {n}"))
+        if not root.startswith(base + os.sep):   # a cleaned name can't leave ~/Spliced; held there all the same
             raise ValueError("give the workspace a plain name")
         if not os.path.lexists(root):   # (a link of that name is taken too, wherever it leads)
             return root

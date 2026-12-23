@@ -492,6 +492,7 @@ select {
 
 /* ---------- app: moments, live reload ---------- */
 
+body:has(.wl) .kit-bar { display: none; }   /* (under the welcome it can't be pressed: it comes when that closes) */
 .upd-bar { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: 18px; z-index: 60; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--popover); border: 1px solid var(--border); box-shadow: var(--shadow-lg); font-size: 13px; font-weight: 500; animation: rise 0.25s var(--ease) both; }
 .upd-bar .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cue); }
 .upd-bar.err { bottom: 66px; padding-right: 14px; cursor: help; }

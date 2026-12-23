@@ -47,12 +47,12 @@ If your team shares the project with git, one of you updates and commits `remoti
 
 Spliced leaves these alone, and Setup says which it is:
 
-- versions you chose yourself (Spliced only moves the ones it wrote, and never to a lower one)
-- a project with its own package registry or sign-in in `remotion/.npmrc`
+- versions you chose yourself (Spliced only moves the ones it wrote, and never to a lower one), and a `package.json` with `overrides` or `resolutions`
+- a project with its own package registry or sign-in in `remotion/.npmrc`, or in a `.npmrc` at the top of the project
 - a project that uses yarn, pnpm or bun
 - a package that needs an install script, or that comes from anywhere but npm's public registry (git, a folder, another address)
 
-**What opening a project installs.** Missing packages are still installed when you open the project. Spliced doesn't use the project's own `.npmrc` for that, and runs no package's install script. Where a package has one, the film kit's own aside, `spliced kit packages` names it with the command to run yourself. A project with a registry of its own, or a package from anywhere but npm's, isn't installed: Setup says so, with `cd remotion && npm install` to run yourself.
+**What opening a project installs.** Missing packages are still installed when you open the project. Spliced doesn't use the project's own `.npmrc` for that, however it was started, and runs no package's install script. Where a package has one, the film kit's own aside, `spliced kit packages` names it with the command to run yourself. A project with a registry of its own, or a package from anywhere but npm's, isn't installed: Setup says so, with `cd remotion && npm install` to run yourself.
 
 > **Remotion is not part of Spliced, and is optional.** `spliced kit install` fetches it from npm. Remotion is free for individuals and small teams and needs a paid licence of your own above that. Spliced says so each time it installs it.
 

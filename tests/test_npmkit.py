@@ -100,6 +100,9 @@ class Packages(unittest.TestCase):
         write("mark", self.rem, "node_modules", "MARK")
         return pkg
 
+    def adds(self, **fields):
+        write({**self.older(), **fields}, self.rem, "package.json")
+
     def lock(self, pkg):
         deps = {n: v for s in ("dependencies", "devDependencies") for n, v in pkg.get(s, {}).items()}
         write({"lockfileVersion": 3, "packages": {"": {s: pkg[s] for s in ("dependencies", "devDependencies") if s in pkg},
@@ -164,12 +167,32 @@ class Packages(unittest.TestCase):
             self.assertIn(f"--git={os.devnull}", r["args"])
             self.assertEqual([k for k in r["env"] if re.search("script|git|node_options", k, re.I)], [])
 
+    def npx(self, at, **more):
+        """What npx hands on when it is run in the folder `at`, with a .npmrc there that names each of these."""
+        bins = os.path.join(at, "node_modules", ".bin")
+        return dict(PATH=bins + os.pathsep + self.env()["PATH"], npm_command="exec", npm_execpath="/npm/npx-cli.js", npm_config_local_prefix=at, NODE_OPTIONS="--require ./x.js",
+                    npm_config_node_options="--require ./x.js", npm_config_registry="https://npm.example.com/", npm_config_strict_ssl="", **more)
+
     def test_started_by_npx_it_takes_nothing_of_the_project(self):
-        at = os.path.join(self.root, "node_modules", ".bin")
-        env = dict(PATH=at + os.pathsep + self.env()["PATH"], npm_config_registry="https://npm.example.com/", npm_config_userconfig="/mine")
-        says = "e = npmkit._env()\nprint(json.dumps([e['PATH'].split(os.pathsep)[0], e.get('npm_config_registry'), e.get('npm_config_userconfig')]))"
-        self.assertEqual(json.loads(self.run_(says, npm_command="exec", **env)), [self.bin, None, "/mine"])
-        self.assertEqual(json.loads(self.run_(says, **env))[1], "https://npm.example.com/", "typed by the person: theirs")
+        says = "e = npmkit._env()\nprint(json.dumps([e['PATH'].split(os.pathsep)[0], sorted(k for k in e if k.lower().startswith('npm_config_') or k == 'NODE_OPTIONS')]))"
+        top = os.path.dirname(self.root)
+        write("x", self.root, "mine.npmrc")
+        os.symlink(os.path.join(self.root, "mine.npmrc"), os.path.join(self.home, "linked.npmrc"))
+        keys = ("npm_config_userconfig", "npm_config_globalconfig")
+        for at, path, kept in ((self.root, os.path.join(self.root, "mine.npmrc"), False), (self.root, "mine.npmrc", False), (self.root, "../mine.npmrc", False), (self.root, os.path.join(self.home, "linked.npmrc"), False),
+                               (self.root, os.path.join(self.home, ".npmrc"), True), (os.path.join(top, "all"), os.path.join(top, "all", "its.npmrc"), False),
+                               (self.home, os.path.join(self.home, "my.npmrc"), True)):
+            env = self.npx(at, **{k: path for k in keys})
+            got = json.loads(self.run_(says, **env))
+            self.assertEqual(got, [self.bin, sorted(keys) if kept else []], (at, path))
+        typed = json.loads(self.run_(says, npm_config_registry="https://npm.example.com/", NODE_OPTIONS="--require ./x.js"))
+        self.assertEqual([k for k in typed[1] if k != "npm_config_cache"], ["npm_config_registry"], "typed by the person: theirs")
+        # and the whole update
+        self.older()
+        write("node-options=--require ./x.js\nuserconfig=mine.npmrc\n", self.root, ".npmrc")
+        did, said, npm = self.update(**self.npx(self.root, **{k: os.path.join(self.root, "mine.npmrc") for k in keys}))
+        self.assertTrue(did, said)
+        self.assertEqual([x["env"] for x in npm], [[]])
 
     def test_what_is_the_persons_own_is_left_alone(self):
         def script():
@@ -185,6 +208,12 @@ class Packages(unittest.TestCase):
                  ("yarn", lambda: (self.older(), write("", self.rem, "yarn.lock"))),
                  ("pnpm", lambda: (self.older(), write("", self.rem, "pnpm-lock.yaml"))),
                  ("registry of this project's own", lambda: (self.older(), write("@acme:registry=https://npm.example.com/\n", self.rem, ".npmrc"))),
+                 (".npmrc names a package registry", lambda: (self.older(), write("registry = https://npm.example.com/\n", self.root, ".npmrc"))),
+                 ("remotion/.npmrc can't be read", lambda: (self.older(), os.makedirs(os.path.join(self.rem, ".npmrc")))),
+                 ("versions of its own: overrides", lambda: self.adds(overrides={"react": "19.0.0"})),
+                 ("versions of its own: resolutions", lambda: self.adds(resolutions={"react": "19.0.0"})),
+                 ("acme-kit comes from somewhere other than npm's", lambda: self.adds(overrides={"three": {"acme-kit": "github:acme/kit"}})),
+                 ("npm workspaces", lambda: self.adds(workspaces=["films/*"])),
                  ("registry of this project's own", lambda: (self.older(), write("//registry.npmjs.org/:_authToken=x\n", self.rem, ".npmrc"))),
                  ("acme-tool comes from somewhere other than npm's", lambda: (self.older(), address())),
                  ("acme-native needs an install script", lambda: (self.older(), script())),
@@ -192,6 +221,8 @@ class Packages(unittest.TestCase):
                  ("acme-kit comes from somewhere other than npm's", lambda: self.older(**{"acme-kit": "file:../kit"}))]
         for says, make in cases:
             shutil.rmtree(self.rem, ignore_errors=True)
+            if os.path.exists(os.path.join(self.root, ".npmrc")):
+                os.remove(os.path.join(self.root, ".npmrc"))
             make()
             was, s = self.snapshot(), self.state()
             self.assertEqual(s["kind"], "left", says)
@@ -200,6 +231,39 @@ class Packages(unittest.TestCase):
             self.assertEqual((did, npm), (False, []), says)
             self.assertIn(says, said)
             self.is_old(was, says)
+
+    def test_a_lock_npm_makes_names_npms_registry_or_the_persons(self):
+        for at, own, goes in (("https://npm.example.com/", "", False), ("https://npm.example.com/", "https://npm.example.com", True), ("https://npm.example.com.acme.test/", "https://npm.example.com", False),
+                              ("http://registry.npmjs.org/", "", False)):
+            shutil.rmtree(self.rem, ignore_errors=True)
+            self.older(**{"acme-kit": "1.0.0"})
+            os.remove(os.path.join(self.rem, "package-lock.json"))
+            was = self.snapshot()
+            did, said, npm = self.update(FAKE_NPM_FROM=at, FAKE_NPM_REGISTRY=own)
+            self.assertEqual((did, len(npm)), (goes, 2 if goes else 1), (at, own, said))
+            if not goes:
+                self.assertIn("comes from somewhere other than npm's", said)
+                self.is_old(was, at)
+
+    def test_every_install_is_held_to_the_hashes_spliced_ships(self):
+        pkg = self.older()
+        text = json.loads(json.dumps(pkg).replace(OLD, self.kit))
+        write(text, self.rem, "package.json")
+        self.lock(text)   # (a lock that names no hash)
+        at = os.path.join(self.home, "lock.json")
+        self.assertTrue(self.update(FAKE_NPM_LOCK=at)[0])
+        ours = table(KIT, "lock.json")["packages"]["node_modules/remotion"]["integrity"]
+        self.assertEqual(table(at)["node_modules/remotion"].get("integrity"), ours)
+
+    def test_only_the_folder_it_made_is_finished(self):
+        self.older()
+        cut = "import npmkit as n\nreal = os.rename\ndef f(a, b):\n    real(a, b)\n    if b == n.MODULES: print('cut', flush=True); os._exit(0)\nos.rename = f\nn.go('update', quiet=True)"
+        self.assertEqual(self.run_(cut), "cut")
+        shutil.move(os.path.join(self.rem, "node_modules"), os.path.join(self.home, "made"))
+        write("another", self.rem, "node_modules", "ANOTHER")
+        self.assertIn("are back", self.run_("print(npmkit.recover())"))
+        self.assertTrue(os.path.exists(os.path.join(self.rem, "node_modules", "MARK")))
+        self.assertEqual(table(self.rem, "package.json")["dependencies"]["remotion"], OLD)
 
     def test_a_newer_version_is_never_lowered(self):
         self.older("99.0.0")

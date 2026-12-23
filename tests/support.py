@@ -99,6 +99,8 @@ def at_keyboard(root, *args, answer="y", under=(), **extra):
 
 FAKE_NPM = r"""
 import json, os, sys, time
+if sys.argv[1:3] == ["config", "get"]:   # (this person's own registry)
+    print(os.environ.get("FAKE_NPM_REGISTRY") or "https://registry.npmjs.org/"); sys.exit(0)
 print("npm " + " ".join(sys.argv[1:2]) + " (stand-in)")
 say = os.environ.get("FAKE_NPM", "")          # fail: the registry is away
 says = os.environ.get("FAKE_NPM_SAYS", "")    # (or a file that says it, which a test can change: "wait" until it says something else)
@@ -108,7 +110,7 @@ while says and os.path.exists(says):
         break
     time.sleep(.05)
 with open(os.path.join(os.environ.get("FAKE_NPM_LOG") or os.devnull), "a") as f:
-    f.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "npmrc": os.path.exists(".npmrc"), "env": sorted(k for k in os.environ if k.lower().startswith("npm_config_"))}) + "\n")
+    f.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "npmrc": os.path.exists(".npmrc"), "env": sorted(k for k in os.environ if k.lower().startswith("npm_config_") or k == "NODE_OPTIONS")}) + "\n")
 if say == "fail":
     print("npm error network"); sys.exit(1)
 try:
@@ -123,9 +125,12 @@ except (OSError, ValueError, KeyError):
 if "--package-lock-only" in sys.argv:
     top = {k: pkg[k] for k in ("dependencies", "devDependencies") if pkg.get(k)}
     lock = {"": top, **{f"node_modules/{n}": {**({} if (lock.get(f"node_modules/{n}") or {}).get("version") != v.lstrip("^") else lock[f"node_modules/{n}"]),
-                                              "version": v.lstrip("^"), "resolved": f"https://registry.npmjs.org/{n}"} for n, v in wants.items()}}
+                                              "version": v.lstrip("^"), "resolved": os.environ.get("FAKE_NPM_FROM", "https://registry.npmjs.org/") + n} for n, v in wants.items()}}
     json.dump({"lockfileVersion": 3, "packages": lock}, open("package-lock.json", "w"))
     sys.exit(0)
+hashes = os.environ.get("FAKE_NPM_LOCK")   # (the lock an install is held to, to look at)
+if hashes:
+    json.dump(lock, open(hashes, "w"))
 for n, v in wants.items():
     d = os.path.join("node_modules", *n.split("/"))
     os.makedirs(d, exist_ok=True)

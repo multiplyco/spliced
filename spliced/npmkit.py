@@ -111,31 +111,49 @@ def _lists_all(pkg, lock):
     return all(held.get((s, n)) == v for s, n, v in _deps(pkg))
 
 
-def _registry():
-    """Does the project's own .npmrc name a registry other than the public one, or a sign-in? True too when it can't be read."""
-    p = os.path.join(paths.REMOTION, ".npmrc")
-    if not os.path.lexists(p):
-        return False
-    try:
-        lines = paths.read_text(p).splitlines()
-    except (OSError, ValueError):
-        return True
-    for line in lines:
-        key, _, value = (x.strip().strip("\"'") for x in line.partition("="))
-        if key.startswith("//") or (key.lower().split(":")[-1] == "registry" and value.rstrip("/") != PUBLIC.rstrip("/")):
-            return True
-    return False
+def _npmrc():
+    """What in the project's own npm settings keeps Spliced's npm out of it, or None: a registry other than the public one, or a sign-in.
+    Those beside its spliced.json count as well as remotion/'s."""
+    for d in (paths.REMOTION, paths.ROOT):
+        p = os.path.join(d, ".npmrc")
+        if not os.path.lexists(p):
+            continue
+        try:
+            lines = paths.read_text(p).splitlines()
+        except (OSError, ValueError):
+            return f"{paths.rel(p)} can't be read, so Spliced can't tell where this project's packages come from"
+        for line in lines:
+            key, _, value = (x.strip().strip("\"'") for x in line.partition("="))
+            if key.startswith("//") or (key.lower().split(":")[-1] == "registry" and value.rstrip("/") != PUBLIC.rstrip("/")):
+                return f"{paths.rel(p)} names a package registry of this project's own, and Spliced doesn't use a project's npm settings"
+    return None
 
 
-def _elsewhere(pkg, lock, host=PUBLIC):
-    """A package that comes from somewhere other than npm's public registry (git, a folder, another address), or None. host: "https://"
-    for a lock npm made just now, which names the registry of this person's own settings."""
+def _outside(v):
+    """Is a version one that npm would get from somewhere other than a registry (git, a folder, an address)?"""
+    return not isinstance(v, str) or bool(re.search(r"[:/\\]", re.sub(r"^npm:(@[\w.~-]+/)?", "", v.removeprefix("$"))))
+
+
+def _overridden(table):
+    """[(name, version)] of a package.json's overrides, however deep."""
+    out = []
+    for n, v in table.items() if isinstance(table, dict) else ():
+        out += _overridden(v) if isinstance(v, dict) else [(n, v)]
+    return out
+
+
+def _elsewhere(pkg, lock, hosts=(PUBLIC,)):
+    """A package that comes from somewhere other than npm's public registry (git, a folder, another address), or None. hosts: what else
+    counts, for a lock npm made just now, which names the registry of this person's own settings."""
     for _, n, v in _deps(pkg):
-        if not re.fullmatch(r"(@[\w.~-]+/)?[\w.~-]+", n) or n in (".", "..") or not isinstance(v, str) or re.search(r"[:/\\]", re.sub(r"^npm:(@[\w.~-]+/)?", "", v)):
+        if not re.fullmatch(r"(@[\w.~-]+/)?[\w.~-]+", n) or n in (".", "..") or _outside(v):
             return n
+    for n, v in _overridden(pkg.get("overrides")):
+        if _outside(v):
+            return str(n)
     for k, v in _packages(lock).items():
         if k and (not k.startswith("node_modules/") or ".." in k.split("/") or v.get("link")
-                  or not str(v.get("resolved") or host).startswith(host)):
+                  or (v.get("resolved") and not str(v["resolved"]).startswith(hosts))):
             return _named(k)
     return None
 
@@ -148,8 +166,9 @@ def _why_not(pkg, lock):
     for name, what in (("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("bun.lock", "bun"), ("bun.lockb", "bun"), ("npm-shrinkwrap.json", "npm's shrinkwrap file")):
         if os.path.lexists(os.path.join(paths.REMOTION, name)):
             return f"This project uses {what} for its packages ({where}/{name})"
-    if _registry():
-        return f"{where}/.npmrc names a package registry of this project's own, and Spliced doesn't use a project's npm settings"
+    own = _npmrc()
+    if own:
+        return own
     if pkg.get("workspaces"):
         return f"{where}/package.json has npm workspaces"
     odd = _elsewhere(pkg, lock)
@@ -244,6 +263,7 @@ def plan():
             own.append(f"{'Remotion' if _family(n) else n} {v}"[:80])
         elif _family(n):
             own.append(f"Remotion {v}"[:80])
+    own += [k for k in ("overrides", "resolutions") if pkg.get(k)] if moves else []
     st = kit.status()
     files = st["stale"] + st["missing"] if st["installed"] else []
     if files:   # (what the kit's new files import, and this project lacks)
@@ -339,16 +359,30 @@ def later():
 
 # ---------- npm, in a room of its own ----------
 def _env():
-    """This person's environment, without what npm was told on the way here (`npx` hands on a project's settings that way, its registry
-    too), and with no program looked for in the project."""
-    out, keep, root = {}, OURS if any(k in os.environ for k in ("npm_execpath", "npm_command", "npm_lifecycle_event")) else KEEP_ENV, os.path.realpath(paths.ROOT)
+    """This person's environment, without what npm was told on the way here (`npx` hands on the settings of the folder it was run in that
+    way, a project's too), and with no program looked for in the project."""
+    low = {k.lower(): v for k, v in os.environ.items()}
+    by_npm = any(k in low for k in ("npm_execpath", "npm_command", "npm_lifecycle_event"))
+    theirs, home = [os.path.realpath(paths.ROOT)], os.path.realpath(os.path.expanduser("~"))
+    ran = os.path.realpath(low.get("npm_config_local_prefix") or paths.ROOT)
+    if not _within(home, ran):   # (the folder npx was run in, when the project is a part of it. A home folder is the person's)
+        theirs.append(ran)
+    out = {}
     for k, v in os.environ.items():
         m = re.match(r"npm_config_(.+)", k, re.I)
-        if k.lower().startswith("npm_package_") or (m and not m[1].startswith("//") and m[1].lower().replace("-", "_") not in keep):
+        name = m[1].lower().replace("-", "_") if m else ""
+        if k.upper() == "NODE_OPTIONS" or k.lower().startswith("npm_package_") or (m and not name.startswith("//") and name not in (OURS if by_npm else KEEP_ENV)):
+            continue
+        if name in OURS and not (os.path.isabs(v) and not any(_within(v, d) for d in theirs)):
             continue
         out[k] = v
-    out["PATH"] = os.pathsep.join(p for p in out.get("PATH", "").split(os.pathsep) if p and not (os.path.realpath(p) + os.sep).startswith(root + os.sep))
+    out["PATH"] = os.pathsep.join(p for p in out.get("PATH", "").split(os.pathsep)
+                                  if p and not _within(p, theirs[0]) and not os.path.normpath(p).endswith(os.path.join("node_modules", ".bin")))
     return out
+
+
+def _within(p, d):
+    return (os.path.realpath(p) + os.sep).startswith(os.path.join(d, ""))
 
 
 def _run(cmd, cwd, out, wait=None):
@@ -368,6 +402,16 @@ def _npm(args, d, out):
     if _run([npm, *args, *FLAGS, "--prefix", d], d, out):
         full = writefile.full(d, paths.REMOTION)
         raise Stopped(full[:1].upper() + full[1:] if full else f"npm couldn't get the packages. Check the connection, then try again (what it said: {paths.rel(LOG)})")
+
+
+def _own_registry(d):
+    """The registry of this person's own npm settings, as npm says it from the room d, or the public one."""
+    npm = shutil.which("npm", path=_env()["PATH"])
+    try:
+        said = subprocess.run([npm, "config", "get", "registry", "--prefix", d], cwd=d, env=_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
+        return PUBLIC
+    return said.rstrip("/") + "/" if re.fullmatch(r"https?://[^\s/]+\S*", said) else PUBLIC
 
 
 def _put(d, name, table):
@@ -403,7 +447,7 @@ def _make(d, pkg, lock, out, step, updating=False):
         step("Finding the versions")
         _npm(["install", "--package-lock-only"], d, out)
         lock = _read(os.path.join(d, "package-lock.json"))
-        odd = _elsewhere(pkg, lock, "https://")
+        odd = _elsewhere(pkg, lock) and _elsewhere(pkg, lock, (PUBLIC, _own_registry(d)))
         if not lock or odd:
             raise Stopped(f"{odd} comes from somewhere other than npm's public registry" if odd else "npm made no lock file, so nothing was installed")
         _put(d, "package-lock.json", _as_released(lock))

@@ -613,7 +613,7 @@ def code_changed_by_hand(browser, tmp, env):
         check("a line the AI changes in the code shows, over the person's", until(lambda: shows("open") == "Every client, one place", 14), shows("open"))
         page.wait_for_timeout(600)
         page.keyboard.press("Meta+z")
-        check("and undo leaves it", until(lambda: "changed since, so it stays" in page.evaluate("() => document.querySelector('#toast').textContent")) and shows("open") == "Every client, one place")
+        check("and undo leaves it", until(lambda: "changed since, so it stays" in page.evaluate("() => document.querySelector('#toast').textContent") and shows("open") == "Every client, one place"))   # (the preview may be loading again)
         page.evaluate("() => SP.film.seek(9)")
         check("a beat whose words are only in its code says a change is a note, and still has its length", until(lambda: "as a note" in page.inner_text(".fv-w.open")) and page.evaluate("() => [...document.querySelectorAll('.fv-w.open [data-hand]')].map(x => x.dataset.hand)") == ["dur"])
         put("index.html", read("index.html").replace('window.__timelines["main"] = gsap.timeline({ paused: true });', 'window.__timelines["main"] = gsap.timeline({ paused: true }).to("#own", { x: 1 }, 7);'))

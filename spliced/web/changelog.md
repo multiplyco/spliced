@@ -49,12 +49,13 @@ new shape at once. A film written as code keeps its old layout until your AI has
 
 ## Tall, square and portrait films fit their frame
 2026-12-23
-*A film made from a plan keeps its words whole and its pictures inside the frame in every shape.*
+*A film made from a plan keeps its words readable and its pictures inside the frame in every shape.*
 
 In a tall, square or portrait film, a long word could break in the middle, a phone could push its heading off the frame, and a
-chart could be squeezed flat. Now a headline is set as large as its longest word allows, words and a picture stack where
-there isn't room side by side, and a phone or a laptop takes the room its words leave. A film you already have in one of
-these shapes changes the next time it is edited. Wide films stay exactly as they were.
+chart could be squeezed flat. Now a headline is set as large as its longest word allows, though never smaller than the text
+under it: a word or a web address too long even for that goes over two lines. Words and a picture stack where there isn't
+room side by side, and a phone or a laptop takes the room its words leave. A film you already have in one of these shapes
+changes the next time it is edited. Wide films stay exactly as they were.
 
 ## What a plug-in replaces can be put back
 2026-12-23

@@ -143,7 +143,7 @@ def film_edit(a):
 
 
 def film_check(a):
-    return text(*run("film", "check", need(a, "film", SLUG), *(["--all"] if a.get("all") else []), timeout=660))
+    return text(*run("film", "check", need(a, "film", SLUG), *(["--all"] if a.get("all") else []), *(["--shapes"] if a.get("shapes") else []), timeout=660))
 
 
 def film_guide(a):
@@ -593,7 +593,7 @@ TOOLS = [
      "A locked scene (approved: the person's) is refused: ask the person first, and with their yes add \"unlock\": true to that edit (the scene is then unlocked, wip).",
      S({"film": FILM, "edits": {"type": "array", "items": {"type": "object"}, "description": "The edits, in order"}}, ["film", "edits"])),
     ("film_check", film_check, "HyperFrames' check of a film (lint, runtime, layout, contrast, timing), cut to what to fix: errors first, each with its scene. "
-     "Takes a minute. Run it after edits and before a render.", S({"film": FILM, "all": BOOL}, ["film"])),
+     "Takes a minute. Run it after edits and before a render. shapes: true also looks at the words of a film written as code in all four shapes.", S({"film": FILM, "all": BOOL, "shapes": BOOL}, ["film"])),
     ("film_guide", film_guide, "One short section on making a HyperFrames film, instead of a manual: scenes, scene <type> (fields and an example), edits, "
      "motion (with film: that film's moves), variables (one film, many videos), check (what a finding means and the fix), craft [section], sound [section]. "
      "No topic lists them.", S({"topic": STR, "arg": {"type": "string", "description": "scene: the type; craft or sound: a section number or word; check: a finding's code"}, "film": FILM})),

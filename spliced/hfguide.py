@@ -89,6 +89,7 @@ CHECK = {
     "font_face_local_only": "The typeface would only work on this machine. Fix: a Google Fonts typeface in theme.font (the default source), or theme.font_source \"local\" only when it is installed everywhere the film renders.",
     "overlapping_gsap_tweens": "Two moves on one element at once. Fix: a different \"in\" on that scene (rise or fade).",
     "font_family_without_font_face": "A typeface with nothing to load it. Fix: name it in theme.font (Google Fonts) or leave it out.",
+    "shapes": "film check --shapes: the words of a film written as code in all four shapes, at each scene's last frame. Fix: a rule for that shape, #root[data-shape=\"tall\"] { ... }, with a smaller picture, fewer rows or a smaller gap; never type under minText. Words meant to run off or to be tiny (a ticker, a texture): data-layout-ignore on their element.",
     "media_missing": "A picture or clip the plan names isn't in the film folder. Fix: put the file there, or point the field at one that is.",
 }
 

@@ -196,7 +196,7 @@ class FilmKit(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(hfcli, "available", return_value=True), mock.patch.object(hfcli, "argv", return_value=["x"]), mock.patch.object(film.subprocess, "run", return_value=done), \
                 mock.patch.object(film, "hf_dir", return_value=self.path()), contextlib.redirect_stdout(out):
-            film.cmd_check(argparse.Namespace(slug="teaser", timeout=5, limit=10, all=False))
+            film.cmd_check(argparse.Namespace(slug="teaser", timeout=5, limit=10, all=False, shapes=False))
         self.assertIn("note open: it calls Spliced.fit but has sizes in px (font-size: 108px)", out.getvalue())
 
     def test_a_first_beat_an_older_spliced_wrote_still_counts_as_not_written_yet(self):

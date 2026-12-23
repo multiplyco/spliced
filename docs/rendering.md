@@ -138,7 +138,7 @@ Studio also reads HyperFrames films, kept in `videos/<slug>/` (or in one of the 
 
 Your AI can write a HyperFrames film as code, beat by beat, the way it builds a Remotion film: anything code can draw, from your product's screens rebuilt in code to a whole film in [3D](3d.md). It builds on Spliced's film kit, copied into the film's own `kit/` folder: your profile's motion, so the film moves the way the profile says, its colours, typefaces and logo, and the 3D. `STORYBOARD.md` is the plan Studio shows, one frame per beat. The words on screen go through the kit too, so you can [change them yourself](build.md#change-words-lengths-and-colours-by-hand); yours are kept in the film's `words.json`, and the code stays as it was.
 
-A new film's scenes are measured in the frame's own unit, with a rule where columns must stack, so the same code lays itself out wide, tall, square or portrait. `spliced film check` names a scene that says it fits every shape and still has sizes in pixels. A film from before this keeps its layout as it is.
+A new film's scenes are measured in the frame's own unit, with a rule where columns must stack, so the same code lays itself out wide, tall, square or portrait. `spliced film check` names a scene that says it fits every shape and still has sizes in pixels. `spliced film check <slug> --shapes` goes further: it lays the film out in all four shapes and names the words that end up outside the clear area, off the frame or too small to read on a phone, with the scene, the shape and how far. It looks at each scene's last frame, so not at words while they move, and not at words inside a picture, a video or a canvas. It takes about ten seconds for a short film and half a minute for a long one. A film from before this keeps its layout as it is.
 
 ```
 spliced film kit <slug> [--profile <name>] [--format 1080x1920]   # start one: its folder, the kit, a first beat, the storyboard
@@ -165,6 +165,7 @@ spliced film compile <slug>                # write the film from videos/<slug>/f
 spliced film specimen [--profile <name>]   # a film of every scene and move, to see the kit in a profile
 spliced film edit <slug> set fast value=17 # change the plan in small steps; the film is rewritten
 spliced film check <slug>                  # HyperFrames' check, cut to what to fix, each with its scene
+spliced film check <slug> --shapes         # also: do the words of a film written as code fit wide, square, portrait and tall
 spliced film guide [<topic>]               # one short section of help: scene <type>, edits, motion, variables, 3d, check, craft, revise
 ```
 

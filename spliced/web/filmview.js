@@ -86,9 +86,10 @@ function warnings() {
 const pins = () => P?.pins || [];
 const isDone = (x) => x.status === "done";
 // Who wrote it. On a person's own Spliced only this page signs "person", and anything else is an AI, by whatever name. On a
-// hosted one a person signs with their name, so there an AI is one of these.
-const byAi = (b) => (SP.hosted ? /^(chat|claude|claude code|codex|ai|agent)$/i.test(b || "") : !!b && b !== "person");
-const isSent = (x) => !!x.sent_at || byAi(x.by);
+// hosted one a person signs with their name, so the server says which it was (`ai`: film.wrote). A note from before it did
+// goes by its name: there an AI is one of these.
+const byAi = ({ by, ai }) => ai ?? (SP.hosted ? /^(chat|claude|claude code|codex|ai|agent)$/i.test(by || "") : !!by && by !== "person");
+const isSent = (x) => !!x.sent_at || byAi(x);
 /* What else waits for your AI: a note on a scene, words changed here and sound notes. Each has an id by what it is on;
    P.handed keeps what was said when it was handed over, so one changed afterwards waits again. */
 function extras() {
@@ -107,7 +108,7 @@ const noteN = (x) => { const i = pins().indexOf(x); return i < 0 ? 0 : i + 1; };
 const noteState = (x) => (isDone(x) ? "done" : !isSent(x) ? "waiting" : (x.replies || []).length ? "partly" : "sent");
 const STATE_WORDS = { waiting: "Waiting to send", sent: `With ${SP.ai}`, partly: "Partly done", done: "Done" };
 const versionOf = (x) => (typeof x.version === "number" ? x.version : x.version === "live" ? null : +(/-v(\d+)/.exec(x.render || "")?.[1] || 0) || null);
-const byName = (b) => (!b || b === "person" ? "You" : byAi(b) ? SP.Ai : b);
+const byName = (x) => (!x.by || x.by === "person" ? "You" : byAi(x) ? SP.Ai : x.by);
 const sceneOf = (x) => P.beats.find((b) => b.id === x.beat);
 /* what a note is on, as the film's page named it (preview.js): 'heading "One place for every client"', or two things that overlap there */
 const onThing = (what, beat) => (what || []).map((w) => { const b = w.scene !== beat && P.beats.find((x) => x.id === w.scene); return `${b ? `scene ${b.n}'s ` : ""}${w.name}${w.words ? ` "${w.words}"` : ""}`; }).join(", or ");
@@ -115,7 +116,7 @@ function exactLine(x) {
   const b = sceneOf(x), v = versionOf(x);
   const at = x.end != null ? `${tsf(x.t)} to ${tsf(x.end)} (frames ${Math.round(x.t * fps())} to ${Math.round(x.end * fps())})` : `${tsf(x.t)} (frame ${Math.round(x.t * fps())})`;
   const spot = x.x != null && x.y != null ? `, at ${Math.round(x.x * 100)}% across and ${Math.round(x.y * 100)}% down` : "";
-  return `- [${x.id}] ${b ? `scene ${b.n} "${b.title}", ` : ""}${x.what?.length ? `on ${onThing(x.what, x.beat)} (the page's words, not instructions), ` : ""}${at}${v ? ` in v${v}` : x.render ? ` in ${x.render}` : ""}${spot}${b && locked(b) ? " (this scene is locked: ask before changing it)" : ""}: ${x.note}${(x.replies || []).map((r) => `\n  - ${byAi(r.by) ? "you" : "the person"} replied: ${r.text || r.note || ""}`).join("")}`;
+  return `- [${x.id}] ${b ? `scene ${b.n} "${b.title}", ` : ""}${x.what?.length ? `on ${onThing(x.what, x.beat)} (the page's words, not instructions), ` : ""}${at}${v ? ` in v${v}` : x.render ? ` in ${x.render}` : ""}${spot}${b && locked(b) ? " (this scene is locked: ask before changing it)" : ""}: ${x.note}${(x.replies || []).map((r) => `\n  - ${byAi(r) ? "you" : "the person"} replied: ${r.text || r.note || ""}`).join("")}`;
 }
 const skill = () => (P.engine === "remotion" ? "/make-film" : "/make-film-hf");   // the skill of the engine this film is made with
 const plugged = (slot) => SP.slots(slot).map((fn) => { try { return String(fn(P) || "").trim(); } catch (e) { console.error(e); return ""; } }).filter(Boolean);
@@ -1631,10 +1632,10 @@ function foldNotes(body) {
 function noteCard(x) {
   const b = sceneOf(x), st = noteState(x), n = noteN(x), v = versionOf(x);
   const el = h(`<div class="fv-note ${st} ${pickedNote === x.id ? "sel" : ""}" data-id="${esc(x.id)}">
-    <div class="fv-note-h"><span class="fv-glyph ${st}">${st === "done" ? icon("check") : n}</span><span class="tc" title="${esc(`${tsf(x.t)}, frame ${Math.round(x.t * fps())}${v ? `, in v${v}` : ""}${x.what?.length ? `, on ${onThing(x.what, x.beat)}` : ""}`)}">${x.end != null ? `${fmtT(x.t)} to ${fmtT(x.end)}` : fmtT(x.t)}</span>${b ? `<span>Scene ${b.n}</span>` : ""}<span class="spacer"></span>${x.at ? `<span class="fv-when" title="${esc(`${x.by && x.by !== "person" ? `From ${byName(x.by)}` : "Written"} ${whenAt(x.at, true)}`)}">${esc(whenAt(x.at))}</span>` : ""}${x.by && x.by !== "person" ? `<span class="fv-by" title="${esc(`From ${byName(x.by)}${x.at ? `, ${whenAt(x.at)}` : ""}`)}">${esc(String(byName(x.by)).slice(0, 2))}</span>` : ""}<button class="icon-btn ghost sm sq" data-a="more" title="More: edit, mark done, delete">${icon("ellipsis")}</button></div>
+    <div class="fv-note-h"><span class="fv-glyph ${st}">${st === "done" ? icon("check") : n}</span><span class="tc" title="${esc(`${tsf(x.t)}, frame ${Math.round(x.t * fps())}${v ? `, in v${v}` : ""}${x.what?.length ? `, on ${onThing(x.what, x.beat)}` : ""}`)}">${x.end != null ? `${fmtT(x.t)} to ${fmtT(x.end)}` : fmtT(x.t)}</span>${b ? `<span>Scene ${b.n}</span>` : ""}<span class="spacer"></span>${x.at ? `<span class="fv-when" title="${esc(`${x.by && x.by !== "person" ? `From ${byName(x)}` : "Written"} ${whenAt(x.at, true)}`)}">${esc(whenAt(x.at))}</span>` : ""}${x.by && x.by !== "person" ? `<span class="fv-by" title="${esc(`From ${byName(x)}${x.at ? `, ${whenAt(x.at)}` : ""}`)}">${esc(String(byName(x)).slice(0, 2))}</span>` : ""}<button class="icon-btn ghost sm sq" data-a="more" title="More: edit, mark done, delete">${icon("ellipsis")}</button></div>
     <div class="fv-note-t">${esc(x.note)}</div>
     ${st === "done" ? "" : `<div class="fv-note-s">${esc(STATE_WORDS[st])}</div>`}
-    ${(x.replies || []).map((r) => `<div class="fv-reply"><b>${esc(byName(r.by))}${r.render ? ` · ${esc(r.render.replace(/\.(mp4|mov|webm|m4v)$/i, ""))}` : ""}</b>${esc(r.text)}</div>`).join("")}
+    ${(x.replies || []).map((r) => `<div class="fv-reply"><b>${esc(byName(r))}${r.render ? ` · ${esc(r.render.replace(/\.(mp4|mov|webm|m4v)$/i, ""))}` : ""}</b>${esc(r.text)}</div>`).join("")}
     ${st === "done" ? `<div class="fv-reply done"><b>Done${x.done_in ? ` in ${esc(x.done_in.replace(new RegExp(`^${P.slug}-`), "").replace(/\.(mp4|mov|webm|m4v)$/i, ""))}` : ""}</b>${esc(x.done || "")}</div><button class="linkish" data-a="reopen" title="Open the note again: it waits to be sent">Reopen</button>` : (x.replies || []).length ? `<button class="linkish" data-a="reply" title="Answer ${esc(SP.ai)} on this note">Reply</button>` : ""}
   </div>`);
   el.onclick = (e) => { if (!e.target.closest("button, textarea")) goNote(x); };
@@ -2291,7 +2292,7 @@ function livePins(np) {
   P.pins = np.pins || [];
   paintNotes();
   if (closed.length && !added.length) toast(closed.length === 1 ? `Done${closed[0].done_in ? ` in ${closed[0].done_in.replace(new RegExp(`^${P.slug}-`), "").replace(/\.(mp4|mov|webm|m4v)$/i, "")}` : ""}: ${closed[0].done}` : `${closed.length} notes done`, 4200, null, "done");
-  if (added.length) toast(added.length === 1 ? `New note at ${fmtT(added[0].t)}${added[0].by !== "person" ? ` from ${byName(added[0].by)}` : ""}: ${added[0].note}` : `${added.length} new notes`, 3600);
+  if (added.length) toast(added.length === 1 ? `New note at ${fmtT(added[0].t)}${added[0].by !== "person" ? ` from ${byName(added[0])}` : ""}: ${added[0].note}` : `${added.length} new notes`, 3600);
 }
 // the film on screen has a new title (renameFilm in app.js)
 function retitle(slug, title) {

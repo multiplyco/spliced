@@ -1,7 +1,8 @@
 """A stand-in hosting plug-in for the tests (tests/test_hosted.py): it verifies requests as a host's gateway would
 have signed them. GATE_MODE says how it answers:
 
-  header      (the default) X-Gate: good is Ada Lovelace, X-Gate: grace is Grace Hopper, anything else is no
+  header      (the default) X-Gate: good is Ada Lovelace, X-Gate: grace is Grace Hopper, X-Gate: claude is a person
+              named Claude, anything else is no
   permissive  everyone is Ada Lovelace (the whole suite run in hosted mode)
   raise       it fails, with the header in its message (which must never reach a log)
   bad         it answers True, which is not an identity
@@ -11,7 +12,8 @@ GATE_LOG names a file where each request it is shown is written down: the server
 """
 import json, os
 
-PEOPLE = {"good": {"name": "Ada Lovelace", "id": "u-1", "team": "t-1"}, "grace": {"name": "Grace Hopper", "id": "u-2"}}
+PEOPLE = {"good": {"name": "Ada Lovelace", "id": "u-1", "team": "t-1"}, "grace": {"name": "Grace Hopper", "id": "u-2"},
+          "claude": {"name": "Claude", "id": "u-3"}}   # (a person called what an AI is called)
 
 
 def verify(request):

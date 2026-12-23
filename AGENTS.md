@@ -268,7 +268,8 @@ machine, or the host runs the agent as another user.
 
 **Who did something** (`by` in the state's log, a note's author, a scene approved) is the verified identity's name
 for the length of the request (`hosted.by`, `Handler._by`), whatever the page says. A request with the run key keeps
-what it says (`claude`, `browser`).
+what it says (`claude`, `browser`). A film's note and each reply on it also keep `ai`: false when the verifier vouched
+for who wrote it, true from a command or a request with the run key (`film.wrote`), so nobody is told from an AI by name.
 
 **Switched off when hosted**, each with a short JSON answer (403, `{"error": "...", "hosted": true}`, `hosted.OFF`):
 `/api/pick-folder`, `/api/reveal`, `/api/projects/new`, `/api/projects/open`, `/api/connect`, `/api/fonts` (this

@@ -151,6 +151,25 @@ class Signed(Hosted):
         self.assertEqual(self.req("POST", "/api/standin", {"x": 1}, gate=None)[0], 403, "a plug-in's route too")
         self.assertEqual(self.req("HEAD", "/app/", gate=None)[0], 403)
 
+    def test_a_note_says_whether_an_ai_wrote_it(self):
+        pins = lambda: {x["note"]: x for x in json.loads(self.req("GET", "/api/productions/demo")[2])["pins"]}
+        key = {"Host": f"127.0.0.1:{self.port}", "X-Spliced-Local": self.info["local_key"]}
+        new = "/api/productions/demo/pins"
+        self.req("POST", new, {"t": 1, "note": "From a person named Claude", "ai": True}, gate="claude")
+        self.req("POST", new, {"t": 1, "note": "From the engine's own", "by": "Helper"}, headers=key, gate=None)
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}, "SPLICED_HOSTED": "1"}
+        cli = lambda *a: subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "film", *a],
+                                        capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=env, check=True)
+        cli("note", "demo", "0:01", "Filed from the chat")
+        cli("note", "demo", "0:01", "The person's words", "--by", "person")
+        got = pins()
+        self.assertEqual([(got[n]["by"], got[n].get("ai")) for n in ("From a person named Claude", "From the engine's own", "Filed from the chat", "The person's words")],
+                         [("Claude", False), ("Helper", True), ("chat", True), ("person", None)], "who the host vouched for is a person, whatever the page says or they are called")
+        pid = got["From a person named Claude"]["id"]
+        cli("note-reply", "demo", pid, "Moved it", "--by", "Helper")
+        self.req("PATCH", f"{new}/{pid}", {"reply": "Further left"}, gate="claude")
+        self.assertEqual([(r["by"], r.get("ai")) for r in pins()["From a person named Claude"]["replies"]], [("Helper", True), ("Claude", False)], "and so are the answers")
+
     def test_the_host_name_is_not_the_check_any_more(self):
         self.assertEqual(self.req("GET", "/api/info", headers={"Host": "elsewhere.example:443"})[0], 200, "replaced, not stacked")
         self.assertEqual(self.req("GET", "/api/info", headers={"Host": "localhost:1"}, gate=None)[0], 403, "and localhost alone is nothing")

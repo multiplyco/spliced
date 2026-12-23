@@ -188,6 +188,11 @@ film.add_pin("demo", 1, "From a named person", by="Anna Berg")
 a = film.add_pin("demo", 2, "From the AI", by="claude")
 film.update_pin("demo", a["id"], reply="Go on", by="person")
 film.update_pin("demo", a["id"], reply="Moved it", by="Codex")
+import hosted
+os.environ["SPLICED_HOSTED"] = "1"   # (as a hosted one writes them: the server knows who is a person)
+hosted.begin({"name": "Claude"}); c = film.add_pin("demo", 3, "From a person named Claude", by="Claude"); hosted.end()
+film.update_pin("demo", c["id"], reply="Nudged it", by="Helper")
+del os.environ["SPLICED_HOSTED"]
 os.makedirs(os.path.join(film.VIDEOS_DIR, "idea"))
 import profiles; profiles.create("House"); profiles.add_source("house", "notes.txt", b"calm")
 print(film.making("offer")["stage"])"""], env={**env, "PYTHONPATH": support.TOOLS}, capture_output=True, text=True, timeout=60)
@@ -258,6 +263,9 @@ print(film.making("offer")["stage"])"""], env={**env, "PYTHONPATH": support.TOOL
         notes = page.evaluate("() => SP.film.notes('all').map(x => [x.note, x.sent])")
         check("a note with a person's name waits to be sent, one from the AI doesn't", ["From a named person", False] in notes and ["From the AI", True] in notes, str(notes))
         check("and an AI's answer is still the AI's, by its engine's name", "you replied: Moved it" in said()[0], said()[0])
+        told, names = said()
+        check("the server's word on who wrote a note goes before the name on it", ["From a person named Claude", False] in notes and "you replied: Nudged it" in told and "Claude" in page.evaluate("() => [...document.querySelectorAll('.fv-by')].map(e => e.title).join()")
+              and "Helper" not in names, f"{notes} {names} {told}")
         page.evaluate("() => { SP.hosted = false }")
 
         # what asks for something over and over: one loop, on a clock of the test's own

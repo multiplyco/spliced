@@ -30,10 +30,10 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/spliced-check.XXXXXX")"
 TMP="$(cd "$TMP" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
 trap 'exit 1' INT TERM
-# The tests make their projects in here too. When it lies inside a checkout, they aren't part of it: git looks no further up, and npm
-# stops at this package.json (without one it would write a lock file into the checkout)
+# The tests make their projects in here too. When it lies inside a checkout, they aren't part of it: git looks no further up, what
+# reads git's files itself (projects.py) stops at an empty .git, and npm at this package.json (else it writes a lock file into the checkout)
 GIT_CEILING_DIRECTORIES="$TMP"; TMPDIR="$TMP/t"; export GIT_CEILING_DIRECTORIES TMPDIR
-mkdir "$TMPDIR"
+mkdir "$TMPDIR" "$TMP/.git"
 echo '{}' > "$TMP/package.json"
 step() { printf '\n== %s\n' "$*"; }
 python() { uv run -q --no-project --python 3.12 python -W error "$@"; }

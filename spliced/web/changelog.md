@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+What your AI may do is your choice
 Change a film's colours and typefaces yourself
 Change words and lengths in films written as code
 Change words and scene lengths yourself
@@ -46,6 +47,16 @@ the area above it, scenes used to start at the top at one size, which left many 
 cards or bars is drawn larger, up to 1.6 times, as long as all of it fits, and scenes that fit are centred there. A tall film
 you already have changes the next time it is compiled: when you or your AI change something in it. Wide, square and
 portrait films stay as they are.
+
+## What your AI may do is your choice
+2026-12-23
+*A project's settings file can no longer give your AI more freedom. You can, in Settings, AI models.*
+
+When Spliced starts your AI for you, it can use Spliced and this project's files. Letting it run any program used to be a line
+in `spliced.json`. Now it is a switch in **Settings**, **AI models**, kept on your computer for each project, and no AI
+that Spliced keeps within limits can turn it on. If a project had that line, its limits are back until you turn it on.
+
+A session Spliced starts in the background no longer edits a `library` or `profiles` folder you keep on another disk and link in.
 
 ## Tall, square and portrait films fit their frame
 2026-12-23

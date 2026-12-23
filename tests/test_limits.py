@@ -129,6 +129,11 @@ class Limits(unittest.TestCase):
             os.chmod(p, was | 0o002)
             self.assertEqual(self.py(self.ALL), self.ON, "anybody can write there")
             os.chmod(p, was)
+        also = os.path.join(inside, "h.json")
+        os.link(self.store, also)
+        self.assertEqual(self.py(self.ALL), self.ON, "it has another name, in the project")
+        self.assertEqual(self.py(refused), "True")
+        os.remove(also)
         self.assertEqual(self.py("os = __import__('os'); me = os.getuid(); os.getuid = lambda: me + 1\n" + self.ALL), self.ON, "somebody else's")
         self.assertEqual(self.py(self.ALL), "True True True True", "and as it was, it counts")
 

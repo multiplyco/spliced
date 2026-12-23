@@ -67,7 +67,7 @@ When Spliced starts your AI for you, to break down an import in the background f
 
 Turning the first one off also stops an import's background session that was started while it was on. Start that import again to go on.
 
-Only you can change them, in the app. No AI and nothing in the project can. Turning one on needs a browser on this computer: when Spliced can't tell where the click came from, nothing changes. The choice is kept on this computer, for the project in the folder the page names: move or copy the project, or put another in its place later, and it starts off again there. If your settings folder is a link, the choice isn't kept and the limits stay on. If `spliced.json` asks for more, as it once could, the page says so and nothing changes. A Spliced that is hosted for a team has no switches: the limits are always on.
+You change them, in the app. No AI that Spliced keeps within limits, and nothing in the project, can. Turning one on needs a browser on this computer: when Spliced can't tell where the click came from, nothing changes. The choice is kept on this computer, for the project in the folder the page names: move or copy the project, or put another in its place later, and it starts off again there. If your settings folder is a link, the choice isn't kept and the limits stay on. If `spliced.json` asks for more, as it once could, the page says so and nothing changes. A Spliced that is hosted for a team has no switches: the limits are always on.
 
 ## Usage analytics
 

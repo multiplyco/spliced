@@ -84,6 +84,8 @@ def odd_place(root):
             continue
         if hasattr(os, "getuid") and (st.st_uid != os.getuid() or st.st_mode & 0o002):
             return f"{x} isn't yours alone to change"
+        if x == p and st.st_nlink != 1:
+            return f"{x} has another name somewhere (a hard link), so it could be changed from there"
     return None
 
 

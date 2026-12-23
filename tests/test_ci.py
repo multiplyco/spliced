@@ -61,7 +61,10 @@ class WhatRunsOnAMac(unittest.TestCase):
             put(p, "a file with a few words in it\n")
         git("add", "mac", "spliced", "docs")
         git("commit", "-qm", "one")
-        self.assertEqual(said(), "mac=yes", "a commit that is no merge")
+        self.assertEqual(said(), "mac=yes", "a first commit")
+        put("docs/a.md")
+        git("commit", "-qam", "words")
+        self.assertEqual(said(), "mac=yes", "a commit that is no merge, whatever it changed")
         cases = [("yes", [p]) for p in ("mac/Sources/a.swift", "mac/Sources/\u00dcn\u00efcode.swift", "mac/a\ttab.swift", 'mac/a "quote".swift', "mac/a\nline.swift",
                                         "spliced/__main__.py", "spliced/plugins.py", ".github/workflows/ci.yml")]
         cases += [("no", ["spliced/film.py", "docs/mac/a.md", "docs/\u00fc.md", "macros/a.py"]), ("yes", ["docs/b.md", "spliced/writefile.py"]), ("yes", None)]

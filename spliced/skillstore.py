@@ -149,12 +149,10 @@ def _write_sources(project, d):
         paths.to_change(path, lambda d: isinstance(d.get("skills"), dict))
     except paths.Unreadable as e:   # (it only says where a skill came from: the skill is in, and the file stays as it is)
         return paths.odd(".claude/skills/.sources.json", str(e))
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
+    with paths.writing(path) as f:
         json.dump({"_note": "Where each skill here came from, for Settings, Skills. Spliced writes it when it installs one.",
                    "skills": {k: d[k] for k in sorted(d)}}, f, indent=1)
         f.write("\n")
-    os.replace(tmp, path)
 
 
 def listing(project):
@@ -422,9 +420,8 @@ def fetch_zip(project, owner, repo, ref=""):
     url = f"https://codeload.github.com/{owner}/{repo}/zip/{urllib.parse.quote(ref, safe='') if ref else 'HEAD'}"
     data = _get(url, MAX_ARCHIVE, timeout=60)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p + ".tmp", "wb") as f:
+    with paths.writing(p, "wb") as f:
         f.write(data)
-    os.replace(p + ".tmp", p)
     return data
 
 

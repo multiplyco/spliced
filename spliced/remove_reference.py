@@ -50,10 +50,8 @@ def _tsv(show=False):
 
 
 def _write_tsv(head, rows):
-    tmp = paths.REFS_TSV + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with paths.writing(paths.REFS_TSV) as f:
         f.write("\n".join("\t".join(r) for r in [head] + rows) + "\n")
-    os.replace(tmp, paths.REFS_TSV)
 
 
 def _load(p, default=None):

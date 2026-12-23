@@ -60,7 +60,7 @@ Statuses: todo -> wip (being built) -> review (rendered, waiting for the person)
 An approved scene is locked: the person's "this scene is done". A note on it leaves it locked; ask the person before
 changing it (`film edit ... --unlock` once they say yes).
 """
-import datetime as dt, hashlib, json, os, re, shutil, stat, subprocess, sys, threading, time, unicodedata
+import datetime as dt, hashlib, json, os, re, shutil, stat, subprocess, sys, time, unicodedata
 import html as htmllib
 
 import hand
@@ -106,11 +106,9 @@ def _text(p):
 
 
 def write_json(p, obj):
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with paths.writing(p) as f:
         json.dump(obj, f, indent=2, ensure_ascii=False)
         f.write("\n")
-    os.replace(tmp, p)
 
 
 def change_json(p, obj):
@@ -2277,10 +2275,8 @@ def delete_film(slug, state, by="someone", person=False):
 
 
 def _write_text(path, text):
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with paths.writing(path) as f:
         f.write(text)
-    os.replace(tmp, path)
 
 
 def untrash(e, state):
@@ -2458,12 +2454,11 @@ def frame_jpg(path, t, w=320):
     key = hashlib.sha1(f"{path}|{os.path.getmtime(path)}|{t:.3f}|{w}".encode()).hexdigest()[:20]
     out = os.path.join(CACHE, key + ".jpg")
     if not os.path.exists(out):
-        tmp = f"{out}.{os.getpid()}-{threading.get_ident()}.tmp.jpg"   # its own: the same frame may be asked for several times at once
-        subprocess.run(["ffmpeg", "-v", "error", "-y", *(["-ss", f"{t:.3f}"] if t > 0 else []), "-i", path, "-frames:v", "1",
-                        "-vf", f"scale={w}:-2", "-q:v", "4", tmp], capture_output=True, timeout=30)
-        if not os.path.exists(tmp):
-            return None
-        os.replace(tmp, out)
+        with paths.beside(out, ".jpg") as tmp:   # its own: the same frame may be asked for several times at once
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *(["-ss", f"{t:.3f}"] if t > 0 else []), "-i", path, "-frames:v", "1",
+                            "-vf", f"scale={w}:-2", "-q:v", "4", tmp], capture_output=True, timeout=30)
+            if not paths.settle(tmp, out):
+                return None
     return out
 
 
@@ -2557,7 +2552,7 @@ def ref_strip(key):
 
     def make(out):
         title, said, sheet, m = _ref_part(key, s)
-        strip.picture([(title, said, sheet)], out)
+        strip.picture([(title, said, sheet)], paths.check(out))
         return {"words": said, "motion": m}
     return _made(paths.strip_file(key), [key, s["start"], s["end"], s["title"], _mtime_of(s)], make)
 
@@ -2610,7 +2605,7 @@ def beat_strip(p, b, r, out=None):
                 raise ValueError(f"no frames of {b['id']} in {r['name']}")
             found["ours"] = strip.motion(path, a, e)
             parts.append((f"OURS  {r['name']}", strip.words(found["ours"]), strip.sheet(*zip(*got))))
-        strip.picture(parts, to, head)
+        strip.picture(parts, paths.check(to), head)
         return found
     return _made(out or _strip_out(p, b, r), [head, [[k, lib[k]["start"], lib[k]["end"], _mtime_of(lib[k])] for k in keys], _our_window(b, r) if r else None,
                                        os.path.getmtime(path) if r else None], make)
@@ -3307,7 +3302,7 @@ def film_profile(spec, film_dir, logo=True):
             same = False
         if not same:
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            with open(dst, "wb") as f:
+            with paths.writing(dst, "wb", keep=True) as f:
                 f.write(data)
         out["logo"] = "assets/profile/logo.svg"
     return out
@@ -3406,7 +3401,7 @@ def _set_front(d, key, value):
     if not m:
         return
     lines = [l for l in m.group(1).splitlines() if not l.startswith(key + ":")] + [f"{key}: {value}"]
-    with open(p, "w", encoding="utf-8") as f:
+    with paths.writing(p, keep=True) as f:
         f.write("---\n" + "\n".join(lines) + "\n---" + md[m.end():])
 
 
@@ -3610,12 +3605,12 @@ def git_rev():
 # ---------- a render in the background: for an agent whose tool call can't wait the minutes a render takes ----------
 RENDER_JOBS = os.path.join(paths.CACHE, "renders")
 # Runs the render, its output into the log, and writes how it ended into the job file. argv: log, job file, the command.
-_RENDER_WRAP = ("import json, os, subprocess, sys, datetime\n"
+_RENDER_WRAP = (f"import sys; sys.path[0] = {paths.TOOLS!r}\n"   # (Spliced's own modules, and nothing of the folder it runs in)
+                "import json, subprocess, datetime, writefile\n"
                 "log, job, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]\n"
-                "with open(log, 'w') as f:\n    code = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT)\n"
+                "with writefile.anew(log) as f:\n    code = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT)\n"
                 "j = json.load(open(job)); j.update(exit=code, ended=datetime.datetime.now().isoformat(timespec='seconds'))\n"
-                "with open(job + '.end', 'w') as f:\n    json.dump(j, f, indent=1)\n"
-                "os.replace(job + '.end', job)\n")   # (in one step: whoever asks meanwhile never finds it empty)
+                "with writefile.writing(job) as f:\n    json.dump(j, f, indent=1)\n")   # (in one step: whoever asks meanwhile never finds it empty)
 
 
 def _pid_alive(pid):
@@ -3772,13 +3767,12 @@ def _export_choice(a):
 
 def _scaled_down(out, size):
     """HyperFrames has no smaller render: the full one, scaled to size in its place."""
-    tmp = out + ".scaled.mp4"
     print(f"$ (ffmpeg) scaling to {size['width']}x{size['height']}", flush=True)
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out, "-vf", f"scale={size['width']}:{size['height']}:flags=lanczos", "-c:v", "libx264", "-crf", "16",
-                        "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp])
-    if r.returncode or not os.path.exists(tmp):
-        sys.exit("the render couldn't be scaled to that size")
-    os.replace(tmp, out)
+    with paths.beside(out, ".part.mp4") as tmp:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out, "-vf", f"scale={size['width']}:{size['height']}:flags=lanczos", "-c:v", "libx264", "-crf", "16",
+                            "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp])
+        if r.returncode or not paths.settle(tmp, out):
+            sys.exit("the render couldn't be scaled to that size")
 
 
 def render_in_background(a):
@@ -4106,7 +4100,7 @@ def cmd_render(a):
     try:
         if mark:
             os.makedirs(RENDER_JOBS, exist_ok=True)
-            with open(mark, "w") as f:
+            with paths.writing(mark) as f:
                 f.write(str(os.getpid()))
         return _render_now(a)
     finally:
@@ -4205,7 +4199,7 @@ def cmd_sheet(a):
     if a.beat and (_covering(rs, beats[0]) or _ref_keys(beats[0], lib)):   # one scene: the strips
         x = beat_strip(p, beats[0], _covering(rs, beats[0]))   # (kept where record_look finds it; --out is a copy)
         if a.out:
-            shutil.copyfile(x["file"], a.out)
+            paths.copy(x["file"], a.out)
         return print("\n".join(s for s in (rel(os.path.abspath(a.out)) if a.out else rel(x["file"]), _in_numbers(x), "" if x["ours"] or _covering(rs, beats[0]) else "not rendered yet: the reference alone") if s))
     FW, FH, LW, PAD = 256, 144, 330, 10
     with_refs = any(b["refs"] for b in beats)
@@ -4289,7 +4283,7 @@ def cmd_sheet(a):
         os.makedirs(base, exist_ok=True)
         tag = os.path.splitext(rs[0]["name"])[0] if rs else a.slug
         out = os.path.join(base, f"{tag}-pairs" + (f"-{a.beat}" if a.beat else "") + ".jpg")
-    img.save(out, quality=88)
+    img.save(paths.check(out), quality=88)
     print(rel(os.path.abspath(out)))
     pairs = [b for b, r, s, *_ in rows if r and s]
     if pairs and not a.out:

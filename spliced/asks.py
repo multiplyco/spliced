@@ -217,9 +217,8 @@ def _read(path):
 
 def _write(path, obj):
     os.makedirs(DIR, exist_ok=True)
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
+    with paths.writing(path) as f:
         json.dump(obj, f, indent=1, ensure_ascii=False)
-    os.replace(path + ".tmp", path)
 
 
 def file(things, by="agent", state=None):

@@ -303,10 +303,8 @@ def agent_path(relpath):
 
 def _write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
+    with paths.writing(path) as f:
         f.write(text)
-    os.replace(tmp, path)
 
 
 def _motion(v):
@@ -849,7 +847,7 @@ def digest_later(slug):
         return
     try:
         import fcntl
-        with open(paths.inside(paths.profile_home(), ".cache", f"digest-{slug}.lock"), "a") as fh:
+        with paths.adding(paths.inside(paths.profile_home(), ".cache", f"digest-{slug}.lock")) as fh:
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)   # the lock digest.build holds while it works
     except BlockingIOError:
         return
@@ -910,9 +908,9 @@ def add_source(slug, name, data):
     d = os.path.join(_dir(slug), "sources")
     os.makedirs(d, exist_ok=True)
     out, n = paths.inside(d, stem + ext), 2
-    while os.path.exists(out):
+    while os.path.lexists(out):
         out, n = paths.inside(d, f"{stem} {n}{ext}"), n + 1
-    with open(out, "wb") as f:
+    with paths.writing(out, "wb") as f:
         f.write(data)
     return paths.rel(out)
 
@@ -1149,7 +1147,7 @@ def _logo(slug, copy=True):
         same = False
     if not same:
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        with open(dst, "wb") as f:
+        with paths.writing(dst, "wb", keep=True) as f:
             f.write(data)
     return rel
 

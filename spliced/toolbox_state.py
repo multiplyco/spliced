@@ -126,10 +126,8 @@ def save(state, path=STATE):
     if path == STATE:
         trash.notice("boards", path, saving=state)   # (storyboards an edit of the file took out since: kept, to put back)
     raw = json.dumps(state, indent=1, ensure_ascii=False, sort_keys=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with paths.writing(path) as f:
         f.write(raw)
-    os.replace(tmp, path)
     if path == STATE:
         trash.seen("boards", raw.encode())
 

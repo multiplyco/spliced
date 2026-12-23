@@ -592,7 +592,7 @@ def decode_uri(u):
 def _put(out, rel, blob):
     p = os.path.join(out, rel)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "wb") as f:
+    with paths.writing(p, "wb", keep=True) as f:
         f.write(blob)
 
 
@@ -736,7 +736,7 @@ def build(slug, do_fetch=False, force=False):
     profiles.get(slug)
     lock = os.path.join(paths.profile_home(), ".cache", f"digest-{slug}.lock")
     os.makedirs(os.path.dirname(lock), exist_ok=True)
-    with open(lock, "w") as fh:
+    with paths.adding(lock) as fh:
         try:
             import fcntl
             fcntl.flock(fh, fcntl.LOCK_EX)

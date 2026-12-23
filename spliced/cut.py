@@ -67,11 +67,9 @@ def _load(p, default=None):
 
 
 def _write(p, obj):
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with paths.writing(p) as f:
         json.dump(obj, f, indent=2, ensure_ascii=False)
         f.write("\n")
-    os.replace(tmp, p)
 
 
 def _render_cache(slug, what):
@@ -460,16 +458,13 @@ def proxy(d, sid, tid, force=False):
     if not exe or not seq:
         return ""
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    tmp = out[:-4] + ".part.mp4"
     cmd = [exe, "-v", "error", "-y", "-framerate", f"{t.get('fps', 24):g}", "-start_number", str(seq["first"]),
            "-i", os.path.join(folder, seq["pattern"]), "-vf", "scale='min(1920,iw)':-2:flags=bicubic,format=yuv420p",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "12", "-movflags", "+faststart", tmp]
-    r = subprocess.run(cmd, capture_output=True, text=True)
-    if r.returncode or not os.path.isfile(tmp):
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        return ""
-    os.replace(tmp, out)
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "12", "-movflags", "+faststart"]
+    with paths.beside(out, ".part.mp4") as tmp:
+        r = subprocess.run([*cmd, tmp], capture_output=True, text=True)
+        if r.returncode or not paths.settle(tmp, out):
+            return ""
     t["proxy"], t["proxy_stamp"] = rel(out), stamp
     if seq["last"] - seq["first"] + 1 != t.get("count"):   # a folder that grew (a render under way) is as long as it is now
         t["count"] = seq["last"] - seq["first"] + 1
@@ -574,17 +569,13 @@ def assemble(d, out_path, progress=print):
                       f"crop={W}:{H},setsar=1,fps={fps:g},format=yuv420p[v{n}]")
         n += 1
     graph = ";".join(chains) + ";" + "".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[out]"
-    tmp = out_path[:-4] + ".part.mp4"
     args += ["-filter_complex", graph, "-map", "[out]", "-c:v", "libx264", "-preset", "slow", "-crf", "16",
-             "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp]
+             "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     progress(f"$ (ffmpeg) putting {n} scene{'s' if n != 1 else ''} together")
-    r = subprocess.run(args)
-    if r.returncode or not os.path.isfile(tmp):
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise CutError("ffmpeg couldn't put the film together (its message is above)")
-    os.replace(tmp, out_path)
+    with paths.beside(out_path, ".part.mp4") as tmp:
+        if subprocess.run([*args, tmp]).returncode or not paths.settle(tmp, out_path):
+            raise CutError("ffmpeg couldn't put the film together (its message is above)")
     return timeline(d, doc)
 
 
@@ -742,7 +733,7 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
         progress(f"{sid}: {len(gone)} frame{'s' if len(gone) > 1 else ''} cut off by the last stop, made again")
     a, b = (src.get("frames") or [None, None])[:2]
     args = [exe, "-b", "--factory-startup", os.path.join(ROOT, src["file"]), "--python-exit-code", "1",
-            "--python", BLENDER_SCRIPT, "--", "--out", folder, "--deps", os.path.join(folder, ".deps.json")]
+            "--python", BLENDER_SCRIPT, "--", "--out", folder, "--deps", os.path.join(folder, ".deps.json"), "--tools", paths.TOOLS]
     if a is not None:
         args += ["--first", str(a), "--last", str(b)]
     if test:
@@ -750,7 +741,7 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
     total = None
     started = time.time()
     progress(f"$ (blender) {sid}: {os.path.basename(src['file'])}" + (f", frames {a}-{b}" if a is not None else ""))
-    log = open(os.path.join(folder, ".render.log"), "a")
+    log = paths.adding(os.path.join(folder, ".render.log"))
     p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(os.path.join(ROOT, src["file"])))
     first_count = (frames_in(folder) or {}).get("count", 0)
     marks, said = [], False
@@ -910,7 +901,7 @@ def proxies_in_background(d, slug, film_py):
     os.makedirs(os.path.dirname(lock), exist_ok=True)
     p = subprocess.Popen([sys.executable, film_py, "proxies", slug], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True, cwd=ROOT)
-    with open(lock, "w") as f:
+    with paths.writing(lock) as f:
         f.write(str(p.pid))
     return True
 

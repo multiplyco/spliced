@@ -343,7 +343,7 @@ def analyze_mix(path, out, dur, want_sep, notes):
     if want_sep:
         wav = os.path.join(out, "mix-44k.wav")
         if not os.path.exists(wav):
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vn", "-ac", "2", "-ar", "44100", wav], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vn", "-ac", "2", "-ar", "44100", paths.check(wav)], check=True)
         try:
             sep = separate(wav, os.path.join(out, "stems"))
         except Exception as e:  # report, fall back to the mix
@@ -353,7 +353,7 @@ def analyze_mix(path, out, dur, want_sep, notes):
         if not os.path.exists(music_path):
             import soundfile as sf
             parts = [sf.read(sep[s], dtype="float32", always_2d=True) for s in ("drums", "bass", "other")]
-            sf.write(music_path, sum(p[0] for p in parts), parts[0][1])
+            sf.write(paths.check(music_path), sum(p[0] for p in parts), parts[0][1])
         voice = decode(sep["vocals"])
         music = decode(music_path)
         if db(voice) > -45:

@@ -55,9 +55,8 @@ def read_tsv():
 
 
 def write_tsv(head, rows):
-    with open(TSV + ".tmp", "w", encoding="utf-8") as f:
+    with paths.writing(TSV) as f:
         f.write("\n".join("\t".join(r) for r in [head] + rows) + "\n")
-    os.replace(TSV + ".tmp", TSV)
 
 
 def kebab(s, words=5):
@@ -203,7 +202,7 @@ def rename(old, new):
                 j = paths.to_change(a)
                 if j is not None:
                     j["slug"] = new
-                    with open(a, "w") as f:
+                    with paths.writing(a, keep=True) as f:
                         json.dump(j, f, indent=1)
             except paths.Unreadable as e:
                 print(f"! {e}")

@@ -120,7 +120,7 @@ With a row there, the film is always rendered, and what was picked reaches `rend
 | `project` | The project's folder |
 | `batch`, `row` | For a HyperFrames `--batch` render: the folder's project path and the row the video was made from; `None` otherwise (and `version` is `None`) |
 
-`info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `path` is the video's absolute path. The plug-in may change the file: write a new one beside it and `os.replace` it, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and a film's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
+`info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `path` is the video's absolute path. The plug-in may change the file: `with paths.beside(path, ".part.mp4") as new:` (`import paths`) gives it a new file of its own beside the render, and `paths.settle(new, path)` puts it in place, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and a film's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
 
 ## Generated media
 

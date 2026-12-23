@@ -47,11 +47,13 @@ breakdown = {
 }
 d = os.path.join(ROOT, "library", "references", SLUG)
 os.makedirs(d, exist_ok=True)
-json.dump(breakdown, open(os.path.join(d, "breakdown.json"), "w"), indent=2, ensure_ascii=False)
+with paths.writing(os.path.join(d, "breakdown.json"), keep=True) as f:
+    json.dump(breakdown, f, indent=2, ensure_ascii=False)
 
 tsv = os.path.join(ROOT, "library", "references.tsv")
 rows = open(tsv).read().splitlines()
 if not any(r.split("\t")[0] == SLUG for r in rows):
     rows.append(f"{SLUG}\t{VIDEO}\tremotion/src/specimen/SystemMoves.tsx")
-    open(tsv, "w").write("\n".join(rows) + "\n")
+    with paths.writing(tsv, keep=True) as f:
+        f.write("\n".join(rows) + "\n")
 print(f"{SLUG}: {len(scenes)} moves written")

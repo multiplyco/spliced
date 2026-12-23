@@ -52,7 +52,7 @@ def separate(src, out):
     os.makedirs(out, exist_ok=True)
     wav = os.path.join(out, "_44k.wav")
     if not all(os.path.exists(os.path.join(out, s + ".wav")) for s in ("drums", "bass", "other", "vocals")):
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-ar", "44100", "-ac", "2", wav], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-ar", "44100", "-ac", "2", paths.check(wav)], check=True)
         sound.separate(wav, out)
         os.remove(wav)
     return {s: os.path.join(out, s + ".wav") for s in ("drums", "bass", "other", "vocals")}
@@ -154,19 +154,21 @@ def cmd_score(slug):
         lvl = np.sqrt(np.mean(out[:, int(min(8, film / 3) * SR): int((film - 3) * SR)] ** 2))
         out = np.clip(out * db(M["rms"]) / (lvl + 1e-9), -0.98, 0.98)
         path = os.path.join(A, f"score-{tid}.wav")
-        sf.write(path, out.T.astype(np.float32), SR)
+        sf.write(paths.check(path), out.T.astype(np.float32), SR)
         takes.append({"id": tid, "name": T["name"], "file": rel(path), "dur": film,
                       "note": f"{T.get('note', '')}. First hit on {M['anchor']}s; {how}; fades over the last {M['fade']}s".lstrip(". ")})
         if tid == M["take"]:
             chosen = (rel(path), T["name"])
         print(f"{tid}: first hit {hit:.2f}s, starts at film {start:.2f}s, {how}")
-    json.dump({"_note": "Alternatives for the film's sound tracks, keyed by sound.json track id (`spliced film take-use`). Written by soundkit.py score.",
-               "tracks": {"music": {"label": "Score", "chosen": M["take"], "takes": takes}}}, open(os.path.join(D, "takes.json"), "w"), indent=2)
+    with paths.writing(os.path.join(D, "takes.json"), keep=True) as f:
+        json.dump({"_note": "Alternatives for the film's sound tracks, keyed by sound.json track id (`spliced film take-use`). Written by soundkit.py score.",
+                   "tracks": {"music": {"label": "Score", "chosen": M["take"], "takes": takes}}}, f, indent=2)
     p = os.path.join(D, "sound.json")
     S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})
     S["tracks"] = [{"id": "music", "lane": "music", "name": f"Score: {chosen[1]}, arranged to the picture", "file": chosen[0],
                     "start": 0.0, "offset": 0.0, "dur": film, "gain": M.get("gain", 0.9)}] + [t for t in S["tracks"] if t["lane"] != "music"]
-    json.dump(S, open(p, "w"), indent=2)
+    with paths.writing(p, keep=True) as f:
+        json.dump(S, f, indent=2)
 
 
 # ---------------------------------------------------------------- sfx: the shared kit on the film's cues
@@ -273,7 +275,7 @@ def cmd_sfx(slug):
         for a, h in parts:
             out[max(0, a): a + len(h)] += h[max(0, -a):]
         path = os.path.join(fx, f"{i}.wav")
-        sf.write(path, out.astype(np.float32), SR)
+        sf.write(paths.check(path), out.astype(np.float32), SR)
         tracks.append({"id": f"sfx-{i}", "lane": "sfx", "name": name, "file": rel(path), "start": round(f0, 4), "offset": 0, "gain": 1})
     p = os.path.join(D, "sound.json")
     S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})
@@ -281,7 +283,8 @@ def cmd_sfx(slug):
     if missing:
         sys.exit("sound_events.py places files that don't exist: " + ", ".join(missing))
     S["tracks"] = [t for t in S["tracks"] if t["lane"] != "sfx"] + tracks + E.files
-    json.dump(S, open(p, "w"), indent=2)
+    with paths.writing(p, keep=True) as f:
+        json.dump(S, f, indent=2)
     print(f"{len(tracks)} effect tracks, {sum(count.values())} hits: " + ", ".join(f"{k} {v}" for k, v in sorted(count.items()))
           + (f"; {len(E.files)} of the film's own sounds" if E.files else ""))
 

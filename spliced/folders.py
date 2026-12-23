@@ -33,10 +33,8 @@ def _write_config(change):
     lines = raw.splitlines()
     indent = len(lines[1]) - len(lines[1].lstrip()) if len(lines) > 1 and lines[1].strip() else 2
     change(c)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with paths.writing(path) as f:
         f.write(json.dumps(c, indent=indent or 2, ensure_ascii=False) + "\n")
-    os.replace(tmp, path)
     paths.reload_folders(c)
     return c
 

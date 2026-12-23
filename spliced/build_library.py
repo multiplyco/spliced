@@ -205,10 +205,8 @@ def write_toolbox_data(films):
             "tags": tag_definitions(), "styles_html": styles_html(), "styles": styles_data([b["slug"] for b in films])}
     # generated, so it lives in the project's cache, not in git; the server hands it to the app as /api/library.js
     os.makedirs(os.path.dirname(paths.LIBRARY_JSON), exist_ok=True)
-    tmp = paths.LIBRARY_JSON + ".tmp"
-    with open(tmp, "w") as f:
+    with paths.writing(paths.LIBRARY_JSON) as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-    os.replace(tmp, paths.LIBRARY_JSON)
 
 
 def shape(b):
@@ -319,7 +317,8 @@ def render_strips(b, d):
     for f in os.listdir(os.path.join(d, "scenes")):  # drop strips of scenes that no longer exist
         if f.endswith(".jpg") and f[:-4] not in ids:
             os.remove(os.path.join(d, "scenes", f))
-    json.dump({k: v for k, v in ranges.items() if k in ids}, open(ranges_p, "w"), indent=0)
+    with paths.writing(ranges_p, keep=True) as f:
+        json.dump({k: v for k, v in ranges.items() if k in ids}, f, indent=0)
 
 
 def tags(s, fields):
@@ -488,7 +487,7 @@ def write_indexes():
     Returns the number of films."""
     films = read_films()
     if os.path.exists(os.path.join(LIB, "INDEX.md")):
-        with open(os.path.join(LIB, "INDEX.md"), "w") as f:
+        with paths.writing(os.path.join(LIB, "INDEX.md"), keep=True) as f:
             f.write(index_md(films))
     try:
         with open(paths.LIBRARY_JSON) as f:
@@ -496,10 +495,8 @@ def write_indexes():
     except (OSError, ValueError):
         return len(films)
     data["films"] = [film_entry(b) for b in sorted(films, key=lambda b: b["slug"])]
-    tmp = paths.LIBRARY_JSON + ".tmp"
-    with open(tmp, "w") as f:
+    with paths.writing(paths.LIBRARY_JSON) as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-    os.replace(tmp, paths.LIBRARY_JSON)
     return len(films)
 
 
@@ -530,13 +527,15 @@ def main():
         if check or index_only or (only and slug not in only):
             continue
         render_strips(b, d)
-        open(os.path.join(d, "breakdown.md"), "w").write(film_md(b))
+        with paths.writing(os.path.join(d, "breakdown.md"), keep=True) as f:
+            f.write(film_md(b))
         print(f"{slug}: ok, {len(b['scenes'])} scenes")
     if index_only:
         write_toolbox_data(films); print(f"library index written: {len(films)} films")
         sys.exit(1 if bad else 0)
     if not check:
-        open(os.path.join(LIB, "INDEX.md"), "w").write(index_md(films))
+        with paths.writing(os.path.join(LIB, "INDEX.md"), keep=True) as f:
+            f.write(index_md(films))
         print(f"INDEX.md: {len(films)} films")
         if not only:
             write_toolbox_data(films); print("library index written")

@@ -12,6 +12,8 @@ Links) or `spliced reference cookies <browser>` in their own terminal, never by 
 """
 import json, os
 
+import writefile
+
 # The browsers yt-dlp can read a sign-in from, as it names them, and as a person does.
 BROWSERS = {"chrome": "Chrome", "safari": "Safari", "firefox": "Firefox", "edge": "Edge", "brave": "Brave",
             "chromium": "Chromium", "opera": "Opera", "vivaldi": "Vivaldi"}
@@ -61,11 +63,9 @@ def set_browser(b):
         d["link_signin"] = b
     path = _file()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
+    with writefile.writing(path) as f:
         json.dump(d, f, indent=2)
         f.write("\n")
-    os.replace(tmp, path)
     return b
 
 

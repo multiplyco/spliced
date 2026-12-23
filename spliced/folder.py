@@ -116,16 +116,17 @@ def have():
 def copy(src, dst):
     """Copy a file into the project. On a Mac the copy shares the original's blocks when both are on one disk."""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    if sys.platform == "darwin" and subprocess.run(["cp", "-c", src, dst], capture_output=True).returncode == 0:
-        return
-    shutil.copyfile(src, dst)
+    with paths.beside(dst, os.path.splitext(dst)[1]) as tmp:
+        if sys.platform == "darwin" and subprocess.run(["cp", "-c", src, tmp], capture_output=True).returncode == 0:
+            return os.replace(tmp, dst)
+    paths.copy(src, dst)
 
 
 def free_name(folder, name):
     """A file name not taken in the folder: film.mp4, then film-2.mp4."""
     base, ext = os.path.splitext(name)
     n, out = 1, name
-    while os.path.exists(os.path.join(folder, out)):
+    while os.path.lexists(os.path.join(folder, out)):
         n += 1
         out = f"{base}-{n}{ext}"
     return out

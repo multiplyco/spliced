@@ -79,7 +79,7 @@ def status():
 
 
 def _write_manifest(files):
-    with open(MANIFEST, "w") as f:
+    with paths.writing(MANIFEST, keep=True) as f:
         json.dump({"_note": "Written by `spliced kit`: the kit version in this folder and what each of its files held, so "
                             "a file changed by hand is noticed. Kit files are Spliced's; put your own code beside them.",
                    "version": paths.VERSION, "files": files}, f, indent=1)
@@ -92,11 +92,12 @@ def _write_manifest(files):
 NPM_JOB = os.path.join(paths.CACHE, "npm-install.json")
 NPM_LOG = os.path.join(paths.CACHE, "npm-install.log")
 LICENCE = "Remotion is free for individuals and small teams and needs a company licence above that: https://www.remotion.dev/license"
-_WRAP = ("import json, subprocess, sys, datetime\n"
+_WRAP = (f"import sys; sys.path[0] = {paths.TOOLS!r}\n"   # (Spliced's own modules, and nothing of the folder it runs in)
+         "import json, subprocess, datetime, writefile\n"
          "log, job, cwd, cmd = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]\n"
-         "with open(log, 'w') as f:\n    code = subprocess.call(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT)\n"
+         "with writefile.anew(log) as f:\n    code = subprocess.call(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT)\n"
          "j = json.load(open(job)); j.update(exit=code, ended=datetime.datetime.now().isoformat(timespec='seconds'))\n"
-         "json.dump(j, open(job, 'w'), indent=1)\n")
+         "with writefile.writing(job) as f:\n    json.dump(j, f, indent=1)\n")
 
 
 def _alive(pid):
@@ -212,7 +213,7 @@ def add_kit_packages():
         if section in pkg:
             pkg[section] = dict(sorted(pkg[section].items()))
     if added:
-        with open(p, "w", encoding="utf-8") as f:
+        with paths.writing(p, keep=True) as f:
             json.dump(pkg, f, indent=2)
             f.write("\n")
     return added
@@ -275,7 +276,7 @@ def install_packages(background=False, quiet=False):
     cmd = _npm_cmd()
     where = paths.rel(paths.REMOTION)
     os.makedirs(paths.CACHE, exist_ok=True)
-    with open(NPM_JOB, "w") as f:
+    with paths.writing(NPM_JOB) as f:
         json.dump({"started": datetime.datetime.now().isoformat(timespec="seconds"), "cmd": cmd[1:], "pid": None}, f, indent=1)
     if background:
         p = subprocess.Popen([sys.executable, "-c", _WRAP, NPM_LOG, NPM_JOB, paths.REMOTION, *cmd], stdin=subprocess.DEVNULL,
@@ -284,7 +285,7 @@ def install_packages(background=False, quiet=False):
             j = json.load(f)
         if "exit" not in j:
             j["pid"] = p.pid
-            with open(NPM_JOB, "w") as f:
+            with paths.writing(NPM_JOB) as f:
                 json.dump(j, f, indent=1)
         if not quiet:
             print(f"Spliced: installing {where}/'s packages (Remotion, React, three.js) in the background: npm {cmd[1]}. {LICENCE}", flush=True)
@@ -294,11 +295,11 @@ def install_packages(background=False, quiet=False):
     with open(NPM_JOB) as f:
         j = json.load(f)
     j["pid"] = os.getpid()
-    with open(NPM_JOB, "w") as f:
+    with paths.writing(NPM_JOB) as f:
         json.dump(j, f, indent=1)
     r = subprocess.run(cmd, cwd=paths.REMOTION, stdout=subprocess.DEVNULL if quiet else None, stderr=subprocess.STDOUT if quiet else None)
     j.update(exit=r.returncode, ended=datetime.datetime.now().isoformat(timespec="seconds"))
-    with open(NPM_JOB, "w") as f:
+    with paths.writing(NPM_JOB) as f:
         json.dump(j, f, indent=1)
     if r.returncode and not quiet:
         print(f"Spliced: npm {cmd[1]} failed in {where}/ (exit {r.returncode}). Run it there yourself to see why: cd {where} && npm {cmd[1]}")
@@ -318,7 +319,7 @@ def install(force=False, quiet=False, npm=True):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         with open(os.path.join(PROJECT, rel), encoding="utf-8") as f:
             text = f.read().replace("__NAME__", name)
-        with open(dst, "w", encoding="utf-8") as f:
+        with paths.writing(dst, keep=True) as f:
             f.write(text)
         wrote.append(os.path.relpath(dst, paths.REMOTION) + " (yours from now on)")
     st = status()
@@ -336,7 +337,7 @@ def install(force=False, quiet=False, npm=True):
         if os.path.exists(dst) and _sha(dst) == files[rel]:
             continue
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copyfile(src, dst)
+        paths.copy(src, dst)
         wrote.append(rel)
     # a kit file this version no longer has goes too, unless it was changed by hand
     old = (manifest() or {}).get("files", {})
@@ -438,7 +439,7 @@ def _register(root_tsx, meta):
     if meta["composition_tsx"] not in s:
         s = s.replace("// spliced:imports", meta["import"] + "\n// spliced:imports", 1)
         s = s.replace("{/* spliced:films */}", "{/* spliced:films */}\n    " + meta["composition_tsx"], 1)
-        with open(root_tsx, "w", encoding="utf-8") as f:
+        with paths.writing(root_tsx, keep=True) as f:
             f.write(s)
     return True
 

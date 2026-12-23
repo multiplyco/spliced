@@ -1,5 +1,5 @@
 """The server (spliced/toolbox.py) on a throwaway copy of the fixture: what it serves, what it refuses, and to whom."""
-import http.client, json, os, socket, subprocess, sys, time, unittest
+import http.client, json, os, shutil, socket, subprocess, sys, tempfile, time, unittest
 
 import support
 
@@ -66,6 +66,25 @@ class Server(unittest.TestCase):
         finally:
             with open(at, "wb") as f:
                 f.write(whole)
+
+    def test_an_edit_is_refused_when_the_boards_lead_out_of_the_project(self):
+        at, theirs = os.path.join(self.root, "library", "state.json"), os.path.join(tempfile.mkdtemp(), "theirs.json")
+        self.addCleanup(shutil.rmtree, os.path.dirname(theirs), ignore_errors=True)
+        shutil.copy(at, theirs)
+        with open(theirs, "rb") as f:
+            whole = f.read()
+        os.rename(at, at + ".kept")
+        try:
+            os.symlink(theirs, at)
+            code, _, body = self.req("POST", "/api/ops", {"ops": [{"op": "board.create", "name": "Outside"}]}, {"Origin": f"http://localhost:{self.port}", "Content-Type": "application/json"})
+            self.assertEqual(code, 400, body)
+            self.assertIn("library/state.json leads outside this project", json.loads(body)["error"])
+            self.assertNotIn("Outside", self.state()["boards"], "the app doesn't show what wasn't saved")
+            with open(theirs, "rb") as f:
+                self.assertEqual((f.read(), os.path.islink(at)), (whole, True))
+        finally:
+            os.remove(at)
+            os.rename(at + ".kept", at)
 
     # ---- what is served
     def test_the_front_door(self):

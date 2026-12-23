@@ -284,21 +284,19 @@ def shrink(path, limit_mb=40):
     if not path.endswith(".mp4") or os.path.getsize(path) < limit_mb * 1e6:
         return
     import subprocess
-    tmp = path[:-4] + ".small.mp4"
     try:  # long clips (a 4-minute NASA feature) get a bitrate cap so the file lands under ~85 MB
         dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
                                    capture_output=True, text=True).stdout.strip())
     except ValueError:
         dur = 0
     cap = int(min(12e6, 85e6 * 8 / dur - 200e3)) if dur else int(12e6)
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-crf", "21",
-                        "-maxrate", str(max(cap, 1_000_000)), "-bufsize", str(2 * max(cap, 1_000_000)),
-                        "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmp],
-                       capture_output=True, text=True)
-    if r.returncode == 0 and os.path.exists(tmp) and os.path.getsize(tmp) < os.path.getsize(path):
-        os.replace(tmp, path)
-    elif os.path.exists(tmp):
-        os.remove(tmp)
+    with paths.beside(path, ".small.mp4") as tmp:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-crf", "21",
+                            "-maxrate", str(max(cap, 1_000_000)), "-bufsize", str(2 * max(cap, 1_000_000)),
+                            "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmp],
+                           capture_output=True, text=True)
+        if r.returncode == 0 and os.path.getsize(tmp) < os.path.getsize(path):
+            paths.settle(tmp, path)
 
 
 def slugify(s, n=40):
@@ -334,13 +332,12 @@ def get(sid, film, name=None):
     path = paths.inside(out_dir, fname)
     if not os.path.exists(path):
         req = urllib.request.Request(safe_url(it["download"]), headers=UA)
-        with urllib.request.urlopen(req, timeout=120) as r, open(path + ".part", "wb") as f:
+        with urllib.request.urlopen(req, timeout=120) as r, paths.writing(path, "wb") as f:
             while True:
                 chunk = r.read(1 << 20)
                 if not chunk:
                     break
                 f.write(chunk)
-        os.replace(path + ".part", path)
         shrink(path)
         track = urllib.parse.urlsplit(it.get("track") or "")
         if track.netloc == "api.unsplash.com":  # Unsplash asks apps to report downloads
@@ -357,9 +354,8 @@ def get(sid, film, name=None):
     meta[under] = {"source": it["source"], "label": it["title"][:120], "author": it["author"], "author_url": it.get("author_url", ""),
                    "page": it["page"], "license": it["license"], "license_url": it["license_url"], **({"credit": it["credit"]} if it.get("credit") else {}),
                    "stock_id": sid}
-    tmp = mp + ".tmp"
-    json.dump(meta, open(tmp, "w"), indent=2, ensure_ascii=False)
-    os.replace(tmp, mp)
+    with paths.writing(mp) as f:
+        json.dump(meta, f, indent=2, ensure_ascii=False)
     return {"file": os.path.relpath(path, ROOT), "path": under, "item": it}
 
 
@@ -379,8 +375,8 @@ def _record(film, path, entry):
     meta = json.load(open(mp)) if os.path.exists(mp) else {}
     meta.setdefault("_note", "What made each asset: source, model or author, prompt, credits, licence. Keys are paths under remotion/public (what staticFile() takes). Spliced's Assets view reads this.")
     meta[under] = entry
-    json.dump(meta, open(mp + ".tmp", "w"), indent=2, ensure_ascii=False)
-    os.replace(mp + ".tmp", mp)
+    with paths.writing(mp) as f:
+        json.dump(meta, f, indent=2, ensure_ascii=False)
     return under
 
 
@@ -417,9 +413,9 @@ def add_file(film, data, filename, page="", label="", kind=""):
     os.makedirs(out_dir, exist_ok=True)
     name = (slugify(base, 60) or "upload") + (".jpg" if ext == ".jpeg" else ext)
     path, i = paths.inside(out_dir, name), 2
-    while os.path.exists(path):
+    while os.path.lexists(path):
         path = paths.inside(out_dir, f"{os.path.splitext(name)[0]}-{i}{os.path.splitext(name)[1]}"); i += 1
-    with open(path, "wb") as f:
+    with paths.writing(path, "wb") as f:
         f.write(data)
     shrink(path)
     if hf:

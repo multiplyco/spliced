@@ -11,6 +11,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(script)))
 import person  # noqa: E402
 
 _all = person.processes
-person.processes = lambda: {pid: p for pid, p in _all().items() if pid != run}
+person.processes = lambda: {**_all(), run: [1, "tests", ""]}   # (the test run is the top: a program with nobody over it)
 sys.argv = sys.argv[2:]
 runpy.run_path(script, run_name="__main__")

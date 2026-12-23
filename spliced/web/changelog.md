@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+What your AI may do is your choice
 Change a film's colours and typefaces yourself
 Change words and lengths in films written as code
 Change words and scene lengths yourself
@@ -48,6 +49,26 @@ for one shape, and the films you have stay as they are.
 
 The scene a new film starts from looks a little different in wide: its words begin closer to the left edge, and its second line
 is slightly larger, because it was below the smallest size that reads well.
+
+## Tall films use more of their frame
+2026-12-23
+*In a tall film made from a plan, words, cards and charts are larger, and scenes that fit are centred in the clear area.*
+
+A 9:16 film keeps its words out of the bottom third, where TikTok, Reels and Shorts put their own text and buttons. In
+the area above it, scenes used to start at the top at one size, which left many of them small. Now a scene of words,
+cards or bars is drawn larger, up to 1.6 times, as long as all of it fits, and scenes that fit are centred there. A tall film
+you already have changes the next time it is compiled: when you or your AI change something in it. Wide, square and
+portrait films stay as they are.
+
+## What your AI may do is your choice
+2026-12-23
+*A project's settings file can no longer give your AI more freedom. You can, in Settings, AI models.*
+
+When Spliced starts your AI for you, it can use Spliced and this project's files. Letting it run any program used to be a line
+in `spliced.json`. Now it is a switch in **Settings**, **AI models**, kept on your computer for each project, and no AI
+that Spliced keeps within limits can turn it on. If a project had that line, its limits are back until you turn it on.
+
+A session Spliced starts in the background no longer edits a `library` or `profiles` folder you keep on another disk and link in.
 
 ## Tall, square and portrait films fit their frame
 2026-12-23

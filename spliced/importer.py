@@ -143,6 +143,11 @@ def cancel(jid):
     return j
 
 
+def stop_free():
+    """The person turned a limit on again: the sessions that started without it are stopped, as Cancel stops one."""
+    return [cancel(j["id"])["id"] for j in jobs() if j.get("free") and j["status"] == "running"]
+
+
 def remove(jid):
     j = load(jid)
     if j and j["status"] in ("queued", "running"):
@@ -246,8 +251,10 @@ def agent(j, prompt):
     if not cmd:
         raise NeedsAgent(prompt)
     p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
-    j["pid"] = p.pid
+    j["pid"], j["free"] = p.pid, "bypassPermissions" in cmd
     save(j)
+    if j["free"] and not runners.bypass():   # turned on again as it started
+        cancel(j["id"])
     final, last_text = "", ""
     for line in p.stdout:
         events = runners.read(line)
@@ -266,7 +273,7 @@ def agent(j, prompt):
                 final = ev[1] or last_text
                 j["cost"] = ev[2]
     p.wait()
-    j["pid"] = None
+    j["pid"], j["free"] = None, False
     if (load(j["id"]) or {}).get("status") == "cancelled":
         raise InterruptedError("cancelled")
     if p.returncode:

@@ -90,16 +90,18 @@ def at_keyboard():
     return not any(os.environ.get(k) for k in SIGNS) and under_ai(os.getpid()) is False
 
 
-def clicked(handler):
+def clicked(handler, sure=False):
     """Is this request the person's own click? A browser sends its page's Origin with every change (the server's guard has
     checked it is ours); a command sends none. Then whose browser: the program on the other end of the connection, when this
-    machine can say. Hosted, a person is who the host says."""
+    machine can say. Hosted, a person is who the host says. `sure`: when it can't say, that is no (what gives an AI more room)."""
     import hosted
     if hosted.on():
         return bool(hosted.who())
     if not handler.headers.get("Origin"):
         return False
     pid = peer(handler.client_address[1], handler.server.server_port)
+    if sure:
+        return bool(pid) and under_ai(pid) is False
     return not (pid and under_ai(pid))
 
 

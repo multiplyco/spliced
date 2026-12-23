@@ -19,6 +19,7 @@ APP_URL, PREVIEW_URL = "http://app.example.test/", "http://preview.example.test/
 DESKTOP = [("POST", "/api/pick-folder", {"for": "import"}), ("POST", "/api/reveal", {"path": "spliced.json"}),
            ("POST", "/api/projects/new", {"name": "Globex"}), ("POST", "/api/projects/open", {"root": "/"}),
            ("GET", "/api/connect", None), ("POST", "/api/connect", {"agents": True}), ("GET", "/api/fonts", None),
+           ("GET", "/api/limits", None), ("POST", "/api/limits", {"switch": "fence", "lifted": True}),
            ("GET", "/api/link-signin", None), ("POST", "/api/link-signin", {"browser": "chrome"})]
 
 

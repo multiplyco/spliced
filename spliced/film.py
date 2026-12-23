@@ -993,20 +993,25 @@ def note_place(p, x):
     return out
 
 
+def author(x):
+    """Who wrote a note or a reply, for the AI that reads it: by the server's mark (wrote) when it has one, else by its name."""
+    return {True: "you", False: f"{x['by']}, a person"}.get(x.get("ai"), x["by"])
+
+
 def note_line(p, x, words=None):
     """One note in the form an AI reads it, its id first so the commands that close it work:
     [p3] scene 2 "Online checkout", 0:07.20 (frame 216) in v4, at 66% across and 42% down: Make the phone bigger."""
     note = x.get("note", "") if words is None else words
     line = f"[{x['id']}] {note_place(p, x)}: {note}"
     if x.get("by") and x["by"] != "person":
-        line += f"  (from {x['by']})"
+        line += f"  (from {author(x)})"
     b = next((b for b in p["beats"] if b["id"] == x.get("beat")), None)
     if x.get("status") != "done" and b and b.get("status") == "approved":
         line += f"  Scene {b['n']} is LOCKED: ask the person before changing it."
     reply = (x.get("replies") or [])[-1:]
     if reply:
         r = reply[0]
-        who = "the person" if r.get("by") in (None, "", "person") else r["by"]
+        who = "the person" if r.get("by") in (None, "", "person") else author(r)
         line += f"  REOPENED by the person: {_clip(str(r.get('text') or '').removeprefix('Reopened: '), 200)}" if r.get("reopened") and x.get("status") != "done" \
             else f"  last word from {who}: {_clip(r.get('text'), 140)}"
     if x.get("status") == "done":

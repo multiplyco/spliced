@@ -169,6 +169,14 @@ class Signed(Hosted):
         cli("note-reply", "demo", pid, "Moved it", "--by", "Helper")
         self.req("PATCH", f"{new}/{pid}", {"reply": "Further left"}, gate="claude")
         self.assertEqual([(r["by"], r.get("ai")) for r in pins()["From a person named Claude"]["replies"]], [("Helper", True), ("Claude", False)], "and so are the answers")
+        # what an AI reads says it by the mark too, never by the name
+        self.req("POST", new, {"t": 1, "note": "Signed Ada", "by": "Ada Lovelace"}, headers=key, gate=None)
+        cli("note-reply", "demo", pins()["Signed Ada"]["id"], "Half done", "--by", "Ada Lovelace")
+        for command in ("notes", "status", "context"):
+            said = {n: next(l for l in cli(command, "demo").stdout.splitlines() if n in l) for n in ("From a person named Claude", "Signed Ada", "The person's words")}
+            for name, words in (("From a person named Claude", ("(from Claude, a person)", "last word from Claude, a person: Further left")), ("Signed Ada", ("(from you)", "last word from you: Half done"))):
+                self.assertEqual([w for w in words if w not in said[name]], [], (command, said[name]))
+            self.assertNotIn("(from", said["The person's words"], command)
 
     def test_the_host_name_is_not_the_check_any_more(self):
         self.assertEqual(self.req("GET", "/api/info", headers={"Host": "elsewhere.example:443"})[0], 200, "replaced, not stacked")

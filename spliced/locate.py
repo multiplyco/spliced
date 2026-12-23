@@ -12,6 +12,9 @@ NO_PROJECT = ("Spliced: this folder isn't inside a project (no spliced.json here
               "Go to your project's folder, pass --project <folder>, or start a new one with: spliced init <folder>")
 
 
+NAMED = ""   # the project's folder as it was named or stood in, before any link on the way was followed (bounds.py)
+
+
 def flag(argv=None):
     """--project <folder> or --project=<folder>, removed from the arguments so each tool's own parsing never sees it."""
     a = sys.argv if argv is None else argv
@@ -28,14 +31,18 @@ def flag(argv=None):
 
 def find(explicit=None, start=None, env=None):
     """The project's root folder, or None when there is none. A folder that is named but doesn't exist is an error."""
+    global NAMED
     env = os.environ if env is None else env
     named = explicit or env.get("SPLICED_PROJECT")
     if named:
         p = os.path.realpath(os.path.expanduser(named))
         if not os.path.isdir(p):
             sys.exit(f"Spliced: no project folder at {named}")
+        NAMED = os.path.abspath(os.path.expanduser(named))
         return p
     d = os.path.realpath(start or os.getcwd())
+    stood = env.get("PWD") or ""   # (the shell's own word for where it is still has the links in it)
+    NAMED = start or (stood if os.path.isabs(stood) and os.path.realpath(stood) == d else d)
     while True:
         if os.path.isfile(os.path.join(d, MARKER)):
             return d

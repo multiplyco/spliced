@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Change a film's colours and typefaces yourself
 Change words and lengths in films written as code
 Change words and scene lengths yourself
 A note names what you clicked
@@ -35,6 +36,19 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Change a film's colours and typefaces yourself
+2026-12-23
+*Pick another background, text or accent colour in Studio, see it at once, and undo it.*
+
+In a HyperFrames film, the **Profile** panel now starts with **In this film**: its background, text, accent and quiet text colours, and the
+typefaces of its headlines and other text. Pick one and the live preview shows it: no AI, no render. It is this film's alone, so its profile
+stays as it is, and **Reset** gives you the profile's own back.
+
+![A film's colours changed by hand, with a word on an accent that is hard to read](changelog/look-by-hand.jpg)
+
+⌘Z takes back colours, words and lengths in the order you changed them, and your AI is told what to keep. Spliced tells you when text gets
+hard to read on its background, and which scenes keep colours of their own.
 
 ## Change words and lengths in films written as code
 2026-12-22

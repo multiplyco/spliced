@@ -64,20 +64,24 @@ Drag a picture from the Assets foldout onto the film to leave a note that uses i
 
 The **Notes** tab lists the open notes. **Copy notes prompt** copies every note you have left (on the picture, on a scene, words you changed and sound notes) as one prompt to paste into a chat with your AI, and marks them sent. At the top, a dot says whether an AI is listening, and who, when it gave its name (`spliced film watch <slug> --by "Claude Code in Terminal"`); the gear sets **Auto** (an AI picks notes up as you add them, while `spliced film watch` runs) or **Manual** (you send them). Your AI's answer shows under the note, and **Reply** answers it. The **Notes** foldout on the left has Open and Done; done notes are grouped by the version that fixed them, and **Reopen** puts one back.
 
-## Change words and lengths by hand
+## Change words, lengths and colours by hand
 
-In a HyperFrames film you can change a scene's words and how long it lasts yourself, whether it is made from a [plan](rendering.md#a-hyperframes-film-as-a-plan) or [written as code](rendering.md#a-hyperframes-film-in-code). The change is in the film at once and the live preview shows it: no AI, no render.
+In a HyperFrames film you can change a scene's words, how long it lasts, and the film's colours and typefaces yourself, whether it is made from a [plan](rendering.md#a-hyperframes-film-as-a-plan) or [written as code](rendering.md#a-hyperframes-film-in-code). The change is in the film at once and the live preview shows it: no AI, no render.
 
 - **Words**: open the **Words** foldout. The scene you are on has a box for each of its words: the heading, the line below, each point of a list, a number. Type, and it is saved when you pause. Text goes in as plain text. Words between `*stars*` are in the accent colour and words in `[brackets]` sit in a box: you can reword or remove those, and your AI can add new ones.
 - **Length**: drag a scene's right edge on the **Scenes** track, or type the seconds under its words. <kbd>Esc</kbd> while you drag leaves it as it was. The scenes after it move along, and so do the sounds that start there and your open notes on the live film. A sound that starts earlier, like music under the whole film, stays where it is: Spliced never cuts it, and tells you what no longer lines up, at once and under the scene's length.
-- **Undo**: <kbd>⌘Z</kbd> takes back your last change and <kbd>⇧⌘Z</kbd> does it again; the two arrows beside the ruler do the same. It works after you close the film and open it again. If the last thing you typed before closing couldn't be saved, Spliced says so the next time you open the film. It only takes back your own changes: when your AI has changed the same thing since, that stays, and Spliced says so.
+- **Colours and typefaces**: open the **Profile** foldout. **In this film** has the background, the text, the accent and the quiet text, and the typefaces of the headlines and of the other text, for the whole film. Click a colour to pick another, or type one such as `#FF5500`. A typeface is one of the profile's own or your system's. The change is this film's alone: its [profile](profiles.md) stays as it is, and **Reset** gives you the profile's own back. If a colour makes text hard to read on the background, Spliced says so and leaves the choice to you: it asks for the contrast WCAG 2 does at level AA, 4.5 to 1 for text and 3 to 1 for the accent.
+- **Undo**: <kbd>⌘Z</kbd> takes back your last change, whichever of these it was, and <kbd>⇧⌘Z</kbd> does it again; the two arrows beside the ruler do the same. It works after you close the film and open it again. If the last thing you typed before closing couldn't be saved, Spliced says so the next time you open the film. It only takes back your own changes: when your AI has changed the same thing since, that stays, and Spliced says so.
 
-Your AI is told what you changed, so it keeps it. If it replaces something of yours, it is told that too. A locked scene has to be unlocked first.
+Your AI is told what you changed, so it keeps it. If it replaces something of yours, it is told that too. A locked scene has to be unlocked before you change its words or length. A colour or a typeface is the whole film's, so it changes locked scenes too, and the foldout names them.
+
+A scene with colours of its own keeps them, and so does a scene written as code inside a plan. The foldout says which.
 
 In a film written as code, some of this depends on the code:
 
 - **Words** have a box when the code asks Spliced's kit for them, which is how your AI is told to write plain lines. Other words, like a line with one word in another colour, a list or a counting number, are a note for your AI, and the scene says so. A box can't be left empty, holds up to 200 characters, and `<` can't be typed. If your AI later writes another line there, its line shows.
 - **Lengths** can be changed when the film's page only puts its scenes one after another, as the kit writes it. A page with timing of its own keeps its lengths in its code, and the scene says so.
+- **Colours and typefaces** can be changed when the code takes them from the profile, which is how your AI is told to write. One the code never asks for can't be, and colours typed straight into a scene's code stay as they are. The foldout says so for each.
 
 Films made before this have boxes once your AI has moved their words to the kit; ask it to.
 
@@ -95,7 +99,7 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 
 | Foldout | What is in it |
 | --- | --- |
-| Words | Every scene's words on screen, one line each; the scene you are on opens with its words, and what is spoken when the film has a voice. Click another to open it. Edit them here: in a film made from a plan the change is [in the film at once](#change-words-and-lengths-by-hand), in any other it is saved for your AI to pick up |
+| Words | Every scene's words on screen, one line each; the scene you are on opens with its words, and what is spoken when the film has a voice. Click another to open it. Edit them here: in a film made from a plan the change is [in the film at once](#change-words-lengths-and-colours-by-hand), in any other it is saved for your AI to pick up |
 | Assets | This film's pictures and clips, its profile's, the house ones, and your uploads. Search, filter, **Add** a file, or drag one onto the picture |
 | Music | The film's music with its tempo, which cuts miss the beat, and your project's other music to play from the playhead; **Use** leaves a note. |
 | Profile | The [profile](profiles.md) the film is made in: its colours, type and latest rules. Type a rule and press <kbd>Enter</kbd> to teach it one |

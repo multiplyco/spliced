@@ -246,7 +246,7 @@ Layout
 
 The kit
 - Spliced.look: bg, fg, accent, muted, font, textFont, logo, colors.<name> (the profile's palette, by name). Colours
-  and typefaces come from here, never typed in.
+  and typefaces come from here, never typed in: that is what lets the person change them in the app (theme.json, over the profile's).
 - Spliced.words("<beat>.<name>", "The line"): a plain line, so the person can change it in the app. The line is a string in
   the call, set as it is: el.textContent = Spliced.words("open.title", "One place"). A line with styling inside it (an
   accent word in a span, a break), a list built in code or a counter stays in your code: never flatten one for this.

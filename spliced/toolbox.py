@@ -65,8 +65,8 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
   POST /api/productions/<slug>/seen {beats: {id: epoch}}  (scenes watched; GET /api/productions serves "new" and "looked" per film)
   PATCH .../beats/<id> {status?, review?, copy?, vo?, refs?, by?}   (approved locks the scene: locked_at, locked_by)
   GET  /api/productions/<slug>/making   how far a film being made has come, also before there is one
-  POST /api/productions/<slug>/hand {scene, field, was, to} | {scene, dur, was} | {undo: true} | {redo: true}
-       | {all: [those, in order]} as the page closes   (hand.py)
+  POST /api/productions/<slug>/hand {scene, field, was, to} | {scene, dur, was} | {look, was, to, more?}
+       | {undo: true} | {redo: true} | {all: [those, in order]} as the page closes   (hand.py)
   POST /api/productions/<slug>/rename {title}   another title for a film (spliced film rename)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
   POST /api/assets/upload (raw file; X-Filename, X-Film, X-Kind for a sound: music|effect)   the person's own files into a film
@@ -960,7 +960,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             except (OSError, ValueError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         hm = re.fullmatch(r"/api/productions/([\w.-]+)/hand", urlsplit(self.path).path)
-        if hm:   # a scene's words or length, changed by the person in the film's plan, and undo and redo (hand.py)
+        if hm:   # a scene's words or length, or the film's colours and typefaces, changed by the person in the film's plan, and undo and redo (hand.py)
             if not person.clicked(self):   # what is kept as the person's own must be the person's own
                 return self._json(403, {"error": "Changing a film by hand is the person's own. An AI changes it with `film edit`"})
             try:

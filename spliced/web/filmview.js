@@ -154,6 +154,7 @@ const scriptLines = (b) => [
   copyChanged(b) && `- scene ${b.n} \`${b.id}\` on screen: "${b.copy}" (the film shows "${b.in_film}")`,
   voChanged(b) && `- scene ${b.n} \`${b.id}\` spoken: "${b.vo}" (${(b.spoken || []).length ? `recorded: "${spokenText(b)}"` : "not recorded yet"})`,
 ].filter(Boolean);
+const keptFor = (b) => (P.hand?.kept || []).filter((x) => x.scene === b.id || !x.scene);   // (and what is the whole film's: its colours and typefaces)
 const byScene = (b) => (P.hand?.kept || []).filter((x) => x.scene === b.id);
 function scenePrompt(b) {
   const prev = P.beats[b.n - 2], next = P.beats[b.n], mine = openNotes().filter((x) => x.beat === b.id).sort((x, y) => x.t - y.t);
@@ -178,7 +179,7 @@ function scenePrompt(b) {
     (b.refs || []).length && `What it borrows (read each one's breakdown section before building):\n${refLines(b).join("\n")}`,
     mine.length && `Notes on this scene, each at its exact moment:\n${mine.map(exactLine).join("\n")}\nWhen a change fixes a note, close it in the same step: \`${SP.cmd("film")} done ${P.slug} <ids> --done "<what you changed>"\`. If a note is only partly done, leave it open and say what is left: \`${SP.cmd("film")} note-reply ${P.slug} <id> "..."\`.`,
     scriptLines(b).length && `Script changes (the plan says one thing, the film another):\n${scriptLines(b).join("\n")}`,
-    byScene(b).length && `${P.hand.head}\n${byScene(b).map((x) => `- ${x.line}`).join("\n")}`,
+    keptFor(b).length && `${P.hand.head}\n${keptFor(b).map((x) => `- ${x.line}`).join("\n")}`,
     b.log?.length && `Earlier notes on this scene:\n${b.log.map((l) => `- ${l.at || ""}${l.render ? ` (${l.render})` : ""}: "${l.note}" -> ${l.done}`).join("\n")}`,
     P.engine === "remotion"
       ? `Work loop: \`${SP.cmd("film")} mark ${P.slug} ${b.id} wip\`, build it, \`${SP.cmd("film")} render ${P.slug} --beat ${b.id}\`, and do what the render says: it puts the scene under its reference, to compare and fix. Then: \`${mark}\`.`
@@ -1153,7 +1154,7 @@ function foldWords(body) {   // every scene a line (its number, its words, its n
     : P.engine === "hyperframes" && !P.spec ? `This film is written as code, so a change here is a note: ${esc(SP.ai)} puts it into the film.` : `A change is saved to the film's plan; ${esc(SP.ai)} puts it into the film.`}</p>`));
   requestAnimationFrame(() => $(".fv-w.open", body)?.scrollIntoView({ block: "nearest" }));
 }
-/* ---------- changing a film by hand: words and scene lengths, straight into the film's files (hand.py) ----------
+/* ---------- changing a film by hand: words, scene lengths, colours and typefaces, straight into the film's files (hand.py) ----------
    Only where the change can be seen at once: a HyperFrames film with the live preview to show it, and in one written as code
    only the words and lengths its code leaves open (handcode.py). The server says
    what can be changed (each scene's fields, P.hand) and does it; everything typed goes there as text and comes back as text. */
@@ -1169,10 +1170,10 @@ const closedKey = (slug) => `cr.fvClosed.${slug}`;
 addEventListener("pagehide", () => {
   handTyping?.();
   const films = new Map();
-  for (const j of [...(handNow?.ask.scene ? [handNow] : []), ...handWaiting.splice(0)]) films.set(j.slug, [...(films.get(j.slug) || []), j.ask]);
+  for (const j of [...(handNow?.ask.scene || handNow?.ask.look ? [handNow] : []), ...handWaiting.splice(0)]) films.set(j.slug, [...(films.get(j.slug) || []), j.ask]);
   for (const [slug, all] of films) {
     const last = {};
-    for (const a of all) if (a.scene) last[`${a.scene} ${a.field || "dur"}`] = { scene: a.scene, field: a.field || "dur", to: a.to ?? a.dur }; else for (const k in last) delete last[k];   // (an undo: what was before it needn't be there)
+    for (const a of all) if (a.scene) last[`${a.scene} ${a.field || "dur"}`] = { scene: a.scene, field: a.field || "dur", to: a.to ?? a.dur }; else if (a.look) last[`look ${a.look}`] = { look: a.look, to: a.to || "" }; else for (const k in last) delete last[k];   // (an undo: what was before it needn't be there)
     store.set(closedKey(slug), Object.values(last));
     fetch(`${prodUrl(slug)}/hand`, { method: "POST", body: JSON.stringify({ all }), keepalive: true }).catch(() => {});
   }
@@ -1181,7 +1182,9 @@ async function tellUnsaved() {
   const slug = P.slug, sent = store.get(closedKey(slug));
   if (!Array.isArray(sent) || !sent.length) return;
   const flat = (v) => String(v ?? "").trim().split(/\s+/).join(" ");
-  const gone = (film) => sent.filter(({ scene, field, to }) => {
+  const rowOf = (film, role) => lookRows(film.hand?.look).find((r) => r.role === role);
+  const gone = (film) => sent.filter(({ scene, field, to, look }) => {
+    if (look) return (rowOf(film, look)?.value || "").toLowerCase() !== String(to).toLowerCase();
     const b = film.beats.find((x) => x.id === scene), now = field === "dur" ? b?.dur : b?.fields?.find((f) => f.path === field)?.text;
     return field === "dur" ? !(Math.abs(now - to) < 0.05) : flat(now) !== flat(to) && !(flat(to) && +now === +to);
   });
@@ -1193,7 +1196,8 @@ async function tellUnsaved() {
   store.set(closedKey(slug), []);
   const lost = gone(film);
   if (!lost.length || P?.slug !== slug) return;
-  const what = lost.map(({ scene, field, to }) => {
+  const what = lost.map(({ scene, field, to, look }) => {
+    if (look) return `the film's ${(rowOf(film, look)?.label || "look").toLowerCase()}, ${to ? `"${flat(to).slice(0, 60)}"` : "back to the profile's own"}`;
     const b = film.beats.find((x) => x.id === scene), name = field === "dur" ? "length" : (b?.fields?.find((f) => f.path === field)?.label || "words").toLowerCase();
     return `${b ? `scene ${b.n}'s ${name}` : "a scene that is gone"}, "${flat(to).slice(0, 120)}${field === "dur" ? "s" : ""}"`;
   });
@@ -1259,7 +1263,7 @@ function handEdit(ask, { ok, no } = {}) {
       ok?.();
       if (P?.slug !== slug || !$(".fscreen")) return;
       if (r.done) toast([r.done, ...r.said].join(". ") + ".", r.said.length ? 9000 : 2400, ask.undo || r.left ? null : [{ label: "Undo", title: `Undo (${KB.get("fvUndo").map(KB.label)[0] || ""})`, run: () => handBack(false) }], "done");
-      showHand(r.film, ask.scene);
+      showHand(r.film, ask.scene, !!ask.look);
     } catch (e) {
       no?.(e);
       if (!no) toast(e.message, 3600, null, "error");
@@ -1275,22 +1279,25 @@ async function handBack(redo) {
   await handEdit(redo ? { redo: true } : { undo: true });
 }
 /* the film as its plan has it now: its scenes, words and times drawn again, and the live preview loaded again where it was */
-function showHand(np, sceneId) {
+function showHand(np, sceneId, look) {
   if (!P || np.slug !== P.slug) return;
   const code = np.code_t !== P.code_t, was = P.beats[sel]?.id, longer = JSON.stringify(np.beats.map((b) => [b.id, b.start, b.end])) !== JSON.stringify(P.beats.map((b) => [b.id, b.start, b.end]));
   Object.assign(P, { beats: np.beats, duration: np.duration, code_t: np.code_t, hand: np.hand, warnings: np.warnings, pins: np.pins, sound_notes: np.sound_notes });
   sel = Math.max(0, P.beats.findIndex((b) => b.id === was));
   const t = filmT(), b = P.beats.find((x) => x.id === sceneId);
-  if (sceneId && !R?.live) playRender(liveRender());   // a render can't show it: the live preview does
+  if ((sceneId || look) && !R?.live) playRender(liveRender());   // a render can't show it: the live preview does
   else if (code && vid?.live) vid.reload();
   if (longer) { soundFor = null; const keep = SOUND; loadSound(); SOUND = keep; }
   // a scene's words arrive in its first moments: show them once they are there
-  if (b && vid && vid.paused) { const settled = b.start + Math.min(1.5, b.dur * 0.6); if (t < settled || t >= b.end) seekFilm(settled); }
+  const here = look && P.beats.find((x) => t >= x.start && t < x.end);
+  if (here && vid && vid.paused) { const settled = here.start + Math.min(1.5, here.dur * 0.6); if (t < settled) seekFilm(settled); }   // (once what it colours is there)
+  else if (b && vid && vid.paused) { const settled = b.start + Math.min(1.5, b.dur * 0.6); if (t < settled || t >= b.end) seekFilm(settled); }
   else if (vid && t > P.duration) seekFilm(P.duration - 0.05);
   paintTracks(); paintTop(); paintNotes(); keepTyping(); announce();
 }
 /* the Words foldout drawn again, unless something is being typed there: then only what isn't being typed in changes */
 function keepTyping() {
+  if (fold === "profile" && $(".fv-look")) { $(".fv-look").paint(); return; }   // (in place: the colour picker may be open)
   if (fold !== "words") return;
   const open = $(".fv-fold-body .fv-w.open"), b = P.beats.find((x) => x.id === open?.dataset.scene);   // (the scene those boxes are of, which may not be the one picked now)
   const on = (b && b === P.beats[sel] && document.activeElement?.closest?.(".fv-fold-body [data-hand], .fv-fold-body textarea")) || [...document.querySelectorAll(".fv-fold-body [data-hand]")].some((ta) => ta.value !== ta.saved);
@@ -1300,6 +1307,77 @@ function keepTyping() {
     const v = ta.dataset.hand === "dur" ? String(+(+b.dur).toFixed(2)) : b.fields?.find((f) => f.path === ta.dataset.hand)?.text;
     if (v != null && v !== ta.value) { ta.value = ta.saved = v; const n = $(".fv-w-n", ta.parentElement); if (n) n.textContent = `${v.length}/${n.textContent.split("/")[1]}`; }
   });
+}
+/* The film's own colours and typefaces, over its profile's (handlook.py says what they are, what can't be changed and what a
+   change doesn't reach). A colour being dragged in the picker is one change: the first is a new step, the rest join it. */
+const lookRows = (look) => [...(look?.colors || []), ...(look?.fonts || [])];
+function foldLook(body) {
+  if (!byHand() || !P.hand.look) {
+    const why = P.engine === "hyperframes" && !isCut() ? "This film's colours and typefaces can't be changed by hand here" : "Colours and typefaces are changed by hand only in a HyperFrames film that plays live";
+    body.append(h(`<p class="fv-hint fv-look-none">${esc(why)}. Leave a note, and ${esc(SP.ai)} changes them.</p>`)); return;
+  }
+  const slug = P.slug, look = () => P.hand?.look, row = (role) => lookRows(look()).find((r) => r.role === role);
+  const el = h(`<div class="fv-look"><h3>In this film</h3>
+    ${look().colors.map((r) => `<div class="fv-look-r" data-role="${r.role}"><input type="color"><span class="fv-look-l">${esc(r.label)}</span><input class="fv-look-hex" maxlength="7" spellcheck="false" autocomplete="off"><button class="linkish" data-a="own">Reset</button><span class="fv-w-was" data-err></span></div>`).join("")}
+    ${look().fonts.map((r) => `<div class="fv-look-r" data-role="${r.role}"><span class="fv-look-l">${esc(r.label)}</span><select></select><button class="linkish" data-a="own">Reset</button><span class="fv-w-was" data-err></span></div>`).join("")}
+    <div class="fv-look-say"></div></div>`);
+  const name = (n) => n || "System font";
+  el.querySelectorAll(".fv-look-r").forEach((line) => {
+    const role = line.dataset.role, pick = $('input[type="color"]', line), hex = $(".fv-look-hex", line), list = $("select", line), own = $('[data-a="own"]', line), err = $("[data-err]", line);
+    let t1 = 0, dragging = false, sent = null;   // sent: a change on its way counts as there
+    const save = (to, drag) => {
+      clearTimeout(t1); if (handTyping === flush) handTyping = null;
+      const r = row(role); if (!r || P.slug !== slug) return handQueue;
+      const was = sent ?? r.value, v = to || "";
+      if (v.toLowerCase() === was.toLowerCase()) return handQueue;
+      const ask = { look: role, was, to: v, ...(drag && dragging ? { more: true } : {}) };
+      dragging = !!drag;
+      sent = v; err.textContent = "";
+      const back = () => { if (sent === v) sent = null; };
+      return handEdit(ask, { ok: back, no: (e) => { back(); dragging = false; err.textContent = `${e.message}.`; line.paint(true); } });
+    };
+    const flush = () => save(pick.value.toUpperCase(), true);
+    line.paint = (all) => {
+      const r = row(role); if (!r) return;
+      const off = !!r.off, locks = P.beats.filter(locked).length;
+      const tell = r.off ? `${r.off.replace(/\.$/, "")}. Leave a note, and ${SP.ai} changes it` : `${r.label}, in the whole film${locks ? ", its locked scenes too" : ""}. A change shows at once`;
+      for (const x of [pick, hex, list]) if (x) { x.disabled = off; x.title = tell; x.setAttribute("aria-label", r.label); }
+      line.classList.toggle("off", off);
+      own.hidden = !r.value || off; own.title = `Back to the profile's own: ${list ? name(r.own) : r.own}`;
+      if (sent != null && !all) return;
+      if (list) {
+        const c = P.hand.look.choices, odd = r.value && !c.some((x) => x.name === r.value);
+        list.innerHTML = `<option value="">${esc(name(r.own || (off ? r.shows : "")))}${off ? "" : " (profile)"}</option>${c.filter((x) => x.name !== r.own || x.name === r.value).map((x) => `<option value="${esc(x.name)}">${esc(x.label)}</option>`).join("")}${odd ? `<option value="${esc(r.value)}">${esc(r.value)}</option>` : ""}`;
+        list.value = r.value;
+      } else {
+        if (/^#[0-9a-f]{6}$/i.test(r.shows)) pick.value = r.shows.toLowerCase();
+        if (all || document.activeElement !== hex) hex.value = String(r.shows).toUpperCase();
+      }
+    };
+    own.onclick = () => save("");
+    if (list) list.onchange = () => save(list.value);
+    else {
+      pick.oninput = () => { hex.value = pick.value.toUpperCase(); clearTimeout(t1); handTyping = flush; t1 = setTimeout(flush, 250); };
+      pick.onchange = () => { if (handTyping === flush) flush(); dragging = false; };
+      const typed = () => { const v = hex.value.trim().toUpperCase().replace(/^#?([0-9A-F])([0-9A-F])([0-9A-F])$/, "#$1$1$2$2$3$3").replace(/^(?=[0-9A-F]{6}$)/, "#"), now = String(row(role)?.shows).toUpperCase(); if (!v) hex.value = now; else { hex.value = v; if (v !== now) save(v); } };
+      hex.onblur = typed;
+      hex.onkeydown = (e) => {
+        e.stopPropagation();
+        const undo = KB.is(e, "fvUndo"), redo = KB.is(e, "fvRedo");
+        if ((undo || redo) && hex.value.toUpperCase() === String(row(role)?.shows).toUpperCase()) { e.preventDefault(); handBack(redo); }
+        else if (e.key === "Enter") { e.preventDefault(); typed(); }
+        else if (e.key === "Escape") { hex.value = String(row(role)?.shows).toUpperCase(); err.textContent = ""; hex.blur(); }
+      };
+    }
+  });
+  el.paint = () => {
+    const x = look(); if (!x) { paintFold(); return; }
+    el.querySelectorAll(".fv-look-r").forEach((line) => { line.hidden = !!x.note; line.paint(); });
+    const shut = [...new Set(lookRows(x).filter((r) => r.off).map((r) => r.off))], locks = P.beats.filter(locked).map((b) => b.n);
+    const off = x.note ? [`${x.note}. Leave a note, and ${SP.ai} changes them`] : shut.map((why) => { const which = lookRows(x).filter((r) => r.off === why).map((r) => r.label), say = why.replace(/\.$/, ""); return which.length > 5 ? say : `${which.join(", ")}: ${say[0].toLowerCase()}${say.slice(1)}`; });
+    $(".fv-look-say", el).innerHTML = [...x.hard.map((s) => `<p class="fv-hint fv-look-hard">${icon("triangle-alert")}<span>${esc(s)}.</span></p>`), ...[...off, ...x.cant, ...(locks.length && !x.note ? [`${locks.length > 1 ? `Scenes ${locks.slice(0, -1).join(", ")} and ${locks.at(-1)} are` : `Scene ${locks[0]} is`} locked, and ${locks.length > 1 ? "change" : "changes"} with the rest of the film`] : [])].map((s) => `<p class="fv-hint">${esc(s)}.</p>`)].join("");
+  };
+  body.append(el); el.paint();
 }
 /* drag a scene's right edge: how long it lasts. The scenes after it move along as you drag; Esc leaves it as it was */
 function trimDrag(e, clip, b) {
@@ -1497,14 +1575,15 @@ function foldProfile(body) {
     catch (er) { toast(`Couldn't leave the note: ${er.message}`); }
   });
   body.append(switcher);
+  foldLook(body);
   if (!pr) { body.append(h(`<a class="linkish" href="#/profiles" title="The looks your films are made in">Profiles</a>`)); return; }
   const logo = (pr.sources || []).find((x) => x.kind === "image" && /logo/i.test(x.name));
   const colours = (pr.palette || []).slice(0, 8);
   const rules = pr.rules || [];
   const el = h(`<div class="fv-prof">
     ${logo ? `<div class="fv-logo"><img alt="" src="${fileUrl(logo.file)}" title="${esc(logo.name)}"></div>` : ""}
-    ${colours.length ? `<h3>Colours</h3><div class="fv-sw">${colours.map((c) => `<i style="background:${esc(c.hex)}" title="${esc(`${c.hex}${c.name ? ` ${c.name}` : ""}`)}"></i>`).join("")}</div>` : ""}
-    ${pr.font || pr.text_font ? `<h3>Type</h3><div class="fv-kv"><b>Display</b><span>${esc(pr.font || "")}</span></div>${pr.text_font ? `<div class="fv-kv"><b>Text</b><span>${esc(pr.text_font)}</span></div>` : ""}` : ""}
+    ${colours.length ? `<h3>The profile's colours</h3><div class="fv-sw">${colours.map((c) => `<i style="background:${esc(c.hex)}" title="${esc(`${c.hex}${c.name ? ` ${c.name}` : ""}`)}"></i>`).join("")}</div>` : ""}
+    ${pr.font || pr.text_font ? `<h3>The profile's type</h3><div class="fv-kv"><b>Display</b><span>${esc(pr.font || "")}</span></div>${pr.text_font ? `<div class="fv-kv"><b>Text</b><span>${esc(pr.text_font)}</span></div>` : ""}` : ""}
     <h3>Rules</h3>
     <ul class="fv-rules">${rules.length ? rules.slice(-5).map((r) => `<li><span>${esc(r.text)}${r.from ? `<small>from ${esc(r.from)}</small>` : ""}</span><button class="icon-btn ghost sm sq" data-n="${rules.indexOf(r) + 1}" title="Forget this rule">${icon("x")}</button></li>`).join("") : `<li class="dim">None yet. When a note states a lasting preference, ${esc(SP.ai)} offers to keep it here.</li>`}</ul>
     <input class="fv-rule-in" placeholder="For example: never centre the logo" title="Add a rule to ${esc(pr.name)}: Enter keeps it">

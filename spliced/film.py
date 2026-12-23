@@ -66,6 +66,7 @@ import html as htmllib
 import hand
 import handcode
 import hf
+import hfkit
 import paths
 import plugins
 import profiles
@@ -502,7 +503,7 @@ def hf_film(slug):
             "missing_refs": [r for r in rv.get("refs", []) if r not in lib], "compared": rv.get("compared") or [], "passed": rv.get("status") in PASSED, **_lock_fields(rv),
         })
     book = spec if spec is not None else handcode.book(d, comps)
-    by_hand = hand.state(d, book) if book else None   # what the person can change here without an AI (hand.py)
+    by_hand = hand.state(d, book, look_profile(d, book)) if book else None   # what the person can change here without an AI (hand.py)
     if by_hand:
         for b, s in zip(beats, book["scenes"]):
             b.update(dur=s["dur"], fields=hand.fields(s), timed=s["type"] != "html" and s.get("timed", True))
@@ -529,6 +530,7 @@ def hf_film(slug):
         **({"hand": by_hand} if by_hand else {}),
         "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md"])
                     + (["words.json can't be read, so words changed by hand may not show: mend it, or move it away"] if handcode.said(d, unread=False) is False else [])
+                    + ([hfkit.THEME_BAD] if spec is None and hfkit.has_kit(d) and hfkit.theme(d, unread=False) is False else [])
                     + ([] if md or not comps else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),
@@ -2876,6 +2878,7 @@ _KNOWN = {"storyboard.json": "the plan beat by beat (this brief reads it)", "cue
           "assets.json": "what made each still and clip (prompt, model, source)", "sound.json": "the mix: music, voice and effect tracks",
           "takes.json": "alternatives for each sound track, the chosen one marked", "review.json": "the person's review notes",
           "words.json": "words the person changed by hand in the app, over the lines in the code (Spliced's own)",
+          "theme.json": "colours and typefaces the person set by hand in the app, over the profile's (Spliced's own)",
           "hand.json": "what the person changed by hand in the app (film status says it; Spliced's own)"}
 _EXPORT = re.compile(r"^export\s+(?:default\s+)?(?:async\s+)?(?:const|let|var|function\*?|class|type|interface|enum)\s+([A-Za-z_$][\w$]*)", re.M)
 _EXPORT_LIST = re.compile(r"^export\s*(?:type\s*)?\{([^}]*)\}", re.M)
@@ -3272,11 +3275,11 @@ def cmd_take_use(a):
     print(f"{a.slug} {a.track}: now plays {a.take}" + ("" if use_take(a.slug, a.track, a.take)["applied"] else " (recorded; wire it into the mix by hand)"))
 
 
-def film_profile(spec, film_dir):
+def film_profile(spec, film_dir, logo=True):
     """The look a film.json film is made in, for the compiler: its profile's palette, typefaces and motion, and its
     logo copied into the film (assets/profile/logo.svg), so everything the film shows ships with it.
     "profile": "<slug>" names one; none named is the project's default; "none" (or a kit motion: soft, material,
-    apple, splice) is the kit's own look."""
+    apple, splice) is the kit's own look. logo=False only looks, and copies nothing."""
     import hfmotion
     slug = spec.get("profile") if isinstance(spec, dict) else None
     if slug is None:
@@ -3292,7 +3295,7 @@ def film_profile(spec, film_dir):
     out = {"motion": {k: v for k, v in (p.get("motion") or {}).items() if k != "from"}, "palette": p.get("palette") or [],
            "fonts": {role: {"family": fam, "source": src} for role, fam, src in
                      (("headline", p["font"], p["font_source"]), ("text", p["text_font"], p["text_font_source"])) if fam}}
-    src = profiles.logo_source(p["slug"])
+    src = profiles.logo_source(p["slug"]) if logo else None
     if src:
         dst = os.path.join(film_dir, "assets", "profile", "logo.svg")
         with open(src, "rb") as f:
@@ -3308,6 +3311,15 @@ def film_profile(spec, film_dir):
                 f.write(data)
         out["logo"] = "assets/profile/logo.svg"
     return out
+
+
+def look_profile(d, spec):
+    """The same for a hand edit and for what the app shows of it, from a plan or a film written as code (hfkit)."""
+    import hfkit
+    try:
+        return film_profile({"profile": hfkit.front_matter(d).get("profile") or None} if spec.get("code") else spec, d, logo=False)
+    except (hf.SpecError, OSError, ValueError):
+        return {}
 
 
 def cmd_compile(a):

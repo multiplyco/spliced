@@ -134,6 +134,10 @@ def _denied():
     return {x.strip() for x in said.split(",") if x.strip()}
 
 
+# Where links may not lead out of a project (bounds.py), as a test asks
+LINKS_OUT = {"no": False, "odd": "no"}.get(os.environ.get("STANDIN_LINKS_OUT"), True)
+
+
 def allows(capability):
     return capability not in _denied()
 

@@ -31,6 +31,10 @@ is imported when a command, the server or the MCP server needs it, and may defin
       Rows for the doctor (and Setup), in its levels: browse, collect, analyse, make, generate.
   environ(env)
       Change the environment every command runs in (env is os.environ): a folder of the plug-in's own first on PATH.
+  LINKS_OUT = False
+      Nothing in a project may lead out of it: a linked folder or file, or a folder of spliced.json's "layout" that is somewhere else.
+      Such a project isn't opened, nor one that is itself reached through a link, and the person is told which link it is; a link
+      that turns up inside one is refused where it is used, read or write (bounds.py). Without it links are followed.
   DEFAULT_ENGINE = "hyperframes"
       What a new project's films are made with when `spliced init` or `setup` is given no --engine: "hyperframes" or
       "remotion" (Spliced's own default). Only a new project: one that names its engine in spliced.json keeps it.
@@ -148,6 +152,7 @@ import os, re, sys
 GROUP = "spliced.plugins"
 PATH_VAR = "SPLICED_PLUGIN_PATH"   # where the loaded plug-ins are, for a tool that runs in an environment of its own
 HERE = os.path.dirname(os.path.abspath(__file__))
+_READY = False   # every plug-in has been asked to load
 _LOADED = None   # [(name, module)], and the ones that failed: [(name, sentence)]
 _FAILED = []
 
@@ -168,10 +173,20 @@ def _say(e):
 
 def loaded():
     """The plug-ins that loaded: [(name, module)], in the order of their names."""
-    global _LOADED
+    global _LOADED, _READY
     if _LOADED is not None:
         return _LOADED
     _LOADED = []
+    try:
+        return _load()
+    finally:
+        _READY = True
+        held = getattr(sys.modules.get("paths"), "hold", None)   # (a plug-in that imports paths as it loads: the project is held once all are in)
+        if held:
+            held()
+
+
+def _load():
     if os.environ.get("SPLICED_NO_PLUGINS", "").strip() not in ("", "0"):
         return _LOADED
     if HERE not in sys.path:   # a plug-in's modules import Spliced's by their plain names, as its tools do
@@ -375,6 +390,17 @@ def default_engine():
         if (name, why) not in _FAILED:
             _FAILED.append((name, why))
     return None
+
+
+def links_out():
+    """May a link in a project, or a folder of its layout, lead out of it (bounds.py)? Yes, unless a plug-in says LINKS_OUT = False."""
+    for name, value in hooks("LINKS_OUT"):
+        if value is False:
+            return False
+        why = f"its LINKS_OUT is {value!r}, not False, so it was left out"
+        if value is not True and (name, why) not in _FAILED:
+            _FAILED.append((name, why))
+    return True
 
 
 def product():

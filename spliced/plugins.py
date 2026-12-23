@@ -159,7 +159,7 @@ Nothing breaks with no plug-in installed. A plug-in that can't be loaded is left
 doctor, and once on stderr from the command line); its error never stops Spliced. SPLICED_NO_PLUGINS=1 loads none.
 Standard library only, and no project needed: the command line asks before it knows one.
 """
-import os, re, sys, unicodedata
+import os, re, sys, threading, unicodedata
 
 GROUP = "spliced.plugins"
 PATH_VAR = "SPLICED_PLUGIN_PATH"   # where the loaded plug-ins are, for a tool that runs in an environment of its own
@@ -434,9 +434,9 @@ def may_open(info):
             got = {"said": got} if isinstance(got, str) else got if isinstance(got, dict) else {}
             title, said, label = (plain(got.get(k) or "")[:most] for k, most in (("title", 120), ("said", 600), ("label", 40)))
             instead = got.get("instead")
-        except KeyboardInterrupt:
-            raise
         except BaseException as e:  # noqa: BLE001  (SystemExit too: leaving isn't an answer)
+            if isinstance(e, KeyboardInterrupt) and threading.current_thread() is threading.main_thread():
+                sys.exit(130)   # (the person stopped the command: it ends, with nothing opened and nothing more to say)
             _FAILED.append((name, f"may_open failed ({_say(e)})"))
             title = said = label = instead = ""
         return {"title": title, "said": said or plain(f"Whether {info['folder']} may be opened here couldn't be told, so it wasn't. Nothing has been changed."),

@@ -339,7 +339,7 @@ class Server(unittest.TestCase):
     # ---- who may ask
     def test_only_localhost_is_answered(self):
         for host in ("evil.test", f"evil.test:{self.port}", f"localhost:{self.port + 1}", "localhost", ""):
-            for method, path in (("GET", "/api/state"), ("GET", "/app/app.js"), ("HEAD", "/app/"), ("POST", "/api/ops")):
+            for method, path in (("GET", "/api/state"), ("GET", "/app/app.js"), ("HEAD", "/app/"), ("POST", "/api/ops"), ("POST", "/api/projects/new")):
                 self.assertEqual(self.req(method, path, body={} if method == "POST" else None, host=host or " ")[0], 403, f"{method} {path} as {host!r}")
         for host in (f"localhost:{self.port}", f"127.0.0.1:{self.port}", f"LOCALHOST:{self.port}"):
             self.assertEqual(self.req("GET", "/api/info", host=host)[0], 200, host)
@@ -351,7 +351,8 @@ class Server(unittest.TestCase):
                   {"Sec-Fetch-Site": "same-site"}, {"Origin": own, "Sec-Fetch-Site": "cross-site"}):
             self.assertEqual(self.req("POST", "/api/ops", body=op, headers=h)[0], 403, h)
             self.assertEqual(self.req("GET", "/api/state", headers=h)[0], 403, h)
-            for method, path in (("PATCH", "/api/uploads/f1x7u0"), ("DELETE", "/api/uploads/f1x7u0"), ("PUT", "/api/state"), ("POST", "/api/imports"), ("POST", "/api/stock/key"), ("POST", "/api/keys"), ("POST", "/api/link-signin")):
+            for method, path in (("PATCH", "/api/uploads/f1x7u0"), ("DELETE", "/api/uploads/f1x7u0"), ("PUT", "/api/state"), ("POST", "/api/imports"), ("POST", "/api/stock/key"), ("POST", "/api/keys"), ("POST", "/api/link-signin"),
+                                 ("POST", "/api/projects/new"), ("POST", "/api/projects/open")):
                 self.assertEqual(self.req(method, path, body={}, headers=h)[0], 403, f"{method} {path} {h}")
         self.assertNotIn("Made elsewhere", self.state()["boards"])
         self.assertIn("f1x7u0", self.req("GET", "/api/uploads")[2].decode())

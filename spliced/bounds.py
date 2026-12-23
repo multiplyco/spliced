@@ -15,7 +15,7 @@ import os, sys
 import locate
 from writefile import LeadsOut
 
-SKIP = ("node_modules", ".git", ".venv")   # packages and git's own: links there are their tools' business
+SKIP = ("node_modules", ".git", ".venv", ".cache", ".trash")   # packages, git's own, and what Spliced keeps for itself: nothing a person looks for there
 ONE = ("open", "os.listdir", "os.scandir", "os.mkdir", "os.truncate", "os.chmod", "os.utime", "os.chdir")   # what acts on what a link leads to
 IN_OPEN = ("os.mkdir", "os.chmod", "os.utime")   # those whose last argument is an open folder the name is in
 NAMES = {"os.remove": (0,), "os.rmdir": (0,), "os.rename": (0, 1), "os.link": (0, 1), "os.symlink": (1,)}      # and on the name itself, so on its folder
@@ -88,6 +88,13 @@ def leading_out(root, places=()):
             if os.path.islink(p) and not within(os.path.realpath(p), root):
                 out.append({"path": os.path.relpath(p, root).replace(os.sep, "/"), "to": os.path.realpath(p), "layout": False})
     return out
+
+
+def told(found, most=None):
+    """What leads out, for a person: "videos/launch leads to ~/Films/launch; …", each named, or the first `most` and how many more."""
+    from plugins import plain
+    each = [plain(f"{x['path']} leads to {tilde(x['to'])}") for x in found]
+    return "; ".join(each[:most]) + (f"; and {len(each) - most} more" if most and len(each) > most else "")
 
 
 _TOPS = []   # what gives the folders held to, once `hold` was called

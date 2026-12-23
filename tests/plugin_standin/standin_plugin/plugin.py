@@ -1,5 +1,5 @@
 """A stand-in Spliced plug-in for the tests: one of everything plugins.py offers."""
-import json, os
+import json, os, sys
 
 COMMANDS = {
     "hello": {"script": "hello.py", "about": "The stand-in's command"},
@@ -147,6 +147,14 @@ def _may_open(info):
     how = os.environ["STANDIN_MAY_OPEN"]
     if how == "breaks":
         raise RuntimeError("the stand-in can't tell")
+    if how == "leaves":
+        sys.exit(0)
+    if how == "unsayable":
+        raise type("Odd", (Exception,), {"__str__": lambda self: 1 / 0})()
+    if how in ("true", "false", "number"):
+        return {"true": True, "false": False, "number": 1}[how]
+    if how == "colours":
+        return {"title": "\x1b[31mNo\x07", "said": "Not \u202ehere\x1b]0;x\x07 today.\nTry another.", "instead": None, "label": "\x9bGo"}
     if info["link"]:
         return f"The stand-in opens nothing through {info['link']['at']}, which leads to {info['link']['to']}."
     if info["worktree"]:

@@ -600,7 +600,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         with LOCK:
             last = SEQ[0]
             LIVE[0] += 1
-            hello = {"type": "hello", "rev": STATE[0]["rev"], "web": CODE["web"], "data": CODE["data"], "error": CODE["error"], "unread": UNREAD[0]}
+            hello = {"type": "hello", "rev": STATE[0]["rev"], "web": CODE["web"], "data": CODE["data"], "error": CODE["error"], "unread": UNREAD[0], "leads": LEADS[0]}
         try:
             self.wfile.write(f"data: {json.dumps(hello)}\n\n".encode()); self.wfile.flush()
             while True:
@@ -1551,6 +1551,20 @@ def unread():
 UNREAD = [unread()]
 
 
+LEADS = [""]   # what leads out of this project and is left alone, where links may not (paths.leading_out)
+
+
+def look_for_links():
+    """Said once as the app opens: in its log, and in each tab. On the side: it looks through every folder of the project."""
+    import bounds
+    said = bounds.told(paths.leading_out(), 3)
+    if said:
+        print(f"Spliced: {said}. Spliced keeps to what is in the project, so it leaves that alone", flush=True)
+        with LOCK:
+            LEADS[0] = said
+            publish({"type": "leads", "said": said})
+
+
 def watch_unread():
     """Tell the tabs when one of those lists can't be read any more, or can again."""
     last = None
@@ -1816,6 +1830,10 @@ def background(args):
         print(f"Spliced: the app didn't start.{chr(10) + tail if tail else ''}\nThe whole log: {log}", file=sys.stderr)
         return 1
     print(f"Spliced: {live['url']}  (serving {ROOT} in the background; stop it with: {paths.CLI} open --stop)", flush=True)
+    import bounds
+    away = bounds.told(paths.leading_out())
+    if away:
+        print(f"Spliced: {away}. Spliced keeps to what is in the project, so it leaves that alone", flush=True)
     return 0
 
 
@@ -1941,6 +1959,8 @@ if __name__ == "__main__":
             kit.install_packages(background=True)
     threading.Thread(target=watch_file, daemon=True).start()
     threading.Thread(target=watch_unread, daemon=True).start()
+    if not plugins.links_out():
+        threading.Thread(target=look_for_links, daemon=True).start()
     threading.Thread(target=watch_family, daemon=True).start()
     threading.Thread(target=watch_uploads, daemon=True).start()
     threading.Thread(target=watch_asks, daemon=True).start()

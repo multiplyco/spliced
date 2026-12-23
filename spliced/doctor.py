@@ -14,7 +14,7 @@ Standard library only: the server imports this to answer /api/doctor.
 """
 import json, os, shutil, subprocess, sys, time
 
-import connect, hfcli, limits, paths, plugins, runners, skillset, updates
+import bounds, connect, hfcli, limits, paths, plugins, projects, runners, skillset, updates
 import kit as film_kit
 
 LEVELS = [("browse", "Browse", "Open the app on what is already in the project"),
@@ -109,6 +109,13 @@ def check(fresh=False):
     # ---- browse: the project itself
     films = [d for d in sorted(os.listdir(paths.REFS)) if os.path.exists(os.path.join(paths.REFS, d, "breakdown.json"))] if os.path.isdir(paths.REFS) else []
     add("project", "browse", "Project", "ok", f"{paths.NAME} at {paths.ROOT}" + (f", films for {paths.BRAND}" if paths.BRAND else ""), "Everything: this folder is what Spliced works on")
+    if projects.keeps() and os.environ.get("SPLICED_WORKSPACES"):
+        add("workspaces", "browse", "Where projects are kept", "off", f"In {projects.library()}. SPLICED_WORKSPACES names another folder, and this copy of Spliced doesn't use it",
+            "Nothing you need: every project is in one place", "Take SPLICED_WORKSPACES out of your shell's settings", optional=True)
+    away = paths.leading_out()
+    if away:
+        add("links", "browse", "Links that lead out of this project", "off", bounds.told(away) + ". Spliced keeps to what is in the project, so it leaves them alone",
+            "What is behind them, in your films and lists", "Put the real file or folder in the link's place", optional=True)
     u = updates.check(online=False)   # what the last check learned (the app and `spliced update` do the asking): doctor never goes online
     add("spliced", "browse", "Spliced itself", "off" if u["newer"] else "ok",
         f"Version {paths.VERSION}; {u['latest']} is out" if u["newer"] else f"Version {paths.VERSION}" + (", the newest" if u["latest"] else ""),

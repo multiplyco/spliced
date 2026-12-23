@@ -1,6 +1,6 @@
 """Which folders may be opened as projects (projects.closed, a plug-in's may_open). Any, as Spliced comes; the stand-in (STANDIN_MAY_OPEN)
 lets in only what is in the library's own folder, by no link, and no git worktree. Everything is in a folder of the test's own."""
-import http.client, json, os, re, shutil, socket, subprocess, sys, time, unittest
+import http.client, json, os, plistlib, re, shutil, socket, subprocess, sys, tempfile, time, unittest
 
 import support
 from test_bounds import cli, held
@@ -45,7 +45,10 @@ class Opening(unittest.TestCase):
             code, out = cli(None, cmd[0], away, *cmd[1:], **self.on)
             self.assertEqual((code, "opens only" in out), (1, True), out)
             self.assertFalse(os.path.exists(away))
-        self.assertEqual(cli(None, "init", here, **self.on)[0], 0)
+        log = os.path.join(self.top, "asked")
+        self.assertEqual(cli(None, "init", here, STANDIN_OPEN_LOG=log, **self.on)[0], 0)
+        with open(log) as f:
+            self.assertEqual({(x["folder"], x["new"]) for x in map(json.loads, f)}, {(here, True)}, "asked as a new one")
         code, out = cli(None, "projects", "place", "Acme", "--json", **self.on)
         self.assertEqual(json.loads(next(x for x in out.splitlines() if x.startswith("{"))), {"folder": os.path.join(self.lib, "Acme 2")})
 
@@ -56,7 +59,7 @@ class Opening(unittest.TestCase):
         log = os.path.join(self.top, "asked")
         self.check(self.mine, STANDIN_OPEN_LOG=log)
         with open(log) as f:
-            self.assertEqual(json.loads(f.readline()), {"folder": self.mine, "root": self.mine, "new": False, "library": self.lib, "in_library": True,
+            self.assertEqual(json.loads(f.readline()), {"folder": self.mine, "root": self.mine, "new": False, "library": self.lib, "library_root": self.lib, "in_library": True,
                                                         "worktree": False, "main": None, "link": None})
         os.rename(self.lib, self.lib + "-disk")
         os.symlink(self.lib + "-disk", self.lib)
@@ -67,6 +70,68 @@ class Opening(unittest.TestCase):
     def test_a_plugin_that_cant_say_opens_nothing(self):
         got = self.check(self.mine, STANDIN_MAY_OPEN="breaks")
         self.assertEqual((got["ok"], "couldn't be told" in got["said"]), (False, True))
+        for how in ("leaves", "unsayable", "false", "number"):
+            got = self.check(self.mine, STANDIN_MAY_OPEN=how)
+            self.assertEqual((how, got["ok"], "couldn't be told" in got["said"]), (how, False, True))
+            code, out = cli(self.mine, "board", "boards", **{**self.on, "STANDIN_MAY_OPEN": how})
+            self.assertEqual((code, "couldn't be told" in out, "Traceback" in out), (1, True, False), out)
+        self.assertTrue(self.check(self.mine, STANDIN_MAY_OPEN="true")["ok"], "True is a yes, as None is")
+
+    def test_a_plugins_words_are_only_words(self):
+        got = self.check(self.mine, STANDIN_MAY_OPEN="colours")
+        self.assertEqual((got["title"], got["said"], got["label"]), ("[31mNo", "Not here]0;x today. Try another.", "Go"))
+        code, out = cli(self.mine, "board", "boards", **{**self.on, "STANDIN_MAY_OPEN": "colours"})
+        self.assertEqual((code, "Not here]0;x today." in out, [c for c in out if c in "\x1b\x07\x9b\u202e"]), (1, True, []), out)
+
+    def test_a_copy_that_keeps_the_projects_needs_a_yes(self):
+        keeps = {"SPLICED_KEEPS_PROJECTS": "1", "HOME": self.top}
+        self.assertEqual(cli(self.mine, "board", "boards", HOME=self.top)[0], 0, "as Spliced comes, nobody has to answer")
+        for extra in ({}, {"SPLICED_NO_PLUGINS": "1", "STANDIN_MAY_OPEN": "true"}):
+            for args in ((self.mine, "board", "boards"), (None, "init", os.path.join(self.lib, "New")), (None, "projects", "place", "New")):
+                code, out = cli(*args, **keeps, **extra)
+                self.assertEqual((code, "didn't load" in out), (1, True), out)
+        self.assertFalse(os.path.exists(os.path.join(self.lib, "New")))
+        self.assertEqual(cli(self.mine, "board", "boards", STANDIN_MAY_OPEN="yes", **keeps)[0], 0)
+
+    def test_the_engine_inside_such_an_app_knows_by_itself(self):
+        for i, (key, on) in enumerate((({}, False), ({"SplicedKeepsProjects": False}, False), ({"SplicedKeepsProjects": True}, True), ({"SplicedKeepsProjects": "YES"}, True))):
+            inside = os.path.join(self.top, f"{i}.app", "Contents")
+            engine = os.path.join(inside, "Resources", "engine", "spliced")
+            shutil.copytree(support.TOOLS, engine, ignore=lambda d, names: [n for n in names if not n.endswith(".py")])
+            with open(os.path.join(inside, "Info.plist"), "wb") as f:
+                plistlib.dump(key, f)
+            r = subprocess.run([sys.executable, os.path.join(engine, "projects.py"), "check", self.mine, "--json"], capture_output=True, text=True, env=environ(HOME=self.top))
+            self.assertEqual(json.loads(r.stdout)["ok"], not on, (key, r.stdout + r.stderr))
+        for made in ("mac/Resources/Info.plist", "mac/build/Spliced.app/Contents/Info.plist"):   # (what is shipped has no such key, and a host's is a real true or false)
+            if os.path.isfile(os.path.join(support.REPO, made)):
+                with open(os.path.join(support.REPO, made), "rb") as f:
+                    self.assertIsInstance(plistlib.load(f).get("SplicedKeepsProjects", False), bool, made)
+
+    def test_where_a_new_project_goes(self):
+        def place(name, cwd=None, code=0, **extra):
+            got, out = cli(None, "projects", "place", name, "--json", cwd=cwd, **{"HOME": self.top, **extra})
+            self.assertEqual(got, code, out)
+            return json.loads(next(x for x in out.splitlines() if x.startswith("{")))
+        os.symlink(self.far, os.path.join(self.lib, "Linked"))
+        os.symlink(os.path.join(self.top, "nothing"), os.path.join(self.lib, "Gone"))
+        self.assertEqual([place(n) for n in ("Linked", "Gone", "--json")], [{"folder": os.path.join(self.lib, n)} for n in ("Linked 2", "Gone 2", "--json")])
+        self.assertEqual(len({place("Acme launch of nowhere", cwd=d, HOME="films")["folder"] for d in (self.lib, self.far)}), 1, "a HOME that is no whole path")
+        other = {"SPLICED_WORKSPACES": os.path.join(self.top, "Other"), "STANDIN_MAY_OPEN": "yes"}
+        self.assertEqual(place("New", **other)["folder"], os.path.join(self.top, "Other", "New"))
+        keeps = {**other, "SPLICED_KEEPS_PROJECTS": "1"}
+        self.assertEqual(place("New", **keeps)["folder"], os.path.join(self.lib, "New"))
+        self.assertIn("SPLICED_WORKSPACES names another folder", cli(self.mine, "doctor", HOME=self.top, **keeps)[1])
+        self.assertNotIn("SPLICED_WORKSPACES", cli(self.mine, "doctor", HOME=self.top, **other, SPLICED_KEEPS_PROJECTS="0")[1])
+
+    def test_a_project_behind_a_linked_folder_is_told_by_where_it_really_is(self):
+        os.symlink(os.path.dirname(self.far), os.path.join(self.lib, "Clients"))
+        for named in (self.far, os.path.join(self.lib, "Clients", "Globex")):
+            log = os.path.join(self.top, "asked")
+            code, out = cli(named, "board", "boards", STANDIN_OPEN_LOG=log, **self.on)
+            self.assertEqual((code, "The stand-in opens" in out), (1, True), out)
+            with open(log) as f:
+                asked = json.loads(f.readlines()[-1])
+            self.assertEqual((asked["root"], asked["library_root"], asked["in_library"]), (self.far, self.lib, False))
 
     def test_a_git_worktree_is_told_apart(self):
         git(self.mine, "init", "-q")
@@ -134,37 +199,78 @@ class Opening(unittest.TestCase):
 class MacApp(unittest.TestCase):
     MAIN = """import Foundation
 let cmd = URL(fileURLWithPath: CommandLine.arguments[1])
+if CommandLine.arguments.count > 3 { Gate.limit = 1.5 }
 let no = Gate.why(cmd, URL(fileURLWithPath: CommandLine.arguments[2]))
 print(Gate.keeps, no.map { [$0.title, $0.said, $0.instead?.path ?? "-", $0.label].joined(separator: "|") } ?? "opens")
 let at = Gate.place(cmd, "Acme")
 print(at.folder?.path ?? at.why)
+print(no.map { Gate.buttons($0, there: true).map(\\.title).joined(separator: "|") } ?? "-", Gate.why(nil, cmd) == Gate.unsaid)
 """
+    UNSAID = "couldn't tell whether this folder may be opened"
 
-    def test_it_asks_the_engine(self):
-        root = support.project(self)
-        top = os.path.dirname(root)
-        with open(os.path.join(top, "main.swift"), "w") as f:
-            f.write(self.MAIN)
+    @classmethod
+    def setUpClass(cls):
+        cls.top = os.path.realpath(tempfile.mkdtemp(prefix="spliced-gate-"))
+        cls.addClassCleanup(shutil.rmtree, cls.top, ignore_errors=True)
+        with open(os.path.join(cls.top, "main.swift"), "w") as f:
+            f.write(cls.MAIN)
         src = os.path.join(support.REPO, "mac", "Sources", "Spliced")
-        exe = os.path.join(top, "gate")
-        r = subprocess.run(["swiftc", "-o", exe, os.path.join(top, "main.swift"), os.path.join(src, "Gate.swift"), os.path.join(src, "Engine.swift")], capture_output=True, text=True, timeout=300)
-        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
-        lib = os.path.join(top, "Library")
+        cls.exe = os.path.join(cls.top, "gate")
+        subprocess.run(["swiftc", "-o", cls.exe, os.path.join(cls.top, "main.swift"), os.path.join(src, "Gate.swift"), os.path.join(src, "Engine.swift")], check=True, timeout=300)
 
-        def run(engine, **extra):
-            cmd = os.path.join(top, "spliced")
-            with open(cmd, "w") as f:
-                f.write("#!/bin/sh\n" + engine)
-            os.chmod(cmd, 0o755)
-            r = subprocess.run([exe, cmd, root], capture_output=True, text=True, timeout=60, env=environ(GOOD, SPLICED_WORKSPACES=lib, SHELL="/bin/sh", **extra))
-            self.assertEqual(r.returncode, 0, r.stderr)
-            return r.stdout.splitlines()
-        real = f"echo something first\nexec '{sys.executable}' '{os.path.join(support.TOOLS, 'cli.py')}' \"$@\"\n"
-        self.assertEqual(run(real), ["false opens", os.path.join(lib, "Acme")], "as Spliced comes: nobody is asked, and one place says where new ones go")
-        self.assertEqual(run(real, STANDIN_MAY_OPEN="yes")[0], "false |The stand-in opens only what is in its folder.|-|")
-        older = run("echo '[]'\n")
-        self.assertEqual(older[0], "false opens", "an engine that can't answer refuses by itself as it starts")
-        self.assertIn("may be older than the app", older[1])
+    def app(self, key):
+        """The gate in an app of its own, with this in its Info.plist."""
+        d = tempfile.mkdtemp(dir=self.top, suffix=".app")
+        os.makedirs(os.path.join(d, "Contents", "MacOS"))
+        with open(os.path.join(d, "Contents", "Info.plist"), "wb") as f:
+            plistlib.dump({"CFBundleIdentifier": "com.example.gate", "CFBundleExecutable": "gate", **key}, f)
+        return shutil.copy(self.exe, os.path.join(d, "Contents", "MacOS", "gate"))
+
+    def run_(self, exe, engine, *more, **extra):
+        root = support.project(self)
+        cmd = os.path.join(os.path.dirname(root), "spliced")
+        with open(cmd, "w") as f:
+            f.write("#!/bin/sh\n" + engine)
+        os.chmod(cmd, 0o755)
+        home = os.path.dirname(root)
+        r = subprocess.run([exe, cmd, root, *more], capture_output=True, text=True, timeout=60, env=environ(GOOD, SHELL="/bin/sh", HOME=home, CFFIXED_USER_HOME=home, **extra))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return [x.replace(home, "~").replace(home.removeprefix("/private"), "~") for x in r.stdout.splitlines()]
+
+    REAL = f"echo something first\nexec '{sys.executable}' '{os.path.join(support.TOOLS, 'cli.py')}' \"$@\"\n"
+
+    def test_as_spliced_comes(self):
+        for key in ({}, {"SplicedKeepsProjects": False}):
+            exe = self.app(key)
+            self.assertEqual(self.run_(exe, self.REAL)[:2], ["false opens", "~/Spliced/Acme"])
+            self.assertEqual(self.run_(exe, "echo '[]'\n")[1], "~/Spliced/Acme", "an engine from before it was asked: workspaces are made as they were")
+
+    def test_a_copy_that_keeps_the_projects_opens_only_on_a_clear_yes(self):
+        for key in (True, "YES", 1):
+            exe = self.app({"SplicedKeepsProjects": key})
+            self.assertEqual(self.run_(exe, self.REAL, STANDIN_MAY_OPEN="true"), ["true opens", "~/Spliced/Acme", "- true"], key)
+        self.assertEqual(self.run_(exe, self.REAL, STANDIN_MAY_OPEN="yes")[0::2], ["true |The stand-in opens only what is in its folder.|-|", "OK|Show in Finder true"])
+        self.assertIn("didn't load", self.run_(exe, self.REAL)[0], "no plug-in answered")
+        self.assertIn("couldn't be told", self.run_(exe, self.REAL, STANDIN_MAY_OPEN="leaves")[0])
+        for engine in ("echo '[]'\n", "echo '[\n {\"root\": \"/x\"}\n]'\n", "exit 3\n", "true\n", "echo '{\"ok\": true}'; exit 1\n", "echo '{\"ok\": \"yes\"}'\n"):
+            got = self.run_(exe, engine)
+            self.assertIn(self.UNSAID, got[0], engine)
+            self.assertIn("couldn't tell where the new workspace goes", got[1], engine)
+        other = self.run_(exe, "echo '{\"ok\": false, \"said\": \"No.\", \"instead\": \"/x\"}'\n")
+        self.assertEqual((other[0], other[2]), ("true |No.|/x|", "Open the Other One|Cancel|Show in Finder true"))
+
+    def test_an_engine_that_never_answers_is_ended(self):
+        exe, pids = self.app({"SplicedKeepsProjects": True}), os.path.join(self.top, "pids")
+        for how in ("sleep 300 & echo $! >> PIDS; echo $$ >> PIDS; trap '' TERM; wait; sleep 300", "echo $$ >> PIDS; exec >&- 2>&-; exec sleep 300"):
+            got = self.run_(exe, "[ \"$1\" = --version ] && exit 0\n" + how.replace("PIDS", f"'{pids}'") + "\n", "quick")
+            self.assertIn(self.UNSAID, got[0])
+        with open(pids) as f:
+            left = [int(x) for x in f]
+        self.assertEqual(len(left), 6)
+        time.sleep(0.3)
+        for pid in left:
+            with self.assertRaises(ProcessLookupError, msg="nothing it started is left"):
+                os.kill(pid, 0)
 
     def test_every_way_in_goes_through_the_question(self):
         with open(os.path.join(support.REPO, "mac", "Sources", "Spliced", "AppDelegate.swift")) as f:
@@ -172,6 +278,7 @@ print(at.folder?.path ?? at.why)
         self.assertEqual(len(re.findall(r"ProjectWindowController\(project:", code)), 1, "one place makes a project's window")
         self.assertEqual(len(re.findall(r"[^.\w]show\(|\.show\(", code)) - 1, 1, "and only the question leads to it")
         self.assertIn("ask(project) { [weak self] in self?.show(project", code)
+        self.assertIn("guard Gate.keeps else { return go() }\n        let cmd = Engine.command\n", code, "a missing engine is asked about too, which is a no")
         self.assertNotIn("homeDirectoryForCurrentUser", code, "where projects go is the engine's to say")
 
 

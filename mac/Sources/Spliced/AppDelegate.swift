@@ -110,7 +110,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     /// Every way in goes through here: a copy that keeps the projects itself (Gate) asks first, and says why not. Any other goes straight on.
     private func ask(_ url: URL, then go: @escaping () -> Void) {
-        guard Gate.keeps, let cmd = Engine.command else { return go() }
+        guard Gate.keeps else { return go() }
+        let cmd = Engine.command
         DispatchQueue.global(qos: .userInitiated).async {
             let no = Gate.why(cmd, url)
             DispatchQueue.main.async { [weak self] in
@@ -124,11 +125,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         let a = NSAlert()
         a.messageText = no.title.isEmpty ? "Spliced can't open “\(url.lastPathComponent)”" : no.title
         a.informativeText = no.said
-        if no.instead != nil { a.addButton(withTitle: no.label.isEmpty ? "Open the Other One" : no.label) }
-        a.addButton(withTitle: no.instead == nil ? "OK" : "Cancel")
-        let first = a.runModal() == .alertFirstButtonReturn
-        if first, let other = no.instead { return open(other) }
+        let offers = Gate.buttons(no, there: FileManager.default.fileExists(atPath: url.path))
+        for b in offers { a.addButton(withTitle: b.title) }
+        let i = a.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        let chosen = offers.indices.contains(i) ? offers[i].does : .close
+        if chosen == .other, let other = no.instead { return open(other) }
         if windows.isEmpty { showStart() }
+        if chosen == .finder { NSWorkspace.shared.activateFileViewerSelecting([url]) }
     }
 
     func open(_ project: URL, replacing old: ProjectWindowController? = nil, route: String? = nil) {

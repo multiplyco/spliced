@@ -929,7 +929,7 @@ def films_in_every_shape(browser, tmp, env):
             {"type": "compare", "heading": long, "left_title": "Before", "left": ["Reconciliation by hand", "Queues"], "right_title": "Afterwards", "right": ["Automatically approved", "Straightforward"]},
             {"type": "chart", "heading": long, "bars": [{"label": x, "value": v} for x, v in (("International", 40), ("Subscriptions", 75), ("Retail", 12))]},
             {"type": "logo", "src": "assets/specimen/logo.svg", "name": "Internationalization"}, {"type": "endcard", "title": long, "cta": "Start today"}]
-    ctx = browser.new_context()
+    ctx = browser.new_context(java_script_enabled=False)
     page = ctx.new_page()
     try:
         for name, size in (("wide", "1920x1080"), ("tall", "1080x1920"), ("square", "1080x1080"), ("portrait", "1080x1350")):
@@ -943,7 +943,7 @@ def films_in_every_shape(browser, tmp, env):
                 json.dump(spec, f)
             hf.compile_film(d)
             with open(os.path.join(d, "index.html"), encoding="utf-8") as f:
-                html = re.sub(r"<script\b.*?</script>", "", f.read(), flags=re.S)
+                html = f.read()
             with open(os.path.join(d, "still.html"), "w", encoding="utf-8") as f:
                 f.write(html.replace("</head>", f"<style>#root {{ width: {w}px !important; height: {h}px !important; }}</style></head>"))
             page.set_viewport_size({"width": w, "height": h})

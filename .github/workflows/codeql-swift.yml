@@ -7,6 +7,7 @@ on:
     paths: &swift ["mac/**", ".github/workflows/codeql-swift.yml"]
   pull_request:
     paths: *swift
+  workflow_dispatch:
   schedule:
     - cron: "53 5 * * 1"
 permissions:

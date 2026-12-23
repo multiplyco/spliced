@@ -1,5 +1,5 @@
 """What GitHub runs, and when: the Mac's jobs only where a Mac can matter, and no required check that never reports."""
-import ast, os, re, unittest
+import ast, os, re, shutil, subprocess, tempfile, textwrap, unittest
 
 from support import REPO
 
@@ -27,14 +27,61 @@ def needs(*names):
 class WhatRunsOnAMac(unittest.TestCase):
     def setUp(self):
         self.ci = workflow("ci.yml")
-        self.mac = re.compile(re.search(r"(?m)^ +MAC: (.+)$", self.ci).group(1))
+        self.mac = " ".join(re.search(r"(?m)^ +MAC: >-\n((?: {12}.+\n)+)", self.ci).group(1).split())
+        self.look = textwrap.dedent(re.search(r"(?m)^        run: \|\n((?: {10}.+\n)+)", self.ci[self.ci.index("- id: look"):]).group(1))
 
-    def test_what_can_act_differently_there(self):
-        for p in ["mac/build.sh", "mac/Sources/Spliced/App.swift", ".github/workflows/ci.yml", "tests/test_writefile.py", "tests/support.py", "spliced/__init__.py", "spliced/cli.py",
-                  *(f"spliced/{n}.py" for n in needs("writefile", "paths"))]:
-            self.assertRegex(p, self.mac)
-        for p in ("spliced/web/app.js", "spliced/film.py", "docs/rendering.md", "docs/mac/a.md", "tests/test_film.py", "README.md", ".github/workflows/chrome.yml", "spliced/hfcli.py"):
-            self.assertNotRegex(p, self.mac)
+    def test_the_list_holds_what_starts_the_engine_and_writes_files(self):
+        self.assertEqual(sorted(p for p in self.mac.split() if p.startswith("spliced/")),
+                         sorted(["spliced/__init__.py", *(f"spliced/{n}.py" for n in needs("__main__", "cli", "plugins", "writefile", "paths"))]))
+        for p in self.mac.split():
+            self.assertTrue(os.path.exists(os.path.join(REPO, p)), p)
+
+    def test_what_a_pull_request_changed_is_seen(self):
+        d = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        out = os.path.join(d, "out")
+        env = {**os.environ, "MAC": self.mac, "GITHUB_OUTPUT": out, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+               **{f"GIT_{who}_{x}": "test@example.com" for who in ("AUTHOR", "COMMITTER") for x in ("NAME", "EMAIL")}}
+
+        def git(*a):
+            subprocess.run(["git", "-C", d, *a], env=env, check=True, capture_output=True, timeout=30)
+
+        def put(p, text="new"):
+            os.makedirs(os.path.dirname(os.path.join(d, p)), exist_ok=True)
+            with open(os.path.join(d, p), "w", encoding="utf-8") as f:
+                f.write(text)
+
+        def said():
+            open(out, "w").close()
+            subprocess.run(["bash", "-e", "-c", self.look], cwd=d, env=env, check=True, capture_output=True, timeout=30)
+            with open(out, encoding="utf-8") as f:
+                return f.read().strip()
+        git("init", "-q", "-b", "main")
+        for p in ("mac/old.swift", "spliced/film.py", "docs/a.md"):
+            put(p, "a file with a few words in it\n")
+        git("add", "mac", "spliced", "docs")
+        git("commit", "-qm", "one")
+        self.assertEqual(said(), "mac=yes", "a commit that is no merge")
+        cases = [("yes", [p]) for p in ("mac/Sources/a.swift", "mac/Sources/\u00dcn\u00efcode.swift", "mac/a\ttab.swift", 'mac/a "quote".swift', "mac/a\nline.swift",
+                                        "spliced/__main__.py", "spliced/plugins.py", ".github/workflows/ci.yml")]
+        cases += [("no", ["spliced/film.py", "docs/mac/a.md", "docs/\u00fc.md", "macros/a.py"]), ("yes", ["docs/b.md", "spliced/writefile.py"]), ("yes", None)]
+        for want, files in cases:
+            with self.subTest(files):
+                git("checkout", "-qb", "pr", "main")
+                for p in files or ():
+                    put(p)
+                if files:
+                    git("add", "--", *files)
+                else:   # (one moved out of the app's folder)
+                    git("mv", "mac/old.swift", "docs/old.swift")
+                git("commit", "-qm", "two")
+                git("checkout", "-q", "main")
+                git("commit", "-q", "--allow-empty", "-m", "main moved")
+                git("checkout", "-q", "--detach", "main")
+                git("merge", "-q", "--no-ff", "-m", "merge", "pr")
+                self.assertEqual(said(), f"mac={want}")
+                git("checkout", "-q", "main")
+                git("branch", "-qD", "pr")
 
     def test_a_check_a_merge_waits_for_always_reports(self):
         on = self.ci[self.ci.index("\non:"):self.ci.index("\npermissions:")]
@@ -45,6 +92,8 @@ class WhatRunsOnAMac(unittest.TestCase):
         swift, rest = workflow("codeql-swift.yml"), workflow("codeql.yml")
         self.assertEqual((swift.count("paths: &swift [\"mac/**\""), swift.count("paths: *swift"), swift.count("- cron:")), (1, 1, 1))
         self.assertNotIn("macos", rest)
+        for w in (swift, rest):
+            self.assertIn("\n  workflow_dispatch:\n", w)   # (and by hand)
         self.assertIn("language: [actions, javascript-typescript, python]", rest)
 
     def test_only_a_pull_requests_older_runs_are_ended(self):

@@ -3560,7 +3560,11 @@ def cmd_check(a):
     saved = (report.get("saved") or {}).get("report")
     if saved and os.path.isfile(saved):
         print(f"  full report: {rel(saved)}")
-    past = check_shapes(a, d, spec) if a.shapes else False
+    try:
+        past = check_shapes(a, d, spec) if a.shapes else False
+    except KeyboardInterrupt:
+        print("stopped", file=sys.stderr)
+        sys.exit(130)
     if past or not report.get("ok"):
         sys.exit(1)
 

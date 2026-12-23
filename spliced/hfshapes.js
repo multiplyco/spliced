@@ -14,16 +14,22 @@
       if (s.scale && s.scale !== "none") scale *= Math.abs(parseFloat(s.scale));
     });
     if (e.ownerSVGElement) { const m = e.getScreenCTM(); scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)); }
-    return { seen: opacity >= 0.05 && getComputedStyle(e).visibility === "visible", scale };
+    return { opacity: getComputedStyle(e).visibility === "visible" ? opacity : 0, scale };
   };
+  const ids = (e) => { const out = []; up(e, (n) => { const id = n.getAttribute("data-composition-id"); if (id) out.push(id); }); return out; };
+  const path = (e) => { const out = []; for (let n = e; n.parentElement; n = n.parentElement) out.push([...n.parentElement.children].indexOf(n)); return out.join("."); };
   const measure = () => {
-    const frame = window.Spliced.frame(), blocks = new Map();
+    // scenes: every scene in the page, with how many lines of text it holds, on screen or not; gone: how many of them aren't all there now
+    const frame = window.Spliced.frame(), blocks = new Map(), scenes = {}, gone = {};
+    for (const e of document.querySelectorAll("[data-composition-id]")) scenes[e.getAttribute("data-composition-id")] = 0;
     for (const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); w.nextNode();) {
       const t = w.currentNode, e = t.parentElement;
       if (!t.data.trim() || SKIP.test(e.tagName) || e.closest(LET)) continue;
-      const range = document.createRange(), style = getComputedStyle(e), { seen, scale } = about(e);
+      const inside = ids(e);
+      for (const id of new Set(inside)) { scenes[id]++; gone[id] = (gone[id] || 0) + 1; }
+      const range = document.createRange(), style = getComputedStyle(e), { opacity, scale } = about(e);
       range.selectNodeContents(t);
-      if (!seen) continue;
+      if (opacity < 0.05) continue;
       const line = parseFloat(style.lineHeight) * scale;   // (NaN for "normal")
       const rects = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => {
         const over = r.height > line ? (r.height - line) / 2 : 0;   // a tight line's box, not the taller one of its typeface
@@ -37,17 +43,17 @@
       });
       const left = rects.filter((r) => r.r - r.l > 0.5 && r.b - r.t > 0.5);
       if (!left.length) continue;
+      if (opacity >= 0.98 && left.some((r) => r.r > 1 && r.b > 1 && r.l < frame.w - 1 && r.t < frame.h - 1)) for (const id of new Set(inside)) gone[id]--;
       let block = e;
       while (block.parentElement && !block.hasAttribute("data-composition-id") && INLINE.test(getComputedStyle(block).display)) block = block.parentElement;
-      const scenes = [];
-      up(block, (n) => { const id = n.getAttribute("data-composition-id"); if (id) scenes.push(id); });
-      const b = blocks.get(block) || { scenes, words: "", size: Infinity, l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+      const b = blocks.get(block) || { scenes: inside, key: path(block), opacity: 1, words: "", size: Infinity, l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
       b.words += (b.words && (e !== block || /^\s/.test(t.data)) ? " " : "") + t.data.trim();
+      b.opacity = Math.min(b.opacity, opacity);
       b.size = Math.min(b.size, parseFloat(style.fontSize) * scale);
       for (const r of left) { b.l = Math.min(b.l, r.l); b.t = Math.min(b.t, r.t); b.r = Math.max(b.r, r.r); b.b = Math.max(b.b, r.b); }
       blocks.set(block, b);
     }
-    return { frame, blocks: [...blocks.values()].slice(0, 400).map((b) => ({ ...b, words: b.words.replace(/\s+/g, " ").slice(0, 120) })) };
+    return { frame, scenes, gone, blocks: [...blocks.values()].slice(0, 400).map((b) => ({ ...b, words: b.words.replace(/\s+/g, " ").slice(0, 120) })) };
   };
   const rect = { left: 0, top: 0, right: 9, bottom: 9, width: 9, height: 9 };
   Object.defineProperty(window, "__hyperframesGeometryCandidates", {

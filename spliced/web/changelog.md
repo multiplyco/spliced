@@ -43,8 +43,8 @@ Collections: gather scenes into mood boards
 2026-12-23
 *One check lays a film out wide, square, portrait and tall, and names the words that don't fit.*
 
-`spliced film check <film> --shapes` is for films written as code whose scenes are made to fit every shape. It looks at each
-scene's last frame in all four and says which words are outside the clear area, off the frame or too small to read on a phone,
+`spliced film check <film> --shapes` is for films written as code whose scenes are made to fit every shape. It looks at
+each line where it last stands in full, in all four, and says which words are outside the clear area, off the frame or too small to read on a phone,
 in which scene and shape, and by how much. Nothing is rendered, and the film isn't changed. Your AI can run it too.
 
 ## Update a project's packages from the app

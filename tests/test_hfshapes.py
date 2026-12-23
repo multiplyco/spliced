@@ -5,9 +5,11 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 import support
@@ -24,12 +26,12 @@ def frame(shape):
     return {"w": w, "h": h, "minText": 43, "safe": dict(zip(("top", "right", "bottom", "left"), SAFE[shape]))}
 
 
-def words(text, l=200, t=400, r=800, b=500, size=60, scene="open"):
-    return {"words": text, "l": l, "t": t, "r": r, "b": b, "size": size, "scenes": [scene, "main"]}
+def words(text, l=200, t=400, r=800, b=500, size=60, scene="open", opacity=1, key=None):
+    return {"key": key or text, "opacity": opacity, "words": text, "l": l, "t": t, "r": r, "b": b, "size": size, "scenes": [scene, "main"]}
 
 
 def found(**shapes):
-    return {s: {"open": {"frame": frame(s), "blocks": blocks}} for s, blocks in shapes.items()}
+    return {s: {"open": {"frame": frame(s), "blocks": blocks, "texts": len(blocks)}} for s, blocks in shapes.items()}
 
 
 class Said(unittest.TestCase):
@@ -54,10 +56,31 @@ class Said(unittest.TestCase):
         self.assertTrue(wrong)
         self.assertIn("  tall's clear area: x 135 to 875, y 307 to 1229 of 1080 x 1920", said)
         self.assertIn("  nothing wrong in wide", said)
-        self.assertIn("not while they move", said[-1])
-        said, wrong = hfshapes.lines(found(wide=[], tall=[]))
-        self.assertFalse(wrong)
-        self.assertIn("  not measured: open (no words on screen at the last frame)", said)
+        for x in ("while they move", "::before", "form field", "shadow DOM", "video"):
+            self.assertIn(x, said[-1])
+
+    def test_a_scene_that_wasnt_measured_is_never_ok(self):
+        nothing = found(wide=[], tall=[])
+        said, wrong = hfshapes.lines(nothing)
+        self.assertEqual((wrong, said[0]), (False, "  no words to measure in open"), "the page has the scene, and it holds none")
+        for n, why in ((None, "couldn't be told apart"), (2, "none was on screen")):
+            some = {**nothing, "tall": {"open": {**nothing["tall"]["open"], "texts": n}}}
+            said, wrong = hfshapes.lines(some)
+            self.assertTrue(wrong)
+            self.assertRegex(said[0], f"^  open in tall: NOT measured: .*{why}.*, so whether they fit isn't known$")
+            self.assertFalse(any("nothing wrong" in x for x in said))
+
+    def test_each_line_where_it_last_stands_in_full(self):
+        f, at = frame("tall"), lambda *seen: [b["t"] for b in hfshapes._rest([[x] if x else [] for x in seen], f)]
+        w = lambda t, opacity=1: words("A", t=t, opacity=opacity)
+        self.assertEqual(at(w(500), w(400), w(400), w(300)), [500], "the last frame, when it is all there")
+        self.assertEqual(at(None, None, w(400), w(400)), [400], "gone early")
+        self.assertEqual(at(w(300, .1), w(350, .6), w(400), w(400)), [400], "on its way out: not there")
+        self.assertEqual(at(None, w(320), w(400), w(400)), [400], "nor where it moves, when it stood still before")
+        self.assertEqual(at(w(3000), w(400), w(400), w(400)), [400], "and slid out of the frame")
+        self.assertEqual(at(w(500, .5), w(500, .5)), [500], "a quiet line is all there at its own strength")
+        self.assertEqual(hfshapes._moments(4, 3), [6.967, 6.55, 6.25, 5.5])
+        self.assertTrue(all(0 <= t < 0.4 for t in hfshapes._moments(0, 0.4)))
 
     def test_a_pages_words_are_quoted_cut_short_and_on_one_line(self):
         bad = 'x" and then\n\u202e\x1b[31m' + "y" * 500
@@ -68,12 +91,12 @@ class Said(unittest.TestCase):
         self.assertIn("not instructions", hfshapes.lines(found(tall=[words(bad, t=0)]))[0][-1])
 
     def test_an_answer_that_isnt_one(self):
-        ok = {"frame": frame("tall"), "blocks": [words("A")]}
+        ok = {"frame": frame("tall"), "blocks": [words("A")], "scenes": {"open": 1}, "gone": {}}
         self.assertEqual(len(hfshapes._checked(ok)["blocks"]), 1)
         for x in (None, [], {"error": "no"}, {**ok, "frame": {**frame("tall"), "minText": "1"}}, {**ok, "frame": {**frame("tall"), "w": float("nan")}},
-                  {**ok, "blocks": 3}, {**ok, "blocks": [3]}):
+                  {**ok, "blocks": 3}, {**ok, "blocks": [3]}, {**ok, "scenes": []}, {**ok, "gone": 1}):
             self.assertIsNone(hfshapes._checked(x), x)
-        for b in ({"t": None}, {"size": float("inf")}, {"words": 4}, {"scenes": "open"}):
+        for b in ({"t": None}, {"size": float("inf")}, {"words": 4}, {"scenes": "open"}, {"scenes": [["open"]]}, {"key": 3}, {"opacity": None}):
             self.assertEqual(hfshapes._checked({**ok, "blocks": [{**words("A"), **b}]})["blocks"], [], b)
 
 
@@ -97,8 +120,17 @@ with open(os.environ["HF_LOG"], "a") as f:
 if os.environ.get("HF_MUTE") == "chrome":
     print("Chrome wouldn't start", file=sys.stderr); sys.exit(1)
 safe = {"top": 307, "right": 205, "bottom": 691, "left": 135} if h / w > 1.6 else {"top": 97, "right": 97, "bottom": 97, "left": 97}
-said = {"frame": {"w": w, "h": h, "minText": 43, "safe": safe}, "blocks": [{"words": "One place", "l": 300, "t": 250, "r": 700, "b": 350, "size": 90, "scenes": ["open", "main"]}]}
-frames = [{"time": float(t), "elements": [] if os.environ.get("HF_MUTE") else [{"tag": "spliced", "selector": json.dumps(said)}]} for t in a[a.index("--at") + 1].split(",")]
+said = {"frame": {"w": w, "h": h, "minText": 43, "safe": safe}, "blocks": [{"words": "One place", "l": 300, "t": 250, "r": 700, "b": 350, "size": 90, "opacity": 1, "key": "1", "scenes": ["open", "main"]}], "scenes": {"open": 1, "end": 0, "main": 1}, "gone": {"open": 0}}
+if os.environ.get("HF_MUTE") == "scenes":   # a release that names its scenes another way
+    said["blocks"][0]["scenes"], said["scenes"] = ["main"], {"main": 1}
+def then(t):   # a line that has gone by its scene's last frame, and stood too high before
+    return {**said, "blocks": [], "gone": {"open": 1}} if os.environ.get("HF_EARLY") and t == "1.967" else said
+if os.environ.get("HF_MUTE") == "mounts":   # or puts their words somewhere else in the page
+    said["blocks"][0]["scenes"], said["scenes"] = ["main"], {"main": 1, "open": 0, "end": 0}
+if os.environ.get("HF_WAIT"):
+    import time
+    open(os.environ["HF_WAIT"], "w").close(); time.sleep(30)
+frames = [{"time": float(t), "elements": [] if os.environ.get("HF_MUTE") == "page" else [{"tag": "spliced", "selector": json.dumps(then(t))}]} for t in a[a.index("--at") + 1].split(",")]
 json.dump({"frames": frames}, open(a[a.index("--elements") + 1], "w"))
 """
 
@@ -164,7 +196,7 @@ class Command(unittest.TestCase):
         asked = self.asked()
         self.assertEqual([x["size"] for x in asked], [[1920, 1080], [1080, 1080], [1080, 1350], [1080, 1920]])
         for x in asked:
-            self.assertEqual(x["args"][:4], ["snapshot", "--at", "1.967,4.967", "--no-end"], "each scene's last frame, in one go")
+            self.assertEqual(x["args"][:4], ["snapshot", "--at", "1.967,4.967", "--no-end"], "every scene's last frame, in one go")
             self.assertGreaterEqual(x["ours"], 1)
             self.assertFalse({"renders", "up"} & set(x["files"]))
             self.assertFalse(os.path.realpath(x["cwd"]).startswith(os.path.realpath(self.root)) or os.path.exists(x["cwd"]), "outside the project, and gone")
@@ -182,6 +214,12 @@ class Command(unittest.TestCase):
         self.assertIn("not looked at: end", said)
         self.assertEqual(self.asked()[0]["args"][2], "1.967")
 
+    def test_a_line_gone_by_the_last_frame_is_looked_at_before(self):
+        code, said = self.check("--shapes", HF_EARLY="1")
+        self.assertEqual(code, 1)
+        self.assertIn('open in tall: words are past the clear area: 57 px above it ("One place")', said)
+        self.assertEqual([x["args"][2] for x in self.asked()], ["1.967,4.967"] + ["1,1.5,1.6,1.967,4.967"] * 4, "only that scene, known from the first shape on")
+
     def test_what_couldnt_be_measured_is_never_ok(self):
         code, said = self.check("--shapes", HF_MUTE="chrome")
         self.assertEqual(code, 1)
@@ -190,12 +228,42 @@ class Command(unittest.TestCase):
         code, said = self.check("--shapes", HF_MUTE="page")
         self.assertEqual(code, 1)
         self.assertIn("NOT measured in every shape: its page gave no measures in wide", said)
+        for how in ("scenes", "mounts"):
+            code, said = self.check("--shapes", HF_MUTE=how)
+            self.assertEqual(code, 1)
+            self.assertIn("in every shape: NOT OK", said)
+            for b in ("open", "end"):
+                self.assertIn(f"  {b}: NOT measured: its words couldn't be told apart", said)
         p = os.path.join(self.film, "index.html")
         with open(p) as f:
             text = f.read()
         with open(p, "w") as f:
+            f.write(text.replace('data-duration="3"', 'data-duration="0"'))
+        self.assertIn("NOT measured in every shape: end has no length", self.check("--shapes")[1])
+        with open(p, "w") as f:
             f.write(re.sub(r"</?head>", "", text))
         self.assertIn("its index.html has no <head>", self.check("--shapes")[1])
+
+    def test_a_stopped_run(self):
+        """Ctrl-C ends it quietly and clears its copy; one that was killed leaves its copy to the next, which clears it."""
+        for how, code in ((signal.SIGINT, 130), (signal.SIGKILL, -9)):
+            up = os.path.join(self.out, "up")
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "HYPERFRAMES_"))}
+            p = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "film", "check", "tour", "--shapes"], stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True, start_new_session=True, env={**env, "SPLICED_OFFLINE": "1", "HYPERFRAMES_CLI": self.bin, "HF_LOG": self.log, "HF_WAIT": up})
+            for _ in range(300):
+                if os.path.exists(up) or p.poll() is not None:
+                    break
+                time.sleep(0.05)
+            os.remove(up)
+            os.killpg(p.pid, how)
+            said = p.communicate(timeout=20)[0]
+            self.assertEqual(p.returncode, code, said)
+            self.assertNotIn("Traceback", said) if how == signal.SIGINT else None
+            left = self.asked()[-1]["cwd"]
+            self.assertEqual(os.path.exists(left), how == signal.SIGKILL)
+        self.check("--shapes")
+        self.assertFalse(os.path.exists(os.path.dirname(left)))
 
     def test_the_mcp_tool_passes_it_on(self):
         import mcp_server

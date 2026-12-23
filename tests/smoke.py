@@ -1187,19 +1187,21 @@ def words_in_every_shape(browser, tmp, env):
         page.set_content(f"""<body style="margin:0"><div data-composition-id="main" data-width="1080" data-height="1920" style="position:relative; width:1080px; height:1920px; overflow:hidden">
           <div data-composition-id="fine"><h1 style="{at(307, 'margin:0', 100)}"><span style="display:inline-block">Every</span> <span style="display:inline-block">order</span></h1><p style="{at(500)}">In <b>one</b> place</p></div>
           <div data-composition-id="bad"><h1 style="{at(250, 'margin:0')}">Too high</h1><p style="{at(500, '', 30)}">Tiny</p><p style="{at(600, 'transform:scale(.5)')}">Shrunk</p>
-            <svg viewBox="0 0 100 100" style="position:absolute; left:140px; top:700px; width:300px; height:300px"><text x="0" y="50" font-size="10">Axis</text></svg><p style="{at(2000)}">Gone</p></div>
+            <svg viewBox="0 0 100 100" style="position:absolute; left:140px; top:700px; width:300px; height:300px"><text x="0" y="50" font-size="10">Axis</text></svg><p style="{at(2000)}">Gone</p><p style="{at(1100, 'opacity:.5')}">Going</p></div>
           <div data-composition-id="unseen"><p style="{at(100, 'opacity:0')}">Faded</p><p style="{at(100, 'visibility:hidden')}">Hidden</p><p data-layout-ignore style="{at(100)}">Ticker</p>
             <div style="position:absolute; left:140px; top:400px; width:600px; height:100px; overflow:hidden"><p style="{at(1000)}">Cut away</p></div></div></div>""")
         page.evaluate("() => { window.SPLICED_PROFILE = { look: {} }; window.gsap = { timeline() {}, registerPlugin() {}, parseEase() {} }; }")
         for f in ("hfkit/motion.js", "hfshapes.js"):
             page.add_script_tag(path=os.path.join(REPO, "spliced", *f.split("/")))
         said = page.evaluate("() => { 'use strict'; window.__hyperframesGeometryCandidates = () => []; return window.__hyperframesGeometryCandidates({}); }")
-        got = hfshapes._checked(json.loads(said[0]["selector"])) or {"frame": {}, "blocks": []}
+        got = hfshapes._checked(json.loads(said[0]["selector"])) or {"frame": {}, "blocks": [], "scenes": {}, "gone": {}}
         by = {b["words"]: b for b in got["blocks"]}
         check("the shapes check reads a heading split in words as one, and a line with a word set apart", {"Every order", "In one place"} <= set(by), str(sorted(by)))
         check("and not words that are faded out, hidden, cut away or meant to run off", not {"Faded", "Hidden", "Ticker", "Cut away"} & set(by), str(sorted(by)))
         check("and type at the size it is seen, scaled or drawn", [round(by[k]["size"]) for k in ("Tiny", "Shrunk", "Axis")] == [30, 30, 30], str({k: b["size"] for k, b in by.items()}))
-        found = {s: {b: {"frame": got["frame"], "blocks": [x for x in got["blocks"] if b in x["scenes"]]} for b in ("fine", "bad")} for s in ("tall",)}
+        check("and how many lines each scene holds, seen or not, but for those meant to be left out", got["scenes"].get("unseen") == 3 and got["scenes"].get("bad") == 6, str(got["scenes"]))
+        check("and how many of them aren't all there", [got["gone"].get(x) for x in ("fine", "bad", "unseen")] == [0, 2, 3], str(got["gone"]))
+        found = {s: {b: {"frame": got["frame"], "blocks": [x for x in got["blocks"] if b in x["scenes"]], "texts": got["scenes"].get(b)} for b in ("fine", "bad")} for s in ("tall",)}
         said = hfshapes.faults(found)
         check("a tight heading on the clear area's edge is fine, and one 57 px over it isn't", [x[0] for x in said] == ["bad", "bad"] and "57 px above it (\"Too high\")" in said[0][2], str(said))
     finally:

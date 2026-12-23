@@ -1,7 +1,9 @@
 """The projects this person has opened, newest first: what lets one project's app offer the others. The app calls them
 workspaces: Settings, Workspace lists these, and New workspace makes one in ~/Spliced (home(), place_for()).
 
-  spliced projects          the projects opened on this machine, and which are running now
+  spliced projects                    the projects opened on this machine, and which are running now
+  spliced projects check <folder>     whether that folder may be opened as a project here (or made one), and why not; --json
+  spliced projects place <name>       the folder a new project of that name would get; --json {"folder"}
 
 A project is noted when its app starts. The list is the person's, so it lives with their own settings
 (~/.config/spliced/projects.json, or under XDG_CONFIG_HOME), never in Spliced's folders and never in a project.
@@ -88,6 +90,57 @@ def note(root):
         pass
 
 
+def _worktree(root):
+    """(is it in a git worktree, the same project in the main checkout or None), read from git's own files: git isn't needed."""
+    top = root
+    while not os.path.lexists(os.path.join(top, ".git")):
+        if os.path.dirname(top) == top:
+            return False, None
+        top = os.path.dirname(top)
+    try:
+        said = readfile.read_text(os.path.join(top, ".git")).strip()   # (a folder in an ordinary checkout: an OSError)
+        kept = os.path.join(top, said.split(":", 1)[1].strip()) if said.startswith("gitdir:") else ""
+    except (OSError, ValueError):
+        return False, None
+    if os.path.basename(os.path.dirname(kept)) != "worktrees":   # (a submodule's is in modules/)
+        return False, None
+    try:
+        common = os.path.realpath(os.path.join(kept, readfile.read_text(os.path.join(kept, "commondir")).strip()))
+    except (OSError, ValueError):
+        return True, None
+    main = os.path.normpath(os.path.join(os.path.dirname(common), os.path.relpath(root, top)))
+    return True, main if os.path.isfile(os.path.join(main, locate.MARKER)) else None
+
+
+def closed(root, named=None, new=False, places=()):
+    """Why this folder isn't opened (or, `new`, made) as a project here: {"title", "said", "instead", "label"}, or None when it is. A
+    plug-in's own answer first (may_open), then the rule about links (refusal). As Spliced comes, any folder is."""
+    import bounds, plugins
+    if plugins.hooks("may_open"):
+        named, real, lib = os.path.abspath(named or root), os.path.realpath(root), library()
+        inside = real != os.path.realpath(lib) and bounds.within(real, os.path.realpath(lib))
+        link = bounds.way(named) or (bounds.way(lib) if inside else None)
+        tree, main_ = _worktree(real)
+        no = plugins.may_open({"folder": named, "root": real, "new": bool(new), "library": lib, "in_library": inside, "worktree": tree, "main": main_,
+                               "link": {"at": link[0], "to": link[1]} if link else None})
+        if no:
+            return no
+    why = refusal(os.path.realpath(root), named or root, places)
+    return {"title": "", "said": why, "instead": None, "label": ""} if why else None
+
+
+def check(folder):
+    """What the Mac app asks before it opens a folder: the project it is (or is in), or that it would be a new one, and whether it may."""
+    named = os.path.abspath(os.path.expanduser(folder))
+    at = named
+    while not os.path.isfile(os.path.join(at, locate.MARKER)) and os.path.dirname(at) != at:
+        at = os.path.dirname(at)
+    new = not os.path.isfile(os.path.join(at, locate.MARKER))
+    at = named if new else at
+    no = closed(at, at, new)
+    return {"ok": not no, "folder": at, "new": new, **(no or {})}
+
+
 def running(root):
     """Where this project's app is served right now ({port, url, pid}), or None. Its server wrote .cache/server.json."""
     try:
@@ -110,6 +163,24 @@ def recent():
 
 
 def main():
+    args = [x for x in sys.argv[1:] if x != "--json"]
+    if args and args[0] in ("check", "place"):
+        if len(args) != 2:
+            sys.exit(f"spliced projects {args[0]}: name one {'folder' if args[0] == 'check' else 'project'}")
+        try:
+            got = check(args[1]) if args[0] == "check" else {"folder": place_for(args[1])}
+            no = closed(got["folder"], new=True) if args[0] == "place" else None   # (asked before anything is made there)
+            if no:
+                got = {"error": no["said"]}
+        except ValueError as e:
+            got = {"error": str(e)}
+        if "--json" in sys.argv[1:]:
+            return print(json.dumps(got))
+        if got.get("error") or got.get("said"):
+            sys.exit(f"Spliced: {got.get('error') or got['said']}")
+        return print(got["folder"])
+    if args:
+        sys.exit(f"spliced projects: no {args[0]!r} here. It is `spliced projects`, or with check <folder>, place <name>")
     rows = recent()
     if "--json" in sys.argv[1:]:
         return print(json.dumps(rows, indent=1))

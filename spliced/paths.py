@@ -679,14 +679,17 @@ def outside():
 
 
 def hold():
-    """Hold this process to the project when a plug-in says links may not lead out. As Spliced comes, nothing is asked and nothing changes."""
+    """Stop when this isn't a project to open here (projects.closed), and hold this process to it when links may not lead out. As Spliced comes, nothing is asked and nothing changes."""
     import plugins
     plugins.loaded()
-    if not plugins._READY or plugins.links_out():
+    if not plugins._READY:
         return
-    why = outside()
-    if why:
-        sys.exit(f"Spliced: {why}")
+    import projects
+    no = projects.closed(ROOT, locate.NAMED, places=places())
+    if no:
+        sys.exit(f"Spliced: {no['said']}")
+    if plugins.links_out():
+        return
     import bounds
     bounds.hold(lambda: [ROOT] + [m for m in _MAIN if m])   # (and the main checkout, once a worktree has asked where it is)
 

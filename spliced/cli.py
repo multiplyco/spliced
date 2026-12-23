@@ -161,7 +161,7 @@ def init(args, quiet=False):
     marker = os.path.join(root, locate.MARKER)
     if os.path.exists(marker):
         sys.exit(f"Spliced: {root} is already a project")
-    _may_open(root)
+    _may_open(root, new=True)
     name = name or os.path.basename(root)
     template = os.path.join(HERE, "templates", "project")
     for d, _, files in os.walk(template):
@@ -572,12 +572,16 @@ def is_uv_script(path):
         return f.readline().startswith("# /// script")
 
 
-def _may_open(root, named=None):
-    """Stop here, with the sentence, when a project isn't opened or made there (projects.refusal): asked with the folder as it was named."""
+def _may_open(root, named=None, new=False, mcp=False):
+    """Stop here, with the sentence, when a project isn't opened or made there (projects.closed): asked with the folder as it was named.
+    `mcp`: an AI app started this, so its tools answer with the sentence."""
     import projects
-    why = projects.refusal(os.path.realpath(root), named or root)
-    if why:
-        sys.exit(f"Spliced: {why}")
+    no = projects.closed(root, named, new)
+    if no and mcp:
+        import mcp_closed
+        sys.exit(mcp_closed.serve(no["said"], version()))
+    if no:
+        sys.exit(f"Spliced: {no['said']}")
 
 
 def note_command(name, project):
@@ -633,7 +637,7 @@ def main():
     if not project and (name in COMMANDS or added[name]["project"]):
         sys.exit(locate.NO_PROJECT)
     if project:
-        _may_open(project, locate.NAMED)
+        _may_open(project, locate.NAMED, mcp=name == "mcp")
         os.environ["SPLICED_PROJECT"] = project
     note_command(name, project)   # Spliced's or a plug-in's, by its name (never its arguments)
     # a plug-in's command runs as Spliced's own tools do, with Spliced's folder on its path (plugins.py)

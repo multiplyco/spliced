@@ -1183,6 +1183,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 known = {"root": fam["path"], "name": paths.checkout_label(fam)}
             if not known:
                 return self._json(404, {"error": "that isn't a project that has been opened on this machine"})
+            no = projects.closed(known["root"])
+            if no:
+                return self._json(403, {**no, "error": no["said"]})
             url_, why = start_project(known["root"])
             if not url_:
                 return self._json(500, {"error": why})
@@ -1201,6 +1204,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             root = os.path.realpath(os.path.expanduser(where)) if where else ""
             if not root or not os.path.isabs(os.path.expanduser(where)):
                 return self._json(400, {"error": "name the folder with its whole path, like ~/films/mine"})
+            no = projects.closed(root, os.path.expanduser(where), new=not os.path.isfile(os.path.join(root, paths.MARKER)))
+            if no:
+                return self._json(403, {**no, "error": no["said"]})
             if not os.path.isfile(os.path.join(root, paths.MARKER)):
                 if os.path.isfile(root) or (os.path.isdir(root) and any(not n.startswith(".") for n in os.listdir(root))):
                     return self._json(400, {"error": f"{where} has files in it. Choose a new or empty folder for the project"})

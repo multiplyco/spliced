@@ -138,6 +138,25 @@ def _denied():
 LINKS_OUT = {"no": False, "odd": "no"}.get(os.environ.get("STANDIN_LINKS_OUT"), True)
 
 
+def _may_open(info):
+    """Only a project in the library's own folder, by no link, and no git worktree. Each question is written down where a test says."""
+    if os.environ.get("STANDIN_OPEN_LOG"):
+        with open(os.environ["STANDIN_OPEN_LOG"], "a") as f:
+            f.write(json.dumps(info) + "\n")
+    how = os.environ["STANDIN_MAY_OPEN"]
+    if how == "breaks":
+        raise RuntimeError("the stand-in can't tell")
+    if info["link"]:
+        return f"The stand-in opens nothing through {info['link']['at']}, which leads to {info['link']['to']}."
+    if info["worktree"]:
+        return {"title": "A working copy", "said": "The stand-in opens the main project.", "instead": info["main"], "label": "Open the main project"}
+    return None if info["in_library"] else "The stand-in opens only what is in its folder."
+
+
+if os.environ.get("STANDIN_MAY_OPEN"):
+    may_open = _may_open
+
+
 def allows(capability):
     return capability not in _denied()
 

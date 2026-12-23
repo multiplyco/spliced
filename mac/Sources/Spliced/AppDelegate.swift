@@ -108,9 +108,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     // MARK: projects
 
+    /// Every way in goes through here: a copy that keeps the projects itself (Gate) asks first, and says why not. Any other goes straight on.
+    private func ask(_ url: URL, then go: @escaping () -> Void) {
+        guard Gate.keeps, let cmd = Engine.command else { return go() }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let no = Gate.why(cmd, url)
+            DispatchQueue.main.async { [weak self] in
+                guard let no else { return go() }
+                self?.refuse(no, url)
+            }
+        }
+    }
+
+    private func refuse(_ no: Gate.No, _ url: URL) {
+        let a = NSAlert()
+        a.messageText = no.title.isEmpty ? "Spliced can't open “\(url.lastPathComponent)”" : no.title
+        a.informativeText = no.said
+        if no.instead != nil { a.addButton(withTitle: no.label.isEmpty ? "Open the Other One" : no.label) }
+        a.addButton(withTitle: no.instead == nil ? "OK" : "Cancel")
+        let first = a.runModal() == .alertFirstButtonReturn
+        if first, let other = no.instead { return open(other) }
+        if windows.isEmpty { showStart() }
+    }
+
+    func open(_ project: URL, replacing old: ProjectWindowController? = nil, route: String? = nil) {
+        ask(project) { [weak self] in self?.show(project, replacing: old, route: route) }
+    }
+
     /// Open a project in its own window. `replacing` a window switches that window to it: the new one takes its place
     /// and the old one closes (its server stops). A project already open in a window is brought to the front.
-    func open(_ project: URL, replacing old: ProjectWindowController? = nil, route: String? = nil) {
+    private func show(_ project: URL, replacing old: ProjectWindowController? = nil, route: String? = nil) {
         let p = project.standardizedFileURL
         if old?.project == p { return }
         if let w = windows.first(where: { $0.project == p }) {
@@ -137,6 +164,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// A folder: the project it is (or is in), or the offer to make it one.
     func openOrOffer(_ url: URL, replacing old: ProjectWindowController? = nil) {
         if let p = Projects.project(containing: url) { return open(p, replacing: old) }
+        ask(url) { [weak self] in self?.offer(url, replacing: old) }
+    }
+
+    private func offer(_ url: URL, replacing old: ProjectWindowController?) {
         let a = NSAlert()
         a.messageText = "“\(url.lastPathComponent)” isn't a Spliced workspace yet"
         a.informativeText = "Make it one? Spliced adds a spliced.json and a few empty folders for your library, and changes nothing that is already there."
@@ -180,8 +211,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     @objc func newProject(_ sender: Any?) { makeProject() }
 
-    /// A new workspace: a name, and nothing more. Its folder is Spliced's to keep, in ~/Spliced (a taken name gets a
-    /// number, as the engine's projects.place_for does for the page), made a project with `spliced init`.
+    /// A new workspace: a name, and nothing more. Its folder is Spliced's to keep, where the engine says (~/Spliced; a taken name gets
+    /// a number), made a project with `spliced init`.
     private func makeProject(replacing old: ProjectWindowController? = nil) {
         let a = NSAlert()
         a.messageText = "New workspace"
@@ -196,9 +227,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         let clean = field.stringValue.replacingOccurrences(of: "/", with: " ").replacingOccurrences(of: ":", with: " ")
             .split(separator: " ").joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
         guard !clean.isEmpty else { return }
-        let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Spliced", isDirectory: true)
-        guard let url = (1..<100).lazy.map({ n in home.appendingPathComponent(n == 1 ? String(clean.prefix(60)) : "\(clean.prefix(60)) \(n)", isDirectory: true) })
-            .first(where: { !FileManager.default.fileExists(atPath: $0.path) }) else { return fail("There are too many workspaces called \(clean).") }
+        guard let cmd = Engine.command else { return fail("Spliced's engine is missing from this copy of the app.") }
+        let place = Gate.place(cmd, clean)
+        guard let url = place.folder else { return fail(place.why) }
         do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) } catch { return fail(error.localizedDescription) }
         initAndOpen(url, replacing: old)
     }
@@ -336,7 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         recent.perform(NSSelectorFromString("_setMenuName:"), with: "NSRecentDocumentsMenu")   // AppKit fills it with recent folders
         menu("File", [
             item("New Workspace…", #selector(newProject), "n", [.command, .shift]),
-            item("Open Folder…", #selector(openProject), "o"),
+        ] + (Gate.keeps ? [] : [item("Open Folder…", #selector(openProject), "o")]) + [
             recentItem,
             item("Workspaces", #selector(showStartWindow), "0", [.command, .shift]),
             sep(),

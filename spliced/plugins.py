@@ -35,6 +35,13 @@ is imported when a command, the server or the MCP server needs it, and may defin
       Nothing in a project may lead out of it: a linked folder or file, or a folder of spliced.json's "layout" that is somewhere else.
       Such a project isn't opened, nor one that is itself reached through a link, and the person is told which link it is; a link
       that turns up inside one is refused where it is used, read or write (bounds.py). Without it links are followed.
+  may_open(info) -> None, a sentence, or {"title", "said", "instead", "label"}
+      Whether a folder may be opened as a project here, or made one, asked before anything in it is read or changed: by every command,
+      the app's own switcher, the Mac app (SplicedKeepsProjects in its Info.plist) and an AI app's entry. info is {folder (as it was
+      named), root (where it really is), new, library (the folder new projects go in, as named), in_library, link ({at, to}: the first link
+      on the way to it or to the library, or None), worktree (is it a git worktree), main (the same project in its main checkout, or
+      None)}. None opens it. Anything else is why not, in the person's words; "instead" is another project to offer, under
+      "label". An exception refuses. Asked by each process that works on the project, so keep it quick.
   DEFAULT_ENGINE = "hyperframes"
       What a new project's films are made with when `spliced init` or `setup` is given no --engine: "hyperframes" or
       "remotion" (Spliced's own default). Only a new project: one that names its engine in spliced.json keeps it.
@@ -401,6 +408,25 @@ def links_out():
         if value is not True and (name, why) not in _FAILED:
             _FAILED.append((name, why))
     return True
+
+
+def may_open(info):
+    """None when every plug-in lets this folder be opened (or made) as a project (may_open(info)), else {"title", "said", "instead",
+    "label"}. One that fails, or gives something else, refuses: which folders open is a promise somebody relies on."""
+    for name, fn in hooks("may_open"):
+        try:
+            got = fn(dict(info))
+        except Exception as e:  # noqa: BLE001
+            _FAILED.append((name, f"may_open failed ({_say(e)})"))
+            got = False
+        if got is None or got is True:
+            continue
+        got = {"said": got} if isinstance(got, str) else got if isinstance(got, dict) else {}
+        line = lambda k, most: " ".join(str(got.get(k) or "").split())[:most]
+        instead = got.get("instead")
+        return {"title": line("title", 120), "said": line("said", 600) or f"Whether {info['folder']} may be opened here couldn't be told, so it wasn't. Nothing has been changed.",
+                "instead": instead if isinstance(instead, str) and os.path.isabs(instead) else None, "label": line("label", 40)}
+    return None
 
 
 def product():

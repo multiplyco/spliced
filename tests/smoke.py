@@ -964,6 +964,77 @@ def films_in_every_shape(browser, tmp, env):
         ctx.close()
 
 
+# A film written as code the way `film guide code` asks, measured at every tenth of a second: words off the frame or, once they have arrived, out of the
+# area for words; two lines over each other; type smaller than a phone reads.
+CODE_MOVES = """async () => { const out = new Set(), f = Spliced.frame(), box = (e) => e.getBoundingClientRect(), hosts = [...document.querySelectorAll("[data-composition-src]")];
+  for (const host of hosts) { const id = host.dataset.compositionId, tl = window.__timelines[id], dur = +host.dataset.duration, texts = [];
+    host.style.visibility = "visible";
+    for (const w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT); w.nextNode();) if (w.currentNode.data.trim() && !w.currentNode.parentElement.closest("style, script")) texts.push(w.currentNode.parentElement);
+    const lines = [...new Set(texts.map((e) => e.closest("h1, p, span, i, b, .label") || e))];
+    for (let t = 0; t <= dur; t += 0.1) { tl.seek(t, false); const rest = t > dur - 0.15, all = lines.map((e) => [e, box(e)]);
+      for (const [e, b] of all) { const in_ = rest ? f.safe : { left: 0, top: 0, right: 0, bottom: 0 }, name = id + ": " + e.textContent.trim().slice(0, 20);
+        if (b.left < in_.left - 1 || b.top < in_.top - 1 || b.right > f.w - in_.right + 1 || b.bottom > f.h - in_.bottom + 1) out.add((rest ? "out of the area for words, " : "off the frame, ") + name);
+        if (rest && parseFloat(getComputedStyle(e).fontSize) < f.minText - 0.5) out.add("too small, " + name); }
+      if (rest) all.forEach(([e, a], i) => all.slice(i + 1).forEach(([g, b]) => { if (!e.contains(g) && !g.contains(e) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) out.add(`over each other, ${id}: ${e.textContent.slice(0, 20)} and ${g.textContent.slice(0, 20)}`); })); }
+    host.style.visibility = "hidden"; }
+  return [...out]; }"""
+
+
+def a_code_film_in_every_shape(browser, tmp, env):
+    """A film written as code from the kit's own starting beat, and with two columns and three cards that have a rule for the
+    narrower shapes: the same code in four frames, played in the live preview with only the frame's size changed."""
+    root = os.path.join(tmp, "code-shapes")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    sys.path.insert(0, os.path.join(REPO, "spliced"))
+    import hfkit
+    beats = [{"id": "open", "length": 2, "heading": "See every order in one place", "line": "Globex keeps the whole day on one screen"},
+             {"id": "cols", "length": 2, "heading": "See every order", "line": "The whole day on one screen"}, {"id": "cards", "length": 2, "heading": "A quieter day", "line": ""}]
+    css = {"cols": """#root { display: grid; grid-template-columns: 42% 1fr; gap: calc(90 * var(--u)); align-items: center; }
+        #root .row { display: flex; justify-content: space-between; font-size: calc(46 * var(--u)); padding: calc(26 * var(--u)) 0; }
+        #root:not([data-shape="wide"]) { grid-template-columns: 1fr; align-content: center; }""",
+           "cards": """#root .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(44 * var(--u)); margin-top: calc(60 * var(--u)); font-size: calc(46 * var(--u)); }
+        #root:not([data-shape="wide"]) .three { grid-template-columns: 1fr; gap: calc(20 * var(--u)); }"""}
+    more = {"cols": "<div>" + "".join(f'<div class="row"><span>Order {n}</span><i>{s}</i></div>' for n, s in ((1042, "Packed"), (1043, "On its way"), (1044, "Delivered"))) + "</div>",
+            "cards": '<div class="three">' + "".join(f'<div class="label">{x}</div>' for x in ("Three tools fewer", "Forty minutes saved", "Six shops, one list")) + "</div>"}
+    shapes = {"wide": (1920, 1080), "tall": (1080, 1920), "square": (1080, 1080), "portrait": (1080, 1350)}
+    for name, (w, h) in shapes.items():
+        d = os.path.join(root, "videos", "code-" + name)
+        hfkit.write(d, {}, "none", "1920x1080", title="Globex tour", beats=beats)
+        for f in ["index.html"] + [f"compositions/{b['id']}.html" for b in beats]:
+            with open(os.path.join(d, f), encoding="utf-8") as fh:
+                text = fh.read()
+            b = f[13:-5]
+            if b in css:
+                text = text.replace("      </style>", css[b] + "\n      </style>").replace("      </div>\n      <script>", more[b] + "      </div>\n      <script>")
+                text = text.replace('<h1 id="title"></h1>\n        <p id="line"></p>', '<div><h1 id="title"></h1><p id="line"></p></div>')
+            text = text.replace('data-width="1920" data-height="1080"', f'data-width="{w}" data-height="{h}"').replace("width: 1920px; height: 1080px", f"width: {w}px; height: {h}px")
+            with open(os.path.join(d, f), "w", encoding="utf-8") as fh:
+                fh.write(text)
+    port, page, errs = free_port(), browser.new_page(), []
+    log = open(os.path.join(tmp, "code-shapes.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}, stdout=log, stderr=subprocess.STDOUT)
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    try:
+        for _ in range(300):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        with urllib.request.urlopen(f"http://localhost:{port}/api/boot.js", timeout=5) as r:
+            at = re.search(r'"preview": ?"([^"]+)"', r.read().decode()).group(1)
+        for name, (w, h) in shapes.items():
+            page.set_viewport_size({"width": w, "height": h})
+            page.goto(f"{at}videos/code-{name}/index.html")
+            page.wait_for_function("window.__timelines && ['open', 'cols', 'cards'].every((x) => window.__timelines[x])", timeout=15000)
+            got = page.evaluate("() => { const r = document.querySelector('[data-composition-src] > [data-composition-id]'); return [r.dataset.shape, getComputedStyle(r).paddingTop, getComputedStyle(r.querySelector('h1')).fontSize] }")
+            want = [name, {"wide": "97px", "square": "97px", "tall": "307px", "portrait": "108px"}[name], "108px"]
+            wrong = page.evaluate(CODE_MOVES)
+            check(f"the same code fits a {name} frame, all through its moves", got == want and not wrong and not errs, json.dumps([got, wrong, errs])[:600])
+    finally:
+        page.close()
+        server.terminate(); server.wait(10); log.close()
+
+
 def the_chosen_scene(browser, tmp, env):
     """SP.context() and SP.film.scene() name the scene the person chose: in a film just made from a storyboard, where nothing plays yet,
     in one that plays, and after going from one film to another."""
@@ -4181,6 +4252,7 @@ def main():
             undo_on_a_hosted_one(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
             films_in_every_shape(browser, tmp, env)
+            a_code_film_in_every_shape(browser, tmp, env)
             the_chosen_scene(browser, tmp, env)
             changed_by_hand(browser, tmp, env)
             code_changed_by_hand(browser, tmp, env)

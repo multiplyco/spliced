@@ -223,16 +223,26 @@ A beat, compositions/<id>.html (start from compositions/open.html)
 - Everything goes inside <template>: its <style>, one root <div id="root" data-composition-id="<id>" data-width
   data-height> (the host's id), and its <script>. Style the root by #root. Only the template reaches the film.
 - The script, wrapped in (() => { ... })(), builds one paused GSAP timeline and registers it:
-  window.__timelines["<id>"] = tl. Times are seconds into the beat. Find the beat's own nodes from its root
-  (document.querySelector('#root[data-composition-id="<id>"]')), never by a bare id another beat may share.
+  window.__timelines["<id>"] = tl. Times are seconds into the beat. const root = Spliced.fit("<id>") gives the beat's
+  root: find its nodes from there (root.querySelector(".title")), never by a bare id another beat may share, nor by
+  '#root[...]' in a script (a render has no such id; in the <style> it works).
 - Every frame renders on its own: everything moves on the timeline (or, in frame code, from t). No Date.now(),
   unseeded Math.random(), setTimeout, requestAnimationFrame, or CSS animations and transitions that run by themselves.
 - Pictures, clips, models: files in the film folder (assets/...), named relative to index.html. No URLs.
 
-Layout
-- Spliced.frame(): the film's size, its safe area and its type floor, {w, h, vertical, safe: {top, right, bottom,
-  left}, minText} in pixels. Words stay inside the safe area; pictures may fill the whole frame.
-- No text is smaller than minText (4% of the short side: 43 px at 1080), labels, prices, timestamps and the words
+Layout: design the frame you were asked for, as boldly as you like, and measure it in the frame's own unit. The same code
+is then the film in every other shape.
+- Spliced.fit("<id>") puts the frame in the beat's CSS. var(--u) is one unit, the short side / 1080: think in pixels at
+  1080 and write calc(96 * var(--u)) for type, gaps, radii, columns (%, fr and em are fine too). A hairline can stay in px.
+- var(--safe) is the safe area as padding, --safe-top, --safe-right, --safe-bottom, --safe-left each side. Words stay inside
+  it; pictures may fill the whole frame.
+- Where a layout can't only scale, write one rule for it as you make the beat. data-shape on #root is wide, square,
+  portrait or tall:
+    #root[data-shape="tall"] .cols, #root[data-shape="portrait"] .cols { grid-template-columns: 1fr; }
+  Columns stack, a picture goes above its words, a row of cards becomes rows. A centred line needs no rule.
+- In the script: Spliced.frame() is {w, h, vertical, safe: {top, right, bottom, left}, minText, u, shape} in pixels, and a
+  move's distance is a share of the frame or units: x: ["w", 0.05], y: ["u", 40].
+- No text is smaller than minText (4% of the short side: 43 units), labels, prices, timestamps and the words
   inside a diagram or a screen included. Words that would need to be smaller aren't worth a place on screen: cut
   them, or give them a beat of their own.
 - 9:16 (a social cut): the app covers the top bar, the buttons down the right and the bottom third (its caption). Set
@@ -262,7 +272,7 @@ The kit
     M.change(tl, fromEl, toEl, at)              one view handing over to the next, in the profile's scene change
     M.idle(tl, els, at, until)                  held things float, never quite still
     M.at(role, t, start, seconds)               in frame code (canvas, 3D): the role's eased progress at t
-- Spliced.frame(): the film's size and safe area (Layout, above).
+- Spliced.fit("<id>"), Spliced.frame(): the frame, in CSS and in code (Layout, above).
 - Spliced.three(fn): the kit's 3D (film guide 3d).
 - Anything else code can draw (SVG, canvas, CSS, Lottie, video) is yours to write; keep its timing on the timeline.
 Then: film check <slug>, film render <slug> --beat <id>, film sheet <slug> --beat <id>, and mark the beat review."""

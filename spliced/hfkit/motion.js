@@ -12,6 +12,7 @@
 //   M.count(tl, "#stat", 42, 1.0, { suffix: "%" });
 //   M.camera(tl, "#shot", { scale: 1 }, { scale: 1.06 }, 0, 4);
 //   M.tween(tl, "#bar", { scaleX: 0 }, { scaleX: 1 }, 1.4, "emphasis");
+//   const root = Spliced.fit("open");                    // the beat's root, with the frame in its CSS: calc(96 * var(--u))
 //   el.textContent = Spliced.words("open.title", "One place");   // words the person can change in the app
 //   const k = M.at("camera", t, 0.5, 3);                 // in frame code (3D, canvas): eased 0..1 at time t
 //
@@ -27,7 +28,8 @@
   S.profile = P;
   S.look = P.look;
   /** The film's size, the part of it words may use, and the smallest type a phone reads at a glance:
-   * {w, h, vertical, safe: {top, right, bottom, left}, minText} in pixels (minText: 4% of the short side).
+   * {w, h, vertical, safe: {top, right, bottom, left}, minText, u, shape} in pixels (minText: 4% of the short side; u: one
+   * unit, the short side / 1080; shape: wide, square, portrait or tall).
    * On 9:16 the safe area keeps words clear of what social players draw over a film (the top bar, the buttons down
    * the right, the caption at the bottom). Pictures may fill the whole frame; words stay inside. */
   S.frame = () => {
@@ -42,7 +44,24 @@
       const m = Math.round(Math.min(w, h) * F.wide);
       safe = { top: m, right: m, bottom: m, left: m };
     }
-    return { w, h, vertical: h > w, safe, minText: Math.round(Math.min(w, h) * 0.04) };
+    return { w, h, vertical: h > w, safe, minText: Math.round(Math.min(w, h) * 0.04), u: Math.min(w, h) / 1080,
+      shape: h / w > 1.6 ? "tall" : h / w > 1.1 ? "portrait" : w / h > 1.1 ? "wide" : "square" };
+  };
+  /** A beat's root, by the beat's id, with the frame in its CSS, so the beat is laid out from the frame and fits every shape:
+   *   var(--u)       one unit: the short side / 1080. A size is calc(96 * var(--u)), never 96px
+   *   var(--safe)    the safe area as padding; --safe-top, --safe-right, --safe-bottom and --safe-left each alone
+   *   data-shape     wide, square, portrait or tall, for what can't only scale: #root[data-shape="tall"] .cols { ... }
+   * A beat that calls this says it fits every shape. */
+  S.fit = (id) => {
+    const root = [...document.querySelectorAll("[data-composition-id]")].find((e) => e.getAttribute("data-composition-id") === id);
+    if (!root) throw new Error(`Spliced.fit("${id}"): no beat has this id. It is the data-composition-id of the beat's root`);
+    const f = S.frame(), px = (n) => n + "px", sides = ["top", "right", "bottom", "left"];
+    root.style.setProperty("--u", px(f.u));
+    for (const s of sides) root.style.setProperty("--safe-" + s, px(f.safe[s]));
+    root.style.setProperty("--safe", sides.map((s) => px(f.safe[s])).join(" "));
+    // (the page's host and the beat's own #root are two elements: HyperFrames takes the id off the inner one in a render)
+    for (const el of [root, ...root.querySelectorAll(":scope > [data-hf-inner-root], :scope > [data-composition-id]")]) el.setAttribute("data-shape", f.shape);
+    return root;
   };
   /** A line of the film's own words, by name ("<beat>.<name>"). The person can change it in the app: theirs shows in place of
    * the text it was written over, until the text here is another one. A plain string: set it with textContent. */
@@ -61,7 +80,7 @@
   const size = (v) => {
     if (!Array.isArray(v)) return v;
     const f = frame();
-    return Math.round((v[0] === "w" ? f.w : f.h) * v[1] * 10) / 10;
+    return Math.round((v[0] === "w" ? f.w : v[0] === "u" ? Math.min(f.w, f.h) / 1080 : f.h) * v[1] * 10) / 10;
   };
   const sized = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, size(v)]));
 

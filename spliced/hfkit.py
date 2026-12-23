@@ -190,18 +190,26 @@ def starter_index(fmt, title, block, first="open", beats=None):
 """
 
 
-def starter_beat(fmt, first="open", heading="A first beat", line="Words arrive in the profile's own style."):
+def starter_beat(fmt, first="open", heading="A first beat", line="Words arrive in the profile's own style.", fit=True):
+    """A new film's beat. fit=False is the one an older Spliced wrote, sized for one frame (film._untouched_starter knows both)."""
     w, h = fmt.split("x")
+    short = int(min(w, h, key=int))
+    size = lambda share: f"calc({round(1080 * share)} * var(--u))" if fit else f"{round(short * share)}px"
+    pad = "var(--safe)" if fit else "0 9%"
+    root = f'Spliced.fit("{first}")' if fit else f"""document.querySelector('[data-composition-id="{first}"]')"""
+    note = """        /* Sizes are calc(<at 1080> * var(--u)), so the beat fits every shape. Where columns must stack:
+           #root[data-shape="tall"] .cols { grid-template-columns: 1fr; } */
+""" if fit else ""
     js = lambda s: json.dumps(" ".join(s.split()), ensure_ascii=False).replace("<", "\\u003c")
     return f"""<!doctype html>
 <html>
   <body>
     <template>
       <style>
-        #root {{ position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 9%;
+{note}        #root {{ position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: {pad};
                  box-sizing: border-box; background: var(--bg); color: var(--fg); font-family: var(--font); }}
-        #root h1 {{ font-size: {round(int(min(w, h, key=int)) * 0.1)}px; line-height: 1; margin: 0; letter-spacing: -0.03em; }}
-        #root p {{ font-size: {round(int(min(w, h, key=int)) * 0.035)}px; color: var(--muted); margin: 0.6em 0 0; }}
+        #root h1 {{ font-size: {size(0.1)}; line-height: 1; margin: 0; letter-spacing: -0.03em; }}
+        #root p {{ font-size: {size(0.04 if fit else 0.035)}; color: var(--muted); margin: 0.6em 0 0; }}
       </style>
       <div id="root" data-composition-id="{first}" data-width="{w}" data-height="{h}">
         <h1 id="title"></h1>
@@ -209,7 +217,7 @@ def starter_beat(fmt, first="open", heading="A first beat", line="Words arrive i
       </div>
       <script>
         (() => {{
-          const L = Spliced.look, M = Spliced.motion, root = document.querySelector('[data-composition-id="{first}"]');
+          const L = Spliced.look, M = Spliced.motion, root = {root};
           for (const [k, v] of Object.entries({{ bg: L.bg, fg: L.fg, muted: L.muted, accent: L.accent, font: L.font }})) root.style.setProperty("--" + k, v);
           root.querySelector("#title").textContent = Spliced.words("{first}.title", {js(heading)});
           root.querySelector("#line").textContent = Spliced.words("{first}.line", {js(line)});
@@ -378,3 +386,32 @@ def write(film_dir, profile, name="", fmt="1920x1080", title="", force=False, fi
 
 def has_kit(film_dir):
     return os.path.isfile(os.path.join(film_dir, "kit", "motion.js"))
+
+
+# ---------- a film that fits every shape ----------
+FITS = re.compile(r"\bSpliced\.fit\(\s*([\"'`])([a-z0-9][\w-]*)\1\s*\)")
+NOTES = re.compile(r"/\*.*?(?:\*/|\Z)|<!--.*?(?:-->|\Z)|(?<![:\w\"'`])//[^\n]*", re.S)
+SIZED = re.compile(r"(?<![\w-])((?:font-size|(?:min-|max-)?(?:width|height)|top|right|bottom|left|inset|gap|(?:row|column)-gap|flex-basis|grid-template(?:-columns|-rows)?|(?:margin|padding)(?:-\w+)?)"
+                   r"\s*:[^;{}\"'`]{0,200}?(?<![\w.])(\d{1,5})(?:\.\d+)?px)", re.I)
+HAIR = 8   # px: a line, a nudge
+
+
+def fitting(film_dir, comps):
+    """Which beats of a film written as code say they fit every shape, by calling Spliced.fit("<beat>"), and which of those still
+    have sizes typed for one frame: {beat: None (it doesn't say so) or [the sizes typed in px]}. comps: film.hf_compositions."""
+    out, home = {}, os.path.realpath(film_dir) + os.sep
+    for c in comps:
+        path = os.path.realpath(os.path.join(film_dir, c["src"]))
+        try:
+            code = NOTES.sub("", readfile.read_text(path)) if path.startswith(home) else ""
+        except (OSError, ValueError):
+            code = ""
+        says = any(m.group(2) == c["id"] for m in FITS.finditer(code))
+        out[c["id"]] = [" ".join(m.group(1).split()) for m in SIZED.finditer(code) if int(m.group(2)) > HAIR] if says else None
+    return out
+
+
+def typed_lines(found):
+    """What the check says about them: a line per beat that says it fits every shape and doesn't."""
+    return [f"  note {beat}: it calls Spliced.fit but has sizes in px ({', '.join(px[:3])}{', ...' if px[3:] else ''}), which stay as they are in another shape. "
+            "Write each as calc(<at 1080> * var(--u))" for beat, px in found.items() if px]

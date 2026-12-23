@@ -57,6 +57,17 @@ stays as it is, and **Reset** gives you the profile's own back.
 ⌘Z takes back colours, words and lengths in the order you changed them, and your AI is told what to keep. Spliced tells you when text gets
 hard to read on its background, and which scenes keep colours of their own.
 
+## Small fixes in Studio and small windows
+2026-12-22
+*Watching a film being made no longer slows Spliced down, and a small window shows everything.*
+
+While a film was being made, its page asked how it was going more and more often, until Spliced answered slowly. Now it
+asks about once a second, and stops when you leave the film. In a Spliced your team shares, a note you leave on the
+picture waits to be sent to your AI, as it should; before, it counted as sent already. Escape closes the menu under your
+name. In a small window the sidebar's rows keep their height, a storyboard scene's words and Add a reference are whole,
+the version stays inside its box with a sign when it is out of date, and the top rows of Assets and the Library are inside
+the window, with Add files and the "?".
+
 ## Change words and lengths in films written as code
 2026-12-22
 *The Words boxes and the scene edges now work in most new HyperFrames films too.*

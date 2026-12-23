@@ -989,6 +989,7 @@ function detail(main, slug) {
     if (run) banner.innerHTML = `<span class="dk-load"><img class="on-dark" src="brand/splice-loader-white.svg" alt=""><img class="on-light" src="brand/splice-loader-black.svg" alt=""></span><span><b>${esc(SP.Ai)} is ${j.request ? "changing" : "drafting"} this profile</b><small>${esc(j.request ? `“${j.request.split("\n").pop()}”` : j.activity || "Reading the sources")}</small></span>`;
     else if (wait) { banner.innerHTML = `${icon("info")}<span><b>${j.request ? "Your request is" : "The sources are"} waiting for ${esc(SP.ai)}</b><small>${j.request ? `“${esc(j.request.split("\n").pop())}”. ` : ""}Paste the line to ${esc(SP.ai)} and it picks it up.</small></span><button class="icon-btn sm" data-a="pickup" title="Copy the line that tells ${esc(SP.ai)} to draft this profile">${icon("copy")}Copy for ${esc(SP.ai)}</button>`;
       banner.querySelector('[data-a="pickup"]').onclick = () => CR.copy(`Run \`${SP.cmd("imports", "next")}\` and do what it prints.`, `Copied: paste it to ${SP.ai}`); }
+    clearTimeout(watchT);   // (asked twice at once: still one waiting)
     if (run || wait) watchT = setTimeout(watch, run ? 3000 : 15000);
     else if (j && j.status === "done" && banner.dataset.was === "run") { await load(); detail(main, slug); toast(`${p.name} is updated`); return; }
     banner.dataset.was = run ? "run" : wait ? "wait" : "";

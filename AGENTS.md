@@ -14,6 +14,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `spliced/analytics.py`, `web/analytics.js` | Usage analytics: off until the person chooses (the app asks once; Settings; `spliced analytics on`/`off`), names of views and commands only, queued beside the person's settings and sent to PostHog by the running server. A plug-in's `ANALYTICS` words the ask and adds its edition; with `"default": "on"` sharing is on until the person says no, and the app tells them once (`status.tell`) instead of asking. A no already given stays no. Also whether the daily update check may be counted (`count_on`) |
 | `spliced/doctor.py` | What this machine and project can do, and the next step. Also `/api/doctor`, which the app's Setup view (`web/setup.js`) shows |
 | `spliced/sessions.py` | What a Claude Code session in a project loads (`agents context`, names and counts from `~/.claude.json`, never a value) and lean film sessions (`agents install --lean`, written to `.claude/settings.local.json`, undone with `--lean off`) |
+| `spliced/limits.py` | What the person's AI may do when Spliced or a plug-in starts it (`fence`, `web`): the person's own choice per project folder, in `~/.config/spliced/limits.json`, changed only by their click (Settings, AI models, `/api/limits`). `lifted()` is what every session asks, `asked()` what the project's file asks for in vain; a plug-in names the switches it follows (`LIMITS`) |
 | `spliced/connect.py` | `spliced connect`: this project's MCP entry in a chat app's own settings (Claude desktop app, Cursor, Codex) |
 | `spliced/mcp_server.py` | The tools offered to an agent over MCP. Each one is a `spliced` command run as its own process |
 | `spliced/plugins.py` | What an installed package adds (entry points in the group `spliced.plugins`): commands, `/api/` routes, web files the page loads (`SP.slot`, `SP.view` with `home` and `top`, `SP.welcome`, `SP.toast`, `SP.allows`, `SP.filmBrief`, `SP.sidebarItem`, `KB.add` in `web/core.js` and `keys.js`), MCP tools, doctor rows, lines in AGENTS.md, a way to start a film, the environment commands run in, what may be used here (`allows`: stock, a generated voice, a person's own service keys, whether prices are said) and how a refusal is worded (`refused`), a hook after each render (`rendered`), providers for `spliced make` and their order, a check before each one is used and word of what was made (`MAKE_PROVIDERS`, `make_order`, `before_make`, `made`), and its own list in What's new (`web/changelog.js`). `docs/plugins.md` is the developer's page |
@@ -213,7 +214,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 - **A new command for agents gets an MCP tool too**, as a thin wrapper in `mcp_server.py` that runs the command.
   No logic lives only in the server, and nothing but protocol messages may reach its stdout.
 - **An agent is the user's.** Spliced starts one only when the project asks (`runners.py`), fenced in unless
-  the project asks otherwise.
+  the person turned that off themselves (`limits.py`): nothing in a project, no command and no environment variable does.
 - **Heavy packages stay out of the core.** `cli.py`, the server and the state engine are standard library only.
   A pipeline that needs numpy, librosa or the like declares it in its own `# /// script` header and is run with `uv run`.
 - **Check before you say it works:** `python3 -m unittest discover tests` and `uv run tests/smoke.py`. A change
@@ -277,7 +278,7 @@ for who wrote it, true from a command or a request with the run key (`film.wrote
 
 **Switched off when hosted**, each with a short JSON answer (403, `{"error": "...", "hosted": true}`, `hosted.OFF`):
 `/api/pick-folder`, `/api/reveal`, `/api/projects/new`, `/api/projects/open`, `/api/connect`, `/api/fonts` (this
-machine's font families; Google Fonts still work), `/api/link-signin`. `plugins.allows("folder")` and `"finder"` are
+machine's font families; Google Fonts still work), `/api/link-signin`, `/api/limits` (an AI's limits are always on). `plugins.allows("folder")` and `"finder"` are
 `False` (skills from this computer's folders, Open the film's folder, Show in Finder). The doctor leaves out what
 belongs to a person's computer: chat apps, lean Claude Code sessions, the app's code folders and the GitHub sign-in.
 The page is told (`/api/info` and `/api/boot.js` say `"hosted": true`, `SP.hosted`) and hides those controls: Show

@@ -113,7 +113,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "limits.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -123,6 +123,7 @@ import hand
 import importer
 import uploads
 import stock
+import limits
 import runners
 import plugins
 import bring
@@ -426,6 +427,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, {"keys": apikeys.status()})
         if url.path == "/api/link-signin":  # whether links that need a sign-in may use a browser's (signin.py): off unless the person chose one
             return self._json(200, signin.status())
+        if url.path == "/api/limits":  # what the person's AI is kept from in this project (limits.py)
+            return self._json(200, limits.status())
         if url.path == "/api/analytics":  # whether usage is shared from here (analytics.py): off until the person chooses
             return self._json(200, analytics.status(paths.CONFIG))
         if url.path == "/api/doctor":  # what this machine and project can do now (the Setup view; spliced doctor)
@@ -1129,6 +1132,21 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             elif isinstance(body, dict) and body.get("told") is True:
                 analytics.told()
             return self._json(200, analytics.status(paths.CONFIG))
+        if self.path == "/api/limits":
+            # Settings, AI models: {switch: "fence" | "web", lifted: true | false}, for this project, kept with the person's own settings
+            if not person.clicked(self):
+                return self._json(403, {"error": "Only the person changes what their AI may do, in Settings, AI models"})
+            body = body if isinstance(body, dict) else {}
+            if body.get("lifted") is not False and not person.clicked(self, sure=True):   # (off again is always let through)
+                return self._json(403, {"error": "Spliced couldn't tell that this came from your own browser on this computer, so nothing changed. Try again, or from another browser."})
+            try:
+                with LOCK:
+                    limits.choose(body.get("switch"), body.get("lifted"))
+                if body["switch"] == "fence" and not body["lifted"]:
+                    importer.stop_free()
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            return self._json(200, limits.status())
         if self.path == "/api/link-signin":
             # Settings, Links: {browser: "chrome"} turns a browser's sign-in on for links that need one, {browser: "off"} turns it off.
             # The person's own choice on this machine (~/.config/spliced/settings.json), never a project's.

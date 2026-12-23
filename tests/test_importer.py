@@ -84,7 +84,7 @@ class Jobs(unittest.TestCase):
                 json.dump(cfg, f)
             self.assertEqual(self.py("print(repr(runners.called()))"), called, f"one short line, with no markup in it: {given!r}"[:90])
 
-    def test_a_headless_session_is_fenced_in_unless_bypass_is_asked_for(self):
+    def test_a_headless_session_is_fenced_in(self):
         fenced = json.loads(self.py("print(json.dumps(runners.argv('the prompt')))", SPLICED_RUNNER="claude"))
         self.assertEqual(fenced[:3], ["claude", "-p", "the prompt"])
         self.assertNotIn("bypassPermissions", fenced)
@@ -93,8 +93,8 @@ class Jobs(unittest.TestCase):
         self.assertIn("Bash(spliced library:*)", allowed)
         self.assertIn("Bash(spliced uploads:*)", allowed)
         self.assertFalse([a for a in allowed if a in ("Bash", "Bash(*)", "WebFetch")], "no open-ended shell")
-        free = json.loads(self.py("print(json.dumps(runners.argv('p')))", SPLICED_RUNNER="claude", SPLICED_PERMISSIONS="bypass"))
-        self.assertEqual(free[free.index("--permission-mode") + 1], "bypassPermissions")
+        free = json.loads(self.py("import limits; limits.lifted = lambda *a: True; print(json.dumps(runners.argv('p')))", SPLICED_RUNNER="claude"))
+        self.assertEqual(free[free.index("--permission-mode") + 1], "bypassPermissions", "the person's own choice (test_limits.py)")
         self.assertNotIn("--allowedTools", free)
 
     # ---- no runner: the job waits for the person's own AI

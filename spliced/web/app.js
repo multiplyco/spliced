@@ -2582,6 +2582,63 @@ function renameFilm(slug, title, after) {
   $('[data-a="no"]', sheet).onclick = close;
   go.onclick = save;
 }
+// the same film in another shape, as a copy (shapes.py): pick one, name it, and the copy opens. This film is only read
+const SHAPE_NAMES = { wide: ["Wide", "16:9"], tall: ["Tall", "9:16"], square: ["Square", "1:1"], portrait: ["Portrait", "4:5"] };
+let shapeSheet = null;
+async function anotherShape(slug) {
+  if (shapeSheet) return;
+  let o;
+  try { const r = await fetch(`/api/productions/${encodeURIComponent(slug)}/shapes`); o = await r.json(); if (!r.ok) throw new Error(o.error); }
+  catch (e) { toast(`Couldn't make a copy: ${e.message}`, 5000, null, "error"); return; }
+  if (shapeSheet) return;
+  let pick = o.own === "wide" ? "tall" : "wide", named = false;
+  const of = (id) => o.shapes.find((x) => x.id === id);
+  const sheet = shapeSheet = h(`<div class="imp-scrim ml shp"><div class="imp-sheet lb-sheet ml-sheet" role="dialog" aria-label="Make another shape">
+    <div class="imp-head"><h2>Make another shape</h2></div>
+    <p class="del-say">${o.code ? `A copy of this film, for another shape. Its layout is in its code, so ${esc(SP.ai)} fits the copy to the new shape: what to ask for is ready to copy.` : "A copy of this film, laid out again for another shape."} This film stays as it is.</p>
+    <div class="shp-row" role="radiogroup" aria-label="Shape">${o.shapes.map((x) => { const [name, ratio] = SHAPE_NAMES[x.id];
+      return `<button role="radio" data-tip-hover data-shape="${x.id}" ${x.own ? "disabled" : ""} title="${x.own ? "This film's own shape" : `${name}, ${x.width} by ${x.height} pixels`}"><span class="shp-box"><i style="aspect-ratio:${x.width}/${x.height};${x.width > x.height ? "width:100%" : "height:100%"}"></i></span><b>${name}</b><span>${x.own ? "This film" : ratio}</span></button>`; }).join("")}</div>
+    <label class="shp-name"><span>Title</span><input class="ren-in" type="text" maxlength="120" title="What the copy is called. You can rename it later" aria-label="The copy's title" spellcheck="false"></label>
+    <div class="imp-foot"><span class="imp-hint">${esc(o.no || `Takes ${o.size} on disk`)}</span><button class="lb-btn" data-a="no" title="Make no copy (Esc)">Cancel</button>
+      <button class="lb-btn primary" data-a="go" ${o.no ? "disabled" : ""} title="${o.no ? "There is no room for a copy" : "Make the copy and open it (Enter)"}">Make the copy</button></div></div></div>`);
+  document.body.append(sheet);
+  requestAnimationFrame(() => sheet.classList.add("in"));
+  const inp = $(".ren-in", sheet), go = $('[data-a="go"]', sheet), radios = [...sheet.querySelectorAll("[data-shape]")];
+  const choose = (id, focus) => {
+    pick = id; if (!named) inp.value = of(id).title;
+    for (const b of radios) { const on = b.dataset.shape === id; b.setAttribute("aria-checked", on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
+  };
+  inp.oninput = () => { named = !!inp.value.trim(); };
+  choose(pick, true);
+  const close = () => { if (shapeSheet !== sheet) return; shapeSheet = null; stay(); document.removeEventListener("keydown", key, true); sheet.classList.remove("in"); setTimeout(() => sheet.remove(), 180); };
+  const make = async () => {
+    if (go.disabled) return;
+    go.disabled = true; go.textContent = "Copying…";
+    let r, j;
+    try { r = await fetch("/api/productions", { method: "POST", body: JSON.stringify({ from: slug, shape: pick, title: inp.value.trim() }) }); j = await r.json(); }
+    catch (e) { r = null; j = { error: e.message }; }
+    if (!r?.ok) { go.disabled = false; go.textContent = "Make the copy"; toast(`Couldn't make a copy: ${j.error}`, 6000, null, "error"); return; }
+    const here = shapeSheet === sheet;   // (closed meanwhile: the copy is made, and is one click away)
+    close();
+    prodTitles[j.slug] = j.title;
+    await loadOwn(true);
+    const open = () => { location.hash = `#/studio/${j.slug}`; };
+    if (here) open();
+    toast(j.made_from?.waits ? `${j.title} is made. Ask ${SP.ai} to fit it to its new shape` : `${j.title} is made. Look through each scene before you use it`, 5000, here ? null : [{ label: "Open", run: open }], "done");
+  };
+  const key = (e) => {
+    const at = radios.indexOf(e.target), step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (at >= 0 && step) { e.preventDefault(); const on = radios.filter((b) => !b.disabled); choose(on[(on.indexOf(e.target) + step + on.length) % on.length].dataset.shape, true); }
+    else if (e.key === "Enter" && !e.isComposing && (e.target === inp || at >= 0)) { e.preventDefault(); make(); }
+    e.stopPropagation();
+  };
+  const stay = onLeave(close); document.addEventListener("keydown", key, true);
+  for (const b of radios) b.onclick = () => choose(b.dataset.shape);
+  sheet.onmousedown = (e) => { if (e.target === sheet) close(); };
+  $('[data-a="no"]', sheet).onclick = close;
+  go.onclick = make;
+}
 function deleteFilm(slug, title, after) {
   if (delSheet) return;
   const sheet = delSheet = h(`<div class="imp-scrim ml del"><div class="imp-sheet lb-sheet ml-sheet" role="alertdialog" aria-label="Delete the film">
@@ -2635,7 +2692,7 @@ const build = window.BuildView({ h, esc, $, tsf, toast, thumb, BY_KEY, fileUrl, 
 // the film screen (filmview.js): #/studio/<slug>. An old #/classic/<slug> address opens it too
 window.FilmView = window.FilmScreen({ h, esc, $, tsf, toast, copy: (t, m) => copy(t, m), BY_KEY, FILMS, fileUrl, stampAt, menu: (...a) => menu(...a),
   sceneBrief: (s) => window.Profiles.briefFor("scene", "", (v) => sceneBrief(s, v)), collections: () => state.collections, deleteFilm: (slug, title) => deleteFilm(slug, title),
-  renameFilm: (slug, title) => renameFilm(slug, title), titled: (slug, title) => { prodTitles[slug] = title; paintTabs(); } });
+  anotherShape: (slug) => anotherShape(slug), renameFilm: (slug, title) => renameFilm(slug, title), titled: (slug, title) => { prodTitles[slug] = title; paintTabs(); } });
 
 /* ---------- the command palette (palette.js): every action and every place ---------- */
 function paintNavCounts() { paintCollections(); }   // (no counts in the sidebar: the collections only)

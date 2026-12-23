@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Make the same film in another shape
 Change a film's colours and typefaces yourself
 Change words and lengths in films written as code
 Change words and scene lengths yourself
@@ -36,6 +37,15 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Make the same film in another shape
+2026-12-23
+*A copy of a film in tall, square, portrait or wide, from the film's ⋯ menu.*
+
+**Make another shape…**, in an open HyperFrames film's ⋯ menu, copies the film into the shape you pick. The copy keeps the words, times,
+colours, sounds and what you changed by hand, and the film you started from stays as it is. A film made from a plan is laid out for the
+new shape at once. A film written as code keeps its old layout until your AI has fitted it: the line over the picture says so, and
+**Copy the request** has what to ask for.
 
 ## Tall, square and portrait films fit their frame
 2026-12-23

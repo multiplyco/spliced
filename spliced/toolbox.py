@@ -67,6 +67,8 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
   GET  /api/productions/<slug>/making   how far a film being made has come, also before there is one
   POST /api/productions/<slug>/hand {scene, field, was, to} | {scene, dur, was} | {look, was, to, more?}
        | {undo: true} | {redo: true} | {all: [those, in order]} as the page closes   (hand.py)
+  POST /api/productions {from, shape, title?}   the same film in another shape, as a copy (spliced film shape)
+  GET  /api/productions/<slug>/shapes   the shapes it can have, and what a copy takes on disk
   POST /api/productions/<slug>/rename {title}   another title for a film (spliced film rename)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
   POST /api/assets/upload (raw file; X-Filename, X-Film, X-Kind for a sound: music|effect)   the person's own files into a film
@@ -119,6 +121,7 @@ PY_AT_START = _mtimes(PY_FILES)
 import paths
 import toolbox_state as ts
 import film
+import shapes
 import hand
 import importer
 import uploads
@@ -495,6 +498,14 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, film.making(m.group(1)))
             except KeyError as e:
                 return self._json(404, {"error": str(e).strip("'\"")})
+        m = re.fullmatch(r"/api/productions/([\w.-]+)/shapes", url.path)
+        if m:   # the shapes a film can be copied in, and what a copy takes on disk (shapes.py)
+            try:
+                return self._json(200, shapes.options(m.group(1)))
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
+            except (ValueError, OSError) as e:
+                return self._json(400, {"error": str(e)})
         m = re.fullmatch(r"/api/productions/([\w.-]+)/export", url.path)
         if m:   # what the Export sheet shows (film.export_info): the sizes, the length, whether the render on screen will do
             try:
@@ -1019,6 +1030,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     return self._json(200, film.move_film(fm.group(1), str(body.get("folder") or "")))
             except (KeyError, ValueError, FileExistsError, OSError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
+        if urlsplit(self.path).path == "/api/productions" and isinstance(body, dict) and "from" in body:
+            # Copy a film into another shape: {from, shape, title?} (shapes.py). Outside the lock: a film with big clips takes a while,
+            # and one that changes meanwhile is seen.
+            try:
+                paths.reload_folders()
+                return self._json(200, shapes.another(body["from"], body.get("shape"), body.get("title")))
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
         if urlsplit(self.path).path == "/api/productions":
             # Start a film from a board: {slug, board, items, profile, folder?, style?, brief?, unique?}.
             try:

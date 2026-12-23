@@ -412,6 +412,13 @@ def film_rename(a):
     return text(*run("film", "rename", need(a, "film", SLUG), need(a, "title")))
 
 
+def film_shape(a):
+    for k in ("film", "shape", "title"):
+        if a.get(k) is not None and not isinstance(a[k], str):
+            raise Bad(f"`{k}` should be text, got {a[k]!r}")
+    return text(*run("film", "shape", need(a, "film", SLUG), need(a, "shape", "wide|tall|square|portrait"), *(["--title", a["title"]] if a.get("title") else [])))
+
+
 def reference_restore(a):
     return text(*run("reference", "restore", need(a, "film", r"[a-z0-9]+(-[a-z0-9]+)*", "a removed film's slug")))
 
@@ -637,6 +644,10 @@ TOOLS = [
         "use": BOOL}, ["film", "scene"])),
     ("film_rename", film_rename, "Give a film another title, as the app shows it. Its folder and name stay.",
      S({"film": {"type": "string", "description": "The film's name, as film list shows it"}, "title": {"type": "string", "description": "The new title"}}, ["film", "title"])),
+    ("film_shape", film_shape, "Copy a HyperFrames film into another shape (wide 16:9, tall 9:16, square 1:1, portrait 4:5), when the person asks for one. The film itself stays as it is. "
+     "One made from a plan is laid out again at once; one written as code keeps its old layout until you fit it, and the answer says how.",
+     S({"film": {"type": "string", "description": "The film's name, as film list shows it"}, "shape": {"type": "string", "enum": ["wide", "tall", "square", "portrait"]},
+        "title": {"type": "string", "description": "The copy's title (default: the film's, and the shape)"}}, ["film", "shape"])),
     ("film_delete", film_delete, "Delete a film: its folder, assets, renders and versions, and its storyboard, go to the project's trash (trash_restore puts them back). First call with confirm false and tell the "
      "person what goes. With confirm true Spliced asks the person, on a card in the app, and deletes it only after their click. Several things at once: use delete.",
      S({"film": {"type": "string", "description": "The film's name, as film list shows it"},
@@ -790,7 +801,7 @@ TOOLS = [
 # its `action` (profile, folders, imports, a render's status) counts as a write.
 READ_ONLY = {"make_list", "project_info", "library_search", "library_scene", "board_read", "collection_read", "film_status", "film_context",
              "film_check", "film_guide", "film_notes", "film_sheet", "film_model", "agents_context", "trash"}
-ADDS_ONLY = {"make", "make_file", "show_in_app", "film_new", "film_render", "reference_add", "reference_restore", "trash_restore", "import_folder", "library_build"}  # changes nothing already there
+ADDS_ONLY = {"make", "make_file", "show_in_app", "film_new", "film_shape", "film_render", "reference_add", "reference_restore", "trash_restore", "import_folder", "library_build"}  # changes nothing already there
 ONLINE = {"reference_add", "profile", "film_kit", "make"}   # may reach the web: downloads, a website read, packages installed
 
 

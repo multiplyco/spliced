@@ -71,6 +71,7 @@ import hosted
 import paths
 import plugins
 import profiles
+import shapes
 
 ROOT = paths.ROOT
 FILMS_DIR = paths.FILMS
@@ -520,13 +521,15 @@ def hf_film(slug):
                     renders.append(r)
     renders.sort(key=lambda r: r["mtime"], reverse=True)
     acts(beats)
+    made_from = shapes.state(d, slug, review, beats, html, spec is not None)
     return {
         "slug": slug, "engine": "hyperframes", "title": review.get("title") or fm.get("title") or slug.replace("-", " ").capitalize(),
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
-        "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [own])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": fm.get("board", ""), "composition": "main", "duration": duration,
+        "format": (own if own and spec is None else (re.match(r"\d+x\d+", fm.get("format", "")) or [own])[0]), "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": fm.get("board", ""), "composition": "main", "duration": duration,
         "beats": beats, "renders": renders, "editable": True, "review_file": rel(os.path.join(d, "review.json")), "code_t": code_t,
         "brief": brief or {},   # BRIEF.md's front matter, when the film has one
         **({"hand": by_hand} if by_hand else {}),
+        **({"made_from": made_from} if made_from else {}),   # a copy in another shape (shapes.py)
         "warnings": ([] if comps else ["no frames yet: build them from BRIEF.md"])
                     + (["words.json can't be read, so words changed by hand may not show: mend it, or move it away"] if handcode.said(d, unread=False) is False else [])
                     + ([hfkit.THEME_BAD] if spec is None and hfkit.has_kit(d) and hfkit.theme(d, unread=False) is False else [])
@@ -2092,6 +2095,12 @@ def board_beats(items):
     return out
 
 
+def taken(slug):
+    """Is there a film of this name, in either engine?"""
+    return (os.path.exists(os.path.join(_film_dir(slug), "storyboard.json"))
+            or any(os.path.exists(os.path.join(hf_dir(slug), f)) for f in ("index.html", "film.json", "STORYBOARD.md")))
+
+
 def new_from_board(slug, board_name, items=None, profile=None, folder=None, style=None, brief=None, unique=False):
     """Start a film from a board, with the project's engine. Its folder: the one given, else the board's, else the one
     work here belongs in. unique: take the next free name (<slug>-2) rather than refuse a taken one (the app's Build the
@@ -2102,8 +2111,6 @@ def new_from_board(slug, board_name, items=None, profile=None, folder=None, styl
     if folder not in (None, "") and paths.clean_folder(folder) not in paths.FOLDER_NAMES:
         raise ValueError(f"no folder called {folder!r} ({', '.join(sorted(paths.FOLDER_NAMES)) or f'the project has none: {paths.CLI} folders add <folder>'})")
     hyper = paths.ENGINE == "hyperframes"
-    taken = lambda x: (os.path.exists(os.path.join(_film_dir(x), "storyboard.json"))
-                       or any(os.path.exists(os.path.join(hf_dir(x), f)) for f in ("index.html", "film.json", "STORYBOARD.md")))
     if unique:
         base, n = slug, 2
         while taken(slug):
@@ -2399,6 +2406,19 @@ def cmd_rename(a):
     except (KeyError, ValueError) as e:
         sys.exit(str(e).strip("'\""))
     print(f"{r['before']} is now {r['title']} ({r['slug']}: the folder keeps its name)")
+
+
+def cmd_shape(a):
+    try:
+        p = shapes.another(a.slug, a.shape, a.title)
+    except (KeyError, ValueError) as e:
+        sys.exit(str(e).strip("'\"") + ".")
+    m = p["made_from"]
+    print(f"Made {p['title']} ({p['slug']}) in {p['dir']}: a copy of {a.slug}, {m['to']}. {a.slug} is as it was.")
+    if m["ask"]:
+        print("Its layout is in its code, so it isn't fitted to the new shape yet:\n\n" + m["ask"])
+    if not m["waits"]:
+        print("Look through each scene before it is used: the layout is new.")
 
 
 def cmd_delete(a):
@@ -2835,6 +2855,8 @@ def cmd_status(a):
         print(f"  Read the profile before building: {paths.CLI} profile show {p['style']}")
     for line in plugins.film_lines(p):   # what installed plug-ins say about the film
         print(line)
+    for line in shapes.lines(p):
+        print(line)
     for w in p["warnings"]:
         print(f"! {w}")
     for line in hand.lines(p):
@@ -3079,6 +3101,7 @@ def context(slug, limit=CONTEXT_LIMIT):
     else:
         L.append("Profile: " + ("none, the references recreated as they are" if style == "none" else "the project default"))
     L += plugins.film_lines(p)   # what installed plug-ins say about the film
+    L += shapes.lines(p)
     if p["engine"] == "remotion":
         L.append(f"Motion profile: {p.get('profile') or '-'}  (moves come from motion('{p.get('profile')}'); {cli} motion checks it)")
     rs = p.get("renders") or []
@@ -4524,6 +4547,8 @@ def main():
     s.add_argument("slug"); s.add_argument("folder"); s.set_defaults(fn=cmd_move)
     s = sub.add_parser("rename", help="give a film another title (its folder and slug stay)")
     s.add_argument("slug"); s.add_argument("title"); s.set_defaults(fn=cmd_rename)
+    s = sub.add_parser("shape", help="copy a HyperFrames film into another shape: wide, tall, square or portrait (the film itself stays as it is)")
+    s.add_argument("slug"); s.add_argument("shape", choices=list(shapes.SHAPES)); s.add_argument("--title", help="the copy's title (default: the film's, and the shape)"); s.set_defaults(fn=cmd_shape)
     s = sub.add_parser("delete", help="move a film to the project's trash, once the person says yes: its folder, assets, renders and versions (--dry-run says what)")
     s.add_argument("slug"); s.add_argument("--dry-run", action="store_true"); s.set_defaults(fn=cmd_delete)
     s = sub.add_parser("mark", help="set a beat's status; approved locks the scene (the person's), any other unlocks it")

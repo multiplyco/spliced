@@ -32,6 +32,15 @@ The **⋯** on a film's picture opens it, renames it, shows its render or its fo
 
 **Rename…**, there and in an open film's ⋯ menu (or a double-click on the film's tab at the top), changes the film's title: <kbd>Enter</kbd> saves, <kbd>Esc</kbd> keeps the old one. The film's folder keeps its name, so nothing that points at it breaks. `spliced film rename <film> "<title>"` does the same.
 
+**Make another shape…**, in an open film's ⋯ menu, copies a HyperFrames film into another shape: wide (16:9), tall (9:16), square (1:1) or portrait (4:5). Pick the shape, change the title if you like, and press **Make the copy**. The copy opens as a film of its own, with **Made from** and the first film's name over the picture. The film you started from stays as it is, and a later change to one doesn't reach the other.
+
+- The copy has the film's words, times, colours, sounds, borrowed scenes and the changes you made by hand. It starts with no notes, locks, approvals or renders.
+- A film made from a plan is laid out for the new shape at once. Look through each scene before you use it. A scene in it that is written as code is still the AI's to fit, and the line over the picture says so.
+- A film written as code keeps its old layout until your AI has fitted it. The line says **Still wide**, and **Copy the request** copies what to ask for. The line goes back to **Made from** once the film's pages have the new size.
+- The copy has its own files, so it takes as much room as the film without its renders. The sheet says how much, and says so when the disk hasn't got it: Spliced leaves a twentieth of the disk free, at least 2 GB and at most 10 GB.
+
+`spliced film shape <film> tall` does the same (`--title` names the copy). A Remotion film and a film made as a cut can't be copied this way.
+
 **Delete film…**, there and in an open film's ⋯ menu, asks first, then moves the film, its renders, its versions and its storyboard to the project's [trash](trash.md). Its scenes leave your collections and moments. **Undo** on the message that follows, or **Restore** in Settings, Trash, puts all of it back. A Remotion film's lines in `remotion/src/Root.tsx` are taken out and put back with it, and a film whose code another film uses is not deleted.
 
 ## A film, open

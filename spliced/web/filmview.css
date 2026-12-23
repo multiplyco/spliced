@@ -176,6 +176,12 @@ html:not(.dark) .fv-cell:not(.none), html:not(.dark) .fv-bed { box-shadow: inset
 @media (prefers-reduced-motion: reduce) { .fv-stage.sizing .fv-film, .fv-stage.sizing .fv-ref { transition: none; } }
 .fv-ptop { flex: none; height: 0; }
 .fv-stage.pane .fv-ptop { height: 26px; }
+.fv-from { position: absolute; top: 5px; left: 24px; right: 24px; display: flex; align-items: center; justify-content: center; gap: 8px; height: 20px; font-size: 12.5px; color: var(--splice-text-tertiary); white-space: nowrap; }
+.fv-from > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fv-from a { color: var(--splice-text-secondary, var(--splice-text)); text-decoration: underline; text-underline-offset: 3px; }
+.fv-from a:hover { color: var(--splice-text); }
+.fv-from button { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--splice-bg-hover); color: var(--splice-text); font: 500 12px/1 var(--sans); cursor: pointer; }
+.fv-from button .i { width: 13px; height: 13px; }
 .fv-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 60px rgb(0 0 0 / 0.45); }
 .fv-film .fv-frame { aspect-ratio: var(--ar, 16 / 9); }
 .fv-ref .fv-frame { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 60px rgb(0 0 0 / 0.45); }
@@ -257,6 +263,7 @@ html:not(.dark) .fv-frame { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 14px 36px
 .fv-borrows-none .linkish { color: #ccc; }
 
 /* the transport, right under the film: play, the time, the version, then what is on, the reference, sound, full screen, more */
+.fv-stage:not(.pane) .fv-tr { align-self: center; box-sizing: border-box; width: max(100% + 12px, 340px); }   /* (a tall film is narrower than its controls) */
 .fv-tr { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; margin: 6px -6px 0; }
 .fv-tr .icon-btn.sq { width: 28px; height: 28px; border-radius: 8px; color: var(--splice-text-tertiary); }
 .fv-tr .icon-btn.sq:hover { color: var(--splice-text); background: var(--splice-bg-hover); }

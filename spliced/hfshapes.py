@@ -62,6 +62,14 @@ def _bring(src, dst):
     return dst
 
 
+def _why(e, film_dir):
+    """What stopped the copy, by the file's name."""
+    if isinstance(e, shutil.Error):   # (copytree's list of what it couldn't take: the file, where to, and why)
+        src, _, why = e.args[0][0]
+        return why if not why.startswith("[Errno") else f"{os.path.relpath(src, film_dir)} can't be read"
+    return (e.strerror or str(e)).lower() if e.errno else str(e)
+
+
 def _copy(film_dir, to):
     home = os.path.realpath(film_dir)
 
@@ -94,7 +102,7 @@ def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run):
         try:
             _copy(film_dir, copy)
         except (OSError, shutil.Error) as e:
-            raise NoMeasure(f"the film couldn't be copied to try its shapes ({(getattr(e, 'strerror', None) or 'some of its files could not be read').lower()})") from e
+            raise NoMeasure(f"the film couldn't be copied to try its shapes: {_why(e, film_dir)}") from e
         def look(shape, frame):
             for p, code in pages.items():
                 code = framed(code, size, frame)

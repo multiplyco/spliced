@@ -13,6 +13,7 @@ import time
 import unittest
 
 import support
+from test_plugins import GOOD, environ
 
 sys.path.insert(0, support.TOOLS)
 import hfkit
@@ -200,6 +201,26 @@ class Command(unittest.TestCase):
             self.assertGreaterEqual(x["ours"], 1)
             self.assertFalse({"renders", "up"} & set(x["files"]))
             self.assertFalse(os.path.realpath(x["cwd"]).startswith(os.path.realpath(self.root)) or os.path.exists(x["cwd"]), "outside the project, and gone")
+
+    def test_a_file_that_cant_be_taken_is_named(self):
+        """Where a project's links may not lead out of it (bounds.py), a linked file isn't read through its link; elsewhere it is followed."""
+        there, here = os.path.join(self.out, "elsewhere.png"), os.path.join(self.film, "assets", "shot.png")
+        os.makedirs(os.path.dirname(here), exist_ok=True)
+        with open(there, "wb") as f:
+            f.write(b"a picture")
+        os.symlink(there, here)
+        for says, extra in ((True, {"STANDIN_LINKS_OUT": "no"}), (False, {})):
+            r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "film", "check", "tour", "--shapes"], capture_output=True, text=True,
+                               timeout=60, env=environ(GOOD, SPLICED_OFFLINE="1", HYPERFRAMES_CLI=self.bin, HF_LOG=self.log, **extra))
+            self.assertEqual(("NOT measured in every shape: the film couldn't be copied to try its shapes: " in r.stdout, "shot.png leads outside this project" in r.stdout), (says, says), r.stdout + r.stderr)
+            self.assertEqual(len(self.asked()), 0 if says else 4)
+        os.remove(here)
+        with open(here, "wb") as f:
+            f.write(b"a picture")
+        os.chmod(here, 0)
+        self.addCleanup(os.chmod, here, 0o600)
+        if not os.access(here, os.R_OK):   # (root reads anything)
+            self.assertIn("to try its shapes: assets/shot.png can't be read", self.check("--shapes")[1])
 
     def test_a_film_for_one_shape_is_left_alone(self):
         self.for_one_shape("open", "end")

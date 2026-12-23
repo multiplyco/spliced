@@ -260,6 +260,8 @@ html:not(.dark) .imp-scrim.nf, html:not(.dark) .imp-scrim.ml { background: rgba(
 
 /* ---------- the Library feed: search, Filter, Sort and Add reference in the heading; the filters in force under it ---------- */
 .view-head.lh .lb-q { width: 280px; }
+.view-head.lh .lb-q { min-width: 110px; }
+.view-head.lh .lb-q input { min-width: 0; }   /* (in a narrow window the search gives way, so the rest of the row stays inside) */
 .view-head.lh .lb-q input::-webkit-search-cancel-button { display: none; }
 body.detail-open .view-head.lh .lb-q { width: 190px; }
 body.detail-open .view-head.lh { gap: 4px; }

@@ -113,7 +113,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "asks.py", "person.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -1276,8 +1276,14 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         tm = re.fullmatch(r"/api/trash/([\w.-]+)/restore", urlsplit(self.path).path)
         if tm:   # one thing out of the trash and back where it was (trash.restore)
             try:
+                e, by = trash.entry(tm.group(1)), self._by(body, "browser")
+                if e and e["kind"] in trash.SWAPPED:   # (never the state's, and the plug-in may hold a lock of its own around it: without LOCK)
+                    r = trash.put_right(e["id"], None, None, by=by)
+                    with LOCK:
+                        publish({"type": "restored", "kind": r["kind"], "name": r["name"]})
+                    return self._json(200, {**r, "trash": trash.listing()})
                 with LOCK:
-                    return self._json(200, {**self._restore(tm.group(1), self._by(body, "browser")), "trash": trash.listing()})
+                    return self._json(200, {**self._restore(tm.group(1), by), "trash": trash.listing()})
             except (KeyError, ValueError, OSError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         if urlsplit(self.path).path == "/api/trash/empty":   # for good: the person's own click only, and only what they were shown

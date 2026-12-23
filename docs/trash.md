@@ -26,6 +26,10 @@ This covers what an AI deletes through Spliced. An AI that can run any command o
 
 Your storyboards and collections are in one file, `library/state.json`, and the list of uploads is in another. If an edit, by an AI, a program or you, takes some of them out, Spliced keeps what was lost in the trash as one thing, such as "3 storyboards, as before an edit". It notices while it is open, and when it starts. **Restore** puts them back.
 
+## If a plug-in replaces a file
+
+A [plug-in](plugins.md) that replaces a file or settings of yours can keep yours in the trash first. The list calls it a replaced file, or replaced settings. **Restore** swaps the two: yours goes back, and what was there goes to the trash, so **Undo** swaps them again. If the plug-in is gone, or the place isn't its own any more, it stays in the trash, and Spliced says which folder the kept file is in.
+
 ## Put something back
 
 - **Undo**, on the message after you delete something.
@@ -35,12 +39,14 @@ A film comes back with its storyboard, its renders, its versions and its places 
 
 A restore that can't be finished, because the disk is full or a folder is locked, loses nothing: Spliced says what went wrong, and restoring again carries on from there.
 
-Restoring never writes over anything. If you have made something of the same name since:
+Restoring never writes over anything you would lose. If you have made something of the same name since:
 
 - A storyboard or a collection comes back beside the new one, as "Launch (restored)".
 - A film, a reference film, an upload, a profile or a skill stays in the trash, and Spliced says what is in the way. Move or delete the new one, then restore.
 
 ## Empty it
+
+Nothing leaves the trash by itself, so it grows until you empty it. Each thing in it takes as much room as its files did, and a file a plug-in replaced takes as much each time it is kept, up to 500 MB. The list shows the size of each, and of all of it.
 
 **Empty trash…**, at the foot of the list, deletes everything in it for good and frees the space. It asks first, and it can't be undone. Your AI can look in the trash and put things back. If it wants to empty it, you get a card, like for any other delete.
 

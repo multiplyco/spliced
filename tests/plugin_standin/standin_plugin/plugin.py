@@ -103,6 +103,10 @@ def missing_media(path):
     return None
 
 
+def trash_place(path):
+    return path.startswith("shared/")
+
+
 def bring_media(path, progress):
     import paths, time
     if path == "reference/fails.mp4":

@@ -11,9 +11,12 @@
 Deleting a film, a storyboard, a collection, an upload, a reference film, a profile or a skill moves it here. Nothing
 leaves by itself. A film takes its storyboard and its places in collections along, and brings them back.
 
-Restoring never writes over anything. A film, a reference film, an upload, a profile or a skill whose place is taken
+Restoring never writes over anything that isn't kept. A film, a reference film, an upload, a profile or a skill whose place is taken
 again is left in the trash, and Spliced says what is in the way. A storyboard or a collection whose name is taken comes
 back as "<name> (restored)".
+
+A file or settings a plug-in replaced are kept here too (keep.py). Restoring one of those swaps it with what is there now, which
+goes into the trash in its turn.
 
 Storyboards and collections live in one file, and so does the list of uploads. When one of them loses some of those any
 other way than by Spliced (an edit, a deleted file), what was lost is kept here too, as one thing to put back (notice).
@@ -38,10 +41,11 @@ import paths  # noqa: E402
 
 ID = re.compile(r"\d{8}-\d{6}-[a-z]+-[a-z0-9._-]{1,60}-[0-9a-f]{4}")
 WORDS = {"film": "film", "board": "storyboard", "collection": "collection", "upload": "upload", "reference": "reference film",
-         "profile": "profile", "skill": "skill", "boards": "storyboards", "uploads": "uploads"}
+         "profile": "profile", "skill": "skill", "boards": "storyboards", "uploads": "uploads", "replaced": "replaced file", "values": "replaced settings"}
 # which module puts a kind back: its untrash(entry, state) -> {"ops": [...], "said": [sentences], "name": what it is called now}
 RESTORE = {"film": "film", "upload": "uploads", "reference": "remove_reference", "profile": "profiles", "skill": "skillstore",
-           "board": "trash", "collection": "trash", "boards": "trash", "uploads": "uploads"}
+           "board": "trash", "collection": "trash", "boards": "trash", "uploads": "uploads", "replaced": "keep", "values": "keep"}
+SWAPPED = ("replaced", "values")   # what a plug-in replaced (keep.py): restoring one swaps it with what is there now
 # where a file may go back to: what Spliced itself deletes from. Never another dot folder (.git, .cache), whatever trash.json says
 DOT_OK = (".claude/skills/", ".cache/imports/")
 DELETES = {"board.delete": "board", "collection.delete": "collection"}   # the operations on the state that delete a whole thing
@@ -354,6 +358,19 @@ def put(kind, name, title, files=(), data=None, by="someone", root=None, person=
     return _said(note, root, top)
 
 
+def keep(plugin, path, title="", by="someone"):
+    """For a plug-in, before it replaces one of its own files: the trash gets a copy, and the file stays as it is. The new entry (its
+    "id" is what restores it). Refused, with a sentence for the person, when it can't be kept: then replace nothing."""
+    import keep as k
+    return k.keep(plugin, path, title, by)
+
+
+def keep_values(plugin, name, title, data, by="someone"):
+    """The same for values that aren't a file of their own: `data`, a table, goes back through the plug-in's trash_values."""
+    import keep as k
+    return k.keep_values(plugin, name, title, data, by)
+
+
 def _why(e):
     """An error as a person is told it, without Python's number in front."""
     return f"{e.strerror}: {os.path.basename(str(e.filename))}" if isinstance(e, OSError) and e.strerror and e.filename else getattr(e, "strerror", None) or str(e)
@@ -453,8 +470,7 @@ def ahead(state, ops, by="someone"):
 # ---------- what is in it ----------
 def _read(path):
     try:
-        with open(path, encoding="utf-8") as f:
-            d = json.load(f)
+        d = paths.read_json(path)
         return d if isinstance(d, dict) else None
     except (OSError, ValueError):
         return None
@@ -573,19 +589,20 @@ def find(what):
     return e
 
 
-def restore(what, state, person=False):
+def restore(what, state, person=False, by="someone"):
     """Put one entry back: {id, kind, name, title, ops, said}. `ops` are for the caller to apply to the project's
     state and then call done(id): until then the entry stays, so nothing is lost if saving the state fails."""
     e = find(what)
     if not e["mine"]:
         raise Refused(f"{e['title']} was deleted in {e['from'] or 'the main checkout'}, another workspace of this project: restore it there")
-    e["person"] = person
+    e["person"], e["person_name"] = person, by
     mod = RESTORE.get(e["kind"])
     if not mod:
         raise Refused(f"this Spliced doesn't know how to put a {e['what']} back. Its files are in {e['kept']}/files/")
     fn = untrash if mod == "trash" else __import__(mod).untrash
     r = fn(e, state)
-    return {"id": e["id"], "kind": e["kind"], "what": e["what"], "name": r.get("name") or e["name"], "title": r.get("title") or e["title"], "ops": r.get("ops") or [], "said": r.get("said") or []}
+    return {"id": e["id"], "kind": e["kind"], "what": e["what"], "name": r.get("name") or e["name"], "title": r.get("title") or e["title"], "ops": r.get("ops") or [], "said": r.get("said") or [],
+            **({"replaced": r["replaced"]} if r.get("replaced") else {})}
 
 
 def untrash(e, state):
@@ -603,12 +620,12 @@ def untrash(e, state):
     return {"name": name, "title": name, "said": said, "ops": [{"op": "put.back", f"{kind}s": {name: value}}]}
 
 
-def put_right(what, state, save, person=False):
+def put_right(what, state, save, person=False, by="someone"):
     """Restore an entry to the end: its files, then save(ops) when it changes the project's state, then it leaves the trash. What
-    goes wrong on the way is said in a sentence, and restoring again carries on."""
+    goes wrong on the way is said in a sentence, and restoring again carries on. `by`: who restores it."""
     tid = find(what)["id"]
     try:
-        r = restore(tid, state, person)
+        r = restore(tid, state, person, by)
         ops = r.pop("ops")
         if ops:
             save(ops)
@@ -818,7 +835,7 @@ def _old_folder(kind, where):
 
 # ---------- the command ----------
 def say(e):
-    return f"{e['id']}  {e['what']:<15} {e['title']}  ({size(e['size'] or 0)}, deleted {str(e['at'])[:16].replace('T', ' ')} by {e['by']}{' in ' + e['from'] if e['from'] else ''})"
+    return f"{e['id']}  {e['what']:<15} {e['title']}  ({size(e['size'] or 0)}, {'replaced' if e['kind'] in SWAPPED else 'deleted'} {str(e['at'])[:16].replace('T', ' ')} by {e['by']}{' in ' + e['from'] if e['from'] else ''})"
 
 
 def main(a):
@@ -839,7 +856,7 @@ def main(a):
             if board.server() and not mine:   # the app is running: it puts it back, so every open page follows
                 r = board.post(f"/api/trash/{e['id']}/restore", {"by": board.BY})
             else:
-                r = put_right(e["id"], board.state(), board.keep, person=mine)
+                r = put_right(e["id"], board.state(), board.keep, person=mine, by=board.BY)
         except Refused as err:
             sys.exit(f"Spliced: {err}.")
         print(" ".join([f"{r['title']} is back.", *r["said"]]))

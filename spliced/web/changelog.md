@@ -37,6 +37,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## What a plug-in replaces can be put back
+2026-12-23
+*A plug-in that replaces a file or settings of yours can keep yours in the trash first.*
+
+**Restore**, in Settings, Trash, swaps the two: yours goes back, and what was there goes to the trash. **Undo** swaps them again. The
+list calls them a replaced file and replaced settings, and says who replaced them and how big they are.
+
 ## Files are saved more carefully
 2026-12-23
 *A save that can't finish leaves the file as it was, and a file that leads outside your project is left alone.*

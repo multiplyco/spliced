@@ -1251,6 +1251,35 @@ def whats_new_with_a_plugin(browser, tmp, env):
         check("⌘K finds it", "Stand-in" in listed and "Go to Stand-in" in listed, listed[:200])
         page.keyboard.press("Escape")
 
+        # a file it replaced (trash.keep): in the trash by that word, and swapped, with an Undo that swaps it again
+        shared = os.path.join(root, "shared", "notes.md")
+        os.makedirs(os.path.dirname(shared))
+        def holds(text=None):
+            if text is None:
+                with open(shared, encoding="utf-8") as f:
+                    return f.read()
+            with open(shared, "w", encoding="utf-8") as f:
+                f.write(text)
+        holds("mine")
+        subprocess.run([sys.executable, "-c", "import trash; trash.keep('standin', 'shared/notes.md', 'Launch notes', by='Ada')"], check=True, timeout=30,
+                       env={**env, "SPLICED_PROJECT": root, "PYTHONPATH": os.pathsep.join([os.path.join(REPO, "spliced"), os.path.join(HERE, "plugin_standin")])})
+        holds("theirs")
+        page.evaluate("() => { location.hash = '#/settings?sec=trash' }")
+        row = '.set-main > section[data-sec="trash"] .set-row[data-id]'
+        page.wait_for_selector(row, timeout=5000)
+        said = page.inner_text(row)
+        check("a file a plug-in replaced is in the trash as that, with its size and who", all(w in said for w in ("Launch notes", "Replaced file", "KB", "replaced today", "by Ada")), said)
+        page.click(row + ' [data-a="back"]')
+        page.wait_for_selector('#toasts button:has-text("Undo"), .toast button:has-text("Undo")', timeout=5000)
+        back = holds()
+        page.click('#toasts button:has-text("Undo"), .toast button:has-text("Undo")')
+        page.wait_for_function("() => /Launch notes is back/.test(document.body.innerText)", timeout=5000)
+        for _ in range(50):
+            if holds() == "theirs":
+                break
+            time.sleep(0.1)
+        check("Restore swaps it with what is there now, and Undo swaps them again", (back, holds()) == ("mine", "theirs"), f"{back} {holds()}")
+
         # another way to start a film (SP.slot "build.new"): a button on the empty film; one that fails is left out
         page.evaluate("() => { location.hash = '#/studio' }")
         page.wait_for_selector("#main .view-head h1:has-text('Studio')", timeout=5000)

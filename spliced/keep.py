@@ -14,11 +14,11 @@ in one step. So a restore can itself be undone, and neither is ever only half th
 trash.json is a file like any other in the project, so nothing in it is believed: the plug-in is asked which places are its own
 when a file is kept and again when it goes back, and Spliced's own limits hold whatever it answers (_place). Standard library only.
 """
-import contextlib, hashlib, json, os, re, secrets, shutil, stat, sys, threading
+import contextlib, hashlib, json, os, re, shutil, stat, sys, threading
 import datetime as dt
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import paths, plugins, readfile, trash  # noqa: E402
+import paths, plugins, readfile, trash, writefile  # noqa: E402
 from trash import Refused  # noqa: E402
 
 MOST = 500 * 1024 * 1024       # the biggest file that is kept
@@ -116,11 +116,28 @@ def _pour(src, out=None):
     return h.hexdigest(), st
 
 
+# ---------- one at a time ----------
+@contextlib.contextmanager
+def _alone(said=""):
+    """One file or set of values kept or put back at a time, by whatever process: two that swapped the same place at once could each
+    keep what the other was about to replace. Not to be asked for twice by one that holds it."""
+    top = trash.home()
+    if not paths.env("TRASH") and os.path.islink(top):
+        raise Refused(f"{said}{os.path.basename(top)} is a link, and nothing is kept or put back through one")
+    with contextlib.ExitStack() as hold:
+        try:
+            trash._ignored(top)
+            hold.enter_context(writefile.alone(os.path.realpath(top) if paths.env("TRASH") else top))
+        except (OSError, ValueError) as e:
+            raise Refused(f"{said}{trash._why(e)}") from None
+        yield
+
+
 # ---------- in ----------
 def _enter(kind, name, title, by, plugin, files, size, data):
     """A new entry, its trash.json written and nothing in it yet: (what trash.json says, its folder)."""
     at, top = dt.datetime.now(), trash.home()
-    tid = f"{at:%Y%m%d-%H%M%S}-{kind}-{trash._slug(name)}-{secrets.token_hex(2)}"
+    tid = trash._new_id(at, kind, name)
     d = paths.inside(top, tid)
     note = {"id": tid, "kind": kind, "name": name, "title": _line(title, 120) or name, "at": at.isoformat(timespec="seconds"),
             "by": _line(by, 80) or "someone", "in": trash._in(), "files": files, "size": size, "data": {"plugin": plugin, **data}}
@@ -160,9 +177,9 @@ def _keep_file(plugin, path, src, title, by):
 
 
 def keep(plugin, path, title="", by="someone"):
-    src = _place(plugin, path)
-    e, _ = _keep_file(plugin, path, src, title, by)
-    return e
+    _place(plugin, path)
+    with _alone(f"{path} couldn't be kept in the trash, so nothing was replaced: "):
+        return _keep_file(plugin, path, _place(plugin, path), title, by)[0]
 
 
 def _json(data):
@@ -184,6 +201,11 @@ def keep_values(plugin, name, title, data, by="someone"):
     if not isinstance(name, str) or not NAME.fullmatch(name):
         raise Refused(f"{str(name)[:60]!r} isn't a name for values: up to 60 lower-case letters, digits, and . _ -")
     raw = _json(data)
+    with _alone(f"{_line(title, 120) or name} couldn't be kept in the trash, so nothing was replaced: "):
+        return _keep_values(plugin, name, title, raw, by)
+
+
+def _keep_values(plugin, name, title, raw, by):
     try:
         note, _ = _enter("values", name, title, by, plugin, [], len(raw.encode("utf-8", "replace")), {"values": json.loads(raw)})
     except (OSError, ValueError) as e:
@@ -261,10 +283,11 @@ def _swap_file(e, plugin):
         made = [d for d in _above(to) if not os.path.isdir(d)]
         try:
             os.makedirs(os.path.dirname(to), exist_ok=True)
-            with paths.writing(to, "wb") as f:   # (beside its place; it takes the place when the block ends)
+            with contextlib.ExitStack() as hold, paths.writing(to, "wb") as f:   # (beside its place; it takes the place when the block ends)
                 got, _ = _pour(kept, f)
                 if got != print_:
                     raise Refused("the kept file isn't the one that was put there: it changed in the trash")
+                hold.enter_context(_alone())   # (from the look at what is in the place until the kept one has taken it)
                 if os.path.lexists(to):
                     if _pour(_place(plugin, path))[0] == print_:
                         raise _Same
@@ -304,6 +327,15 @@ def _swap_values(e, plugin):
     if not isinstance(name, str) or not NAME.fullmatch(name) or not isinstance(data, dict):
         raise Refused(f"{stays}: what was kept of it can't be read")
     fn = _hook(plugin, "trash_values")
+    try:
+        _json(data)
+    except Refused as err:
+        raise Refused(f"{stays}: {err}") from None
+    with _alone(f"{stays}, and nothing changed: "):
+        return _set_values(e, plugin, name, data, fn, stays)
+
+
+def _set_values(e, plugin, name, data, fn, stays):
 
     def now():
         v = fn(name)
@@ -314,7 +346,7 @@ def _swap_values(e, plugin):
         raise Refused(f"{stays}, and nothing changed: the values there now couldn't be read ({_sentence(err)})") from None
     if was == data:
         return None
-    new = keep_values(plugin, name, e["title"], was, e["person_name"])
+    new = _keep_values(plugin, name, e["title"], _json(was), e["person_name"])
     failed = None
     try:
         fn(name, json.loads(json.dumps(data)))

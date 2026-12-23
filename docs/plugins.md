@@ -218,6 +218,8 @@ Raise before `put()` and the restore is refused in your words, with the entry st
 
 What you keep takes room until the person empties the trash: each entry is as big as the file it is a copy of, and Settings, Trash shows the size of each and of all of it.
 
+One thing is kept or put back at a time, whichever process asks (the app, a command, a tool of the AI's). Another waits up to five seconds, then is refused with a sentence and nothing changes. So call `trash.keep` before you start to replace or inside `trash_restoring`, never from `trash_values`, which runs while the restore holds that turn. The turn is a lock on the file `.lock` in the trash's folder. Where it can't be had, because the disk can't lock a file or `.trash` is a link, keeping and restoring these are refused: nothing is replaced on a chance.
+
 ## Hosted mode
 
 A plug-in can serve Spliced to a team from a machine that isn't theirs: the host starts the server with `SPLICED_HOSTED=1`, puts a gateway in front that signs every request it forwards, and the plug-in checks the signature in `verify(request)`:

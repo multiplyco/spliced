@@ -117,6 +117,11 @@ def _slug(name):
     return re.sub(r"[^a-z0-9._]+", "-", str(name).lower()).strip("-.")[:60].strip("-.") or "untitled"
 
 
+def _new_id(at, kind, name):
+    """An entry's id. Eight random digits, in two halves: a version of Spliced that expects four reads it too (ID)."""
+    return f"{at:%Y%m%d-%H%M%S}-{kind}-{_slug(name)[:55]}-{secrets.token_hex(2)}-{secrets.token_hex(2)}"
+
+
 def _write(path, obj):
     with paths.writing(path) as f:
         json.dump(obj, f, indent=1, ensure_ascii=False)
@@ -322,18 +327,21 @@ def put(kind, name, title, files=(), data=None, by="someone", root=None, person=
     or none: when a file can't be moved, what was moved goes back. The new entry, as entries() gives it. `person`: the person
     themselves deletes it (a click in the app, their keyboard), which a film outside the project needs (_through)."""
     at = dt.datetime.now()
-    tid = f"{at:%Y%m%d-%H%M%S}-{kind}-{_slug(name)}-{secrets.token_hex(2)}"
+    tid = _new_id(at, kind, name)
     top = home(root)
     d = paths.inside(top, tid)
     rels = [_held(f, root, kind, str(name), person) for f in files]
+    made = False
     try:
         _ignored(top)
         os.makedirs(d)
+        made = True
         note = {"id": tid, "kind": kind, "name": name, "title": title or name, "at": at.isoformat(timespec="seconds"), "by": by,
                 "in": _in(root), "files": [r for _, r in rels], "folders": {r: _folder(f, r, root) for f, r in rels}, "size": sum(_size(f) for f, _ in rels), "data": data or {}}
         _write(os.path.join(d, "trash.json"), note)   # (before anything moves: stopped half way, it still says where each file belongs)
     except OSError as e:
-        shutil.rmtree(d, ignore_errors=True)   # (nothing has moved yet)
+        if made:
+            shutil.rmtree(d, ignore_errors=True)   # (nothing has moved yet)
         raise Refused(f"{title or name} couldn't go to the trash, and is where it was: {_why(e)}")
     moved = []
     try:
@@ -783,7 +791,7 @@ def take_in_old():
 def _adopt(src, kind, name, title, at, files, data, by="someone"):
     """An old folder, its files already under <src>/files/, becomes an entry."""
     when = dt.datetime.fromisoformat(at) if at else dt.datetime.fromtimestamp(os.path.getmtime(src))
-    tid = f"{when:%Y%m%d-%H%M%S}-{kind}-{_slug(name)}-{secrets.token_hex(2)}"
+    tid = _new_id(when, kind, name)
     _write(os.path.join(src, "trash.json"), {"id": tid, "kind": kind, "name": name, "title": title or name, "at": when.isoformat(timespec="seconds"), "by": by,
                                              "files": files, "in": _in(), "size": sum(_size(_kept(src, f)) for f in files), "data": data})
     _ignored(home())

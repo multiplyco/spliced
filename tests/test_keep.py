@@ -138,7 +138,7 @@ class Files(Plug):
         self.assertIn("shared/a.txt (1 KB) couldn't be kept in the trash, so nothing was replaced: it is bigger than", out[0])
         self.assertIn("(1 KB) couldn't be kept in the trash, so nothing was replaced: No space left", out[1])
         self.assertIn("Refused: shared/none.txt couldn't be kept", out[2])
-        self.assertEqual(out[3:], [[], [".gitignore"], "mine"])
+        self.assertEqual([out[3], sorted(out[4]), out[5]], [[], [".gitignore", ".lock"], "mine"])
 
     def test_a_big_file_is_copied_in_pieces_up_to_500_mb(self):
         out = self.run_it('''
@@ -286,6 +286,111 @@ class Files(Plug):
         self.assertEqual(out[1:], ["newer, longer", True])
 
 
+class OneAtATime(Plug):
+    """Two processes (the app and an agent's command, say) that keep or put back at the same moment."""
+    def both(self, slow, *does):
+        """Each code in a process of its own, begun together, with `slow` run in each first: what it slows is slow in these tests only."""
+        wait = "\nopen(f'ready{os.getpid()}', 'w').close()\nwhile len([x for x in os.listdir('.') if x.startswith('ready')]) < 2: time.sleep(0.01)\n"
+        two = [subprocess.Popen([sys.executable, "-c", START + "import time\n" + textwrap.dedent(slow) + wait + d + "\nprint(json.dumps(out))"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=self.root, env=self.env()) for d in does]
+        out = []
+        for p in two:
+            said, err = p.communicate(timeout=60)
+            self.assertEqual(p.returncode, 0, err[-1500:])
+            out.append(json.loads(said))
+        return out
+
+    def test_two_files_put_back_at_once_lose_neither(self):
+        a, b = self.run_it('''
+            a = trash.keep("acme", "shared/a.txt")["id"]; put("shared/a.txt", "second")
+            b = trash.keep("acme", "shared/a.txt")["id"]; put("shared/a.txt", "third"); out = [a, b]''')
+        slow = '''
+            real = os.replace
+            def replace(s, d):   # (the moment between the last look at the place and the kept file taking it)
+                if d.endswith("/shared/a.txt") and "/.trash/" not in d: time.sleep(0.4)
+                return real(s, d)
+            os.replace = replace'''
+        said = self.both(slow, f"out = back({a!r})", f"out = back({b!r})")
+        there = self.run_it('''out = [text("shared/a.txt"), [text(os.path.join(e["kept"], "files", "shared", "a.txt")) for e in trash.entries()], files()]''')
+        self.assertTrue(all(isinstance(r, dict) for r in said), said)
+        self.assertEqual(sorted([there[0], *there[1]]), ["mine", "second", "third"], "each of the three, once")
+        self.assertEqual(there[2], [])
+
+    def test_two_sets_of_values_put_back_at_once_lose_neither(self):
+        a, b = self.run_it('''out = [trash.keep_values("acme", "team", "Team", {"look": x})["id"] for x in ("first", "second")]''')
+        slow = '''
+            import acme_keep
+            real = acme_keep.trash_values
+            def values(name, data=None):
+                if data is not None: time.sleep(0.4)
+                return real(name, data)
+            acme_keep.trash_values = values'''
+        self.both(slow, f"out = back({a!r})", f"out = back({b!r})")
+        out = self.run_it('''out = [json.loads(text("team.json")), *[e["data"]["values"] for e in trash.entries()]]''')
+        self.assertEqual(sorted(x["look"] for x in out), ["first", "mine", "second"])
+
+    def test_one_that_waits_too_long_is_refused_and_changes_nothing(self):
+        out = self.run_it('''
+            import functools, time, writefile
+            a = trash.keep("acme", "shared/a.txt")["id"]; v = trash.keep_values("acme", "team", "Team", {"look": 1})["id"]; put("shared/a.txt", "theirs")
+            limit = writefile.alone.__wrapped__.__defaults__[1]
+            with writefile.alone(trash.home()):
+                writefile.alone = functools.partial(writefile.alone, wait=0.2); t = time.monotonic()
+                said = [tried(trash.keep, "acme", "shared/a.txt"), tried(trash.keep_values, "acme", "team", "Team", {}), back(a), back(v)]
+                took = time.monotonic() - t
+            out = [said, limit, took, text("shared/a.txt"), sorted(ids()) == sorted([a, v]), files(), isinstance(back(a), dict)]''')
+        for said in out[0]:
+            self.assertRegex(said, "Refused: .*nothing (was replaced|changed): something else is being kept or put back just now. Try again")
+        self.assertLessEqual(out[1], 5)
+        self.assertLess(out[2], 3)
+        self.assertEqual(out[3:], ["theirs", True, [], True], "and once the other is done, it goes")
+
+    def test_a_disk_that_cant_lock_a_file_is_refused(self):
+        out = self.run_it('''
+            import errno, fcntl
+            a = trash.keep("acme", "shared/a.txt")["id"]; put("shared/a.txt", "theirs")
+            def flock(*x): raise OSError(errno.ENOTSUP, os.strerror(errno.ENOTSUP))
+            fcntl.flock = flock
+            out = [tried(trash.keep, "acme", "shared/a.txt"), back(a), text("shared/a.txt"), ids() == [a], files()]''')
+        self.assertIn("nothing was replaced: the disk .trash is on can't lock a file", out[0])
+        self.assertIn("nothing changed: the disk .trash is on can't lock a file", out[1])
+        self.assertEqual(out[2:], ["theirs", True, []])
+
+    def test_the_lock_is_a_plain_file_in_the_trash_itself(self):
+        out = self.run_it('''
+            a = trash.keep("acme", "shared/a.txt")["id"]; put("shared/a.txt", "theirs"); put("else.txt", "as it was"); lock = os.path.join(trash.home(), ".lock")
+            def both(): return [tried(trash.keep, "acme", "shared/a.txt"), back(a)]
+            os.remove(lock); os.symlink("../else.txt", lock); said = both()
+            os.remove(lock); os.symlink("../new.txt", lock); said += both()
+            os.remove(lock); os.link("else.txt", lock); said += both()
+            os.remove(lock); os.mkfifo(lock); said += both()
+            os.remove(lock); os.rename(".trash", "away"); os.symlink("away", ".trash"); said += both()
+            out = [said, text("else.txt"), os.path.exists("new.txt"), text("shared/a.txt"), os.path.lexists("away/.lock"), len([x for x in os.listdir("away") if x[0] != "."])]''')
+        for said in out[0]:
+            self.assertRegex(said, "^Refused: .*(is a link|isn't a plain file of its own)")
+        self.assertEqual(out[1:], ["as it was", False, "theirs", False, 1])
+
+    def test_a_lock_file_somebody_removed_isnt_the_one_that_counts(self):
+        out = self.run_it('''
+            import fcntl, writefile
+            trash._ignored(trash.home()); lock, real, n = os.path.join(trash.home(), ".lock"), fcntl.flock, []
+            def flock(fd, how):
+                n.append(1)
+                if len(n) == 1: os.remove(lock)
+                return real(fd, how)
+            fcntl.flock = flock
+            with writefile.alone(trash.home()): out = [len(n), os.path.exists(lock)]''')
+        self.assertEqual(out, [2, True])
+
+    def test_a_trash_somewhere_else_that_the_person_named_may_be_a_link(self):
+        self.addCleanup(shutil.rmtree, away := tempfile.mkdtemp(), True)
+        os.mkdir(os.path.join(away, "real"))
+        os.symlink("real", os.path.join(away, "trash"))
+        out = self.run_it('''
+            a = trash.keep("acme", "shared/a.txt")["id"]; put("shared/a.txt", "theirs"); back(a); out = text("shared/a.txt")''', SPLICED_TRASH=os.path.join(away, "trash"))
+        self.assertEqual(out, "mine")
+
+
 class Around(Plug):
     def go(self, how, **env):
         r = self.run_it('''
@@ -373,11 +478,14 @@ class Values(Plug):
             bad = [("team", x) for x in (None, [1], {"a": float("nan")}, {"a": float("inf")}, {"a": object()}, {1: 2}, {"a": "x" * 1100000})] + [(n, {}) for n in ("../x", "", "Team", None)]
             out = [[tried(trash.keep_values, "acme", n, "T", x) for n, x in bad], ids()]
             a = trash.keep_values("acme", "team", "T", {"look": 1})["id"]; note(a, lambda n: n["data"].update(values=[1])); out.append(back(a))
-            note(a, lambda n: (n.update(name="../x"), n["data"].update(values={"look": 1}))); out.append(back(a))''')
+            note(a, lambda n: (n.update(name="../x"), n["data"].update(values={"look": 1}))); out.append(back(a))
+            note(a, lambda n: (n.update(name="team"), n["data"].update(values={"look": "x" * 1100000}))); out.append(back(a)); out.append(json.loads(text("team.json"))["look"])''')
         self.assertTrue(all(str(x).startswith("Refused") for x in out[0]), out[0])
         self.assertEqual(out[1], [])
         self.assertIn("can't be read", out[2])
         self.assertIn("can't be read", out[3])
+        self.assertIn("bigger than 1 MB", out[4], "the same limit on the way out")
+        self.assertEqual(out[5], "mine")
 
 
 class ThroughTheApp(Plug, App):

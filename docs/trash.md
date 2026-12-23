@@ -30,6 +30,8 @@ Your storyboards and collections are in one file, `library/state.json`, and the 
 
 A [plug-in](plugins.md) that replaces a file or settings of yours can keep yours in the trash first. The list calls it a replaced file, or replaced settings. **Restore** swaps the two: yours goes back, and what was there goes to the trash, so **Undo** swaps them again. If the plug-in is gone, or the place isn't its own any more, it stays in the trash, and Spliced says which folder the kept file is in.
 
+These are swapped one at a time. If something else is being kept or put back at that moment, or the trash is on a disk that can't lock a file, Spliced says so and nothing changes.
+
 ## Put something back
 
 - **Undo**, on the message after you delete something.

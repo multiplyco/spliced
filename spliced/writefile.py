@@ -1,6 +1,6 @@
 """Writing a file of the project, in a folder anything may write in: whole or not at all, through a new file of its own, and never
 through a file that is a link out of the project. By itself, for what runs before a project is known (cli.py). Standard library only."""
-import contextlib, errno, os, secrets, shutil, stat, sys
+import contextlib, errno, os, secrets, shutil, stat, sys, time
 
 import locate
 
@@ -155,6 +155,48 @@ def adding(path, mode="a"):
         os.close(fd)
         raise LeadsOut(path, project_of(path) or "")
     return open(fd, mode, encoding=None if "b" in mode else "utf-8")
+
+
+@contextlib.contextmanager
+def alone(folder, name=".lock", wait=5):
+    """One at a time in this block, of every process and thread that asks for the same file in `folder`. The file is opened as `adding`
+    opens one, and neither it nor the folder may be a link. Waits `wait` seconds at most. A ValueError says why it can't be had: a disk
+    that can't lock a file is refused too, never taken a chance on."""
+    import fcntl
+    until = time.monotonic() + wait
+    try:
+        at = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as e:
+        raise ValueError(f"{os.path.basename(folder)} is a link, or can't be opened ({e.strerror})") from None
+    fd = None
+    try:
+        while True:
+            try:
+                fd = os.open(name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o666, dir_fd=at)
+            except OSError as e:
+                raise ValueError(f"{os.path.basename(folder)}/{name} is a link, or can't be opened ({e.strerror})") from None
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink > 1:
+                raise ValueError(f"{os.path.basename(folder)}/{name} isn't a plain file of its own")
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with contextlib.suppress(FileNotFoundError):
+                    if os.path.samestat(os.stat(name, dir_fd=at, follow_symlinks=False), st):
+                        break   # (else somebody removed the file meanwhile, and the next one would lock another)
+            except BlockingIOError:
+                pass
+            except OSError as e:
+                raise ValueError(f"the disk {os.path.basename(folder)} is on can't lock a file ({e.strerror})") from None
+            os.close(fd)
+            fd = None
+            if time.monotonic() > until:
+                raise ValueError("something else is being kept or put back just now. Try again")
+            time.sleep(0.05)
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)   # (which lets go of it)
+        os.close(at)
 
 
 def anew(path):

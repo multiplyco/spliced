@@ -46,6 +46,9 @@ frame, and to say in each scene what has to move, such as two columns that stack
 changes the frame's size, not the layout. Nothing extra is made or rendered. The film check names a scene that still has sizes
 for one shape, and the films you have stay as they are.
 
+The scene a new film starts from looks a little different in wide: its words begin closer to the left edge, and its second line
+is slightly larger, because it was below the smallest size that reads well.
+
 ## Tall, square and portrait films fit their frame
 2026-12-23
 *A film made from a plan keeps its words readable and its pictures inside the frame in every shape.*

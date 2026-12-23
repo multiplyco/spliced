@@ -240,6 +240,8 @@ is then the film in every other shape.
   portrait or tall:
     #root[data-shape="tall"] .cols, #root[data-shape="portrait"] .cols { grid-template-columns: 1fr; }
   Columns stack, a picture goes above its words, a row of cards becomes rows. A centred line needs no rule.
+  Tall's clear area is near 4:5 (740 x 922 units), not the whole frame: a picture above words takes at most half its
+  height, words are larger and rows fewer, so the scene fills it.
 - In the script: Spliced.frame() is {w, h, vertical, safe: {top, right, bottom, left}, minText, u, shape} in pixels, and a
   move's distance is a share of the frame or units: x: ["w", 0.05], y: ["u", 40].
 - No text is smaller than minText (4% of the short side: 43 units), labels, prices, timestamps and the words

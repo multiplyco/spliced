@@ -1558,7 +1558,7 @@ def _untouched_starter(path, beat_id):
         return False
     h1, line = h1.group(1), line.group(1)
     import hfkit
-    return text == hfkit.starter_beat("x".join(size.groups()), beat_id, json.loads(h1), json.loads(line))
+    return any(text == hfkit.starter_beat("x".join(size.groups()), beat_id, json.loads(h1), json.loads(line), fit) for fit in (True, False))
 
 
 def making(slug, p=None):
@@ -3550,6 +3550,10 @@ def cmd_check(a):
     except hf.SpecError:
         spec = None
     print(f"{a.slug}: " + hf.summarize_check(report, spec, a.limit, a.all))
+    if not spec:
+        import hfkit
+        for line in hfkit.typed_lines(hfkit.fitting(d, hf_compositions(_text(os.path.join(d, "index.html"))))):
+            print(line)
     saved = (report.get("saved") or {}).get("report")
     if saved and os.path.isfile(saved):
         print(f"  full report: {rel(saved)}")

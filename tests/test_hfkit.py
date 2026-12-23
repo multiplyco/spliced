@@ -155,6 +155,69 @@ class FilmKit(unittest.TestCase):
         self.assertIn('<script src="kit/motion.js"></script>', page, "so a hand-written scene in the plan has the kit too")
         self.assertIn('from "spliced/3d.js"', page)
 
+    def test_a_new_film_is_measured_from_its_frame_and_says_so(self):
+        self.cli("film", "kit", "teaser")
+        beat = self.read("compositions", "open.html")
+        self.assertIn('root = Spliced.fit("open")', beat)
+        self.assertIn("padding: var(--safe)", beat)
+        self.assertEqual(hfkit.fitting(self.path(), [{"id": "open", "src": "compositions/open.html"}]), {"open": []}, "no size in it is typed in pixels")
+
+    def test_sizes_typed_for_one_frame_are_named_only_where_the_beat_says_it_fits(self):
+        os.makedirs(self.path("compositions"))
+        fit = 'const root = Spliced.fit("a");'
+        cases = {'<style>h1 { font-size: 104px; margin: 0 }</style>' + fit: ["font-size: 104px"],
+                 '<style>h1 { font-size: 104px }</style>': None,
+                 '<style>h1 { font-size: 104px }</style>/* ' + fit + ' */': None,
+                 '<style>h1 { font-size: 104px }</style>' + fit.replace('"a"', '"b"'): None,
+                 '<style>/* was 104px: font-size: 104px */ h1 { font-size: calc(104 * var(--u)); border: 2px solid; filter: blur(20px); gap: 4px }</style>' + fit: [],
+                 '<div style="width: 760px"></div><style>#root { grid-template-columns: 1fr 640px; padding: calc(4 * var(--u)) 90.5px }</style>' + fit: ["width: 760px", "grid-template-columns: 1fr 640px", "padding: calc(4 * var(--u)) 90.5px"]}
+        for code, want in cases.items():
+            with open(self.path("compositions", "a.html"), "w") as f:
+                f.write(code)
+            self.assertEqual(hfkit.fitting(self.path(), [{"id": "a", "src": "compositions/a.html"}]), {"a": want}, code)
+        with open(os.path.join(os.path.dirname(self.path()), "outside.html"), "w") as f:
+            f.write(fit)
+        self.assertEqual(hfkit.fitting(self.path(), [{"id": "a", "src": "../outside.html"}]), {"a": None}, "only the film's own files are read")
+        self.assertEqual(hfkit.fitting(self.path(), [{"id": "a", "src": "../../spliced.json"}, {"id": "b", "src": "compositions/none.html"}]), {"a": None, "b": None})
+        lines = hfkit.typed_lines({"a": ["font-size: 104px"], "b": None, "c": []})
+        self.assertEqual(len(lines), 1)
+        self.assertIn("note a: it calls Spliced.fit but has sizes in px (font-size: 104px)", lines[0])
+
+    def test_the_check_says_it(self):
+        self.cli("film", "kit", "teaser")
+        p = self.path("compositions", "open.html")
+        text = self.read("compositions", "open.html").replace("calc(108 * var(--u))", "108px")
+        with open(p, "w") as f:
+            f.write(text)
+        import argparse, contextlib, io
+        from unittest import mock
+        import film, hfcli
+        done = mock.Mock(stdout='{"ok": true}', stderr="")
+        out = io.StringIO()
+        with mock.patch.object(hfcli, "available", return_value=True), mock.patch.object(hfcli, "argv", return_value=["x"]), mock.patch.object(film.subprocess, "run", return_value=done), \
+                mock.patch.object(film, "hf_dir", return_value=self.path()), contextlib.redirect_stdout(out):
+            film.cmd_check(argparse.Namespace(slug="teaser", timeout=5, limit=10, all=False))
+        self.assertIn("note open: it calls Spliced.fit but has sizes in px (font-size: 108px)", out.getvalue())
+
+    def test_a_first_beat_an_older_spliced_wrote_still_counts_as_not_written_yet(self):
+        import film
+        os.makedirs(self.path("compositions"))
+        for fit in (True, False):
+            text = hfkit.starter_beat("1920x1080", "open", "One place", "For every client", fit)
+            with open(self.path("compositions", "open.html"), "w") as f:
+                f.write(text)
+            self.assertTrue(film._untouched_starter(self.path("compositions", "open.html"), "open"))
+        self.assertIn("font-size: 108px", text)
+        self.assertIn("padding: 0 9%", text)
+        self.assertNotIn("--u", text)
+
+    def test_the_guide_asks_for_what_a_render_can_find(self):
+        import hfguide
+        self.assertIn('Spliced.fit("<id>")', hfguide.CODE)
+        self.assertNotIn("querySelector('#root", hfguide.CODE, "a render takes the id off a beat's root")
+        with open(os.path.join(hfkit.SRC, "motion.js")) as f:
+            self.assertNotRegex(f.read(), r"querySelector(All)?\(`", "HyperFrames' check calls that an error, in every film")
+
     def test_the_mcp_tool_starts_a_film_in_code(self):
         import mcp_server
         self.assertIn("film", next(t for t in mcp_server.TOOLS if t[0] == "film_kit")[3]["properties"]["action"]["enum"])
@@ -163,6 +226,40 @@ class FilmKit(unittest.TestCase):
 @unittest.skipUnless(shutil.which("node"), "needs node")
 class MotionInNode(unittest.TestCase):
     """kit/motion.js's at() gives the curve the plan compiler gives the same role (one set of formulas)."""
+
+    def test_a_beat_gets_its_frame(self):
+        d = __import__("tempfile").mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        with open(os.path.join(hfkit.SRC, "motion.js")) as f:
+            code = hfkit.profile_js({}, "none") + f.read()
+        script = """globalThis.window = globalThis;
+const el = (a) => ({ a, set: {}, style: { setProperty(k, v) { this[k] = v; } }, getAttribute: (k) => a[k], setAttribute(k, v) { a[k] = v; }, querySelectorAll: () => a.inner || [] });
+const inner = el({}), main = el({}), host = el({ "data-composition-id": "open", inner: [inner] });
+globalThis.document = { querySelector: () => main, querySelectorAll: () => [main, host] };
+""" + code + """
+const out = {};
+for (const [w, h] of [[1920, 1080], [1080, 1920], [1080, 1080], [1080, 1350], [3840, 2160], [1080, 1440]]) {
+  main.a["data-width"] = w; main.a["data-height"] = h;
+  const r = Spliced.fit("open"); out[w + "x" + h] = [r === host, host.a["data-shape"], inner.a["data-shape"], host.style["--u"], host.style["--safe"], host.style["--safe-bottom"], Spliced.frame().shape];
+}
+let said = ""; try { Spliced.fit("nope"); } catch (e) { said = e.message; }
+main.a["data-width"] = 3840; main.a["data-height"] = 2160;
+let to; Spliced.motion.tween({ fromTo: (e, a) => { to = a; } }, host, { y: ["u", 40] }, { y: 0 }, 1);
+console.log(JSON.stringify({ out, said, to }));"""
+        with open(os.path.join(d, "t.cjs"), "w") as f:
+            f.write(script)
+        r = subprocess.run(["node", os.path.join(d, "t.cjs")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout)
+        self.assertEqual(got["out"], {
+            "1920x1080": [True, "wide", "wide", "1px", "97px 97px 97px 97px", "97px", "wide"],
+            "1080x1920": [True, "tall", "tall", "1px", "307px 205px 691px 135px", "691px", "tall"],
+            "1080x1080": [True, "square", "square", "1px", "97px 97px 97px 97px", "97px", "square"],
+            "1080x1350": [True, "portrait", "portrait", "1px", "108px 97px 108px 97px", "108px", "portrait"],
+            "3840x2160": [True, "wide", "wide", "2px", "194px 194px 194px 194px", "194px", "wide"],
+            "1080x1440": [True, "portrait", "portrait", "1px", "115px 97px 115px 97px", "115px", "portrait"]})
+        self.assertIn('Spliced.fit("nope")', got["said"])
+        self.assertEqual(got["to"], {"y": 80}, "a move's distance in units")
 
     def test_at_follows_the_profile(self):
         d = support.tempdir(self) if hasattr(support, "tempdir") else __import__("tempfile").mkdtemp()

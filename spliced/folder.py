@@ -116,7 +116,7 @@ def have():
 def copy(src, dst):
     """Copy a file into the project. On a Mac the copy shares the original's blocks when both are on one disk."""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    with paths.beside(dst, os.path.splitext(dst)[1]) as tmp:
+    with paths.near(dst) as tmp:
         if sys.platform == "darwin" and subprocess.run(["cp", "-c", src, tmp], capture_output=True).returncode == 0:
             return os.replace(tmp, dst)
     paths.copy(src, dst)

@@ -166,7 +166,9 @@ def _rooms():
 
 
 def _fenced(e):
-    """Was this refused by a fence round this very process, not by the folder's own permissions? What it starts is in the fence too."""
+    """Was this refused by a fence round this very process, not by the folder's own permissions? What it starts is in the fence too.
+    Only a write that was tried and refused gets here: a full disk, too many open files or a folder others could change never does,
+    as those a fenced program could bring about for the app, which must then stop and say so."""
     if e.errno in (errno.EPERM, errno.EROFS):
         return True
     p = rooms()

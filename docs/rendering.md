@@ -120,7 +120,7 @@ The gaps are kept with the scene and the render they were seen in (`--render`, n
 
 A film rendered in a git worktree lands in your main project folder, where Spliced shows it. Opened on your main project or any other workspace, Studio lists the film under **In other workspaces**, with the workspace's name and branch, until the branch is merged. Its open button takes you to that workspace, to review it and leave notes there.
 
-A render is made on your computer's own disk first, then put in the project, so it needs room on both when the project is on another disk; if one is full, Spliced says which.
+A render is made on your computer's own disk first, then put in the project, so it needs room on both when the project is on another disk; if one is full, Spliced says which. That is Spliced's own cache folder, or your temporary folder when your AI renders from a shell that can't write in the cache.
 
 While a film has no render of the whole film yet, its card in Studio shows the newest render of one beat and says which.
 

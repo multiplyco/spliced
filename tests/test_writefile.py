@@ -289,6 +289,11 @@ class Writing(Base):
                 writefile.tempfile.mkdtemp = fenced(code)
                 with writefile.room(self.p) as d:
                     self.assertTrue(os.path.basename(d).startswith(f"{writefile.ROOM}{os.getpid()}-"))
+            for code in (writefile.errno.EMFILE, writefile.errno.ENOSPC, writefile.errno.EDQUOT, writefile.errno.EIO):   # (what the project's side could cause)
+                writefile.tempfile.mkdtemp = fenced(code)
+                with self.assertRaises((writefile.Unsafe, writefile.Full)):
+                    writefile.room(self.p).__enter__()
+            writefile.tempfile.mkdtemp = fenced(writefile.errno.EACCES)
             os.chmod(rooms, 0o500)   # (its own permissions say no: that is no fence)
             writefile._rooms = lambda: rooms
             with self.assertRaises(writefile.Unsafe):
@@ -296,6 +301,24 @@ class Writing(Base):
         finally:
             writefile.tempfile.mkdtemp, writefile._rooms = was, find
             os.chmod(rooms, 0o700)
+
+    @unittest.skipUnless(sys.platform == "darwin" and shutil.which("sandbox-exec"), "a Mac's own fence")
+    def test_in_a_real_fence(self):
+        _, rooms = self.home()
+        open_to = [self.root, os.path.join(self.tmp, "t")]   # the project and the temporary folder, as an agent's fence has it
+        os.mkdir(open_to[1])
+        fence = "(version 1)(allow default)(deny file-write*)(allow file-write* (subpath \"/dev\") " + " ".join(f'(subpath "{p}")' for p in open_to) + ")"
+        code = ("import os, sys, writefile as w\nwith w.beside(sys.argv[1], '.mp4') as n:\n    open(n, 'w').write('film')\n"
+                "    print(os.path.dirname(os.path.dirname(n)), w.settle(n, sys.argv[1]))")
+        for start, at in (([], rooms), (["sandbox-exec", "-p", fence], open_to[1])):
+            r = subprocess.run([*start, sys.executable, "-c", code, self.p], env={**os.environ, "PYTHONPATH": TOOLS, "TMPDIR": open_to[1], "PYTHONDONTWRITEBYTECODE": "1"},
+                               capture_output=True, text=True, timeout=30)
+            self.assertEqual((r.stdout.strip(), text(self.p)), (f"{at} True", "film"), r.stderr[-800:])
+            os.remove(self.p)
+        with writefile.room(self.p) as d:   # the app's own: what is in the fence can put nothing in it
+            r = subprocess.run(["sandbox-exec", "-p", fence, "/bin/ln", "-s", self.theirs, os.path.join(d, "v.mp4")], capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertEqual(os.listdir(d), [])
 
     def test_which_disk_is_full(self):
         usage, was = writefile.shutil.disk_usage, os.replace

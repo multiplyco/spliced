@@ -26,7 +26,7 @@ function show(s) {
   was = s.kind;
   const say = s.kind === "working" ? ["Updating this project's packages", `${s.step}…`]
     : s.kind === "failed" && (s.ask || mine) ? ["The packages weren't updated", s.said]
-    : s.kind === "offer" && s.ask ? ["This project's packages are older than this Spliced's", s.detail]
+    : s.kind === "offer" && s.ask ? ["This project's packages are older than this Spliced's", `${s.detail}. New renders can look slightly different`]
     : s.kind === "lock" && s.ask ? ["This project's packages changed, and this computer still has the old ones", s.detail] : null;
   bar?.remove(); bar = null;
   if (say) {

@@ -164,22 +164,32 @@ class Packages(unittest.TestCase):
             self.assertIn(f"--git={os.devnull}", r["args"])
             self.assertEqual([k for k in r["env"] if re.search("script|git|node_options", k, re.I)], [])
 
-    def test_what_is_the_persons_own_is_left_alone(self):
-        def git(pkg):
-            pkg["dependencies"]["acme-kit"] = "git+ssh://git@example.com/acme/kit.git"
+    def test_started_by_npx_it_takes_nothing_of_the_project(self):
+        at = os.path.join(self.root, "node_modules", ".bin")
+        env = dict(PATH=at + os.pathsep + self.env()["PATH"], npm_config_registry="https://npm.example.com/", npm_config_userconfig="/mine")
+        says = "e = npmkit._env()\nprint(json.dumps([e['PATH'].split(os.pathsep)[0], e.get('npm_config_registry'), e.get('npm_config_userconfig')]))"
+        self.assertEqual(json.loads(self.run_(says, npm_command="exec", **env)), [self.bin, None, "/mine"])
+        self.assertEqual(json.loads(self.run_(says, **env))[1], "https://npm.example.com/", "typed by the person: theirs")
 
+    def test_what_is_the_persons_own_is_left_alone(self):
         def script():
             d = table(self.rem, "package-lock.json")
             d["packages"]["node_modules/acme-native"] = {"version": "1.0.0", "hasInstallScript": True}
             write(d, self.rem, "package-lock.json")
-        cases = [("versions of its own: @remotion/cli 4.0.400", lambda: self.older("4.0.400")),
+
+        def address():
+            d = table(self.rem, "package-lock.json")
+            d["packages"]["node_modules/acme-tool"] = {"version": "1.0.0", "resolved": "https://npm.example.com/acme-tool.tgz"}
+            write(d, self.rem, "package-lock.json")
+        cases = [("versions of its own: Remotion 4.0.400", lambda: self.older("4.0.400")),
                  ("yarn", lambda: (self.older(), write("", self.rem, "yarn.lock"))),
                  ("pnpm", lambda: (self.older(), write("", self.rem, "pnpm-lock.yaml"))),
                  ("registry of this project's own", lambda: (self.older(), write("@acme:registry=https://npm.example.com/\n", self.rem, ".npmrc"))),
                  ("registry of this project's own", lambda: (self.older(), write("//registry.npmjs.org/:_authToken=x\n", self.rem, ".npmrc"))),
+                 ("acme-tool comes from somewhere other than npm's", lambda: (self.older(), address())),
                  ("acme-native needs an install script", lambda: (self.older(), script())),
-                 ("acme-kit comes from somewhere other", lambda: self.older(**{"acme-kit": "git+ssh://git@example.com/acme/kit.git"})),
-                 ("acme-kit comes from somewhere other", lambda: self.older(**{"acme-kit": "file:../kit"}))]
+                 ("acme-kit comes from somewhere other than npm's", lambda: self.older(**{"acme-kit": "git+ssh://git@example.com/acme/kit.git"})),
+                 ("acme-kit comes from somewhere other than npm's", lambda: self.older(**{"acme-kit": "file:../kit"}))]
         for says, make in cases:
             shutil.rmtree(self.rem, ignore_errors=True)
             make()

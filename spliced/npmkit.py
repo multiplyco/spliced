@@ -6,8 +6,8 @@ Whatever npm does here, it does the same way:
 
   - in a room of Spliced's own, outside the project (writefile.room), from a copy of package.json and the lock. What it made comes
     into the project whole, by a rename, or not at all: an install that fails leaves the packages that were there.
-  - without the project's own .npmrc, without any package's install script, and with no git: npm only fetches from a registry, the
-    public one or the one this person's own npm settings name.
+  - without the project's own .npmrc, without any package's install script, and with no git: what the project's lock names comes from
+    npm's public registry, or it is left alone (`_why_not`).
   - a package Spliced ships has to hold what it held when Spliced was released (kit/lock.json, made by scripts/kit_lock.py).
 
 An update (`plan`, `update`) moves the versions Spliced itself once wrote to the ones it writes now, all of Remotion together, and
@@ -39,7 +39,8 @@ SECTIONS = ("dependencies", "devDependencies")
 PUBLIC = "https://registry.npmjs.org/"
 SPACE = 2 << 30   # what an update wants free: the new packages, npm's own copy of them, and the old ones until the end
 FLAGS = ["--ignore-scripts", "--no-audit", "--no-fund", f"--git={os.devnull}"]
-KEEP_ENV = ("userconfig", "globalconfig", "cache", "registry", "proxy", "https_proxy", "noproxy", "ca", "cafile", "strict_ssl", "offline", "prefer_offline")
+OURS = ("userconfig", "globalconfig")   # what of npm's settings a program npm itself started still takes from it (see `_env`)
+KEEP_ENV = (*OURS, "cache", "registry", "proxy", "https_proxy", "noproxy", "ca", "cafile", "strict_ssl", "offline", "prefer_offline")
 
 
 class Stopped(Exception):
@@ -126,14 +127,15 @@ def _registry():
     return False
 
 
-def _elsewhere(pkg, lock):
-    """A package that comes from somewhere other than a registry (git, a folder, an address), or None."""
+def _elsewhere(pkg, lock, host=PUBLIC):
+    """A package that comes from somewhere other than npm's public registry (git, a folder, another address), or None. host: "https://"
+    for a lock npm made just now, which names the registry of this person's own settings."""
     for _, n, v in _deps(pkg):
         if not re.fullmatch(r"(@[\w.~-]+/)?[\w.~-]+", n) or n in (".", "..") or not isinstance(v, str) or re.search(r"[:/\\]", re.sub(r"^npm:(@[\w.~-]+/)?", "", v)):
             return n
     for k, v in _packages(lock).items():
         if k and (not k.startswith("node_modules/") or ".." in k.split("/") or v.get("link")
-                  or not re.match(r"https?://", str(v.get("resolved") or PUBLIC))):
+                  or not str(v.get("resolved") or host).startswith(host)):
             return _named(k)
     return None
 
@@ -151,7 +153,7 @@ def _why_not(pkg, lock):
     if pkg.get("workspaces"):
         return f"{where}/package.json has npm workspaces"
     odd = _elsewhere(pkg, lock)
-    return f"{odd} comes from somewhere other than a package registry" if odd else None
+    return f"{odd} comes from somewhere other than npm's public registry" if odd else None
 
 
 def _scripted(lock):
@@ -239,9 +241,9 @@ def plan():
         if v in WAS.get(key, ()):
             new[s][n], moves[n] = to, [v, to]
         elif not (kit._exact(v) and kit._exact(to) and kit._exact(v) > kit._exact(to)):
-            own.append(f"{n} {v}"[:80])
+            own.append(f"{'Remotion' if _family(n) else n} {v}"[:80])
         elif _family(n):
-            own.append(f"{n} {v}"[:80])
+            own.append(f"Remotion {v}"[:80])
     st = kit.status()
     files = st["stale"] + st["missing"] if st["installed"] else []
     if files:   # (what the kit's new files import, and this project lacks)
@@ -256,7 +258,7 @@ def plan():
     if moves or (own and kit.remotion_behind()):
         why = _why_not(pkg, lock)
         if not why and own:
-            why = f"This project has versions of its own: {', '.join(own[:4])}"
+            why = f"This project has versions of its own: {', '.join(sorted(set(own))[:4])}"
         odd = [] if why else _scripted(lock)
         if odd:
             why = f"{', '.join(odd[:3])} needs an install script, which Spliced doesn't run"
@@ -337,13 +339,15 @@ def later():
 
 # ---------- npm, in a room of its own ----------
 def _env():
-    """This person's environment, without what npm was told on the way here (`npx` hands on a project's settings that way)."""
-    out = {}
+    """This person's environment, without what npm was told on the way here (`npx` hands on a project's settings that way, its registry
+    too), and with no program looked for in the project."""
+    out, keep, root = {}, OURS if any(k in os.environ for k in ("npm_execpath", "npm_command", "npm_lifecycle_event")) else KEEP_ENV, os.path.realpath(paths.ROOT)
     for k, v in os.environ.items():
         m = re.match(r"npm_config_(.+)", k, re.I)
-        if k.lower().startswith("npm_package_") or (m and not m[1].startswith("//") and m[1].lower().replace("-", "_") not in KEEP_ENV):
+        if k.lower().startswith("npm_package_") or (m and not m[1].startswith("//") and m[1].lower().replace("-", "_") not in keep):
             continue
         out[k] = v
+    out["PATH"] = os.pathsep.join(p for p in out.get("PATH", "").split(os.pathsep) if p and not (os.path.realpath(p) + os.sep).startswith(root + os.sep))
     return out
 
 
@@ -358,7 +362,7 @@ def _run(cmd, cwd, out, wait=None):
 
 
 def _npm(args, d, out):
-    npm = shutil.which("npm")
+    npm = shutil.which("npm", path=_env()["PATH"])
     if not npm:
         raise Stopped("npm isn't on this machine. It comes with Node.js: https://nodejs.org/en/download")
     if _run([npm, *args, *FLAGS, "--prefix", d], d, out):
@@ -399,9 +403,9 @@ def _make(d, pkg, lock, out, step, updating=False):
         step("Finding the versions")
         _npm(["install", "--package-lock-only"], d, out)
         lock = _read(os.path.join(d, "package-lock.json"))
-        odd = _elsewhere(pkg, lock)
+        odd = _elsewhere(pkg, lock, "https://")
         if not lock or odd:
-            raise Stopped(f"{odd} comes from somewhere other than a package registry" if odd else "npm made no lock file, so nothing was installed")
+            raise Stopped(f"{odd} comes from somewhere other than npm's public registry" if odd else "npm made no lock file, so nothing was installed")
         _put(d, "package-lock.json", _as_released(lock))
     if updating:
         odd, many = _scripted(lock), {v.get("version") for k, v in _packages(lock).items() if k and _family(_named(k))}

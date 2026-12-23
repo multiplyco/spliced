@@ -1134,10 +1134,14 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             # Settings, AI models: {switch: "fence" | "web", lifted: true | false}, for this project, kept with the person's own settings
             if not person.clicked(self):
                 return self._json(403, {"error": "Only the person changes what their AI may do, in Settings, AI models"})
+            body = body if isinstance(body, dict) else {}
+            if body.get("lifted") is not False and not person.clicked(self, sure=True):   # (off again is always let through)
+                return self._json(403, {"error": "Spliced couldn't tell that this came from your own browser on this computer, so nothing changed. Try again, or from another browser"})
             try:
-                body = body if isinstance(body, dict) else {}
                 with LOCK:
                     limits.choose(body.get("switch"), body.get("lifted"))
+                if body["switch"] == "fence" and not body["lifted"]:
+                    importer.stop_free()
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
             return self._json(200, limits.status())

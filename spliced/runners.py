@@ -20,7 +20,8 @@ import limits, paths
 
 RUNNERS = ("none", "claude")
 NAME_MAX = 40   # characters in what the app calls the AI
-# what a headless session needs for an import job and nothing more: files in the project, and Spliced's own tools
+# what a headless session needs for an import job and nothing more: to read, and Spliced's own tools. Edit and Write aren't here:
+# acceptEdits lets it edit in the project, and naming them would let it edit anywhere
 # (by the installed command, and by this checkout's own, since a prompt names whichever paths.CLI is). A profile job
 # fills the profile in with these profile commands and no others: `profile draft` would have Spliced open any web
 # address, which a page the agent reads must not be able to ask for.
@@ -30,7 +31,7 @@ FENCED_COMMANDS = ("library", "uploads", "reference", "analyze", "imports",
 
 def allowed():
     forms = sorted({"spliced", paths.CLI})
-    return ["Read", "Glob", "Grep", "Edit", "Write"] + [f"Bash({f} {c}:*)" for f in forms for c in FENCED_COMMANDS]
+    return ["Read", "Glob", "Grep"] + [f"Bash({f} {c}:*)" for f in forms for c in FENCED_COMMANDS]
 
 
 def _agent():
@@ -60,10 +61,21 @@ def bypass():
 
 
 def kept_out():
-    """What a fenced session never writes, as Claude Code's deny rules: the person's own Spliced settings, and the settings the
-    next session here would start with."""
-    own = sorted({os.path.abspath(limits.folder()), os.path.realpath(limits.folder())})
-    return [f"Edit(/{re.sub(r'([][*?!#\\])', r'\\\1', d)}/**)" for d in own] + ["Edit(./.claude/settings*.json)"]
+    """What no session's edit tools write, fenced or not, as Claude Code's deny rules: the person's own Spliced settings, their own
+    Claude Code settings, and the settings the next session here would start with."""
+    home = os.path.expanduser("~")
+    theirs = [os.path.join(home, ".claude")] + ([os.path.join(paths.ROOT, os.environ["CLAUDE_CONFIG_DIR"])] if os.environ.get("CLAUDE_CONFIG_DIR") else [])
+    files, own = [os.path.join(home, ".claude.json")], [limits.folder()]
+    for d in theirs:
+        if os.path.realpath(paths.ROOT).startswith(os.path.join(os.path.realpath(d), "")):   # (a project kept in there is still worked on)
+            files += [os.path.join(d, "settings*.json"), os.path.join(d, ".claude.json")]
+        else:
+            own.append(d)
+
+    def rule(p, tail=""):
+        folder, name = os.path.split(p) if not tail else (p, "")
+        return {f"Edit(/{re.sub(r'([][*?!#\\])', r'\\\1', x)}{tail or '/' + name})" for x in (os.path.abspath(folder), os.path.realpath(folder))}
+    return sorted(set().union(*(rule(d, "/**") for d in own), *(rule(f) for f in files))) + ["Edit(./.claude/settings*.json)"]
 
 
 def available(n=None):
@@ -80,10 +92,10 @@ def argv(prompt):
     home = paths.profile_home()
     if home != paths.ROOT:   # a worktree: its profiles are the main checkout's, and a profile job writes there
         cmd += ["--add-dir", os.path.join(home, paths.LAYOUT["profiles"])]
+    cmd += ["--settings", json.dumps({"permissions": {"deny": kept_out()}})]
     if bypass():
         return cmd + ["--permission-mode", "bypassPermissions"]
-    return cmd + ["--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed()),
-                  "--settings", json.dumps({"permissions": {"deny": kept_out()}})]
+    return cmd + ["--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed())]
 
 
 def activity_of(c):

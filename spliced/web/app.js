@@ -2415,22 +2415,29 @@ function renderSettings() {
   const lim = $(".set-limits", page);
   if (lim) fetch("/api/limits", { cache: "no-store" }).then((r) => r.json()).then((st) => {
     if (!st.switches?.length) { lim.closest("section").remove(); settingsNav(page); return; }   // Spliced starts no AI here: nothing to choose
-    const said = $(".set-asked", page), tell = (s) => { said.textContent = s.asked || ""; said.hidden = !s.asked; };
-    tell(st);
-    for (const s of st.switches) {
-      const row = h(`<div class="set-row"><div><b>${esc(s.name)}</b><span>${esc(s.what)}</span></div><button class="set-switch" role="switch" data-limit="${esc(s.id)}" title="${esc(s.name)}" aria-label="${esc(s.name)}"><i></i></button></div>`);
-      const b = $("button", row), paint = () => { b.classList.toggle("on", s.lifted); b.setAttribute("aria-checked", s.lifted); };
-      paint();
-      b.onclick = async () => {
-        if (!s.lifted && !confirm(`${s.ask}\n\nTurn it off again any time here.`)) return;
+    const said = $(".set-asked", page), rows = {};
+    const paint = (now) => {   // (one switch may include the other: every answer draws them all)
+      st = now; said.textContent = st.asked || ""; said.hidden = !st.asked;
+      for (const s of st.switches) {
+        const row = rows[s.id], b = row && $("button", row); if (!b) continue;
+        $("span", row).textContent = s.included || s.what;
+        b.classList.toggle("on", s.lifted); b.setAttribute("aria-checked", s.lifted); b.disabled = !!s.included; b.title = s.included || s.name;
+      }
+    };
+    for (const { id, name, ask } of st.switches) {
+      const row = rows[id] = h(`<div class="set-row"><div><b>${esc(name)}</b><span></span></div><button class="set-switch" role="switch" data-limit="${esc(id)}" aria-label="${esc(name)}"><i></i></button></div>`);
+      $("button", row).onclick = async () => {
+        const on = st.switches.find((x) => x.id === id).lifted;
+        if (!on && !confirm(`${ask}\n\nTurn it off again any time here.`)) return;
         try {
-          const r = await fetch("/api/limits", { method: "POST", body: JSON.stringify({ switch: s.id, lifted: !s.lifted }) });
+          const r = await fetch("/api/limits", { method: "POST", body: JSON.stringify({ switch: id, lifted: !on }) });
           const j = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn't change it");
-          s.lifted = !!j.switches.find((x) => x.id === s.id)?.lifted; paint(); tell(j);
+          paint(j);
         } catch (e) { toast(e.message, 6000); }
       };
       lim.append(row);
     }
+    paint(st);
     lim.append(h(`<div class="set-row"><div><b>Only for this folder</b><span>${esc(st.folder)}<br>Kept on this computer, for the project in this folder. If you move or copy it, ${st.switches.length > 1 ? "both start" : "this starts"} off again there.</span></div></div>`));
   }).catch(() => { lim.closest("section")?.remove(); settingsNav(page); });
   // a browser's sign-in for links that need one (signin.py): off until the person picks a browser and says yes

@@ -67,7 +67,7 @@ function pill(frame, slug, info, written) {
 }
 
 /* ---------- the screen while there are no scenes yet ---------- */
-let timer = 0, tabStop = null, expected = "", sideTab = null;
+let timer = 0, run = 0, tabStop = null, expected = "", sideTab = null;
 const RAIL = [["Words", "", "The words on screen show here once the film has scenes"], ["Assets", "image", "The film's pictures and clips show here once it has them"],
   ["Music", "audio-lines", "The film's music shows here once it has some"], ["Profile", "palette", "The look the film is made in"], null,
   ["Notes", "message-square", "Notes are left on the picture once there is one"], ["Versions", "history", "Every render of the film, once there is one"]];
@@ -125,20 +125,22 @@ function show(main, info, ready) {
   if (!shown(info.slug)) screen(main, info);
   else { update(info); tracks(info); }
   clearTimeout(timer);
+  const mine = ++run;   // one loop asks: a newer one, or leaving, ends the one before it
   let was = JSON.stringify(info);
   const poll = async () => {
-    if (!shown(info.slug)) return;
+    if (mine !== run || !shown(info.slug)) return;
     let now = null;
-    try { const r = await fetch(`/api/productions/${encodeURIComponent(info.slug)}/making`); if (r.ok) now = await r.json(); } catch {}
-    if (!shown(info.slug)) return;
+    const late = new AbortController(), t = setTimeout(() => late.abort(), 15000);   // (an answer that never comes is given up on)
+    try { const r = await fetch(`/api/productions/${encodeURIComponent(info.slug)}/making`, { signal: late.signal }); if (r.ok) now = await r.json(); } catch {} finally { clearTimeout(t); }
+    if (mine !== run || !shown(info.slug)) return;
     if (now && (now.scenes.length || now.stage === "ready")) { ready(now); }
     else if (now && JSON.stringify(now) !== was) { was = JSON.stringify(now); update(now); tracks(now); document.dispatchEvent(new CustomEvent("sp:film-making", { detail: about(now) })); }
-    timer = setTimeout(poll, 1200);
+    if (mine === run) timer = setTimeout(poll, 1200);
   };
   timer = setTimeout(poll, 1200);
 }
 function stop() {
-  clearTimeout(timer);
+  run++; clearTimeout(timer);
   if (tabStop) { try { tabStop(); } catch (e) { console.error(e); } tabStop = null; }
   const el = document.querySelector(".mk-screen"); if (!el) return;
   el.remove(); document.body.classList.remove("fv-on");

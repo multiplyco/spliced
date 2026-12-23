@@ -1,0 +1,96 @@
+"""The oldest Python Spliced runs on is said in many places, and they say the same: what pyproject.toml promises, what the
+launchers accept and what CI runs. One that is behind hands people a Python the code can't be read with."""
+import os, re, shutil, stat, subprocess, sys, tempfile, unittest
+
+import support
+
+ROOT = support.REPO
+NODE = shutil.which("node")
+# run before the launcher: as on a machine with no Homebrew or python.org Python, whatever this one has
+BARE = """const fs = require("node:fs"), was = fs.existsSync;
+fs.existsSync = (p) => ["/opt/homebrew/bin/python3", "/usr/local/bin/python3"].includes(String(p)) ? false : was(p);
+"""
+
+
+def read(*at):
+    with open(os.path.join(ROOT, *at), encoding="utf-8") as f:
+        return f.read()
+
+
+LEAST = re.search(r'^requires-python = ">=(3\.\d+)"$', read("pyproject.toml"), re.M).group(1)
+MINOR = int(LEAST.split(".")[1])
+
+
+class Minimum(unittest.TestCase):
+    def test_the_launchers_accept_what_is_promised(self):
+        for at in (("bin", "spliced.js"), ("mac", "Resources", "spliced")):
+            text = read(*at)
+            with self.subTest(file=at[-1]):
+                self.assertEqual(re.findall(r"sys\.version_info < \((\d+), (\d+)\)", text), [("3", str(MINOR))])
+                self.assertEqual(set(re.findall(r"""["']>=(3\.\d+)["']""", text)), {LEAST})   # what uv is asked for
+                self.assertEqual([v for v in re.findall(r"python3\.(\d+)", text) if int(v) < MINOR], [])
+
+    def test_ci_runs_the_oldest_one(self):
+        ci = read(".github", "workflows", "ci.yml")
+        self.assertEqual(re.findall(r'python-version: "([\d.]+)"', ci), [LEAST])
+        self.assertIn("-m compileall -q -f spliced", ci)
+
+    def test_every_script_and_page_says_the_same(self):
+        said = 0
+        for top in ("spliced", "starter", "scripts", "tests"):   # uv picks a script's Python by its own header
+            for d, dirs, names in os.walk(os.path.join(ROOT, top)):
+                dirs[:] = [x for x in dirs if x != "__pycache__"]
+                for n in names:
+                    if n.endswith(".py"):
+                        m = re.search(r'^# requires-python = ">=(3\.\d+)', read(d, n), re.M)
+                        said += bool(m)
+                        self.assertIn(m and m.group(1), (None, LEAST), os.path.join(d, n))
+        self.assertGreater(said, 20)
+        for at in (("docs", "install.md"), ("docs", "mac-app.md"), ("mac", "README.md"), ("mac", "Resources", "spliced"), ("bin", "spliced.js")):
+            with self.subTest(file=at):
+                self.assertEqual(set(re.findall(r"Python (3\.\d+)(?:\+| or newer)", read(*at))), {LEAST})
+
+
+@unittest.skipUnless(NODE and os.name == "posix", "needs node")
+class Launcher(unittest.TestCase):
+    """bin/spliced.js with stand-ins for what is on the PATH: which one it hands the command to, and what it says with none."""
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        with open(os.path.join(self.d, "bare.js"), "w") as f:
+            f.write(BARE)
+
+    def put(self, name, text):
+        p = os.path.join(self.d, "bin", name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:
+            f.write("#!/bin/sh\n" + text)
+        os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
+
+    def python(self, name, minor):
+        self.put(name, f'if [ "$1" = -c ]; then exec "{sys.executable}" -c "import sys; sys.version_info = (3, {minor}, 1); exec(sys.argv[1])" "$2"; fi\necho "{name} $*"\n')
+
+    def run_it(self):
+        return subprocess.run([NODE, "--require", os.path.join(self.d, "bare.js"), os.path.join(ROOT, "bin", "spliced.js"), "film", "list"],
+                              env={"PATH": os.path.join(self.d, "bin"), "HOME": self.d}, capture_output=True, text=True, timeout=30)
+
+    def test_a_python_that_is_too_old_is_passed_over_for_uv(self):
+        for name in ("python3.10", "python3.11", "python3.12", "python3"):
+            self.python(name, MINOR - 1)
+        self.put("uv", 'echo "uv $*"\n')
+        self.assertEqual(self.run_it().stdout, f"uv run --no-project --python >={LEAST} -- python -m spliced film list\n")
+
+    def test_the_oldest_promised_is_used(self):
+        self.python("python" + LEAST, MINOR)
+        self.assertEqual(self.run_it().stdout, f"python{LEAST} -m spliced film list\n")
+
+    def test_with_neither_it_says_what_to_install_in_a_sentence(self):
+        self.python("python3.11", MINOR - 1)
+        r = self.run_it()
+        self.assertEqual((r.returncode, r.stdout, r.stderr.count("\n")), (1, "", 1), r.stderr[-300:])
+        self.assertIn(f"Spliced needs Python {LEAST} or newer", r.stderr)
+        self.assertIn("install uv with `curl", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

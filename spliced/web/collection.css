@@ -1,7 +1,7 @@
 /* Assets and Profiles in the calm app (SPL-94), drawn as the design prototype draws them. */
 
 /* ---------- Assets (#/assets): one row of kinds, From, search, Add files; groups by where things come from ---------- */
-.as-head { gap: 6px; flex-wrap: nowrap; }
+.as-head { gap: 6px; }   /* (a second row in a narrow window, never past its edge) */
 .as-head h1 { margin-right: 12px; font-size: 26px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; }
 #as-kind { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--splice-bg-app); box-shadow: inset 0 0 0 1px var(--splice-border-subtle); }
 #as-kind button { flex: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 64px; height: 24px; margin: 0; padding: 0 10px; border-radius: 7px; background: none; box-shadow: none; color: var(--splice-text-tertiary); font: 500 12px/1 var(--splice-font-ui); }

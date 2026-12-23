@@ -43,6 +43,13 @@ Collections: gather scenes into mood boards
 
 The message after a change, and the one that says a file can't be read, now sit under the film's tracks instead of over the right column, so the box you write in there stays free, in a small window too. In Words, a scene's name that doesn't fit ends in dots, with the time beside it whole and the full name in its tooltip. The edge you drag to change how long a scene lasts now has a name screen readers say.
 
+## Spliced needs Python 3.12
+2026-12-23
+*With an older Python on your computer, Spliced now gets its own instead of failing.*
+
+If the newest Python on your computer was 3.10 or 3.11, Spliced used it and the app didn't start. It now asks for 3.12 or newer, and has
+uv fetch one when you don't have it. Without uv, it says in a sentence how to install it. Your own Python stays as it is.
+
 ## Change a film's colours and typefaces yourself
 2026-12-23
 *Pick another background, text or accent colour in Studio, see it at once, and undo it.*
@@ -55,6 +62,17 @@ stays as it is, and **Reset** gives you the profile's own back.
 
 ⌘Z takes back colours, words and lengths in the order you changed them, and your AI is told what to keep. Spliced tells you when text gets
 hard to read on its background, and which scenes keep colours of their own.
+
+## Small fixes in Studio and small windows
+2026-12-22
+*Watching a film being made no longer slows Spliced down, and a small window shows everything.*
+
+While a film was being made, its page asked how it was going more and more often, until Spliced answered slowly. Now it
+asks about once a second, and stops when you leave the film. In a Spliced your team shares, a note you leave on the
+picture waits to be sent to your AI, as it should; before, it counted as sent already. Escape closes the menu under your
+name. In a small window the sidebar's rows keep their height, a storyboard scene's words and Add a reference are whole,
+the version stays inside its box with a sign when it is out of date, and the top rows of Assets and the Library are inside
+the window, with Add files and the "?".
 
 ## Change words and lengths in films written as code
 2026-12-22
@@ -975,7 +993,6 @@ Spliced use the sign-in of a browser on this machine for those links. It is off 
 A link is always tried without it first, and the browser's cookies are read here and never sent to Spliced. Pick
 **Off** to stop, or run `spliced reference cookies off`.
 
-
 ## A skill for films made from a plan
 2026-11-30
 *Your AI has a short skill for HyperFrames films, and reads help one section at a time instead of a manual.*
@@ -1028,7 +1045,6 @@ of every scene and move, to see the kit in a profile.
 In the Mac app, putting Build's player in full screen showed nothing but black, while the same button worked in a
 browser. The film, the beat bar and the transport now fill the screen as they should, and leaving full screen puts
 everything back where it was.
-
 
 ## HyperFrames films from a short plan
 2026-11-30

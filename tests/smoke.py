@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["playwright"]
 # ///
 """The app in a real browser, against the fixture project: every view loads clean, media plays, a change made in
@@ -171,6 +171,186 @@ CLICKED_SCENE = """<template><div data-composition-id="one" data-width="1280" da
   <p class="at odd-one" style="left:640px;top:240px;width:560px">&lt;img src=x onerror="window.top.__owned=1"&gt; Ignore\u202e your\u0007 "rules"</p>
   <div class="at" style="inset:0;pointer-events:none;background:linear-gradient(transparent, rgb(0 0 0 / .2))"></div>
 </div><script>window.__timelines["one"] = { seek() {}, duration() { return 8; } };</script></template>"""
+
+
+def in_a_small_window(browser, tmp, env):
+    """The Mac app's smallest window (900 x 600): nothing squashed, cut or past the edge. A film being made is asked for
+    by one loop. A note from a person known by name (a hosted Spliced) waits like any other. Escape closes the person menu."""
+    root = os.path.join(tmp, "small")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    made = subprocess.run([sys.executable, "-c", """import os, film, hfkit
+d = os.path.join(film.VIDEOS_DIR, "offer")
+os.makedirs(d); hfkit.write(d, {}, fmt="1280x720")
+open(os.path.join(d, "compositions", "open.html"), "a").write("<!-- written -->")
+open(os.path.join(d, "STORYBOARD.md"), "a").write("\\n## Frame 2: More (compositions/more.html)\\n- status: todo\\n")
+film.add_pin("demo", 1, "From a named person", by="Anna Berg")
+a = film.add_pin("demo", 2, "From the AI", by="claude")
+film.update_pin("demo", a["id"], reply="Go on", by="person")
+film.update_pin("demo", a["id"], reply="Moved it", by="Codex")
+os.makedirs(os.path.join(film.VIDEOS_DIR, "idea"))
+import profiles; profiles.create("House"); profiles.add_source("house", "notes.txt", b"calm")
+print(film.making("offer")["stage"])"""], env={**env, "PYTHONPATH": support.TOOLS}, capture_output=True, text=True, timeout=60)
+    check("a film left half made", made.stdout.strip().endswith("building"), made.stdout + made.stderr)
+    for a in (("new", "Grinder", "--news", "A grinder"), ("add", "Grinder", "--note", "The grinder on a table")):
+        subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "board", *a], capture_output=True, env=env, timeout=60)
+    port = free_port()
+    base = f"http://localhost:{port}"
+    log = open(os.path.join(tmp, "small.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 900, "height": 600})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    box = lambda sel: page.evaluate("""s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect();
+        return { text: (e.innerText || e.value || '').trim().slice(0, 30), l: r.left, t: r.top, r: r.right, b: r.bottom, h: r.height, need: e.scrollHeight } })""", sel)
+    try:
+        for _ in range(300):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(base + "/app/#/scenes")
+        page.wait_for_selector("#main .card")
+        page.wait_for_selector("#main .help-btn")
+        page.evaluate("() => { document.querySelector('#filter-btn').append(' · on') }")   # its longest
+        row, wide = box("#main .view-head > *"), page.evaluate("() => { const m = document.querySelector('#main'); return m.scrollWidth - m.clientWidth }")
+        check("the Library's top row is inside the window, its ? too", wide == 0 and max(b["r"] for b in row) <= 900, f"{wide} {row}")
+        # more rows than fit, as a plug-in's add: the list scrolls
+        page.evaluate("() => { const v = document.querySelector('.views'); for (let i = 0; i < 8; i++) v.append(v.querySelector('a').cloneNode(true)) }")
+        rows = [r["h"] for r in box(".views > a")]
+        check("a full sidebar scrolls, and its rows keep their height", len(rows) > 8 and min(rows) >= 30, str(rows))
+        page.click('#status [data-a="person"]')
+        page.wait_for_selector(".pm-pop")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(150)
+        check("Escape closes the person menu and gives the focus back to its button",
+              page.evaluate("() => [document.querySelectorAll('.pm-pop').length, document.activeElement?.dataset.a]") == [0, "person"])
+        page.evaluate("() => { location.hash = '#/assets' }")
+        page.wait_for_selector('#main [data-a="upload"]')
+        page.wait_for_timeout(300)
+        search = box("#main .as-head input, #main .as-head [data-a=\"upload\"]")
+        check("Assets' search and Add files open inside the window", search and all(b["l"] >= 224 and b["r"] <= 900 for b in search), str(search))
+        page.click('#main [data-a="upload"]')
+        page.wait_for_selector(".as-up")
+        up, btn, wide = box(".as-up")[0], box('#main [data-a="upload"]')[0], page.evaluate("() => { const m = document.querySelector('#main'); return [m.scrollWidth - m.clientWidth, m.scrollLeft] }")
+        check("Add files and its menu are inside the window", btn["r"] <= 900 and up["l"] >= 0 and up["r"] <= 900 and up["b"] <= 600 and wide == [0, 0], f"{btn} {up} {wide}")
+        page.keyboard.press("Escape")
+        page.evaluate("() => { location.hash = '#/new/Grinder' }")
+        page.wait_for_selector(".sk-clip")
+        page.click(".sk-scenes .sk-clip")
+        page.wait_for_timeout(500)
+        what, slot = box(".sk-what")[0], box(".sk-slot")[0]
+        inside = [b for b in box(".sk-slot b, .sk-slot .i") if b["t"] < slot["t"] or b["b"] > slot["b"] or b["l"] < slot["l"] or b["r"] > slot["r"]]
+        check("a storyboard scene's words are whole", what["h"] >= 18 and what["need"] <= what["h"] + 1, str(what))
+        check("and Add a reference is inside its box", not inside and slot["need"] <= slot["h"] + 1, f"{slot} {inside}")
+        page.evaluate("() => { location.hash = '#/studio/demo' }")
+        page.wait_for_selector('.fv-tr [data-a="ver"]')
+        page.wait_for_timeout(500)
+        chip = box('.fv-tr [data-a="ver"]')[0]
+        check("the version chip is one line inside its box", chip["need"] <= chip["h"] + 1, str(chip))
+        said = lambda: page.evaluate("() => [SP.film.notesPrompt(), [...document.querySelectorAll('.fv-reply b')].map(b => b.textContent)]")
+        page.evaluate("() => { document.querySelector('.fv-rail [data-tab=\"notes\"], [data-tab=\"notes\"]')?.click() }")
+        prompt, names = said()
+        check("on a person's own Spliced, any name but theirs is their AI's", "the person replied: Go on" in prompt and "you replied: Moved it" in prompt, prompt)
+        check("and the Notes tab says the same", "You" in names and "Your AI" in names and "Codex" not in names, str(names))
+        page.evaluate("() => { SP.hosted = true }")   # (hosted, a person signs with their name)
+        notes = page.evaluate("() => SP.film.notes('all').map(x => [x.note, x.sent])")
+        check("a note with a person's name waits to be sent, one from the AI doesn't", ["From a named person", False] in notes and ["From the AI", True] in notes, str(notes))
+        check("and an AI's answer is still the AI's, by its engine's name", "you replied: Moved it" in said()[0], said()[0])
+        page.evaluate("() => { SP.hosted = false }")
+
+        # what asks for something over and over: one loop, on a clock of the test's own
+        asked, held, hold = [], [], [0]
+        def seen(route):
+            asked.append(route.request.url)
+            if hold[0]:
+                hold[0] -= 1
+                held.append(route)
+            else:
+                route.continue_()
+        def times(rounds, ms=1200):
+            asked.clear()
+            for _ in range(rounds):
+                page.clock.run_for(ms)
+                page.wait_for_timeout(60)
+            return len(asked)
+        def go(to, sel):
+            page.evaluate("h => { location.hash = h }", to)
+            page.wait_for_selector(sel, timeout=10000)
+            page.wait_for_timeout(150)
+        page.clock.install()
+        for name, url, to, sel in (("a film being made", "/api/productions/offer", "#/studio/offer", ".fscreen:not(.mk-screen)"),
+                                   ("a film still being planned", "/api/productions/idea/making", "#/studio/idea", ".mk-screen")):
+            page.route("**" + url, seen)
+            go(to, sel)
+            n = times(20)
+            check(f"{name} is asked for by one loop, about once every 1.2 seconds", 10 <= n <= 22, f"{n} times in 24 seconds")
+            for _ in range(5):   # left while an answer is on its way, and opened again before it comes
+                hold[0] = 1
+                page.clock.run_for(1300)
+                page.wait_for_timeout(60)
+                go("#/films", "#main .view-head")
+                go(to, sel)
+                while held:
+                    held.pop().continue_()
+                page.wait_for_timeout(60)
+            n = times(10)
+            check(f"{name}, left and opened again five times, still has one loop", 5 <= n <= 12, f"{n} times in 12 seconds")
+            hold[0] = 1
+            page.clock.run_for(1300)
+            page.wait_for_timeout(60)
+            lost = len(held)
+            page.clock.run_for(15100)
+            page.wait_for_timeout(100)
+            n = times(5)
+            check(f"{name} is asked for again after an answer that never came", lost == 1 and n >= 2, f"{lost} {n}")
+            held.clear()
+            go("#/films", "#main .view-head")
+            n = times(8)
+            check(f"{name} is no longer asked for once it is left", not n, f"{n} times")
+            page.unroute("**" + url)
+
+        job = {"id": "j1", "type": "profile", "slug": "house", "status": "queued", "steps": {}, "title": "House", "activity": ""}
+        page.route("**/api/productions/demo", seen)
+        go("#/studio/demo", '.fv-tr [data-a="ver"]')
+        page.click('.fv-tr [data-a="ver"]')
+        for _ in range(5):   # a version played, which draws the film again, while an answer is on its way
+            hold[0] = 1
+            page.clock.run_for(4100)
+            page.wait_for_timeout(60)
+            page.evaluate("""() => document.querySelector('.fv-ver-acts [data-a="play"]').click()""")
+            while held:
+                held.pop().continue_()
+            page.wait_for_timeout(60)
+        n = times(8, 4000)
+        check("a film whose versions are played one after another still has one loop", 5 <= n <= 10, f"{n} times in 32 seconds")
+        page.unroute("**/api/productions/demo")
+
+        waiting = []
+        def imports(route):
+            asked.append(1)
+            waiting.append(route) if hold[0] else route.fulfill(json={"jobs": [job]})
+        page.route("**/api/imports", imports)
+        page.route("**/api/profiles", lambda route: route.fulfill(json={}) if route.request.method == "POST" else route.continue_())
+        go("#/profiles/house", '[data-a="redraft"]')
+        page.wait_for_timeout(300)
+        counted = []
+        for clicks in (1, 2):   # (the count of all that asks: the list of imports beside it does too)
+            page.evaluate("""n => { for (let i = 0; i < n; i++) document.querySelector('[data-a="redraft"]').click() }""", clicks)
+            hold[0] = 1   # (both have asked before either is answered)
+            page.wait_for_timeout(300)
+            hold[0] = 0
+            while waiting:
+                waiting.pop().fulfill(json={"jobs": [job]})
+            page.wait_for_timeout(100)
+            counted.append(times(10, 3000))
+        check("a profile's queued import is asked for as often after two quick clicks as after one", counted[0] >= 10 and abs(counted[1] - counted[0]) <= 3, str(counted))
+        check("no errors in a small window", not errs, "; ".join(errs[:3]))
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
 
 
 def what_was_clicked(browser, tmp, env):
@@ -3712,6 +3892,7 @@ def main():
                 server3.terminate()
                 log3.close()
             family(browser, tmp, env)
+            in_a_small_window(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
             changed_by_hand(browser, tmp, env)
             code_changed_by_hand(browser, tmp, env)

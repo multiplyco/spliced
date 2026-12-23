@@ -62,6 +62,7 @@ html.in-app .sidebar { padding-top: 14px; }
 .sidebar .search .i { width: 16px; height: 16px; }
 
 .views { padding: 0; gap: 1px; }
+.views > *, .nav-sub > * { flex: none; }   /* (in a low window the list scrolls; its rows keep their height) */
 .views a, .nav-act, .nav-fold {
   height: 32px; gap: 10px; padding: 0 10px; border-radius: 8px; font: 500 13px/1 var(--sans); color: var(--splice-text-secondary);
 }

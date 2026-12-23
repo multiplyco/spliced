@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["numpy", "pillow", "markdown"]
 # ///
 """Validate every library/references/*/breakdown.json against library/TAXONOMY.md, render a frame strip per

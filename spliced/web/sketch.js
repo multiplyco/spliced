@@ -228,7 +228,7 @@ function paintStage() {
   } else if (on) {
     const what = it ? `scene ${sel + 1}` : "a new scene";
     $(".sk-ref", ref).innerHTML = `<button class="sk-slot" data-a="find" title="Browse the Library for a scene that shows how ${what} should look and move">${icon("library-big")}<b>Add a reference</b><span>A scene from the Library: how ${esc(what)} should look and move</span></button>`;
-    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span>${it?.id ? `Borrows ${esc(it.id)}, which is not in the Library` : "No reference yet"}</span></span>${it?.id ? `<button class="linkish" data-a="unref" title="Stop borrowing it">Remove</button>` : ""}<button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference beside the film">${icon("x")}</button>`;
+    $(".fv-cap", ref).innerHTML = `<span class="fv-cap-t"><span><span>${it?.id ? `Borrows ${esc(it.id)}, which is not in the Library` : "No reference yet"}</span></span></span>${it?.id ? `<button class="linkish" data-a="unref" title="Stop borrowing it">Remove</button>` : ""}<button class="icon-btn ghost sm sq" data-a="hide" title="Hide the reference beside the film">${icon("x")}</button>`;
     $('[data-a="unref"]', ref)?.addEventListener("click", () => { change(sel, { id: "" }); paint(); });
     $('[data-a="find"]', ref).onclick = () => borrow(it ? sel : -1);
     $('[data-a="hide"]', ref).onclick = () => { localStorage.setItem("cr.skRef", "0"); paint(); };

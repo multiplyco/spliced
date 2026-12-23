@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.12"
 # dependencies = ["numpy", "librosa", "soundfile", "requests"]
 # ///
 """A film's voice-over, line by line: record only what changed, keep every take, fit the film to the read.

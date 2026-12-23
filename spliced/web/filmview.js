@@ -85,8 +85,9 @@ function warnings() {
 /* ---------- notes: the film's pins. Waiting (saved, not handed to an AI yet), with your AI, done ---------- */
 const pins = () => P?.pins || [];
 const isDone = (x) => x.status === "done";
-// who wrote it: an AI signs with one of these words; anything else is a person ("person", or on a hosted Spliced their name)
-const byAi = (b) => /^(chat|claude|ai|agent)$/.test(b || "");
+// Who wrote it. On a person's own Spliced only this page signs "person", and anything else is an AI, by whatever name. On a
+// hosted one a person signs with their name, so there an AI is one of these.
+const byAi = (b) => (SP.hosted ? /^(chat|claude|claude code|codex|ai|agent)$/i.test(b || "") : !!b && b !== "person");
 const isSent = (x) => !!x.sent_at || byAi(x.by);
 /* What else waits for your AI: a note on a scene, words changed here and sound notes. Each has an id by what it is on;
    P.handed keeps what was said when it was handed over, so one changed afterwards waits again. */
@@ -561,7 +562,7 @@ function paintTransport() {
   const stale = staleWhy(R);
   const versionChip = R ? (R.live ? (isCut() ? `<button class="fv-chip" data-a="ver" title="On screen: the film as it is cut now, each scene's chosen take. Open Versions">${icon("film")}Cut</button>`
     : `<button class="fv-chip" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}Live</button>`)
-    : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}"><span>${esc(short(R))}${stale ? " · out of date" : ""}</span></button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
+    : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}">${stale ? icon("triangle-alert") : ""}<span>${esc(short(R))}${stale ? "<span class=\"fv-late\"> · out of date</span>" : ""}</span></button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
   tr.innerHTML = `<button class="icon-btn ghost sm sq" data-a="play" title="Play (${kk("fvPlay")})" ${vid ? "" : "disabled"}>${icon(vid && !vid.paused ? "pause" : "play")}</button>
     <span class="fv-tc tc" data-a="tc" title="Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
     <span class="fv-now"></span>
@@ -2148,7 +2149,9 @@ function watch() {
   const again = () => { if (mine === watching) pollT = setTimeout(async () => { try { await look(); } finally { again(); } }, P?.making ? 1200 : 4000); };
   const look = async () => {
     if (document.hidden || !P || P.slug !== slug || !$(".fscreen")) return;
-    let np; try { np = await call(prodUrl(slug)); } catch { return; }
+    // (an answer that never comes is given up on, so the next look is still booked)
+    const late = new AbortController(), t = setTimeout(() => late.abort(), 15000);
+    let np; try { np = await call(prodUrl(slug), { signal: late.signal }); } catch { return; } finally { clearTimeout(t); }
     if (mine !== watching || !P || P.slug !== slug) return;
     livePins(np);
     if (P.making) { keepMaking(np); paintPill(); return; }

@@ -130,7 +130,8 @@ function show(main, info, ready) {
   const poll = async () => {
     if (mine !== run || !shown(info.slug)) return;
     let now = null;
-    try { const r = await fetch(`/api/productions/${encodeURIComponent(info.slug)}/making`); if (r.ok) now = await r.json(); } catch {}
+    const late = new AbortController(), t = setTimeout(() => late.abort(), 15000);   // (an answer that never comes is given up on)
+    try { const r = await fetch(`/api/productions/${encodeURIComponent(info.slug)}/making`, { signal: late.signal }); if (r.ok) now = await r.json(); } catch {} finally { clearTimeout(t); }
     if (mine !== run || !shown(info.slug)) return;
     if (now && (now.scenes.length || now.stage === "ready")) { ready(now); }
     else if (now && JSON.stringify(now) !== was) { was = JSON.stringify(now); update(now); tracks(now); document.dispatchEvent(new CustomEvent("sp:film-making", { detail: about(now) })); }

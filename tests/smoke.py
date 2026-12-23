@@ -186,7 +186,10 @@ open(os.path.join(d, "compositions", "open.html"), "a").write("<!-- written -->"
 open(os.path.join(d, "STORYBOARD.md"), "a").write("\\n## Frame 2: More (compositions/more.html)\\n- status: todo\\n")
 film.add_pin("demo", 1, "From a named person", by="Anna Berg")
 a = film.add_pin("demo", 2, "From the AI", by="claude")
-film.update_pin("demo", a["id"], reply="Go on", by="Anna Berg")
+film.update_pin("demo", a["id"], reply="Go on", by="person")
+film.update_pin("demo", a["id"], reply="Moved it", by="Codex")
+os.makedirs(os.path.join(film.VIDEOS_DIR, "idea"))
+import profiles; profiles.create("House"); profiles.add_source("house", "notes.txt", b"calm")
 print(film.making("offer")["stage"])"""], env={**env, "PYTHONPATH": support.TOOLS}, capture_output=True, text=True, timeout=60)
     check("a film left half made", made.stdout.strip().endswith("building"), made.stdout + made.stderr)
     for a in (("new", "Grinder", "--news", "A grinder"), ("add", "Grinder", "--note", "The grinder on a table")):
@@ -246,30 +249,103 @@ print(film.making("offer")["stage"])"""], env={**env, "PYTHONPATH": support.TOOL
         page.wait_for_timeout(500)
         chip = box('.fv-tr [data-a="ver"]')[0]
         check("the version chip is one line inside its box", chip["need"] <= chip["h"] + 1, str(chip))
+        said = lambda: page.evaluate("() => [SP.film.notesPrompt(), [...document.querySelectorAll('.fv-reply b')].map(b => b.textContent)]")
+        page.evaluate("() => { document.querySelector('.fv-rail [data-tab=\"notes\"], [data-tab=\"notes\"]')?.click() }")
+        prompt, names = said()
+        check("on a person's own Spliced, any name but theirs is their AI's", "the person replied: Go on" in prompt and "you replied: Moved it" in prompt, prompt)
+        check("and the Notes tab says the same", "You" in names and "Your AI" in names and "Codex" not in names, str(names))
+        page.evaluate("() => { SP.hosted = true }")   # (hosted, a person signs with their name)
         notes = page.evaluate("() => SP.film.notes('all').map(x => [x.note, x.sent])")
         check("a note with a person's name waits to be sent, one from the AI doesn't", ["From a named person", False] in notes and ["From the AI", True] in notes, str(notes))
-        prompt = page.evaluate("() => SP.film.notesPrompt()")
-        check("and a named person's answer is said as the person's", "the person replied: Go on" in prompt, prompt)
+        check("and an AI's answer is still the AI's, by its engine's name", "you replied: Moved it" in said()[0], said()[0])
+        page.evaluate("() => { SP.hosted = false }")
 
-        asked = []
-        page.on("request", lambda r: asked.append(r.url) if r.url.endswith("/api/productions/offer") else None)
+        # what asks for something over and over: one loop, on a clock of the test's own
+        asked, held, hold = [], [], [0]
+        def seen(route):
+            asked.append(route.request.url)
+            if hold[0]:
+                hold[0] -= 1
+                held.append(route)
+            else:
+                route.continue_()
+        def times(rounds, ms=1200):
+            asked.clear()
+            for _ in range(rounds):
+                page.clock.run_for(ms)
+                page.wait_for_timeout(60)
+            return len(asked)
+        def go(to, sel):
+            page.evaluate("h => { location.hash = h }", to)
+            page.wait_for_selector(sel, timeout=10000)
+            page.wait_for_timeout(150)
         page.clock.install()
-        page.evaluate("() => { location.hash = '#/studio/offer' }")
-        page.wait_for_function("() => SP.film.get?.()?.slug === 'offer' || document.querySelector('.fscreen')", timeout=10000)
-        page.wait_for_timeout(500)
-        asked.clear()
-        for _ in range(20):   # 24 seconds of a film being made
-            page.clock.run_for(1200)
+        for name, url, to, sel in (("a film being made", "/api/productions/offer", "#/studio/offer", ".fscreen:not(.mk-screen)"),
+                                   ("a film still being planned", "/api/productions/idea/making", "#/studio/idea", ".mk-screen")):
+            page.route("**" + url, seen)
+            go(to, sel)
+            n = times(20)
+            check(f"{name} is asked for by one loop, about once every 1.2 seconds", 10 <= n <= 22, f"{n} times in 24 seconds")
+            for _ in range(5):   # left while an answer is on its way, and opened again before it comes
+                hold[0] = 1
+                page.clock.run_for(1300)
+                page.wait_for_timeout(60)
+                go("#/films", "#main .view-head")
+                go(to, sel)
+                while held:
+                    held.pop().continue_()
+                page.wait_for_timeout(60)
+            n = times(10)
+            check(f"{name}, left and opened again five times, still has one loop", 5 <= n <= 12, f"{n} times in 12 seconds")
+            hold[0] = 1
+            page.clock.run_for(1300)
             page.wait_for_timeout(60)
-        during = len(asked)
-        check("a film being made is asked for by one loop, about once every 1.2 seconds", 10 <= during <= 22, f"{during} times in 24 seconds")
-        page.evaluate("() => { location.hash = '#/films' }")
-        page.wait_for_timeout(200)
-        asked.clear()
-        for _ in range(8):
-            page.clock.run_for(1200)
-            page.wait_for_timeout(30)
-        check("and no longer once it is left", not asked, f"{len(asked)} times")
+            lost = len(held)
+            page.clock.run_for(15100)
+            page.wait_for_timeout(100)
+            n = times(5)
+            check(f"{name} is asked for again after an answer that never came", lost == 1 and n >= 2, f"{lost} {n}")
+            held.clear()
+            go("#/films", "#main .view-head")
+            n = times(8)
+            check(f"{name} is no longer asked for once it is left", not n, f"{n} times")
+            page.unroute("**" + url)
+
+        job = {"id": "j1", "type": "profile", "slug": "house", "status": "queued", "steps": {}, "title": "House", "activity": ""}
+        page.route("**/api/productions/demo", seen)
+        go("#/studio/demo", '.fv-tr [data-a="ver"]')
+        page.click('.fv-tr [data-a="ver"]')
+        for _ in range(5):   # a version played, which draws the film again, while an answer is on its way
+            hold[0] = 1
+            page.clock.run_for(4100)
+            page.wait_for_timeout(60)
+            page.evaluate("""() => document.querySelector('.fv-ver-acts [data-a="play"]').click()""")
+            while held:
+                held.pop().continue_()
+            page.wait_for_timeout(60)
+        n = times(8, 4000)
+        check("a film whose versions are played one after another still has one loop", 5 <= n <= 10, f"{n} times in 32 seconds")
+        page.unroute("**/api/productions/demo")
+
+        waiting = []
+        def imports(route):
+            asked.append(1)
+            waiting.append(route) if hold[0] else route.fulfill(json={"jobs": [job]})
+        page.route("**/api/imports", imports)
+        page.route("**/api/profiles", lambda route: route.fulfill(json={}) if route.request.method == "POST" else route.continue_())
+        go("#/profiles/house", '[data-a="redraft"]')
+        page.wait_for_timeout(300)
+        counted = []
+        for clicks in (1, 2):   # (the count of all that asks: the list of imports beside it does too)
+            page.evaluate("""n => { for (let i = 0; i < n; i++) document.querySelector('[data-a="redraft"]').click() }""", clicks)
+            hold[0] = 1   # (both have asked before either is answered)
+            page.wait_for_timeout(300)
+            hold[0] = 0
+            while waiting:
+                waiting.pop().fulfill(json={"jobs": [job]})
+            page.wait_for_timeout(100)
+            counted.append(times(10, 3000))
+        check("a profile's queued import is asked for as often after two quick clicks as after one", counted[0] >= 10 and abs(counted[1] - counted[0]) <= 3, str(counted))
         check("no errors in a small window", not errs, "; ".join(errs[:3]))
     finally:
         page.close()

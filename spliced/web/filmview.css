@@ -239,6 +239,11 @@ html:not(.dark) .fv-chip.old { color: #B07400; }
 .fv-chip .i { width: 12px; height: 12px; }
 .fv-tr [data-a="ver"] { min-width: 0; white-space: nowrap; }   /* (one line: what doesn't fit ends in …, and its tip says it all) */
 .fv-tr [data-a="ver"] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fv-tr [data-a="ver"] > .i { display: none; flex: none; }
+@media (max-height: 660px) {   /* no room for the words: the sign says it is out of date, beside its number */
+  .fv-tr [data-a="ver"] > .i { display: block; }
+  .fv-late { display: none; }
+}
 .fv-tr > .fv-tc, .fv-tr > .icon-btn { flex: none; }
 .fv-tr [data-a="speed1"] { background: var(--splice-bg-raised); color: var(--splice-text); }
 .fv-tr [data-a="newest"] { height: 22px; padding: 0 6px; font-size: 12px; color: var(--splice-text-secondary); }
@@ -626,8 +631,8 @@ html:not(.dark) .menu-head.warn { color: #B07400; }
 .sk-edit textarea:focus-visible, .sk-edit input:focus-visible { box-shadow: 0 1px 0 var(--splice-accent); }
 .sk-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .sk-edit > * { flex: none; }   /* (a line is never squeezed: a scene with more than fits scrolls) */
-.sk-acts:not(:has(*)) { display: none; }
 @container (max-height: 200px) {   /* a small window: the same, set tighter */
+  .sk-acts:not(:has(*)) { display: none; }
   .sk-edit { gap: 6px; width: 90%; padding: 8px 10px; }
   .sk-what { font-size: 15px; }
   .sk-words { font-size: 13px; }
@@ -707,7 +712,7 @@ html:not(.dark) .menu-head.warn { color: #B07400; }
 .sk-slot span { max-width: 26ch; font: 400 12px/1.4 var(--sans); }
 .sk-slot:hover { color: var(--splice-text-secondary); border-color: var(--splice-accent); }
 .sk-slot:hover b { color: var(--splice-text); }
-@container (max-height: 140px) {   /* a small one says only what it is for; its tip says the rest */
+@container (max-height: 100px) {   /* a small one says only what it is for; its tip says the rest */
   .sk-slot { gap: 2px; padding: 4px; }
   .sk-slot .i { width: 16px; height: 16px; margin: 0; }
   .sk-slot b { font-size: 12px; line-height: 1.25; }

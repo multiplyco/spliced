@@ -52,7 +52,9 @@ def separate(src, out):
     os.makedirs(out, exist_ok=True)
     wav = os.path.join(out, "_44k.wav")
     if not all(os.path.exists(os.path.join(out, s + ".wav")) for s in ("drums", "bass", "other", "vocals")):
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-ar", "44100", "-ac", "2", paths.check(wav)], check=True)
+        with paths.beside(wav, ".wav") as tmp:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-ar", "44100", "-ac", "2", tmp], check=True)
+            paths.settle(tmp, wav)
         sound.separate(wav, out)
         os.remove(wav)
     return {s: os.path.join(out, s + ".wav") for s in ("drums", "bass", "other", "vocals")}

@@ -11,6 +11,15 @@ SENTINEL = "SENTINEL_DO_NOT_SERVE"
 # throwaway projects they open never show up in the menu of the person running them.
 os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="spliced-cfg-")
 atexit.register(shutil.rmtree, os.environ["XDG_CONFIG_HOME"], ignore_errors=True)
+# So does their home, where renders are made first (writefile.rooms: ~/Library/Caches/Spliced on a Mac). What uv and Playwright keep in
+# the real one is still found there.
+_HOME, _CACHE = os.path.expanduser("~"), os.environ.pop("XDG_CACHE_HOME", "")
+_CACHE = _CACHE if os.path.isabs(_CACHE) else os.path.join(_HOME, ".cache")
+os.environ.setdefault("UV_CACHE_DIR", os.path.join(_CACHE, "uv"))
+os.environ.setdefault("UV_PYTHON_INSTALL_DIR", os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(_HOME, ".local", "share"), "uv", "python"))
+os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(os.path.join(_HOME, "Library", "Caches") if sys.platform == "darwin" else _CACHE, "ms-playwright"))
+os.environ["HOME"] = tempfile.mkdtemp(prefix="spliced-home-")
+atexit.register(shutil.rmtree, os.environ["HOME"], ignore_errors=True)
 # Usage analytics (analytics.py) never leave a test, whatever the person running them chose: test_analytics.py lifts
 # this for itself and sends to a stand-in.
 os.environ["DO_NOT_TRACK"] = "1"

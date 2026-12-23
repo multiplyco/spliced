@@ -1894,6 +1894,7 @@ if __name__ == "__main__":
                   + "\n  ".join((r.stdout + r.stderr).strip().splitlines()[:12]), flush=True)
         CODE["data"] = _stamp([DATA_JS])
         LIB_FILMS[0] = _library_films()
+    threading.Thread(target=paths.sweep, args=(paths.ROOT,), daemon=True).start()   # what killed runs left, days ago
     trash.notice("boards", ts.STATE)   # (what an edit took out of them while the app was closed)
     trash.notice("uploads", uploads.INDEX)
     if not os.path.exists(ts.STATE):

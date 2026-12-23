@@ -25,7 +25,7 @@ import json, math, os, re, shlex, shutil, subprocess, sys, unicodedata
 
 import locate
 from readfile import MOST_SETTINGS, read_bytes, read_json, read_text  # noqa: F401  (the way every tool reads a file of the project)
-from writefile import LeadsOut, adding, beside, check, copy, room, settle, tree, writing  # noqa: F401  (and the way every tool writes one)
+from writefile import LeadsOut, adding, beside, check, copy, full, leftover, near, room, settle, sweep, tree, writing  # noqa: F401  (and the way every tool writes one)
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 APP = TOOLS                                  # where Spliced's own instructions and templates are looked up

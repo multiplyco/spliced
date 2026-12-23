@@ -918,6 +918,40 @@ OUT_OF_PLACE = """([W, H, id]) => { const out = new Set(), root = document.query
   return [...out]; }"""
 
 
+# A tall film's scenes all the way through: how far what shows is past the area for words (the top 16% and the bottom 36%
+# are not), how much two parts lie over each other, how far off its middle a scene comes to rest, and a chart's names on two lines.
+TALL_MOVES = """([scenes, top, bottom]) => { const out = {}, tl = Object.values(window.__timelines)[0], box = (e) => e.getBoundingClientRect();
+  const shown = (e, root) => { let o = 1; for (let n = e; n !== root.parentElement; n = n.parentElement) o *= +getComputedStyle(n).opacity; return o > 0.05; };
+  for (const [id, start, dur] of scenes) { const root = document.querySelector(`[data-scene="${id}"]`), bad = new Set();
+    root.style.visibility = "visible";
+    const parts = [...root.querySelectorAll(".stage > *")].filter((e) => getComputedStyle(e).position !== "absolute"), all = [...parts, ...root.querySelectorAll(".w, .item, .card, .row")];
+    for (let t = 0; t < dur - 0.02; t += 0.1) { tl.time(start + t);
+      for (const e of all) if (shown(e, root) && (box(e).top < top - 1 || box(e).bottom > bottom + 1)) bad.add("past the area for words: " + e.className);
+      const b = parts.filter((e) => shown(e, root)).map(box); b.forEach((x, i) => b.slice(i + 1).forEach((y) => { if (Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1) bad.add("two things over each other"); })); }
+    const mid = (Math.min(...parts.map((e) => box(e).top)) + Math.max(...parts.map((e) => box(e).bottom))) / 2;
+    if (Math.abs(mid - (top + bottom) / 2) > 20) bad.add("not in the middle: " + Math.round(mid));
+    root.querySelectorAll(".lab, .val, .cta").forEach((e) => { const r = document.createRange(); r.selectNodeContents(e); if (new Set([...r.getClientRects()].map((q) => Math.round(q.top / 12))).size > 1) bad.add("on two lines: " + e.textContent); });
+    if (bad.size) out[id] = [...bad]; }
+  return out; }"""
+
+
+def tall_films_move(browser, folder, spec, hf):
+    """The tall specimen's scenes that grow, played through on their own timeline."""
+    film, page, errs = hf.Film(spec, folder), browser.new_page(viewport={"width": 1080, "height": 1920}), []
+    try:
+        page.on("pageerror", lambda e: errs.append(str(e)))
+        page.add_init_script("window.__timelines = {}")
+        page.goto("file://" + os.path.join(folder, "index.html"))
+        page.wait_for_function("Object.keys(window.__timelines).length", timeout=15000)
+        page.add_style_tag(content="#root { width: 1080px !important; height: 1920px !important; }")   # as HyperFrames sets it
+        larger = [(s["id"], start, s["dur"]) for s, start in hf.timeline(spec) if hf.grown(film, s).grow > 1]
+        room = hf.safe_area(1080, 1920)
+        wrong = page.evaluate(TALL_MOVES, [larger, room["top"], 1920 - room["bottom"]])
+        check(f"a tall film's scenes grow, and stay inside the area for words as they move: {len(larger)} scenes", len(larger) >= 10 and not wrong and not errs, json.dumps([wrong, errs])[:600])
+    finally:
+        page.close()
+
+
 def films_in_every_shape(browser, tmp, env):
     """The kit's specimen in the four shapes a film is made in, and in the three with less room the same scenes with long
     words and full fields: every scene measured in the browser. No scripts: how a scene stands is its CSS."""
@@ -935,7 +969,8 @@ def films_in_every_shape(browser, tmp, env):
             {"type": "logo", "src": "assets/specimen/logo.svg", "name": "Internationalization"}, {"type": "endcard", "title": long, "cta": "Start today"},
             {"type": "title", "title": "See acme.example.com/pricing-and-plans today"}, {"type": "endcard", "title": "acme.example.com/pricing-and-plans", "cta": "Start today"},
             {"type": "split", "heading": "Internationalization", "body": body, "src": photo, "side": "left"}, {"type": "title", "title": "すべてのクライアントを一つの場所で管理する"},
-            {"type": "illustration", "heading": "すべてのクライアントを一つの場所で管理する", "body": body, "src": lamp, "side": "left"}, {"type": "quote", "quote": "See acme.example.com/pricing-and-plans today"}]
+            {"type": "illustration", "heading": "すべてのクライアントを一つの場所で管理する", "body": body, "src": lamp, "side": "left"}, {"type": "quote", "quote": "See acme.example.com/pricing-and-plans today"},
+            {"type": "chart", "heading": "Orders, week by week", "bars": [{"label": f"Week {i}", "value": i * 450} for i in (1, 2, 3, 4)]}]
     ctx = browser.new_context(java_script_enabled=False)
     page = ctx.new_page()
     try:
@@ -960,6 +995,8 @@ def films_in_every_shape(browser, tmp, env):
                 page.goto("file://" + os.path.join(d, "still.html"))
                 wrong = {s["id"]: got for s in spec["scenes"] if (got := page.evaluate(OUT_OF_PLACE, [w, h, s["id"]]))}
                 check(f"a film from a plan fits a {name} frame in {face}: {len(spec['scenes'])} scenes", not wrong, json.dumps(wrong)[:600])
+            if name == "tall":
+                tall_films_move(browser, d, spec, hf)
     finally:
         ctx.close()
 

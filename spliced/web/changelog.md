@@ -37,6 +37,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A film not built yet knows which scene you chose
+2026-12-23
+*Before a film has anything to play, a note goes to the scene you chose, not to the first one.*
+
+In a film just made from a storyboard, a note, a copied time and the arrow keys all acted as if you were on scene 1, whichever scene you
+had chosen. They now go by the scene you chose, and so does what a chat beside the film is told.
+
 ## Undo stays after you delete something in a shared Spliced
 2026-12-23
 *The message that says it is in the trash keeps its Undo, when your team's Spliced runs on a server.*

@@ -56,7 +56,7 @@ had chosen. They now go by the scene you chose, and so does what a chat beside t
 *The message that says it is in the trash keeps its Undo, when your team's Spliced runs on a server.*
 
 There, a storyboard you let your AI delete, or a film you deleted yourself, was told to you a moment later as somebody else's change, and
-that message took the place of the one with **Undo**. Now your own click is yours. What other people delete is still said, with their name.
+that message took the place of the one with **Undo**. Now your own click is yours, and so is **Undo**: it says what is back. What other people delete is still said, with their name.
 
 ## Files are saved more carefully
 2026-12-23

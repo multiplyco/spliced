@@ -819,6 +819,96 @@ def look_changed_by_hand(browser, tmp, env):
         server.terminate(); server.wait(10); log.close()
 
 
+def the_chosen_scene(browser, tmp, env):
+    """SP.context() and SP.film.scene() name the scene the person chose: in a film just made from a storyboard, where nothing plays yet,
+    in one that plays, and after going from one film to another."""
+    root = os.path.join(tmp, "chosen-scene")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    scenes = [{"uid": u, "note": n, "copy": "", "secs": 3} for u, n in (("a", "The inbox fills up"), ("b", "One answer"), ("c", "The name"))]
+    made = subprocess.run([sys.executable, "-c", f"import sys, json; sys.path.insert(0, {os.path.join(REPO, 'spliced')!r}); import film\nmade = []\n"
+                           f"for film.paths.ENGINE in ('remotion', 'hyperframes'): made.append(film.new_from_board(film.paths.ENGINE, 'Inbox', {scenes!r})['slug'])\nprint(json.dumps(made))"],
+                          capture_output=True, text=True, env=env, cwd=root, timeout=60)
+    unbuilt = json.loads(made.stdout.strip().splitlines()[-1])
+    os.makedirs(os.path.join(root, "videos", "planned"))
+    with open(os.path.join(root, "videos", "planned", "film.json"), "w") as f:
+        json.dump({"title": "Acme Pay", "format": "1280x720", "scenes": [{"id": i, "type": "title", "dur": 3, "title": t} for i, t in (("open", "Acme Pay"), ("less", "Less time"), ("end", "Try it"))]}, f)
+    subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "film", "compile", "planned"], capture_output=True, text=True, env=env, cwd=root, timeout=120)
+    port = free_port()
+    log = open(os.path.join(tmp, "chosen-scene.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    page.route("**/gsap*.js", lambda r: r.fulfill(content_type="text/javascript", body=FAKE_GSAP.removeprefix("<script>").removesuffix("</script>")))
+
+    def named():
+        page.wait_for_timeout(250)
+        return page.evaluate("() => { const f = SP.context().film; return [f?.slug, f?.beat?.n, SP.film.scene()?.n] }")
+
+    def opened(slug):
+        page.evaluate("s => { location.hash = '#/studio/' + s }", slug)
+        page.wait_for_function("s => SP.film.current()?.slug === s && document.querySelectorAll('.fv-clip').length === 3", arg=slug, timeout=15000)
+        page.wait_for_timeout(500)
+
+    def choose(n):
+        page.click(f'.fv-clip[data-i="{n - 1}"]')
+        return named()
+    try:
+        for _ in range(100):
+            try:
+                page.goto(f"http://localhost:{port}/app/")
+                break
+            except Exception:
+                time.sleep(0.1)
+        page.wait_for_function("() => window.SP?.film?.current", timeout=15000)
+        for slug in unbuilt:
+            opened(slug)
+            got = [choose(2), choose(3)]
+            page.keyboard.press("ArrowLeft")
+            got.append(named())
+            check(f"in a film not built yet ({slug}), what is said to be on screen is the scene the person chose, by a click or a key",
+                  got == [[slug, 2, 2], [slug, 3, 3], [slug, 2, 2]], str(got))
+            page.keyboard.press("n")
+            page.wait_for_selector(".fv-compose", timeout=5000)
+            page.fill(".fv-compose textarea", "Slower here")
+            with page.expect_response(lambda r: r.request.method == "POST" and "/api/" in r.url):
+                page.keyboard.press("Enter")
+            page.wait_for_function("() => SP.film.notes().length === 1", timeout=5000)
+            note = page.evaluate("() => [SP.film.notes()[0].scene === SP.film.scene().id, SP.film.stamp().includes('scene 2')]")
+            check(f"and a note left there, or a copied time, is on that scene ({slug})", note == [True, True], str(note))
+        opened("planned")
+        page.wait_for_function("() => document.querySelector('.fv-film iframe') && SP.film.current().render === 'live'", timeout=15000)
+        got = [choose(2), choose(3)]
+        page.evaluate("() => SP.film.seek(0.5)")
+        page.wait_for_function("() => SP.film.time() < 1", timeout=5000)
+        check("in a film that plays, it is the chosen scene, and the one under the playhead once that moves on", [*got, named()] == [["planned", 2, 2], ["planned", 3, 3], ["planned", 1, 1]], str(got))
+        choose(3)
+        opened(unbuilt[0])
+        first = named()
+        back = [choose(3)]
+        opened("planned")
+        back.append(named())
+        check("from one film to another, it is a scene of the film that is open", first == [unbuilt[0], 1, 1] and back[0] == [unbuilt[0], 3, 3] and back[1] == ["planned", 1, 1], f"{first} {back}")
+        with open(os.path.join(root, "remotion", "src", "films", unbuilt[0], "storyboard.json")) as f:
+            b0 = json.load(f)["beats"][0]["id"]
+        out = os.path.join(root, "remotion", "out", f"{unbuilt[0]}-v1-{b0}")   # a render of its first scene only
+        shutil.copy(os.path.join(root, "remotion", "out", "demo-v1.mp4"), out + ".mp4")
+        with open(out + ".json", "w") as f:
+            json.dump({"beat": b0, "span": [0, 3]}, f)
+        opened(unbuilt[0])
+        page.wait_for_selector("#fv-screen video", timeout=15000)
+        got = []
+        for key in ("ArrowRight", "ArrowRight", "ArrowLeft"):
+            page.keyboard.press(key)
+            got.append(named()[1:])
+        check("with a render of scene 1 on screen, a scene it doesn't have is still the one named once it is chosen", got == [[2, 2], [3, 3], [2, 2]], str(got))
+    finally:
+        page.close()
+        server.terminate()
+        server.wait(10)
+        log.close()
+
+
 def changed_by_hand(browser, tmp, env):
     """A scene's words and its length, changed by the person in the film screen: in the plan and in the live preview at
     once, undone and redone, never on top of what an AI wrote, and said to the AI. Only where the film is made from a plan."""
@@ -3894,6 +3984,7 @@ def main():
             family(browser, tmp, env)
             in_a_small_window(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
+            the_chosen_scene(browser, tmp, env)
             changed_by_hand(browser, tmp, env)
             code_changed_by_hand(browser, tmp, env)
             look_changed_by_hand(browser, tmp, env)

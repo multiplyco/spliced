@@ -55,8 +55,11 @@ const filmT = () => (vid && R ? vid.currentTime + (R.offset || 0) : 0);
 function seekFilm(t) { if (vid && R) try { vid.currentTime = Math.max(0, t - (R.offset || 0) + 0.001); } catch {} }
 function beatAt(t) { if (!P) return -1; for (let i = P.beats.length - 1; i >= 0; i--) { const [a] = win(P.beats[i]); if (a != null && t >= a - 0.001) return i; } return -1; }
 const covered = (b) => { if (!R || b.start == null) return false; if (R.live) return true; const [a, e] = win(b), [s0, s1] = R.span || [0, Infinity]; return a >= s0 - 0.01 && e <= s1 + 0.01; };
+// The scene on screen: the one under the playhead, or the one chosen while nothing plays it (a film not built yet, a version without it)
+const onScreen = () => { const b = P.beats[sel]; return (vid && (!b || covered(b)) && P.beats[beatAt(filmT())]) || b; };
+const moment = () => (vid ? filmT() : win(P.beats[sel] || {})[0] || 0);   // where a note or a copied time goes
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-const stamp = (t = filmT()) => { if (!P) return ""; const b = P.beats[beatAt(t)], pl = typeof placeLabel === "function" ? placeLabel(t) : ""; return `${P.slug}${b ? ` / scene ${b.n} "${b.title}"` : ""} @ ${tsf(t)} (f${Math.round(t * fps())}${pl ? `, ${pl}` : ""}${b ? `, ${Math.max(0, t - win(b)[0]).toFixed(2)}s into the scene` : ""})${R ? (R.live ? (isCut() ? " in the cut as it is now" : " in the live preview") : R.version ? ` in v${R.version}` : ` in ${R.name}`) : ""}`; };
+const stamp = (t = P ? moment() : 0) => { if (!P) return ""; const b = P.beats[beatAt(t)], pl = typeof placeLabel === "function" ? placeLabel(t) : ""; return `${P.slug}${b ? ` / scene ${b.n} "${b.title}"` : ""} @ ${tsf(t)} (f${Math.round(t * fps())}${pl ? `, ${pl}` : ""}${b ? `, ${Math.max(0, t - win(b)[0]).toFixed(2)}s into the scene` : ""})${R ? (R.live ? (isCut() ? " in the cut as it is now" : " in the live preview") : R.version ? ` in v${R.version}` : ` in ${R.name}`) : ""}`; };
 
 /* ---------- what each scene is, as people see it: Building, New since you looked, Open notes, Locked ---------- */
 const locked = (b) => b.status === "approved";
@@ -209,13 +212,13 @@ function current() {
 }
 function here() {
   if (!P || !document.querySelector(".fscreen")) return null;
-  const t = filmT(), b = P.beats[beatAt(t)] || P.beats[sel];
+  const t = filmT(), b = onScreen();
   return { slug: P.slug, title: P.title, engine: P.engine, dir: P.dir, profile: P.style || "", motion: P.profile || "", ...(P.board ? { board: P.board } : {}),
     ...(b ? { beat: { n: b.n, id: b.id, title: b.title || "", ...(b.start != null ? { start: win(b)[0], end: win(b)[1] } : {}), ...(b.refs?.length ? { refs: b.refs.slice(0, 6) } : {}), ...(locked(b) ? { locked: true } : {}) } } : {}),
     playhead: +t.toFixed(2), frame: Math.round(t * fps()), ...(R ? { render: R.live ? (isCut() ? "the cut" : "live preview") : R.name } : {}), notes: openNotes().length };
 }
 Object.assign(SP.film, {
-  current, scene: () => (P ? sceneOut(P.beats[beatAt(filmT())] || P.beats[sel]) : null), time: () => filmT(), stamp: (t) => stamp(t ?? filmT()),
+  current, scene: () => (P ? sceneOut(onScreen()) : null), time: () => filmT(), stamp: (t) => stamp(t ?? undefined),
   notes: (which = "open") => (!P ? [] : (which === "waiting" ? waiting() : which === "done" ? pins().filter(isDone) : which === "all" ? [...pins(), ...extras()] : [...openNotes(), ...extras()]).map(noteOut)),
   notesPrompt: (ids) => (P ? notesPrompt(ids) : ""), markSent,
   seek: (t) => { if (vid) { seekFilm(+t || 0); } }, play: () => vid?.play().catch(() => {}), pause: () => vid?.pause(),
@@ -980,7 +983,7 @@ function select(i, { seek = true, play = false } = {}) {
   if (fold === "versions" || (fold === "words" && changed && !document.activeElement?.closest?.(".fv-fold textarea"))) paintFold();
 }
 function stepScene(d) {
-  const i = clamp((beatAt(filmT()) < 0 ? sel : beatAt(filmT())) + d, 0, P.beats.length - 1);
+  const i = clamp(Math.max(0, P.beats.indexOf(onScreen())) + d, 0, P.beats.length - 1);
   select(i, { seek: true, play: vid && !vid.paused });
 }
 
@@ -1885,7 +1888,7 @@ function paintNotes() {
 /* ---------- a note: click the picture (a spot), or N (the playhead). Saved to the film at once ---------- */
 let placeComposer = null;
 function closeComposer() { if (composer) { removeEventListener("resize", placeComposer); composer.remove(); composer = null; document.querySelectorAll(".fv-spots .draft, .fv-spots .fv-what").forEach((el) => el.remove()); window.CR?.settle?.(); } }
-function compose({ t = filmT(), x = null, y = null, end = null, pin = null, prefill = "" } = {}) {
+function compose({ t = P ? moment() : 0, x = null, y = null, end = null, pin = null, prefill = "" } = {}) {
   if (!P) return;
   if (vid && !vid.paused) vid.pause();
   closeComposer();

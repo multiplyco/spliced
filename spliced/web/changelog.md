@@ -37,6 +37,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A film not built yet knows which scene you chose
+2026-12-23
+*Before a film has anything to play, a note goes to the scene you chose, not to the first one.*
+
+In a film just made from a storyboard, a note, a copied time and the arrow keys all acted as if you were on scene 1, whichever scene you
+had chosen. They now go by the scene you chose, and so does what a chat beside the film is told.
+
 ## Files are saved more carefully
 2026-12-23
 *A save that can't finish leaves the file as it was, and a file that leads outside your project is left alone.*

@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10,<3.13"
+# requires-python = ">=3.12,<3.13"
 # dependencies = ["librosa", "numpy", "scipy", "soundfile"]
 # ///
 """A Remotion film's sound, from takes to mix: the score arranged from stems to the cuts, and the UI sounds on the cues.

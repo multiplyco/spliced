@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["pillow"]
 # ///
 """Films in production: each storyboard beat paired with its slice of the render and its reference scenes.

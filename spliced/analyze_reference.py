@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["numpy", "pillow", "librosa"]
 # ///
 """Machine pass over a reference video: cuts, per-scene frames, motion energy, palette, music tempo.

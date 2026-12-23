@@ -46,6 +46,13 @@ films added from a link are made apart, then put in their place in the same way.
 somewhere else on your computer, Spliced leaves it alone and tells you which one. Folders you keep on another disk and link into a
 project work as before.
 
+## Spliced needs Python 3.12
+2026-12-23
+*With an older Python on your computer, Spliced now gets its own instead of failing.*
+
+If the newest Python on your computer was 3.10 or 3.11, Spliced used it and the app didn't start. It now asks for 3.12 or newer, and has
+uv fetch one when you don't have it. Without uv, it says in a sentence how to install it. Your own Python stays as it is.
+
 ## Change a film's colours and typefaces yourself
 2026-12-23
 *Pick another background, text or accent colour in Studio, see it at once, and undo it.*

@@ -10,7 +10,7 @@ what a browser can't do.
   workspaces (`AppDelegate.projectMenu`): a recent one replaces this window, New
   Workspace asks for a name and makes `~/Spliced/<name>`, or Close Workspace (⇧⌘W) for the start window.
 - **No terminal needed.** The engine (the `spliced` package) and `uv` are inside the app. It runs with the
-  person's own Python 3.10+ if there is one, and otherwise has uv fetch one, once.
+  person's own Python 3.12+ if there is one, and otherwise has uv fetch one, once.
 - **Folders.** "Add a folder…" in Add references is a real folder picker, and a folder dropped anywhere on the window
   opens Add references on it. Files dropped on the window still upload as before.
 - **Connect your AI** (Project menu, or Setup in the window): one sheet for `spliced agents install` (agents that

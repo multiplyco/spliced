@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = []
 # ///
 """Uploaded references: images, GIFs and short clips you like, next to the scenes broken down from films.

@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = []
 # ///
 """Is it the person who asks, or an AI working for them? Asked before anything a person made is deleted (asks.py).

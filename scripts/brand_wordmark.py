@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["fonttools"]
 # ///
 """Set the app's wordmark from the typeface and write every wordmark and lockup file.

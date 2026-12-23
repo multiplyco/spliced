@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["playwright"]
 # ///
 """The reference frames this film shows in its library, board and strip: a made-up brand film, drawn here in code.

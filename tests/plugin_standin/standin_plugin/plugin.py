@@ -75,6 +75,7 @@ def environ(env):
 
 
 PRODUCT = {"name": "Stand-in <Films>", "version": "2.1.0"}   # what Help and What's new lead with (its < and > are text)
+LIMITS = ("fence", "web")   # its own sessions follow both of the person's switches (Settings, AI models)
 DEFAULT_ENGINE = "hyperframes"   # a new project's films are made with HyperFrames where this plug-in is installed
 
 

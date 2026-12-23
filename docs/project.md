@@ -45,7 +45,7 @@ Breakdowns, boards and notes are JSON and Markdown, readable without Spliced.
   "brand": { "name": "Acme" },
   "default_profile": "soft",
   "profiles": { "acme": "Quick arrivals, a hard stop, no bounce" },
-  "agent": { "runner": "claude", "permissions": "ask", "name": "Robin" },
+  "agent": { "runner": "claude", "name": "Robin" },
   "app": { "code": "~/code/your-app" },
   "folders": [{ "folder": "branding-videos", "name": "Branding videos" }],
   "worktree_renders": "main",
@@ -60,7 +60,7 @@ Breakdowns, boards and notes are JSON and Markdown, readable without Spliced.
 | `brand.name` | Whose films these are |
 | `default_profile`, `profiles` | The motion profile films start with, and the ones this project adds. See [The film kit](film-kit.md) |
 | `agent.runner` | Who reads imports: `none` (the default, your own AI session) or `claude` (a background session) |
-| `agent.permissions` | What a background session may do: `ask` or `bypass`. See [Imports and breakdowns](imports.md) |
+| `agent.permissions` | No longer counts. What your AI may do is your own choice, in [Settings, AI models](search-and-settings.md#ai-models) |
 | `agent.name` | What the app calls your AI |
 | `app.code` | Where your product's real code is: a folder or a GitHub address, or a list of them |
 | `folders` | The project's folders. `spliced folders add` writes them |

@@ -54,6 +54,9 @@ is imported when a command, the server or the MCP server needs it, and may defin
       analytics` say. "properties" are fixed names added to every event and to the count of copies, so the plug-in's
       users can be told apart (short names only: analytics.clean keeps the rest out). Sharing stays off until the
       person chooses: a plug-in can never turn it on.
+  LIMITS = ("fence", "web")
+      Which of the person's AI limits (limits.py) the plug-in's own sessions follow: Settings, AI models shows those
+      switches. The plug-in asks limits.lifted("web") as it starts each session; only the person changes one.
   feedback() -> {"details": {label: value}, "from": "an email address"}
       What a report from Share feedback (feedback.py) says about who sent it: lines such as the account or the edition,
       and the address an answer goes to. The sheet shows them before anything is sent.
@@ -413,6 +416,19 @@ def product():
         if (name, why) not in _FAILED:
             _FAILED.append((name, why))
     return None
+
+
+def limits():
+    """The AI limits the plug-ins' own sessions follow (LIMITS): any of "fence" and "web"."""
+    out = []
+    for name, value in hooks("LIMITS"):
+        if isinstance(value, (list, tuple)) and all(v in ("fence", "web") for v in value):
+            out += [v for v in value if v not in out]
+            continue
+        why = 'its LIMITS isn\'t a list of "fence" and "web", so it was left out'
+        if (name, why) not in _FAILED:
+            _FAILED.append((name, why))
+    return out
 
 
 def analytics():

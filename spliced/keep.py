@@ -90,7 +90,7 @@ def _mark(st):
 @contextlib.contextmanager
 def _file(path):
     """A plain file open for reading, never through a link and never waiting for one: (it, its stat)."""
-    with readfile.opened(path, link=False) as fd, open(fd, "rb", closefd=False) as f:
+    with readfile.opened(path) as fd, open(fd, "rb", closefd=False) as f:
         yield f, os.fstat(fd)
 
 

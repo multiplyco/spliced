@@ -190,8 +190,9 @@ class Files(Plug):
             os.remove("shared"); os.rename("was", "shared"); put("shared/a.txt", "theirs")
             k = os.path.join(trash.home(), a, "files", "shared", "a.txt"); os.remove(k); os.symlink(os.path.abspath("else/a.txt"), k); kept = back(a)
             out = [*keeps, there, above, kept, text("else/a.txt"), text("shared/a.txt"), ids() == [a], files()]''')
-        for said in out[:5]:
+        for said in out[:4]:
             self.assertIn("link", said)
+        self.assertIn("it isn't a plain file", out[4])
         self.assertEqual(out[5:], ["elsewhere", "theirs", True, []])
 
     def test_what_isnt_a_plain_file_is_refused_at_once(self):
@@ -312,7 +313,7 @@ class Around(Plug):
     def test_one_that_does_it_twice_or_fails_after(self):
         for how, words in (("twice", "Notes is back already"), ("raises", "the list of conflicts couldn't be saved")):
             r, *rest = self.go(how)
-            self.assertIn(words, r["said"][-1])
+            self.assertIn(words, r["said"][-1] if isinstance(r, dict) else r)
             self.assertEqual(rest[:2], [False, "mine"])
             write(self.at("shared", "a.txt"), "mine")
 

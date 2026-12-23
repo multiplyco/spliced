@@ -184,9 +184,9 @@ def _place(new, base, name):
     slug, n = name, 2
     while True:
         to = os.path.join(base, slug)
-        if not film.taken(slug) and not os.path.lexists(to):
+        if not film.taken(slug):
             try:
-                os.mkdir(to)   # (the name is ours from here: two copies at once get two names)
+                os.mkdir(to)   # (never onto what is there; the name is ours from here, so two copies at once get two)
             except FileExistsError:
                 pass
             else:

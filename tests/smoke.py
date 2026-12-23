@@ -1028,7 +1028,7 @@ def another_shape(browser, tmp, env):
         check("the controls under a tall picture have their room", fits[2], str(fits))
         check("a film from a plan has nothing to ask the AI for", page.locator('.fv-from [data-a="fit"]').count() == 0)
         if shots:
-            page.mouse.click(330, 528); page.wait_for_timeout(5500); page.screenshot(path=os.path.join(shots, "shape-plan.png"))
+            page.wait_for_timeout(5500); page.evaluate("() => SP.film.seek(2.5)"); page.wait_for_timeout(1200); page.screenshot(path=os.path.join(shots, "shape-plan.png"))
         page.click(".fv-from a")
         page.wait_for_function("() => location.hash === '#/studio/launch'", timeout=5000)
         page.wait_for_function("() => document.querySelector('.fv-vhead h1')?.textContent === 'Launch film' && !document.querySelector('.fv-from')", timeout=5000)
@@ -1039,7 +1039,7 @@ def another_shape(browser, tmp, env):
         page.click('.menu [data-v="shape"]')
         page.wait_for_selector(".imp-scrim.shp.in")
         check("a film written as code says the AI fits it", "Its layout is in its code" in page.inner_text(".shp"))
-        page.fill(".shp .ren-in", "Globex <b>tall</b>")
+        page.fill(".shp .ren-in", "Globex tour, tall" if shots else "Globex <b>tall</b>")
         page.keyboard.press("Enter")
         page.wait_for_selector('.fv-from [data-a="fit"]', timeout=15000)
         check("its copy says it is still wide", line().startswith("Made from Globex tour (wide). Still wide: ask your AI to fit it to tall"), line())
@@ -1049,7 +1049,7 @@ def another_shape(browser, tmp, env):
         said = page.evaluate("() => window.copied")
         check("and what to ask for is copied", said.startswith(f"Fit the film `{new}` to 720x1280 (tall)"), said[:120])
         if shots:
-            page.mouse.click(330, 528); page.wait_for_timeout(5500); page.screenshot(path=os.path.join(shots, "shape-code.png"))
+            page.wait_for_timeout(5500); page.evaluate("() => SP.film.seek(2.5)"); page.wait_for_timeout(1200); page.screenshot(path=os.path.join(shots, "shape-code.png"))
         for f in ("index.html", "compositions/open.html", "compositions/proof.html"):   # what the AI does
             put(read(new, f).replace('data-width="1280" data-height="720"', 'data-width="720" data-height="1280"'), new, f)
         page.wait_for_function("() => document.querySelector('.fv-from') && !document.querySelector('.fv-from [data-a=\"fit\"]')", timeout=15000)

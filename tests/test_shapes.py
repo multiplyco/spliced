@@ -130,6 +130,7 @@ class Shapes(unittest.TestCase):
             self.assertIn(f"({want})", self.cli("shape", "launch", "tall").stdout)
         self.assertEqual(self.read("launch-film-tall/notes.txt"), b"mine")
         self.assertEqual(os.listdir(os.path.join(self.videos, "launch-film-tall")), ["notes.txt"])
+        self.assertIn("(demo-2)", self.cli("shape", "launch", "tall", "--title", "Demo").stdout)   # (a Remotion film, with no folder here)
 
     def test_what_is_refused_and_leaves_nothing(self):
         self.plan(own=False)
@@ -145,6 +146,10 @@ class Shapes(unittest.TestCase):
         with open(os.path.join(self.videos, "launch", "index.html"), "w") as f:
             f.write("<html>by hand</html>")
         self.assertIn("written by hand", self.cli("shape", "launch", "tall").stderr)
+        self.assertIn("lay it out", self.py("""
+try: shapes.options("launch"); e = ""
+except ValueError as x: e = str(x)
+print(json.dumps(e))"""))   # (the sheet says it before anything is picked)
         self.assertEqual(names(), was)
 
     def test_nothing_goes_through_a_link_and_only_plain_files_are_copied(self):

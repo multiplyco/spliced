@@ -293,7 +293,9 @@ the page shows no key field (a plug-in may add its own).
 `Host` with it (against the name it expects, or as part of what the gateway signs); start the server with
 `SPLICED_HOSTED=1`, `SPLICED_HOST`, `SPLICED_PORT`, `SPLICED_PUBLIC_URL`, and for live previews
 `SPLICED_PREVIEW_PORT` and `SPLICED_PREVIEW_URL` on a separate origin whose requests the gateway signs too; put the
-team's service keys in the environment; keep `.cache/server.json` readable only inside the container; and set
+team's service keys in the environment; give the app's user a cache folder of its own (`~/.cache`, or
+`XDG_CACHE_HOME`), where renders are made first: one that someone else owns, or that a group or others can write in, is
+refused; keep `.cache/server.json` readable only inside the container; and set
 `SPLICED_NO_UPDATE_CHECK` if the engine's version is pinned. The engine never needs a private key: only the plug-in
 holds what checks a signature.
 

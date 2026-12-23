@@ -801,9 +801,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         publish({"type": "state", "rev": new["rev"], "by": by, "client": None, "tab": tab, "summary": summary})
         return [e["id"] for e in kept]
 
-    def _restore(self, tid, by):
-        """Put one entry of the trash back, and tell the open tabs. Call with LOCK held."""
-        r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by), person=person.clicked(self))
+    def _restore(self, tid, by, tab=None):
+        """Put one entry of the trash back, and tell the open tabs (`tab`: as _changed). Call with LOCK held."""
+        r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by, tab), person=person.clicked(self))
         if r["kind"] == "reference":
             library_changed()
         elif r["kind"] == "upload":
@@ -1305,7 +1305,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                         publish({"type": "restored", "kind": r["kind"], "name": r["name"]})
                     return self._json(200, {**r, "trash": trash.listing()})
                 with LOCK:
-                    return self._json(200, {**self._restore(tm.group(1), by), "trash": trash.listing()})
+                    return self._json(200, {**self._restore(tm.group(1), by, body.get("client")), "trash": trash.listing()})
             except (KeyError, ValueError, OSError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         if urlsplit(self.path).path == "/api/trash/empty":   # for good: the person's own click only, and only what they were shown

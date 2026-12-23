@@ -222,14 +222,14 @@ def _unapply(st, rec):
 def lean(keep=(), keep_connectors=False, off=False):
     """Write (or with off, take back) the settings that leave a Claude Code session here with Spliced's own MCP server and
     the ones named in keep. Safe to run twice: what a previous run added is taken out first, then the new set goes in."""
+    if any(os.path.lexists(p) and not _inside(p) for p in (LOCAL, os.path.dirname(LOCAL))):
+        return [".claude/settings.local.json (or its .claude folder) is a link that leads outside this project, so nothing was changed"]
     st = _json(LOCAL, None) if os.path.exists(LOCAL) else {}
     if st is None:
         return [".claude/settings.local.json isn't valid JSON, so nothing was changed; fix or remove it, then run this again"]
     for key in ("deniedMcpServers", "disabledMcpjsonServers"):   # one we can't read is the person's, and left as it is
         if key in st and not isinstance(st[key], list):
             return [f".claude/settings.local.json has {key} that isn't a list, so nothing was changed; fix it, then run this again"]
-    if any(os.path.lexists(p) and not _inside(p) for p in (LOCAL, os.path.dirname(LOCAL))):
-        return [".claude/settings.local.json (or its .claude folder) is a link that leads outside this project, so nothing was changed"]
     rec = _json(RECORD, {}) or {}
     st = _unapply(st, rec)
     lines = []

@@ -44,6 +44,20 @@ Collections: gather scenes into mood boards
 **Restore**, in Settings, Trash, swaps the two: yours goes back, and what was there goes to the trash. **Undo** swaps them again. The
 list calls them a replaced file and replaced settings, and says who replaced them and how big they are.
 
+## A film not built yet knows which scene you chose
+2026-12-23
+*Before a film has anything to play, a note goes to the scene you chose, not to the first one.*
+
+In a film just made from a storyboard, a note, a copied time and the arrow keys all acted as if you were on scene 1, whichever scene you
+had chosen. They now go by the scene you chose, and so does what a chat beside the film is told.
+
+## Undo stays after you delete something in a shared Spliced
+2026-12-23
+*The message that says it is in the trash keeps its Undo, when your team's Spliced runs on a server.*
+
+There, a storyboard you let your AI delete, or a film you deleted yourself, was told to you a moment later as somebody else's change, and
+that message took the place of the one with **Undo**. Now your own click is yours. What other people delete is still said, with their name.
+
 ## Files are saved more carefully
 2026-12-23
 *A save that can't finish leaves the file as it was, and a file that leads outside your project is left alone.*

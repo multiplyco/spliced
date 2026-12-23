@@ -100,6 +100,22 @@ class Launcher(unittest.TestCase):
         self.python("python3", MINOR - 1)
         self.assertIn("install uv", self.run_it(AS_MAC="1").stderr)
 
+    def test_the_plain_python3_it_looked_at_is_the_one_it_runs(self):
+        first = os.path.join(self.d, "first", "python3")   # before the others on the PATH, and not one that runs
+        os.makedirs(os.path.dirname(first))
+        both = {"AS_MAC": "1", "PATH": f"{self.d}/first:{self.d}/bin"}
+        self.python("python3", MINOR)
+        for text, mode in (("#!/bin/sh\n", 0o644), ("#!/not/there\n", 0o755)):   # (not executable; what runs it is gone)
+            with self.subTest(text=text):
+                with open(first, "w") as f:
+                    f.write(text)
+                os.chmod(first, mode)
+                r = self.run_it(**both, APPLES="1")   # the next one stands in for Apple's
+                self.assertEqual(r.stdout, "")
+                self.assertIn("install uv", r.stderr)
+        os.chmod(first, 0o644)
+        self.assertEqual(self.run_it(**both).stdout, "python3 -m spliced film list\n")   # the next one is the person's own
+
     def test_so_it_does_in_the_mac_app(self):
         app = os.path.join(self.d, "app", "bin", "spliced")
         os.makedirs(os.path.dirname(app))

@@ -40,7 +40,7 @@ npx -y spliced-app <command>      # each time, always the newest
 npm install -g spliced-app        # or once, for a spliced command
 ```
 
-It runs with your Python 3.12 or newer, or has uv fetch one. These pages write commands as `spliced <command>`; run through `npx`, read that as `npx -y spliced-app <command>`.
+It runs with your Python 3.12 or newer, or has uv fetch one. On a Mac it leaves Apple's own `python3` alone, but it can't tell when a script of yours named `python3` runs that one. These pages write commands as `spliced <command>`; run through `npx`, read that as `npx -y spliced-app <command>`.
 
 ### Without npm
 

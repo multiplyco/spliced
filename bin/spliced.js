@@ -24,7 +24,7 @@ function real(p) { try { return fs.realpathSync(p); } catch { return p; } }
 function which(cmd) {
   for (const d of (process.env.PATH || "").split(path.delimiter)) {
     const p = path.join(d, cmd);
-    try { if (fs.statSync(p).isFile()) return p; } catch { /* not here */ }
+    try { if (fs.statSync(p).isFile()) { fs.accessSync(p, fs.constants.X_OK); return p; } } catch { /* not here, or not one that runs */ }
   }
   return null;
 }
@@ -35,11 +35,11 @@ function works(py) {
 }
 
 // a Python of the person's own. A plain python3 (pyenv's, conda's) counts too, only not a Mac's own /usr/bin/python3:
-// without developer tools that one pops up an installer
+// without developer tools that one pops up an installer. Run by the path that was looked at: by name, another could be found
 const APPLE = "/usr/bin/python3";
 const plain = which("python3");
 const pythons = [process.env.SPLICED_PYTHON, "python3.13", "python3.12", "/opt/homebrew/bin/python3", "/usr/local/bin/python3",
-  process.platform === "darwin" && plain && [plain, real(plain)].includes(APPLE) ? null : "python3"].filter(Boolean);
+  process.platform === "darwin" && plain && [plain, real(plain)].includes(APPLE) ? null : plain].filter(Boolean);
 let cmd = null;
 for (const py of pythons) if ((py.includes("/") ? fs.existsSync(py) : onPath(py)) && works(py)) { cmd = [py, "-m", "spliced"]; break; }
 if (!cmd && onPath("uv")) cmd = ["uv", "run", "--no-project", "--python", ">=3.12", "--", "python", "-m", "spliced"];

@@ -492,11 +492,25 @@ select {
 
 /* ---------- app: moments, live reload ---------- */
 
+body:has(.wl) .kit-bar { display: none; }   /* (under the welcome it can't be pressed: it comes when that closes) */
 .upd-bar { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: 18px; z-index: 60; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--popover); border: 1px solid var(--border); box-shadow: var(--shadow-lg); font-size: 13px; font-weight: 500; animation: rise 0.25s var(--ease) both; }
 .upd-bar .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cue); }
 .upd-bar.err { bottom: 66px; padding-right: 14px; cursor: help; }
 #unread-bar:has(~ #err-bar), #err-bar ~ #unread-bar { bottom: 114px; }
 .upd-bar.err .dot { background: var(--red); }
+/* the packages Remotion films render with (kitup.js): beside nothing else at the foot of the page, and not over a film's tracks */
+.kit-bar { max-width: min(760px, calc(100vw - 48px)); }
+.kit-bar .dot { flex: none; }
+.kit-bar .kb-say { display: grid; min-width: 0; padding-right: 6px; }
+.kit-bar .kb-say b { font-weight: 550; }
+.kit-bar .kb-say span { font-weight: 400; font-size: 12px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-bar.k-failed .kb-say span { white-space: normal; }
+.kit-bar .icon-btn { flex: none; }
+.kit-bar.k-failed .dot { background: var(--red); }
+body:has(#upd-bar) .kit-bar, body:has(.fscreen) .kit-bar { display: none; }
+body:has(#kit-bar):not(:has(.fscreen)) .toast { bottom: 84px; }
+body:has(#kit-bar):not(:has(.fscreen)) .upd-bar.err { bottom: 84px; }
+body:has(#kit-bar):has(#err-bar):not(:has(.fscreen)) #unread-bar { bottom: 132px; }
 .filmbar .mo-pin, .bigbar .mo-pin { position: absolute; top: -1px; width: 2px; margin-left: -1px; height: calc(100% + 2px); background: var(--amber); border-radius: 1px; pointer-events: none; z-index: 2; }
 .filmbar .mo-pin::before, .bigbar .mo-pin::before { content: ""; position: absolute; top: -3px; left: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
 .mo-pop { position: fixed; z-index: 60; width: 320px; padding: 12px; background: var(--popover); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 8px; animation: rise 0.2s var(--ease) both; }

@@ -344,8 +344,9 @@ function connectLive() {
       if (booted.data && m.data && m.data !== booted.data) codeChanged("library");
       booted.web ||= m.web; booted.data ||= m.data;
       codeError(m.error || ""); unreadBar(m.unread);
-      window.Asks.load();
+      window.Asks.load(); window.KitUp.load();
     }
+    else if (m.type === "kit") window.KitUp.load();   // the packages Remotion films render with (kitup.js)
     else if (m.type === "restart") toast("The toolbox's code changed: restarting it", 2400);
     else if (m.type === "code-error") codeError(m.error);
     else if (m.type === "unread") unreadBar(m.files);

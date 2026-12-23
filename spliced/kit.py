@@ -18,10 +18,12 @@ usage:
   spliced kit engine [remotion|hyperframes]   which engine the project's films are made with; with a name, switch
   spliced kit install [--no-npm]   the kit into remotion/, and its packages (Remotion, React, three.js) with npm
   spliced kit packages [--background]   install remotion/'s packages if they are missing (`spliced open` does it too)
+  spliced kit packages --update    bring them, and the kit's files, to what this Spliced ships (yours to run, or the
+                                   button in the app: an AI can't)
   spliced kit update [--force]     replace the kit's files with this version's (--force: also ones changed by hand)
   spliced kit starter [<film>]     add the example films (or one) to the project, to read, render and borrow from
 """
-import datetime, hashlib, json, os, re, shlex, shutil, subprocess, sys
+import hashlib, json, os, re, shutil, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
@@ -86,36 +88,8 @@ def _write_manifest(files):
         f.write("\n")
 
 
-# ---------- the packages: remotion/node_modules ----------
-# A project's remotion/ carries package.json and its lock, never node_modules (a fresh clone, a new worktree, a
-# teammate's machine). Spliced installs them itself: after `kit install`, and when the app opens a project without them.
-NPM_JOB = os.path.join(paths.CACHE, "npm-install.json")
-NPM_LOG = os.path.join(paths.CACHE, "npm-install.log")
+# ---------- the packages: remotion/node_modules (npmkit.py installs and updates them) ----------
 LICENCE = "Remotion is free for individuals and small teams and needs a company licence above that: https://www.remotion.dev/license"
-_WRAP = (f"import sys; sys.path[0] = {paths.TOOLS!r}\n"   # (Spliced's own modules, and nothing of the folder it runs in)
-         "import json, subprocess, datetime, writefile\n"
-         "log, job, cwd, cmd = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]\n"
-         "with writefile.anew(log) as f:\n    code = subprocess.call(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT)\n"
-         "j = json.load(open(job)); j.update(exit=code, ended=datetime.datetime.now().isoformat(timespec='seconds'))\n"
-         "with writefile.writing(job) as f:\n    json.dump(j, f, indent=1)\n")
-
-
-def _alive(pid):
-    try:
-        os.kill(int(pid), 0)
-        return True
-    except (OSError, TypeError, ValueError):
-        return False
-
-
-def _npm_cmd():
-    npm = shutil.which("npm")
-    if not npm:
-        return None
-    # the lock pins every version: `npm ci` installs exactly those and never rewrites it. A package.json that lists a
-    # package its lock doesn't (the kit's 3D added to an older project) needs `npm install`, which adds it to the lock.
-    lock = os.path.isfile(os.path.join(paths.REMOTION, "package-lock.json")) and _needed()[1]
-    return [npm, "ci" if lock else "install", "--no-audit", "--no-fund"]
 
 
 # The packages the kit's own files import besides Remotion and React: three.js for src/lib/three (docs/THREE.md). A
@@ -177,22 +151,17 @@ def project_remotion():
 
 
 def remotion_behind():
-    """When the Remotion this project renders with is older than the film kit's, what to tell the person:
-    {project, kit, where, sentence, fix}; None when it isn't (or there is nothing to compare). A project's package.json is
-    its own, so Spliced never upgrades it: it only says so, with the command. Remotion fetches the Chrome its version
-    names, so an older Remotion renders with an older Chrome."""
+    """When the Remotion this project renders with is older than the film kit's: {project, kit, where}; None when it isn't (or there is
+    nothing to compare). Remotion fetches the Chrome its version names, so an older Remotion renders with an older Chrome. What is done
+    about it, and by whom, is npmkit.state()'s."""
     kit = _exact((_json(os.path.join(PROJECT, "package.json")).get("dependencies") or {}).get("remotion"))
     mine, source = project_remotion()
     if not mine or not kit or mine >= kit:
         return None
-    mine, kit = ".".join(map(str, mine)), ".".join(map(str, kit))
     where = paths.rel(paths.REMOTION)
-    said = {"installed": f"installed in {where}/", "lock": f"pinned in {where}/package-lock.json",
-            "package.json": f"in {where}/package.json"}[source]
-    fix = f"cd {shlex.quote(where)} && npx remotion upgrade --version={kit} --skip-skills"
-    return {"project": mine, "kit": kit, "where": said, "fix": fix,
-            "sentence": f"This project's Remotion is {mine}, older than the {kit} Spliced's film kit brings, so its films "
-                        f"render with an older Chrome. Spliced leaves it as it is; to bring it up to date: {fix}"}
+    return {"project": ".".join(map(str, mine)), "kit": ".".join(map(str, kit)),
+            "where": {"installed": f"installed in {where}/", "lock": f"pinned in {where}/package-lock.json",
+                      "package.json": f"in {where}/package.json"}[source]}
 
 
 def add_kit_packages():
@@ -219,91 +188,47 @@ def add_kit_packages():
     return added
 
 
-def _needed():
-    """Every package remotion/package.json lists, and whether its lock lists them all too."""
-    try:
-        pkg = paths.read_json(os.path.join(paths.REMOTION, "package.json"))
-    except (OSError, ValueError):
-        return [], True
-    names = sorted({**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})})
-    try:
-        top = (paths.read_json(os.path.join(paths.REMOTION, "package-lock.json")).get("packages") or {}).get("")
-    except (OSError, ValueError, AttributeError):
-        top = None
-    if not isinstance(top, dict):   # no lock, or one that doesn't say (an old format): nothing to hold against it
-        return names, True
-    locked = {**(top.get("dependencies") or {}), **(top.get("devDependencies") or {})}
-    return names, all(n in locked for n in names)
-
-
 def packages():
-    """{state: none|ok|installing|failed|missing|no-npm, detail}. none: no remotion/package.json, nothing to install."""
-    if not os.path.isfile(os.path.join(paths.REMOTION, "package.json")):
-        return {"state": "none"}
-    try:
-        j = paths.read_json(NPM_JOB)
-    except (OSError, ValueError):
-        j = {}
-    if j and "exit" not in j and _alive(j.get("pid")):
-        return {"state": "installing", "started": j.get("started"), "log": paths.rel(NPM_LOG)}
-    names = _needed()[0] or ["remotion"]
-    if all(os.path.isdir(os.path.join(paths.REMOTION, "node_modules", *n.split("/"))) for n in names):
-        return {"state": "ok"}
-    if j.get("exit"):
-        try:
-            with open(NPM_LOG) as f:
-                tail = [l for l in f.read().splitlines() if l.strip()][-6:]
-        except OSError:
-            tail = []
-        return {"state": "failed", "ended": j.get("ended"), "log": paths.rel(NPM_LOG), "tail": tail}
-    return {"state": "missing" if _npm_cmd() else "no-npm"}
+    import npmkit
+    return npmkit.packages()
 
 
 def install_packages(background=False, quiet=False):
-    """Install remotion/'s packages when they are missing. One install at a time per project.
-    Foreground: npm's own output, and True if they are in. Background: started (True) or not needed / not possible."""
-    st = packages()
-    if st["state"] in ("none", "ok"):
-        return True
-    if st["state"] == "installing":
-        if not quiet:
-            print(f"Spliced: {paths.rel(paths.REMOTION)}/'s packages are being installed already (since {st['started']}; {st['log']})")
-        return True
-    if st["state"] == "no-npm":
-        if not quiet:
-            print(f"Spliced: npm isn't on this machine, so {paths.rel(paths.REMOTION)}/'s packages aren't installed. Install Node.js, then {paths.CLI} kit packages")
-        return False
-    cmd = _npm_cmd()
-    where = paths.rel(paths.REMOTION)
-    os.makedirs(paths.CACHE, exist_ok=True)
-    with paths.writing(NPM_JOB) as f:
-        json.dump({"started": datetime.datetime.now().isoformat(timespec="seconds"), "cmd": cmd[1:], "pid": None}, f, indent=1)
-    if background:
-        p = subprocess.Popen([sys.executable, "-c", _WRAP, NPM_LOG, NPM_JOB, paths.REMOTION, *cmd], stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd=paths.ROOT)
-        with open(NPM_JOB) as f:
-            j = json.load(f)
-        if "exit" not in j:
-            j["pid"] = p.pid
-            with paths.writing(NPM_JOB) as f:
-                json.dump(j, f, indent=1)
-        if not quiet:
-            print(f"Spliced: installing {where}/'s packages (Remotion, React, three.js) in the background: npm {cmd[1]}. {LICENCE}", flush=True)
-        return True
-    if not quiet:
-        print(f"\nInstalling {where}/'s packages (Remotion, React, three.js): npm {cmd[1]}. {LICENCE}", flush=True)
-    with open(NPM_JOB) as f:
-        j = json.load(f)
-    j["pid"] = os.getpid()
-    with paths.writing(NPM_JOB) as f:
-        json.dump(j, f, indent=1)
-    r = subprocess.run(cmd, cwd=paths.REMOTION, stdout=subprocess.DEVNULL if quiet else None, stderr=subprocess.STDOUT if quiet else None)
-    j.update(exit=r.returncode, ended=datetime.datetime.now().isoformat(timespec="seconds"))
-    with paths.writing(NPM_JOB) as f:
-        json.dump(j, f, indent=1)
-    if r.returncode and not quiet:
-        print(f"Spliced: npm {cmd[1]} failed in {where}/ (exit {r.returncode}). Run it there yourself to see why: cd {where} && npm {cmd[1]}")
-    return r.returncode == 0
+    import npmkit
+    return npmkit.install(background, quiet)
+
+
+def bring_files(leave=()):
+    """The kit's own files as this Spliced has them, into remotion/; those in `leave` (changed by hand) stay. What was written."""
+    was, files, wrote = (manifest() or {}).get("files", {}), {}, []
+    for rel in _files(MANAGED):
+        src, dst = os.path.join(MANAGED, rel), os.path.join(paths.REMOTION, rel)
+        if rel in leave:
+            files.update({rel: was[rel]} if rel in was else {})   # (as it was brought last: it still counts as changed by hand)
+            continue
+        files[rel] = _sha(src)
+        if os.path.exists(dst) and _sha(dst) == files[rel]:
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        paths.copy(src, dst)
+        wrote.append(rel)
+    # a kit file this version no longer has goes too, unless it was changed by hand
+    for rel, sha in was.items():
+        p = os.path.join(paths.REMOTION, rel)
+        if rel not in files and os.path.exists(p) and _sha(p) == sha:
+            os.remove(p)
+            wrote.append(rel + " (removed: no longer in the kit)")
+    _write_manifest(files)
+    # Specimen-3D in a project whose Root.tsx is older than it (between its spliced markers, as `kit starter` registers films)
+    root_tsx = os.path.join(paths.REMOTION, "src", "Root.tsx")
+    try:
+        with open(root_tsx, encoding="utf-8") as f:
+            had = 'id="Specimen-3D"' in f.read()
+    except OSError:
+        had = True
+    if not had and _register(root_tsx, SPECIMEN_3D):
+        wrote.append("src/Root.tsx: registered Specimen-3D (the kit's 3D, docs/THREE.md)")
+    return wrote
 
 
 def install(force=False, quiet=False, npm=True):
@@ -330,32 +255,7 @@ def install(force=False, quiet=False, npm=True):
         sys.exit("Spliced: these kit files were changed by hand, so they are left as they are:\n  "
                  + "\n  ".join(st["edited"]) + "\nMove your changes into your own files, then run this again, or add "
                  "--force to replace them with the kit's.")
-    files = {}
-    for rel in _files(MANAGED):
-        src, dst = os.path.join(MANAGED, rel), os.path.join(paths.REMOTION, rel)
-        files[rel] = _sha(src)
-        if os.path.exists(dst) and _sha(dst) == files[rel]:
-            continue
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        paths.copy(src, dst)
-        wrote.append(rel)
-    # a kit file this version no longer has goes too, unless it was changed by hand
-    old = (manifest() or {}).get("files", {})
-    for rel, sha in old.items():
-        p = os.path.join(paths.REMOTION, rel)
-        if rel not in files and os.path.exists(p) and _sha(p) == sha:
-            os.remove(p)
-            wrote.append(rel + " (removed: no longer in the kit)")
-    _write_manifest(files)
-    # Specimen-3D in a project whose Root.tsx is older than it (between its spliced markers, as `kit starter` registers films)
-    root_tsx = os.path.join(paths.REMOTION, "src", "Root.tsx")
-    try:
-        with open(root_tsx, encoding="utf-8") as f:
-            had = 'id="Specimen-3D"' in f.read()
-    except OSError:
-        had = True
-    if not had and _register(root_tsx, SPECIMEN_3D):
-        wrote.append("src/Root.tsx: registered Specimen-3D (the kit's 3D, docs/THREE.md)")
+    wrote += bring_files()
     added = add_kit_packages()
     if added:
         wrote.insert(0, "package.json: added " + ", ".join(added) + " (the kit's 3D, src/lib/three)")
@@ -378,9 +278,9 @@ def install(force=False, quiet=False, npm=True):
         print(f"\nNext: {paths.CLI} kit packages   (Remotion and React, with npm. {LICENCE})")
     if not quiet:
         where = paths.rel(paths.REMOTION)
-        old = remotion_behind()
-        if old:
-            print("\n" + old["sentence"])
+        import npmkit
+        if npmkit.said():
+            print("\n" + npmkit.said())
         if not os.path.isfile(os.path.join(paths.REMOTION, "docs", "media", "system-moves.mp4")):
             print(f"To see every move in Spliced's Systems view: cd {where} && npm run specimens, then {paths.CLI} moves")
     return wrote
@@ -500,12 +400,13 @@ def _show_remotion(st, where):
     pk = packages()
     say = {"ok": "installed", "installing": f"being installed (since {pk.get('started')}; {pk.get('log')})",
            "failed": f"the last install failed ({pk.get('log')}): `{paths.CLI} kit packages` tries again",
-           "missing": f"not installed: `{paths.CLI} kit packages`", "no-npm": "not installed, and npm isn't on this machine (install Node.js)"}
+           "missing": f"not installed: `{paths.CLI} kit packages`", "no-npm": "not installed, and npm isn't on this machine (install Node.js)",
+           "older": "installed, but not at the versions the lock file names", "left": f"not installed. {pk.get('why')}"}
     if pk["state"] in say:
         print(f"Packages (Remotion, React, three.js): {say[pk['state']]}")
-    old = remotion_behind()
-    if old:
-        print(old["sentence"])
+    import npmkit
+    if npmkit.said():
+        print(npmkit.said())
     films = starters()
     if films:
         print("Example films: " + ", ".join(films) + f"  (`{paths.CLI} kit starter`)")
@@ -521,6 +422,9 @@ if __name__ == "__main__":
     elif cmd in ("install", "update"):
         install(force="--force" in a, npm="--no-npm" not in a)
     elif cmd == "packages":
+        if "--update" in a:
+            import npmkit
+            sys.exit(npmkit.update_here())
         sys.exit(0 if install_packages(background="--background" in a) else 1)
     elif cmd == "starter":
         starter(next((x for x in a[1:] if not x.startswith("-")), None))

@@ -79,6 +79,46 @@ def with_words(js, said):
     return js + (WORDS + json.dumps(said, separators=(",", ":")).replace("<", "\\u003c") + ";\n" if said else "")
 
 
+# The colours and typefaces a person set by hand in a film written as code (theme.json, handlook.py), over its profile's.
+THEME = "theme.json"
+THEME_BAD = ("theme.json can't be used, so the film keeps the colours and typefaces it had. It holds only bg, fg, accent and muted (each #RRGGBB), "
+             "and font and text_font (a typeface's name). Mend it, or move it away")
+SET = "Object.assign(window.SPLICED_PROFILE.look, "
+
+
+def families(profile):
+    """{typeface: where it comes from} for those the profile names."""
+    f = (profile or {}).get("fonts") or {}
+    return {d["family"]: d.get("source") or "local" for d in (f.get("text") or {}, f.get("headline") or {}) if hf.FONT.fullmatch(d.get("family") or "")}
+
+
+def theme(film_dir, unread=None):
+    """theme.json: {bg, fg, accent, muted, font, text_font}, those that are set. A file with anything else in it isn't used at
+    all. `unread` is the answer for that one and for one that can't be read, {} when it isn't given."""
+    try:
+        got = readfile.read_json(os.path.join(film_dir, THEME))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, RecursionError):
+        got = None
+    good = isinstance(got, dict) and all(isinstance(v, str) and (hf.HEX6.fullmatch(v) if k in ("bg", "fg", "accent", "muted") else k in ("font", "text_font") and hf.FONT.fullmatch(v))
+                                         for k, v in got.items())
+    return got if good else {} if unread is None else unread
+
+
+def _look(L):
+    return {"bg": L.bg, "fg": L.fg, "accent": L.accent, "muted": L.muted, "font": L.stack(L.head), "textFont": L.stack(L.body), "fontName": L.head, "textFontName": L.body}
+
+
+def with_look(js, said, profile):
+    """kit/profile.js with these over the profile's: one line at its end, as data. A typeface the profile doesn't name is left out."""
+    js = "".join(x for x in js.splitlines(True) if not x.startswith(SET))
+    said = {k: v for k, v in said.items() if k not in ("font", "text_font") or v == hf.SYSTEM_FONT or v in families(profile)}
+    was, now = _look(hf.Look({}, profile)), _look(hf.Look({"theme": said}, profile))
+    new = {k: v for k, v in now.items() if v != was[k]}
+    return js + (SET + json.dumps(new, separators=(",", ":")).replace("<", "\\u003c") + ");\n" if new else "")
+
+
 def profile_js(profile, name=""):
     """The film's profile as code: window.SPLICED_PROFILE, read by kit/motion.js. `profile` is what film.film_profile
     gives (palette, fonts, motion, logo); its motion becomes GSAP eases with the formulas the plan compiler uses."""
@@ -87,8 +127,7 @@ def profile_js(profile, name=""):
     m = hfmotion.derive(profile.get("motion") or {})
     roles = ",".join(f'{json.dumps(r)}:{{ease:{e},seconds:{s:g}}}' for r, (e, s) in ((r, hfmotion.ease(sp)) for r, sp in m["roles"].items()))
     curves = ",".join(f"{k}:{hfmotion.ease(hfmotion.tw(k, 1, ''))[0]}" for k in ("emphasizedDecelerate", "emphasizedAccelerate", "standard"))
-    lk = {"bg": L.bg, "fg": L.fg, "accent": L.accent, "muted": L.muted, "font": L.stack(L.head), "textFont": L.stack(L.body),
-          "fontName": L.head, "textFontName": L.body, "logo": profile.get("logo") or "", "colors": profiles._colors(profile.get("palette") or [])}
+    lk = {**_look(L), "logo": profile.get("logo") or "", "colors": profiles._colors(profile.get("palette") or [])}
     data = {"name": name or "none", "motion": m["name"], "stagger": m["stagger"], "viewChange": m["viewChange"], "text": m["text"],
             "idle": m["idle"], **({"grey": m["grey"]} if m.get("grey") else {}), "look": lk, "safe": hf.SAFE}
     body = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
@@ -236,9 +275,8 @@ beat's id: Build pairs a beat with its scene by it.
 
 def front_matter(film_dir):
     try:
-        with open(os.path.join(film_dir, "STORYBOARD.md"), encoding="utf-8") as f:
-            md = f.read()
-    except OSError:
+        md = readfile.read_text(os.path.join(film_dir, "STORYBOARD.md"))
+    except (OSError, ValueError):
         return {}
     m = re.match(r"^---\n(.*?)\n---", md, re.S)
     out = {}
@@ -282,8 +320,11 @@ def write_files(film_dir, profile, name="", force=False):
     except (OSError, ValueError):
         was = ""
     pj = with_words(profile_js(profile, name), said or {})
-    if said is False:   # words.json can't be read: the page keeps the words it had
-        pj += "".join(x for x in was.splitlines(True) if x.startswith(WORDS))
+    look = {} if os.path.isfile(os.path.join(film_dir, "film.json")) else theme(film_dir, unread=False)   # (a plan has its own theme)
+    pj = with_look(pj, look or {}, profile)
+    for bad, line in ((said is False, WORDS), (look is False, SET)):   # a file that can't be used: the page keeps what it had
+        if bad:
+            pj += "".join(x for x in was.splitlines(True) if x.startswith(line))
     if was != pj:
         hf._write(p, pj)
         wrote.append("kit/profile.js")

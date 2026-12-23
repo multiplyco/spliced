@@ -73,6 +73,7 @@ HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 FONT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$")
 PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./ -]{0,199}$")
 GENERIC_FONTS = "system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+SYSTEM_FONT = "system-ui"   # as a theme's font: the system's own, so nothing is loaded for it
 DEFAULT_THEME = {"bg": "#0B0F14", "fg": "#F4F4F0", "accent": "#DFFF1A"}
 VAR_TYPES = {"text": "string", "number": "number", "color": "color", "image": "string"}
 FIRST_AT = 0.05   # a scene starts arriving at once: a still taken just after a cut is never empty
@@ -438,17 +439,18 @@ class Look:
         self.head = t.get("font") or head.get("family") or ""
         self.body = t.get("text_font") or body.get("family") or self.head
         self.sources = {}
-        own = (spec.get("theme") or {}).get("font_source") or "google"   # a typeface the film names: Google's unless it says local
+        own = (spec.get("theme") or {}).get("font_source")   # a typeface the film names: from where it says, or the profile does, or Google's
+        named = {d["family"]: d.get("source") or "local" for d in (body, head) if d.get("family")}
         for name in {(spec.get("theme") or {}).get("font"), (spec.get("theme") or {}).get("text_font")} - {None, ""}:
-            self.sources[name] = own
+            self.sources[name] = own or named.get(name) or "google"
         for name, d in ((self.head, head), (self.body, body), (self.body, head)):
             if name and name == d.get("family") and d.get("source"):
                 self.sources.setdefault(name, d["source"])
         theme = spec.get("theme") or {}
         self.type = theme.get("type") or "plain"
         self.backdrop = theme.get("backdrop") or ["glow", "grain"]
-        self.head = self.head if FONT.match(self.head or "") else ""
-        self.body = self.body if FONT.match(self.body or "") else ""
+        self.head = self.head if FONT.match(self.head or "") and self.head != SYSTEM_FONT else ""
+        self.body = self.body if FONT.match(self.body or "") and self.body != SYSTEM_FONT else ""
 
     def stack(self, name):
         return (f"'{name}', " if name else "") + GENERIC_FONTS

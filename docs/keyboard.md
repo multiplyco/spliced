@@ -74,7 +74,7 @@ order: 8
 | <kbd>M</kbd> | Sound on or off |
 | <kbd>F</kbd> | Full screen |
 | <kbd>⌘E</kbd> | Export: save the film as a file |
-| <kbd>⌘Z</kbd> | Undo the last change you made by hand (a scene's words or its length) |
+| <kbd>⌘Z</kbd> | Undo the last change you made by hand (a scene's words, its length, or the film's colours and typefaces) |
 | <kbd>⇧⌘Z</kbd> | Redo it |
 | <kbd>⌘J</kbd> | Show or hide the right column |
 | <kbd>=</kbd>, <kbd>-</kbd> and <kbd>0</kbd> | Zoom the tracks in, out, and back to the whole film |

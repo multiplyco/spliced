@@ -10,6 +10,8 @@ Lengths: only when the page is in the kit's own form (`film guide code`): one ho
 sounds with a start, and nothing else that knows about time. Then a beat's data-duration, the data-start of what comes after
 it and the film's length are changed in index.html, and nothing else in it. Any other page keeps its lengths in its code.
 
+Colours and typefaces: the film's theme.json, over its profile's (handlook.py), as far as its code asks the kit for them.
+
 `book` gives the film in the shape of a plan, so one hand.py serves both."""
 import json
 import os
@@ -18,6 +20,7 @@ from collections import Counter
 from html import unescape
 
 import hf
+import handlook
 import hfkit
 import readfile
 
@@ -279,7 +282,8 @@ def page(html):
 
 
 def book(d, comps=None):
-    """The film in the shape of a plan: {code: True, scenes: [{id, type: "code", dur, words, from, timed}], audio}. None for a
+    """The film in the shape of a plan: {code: True, scenes: [{id, type: "code", dur, words, from, timed}], audio,
+    theme, look: handlook.code}. None for a
     film without the kit, or with nothing in it to change by hand. comps: film.hf_compositions, when they are read already."""
     if not hfkit.has_kit(d):
         return None
@@ -297,10 +301,11 @@ def book(d, comps=None):
         texts = routed(code, c["id"]) if code else {}
         now = {k: over[f"{c['id']}.{k}"]["to"] if over.get(f"{c['id']}.{k}", {}).get("from") == t else t for k, t in texts.items()}
         scenes.append({"id": c["id"], "type": "code", "dur": c["dur"], "words": now, "from": texts, "timed": bool(own and code and not _says_length(code, c["id"]))})
-    if not any(s["words"] or s["timed"] for s in scenes):
+    look, theme = handlook.code(d, comps), hfkit.theme(d, unread=False)
+    if not look["asked"] and not any(s["words"] or s["timed"] for s in scenes):
         return None
     sounds = [{"id": x["id"], "src": x["src"], "start": x["start"], **({"dur": x["dur"]} if x["dur"] is not None else {})} for x in (own or {}).get("sounds", [])]
-    return {"code": True, "scenes": scenes, "audio": sounds}
+    return {"code": True, "scenes": scenes, "audio": sounds, "theme": theme or {}, "look": look, **({"theme_bad": True} if theme is False else {})}
 
 
 def _retimed(html, new):
@@ -316,10 +321,10 @@ def _retimed(html, new):
     return html
 
 
-def save(d, new):
-    """Write what a hand edit made of `book`: words.json and the kit's copy of it, and index.html when a length changed. All
-    of it, or none."""
-    idx, words = os.path.join(d, "index.html"), os.path.join(d, FILE)
+def save(d, new, profile=None):
+    """Write what a hand edit made of `book`: words.json, theme.json and the kit's copy of each, and index.html when a length
+    changed. All of it, or none."""
+    idx, words, looks = os.path.join(d, "index.html"), os.path.join(d, FILE), os.path.join(d, hfkit.THEME)
     over, here = hfkit.words(d, unread=False), {}
     if over is False:   # (it may hold somebody's words)
         raise OSError(f"{FILE} is there but can't be read. Mend it, or move it away")
@@ -327,17 +332,24 @@ def save(d, new):
         for k, text in s["words"].items():
             here[f"{s['id']}.{k}"] = {"from": s["from"][k], "to": text} if text != s["from"][k] else None
     over = {k: v for k, v in {**over, **here}.items() if v}
-    profile = os.path.join(d, "kit", "profile.js")
-    todo, was = {}, {p: _whole(p) for p in (idx, words, profile)}
+    js = os.path.join(d, "kit", "profile.js")
+    theme = hfkit.theme(d, unread=False)
+    restyled = not new.get("theme_bad") and new["theme"] != theme   # (one that can't be used is left, and so is the look it had)
+    if restyled and theme is False:
+        raise OSError(hfkit.THEME_BAD)
+    todo, was = {}, {p: _whole(p) for p in (idx, words, js, *([looks] if restyled else []))}
     if any(s["timed"] for s in new["scenes"]):
         if not page(was[idx] or ""):
             raise OSError("index.html has changed since. Try again")
         todo[idx] = _retimed(was[idx], new)
     if over != said(d):
         todo[words] = json.dumps(over, indent=2, ensure_ascii=False) + "\n"
-        if not was[profile]:
-            raise OSError("kit/profile.js is missing. `film kit` puts it back")
-        todo[profile] = hfkit.with_words(was[profile], over)
+        todo[js] = hfkit.with_words(was[js] or "", over)
+    if restyled:
+        todo[looks] = json.dumps(new["theme"], indent=2, ensure_ascii=False) + "\n"
+        todo[js] = hfkit.with_look(todo.get(js) or was[js] or "", new["theme"], profile)
+    if js in todo and not was[js]:
+        raise OSError("kit/profile.js is missing. `film kit` puts it back")
     try:
         for p, text in todo.items():
             if text != was[p]:

@@ -37,6 +37,16 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Tall films use more of their frame
+2026-12-23
+*In a tall film made from a plan, words, cards and charts are larger, and every scene sits in the middle of the clear area.*
+
+A 9:16 film keeps its words out of the bottom third, where TikTok, Reels and Shorts put their own text and buttons. In
+the area above it, scenes used to start at the top at one size, which left many of them small. Now a scene of words,
+cards or bars is drawn larger, up to 1.6 times, as long as all of it fits, and every scene is centred there. A tall film
+you already have changes the next time it is compiled: when you or your AI change something in it. Wide, square and
+portrait films stay as they are.
+
 ## Tall, square and portrait films fit their frame
 2026-12-23
 *A film made from a plan keeps its words readable and its pictures inside the frame in every shape.*

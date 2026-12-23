@@ -313,6 +313,40 @@ class Compile(unittest.TestCase):
         self.assertEqual(hf.fit_words(korean, 162, 739), hf.fit_words("클라이언트를", 162, 739))   # by the word: six letters, each a full width
         self.assertEqual(hf.fit_words(korean, 162, 739), int(739 * 0.95 / 6))
 
+    def test_a_tall_scene_grows_while_it_fits(self):
+        def grow(size="1080x1920", **scene):
+            film = hf.Film({"format": size, "scenes": []}, None)
+            return hf.grown(film, scene).grow
+        stat = {"type": "stat", "value": 40, "suffix": "%", "label": "less time at the till"}
+        bars = {"type": "chart", "heading": "Orders", "bars": [{"label": f"Week {i}", "value": i} for i in range(1, 5)]}
+        self.assertEqual(grow(**stat), hf.MOST)
+        self.assertEqual(grow(**bars), hf.MOST)
+        for size in ("1920x1080", "1080x1080", "1080x1350"):   # only 9:16
+            self.assertEqual(grow(size, **stat), 1, size)
+        self.assertEqual(grow(type="media", src="a.png"), 1)   # a picture has its area already
+        self.assertEqual(grow(type="title", title="Internationalization"), 1)   # no word is cut in two for it
+        self.assertEqual(grow(type="text", heading="One place", body="Everything your accountants reconcile. " * 6), 1)
+        self.assertEqual(grow(type="title", title="Subscriptions", subtitle="All of them, in one place"), 1)   # its text never catches up with it
+        few, many = (grow(type="list", heading="Points", items=["Scan", "Confirm", "Done"][:n] * m) for n, m in ((2, 1), (3, 2)))
+        self.assertGreater(few, many)
+        long = {**bars, "bars": [{"label": "Subscriptions and cards", "value": 1}]}
+        self.assertLess(grow(**long), hf.MOST)   # its bars keep their length beside a name on one line
+
+    def test_a_grown_charts_names_keep_to_one_line(self):
+        film = hf.Film({"format": "1080x1920", "scenes": []}, None)
+        sc = hf.build_scene(film, {"id": "a", "type": "chart", "dur": 3, "bars": [{"label": "Week 12", "value": 1}]}, 0, 0, None, None)
+        self.assertGreater(sc.f.grow, 1)
+        width = int(re.findall(r"grid-template-columns:(\d+)px", "".join(sc.css))[-1])
+        self.assertGreater(width, hf.word_width("Week 12") * sc.f.unit * 0.034 * 0.95)
+
+    def test_what_lies_behind_a_tall_scene_does_not_grow_with_it(self):
+        film = hf.Film({"format": "1080x1920", "theme": {"backdrop": ["shapes"]}, "scenes": []}, None)
+        one, two = ("\n".join(hf.build_scene(film, {"id": "a", "dur": 3, **s}, 0, 0, None, None).css) for s in
+                    ({"type": "stat", "value": 4, "label": "less"}, {"type": "title", "title": "Internationalization"}))
+        shape = [x for x in one.splitlines() if ".bd.shape.a" in x]
+        self.assertTrue(shape)
+        self.assertEqual(shape, [x for x in two.splitlines() if ".bd.shape.a" in x])
+
     def test_a_vertical_film_keeps_to_the_social_safe_area_and_numbers_fit(self):
         spec = {"format": "1080x1920", "theme": {"font": "Archivo Black"}, "scenes": [
             {"id": "a", "type": "title", "dur": 2, "title": "Your 3pm slump, solved."},
@@ -323,7 +357,7 @@ class Compile(unittest.TestCase):
         idx = self.read("index.html")
         # TikTok, Reels and Shorts all leave 16%..64% of the height and, at the top of that, 12.5%..81% of the width
         self.assertIn("padding:307px 205px 691px 135px", idx)
-        self.assertIn("justify-content:flex-start; align-items:flex-start; text-align:left", idx, "9:16 words sit high and left of centre")
+        self.assertIn("justify-content:safe center; align-items:flex-start; text-align:left", idx, "9:16 words sit left, in the middle of the area for words")
         sizes = [int(x) for x in re.findall(r'\[data-scene="[bc]"\] \.stat \{ font-size:(\d+)px; max-width:100%; white-space:nowrap', idx)]
         self.assertEqual(len(sizes), 2)
         self.assertLess(sizes[0], sizes[1], "a longer number is set smaller, on one line")

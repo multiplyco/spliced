@@ -16,7 +16,8 @@ GATE = os.path.join(support.HERE, "plugin_gate")
 GATE2 = os.path.join(support.HERE, "plugin_gate2")
 STANDIN = os.path.join(support.HERE, "plugin_standin")
 APP_URL, PREVIEW_URL = "http://app.example.test/", "http://preview.example.test/"
-DESKTOP = [("POST", "/api/pick-folder", {"for": "import"}), ("POST", "/api/reveal", {"path": "spliced.json"}),
+DESKTOP = [("POST", "/api/pick-folder", {"for": "import"}), ("POST", "/api/folder/look", {"folder": support.FIXTURE}),
+           ("POST", "/api/folder/import", {"folder": support.FIXTURE}), ("POST", "/api/reveal", {"path": "spliced.json"}),
            ("POST", "/api/projects/new", {"name": "Globex"}), ("POST", "/api/projects/open", {"root": "/"}),
            ("GET", "/api/connect", None), ("POST", "/api/connect", {"agents": True}), ("GET", "/api/fonts", None),
            ("GET", "/api/limits", None), ("POST", "/api/limits", {"switch": "fence", "lifted": True}),
@@ -214,6 +215,16 @@ class Signed(Hosted):
             self.assertEqual((code, said.get("hosted")), (403, True), path)
             self.assertTrue(said["error"] and len(said["error"]) < 160 and "\n" not in said["error"], path)
         self.assertEqual(self.req("GET", "/api/skills/local")[0], 403, "skills in this computer's folders: off")
+
+    def test_references_come_as_web_links(self):
+        with support.no_import_worker(self.root):
+            link = "https://example.test/film"
+            for urls in (["/films/one.mp4"], ["~/one.mp4"], ["one.mp4"], ["file:///films/one.mp4"], ["HTTPS://one.mp4"], [link, "/films/one.mp4"]):
+                code, _, raw = self.req("POST", "/api/imports", {"urls": urls, "breakdown": False})
+                self.assertEqual((code, json.loads(raw).get("hosted")), (403, True), urls)
+            self.assertEqual(json.loads(self.req("GET", "/api/imports")[2])["jobs"], [], "nothing was queued")
+            code, _, raw = self.req("POST", "/api/imports", {"urls": [f" {link} "], "breakdown": False})
+            self.assertEqual((code, [j["src"] for j in json.loads(raw)["jobs"]]), (200, [link]))
 
     def test_by_is_the_verified_identity(self):
         code, _, body = self.req("POST", "/api/ops", {"by": "claude", "ops": [{"op": "board.create", "name": "Signed board"}]}, gate="grace")

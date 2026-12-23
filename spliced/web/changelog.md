@@ -39,6 +39,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Hosted workspaces take references as links and files
+2026-12-23
+*On hosted workspaces, importing from a folder on the machine is off.*
+
+A workspace that runs on a server takes references as web links, or as files you choose or drop. Bringing in a whole folder, or a file by
+its path, is for Spliced on your own computer, where nothing changes.
+
 ## See whether a film's words fit every shape
 2026-12-23
 *One check lays a film out wide, square, portrait and tall, and names the words that don't fit.*

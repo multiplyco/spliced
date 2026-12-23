@@ -905,7 +905,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             # Add reference: {urls: [...], slug?, breakdown?} -> queued jobs (importer.py runs them)
             urls = [u for u in (body.get("urls") or []) if str(u).strip()]
             if not urls:
-                return self._json(400, {"error": "paste a link (YouTube, Vimeo, X, LinkedIn...) or a file path"})
+                return self._json(400, {"error": "paste a link (YouTube, Vimeo, X, LinkedIn...)" + ("" if hosted.on() else " or a file path")})
+            no = hosted.links_refusal(urls)
+            if no:
+                return self._json(*no)
             try:
                 return self._json(200, {"jobs": importer.add(urls, body.get("slug") or None, body.get("breakdown", True) is not False)})
             except (OSError, ValueError) as e:

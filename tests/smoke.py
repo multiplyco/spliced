@@ -1908,7 +1908,7 @@ def plugin_seams(browser, tmp, env):
         # the Export sheet: the sizes the film's allows, its own picked, its length; Escape closes it
         page.click('#tabs-view [data-a="export"]')
         page.wait_for_selector(".imp-scrim.xp .xp-card", timeout=5000)
-        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card')].map(c => c.innerText.replace(/\s+/g, ' ').trim()), on: document.querySelector('.xp-card.on b').textContent,
+        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card')].map(c => c.innerText.replace(/\\s+/g, ' ').trim()), on: document.querySelector('.xp-card.on b').textContent,
             dur: document.querySelector('.xp-dur').textContent, rows: document.querySelectorAll('.xp-k').length, note: document.querySelector('.xp-note').hidden })""")
         check("Export opens a sheet with the sizes, each in pixels, the film's own picked, and its length",
               x["cards"] == ["180p 320x180", "720p 1280x720", "1080p 1920x1080", "4K 3840x2160"] and x["on"] == "180p" and "0:06" in x["dur"] and x["rows"] == 1 and x["note"], str(x))

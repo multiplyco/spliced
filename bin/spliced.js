@@ -34,9 +34,12 @@ function works(py) {
   return r.status === 0;
 }
 
-// a Python of the person's own (not /usr/bin/python3 on a Mac: without developer tools it pops up an installer)
+// a Python of the person's own. A plain python3 (pyenv's, conda's) counts too, only not a Mac's own /usr/bin/python3:
+// without developer tools that one pops up an installer
+const APPLE = "/usr/bin/python3";
+const plain = which("python3");
 const pythons = [process.env.SPLICED_PYTHON, "python3.13", "python3.12", "/opt/homebrew/bin/python3", "/usr/local/bin/python3",
-  process.platform === "darwin" ? null : "python3"].filter(Boolean);
+  process.platform === "darwin" && plain && [plain, real(plain)].includes(APPLE) ? null : "python3"].filter(Boolean);
 let cmd = null;
 for (const py of pythons) if ((py.includes("/") ? fs.existsSync(py) : onPath(py)) && works(py)) { cmd = [py, "-m", "spliced"]; break; }
 if (!cmd && onPath("uv")) cmd = ["uv", "run", "--no-project", "--python", ">=3.12", "--", "python", "-m", "spliced"];

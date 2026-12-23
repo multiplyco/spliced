@@ -1,102 +1,35 @@
 name: checks
+# What a pull request is checked with. README.md, "What GitHub checks, and when", has the whole table; everything else that runs is
+# in nightly.yml, codeql.yml and codeql-swift.yml. Branch protection asks for "tests" and "mac", by those names: `tests` always runs,
+# and `mac` is left out only by its own `if` (GitHub counts that as passed), never by `paths`, which would leave a merge waiting.
+# Nothing here may start on a label: GitHub reads a required check from a workflow's newest run, and one that skipped would hide a red one.
+# `pull_request`, never `pull_request_target`: a fork's code gets no secret and a token that can only read.
 on:
-  push:
-    branches: [main]
   pull_request:
 permissions:
   contents: read
-# A new push to a pull request ends that pull request's older runs. On main every run has a group of its own, so none is ended.
+# A new push to a pull request ends that pull request's older runs
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 env:
-  FFMPEG_RELEASE: autobuild-2026-11-30-12-45
-  FFMPEG_BUILD: ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1
-  FFMPEG_SHA256: 3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da
+  # A pull request from a fork, or a bot's: nobody ran scripts/check.sh for it, so it gets the browser test too and the longer list of
+  # files for the Mac. (A fork that is gone has no name, and counts as one.)
+  FULL: ${{ github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.type == 'Bot' }}
 jobs:
-  # The check a merge waits for (branch protection asks for "tests" and "mac"): green only when both jobs below are.
   tests:
-    needs: [unit, browser]
-    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
-      - run: test "${{ needs.unit.result }} ${{ needs.browser.result }}" = "success success"
-  unit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - &checkout
-        uses: actions/checkout@v4
-      - &uv
-        uses: astral-sh/setup-uv@v5
-      - &python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      # One static build, pinned by its hash and kept in the Actions cache: no package mirror to wait for. BtbN keeps
-      # each month's last build for two years; take a newer one by changing the three values together.
-      - &ffmpeg-cache
-        name: ffmpeg from the cache
-        id: ffmpeg
-        uses: actions/cache@v4
-        with:
-          path: ~/ffmpeg
-          key: ffmpeg-${{ env.FFMPEG_SHA256 }}
-      - &ffmpeg-fetch
-        name: ffmpeg, when the cache has none
-        if: steps.ffmpeg.outputs.cache-hit != 'true'
-        timeout-minutes: 5
-        run: |
-          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$RUNNER_TEMP/ffmpeg.tar.xz" \
-            "https://github.com/BtbN/FFmpeg-Builds/releases/download/$FFMPEG_RELEASE/$FFMPEG_BUILD.tar.xz"
-          echo "$FFMPEG_SHA256  $RUNNER_TEMP/ffmpeg.tar.xz" | sha256sum -c -
-          mkdir -p ~/ffmpeg && tar -xJf "$RUNNER_TEMP/ffmpeg.tar.xz" -C ~/ffmpeg --strip-components=2 "$FFMPEG_BUILD/bin/ffmpeg" "$FFMPEG_BUILD/bin/ffprobe"
-      - &ffmpeg-path
-        name: ffmpeg on the path
-        run: echo "$HOME/ffmpeg" >> "$GITHUB_PATH" && ~/ffmpeg/ffmpeg -version | head -1 && ~/ffmpeg/ffprobe -version | head -1
-      - name: The app's JavaScript parses
-        run: for f in spliced/web/*.js; do node --check "$f"; done
-      - name: Every Python file compiles on the oldest Python Spliced promises (this job's, tests/test_python.py)
-        run: PYTHONPYCACHEPREFIX="$RUNNER_TEMP/pycache" python -W error -m compileall -q -f spliced starter scripts tests
-      - name: Unit tests
-        run: python -W error -m unittest discover tests -v
-      - name: It installs, and the installed command works
-        run: |
-          uv tool install .
-          cd "$(mktemp -d)" && spliced init films && cd films && spliced library --check && spliced board boards
-      - name: One command sets a project up, and the app starts in the background and stops
-        run: |
-          cd "$(mktemp -d)" && spliced setup films --no-render --no-open && cd films
-          test -f remotion/src/films/splice-explainer/storyboard.json && test -f .claude/skills/make-film/SKILL.md
-          spliced open --background --no-open && spliced projects && spliced open --stop
-      - name: The npm package works through npx, without the repo
-        run: |
-          T="$(mktemp -d)" && npm pack --pack-destination "$T" && cd "$T"
-          S() { env PATH="$(echo "$PATH" | tr ':' '\n' | grep -v '/.local/bin' | paste -sd: -)" npx -y --package "$T"/*.tgz spliced "$@"; }
-          S --version && S init films && cd films && S agents install && S board boards
-          grep -q '"npx"' .mcp.json
-  browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - *checkout
-      - *uv
-      - *python
-      - *ffmpeg-cache
-      - *ffmpeg-fetch
-      - *ffmpeg-path
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: The unit tests, and that it installs
+        run: scripts/check.sh unit
       - name: The app in a real browser
-        timeout-minutes: 10
-        run: |
-          uv run --with playwright python -m playwright install chromium
-          uv run tests/smoke.py
-  # Whether a pull request changes anything that can act differently on a Mac: the app, what starts the engine in it, how files are
-  # written there (tests/test_ci.py holds this list to what those import), or this file. "yes" whenever it can't be told: git is asked
-  # about the paths themselves, never for a list of names to read, and what isn't a merge of the pull request into its base is a yes.
+        if: env.FULL == 'true'
+        run: scripts/check.sh browser
   changes:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       mac: ${{ steps.look.outputs.mac }}
@@ -105,17 +38,9 @@ jobs:
         with:
           fetch-depth: 2
       - id: look
-        env:
-          MAC: >-
-            mac .github/workflows/ci.yml spliced/__init__.py spliced/__main__.py spliced/cli.py spliced/locate.py spliced/paths.py
-            spliced/person.py spliced/plugins.py spliced/readfile.py spliced/writefile.py tests/support.py tests/test_writefile.py
-            tests/test_mac_window.py tests/mac_window.swift
-        run: |
-          mac=yes
-          if git rev-parse -q --verify HEAD^2 >/dev/null && git diff --quiet HEAD^1 HEAD -- $MAC; then mac=no; fi
-          echo "mac=$mac" | tee -a "$GITHUB_OUTPUT"
-  # Asked for by branch protection. Skipped by this `if` it counts as passed; a workflow left out by `paths` would wait for ever. It
-  # runs on every push to main, and whenever `changes` couldn't tell.
+        shell: bash
+        run: .github/scripts/what-runs.sh pull-request | tee -a "$GITHUB_OUTPUT"
+  # Runs whenever `changes` didn't say no, so also when it failed
   mac:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mac != 'no' }}
@@ -124,17 +49,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - name: How files are written, with a Mac's own locks and sandbox (the unit job runs on Linux)
-        run: uv run --no-project --python 3.12 python -W error -m unittest discover tests -p test_writefile.py -v
-      - name: A click in the Mac app's kind of window is the person's
-        run: uv run --no-project --python 3.12 python -W error -m unittest discover tests -p test_mac_window.py -v
-      - name: Build Spliced.app
-        run: mac/build.sh --dmg
-      - name: The engine inside the app runs on its own
-        run: |
-          B="$PWD/mac/build/Spliced.app/Contents/Resources/bin/spliced"
-          env -i HOME="$HOME" PATH=/usr/bin:/bin "$B" --version
-          cd "$(mktemp -d)" && env -i HOME="$HOME" PATH=/usr/bin:/bin "$B" init films && env -i HOME="$HOME" PATH=/usr/bin:/bin "$B" --project films board boards
+      - name: The Mac app builds, and what only a Mac can check
+        run: scripts/check.sh mac
       - uses: actions/upload-artifact@v4
         with:
           name: Spliced-mac

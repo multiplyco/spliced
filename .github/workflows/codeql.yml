@@ -1,21 +1,25 @@
 name: codeql
-# GitHub's code scanning of the Python, the JavaScript and these workflows: every pull request, main, and once a week.
+# GitHub's code scanning of the Python, the JavaScript and these workflows: main every night, a pull request from a fork or a bot on each
+# push, and any other with the label run-codeql or run-all. The Swift has codeql-swift.yml.
 # In place of CodeQL's default setup, which can't leave a language out of some runs: while that is on, GitHub refuses these results.
 on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
   schedule:
-    - cron: "23 5 * * 1"
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.label.name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.action == 'labeled' && contains(fromJSON('["run-codeql", "run-all"]'), github.event.label.name)
+      || github.event.action != 'labeled' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.type == 'Bot')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

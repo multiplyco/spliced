@@ -17,7 +17,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/spliced-app"><img src="https://img.shields.io/npm/v/spliced-app?style=flat-square&logo=npm&label=npm&labelColor=111111&color=DFFF1A" alt="The latest version on npm"></a>
   <a href="https://www.npmjs.com/package/spliced-app"><img src="https://img.shields.io/npm/dm/spliced-app?style=flat-square&label=downloads&labelColor=111111&color=DFFF1A" alt="Downloads a month from npm"></a>
-  <a href="https://github.com/multiplyco/spliced/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/multiplyco/spliced/ci.yml?branch=main&style=flat-square&logo=github&label=checks&labelColor=111111" alt="The checks on main"></a>
+  <a href="https://github.com/multiplyco/spliced/actions/workflows/nightly.yml?query=event%3Aschedule"><img src="https://img.shields.io/github/actions/workflow/status/multiplyco/spliced/nightly.yml?branch=main&event=schedule&style=flat-square&logo=github&label=nightly&labelColor=111111" alt="The nightly checks on main"></a>
   <a href="https://github.com/multiplyco/spliced/stargazers"><img src="https://img.shields.io/github/stars/multiplyco/spliced?style=flat-square&logo=github&labelColor=111111&color=DFFF1A" alt="Stars on GitHub"></a>
   <a href="https://github.com/multiplyco/spliced/commits/main"><img src="https://img.shields.io/github/last-commit/multiplyco/spliced/main?style=flat-square&label=last%20commit&labelColor=111111&color=444444" alt="The last commit on main"></a>
   <br>
@@ -294,6 +294,7 @@ does the same later, and `DO_NOT_TRACK=1` turns both off wherever it is set.
 ```bash
 python3 -m unittest discover tests     # state, paths, server, library build, imports, the command line
 uv run tests/smoke.py                  # the app in a real browser, on the fixture project and on an empty one
+scripts/check.sh                       # both, and that it installs, the way GitHub runs them: before a merge
 ```
 
 `AGENTS.md` has the rules for changing the tool, [CONTRIBUTING.md](CONTRIBUTING.md) how to get a change in, and
@@ -307,6 +308,33 @@ for an agent, and rows in Setup. See [Plug-ins](docs/plugins.md).
 The pictures at the top of this file are taken by `uv run scripts/readme_shots.py`, on a project it makes up in a
 temporary folder. Run it again after a change to how the app looks.
 
+### What GitHub checks, and when
+
+`scripts/check.sh` is the evidence for a merge: whoever wrote the change runs it, and whoever reviews it runs it again, on
+the branch with `main` merged in. It says what passed, on which commit, how many files were changed or untracked, and
+whether that commit has the current `main` in it. GitHub runs the same script, in these places only:
+
+| When | What |
+| --- | --- |
+| A push to a pull request | `tests`: the unit tests, and that Spliced installs. `mac`: the Mac app, when `mac/` or its check changed |
+| The same, from a fork or a bot | Also the app in a real browser, CodeQL for the Python, the JavaScript and the workflows, and `mac` when any file that can act differently on a Mac changed |
+| A push to `main` | Nothing |
+| Every night, on `main` | The unit tests, the browser and, when one of its files changed, the Mac app: only when `main` moved since the last green night. CodeQL for the Python, the JavaScript and the workflows |
+| Every Monday, on `main` | CodeQL for the Swift, when `mac/` changed since its last green scan |
+| A label on a pull request | `run-browser`, `run-mac`, `run-codeql` or `run-swift` runs that part, `run-all` runs them all. Take it off and put it on again to run it once more |
+
+- **On request.** Only people with triage rights on this repository, or more, can put on a `run-*` label. Without one: Actions,
+  the workflow, Run workflow, with a branch.
+- **What waits for the night.** On our own pull requests GitHub doesn't open the browser, scan the code, or try the engine's
+  own files on a Mac: `scripts/check.sh` covers the first, `scripts/check.sh mac` on a Mac the last. Put a label on a
+  change where that isn't enough.
+- **Forks.** Everything runs on `pull_request`, never `pull_request_target`: code from a fork gets no secret, and a token
+  that can only read.
+- **A red night.** GitHub notifies one person: whoever last changed the schedule's `cron` line in `nightly.yml`, in the way
+  their own notification settings say (Settings, Notifications, Actions). Nobody else is told, so the badge at the top of this
+  page shows the last night too. A red night is run again every night until it is green. GitHub stops scheduled
+  runs in a public repository after 60 days without activity; Actions, the workflow, Enable workflow starts them again.
+
 ## How Spliced is published
 
 - **npm**: the package `spliced-app`, published by a person from a release's tag (`npm publish`). No workflow
@@ -315,6 +343,10 @@ temporary folder. Run it again after a change to how the app looks.
   package of that name there is not Spliced. `uv tool install` takes it from this repository instead.
 - The update check asks npm about `spliced-app` only while the package is published (`updates.PUBLISHED`, held to
   `package.json` by `tests/test_guard.py`).
+
+- **Before a release**: the last night is green (the badge at the top), and the Swift that ships has been scanned. When
+  `mac/` changed since the last green scan of `main`, run it once: Actions, "codeql swift", Run workflow, on `main`. To see
+  whether it did, with that scan's commit from the same page: `git diff --stat <commit> main -- mac`.
 
 This repository was started without the history of Spliced's private development.
 
@@ -375,7 +407,7 @@ When it says a pin is behind, the owner or whoever releases the engine bumps it:
    Spliced: films render on a newer Chrome; the first HyperFrames render after updating downloads its Chrome once
    (about 100 MB on a Mac); an existing project keeps its own Remotion until it runs the command from step 3, written
    out with the new number.
-6. Release, when the owner says so: `python3 scripts/release.py prepare minor` when people using Spliced will notice
+6. Release, when the owner says so ("Before a release" above comes first): `python3 scripts/release.py prepare minor` when people using Spliced will notice
    the bump (a new download, a doctor notice), else `prepare patch`. Then its pull request, and
    `python3 scripts/release.py publish` on `main` after the merge. Publish to npm from the tag
    (`npm publish`, by a person), and build the Mac app for it by hand: Actions, "mac app for a release", Run workflow,

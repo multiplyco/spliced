@@ -1,11 +1,15 @@
 """What GitHub runs, and when: the Mac's jobs only where a Mac can matter, and no required check that never reports."""
-import ast, os, re, shutil, subprocess, tempfile, textwrap, unittest
+import ast, os, re, shutil, subprocess, sys, tempfile, unittest
 
 from support import REPO
 
 
+FLOWS = os.path.join(REPO, ".github", "workflows")
+WHAT = os.path.join(REPO, ".github", "scripts", "what-runs.sh")
+
+
 def workflow(name):
-    with open(os.path.join(REPO, ".github", "workflows", name), encoding="utf-8") as f:
+    with open(os.path.join(FLOWS, name), encoding="utf-8") as f:
         return f.read()
 
 
@@ -24,86 +28,218 @@ def needs(*names):
     return seen
 
 
-class WhatRunsOnAMac(unittest.TestCase):
+def lists():
+    """The two lists of files in .github/scripts/what-runs.sh, as it reads them: the Mac app's own, and all that can differ on a Mac."""
+    with open(WHAT, encoding="utf-8") as f:
+        text = f.read()
+    app, mac = (re.search(rf'(?m)^{n}="([^"]*)"', text).group(1) for n in ("APP", "MAC"))
+    return app.split(), mac.replace("$APP", app).split()
+
+
+def jobs(text):
+    """{job: its lines} of a workflow."""
+    parts = re.split(r"(?m)^  ([\w-]+):\n", text[text.index("\njobs:\n") + 7:])
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+class WhatRuns(unittest.TestCase):
+    """.github/scripts/what-runs.sh, on histories made here."""
+
     def setUp(self):
-        self.ci = workflow("ci.yml")
-        self.mac = " ".join(re.search(r"(?m)^ +MAC: >-\n((?: {12}.+\n)+)", self.ci).group(1).split())
-        self.look = textwrap.dedent(re.search(r"(?m)^        run: \|\n((?: {10}.+\n)+)", self.ci[self.ci.index("- id: look"):]).group(1))
+        self.d = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+        self.env = {**{k: v for k, v in os.environ.items() if k not in ("FULL", "LAST_GREEN", "WANT")}, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                    **{f"GIT_{who}_{x}": "test@example.com" for who in ("AUTHOR", "COMMITTER") for x in ("NAME", "EMAIL")}}
+        self.git("init", "-q", "-b", "main")
+        for p in ("mac/old.swift", "spliced/film.py", "docs/a.md"):
+            self.put(p, "a file with a few words in it\n")
+        self.first = self.commit()
+
+    def git(self, *a):
+        return subprocess.run(["git", "-C", self.d, *a], env=self.env, check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+
+    def put(self, p, text="new"):
+        os.makedirs(os.path.dirname(os.path.join(self.d, p)), exist_ok=True)
+        with open(os.path.join(self.d, p), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-qm", "one")
+        return self.git("rev-parse", "HEAD")
+
+    def says(self, *a, **env):
+        r = subprocess.run(["sh", WHAT, *a], cwd=self.d, env={**self.env, **env}, check=True, capture_output=True, text=True, timeout=30)
+        return dict(line.split("=") for line in r.stdout.split())
+
+    def pull(self, files):
+        """A pull request that changed these files (none: moved one out of the app's folder), merged into a main that moved on."""
+        self.git("checkout", "-qb", "pr", "main")
+        for p in files or ():
+            self.put(p)
+        if not files:
+            self.git("mv", "mac/old.swift", "docs/old.swift")
+        self.commit()
+        self.git("checkout", "-q", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "main moved")
+        self.git("checkout", "-q", "--detach", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "pr")
+
+    def test_a_pull_request(self):
+        self.assertEqual(self.says("pull-request", FULL="false"), {"mac": "yes"}, "a commit that is no merge can't be told")
+        apps = [[p] for p in ("mac/Sources/a.swift", "mac/Sources/\u00dcn\u00efcode.swift", "mac/a\ttab.swift", 'mac/a "quote".swift', "mac/a\nline.swift",
+                              ".github/workflows/ci.yml", "scripts/check.sh")] + [["docs/b.md", "mac/b.swift"], None]
+        engine = [["spliced/__main__.py"], ["docs/b.md", "spliced/writefile.py"], ["tests/support.py"]]
+        neither = [["spliced/film.py", "docs/mac/a.md", "docs/\u00fc.md", "macros/a.py"]]
+        for files, ours, full in [(f, "yes", "yes") for f in apps] + [(f, "no", "yes") for f in engine] + [(f, "no", "no") for f in neither]:
+            with self.subTest(files):
+                self.pull(files)
+                self.assertEqual(self.says("pull-request", FULL="false"), {"mac": ours})
+                self.assertEqual(self.says("pull-request", FULL="true"), {"mac": full})
+                self.assertEqual(self.says("pull-request"), {"mac": full}, "not told whose it is")
+                self.git("checkout", "-q", "main")
+                self.git("branch", "-qD", "pr")
+
+    def test_a_night(self):
+        every = {"unit": "yes", "browser": "yes", "mac": "yes"}
+        self.assertEqual(self.says("nightly"), every, "no green night yet")
+        self.assertEqual(self.says("nightly", LAST_GREEN="0" * 40), every, "a commit that isn't here")
+        self.assertEqual(self.says("nightly", LAST_GREEN=self.first), dict.fromkeys(every, "no"), "main hasn't moved")
+        self.put("spliced/film.py")
+        second = self.commit()
+        self.assertEqual(self.says("nightly", LAST_GREEN=self.first), {**every, "mac": "no"})
+        self.put("spliced/paths.py")
+        self.commit()
+        self.assertEqual(self.says("nightly", LAST_GREEN=second), every)
+        self.put("docs/a.md")
+        self.commit()   # (that night was red: the last green one is still `second`, so the Mac isn't forgotten)
+        self.assertEqual(self.says("nightly", LAST_GREEN=second), every)
+
+    def test_the_swift(self):
+        self.assertEqual(self.says("swift"), {"swift": "yes"}, "never scanned")
+        self.assertEqual(self.says("swift", LAST_GREEN="0" * 40), {"swift": "yes"})
+        self.put("spliced/paths.py")
+        second = self.commit()
+        self.assertEqual(self.says("swift", LAST_GREEN=self.first), {"swift": "no"})
+        self.put("mac/new.swift")
+        self.commit()
+        self.assertEqual(self.says("swift", LAST_GREEN=second), {"swift": "yes"})
+
+    def test_what_is_asked_for(self):
+        for want, parts in (("run-browser", ["browser"]), ("run-mac  \n ", ["mac"]), ("run-all", ["unit", "browser", "mac"]), (" run-unit run-browser ", ["unit", "browser"]),
+                            ("", []), ("run-macos", []), ("bug", [])):
+            with self.subTest(want):
+                self.assertEqual(self.says("asked", WANT=want), {p: "yes" if p in parts else "no" for p in ("unit", "browser", "mac")})
 
     def test_the_list_holds_what_starts_the_engine_and_writes_files(self):
-        self.assertEqual(sorted(p for p in self.mac.split() if p.startswith("spliced/")),
+        app, mac = lists()
+        self.assertEqual(sorted(p for p in mac if p.startswith("spliced/")),
                          sorted(["spliced/__init__.py", *(f"spliced/{n}.py" for n in needs("__main__", "cli", "person", "plugins", "writefile", "paths"))]))
-        for p in self.mac.split():
+        self.assertIn("mac", app)
+        with open(os.path.join(REPO, "scripts", "check.sh"), encoding="utf-8") as f:
+            for t in re.findall(r"discover tests -p (\S+)", f.read()):
+                self.assertIn(f"tests/{t}", mac, "what the Mac's check runs")
+        for p in mac:
             self.assertTrue(os.path.exists(os.path.join(REPO, p)), p)
 
-    def test_what_a_pull_request_changed_is_seen(self):
-        d = os.path.realpath(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
-        out = os.path.join(d, "out")
-        env = {**os.environ, "MAC": self.mac, "GITHUB_OUTPUT": out, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-               **{f"GIT_{who}_{x}": "test@example.com" for who in ("AUTHOR", "COMMITTER") for x in ("NAME", "EMAIL")}}
 
-        def git(*a):
-            subprocess.run(["git", "-C", d, *a], env=env, check=True, capture_output=True, timeout=30)
-
-        def put(p, text="new"):
-            os.makedirs(os.path.dirname(os.path.join(d, p)), exist_ok=True)
-            with open(os.path.join(d, p), "w", encoding="utf-8") as f:
-                f.write(text)
-
-        def said():
-            open(out, "w").close()
-            subprocess.run(["bash", "-e", "-c", self.look], cwd=d, env=env, check=True, capture_output=True, timeout=30)
-            with open(out, encoding="utf-8") as f:
-                return f.read().strip()
-        git("init", "-q", "-b", "main")
-        for p in ("mac/old.swift", "spliced/film.py", "docs/a.md"):
-            put(p, "a file with a few words in it\n")
-        git("add", "mac", "spliced", "docs")
-        git("commit", "-qm", "one")
-        self.assertEqual(said(), "mac=yes", "a first commit")
-        put("docs/a.md")
-        git("commit", "-qam", "words")
-        self.assertEqual(said(), "mac=yes", "a commit that is no merge, whatever it changed")
-        cases = [("yes", [p]) for p in ("mac/Sources/a.swift", "mac/Sources/\u00dcn\u00efcode.swift", "mac/a\ttab.swift", 'mac/a "quote".swift', "mac/a\nline.swift",
-                                        "spliced/__main__.py", "spliced/plugins.py", ".github/workflows/ci.yml")]
-        cases += [("no", ["spliced/film.py", "docs/mac/a.md", "docs/\u00fc.md", "macros/a.py"]), ("yes", ["docs/b.md", "spliced/writefile.py"]), ("yes", None)]
-        for want, files in cases:
-            with self.subTest(files):
-                git("checkout", "-qb", "pr", "main")
-                for p in files or ():
-                    put(p)
-                if files:
-                    git("add", "--", *files)
-                else:   # (one moved out of the app's folder)
-                    git("mv", "mac/old.swift", "docs/old.swift")
-                git("commit", "-qm", "two")
-                git("checkout", "-q", "main")
-                git("commit", "-q", "--allow-empty", "-m", "main moved")
-                git("checkout", "-q", "--detach", "main")
-                git("merge", "-q", "--no-ff", "-m", "merge", "pr")
-                self.assertEqual(said(), f"mac={want}")
-                git("checkout", "-q", "main")
-                git("branch", "-qD", "pr")
-
+class Workflows(unittest.TestCase):
     def test_a_check_a_merge_waits_for_always_reports(self):
-        on = self.ci[self.ci.index("\non:"):self.ci.index("\npermissions:")]
-        self.assertNotIn("paths", on)
-        self.assertRegex(self.ci, r"(?m)^  mac:\n    needs: changes\n    if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.mac != 'no' \}\}$")
+        ci = workflow("ci.yml")
+        self.assertEqual(ci[ci.index("\non:"):ci.index("\npermissions:")], "\non:\n  pull_request:", "no paths, and no label: a run that skipped would hide a red one")
+        self.assertNotRegex(jobs(ci)["tests"], r"(?m)^    (if|needs):")
+        self.assertRegex(jobs(ci)["mac"], r"(?m)^    needs: changes\n    if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.mac != 'no' \}\}$")
+        for n in os.listdir(FLOWS):
+            for job, text in jobs(workflow(n)).items() if n != "ci.yml" else ():
+                name = re.search(r"(?m)^    name: (.+)$", text)
+                self.assertNotIn(name.group(1) if name else job, ("tests", "mac"), f"{n}: a merge waits for that name from ci.yml")
 
-    def test_swift_is_scanned_only_when_it_changes(self):
-        swift, rest = workflow("codeql-swift.yml"), workflow("codeql.yml")
-        self.assertEqual((swift.count("paths: &swift [\"mac/**\""), swift.count("paths: *swift"), swift.count("- cron:")), (1, 1, 1))
-        self.assertNotIn("macos", rest)
-        for w in (swift, rest):
-            self.assertIn("\n  workflow_dispatch:\n", w)   # (and by hand)
-        self.assertIn("language: [actions, javascript-typescript, python]", rest)
-
-    def test_only_a_pull_requests_older_runs_are_ended(self):
-        for n in ("ci.yml", "codeql.yml", "codeql-swift.yml"):
+    def test_a_forks_code_gets_no_secret(self):
+        for n in os.listdir(FLOWS):
             with self.subTest(n):
-                self.assertIn("  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}\n"
-                              "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n", workflow(n))
+                code = re.sub(r"(?m)#.*$", "", workflow(n))
+                self.assertNotRegex(code, r"pull_request_target|workflow_run:|secrets\b")
+
+    def test_a_push_to_main_starts_nothing(self):
+        for n in os.listdir(FLOWS):
+            self.assertNotRegex(workflow(n), r"(?m)^  push:", n)
+
+    def test_who_gets_the_long_checks(self):
+        theirs = "github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.type == 'Bot'"
+        self.assertIn("  FULL: ${{ " + theirs + " }}\n", workflow("ci.yml"))
+        self.assertIn("        if: env.FULL == 'true'\n        run: scripts/check.sh browser\n", jobs(workflow("ci.yml"))["tests"])
+        self.assertIn("(" + theirs + ")", workflow("codeql.yml"))
+
+    def test_a_label_runs_what_it_names(self):
+        for n, labels in (("nightly.yml", ["run-browser", "run-mac", "run-all"]), ("codeql.yml", ["run-codeql", "run-all"]), ("codeql-swift.yml", ["run-swift", "run-all"])):
+            with self.subTest(n):
+                self.assertEqual(re.findall(r"fromJSON\('(.+?)'\)", workflow(n)), [str(labels).replace("'", '"')])
+                self.assertIn("-${{ github.event.label.name }}\n", workflow(n), "another label ends no run")
+                with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
+                    readme = f.read()
+                for label in labels:
+                    self.assertTrue(f"`{label}`" in readme, f"{label} is in README.md")
+
+    def test_a_look_up_that_fails_is_seen(self):
+        for n in ("nightly.yml", "codeql-swift.yml"):
+            self.assertNotRegex(re.sub(r"(?m)#.*$", "", workflow(n)), r"export \w+=")
+            self.assertRegex(workflow(n), r'(?m)^          LAST_GREEN="\$\(gh api .+\)"\n          export LAST_GREEN$')
+            self.assertIn("        shell: bash\n", jobs(workflow(n))["look"], "a failure before `| tee` is seen (bash is given -o pipefail only when named)")
+        self.assertIn("event=schedule&branch=main&status=success", workflow("nightly.yml"))
+        self.assertIn("branch=main&status=success", workflow("codeql-swift.yml"))
+        self.assertIn('select(.event == "schedule" or .event == "workflow_dispatch")', workflow("codeql-swift.yml"))
+
+    def test_the_mac_is_used_only_where_it_is_asked_for(self):
+        on = {(n, job) for n in os.listdir(FLOWS) for job, text in jobs(workflow(n)).items() if "runs-on: macos" in text}
+        self.assertEqual(on, {("ci.yml", "mac"), ("nightly.yml", "mac-app"), ("codeql-swift.yml", "analyze"), ("release.yml", "dmg")})
+        self.assertIn("if: needs.look.outputs.mac == 'yes'", jobs(workflow("nightly.yml"))["mac-app"])
+        self.assertIn("language: [actions, javascript-typescript, python]", workflow("codeql.yml"))
+
+    def test_a_pull_requests_older_runs_are_ended_and_mains_are_not(self):
+        self.assertIn("  cancel-in-progress: true\n", workflow("ci.yml"))   # (it runs for pull requests only)
+        for n in ("nightly.yml", "codeql.yml", "codeql-swift.yml"):
+            self.assertIn("  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.label.name }}\n"
+                          "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n", workflow(n))
+
+
+class Parallel(unittest.TestCase):
+    """tests/parallel.py on tests made here: nothing that is wrong ends green."""
+
+    def run_on(self, body, **more):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        shutil.copy(os.path.join(REPO, "tests", "parallel.py"), d)
+        for name, text in {"test_a": body, **more}.items():
+            with open(os.path.join(d, name + ".py"), "w", encoding="utf-8") as f:
+                f.write("import os, unittest\n" + text)
+        r = subprocess.run([sys.executable, os.path.join(d, "parallel.py"), "-j", "2"], capture_output=True, text=True, timeout=120)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_the_classes_that_run_alone_exist(self):
+        with open(os.path.join(REPO, "tests", "parallel.py"), encoding="utf-8") as f:
+            alone = ast.literal_eval(re.search(r"(?m)^ALONE = (.+)$", f.read()).group(1))
+        for k in alone:
+            name, cls = k.split(".")
+            with open(os.path.join(REPO, "tests", name + ".py"), encoding="utf-8") as f:
+                self.assertRegex(f.read(), rf"(?m)^class {cls}\(")
+
+    def test_what_it_makes_of_them(self):
+        ok = "class A(unittest.TestCase):\n    def test_1(self): pass\nclass B(unittest.TestCase):\n    def test_2(self): self.skipTest('no')\n"
+        code, out = self.run_on(ok)
+        self.assertEqual(code, 0, out)
+        self.assertIn("Ran 2 of 2 tests", out)
+        self.assertIn("OK (failures=0, errors=0, skipped=1, unexpected=0)", out)
+        case = "class C(unittest.TestCase):\n"
+        for why, body in (("fails", case + "    def test_3(self): self.fail()\n"),
+                          ("passes, and was expected to fail", case + "    @unittest.expectedFailure\n    def test_3(self): pass\n"),
+                          ("ends its process", case + "    def test_3(self): os._exit(0)\n"),
+                          ("its class can't be set up", case + "    @classmethod\n    def setUpClass(cls): raise OSError('x')\n    def test_3(self): pass\n"),
+                          ("imports what isn't there", "import not_there_at_all\n"),
+                          ("doesn't load", "raise ValueError('x')\n")):
+            with self.subTest(why):
+                code, out = self.run_on(ok, test_b=body)
+                self.assertEqual(code, 1, out)
+                self.assertIn("FAILED", out)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,80 @@
+name: nightly
+# main, once a night when it has moved since the last green night: the unit tests, the app in a real browser, and the Mac app when one of
+# its files changed. A red night stays red, and is tried again every night, until main is fixed. README.md says who is told.
+# The same parts on request: a label on a pull request (run-browser, run-mac, run-all; it takes triage rights to put one on), once each
+# time it is put on, or Run workflow on a branch. Its jobs are never named "tests" or "mac": a merge waits for those, from ci.yml.
+run-name: ${{ github.event_name == 'pull_request' && format('{0}, asked for on a pull request', github.event.label.name) || github.event_name == 'schedule' && 'nightly' || 'by hand' }}
+on:
+  schedule:
+    - cron: "37 2 * * *"
+  workflow_dispatch:
+    inputs:
+      unit: {type: boolean, default: true, description: "The unit tests"}
+      browser: {type: boolean, default: true, description: "The app in a real browser"}
+      mac: {type: boolean, default: false, description: "The Mac app (a Mac minute costs ten Linux ones)"}
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+  actions: read   # (where the last green night was)
+# A label put on again ends its older run on that pull request; nothing else is ended
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.label.name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  look:
+    name: What to check
+    if: github.event_name != 'pull_request' || contains(fromJSON('["run-browser", "run-mac", "run-all"]'), github.event.label.name)
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      unit: ${{ steps.look.outputs.unit }}
+      browser: ${{ steps.look.outputs.browser }}
+      mac: ${{ steps.look.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: look
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          WANT: >-
+            ${{ github.event.label.name }} ${{ inputs.unit && 'run-unit' || '' }} ${{ inputs.browser && 'run-browser' || '' }}
+            ${{ inputs.mac && 'run-mac' || '' }}
+        run: |
+          if [ "$EVENT" != schedule ]; then .github/scripts/what-runs.sh asked | tee -a "$GITHUB_OUTPUT"; exit; fi
+          # Assigned first, exported after: `export X="$(...)"` would hide a look-up that failed, and this has to go red then
+          LAST_GREEN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?event=schedule&branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')"
+          export LAST_GREEN
+          [ -z "$LAST_GREEN" ] || git fetch -q --depth 1 origin "$LAST_GREEN" || true   # (without it, everything runs)
+          .github/scripts/what-runs.sh nightly | tee -a "$GITHUB_OUTPUT"
+  unit:
+    name: Unit tests
+    needs: look
+    if: needs.look.outputs.unit == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: scripts/check.sh unit
+  browser:
+    name: The app in a real browser
+    needs: look
+    if: needs.look.outputs.browser == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: scripts/check.sh browser
+  mac-app:
+    name: The Mac app
+    needs: look
+    if: needs.look.outputs.mac == 'yes'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: scripts/check.sh mac

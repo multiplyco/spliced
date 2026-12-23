@@ -65,7 +65,8 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 | `package.json`, `bin/spliced.js` | The npm package `spliced-app`: the `spliced/` package plus a Node launcher that finds a Python (or uv) and runs it. Under npx it sets `SPLICED_VIA`, so what Spliced writes for agents names `npx -y spliced-app` |
 | `mac/` | The Mac app: a native window per project around the same server and page (`mac/README.md`). Swift, built by `mac/build.sh` |
 | `tests/` | Unit tests, `smoke.py` (a real browser), and `fixture/`, the tiny project they run on. `perf.py` measures the app on a synthetic library of 600 and 5,000 scenes |
-| `.github/workflows/ci.yml`, `codeql.yml`, `codeql-swift.yml` | What a pull request is checked with. The `mac` job runs only when a file in its `MAC` list changed (`tests/test_ci.py`), the scan of the Swift only when `mac/` did, and weekly. Branch protection waits for `tests` and `mac`: leave either out with a job's `if`, never with `paths` |
+| `scripts/check.sh`, `tests/parallel.py` | The evidence for a merge, and the only place that says how the suites run: unit, browser and, on a Mac, `mac`. GitHub runs the same script |
+| `.github/workflows/ci.yml`, `nightly.yml`, `codeql.yml`, `codeql-swift.yml`, `.github/scripts/what-runs.sh` | What GitHub runs, and when (README.md, "What GitHub checks, and when"; `tests/test_ci.py`). `ci.yml` is the pull request's: branch protection waits for its `tests` and `mac`. Leave `mac` out with the job's `if`, never with `paths`, and start nothing in that file on a label. The lists of files that matter on a Mac are in `what-runs.sh` |
 | `scripts/chrome_check.py`, `.github/workflows/chrome.yml` | Whether the Chrome that renders films (`hfcli.CHROME`, the kit's `remotion`) is behind Chrome's stable release: every Monday, one issue while it is. Read only |
 | `scripts/readme_shots.py`, `docs/readme/` | The README's and the docs' pictures of the app, taken on a made-up project (the example film's made-up Acme film), never a real library |
 | `docs/` | The docs: how to use Spliced, one Markdown page per file, pictures in `docs/images/` (`docs/README.md`). spliced.video/docs renders this folder at the released version |
@@ -216,7 +217,8 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   the person turned that off themselves (`limits.py`): nothing in a project, no command and no environment variable does.
 - **Heavy packages stay out of the core.** `cli.py`, the server and the state engine are standard library only.
   A pipeline that needs numpy, librosa or the like declares it in its own `# /// script` header and is run with `uv run`.
-- **Check before you say it works:** `python3 -m unittest discover tests` and `uv run tests/smoke.py`. A change
+- **Check before you say it works:** `scripts/check.sh` (the unit tests and `uv run tests/smoke.py`, as GitHub runs them), on the branch with
+  `main` merged in before a merge; on a Mac, `scripts/check.sh mac` too when `mac/` or a file in `what-runs.sh`'s list changed. A change
   to the app is looked at in a browser, not only tested.
 - No em dashes in any copy or docs.
 

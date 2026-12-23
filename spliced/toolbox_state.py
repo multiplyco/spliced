@@ -126,12 +126,15 @@ def save(state, path=STATE):
     if path == STATE:
         trash.notice("boards", path, saving=state)   # (storyboards an edit of the file took out since: kept, to put back)
     raw = json.dumps(state, indent=1, ensure_ascii=False, sort_keys=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with paths.writing(path) as f:
         f.write(raw)
-    os.replace(tmp, path)
     if path == STATE:
         trash.seen("boards", raw.encode())
+
+
+def unsaved(e):
+    """What to say when the disk wouldn't take a save (it is full, the folder is read-only): the boards are as they were."""
+    return f"{paths.rel(STATE)} couldn't be saved ({(e.strerror or type(e).__name__).lower()}), so nothing was changed. Free some space or let Spliced write there, then try again."
 
 
 def unreadable(path=STATE):

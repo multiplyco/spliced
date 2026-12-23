@@ -34,6 +34,8 @@ Standard library only, and no project needed: the command line notes a command b
 """
 import json, os, platform, re, sys, time, urllib.request, uuid
 
+import writefile
+
 KEY = os.environ.get("SPLICED_ANALYTICS_KEY") or "phc_u66YBN6BJunZRKMsdvhyaNGhCmBeCCXoGgKtpdjrxDei"   # a project's write-only key: it can send events, not read them
 HOST = (os.environ.get("SPLICED_ANALYTICS_URL") or "https://eu.i.posthog.com").rstrip("/")   # SPLICED_ANALYTICS_URL: a stand-in, for checks of this code
 QUEUE_MAX = 400          # lines kept while nothing sends them (the app hasn't been opened): the oldest are dropped
@@ -79,11 +81,9 @@ def _read():
 
 def _write(d):
     os.makedirs(_dir(), exist_ok=True)
-    tmp = _file() + ".tmp"
-    with open(tmp, "w") as f:
+    with writefile.writing(_file()) as f:
         json.dump(d, f, indent=2)
         f.write("\n")
-    os.replace(tmp, _file())
 
 
 def _plugin():
@@ -218,7 +218,7 @@ def note(event, props=None, project_config=None):
             return False
         line = json.dumps({"event": c[0], "properties": c[1], "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}) + "\n"
         os.makedirs(_dir(), exist_ok=True)
-        with open(_queue(), "a") as f:
+        with writefile.adding(_queue()) as f:
             f.write(line)
         return True
     except Exception:   # noqa: BLE001
@@ -269,7 +269,7 @@ def flush(common=None, project_config=None, send=None):
             left = [json.dumps({"event": b["event"], "properties": {k: v for k, v in b["properties"].items() if k not in base and k != "distinct_id"},
                                 "timestamp": b["timestamp"]}) for b in batch[i:]]
             try:
-                with open(sending, "w") as f:
+                with writefile.writing(sending) as f:
                     f.write("\n".join(left[-QUEUE_MAX:]) + "\n")
             except OSError:
                 pass
@@ -298,7 +298,7 @@ def trim():
     rows = _lines(_queue())
     if len(rows) > QUEUE_MAX:
         try:
-            with open(_queue(), "w") as f:
+            with writefile.writing(_queue()) as f:
                 f.write("\n".join(rows[-QUEUE_MAX:]) + "\n")
         except OSError:
             pass

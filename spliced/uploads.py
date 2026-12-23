@@ -60,10 +60,8 @@ def save(d):
     os.makedirs(DIR, exist_ok=True)
     trash.notice("uploads", INDEX, saving=d)   # (uploads an edit of the list took out since: kept, to put back)
     raw = json.dumps(d, indent=1, ensure_ascii=False)
-    tmp = INDEX + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with paths.writing(INDEX) as f:
         f.write(raw)
-    os.replace(tmp, INDEX)
     trash.seen("uploads", raw.encode())
 
 
@@ -127,7 +125,8 @@ def _store(data, filename, title="", note="", tags=None, source="", by="person")
     ext = os.path.splitext(filename)[1].lower().replace(".jpeg", ".jpg")
     fname = f"{slug(base) or kind}-{uid}{ext}"
     path = paths.inside(DIR, fname)
-    open(path, "wb").write(data)
+    with paths.writing(path, "wb") as f:
+        f.write(data)
     w, h, dur = probe(path) if kind != "image" or ext != ".svg" else (None, None, None)
     it = {"id": uid, "file": os.path.relpath(path, ROOT), "kind": kind, "title": title.strip() or re.sub(r"[-_]+", " ", base).strip().capitalize(),
           "note": note.strip(), "tags": [t.strip() for t in (tags or []) if t.strip()], "source": source, "width": w, "height": h,
@@ -265,7 +264,7 @@ def sheet(it):
         if path.lower().endswith((".svg", ".avif")):
             os.makedirs(CACHE, exist_ok=True)
             out = os.path.join(CACHE, f"{it['id']}.png")
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-frames:v", "1", out], capture_output=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-frames:v", "1", paths.check(out)], capture_output=True)
             return out if os.path.exists(out) else path
         return path
     os.makedirs(CACHE, exist_ok=True)
@@ -274,7 +273,7 @@ def sheet(it):
         dur = it.get("duration") or probe(path)[2] or 2
         fps = 6 / max(0.5, dur)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", f"fps={fps:.4f},scale=640:-2,tile=3x2:padding=6:color=black",
-                        "-frames:v", "1", "-q:v", "4", out], capture_output=True)
+                        "-frames:v", "1", "-q:v", "4", paths.check(out)], capture_output=True)
     return out if os.path.exists(out) else path
 
 

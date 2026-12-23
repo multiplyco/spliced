@@ -175,11 +175,9 @@ def _write(path, st):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if not _inside(path):
         raise OSError(f"{os.path.relpath(path, ROOT)} leads outside this project")
-    tmp = f"{path}.{os.getpid()}.tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with paths.writing(path) as f:
         json.dump(st, f, indent=2)
         f.write("\n")
-    os.replace(tmp, path)
 
 
 def _exclude_from_git():
@@ -197,7 +195,7 @@ def _exclude_from_git():
         os.makedirs(os.path.dirname(ex), exist_ok=True)
         have = open(ex).read() if os.path.exists(ex) else ""
         if line not in have.splitlines():
-            with open(ex, "a") as f:
+            with paths.adding(ex) as f:
                 f.write(("" if not have or have.endswith("\n") else "\n") + line + "\n")
         return subprocess.run(["git", "-C", ROOT, "check-ignore", "-q", LOCAL], timeout=10).returncode == 0   # only said when git agrees
     except (OSError, subprocess.SubprocessError):

@@ -19,7 +19,7 @@ import json, os, re, shlex, shutil, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import locate  # noqa: E402
+import locate, writefile  # noqa: E402
 
 # command -> (the tool's file, what it is for). The order is the order of the help.
 COMMANDS = {
@@ -170,10 +170,10 @@ def init(args, quiet=False):
             dst = os.path.join(os.path.dirname(dst), ".gitignore") if f == "gitignore" else dst
             if not os.path.exists(dst):  # never over anything that is already there
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy(src, dst)
+                writefile.copy(src, dst, like=True)
     for d in ("library/references", "library/uploads", "reference"):
         os.makedirs(os.path.join(root, d), exist_ok=True)
-    with open(marker, "w") as f:
+    with writefile.writing(marker, keep=True) as f:
         json.dump({"format": 1, "name": name, "engine": engine, "brand": {"name": ""}}, f, indent=1)
         f.write("\n")
     if quiet:
@@ -404,10 +404,8 @@ def keys_md(project):
     new = old[:a] + KEYS_WAS.sub(lambda m: NO_KEYS_MD, old[a:b], count=1) + old[b:]
     if new == old:
         return False
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with writefile.writing(p) as f:
         f.write(new)
-    os.replace(tmp, p)
     return True
 
 
@@ -467,12 +465,12 @@ def agents(args, project, quiet=False):
     else:
         new = (old.rstrip("\n") + "\n\n" if old.strip() else "") + block
     if new != old:
-        with open(p, "w") as f:
+        with writefile.writing(p, keep=True) as f:
             f.write(new)
     print("section    AGENTS.md" + ("" if new != old else " (already current)"))
     cm = os.path.join(project, "CLAUDE.md")
     if not os.path.exists(cm):  # Claude Code reads CLAUDE.md: point it at the same instructions
-        with open(cm, "w") as f:
+        with writefile.writing(cm, keep=True) as f:
             f.write("@AGENTS.md\n")
         print("pointer    CLAUDE.md -> AGENTS.md")
     # 3. Claude Code may not read the project's keys: a deny rule for .env in .claude/settings.json (merged, never replaced)
@@ -493,7 +491,7 @@ def agents(args, project, quiet=False):
         deny.extend(add)
         if add:
             os.makedirs(os.path.dirname(sp), exist_ok=True)
-            with open(sp, "w") as f:
+            with writefile.writing(sp, keep=True) as f:
                 json.dump(st, f, indent=2)
                 f.write("\n")
         print("keys       .claude/settings.json: Claude Code may not read .env" + ("" if add else " (already current)"))
@@ -515,14 +513,14 @@ def agents(args, project, quiet=False):
     changed = servers.get("spliced") != entry
     servers["spliced"] = entry
     if changed:
-        with open(mp, "w") as f:
+        with writefile.writing(mp, keep=True) as f:
             json.dump(cfg, f, indent=1)
             f.write("\n")
     print("mcp server .mcp.json" + ("" if changed else " (already current)"))
     # 5. Gemini CLI: it reads GEMINI.md (which imports AGENTS.md) and its own .gemini/settings.json, not .mcp.json
     gm = os.path.join(project, "GEMINI.md")
     if not os.path.exists(gm):
-        with open(gm, "w") as f:
+        with writefile.writing(gm, keep=True) as f:
             f.write("@./AGENTS.md\n")
         print("pointer    GEMINI.md -> AGENTS.md")
     gp = os.path.join(project, ".gemini", "settings.json")
@@ -542,7 +540,7 @@ def agents(args, project, quiet=False):
         gservers["spliced"] = dict(entry)
         if gchanged:
             os.makedirs(os.path.dirname(gp), exist_ok=True)
-            with open(gp, "w") as f:
+            with writefile.writing(gp, keep=True) as f:
                 json.dump(gcfg, f, indent=2)
                 f.write("\n")
         print("mcp server .gemini/settings.json (Gemini CLI)" + ("" if gchanged else " (already current)"))
@@ -551,7 +549,7 @@ def agents(args, project, quiet=False):
     have = open(ig).read().splitlines() if os.path.exists(ig) else []
     add = [x for x in (".env", ".env.*") if x not in have]
     if add:
-        with open(ig, "a") as f:
+        with writefile.adding(ig) as f:
             f.write(("\n" if have and have[-1] else "") + "\n".join(add) + "\n")
     print("keys       .geminiignore: Gemini CLI's file tools skip .env" + ("" if add else " (already current)"))
     # 6. opt in: lean Claude Code sessions for film work (sessions.py), only Spliced's MCP server and what --keep names

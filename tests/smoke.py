@@ -847,7 +847,7 @@ def the_chosen_scene(browser, tmp, env):
 
     def opened(slug):
         page.evaluate("s => { location.hash = '#/studio/' + s }", slug)
-        page.wait_for_function("s => SP.film.current()?.slug === s && document.querySelectorAll('.fv-clip').length === 3", arg=slug, timeout=15000)
+        page.wait_for_function("s => SP.film.current()?.slug === s && document.querySelectorAll('.fv-clip').length === SP.film.current().scenes.length", arg=slug, timeout=15000)
         page.wait_for_timeout(500)
 
     def choose(n):
@@ -889,19 +889,40 @@ def the_chosen_scene(browser, tmp, env):
         opened("planned")
         back.append(named())
         check("from one film to another, it is a scene of the film that is open", first == [unbuilt[0], 1, 1] and back[0] == [unbuilt[0], 3, 3] and back[1] == ["planned", 1, 1], f"{first} {back}")
+        # a render of the first scene only on screen: Remotion's, and one of a HyperFrames film (which opens live, so it is picked in Versions)
         with open(os.path.join(root, "remotion", "src", "films", unbuilt[0], "storyboard.json")) as f:
             b0 = json.load(f)["beats"][0]["id"]
-        out = os.path.join(root, "remotion", "out", f"{unbuilt[0]}-v1-{b0}")   # a render of its first scene only
-        shutil.copy(os.path.join(root, "remotion", "out", "demo-v1.mp4"), out + ".mp4")
-        with open(out + ".json", "w") as f:
-            json.dump({"beat": b0, "span": [0, 3]}, f)
-        opened(unbuilt[0])
-        page.wait_for_selector("#fv-screen video", timeout=15000)
-        got = []
-        for key in ("ArrowRight", "ArrowRight", "ArrowLeft"):
-            page.keyboard.press(key)
-            got.append(named()[1:])
-        check("with a render of scene 1 on screen, a scene it doesn't have is still the one named once it is chosen", got == [[2, 2], [3, 3], [2, 2]], str(got))
+        os.makedirs(os.path.join(root, "videos", "planned", "renders"))
+        for slug, out in ((unbuilt[0], os.path.join(root, "remotion", "out", f"{unbuilt[0]}-v1-{b0}")), ("planned", os.path.join(root, "videos", "planned", "renders", "planned-v1-open"))):
+            shutil.copy(os.path.join(root, "remotion", "out", "demo-v1.mp4"), out + ".mp4")
+            with open(out + ".json", "w") as f:
+                json.dump({"beat": os.path.basename(out).rsplit("-", 1)[1], "span": [0, 3]}, f)
+            opened("demo")
+            opened(slug)
+            if slug == "planned":
+                page.click('.fv-tr [data-a="ver"]')
+                page.click('.fv-ver:not(.cur) [data-a="play"]')
+            page.wait_for_function("() => document.querySelector('#fv-screen video')?.readyState > 0", timeout=15000)
+            page.evaluate("() => { SP.film.pause(); SP.film.seek(0); document.activeElement?.blur() }")
+            page.wait_for_timeout(300)
+            got = []
+            for key in ("ArrowRight", "ArrowRight"):
+                page.keyboard.press(key)
+                got.append(named()[1:])
+            check(f"with a render of scene 1 on screen, a scene it doesn't have is still the one named once it is chosen ({slug})", got == [[2, 2], [3, 3]], str(got))
+            stamped, before = page.evaluate("() => SP.film.stamp()"), page.evaluate("() => SP.film.notes().map(n => n.id)")
+            page.keyboard.press("n")
+            page.wait_for_selector(".fv-compose", timeout=5000)
+            page.fill(".fv-compose textarea", "Hold this longer")
+            page.keyboard.press("Enter")
+            page.wait_for_function("n => SP.film.notes().length === n + 1", arg=len(before), timeout=5000)
+            note = page.evaluate("was => { const n = SP.film.notes().find(n => !was.includes(n.id)), s = SP.film.current().scenes[2]; return [n.scene === s.id, n.t === s.start] }", before)
+            check(f"and a note left there, or a copied time, is at that scene's start ({slug})", "/ scene 3 " in stamped and note == [True, True], f"{stamped} {note}")
+            page.keyboard.press("ArrowLeft")
+            page.keyboard.press("ArrowLeft")
+            page.evaluate("() => SP.film.seek(1)")
+            page.wait_for_timeout(300)
+            check(f"and with the scene that plays chosen, a copied time is the playhead's ({slug})", "/ scene 1 " in (now := page.evaluate("() => SP.film.stamp()")) and "1.00s into" in now, now)
     finally:
         page.close()
         server.terminate()

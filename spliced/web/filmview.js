@@ -57,7 +57,7 @@ function beatAt(t) { if (!P) return -1; for (let i = P.beats.length - 1; i >= 0;
 const covered = (b) => { if (!R || b.start == null) return false; if (R.live) return true; const [a, e] = win(b), [s0, s1] = R.span || [0, Infinity]; return a >= s0 - 0.01 && e <= s1 + 0.01; };
 // The scene on screen: the one under the playhead, or the one chosen while nothing plays it (a film not built yet, a version without it)
 const onScreen = () => { const b = P.beats[sel]; return (vid && (!b || covered(b)) && P.beats[beatAt(filmT())]) || b; };
-const moment = () => (vid ? filmT() : win(P.beats[sel] || {})[0] || 0);   // where a note or a copied time goes
+const moment = () => { const b = onScreen(); return vid && (!b || b === P.beats[beatAt(filmT())]) ? filmT() : win(b || {})[0] || 0; };   // where a note or a copied time goes: in that scene
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const stamp = (t = P ? moment() : 0) => { if (!P) return ""; const b = P.beats[beatAt(t)], pl = typeof placeLabel === "function" ? placeLabel(t) : ""; return `${P.slug}${b ? ` / scene ${b.n} "${b.title}"` : ""} @ ${tsf(t)} (f${Math.round(t * fps())}${pl ? `, ${pl}` : ""}${b ? `, ${Math.max(0, t - win(b)[0]).toFixed(2)}s into the scene` : ""})${R ? (R.live ? (isCut() ? " in the cut as it is now" : " in the live preview") : R.version ? ` in v${R.version}` : ` in ${R.name}`) : ""}`; };
 

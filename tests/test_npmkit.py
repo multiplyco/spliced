@@ -1,5 +1,5 @@
 """The packages a project's Remotion films render with (npmkit.py): installed and updated by a stand-in for npm, never the real one."""
-import json, os, re, shutil, subprocess, sys, unittest
+import json, os, re, shutil, socket, subprocess, sys, time, unittest, urllib.error, urllib.request
 
 import support
 
@@ -239,6 +239,20 @@ class Packages(unittest.TestCase):
         self.assertGreater(len(open(os.path.join(self.rem, "docs/CRAFT.md")).read()), 100)
         self.assertEqual(open(os.path.join(self.rem, "docs/SOUND.md")).read(), "older\n", "changed by hand: kept")
 
+    def test_two_remotions_are_never_put_in(self):
+        pkg = self.older()
+        text = json.dumps(pkg).replace(OLD, self.kit)
+        write(text, self.rem, "package.json")
+        self.lock(json.loads(text))
+        lock = table(self.rem, "package-lock.json")
+        lock["packages"]["node_modules/acme-moves/node_modules/remotion"] = {"version": "4.0.400"}
+        write(lock, self.rem, "package-lock.json")
+        was = self.snapshot()
+        did, said, npm = self.update()
+        self.assertEqual((did, npm), (False, []))
+        self.assertIn("2 versions (4.0.400, " + self.kit, said)
+        self.is_old(was)
+
     # ---- when it can't
     def test_a_failure_leaves_everything_as_it_was(self):
         self.older()
@@ -334,6 +348,43 @@ class Packages(unittest.TestCase):
         r = support.at_keyboard(self.root, "kit", "packages", "--update", **{k: v for k, v in self.env().items() if k in ("PATH", "HOME", "FAKE_NPM_LOG", "SPLICED_OFFLINE")})
         self.assertEqual(r.returncode, 0, r.stdout)
         self.is_new()
+
+    def test_the_apps_button_is_the_persons_click(self):
+        self.older()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        at = f"http://localhost:{port}"
+        p = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=self.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def ask(body=None, **headers):
+            r = urllib.request.Request(at + "/api/kit", data=json.dumps(body).encode() if body else None, headers={"Content-Type": "application/json", **headers})
+            try:
+                with urllib.request.urlopen(r, timeout=10) as f:
+                    return f.status, json.load(f)
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, json.load(e)
+        try:
+            for _ in range(200):
+                try:
+                    self.assertEqual(ask()[1]["kind"], "offer")
+                    break
+                except OSError:
+                    time.sleep(.05)
+            self.assertEqual(ask({"do": "update"})[0], 403, "a command, with no page behind it")
+            self.assertEqual(ask({"do": "later"})[0], 403)
+            self.assertEqual((ask()[1]["kind"], self.npm()), ("offer", []))
+            self.assertEqual(ask({"do": "else"}, Origin=at)[0], 400)
+            self.assertEqual(ask({"do": "update"}, Origin=at)[0], 200)
+            for _ in range(200):
+                if ask()[1]["kind"] == "current":
+                    break
+                time.sleep(.05)
+            self.is_new()
+        finally:
+            p.terminate()
+            p.wait()
 
     def test_the_other_two_ways_of_asking_are_a_switch_away(self):
         self.older()

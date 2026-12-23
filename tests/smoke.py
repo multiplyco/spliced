@@ -366,7 +366,7 @@ def beside_the_film(page, root, until):
         for w, h, sidebar in ((900, 600, True), (900, 600, False), (1280, 800, False), (1440, 900, False)):
             page.set_viewport_size({"width": w, "height": h})
             page.evaluate("(on) => document.documentElement.classList.toggle('sb-off', !on)", sidebar)
-            page.wait_for_timeout(150)
+            page.wait_for_timeout(500)   # (the sidebar slides, and what is beside it with it)
             got = page.evaluate(OVER, "#unread-bar")
             at = f"{w}x{h}" + (", the sidebar open," if sidebar else "")
             check(f"at {at} it covers neither the right column nor a control", got == {"shown": True, "clear": True, "over": []}, str(got))

@@ -415,12 +415,12 @@ def starter(only=None):
         with open(os.path.join(src, "starter.json")) as f:
             meta = json.load(f)
         code, media = os.path.join(paths.FILMS, slug), os.path.join(paths.PUBLIC_FILMS, slug)
-        if os.path.exists(code):
+        if os.path.lexists(code):
             print(f"  {slug}: already in the project, left as it is")
             continue
-        shutil.copytree(os.path.join(src, "src"), code)
+        paths.tree(os.path.join(src, "src"), code)
         if os.path.isdir(os.path.join(src, "public")):
-            shutil.copytree(os.path.join(src, "public"), media, dirs_exist_ok=True)
+            paths.tree(os.path.join(src, "public"), media)
         added = _register(root_tsx, meta)
         print(f"  {slug}: {meta['title']} (composition {meta['composition']})"
               + ("" if added else f"\n    add it to {paths.rel(root_tsx)} yourself:\n      {meta['import']}\n      {meta['composition_tsx']}"))

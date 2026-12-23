@@ -1,5 +1,5 @@
-"""Writing a file of the project, in a folder anything may write in: whole or not at all, through a new file of its own, and only
-ever in the project. By itself, for what runs before a project is known (cli.py). Standard library only."""
+"""Writing a file of the project, in a folder anything may write in: whole or not at all, through a new file of its own, and never
+through a file that is a link out of the project. By itself, for what runs before a project is known (cli.py). Standard library only."""
 import contextlib, errno, os, secrets, shutil, stat, sys
 
 import locate
@@ -117,6 +117,33 @@ def settle(tmp, path):
         return False
     os.replace(tmp, path)
     return True
+
+
+@contextlib.contextmanager
+def room(path):
+    """A new, empty folder beside `path`, for a program that makes files of its own next to what it writes (a renderer). It writes
+    to a name in there, `settle` puts that in place, and the folder is gone when the block ends."""
+    check(path)
+    while True:
+        d = os.path.join(os.path.dirname(path), f".spliced-{secrets.token_hex(8)}")
+        try:
+            os.mkdir(d, 0o700)
+            break
+        except FileExistsError:
+            continue
+    try:
+        yield d
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def tree(src, dst):
+    """shutil.copytree into a folder that may be there already, each file written as `copy` writes."""
+    for d, _, names in os.walk(src):
+        to = os.path.normpath(os.path.join(dst, os.path.relpath(d, src)))
+        os.makedirs(to, exist_ok=True)
+        for n in names:
+            copy(os.path.join(d, n), os.path.join(to, n), like=True)
 
 
 def adding(path, mode="a"):

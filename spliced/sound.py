@@ -26,7 +26,7 @@ usage:
                                                          # scene cut against the beat, with open sound notes
   spliced sound analyze --video <file> [--separate]      # any video or audio file (e.g. a reference)
 """
-import hashlib, json, os, re, subprocess, sys, warnings
+import hashlib, json, os, re, subprocess, sys, tempfile, warnings
 
 import numpy as np
 
@@ -308,10 +308,14 @@ def separate(wav, outdir):
         "out = out * (ref.std() + 1e-8) + ref.mean()\n"
         "for name, s in zip(m.sources, out): sf.write(f'{sys.argv[2]}/{name}.wav', s.cpu().numpy().T, sr)\n"
     )
-    r = subprocess.run(["uv", "run", "--quiet", "--python", "3.12", "--with", "demucs", "--with", "soundfile", "python", "-c", code, wav, outdir],
-                       capture_output=True, text=True)
-    if r.returncode or not all(os.path.exists(p) for p in stems.values()):
-        raise RuntimeError("Demucs failed: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
+    with tempfile.TemporaryDirectory() as td:
+        r = subprocess.run(["uv", "run", "--quiet", "--python", "3.12", "--with", "demucs", "--with", "soundfile", "python", "-c", code, wav, td],
+                           capture_output=True, text=True)
+        made = {s: os.path.join(td, f"{s}.wav") for s in stems}
+        if r.returncode or not all(os.path.exists(p) for p in made.values()):
+            raise RuntimeError("Demucs failed: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
+        for s, p in made.items():
+            paths.copy(p, stems[s])
     return stems
 
 

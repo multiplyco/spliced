@@ -86,6 +86,19 @@ class Server(unittest.TestCase):
             os.remove(at)
             os.rename(at + ".kept", at)
 
+    @unittest.skipUnless(getattr(os, "geteuid", lambda: 0)(), "a read-only folder stops nobody here")
+    def test_an_edit_the_disk_wont_take_is_said_plainly(self):
+        folder = os.path.join(self.root, "library")
+        mode = os.stat(folder).st_mode
+        os.chmod(folder, 0o555)
+        try:
+            code, _, body = self.req("POST", "/api/ops", {"ops": [{"op": "board.create", "name": "No room"}]}, {"Origin": f"http://localhost:{self.port}", "Content-Type": "application/json"})
+        finally:
+            os.chmod(folder, mode)
+        self.assertEqual(code, 500, body)
+        self.assertIn("library/state.json couldn't be saved (permission denied), so nothing was changed", json.loads(body)["error"])
+        self.assertNotIn("No room", self.state()["boards"], "the app doesn't show what wasn't saved")
+
     # ---- what is served
     def test_the_front_door(self):
         for path, to in (("/", "/app/"), ("/app", "/app/"), ("/library/toolbox/", "/app/"), ("/library/toolbox/index.html?both", "/app/index.html?both")):

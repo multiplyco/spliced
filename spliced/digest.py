@@ -627,8 +627,10 @@ def video(path, name, out, idx):
             dst = os.path.join(out, "sheets", f"{stem}.jpg")
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             if dur > 0:
-                subprocess.run([ff, "-v", "error", "-y", "-i", path, "-vf", f"fps={12 / dur:.5f},scale=320:-2,tile=4x3", "-frames:v", "1", "-q:v", "6", dst],
-                               capture_output=True, timeout=300)
+                with paths.beside(dst, ".jpg") as tmp:
+                    subprocess.run([ff, "-v", "error", "-y", "-i", path, "-vf", f"fps={12 / dur:.5f},scale=320:-2,tile=4x3", "-frames:v", "1", "-q:v", "6", tmp],
+                                   capture_output=True, timeout=300)
+                    paths.settle(tmp, dst)
             if os.path.isfile(dst):
                 entry.update(seconds=round(dur, 2), sheet=f"digest/sheets/{stem}.jpg")
         except (OSError, ValueError, subprocess.SubprocessError):

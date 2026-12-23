@@ -1046,6 +1046,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     ts.save(new)   # (first: when it can't be saved, what the app holds is still what is on disk)
                 except (ts.OpError, KeyError, TypeError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
+                except OSError as e:
+                    return self._json(500, {"error": ts.unsaved(e)})
                 STATE[0] = new
                 publish({"type": "state", "rev": new["rev"], "by": by, "client": client, "summary": summary})
                 return self._json(200, {"rev": new["rev"], "results": results, "summary": summary, **({"trash": [e["id"] for e in kept]} if kept else {})})

@@ -132,6 +132,11 @@ def save(state, path=STATE):
         trash.seen("boards", raw.encode())
 
 
+def unsaved(e):
+    """What to say when the disk wouldn't take a save (it is full, the folder is read-only): the boards are as they were."""
+    return f"{paths.rel(STATE)} couldn't be saved ({(e.strerror or type(e).__name__).lower()}), so nothing was changed. Free some space or let Spliced write there, then try again."
+
+
 def unreadable(path=STATE):
     """Is the file there but not whole: half written, or with a merge's marks in it?"""
     try:

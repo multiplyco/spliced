@@ -52,7 +52,7 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 | `film_status` | A film beat by beat: each beat's window, status, references and open notes, and its renders |
 | `film_compile` | Build a HyperFrames film from its `film.json`; with no film, the scene types and moves it can use |
 | `film_edit` | Change a `film.json` film in small steps (set, retime, move, add, remove), all or none, then rebuild it. A locked scene is refused until you say yes |
-| `film_check` | HyperFrames' check of a film, cut to what to fix, each with its scene |
+| `film_check` | HyperFrames' check of a film, cut to what to fix, each with its scene; with `shapes`, also whether a film written as code fits every shape |
 | `film_guide` | One short section on making a HyperFrames film: a kind of scene, the edits, motion, variables, a check finding, the craft |
 | `film_context` | A short brief of a film for a new session: plan, open notes by beat, cues, file map, assets, sound, next commands |
 | `film_notes` | The notes you pinned to moments of a film, open ones first |

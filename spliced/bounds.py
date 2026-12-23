@@ -106,10 +106,12 @@ def _look(path, name=False):
             path = os.path.join(os.getcwd(), path)
         except OSError:
             return
+    plain = os.path.normpath(path)
     for top in _TOPS[0]():
         if within(path, top):
-            real = os.path.realpath(os.path.dirname(path.rstrip(os.sep)) if name and path.rstrip(os.sep) != top else path)
-            if not within(real, top):
+            follow = lambda p: os.path.realpath(os.path.dirname(p.rstrip(os.sep)) if name and p.rstrip(os.sep) != top else p)
+            real = follow(path)
+            if not within(real, top) and (within(plain, top) or follow(plain) != real):   # (<project>/../.git says itself that it is outside: no link)
                 raise Out(path, top, real)
 
 

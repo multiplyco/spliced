@@ -71,7 +71,7 @@ class HyperFramesRender(unittest.TestCase):
         flag, to = call["args"][-2:]
         d, name = os.path.split(to)
         self.assertEqual((flag, name, d.startswith(os.path.realpath(self.root))), ("-o", os.path.basename(out), False))
-        self.assertTrue(os.path.basename(d).startswith("spliced-room-"))
+        self.assertRegex(d, r"/[Ss]pliced/rooms/\d+-[^/]+$")
         self.assertTrue(os.path.isfile(out) and not os.path.exists(d))
 
     def test_a_render_is_a_file_of_its_own(self):

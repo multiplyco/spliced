@@ -5,7 +5,8 @@ import contextlib, errno, os, re, secrets, shutil, stat, sys, tempfile, time
 import locate
 
 LEFTOVER = re.compile(r"\.spliced-[0-9a-f]{16}(\.|$)")   # what `_new` makes
-ROOM = "spliced-room-"
+ROOM = "spliced-room-"   # a room in the temporary folder (see `room`)
+ROOMS = re.compile(r"(\d+)-")   # and one in `rooms`
 
 
 class LeadsOut(OSError, ValueError):
@@ -16,8 +17,16 @@ class LeadsOut(OSError, ValueError):
                          "it leads to is as it was. Put a file of its own in its place, then try again.")
 
 
+class Unsafe(OSError):
+    """The folder things are made in isn't this person's alone, so nothing is made there: said in a sentence."""
+
+
+class Full(OSError):
+    """A disk with no room left: which one, in a sentence."""
+
+
 def _hook(kind, e, tb, was=sys.excepthook):
-    if issubclass(kind, LeadsOut):   # a command it ended: the sentence, never a traceback
+    if issubclass(kind, (LeadsOut, Unsafe, Full)):   # a command it ended: the sentence, never a traceback
         print(f"Spliced: {e}", file=sys.stderr)
     else:
         was(kind, e, tb)
@@ -110,13 +119,81 @@ def copy(src, dst, like=False):
         shutil.copystat(src, check(dst))
 
 
+def rooms():
+    """Where rooms are: in this person's own cache, which no agent's fence opens (the temporary folder is one they do open)."""
+    if sys.platform == "darwin":
+        return os.path.join(os.path.expanduser("~"), "Library", "Caches", "Spliced", "rooms")
+    base = os.environ.get("XDG_CACHE_HOME", "")
+    return os.path.join(base if os.path.isabs(base) else os.path.join(os.path.expanduser("~"), ".cache"), "spliced", "rooms")
+
+
+def _own(p, above=False):
+    """Refuse a folder someone else could change. `above`: one over Spliced's own, which may be the system's, or a link to one that is
+    looked at too."""
+    if not hasattr(os, "getuid"):
+        return
+    st, me = os.lstat(p), os.getuid()
+    link = stat.S_ISLNK(st.st_mode)
+    others = 0 if link else st.st_mode & 0o022
+    if above and (st.st_mode & stat.S_ISVTX or (others == 0o020 and st.st_gid == me)):   # (/tmp's kind; a group that is this person alone)
+        others = 0
+    if st.st_uid not in ((me, 0) if above else (me,)) or others or (not above and not stat.S_ISDIR(st.st_mode)):
+        raise Unsafe(f"{p} should be a folder only you can write in, and it isn't, so nothing was made. Check who owns it and who may "
+                     "write in it, then try again.")
+
+
+def _rooms():
+    """`rooms`, made if it isn't there, once everything over it is known to be this person's or the system's."""
+    d = rooms()
+    top = os.path.dirname(d)
+    base = os.path.dirname(top)
+    os.makedirs(base, 0o700, exist_ok=True)
+    for p in {base, os.path.realpath(base)}:
+        while True:
+            _own(p, above=True)
+            if os.path.dirname(p) == p:
+                break
+            p = os.path.dirname(p)
+    for p in (top, d):
+        try:
+            os.mkdir(p, 0o700)
+        except FileExistsError:
+            pass
+        _own(p)
+    if stat.S_IMODE(os.lstat(d).st_mode) != 0o700:
+        os.chmod(d, 0o700)
+    return d
+
+
+def _fenced(e):
+    """Was this refused by a fence round this very process, not by the folder's own permissions? What it starts is in the fence too."""
+    if e.errno in (errno.EPERM, errno.EROFS):
+        return True
+    p = rooms()
+    while not os.path.lexists(p):
+        p = os.path.dirname(p)
+    st = os.stat(p)
+    return e.errno == errno.EACCES and hasattr(os, "getuid") and st.st_uid == os.getuid() and st.st_mode & 0o300 == 0o300
+
+
 @contextlib.contextmanager
 def room(path):
     """A new, empty folder outside the project, only this person's, for a program that is given a name to write to (a renderer,
     ffmpeg -y): it writes in there, where nothing in the project can put a link in its way, and `settle` brings the file to `path`.
-    The folder is gone when the block ends."""
+    The folder is gone when the block ends. Its name starts with the process it is for (`sweep`). An agent's own command can't write
+    in the cache: it gets one in the temporary folder, where a link leads nowhere its fence doesn't let it write."""
     check(path)
-    d = os.path.realpath(tempfile.mkdtemp(prefix=ROOM))
+    try:
+        d = os.path.realpath(tempfile.mkdtemp(prefix=f"{os.getpid()}-", dir=_rooms()))
+    except Unsafe:
+        raise
+    except OSError as e:
+        if e.errno == errno.ENOSPC:
+            raise Full(full(os.path.expanduser("~"), least=None)) from e
+        if not _fenced(e):
+            raise Unsafe(f"{rooms()} can't be written in ({(os.strerror(e.errno) if e.errno else str(e)).lower()}), so nothing was made. "
+                         "Spliced makes renders there before they come into the project.") from e
+        d = os.path.realpath(tempfile.mkdtemp(prefix=f"{ROOM}{os.getpid()}-"))
     try:
         yield d
     finally:
@@ -146,9 +223,27 @@ def settle(tmp, path):
         if e.errno != errno.EXDEV:
             raise
         fd = os.open(tmp, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))   # (the project is on another disk)
-        with open(fd, "rb") as a, writing(path, "wb") as b:
-            shutil.copyfileobj(a, b, 1 << 20)
+        try:
+            with open(fd, "rb") as a, writing(path, "wb") as b:
+                shutil.copyfileobj(a, b, 1 << 20)
+        except OSError as e:
+            if e.errno != errno.ENOSPC:
+                raise
+            raise Full(full(os.path.dirname(path), least=None, project=True)) from e
     return True
+
+
+def full(made, to=None, least=200 << 20, project=False):
+    """What to add when a program failed and a disk is (nearly) full: which one. "" when neither is. `made`: where it was made, on this
+    computer's own disk; `to`: the project's folder, which may be on another."""
+    for p, whose in ((made, "the project's disk" if project else "this computer's own disk, where a render is made first,"), (to, "the project's disk")):
+        try:
+            free = shutil.disk_usage(p).free if p else None
+        except OSError:
+            continue
+        if free is not None and (least is None or free < least):
+            return f"{whose} is {'nearly ' if free >> 20 else ''}full ({free >> 20} MB left): make room on it, then try again"
+    return ""
 
 
 def _clear(p):
@@ -162,22 +257,33 @@ def _clear(p):
         pass
 
 
+def _running(pid):
+    """Is this process of this person's still there? (Another person's has the number of one that ended.)"""
+    try:
+        os.kill(pid, 0)
+        return True
+    except (OSError, OverflowError):
+        return False
+
+
 def leftover(name):
     """Is this a temporary file or folder of the writer's? One that is still there was left by a run that was killed."""
     return bool(LEFTOVER.match(name))
 
 
 def sweep(root, older=86400):
-    """Remove what killed runs left more than a day ago, in the project and among this person's temporary files. How many."""
+    """Remove what killed runs left more than a day ago, in the project and among this person's rooms. One whose process still runs
+    stays, however old. How many."""
     now, found = time.time(), []
     for d, dirs, files in os.walk(root):
         found += [os.path.join(d, n) for n in dirs + files if leftover(n)]
         dirs[:] = [n for n in dirs if not leftover(n) and n not in ("node_modules", ".git", ".trash")]
-    try:
-        tmp = tempfile.gettempdir()
-        found += [os.path.join(tmp, n) for n in os.listdir(tmp) if n.startswith(ROOM)]
-    except OSError:
-        pass
+    for top, name in ((rooms(), ROOMS), (tempfile.gettempdir(), re.compile(ROOM + r"(\d+)-"))):
+        try:
+            _own(top, above=name is not ROOMS)
+            found += [os.path.join(top, n) for n in os.listdir(top) if (m := name.match(n)) and not _running(int(m[1]))]
+        except OSError:
+            pass
     n = 0
     for p in found:
         try:

@@ -3765,6 +3765,12 @@ def _export_choice(a):
     return {"resolution": str(getattr(a, "resolution", None) or "").lower(), "options": options if isinstance(options, dict) else {}}
 
 
+def _why_full(folder):
+    """What to add to a render that failed: which disk is full, or nothing."""
+    s = paths.full(os.path.expanduser("~"), folder)
+    return f": {s}" if s else ""
+
+
 def _moved(x, was, now):
     """What a program wrote about its files, with the folder they were moved to in place of the one they were made in."""
     if isinstance(x, dict):
@@ -3781,7 +3787,7 @@ def _scaled_down(out, size):
         r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out, "-vf", f"scale={size['width']}:{size['height']}:flags=lanczos", "-c:v", "libx264", "-crf", "16",
                             "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp])
         if r.returncode or not paths.settle(tmp, out):
-            sys.exit("the render couldn't be scaled to that size")
+            sys.exit("the render couldn't be scaled to that size" + _why_full(os.path.dirname(out)))
 
 
 def render_in_background(a):
@@ -4056,7 +4062,7 @@ def hf_render(a):
             if listed is not None:   # (it names each video where it was made)
                 write_json(os.path.join(folder, "manifest.json"), _moved(listed, new, folder))
         if not whole:   # (the rows that did render are kept)
-            sys.exit("render failed" + (f": {len(made)} of its videos were made, in {rel(folder)}/" if made else ""))
+            sys.exit("render failed" + (f": {len(made)} of its videos were made, in {rel(folder)}/" if made else "") + _why_full(folder))
         for f in made:   # each video of the batch, for the plug-ins that finish a render (plugins.rendered)
             stem = os.path.splitext(f)[0]
             _rendered(os.path.join(folder, f), a.slug, "hyperframes", v=None, label=None, span=span, sidecar=None,
@@ -4066,10 +4072,10 @@ def hf_render(a):
     with paths.room(out) as new:
         made = os.path.join(new, name + ".mp4")
         if not run(made) or not os.path.isfile(made):
-            sys.exit("render failed")
+            sys.exit("render failed" + _why_full(out_dir))
         if size and min(size["width"], size["height"]) < own:
             _scaled_down(made, size)
-        paths.settle(made, out) or sys.exit("render failed")
+        paths.settle(made, out) or sys.exit("render failed" + _why_full(out_dir))
     write_json(os.path.join(out_dir, name + ".json"), {
         "slug": a.slug, "version": v, "file": rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"),
         **({"size": [size["width"], size["height"]]} if size else {}),
@@ -4161,7 +4167,7 @@ def _render_now(a):
         print("$ (remotion) " + " ".join(cmd), flush=True)
         r = subprocess.run(cmd, cwd=paths.REMOTION)
         if r.returncode or not paths.settle(made, out):
-            sys.exit("render failed")
+            sys.exit("render failed" + _why_full(out_dir))
     cues = load_json(os.path.join(ROOT, p["cues"]), {}) or {}
     write_json(os.path.join(out_dir, name + ".json"), {
         "slug": a.slug, "version": v, "file": rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"),

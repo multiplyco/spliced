@@ -35,6 +35,7 @@ Files the compiler writes carry GENERATED in their first lines; one without it i
   spliced film scenes               the scene types, their fields, the moves
 """
 import contextlib
+import copy
 import html as _html
 import json
 import os
@@ -485,6 +486,7 @@ class Film:
         self.spec, self.dir, self.profile = spec, film_dir, profile or {}
         self.w, self.h = (int(x) for x in str(spec.get("format", "1920x1080")).split("x"))
         self.unit = min(self.w, self.h)
+        self.grow, self.spare = 1, None   # how much larger one scene is drawn, and the share of the height left under it (grown)
         self.vertical = self.h > self.w
         self.look = Look(spec, self.profile)
         self.motion = hfmotion.derive({**(self.profile.get("motion") or {}), **(spec.get("motion") or {})})
@@ -536,7 +538,8 @@ class Scene:
     """One scene's markup, CSS and timeline calls. Times are film time: the scene's start plus its own clock."""
 
     def __init__(self, film, s, start, index, prev_change):
-        self.f, self.s, self.start, self.index = film, s, start, index
+        self.f, self.s, self.start, self.index = grown(film, s), s, start, index
+        self.film = film   # at its own size: what lies behind a scene doesn't grow with it
         self.sid, self.P = s["id"], f'[data-scene="{s["id"]}"]'
         self.markup, self.css, self.own_css, self.tl = [], [], [], []
         self.base = True   # rules go to the base layout until the drawer adds its own (which win)
@@ -587,8 +590,13 @@ class Scene:
             return self.words(sel, at)
         d = ENTER.get(move)
         if d:
-            self.tween(sel, d[0], d[1], role, at, stagger=stagger)
+            self.tween(sel, self.near(d[0]), d[1], role, at, stagger=stagger)
         return at
+
+    def near(self, start):
+        """Where an arrival starts from: in a grown 9:16 scene never further below (or above) than the area for words goes."""
+        y = start.get("y")
+        return start if self.f.spare is None or not y else {**start, "y": ("h", max(-self.f.spare, min(self.f.spare, y[1])))}
 
     def words(self, sel, at):
         style, st = self.f.motion["text"], self.f.motion["stagger"]
@@ -598,7 +606,7 @@ class Scene:
             ease, _ = self.f.role("textReveal")
             self.tl.append(f"tl.fromTo({json.dumps(self.q(sel + ' .w'))},{{\"opacity\":0}},{{\"opacity\":1,\"duration\":0.01,\"stagger\":{st * 1.5:g}}},{self.T(at)});")
         else:   # sharpen: blur to sharp, and rise
-            self.tween(sel + " .w", {"opacity": 0, "filter": "blur(10px)", "y": ("h", 0.02)}, {"opacity": 1, "filter": "blur(0px)", "y": 0}, "textReveal", at, stagger=st)
+            self.tween(sel + " .w", self.near({"opacity": 0, "filter": "blur(10px)", "y": ("h", 0.02)}), {"opacity": 1, "filter": "blur(0px)", "y": 0}, "textReveal", at, stagger=st)
         self.boxes(sel, at)
         return at
 
@@ -1105,7 +1113,7 @@ GRAIN = ("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width=
 def backdrop(sc, r, accent, fg):
     """What sits behind a scene so it is never a flat colour: a soft glow of the accent, grain, a grid, drifting shapes
     (the film's theme.backdrop, or a scene's own; "none" for flat). The glow and shapes drift on the camera's curve."""
-    f, s = sc.f, sc.s
+    f, s = sc.film, sc.s
     if s.get("bg") and local_path(s["bg"]) and not COLOR.match(s["bg"]):
         return   # a picture is its own backdrop
     kinds = s.get("backdrop") or f.look.backdrop
@@ -1151,7 +1159,7 @@ def scene_css(sc):
     px, w = f.px, f.w
     r = sc.rule
     r("&", f"position:absolute; inset:0; overflow:hidden; color:{fg}; font-family:{L.stack(L.body)}; display:flex; flex-direction:column; "
-           f"justify-content:{'flex-start' if tall else 'center'}; align-items:{'flex-start' if left else 'center'}; text-align:{'left' if left else 'center'}; "
+           f"justify-content:{'safe center' if tall else 'center'}; align-items:{'flex-start' if left else 'center'}; text-align:{'left' if left else 'center'}; "
            f"padding:{f.safe_padding()}; box-sizing:border-box; gap:{px(0.026)};" + ("" if local_path(bg) and not COLOR.match(bg) else f" background:{color(bg)};"))
     r(".bgimg", "position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;")
     r(".stage > *:not(.bgimg):not(.bd):not(.gl3d):not(.cover)", "position:relative; z-index:1;")
@@ -1287,6 +1295,129 @@ def fit_words(text, size, width, caps=False, least=0):
     return max(min(round(size), int(width * 0.95 / longest)), min(round(least), round(size))) if longest else round(size)
 
 
+# ---------- 9:16: a scene grows into the area it has ----------
+# In a tall frame words have a column about as high as it is wide, and most scenes are a few lines: drawn at one size they
+# leave half of it empty. So a scene of words, cards or bars is drawn larger, up to MOST, while it still fits. The size is
+# reckoned here, with the wide letters of word_width, and not measured in a browser: the same plan is always the same page.
+# Pictures, screens and 3D fill the area already.
+MOST = 1.6
+GROWS = {"title", "text", "stat", "list", "quote", "compare", "chart", "logo", "endcard"}
+USUAL = 0.8   # how wide most typefaces are beside those letters
+LINE = 1.25   # a line of text whose height the CSS leaves to the typeface
+
+
+def longest_number(f, v):
+    """A number as long as a render may make it: a filled one may be a digit longer than its default."""
+    return f"{f.default(_whole_var(v))}0" if _whole_var(v) else str(v)
+
+
+def count_lines(text, size, width, caps=False, spacing=0):
+    """How many lines a text takes at a type size, at most."""
+    n, at = 1, 0
+    for m in re.finditer(r"\S+", text):
+        w = (word_width(m.group(), caps) + spacing * len(m.group())) * size
+        if at and at + w + size * 0.35 > width:
+            n, at = n + 1, 0
+        at += w + (size * 0.35 if at else 0)
+        if at > width:   # a word (or a run without spaces) longer than the line: so many letters to each
+            each = max(1, int(width // (w / len(m.group()))))
+            n, at = n + (len(m.group()) - 1) // each, width
+    return n
+
+
+def card_width(f):
+    return min(f.w * 0.4 * f.grow + f.unit * 0.08, f.stage_width())
+
+
+def chart_columns(f, s):
+    """A grown chart's columns for its names and its numbers, each wide enough for one line."""
+    names = max(word_width(plain(b["label"])) + 0.3 * str(b["label"]).count(" ") for b in s["bars"])
+    numbers = max(len(longest_number(f, b["value"])) for b in s["bars"]) + word_width(s.get("suffix", ""))
+    return f.unit * 0.034 * names, max(f.w * 0.1, f.unit * 0.04 * 0.75 * numbers)
+
+
+def _fits(f, s, before=None):
+    """Whether a tall scene fits the area for words at f's size, the lines its headline takes, and the pixels left under it."""
+    u, col, kind = f.unit, f.stage_width(), s["type"]
+    style = s.get("style") or f.look.type
+    caps, parts, lines = style == "display", [], 0
+
+    def text(key, size, height=1.35, **kw):
+        if s.get(key):
+            parts.append(count_lines(plain(s[key]), u * size, col, **kw) * u * size * height)
+
+    def headline(key, size, height=1.06):
+        nonlocal lines
+        if not s.get(key):
+            return True
+        big = kind != "quote"
+        said = plain(s[key]) if big else f"“{plain(s[key])}”"   # (draw_quote)
+        now = fit_words(s[key], u * size, col, caps and big, u * 0.054)
+        tall, lines = [len(said.split()) if style == "stacked" and big else count_lines(said, now, col / x, caps and big) for x in (1, USUAL)]
+        parts.append(tall * now * height)
+        whole = longest_word(s[key], caps and big) * now <= col * 0.96   # no word cut in two for the sake of size
+        return whole and now >= u * size * 0.7 and lines <= max(3 if big else 5, before or 0)   # and still the largest thing there
+    ok = True
+    if s.get("logo") or s.get("src") or f.logo and kind in ("logo", "endcard"):
+        parts.append(u * 0.16)
+    if kind == "title":
+        text("kicker", 0.042, LINE, caps=True, spacing=0.14)
+        ok = headline("title", 0.15, 1.02)
+        text("subtitle", 0.056)
+    elif kind == "quote":
+        ok = headline("quote", 0.072, 1.15)
+        text("by", 0.05)
+    elif kind == "stat":
+        parts.append(stat_size(f, s))
+        text("label", 0.05)
+    elif kind == "logo":
+        ok = headline("name", 0.1, LINE)
+        text("tagline", 0.056)
+    elif kind == "endcard":
+        ok = headline("title", 0.105)
+        if s.get("cta"):
+            n = count_lines(plain(s["cta"]), u * 0.038, col - u * 0.072)
+            ok = ok and n == 1
+            parts.append(u * (0.038 * LINE * n + 0.032))
+        text("url", 0.05)
+    else:
+        ok = headline("heading", 0.064 if kind in ("compare", "chart") else 0.105)
+        text("body", 0.056)
+    if kind == "list":
+        parts.append(sum(count_lines(plain(x), u * 0.058, col - u * 0.042) * u * 0.058 * LINE for x in s["items"]) + u * 0.022 * (len(s["items"]) - 1))
+    elif kind == "compare":
+        inside = card_width(f) - u * 0.08
+        for side in ("left", "right"):
+            items = [count_lines(plain(x), u * 0.042, inside - u * 0.047) for x in s[side]]
+            title = count_lines(plain(s[side + "_title"]), u * 0.03, inside, True, 0.1)
+            parts.append(u * (0.08 + 0.03 * LINE * title + 0.02 + 0.042 * LINE * sum(items) + 0.014 * (len(items) - 1) + 0.004))
+    elif kind == "chart":
+        ok = ok and col - sum(chart_columns(f, s)) - u * 0.04 >= f.w * 0.24   # the bars keep their length
+        parts.append(u * (0.05 * len(s["bars"]) + 0.024 * (len(s["bars"]) - 1)))
+    room = safe_area(f.w, f.h)
+    room, high = f.h - room["top"] - room["bottom"], sum(parts) + u * 0.03 * (len(parts) - 1)
+    return ok and high <= room * 0.95, lines, (room - high) / 2
+
+
+def grown(film, s):
+    """The film as one scene is drawn: in 9:16, larger where the scene has the room."""
+    if not (film.vertical and film.h / film.w > 1.6) or s["type"] not in GROWS:
+        return film
+    _, before, left = _fits(film, s)
+    f = copy.copy(film)
+    for step in range(round(MOST * 20), 20, -1):
+        f.grow = step / 20
+        f.unit = film.unit * f.grow
+        ok, _, spare = _fits(f, s, before)
+        if ok:
+            left = spare
+            break
+    else:
+        f.grow, f.unit = 1, film.unit
+    f.spare = max(0.008, left / f.h)
+    return f
+
+
 def narrow_css(sc):
     """The rules a square or tall film's scene has on top of the ones every film has. A wide film has none of them."""
     f, s, r = sc.f, sc.s, sc.rule
@@ -1333,7 +1464,11 @@ def narrow_css(sc):
     if kind == "compare" and f.vertical and centred:
         r(".cards", "align-items:center;")
         r(".card", "width:100%; box-sizing:border-box;")
-    if kind == "chart":   # the longest name has its room beside the bars
+    if kind == "compare" and tall:   # the cards widen as their words grow
+        r(".card", f"width:100%; max-width:{round(card_width(f))}px; box-sizing:border-box;")
+    if kind == "chart" and f.grow > 1:   # names and numbers keep their one line
+        r(".row", "grid-template-columns:{}px 1fr {}px;".format(*map(round, chart_columns(f, s))))
+    elif kind == "chart":   # the longest name has its room beside the bars
         name = f.unit * 0.034 * max(word_width(w) for b in s["bars"] for w in plain(b["label"]).split() or [""])
         if name > f.w * 0.16:
             r(".row", f"grid-template-columns:{round(min(name, f.w * 0.36))}px 1fr {round(f.w * 0.12)}px;")

@@ -39,6 +39,7 @@ import html as _html
 import json
 import os
 import re
+import unicodedata
 
 import hfmotion
 import readfile
@@ -635,6 +636,16 @@ def _word(film, chunk):
     return "".join(parts)
 
 
+ADDRESS = re.compile(r"(?:https?://)?[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:[/?#]\S*)?[.,;:!?)]*", re.I)
+
+
+def _headline_word(film, chunk):
+    """A word of a headline. In a square or tall frame a web address too long for its line breaks after a / . or -."""
+    if film.w > film.h or VAR.search(chunk) or not ADDRESS.fullmatch(chunk):
+        return _word(film, chunk)
+    return "<wbr>".join(esc(x) for x in re.findall(r"[^/.-]*[/.-]+|[^/.-]+$", chunk))
+
+
 def rich(film, text, words=True):
     """Text as markup: each word a span (for word-by-word arrivals), each {{variable}} a span HyperFrames fills per
     render, *these words* in the accent colour and [these words] on an accent box."""
@@ -646,7 +657,7 @@ def rich(film, text, words=True):
     runs.append((text[pos:], ""))
     out = []
     for chunk_text, mark in runs:
-        ws = [(f'<span class="w">{_word(film, c)}</span>' if words else _word(film, c)) for c in chunk_text.split()]
+        ws = [(f'<span class="w">{_headline_word(film, c)}</span>' if words else _word(film, c)) for c in chunk_text.split()]
         if not ws:
             continue
         joined = " ".join(ws)
@@ -1248,17 +1259,32 @@ def scene_css(sc):
 NARROW, WIDE = set("iljtfrI.,:;!|'()[]-"), set("mwMW@%&")
 
 
+# Scripts written without spaces, and the most ems a run of one counts for as a word. Chinese and Japanese break between any
+# two letters: four to a line is enough. Thai, Lao, Khmer and Burmese break between words the browser knows and we don't: about
+# ten letters. (Korean has spaces and is measured by the word, like Latin, so its words stay whole.)
+UNSPACED = {"\u2e80-\u312f\u3190-\ua4cf\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff": 4, "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff": 7}
+RUN = re.compile("|".join(f"([{x}]+)" for x in UNSPACED) + f"|[^\\s{''.join(UNSPACED)}]+")
+
+
 def word_width(word, caps=False):
     """About how wide a word is in a headline, as a share of the type size."""
     if caps:
         word = word.upper()
-    return sum(0.46 if c in NARROW else 1.06 if c in WIDE else 0.8 if c.isupper() else 0.7 for c in word) * (1.05 if caps else 1)
+    return sum(0 if unicodedata.category(c) == "Mn" else 1 if unicodedata.east_asian_width(c) in "WF" else
+               0.46 if c in NARROW else 1.06 if c in WIDE else 0.8 if c.isupper() else 0.7 for c in word) * (1.05 if caps else 1)
 
 
-def fit_words(text, size, width, caps=False):
-    """A headline's type size (pixels), smaller when its longest word would be wider than `width`: a word never breaks."""
-    longest = max((word_width(w, caps) for w in plain(text).split()), default=0)
-    return min(round(size), int(width / longest)) if longest else round(size)
+def longest_word(text, caps=False):
+    """How wide the widest part of a headline is that a line can't break inside, as a share of the type size."""
+    most = (*UNSPACED.values(), float("inf"))
+    return max((min(word_width(m.group(), caps), most[(m.lastindex or 0) - 1]) for m in RUN.finditer(plain(text))), default=0)
+
+
+def fit_words(text, size, width, caps=False, least=0):
+    """A headline's type size (pixels), smaller when its longest word would be wider than `width`, so that no word breaks.
+    Never under `least`: a word too long even for that breaks. (A twentieth of the width is kept for a wider typeface.)"""
+    longest = longest_word(text, caps)
+    return max(min(round(size), int(width * 0.95 / longest)), min(round(least), round(size))) if longest else round(size)
 
 
 def narrow_css(sc):
@@ -1270,24 +1296,37 @@ def narrow_css(sc):
     centred = s.get("align") != "left" and not (s.get("align") is None and tall)
     bleed = pad["bottom"] - round(f.unit * 0.05)   # pictures may go lower than words (safe_area)
     column = stage
+    caps = (s.get("style") or f.look.type) == "display"
+    least = f.unit * (0.054 if f.vertical else 0.046)   # about the size of the text under it (scene_css): a headline is never smaller
     if kind == "split" and not f.vertical or kind == "model" and side in ("left", "right"):
         column = (stage - f.unit * 0.026) / 2
     elif kind == "illustration" and (side or ("below" if f.vertical else "right")) != "below":
         column = (stage - f.unit * 0.026) / 2.4
-    caps = (s.get("style") or f.look.type) == "display"
+    beside, heading = column < stage, s.get("heading", "")
+    ems = word_width(plain(heading), caps)
+    if beside and kind != "model" and (longest_word(heading, caps) * least > column * 0.95 or ems * fit_words(heading, f.unit * 0.088, column, caps, least) > column * 4):
+        column = stage   # half the frame would break a word, or stack the heading five lines high: the picture goes under it
+    stacked = kind == "split" and column == stage
     small = kind in ("device", "compare", "chart")
+    usual = 0.105 if f.vertical else 0.088   # (scene_css)
     head = 0.105 if f.vertical and not (kind in ("split", "illustration") and len(plain(s.get("heading", ""))) > 30) else 0.088   # a long one leaves the picture its room
+    if beside and column == stage and ems > 20:
+        head = 0.064
     for sel, key, size in ((".title", "title", 0.15 if f.vertical else 0.13), (".heading", "title" if kind == "endcard" else "heading", 0.064 if small else head),
                            (".name", "name", 0.1), (".quote", "quote", 0.072)):
         if s.get(key) and (sel == ".title") == (kind == "title"):
-            fits = fit_words(s[key], f.unit * size, column, caps and sel != ".quote")
-            if fits < round(f.unit * size) or sel == ".heading" and size == 0.088 and f.vertical:
-                r(sel + (".small" if small else ""), f"font-size:{fits}px;")
-    if kind == "split" and f.vertical:   # no room side by side: the words, then the picture ("left": the picture first)
+            fits = fit_words(s[key], f.unit * size, column, caps and sel != ".quote", least)
+            if fits != round(f.unit * (usual if sel == ".heading" and not small else size)):
+                r(sel + (".small" if small else ""), f"font-size:{fits}px; overflow-wrap:anywhere;")
+    if stacked:   # no room side by side: the words, then the picture ("left": the picture first)
         r("&", f"flex-direction:column; justify-content:{'flex-start' if tall else 'center'}; align-items:stretch; text-align:{'center' if centred else 'left'};")
         r(".col.words", "flex:none;" + (" align-items:center;" if centred else ""))
         r(".col.shot", f"flex:0 1 {round(f.h * 0.42)}px; min-height:{round(f.h * 0.18)}px; height:auto;" + (" order:-1;" if side == "left" else f" margin-bottom:-{bleed}px;"))
     if kind == "illustration" and column == stage:
+        if beside:
+            r("&", f"flex-direction:column; justify-content:center; text-align:{'center' if centred else 'left'};")
+            if side == "left":
+                r(".illo", "order:-1;")
         r(".illo", f"height:auto; min-height:{round(f.h * 0.2)}px;")
         if centred:
             r(".col.words", "align-items:center;")

@@ -896,14 +896,15 @@ def look_changed_by_hand(browser, tmp, env):
 
 
 # What a film made from a plan shows that it shouldn't, in one scene as it stands once everything has arrived: words cut in two,
-# off the frame or cut off, two things over each other, a chart or a picture squeezed to nothing, a name under its bar.
+# off the frame or cut off, a headline smaller than the text under it, two things over each other, a chart or a picture squeezed to nothing, a name under its bar.
 OUT_OF_PLACE = """([W, H, id]) => { const out = new Set(), root = document.querySelector(`[data-scene="${id}"]`), box = (e) => e.getBoundingClientRect();
   const past = (b, c) => b.left < c.left - 1 || b.top < c.top - 1 || b.right > c.right + 1 || b.bottom > c.bottom + 1, frame = { left: 0, top: 0, right: W, bottom: H };
   for (const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); w.nextNode();) { const t = w.currentNode, r = document.createRange(); if (!t.data.trim()) continue;
     r.selectNodeContents(t); const b = r.getBoundingClientRect(), name = t.data.trim().slice(0, 24); if (past(b, frame)) out.add("off the frame: " + name);
-    for (const m of t.data.matchAll(/\\S+/g)) { r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); if (new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1) out.add("cut in two: " + m[0]); }
+    for (const m of t.data.matchAll(/[^\\s\\u3000-\\u9fff]+/g)) { r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); if (new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1) out.add("cut in two: " + m[0]); }
     for (let n = t.parentElement; n && n !== root; n = n.parentElement) if (getComputedStyle(n).overflow === "hidden" && past(b, box(n))) out.add("cut off: " + name); }
   root.querySelectorAll(".device, .shot, .illo, .card").forEach((e) => { if (past(box(e), frame)) out.add("off the frame: " + e.className); });
+  root.querySelectorAll(".title, .heading, .quote, .name").forEach((e) => { if (parseFloat(getComputedStyle(e).fontSize) < Math.min(W, H) * 0.0455) out.add("smaller than its text: " + e.textContent.slice(0, 24)); });
   root.querySelectorAll(".fill-chart").forEach((e) => { if (box(e).height < H * 0.04) out.add("a flat chart"); });
   root.querySelectorAll(".shot, .illo").forEach((e) => { if (box(e).height < H * 0.12) out.add("a sliver of a picture"); });
   root.querySelectorAll(".lab").forEach((e) => { if (e.scrollWidth > e.clientWidth + 1) out.add("under its bar: " + e.textContent); });
@@ -928,7 +929,10 @@ def films_in_every_shape(browser, tmp, env):
             {"type": "device", "frame": "laptop", "ui": {"title": "Outstanding invoices", "rows": rows, "button": "Send reminders"}},
             {"type": "compare", "heading": long, "left_title": "Before", "left": ["Reconciliation by hand", "Queues"], "right_title": "Afterwards", "right": ["Automatically approved", "Straightforward"]},
             {"type": "chart", "heading": long, "bars": [{"label": x, "value": v} for x, v in (("International", 40), ("Subscriptions", 75), ("Retail", 12))]},
-            {"type": "logo", "src": "assets/specimen/logo.svg", "name": "Internationalization"}, {"type": "endcard", "title": long, "cta": "Start today"}]
+            {"type": "logo", "src": "assets/specimen/logo.svg", "name": "Internationalization"}, {"type": "endcard", "title": long, "cta": "Start today"},
+            {"type": "title", "title": "See acme.example.com/pricing-and-plans today"}, {"type": "endcard", "title": "acme.example.com/pricing-and-plans", "cta": "Start today"},
+            {"type": "split", "heading": "Internationalization", "body": body, "src": photo, "side": "left"}, {"type": "title", "title": "すべてのクライアントを一つの場所で管理する"},
+            {"type": "illustration", "heading": "すべてのクライアントを一つの場所で管理する", "body": body, "src": lamp, "side": "left"}, {"type": "quote", "quote": "See acme.example.com/pricing-and-plans today"}]
     ctx = browser.new_context(java_script_enabled=False)
     page = ctx.new_page()
     try:

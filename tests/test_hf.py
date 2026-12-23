@@ -285,6 +285,34 @@ class Compile(unittest.TestCase):
         self.assertLess(hf.fit_words("reconciled", 162, 739, caps=True), hf.fit_words("reconciled", 162, 739))
         self.assertEqual(hf.fit_words("", 162, 739), 162)
 
+    def test_a_headline_never_gets_smaller_than_the_text_under_it(self):
+        def compiled(film):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "film.json"), "w") as f:
+                    json.dump(film, f)
+                hf.compile_film(d)
+                with open(os.path.join(d, "index.html"), encoding="utf-8") as f:
+                    return f.read()
+        for fmt, least in (("1080x1920", 58), ("1080x1350", 58), ("1080x1080", 50)):
+            film = {"format": fmt, "scenes": [{"id": f"{kind}-{i}", "type": kind, "dur": 2, key: words} for kind, key in (("title", "title"), ("endcard", "title"), ("quote", "quote"))
+                                              for i, words in enumerate(("Rechtsschutzversicherungsgesellschaften", "See acme.example.com/pricing-and-plans today"))]}
+            page = compiled(film)
+            sizes = [int(n) for n in re.findall(r"\.(?:title|heading|quote) \{ font-size:(\d+)px; overflow-wrap:anywhere;", page)]
+            self.assertEqual(sizes, [least] * 6, fmt)
+            self.assertIn("acme.<wbr>example.<wbr>com/<wbr>pricing-<wbr>and-<wbr>plans", page)
+        self.assertNotIn("<wbr>", compiled({**film, "format": "1920x1080"}))
+        film["scenes"] = [{"id": "a", "type": "illustration", "dur": 2, "src": "assets/a.svg", "side": "left", "heading": "Rechtsschutzversicherungsgesellschaften"}]
+        self.assertRegex(compiled(film), r"\.illo \{ order:-1;")   # no room beside the picture: under it, the picture still first
+
+    def test_words_without_spaces_wrap_and_stay_large(self):
+        for words in ("すべてのクライアントを一つの場所で管理する", "在一个地方管理所有客户和项目", "Acmeで請求書をまとめて管理"):
+            self.assertEqual(hf.fit_words(words, 162, 739), 162, words)
+        self.assertEqual(hf.word_width("e\u0301"), hf.word_width("e"))   # a mark over a letter takes no room
+        self.assertEqual(hf.fit_words("จัดการลูกค้าทั้งหมดของคุณในที่เดียว", 162, 739), 100)   # its words, not the whole line
+        korean = "모든 클라이언트를 한곳에서 관리하세요"
+        self.assertEqual(hf.fit_words(korean, 162, 739), hf.fit_words("클라이언트를", 162, 739))   # by the word: six letters, each a full width
+        self.assertEqual(hf.fit_words(korean, 162, 739), int(739 * 0.95 / 6))
+
     def test_a_vertical_film_keeps_to_the_social_safe_area_and_numbers_fit(self):
         spec = {"format": "1080x1920", "theme": {"font": "Archivo Black"}, "scenes": [
             {"id": "a", "type": "title", "dur": 2, "title": "Your 3pm slump, solved."},

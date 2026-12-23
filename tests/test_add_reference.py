@@ -6,7 +6,7 @@ import json, os, shutil, subprocess, sys, tempfile, unittest
 import support
 
 # Fails with $FAKE_YTDLP_ERROR, unless FAKE_YTDLP_NEEDS_SIGNIN is set and it is given a browser's sign-in, or
-# FAKE_YTDLP_OK is set: then it answers -j with metadata and "downloads" an empty mp4 where -o says. Logs its arguments.
+# FAKE_YTDLP_OK is set: then it answers -j with metadata and "downloads" an mp4 where -o says, by way of a .part as yt-dlp does. Logs its arguments.
 FAKE = r'''#!/usr/bin/env python3
 import json, os, sys
 a = sys.argv[1:]
@@ -17,10 +17,12 @@ if not ok:
     sys.stderr.write("WARNING: something unrelated\nERROR: " + os.environ["FAKE_YTDLP_ERROR"] + "\n")
     sys.exit(1)
 if "-j" in a:
-    print(json.dumps({"id": "abc123", "title": "A post", "uploader": "someone", "webpage_url": a[-1]}))
+    print(json.dumps({"id": "abc123", "title": "A post", "uploader": "someone", "webpage_url": a[-1], "filename": "A post [abc123].webm"}))
 else:
     out = a[a.index("-o") + 1].replace("%(title)s", "A post").replace("%(id)s", "abc123").replace("%(ext)s", "mp4")
-    open(out, "wb").close()
+    with open(out + ".part", "wb") as f:
+        f.write(b"a film")
+    os.replace(out + ".part", out)
 '''
 SIGNIN = "[Reddit] abc123: Account authentication is required. Use --cookies-from-browser or --cookies"
 URL = "https://www.example.com/r/demo/comments/abc123/a_post/?utm_source=share"
@@ -62,6 +64,33 @@ class Links(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
         self.assertIn("yt-dlp said:", r.stderr)
         return r.stderr
+
+    def test_a_download_comes_in_as_a_file_of_its_own(self):
+        ref, theirs = os.path.join(self.root, "reference"), os.path.join(self.tmp, "theirs")
+        os.makedirs(ref, exist_ok=True)
+        film = os.path.join(ref, "A post [abc123].mp4")
+        for at in (film + ".part", film):
+            with open(theirs, "w") as f:
+                f.write("mine")
+            os.symlink(theirs, at)
+            r = self.add(FAKE_YTDLP_OK="1")
+            with open(theirs) as f:
+                self.assertEqual(f.read(), "mine", at)
+            self.assertNotIn("Traceback", r.stderr)
+            if at == film:
+                self.assertIn("leads outside this project", r.stderr)
+                break
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(film, "rb") as f:
+                self.assertEqual((f.read(), os.path.islink(film)), (b"a film", False))
+            os.remove(at)
+            os.remove(film)
+        os.remove(film)
+        self.assertEqual(self.add(FAKE_YTDLP_OK="1").returncode, 0)
+        n = len(self.calls())
+        self.add(FAKE_YTDLP_OK="1")
+        self.assertFalse(any("-o" in c for c in self.calls()[n:]), "one that is here is never downloaded again")
+        self.assertEqual([f for f in os.listdir(ref) if f.startswith(".spliced-")], [])
 
     # what a failure says
 

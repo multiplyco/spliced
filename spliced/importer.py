@@ -67,9 +67,8 @@ def save(j):
             for st in j.get("steps", {}).values():
                 if st.get("status") == "running":
                     st["status"] = "cancelled"
-    tmp = path(j["id"]) + ".tmp"
-    json.dump(j, open(tmp, "w"), indent=1, ensure_ascii=False)
-    os.replace(tmp, path(j["id"]))
+    with paths.writing(path(j["id"])) as f:
+        json.dump(j, f, indent=1, ensure_ascii=False)
 
 
 def jobs():
@@ -115,7 +114,7 @@ def ensure_worker():
     if worker_pid():
         return
     os.makedirs(JOBS, exist_ok=True)
-    log = open(os.path.join(JOBS, "worker.log"), "a")
+    log = paths.adding(os.path.join(JOBS, "worker.log"))
     subprocess.Popen(["uv", "run", "-q", os.path.abspath(__file__), "worker"], cwd=ROOT, stdout=log, stderr=log,
                      stdin=subprocess.DEVNULL, start_new_session=True)
 
@@ -335,9 +334,8 @@ def profile_requests(slug):
 def _set_requests(slug, reqs):
     os.makedirs(REQUESTS, exist_ok=True)
     out = paths.inside(REQUESTS, f"{slug}.json")
-    with open(out + ".tmp", "w") as f:
+    with paths.writing(out) as f:
         json.dump(reqs, f, ensure_ascii=False)
-    os.replace(out + ".tmp", out)
 
 
 def take_requests(slug, n):
@@ -606,7 +604,8 @@ def worker():
     if worker_pid() and worker_pid() != os.getpid():
         return
     os.makedirs(JOBS, exist_ok=True)
-    open(LOCK, "w").write(str(os.getpid()))
+    with paths.writing(LOCK) as f:
+        f.write(str(os.getpid()))
     try:
         while True:
             q = [j for j in jobs() if j["status"] == "queued"]

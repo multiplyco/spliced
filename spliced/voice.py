@@ -65,7 +65,8 @@ def load(p, default=None):
 
 
 def save(p, doc):
-    json.dump(doc, open(p, "w"), indent=2, ensure_ascii=False); open(p, "a").write("\n")
+    with paths.writing(p, keep=True) as f:
+        json.dump(doc, f, indent=2, ensure_ascii=False); f.write("\n")
 
 
 def syllables(word):
@@ -181,9 +182,9 @@ def cut_lead(src, lead, line, out):
     seg = y[int(max(0, a - 0.04) * SR): int(min(dur, b + 0.14) * SR)].copy()
     fi, fo = int(0.015 * SR), int(0.06 * SR)
     seg[:fi] *= np.linspace(0, 1, fi); seg[-fo:] *= np.linspace(1, 0, fo)
-    tmp = out + ".raw.wav"; sf.write(tmp, seg, SR)
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-af", f"loudnorm=I={LUFS}:TP=-1.5:LRA=7", "-ar", str(SR), "-ac", "1", out], check=True)
-    os.remove(tmp)
+    with paths.beside(out, ".raw.wav") as tmp:
+        sf.write(tmp, seg, SR)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-af", f"loudnorm=I={LUFS}:TP=-1.5:LRA=7", "-ar", str(SR), "-ac", "1", paths.check(out)], check=True)
     return round(len(seg) / SR, 3)
 
 
@@ -235,9 +236,10 @@ def _file_read(slug, x, raw, lead, n, meta):
         a, b = sp_[0][0], sp_[-1][1]
         seg = y[int(max(0, a - 0.04) * SR): int(min(len(y) / SR, b + 0.14) * SR)].copy()
         fi, fo = int(0.015 * SR), int(0.06 * SR); seg[:fi] *= np.linspace(0, 1, fi); seg[-fo:] *= np.linspace(1, 0, fo)
-        tmp = out + ".raw.wav"; sf.write(tmp, seg, SR)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-af", f"loudnorm=I={LUFS}:TP=-1.5:LRA=7", "-ar", str(SR), "-ac", "1", out], check=True)
-        os.remove(tmp); dur = round(len(seg) / SR, 3)
+        with paths.beside(out, ".raw.wav") as tmp:
+            sf.write(tmp, seg, SR)
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-af", f"loudnorm=I={LUFS}:TP=-1.5:LRA=7", "-ar", str(SR), "-ac", "1", paths.check(out)], check=True)
+        dur = round(len(seg) / SR, 3)
     else:
         dur = cut_lead(raw, lead, x["script"], out)
     cl = clarity(out)
@@ -329,13 +331,14 @@ def record(slug, ids, n_takes=2, direction=None, dry=False, agent=False, as_json
                     if new: _choose(slug, x, new)
                     sys.exit(f"Spliced: {e}")
                 raw = os.path.join(folder, f"{x['id']}-{n0 + k}-raw{got['ext']}")
-                with open(raw, "wb") as f: f.write(got["data"])
+                with paths.writing(raw, "wb") as f: f.write(got["data"])
                 new.append(_file_read(slug, x, raw, None, n0 + k, {
                     "source": service.get("service") or service["id"], "model": got.get("model") or "", "voice": got.get("voice") or voice["name"],
                     "prompt": x["script"], "characters": len(x["script"]), "seed": got.get("seed"), "note": "voice.py: levelled to %.0f LUFS" % LUFS}))
                 continue
             audio, chars = tts(job["prompt"], voice, seed)
-            raw = os.path.join(folder, f"{x['id']}-{n0 + k}-raw.mp3"); open(raw, "wb").write(audio)
+            raw = os.path.join(folder, f"{x['id']}-{n0 + k}-raw.mp3")
+            with paths.writing(raw, "wb") as f: f.write(audio)
             new.append(_file_read(slug, x, raw, job["lead_in"], n0 + k, {
                 "source": "elevenlabs", "model": voice["model_id"], "voice": f"{voice['name']} ({voice['voice_id']})",
                 "prompt": job["prompt"], "characters": chars, "seed": seed, "note": "voice.py: lead-in cut, levelled to %.0f LUFS" % LUFS}))
@@ -357,7 +360,7 @@ def file_reads(slug, line_id, files, direction=None, plain=False, source=None):
     for k, f in enumerate(files):
         if not os.path.isfile(f): sys.exit(f"no file {f}")
         raw = os.path.join(folder, f"{x['id']}-{n0 + k}-raw{os.path.splitext(f)[1] or '.mp3'}")
-        if os.path.abspath(f) != raw: shutil.copyfile(f, raw)
+        if os.path.abspath(f) != raw: paths.copy(f, raw)
         src = str(source or voice["provider"]).strip().lower()
         new.append(_file_read(slug, x, raw, None if plain else lead, n0 + k, {
             "source": src, "via": "recorded by a person" if src == "recording" else f"your AI's {PROVIDERS.get(src, src)} connector", "model": voice["model_id"],
@@ -384,9 +387,10 @@ def take(slug, line_id, pieces, text, gap=0.42, use=False, note=""):
     tr = takes["tracks"].setdefault(x["track"], {"label": text, "chosen": "", "takes": []})
     k = len(tr["takes"]) + 1; tid = f"{line_id}-{k}"
     folder = os.path.join(PUB, "films", slug, "audio", "vo", line_id); os.makedirs(folder, exist_ok=True)
-    out = os.path.join(folder, f"{tid}.wav"); tmp = out + ".raw.wav"; sf.write(tmp, np.concatenate(parts), SR)
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-af", f"loudnorm=I={LUFS}:TP=-1.5:LRA=7", "-ar", str(SR), "-ac", "1", out], check=True)
-    os.remove(tmp)
+    out = os.path.join(folder, f"{tid}.wav")
+    with paths.beside(out, ".raw.wav") as tmp:
+        sf.write(tmp, np.concatenate(parts), SR)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-af", f"loudnorm=I={LUFS}:TP=-1.5:LRA=7", "-ar", str(SR), "-ac", "1", paths.check(out)], check=True)
     dur = round(librosa.get_duration(path=out), 3); cl = clarity(out)
     src = ", ".join(f"{os.path.basename(f)}@{a:.2f}-{b:.2f}" for f, a, b in pieces)
     tr["takes"].append({"id": tid, "name": f"{text} (take {k})", "file": os.path.relpath(out, ROOT), "dur": dur, "text": text,

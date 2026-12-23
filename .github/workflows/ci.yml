@@ -57,7 +57,7 @@ jobs:
       - name: The app's JavaScript parses
         run: for f in spliced/web/*.js; do node --check "$f"; done
       - name: Every Python file compiles on the oldest Python Spliced promises (this job's, tests/test_python.py)
-        run: PYTHONPYCACHEPREFIX="$RUNNER_TEMP/pycache" python -W error -m compileall -q -f spliced
+        run: PYTHONPYCACHEPREFIX="$RUNNER_TEMP/pycache" python -W error -m compileall -q -f spliced starter scripts tests
       - name: Unit tests
         run: python -W error -m unittest discover tests -v
       - name: It installs, and the installed command works

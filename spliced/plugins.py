@@ -108,8 +108,8 @@ is imported when a command, the server or the MCP server needs it, and may defin
   rendered(path, info)
       A render has finished: path is the video (absolute), info {slug, engine, version, beat, span, file (project
       path), sidecar (project path, or None), project, batch (the folder's project path, for each video of a
-      --batch render), row (its number in the batch)}. The plug-in may change the file in place (write a new one
-      beside it and os.replace it). Called once per video, by the process that rendered it: a --background render is
+      --batch render), row (its number in the batch)}. The plug-in may change the file in place (`with
+      paths.beside(path, ".part.mp4") as new:`, write into new, then paths.settle(new, path)). Called once per video, by the process that rendered it: a --background render is
       called in its own process, never twice. Its failure is said and the render is kept as it is.
   verify(request) -> {"name": "Ada", ...} or None
       Hosted mode only (SPLICED_HOSTED=1, hosted.py): whether a request may be answered, in place of the localhost

@@ -13,7 +13,7 @@ Needs no project to be asked, and nothing but the standard library.
 import json, os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import locate, readfile
+import locate, readfile, writefile
 
 KEEP = 30
 
@@ -68,10 +68,8 @@ def note(root):
     rows = [{"root": root, "opened": int(time.time())}] + [x for x in _read() if os.path.realpath(x["root"]) != root]
     try:
         os.makedirs(os.path.dirname(_file()), exist_ok=True)
-        tmp = _file() + ".tmp"
-        with open(tmp, "w") as f:
+        with writefile.writing(_file()) as f:
             json.dump(rows[:KEEP], f, indent=1)
-        os.replace(tmp, _file())
     except OSError:
         pass
 

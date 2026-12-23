@@ -9,6 +9,8 @@ NODE = shutil.which("node")
 # run before the launcher: as on a machine with no Homebrew or python.org Python, whatever this one has
 BARE = """const fs = require("node:fs"), was = fs.existsSync;
 fs.existsSync = (p) => ["/opt/homebrew/bin/python3", "/usr/local/bin/python3"].includes(String(p)) ? false : was(p);
+if (process.env.AS_MAC) Object.defineProperty(process, "platform", { value: "darwin" });
+if (process.env.APPLES) { const real = fs.realpathSync; fs.realpathSync = (p) => String(p).endsWith("/bin/python3") ? "/usr/bin/python3" : real(p); }
 """
 
 
@@ -33,7 +35,14 @@ class Minimum(unittest.TestCase):
     def test_ci_runs_the_oldest_one(self):
         ci = read(".github", "workflows", "ci.yml")
         self.assertEqual(re.findall(r'python-version: "([\d.]+)"', ci), [LEAST])
-        self.assertIn("-m compileall -q -f spliced", ci)
+        self.assertIn("-m compileall -q -f spliced starter scripts tests\n", ci)
+        for name in os.listdir(os.path.join(ROOT, ".github", "workflows")):
+            with self.subTest(file=name):
+                said = re.findall(r"python-version: *(\S+)", read(".github", "workflows", name))
+                self.assertEqual([v for v in said if v.strip("\"'") != LEAST], [])
+
+    def test_the_mac_app_fetches_the_oldest_one(self):
+        self.assertEqual(re.findall(r"uv python install (?:-\S+ )*(\S+)", read("mac", "Resources", "spliced")), [LEAST])
 
     def test_every_script_and_page_says_the_same(self):
         said = 0
@@ -70,9 +79,9 @@ class Launcher(unittest.TestCase):
     def python(self, name, minor):
         self.put(name, f'if [ "$1" = -c ]; then exec "{sys.executable}" -c "import sys; sys.version_info = (3, {minor}, 1); exec(sys.argv[1])" "$2"; fi\necho "{name} $*"\n')
 
-    def run_it(self):
+    def run_it(self, **env):
         return subprocess.run([NODE, "--require", os.path.join(self.d, "bare.js"), os.path.join(ROOT, "bin", "spliced.js"), "film", "list"],
-                              env={"PATH": os.path.join(self.d, "bin"), "HOME": self.d}, capture_output=True, text=True, timeout=30)
+                              env={"PATH": os.path.join(self.d, "bin"), "HOME": self.d, **env}, capture_output=True, text=True, timeout=30)
 
     def test_a_python_that_is_too_old_is_passed_over_for_uv(self):
         for name in ("python3.10", "python3.11", "python3.12", "python3"):
@@ -83,6 +92,45 @@ class Launcher(unittest.TestCase):
     def test_the_oldest_promised_is_used(self):
         self.python("python" + LEAST, MINOR)
         self.assertEqual(self.run_it().stdout, f"python{LEAST} -m spliced film list\n")
+
+    def test_a_macs_plain_python3_counts_unless_it_is_apples_own(self):
+        self.python("python3", MINOR)   # (as pyenv and conda put it there)
+        self.assertEqual(self.run_it(AS_MAC="1").stdout, "python3 -m spliced film list\n")
+        self.assertIn("install uv", self.run_it(AS_MAC="1", APPLES="1").stderr)   # (that one would open an installer)
+        self.python("python3", MINOR - 1)
+        self.assertIn("install uv", self.run_it(AS_MAC="1").stderr)
+
+    def test_the_plain_python3_it_looked_at_is_the_one_it_runs(self):
+        first = os.path.join(self.d, "first", "python3")   # before the others on the PATH, and not one that runs
+        os.makedirs(os.path.dirname(first))
+        both = {"AS_MAC": "1", "PATH": f"{self.d}/first:{self.d}/bin"}
+        self.python("python3", MINOR)
+        for text, mode in (("#!/bin/sh\n", 0o644), ("#!/not/there\n", 0o755)):   # (not executable; what runs it is gone)
+            with self.subTest(text=text):
+                with open(first, "w") as f:
+                    f.write(text)
+                os.chmod(first, mode)
+                r = self.run_it(**both, APPLES="1")   # the next one stands in for Apple's
+                self.assertEqual(r.stdout, "")
+                self.assertIn("install uv", r.stderr)
+        os.chmod(first, 0o644)
+        self.assertEqual(self.run_it(**both).stdout, "python3 -m spliced film list\n")   # the next one is the person's own
+
+    def test_so_it_does_in_the_mac_app(self):
+        app = os.path.join(self.d, "app", "bin", "spliced")
+        os.makedirs(os.path.dirname(app))
+        with open(app, "w") as f:   # (as on a Mac with no Homebrew or python.org Python)
+            f.write(read("mac", "Resources", "spliced").replace("/opt/homebrew/bin/python3 /usr/local/bin/python3 ", ""))
+
+        def run():
+            return subprocess.run(["/bin/sh", app, "film", "list"], env={"PATH": f"{self.d}/bin:{self.d}/tools", "HOME": self.d}, capture_output=True, text=True, timeout=30)
+        for tool in ("dirname", "readlink"):
+            os.makedirs(os.path.join(self.d, "tools"), exist_ok=True)
+            os.symlink(shutil.which(tool), os.path.join(self.d, "tools", tool))
+        self.python("python3", MINOR)
+        self.assertEqual(run().stdout, "python3 -m spliced film list\n")
+        self.put("readlink", 'case "$2" in */python3) echo /usr/bin/python3;; *) echo "$2";; esac\n')
+        self.assertIn("Spliced needs Python", run().stderr)
 
     def test_with_neither_it_says_what_to_install_in_a_sentence(self):
         self.python("python3.11", MINOR - 1)

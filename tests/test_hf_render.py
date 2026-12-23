@@ -66,12 +66,39 @@ class HyperFramesRender(unittest.TestCase):
         with open(self.log) as f:
             return [json.loads(l) for l in f if l.strip()]
 
+    def made_apart(self, call, out):
+        """The render was made in a new folder beside its place, then put there; nothing is left of the folder."""
+        flag, to = call["args"][-2:]
+        d, name = os.path.split(to)
+        self.assertEqual((flag, name, os.path.dirname(d)), ("-o", os.path.basename(out), os.path.dirname(out)))
+        self.assertRegex(os.path.basename(d), r"^\.spliced-[0-9a-f]{16}$")
+        self.assertTrue(os.path.isfile(out) and not os.path.exists(d))
+
+    def test_a_render_is_a_file_of_its_own(self):
+        renders, theirs = os.path.join(self.film, "renders"), os.path.join(os.path.dirname(self.root), "theirs")
+        os.makedirs(renders, exist_ok=True)
+        os.symlink(theirs, os.path.join(renders, "teaser-v1-stat.mp4"))
+        os.symlink(os.path.dirname(theirs), os.path.join(renders, "teaser-batch-1"))
+        r = self.cli("film", "render", "teaser", "--beat", "stat")
+        self.assertFalse(os.path.exists(theirs))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("teaser-v1-stat.mp4 leads outside this project", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        rows = os.path.join(os.path.dirname(self.root), "rows.json")
+        with open(rows, "w") as f:
+            json.dump([{}], f)
+        r = self.cli("film", "render", "teaser", "--batch", rows)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(sorted(os.listdir(os.path.join(renders, "teaser-batch-2"))), ["0.mp4", "manifest.json"])
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(theirs), "0.mp4")))
+
     def test_a_beat_renders_as_a_window_with_a_sidecar_build_reads(self):
         r = self.cli("film", "render", "teaser", "--beat", "stat", "--pad", "0", "--note", "the count")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         call = self.asked()[-1]
         out = os.path.join(self.film, "renders", "teaser-v1-stat.mp4")
-        self.assertEqual(call["args"], ["render", ".", "--quality", "draft", "--no-best-effort", "-o", out, "--start", "6", "--end", "9"])
+        self.assertEqual(call["args"][:-2], ["render", ".", "--quality", "draft", "--no-best-effort", "--start", "6", "--end", "9"])
+        self.made_apart(call, out)
         self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(self.film), "run in the film's folder")
         self.assertEqual(call["quiet"], "1", "no telemetry")
         with open(out[:-4] + ".json") as f:
@@ -103,8 +130,8 @@ class HyperFramesRender(unittest.TestCase):
         with open(idx) as f:
             self.assertIn("<title>Teaser, retitled</title>", f.read())
         args = self.asked()[-1]["args"]
-        self.assertEqual(args[:7], ["render", ".", "--quality", "delivery", "--no-best-effort", "-o", os.path.join(self.film, "renders", "teaser-v2.mp4")])
-        self.assertEqual(args[7:], ["--variables", '{"saving": 77}'])
+        self.assertEqual(args[:-2], ["render", ".", "--quality", "delivery", "--no-best-effort", "--variables", '{"saving": 77}'])
+        self.made_apart(self.asked()[-1], os.path.join(self.film, "renders", "teaser-v2.mp4"))
         with open(os.path.join(self.film, "renders", "teaser-v2.json")) as f:
             side = json.load(f)
         self.assertEqual((side["version"], side["variables"], side["span"][0], side["beat"]), (2, {"saving": 77}, 0.0, None))

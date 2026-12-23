@@ -517,6 +517,63 @@ def silence(path, seconds):
 FAKE_GSAP = """<script>window.gsap = { timeline() { const t = { duration: () => 2, seek() {}, pause() {} }, p = new Proxy(t, { get: (o, k) => o[k] || (() => p) }); return p; }, set() {}, parseEase: () => (x) => x, registerPlugin() {} };</script>"""
 
 
+# The app's message `sel` on the film screen: whether it is wholly inside the window and left of the right column, and the
+# controls it lies over
+OVER = """(sel) => { const m = document.querySelector(sel), r = m.getBoundingClientRect(), side = document.querySelector('.fv-side').getBoundingClientRect();
+    const hit = (b) => b.width && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+    return { shown: r.width > 0, clear: r.left >= 0 && r.bottom <= innerHeight && r.right <= (side.width ? side.left : innerWidth),
+        over: [...document.querySelectorAll('button, input, textarea, select, a, .fv-clip, .fv-trim')].filter(x => !m.contains(x) && x.checkVisibility() && hit(x.getBoundingClientRect())).map(x => x.className || x.tagName) } }"""
+
+
+def beside_the_film(page, root, until):
+    """What is beside the film stays usable: the app's messages keep clear of the right column (a plug-in's Chat has its box
+    there) and of every control, names that don't fit end in dots and are whole in a tooltip, and the scene chosen is told to
+    whoever listens. On a film with its third scene locked and open in Words."""
+    page.evaluate("""() => { window.told = []; document.addEventListener('sp:context', (e) => window.told.push(e.detail.film?.beat?.n)) }""")
+    for i in (1, 0, 2):
+        page.evaluate("() => { window.told = [] }")
+        page.click(f".fv-clip[data-i='{i}']")
+        check(f"choosing scene {i + 1} tells a plug-in's tab which scene it is", until(lambda: page.evaluate("() => window.told.at(-1)") == i + 1), str(page.evaluate("() => window.told")))
+    check("the edge that changes a scene's length has a name a screen reader says",
+          page.get_by_role("separator", name="Scene 1's end: drag to change how long it lasts").count() == 1)
+    lists = os.path.join(root, "library", "state.json")
+    with open(lists) as f:
+        whole = f.read()
+    try:
+        with open(lists, "w") as f:
+            f.write("{")
+        check("a list that can't be read is said", until(lambda: page.locator("#unread-bar").count() == 1))
+        for w, h, sidebar in ((900, 600, True), (900, 600, False), (1280, 800, False), (1440, 900, False)):
+            page.set_viewport_size({"width": w, "height": h})
+            page.evaluate("(on) => document.documentElement.classList.toggle('sb-off', !on)", sidebar)
+            page.wait_for_timeout(500)   # (the sidebar slides, and what is beside it with it)
+            got = page.evaluate(OVER, "#unread-bar")
+            at = f"{w}x{h}" + (", the sidebar open," if sidebar else "")
+            check(f"at {at} it covers neither the right column nor a control", got == {"shown": True, "clear": True, "over": []}, str(got))
+            if not sidebar:
+                check(f"at {at} it is on one line", page.locator("#unread-bar").bounding_box()["height"] < 45)
+            else:
+                page.evaluate("() => { const t = document.querySelector('#unread-bar span:last-child'); t.dataset.was = t.textContent; t.textContent = 'library/state.json and library/uploads/index.json, '.repeat(3) }")
+                got = page.evaluate(OVER, "#unread-bar")
+                check("nor does a long one, which is whole in its tooltip", got["over"] == [] and page.evaluate("() => { const t = document.querySelector('#unread-bar span:last-child'); t.textContent = t.dataset.was; return document.querySelector('#unread-bar').title.startsWith(t.textContent) }"), str(got))
+            names = page.evaluate("""() => [...document.querySelectorAll('.fv-w:not(.open) .fv-w-m')].map(m => { const n = m.firstElementChild, t = m.querySelector('.tc').getBoundingClientRect(), r = m.getBoundingClientRect();
+                return [m.scrollWidth <= m.clientWidth + 1 && t.right <= r.right + 1 && t.width > 0, getComputedStyle(n).textOverflow, (m.closest('[title], [data-tip]').title || m.closest('[data-tip]').dataset.tip).includes(n.textContent)] })""")
+            check(f"at {at} a scene's name in Words ends in dots where it doesn't fit, with its time whole and its full name in the tooltip", len(names) == 3 and all(n == [True, "ellipsis", True] for n in names), str(names))
+            page.evaluate("() => crToast('Scene 3 lasts 5 s now. The scenes after it moved with it, and so did 2 sounds', 9000)")
+            page.wait_for_timeout(450)
+            got = page.evaluate(OVER, "#toast")
+            check(f"at {at} the message after a change keeps clear of the right column", got["shown"] and got["clear"], str(got))
+    finally:
+        with open(lists, "w") as f:
+            f.write(whole)
+    check("and once it can be read again, nothing is said", until(lambda: page.locator("#unread-bar").count() == 0))
+    page.wait_for_timeout(300)
+    got = page.evaluate(OVER, "#toast")
+    check("on its own, at 1440x900, the message after a change covers no control either", got == {"shown": True, "clear": True, "over": []}, str(got))
+    name = page.evaluate("() => { const t = document.querySelector('.fv-w.open .fv-w-t'); return [t.textContent, t.title || t.dataset.tip || ''] }")
+    check("the open scene's name is whole in its tooltip", name[0] and name[1] == f"Scene 3: {name[0]}", str(name))
+
+
 def code_changed_by_hand(browser, tmp, env):
     """The same in a film written as code on the kit: the words its code asks the kit for and the length of its beats, in the
     film's own files and in the live preview at once. What the code keeps to itself is a note, and says so."""
@@ -613,7 +670,7 @@ def code_changed_by_hand(browser, tmp, env):
         check("a line the AI changes in the code shows, over the person's", until(lambda: shows("open") == "Every client, one place", 14), shows("open"))
         page.wait_for_timeout(600)
         page.keyboard.press("Meta+z")
-        check("and undo leaves it", until(lambda: "changed since, so it stays" in page.evaluate("() => document.querySelector('#toast').textContent")) and shows("open") == "Every client, one place")
+        check("and undo leaves it", until(lambda: "changed since, so it stays" in page.evaluate("() => document.querySelector('#toast').textContent") and shows("open") == "Every client, one place"))   # (the preview may be loading again)
         page.evaluate("() => SP.film.seek(9)")
         check("a beat whose words are only in its code says a change is a note, and still has its length", until(lambda: "as a note" in page.inner_text(".fv-w.open")) and page.evaluate("() => [...document.querySelectorAll('.fv-w.open [data-hand]')].map(x => x.dataset.hand)") == ["dur"])
         put("index.html", read("index.html").replace('window.__timelines["main"] = gsap.timeline({ paused: true });', 'window.__timelines["main"] = gsap.timeline({ paused: true }).to("#own", { x: 1 }, 7);'))
@@ -988,6 +1045,7 @@ def changed_by_hand(browser, tmp, env):
         page.click(".fv-clip.sel", button="right")
         page.get_by_text("Lock this scene").click()
         check("a locked scene has no edge to drag and its boxes are closed", until(lambda: page.locator(".fv-clip.sel .fv-trim").count() == 0 and page.locator(".fv-w.open [data-hand]:not([disabled])").count() == 0 and page.locator(".fv-w.open [data-hand]").count() == 3))
+        beside_the_film(page, root, until)
         page.evaluate("() => SP.film.seek(13)")
         check("a scene written as code has neither, and says why", until(lambda: "written as code" in page.inner_text(".fv-w.open")) and page.locator(".fv-w.open [data-hand]").count() == 0 and page.locator(".fv-clip[data-i='3'] .fv-trim").count() == 0)
         film("coded")
@@ -1908,7 +1966,7 @@ def plugin_seams(browser, tmp, env):
         # the Export sheet: the sizes the film's allows, its own picked, its length; Escape closes it
         page.click('#tabs-view [data-a="export"]')
         page.wait_for_selector(".imp-scrim.xp .xp-card", timeout=5000)
-        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card')].map(c => c.innerText.replace(/\s+/g, ' ').trim()), on: document.querySelector('.xp-card.on b').textContent,
+        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card')].map(c => c.innerText.replace(/\\s+/g, ' ').trim()), on: document.querySelector('.xp-card.on b').textContent,
             dur: document.querySelector('.xp-dur').textContent, rows: document.querySelectorAll('.xp-k').length, note: document.querySelector('.xp-note').hidden })""")
         check("Export opens a sheet with the sizes, each in pixels, the film's own picked, and its length",
               x["cards"] == ["180p 320x180", "720p 1280x720", "1080p 1920x1080", "4K 3840x2160"] and x["on"] == "180p" and "0:06" in x["dur"] and x["rows"] == 1 and x["note"], str(x))

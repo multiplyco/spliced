@@ -1,7 +1,7 @@
 """Run inside Blender by `spliced film render` for a scene made in Blender (cut.py):
 
   blender -b --factory-startup scene.blend --python-exit-code 1 --python render.py -- --out <folder> --deps <json>
-          [--first N --last M] [--test]
+          --tools <Spliced's folder> [--first N --last M] [--test]
 
 It picks the GPU for this process only (Metal on a Mac, else OptiX, CUDA, HIP or oneAPI; the person's saved
 preferences are left as they are), writes numbered PNGs into --out, and keeps the frames already there, so a render
@@ -23,6 +23,9 @@ def arg(name, default=None):
 
 
 OUT, DEPS = arg("--out"), arg("--deps")
+sys.path.append(arg("--tools"))   # (Spliced's own modules)
+import writefile  # noqa: E402
+
 TEST = "--test" in argv
 sc = bpy.context.scene
 r = sc.render
@@ -77,7 +80,7 @@ info = {"deps": deps, "total": 3 if TEST else total, "device": device, "frames":
 
 def write():
     if DEPS:
-        with open(DEPS, "w") as f:
+        with writefile.writing(DEPS) as f:
             json.dump(info, f, indent=1)
 
 

@@ -107,12 +107,8 @@ def _key(service, use=True):
 
 def _write(lines):
     os.makedirs(os.path.dirname(paths.ENV), exist_ok=True)
-    tmp = paths.ENV + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # owner only, from the first byte
-    with os.fdopen(fd, "w") as f:
+    with paths.writing(paths.ENV, private=True) as f:   # owner only, from the first byte
         f.write("\n".join(lines) + ("\n" if lines else ""))
-    os.replace(tmp, paths.ENV)
-    os.chmod(paths.ENV, 0o600)
 
 
 def _drop(lines, env):

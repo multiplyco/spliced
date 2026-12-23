@@ -137,7 +137,7 @@ def check(fresh=False, online=True):
         d = {"latest": _ask(), "checked": int(time.time())}
         try:
             os.makedirs(paths.CACHE, exist_ok=True)
-            with open(FILE, "w") as f:
+            with paths.writing(FILE) as f:
                 json.dump(d, f)
         except OSError:
             pass

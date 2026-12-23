@@ -30,7 +30,7 @@ cookies:
     again with that browser's sign-in (yt-dlp --cookies-from-browser), read on this machine. See signin.py.
   - No argument: says whether it is on. <browser>: turns it on, asked at your own keyboard. off: turns it off.
 """
-import json, os, re, subprocess, sys, unicodedata
+import json, os, re, subprocess, sys, tempfile, unicodedata
 
 import paths
 import signin
@@ -55,9 +55,8 @@ def read_tsv():
 
 
 def write_tsv(head, rows):
-    with open(TSV + ".tmp", "w", encoding="utf-8") as f:
+    with paths.writing(TSV) as f:
         f.write("\n".join("\t".join(r) for r in [head] + rows) + "\n")
-    os.replace(TSV + ".tmp", TSV)
 
 
 def kebab(s, words=5):
@@ -136,14 +135,22 @@ def download(url):
         sys.exit(why(url, m.stderr, used))
     meta = json.loads(m.stdout)
     os.makedirs(REF, exist_ok=True)
-    r = ytdlp("--no-playlist", *extra, "-f", FORMAT, "--merge-output-format", "mp4", "--remux-video", "mp4",
-              "-o", os.path.join(REF, "%(title)s [%(id)s].%(ext)s"), "--no-progress", url)
-    if r.returncode:
-        sys.exit(why(url, r.stderr, used))
-    hits = [f for f in os.listdir(REF) if f.endswith(f"[{meta['id']}].mp4")]
-    if not hits:
-        sys.exit(f"downloaded {url} but can't find reference/*[{meta['id']}].mp4")
-    return os.path.join(REF, hits[0]), meta
+    named = os.path.splitext(os.path.basename(str(meta.get("filename") or meta.get("_filename") or "")))[0]
+    if named and os.path.isfile(os.path.join(REF, named + ".mp4")):   # downloaded before
+        paths.check(os.path.join(REF, named + ".mp4"))
+        return os.path.join(REF, named + ".mp4"), meta
+    # into a new folder of its own, outside the project: a download goes by names made from the link. Then the film comes in.
+    with tempfile.TemporaryDirectory(prefix="spliced-link-") as td:
+        r = ytdlp("--no-playlist", *extra, "-f", FORMAT, "--merge-output-format", "mp4", "--remux-video", "mp4",
+                  "-o", os.path.join(td.replace("%", "%%"), "%(title)s [%(id)s].%(ext)s"), "--no-progress", url)
+        if r.returncode:
+            sys.exit(why(url, r.stderr, used))
+        got = sorted(f for f in os.listdir(td) if f.endswith(".mp4"))
+        if not got:
+            sys.exit(f"downloaded {url} but there is no .mp4 of it")
+        import folder
+        folder.copy(os.path.join(td, got[0]), os.path.join(REF, got[0]))
+    return os.path.join(REF, got[0]), meta
 
 
 def add(src, slug=None, analyze=True, said_source=None):
@@ -203,7 +210,7 @@ def rename(old, new):
                 j = paths.to_change(a)
                 if j is not None:
                     j["slug"] = new
-                    with open(a, "w") as f:
+                    with paths.writing(a, keep=True) as f:
                         json.dump(j, f, indent=1)
             except paths.Unreadable as e:
                 print(f"! {e}")

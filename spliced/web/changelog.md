@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Update a project's packages from the app
 What your AI may do is your choice
 Change a film's colours and typefaces yourself
 Change words and lengths in films written as code
@@ -37,6 +38,18 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Update a project's packages from the app
+2026-12-23
+*When a new Spliced brings a newer Remotion, your project gets it with one click.*
+
+A project made with Remotion used to stay on the version it started with, with a command to run if you wanted the newer one. Now the
+app asks once, and **Update packages** does it, together with the film kit's own files. The button stays in **Setup** if you
+say **Not now**. The new packages go in only when your films build with them; if anything fails, the project is as it was, with
+the reason and **Try again**. Versions you chose yourself are left alone, and Setup says so.
+
+Opening a project is safer too: installing its packages no longer uses the npm settings that came with the project, and runs none
+of the packages' own install scripts. A project that needs its own package registry says so in Setup, with the command to run.
 
 ## New films written as code are made to fit every shape
 2026-12-23

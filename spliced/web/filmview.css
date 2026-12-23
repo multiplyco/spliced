@@ -15,7 +15,7 @@ body:has(.fscreen):not(:has(#upd-bar)) .upd-bar.err { bottom: 10px; }
 body:has(.fscreen):not(:has(#upd-bar)):has(#err-bar) #unread-bar { bottom: 66px; }
 body:has(.fscreen) #unread-bar span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* (whole in its tooltip) */
 body:has(.fscreen) .toast { right: calc(var(--side) + 24px); max-width: calc(100vw - var(--from) - var(--side) - 48px); }
-body:has(.fscreen):has(.upd-bar) .toast { bottom: 76px; }
+body:has(.fscreen):has(.upd-bar:not(.kit-bar)) .toast { bottom: 76px; }
 .fv-loading { padding: 40px 56px; color: var(--muted-foreground); }
 .linkish { padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: 12.5px; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
 .linkish:hover { color: var(--foreground); text-decoration-color: currentColor; }

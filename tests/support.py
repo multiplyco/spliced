@@ -97,15 +97,60 @@ def at_keyboard(root, *args, answer="y", under=(), **extra):
     return subprocess.CompletedProcess(argv, code, out.decode("utf-8", "replace").replace("\r\n", "\n"), "")
 
 
+FAKE_NPM = r"""
+import json, os, sys, time
+if sys.argv[1:3] == ["config", "get"]:   # (this person's own registry)
+    print(os.environ.get("FAKE_NPM_REGISTRY") or "https://registry.npmjs.org/"); sys.exit(0)
+print("npm " + " ".join(sys.argv[1:2]) + " (stand-in)")
+say = os.environ.get("FAKE_NPM", "")          # fail: the registry is away
+says = os.environ.get("FAKE_NPM_SAYS", "")    # (or a file that says it, which a test can change: "wait" until it says something else)
+while says and os.path.exists(says):
+    say = open(says).read().strip()
+    if say != "wait":
+        break
+    time.sleep(.05)
+with open(os.path.join(os.environ.get("FAKE_NPM_LOG") or os.devnull), "a") as f:
+    f.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "npmrc": os.path.exists(".npmrc"), "env": sorted(k for k in os.environ if k.lower().startswith("npm_config_") or k == "NODE_OPTIONS")}) + "\n")
+if say == "fail":
+    print("npm error network"); sys.exit(1)
+try:
+    pkg = json.load(open("package.json"))
+except (OSError, ValueError):
+    pkg = {}
+wants = {n: v for k in ("dependencies", "devDependencies") for n, v in (pkg.get(k) or {}).items()} or {"remotion": "1.0.0"}
+try:
+    lock = json.load(open("package-lock.json"))["packages"]
+except (OSError, ValueError, KeyError):
+    lock = {}
+if "--package-lock-only" in sys.argv:
+    top = {k: pkg[k] for k in ("dependencies", "devDependencies") if pkg.get(k)}
+    lock = {"": top, **{f"node_modules/{n}": {**({} if (lock.get(f"node_modules/{n}") or {}).get("version") != v.lstrip("^") else lock[f"node_modules/{n}"]),
+                                              "version": v.lstrip("^"), "resolved": os.environ.get("FAKE_NPM_FROM", "https://registry.npmjs.org/") + n} for n, v in wants.items()}}
+    json.dump({"lockfileVersion": 3, "packages": lock}, open("package-lock.json", "w"))
+    sys.exit(0)
+hashes = os.environ.get("FAKE_NPM_LOCK")   # (the lock an install is held to, to look at)
+if hashes:
+    json.dump(lock, open(hashes, "w"))
+for n, v in wants.items():
+    d = os.path.join("node_modules", *n.split("/"))
+    os.makedirs(d, exist_ok=True)
+    json.dump({"name": n, "version": (lock.get(f"node_modules/{n}") or {}).get("version") or v.lstrip("^")}, open(os.path.join(d, "package.json"), "w"))
+os.makedirs(os.path.join("node_modules", ".bin"), exist_ok=True)
+with open(os.path.join("node_modules", ".bin", "remotion"), "w") as f:   # (its films build unless a source file says they don't)
+    f.write('#!/bin/sh\necho "remotion $1"\n[ "$1" = bundle ] && grep -rq WONT_BUILD src && { echo "Error: WONT_BUILD"; exit 1; }\nexit 0\n')
+os.chmod(os.path.join("node_modules", ".bin", "remotion"), 0o755)
+print("added 1 package")
+"""
+
+
 def fake_npm(bin_dir):
-    """A stand-in for npm in bin_dir: `npm ci|install` in a folder puts every package its package.json lists (or just
-    remotion) in node_modules/, as the real one would."""
+    """A stand-in for npm in bin_dir: it writes a lock, and puts every package package.json lists (or just remotion) in node_modules/, as
+    the real one would, with a stand-in for Remotion's own command. FAKE_NPM=fail: the registry is away. FAKE_NPM_LOG: how it was run."""
     npm = os.path.join(bin_dir, "npm")
-    put = ("import json, os\ntry:\n    p = json.load(open('package.json'))\nexcept (OSError, ValueError):\n    p = {}\n"
-           "for n in [d for k in ('dependencies', 'devDependencies') for d in p.get(k) or {}] or ['remotion']:\n"
-           "    os.makedirs(os.path.join('node_modules', n), exist_ok=True)\n")
+    with open(npm + ".py", "w") as f:
+        f.write(FAKE_NPM)
     with open(npm, "w") as f:
-        f.write(f"#!/bin/sh\necho \"npm $1 (stand-in)\"\n{shlex.quote(sys.executable)} -c {shlex.quote(put)}\necho 'added 1 package'\n")
+        f.write(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(npm + '.py')} \"$@\"\n")
     os.chmod(npm, 0o755)
     return npm
 

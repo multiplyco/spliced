@@ -432,6 +432,110 @@ def undo_on_a_hosted_one(browser, tmp, env):
         server.terminate(); server.wait(timeout=10); log.close()
 
 
+def packages_an_older_spliced_wrote(browser, tmp, env):
+    """A project whose Remotion packages an older Spliced wrote: the app asks once, updates them on the person's click with each step
+    said, says what went wrong with a way to try again, and Setup has the button and the reason when a project is left alone."""
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else os.environ.get("SHOTS")
+    root, top = os.path.join(tmp, "packages", "acme-films"), os.path.join(tmp, "packages")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    os.makedirs(os.path.join(top, "bin"))
+    support.fake_npm(os.path.join(top, "bin"))
+    says = os.path.join(top, "says")
+    pkg = os.path.join(root, "remotion", "package.json")
+
+    def npm(what):
+        with open(says, "w") as f:
+            f.write(what)
+    npm("")
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1", "PATH": os.path.join(top, "bin") + os.pathsep + env["PATH"], "FAKE_NPM_SAYS": says, "HOME": os.path.join(top, "home")}
+    os.makedirs(env["HOME"], mode=0o700)
+    kit = lambda *a: subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "kit", *a], capture_output=True, text=True, env=env, cwd=root, timeout=60)
+    kit("install", "--no-npm")
+    with open(pkg) as f:
+        new = f.read()
+    with open(pkg, "w") as f:
+        f.write(new.replace(json.loads(new)["dependencies"]["remotion"], "4.0.527"))
+    made = kit("packages")
+    check("a project an older Spliced made has its packages", made.returncode == 0, made.stdout + made.stderr)
+    port = free_port()
+    log = open(os.path.join(top, "server.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page.add_init_script("localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1')")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    bar = lambda: page.evaluate("() => document.querySelector('#kit-bar')?.innerText.replace(/\\s+/g, ' ') || ''")
+    row = lambda: page.evaluate("() => { const r = [...document.querySelectorAll('.su-row, .set-row')].find(r => r.innerText.startsWith(\"This project's packages\")); return r ? r.innerText.replace(/\\s+/g, ' ') : '' }")
+
+    def until(js, wait=15000):
+        try:
+            page.wait_for_function(js, timeout=wait)
+            return True
+        except Exception:
+            return False
+
+    def shot(name):
+        if shots:
+            page.wait_for_timeout(300)
+            page.screenshot(path=os.path.join(shots, f"packages-{name}.png"))
+    try:
+        for _ in range(300):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"http://localhost:{port}/app/#/scenes")
+        check("packages an older Spliced wrote are asked about", until("() => document.querySelector('#kit-bar .primary')"), bar())
+        page.evaluate("() => window.Welcome.open()")
+        check("under the welcome it waits", until("() => !document.querySelector('#kit-bar').checkVisibility()"), "")
+        page.evaluate("() => window.Welcome.close()")
+        check("and it is there once that closes", until("() => document.querySelector('#kit-bar').checkVisibility()"), "")
+        check("with what would move", bar().startswith("This project's packages need an update") and "Remotion 4.0.527 to " + json.loads(new)["dependencies"]["remotion"] in bar(), bar())
+        shot("ask")
+        page.click("#kit-bar .ghost")
+        check("Not now puts it away", until("() => !document.querySelector('#kit-bar')"), bar())
+        page.reload()
+        page.wait_for_selector("#main .card")
+        page.wait_for_timeout(600)
+        check("and it isn't asked again", bar() == "", bar())
+        page.goto(f"http://localhost:{port}/app/#/setup")
+        check("the button stays in Setup, in place of a command", until("() => [...document.querySelectorAll('.su-fix button')].some(b => b.innerText === 'Update packages')") and "kit packages" not in row(), row())
+        page.evaluate("() => [...document.querySelectorAll('.su-fix button')].find(b => b.innerText === 'Update packages').scrollIntoView({ block: 'center' })")
+        shot("setup")
+        npm("wait")
+        page.click(".su-fix button:text-is('Update packages')")
+        check("the click starts it, and each step is said", until("() => document.querySelector('#kit-bar.k-working')?.innerText.includes('Downloading the packages')"), bar())
+        check("in Setup too", until("() => [...document.querySelectorAll('.su-state')].some(s => s.innerText.trim() === 'Updating')"), row())
+        shot("working")
+        npm("fail")
+        check("one that fails says so, with a way to try again", until("() => document.querySelector('#kit-bar.k-failed .primary')?.innerText === 'Try again'") and "Check the connection" in bar(), bar())
+        shot("failed")
+        with open(pkg) as f:
+            check("and the project is as it was", '"4.0.527"' in f.read(), "")
+        npm("")
+        page.click("#kit-bar .primary")
+        check("tried again, it is done and said", until("() => !document.querySelector('#kit-bar') && [...document.querySelectorAll('.toast')].some(t => t.innerText.includes('up to date'))"), bar())
+        with open(pkg) as f:
+            check("with the versions this Spliced ships", f.read() == new, "")
+        check("and Setup has nothing left to say of it", until("() => !document.querySelector('#main').innerText.includes(\"This project's packages\")"), row())
+        with open(pkg, "w") as f:   # (a version no Spliced wrote)
+            f.write(new.replace(json.loads(new)["dependencies"]["remotion"], "4.0.400"))
+        os.remove(os.path.join(root, "remotion", "package-lock.json"))
+        shutil.rmtree(os.path.join(root, "remotion", "node_modules"))
+        kit("packages")
+        page.goto(f"http://localhost:{port}/app/#/films")
+        page.goto(f"http://localhost:{port}/app/#/setup")
+        page.wait_for_timeout(1500)
+        check("a project with versions of its own is left alone, with the reason and no button", until("() => [...document.querySelectorAll('.su-state')].some(s => s.innerText.trim() === 'Left alone')") and "versions of its own" in row() and bar() == "" and "Update packages" not in row(), row() + bar())
+        page.evaluate("() => [...document.querySelectorAll('.su-state')].find(s => s.innerText.trim() === 'Left alone').scrollIntoView({ block: 'center' })")
+        shot("left")
+        check("no errors while the packages are updated", not errs, "; ".join(errs[:3]))
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 def what_was_clicked(browser, tmp, env):
     """A click on a HyperFrames film playing live names what is under it, in the note and on the picture, before the note
     is saved: by film.json's fields in a planned film, by what the page says in one written as code. What the page
@@ -4297,6 +4401,7 @@ def main():
             films_in_every_shape(browser, tmp, env)
             a_code_film_in_every_shape(browser, tmp, env)
             the_chosen_scene(browser, tmp, env)
+            packages_an_older_spliced_wrote(browser, tmp, env)
             changed_by_hand(browser, tmp, env)
             code_changed_by_hand(browser, tmp, env)
             look_changed_by_hand(browser, tmp, env)

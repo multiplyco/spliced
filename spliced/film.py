@@ -67,6 +67,7 @@ import hand
 import handcode
 import hf
 import hfkit
+import hosted
 import paths
 import plugins
 import profiles
@@ -687,6 +688,7 @@ def board_lines(beats, board_name):
 # and, when given: "x", "y" (the spot on the picture, 0..1 from the left and from the top), "end" (a range note's end,
 # film seconds), "what" (the one or two things the live page said are at that spot: [{"scene", "name", "words"}], the
 # page's own text and so untrusted: _what), "sent_at" (when the note was handed to an AI: Send in the app, `film watch`, or filed from the chat).
+# "ai" (hosted only, on a note and on each of its "replies": did an AI write it? wrote()).
 # "at", "done_at" and "sent_at" are local date and time to the second (the app shows them); a "done_at" from before is a
 # date alone. As served (served_pins), each pin also says its "frame" (round(t * fps)) and its render's "version".
 def _pin_store(slug, p=None):
@@ -765,6 +767,17 @@ def _range_end(p, t, end):
     return e
 
 
+def wrote(by):
+    """What a note or a reply keeps beside its author's name in a hosted engine: {"ai": False} from a person the host vouched
+    for, {"ai": True} from a command or the engine's own process. {} when there is nothing to add: not hosted, or an AI filing
+    the person's words as theirs (--by person). Then the name says it, as for a note from before this mark."""
+    if not hosted.on():
+        return {}
+    if hosted.who():
+        return {"ai": False}
+    return {} if by in (None, "", "person") else {"ai": True}
+
+
 def add_pin(slug, t, note, by="person", render=None, beat=None, x=None, y=None, end=None, what=None):
     p, path, doc = _pin_store(slug)
     if not str(note).strip():
@@ -772,7 +785,7 @@ def add_pin(slug, t, note, by="person", render=None, beat=None, x=None, y=None, 
     t = round(max(0.0, min(float(t), p["duration"] or float(t))), 3)
     render = render or (p["renders"][0]["name"] if p["renders"] else "")
     beat = beat or _beat_at(p, t, render)
-    pin = {"id": note_id(), "t": t, "beat": beat, "render": render, "note": str(note).strip(), "by": by,
+    pin = {"id": note_id(), "t": t, "beat": beat, "render": render, "note": str(note).strip(), "by": by, **wrote(by),
            "at": now_iso(), "status": "open"}
     if x is not None:
         pin["x"] = _spot(x, "x")
@@ -782,7 +795,7 @@ def add_pin(slug, t, note, by="person", render=None, beat=None, x=None, y=None, 
         pin["end"] = _range_end(p, t, end)
     if what and "x" in pin and (named := _what(p, what)):
         pin["what"] = named
-    if by == "chat":   # filed by the AI from the chat: it has the note already
+    if by == "chat" and pin.get("ai") is not False:   # filed by the AI from the chat: it has the note already
         pin["sent_at"] = pin["at"]
     doc.setdefault("pins", []).append(pin)
     doc["pins"].sort(key=lambda x: x["t"])
@@ -809,7 +822,7 @@ def update_pin(slug, pid, patch=None, done=None, done_in=None, delete=False, rep
     if delete:
         lst.remove(pin)
     elif reply is not None:  # progress on a note that isn't fixed yet ("copy changed, voice pending"): it stays open
-        pin.setdefault("replies", []).append({"at": dt.datetime.now().isoformat(timespec="seconds"), "by": by, "text": str(reply).strip()})
+        pin.setdefault("replies", []).append({"at": dt.datetime.now().isoformat(timespec="seconds"), "by": by, **wrote(by), "text": str(reply).strip()})
     elif done is not None:
         pin.update({"status": "done", "done": done or "done", "done_at": now_iso(),
                     "done_in": done_in or (p["renders"][0]["name"] if p["renders"] else "")})
@@ -980,20 +993,25 @@ def note_place(p, x):
     return out
 
 
+def author(x):
+    """Who wrote a note or a reply, for the AI that reads it: by the server's mark (wrote) when it has one, else by its name."""
+    return {True: "you", False: f"{x['by']}, a person"}.get(x.get("ai"), x["by"])
+
+
 def note_line(p, x, words=None):
     """One note in the form an AI reads it, its id first so the commands that close it work:
     [p3] scene 2 "Online checkout", 0:07.20 (frame 216) in v4, at 66% across and 42% down: Make the phone bigger."""
     note = x.get("note", "") if words is None else words
     line = f"[{x['id']}] {note_place(p, x)}: {note}"
     if x.get("by") and x["by"] != "person":
-        line += f"  (from {x['by']})"
+        line += f"  (from {author(x)})"
     b = next((b for b in p["beats"] if b["id"] == x.get("beat")), None)
     if x.get("status") != "done" and b and b.get("status") == "approved":
         line += f"  Scene {b['n']} is LOCKED: ask the person before changing it."
     reply = (x.get("replies") or [])[-1:]
     if reply:
         r = reply[0]
-        who = "the person" if r.get("by") in (None, "", "person") else r["by"]
+        who = "the person" if r.get("by") in (None, "", "person") else author(r)
         line += f"  REOPENED by the person: {_clip(str(r.get('text') or '').removeprefix('Reopened: '), 200)}" if r.get("reopened") and x.get("status") != "done" \
             else f"  last word from {who}: {_clip(r.get('text'), 140)}"
     if x.get("status") == "done":

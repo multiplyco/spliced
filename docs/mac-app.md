@@ -5,7 +5,7 @@ section: app
 order: 9
 ---
 
-Spliced for Mac is a window around the same Spliced you know from the browser. Everything Spliced needs to run is inside the app: the engine and uv. It runs with your own Python 3.10 or newer if there is one, and otherwise has uv fetch one, once. Rendering films needs Node.js 22 or newer on the Mac: [Setup](setup.md) gives the command for it.
+Spliced for Mac is a window around the same Spliced you know from the browser. Everything Spliced needs to run is inside the app: the engine and uv. It runs with your own Python 3.12 or newer if there is one, and otherwise has uv fetch one, once. Rendering films needs Node.js 22 or newer on the Mac: [Setup](setup.md) gives the command for it.
 
 ![The Spliced start window: New workspace, Open a folder and your recent workspaces](images/mac-app.jpg)
 

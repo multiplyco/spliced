@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["playwright"]
 # ///
 """How fast is the app on a big library? Makes a synthetic project and measures the things a person waits for.

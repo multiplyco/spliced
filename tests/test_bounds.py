@@ -181,6 +181,12 @@ class Inside(Case):
         code, out = cli(root, "agents", "install", "--lean", **NO)
         self.assertEqual(code, 0, out)
         self.assertIn("(kept out of git)", out)
+        local, theirs = os.path.join(root, ".claude", "settings.local.json"), os.path.join(repo, "theirs.json")
+        os.replace(local, theirs)
+        os.symlink(theirs, local)
+        was = held(repo)["theirs.json"]
+        self.assertIn("is a link that leads outside this project, so nothing was changed", cli(root, "agents", "install", "--lean", **NO)[1])
+        self.assertEqual(held(repo)["theirs.json"], was)
         away = os.path.join(repo, "elsewhere", "far", "deep")
         os.makedirs(away)
         os.symlink(away, os.path.join(root, "way"))

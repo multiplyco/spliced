@@ -525,6 +525,58 @@ def a_film_in_the_smallest_window(browser, tmp, env):
         page.close()
 
 
+def a_film_left_while_it_loads(browser, tmp, env):
+    """What a film asked for may arrive after the person went on to New film, which is laid out with the same parts: none of
+    it is drawn there, and the film has it when they come back. (The answers are held here; a long track takes seconds.)"""
+    root = os.path.join(tmp, "left")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    os.makedirs(os.path.join(root, "videos", "planned", "assets"))
+    for f, seconds in (("bed.wav", 14), ("line.wav", 3)):
+        silence(os.path.join(root, "videos", "planned", "assets", f), seconds)
+    with open(os.path.join(root, "videos", "planned", "film.json"), "w") as f:
+        json.dump({**HAND_PLAN, "scenes": HAND_PLAN["scenes"][:3]}, f)
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "film", "compile", "planned"], capture_output=True, env=env, cwd=root, timeout=120)
+    port = free_port()
+    log = open(os.path.join(tmp, "left.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=log)
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    errs, held = [], []
+    page.on("pageerror", lambda e: errs.append(e.message))
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")   # (a film's own page has none)
+    page.route("**/api/sound/planned", lambda r: held.append(r))
+    try:
+        for _ in range(300):
+            try:
+                urllib.request.urlopen(f"http://localhost:{port}/api/info", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"http://localhost:{port}/app/#/studio/planned")
+        page.wait_for_selector("#fv-ruler")
+        for _ in range(100):
+            if held:
+                break
+            page.wait_for_timeout(50)
+        page.evaluate("() => { location.hash = '#/studio' }")
+        page.click("#yf-new")
+        page.wait_for_selector(".sk-screen .fv-tracks")
+        check("the film's sound is still on its way when New film opens", len(held) == 1, str(len(held)))
+        with page.expect_response("**/api/sound/planned"):
+            held[0].continue_()
+        page.wait_for_timeout(300)
+        got = page.evaluate("() => { const t = document.querySelector('.sk-screen .fv-tracks'); return [!!t.querySelector('#fv-ruler'), /Add a scene/.test(t.textContent), SP.film.current()?.slug || null] }")
+        check("a film's sound that arrives late isn't drawn on New film, and no film is said to be open there", got == [False, True, None], str(got))
+        page.evaluate("() => { location.hash = '#/studio/planned' }")
+        page.wait_for_selector("#fv-ruler")
+        check("back on the film, its music is on its tracks", "bed" in page.inner_text(".fv-tracks"), page.inner_text(".fv-tracks")[:200])
+        check("no errors when a film is left while it loads", not errs, "; ".join(errs[:3]))
+    finally:
+        server.terminate()
+        log.close()
+        page.close()
+
+
 def undo_on_a_hosted_one(browser, tmp, env):
     """Hosted, a change carries the person's name. What they deleted themselves keeps its Undo, and is never told to them
     as somebody else's change; what another person deletes still is."""
@@ -4688,6 +4740,7 @@ def main():
             family(browser, tmp, env)
             in_a_small_window(browser, tmp, env)
             a_film_in_the_smallest_window(browser, tmp, env)
+            a_film_left_while_it_loads(browser, tmp, env)
             undo_on_a_hosted_one(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
             films_in_every_shape(browser, tmp, env)

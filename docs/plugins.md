@@ -340,7 +340,7 @@ A tab's `actions` are asked each time the tab is drawn (`SP.film.openTab(id)` dr
 The right column can be hidden by the person; `SP.film.openTab(id)` shows it again with that tab.
 `SP.film.notes("waiting")` holds everything left for an AI: notes on the picture, and with a `kind` of `scene`, `words` or `sound` the notes on a scene, words changed here and sound notes. `SP.film.notesPrompt(ids)` and `SP.film.markSent(ids)` take any of them.
 
-`SP.film` answers for the film on screen, and for nothing (`null`, `0`, `[]`) when no film is open:
+`SP.film` answers for the film on screen, and for nothing (`null`, `0`, `[]`) when no film is open. New film and a film being made count as no film open:
 
 | Call | What it gives |
 | --- | --- |

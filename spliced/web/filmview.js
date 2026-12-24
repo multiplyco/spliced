@@ -221,12 +221,13 @@ function here() {
     ...(b ? { beat: { n: b.n, id: b.id, title: b.title || "", ...(b.start != null ? { start: win(b)[0], end: win(b)[1] } : {}), ...(b.refs?.length ? { refs: b.refs.slice(0, 6) } : {}), ...(locked(b) ? { locked: true } : {}) } } : {}),
     playhead: +t.toFixed(2), frame: Math.round(t * fps()), ...(R ? { render: R.live ? (isCut() ? "the cut" : "live preview") : R.name } : {}), notes: openNotes().length };
 }
+const up = (fn, none) => (...a) => (filmIsUp() ? fn(...a) : none);   // for the film on screen; with none there (New film, a film being made), nothing
 Object.assign(SP.film, {
-  current, scene: () => (P ? sceneOut(onScreen()) : null), time: () => filmT(), stamp: (t) => stamp(t ?? undefined),
-  notes: (which = "open") => (!P ? [] : (which === "waiting" ? waiting() : which === "done" ? pins().filter(isDone) : which === "all" ? [...pins(), ...extras()] : [...openNotes(), ...extras()]).map(noteOut)),
-  notesPrompt: (ids) => (P ? notesPrompt(ids) : ""), markSent,
-  seek: (t) => { if (vid) { seekFilm(+t || 0); } }, play: () => vid?.play().catch(() => {}), pause: () => vid?.pause(),
-  openTab: (id) => setSide(id), openFoldout: (id) => setFold(id), refresh: () => P && reload(),
+  current, scene: up(() => sceneOut(onScreen()), null), time: up(() => filmT(), 0), stamp: up((t) => stamp(t ?? undefined), ""),
+  notes: (which = "open") => (!filmIsUp() ? [] : (which === "waiting" ? waiting() : which === "done" ? pins().filter(isDone) : which === "all" ? [...pins(), ...extras()] : [...openNotes(), ...extras()]).map(noteOut)),
+  notesPrompt: up((ids) => notesPrompt(ids), ""), markSent: async (ids) => (filmIsUp() ? markSent(ids) : []),
+  seek: up((t) => seekFilm(+t || 0)), play: up(() => vid?.play().catch(() => {})), pause: up(() => vid?.pause()),
+  openTab: up((id) => setSide(id)), openFoldout: up((id) => setFold(id)), refresh: up(() => reload()),
 });
 const announce = () => document.dispatchEvent(new CustomEvent("sp:film", { detail: current() }));
 
@@ -294,7 +295,7 @@ function lookAtMade() {
   if (a != null) seekFilm((a + e) / 2);   // (inside it: a scene's first frame is often still empty)
 }
 function paintPill() {
-  const frame = $(".fv-film .fv-frame"); if (!frame || !P) return;
+  const frame = $(".fv-film .fv-frame"); if (!frame || !filmIsUp()) return;
   if (!vid || $("#fv-screen .mk")) frame.querySelector(".mk-pill")?.remove();
   else window.Making.pill(frame, P.slug, P.making, P.code_t);
 }
@@ -393,7 +394,7 @@ function mountFilm() {
 /* the stage: the reference pane is kept for the whole film when any scene borrows, so the film never jumps in size */
 const refShown = () => borrows() && store.get(`cr.fvRef.${P.slug}`, true) !== false;
 function paintStage() {
-  if (!$(".fv-ref")) return;
+  if (!$(".fv-ref") || !filmIsUp()) return;
   layoutStage();
   paintTransport();
 }
@@ -821,7 +822,7 @@ function renderLine() {
   return { id, i: b ? P.beats.indexOf(b) : -1, stopped, text, after, pct, title: `${rendering(b)?.title || text}${more ? `. Then ${more} more scene${more > 1 ? "s" : ""}` : ""}. Click to go to the scene` };
 }
 function paintScenes() {
-  const row = $("#fv-scenes"); if (!row || !P) return;
+  const row = $("#fv-scenes"); if (!row || !filmIsUp()) return;
   const dur = D();
   row.innerHTML = P.beats.filter((b) => b.start != null).map((b) => {
     const [a, e] = win(b), i = P.beats.indexOf(b), w = ((e - a) / dur) * 100, nar = w < 5;
@@ -843,7 +844,7 @@ function paintScenes() {
   });
 }
 function paintWords() {
-  const row = $("#fv-words"); if (!row || !P) return;
+  const row = $("#fv-words"); if (!row || !filmIsUp()) return;
   const dur = D();
   row.innerHTML = P.beats.filter((b) => b.start != null).map((b) => {
     const [a, e] = win(b), w = ((e - a) / dur) * 100, words = shown(scriptCopy(b));
@@ -852,7 +853,7 @@ function paintWords() {
   row.querySelectorAll(".fv-cell").forEach((c) => (c.ondblclick = () => { if (+c.dataset.i !== sel) select(+c.dataset.i, { seek: true }); fold === "words" ? paintFold() : setFold("words"); setTimeout(() => $(`.fv-w.open textarea`)?.focus(), 30); }));
 }
 function paintMusic(music, effects) {
-  const row = $("#fv-music"); if (!row || !P) return;
+  const row = $("#fv-music"); if (!row || !filmIsUp()) return;
   const dur = D(), beats = SOUND?.tempo?.beats || [], bars = new Set((SOUND?.tempo?.bars || []).map((x) => +(+x).toFixed(3)));
   const nm = music?.clips?.[0]?.name || "", name = nm && !/\.(mp4|mov|webm|m4v)$/i.test(nm) && nm !== music?.label ? nm : "";
   const cuts = cutsOf(), bpm = SOUND?.tempo?.bpm;
@@ -939,7 +940,7 @@ async function loadSound() {   // once per film opened: the analysis is cached b
 }
 /* notes as pins above the scenes: solid while waiting to send, hollow while with the AI; done ones only while Notes shows Done */
 function paintPinRow() {
-  const row = $("#fv-pinrow"); if (!row || !P) return;
+  const row = $("#fv-pinrow"); if (!row || !filmIsUp()) return;
   const dur = D(), showDone = fold === "notes" && notesTab === "done";
   row.innerHTML = pins().filter((x) => !isDone(x) || showDone).map((x) => {
     const st = noteState(x), n = noteN(x);
@@ -2121,7 +2122,7 @@ function picker(b) {
 let exporting = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function paintExport() {
-  const b = document.querySelector('#tabs-view [data-a="export"]'); if (!b || !P) return;
+  const b = document.querySelector('#tabs-view [data-a="export"]'); if (!b || !filmIsUp()) return;
   const busy = exporting && exporting.slug === P.slug;
   b.disabled = !!exporting;
   const k = KB.get("export").map(KB.label);

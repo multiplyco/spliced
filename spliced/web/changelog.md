@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## New film stays empty when you leave a film early
+2026-12-24
+*A film you just opened no longer draws its tracks on New film.*
+
+Go from a film to **New film** while the film's music is still being read, and that film's music and time ruler used to turn up under "Untitled film", where **Add a scene** should be. They stay with their own film now.
+
 ## The smallest window has room for everything
 2026-12-24
 *At 900 by 600, Export's button is always there and nothing runs over its neighbour.*

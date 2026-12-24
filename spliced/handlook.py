@@ -86,14 +86,17 @@ def picked(role, v, spec, profile):
 
 # ---------- a film written as code: what its code does with the look ----------
 def _files(d):
-    out = {}
+    """The film's own code, by its real path: a link that leads out of its folder isn't followed."""
+    out, home = {}, os.path.realpath(d) + os.sep
     for at, dirs, names in os.walk(d):
         dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x not in ("kit", "node_modules", "renders", "exports", "snapshots", "out", "assets"))
         for f in sorted(names):
             if f.endswith(CODE) and len(out) < 300:
-                p = os.path.join(at, f)
+                p = os.path.realpath(os.path.join(at, f))
+                if not p.startswith(home):
+                    continue
                 try:
-                    out[os.path.realpath(p)] = readfile.read_text(p)
+                    out[p] = readfile.read_text(p)
                 except (OSError, ValueError):
                     pass
     return out

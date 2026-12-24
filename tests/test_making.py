@@ -51,6 +51,49 @@ for src in ("compositions/open.html", out, "../../../outside/there.html", "compo
 print(json.dumps([seen, [p for p in opened + asked if "there.html" in p]]))""")
         self.assertEqual(got, [[["ready", [True]]] + [["planning", [False]]] * 4, []])
 
+    # a film with one scene and a file outside it, which says some words. look(src): how the film stands with that scene, and the
+    # words read from it; `touched`: what was looked for or opened of the file outside
+    SCENE = """
+import sys
+d = os.path.join(film.VIDEOS_DIR, "offer")
+hfkit.write(d, {}, fmt="1280x720")
+page = os.path.join(d, "index.html")
+was = open(page).read()
+says = lambda text: "<div data-composition-variables='" + json.dumps([{"id": "t", "type": "string", "default": text}]) + "'></div>"
+out = os.path.join(os.path.dirname(film.ROOT), "outside", "there.html")
+os.makedirs(os.path.dirname(out)); open(out, "w").write(says("there"))
+at = os.path.join(d, "compositions")
+open(os.path.join(at, "own.html"), "w").write(says("own"))
+os.symlink(out, os.path.join(at, "led-out.html")); os.symlink(os.path.dirname(out), os.path.join(at, "led"))
+os.symlink("own.html", os.path.join(at, "same.html"))
+touched = []
+sys.addaudithook(lambda e, a: e == "open" and touched.append(str(a[0])))
+isfile = os.path.isfile
+os.path.isfile = lambda p: (touched.append(os.path.normpath(str(p))), isfile(p))[1]
+def look(src):
+    new = was.replace('"compositions/open.html"', '"' + src + '"')
+    assert src in new
+    open(page, "w").write(new)
+    x = film.making("offer")
+    return [x["stage"], [s["built"] for s in x["scenes"]], list(film.hf_words(d, new).values())]
+"""
+
+    def test_a_scene_that_is_a_link_out_of_the_film_is_not_built(self):
+        """Neither is one in a folder that is a link out; the file it leads to is neither looked for nor opened, for its words either."""
+        got = self.py(self.SCENE + """
+seen = [look("compositions/led-out.html"), look("compositions/led/there.html")]
+print(json.dumps([seen, [p for p in touched if os.path.realpath(p) == os.path.realpath(out)]]))""")
+        self.assertEqual(got, [[["planning", [False], []]] * 2, []])
+
+    def test_a_scene_counts_through_a_link_that_stays_in_the_film(self):
+        """And in a film folder that is itself linked in."""
+        got = self.py(self.SCENE + """
+seen = [look("compositions/same.html")]
+away = os.path.join(os.path.dirname(film.ROOT), "another-disk"); os.rename(d, away); os.symlink(away, d)
+seen += [look("compositions/own.html"), look("compositions/same.html"), look("compositions/led-out.html")]
+print(json.dumps(seen))""")
+        self.assertEqual(got, [["ready", [True], ["own"]]] * 3 + [["planning", [False], []]])
+
     # a film whose page plays one sound, and a file outside it. look(src): what hf_audio finds, whether the film has anything to
     # hear, and the sound map's tracks; `touched`: what was looked for or opened of the file outside
     SOUND = """

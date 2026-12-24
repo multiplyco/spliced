@@ -45,6 +45,8 @@ Collections: gather scenes into mood boards
 
 When you upload a picture by its link or read a website into a profile, a page on the public web can no longer send Spliced on to an address on your own network. An address you give yourself still works, your own `localhost` too. A link that is passed on more than five times is given up on. On hosted workspaces only public web addresses are opened, and a website is read without screenshots.
 
+A film's scenes and sounds are the files in its own folder. One that is only a link to a file somewhere else no longer counts: put a copy in the film's folder instead.
+
 ## Hosted workspaces take references as links and files
 2026-12-23
 *On hosted workspaces, importing from a folder on the machine is off.*

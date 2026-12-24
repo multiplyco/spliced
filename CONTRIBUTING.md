@@ -27,7 +27,11 @@ macOS and Linux; Windows is not supported yet.
 ```bash
 python3 -m unittest discover tests     # state, paths, server, library build, imports, the command line
 uv run tests/smoke.py                  # the app in a real browser, on the fixture project and on an empty one
+scripts/check.sh                       # both, and that it installs, the way GitHub runs them
 ```
+
+GitHub runs the same on your pull request by itself, the browser included, and the Mac app when your change can matter there.
+The first time, a maintainer may have to let it start. README.md, "What GitHub checks, and when", has the whole list.
 
 The browser test drives Playwright's own Chromium, never yours, and leaves your clipboard alone. Get it once with
 `uv run --with playwright python -m playwright install chromium`.

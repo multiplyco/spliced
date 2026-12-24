@@ -352,8 +352,10 @@ class TheWorkflow(unittest.TestCase):
         self.assertIn("workflow_dispatch:", wf)
         self.assertIn("python3 scripts/chrome_check.py --issue", wf)
         self.assertNotIn("secrets.", wf, "the default token only")
-        with open(os.path.join(support.REPO, ".github", "workflows", "ci.yml")) as f:
-            known = set(re.findall(r"uses:\s*([\w./-]+)@", f.read()))
+        known = set()
+        for at in (("workflows", "ci.yml"), ("actions", "setup", "action.yml")):
+            with open(os.path.join(support.REPO, ".github", *at)) as f:
+                known |= set(re.findall(r"uses:\s*([\w./-]+)@", f.read()))
         self.assertLessEqual(set(re.findall(r"uses:\s*([\w./-]+)@", wf)), known, "only actions the repo already uses")
 
 

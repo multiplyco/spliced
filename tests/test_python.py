@@ -33,9 +33,10 @@ class Minimum(unittest.TestCase):
                 self.assertEqual([v for v in re.findall(r"python3\.(\d+)", text) if int(v) < MINOR], [])
 
     def test_ci_runs_the_oldest_one(self):
-        ci = read(".github", "workflows", "ci.yml")
-        self.assertEqual(re.findall(r'python-version: "([\d.]+)"', ci), [LEAST])
-        self.assertIn("-m compileall -q -f spliced starter scripts tests\n", ci)
+        self.assertEqual(re.findall(r'python-version: "([\d.]+)"', read(".github", "actions", "setup", "action.yml")), [LEAST])
+        check = read("scripts", "check.sh")
+        self.assertEqual(set(re.findall(r"--python (\S+)", check)), {LEAST})
+        self.assertIn("-m compileall -q -f spliced starter scripts tests\n", check)
         for name in os.listdir(os.path.join(ROOT, ".github", "workflows")):
             with self.subTest(file=name):
                 said = re.findall(r"python-version: *(\S+)", read(".github", "workflows", name))

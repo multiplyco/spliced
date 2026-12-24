@@ -20,11 +20,14 @@ if fails and int(open(fails).read() or 0) > 0:
 out = args[args.index("-o") + 1]
 if "--batch" in args:
     rows = json.load(open(args[args.index("--batch") + 1]))
-    for i, _ in enumerate(rows):
+    bad = [i for i, r in enumerate(rows) if r.get("picture") == "missing.png"]
+    for i, _ in enumerate(rows):   # (as HyperFrames does: a row that fails is in the manifest, may leave a part of its video, and the batch ends well)
+        if i in bad and i % 2:
+            continue
         p = out.replace("{index}", str(i))
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "wb").write(b"\0" * 64)
-    json.dump({"rows": [{"outputPath": out.replace("{index}", str(i))} for i in range(len(rows))]}, open(os.path.join(os.path.dirname(out), "manifest.json"), "w"))
+    json.dump({"rows": [{"outputPath": out.replace("{index}", str(i)), "status": "failed" if i in bad else "completed"} for i in range(len(rows))]}, open(os.path.join(os.path.dirname(out), "manifest.json"), "w"))
 else:
     os.makedirs(os.path.dirname(out), exist_ok=True)
     open(out, "wb").write(b"\0" * 64)
@@ -153,6 +156,42 @@ class HyperFramesRender(unittest.TestCase):
         self.assertIn("videos/teaser/renders/teaser-batch-1/  (2 videos", r.stdout)
         self.cli("film", "render", "teaser", "--batch", rows)
         self.assertTrue(os.path.isdir(os.path.join(self.film, "renders", "teaser-batch-2")), "the next batch gets the next folder")
+
+    def batch(self, *pictures, args=(), fails=0):
+        rows = os.path.join(os.path.dirname(self.root), "rows.json")
+        with open(rows, "w") as f:
+            json.dump([{"picture": p} for p in pictures], f)
+        r = self.cli("film", "render", "teaser", "--batch", rows, *args, fails=fails)
+        return r, (r.stdout + r.stderr).strip().splitlines()[-1]
+
+    def test_a_batch_with_a_row_that_failed_ends_as_failed_and_names_it(self):
+        renders, bad = os.path.join(self.film, "renders"), "missing.png"
+        r, last = self.batch("a.png", bad, bad, "b.png")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertEqual(last, "2 of 4 rows made no video: rows 1, 2 (counted from 0, as the videos are named). The other 2 are in videos/teaser/renders/teaser-batch-1/, with a manifest.json that says why")
+        self.assertEqual(sorted(os.listdir(os.path.join(renders, "teaser-batch-1"))), ["0.mp4", "3.mp4", "manifest.json"], "the good rows stay; a part of a failed one doesn't")
+        self.assertEqual(len(self.asked()), 1, "the rows that worked aren't rendered again")
+        r, last = self.batch(bad, bad, bad)
+        self.assertEqual((r.returncode, last), (1, "none of the 3 rows made a video. videos/teaser/renders/teaser-batch-2/manifest.json says why"))
+        self.assertEqual(os.listdir(os.path.join(renders, "teaser-batch-2")), ["manifest.json"])
+        r, last = self.batch(bad)
+        self.assertEqual((r.returncode, last), (1, "the batch's one row made no video. videos/teaser/renders/teaser-batch-3/manifest.json says why"))
+        r, last = self.batch("a.png", *[bad] * 12)
+        self.assertIn("12 of 13 rows made no video: rows 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more (", last)
+        r, last = self.batch("a.png", "b.png", fails=2)
+        self.assertEqual((r.returncode, last), (1, "none of the 2 rows made a video"), "a batch that never started")
+
+    def test_a_background_batch_with_a_failed_row_is_a_failed_job(self):
+        r, _ = self.batch("a.png", "missing.png", args=("--background",))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for _ in range(300):
+            r = self.cli("film", "render-status", "teaser")
+            if "still rendering" not in r.stdout:
+                break
+            time.sleep(0.1)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("failed (exit 1)", r.stdout)
+        self.assertTrue(r.stdout.strip().splitlines()[-1].startswith("1 of 2 rows made no video: row 1 ("), r.stdout)
 
     def test_what_a_killed_render_left_is_no_render(self):
         r = self.cli("film", "render", "teaser")

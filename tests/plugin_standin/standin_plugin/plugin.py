@@ -186,6 +186,8 @@ def rendered(path, info):
     os.makedirs(os.path.join(paths.ROOT, ".cache"), exist_ok=True)
     with open(os.path.join(paths.ROOT, ".cache", "standin-rendered.jsonl"), "a") as f:
         f.write(json.dumps({"path": path, "info": info, "pid": os.getpid()}) + "\n")
+    if os.environ.get("STANDIN_SAYS"):
+        print(os.environ["STANDIN_SAYS"])
     if os.environ.get("STANDIN_MARK"):
         with open(path, "rb") as f:
             data = f.read()

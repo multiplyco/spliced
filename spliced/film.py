@@ -3866,6 +3866,28 @@ def _moved(x, was, now):
     return now + x[len(was):] if isinstance(x, str) and (x == was or x.startswith(was + os.sep)) else x
 
 
+def _batch_rows(listed, batch):
+    """(how many rows a batch has, the names of the videos whose row didn't finish), from the manifest HyperFrames wrote, else from the
+    file of rows. A row that failed may have left a part of its video."""
+    of = lambda x: x.get("rows") if isinstance(x, dict) else x
+    rows = of(listed)
+    if not isinstance(rows, list):
+        rows = of(load_json(batch))
+        return (len(rows) if isinstance(rows, list) else 0), set()
+    return len(rows), {str(i) for i, r in enumerate(rows) if isinstance(r, dict) and r.get("status") not in (None, "completed")}
+
+
+def _batch_failed(rows, lost, made, folder, listed):
+    """How a batch that isn't whole ended, in a sentence."""
+    if not lost:
+        return f"render failed: {len(made)} of its videos were made, in {folder}/" if made else "render failed"
+    if not made:
+        return ("the batch's one row made no video" if rows == 1 else f"none of the {rows} rows made a video") + (f". {folder}/manifest.json says why" if listed else "")
+    some = ", ".join(map(str, lost[:10])) + (f" and {len(lost) - 10} more" if lost[10:] else "")
+    return (f"{len(lost)} of {rows} rows made no video: row{'s' if len(lost) > 1 else ''} {some} (counted from 0, as the videos are named). "
+            f"The other {len(made)} {'is' if len(made) == 1 else 'are'} in {folder}/" + (", with a manifest.json that says why" if listed else ""))
+
+
 def _scaled_down(out, size):
     """HyperFrames has no smaller render: the full one, scaled to size in its place."""
     print(f"$ (ffmpeg) scaling to {size['width']}x{size['height']}", flush=True)
@@ -4154,16 +4176,18 @@ def hf_render(a):
         with paths.room(os.path.join(folder, "manifest.json")) as new:
             whole = run(os.path.join(new, "{index}.mp4"))
             names = sorted(os.listdir(new))
-            made = [f for f in names if f.lower().endswith(VIDEO_EXT) and paths.settle(os.path.join(new, f), os.path.join(folder, f))]
             listed = load_json(os.path.join(new, "manifest.json")) if "manifest.json" in names else None
+            rows, failed = _batch_rows(listed, batch)
+            made = [f for f in names if f.lower().endswith(VIDEO_EXT) and os.path.splitext(f)[0] not in failed and paths.settle(os.path.join(new, f), os.path.join(folder, f))]
             if listed is not None:   # (it names each video where it was made)
                 write_json(os.path.join(folder, "manifest.json"), _moved(listed, new, folder))
-        if not whole:   # (the rows that did render are kept)
-            sys.exit("render failed" + (f": {len(made)} of its videos were made, in {rel(folder)}/" if made else "") + _why_full(folder))
         for f in made:   # each video of the batch, for the plug-ins that finish a render (plugins.rendered)
             stem = os.path.splitext(f)[0]
             _rendered(os.path.join(folder, f), a.slug, "hyperframes", v=None, label=None, span=span, sidecar=None,
                       batch=rel(folder), row=int(stem) if stem.isdigit() else None)
+        lost = [i for i in range(rows) if f"{i}.mp4" not in made]
+        if lost or not whole:   # (HyperFrames ends well when a row fails. The rows that did render are kept)
+            sys.exit(_batch_failed(rows, lost, made, rel(folder), listed is not None) + _why_full(folder))
         print(f"\n{rel(folder)}/  ({len(made)} video{'' if len(made) == 1 else 's'}, one per row; manifest.json says which row made which)")
         return
     with paths.room(out) as new:

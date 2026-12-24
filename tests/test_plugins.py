@@ -567,6 +567,21 @@ class Rendered(unittest.TestCase):
         self.assertEqual([(g["info"]["row"], g["info"]["batch"], os.path.basename(g["path"])) for g in got],
                          [(0, "videos/teaser/renders/teaser-batch-1", "0.mp4"), (1, "videos/teaser/renders/teaser-batch-1", "1.mp4")])
 
+    def test_a_batch_with_a_failed_row(self):
+        """The rows that worked are the plug-in's to finish all the same, and what it prints isn't the last word of the log."""
+        rows = os.path.join(os.path.dirname(self.root), "rows.json")
+        with open(rows, "w") as f:
+            json.dump([{"picture": "a.png"}, {"picture": "missing.png"}], f)
+        cli("--project", self.root, "film", "render", "teaser", "--batch", rows, "--background", **self.extra, STANDIN_SAYS="marked it")
+        for _ in range(300):
+            code, out, err = cli("--project", self.root, "film", "render-status", "teaser", **self.extra)
+            if "still rendering" not in out:
+                break
+            time.sleep(0.1)
+        self.assertEqual([g["info"]["row"] for g in self.seen()], [0])
+        self.assertIn("marked it", out)
+        self.assertTrue(out.strip().splitlines()[-1].startswith("1 of 2 rows made no video: row 1 ("), out)
+
     def test_a_background_render_is_told_once_by_the_process_that_rendered(self):
         code, out, err = cli("--project", self.root, "film", "render", "teaser", "--background", **self.extra)
         self.assertEqual(code, 0, out + err)

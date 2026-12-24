@@ -48,6 +48,14 @@ its path, is for Spliced on your own computer, where nothing changes.
 
 That holds wherever an import starts: in the app, with **Retry** on an earlier one, or when your AI asks for it.
 
+## The Mac app keeps answering while it makes a workspace
+2026-12-23
+*New Workspace no longer freezes the app when it takes a while.*
+
+The first workspace on a new Mac can take a few minutes, because Spliced may have to fetch Python first. The app used to stand still
+until that was done. Now its windows go on working, and a small panel says what it is making. If it can't be made, the app says why
+and leaves no empty folder behind.
+
 ## See whether a film's words fit every shape
 2026-12-23
 *One check lays a film out wide, square, portrait and tall, and names the words that don't fit.*

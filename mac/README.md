@@ -31,6 +31,8 @@ what a browser can't do.
 | File | What |
 | --- | --- |
 | `Sources/Spliced/AppDelegate.swift` | Launch, the menu bar, opening and making projects |
+| `Sources/Spliced/Gate.swift` | Which folders this copy opens: any, or what the engine lets in when its Info.plist says `SplicedKeepsProjects` |
+| `Sources/Spliced/Work.swift`, `Waiting.swift` | What the engine takes a moment for (that question, making a workspace), done beside the app's main thread with a limit, and the small panel that says so when it takes more than half a second |
 | `Sources/Spliced/Server.swift` | One project's server: starts `spliced --project <folder> open --no-open --port <n>`, or uses the one already running (`.cache/server.json`), and stops it with the window |
 | `Sources/Spliced/ProjectWindow.swift` | The window: the web view, the bridge the page calls (`SP.native` in `web/core.js`), folder drops, downloads |
 | `Sources/Spliced/Engine.swift` | Which `spliced` runs (built in, or the one on this Mac) and the environment it gets (the login shell's PATH: an app opened from the Dock gets a bare one) |

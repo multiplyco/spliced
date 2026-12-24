@@ -361,6 +361,127 @@ print(film.making("offer")["stage"])"""], env={**env, "PYTHONPATH": support.TOOL
         log.close()
 
 
+# In the page: how a colour of text stands against what is behind it (WCAG 2's contrast), every see-through layer laid over the next
+CONTRAST = """(els) => { const rgb = (c) => { const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.clearRect(0, 0, 1, 1); x.fillStyle = c; x.fillRect(0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+    const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).concat(1), lum = (c) => c.slice(0, 3).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+    return els.map((e) => { const layers = []; for (let n = e; n; n = n.parentElement) { const c = rgb(getComputedStyle(n).backgroundColor); if (c[3]) layers.push(c); if (c[3] === 1) break; }
+      const back = layers.reverse().reduce((under, c) => over(c, under), [255, 255, 255, 1]), a = lum(over(rgb(getComputedStyle(e).color), back)), b = lum(back); return +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2); }); }"""
+
+
+def a_film_in_the_smallest_window(browser, tmp, env):
+    """The film screen, New film and Export at 900 x 600, in dark and in light: the controls under a film that plays live
+    keep to their own room with any foldout open, Export's button is always there, words that are cut are said whole, and
+    a shape's warning can be read."""
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    root = os.path.join(tmp, "smallest")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    os.makedirs(os.path.join(root, "videos", "planned", "assets"))
+    shutil.copy(os.path.join(root, "remotion", "public", "films", "demo", "plate.png"), os.path.join(root, "videos", "planned", "assets", "plate.png"))
+    for f, seconds in (("bed.wav", 14), ("line.wav", 3)):
+        silence(os.path.join(root, "videos", "planned", "assets", f), seconds)
+    with open(os.path.join(root, "videos", "planned", "film.json"), "w") as f:
+        json.dump({**HAND_PLAN, "scenes": HAND_PLAN["scenes"][:3]}, f)
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "film", "compile", "planned"], capture_output=True, env=env, cwd=root, timeout=120)
+    port = free_port()
+    base = f"http://localhost:{port}"
+    log = open(os.path.join(tmp, "smallest.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 900, "height": 600})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    dark = lambda on: page.evaluate("on => { const d = document.documentElement; d.classList.toggle('dark', on); d.dataset.theme = on ? 'dark' : 'light' }", on)
+    contrast = lambda sel: page.evaluate("s => (" + CONTRAST + ")([...document.querySelectorAll(s)])", sel)
+    shot = lambda name: shots and page.screenshot(path=os.path.join(shots, f"smallest-{name}.png"))
+    said = 'in scene 2, "Order 1045" is 12 px below the clear area.'
+    look = {"shape": "square", "state": "warn", "count": 1, "said": said, "ask": "Fix the square one", "still": 0}
+    made = {"shape": "square", "file": "videos/planned/renders/shapes/planned-v1-square.mp4", "name": "planned-v1-square.mp4", "version": 1, "width": 1080, "height": 1080, "mtime": 1, "stale": False}
+    page.route("**/api/productions/planned/shapes", lambda r: r.fulfill(json={"look": look, "looked": {"square": look}}))
+    page.route("**/api/productions/planned", lambda r: (lambda a: r.fulfill(json={**a, "shapes": [{**made, "fit": {"count": 1, "said": said, "ask": "Fix"}}, {**made, "shape": "tall", "stale": True}]}))(r.fetch().json()))
+    try:
+        for _ in range(300):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(base + "/app/#/studio/planned")
+        page.wait_for_selector(".bx-live iframe", timeout=15000)
+        page.wait_for_selector('.fv-tr [data-a="play"]:not([disabled])', timeout=10000)
+        # every control under the film: its own words and signs inside it, and none on the next
+        row = """() => { const tr = document.querySelector('.fv-tr'), seen = [...tr.children].filter(e => e.getClientRects().length && !e.matches('.spacer')), at = (e) => e.getBoundingClientRect(), wrong = [];
+            seen.forEach((e, i) => { const r = at(e); let right = r.right; for (const n of e.childNodes) { const g = document.createRange(); g.selectNodeContents(n); const c = n.nodeType === 3 ? g.getBoundingClientRect() : at(n); if (c.width) right = Math.max(right, c.right); }
+              if (right > r.right + 1) wrong.push(`${e.dataset.a} is ${Math.round(r.width)} wide, what is in it ends ${Math.round(right - r.right)} past it`);
+              if (seen[i + 1] && right > at(seen[i + 1]).left + 1) wrong.push(`${e.dataset.a} runs over ${seen[i + 1].dataset.a}`); });
+            const last = at(seen[seen.length - 1]).right, room = at(document.querySelector('.fv-center')).right; if (last > room) wrong.push(`the row ends ${Math.round(last - room)} past its place`);
+            return [seen.map(e => e.dataset.a), wrong, document.querySelector('.fv-tr [data-a="ver"]').title]; }"""
+        for name in ("words", "notes", "versions"):
+            page.click(f'.fv-rail [data-f="{name}"]')
+            page.wait_for_timeout(500)
+            names, wrong, tip = page.evaluate(row)
+            check(f"with {name} open, the controls under a live film keep to their own room", "ver" in names and "more" in names and not wrong and "from its code" in tip, f"{names} {wrong} {tip}")
+            shot(f"live-{name}")
+        # and with more in the row: a loop, another speed, the time in frames
+        full = []
+        for press in (lambda: page.keyboard.press("l"), lambda: page.keyboard.press("ArrowUp"), lambda: page.keyboard.press("l"), lambda: page.click('.fv-tr [data-a="tc"]'), lambda: page.keyboard.press("ArrowDown")):
+            page.evaluate("() => document.activeElement?.blur()")
+            press()
+            page.wait_for_timeout(200)
+            names, wrong, _ = page.evaluate(row)
+            full.append([[n for n in names if n in ("loop", "speed1")], wrong])
+        check("and so with a loop, another speed or the time in frames", [x[0] for x in full] == [["loop"], ["speed1", "loop"], ["speed1"], ["speed1"], []] and not any(x[1] for x in full), str(full))
+        shot("live-frames")
+        page.click('.fv-tr [data-a="tc"]')
+        # (Versions is open: a shape's warning and its Out of date)
+        for on in (True, False):
+            dark(on)
+            page.wait_for_timeout(250)
+            c = contrast(".fv-shapes .xp-fit span, .fv-shapes .tag.old, .fv-shapes .xp-fit .i")
+            check(f"a shape's warning in Versions can be read in {'dark' if on else 'light'}", len(c) == 3 and min(c) >= 4.5, str(c))
+            shot(f"versions-{'dark' if on else 'light'}")
+        # Export, with a row of a plug-in's in it and a line that doesn't fit: its foot stays while the rows scroll
+        page.evaluate("""() => SP.slot('film.export', async () => ({ rows: [{ id: 'mark', label: 'Watermark', options: [{ id: 'a', label: 'With watermark', note: 'Free' }, { id: 'b', label: 'Clean', note: 'Paid plan' }] }] }))""")
+        page.click('#tabs-view [data-a="export"]')
+        page.wait_for_selector(".imp-scrim.xp.in .xp-shape")
+        page.click('.xp-shape[data-shape="square"]')
+        page.wait_for_selector(".xp-shape .warn")
+        page.wait_for_timeout(300)
+        foot = """() => { const b = document.querySelector('.xp [data-a="go"]'), r = b.getBoundingClientRect(), s = document.querySelector('.xp-sheet').getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            const x = document.querySelector('.xp [data-a="x"]').getBoundingClientRect(), last = [...document.querySelectorAll('.xp-card')].pop().getBoundingClientRect();
+            return { inside: r.bottom <= Math.min(s.bottom, innerHeight) && r.top >= s.top, on_top: b.contains(top), close: x.top >= s.top, last: last.bottom <= r.top, sheet: [s.top, s.bottom] }; }"""
+        scroll = lambda to: page.evaluate("to => { for (const e of document.querySelectorAll('.xp-sheet, .xp-sheet *')) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = to }", to)
+        top = page.evaluate(foot)
+        shot("export-dark")
+        scroll(9999)
+        end = page.evaluate(foot)
+        check("Export's button and its close are in the window, over whatever scrolls", top["inside"] and top["on_top"] and top["close"] and end["inside"] and end["on_top"] and end["close"], f"{top} {end}")
+        check("and its last row can be scrolled clear of the button", end["last"], str(end))
+        page.evaluate("() => document.querySelectorAll('.xp-card:not(.xp-shape)')[0].click()")
+        held = page.evaluate("() => { const r = document.querySelector('.xp-rows'); return [r.scrollTop, r.scrollHeight - r.clientHeight] }")
+        check("a choice made further down doesn't jump back to the top", held[1] > 20 and held[0] > 0, str(held))
+        scroll(0)
+        for on in (True, False):
+            dark(on)
+            page.wait_for_timeout(250)
+            c = contrast(".xp .xp-shape .warn, .xp .xp-fit span, .xp .xp-fit .i")
+            check(f"\"1 line doesn't fit\" in Export can be read in {'dark' if on else 'light'}", len(c) == 3 and min(c) >= 4.5, str(c))
+        shot("export-light")
+        dark(True)
+        page.keyboard.press("Escape")
+        # a new film: what is cut beside it is whole, or its tip says it
+        page.evaluate("() => { location.hash = '#/new' }")
+        page.wait_for_selector(".sk-screen .fv-cap-t")
+        page.wait_for_timeout(500)
+        cut = page.evaluate("""() => [...document.querySelectorAll('.sk-screen .fv-cap-t > span > *')].map(e => [e.textContent, e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().height <= e.closest('.fv-cap').clientHeight, e.title || e.dataset.tip || ''])""")
+        check("a new film's \"No reference yet\" is whole, or its tip says it", cut and cut[0][0] == "No reference yet" and all(whole or tip == text for text, whole, tip in cut), str(cut))
+        shot("new-film")
+        check("no errors in the smallest window", not errs, "; ".join(errs[:3]))
+    finally:
+        server.terminate()
+        log.close()
+        page.close()
+
+
 def undo_on_a_hosted_one(browser, tmp, env):
     """Hosted, a change carries the person's name. What they deleted themselves keeps its Undo, and is never told to them
     as somebody else's change; what another person deletes still is."""
@@ -4523,6 +4644,7 @@ def main():
                 log3.close()
             family(browser, tmp, env)
             in_a_small_window(browser, tmp, env)
+            a_film_in_the_smallest_window(browser, tmp, env)
             undo_on_a_hosted_one(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
             films_in_every_shape(browser, tmp, env)

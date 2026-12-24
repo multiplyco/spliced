@@ -16,12 +16,14 @@
     if (e.ownerSVGElement) { const m = e.getScreenCTM(); scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)); }
     return { opacity: getComputedStyle(e).visibility === "visible" ? opacity : 0, scale };
   };
-  const ids = (e) => { const out = []; up(e, (n) => { const id = n.getAttribute("data-composition-id"); if (id) out.push(id); }); return out; };
+  const PLAN = "section.scene[data-scene]";   // a scene of a film made from a plan, which has no page of its own (hf.py)
+  const named = (n) => n.getAttribute("data-composition-id") || (n.matches(PLAN) ? n.getAttribute("data-scene") : "");
+  const ids = (e) => { const out = []; up(e, (n) => { const id = named(n); if (id) out.push(id); }); return out; };
   const path = (e) => { const out = []; for (let n = e; n.parentElement; n = n.parentElement) out.push([...n.parentElement.children].indexOf(n)); return out.join("."); };
   const measure = () => {
     // scenes: every scene in the page, with how many lines of text it holds, on screen or not; gone: how many of them aren't all there now
     const frame = window.Spliced.frame(), blocks = new Map(), scenes = {}, gone = {};
-    for (const e of document.querySelectorAll("[data-composition-id]")) scenes[e.getAttribute("data-composition-id")] = 0;
+    for (const e of document.querySelectorAll("[data-composition-id], " + PLAN)) scenes[named(e)] = 0;
     for (const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); w.nextNode();) {
       const t = w.currentNode, e = t.parentElement;
       if (!t.data.trim() || SKIP.test(e.tagName) || e.closest(LET)) continue;
@@ -45,7 +47,7 @@
       if (!left.length) continue;
       if (opacity >= 0.98 && left.some((r) => r.r > 1 && r.b > 1 && r.l < frame.w - 1 && r.t < frame.h - 1)) for (const id of new Set(inside)) gone[id]--;
       let block = e;
-      while (block.parentElement && !block.hasAttribute("data-composition-id") && INLINE.test(getComputedStyle(block).display)) block = block.parentElement;
+      while (block.parentElement && !named(block) && INLINE.test(getComputedStyle(block).display)) block = block.parentElement;
       const b = blocks.get(block) || { scenes: inside, key: path(block), opacity: 1, words: "", size: Infinity, l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
       b.words += (b.words && (e !== block || /^\s/.test(t.data)) ? " " : "") + t.data.trim();
       b.opacity = Math.min(b.opacity, opacity);

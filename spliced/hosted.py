@@ -85,6 +85,8 @@ def origin(url):
 OFF = {
     "/api/pick-folder": "There is no folder picker here: Spliced is hosted, not on your computer",
     "/api/reveal": "There is no Finder here: Spliced is hosted, not on your computer",
+    "/api/folder/look": "A folder is brought in on your own computer: here, add files or paste links",
+    "/api/folder/import": "A folder is brought in on your own computer: here, add files or paste links",
     "/api/projects/new": "Workspaces are made by the host here, not from the app",
     "/api/projects/open": "Workspaces are opened by the host here, not from the app",
     "/api/connect": "Chat apps connect to hosted Spliced through the host, not from here",
@@ -92,6 +94,17 @@ OFF = {
     "/api/limits": "What an AI may do here is set by the host, not from the app",
     "/api/link-signin": "A browser's sign-in can't be borrowed here: Spliced is hosted, not on your computer",
 }
+
+
+class Off(ValueError):
+    """What a hosted engine doesn't do, in a sentence for the person."""
+
+
+def links_refusal(urls):
+    """(status, answer) for references to add that aren't all web links, asked of a hosted engine, or None. A file on this machine is
+    a person's own only on their own computer. A link is what add_reference.add takes for one, to the letter."""
+    if on() and not all(re.match(r"https?://", str(u).strip()) for u in urls):
+        return 403, {"error": "Only web links can be added here, starting with http:// or https://. Add a file of yours by choosing or dropping it", "hosted": True}
 
 
 # Service keys: the host puts them in the environment (apikeys.value), so the app and the command line don't write them

@@ -425,6 +425,20 @@ class Server(unittest.TestCase):
         self.assertEqual(json.loads(self.req("GET", "/api/imports")[2])["jobs"], [])
         self.assertEqual(self.req("POST", "/api/folder/import", body={"folder": demo}, headers={"Origin": "http://evil.test"})[0], 403, "another site's page can't make the app read a folder")
 
+    def test_a_reference_can_be_a_file_of_this_computer(self):
+        film = os.path.join(self.root, "one.mp4")   # (hosted, only a web link: test_hosted.py)
+        with support.no_import_worker(self.root):
+            code, _, body = self.req("POST", "/api/imports", body={"urls": [film], "breakdown": False})
+            self.assertEqual((code, [j["src"] for j in json.loads(body)["jobs"]]), (200, [film]))
+
+    def test_a_stored_file_and_folder_can_be_tried_again(self):
+        with support.no_import_worker(self.root):   # (hosted, neither: test_hosted.py)
+            for jid, more in (("aaa111", {"src": "/films/one.mp4"}), ("bbb222", {"src": support.FIXTURE, "type": "folder"})):
+                with open(os.path.join(self.root, ".cache", "imports", jid + ".json"), "w") as f:
+                    json.dump({"id": jid, "slug": None, "breakdown": False, "status": "failed", "created": "2026-12-01T10:00:00", "steps": {}, "log": [], **more}, f)
+                code, _, body = self.req("POST", f"/api/imports/{jid}/retry", body={})
+                self.assertEqual((code, [j["src"] for j in json.loads(body)["jobs"]]), (200, [more["src"]]))
+
     def test_a_link_to_upload_must_be_a_web_link(self):
         for url in ("file:///etc/hosts", "FILE:///etc/hosts", "ftp://example.com/a.png", "/etc/hosts", ""):
             code, _, body = self.req("POST", "/api/uploads/url", body={"url": url})

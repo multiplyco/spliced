@@ -39,6 +39,15 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Hosted workspaces take references as links and files
+2026-12-23
+*On hosted workspaces, importing from a folder on the machine is off.*
+
+A workspace that runs on a server takes references as web links, or as files you choose or drop. Bringing in a whole folder, or a file by
+its path, is for Spliced on your own computer, where nothing changes.
+
+That holds wherever an import starts: in the app, with **Retry** on an earlier one, or when your AI asks for it.
+
 ## The Mac app keeps answering while it makes a workspace
 2026-12-23
 *New Workspace no longer freezes the app when it takes a while.*

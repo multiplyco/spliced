@@ -26,6 +26,59 @@ open(os.path.join(d, "STORYBOARD.md"), "a").write("\\n## Frame 2: More (composit
 print(json.dumps([[x["stage"], x["n"], x["m"]] for x in seen]))""")
         self.assertEqual(got, [["waiting", 0, 0], ["planning", 0, 0], ["planning", 0, 1], ["ready", 1, 1], ["building", 2, 2]])
 
+    def test_a_scene_is_built_from_the_films_own_files_only(self):
+        """A page that names a file outside the film: that scene isn't built, and the file is neither looked for nor opened."""
+        got = self.py("""
+import sys
+d = os.path.join(film.VIDEOS_DIR, "offer")
+hfkit.write(d, {}, fmt="1280x720")
+page = os.path.join(d, "index.html")
+was = open(page).read()
+out = os.path.join(os.path.dirname(film.ROOT), "outside", "there.html")
+os.makedirs(os.path.dirname(out)); open(out, "w").write("<p>there</p>")
+own = os.path.join(d, "compositions", "open.html"); open(own, "a").write("<!-- written -->")
+opened, asked = [], []
+sys.addaudithook(lambda e, a: e == "open" and opened.append(str(a[0])))
+isfile = os.path.isfile
+os.path.isfile = lambda p: (asked.append(os.path.normpath(str(p))), isfile(p))[1]
+seen = []
+for src in ("compositions/open.html", out, "../../../outside/there.html", "compositions/../../../../outside/there.html", "../offer-2/there.html"):
+    new = was.replace('"compositions/open.html"', '"' + src + '"')
+    assert src in new
+    open(page, "w").write(new)
+    x = film.making("offer")
+    seen.append([x["stage"], [s["built"] for s in x["scenes"]]])
+print(json.dumps([seen, [p for p in opened + asked if "there.html" in p]]))""")
+        self.assertEqual(got, [[["ready", [True]]] + [["planning", [False]]] * 4, []])
+
+    def test_a_scene_too_big_to_read_is_not_read_whole(self):
+        got = self.py("""
+import readfile
+d = os.path.join(film.VIDEOS_DIR, "offer")
+hfkit.write(d, {}, fmt="1280x720")
+with open(os.path.join(d, "compositions", "open.html"), "a") as f:
+    f.truncate(readfile.MOST + 1)
+real, whole = readfile.read_bytes, []
+def read(p, *a, **k):
+    try:
+        return real(p, *a, **k)
+    except ValueError:
+        whole.append(os.path.basename(p)); raise
+readfile.read_bytes = read
+own = os.path.join(d, "compositions", "open.html")
+print(json.dumps([film._untouched_starter(own, "open"), whole]))""")
+        self.assertEqual(got, [False, ["open.html"]])   # (it isn't the kit's starting scene, so somebody wrote it)
+
+    def test_a_films_name_has_no_line_break(self):
+        got = self.py("""
+def ask(f, n):
+    try:
+        f(n); return "taken"
+    except KeyError:
+        return "refused"
+print(json.dumps([ask(f, n) for f in (film.making, film.hf_dir) for n in ("demo\\n", "de\\nmo")]))""")
+        self.assertEqual(got, ["refused"] * 4)
+
     def test_how_a_render_ended_is_written_whole(self):
         """Asked at that moment, the job is as it was or as it ended, never an empty file (which reads as: nothing was started)."""
         import film

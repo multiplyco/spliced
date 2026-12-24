@@ -565,8 +565,8 @@ function paintTransport() {
   const tr = $(".fv-tr"); if (!tr || !P) return;
   const kk = (id) => KB.get(id).map(KB.label).join(" or ");
   const stale = staleWhy(R);
-  const versionChip = R ? (R.live ? (isCut() ? `<button class="fv-chip" data-a="ver" title="On screen: the film as it is cut now, each scene's chosen take. Open Versions">${icon("film")}Cut</button>`
-    : `<button class="fv-chip" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}Live</button>`)
+  const versionChip = R ? (R.live ? (isCut() ? `<button class="fv-chip live" data-a="ver" title="On screen: the film as it is cut now, each scene's chosen take. Open Versions">${icon("film")}<span>Cut</span></button>`
+    : `<button class="fv-chip live" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}<span>Live</span></button>`)
     : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}">${stale ? icon("triangle-alert") : ""}<span>${esc(short(R))}${stale ? "<span class=\"fv-late\"> · out of date</span>" : ""}</span></button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
   tr.innerHTML = `<button class="icon-btn ghost sm sq" data-a="play" title="Play (${kk("fvPlay")})" ${vid ? "" : "disabled"}>${icon(vid && !vid.paused ? "pause" : "play")}</button>
     <span class="fv-tc tc" data-a="tc" title="Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>

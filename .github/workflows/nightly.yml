@@ -86,6 +86,7 @@ jobs:
     if: ${{ always() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    concurrency: night-issue   # (one at a time, whichever workflow: they share the issue)
     permissions:   # (this job's alone: it never runs for a pull request)
       contents: read
       issues: write

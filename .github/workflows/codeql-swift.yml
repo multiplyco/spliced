@@ -1,7 +1,7 @@
 name: codeql swift
 # GitHub's code scanning of the Mac app's Swift, about 15 minutes on a Mac: main every Monday when mac/ changed since the last green scan,
 # before a release when it did (README.md, "How Spliced is published"), and a pull request with the label run-swift or run-all.
-# In place of CodeQL's default setup, which can't leave a language out of some runs: while that is on, GitHub refuses these results.
+# In place of CodeQL's default setup, which can't leave a language out of some runs and has to stay off: with it on, GitHub refuses these results.
 on:
   schedule:
     - cron: "53 4 * * 1"
@@ -59,3 +59,21 @@ jobs:
       - uses: github/codeql-action/analyze@v4
         with:
           category: /language:swift
+  tell:
+    name: Say it in an issue
+    needs: [look, analyze]
+    if: ${{ always() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: night-issue   # (one at a time, whichever workflow: they share the issue)
+    permissions:   # (this job's alone: it never runs for a pull request)
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/night_issue.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs) }}

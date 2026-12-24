@@ -173,6 +173,10 @@ class Workflows(unittest.TestCase):
         self.assertIn("        if: env.FULL == 'true'\n        run: scripts/check.sh browser\n", jobs(workflow("ci.yml"))["tests"])
         self.assertIn("(" + theirs + ")", workflow("codeql.yml"))
 
+    def test_the_browsers_lines_show_as_they_come(self):
+        with open(os.path.join(REPO, "scripts", "check.sh"), encoding="utf-8") as f:
+            self.assertIn("\n  PYTHONUNBUFFERED=1 uv run tests/smoke.py ", f.read())
+
     def test_a_label_runs_what_it_names(self):
         for n, labels in (("nightly.yml", ["run-browser", "run-mac", "run-all"]), ("codeql.yml", ["run-codeql", "run-all"]), ("codeql-swift.yml", ["run-swift", "run-all"])):
             with self.subTest(n):
@@ -198,13 +202,23 @@ class Workflows(unittest.TestCase):
             self.assertIn(f"    if: ${{{{ !cancelled() && needs.look.result != 'skipped' && needs.look.outputs.{part} != 'no' }}}}\n", night[job])
 
     def test_a_red_night_is_said_in_an_issue(self):
-        text = workflow("nightly.yml")
-        night = jobs(text)
-        self.assertEqual({job: re.search(r"(?m)^    name: (.+)$", night[job]).group(1) for job in night if job != "tell"}, night_issue.JOBS)
-        self.assertIn(f"    needs: [{', '.join(night_issue.JOBS)}]\n    if: ${{{{ always() && github.event_name == 'schedule' }}}}\n", night["tell"])
-        self.assertIn("      issues: write\n", night["tell"])
+        files = {"nightly.yml": "nightly", "codeql.yml": "codeql", "codeql-swift.yml": "codeql swift"}
+        self.assertEqual(list(files.values()), list(night_issue.JOBS))
+        for n, name in files.items():
+            with self.subTest(n):
+                text = workflow(n)
+                self.assertTrue(text.startswith(f"name: {name}\n"), "the name the script is given (GITHUB_WORKFLOW)")
+                every = jobs(text)
+                said = {job: re.search(r"(?m)^    name: (.+)$", every[job]).group(1) for job in every if job != "tell"}
+                if n == "codeql.yml":   # (one job for three languages: GitHub gives one result for them)
+                    self.assertEqual((list(said), "[actions, javascript-typescript, python]" in text), (["analyze"], True))
+                else:
+                    self.assertEqual(said, night_issue.JOBS[name])
+                self.assertIn(f"    needs: [{', '.join(night_issue.JOBS[name])}]\n    if: ${{{{ always() && github.event_name == 'schedule' }}}}\n", every["tell"])
+                self.assertIn("    concurrency: night-issue ", every["tell"])
+                self.assertIn("      issues: write\n", every["tell"])
         writes = {n: len(re.findall(r"issues: write", workflow(n))) for n in os.listdir(FLOWS)}
-        self.assertEqual({n: c for n, c in writes.items() if c}, {"nightly.yml": 1, "chrome.yml": 1}, "no job a pull request can start")
+        self.assertEqual({n: c for n, c in writes.items() if c}, {**dict.fromkeys(files, 1), "chrome.yml": 1}, "no job a pull request can start")
 
     def test_the_mac_is_used_only_where_it_is_asked_for(self):
         on = {(n, job) for n in os.listdir(FLOWS) for job, text in jobs(workflow(n)).items() if "runs-on: macos" in text}
@@ -219,43 +233,75 @@ class Workflows(unittest.TestCase):
 
 
 class ANightsIssue(unittest.TestCase):
-    """scripts/night_issue.py, against a GitHub made here."""
+    """scripts/night_issue.py, against a GitHub made here that keeps its issues."""
 
-    def night(self, issues, **results):
-        needs = {job: {"result": results.get(job.replace("-", "_"), "success"), "outputs": {}} for job in night_issue.JOBS}
+    def setUp(self):
+        self.issues = [{"number": 1, "body": None}, {"number": 2, "body": "another"}, {"number": 3, "body": night_issue.MARKER, "pull_request": {}}]
+
+    def run_(self, workflow="nightly", **results):
+        """One scheduled run with these results (the rest passed): what it sent."""
+        needs = {job: {"result": results.get(job.replace("-", "_"), "success"), "outputs": {}} for job in night_issue.JOBS[workflow]}
         sent = []
 
         def api(method, path, payload, token, repo):
             self.assertEqual((token, repo), ("t", "acme/films"))
             if method == "GET":
-                return issues
+                return [i for i in self.issues if i.get("state") != "closed"]
             sent.append((method, path, payload))
+            if path == "issues":
+                self.issues.append({"number": max(i["number"] for i in self.issues) + 1, **payload})
+            elif method == "PATCH":
+                next(i for i in self.issues if path == f"issues/{i['number']}").update(payload)
         with contextlib.redirect_stdout(io.StringIO()):
-            night_issue.main({"GITHUB_REPOSITORY": "acme/films", "GITHUB_TOKEN": "t", "GITHUB_RUN_ID": "7", "RESULTS": json.dumps(needs)}, api)
+            night_issue.main({"GITHUB_REPOSITORY": "acme/films", "GITHUB_TOKEN": "t", "GITHUB_RUN_ID": "7", "GITHUB_WORKFLOW": workflow, "RESULTS": json.dumps(needs)}, api)
         return sent
 
     def test_what_counts_as_red(self):
-        for results, failed in (({}, []), ({"unit": "skipped", "browser": "skipped", "mac_app": "skipped"}, []), ({"unit": "failure"}, ["Unit tests"]),
-                                ({"mac_app": "cancelled"}, ["The Mac app"]), ({"look": "failure"}, ["What to check"]), ({"look": "skipped"}, ["What to check"])):
-            with self.subTest(results):
-                self.assertEqual(night_issue.red({j: {"result": results.get(j.replace("-", "_"), "success")} for j in night_issue.JOBS}), failed)
-        self.assertEqual(night_issue.red({}), list(night_issue.JOBS.values()), "nothing said is not green")
+        for workflow, results, failed in (("nightly", {}, []), ("nightly", {"unit": "skipped", "browser": "skipped", "mac-app": "skipped"}, []),
+                                          ("nightly", {"unit": "failure"}, ["Unit tests"]), ("nightly", {"mac-app": "cancelled"}, ["The Mac app"]),
+                                          ("nightly", {"look": "failure"}, ["What to check"]), ("nightly", {"look": "skipped"}, ["What to check"]),
+                                          ("codeql", {"analyze": "skipped"}, list(night_issue.JOBS["codeql"].values())),
+                                          ("codeql swift", {"analyze": "skipped"}, []), ("codeql swift", {"analyze": "failure"}, ["Analyze (swift)"])):
+            with self.subTest(workflow=workflow, results=results):
+                self.assertEqual(night_issue.red(workflow, {j: {"result": results.get(j, "success")} for j in night_issue.JOBS[workflow]}), failed)
+        for workflow, all_ in night_issue.JOBS.items():
+            self.assertEqual(night_issue.red(workflow, {}), list(all_.values()), "nothing said is not green")
 
     def test_one_issue_from_red_to_green(self):
-        self.assertEqual(self.night([]), [], "green, and no issue")
-        [(method, path, new)] = self.night([], browser="failure")
+        self.assertEqual(self.run_(), [], "green, and no issue")
+        [(method, path, new)] = self.run_(browser="failure")
         self.assertEqual((method, path, new["title"]), ("POST", "issues", night_issue.TITLE))
         self.assertIn("- The app in a real browser\n", new["body"])
         self.assertIn("https://github.com/acme/films/actions/runs/7", new["body"])
         self.assertNotIn("Unit tests", new["body"])
-        others = [{"number": 1, "body": None}, {"number": 2, "body": "another"}, {"number": 3, "body": night_issue.MARKER, "pull_request": {}}]
-        ours = [*others, {"number": 9, "body": new["body"]}, {"number": 5, "body": new["body"].replace("\n", "\r\n")}]
-        self.assertEqual([s[:2] for s in self.night(others, browser="failure")], [("POST", "issues")])
-        self.assertEqual([s[:2] for s in self.night(ours, browser="failure")], [("PATCH", "issues/5")], "the same parts: no comment")
-        self.assertEqual([s[:2] for s in self.night(ours, unit="failure")], [("PATCH", "issues/5"), ("POST", "issues/5/comments")])
-        done = self.night(ours)
-        self.assertEqual([s[:2] for s in done], [("POST", "issues/5/comments"), ("PATCH", "issues/5")])
-        self.assertEqual(done[1][2]["state"], "closed")
+        self.issues.append({"number": 9, "body": new["body"]})   # (a second one: the oldest is the one)
+        self.issues[3]["body"] = new["body"].replace("\n", "\r\n")
+        self.assertEqual([s[:2] for s in self.run_(browser="failure")], [("PATCH", "issues/4")], "the same parts: no comment")
+        self.assertEqual([s[:2] for s in self.run_(unit="failure")], [("PATCH", "issues/4"), ("POST", "issues/4/comments")])
+        done = self.run_()
+        self.assertEqual([s[:2] for s in done], [("POST", "issues/4/comments"), ("PATCH", "issues/4")])
+        self.assertEqual(self.issues[3]["state"], "closed")
+
+    def test_the_tests_and_the_scans_share_it(self):
+        self.run_(unit="failure")
+        self.assertEqual([s[:2] for s in self.run_("codeql", analyze="failure")], [("PATCH", "issues/4"), ("POST", "issues/4/comments")])
+        self.assertEqual(self.run_("codeql swift"), [], "a green one with nothing in it says nothing")
+        self.assertEqual(len(self.issues), 4)
+        self.assertEqual(list(night_issue.parts(self.issues[3]["body"])), ["nightly", "codeql"])
+        self.run_()
+        self.assertEqual((self.issues[3].get("state"), list(night_issue.parts(self.issues[3]["body"]))), (None, ["codeql"]), "a green night leaves the scan's part")
+        self.run_("codeql")
+        self.assertEqual(self.issues[3]["state"], "closed")
+
+    def test_an_issue_somebody_rewrote_is_not_closed_by_a_scan(self):
+        self.issues.append({"number": 4, "body": night_issue.MARKER + "\nWhat failed:\n\n- Unit tests\n"})
+        self.assertEqual(self.run_("codeql"), [])
+        self.run_("codeql", analyze="failure")
+        self.assertIn("- Unit tests", night_issue.parts(self.issues[3]["body"])["nightly"])
+        self.run_("codeql")
+        self.assertIsNone(self.issues[3].get("state"))
+        self.run_()
+        self.assertEqual(self.issues[3]["state"], "closed")
 
 
 class Parallel(unittest.TestCase):

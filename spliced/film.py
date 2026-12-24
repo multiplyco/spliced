@@ -372,7 +372,7 @@ def hf_dirs():
     return out
 
 
-SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")   # \Z, not $: "demo\n" is no film
 
 
 def hf_dir(slug):
@@ -1548,9 +1548,8 @@ def rendering(slug):
 def _untouched_starter(path, beat_id):
     """Is this composition still the one `film kit` put there, with nothing written into it?"""
     try:
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
-    except OSError:
+        text = paths.read_text(path)
+    except (OSError, ValueError):
         return False
     size = re.search(r'data-width="(\d+)" data-height="(\d+)"', text)
     h1, line = (re.search(rf'"{re.escape(beat_id)}\.{k}", ("(?:[^"\\]|\\.)*")\);', text) for k in ("title", "line"))
@@ -1598,8 +1597,8 @@ def making(slug, p=None):
         spec = os.path.isfile(os.path.join(d, "film.json"))
         written = {}
         for b in beats:
-            src = os.path.join(d, str(b.get("src") or "").split("#")[0])
-            written[b["id"]] = os.path.isfile(src) and (spec or not _untouched_starter(src, b["id"]))
+            src = os.path.normpath(os.path.join(d, str(b.get("src") or "").split("#")[0]))   # (the page names it: only a file of the film counts)
+            written[b["id"]] = src.startswith(os.path.normpath(d) + os.sep) and os.path.isfile(src) and (spec or not _untouched_starter(src, b["id"]))
         scenes = [{"n": b["n"], "id": b["id"], "title": b["title"], "built": written[b["id"]]} for b in beats]
         for fr in hf_frames(md)[len(beats):] if not spec else []:   # planned, with no host in the page yet
             sid = os.path.splitext(os.path.basename(fr["src"] or f"scene-{fr['n']}"))[0]

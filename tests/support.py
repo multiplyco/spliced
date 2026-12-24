@@ -1,5 +1,5 @@
 """Shared by the tests: where things are, and a throwaway copy of the fixture project."""
-import atexit, hashlib, os, re, shlex, shutil, sys, tempfile
+import atexit, contextlib, hashlib, os, re, shlex, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -153,6 +153,19 @@ def fake_npm(bin_dir):
         f.write(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(npm + '.py')} \"$@\"\n")
     os.chmod(npm, 0o755)
     return npm
+
+
+@contextlib.contextmanager
+def no_import_worker(root):
+    """What a request queues stays queued: importer.py takes this process for its worker. The jobs are gone again after."""
+    jobs = os.path.join(root, ".cache", "imports")
+    os.makedirs(jobs, exist_ok=True)
+    with open(os.path.join(jobs, "worker.pid"), "w") as f:
+        f.write(str(os.getpid()))
+    try:
+        yield
+    finally:
+        shutil.rmtree(jobs)
 
 
 def next_import(ask, timeout=300):

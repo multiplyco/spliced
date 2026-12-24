@@ -45,6 +45,15 @@ Collections: gather scenes into mood boards
 
 When you upload a picture by its link or read a website into a profile, a page on the public web can no longer send Spliced on to an address on your own network. An address you give yourself still works, your own `localhost` too. A link that is passed on more than five times is given up on. On hosted workspaces only public web addresses are opened, and a website is read without screenshots.
 
+## Hosted workspaces take references as links and files
+2026-12-23
+*On hosted workspaces, importing from a folder on the machine is off.*
+
+A workspace that runs on a server takes references as web links, or as files you choose or drop. Bringing in a whole folder, or a file by
+its path, is for Spliced on your own computer, where nothing changes.
+
+That holds wherever an import starts: in the app, with **Retry** on an earlier one, or when your AI asks for it.
+
 ## The Mac app keeps answering while it makes a workspace
 2026-12-23
 *New Workspace no longer freezes the app when it takes a while.*

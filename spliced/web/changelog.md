@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Export one film in several shapes
 Update a project's packages from the app
 What your AI may do is your choice
 Change a film's colours and typefaces yourself
@@ -38,6 +39,20 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Export one film in several shapes
+2026-12-24
+*Tick wide, tall, square or portrait, and get a file of each from the same film.*
+
+![The Export sheet with three shapes ticked](changelog/export-shapes.jpg)
+
+**Export** now asks which shapes you want. It stays one film: each shape is laid out from it and rendered when you ask, with no AI
+and nothing to keep in step. When you tick a shape, Spliced checks that the words fit, names a line that doesn't, and gives you a
+request for your AI. You can export it all the same. The files are listed under **Versions**, marked **Out of date** when the
+film changes.
+
+It works for films made from a plan and for films written as code to fit every shape. An older film written as code gets a request that
+has your AI make it fit, once. Remotion films and films made of clips keep their own shape for now.
 
 ## Hosted workspaces take references as links and files
 2026-12-23

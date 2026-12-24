@@ -779,6 +779,29 @@ html:not(.dark) .menu-head.warn { color: #B07400; }
 .xp-card.locked b, .xp-card.locked img { opacity: 0.55; }
 .xp-cards.wide .xp-card { flex-direction: row; justify-content: flex-start; gap: 14px; text-align: left; }
 .xp-card img { width: 96px; height: 60px; object-fit: cover; border-radius: 6px; }
+.xp-shapes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.xp-shape { gap: 4px; padding: 12px 8px; }
+.xp-pic { display: grid; place-items: center; width: 100%; height: 92px; margin-bottom: 6px; }
+.xp-shape .xp-pic > * { display: block; width: auto; height: auto; max-width: 100%; max-height: 92px; border-radius: 5px; box-shadow: 0 0 0 1px var(--border-strong); object-fit: cover; }
+.xp-shape .xp-pic > i { height: 92px; }
+.xp-shape .xp-pic > i[style*="1920/1080"] { width: 100%; height: auto; }
+.xp-tick { position: absolute; top: 8px; left: 8px; z-index: 1; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; background: var(--splice-bg-hover); box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
+.xp-shape.on .xp-tick { background: var(--splice-accent); box-shadow: none; color: #0b0b0b; }
+.xp-tick .i { width: 12px; height: 12px; stroke-width: 3; }
+.xp-shape.off { cursor: default; }
+.xp-shape.off .xp-tick, .xp-shape.off .xp-pic, .xp-shape.off b { opacity: 0.4; }
+.xp-card span.warn { color: var(--splice-warning); }
+.xp-fit { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--muted-foreground); }
+.xp-fit .i { flex: none; width: 13px; height: 13px; color: var(--splice-warning); transform: translateY(2px); }
+.xp-fit span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.xp-fit button { flex: none; color: var(--foreground); text-decoration: underline; }
+.fv-shapes { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 12.5px; }
+.fv-shapes.alone { padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.fv-shape { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fv-shape > i { flex: none; height: 15px; max-width: 22px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
+.fv-shape .dim { white-space: nowrap; }
+.fv-shape .spacer { flex: 1; }
+.fv-ver .tag.old, .fv-shape .tag.old { font-size: 10.5px; padding: 1px 6px; border-radius: 9px; color: var(--splice-warning); background: rgb(255 176 32 / 0.08); white-space: nowrap; }
 .xp-t { display: flex; flex-direction: column; gap: 4px; }
 .xp-mark { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; color: var(--muted-foreground); }
 .xp-mark .i { width: 12px; height: 12px; }

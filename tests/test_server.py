@@ -48,6 +48,27 @@ class Server(unittest.TestCase):
     def state(self):
         return json.loads(self.req("GET", "/api/state")[2])
 
+    def test_the_shapes_of_a_film(self):
+        """Export's Shapes: a shape a film can't have, or that isn't one, is a sentence and starts nothing (reshape.py)."""
+        info = json.loads(self.req("GET", "/api/productions/demo/export")[2])
+        self.assertEqual([(s["id"], s["can"]) for s in info["shapes"]["shapes"]], [("wide", True), ("tall", False), ("square", False), ("portrait", False)])
+        ask = lambda path, body: (lambda r: (r[0], json.loads(r[2]).get("error", "")))(self.req("POST", f"/api/productions/{path}", body, {"Origin": f"http://localhost:{self.port}", "Content-Type": "application/json"}))
+        self.assertEqual(ask("demo/shapes", {"shape": "tall"})[0], 400)
+        self.assertIn("Remotion", ask("demo/shapes", {"shape": "tall"})[1])
+        for bad in ("round", ["tall"], {"a": 1}, None, 3, "../tall"):
+            self.assertEqual(ask("demo/shapes", {"shape": bad}), (400, "a shape is one of wide, tall, square, portrait"), bad)
+        self.assertEqual(ask("nothing/shapes", {"shape": "tall"})[0], 404)
+        for bad in ("tall", [["tall"]], [3], ["tall"], ["wide", "--batch"], {"tall": 1}):
+            self.assertEqual(ask("demo/render", {"shapes": bad})[0], 400, bad)
+        self.assertIsNone(json.loads(self.req("GET", "/api/productions/demo/render")[2])["job"], "nothing was started")
+        for at in ("demo/shapes/tall.jpg", "demo/shapes/round.jpg", "../shapes/tall.jpg"):
+            self.assertEqual(self.req("GET", f"/api/productions/{at}")[0], 404)
+        os.makedirs(os.path.join(self.root, ".cache", "shapes"), exist_ok=True)
+        with open(os.path.join(self.root, ".cache", "shapes", "demo-tall.jpg"), "wb") as f:
+            f.write(b"a still")
+        code, head, body = self.req("GET", "/api/productions/demo/shapes/tall.jpg?v=1")
+        self.assertEqual((code, head["content-type"], body), (200, "image/jpeg", b"a still"))
+
     def test_an_edit_never_saves_over_boards_that_cannot_be_read(self):
         at = os.path.join(self.root, "library", "state.json")
         with open(at, "rb") as f:

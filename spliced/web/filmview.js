@@ -1724,9 +1724,11 @@ async function restore(r, b) {
   } catch (e) { toast(`Couldn't leave the note: ${e.message}`); }
 }
 const restorable = (r) => !r.live && (canLive() || r !== P.renders[0]);
+const lines = (n) => `${n} line${n === 1 ? " doesn't" : "s don't"} fit`;
 function shapeRows(list, alone) {
-  const el = h(`<div class="fv-shapes ${alone ? "alone" : ""}">${list.map((s, i) => `<div class="fv-shape"><i style="width:${Math.round(Math.min(22, 15 * s.width / s.height))}px"></i><b>${esc(s.shape[0].toUpperCase() + s.shape.slice(1))}</b><span class="dim">${alone ? `v${s.version} · ` : ""}${s.width}x${s.height}</span>${s.stale ? `<span class="tag old" title="The film has changed since this was exported. Export it again to bring it up to date">Out of date</span>` : ""}<span class="spacer"></span><button class="icon-btn ghost sm" data-i="${i}" title="Save ${esc(s.name)}">${icon("download")}Save</button></div>`).join("")}</div>`);
-  el.querySelectorAll("button").forEach((b) => (b.onclick = () => { SP.canSave(); download(list[+b.dataset.i].file); }));
+  const el = h(`<div class="fv-shapes ${alone ? "alone" : ""}">${list.map((s, i) => `<div class="fv-shape"><i style="width:${Math.round(Math.min(22, 15 * s.width / s.height))}px"></i><b>${esc(s.shape[0].toUpperCase() + s.shape.slice(1))}</b><button class="icon-btn ghost sm" data-i="${i}" title="Save ${esc(s.name)}">${icon("download")}Save</button><p><span class="dim">${alone ? `v${s.version} · ` : ""}${s.width}x${s.height}</span>${s.stale ? `<span class="tag old" title="The film has changed since this was exported. Export it again to bring it up to date">Out of date</span>` : ""}</p></div>${s.fit ? `<div class="xp-fit">${icon("triangle-alert")}<span>${esc(`${lines(s.fit.count)}: ${s.fit.said}`)}</span><button class="linkish" data-fix="${i}" title="Copy a request to paste to ${esc(SP.ai)}">Ask ${esc(SP.ai)} to fix it</button></div>` : ""}`).join("")}</div>`);
+  el.querySelectorAll("[data-fix]").forEach((b) => (b.onclick = () => copy(list[+b.dataset.fix].fit.ask, `Copied. Paste it to ${SP.ai}.`)));
+  el.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => { SP.canSave(); download(list[+b.dataset.i].file); }));
   return el;
 }
 function versionRow(r, tag, note) {
@@ -2170,7 +2172,7 @@ async function exportSheet() {
   const reuse = () => { const s = sizes.find((x) => x.id === size), r = info.render; return picked.has(own) && !rows.length && r && s && r.width === s.width && r.height === s.height ? r.file : null; };
   // Shapes: the same film laid out in others, each a file of its own. Ticking one asks whether its words fit there (reshape.look); a line
   // that doesn't fit is said, with what to ask the AI, and the shape can be exported all the same
-  const S = info.shapes, own = S.own, picked = new Set([own]), checking = new Set();
+  const S = info.shapes, own = S.own, picked = new Set([own]), checking = new Map();   // checking: {shape: the look on its way}
   let looked = info.looked || {};
   const px = (s) => { const z = s.sizes.find((x) => x.id === size) || (size ? s.sizes[s.sizes.length - 1] : s); return `${z.width}x${z.height}`; };   // (a shape with no 4K is made as large as it goes)
   const picture = (s) => {
@@ -2179,7 +2181,6 @@ async function exportSheet() {
     const r = s.own && (R && !R.live && !R.beat ? R : P.renders.find((x) => !x.beat));
     return r ? `<img alt="" ${box} src="${SP.frameUrl(r.file, (info.duration || 0) * 0.4, 480, r.mtime)}">` : `<i ${box}></i>`;
   };
-  const lines = (n) => `${n} line${n === 1 ? " doesn't" : "s don't"} fit`;
   const shapeCard = (s) => {
     const on = picked.has(s.id), l = looked[s.id], warn = s.can && l?.state === "warn";
     const sub = !s.can ? "Not yet" : checking.has(s.id) ? "Checking its words…" : warn ? lines(l.count) : px(s);
@@ -2196,12 +2197,13 @@ async function exportSheet() {
     if (picked.delete(s.id)) { paint(); return; }
     picked.add(s.id);
     if (s.own || looked[s.id] || checking.has(s.id)) { paint(); return; }
-    checking.add(s.id); paint();
-    let got;
-    try { const r = await call(`${prodUrl(slug)}/shapes`, { method: "POST", body: JSON.stringify({ shape: s.id }) }); got = r.look; looked = { ...looked, ...r.looked }; }
-    catch (e) { got = { state: "unknown", said: `couldn't check whether its words fit: ${e.message}` }; }
-    looked[s.id] = got; checking.delete(s.id);
+    const looking = look(s); checking.set(s.id, looking); paint();
+    looked[s.id] = await looking; checking.delete(s.id);
     if (xSheet === sheet) paint();
+  }
+  async function look(s) {
+    try { const r = await call(`${prodUrl(slug)}/shapes`, { method: "POST", body: JSON.stringify({ shape: s.id }) }); looked = { ...looked, ...r.looked }; return r.look; }
+    catch (e) { return { state: "unknown", said: `couldn't check whether its words fit: ${e.message}` }; }
   }
   const sizeSays = (s, i) => (s.own ? "This film's own" : i < mine ? "Smaller file" : i === sizes.length - 1 ? "Largest file" : "Larger file");
   const card = (row, o, on, body) => `<button class="xp-card ${on ? "on" : ""} ${o.lock ? "locked" : ""}" data-row="${esc(row)}" data-id="${esc(o.id)}" aria-pressed="${on}" title="${esc(o.lock ? o.lock.reason || "Locked" : o.title || `Export ${o.label}`)}">${o.lock ? `<i class="xp-mark">${icon("lock")}</i>` : on ? `<i class="xp-mark xp-dot"></i>` : ""}${body}</button>`;
@@ -2238,10 +2240,11 @@ async function exportSheet() {
     close();
     SP.canSave();   // (in the app: macOS asks about Downloads now, while the person is here)
     if (file) download(file);
-    if (left.length) exportFilm(choice);
+    // (a shape still being checked: what is found is said when the film has been exported)
+    if (left.length) exportFilm(choice, left.filter((x) => checking.has(x)).map((x) => checking.get(x).then((got) => got.said && `${x}: ${got.said}`)));
   };
 }
-async function exportFilm(choice) {
+async function exportFilm(choice, late = []) {
   if (!P || exporting) return;
   const slug = P.slug;
   exporting = { slug, title: P.title, progress: null }; paintExport();
@@ -2252,11 +2255,14 @@ async function exportFilm(choice) {
     const files = (choice?.shapes ? j?.files : j?.state === "done" && j.file && [j.file]) || [];
     if (!files.length) throw new Error(j?.said || "the render stopped without finishing");
     for (const [i, f] of files.entries()) { if (i) await sleep(600); download(f); }   // (one after another: a browser drops the second of two at once)
-    if (files.length > 1) toast(`${SP.native ? "Saved" : "Downloading"} ${files.length} files`, 2600);
-    if (choice?.shapes && j.state !== "done") toast(`Exported ${files.length} of ${choice.shapes.length}: ${j.said || "the render stopped"}`, 8000, null, "error");
+    const some = choice?.shapes && j.state !== "done", title = exporting.title;
+    const done = some ? `Exported ${files.length} of ${choice.shapes.length}: ${j.said || "the render stopped"}` : `${SP.native ? "Saved" : "Downloading"} ${files.length} file${files.length > 1 ? "s" : ""}`;
+    if (some) toast(done, 8000, null, "error"); else if (files.length > 1) toast(done, 2600);
     exporting = null;
     paintExport();
     if (P && P.slug === slug && $(".fscreen")) reload();
+    const missed = (await Promise.all(late)).filter(Boolean);
+    if (missed.length) toast(`${done.replace(/\.$/, "")}. ${missed.map((x) => `${title}, ${x}`).join(" ")}`, 12000, null, "error");
   } catch (e) { exporting = null; paintExport(); toast(`Couldn't export the film: ${e.message}`, 6000, null, "error"); }
 }
 async function reveal(path, how = "reveal") {

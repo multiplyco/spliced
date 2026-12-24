@@ -797,10 +797,13 @@ html:not(.dark) .menu-head.warn { color: #B07400; }
 .xp-fit button { flex: none; color: var(--foreground); text-decoration: underline; }
 .fv-shapes { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 12.5px; }
 .fv-shapes.alone { padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
-.fv-shape { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.fv-shape > i { flex: none; height: 15px; max-width: 22px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
-.fv-shape .dim { white-space: nowrap; }
-.fv-shape .spacer { flex: 1; }
+.fv-shape { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; column-gap: 8px; }
+.fv-shape > i { height: 15px; max-width: 22px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
+.fv-shape > p { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; }
+.fv-shape .icon-btn { margin-right: -10px; }
+.fv-shapes .xp-fit { flex-wrap: wrap; margin: 2px 0 6px; padding-left: 30px; }
+.fv-shapes .xp-fit .i { margin-left: -22px; }
+.fv-shapes .xp-fit span { flex: 1 1 calc(100% - 8px); }
 .fv-ver .tag.old, .fv-shape .tag.old { font-size: 10.5px; padding: 1px 6px; border-radius: 9px; color: var(--splice-warning); background: rgb(255 176 32 / 0.08); white-space: nowrap; }
 .xp-t { display: flex; flex-direction: column; gap: 4px; }
 .xp-mark { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; color: var(--muted-foreground); }

@@ -521,7 +521,7 @@ def hf_film(slug):
     renders.sort(key=lambda r: r["mtime"], reverse=True)
     acts(beats)
     import reshape
-    return {
+    return reshape.with_fit({
         "shapes": reshape.files(d, code_t),   # the film exported in other shapes: never among its renders
         "slug": slug, "engine": "hyperframes", "title": review.get("title") or fm.get("title") or slug.replace("-", " ").capitalize(),
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
@@ -535,7 +535,7 @@ def hf_film(slug):
                     + ([] if md or not comps else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),
-    }
+    })
 
 
 def cut_film(slug, d):
@@ -3746,7 +3746,7 @@ def render_progress(slug):
         if m and int(m.group(2)) > 0 and int(m.group(1)) <= int(m.group(2)):
             prog = int(m.group(1)) / int(m.group(2))
             break
-    return {**j, **({"step": {"n": int(step[1]), "of": int(step[2]), "shape": step[3]}} if step else {}), "files": files, "progress": None if prog is None else round(min(1.0, max(0.0, prog)), 3), "said": lines[-1][:200] if lines else "",
+    return {**j, **({"step": {"n": int(step[1]), "of": int(step[2]), "shape": step[3]}} if step else {}), "files": files, "progress": None if prog is None else round(min(1.0, max(0.0, prog)), 3), "said": lines[-1][:320] if lines else "",
             **({"file": files[-1]} if files and j["state"] == "done" else {})}
 
 

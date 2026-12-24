@@ -84,12 +84,13 @@ def _copy(film_dir, to):
     shutil.copytree(film_dir, to, ignore=left, copy_function=_bring)
 
 
-def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run, shapes=None, lay=None, keep=None):
+def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run, shapes=None, lay=None, keep=None, show=None):
     """{shape: {beat: {"frame", "blocks", "texts"}}} for the beats in `comps` (film.hf_compositions), each block of words at the last
     moment it is fully there (`_rest`). texts: how many lines the scene holds, seen or not; None when the page has no such scene.
     pages: {path in the film: its code} (index.html and the compositions). size: the film's own frame. shapes: only these.
     lay(copy, frame): the pages laid out for a frame, when it takes more than the frame's size (a plan). keep(shape, picture): given
-    a still of the film in each shape, a file that is gone when it returns."""
+    a still of the film in each shape, a file that is gone when it returns. show(shape, {shape: what was measured}): the (beat, words)
+    that still has to show, or None for the scene with the most words."""
     short = [c["id"] for c in comps if c["dur"] <= 0.1]
     if short or not comps:
         raise NoMeasure(f"{', '.join(short) or 'the film'} has no length in index.html (data-duration)")
@@ -124,7 +125,7 @@ def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run, shape
                 raise NoMeasure(f"laying it out in {shape} took longer than {timeout}s and was stopped") from None
             got = _read(listed, at, shape, r)
             if keep:
-                still = _still(os.path.join(d, shape), at, got)
+                still = _still(os.path.join(d, shape), at, got, show(shape, {**out, shape: got}) if show else None)
                 if still:
                     keep(shape, still)
             shutil.rmtree(os.path.join(d, shape), ignore_errors=True)
@@ -138,13 +139,16 @@ def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run, shape
     return out
 
 
-def _still(folder, at, got):
-    """The picture HyperFrames took of the scene with the most words on screen at its last frame, or None. They are numbered in the
-    order of their times."""
+def _still(folder, at, got, show=None):
+    """The picture HyperFrames took of `show` (a beat and a line of its words, when that line was measured), else of the scene with the
+    most words on screen at its last frame, or None. They are numbered in the order of their times."""
     times = sorted({t for ts in at.values() for t in ts})
     best = max(at, key=lambda b: (len([x for x in got[b]["blocks"] if x["opacity"] > 0.9]) if not got[b]["gone"] else -1))
     names = [n for n in (os.listdir(folder) if os.path.isdir(folder) else []) if n.lower().endswith((".png", ".jpg", ".jpeg")) and re.search(r"\d", n)]
-    n = times.index(at[best][0])
+    when = 0
+    if show:
+        best, when = show[0], next((b["at"] for b in got[show[0]]["blocks"] if b["words"] == show[1]), 0)
+    n = times.index(at[best][when])
     found = sorted((n for n in names if re.match(r"frame-\d+", n)), key=lambda x: int(re.match(r"frame-(\d+)", x)[1]))
     return os.path.join(folder, found[n]) if len(found) == len(times) else None
 
@@ -195,7 +199,8 @@ def _rest(seen, f):
         full = max(b["opacity"] for _, b in found) * 0.98
         there = [(i, b) for i, b in found if b["opacity"] >= full and not _off(b, f)] or found
         still = [b for (_, b), (_, c) in zip(there, there[1:]) if all(abs(b[k] - c[k]) <= 2 for k in "ltrb")]
-        out.append(there[0][1] if there[0][0] == 0 or not still else still[0])
+        b = there[0][1] if there[0][0] == 0 or not still else still[0]
+        out.append({**b, "at": next(i for i, x in found if x is b)})   # at: which of the moments that was
     return out
 
 

@@ -13,7 +13,7 @@ Any other film has its own shape only, and says what to ask the AI for (`ask`).
 Words from the film's page are data: they are shown as text, and quoted where an AI reads them."""
 import copy as copying
 import datetime as dt
-import hashlib, os, re, shutil, subprocess, sys, threading, time
+import errno, hashlib, os, re, shutil, subprocess, sys, threading, time
 
 import hf
 import hfcli
@@ -177,7 +177,10 @@ def seen(p):
         return {}
     import film
     found = _kept(p["slug"], _key(film.hf_dir(p["slug"])))
-    return {s: _said(p, found, s) for s in SHAPES if s in found}
+    try:
+        return {s: _said(p, found, s) for s in SHAPES if s in found}
+    except (KeyError, TypeError, AttributeError, ValueError, OSError):   # (what was kept is a file in the project: a damaged one is nothing)
+        return {}
 
 
 def look(slug, shape, timeout=300):
@@ -202,7 +205,7 @@ def look(slug, shape, timeout=300):
             os.makedirs(KEPT, exist_ok=True)
             comps = [{"id": b["id"], "start": b["start"], "dur": b["tail"] - b["start"]} for b in p["beats"]]
             try:
-                found = {**found, **hfshapes.measure(d, comps, {}, own_size, timeout, shapes=need, lay=_measured(p, d), keep=lambda s, pic: _keep(slug, s, pic))}
+                found = {**found, **hfshapes.measure(d, comps, {}, own_size, timeout, shapes=need, lay=_measured(p, d), show=lambda s, got: _shows(p, {**found, **got}, s), keep=lambda s, pic: _keep(slug, s, pic))}
             except (hfshapes.NoMeasure, hf.SpecError, OSError, ValueError) as e:
                 return _unknown(shape, str(e))
             film.write_json(paths.inside(KEPT, slug + ".json"), {"key": key, "found": found})
@@ -247,15 +250,38 @@ def _unknown(shape, why):
     return {"shape": shape, "state": "unknown", "count": 0, "said": f"couldn't check whether its words fit: {hfshapes._plain(why, 200).rstrip('.')}.", "ask": "", "still": 0}
 
 
+def _misses(p, found, shape):
+    """The lines that don't fit a shape, worst first (hfshapes.wrong)."""
+    own = hfshapes.shape_of(*_size(p))
+    every = hfshapes.wrong({s: found[s] for s in (own, shape) if s in found}, own) if shape != own else []   # (its own shape is as it
+    there = {(x["beat"], x["words"], x["kind"]) for x in every if x["shape"] == own}   # was made: a line that sits like that there too is
+    # meant to, and a plan's compiler keeps type readable)
+    return [x for x in every if x["shape"] == shape and (x["beat"], x["words"], x["kind"]) not in there and not (x["kind"] == "small" and p.get("spec"))]
+
+
+def _shows(p, found, shape):
+    """The line the shape's picture has to show, (scene, words): the one its warning names. None: any scene does."""
+    wrong = _misses(p, found, shape)
+    return (wrong[0]["beat"], wrong[0]["words"]) if wrong else None
+
+
+def with_fit(p):
+    """p's exported shapes, each still up to date with `fit`: {count, said, ask} when a line didn't fit in it, as far as it was looked at."""
+    new = [s for s in p["shapes"] if not s["stale"]]
+    looked = seen(p) if new and os.path.isfile(paths.inside(KEPT, p["slug"] + ".json")) else {}
+    for s in new:
+        got = looked.get(s["shape"])
+        if got and got["state"] == "warn":
+            s["fit"] = {k: got[k] for k in ("count", "said", "ask")}
+    return p
+
+
 def _said(p, found, shape):
     own = hfshapes.shape_of(*_size(p))
     n = {b["id"]: b["n"] for b in p["beats"]}
     pic = still(p["slug"], shape)
     out = {"shape": shape, "state": "ok", "count": 0, "said": "", "ask": "", "still": int(os.path.getmtime(pic)) if pic else 0}
-    both = {s: found[s] for s in (own, shape) if s in found}
-    every = hfshapes.wrong(both, own) if shape != own else []   # (its own shape is as it was made: a line that sits like that there too
-    there = {(x["beat"], x["words"], x["kind"]) for x in every if x["shape"] == own}   # is meant to, and a plan's compiler keeps type readable)
-    wrong = [x for x in every if x["shape"] == shape and (x["beat"], x["words"], x["kind"]) not in there and not (x["kind"] == "small" and p.get("spec"))]
+    wrong = _misses(p, found, shape)
     if wrong:
         first = wrong[0]
         more = len(wrong) - 1
@@ -372,17 +398,35 @@ def render(a, own_render):
                 made.append(f"{new['file']}  (v{new['version']}, {name})")
             else:
                 made.append(_one(a, film.production(a.slug), name))
-        except SystemExit as e:
-            if e.code in (0, None):
+        except KeyboardInterrupt:   # (Ctrl-C reaches the renderer too: the terminal sends it to all of them)
+            print("stopped", file=sys.stderr)
+            sys.exit(130)
+        except (SystemExit, OSError, ValueError) as e:
+            why = e.code if isinstance(e, SystemExit) else _cant(e, a.slug)
+            if why in (0, None):
                 continue
             if len(names) == 1:
-                raise
-            print(f"{name}: {e.code}", flush=True)
-            failed.append(name)
+                sys.exit(why)
+            print(f"{name}: {why}", flush=True)
+            failed.append((name, str(why)))
     if len(names) > 1 and made:   # (all of them at the end: film.render_progress reads the end of a long log)
         print("\n" + "\n".join(made), flush=True)
     if failed:
-        sys.exit(f"{len(failed)} of {len(names)} shapes couldn't be rendered: {', '.join(failed)}")
+        why = {x for _, x in failed}   # (the last line is what the app shows: with the reason, when there is one for all)
+        sys.exit(f"{len(failed)} of {len(names)} shapes couldn't be rendered: {', '.join(n for n, _ in failed)}" + (". " + " ".join(why.pop().split()) if len(why) == 1 else ""))
+
+
+def _cant(e, slug):
+    """What stopped a shape, in a sentence: never a path of this computer's (the app shows it)."""
+    import film
+    if not isinstance(e, OSError) or isinstance(e, (writefile.LeadsOut, writefile.Unsafe, writefile.Full)):
+        return str(e)   # (said in a sentence already)
+    if e.errno == errno.ENOSPC:
+        return "the video couldn't be saved" + (film._why_full(film.hf_dir(slug)) or ": the disk is full")
+    at = os.path.abspath(os.fsdecode(e.filename)) if isinstance(e.filename, (str, bytes)) else ""
+    home = next((x for x in (paths.render_home(), paths.ROOT) if at.startswith(x + os.sep)), None)
+    what = os.path.relpath(at, home) if home else os.path.basename(at)
+    return f"the video couldn't be made or saved: {what + ': ' if what else ''}{(e.strerror or type(e).__name__).lower()}"
 
 
 def _one(a, p, name):
@@ -406,6 +450,10 @@ def _one(a, p, name):
         print("\n" + said)
         return said
     os.makedirs(out_dir, exist_ok=True)
+    for x in (out, out[:-4] + ".json"):   # (known before the minutes a render takes)
+        writefile.check(x)
+    if not os.access(out_dir, os.W_OK):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), out_dir)
     started = time.time()
     writefile.abandoned(hfshapes.COPY)
     with paths.room(out) as new:

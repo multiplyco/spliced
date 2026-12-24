@@ -3,6 +3,7 @@ HyperFrames command line says what it was given to render; the real one was run 
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -21,6 +22,11 @@ STAND_IN = MEASURES.replace("page = open(", '''if a[0] == "render":
         f.write(json.dumps({"args": a, "cwd": os.getcwd(), "size": [w, h]}) + "\\n")
     if os.environ.get("HF_FAILS") == f"{w}x{h}":
         print("Chrome stopped", file=sys.stderr); sys.exit(1)
+    if os.environ.get("HF_HOLDS"):
+        import time
+        open(os.environ["HF_HOLDS"], "w").close(); time.sleep(30)
+    if os.environ.get("HF_LOCKS"):
+        os.chmod(os.environ["HF_LOCKS"], 0o555)
     print("x" * int(os.environ.get("HF_CHATTY", 0)) + "\\n 50%")
     open(a[a.index("-o") + 1], "wb").write(b"\\0" * 64); sys.exit()
 page = open(''', 1)
@@ -127,6 +133,61 @@ class Shapes(unittest.TestCase):
         self.assertIn("1 of 2 shapes couldn't be rendered: tall", said)
         self.assertNotIn("Traceback", said)
 
+    def test_one_that_cant_be_saved_is_said_and_the_next_is_tried(self):
+        shapes = os.path.join(self.film, "renders", "shapes")
+        os.makedirs(shapes)
+        out = os.path.join(self.out, "theirs.mp4")
+        with open(out, "w") as f:
+            f.write("not the project's")
+        os.symlink(out, os.path.join(shapes, "tour-v1-tall.mp4"))
+        code, said = self.render("--shape", "tall,square")
+        self.assertEqual((code, len(self.asked())), (1, 1), said)
+        self.assertTrue(os.path.isfile(os.path.join(shapes, "tour-v1-square.mp4")))
+        last = said.strip().splitlines()[-1]
+        self.assertIn("1 of 2 shapes couldn't be rendered: tall. ", last)
+        self.assertIn("leads outside this project", last)
+        with open(out) as f:
+            self.assertEqual(f.read(), "not the project's")
+        os.symlink(out, os.path.join(shapes, "tour-v1-portrait.json"))   # what is kept beside a video: known before the render, too
+        code, said = self.render("--shape", "portrait")
+        self.assertEqual((code, len(self.asked())), (1, 1), said)
+
+    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "root can write anywhere")
+    def test_a_folder_that_cant_be_written_in(self):
+        """A sentence with no traceback and no path of this computer's, before anything is rendered; also when it is locked meanwhile."""
+        shapes = os.path.join(self.film, "renders", "shapes")
+        os.makedirs(shapes)
+        self.addCleanup(os.chmod, shapes, 0o755)
+        os.chmod(shapes, 0o555)
+        code, said = self.render("--shape", "tall,square")
+        self.assertEqual((code, self.asked()), (1, []), said)
+        self.assertEqual(said.strip().splitlines()[-1], "2 of 2 shapes couldn't be rendered: tall, square. the video couldn't be made or saved: videos/tour/renders/shapes: permission denied")
+        self.assertIn("square: the video", said, "each was tried")
+        alone = self.render("--shape", "tall")
+        self.assertEqual((alone[0], alone[1].strip().splitlines()[-1]), (1, "the video couldn't be made or saved: videos/tour/renders/shapes: permission denied"))
+        os.chmod(shapes, 0o755)
+        code, late = self.render("--shape", "tall,square", HF_LOCKS=shapes)
+        self.assertEqual((code, len(self.asked())), (1, 1), late)
+        for x in (said, alone[1], late):
+            self.assertNotIn("Traceback", x)
+            self.assertNotIn(self.root, "\n".join(l for l in x.splitlines() if not l.startswith("$ ")))
+
+    def test_ctrl_c_ends_the_renderer_too(self):
+        up = os.path.join(self.out, "up")
+        p = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "film", "render", "tour", "--shape", "tall,square"], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, start_new_session=True, env=self.env(HF_HOLDS=up), preexec_fn=lambda: signal.signal(signal.SIGINT, signal.default_int_handler))
+        for _ in range(300):
+            if os.path.exists(up) or p.poll() is not None:
+                break
+            time.sleep(0.05)
+        os.killpg(p.pid, signal.SIGINT)   # (as a terminal does)
+        said = p.communicate(timeout=20)[0]
+        self.assertEqual((p.returncode, len(self.asked()), self.made()), (130, 1, []), said)
+        self.assertNotIn("reshape.py", said)
+        self.assertFalse(os.path.exists(self.asked()[0]["cwd"]))
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(p.pid, 0)
+
     def test_what_it_doesnt_go_with(self):
         for more, why in ((("--beat", "open"), "--beat"), (("--variables", "{}"), "--variables"), (("--fixes", "a1"), "add wide to --shape")):
             code, said = self.render("--shape", "tall", *more)
@@ -164,6 +225,52 @@ class Shapes(unittest.TestCase):
         self.later()
         self.assertEqual(self.ask("print(json.dumps(reshape.seen(film.production('tour'))))"), {})
 
+    def test_a_plans_small_type_isnt_warned_about(self):
+        """Its layout sets the sizes; the same line in a film written as code is."""
+        both = """
+import hfshapes
+f = lambda w, h: {"w": w, "h": h, "minText": 43, "safe": {"left": 0, "right": 0, "top": 0, "bottom": 0}}
+b = lambda size: [{"words": "Label", "l": 100, "t": 100, "r": 300, "b": 150, "size": size, "opacity": 1, "key": "1", "scenes": ["open"], "at": 0}]
+found = {"wide": {"open": {"frame": f(1920, 1080), "blocks": b(60), "texts": 1}}, "tall": {"open": {"frame": f(1080, 1920), "blocks": b(20), "texts": 1}}}
+p = film.production("tour")
+print(json.dumps([[x["kind"] for x in reshape._misses({**p, "spec": s}, found, "tall")] for s in (False, True)]))"""
+        self.assertEqual(self.ask(both), [["small"], []])
+
+    def test_the_picture_shows_the_line_that_misses(self):
+        """Not the scene with the most words, and the moment the line was there."""
+        got = self.ask("""
+import hfshapes, os, tempfile
+b = lambda words, at=0, t=400: {"words": words, "l": 200, "t": t, "r": 700, "b": t + 50, "size": 60, "opacity": 1, "at": at}
+frame = {"w": 1080, "h": 1920, "minText": 43, "safe": {"left": 135, "right": 205, "top": 307, "bottom": 691}}
+got = {"open": {"frame": frame, "blocks": [b("A"), b("B"), b("C")], "gone": 0, "texts": 3}, "end": {"frame": frame, "blocks": [b("Low", 1, 1300)], "gone": 1, "texts": 1}}
+d = tempfile.mkdtemp()
+for i in range(3): open(os.path.join(d, f"frame-{i}.png"), "w").close()
+at = {"open": [1.9], "end": [4.9, 4.5]}
+p = film.production("tour")
+show = reshape._shows(p, {"tall": got}, "tall")
+print(json.dumps([show, *(os.path.basename(hfshapes._still(d, at, got, s)) for s in (None, show))]))""")
+        self.assertEqual(got, [["end", "Low"], "frame-0.png", "frame-1.png"])
+        asked = self.ask("""
+import hfshapes
+asked = []
+hfshapes._still = lambda folder, at, got, show=None: asked.append(show)
+reshape.look("tour", "tall"); print(json.dumps(asked))""")
+        self.assertEqual(asked, [None, ["open", "One place"]], "the film's own shape first, then the one looked at")
+
+    def test_an_exported_shape_says_what_didnt_fit(self):
+        """Also when it was exported before the look was over: Versions has the line, until the film changes."""
+        fit = "print(json.dumps([[s['shape'], s.get('fit')] for s in film.production('tour')['shapes']]))"
+        self.render("--shape", "tall,square")
+        self.assertEqual({k: v for k, v in self.ask(fit)}, {"tall": None, "square": None})
+        self.ask("print(json.dumps([reshape.look('tour', s) for s in ('tall', 'square')]))")
+        got = dict(self.ask(fit))
+        self.assertEqual((got["square"], got["tall"]["count"], got["tall"]["said"]), (None, 1, 'in scene 1, "One place" is 57 px above the clear area.'))
+        self.assertIn("Fix only how it looks in tall", got["tall"]["ask"])
+        self.later()
+        self.assertEqual({k: v for k, v in self.ask(fit)}, {"tall": None, "square": None})
+        self.ask("print(json.dumps(reshape.look('tour', 'tall')))")
+        self.assertIsNone(dict(self.ask(fit))["tall"], "what is said of the film now isn't said of an older export")
+
     def test_what_couldnt_be_checked_is_said_and_not_kept(self):
         said = self.ask("print(json.dumps([reshape.look('tour', 'tall'), reshape.seen(film.production('tour'))]))", HF_MUTE="chrome")
         self.assertEqual((said[0]["state"], said[1]), ("unknown", {}))
@@ -173,7 +280,9 @@ class Shapes(unittest.TestCase):
     def test_a_damaged_kept_answer_is_nothing(self):
         self.ask("print(json.dumps(reshape.look('tour', 'tall')))")
         p = os.path.join(self.root, ".cache", "shapes", "tour.json")
-        for text in ("[1]", "{", '{"key": 1, "found": 3}'):
+        with open(p) as f:
+            key = json.load(f)["key"]
+        for text in ("[1]", "{", '{"key": 1, "found": 3}', json.dumps({"key": key, "found": {"tall": {"open": 3}}})):
             with open(p, "w") as f:
                 f.write(text)
             self.assertEqual(self.ask("print(json.dumps(reshape.seen(film.production('tour'))))"), {})

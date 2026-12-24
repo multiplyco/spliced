@@ -96,6 +96,10 @@ OFF = {
 }
 
 
+class Off(ValueError):
+    """What a hosted engine doesn't do, in a sentence for the person."""
+
+
 def links_refusal(urls):
     """(status, answer) for references to add that aren't all web links, asked of a hosted engine, or None. A file on this machine is
     a person's own only on their own computer. A link is what add_reference.add takes for one, to the letter."""

@@ -928,12 +928,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 if im.group(2) == "cancel":
                     return self._json(200, importer.cancel(im.group(1)))
                 j = importer.load(im.group(1)) or {}
+                if j.get("type") != "uploads":   # (before the job goes, so a refused one stays in the list)
+                    importer.allowed([j["src"]] if j.get("type") != "folder" else (), folder=j.get("type") == "folder")
                 importer.remove(im.group(1))
                 if j.get("type") == "uploads":
                     return self._json(200, {"jobs": [importer.add_uploads_job()]})
                 if j.get("type") == "folder":
                     return self._json(200, {"jobs": [importer.add_folder(j["src"], j.get("clip_under"), j.get("breakdown", True))]})
                 return self._json(200, {"jobs": importer.add([j["src"]], j.get("slug"), j.get("breakdown", True))})
+            except hosted.Off as e:
+                return self._json(403, {"error": str(e), "hosted": True})
             except (KeyError, ValueError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         sn = re.fullmatch(r"/api/productions/([\w.-]+)/seen", urlsplit(self.path).path)

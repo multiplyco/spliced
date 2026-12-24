@@ -46,6 +46,8 @@ Collections: gather scenes into mood boards
 A workspace that runs on a server takes references as web links, or as files you choose or drop. Bringing in a whole folder, or a file by
 its path, is for Spliced on your own computer, where nothing changes.
 
+That holds wherever an import starts: in the app, with **Retry** on an earlier one, or when your AI asks for it.
+
 ## See whether a film's words fit every shape
 2026-12-23
 *One check lays a film out wide, square, portrait and tall, and names the words that don't fit.*

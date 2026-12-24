@@ -27,7 +27,7 @@ waits for the person's own AI; with `claude` it costs a headless Claude session 
 """
 import datetime as dt, json, os, re, signal, subprocess, sys, time, secrets
 
-import paths, runners
+import hosted, paths, runners
 
 ROOT = paths.ROOT
 JOBS = paths.JOBS
@@ -119,7 +119,17 @@ def ensure_worker():
                      stdin=subprocess.DEVNULL, start_new_session=True)
 
 
+def allowed(srcs=(), folder=False):
+    """Whether these may be queued here, whoever asks (the app, a retry, a command, an agent's tool): hosted, only web links, else hosted.Off."""
+    if folder and hosted.on():
+        raise hosted.Off(hosted.OFF["/api/folder/import"])
+    no = hosted.links_refusal(srcs)
+    if no:
+        raise hosted.Off(no[1]["error"])
+
+
 def add(srcs, slug=None, breakdown=True):
+    allowed([s for s in srcs if s.strip()])
     out = [new_job(s, slug if len(srcs) == 1 else None, breakdown) for s in srcs if s.strip()]
     ensure_worker()
     return out
@@ -446,6 +456,7 @@ def draft_profile(j):
 # ---------- a folder of things already collected (folder.py) ----------
 def add_folder(folder, clip_under=None, reading=True):
     """Queue bringing a folder in: its pictures and clips become uploads, its films get a job each."""
+    allowed(folder=True)
     for j in jobs():
         if j.get("type") == "folder" and j["src"] == folder and j["status"] in ("queued", "running"):
             return j
@@ -635,7 +646,11 @@ def main():
     if a[0] == "add":
         slug = a[a.index("--slug") + 1] if "--slug" in a else None
         srcs = [x for i, x in enumerate(a[1:], 1) if not x.startswith("--") and a[i - 1] != "--slug"]
-        for j in add(srcs, slug, "--no-breakdown" not in a):
+        try:
+            queued = add(srcs, slug, "--no-breakdown" not in a)
+        except hosted.Off as e:
+            sys.exit(str(e))
+        for j in queued:
             print(f"{j['id']}  {j['status']:<8} {j['src']}")
     elif a[0] == "list":
         for j in jobs():

@@ -32,8 +32,10 @@ cookies:
 """
 import json, os, re, subprocess, sys, tempfile, unicodedata
 
+import hosted
 import paths
 import signin
+import webget
 
 ROOT = paths.ROOT
 REF = paths.REFERENCE
@@ -122,6 +124,11 @@ def ytdlp(*args):
 
 
 def download(url):
+    if hosted.on():
+        try:
+            webget.check(url)
+        except (OSError, ValueError) as e:
+            sys.exit(f"Spliced can't open this link: {e}")
     # A link is asked for without a sign-in first. Only when the site says it needs one, and the person has turned
     # a browser's sign-in on (signin.py), is it asked again with that browser's cookies.
     extra, used = [], None

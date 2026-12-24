@@ -28,7 +28,9 @@ Standard library only: the CSS is read with regular expressions, the page with h
 import colorsys, datetime as dt, html.parser, http.client, json, math, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hosted
 import paths
+import webget
 
 UA = f"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Spliced/{paths.VERSION}"
 PAGE_MAX = 4 * 1024 * 1024
@@ -89,11 +91,11 @@ def google_css(href):
         return False
 
 
-def fetch(url, limit, accept="*/*", timeout=20):
-    """(final address, content type, text or bytes) of one request, or an OSError/ValueError in a sentence."""
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept, "Accept-Language": "en;q=0.9, *;q=0.5"})
+def fetch(url, limit, accept="*/*", timeout=20, trip=None):
+    """(final address, content type, text or bytes) of one request, or an OSError/ValueError in a sentence. trip: where it
+    may go (webget.Trip)."""
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with webget.open(url, {"User-Agent": UA, "Accept": accept, "Accept-Language": "en;q=0.9, *;q=0.5"}, timeout, trip) as r:
             data = r.read(limit + 1)
             ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             charset = r.headers.get_content_charset() or "utf-8"
@@ -636,7 +638,10 @@ def on_google(name):
 # ---------- a browser: screenshots, the page once its scripts ran, the styles it draws with ----------
 
 def browser():
-    """A Chrome-family browser to look at the page with, or None: SPLICED_BROWSER, then the usual places."""
+    """A Chrome-family browser to look at the page with, or None: SPLICED_BROWSER, then the usual places. None on
+    a hosted workspace: a browser goes where a page sends it, and there Spliced opens public addresses only."""
+    if hosted.on():
+        return None
     env = os.environ.get("SPLICED_BROWSER", "").strip()
     if env:
         return None if env.lower() == "none" else env if os.path.isfile(env) or shutil.which(env) else None
@@ -1049,15 +1054,16 @@ def coverage(png, n=6):
 
 # ---------- reading it all ----------
 
-def _image(url, bodies=None, timeout=20):
+def _image(url, bodies=None, timeout=20, public=False):
     """(extension, bytes) of a picture on the web, or None: as the browser already loaded it when it did, else fetched
-    (in a kind every tool here opens: never AVIF)."""
+    (in a kind every tool here opens: never AVIF). public: the page naming it is on the public internet."""
     got = (bodies or {}).get(url) or data_uri(url)
     if got:
         ctype, data = got
     else:
         try:
-            _, ctype, data = fetch(url, IMAGE_MAX, "image/webp,image/png,image/jpeg,image/svg+xml,image/gif;q=0.9,*/*;q=0.1", timeout)
+            _, ctype, data = fetch(url, IMAGE_MAX, "image/webp,image/png,image/jpeg,image/svg+xml,image/gif;q=0.9,*/*;q=0.1", timeout,
+                                   webget.Trip(public))
         except (OSError, ValueError):
             return None
     ext = IMAGE_EXT.get(ctype) or next((e for e in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg") if urllib.parse.urlsplit(url).path.lower().endswith(e)), None)
@@ -1095,7 +1101,7 @@ def blocked(host, why=""):
             "Drop their logo (an SVG or a large PNG), a screenshot of their home page and a few product pictures on the profile instead, or their brand book.")
 
 
-def _logo(final, found, page, page_html, bodies):
+def _logo(final, found, page, page_html, bodies, public=False):
     """(file extension, bytes, how it was found) of the site's own logo, or None. The browser's pick first (the mark at
     the top of the page that links home or says it is the logo), then the one its structured data names, then a picture
     or <svg> in the markup that says logo. A picture smaller than 64 pixels on its long side is an icon, not a logo."""
@@ -1112,16 +1118,16 @@ def _logo(final, found, page, page_html, bodies):
             if fine(got):
                 return got + ("the mark at the top of the page, as the browser draws it",)
         elif x.get("kind") == "img" and x.get("src"):
-            got = _image(urllib.parse.urljoin(final, x["src"]), bodies)
+            got = _image(urllib.parse.urljoin(final, x["src"]), bodies, public=public)
             if fine(got):
                 return got + ("the picture at the top of the page that links home",)
     named = ld_logo(page.ld)
     if named:
-        got = _image(urllib.parse.urljoin(final, named), bodies, timeout=10)
+        got = _image(urllib.parse.urljoin(final, named), bodies, timeout=10, public=public)
         if fine(got):
             return got + ("the logo its structured data names",)
     for src in [x for x in page.logos if not CONSENT.search(x)][:3]:
-        got = _image(urllib.parse.urljoin(final, src), timeout=10)
+        got = _image(urllib.parse.urljoin(final, src), timeout=10, public=public)
         if fine(got):
             return got + ("a picture its markup calls the logo",)
     svg = inline_logo(page_html)
@@ -1130,7 +1136,7 @@ def _logo(final, found, page, page_html, bodies):
     return None
 
 
-def _pictures(final, found, page, bodies, label, logo_src=""):
+def _pictures(final, found, page, bodies, label, logo_src="", public=False):
     """The page's pictures for a film: [(what, file name, bytes, {alt, w, h})]. From what the browser saw when it
     looked, else the markup's <img> (their largest srcset), each fetched once and kept when it is 400 by 300 or more."""
     pics = pick_pictures((found or {}).get("pictures") or [], PICTURES * 2)
@@ -1153,7 +1159,7 @@ def _pictures(final, found, page, bodies, label, logo_src=""):
         u = urllib.parse.urljoin(final, x["src"])
         if (logo_src and _key(u) == _key(logo_src)) or (u not in (bodies or {}) and time.time() > end):
             continue
-        got = _image(u, bodies, timeout=max(2, min(12, end - time.time())))
+        got = _image(u, bodies, timeout=max(2, min(12, end - time.time())), public=public)
         if not got or got[0] == ".svg":
             continue
         w, h = image_size(got[1])
@@ -1171,20 +1177,22 @@ def read(url, progress=None):
     say = progress or (lambda s: None)
     given, url = url, address(url)
     host = urllib.parse.urlsplit(url).hostname
-    exe = browser()
+    exe, trip = browser(), webget.Trip()
     say(f"Opening {host}")
     try:
         try:
-            final, ctype, page_html = fetch(url, PAGE_MAX, "text/html,application/xhtml+xml", 12 if exe else 20)   # the browser tries next
+            final, ctype, page_html = fetch(url, PAGE_MAX, "text/html,application/xhtml+xml", 12 if exe else 20, trip)   # the browser tries next
         except OSError as e:
             # a bare address that no https answers at all: the plain one. A site that answered (403, 404) has https
             if re.match(r"^https?://", str(given).strip(), re.I) or not url.startswith("https://") or "couldn't reach" not in str(e):
                 raise
             url = "http://" + url[len("https://"):]
-            final, ctype, page_html = fetch(url, PAGE_MAX, "text/html,application/xhtml+xml")
+            final, ctype, page_html = fetch(url, PAGE_MAX, "text/html,application/xhtml+xml", trip=trip)
         if not isinstance(page_html, str) or (ctype and "html" not in ctype):
             raise ValueError(f"{url} isn't a web page ({ctype or 'nothing came back'})")
         error = ""
+    except webget.Refused as e:   # not for the browser to try either
+        raise ValueError(f"Couldn't read {url}: {e}") from None
     except OSError as e:   # some sites turn away anything but a browser: the browser may still be let in
         final, page_html, error = url, "", str(e)
     plain = Page()
@@ -1211,7 +1219,7 @@ def read(url, progress=None):
         css_texts = [t for _, t in seen_by["css"]]
         page.google += [u for u, _ in seen_by["css"] if google_css(u)]
     else:
-        css_texts = _stylesheets(final, page, say)
+        css_texts = _stylesheets(final, page, say, trip.public)
     facts = read_css(css_texts, page.inline)
     blob = (page_html[:400000] + " " + " ".join(page.scripts)).lower()
     facts["libraries"] = [n for n, pat in LIBRARIES if re.search(pat, blob)]
@@ -1222,7 +1230,7 @@ def read(url, progress=None):
                  blocked=seen_by.get("blocked", ""))
     files, found, bodies = [], seen_by.get("found") or {}, seen_by.get("bodies") or {}
     say("Fetching its logo, icons and pictures")
-    logo = _logo(final, found, page, page_html, bodies)
+    logo = _logo(final, found, page, page_html, bodies, trip.public)
     facts["logo"] = None
     if logo:
         ext, data, how = logo
@@ -1230,16 +1238,16 @@ def read(url, progress=None):
         w, h = image_size(data) if ext != ".svg" else (0, 0)
         facts["logo"] = {"ext": ext, "how": how, "w": w, "h": h, "colours": svg_colours(data) if ext == ".svg" else []}
     for _, href in sorted(page.icons, reverse=True)[:1]:
-        got = _image(urllib.parse.urljoin(final, href), bodies, timeout=8)
+        got = _image(urllib.parse.urljoin(final, href), bodies, timeout=8, public=trip.public)
         if got:
             files.append(("icon", f"{facts['label']} icon{got[0]}", got[1]))
     share = page.meta.get("og:image") or page.meta.get("twitter:image") or plain.meta.get("og:image")
     if share:
-        got = _image(urllib.parse.urljoin(final, share), bodies, timeout=10)
+        got = _image(urllib.parse.urljoin(final, share), bodies, timeout=10, public=trip.public)
         if got:
             files.append(("share picture", f"{facts['label']} share{got[0]}", got[1]))
     logo_src = next((x.get("src", "") for x in found.get("logos", []) if x.get("kind") == "img"), "")
-    pictures = _pictures(final, found, page, bodies, facts["label"], logo_src)
+    pictures = _pictures(final, found, page, bodies, facts["label"], logo_src, trip.public)
     facts["pictures"] = [dict(meta, name=name) for _, name, _, meta in pictures]
     files += [(what, name, data) for what, name, data, _ in pictures]
     facts["coverage"] = []
@@ -1262,29 +1270,30 @@ def read(url, progress=None):
     return facts
 
 
-def _stylesheets(final, page, say):
+def _stylesheets(final, page, say, public=False):
     """A page's stylesheets fetched one by one (no browser here): its own <style>s, its links, and the @imports they name."""
     css_texts, seen, total = list(page.styles), set(), 0
-    queue = [urllib.parse.urljoin(final, h) for h in page.css]
+    queue = [(urllib.parse.urljoin(final, h), public) for h in page.css]   # (address, named from the public internet)
     say(f"Reading its {len(queue)} stylesheet{'' if len(queue) == 1 else 's'}" if queue else "Reading its styles")
     from concurrent.futures import ThreadPoolExecutor
 
-    def one(h):
+    def one(x):
+        trip = webget.Trip(x[1])
         try:
-            return h, fetch(h, CSS_MAX, "text/css,*/*;q=0.1")
+            return x[0], fetch(x[0], CSS_MAX, "text/css,*/*;q=0.1", trip=trip), trip.public
         except OSError:
-            return h, None
+            return x[0], None, trip.public
     with ThreadPoolExecutor(8) as pool:
         while queue and len(seen) < CSS_FILES and total < CSS_TOTAL:   # a round, then the @imports it named
-            batch = [h for h in dict.fromkeys(queue) if h not in seen and re.match(r"https?://", h)][:CSS_FILES - len(seen)]
-            seen.update(batch)
+            batch = [x for x in dict(queue).items() if x[0] not in seen and re.match(r"https?://", x[0])][:CSS_FILES - len(seen)]
+            seen.update(h for h, _ in batch)
             queue = []
-            for h, got in pool.map(one, batch):
+            for h, got, there in pool.map(one, batch):
                 if not got or not isinstance(got[2], str):
                     continue
                 css_texts.append(got[2])
                 total += len(got[2])
-                queue += [urllib.parse.urljoin(got[0], i) for i in re.findall(r"@import\s+(?:url\()?['\"]?([^'\")\s;]+)", got[2])]
+                queue += [(urllib.parse.urljoin(got[0], i), there) for i in re.findall(r"@import\s+(?:url\()?['\"]?([^'\")\s;]+)", got[2])]
                 if google_css(h):
                     page.google.append(h)
     return css_texts

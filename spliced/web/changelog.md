@@ -39,6 +39,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Links are opened with more care
+2026-12-24
+*A link you add is checked each time it leads somewhere else.*
+
+When you upload a picture by its link or read a website into a profile, a page on the public web can no longer send Spliced on to an address on your own network. An address you give yourself still works, your own `localhost` too. A link that is passed on more than five times is given up on. On hosted workspaces only public web addresses are opened, and a website is read without screenshots.
+
 ## The Mac app keeps answering while it makes a workspace
 2026-12-23
 *New Workspace no longer freezes the app when it takes a while.*

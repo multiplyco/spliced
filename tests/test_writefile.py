@@ -571,7 +571,7 @@ class Writes(ast.NodeVisitor):
     folder it is run in; a writer reached under another name (`w = open`, getattr). os.replace, rename and link are left out on
     purpose: they put a name in place and never write through the one that was there."""
     SAFE = {"check", "beside", "room", "near", "writing", "adding", "TemporaryDirectory", "NamedTemporaryFile", "TemporaryFile", "mkdtemp", "mkstemp", "BytesIO", "StringIO"}
-    READERS = {"Image", "fitz", "webbrowser", "z", "opener", "_OPENER"}   # (an .open() of theirs takes no mode, and opens to read)
+    READERS = {"Image", "fitz", "webbrowser", "z", "opener", "_OPENER", "webget"}   # (an .open() of theirs takes no mode, and opens to read)
     VIDEO, ALONE = {"-i", "-y", "-frames:v", "-c:v", "-movflags", "-crf"}, {"-y", "-n", "-an", "-vn", "-sn", "-shortest", "--"}   # (ALONE: no value after it)
 
     def __init__(self, source):

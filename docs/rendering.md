@@ -56,6 +56,8 @@ spliced film render-status launch
 
 Each render gets a version number, so you can play one beside another with **Before** on the film. **Export** on a film asks which size, then saves a render as a file, rendering the whole film first when it needs to: see [Export](build.md#export). `spliced film render <film> --resolution 720p` (or `1080p`, `4k`) renders at one of those sizes.
 
+`spliced film render <film> --shape tall,square` renders the same film in other shapes, one after another: `wide`, `tall`, `square`, `portrait`, or `all`. The film's own files stay as they are, and the videos go into its `renders/shapes/`. Which films can: see [One film, several shapes](build.md#one-film-several-shapes).
+
 ## Notes, and closing them
 
 You leave a note on a film by clicking the picture, or with <kbd>N</kbd>. Your AI works through them:

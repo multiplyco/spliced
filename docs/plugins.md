@@ -111,7 +111,7 @@ SP.slot("film.export", (film) => ({
 
 A locked card has a lock; pointing at it or clicking it says `reason`, with the link when `url` is a web address. A row's first card that isn't locked is picked, unless one says `selected`. Row and option `id`s are letters, digits, `-` and `_`, up to 40.
 
-With a row there, the film is always rendered, and what was picked reaches `rendered()` as `info["export"]`: `{"resolution": "1080p", "options": {"watermark": "clean"}}`. A lock is what the person sees, not a guard: check in `rendered()` that the choice is theirs to make.
+A locked size is locked for every shape ticked, and a row's choice goes with each of them. With a row there, the film is always rendered, and what was picked reaches `rendered()` as `info["export"]`: `{"resolution": "1080p", "options": {"watermark": "clean"}}`. A lock is what the person sees, not a guard: check in `rendered()` that the choice is theirs to make.
 
 ## After each render
 
@@ -126,7 +126,7 @@ With a row there, the film is always rendered, and what was picked reaches `rend
 | `project` | The project's folder |
 | `batch`, `row` | For a HyperFrames `--batch` render: the folder's project path and the row the video was made from; `None` otherwise (and `version` is `None`) |
 
-`info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `path` is the video's absolute path. The plug-in may change the file: `with paths.beside(path, ".part.mp4") as new:` (`import paths`) gives it the name of a new file, in a folder of its own outside the project, and `paths.settle(new, path)` puts it in place, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and a film's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
+`info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `info["shape"]` is there when the video is the film in another shape than its own (`"tall"`, `"square"`, `"portrait"`, `"wide"`): one call for each. `path` is the video's absolute path. The plug-in may change the file: `with paths.beside(path, ".part.mp4") as new:` (`import paths`) gives it the name of a new file, in a folder of its own outside the project, and `paths.settle(new, path)` puts it in place, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and a film's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
 
 ## Generated media
 

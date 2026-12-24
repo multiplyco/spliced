@@ -520,7 +520,9 @@ def hf_film(slug):
                     renders.append(r)
     renders.sort(key=lambda r: r["mtime"], reverse=True)
     acts(beats)
-    return {
+    import reshape
+    return reshape.with_fit({
+        "shapes": reshape.files(d, code_t),   # the film exported in other shapes: never among its renders
         "slug": slug, "engine": "hyperframes", "title": review.get("title") or fm.get("title") or slug.replace("-", " ").capitalize(),
         "dir": rel(d), "folder": paths.folder_of(d), "renders_dir": rel(os.path.join(d, "renders")), "storyboard": rel(os.path.join(d, "film.json")) if spec is not None else rel(sbp) if md else rel(idx), "message": fm.get("message", ""), "spec": spec is not None,
         "format": (re.match(r"\d+x\d+", fm.get("format", "")) or [own])[0], "fps": 30, "profile": "", "style": (str(spec.get("profile") or "") if spec is not None else fm.get("profile", "")), "board": fm.get("board", ""), "composition": "main", "duration": duration,
@@ -533,7 +535,7 @@ def hf_film(slug):
                     + ([] if md or not comps else ["no STORYBOARD.md: beats come from index.html only"])
                     + (["film.json is newer than index.html: run film compile"] if spec is not None and (not os.path.isfile(idx) or os.path.getmtime(os.path.join(d, "film.json")) > os.path.getmtime(idx) + 0.5) else [])
                     + ([] if not frames or len(used) == len(frames) else [f"{len(frames) - len(used)} storyboard frame(s) didn't match a composition in index.html"]),
-    }
+    })
 
 
 def cut_film(slug, d):
@@ -3727,7 +3729,12 @@ def render_progress(slug):
     j = render_job(slug)
     if not j:
         return None
-    text = _job_log(j)[-20000:]
+    text, step = _job_log(j), None
+    import reshape
+    files = list(dict.fromkeys(x.strip() for x in reversed(_MADE.findall(text))))[::-1]   # (each once, in the order the end of the log has them)
+    for step in reshape.STEP.finditer(text):   # several shapes, one after another: how far the one at work is
+        pass
+    text = text[step.end() if step else 0:][-20000:]
     lines = [l.strip() for l in text.replace("\r", "\n").splitlines() if l.strip()]
     prog = None
     for l in reversed(lines[-30:]):   # the newest line that says how far it is: "45%", or "135/300" frames
@@ -3739,9 +3746,8 @@ def render_progress(slug):
         if m and int(m.group(2)) > 0 and int(m.group(1)) <= int(m.group(2)):
             prog = int(m.group(1)) / int(m.group(2))
             break
-    made = _MADE.findall(text)
-    return {**j, "progress": None if prog is None else round(min(1.0, max(0.0, prog)), 3), "said": lines[-1][:200] if lines else "",
-            **({"file": made[-1].strip()} if made and j["state"] == "done" else {})}
+    return {**j, **({"step": {"n": int(step[1]), "of": int(step[2]), "shape": step[3]}} if step else {}), "files": files, "progress": None if prog is None else round(min(1.0, max(0.0, prog)), 3), "said": lines[-1][:320] if lines else "",
+            **({"file": files[-1]} if files and j["state"] == "done" else {})}
 
 
 # ---------- the sizes a film exports at (the app's Export sheet, `film render --resolution`) ----------
@@ -3803,7 +3809,8 @@ def export_info(slug, file=""):
     if r:
         path = paths.media(r["file"])
         size = video_size(path) if path else None
-    return {"sizes": export_sizes(p), "duration": p.get("duration"), "render": {"file": r["file"], "width": size[0], "height": size[1]} if size else None}
+    import reshape
+    return {"shapes": reshape.about(p), "looked": reshape.seen(p), "sizes": export_sizes(p), "duration": p.get("duration"), "render": {"file": r["file"], "width": size[0], "height": size[1]} if size else None}
 
 
 def _wanted_size(a, p):
@@ -3867,7 +3874,8 @@ def render_in_background(a):
     batch = getattr(a, "batch", None)
     for flag, v in (("--beat", a.beat), ("--note", a.note), ("--fixes", a.fixes), ("--done", a.done), ("--quality", getattr(a, "quality", None)),
                     ("--variables", getattr(a, "variables", None)), ("--batch", os.path.abspath(batch) if batch else None),
-                    ("--resolution", getattr(a, "resolution", None)), ("--export-options", getattr(a, "export_options", None))):   # (the job runs from the project)
+                    ("--resolution", getattr(a, "resolution", None)), ("--export-options", getattr(a, "export_options", None)),
+                    ("--shape", getattr(a, "shape", None))):   # (the job runs from the project)
         if v:
             args += [flag, str(v)]
     args += [f for f, on in (("--test", getattr(a, "test", False)), ("--no-assemble", getattr(a, "no_assemble", False))) if on]
@@ -4016,11 +4024,11 @@ def _after_render(a, name, span):
         print(f"The scenes couldn't be put beside their references: {e}")
 
 
-def _rendered(out, slug, engine, v, label, span, sidecar, batch=None, row=None, export=None):
+def _rendered(out, slug, engine, v, label, span, sidecar, batch=None, row=None, export=None, shape=None):
     """A render is finished: the plug-ins that finish renders get it (plugins.rendered), once, in the process that
     rendered it (a --background render runs this file again in a process of its own, and only that one calls it)."""
     plugins.rendered(os.path.abspath(out), {
-        **({"export": export} if export else {}), "slug": slug, "engine": engine, "version": v, "beat": label, "span": list(span) if span else None, "file": rel(out),
+        **({"export": export} if export else {}), **({"shape": shape} if shape else {}), "slug": slug, "engine": engine, "version": v, "beat": label, "span": list(span) if span else None, "file": rel(out),
         "sidecar": rel(sidecar) if sidecar else None, "project": ROOT, "batch": batch, "row": row})
 
 
@@ -4046,11 +4054,26 @@ def hf_render_dirs(d):
     return list(dict.fromkeys(there + [os.path.join(d, "renders"), os.path.join(d, "exports")]))
 
 
+def hf_run(d, args, to):
+    """`hyperframes <args> -o <to>` in a film's folder. Whether it went through."""
+    import hfcli
+    cmd = hfcli.argv(*args, "-o", to)
+    print("$ (hyperframes) " + " ".join(cmd), flush=True)
+    r = subprocess.run(cmd, cwd=d, env=hfcli.env())
+    if r.returncode:   # most often a request that dropped, which the next run doesn't meet: once more before giving up
+        print("$ (hyperframes) the render stopped; trying once more", flush=True)
+        r = subprocess.run(cmd, cwd=d, env=hfcli.env())
+    return not r.returncode
+
+
 def hf_render(a):
     """Render a HyperFrames film: compile its film.json first when index.html is older, then `hyperframes render` in
     its folder. A beat (or a run of beats) is the window --start/--end; --variables and --batch go to the CLI."""
     import hfcli
     d = hf_dir(a.slug)
+    if getattr(a, "shape", None):   # the film in other shapes, from a copy (reshape.py)
+        import reshape
+        return reshape.render(a, hf_render)
     if os.path.isfile(os.path.join(d, "cut.json")):
         return cut_render(a, d)
     spec_p, idx = os.path.join(d, "film.json"), os.path.join(d, "index.html")
@@ -4077,7 +4100,8 @@ def hf_render(a):
     own = min(film_size(p))
     out_dir = os.path.join(paths.render_home(), os.path.relpath(d, ROOT), "renders")
     os.makedirs(out_dir, exist_ok=True)
-    v = max([r["version"] for r in p["renders"] if r["version"]], default=0) + 1
+    import reshape
+    v = reshape.version(p, own=True)
     variables = None
     if given:
         try:
@@ -4110,13 +4134,7 @@ def hf_render(a):
         args += ["--resolution", _preset(*film_size(p), min(size["width"], size["height"]))]
 
     def run(to):
-        cmd = hfcli.argv(*args, "-o", to)
-        print("$ (hyperframes) " + " ".join(cmd), flush=True)
-        r = subprocess.run(cmd, cwd=d, env=hfcli.env())
-        if r.returncode:   # most often a request that dropped, which the next run doesn't meet: once more before giving up
-            print("$ (hyperframes) the render stopped; trying once more", flush=True)
-            r = subprocess.run(cmd, cwd=d, env=hfcli.env())
-        return not r.returncode
+        return hf_run(d, args, to)
     if batch:
         with paths.room(os.path.join(folder, "manifest.json")) as new:
             whole = run(os.path.join(new, "{index}.mp4"))
@@ -4205,6 +4223,9 @@ def _render_now(a):
         if _hf_known(a.slug):
             return hf_render(a)
         sys.exit(_no_film(a.slug))
+    if getattr(a, "shape", None):
+        import reshape
+        return reshape.render(a, _render_now)
     if getattr(a, "batch", None) or getattr(a, "variables", None):
         sys.exit("--variables and --batch are for HyperFrames films; a Remotion film takes its values from its props")
     comp = p["composition"] or sys.exit("set \"composition\" in storyboard.json to the composition id registered in remotion/src/Root.tsx")
@@ -4591,6 +4612,7 @@ def main():
     s.add_argument("--background", action="store_true", help="start it and return at once (then: render-status)")
     s.add_argument("--quality", choices=HF_QUALITY, help="HyperFrames: draft (fast, the default), looks, or delivery (the final); --scale 1 means looks")
     s.add_argument("--resolution", help="720p, 1080p, 4k or the film's own, where its size allows (instead of --scale)")
+    s.add_argument("--shape", help="wide, tall, square or portrait, several with commas, or all: the same film laid out in each, one after another (the film itself stays as it is)")
     s.add_argument("--export-options", help=argparse.SUPPRESS)   # what a plug-in's rows in the Export sheet chose, for its rendered()
     s.add_argument("--variables", help="HyperFrames: a JSON object of the film's variables for this render")
     s.add_argument("--batch", help="HyperFrames: a JSON list of variable rows, one video per row, into renders/<slug>-batch-N/")

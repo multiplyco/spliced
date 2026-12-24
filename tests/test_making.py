@@ -51,6 +51,46 @@ for src in ("compositions/open.html", out, "../../../outside/there.html", "compo
 print(json.dumps([seen, [p for p in opened + asked if "there.html" in p]]))""")
         self.assertEqual(got, [[["ready", [True]]] + [["planning", [False]]] * 4, []])
 
+    # a film whose page plays one sound, and a file outside it. look(src): what hf_audio finds, whether the film has anything to
+    # hear, and the sound map's tracks; `touched`: what was looked for or opened of the file outside
+    SOUND = """
+import sys, types
+sys.modules["numpy"] = types.ModuleType("numpy")   # (sound.py's own environment has it; listing the tracks doesn't use it)
+import sound
+d = os.path.join(film.VIDEOS_DIR, "offer")
+hfkit.write(d, {}, fmt="1280x720")
+page = os.path.join(d, "index.html")
+was = open(page).read()
+out = os.path.join(os.path.dirname(film.ROOT), "outside", "there.wav")
+os.makedirs(os.path.dirname(out)); open(out, "w").write("there")
+os.makedirs(os.path.join(d, "assets")); open(os.path.join(d, "assets", "own.wav"), "w").write("own")
+os.symlink(out, os.path.join(d, "assets", "led-out.wav")); os.symlink(os.path.dirname(out), os.path.join(d, "assets", "led"))
+os.symlink("own.wav", os.path.join(d, "assets", "same.wav"))
+touched = []
+sys.addaudithook(lambda e, a: e == "open" and touched.append(str(a[0])))
+isfile = os.path.isfile
+os.path.isfile = lambda p: (touched.append(os.path.normpath(str(p))), isfile(p))[1]
+def look(src):
+    open(page, "w").write(was.replace("</body>", '<audio id="a" src="' + src + '" data-start="0"></audio></body>'))
+    return [[os.path.relpath(p, d) for _, p in film.hf_audio(d)], film.silent_map("offer") is None, [t["file"] for t in sound.hf_tracks(d)]]
+"""
+
+    def test_a_films_sounds_are_its_own_files_only(self):
+        """A page that names a sound outside the film, by its path or through a link: no sound, and the file isn't looked for or opened."""
+        got = self.py(self.SOUND + """
+seen = [look(s) for s in (out, "../../../outside/there.wav", "assets/../../../../outside/there.wav", "assets/led-out.wav", "assets/led/there.wav", "assets/none.wav")]
+print(json.dumps([seen, [p for p in touched if "there.wav" in p or "led" in p]]))""")
+        self.assertEqual(got, [[[[], False, []]] * 6, []])
+
+    def test_a_films_own_sound_counts_through_a_link_too(self):
+        """A link that stays in the film, and a film folder that is itself linked in."""
+        got = self.py(self.SOUND + """
+seen = [look("assets/own.wav"), look("assets/same.wav")]
+away = os.path.join(os.path.dirname(film.ROOT), "another-disk"); os.rename(d, away); os.symlink(away, d)
+seen.append(look("assets/own.wav"))
+print(json.dumps(seen))""")
+        self.assertEqual(got, [[[f"assets/{n}"], True, [f"videos/offer/assets/{n}"]] for n in ("own.wav", "same.wav", "own.wav")])
+
     def test_a_scene_too_big_to_read_is_not_read_whole(self):
         got = self.py("""
 import readfile

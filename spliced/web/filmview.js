@@ -58,7 +58,8 @@ const covered = (b) => { if (!R || b.start == null) return false; if (R.live) re
 // The scene on screen: the one under the playhead, or the one chosen while nothing plays it (a film not built yet, a version without it)
 const onScreen = () => { const b = P.beats[sel]; return (vid && (!b || covered(b)) && P.beats[beatAt(filmT())]) || b; };
 const moment = () => { const b = onScreen(); return vid && (!b || b === P.beats[beatAt(filmT())]) ? filmT() : win(b || {})[0] || 0; };   // where a note or a copied time goes: in that scene
-const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const two = (n) => String(Math.floor(n)).padStart(2, "0");
+const fmtT = (t) => (t >= 3600 ? `${Math.floor(t / 3600)}:${two((t % 3600) / 60)}:${two(t % 60)}` : `${Math.floor(t / 60)}:${two(t % 60)}`);   // 0:12, 1:02:05
 const stamp = (t = P ? moment() : 0) => { if (!P) return ""; const b = P.beats[beatAt(t)], pl = typeof placeLabel === "function" ? placeLabel(t) : ""; return `${P.slug}${b ? ` / scene ${b.n} "${b.title}"` : ""} @ ${tsf(t)} (f${Math.round(t * fps())}${pl ? `, ${pl}` : ""}${b ? `, ${Math.max(0, t - win(b)[0]).toFixed(2)}s into the scene` : ""})${R ? (R.live ? (isCut() ? " in the cut as it is now" : " in the live preview") : R.version ? ` in v${R.version}` : ` in ${R.name}`) : ""}`; };
 
 /* ---------- what each scene is, as people see it: Building, New since you looked, Open notes, Locked ---------- */
@@ -569,7 +570,7 @@ function paintTransport() {
     : `<button class="fv-chip live" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}<span>Live</span></button>`)
     : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}">${stale ? icon("triangle-alert") : ""}<span>${esc(short(R))}${stale ? "<span class=\"fv-late\"> · out of date</span>" : ""}</span></button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
   tr.innerHTML = `<button class="icon-btn ghost sm sq" data-a="play" title="Play (${kk("fvPlay")})" ${vid ? "" : "disabled"}>${icon(vid && !vid.paused ? "pause" : "play")}</button>
-    <span class="fv-tc tc" data-a="tc" title="The film is ${fmtT(D())} long. Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
+    <span class="fv-tc tc" data-a="tc" title="${P.duration ? `The film is ${fmtT(P.duration)} long. ` : ""}Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
     <span class="fv-now"></span>
     ${versionChip}
     ${(() => { const q = renderLine(); return q ? `<button class="fv-chip fv-rendering ${q.stopped ? "stopped" : ""}" data-a="rendering" title="${esc(q.title)}">${q.stopped ? "" : `<span class="spl-loader"></span>`}${esc(q.text)}<span class="fv-rbar"><i style="width:${q.pct}%"></i></span>${q.after ? `<span class="fv-rleft">${esc(q.after)}</span>` : ""}</button>` : ""; })()}
@@ -596,7 +597,8 @@ function paintTransport() {
 let lastTc = "";
 function paintTc(t) {
   const el = $(".fv-tc"); if (!el) return;
-  const txt = tcFrames ? `${tsf(t)} f${Math.round(t * fps())} <span>/ ${tsf(D())}</span>` : `${fmtT(t)} <span>/ ${fmtT(D())}</span>`;
+  const of = (f) => (P?.duration ? ` <span>/ ${f(P.duration)}</span>` : "");
+  const txt = tcFrames ? `${tsf(t)} f${Math.round(t * fps())}${of(tsf)}` : `${fmtT(t)}${of(fmtT)}`;
   if (txt !== lastTc) { el.innerHTML = txt; lastTc = txt; }
 }
 function togglePlay() { if (!vid) return; closeComposer(); vid.paused ? vid.play().catch(() => {}) : vid.pause(); }

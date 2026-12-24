@@ -44,7 +44,7 @@ Collections: gather scenes into mood boards
 2026-12-24
 *At 900 by 600, Export's button is always there and nothing runs over its neighbour.*
 
-In the smallest window, the Export button stays in place while the choices above it scroll, the Live button under a film keeps to its own room, and "No reference yet" on a new film is said whole. In light, the warning that a line doesn't fit a shape is dark enough to read.
+In the smallest window, the Export button stays in place while the choices above it scroll, the Live button under a film keeps to its own room, and "No reference yet" on a new film is said whole. The rows in Export fade at an edge that has more past it, and the time under a film says in its tip how long the film is. In light, the warning that a line doesn't fit a shape is dark enough to read.
 
 ## A batch says which rows made no video
 2026-12-24

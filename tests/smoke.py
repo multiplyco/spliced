@@ -421,6 +421,8 @@ def a_film_in_the_smallest_window(browser, tmp, env):
             names, wrong, tip = page.evaluate(row)
             check(f"with {name} open, the controls under a live film keep to their own room", "ver" in names and "more" in names and not wrong and "from its code" in tip, f"{names} {wrong} {tip}")
             shot(f"live-{name}")
+        tip = page.evaluate("() => { const e = document.querySelector('.fv-tr [data-a=\"tc\"]'); return e.title || e.dataset.tip }")
+        check("the time's tip says how long the film is, which a narrow row leaves out", "0:12 long" in tip, tip)
         # and with more in the row: a loop, another speed, the time in frames
         full = []
         for press in (lambda: page.keyboard.press("l"), lambda: page.keyboard.press("ArrowUp"), lambda: page.keyboard.press("l"), lambda: page.click('.fv-tr [data-a="tc"]'), lambda: page.keyboard.press("ArrowDown")):
@@ -450,15 +452,29 @@ def a_film_in_the_smallest_window(browser, tmp, env):
             const x = document.querySelector('.xp [data-a="x"]').getBoundingClientRect(), last = [...document.querySelectorAll('.xp-card')].pop().getBoundingClientRect();
             return { inside: r.bottom <= Math.min(s.bottom, innerHeight) && r.top >= s.top, on_top: b.contains(top), close: x.top >= s.top, last: last.bottom <= r.top, sheet: [s.top, s.bottom] }; }"""
         scroll = lambda to: page.evaluate("to => { for (const e of document.querySelectorAll('.xp-sheet, .xp-sheet *')) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = to }", to)
-        top = page.evaluate(foot)
+        # (which of its edges are soft: how far the first and the last solid stop are from the ends)
+        soft = lambda: (page.wait_for_timeout(120), page.evaluate("() => { const e = document.querySelector('.xp-rows'), m = getComputedStyle(e).maskImage; return m === 'none' ? [] : [...(/rgb\\(0, 0, 0\\) [1-9]\\d*px/.test(m) ? ['top'] : []), ...(/calc\\(100% - [1-9]\\d*px\\)/.test(m) ? ['bottom'] : [])] }"))[1]
+        scroll(0)   # (the click above may have scrolled them)
+        top, edges = page.evaluate(foot), [soft()]
         shot("export-dark")
+        boxes = page.evaluate("""() => [...document.querySelectorAll('.xp-shape')].map(c => { const a = c.getBoundingClientRect(), b = c.querySelector('.xp-pic > *'), r = b.getBoundingClientRect(), [w, h] = b.style.aspectRatio.split('/').map(Number);
+            return [c.dataset.shape, r.left >= a.left + 6 && r.right <= a.right - 6 && r.height <= 92.5, Math.abs(r.width / r.height - w / h) < 0.02, Math.round(r.width), Math.round(r.height)]; })""")
+        check("each shape's picture is inside its card, in its own proportions", len(boxes) == 4 and all(b[1] and b[2] for b in boxes), str(boxes))
+        scroll(40)
+        edges.append(soft())
+        shot("export-middle")
         scroll(9999)
         end = page.evaluate(foot)
+        edges.append(soft())
         check("Export's button and its close are in the window, over whatever scrolls", top["inside"] and top["on_top"] and top["close"] and end["inside"] and end["on_top"] and end["close"], f"{top} {end}")
         check("and its last row can be scrolled clear of the button", end["last"], str(end))
         page.evaluate("() => document.querySelectorAll('.xp-card:not(.xp-shape)')[0].click()")
         held = page.evaluate("() => { const r = document.querySelector('.xp-rows'); return [r.scrollTop, r.scrollHeight - r.clientHeight] }")
         check("a choice made further down doesn't jump back to the top", held[1] > 20 and held[0] > 0, str(held))
+        page.set_viewport_size({"width": 1440, "height": 900})
+        edges.append(soft())
+        page.set_viewport_size({"width": 900, "height": 600})
+        check("the rows have a soft edge where there are more, and none where there aren't", edges == [["bottom"], ["top", "bottom"], ["top"], []], str(edges))
         scroll(0)
         for on in (True, False):
             dark(on)

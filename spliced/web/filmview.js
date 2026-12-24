@@ -569,7 +569,7 @@ function paintTransport() {
     : `<button class="fv-chip live" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}<span>Live</span></button>`)
     : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}">${stale ? icon("triangle-alert") : ""}<span>${esc(short(R))}${stale ? "<span class=\"fv-late\"> · out of date</span>" : ""}</span></button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
   tr.innerHTML = `<button class="icon-btn ghost sm sq" data-a="play" title="Play (${kk("fvPlay")})" ${vid ? "" : "disabled"}>${icon(vid && !vid.paused ? "pause" : "play")}</button>
-    <span class="fv-tc tc" data-a="tc" title="Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
+    <span class="fv-tc tc" data-a="tc" title="The film is ${fmtT(D())} long. Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
     <span class="fv-now"></span>
     ${versionChip}
     ${(() => { const q = renderLine(); return q ? `<button class="fv-chip fv-rendering ${q.stopped ? "stopped" : ""}" data-a="rendering" title="${esc(q.title)}">${q.stopped ? "" : `<span class="spl-loader"></span>`}${esc(q.text)}<span class="fv-rbar"><i style="width:${q.pct}%"></i></span>${q.after ? `<span class="fv-rleft">${esc(q.after)}</span>` : ""}</button>` : ""; })()}
@@ -2176,7 +2176,7 @@ async function exportSheet() {
   let looked = info.looked || {};
   const px = (s) => { const z = s.sizes.find((x) => x.id === size) || (size ? s.sizes[s.sizes.length - 1] : s); return `${z.width}x${z.height}`; };   // (a shape with no 4K is made as large as it goes)
   const picture = (s) => {
-    const l = looked[s.id], box = `style="aspect-ratio:${s.width}/${s.height}"`;
+    const l = looked[s.id], box = `style="aspect-ratio:${s.width}/${s.height};--r:${s.width / s.height}"`;
     if (l?.still) return `<img alt="" ${box} src="${prodUrl(slug)}/shapes/${s.id}.jpg?v=${l.still}">`;
     const r = s.own && (R && !R.live && !R.beat ? R : P.renders.find((x) => !x.beat));
     return r ? `<img alt="" ${box} src="${SP.frameUrl(r.file, (info.duration || 0) * 0.4, 480, r.mtime)}">` : `<i ${box}></i>`;
@@ -2227,7 +2227,12 @@ async function exportSheet() {
       sheet.querySelector(`.xp-card[data-row="${CSS.escape(row)}"][data-id="${CSS.escape(String(o.id))}"]`)?.focus();
     }));
     go.disabled = !size || !n || rows.some((r) => !chosen[r.id]);
+    edges();
   };
+  // (a soft edge where there are more rows, above or below)
+  const scroller = $(".xp-rows", sheet), edges = () => { const e = scroller, end = e.scrollHeight - e.clientHeight; e.classList.toggle("up", e.scrollTop > 2); e.classList.toggle("down", e.scrollTop < end - 2); };
+  scroller.addEventListener("scroll", edges, { passive: true });
+  new ResizeObserver(edges).observe(scroller);
   const line = $(".xp-note", sheet);
   line.hidden = !notes.length;
   line.innerHTML = notes.map((x) => `<span>${esc(x.text)} ${webLink(x)}</span>`).join("");

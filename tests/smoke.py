@@ -397,8 +397,9 @@ def a_film_in_the_smallest_window(browser, tmp, env):
     said = 'in scene 2, "Order 1045" is 12 px below the clear area.'
     look = {"shape": "square", "state": "warn", "count": 1, "said": said, "ask": "Fix the square one", "still": 0}
     made = {"shape": "square", "file": "videos/planned/renders/shapes/planned-v1-square.mp4", "name": "planned-v1-square.mp4", "version": 1, "width": 1080, "height": 1080, "mtime": 1, "stale": False}
+    length = {}   # (the film's length, when a check gives it another)
     page.route("**/api/productions/planned/shapes", lambda r: r.fulfill(json={"look": look, "looked": {"square": look}}))
-    page.route("**/api/productions/planned", lambda r: (lambda a: r.fulfill(json={**a, "shapes": [{**made, "fit": {"count": 1, "said": said, "ask": "Fix"}}, {**made, "shape": "tall", "stale": True}]}))(r.fetch().json()))
+    page.route("**/api/productions/planned", lambda r: (lambda a: r.fulfill(json={**a, **length, "shapes": [{**made, "fit": {"count": 1, "said": said, "ask": "Fix"}}, {**made, "shape": "tall", "stale": True}]}))(r.fetch().json()))
     try:
         for _ in range(300):
             try:
@@ -421,6 +422,8 @@ def a_film_in_the_smallest_window(browser, tmp, env):
             names, wrong, tip = page.evaluate(row)
             check(f"with {name} open, the controls under a live film keep to their own room", "ver" in names and "more" in names and not wrong and "from its code" in tip, f"{names} {wrong} {tip}")
             shot(f"live-{name}")
+        tip = page.evaluate("() => { const e = document.querySelector('.fv-tr [data-a=\"tc\"]'); return e.title || e.dataset.tip }")
+        check("the time's tip says how long the film is, which a narrow row leaves out", "0:12 long" in tip, tip)
         # and with more in the row: a loop, another speed, the time in frames
         full = []
         for press in (lambda: page.keyboard.press("l"), lambda: page.keyboard.press("ArrowUp"), lambda: page.keyboard.press("l"), lambda: page.click('.fv-tr [data-a="tc"]'), lambda: page.keyboard.press("ArrowDown")):
@@ -450,15 +453,46 @@ def a_film_in_the_smallest_window(browser, tmp, env):
             const x = document.querySelector('.xp [data-a="x"]').getBoundingClientRect(), last = [...document.querySelectorAll('.xp-card')].pop().getBoundingClientRect();
             return { inside: r.bottom <= Math.min(s.bottom, innerHeight) && r.top >= s.top, on_top: b.contains(top), close: x.top >= s.top, last: last.bottom <= r.top, sheet: [s.top, s.bottom] }; }"""
         scroll = lambda to: page.evaluate("to => { for (const e of document.querySelectorAll('.xp-sheet, .xp-sheet *')) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = to }", to)
-        top = page.evaluate(foot)
+        # (which of its edges are soft: how far the first and the last solid stop are from the ends)
+        soft = lambda: (page.wait_for_timeout(120), page.evaluate("() => { const e = document.querySelector('.xp-rows'), m = getComputedStyle(e).maskImage; return m === 'none' ? [] : [...(/rgb\\(0, 0, 0\\) [1-9]\\d*px/.test(m) ? ['top'] : []), ...(/calc\\(100% - [1-9]\\d*px\\)/.test(m) ? ['bottom'] : [])] }"))[1]
+        scroll(0)   # (the click above may have scrolled them)
+        top, edges = page.evaluate(foot), [soft()]
         shot("export-dark")
+        boxes = page.evaluate("""() => [...document.querySelectorAll('.xp-shape')].map(c => { const a = c.getBoundingClientRect(), b = c.querySelector('.xp-pic > *'), r = b.getBoundingClientRect(), [w, h] = b.style.aspectRatio.split('/').map(Number);
+            return [c.dataset.shape, r.left >= a.left + 6 && r.right <= a.right - 6 && r.height <= 92.5, Math.abs(r.width / r.height - w / h) < 0.02, Math.round(r.width), Math.round(r.height)]; })""")
+        check("each shape's picture is inside its card, in its own proportions", len(boxes) == 4 and all(b[1] and b[2] for b in boxes), str(boxes))
+        scroll(40)
+        edges.append(soft())
+        shot("export-middle")
         scroll(9999)
         end = page.evaluate(foot)
+        edges.append(soft())
         check("Export's button and its close are in the window, over whatever scrolls", top["inside"] and top["on_top"] and top["close"] and end["inside"] and end["on_top"] and end["close"], f"{top} {end}")
         check("and its last row can be scrolled clear of the button", end["last"], str(end))
         page.evaluate("() => document.querySelectorAll('.xp-card:not(.xp-shape)')[0].click()")
         held = page.evaluate("() => { const r = document.querySelector('.xp-rows'); return [r.scrollTop, r.scrollHeight - r.clientHeight] }")
         check("a choice made further down doesn't jump back to the top", held[1] > 20 and held[0] > 0, str(held))
+        page.set_viewport_size({"width": 1440, "height": 900})
+        edges.append(soft())
+        page.set_viewport_size({"width": 900, "height": 600})
+        check("the rows have a soft edge where there are more, and none where there aren't", edges == [["bottom"], ["top", "bottom"], ["top"], []], str(edges))
+        # with the keyboard: every control in the rows stops where it is solid, its ring too (4 px), down and up again
+        for warned in (False, True):
+            scroll(0)
+            page.evaluate("() => document.querySelector('.xp-shape[data-shape=\"square\"]').click()")
+            page.wait_for_function("(on) => /to fix it/.test(document.querySelector('.xp-rows').innerText) === on", arg=warned)
+            page.evaluate("() => document.querySelector('.xp [data-a=\"x\"]').focus()")
+            faded, reached = [], []
+            for key in ["Tab"] * 12 + ["Shift+Tab"] * 12:
+                page.keyboard.press(key)
+                page.wait_for_timeout(60)
+                f = page.evaluate("""() => { const e = document.querySelector('.xp-rows'), f = document.activeElement; if (!e.contains(f)) return null; const a = e.getBoundingClientRect(), r = f.getBoundingClientRect();
+                    return [f.innerText.replace(/\\s+/g, ' ').trim().slice(0, 24), f.matches(':focus-visible'), Math.round(r.top - 4 - a.top - (e.classList.contains('up') ? 28 : 0)), Math.round(a.bottom - (e.classList.contains('down') ? 28 : 0) - r.bottom - 4)]; }""")
+                if f:
+                    reached.append(f[0])
+                    if not f[1] or min(f[2:]) < 0:
+                        faded.append([key, *f])
+            check(f"what the keyboard reaches in the rows is clear of their soft edges, {'with' if warned else 'without'} a warning's line", {"720p This film's own", "4K Largest file", "Clean Paid plan"} <= set(reached) and not faded, f"{faded} {reached}")
         scroll(0)
         for on in (True, False):
             dark(on)
@@ -475,6 +509,15 @@ def a_film_in_the_smallest_window(browser, tmp, env):
         cut = page.evaluate("""() => [...document.querySelectorAll('.sk-screen .fv-cap-t > span > *')].map(e => [e.textContent, e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().height <= e.closest('.fv-cap').clientHeight, e.title || e.dataset.tip || ''])""")
         check("a new film's \"No reference yet\" is whole, or its tip says it", cut and cut[0][0] == "No reference yet" and all(whole or tip == text for text, whole, tip in cut), str(cut))
         shot("new-film")
+        # a film with no length says none; one past an hour says it in hours, the same in its tip as in the row
+        for seconds, tip, row_says in ((0, "Click for frames.", "0:00"), (3725, "The film is 1:02:05 long.", "0:00 / 1:02:05")):
+            length["duration"] = seconds
+            page.goto(f"{base}/app/#/studio/planned")
+            page.reload()
+            page.wait_for_selector('.fv-tr [data-a="tc"]')
+            page.wait_for_function("() => document.querySelector('.fv-tr [data-a=\"tc\"]').textContent.trim()")
+            got = page.evaluate("() => { const e = document.querySelector('.fv-tr [data-a=\"tc\"]'); return [e.title || e.dataset.tip, e.textContent] }")
+            check(f"a film of {seconds} seconds: its length is said as it is, or not at all", got[0].startswith(tip) and got[1] == row_says, str(got))
         check("no errors in the smallest window", not errs, "; ".join(errs[:3]))
     finally:
         server.terminate()

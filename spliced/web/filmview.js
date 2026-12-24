@@ -193,12 +193,18 @@ function scenePrompt(b) {
       : `\`${SP.cmd("film")} render ${P.slug} --beat ${b.id}\`, and do what the render says: it puts the scene under its reference, to compare and fix. Then: \`${mark}\`.`,
   ].filter(Boolean).join("\n\n");
 }
-async function markSent(ids) {
-  if (!P || !ids?.length) return pins();
+// The notes are with an AI now. It is said of the film they belong to, whatever is on screen by then: only that film's own
+// screen takes the answer, so one that comes after the person went to another film never shows its notes there
+async function markSent(ids, slug = filmIsUp() ? P.slug : "") {
+  const here = () => filmIsUp() && P.slug === slug;
+  if (!slug || !ids?.length) return here() ? pins() : [];
+  let list = [];
   try {
-    const j = await call(`${prodUrl(P.slug)}/pins/sent`, { method: "POST", body: JSON.stringify({ ids, sent: true }) }); P.pins = Array.isArray(j) ? j : j.pins || P.pins;
-    if (ids.some((i) => i.includes(":"))) P.handed = (await call(prodUrl(P.slug))).handed || {};
+    const j = await call(`${prodUrl(slug)}/pins/sent`, { method: "POST", body: JSON.stringify({ ids, sent: true }) }); list = Array.isArray(j) ? j : j.pins || [];
+    if (here()) P.pins = list;
+    if (here() && ids.some((i) => i.includes(":"))) { const { handed } = await call(prodUrl(slug)); if (here()) P.handed = handed || {}; }
   } catch { /* an engine without the "sent" mark: the notes are saved either way */ }
+  if (!here()) return list;
   paintNotes(); return pins();
 }
 function notesChanged() {
@@ -208,7 +214,7 @@ function notesChanged() {
 
 /* ---------- the film as a plug-in and SP.context() see it ---------- */
 const sceneOut = (b) => b && ({ n: b.n, id: b.id, title: b.title || "", start: win(b)[0], end: win(b)[1], status: b.status, locked: locked(b), building: building(b), refs: (b.refs || []).slice(), copy: b.copy || "" });
-const noteOut = (x) => ({ ...x, n: noteN(x), frame: x.frame ?? Math.round(x.t * fps()), version: versionOf(x), scene: x.beat, sent: isSent(x), state: noteState(x) });
+const noteOut = (x) => ({ ...x, film: P.slug, n: noteN(x), frame: x.frame ?? Math.round(x.t * fps()), version: versionOf(x), scene: x.beat, sent: isSent(x), state: noteState(x) });
 function current() {
   if (!filmIsUp()) return null;
   return { slug: P.slug, title: P.title, engine: P.engine, dir: P.dir, profile: P.style || "", motion: P.profile || "", duration: P.duration, fps: fps(),
@@ -225,7 +231,7 @@ const up = (fn, none) => (...a) => (filmIsUp() ? fn(...a) : none);   // for the 
 Object.assign(SP.film, {
   current, scene: up(() => sceneOut(onScreen()), null), time: up(() => filmT(), 0), stamp: up((t) => stamp(t ?? undefined), ""),
   notes: (which = "open") => (!filmIsUp() ? [] : (which === "waiting" ? waiting() : which === "done" ? pins().filter(isDone) : which === "all" ? [...pins(), ...extras()] : [...openNotes(), ...extras()]).map(noteOut)),
-  notesPrompt: up((ids) => notesPrompt(ids), ""), markSent: async (ids) => (filmIsUp() ? markSent(ids) : []),
+  notesPrompt: up((ids) => notesPrompt(ids), ""), markSent: (ids, film) => markSent(ids, film || undefined),
   seek: up((t) => seekFilm(+t || 0)), play: up(() => vid?.play().catch(() => {})), pause: up(() => vid?.pause()),
   openTab: up((id) => setSide(id)), openFoldout: up((id) => setFold(id)), refresh: up(() => reload()),
 });
@@ -1831,7 +1837,7 @@ function sideNotes(body) {
   const foot = h(`<div class="fv-sn-foot"><span class="fv-sn-line">${w.length ? `${w.length} note${w.length === 1 ? "" : "s"} waiting. Saved on the film; this copies ${w.length === 1 ? "it" : "them"} for ${esc(SP.ai)}.` : all ? `Every open note is with ${esc(SP.ai)}.` : ""}</span>
     <button class="icon-btn sm ${w.length ? "primary" : "ghost"}" data-a="copy" ${all ? "" : "disabled"} title="Copy every open note, each at its exact moment, as one prompt for ${esc(SP.ai)}">${icon("copy")}Copy notes prompt</button></div>`);
   if (plugs.childElementCount) foot.prepend(plugs);
-  $('[data-a="copy"]', foot).onclick = async () => { await copy(notesPrompt(), `Copied ${all} note${all === 1 ? "" : "s"}. Paste ${all === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(w.map((x) => x.id)); };
+  $('[data-a="copy"]', foot).onclick = async () => { const film = P.slug; await copy(notesPrompt(), `Copied ${all} note${all === 1 ? "" : "s"}. Paste ${all === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(w.map((x) => x.id), film); };
   body.append(foot);
 }
 const listenPrompt = () => `${skill()} Work through my notes on "${P.title}" (${P.dir}/) as I add them in Spliced. Notes are in auto mode: fix the open ones now (\`${SP.cmd("film")} status ${P.slug}\`), then run \`${SP.cmd("film")} watch ${P.slug} --by "<what you are and where, like Claude Code in Terminal>"\` in the background and pick up the next notes each time it returns.`;

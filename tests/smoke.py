@@ -592,11 +592,33 @@ def a_film_left_while_it_loads(browser, tmp, env):
         page.evaluate("() => SP.film.status('demo', 'Rendering another')")
         page.wait_for_timeout(200)
         check("a status line for the film that was left isn't on New film's picture", page.locator(".sk-screen .mk-pill").count() == 0)
-        sent = page.evaluate("async () => { const ids = await fetch('/api/productions/demo').then(r => r.json()).then(p => p.pins.map(x => x.id)); const back = await SP.film.markSent(ids); return [back, (await fetch('/api/productions/demo').then(r => r.json())).pins.some(x => x.sent)] }")
-        check("and markSent there marks nothing", sent == [[], False], str(sent))
+        on_disk = lambda: page.evaluate("() => fetch('/api/productions/demo').then(r => r.json()).then(p => p.pins.map(x => [x.id, x.note, !!x.sent_at]))")
+        note = on_disk()[0][0]
+        back = page.evaluate("id => SP.film.markSent([id])", note)
+        check("markSent there, with no film named, marks nothing", back == [] and on_disk() == [[note, "Slower here", False]], f"{back} {on_disk()}")
+        back = page.evaluate("id => SP.film.markSent([id], 'demo').then(l => l.map(x => x.note))", note)
+        check("with its film named, the note is marked on that film", back == ["Slower here"] and on_disk() == [[note, "Slower here", True]], f"{back} {on_disk()}")
         page.evaluate("() => { SP.film.seek(2); SP.film.play(); SP.film.pause(); SP.film.openTab('notes'); SP.film.openFoldout('words'); SP.film.refresh() }")
         page.wait_for_timeout(600)
         check("refresh there draws no film over it", page.evaluate("() => [location.hash, !!document.querySelector('.sk-screen'), !!document.querySelector('#fv-ruler')]") == ["#/new", True, False])
+        # marked as the person goes to another film: the answer is the first film's, and the second never shows its notes
+        page.evaluate("() => fetch('/api/productions/demo/pins', { method: 'POST', body: JSON.stringify({ t: 1, note: 'Louder here', by: 'person' }) }).then(r => r.json())")
+        page.evaluate("() => { location.hash = '#/studio/demo' }")
+        page.wait_for_function("() => SP.film.notes('all').length === 2")
+        got = page.evaluate("() => SP.film.notes('all').map(n => [n.note, n.film, n.state])")
+        check("back on the film, the note is with the AI, and each note names its film", got == [["Slower here", "demo", "sent"], ["Louder here", "demo", "waiting"]], str(got))
+        marks = []
+        page.route("**/api/productions/demo/pins/sent", lambda r: marks.append(r))
+        page.evaluate("() => { const w = SP.film.notes('waiting'); window.marking = SP.film.markSent(w.map(n => n.id)) }")   # (as a plug-in did before it could name the film)
+        for _ in range(100):
+            if marks:
+                break
+            page.wait_for_timeout(50)
+        page.evaluate("() => { location.hash = '#/studio/planned' }")
+        page.wait_for_function("() => SP.film.current()?.slug === 'planned'")
+        marks[0].continue_()
+        shown = page.evaluate("async () => { await window.marking; return SP.film.notes('all').map(n => n.note) }")
+        check("an answer that lands on another film doesn't put the first one's notes there", shown == [] and [x[2] for x in on_disk()] == [True, True], f"{shown} {on_disk()}")
         check("no errors when a film is left while it loads", not errs, "; ".join(errs[:3]))
     finally:
         server.terminate()

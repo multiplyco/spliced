@@ -284,7 +284,7 @@ for who wrote it, true from a command or a request with the run key (`film.wrote
 
 **Switched off when hosted**, each with a short JSON answer (403, `{"error": "...", "hosted": true}`, `hosted.OFF`):
 `/api/pick-folder`, `/api/folder/look`, `/api/folder/import`, `/api/reveal`, `/api/projects/new`, `/api/projects/open`, `/api/connect`, `/api/fonts` (this
-machine's font families; Google Fonts still work), `/api/link-signin`, `/api/limits` (an AI's limits are always on). `/api/imports` takes web links only, no file paths (`hosted.links_refusal`), and so does everything that queues an import: a retry, the commands and the tools (`importer.allowed`). `plugins.allows("folder")` and `"finder"` are
+machine's font families; Google Fonts still work), `/api/link-signin`, `/api/limits` (an AI's limits are always on). `/api/imports` takes web links only, no file paths (`hosted.links_refusal`), and so does everything that queues an import: a retry, the commands and the tools (`importer.allowed`), and `spliced reference add` itself (`add_reference.links_only`). `plugins.allows("folder")` and `"finder"` are
 `False` (skills from this computer's folders, Open the film's folder, Show in Finder). The doctor leaves out what
 belongs to a person's computer: chat apps, lean Claude Code sessions, the app's code folders and the GitHub sign-in.
 The page is told (`/api/info` and `/api/boot.js` say `"hosted": true`, `SP.hosted`) and hides those controls: Show

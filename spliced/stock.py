@@ -23,6 +23,7 @@ can still carry rights of their own: check before a person or a trademark is the
 import datetime, json, os, re, sys, urllib.parse, urllib.request
 
 import paths
+import webget
 
 ROOT = paths.ROOT
 UA = {"User-Agent": "Spliced/1.0 (motion design library tool)"}
@@ -331,8 +332,7 @@ def get(sid, film, name=None):
     fname = f"{it['source']}-{slugify(name or it['title']) or it['kind']}-{slugify(sid.split(':', 2)[-1], 12) or 'x'}.{ext}"
     path = paths.inside(out_dir, fname)
     if not os.path.exists(path):
-        req = urllib.request.Request(safe_url(it["download"]), headers=UA)
-        with urllib.request.urlopen(req, timeout=120) as r, paths.writing(path, "wb") as f:
+        with webget.open(safe_url(it["download"]), UA, timeout=120) as r, paths.writing(path, "wb") as f:
             while True:
                 chunk = r.read(1 << 20)
                 if not chunk:

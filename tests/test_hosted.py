@@ -267,6 +267,33 @@ class Signed(Hosted):
                 self.assertEqual(code, 0, said)
             self.assertEqual(len([f for f in os.listdir(jobs) if f.endswith(".json")]), 3)
 
+    def test_the_command_that_brings_a_reference_in_takes_web_links_only_too(self):
+        """spliced reference add, which each import runs. Hosted, one thing that isn't a link refuses the lot, before any of it is brought in."""
+        film, link = os.path.join(os.path.dirname(self.root), "one.mp4"), "http://127.0.0.1:9/film"
+        with open(film, "wb") as f:
+            f.write(b"not a real film")
+        def add(on, *srcs):
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
+            r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "add_reference.py"), "add", *srcs, "--no-analyze"], capture_output=True, text=True,
+                               timeout=60, stdin=subprocess.DEVNULL, env={**env, "SPLICED_PROJECT": self.root, **({"SPLICED_HOSTED": "1"} if on else {})})
+            return r.returncode, r.stdout + r.stderr
+        def there():
+            with open(os.path.join(self.root, "library", "references.tsv"), encoding="utf-8") as f:
+                return f.read(), sorted(os.listdir(os.path.join(self.root, "reference")))
+        was = there()
+        for srcs in ([film], ["file://" + film], [film, link], [link, film]):
+            code, said = add(True, *srcs)
+            self.assertEqual((code, "Only web links can be added here" in said, "Traceback" in said), (1, True, False), (srcs, said))
+        code, said = add(True, f" {link}")   # (taken for a link, so opened as one)
+        self.assertIn("is not on the public internet", said)
+        self.assertEqual(there(), was, "nothing was brought in")
+        code, said = add(False, film)   # on a person's own computer
+        self.assertEqual(code, 0, said)
+        self.assertIn("one\t", there()[0])
+        r = subprocess.run([sys.executable, "-c", "import sys, add_reference\nadd_reference.add(sys.argv[1], 'two', analyze=False)", film], capture_output=True, text=True,
+                           timeout=60, env={**os.environ, "SPLICED_HOSTED": "1", "SPLICED_PROJECT": self.root, "PYTHONPATH": support.TOOLS})
+        self.assertIn("Only web links can be added here", r.stderr)   # (wherever it is called from)
+
     def test_by_is_the_verified_identity(self):
         code, _, body = self.req("POST", "/api/ops", {"by": "claude", "ops": [{"op": "board.create", "name": "Signed board"}]}, gate="grace")
         self.assertEqual(code, 200, body)

@@ -416,14 +416,29 @@ def _attr_json(m, d):
         return d
 
 
+def own_file(d, name):
+    """The path of a file that a film's page names, when it is one of the film's own (in its folder d; links are followed where they may
+    not lead out, paths.links_held), else None. A name that leads elsewhere isn't looked for. The path is as the film names it, so it
+    reads the same in a folder that is linked in."""
+    p = os.path.normpath(os.path.join(d, name))
+    if not p.startswith(os.path.normpath(d) + os.sep):
+        return None
+    if paths.links_held():
+        try:
+            paths.inside(d, os.path.relpath(p, d))
+        except ValueError:
+            return None
+    return p if os.path.isfile(p) else None
+
+
 def hf_words(d, index_html):
     """{composition id: the words it puts on screen}: the text variables each sub-composition declares
     (data-composition-variables), with what its host in index.html sets them to (data-variable-values)."""
     out = {}
     for tag in re.findall(r"""<[a-z]+\s(?:[^>"']|"[^"]*"|'[^']*')*data-composition-src=(?:[^>"']|"[^"]*"|'[^']*')*>""", index_html):
         a = dict(ATTR.findall(tag))
-        src = os.path.normpath(os.path.join(d, a.get("data-composition-src", "")))
-        if not src.startswith(os.path.normpath(d) + os.sep) or not os.path.isfile(src):
+        src = own_file(d, a.get("data-composition-src", ""))
+        if not src:
             continue
         with open(src, encoding="utf-8", errors="replace") as f:
             declared = _attr_json(HF_VARS.search(f.read()), [])
@@ -1509,7 +1524,7 @@ CUT_OFF_BEAT = 0.080  # more than this off, a cut is flagged
 
 def hf_audio(d):
     """The sounds a HyperFrames film's page plays: [(the <audio> tag's attributes, the file)], for the ones that have
-    a start and whose file is there."""
+    a start and whose file is there: in the film's own folder, where links may not lead out (paths.links_held)."""
     with open(os.path.join(d, "index.html"), encoding="utf-8") as f:
         html = re.sub(r"<!--.*?-->", "", f.read(), flags=re.S)
     out = []
@@ -1517,7 +1532,7 @@ def hf_audio(d):
         a = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
         if a.get("src") and "data-start" in a:
             p = os.path.normpath(os.path.join(d, a["src"]))
-            if os.path.isfile(p):
+            if own_file(d, a["src"]) if paths.links_held() else os.path.isfile(p):
                 out.append((a, p))
     return out
 
@@ -1599,8 +1614,8 @@ def making(slug, p=None):
         spec = os.path.isfile(os.path.join(d, "film.json"))
         written = {}
         for b in beats:
-            src = os.path.normpath(os.path.join(d, str(b.get("src") or "").split("#")[0]))   # (the page names it: only a file of the film counts)
-            written[b["id"]] = src.startswith(os.path.normpath(d) + os.sep) and os.path.isfile(src) and (spec or not _untouched_starter(src, b["id"]))
+            src = own_file(d, str(b.get("src") or "").split("#")[0])   # (the page names it: only a file of the film counts)
+            written[b["id"]] = bool(src) and (spec or not _untouched_starter(src, b["id"]))
         scenes = [{"n": b["n"], "id": b["id"], "title": b["title"], "built": written[b["id"]]} for b in beats]
         for fr in hf_frames(md)[len(beats):] if not spec else []:   # planned, with no host in the page yet
             sid = os.path.splitext(os.path.basename(fr["src"] or f"scene-{fr['n']}"))[0]

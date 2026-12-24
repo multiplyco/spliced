@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A batch says which rows made no video
+2026-12-24
+*When some rows of a batch fail, the render ends as failed and names them.*
+
+`spliced film render <film> --batch rows.json` used to end as if all was well when a row failed, a missing picture for one. Now it says how many rows made no video and which. The videos of the other rows are kept, and the batch's `manifest.json` has the reason for each.
+
 ## Links are opened with more care
 2026-12-24
 *A link you add is checked each time it leads somewhere else.*

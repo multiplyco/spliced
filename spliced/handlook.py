@@ -14,6 +14,7 @@ import re
 
 import hf
 import hfkit
+import paths
 import readfile
 
 ROLES = {"bg": ("Background", "background colour"), "fg": ("Text", "text colour"), "accent": ("Accent", "accent colour"),
@@ -86,14 +87,14 @@ def picked(role, v, spec, profile):
 
 # ---------- a film written as code: what its code does with the look ----------
 def _files(d):
-    """The film's own code, by its real path: a link that leads out of its folder isn't followed."""
-    out, home = {}, os.path.realpath(d) + os.sep
+    """The film's own code, by its real path. A link that leads out of its folder isn't followed where it may not (paths.links_held)."""
+    out, home, held = {}, os.path.realpath(d) + os.sep, paths.links_held()
     for at, dirs, names in os.walk(d):
         dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x not in ("kit", "node_modules", "renders", "exports", "snapshots", "out", "assets"))
         for f in sorted(names):
             if f.endswith(CODE) and len(out) < 300:
                 p = os.path.realpath(os.path.join(at, f))
-                if not p.startswith(home):
+                if held and not p.startswith(home):
                     continue
                 try:
                     out[p] = readfile.read_text(p)

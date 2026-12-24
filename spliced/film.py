@@ -417,15 +417,17 @@ def _attr_json(m, d):
 
 
 def own_file(d, name):
-    """The path of a file that a film's page names, when it is one of the film's own (in its folder d, links followed), else None.
-    A name that leads elsewhere isn't looked for. The path is as the film names it, so it reads the same in a folder that is linked in."""
+    """The path of a file that a film's page names, when it is one of the film's own (in its folder d; links are followed where they may
+    not lead out, paths.links_held), else None. A name that leads elsewhere isn't looked for. The path is as the film names it, so it
+    reads the same in a folder that is linked in."""
     p = os.path.normpath(os.path.join(d, name))
     if not p.startswith(os.path.normpath(d) + os.sep):
         return None
-    try:
-        paths.inside(d, os.path.relpath(p, d))
-    except ValueError:
-        return None
+    if paths.links_held():
+        try:
+            paths.inside(d, os.path.relpath(p, d))
+        except ValueError:
+            return None
     return p if os.path.isfile(p) else None
 
 
@@ -1520,15 +1522,15 @@ CUT_OFF_BEAT = 0.080  # more than this off, a cut is flagged
 
 def hf_audio(d):
     """The sounds a HyperFrames film's page plays: [(the <audio> tag's attributes, the file)], for the ones that have
-    a start and whose file is there, in the film's own folder."""
+    a start and whose file is there: in the film's own folder, where links may not lead out (paths.links_held)."""
     with open(os.path.join(d, "index.html"), encoding="utf-8") as f:
         html = re.sub(r"<!--.*?-->", "", f.read(), flags=re.S)
     out = []
     for tag in re.findall(r"<audio\s[^>]*>", html):
         a = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
         if a.get("src") and "data-start" in a:
-            p = own_file(d, a["src"])
-            if p:
+            p = os.path.normpath(os.path.join(d, a["src"]))
+            if own_file(d, a["src"]) if paths.links_held() else os.path.isfile(p):
                 out.append((a, p))
     return out
 

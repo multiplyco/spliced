@@ -579,6 +579,14 @@ def inside(base, *names):
     raise ValueError(f"{'/'.join(map(str, names))!r} is outside {b}")
 
 
+def links_held():
+    """Whether a film's files must really be in its folder, links followed: hosted, or where a plug-in says links may not lead out. On a
+    person's own computer a file or folder they linked in is theirs to use."""
+    import hosted
+    import plugins
+    return hosted.on() or not plugins.links_out()
+
+
 def abspath(relpath):
     """The real path of a file the project wrote down (rel), the main checkout's included. No checks: for paths
     Spliced itself wrote, never for one a request brought."""

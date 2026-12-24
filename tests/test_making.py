@@ -2,6 +2,11 @@
 import json, os, shutil, subprocess, sys, tempfile, unittest
 
 import support
+from test_plugins import GOOD
+
+# where a link may not lead out of a film: hosted, and with a plug-in that says so. Everywhere else it may
+HOSTED = {"SPLICED_HOSTED": "1"}
+HELD = (HOSTED, {"PYTHONPATH": os.pathsep.join((support.TOOLS, GOOD)), "STANDIN_LINKS_OUT": "no"})
 
 
 class Making(unittest.TestCase):
@@ -10,8 +15,8 @@ class Making(unittest.TestCase):
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
         self.env.update(SPLICED_PROJECT=self.root, PYTHONPATH=support.TOOLS)
 
-    def py(self, code):
-        r = subprocess.run([sys.executable, "-c", "import json, os, film, hfkit\n" + code], env=self.env, capture_output=True, text=True)
+    def py(self, code, **env):
+        r = subprocess.run([sys.executable, "-c", "import json, os, film, hfkit\n" + code], env={**self.env, **env}, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -51,10 +56,10 @@ for src in ("compositions/open.html", out, "../../../outside/there.html", "compo
 print(json.dumps([seen, [p for p in opened + asked if "there.html" in p]]))""")
         self.assertEqual(got, [[["ready", [True]]] + [["planning", [False]]] * 4, []])
 
-    # a film with one scene and a file outside it, which says some words. look(src): how the film stands with that scene, and the
-    # words read from it; `touched`: what was looked for or opened of the file outside
+    # a film with one scene and a file outside it, which says some words. look(src): how the film stands with that scene, the
+    # words read from it, and whether its look is read from the file outside; `touched`: what was looked for or opened of the file outside
     SCENE = """
-import sys
+import sys, handlook
 d = os.path.join(film.VIDEOS_DIR, "offer")
 hfkit.write(d, {}, fmt="1280x720")
 page = os.path.join(d, "index.html")
@@ -75,15 +80,23 @@ def look(src):
     assert src in new
     open(page, "w").write(new)
     x = film.making("offer")
-    return [x["stage"], [s["built"] for s in x["scenes"]], list(film.hf_words(d, new).values())]
+    return [x["stage"], [s["built"] for s in x["scenes"]], list(film.hf_words(d, new).values()), os.path.realpath(out) in handlook._files(d)]
 """
 
     def test_a_scene_that_is_a_link_out_of_the_film_is_not_built(self):
-        """Neither is one in a folder that is a link out; the file it leads to is neither looked for nor opened, for its words either."""
-        got = self.py(self.SCENE + """
+        """Where links may not lead out. Neither is one in a folder that is a link out; the file it leads to is neither looked for nor
+        opened, for its words or its look either."""
+        for env in HELD:
+            env = {**env, "SPLICED_PROJECT": support.project(self)}
+            got = self.py(self.SCENE + """
 seen = [look("compositions/led-out.html"), look("compositions/led/there.html")]
-print(json.dumps([seen, [p for p in touched if os.path.realpath(p) == os.path.realpath(out)]]))""")
-        self.assertEqual(got, [[["planning", [False], []]] * 2, []])
+print(json.dumps([seen, [p for p in touched if os.path.realpath(p) == os.path.realpath(out)]]))""", **env)
+            self.assertEqual(got, [[["planning", [False], [], False]] * 2, []], env)
+
+    def test_a_scene_a_person_linked_in_counts_on_their_own_computer(self):
+        got = self.py(self.SCENE + """
+print(json.dumps([look("compositions/led-out.html"), look("compositions/led/there.html")]))""")
+        self.assertEqual(got, [["ready", [True], ["there"], True]] * 2)
 
     def test_a_scene_counts_through_a_link_that_stays_in_the_film(self):
         """And in a film folder that is itself linked in."""
@@ -91,8 +104,8 @@ print(json.dumps([seen, [p for p in touched if os.path.realpath(p) == os.path.re
 seen = [look("compositions/same.html")]
 away = os.path.join(os.path.dirname(film.ROOT), "another-disk"); os.rename(d, away); os.symlink(away, d)
 seen += [look("compositions/own.html"), look("compositions/same.html"), look("compositions/led-out.html")]
-print(json.dumps(seen))""")
-        self.assertEqual(got, [["ready", [True], ["own"]]] * 3 + [["planning", [False], []]])
+print(json.dumps(seen))""", **HOSTED)
+        self.assertEqual(got, [["ready", [True], ["own"], False]] * 3 + [["planning", [False], [], False]])
 
     # a film whose page plays one sound, and a file outside it. look(src): what hf_audio finds, whether the film has anything to
     # hear, and the sound map's tracks; `touched`: what was looked for or opened of the file outside
@@ -119,11 +132,21 @@ def look(src):
 """
 
     def test_a_films_sounds_are_its_own_files_only(self):
-        """A page that names a sound outside the film, by its path or through a link: no sound, and the file isn't looked for or opened."""
-        got = self.py(self.SOUND + """
+        """Where links may not lead out: a page that names a sound outside the film, by its path or through a link, has no sound, and the
+        file isn't looked for or opened."""
+        for env in HELD:
+            env = {**env, "SPLICED_PROJECT": support.project(self)}
+            got = self.py(self.SOUND + """
 seen = [look(s) for s in (out, "../../../outside/there.wav", "assets/../../../../outside/there.wav", "assets/led-out.wav", "assets/led/there.wav", "assets/none.wav")]
-print(json.dumps([seen, [p for p in touched if "there.wav" in p or "led" in p]]))""")
-        self.assertEqual(got, [[[[], False, []]] * 6, []])
+print(json.dumps([seen, [p for p in touched if "there.wav" in p or "led" in p]]))""", **env)
+            self.assertEqual(got, [[[[], False, []]] * 6, []], env)
+
+    def test_a_sound_a_person_linked_in_counts_on_their_own_computer(self):
+        """Through a link to the file or to a folder of sounds, and by its path, as before."""
+        got = self.py(self.SOUND + """
+print(json.dumps([look(s) for s in ("assets/led-out.wav", "assets/led/there.wav", "../../../outside/there.wav", "assets/none.wav")]))""")
+        self.assertEqual(got, [[[n], True, [os.path.normpath("videos/offer/" + n)]] for n in ("assets/led-out.wav", "assets/led/there.wav", "../../../outside/there.wav")]
+                         + [[[], False, []]])
 
     def test_a_films_own_sound_counts_through_a_link_too(self):
         """A link that stays in the film, and a film folder that is itself linked in."""
@@ -131,7 +154,7 @@ print(json.dumps([seen, [p for p in touched if "there.wav" in p or "led" in p]])
 seen = [look("assets/own.wav"), look("assets/same.wav")]
 away = os.path.join(os.path.dirname(film.ROOT), "another-disk"); os.rename(d, away); os.symlink(away, d)
 seen.append(look("assets/own.wav"))
-print(json.dumps(seen))""")
+print(json.dumps(seen))""", **HOSTED)
         self.assertEqual(got, [[[f"assets/{n}"], True, [f"videos/offer/assets/{n}"]] for n in ("own.wav", "same.wav", "own.wav")])
 
     def test_a_scene_too_big_to_read_is_not_read_whole(self):

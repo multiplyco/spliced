@@ -185,6 +185,10 @@ class Look(test_plan.Asking):
         import planpage
         for text, want in (('<img src="//a.example/x">', ["//a.example/x"]), ("url( '//a.example/y')", ["//a.example/y"]), ("@import '//a.example/z'", ["//a.example/z"]), ("WSS://a.example", ["WSS://a.example"]), ("a // b", [])):
             self.assertEqual(planpage.addresses(text), want)
+        for text in ("a" * 10 ** 6, "a." * 10 ** 6, "src=" + " " * 10 ** 6, "src=" * 10 ** 6, "url(" + " " * 10 ** 6, "//" * 10 ** 6):   # (one pass, however big the page)
+            t = time.process_time()
+            planpage.addresses(text)
+            self.assertLess(time.process_time() - t, 3, text[:6])
         may = ("https://a.example/lib/",)
         self.assertEqual([planpage._on(a, may) for a in ("https://a.example/lib/x.js", "https://a.example/lib/../x.js", "https://a.example/lib/%2e%2e/x", "https://a.example/libx", "https://a.example.evil/lib/")],
                          [True, False, False, False, False])

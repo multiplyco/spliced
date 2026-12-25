@@ -30,6 +30,7 @@ import colorsys, datetime as dt, html.parser, http.client, json, math, os, re, s
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosted
 import paths
+import svgclean
 import webget
 
 UA = f"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Spliced/{paths.VERSION}"
@@ -282,11 +283,18 @@ def svg_colours(svg):
 
 
 def clean_svg(svg):
-    """An SVG with nothing in it that runs: no scripts, no foreign objects, no event handlers, no javascript: links."""
+    """An SVG with nothing in it that runs or reaches out: no scripts, no foreign objects, no event handlers, and no links but to its
+    own parts or a picture held in it. (Read as text: a page's own <svg> is often not whole XML.)"""
     text = svg.decode("utf-8", "replace") if isinstance(svg, bytes) else str(svg)
     text = re.sub(r"<(script|foreignObject)\b.*?</\1\s*>|<(script|foreignObject)\b[^>]*/>", "", text, flags=re.S | re.I)
     text = re.sub(r"\son[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", text, flags=re.I)
     text = re.sub(r"(href\s*=\s*[\"'])\s*javascript:[^\"']*", r"\1#", text, flags=re.I)
+
+    def attribute(m):
+        name, v = m.group(1).split(":")[-1].lower(), html.unescape(m.group(2).strip("\"'"))
+        return "" if (not svgclean.link(v) if name == "href" else svgclean.reaches_out(v)) else m.group(0)
+    text = re.sub(r"\s([\w:.-]+)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>\"']+)", attribute, text)
+    text = re.sub(r"(<style\b[^>]*>)(.*?)(</style\s*>)", lambda m: m.group(1) + svgclean.stylesheet(m.group(2)) + m.group(3), text, flags=re.S | re.I)
     return text.encode()
 
 
@@ -334,7 +342,7 @@ def colour(text):
         return None
     fn, parts = m.group(1), [p for p in re.split(r"[\s,/]+", m.group(2).strip()) if p]
     try:
-        alpha = _num(parts[3], 1, 1) if len(parts) > 3 and re.match(r"^[\d.]+%?$", parts[3]) else 1.0
+        alpha = _num(parts[3], 1, 1) if len(parts) > 3 and re.match(r"^[\d.]+%?\Z", parts[3]) else 1.0
         if fn.startswith("rgb"):
             return _hex(*(_num(p, 1, 255) for p in parts[:3])), alpha
         if fn.startswith("hsl"):

@@ -25,7 +25,7 @@ import plugins  # noqa: E402
 import trash  # noqa: E402
 
 ROOT = paths.ROOT
-SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\Z")
 PLAN_FILES = ("storyboard.json", "film.json", "STORYBOARD.md", "review.json", "BRIEF.md")   # where a film in production names its references
 
 

@@ -14,7 +14,7 @@ URL = paths.env("FEEDBACK_URL") or "https://spliced.video/api/feedback"
 LIMITS = {"text": 20_000, "title": 200, "where": 500, "detail": 2_000, "error": 500, "log": 30_000}
 MAX_SHOT = 3_000_000   # a data URL; the Mac app sends a JPEG of a few hundred KB
 TIMEOUT = 45   # seconds where reports go may take to answer (the page gives up on this server after 90: web/feedback.js)
-EMAIL = re.compile(r"^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[A-Za-z]{2,24}$")
+EMAIL = re.compile(r"^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[A-Za-z]{2,24}\Z")
 
 
 def _s(v, n):

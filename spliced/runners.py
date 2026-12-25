@@ -38,8 +38,11 @@ ALONE = ["--setting-sources", "user", "--disable-slash-commands", "--strict-mcp-
 NOTES = "If this project has an AGENTS.md or a CLAUDE.md, read it before you start: it holds the project's own notes."   # (they come with the settings that aren't loaded)
 
 FROM_TOP = re.compile(r"(Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep)\((/(?!/).*)\)", re.S)
+EXCEPTION = re.compile(r"\s*(\w+\s*\(\s*)?!")   # a rule whose pattern starts with "!"
 MOST_RULES = 100_000   # characters of settings on the command line (Linux takes 128 KB in one piece)
 UNREAD = "The background session wasn't started: {} can't be read, so Spliced can't tell what it keeps Claude Code from. Mend that file or move it away, then try the import again."
+NAMED = ("The background session wasn't started: the rule {} in {} has a \"!\" in it, and Spliced can't pass that on. Rename the file or folder it names and change "
+         "the rule to match, or let your own AI read the import: set the runner to \"none\" in spliced.json.")
 TOO_MANY = ("The background session wasn't started: this project's Claude Code settings have more deny and ask rules than Spliced can pass on. "
             "Shorten those lists in .claude/settings.json or .claude/settings.local.json and try the import again, or let your own AI read it: set the runner to \"none\" in spliced.json.")
 
@@ -121,9 +124,9 @@ def _repository(at):
 
 def theirs_kept_out():
     """What the project's own Claude Code settings keep it from, which a fenced session doesn't load, as deny rules: theirs, and what they
-    would have it ask about, since nobody is there to say yes. Always the project's keys. A rule with a "!" is an
-    exception and is left out. The local file is read where Claude Code keeps it, at the top of the main checkout, and beside the shared
-    one, where it was kept before. ValueError when a file can't be read."""
+    would have it ask about, since nobody is there to say yes. Always the project's keys. A rule that starts with "!" is an exception and
+    is left out. The local file is read where Claude Code keeps it, at the top of the main checkout, and beside the shared one, where it
+    was kept before. ValueError when a file can't be read, or a rule has a "!" further in."""
     out, root = ["Read(./.env)", "Read(./.env.*)"], paths.ROOT
     files = [os.path.join(d, ".claude", n) for n, folders in (("settings.json", [root]), ("settings.local.json", [root, *_repository(root)])) for d in folders]
     for p in dict.fromkeys(files):
@@ -139,7 +142,9 @@ def theirs_kept_out():
         for kind in ("deny", "ask"):
             theirs = rules.get(kind) if isinstance(rules, dict) else None
             for r in theirs if isinstance(theirs, list) else []:
-                if isinstance(r, str) and "!" not in r:   # (only what refuses is passed on, never an exception)
+                if isinstance(r, str) and not EXCEPTION.match(r):   # (only what refuses is passed on, never an exception)
+                    if "!" in r:
+                        raise ValueError(NAMED.format(" ".join(r.split())[:200], p))
                     m = FROM_TOP.fullmatch(r)   # ("/x" is counted from the file it is in, and these come from none)
                     out += [f"{m[1]}(/{_plain(x)}{m[2]})" for x in _both(root)] if m else [r]
     return list(dict.fromkeys(out))

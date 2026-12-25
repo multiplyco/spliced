@@ -801,7 +801,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if not plugins.allows("delete"):
             self._json(403, {"error": plugins.refused("delete")})
         elif self.headers.get("Origin"):
-            self._json(403, {"error": "This window is run by an AI, and deleting is the person's own: do it in your own browser or in the app"})
+            self._json(403, {"error": person.refusal(self, "This window is run by an AI, and deleting is the person's own: do it in your own browser or in the app")})
         else:
             with LOCK:
                 try:
@@ -828,7 +828,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
 
     def _restore(self, tid, by, tab=None):
         """Put one entry of the trash back, and tell the open tabs (`tab`: as _changed). Call with LOCK held."""
-        r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by, tab), person=person.clicked(self))
+        try:
+            r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by, tab), person=person.clicked(self))
+        except trash.PersonOnly as e:
+            raise trash.Refused(person.refusal(self, str(e))) from None
         if r["kind"] == "reference":
             library_changed()
         elif r["kind"] == "upload":
@@ -1006,7 +1009,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         hm = re.fullmatch(r"/api/productions/([\w.-]+)/hand", urlsplit(self.path).path)
         if hm:   # a scene's words or length, or the film's colours and typefaces, changed by the person in the film's plan, and undo and redo (hand.py)
             if not person.clicked(self):   # what is kept as the person's own must be the person's own
-                return self._json(403, {"error": "Changing a film by hand is the person's own. An AI changes it with `film edit`"})
+                return self._json(403, {"error": person.refusal(self, "Changing a film by hand is the person's own. An AI changes it with `film edit`")})
             try:
                 with LOCK:
                     body, by = body if isinstance(body, dict) else {}, self._by(body, "person")
@@ -1099,7 +1102,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             except (ts.OpError, KeyError, TypeError, ValueError) as e:
                 return self._json(400, {"error": str(e)})
             if gone and len(ops) != len(gone) and not person.clicked(self):
-                return self._json(403, {"error": asks.mixed(gone)})
+                return self._json(403, {"error": person.refusal(self, asks.mixed(gone))})
             if gone and self._asked(*gone):
                 return
             with LOCK:
@@ -1126,7 +1129,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             if op == "remove" and self._asked(("profile", slug)):
                 return
             if op == "bring" and body.get("replace") and not person.clicked(self):   # (this workspace's own goes to the trash for it)
-                return self._json(403, {"error": f"Replacing {slug} deletes this workspace's own, which waits for the person's yes: {paths.CLI} delete profile:{slug}"})
+                return self._json(403, {"error": person.refusal(self, f"Replacing {slug} deletes this workspace's own, which waits for the person's yes: {paths.CLI} delete profile:{slug}")})
             profiles.BROUGHT.clear()
             gone = ""
             try:
@@ -1190,11 +1193,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, analytics.status(paths.CONFIG))
         if self.path == "/api/limits":
             # Settings, AI models: {switch: "fence" | "web", lifted: true | false}, for this project, kept with the person's own settings
-            if not person.clicked(self):
-                return self._json(403, {"error": "Only the person changes what their AI may do, in Settings, AI models"})
-            body = body if isinstance(body, dict) else {}
-            if body.get("lifted") is not False and not person.clicked(self, sure=True):   # (off again is always let through)
-                return self._json(403, {"error": "Spliced couldn't tell that this came from your own browser on this computer, so nothing changed. Try again, or from another browser."})
+            body, whose = body if isinstance(body, dict) else {}, person.whose(self)
+            if whose == "ai" or not whose and body.get("lifted") is not False:   # (when it can't be told, a limit can still be turned back on)
+                return self._json(403, {"error": person.refusal(self, "Only the person changes what their AI may do, in Settings, AI models")})
             said = ""
             try:
                 with LOCK:
@@ -1329,7 +1330,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, {"ok": True, "path": paths.rel(target)})
         if self.path == "/api/kit":   # the person's answer: {do: "update"} (npmkit.py, in a process of its own) or {do: "later"}
             if not person.clicked(self):
-                return self._json(403, {"error": "Updating a project's packages is the person's own: in their own browser or in the app"})
+                return self._json(403, {"error": person.refusal(self, "Updating a project's packages is the person's own: in their own browser or in the app")})
             if body.get("do") == "later":
                 npmkit.later()
             elif body.get("do") != "update":
@@ -1346,7 +1347,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, {"ok": True})
         if urlsplit(self.path).path == "/api/asks/decide":   # the person's answer to what an AI asked to delete: {yes, things: [{kind, name}], as the card showed them, client: the tab}
             if not person.clicked(self):
-                return self._json(403, {"error": "Only the person answers this, in their own browser or in the app"})
+                return self._json(403, {"error": person.refusal(self, "Only the person answers this, in their own browser or in the app")})
             if not plugins.allows("delete"):
                 return self._json(403, {"error": plugins.refused("delete")})
             shown = body.get("things")

@@ -487,6 +487,14 @@ class Listed(unittest.TestCase):
             self.plan.address(v)
             self.assertLess(time.process_time() - t, 5, ascii(v[:4]))
 
+    def test_a_whole_call_of_joined_text_takes_no_time(self):
+        for note in ("\u0628\u200c" * 749 + "\u0628", "\u0628\u200c" * 749, "\u0628" + "\u0651" * 747 + "\u200c" + "\u0651" * 748, "\u0628\u200c\u0628 " * 374):
+            call = {"title": "Joined", "scenes": [{"id": f"s{n}", "type": "title", "dur": 1, "title": "Hi", "note": note} for n in range(60)]}
+            self.assertLess(len(json.dumps(call, ensure_ascii=False).encode()), self.plan.MOST_CALL)
+            t = time.process_time()
+            self.problems(call)
+            self.assertLess(time.process_time() - t, 1.5, ascii(note[:4]))
+
     def test_an_address_however_it_is_written(self):
         for v in ("https://x", "HTTP://X", "x://y", "//host", "(//host", "see//host", "\\\\host", "\\/host", "https:/x", "https:\\x", "data:,hi", "DATA:text/html,hi", "javascript:x", "java\nscript:x", "mailto:a@b.example",
                   "blob:x", "ht\u200btps:x", "/\u200d/host", "h\u00adttps://x", "\uff48ttps\uff1a\uff0f\uff0fx", "https&colon;x", "&#47;&#47;host", "&#x2f;/host", "\u2215\u2215host", "file:///x", "C:\\x"):

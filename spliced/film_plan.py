@@ -109,14 +109,17 @@ def address(v):
 
 
 def _unseen(v, lines):
-    """Does a text hold a character that isn't words: a control, or one nobody sees (no width, or one that turns the text's direction)?"""
-    return any((c in UNSEEN or unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp")) and not (lines and c == "\n") and not (c in "\u200c\u200d" and _joins(v, i))
-               for i, c in enumerate(v))
+    """Does a text hold a character that isn't words: a control, or one nobody sees (no width, or one that turns the text's direction)? A
+    joiner is fine where a word or an emoji is written with one, and never in something like an address: each word is asked that once."""
+    if any((c in UNSEEN or unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp")) and not (lines and c == "\n") and not (c in "\u200c\u200d" and _joins(v, i))
+           for i, c in enumerate(v)):
+        return True
+    return any(HOST.search(unicodedata.normalize("NFKC", w.replace("\u200c", "").replace("\u200d", ""))) for w in v.split() if "\u200c" in w or "\u200d" in w)
 
 
 def _joins(v, i):
     """Is the joiner at v[i] part of how a word or an emoji is written? Persian and the scripts of India put one between two letters, and an
-    emoji such as a family is several joined. Not beside a letter that is, or reads as, a Latin one, and not in something like an address."""
+    emoji such as a family is several joined. Not beside a letter that is, or reads as, a Latin one."""
     def base(at, step):   # the letter or picture there, past what sits on it: marks, a skin tone, the sign that asks for the coloured look
         while 0 <= at < len(v) and (unicodedata.category(v[at]) in ("Mn", "Mc") or "\U0001f3fb" <= v[at] <= "\U0001f3ff"):
             at += step
@@ -125,14 +128,7 @@ def _joins(v, i):
         return "" if c in UNSEEN or plain.isascii() or "LATIN" in unicodedata.name(c, "LATIN") else unicodedata.category(c)
 
     before, after = base(i - 1, -1), base(i + 1, 1) if i + 1 < len(v) else ""
-    if not (before == after == "Lo" or (before == after == "So" and v[i] == "\u200d")):
-        return False
-    start, end = i, i
-    while start and not v[start - 1].isspace():
-        start -= 1
-    while end < len(v) and not v[end].isspace():
-        end += 1
-    return not HOST.search(unicodedata.normalize("NFKC", v[start:end].replace("\u200c", "").replace("\u200d", "")))
+    return before == after == "Lo" or (before == after == "So" and v[i] == "\u200d")
 
 
 def problems_in(view, media, most, audio=False):

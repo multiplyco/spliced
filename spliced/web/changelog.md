@@ -52,6 +52,12 @@ When your AI changed a scene's words at the very moment you were typing over the
 
 When you turn a limit on what your AI may do back on, or cancel an import, Spliced asks the session to stop. One that takes no notice is now ended after five seconds, with everything it started. A Cancel that came at the very moment an import wrote down where it was could be lost; it holds now. If one import can't be marked as cancelled, on a full disk for example, the others are still stopped, and Settings says what happened. It also says when a session couldn't be stopped, and that restarting your computer ends it. A cancelled session that was still running when Spliced closed is ended the next time Spliced starts.
 
+## A file that failed stays said while the others are saved
+2026-12-25
+*Exporting several files no longer hides that one of them went wrong.*
+
+When one file of an export couldn't be finished, "Downloading" for the next one took the message away before it could be read. It now stays, and the files after it are saved all the same.
+
 ## A cancelled import says it was cancelled
 2026-12-25
 *Cancelling an import no longer shows up as a failure now and then.*
@@ -69,12 +75,6 @@ Go from a film to **New film** while the film's music is still being read, and t
 *At 900 by 600, Export's button is always there and nothing runs over its neighbour.*
 
 In the smallest window, the Export button stays in place while the choices above it scroll, the Live button under a film keeps to its own room, and "No reference yet" on a new film is said whole. The rows in Export fade at an edge that has more past it, and the time under a film says in its tip how long the film is. In light, the warning that a line doesn't fit a shape is dark enough to read.
-
-## A file that failed stays said while the others are saved
-2026-12-25
-*Exporting several files no longer hides that one of them went wrong.*
-
-When one file of an export couldn't be finished, "Downloading" for the next one took the message away before it could be read. It now stays, and the files after it are saved all the same.
 
 ## A batch says which rows made no video
 2026-12-24

@@ -587,6 +587,30 @@ def links_held():
     return hosted.on() or not plugins.links_out()
 
 
+def keep_in(folder):
+    """Before a program is started in a film's folder: where links may not lead out (links_held), LeadsOut when something in it, or in a
+    folder it links to, is really outside the project. The program opens what it likes, so this is asked before it starts."""
+    if not links_held():
+        return
+    import bounds
+    homes = [os.path.realpath(x) for x in (ROOT, folder)]
+    todo, seen = [folder], set()
+    while todo:
+        real = os.path.realpath(todo.pop())
+        if real in seen:
+            continue
+        seen.add(real)
+        for at, dirs, files in os.walk(real):
+            for n in sorted(dirs + files):
+                p = os.path.join(at, n)
+                if os.path.islink(p):
+                    to = os.path.realpath(p)
+                    if not any(bounds.within(to, h) for h in homes):
+                        raise bounds.Out(p, homes[0], to)
+                    if os.path.isdir(to):
+                        todo.append(to)
+
+
 def abspath(relpath):
     """The real path of a file the project wrote down (rel), the main checkout's included. No checks: for paths
     Spliced itself wrote, never for one a request brought."""

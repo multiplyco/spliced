@@ -1,6 +1,6 @@
 """A film directed step by step by an AI, from a plan of ready-made scenes: start it, change it, read it back.
 
-  spliced plan start  < call.json     a new film from {title, scenes, format?, profile?, theme?, motion?, message?}
+  spliced plan start  < call.json     a new film from {title, scenes, format?, profile?, theme?, motion?, message?}, or from another: {from, title?}
   spliced plan write  < call.json     change it: {film, version, edits}, all or none, only if it is still the version that was read
   spliced plan read   < call.json     the plan as it is: {film}; with {} what a plan may hold
   spliced plan look   < call.json     look at it before a render: {film, version, scenes?} starts a look, {look} says what it found
@@ -426,8 +426,9 @@ class Media:
             at[k] = self.path(at[k])
         return spec
 
-    def bring(self, view, d, most):
-        """Copy what the plan names from the library into the film. The names of what isn't here (yet)."""
+    def bring(self, view, d, most, other=None):
+        """Copy what the plan names from the library into the film. The names of what isn't here (yet). `other`: the film it is made from,
+        whose own copies come first: they are what that film shows."""
         missing, copies = set(), []
         for name in sorted({at[k] for at, k in _slots(view)}):
             path = self.path(name)
@@ -436,7 +437,7 @@ class Media:
                 raise No("outside_rules", problems=[{"code": "leads_out"}])
             if os.path.isfile(to):
                 continue
-            src = self.uploads[UPLOAD.fullmatch(name)[1]][2] if name.startswith("uploads/") else None
+            src = (other and _inside(other, path)) or (self.uploads[UPLOAD.fullmatch(name)[1]][2] if name.startswith("uploads/") else None)
             if not src:
                 missing.add(name)
             elif "file_mb" in most and os.path.getsize(src) > most["file_mb"] << 20:
@@ -550,9 +551,10 @@ def _compile(d, spec):
 
 # ---------- the tools ----------
 def start(call):
-    _only(call, {"title", "scenes"}, FILM)
+    if call.get("from") is not None:
+        return _start_from(call)
+    _only(call, {"title", "scenes"}, FILM | {"from"})
     who, most = owner(), limits()
-    import film
     import profiles
     names = Media()
     view = {k: v for k, v in call.items() if v is not None}
@@ -560,6 +562,25 @@ def start(call):
     if bad:
         raise No("problems", problems=bad[:50])
     view = {"title": view["title"], "format": FORMATS[0], "profile": profiles.default() or profiles.NONE, **view}
+    return _made(view, names, who, most)
+
+
+def _start_from(call):
+    """A film of its own from another one's plan, whoever's that is: reading a film is anyone's. Its plan, held to the list, and the files
+    the plan names go across, its sound too. Nothing else in its folder does: no lock, note, render, page or owner."""
+    _only(call, {"from"}, {"title"})
+    who, most = owner(), limits()
+    other = _find(call["from"])
+    _, view, names, _ = opened(other, most)   # (read in one go, and its files are each whole or not there, so nothing is locked for this)
+    view = {**view, "title": call["title"] if call.get("title") is not None else view.get("title") or call["from"]}
+    bad = problems_in(view, names.kind, most, audio=True)
+    if bad:
+        raise No("problems", problems=bad[:50])
+    return {**_made(view, names, who, most, other), "from": call["from"]}
+
+
+def _made(view, names, who, most, other=None):
+    """The new film, in a folder of its own, or nothing at all."""
     spec = names.back(view)
     if hf.validate(spec):
         raise No("problems", problems=[{"code": "plan"}])
@@ -568,7 +589,7 @@ def start(call):
         try:
             if who is not None:
                 _own(d, who)
-            missing = names.bring(view, d, most)
+            missing = names.bring(view, d, most, other)
             hf.write_spec(d, spec)   # (last: a folder is a film once it has one)
             _compile(d, spec)
         except BaseException:
@@ -879,7 +900,9 @@ def schemas():
                   "text": {"type": "array", "items": one(hfmotion.TEXT_STYLES)}})
     film = {"type": "string", "description": "The film's name, as film_start gave it"}
     return {"start": obj({"title": text, "scenes": {"type": "array", "items": scene}, "format": one(FORMATS), "profile": {"type": "string", "description": "The project's profile to make it in, or none"},
-                          "theme": theme, "motion": motion, "message": text}, ["title", "scenes"]),
+                          "theme": theme, "motion": motion, "message": text,
+                          "from": {"type": "string", "description": "A film to make a copy of: its plan, pictures, clips and sound. With it, only a title may be given"}},
+                         description="title and scenes, or from"),
             "write": obj({"film": film, "version": {"type": "string", "description": "The version you read"},
                           "edits": {"type": "array", "items": {"type": "object"}, "description": "In order: {op: set, scene, set: {field: value}} (null removes a field), {op: retime, scene, dur}, "
                                     "{op: move, scene, before|after: id | to: n}, {op: add, scene: {id, type, dur, ...}, after}, {op: remove, scene}, {op: film, set: {title|format|profile|theme|motion|message: value}}"}},

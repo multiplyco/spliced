@@ -25,6 +25,16 @@ class Full(OSError):
     """A disk with no room left: which one, in a sentence."""
 
 
+# What a person reads when Spliced runs on a machine that isn't theirs (hosted.py): no folder of it, and no reason of its system's
+NOWHERE = "Nothing was made: the place Spliced makes files in can't be used on the machine it runs on. Ask whoever runs Spliced for you to look at it"
+NO_SPACE = "there is {} room left on the machine Spliced runs on: ask whoever runs it for you to make some, then try again"
+
+
+def _hosted():
+    """As hosted.on, which needs a project."""
+    return (os.environ.get("SPLICED_HOSTED") or os.environ.get("CUTTING_ROOM_HOSTED") or "").strip() == "1"
+
+
 def _hook(kind, e, tb, was=sys.excepthook):
     if issubclass(kind, (LeadsOut, Unsafe, Full)):   # a command it ended: the sentence, never a traceback
         print(f"Spliced: {e}", file=sys.stderr)
@@ -138,7 +148,7 @@ def _own(p, above=False):
     if above and (st.st_mode & stat.S_ISVTX or (others == 0o020 and st.st_gid == me)):   # (/tmp's kind; a group that is this person alone)
         others = 0
     if st.st_uid not in ((me, 0) if above else (me,)) or others or (not above and not stat.S_ISDIR(st.st_mode)):
-        raise Unsafe(f"{p} should be a folder only you can write in, and it isn't, so nothing was made. Check who owns it and who may "
+        raise Unsafe(NOWHERE if _hosted() else f"{p} should be a folder only you can write in, and it isn't, so nothing was made. Check who owns it and who may "
                      "write in it, then try again.")
 
 
@@ -189,7 +199,7 @@ def _fenced(e):
     Both must hold: the process is in one (`_confined`), and the refusal is the one such a fence gives. A folder that is locked, that
     has a rule or permissions against it, or a disk that is full or read-only is said in a sentence, and nothing is made. Never when hosted
     (hosted.on, which needs a project): what a host runs the app in can look like a fence."""
-    if (os.environ.get("SPLICED_HOSTED") or os.environ.get("CUTTING_ROOM_HOSTED") or "").strip() == "1" or not _confined():
+    if _hosted() or not _confined():
         return False
     p = rooms()
     while not os.path.lexists(p):
@@ -215,7 +225,7 @@ def room(path):
         if e.errno == errno.ENOSPC:
             raise Full(full(os.path.expanduser("~"), least=None)) from e
         if not _fenced(e):
-            raise Unsafe(f"{rooms()} can't be written in ({(os.strerror(e.errno) if e.errno else str(e)).lower()}), so nothing was made. "
+            raise Unsafe(NOWHERE if _hosted() else f"{rooms()} can't be written in ({(os.strerror(e.errno) if e.errno else str(e)).lower()}), so nothing was made. "
                          "Spliced makes renders there before they come into the project. Check that the folder isn't locked and is yours to write "
                          "in, then try again.") from e
         d = os.path.realpath(tempfile.mkdtemp(prefix=f"{ROOM}{os.getpid()}-"))
@@ -288,6 +298,8 @@ def full(made, to=None, least=200 << 20, project=False):
         except OSError:
             continue
         if free is not None and (least is None or free < least):
+            if _hosted():
+                return NO_SPACE.format("hardly any" if free >> 20 else "no")
             return f"{whose} is {'nearly ' if free >> 20 else ''}full ({free >> 20} MB left): make room on it, then try again"
     return ""
 

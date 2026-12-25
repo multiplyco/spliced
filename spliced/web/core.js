@@ -105,7 +105,7 @@ window.SP = {
    explainer, `explain`); stop() is called when another view takes its place. Its id is lower case letters and dashes, and never
    one of the app's own views,
    SP.welcome(false) keeps the first-run Welcome sheet from opening by itself (Settings and ⌘K still open it),
-   SP.toast(message, {kind: "done" | "error", ms, actions}) a toast like the app's own (an error looks like one),
+   SP.toast(message, {kind: "done" | "error" | "step", ms, actions}) a toast like the app's own (an error looks like one),
    SP.topItem({id, icon, label, title, onclick, after}) one at the right end of the top row (the tab strip), in every
    view; after: "export" or "side" puts it right after that button of an open film, "film.renamed" ({film, title, before})
    is a slot told when the person renames a film,

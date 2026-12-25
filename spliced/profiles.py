@@ -867,7 +867,7 @@ def is_site(arg):
         return True
     if os.path.exists(os.path.expanduser(arg)) or os.path.splitext(arg.split("/")[0])[1].lower() in SOURCE_EXT:
         return False   # brand-book.pdf is a file, even where .pdf could be a domain
-    return bool(re.match(r"^(([\w-]+\.)+[a-z]{2,}|localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?([/?#]\S*)?$", arg, re.I))   # acme.com, localhost:3000
+    return bool(re.match(r"^(([\w-]+\.)+[a-z]{2,}|localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?([/?#]\S*)?\Z", arg, re.I))   # acme.com, localhost:3000
 
 
 def add_site(slug, url, progress=None):
@@ -1014,7 +1014,7 @@ def forget(slug, n):
 def pin(slug, key, on=True):
     p = get(slug)
     key = str(key or "").strip()
-    if not re.match(r"^[\w.-]+/[\w.-]+$", key):
+    if not re.match(r"^[\w.-]+/[\w.-]+\Z", key):
         raise ValueError(f"{key!r} isn't a scene (film/sNN)")
     if on and key not in p["scenes"]:
         p["scenes"].append(key)

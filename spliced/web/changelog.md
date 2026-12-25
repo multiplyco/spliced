@@ -82,6 +82,12 @@ The first time Spliced looks at a film's sound, it fetches the tool that does it
 
 When you cancelled an import while your AI was reading a film, or turned a limit on what your AI may do back on, the import could say it had failed. It says **Cancelled** now. An import cancelled just as your AI starts on it is stopped as well.
 
+## An SVG brought in keeps to itself
+2026-12-25
+*Every SVG Spliced cleans is now checked the same, stricter way.*
+
+An illustration in a film, a logo from a website and a logo among a profile's files are all cleaned before they are used. All three now go through one check, and nothing in the cleaned drawing asks for anything outside it: only its own parts, or, in a profile's logos, a picture held in the file. A logo that can't be read well enough to be checked is left out. Names, colours and typefaces in a film's plan are checked to their last character.
+
 ## Clearer words when a hosted render can't be saved
 2026-12-25
 *It says what to do, not what the machine said.*

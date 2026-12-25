@@ -30,6 +30,7 @@ import colorsys, datetime as dt, html.parser, http.client, json, math, os, re, s
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosted
 import paths
+import svgclean
 import webget
 
 UA = f"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Spliced/{paths.VERSION}"
@@ -282,12 +283,9 @@ def svg_colours(svg):
 
 
 def clean_svg(svg):
-    """An SVG with nothing in it that runs: no scripts, no foreign objects, no event handlers, no javascript: links."""
-    text = svg.decode("utf-8", "replace") if isinstance(svg, bytes) else str(svg)
-    text = re.sub(r"<(script|foreignObject)\b.*?</\1\s*>|<(script|foreignObject)\b[^>]*/>", "", text, flags=re.S | re.I)
-    text = re.sub(r"\son[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", text, flags=re.I)
-    text = re.sub(r"(href\s*=\s*[\"'])\s*javascript:[^\"']*", r"\1#", text, flags=re.I)
-    return text.encode()
+    """An SVG with nothing in it that runs or reaches out (svgclean.drawing), or None: a page's own <svg> that isn't whole XML is left out."""
+    got = svgclean.drawing(svg.decode("utf-8", "replace") if isinstance(svg, bytes) else str(svg))
+    return got.encode() if got else None
 
 
 def inline_logo(page_html):
@@ -334,7 +332,7 @@ def colour(text):
         return None
     fn, parts = m.group(1), [p for p in re.split(r"[\s,/]+", m.group(2).strip()) if p]
     try:
-        alpha = _num(parts[3], 1, 1) if len(parts) > 3 and re.match(r"^[\d.]+%?$", parts[3]) else 1.0
+        alpha = _num(parts[3], 1, 1) if len(parts) > 3 and re.match(r"^[\d.]+%?\Z", parts[3]) else 1.0
         if fn.startswith("rgb"):
             return _hex(*(_num(p, 1, 255) for p in parts[:3])), alpha
         if fn.startswith("hsl"):
@@ -1075,6 +1073,8 @@ def _image(url, bodies=None, timeout=20, public=False):
         if b"<svg" not in data[:4096].lower():
             return None
         data = clean_svg(data)
+        if not data:
+            return None
     return (".jpg" if ext == ".jpeg" else ext), data
 
 
@@ -1106,7 +1106,7 @@ def _logo(final, found, page, page_html, bodies, public=False):
     the top of the page that links home or says it is the logo), then the one its structured data names, then a picture
     or <svg> in the markup that says logo. A picture smaller than 64 pixels on its long side is an icon, not a logo."""
     def fine(got):
-        if not got:
+        if not got or not got[1]:
             return False
         if got[0] == ".svg":
             return bool(re.search(rb"<(path|polygon|rect|circle|ellipse|text|g)\b", got[1], re.I))
@@ -1130,9 +1130,9 @@ def _logo(final, found, page, page_html, bodies, public=False):
         got = _image(urllib.parse.urljoin(final, src), timeout=10, public=public)
         if fine(got):
             return got + ("a picture its markup calls the logo",)
-    svg = inline_logo(page_html)
+    svg = clean_svg(inline_logo(page_html) or b"")
     if svg:
-        return ".svg", clean_svg(svg), "an <svg> its markup calls the logo"
+        return ".svg", svg, "an <svg> its markup calls the logo"
     return None
 
 

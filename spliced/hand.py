@@ -501,7 +501,7 @@ def change(slug, ask, by="person"):
                 raise HandError("Those words aren't in the scene any more", stale=True)
             to = typed(field, ask.get("to") or "", e["before"])
         if not (back or again):
-            if str(ask.get("was")) != _as_was(e["before"]):
+            if _as_was(ask.get("was")) != _as_was(e["before"]) and str(ask.get("was")) != _as_was(e["before"]):
                 raise HandError(f"{_label(spec, e)[0].upper()}{_label(spec, e)[1:]} has changed since you opened it. Look at it, then change it again", stale=True)
             if to == e["before"]:
                 return {"done": "", "said": [], "now": _as_was(to)}

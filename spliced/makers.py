@@ -87,7 +87,7 @@ def _el_voice(req, send):
 
 
 GATEWAY_SPEECH_PRICES = {"elevenlabs/eleven-v4": 0.00008, "elevenlabs/eleven-v3": 0.00008, "elevenlabs/eleven-multilingual-v2": 0.00008,
-                         "elevenlabs/eleven-v4-turbo": 0.00004, "elevenlabs/eleven-flash-v2.5": 0.00004, "openai/tts-1": 0.000015}   # a character
+                         "elevenlabs/eleven-v4-turbo": 0.00004, "elevenlabs/eleven-flash-v2.5": 0.00004}   # a character
 
 
 def _gw_speech_estimate(req):

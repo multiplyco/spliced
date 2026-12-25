@@ -40,11 +40,35 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Your AI can look at a film before it is rendered
+2026-12-25
+*A new tool shows your AI a frame of each scene, and what is wrong, without a render.*
+
+When your AI writes a film from a plan, `film_look` gives it a picture of each scene and a short list of what to fix: words that run over, colours too close to read, a line that goes by too fast. It takes seconds for a short film, so it can put things right before you wait for a render.
+
+## Your AI can write a film from a plan
+2026-12-25
+*An AI connected to Spliced can start a film from ready-made scenes, change it and read it back.*
+
+Three new tools, `film_start`, `film_write` and `film_plan`, let your AI put a film together from titles, lists, numbers, charts and pictures from your library, with no code. If you change the film while it works, its next change is refused until it has read yours, and a scene you locked stays as it is. It can also start from a copy of a film you have, and leave that one alone. Films you have work as before.
+
+## Export shapes with scenes kept in another folder
+2026-12-25
+*A film with a scene linked in from somewhere else exports tall, square and portrait like any other.*
+
+If a film uses a scene you keep in another folder and linked in, Export used to say the film was made for one shape only, even when the scene fits them all. It reads the scene now. And when a shape can't be saved, nothing of it is left under **Versions**.
+
 ## Typing never replaces words your AI just wrote
 2026-12-25
 *Your AI changing the same words or length as you type no longer goes unseen.*
 
 When your AI changed a scene's words at the very moment you were typing over them, your typing could take their place without a word. Your AI's words stay in the film now, and the box says they have changed, for as long as you stay in it. Click outside the box, look, and change them again if you still want to. The same goes for a scene's length. **Esc** now always puts back what the film has.
+
+## A click Spliced can't trace deletes nothing
+2026-12-25
+*It leaves everything as it is and says so, instead of taking the click as yours.*
+
+Deleting, answering what your AI asked to delete, and changing a film by hand are yours alone. Spliced looks at which program a click comes from to know that. When it couldn't find out, it took the click as yours. Now it changes nothing and tells you. On Linux it has a second way to look, so a computer without the `ps` command works as before. A limit on what your AI may do can still be turned back on.
 
 ## A limit you turn back on really stops what ran without it
 2026-12-25
@@ -58,11 +82,35 @@ When you turn a limit on what your AI may do back on, or cancel an import, Splic
 
 When one file of an export couldn't be finished, "Downloading" for the next one took the message away before it could be read. It now stays, and the files after it are saved all the same.
 
+## The Music track says when it can't read the sound
+2026-12-25
+*If a film's sound can't be analysed, you see why and can try again.*
+
+The first time Spliced looks at a film's sound, it fetches the tool that does it. Without a connection that failed quietly, and the **Music** track stayed empty for as long as the film was open. The track now says what went wrong, with **Try again** beside it. The **Music** foldout says the same.
+
 ## A cancelled import says it was cancelled
 2026-12-25
 *Cancelling an import no longer shows up as a failure now and then.*
 
 When you cancelled an import while your AI was reading a film, or turned a limit on what your AI may do back on, the import could say it had failed. It says **Cancelled** now. An import cancelled just as your AI starts on it is stopped as well.
+
+## A colour you type never replaces one your AI just changed
+2026-12-25
+*The colour boxes in Profile now hold to what you saw when you began.*
+
+If your AI changes a colour while you are typing another over it, the AI's stays, and you are told it has changed since you opened it. Type yours again to put it there after all. Clicking into a colour box and out again changes nothing. And a scene whose length has many digits can be changed by hand the first time you try.
+
+## An SVG brought in keeps to itself
+2026-12-25
+*Every SVG Spliced cleans is now checked the same, stricter way.*
+
+An illustration in a film, a logo from a website and a logo among a profile's files are all cleaned before they are used. All three now go through one check, and nothing in the cleaned drawing asks for anything outside it: only its own parts, or, in a profile's logos, a picture held in the file. A logo that can't be read well enough to be checked is left out. Names, colours and typefaces in a film's plan are checked to their last character.
+
+## Clearer words when a hosted render can't be saved
+2026-12-25
+*It says what to do, not what the machine said.*
+
+When Spliced runs on a machine that isn't yours and a render has nowhere to go, it now says so plainly and tells you who to ask. On your own computer it still names the folder to look at. And a storyboard command that runs just as the app closes carries on, instead of stopping with an error.
 
 ## New film stays empty when you leave a film early
 2026-12-24

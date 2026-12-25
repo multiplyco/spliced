@@ -235,7 +235,7 @@ def _clean_item(patch, known=None):
     return out
 
 
-STYLE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+STYLE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}\Z")
 
 
 def _style(op):

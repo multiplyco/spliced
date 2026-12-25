@@ -213,7 +213,7 @@ class Command(unittest.TestCase):
         for says, extra in ((True, {"STANDIN_LINKS_OUT": "no"}), (False, {})):
             r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "film", "check", "tour", "--shapes"], capture_output=True, text=True,
                                timeout=60, env=environ(GOOD, SPLICED_OFFLINE="1", HYPERFRAMES_CLI=self.bin, HF_LOG=self.log, **extra))
-            self.assertEqual(("NOT measured in every shape: the film couldn't be copied to try its shapes: " in r.stdout, "shot.png leads outside this project" in r.stdout), (says, says), r.stdout + r.stderr)
+            self.assertEqual((r.returncode == 1 and "in every shape" not in r.stdout, "shot.png leads outside this project" in r.stderr), (says, says), r.stdout + r.stderr)
             self.assertEqual(len(self.asked()), 0 if says else 4)
         os.remove(here)
         with open(here, "wb") as f:

@@ -596,6 +596,8 @@ def a_film_left_while_it_loads(browser, tmp, env):
         note = on_disk()[0][0]
         back = page.evaluate("id => SP.film.markSent([id])", note)
         check("markSent there, with no film named, marks nothing", back == [] and on_disk() == [[note, "Slower here", False]], f"{back} {on_disk()}")
+        check("a film that isn't there, or a note of another film, is refused: null, never an empty list, and nothing is marked",
+              page.evaluate("id => Promise.all([SP.film.markSent([id], 'no-such-film'), SP.film.markSent([id], 'planned'), SP.film.markSent([], 'demo')])", note) == [None, None, []] and on_disk() == [[note, "Slower here", False]], str(on_disk()))
         back = page.evaluate("id => SP.film.markSent([id], 'demo').then(l => l.map(x => x.note))", note)
         check("with its film named, the note is marked on that film", back == ["Slower here"] and on_disk() == [[note, "Slower here", True]], f"{back} {on_disk()}")
         page.evaluate("() => { SP.film.seek(2); SP.film.play(); SP.film.pause(); SP.film.openTab('notes'); SP.film.openFoldout('words'); SP.film.refresh() }")
@@ -619,6 +621,37 @@ def a_film_left_while_it_loads(browser, tmp, env):
         marks[0].continue_()
         shown = page.evaluate("async () => { await window.marking; return SP.film.notes('all').map(n => n.note) }")
         check("an answer that lands on another film doesn't put the first one's notes there", shown == [] and [x[2] for x in on_disk()] == [True, True], f"{shown} {on_disk()}")
+        # Copy says it copied, also when the notes can't be marked
+        page.evaluate("() => fetch('/api/productions/planned/pins', { method: 'POST', body: JSON.stringify({ t: 1, note: 'Bigger', by: 'person' }) }).then(r => r.json())")
+        page.route("**/api/productions/planned/pins/sent", lambda r: r.fulfill(status=400, content_type="application/json", body='{"error": "no"}'))
+        tries = []
+        page.unroute("**/api/sound/planned")
+        page.route("**/api/sound/planned", lambda r: (tries.append(1), r.fulfill(status=500, content_type="application/json", body=json.dumps({"error": "the tool <b>for it</b> couldn't be set up. The first time, it fetches Python and some packages, so this computer has to be online"})) if len(tries) < 3 else r.continue_()))
+        page.reload()
+        page.wait_for_function("() => SP.film.current()?.slug === 'planned' && SP.film.notes('waiting').length === 1")
+        page.evaluate("() => SP.film.openTab('notes')")
+        page.locator('[data-a="copy"]:visible').first.click()
+        page.wait_for_function("() => /^Copied 1 note/.test(document.querySelector('#toast')?.textContent || '')", timeout=4000)
+        check("Copy works when the notes can't be marked", page.evaluate("() => SP.film.notes('waiting').length") == 1)
+        # a film's sound that can't be analysed: said on its track and in Music, with a way to try again
+        row = "#fv-music .fv-nosound"
+        page.wait_for_selector(row)
+        got = page.inner_text("#fv-music")
+        check("sound that can't be analysed is said on the Music track, with why, as text", "Sound not analysed: the tool <b>for it</b> couldn't be set up." in got and "Try again" in got, got)
+        over = page.evaluate("() => { const b = document.querySelector('#fv-music .linkish').getBoundingClientRect(), r = document.querySelector('#fv-music').getBoundingClientRect(), s = document.querySelector('#fv-trk-sc').getBoundingClientRect(); return [b.right <= Math.min(r.right, s.right), b.bottom <= r.bottom + 1, b.width > 20] }")
+        check("and Try again is whole on its line", over == [True, True, True], str(over))
+        if "--shots" in sys.argv:
+            page.screenshot(path=os.path.join(sys.argv[sys.argv.index("--shots") + 1], "no-sound.png"))
+        page.evaluate("() => SP.film.openFoldout('music')")
+        page.click(".fv-nosound-p [data-a='sound-again']")
+        page.wait_for_function("() => document.querySelector('.fv-nosound-p')")
+        check("trying again asks again, and says so again when it fails", len(tries) == 2, str(tries))
+        page.click("#fv-music [data-a='sound-again']")
+        try:
+            page.wait_for_selector("#fv-music .fv-bed", timeout=30000)
+        except Exception:
+            pass
+        check("once it can be analysed, the music is there and nothing is said", page.locator("#fv-music .fv-bed").count() == 1 and page.locator(".fv-nosound").count() == 0 and len(tries) == 3, f"{len(tries)} {page.inner_text('.fv-tracks')[:300]}")
         check("no errors when a film is left while it loads", not errs, "; ".join(errs[:3]))
     finally:
         server.terminate()
@@ -1129,6 +1162,29 @@ def code_changed_by_hand(browser, tmp, env):
         server.terminate(); server.wait(10); log.close()
 
 
+def colour_typed_over(page, theme, cli, at, until):
+    """A colour an AI changes while the person has the box open, in each order: the AI's stays and the person is told (as typed_over does for words)."""
+    box, shown = at("fg", ".fv-look-hex"), lambda: page.input_value(at("fg", 'input[type="color"]')).upper()
+    told = lambda: until(lambda: "has changed since you opened it" in page.inner_text(at("fg", "[data-err]")), 4)
+
+    def ai(colour):
+        cli("film", "edit", "planned", "film", "theme=" + json.dumps({**(theme() or {}), "fg": colour}))
+        return until(lambda: shown() == colour, 12)
+    page.click(box)
+    heard = ai("#111111")
+    page.evaluate("() => document.activeElement.blur()"), page.wait_for_timeout(500)
+    check("a colour box clicked into and left again changes nothing, whatever an AI did meanwhile", heard and theme()["fg"] == "#111111" and page.input_value(box) == "#111111", f"{heard} {theme()} {page.input_value(box)}")
+    page.click(box, click_count=3), page.keyboard.type("#2222")
+    heard = ai("#333333")
+    page.keyboard.type("22"), page.keyboard.press("Enter")
+    check("a colour an AI changed while another was being typed stays, and the person is told", heard and told() and theme()["fg"] == "#333333", f"{heard} {theme()} {page.inner_text(at('fg', '[data-err]'))}")
+    check("the box then shows the film's", until(lambda: page.input_value(box) == "#333333", 3), page.input_value(box))
+    page.click(box, click_count=3), page.keyboard.type("#444444"), page.keyboard.press("Enter")
+    check("and typing it again puts it there", until(lambda: theme()["fg"] == "#444444"), str(theme()))
+    page.keyboard.press("End"), page.keyboard.press("Backspace"), page.keyboard.type("5"), page.keyboard.press("Enter")
+    check("as does typing on after that", until(lambda: theme()["fg"] == "#444445"), f"{theme()} {page.inner_text(at('fg', '[data-err]'))}")
+
+
 def look_changed_by_hand(browser, tmp, env):
     """The film's colours and typefaces, changed in the Profile panel: in the film's own files and in the live preview at once,
     for a film made from a plan and one written as code, in one history with its words."""
@@ -1246,6 +1302,8 @@ def look_changed_by_hand(browser, tmp, env):
         check("one that never got into the film is said when it is opened again", until(lambda: 'the film\'s text, "#123456"' in page.inner_text("body")))
         page.click('.fv-rail button[data-f="profile"]') if not page.query_selector(".fv-look") else None
         check("a locked scene is named, for it changes too", until(lambda: "Scene 1 is locked, and changes with the rest of the film" in page.inner_text(".fv-look-say")), page.inner_text(".fv-look-say"))
+
+        colour_typed_over(page, theme, cli, at, until)
 
         film("coded")
         check("in a film written as code, a typeface its code never asks for can't be changed, and says so", page.is_disabled(at("text_font", "select")) and "Other text: the film's code never asks" in page.inner_text(".fv-look-say"), page.inner_text(".fv-look-say"))

@@ -40,7 +40,7 @@ CUT = "cut.json"
 TAKES = "takes.json"
 IMAGE_EXT = ("png", "jpg", "jpeg", "exr", "tif", "tiff")
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".m4v")
-ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}\Z")
 GAP_LEN = 3.0
 CUT_NOTE = ("The film as a cut: scenes in order, each playing its chosen take (takes.json, \"scenes\") from `in` to `out`, "
             "seconds into the take (out: null for its end). A scene with no take is a gap: `len` seconds and a `prompt` for "
@@ -122,7 +122,7 @@ def new(d, title="", fmt="1920x1080", fps=24, profile=""):
 
 
 # ---------- what a take is ----------
-SEQ_RE = re.compile(r"^(.*?)(\d+)\.(" + "|".join(IMAGE_EXT) + r")$", re.I)
+SEQ_RE = re.compile(r"^(.*?)(\d+)\.(" + "|".join(IMAGE_EXT) + r")\Z", re.I)
 
 
 def frames_in(folder):
@@ -309,7 +309,7 @@ def _place(path):
 
 
 def parse_frames(x):
-    m = re.match(r"^\s*(\d+)\s*[-:]\s*(\d+)\s*$", str(x or ""))
+    m = re.match(r"^\s*(\d+)\s*[-:]\s*(\d+)\s*\Z", str(x or ""))
     if not m or int(m.group(2)) < int(m.group(1)):
         raise CutError(f"frames are a range like 1-168, not {x!r}")
     return [int(m.group(1)), int(m.group(2))]
@@ -485,7 +485,7 @@ def check(d):
     """What would stop the cut from being put together, and what would look wrong: [(level, scene, sentence)]."""
     doc = load(d)
     out = []
-    W, H = (int(x) for x in re.match(r"^(\d+)x(\d+)$", doc.get("format") or "1920x1080").groups())
+    W, H = (int(x) for x in re.match(r"^(\d+)x(\d+)\Z", doc.get("format") or "1920x1080").groups())
     fps = float(doc.get("fps") or 24)
     tdoc = takes_doc(d)
     if not doc["scenes"]:
@@ -549,7 +549,7 @@ def assemble(d, out_path, progress=print):
     if not exe:
         raise CutError(paths.missing("ffmpeg", "Putting the film together"))
     doc = load(d)
-    W, H = (int(x) for x in re.match(r"^(\d+)x(\d+)$", doc.get("format") or "1920x1080").groups())
+    W, H = (int(x) for x in re.match(r"^(\d+)x(\d+)\Z", doc.get("format") or "1920x1080").groups())
     fps = float(doc.get("fps") or 24)
     args, chains, n = [exe, "-v", "error", "-stats" if sys.stdout.isatty() else "-nostats", "-y"], [], 0
     for s in timeline(d, doc):

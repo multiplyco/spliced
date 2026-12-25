@@ -103,6 +103,12 @@ def _known(rid):
     return {**s, "state": "failed", "code": "render_lost"}
 
 
+def _project():
+    """Which folder this project is, whatever it is called: renamed it is the same one, and a copy is another."""
+    st = os.stat(paths.ROOT)
+    return [st.st_dev, st.st_ino]
+
+
 def _end_left(rid):
     """End the HyperFrames that a killed render of this project left running. False only while it can't be told whether that is what runs."""
     import film
@@ -116,7 +122,7 @@ def _end_left(rid):
     try:
         ran = readfile.read_json(p)
         pid, at = ran["pid"], ran["began"]
-        ours = isinstance(pid, int) and pid > 1 and bool(at) and ran["project"] == os.path.realpath(paths.ROOT)
+        ours = isinstance(pid, int) and pid > 1 and bool(at) and ran["project"] == _project()
     except FileNotFoundError:
         return True
     except (OSError, ValueError, KeyError, TypeError):
@@ -232,11 +238,8 @@ def _run(args, cwd, env, until, came, rid):
     ran = os.path.join(_folder(rid), "runs.json")
     p = subprocess.Popen([sys.executable, "-I", "-c", GATE, *args], cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     try:
-        began = importer.began(p.pid)
-        if not began:
-            raise OSError("the system doesn't say when a process started")   # (nobody could tell later that it is ours)
-        with paths.writing(ran) as f:
-            json.dump({"pid": p.pid, "began": began, "project": os.path.realpath(paths.ROOT), "room": os.path.dirname(cwd)}, f)
+        with paths.writing(ran) as f:   # (with no start time where the system won't say it, as in an agent's fence on a Mac: then it is never ended by another)
+            json.dump({"pid": p.pid, "began": importer.began(p.pid), "project": _project(), "room": os.path.dirname(cwd)}, f)
         os.write(p.stdin.fileno(), b"1")
         said = b""
         while True:

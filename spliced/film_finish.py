@@ -7,10 +7,12 @@ its own that holds a lock on its folder (.cache/finishes/<id>/) for as long as i
 
 The video goes where `film render` puts one, with the same number, the same file beside it and the same call to the plug-ins, so the app
 shows it as any other render. The file beside it names this render, so one whose process was killed just after
-its video came in is still found. What HyperFrames prints is read for how far it has come, and never passed on.
+its video came in is still found, and whoever asks about it next has the rest done: the plug-ins hear of it, once, and the app sees when
+the film is newer. What HyperFrames prints is read for how far it has come, and never passed on.
 
-HyperFrames may outlive a process of ours that was killed. Which process it is, and when that one started, is written down before it may
-begin; the next finish in the project ends it first, then starts clean: nobody would bring in what it makes, so there is nothing to wait for."""
+HyperFrames may outlive a process of ours that was killed. Which process it is, when that one started and in which project is written
+down before it may begin; the next finish in the project ends it first, then starts clean: nobody would bring in what it makes, so there is
+nothing to wait for. Only what that note proves to be ours is ended, or waited for: a copy of a project has the note, and not the process."""
 import contextlib, datetime, json, os, re, select, shutil, signal, subprocess, sys, time
 
 import hf
@@ -65,6 +67,23 @@ def _renders(d):
     return os.path.join(paths.render_home(), os.path.relpath(d, paths.ROOT), "renders")
 
 
+def _came(rid, slug):
+    """The video this very render made, by the file beside it: (its path, what that file says), or None."""
+    import film
+    d = film.hf_dirs().get(slug)
+    out = _renders(d) if d else ""
+    for n in sorted(os.listdir(out)) if os.path.isdir(out) else []:
+        p = os.path.join(out, n[:-5] + ".mp4")
+        if n.endswith(".json") and os.path.isfile(p):
+            try:
+                about = readfile.read_json(os.path.join(out, n))
+                if about["finish"]["id"] == rid:
+                    return p, about
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+    return None
+
+
 def _known(rid):
     """How a render stands once its process is gone, with its video looked for: one that was done and whose file went is failed, and one
     that was stopped after its video came in (or that couldn't write down that it did) is done."""
@@ -72,39 +91,41 @@ def _known(rid):
     s = _state(rid)
     if not s or s["state"] == "failed":
         return s
-    d = film.hf_dirs().get(s["film"])
-    out = _renders(d) if d else ""
     if s["state"] == "done":
+        d = film.hf_dirs().get(s["film"])
+        out = _renders(d) if d else ""
         p = os.path.join(out, s["file"])
         return {**s, "bytes": os.path.getsize(p)} if d and os.path.isfile(p) else {**s, "state": "failed", "code": "render_gone"}
-    for n in sorted(os.listdir(out)) if os.path.isdir(out) else []:
-        p = os.path.join(out, n[:-5] + ".mp4")
-        if n.endswith(".json") and os.path.isfile(p):
-            try:
-                made = readfile.read_json(os.path.join(out, n))["finish"]
-                if made["id"] == rid:
-                    return {**s, "state": "done", "progress": 1, "file": n[:-5] + ".mp4", "bytes": os.path.getsize(p), **{k: made[k] for k in ("seconds", "width", "height")}}
-            except (OSError, ValueError, KeyError, TypeError):
-                pass
+    came = _came(rid, s["film"])
+    if came:
+        with contextlib.suppress(OSError, KeyError, TypeError):
+            return {**s, "state": "done", "progress": 1, "file": os.path.basename(came[0]), "bytes": os.path.getsize(came[0]), **{k: came[1]["finish"][k] for k in ("seconds", "width", "height")}}
     return {**s, "state": "failed", "code": "render_lost"}
 
 
 def _end_left(rid):
-    """End the HyperFrames that a killed render left running. False when something is there that can't be told for sure to be ours."""
+    """End the HyperFrames that a killed render of this project left running. False only while it can't be told whether that is what runs."""
+    import film
     import importer
-    p = os.path.join(_folder(rid), "runs.json")
+    s, p = _state(rid) or {}, os.path.join(_folder(rid), "runs.json")
+    with contextlib.suppress(OSError, ValueError, KeyError):   # (its word that it renders goes with it: that number may be another's by now)
+        mark = film._rendering_marker(s["film"])
+        if s["state"] == "running" and int(paths.read_text(mark)) == s["pid"]:
+            os.remove(mark)
     try:
         ran = readfile.read_json(p)
-        pid, whose = int(ran["pid"]), importer.whose({"pid": int(ran["pid"]), "began": ran["began"]})
+        pid, at = ran["pid"], ran["began"]
+        ours = isinstance(pid, int) and pid > 1 and bool(at) and ran["project"] == os.path.realpath(paths.ROOT)
     except FileNotFoundError:
         return True
     except (OSError, ValueError, KeyError, TypeError):
-        return False
-    if whose == "left":
-        return False
-    if whose == "ours":
+        ours = False
+    if ours:
+        now = importer.began(pid)
+        if not now and importer.alive(pid):   # (something of this person's has that number, and the system doesn't say since when)
+            return False
         until = time.monotonic() + 5
-        while importer.signalled(pid, signal.SIGKILL) and time.monotonic() < until:
+        while now == at and importer.signalled(pid, signal.SIGKILL) and time.monotonic() < until:
             time.sleep(0.05)
     os.remove(p)
     return True
@@ -112,6 +133,12 @@ def _end_left(rid):
 
 class TooMany(Exception):
     pass
+
+
+def _go(rid, fd):
+    """The render's own process, which has the lock on its folder from here on."""
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), rid], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True, cwd=paths.ROOT, pass_fds=(fd,), env={**os.environ, "SPLICED_PROJECT": paths.ROOT})
 
 
 def begin(slug, d, spec, version, most):
@@ -139,27 +166,38 @@ def begin(slug, d, spec, version, most):
         try:
             if (_known(rid) or {}).get("state") == "done":
                 return rid
-            if film.rendering(slug) or any(look._alive(_folder(n)) for n in os.listdir(FINISHES) if look.ID.fullmatch(n) and n != rid):
-                raise look.Busy()
-            if not all([_end_left(n) for n in os.listdir(FINISHES) if look.ID.fullmatch(n)]):
+            every = [n for n in os.listdir(FINISHES) if look.ID.fullmatch(n)]
+            if any(look._alive(_folder(n)) for n in every if n != rid) or not all([_end_left(n) for n in every]) or film.rendering(slug):
                 raise look.Busy()
             there = os.listdir(_renders(d)) if os.path.isdir(_renders(d)) else []
             if "versions" in most and sum(bool(re.fullmatch(re.escape(slug) + r"-v\d+\.mp4", n)) for n in there) >= most["versions"]:
                 raise TooMany()
             _write(rid, {"state": "running", "film": slug, "version": version, "progress": 0, "started": time.time()})
-            subprocess.Popen([sys.executable, os.path.abspath(__file__), rid], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             start_new_session=True, cwd=paths.ROOT, pass_fds=(fd,), env={**os.environ, "SPLICED_PROJECT": paths.ROOT})
+            _go(rid, fd)
         finally:
             os.close(fd)   # (the render's own process has it now)
         _tidy()
     return rid
 
 
+def _go_on(rid):
+    """Have the rest done of a render that was stopped after its video came in."""
+    with hf.one_writer(FINISHES):
+        fd = look._hold(_folder(rid))
+        if fd is not None:
+            try:
+                s = _state(rid)
+                if s and s["state"] == "running" and _came(rid, s["film"]):
+                    _go(rid, fd)
+            finally:
+                os.close(fd)
+
+
 def ask(rid, wait=0):
     """How a render is going, or None when there is none by that id."""
     if not isinstance(rid, str) or not look.ID.fullmatch(rid) or not os.path.isdir(_folder(rid)):
         return None
-    until = time.monotonic() + wait
+    until, went_on = time.monotonic() + wait, False
     while True:
         gone = not look._alive(_folder(rid))   # (asked before its state is read: it writes how it ended, then goes)
         s = _state(rid)
@@ -168,7 +206,11 @@ def ask(rid, wait=0):
         if s["state"] != "running":
             break
         if gone:
-            break
+            if went_on or not _came(rid, s["film"]):
+                break
+            went_on = True
+            _go_on(rid)
+            continue
         if time.monotonic() >= until:
             return s
         time.sleep(0.25)
@@ -186,8 +228,11 @@ def _run(args, cwd, env, until, came, rid):
     ran = os.path.join(_folder(rid), "runs.json")
     p = subprocess.Popen([sys.executable, "-I", "-c", GATE, *args], cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     try:
+        began = importer.began(p.pid)
+        if not began:
+            raise OSError("the system doesn't say when a process started")   # (nobody could tell later that it is ours)
         with paths.writing(ran) as f:
-            json.dump({"pid": p.pid, "began": importer.began(p.pid)}, f)
+            json.dump({"pid": p.pid, "began": began, "project": os.path.realpath(paths.ROOT)}, f)
         os.write(p.stdin.fileno(), b"1")
         said = b""
         while True:
@@ -241,6 +286,25 @@ def _shown(slug):
             os.remove(mark)
 
 
+def _after(rid, s, d, out, about):
+    """What follows a video that came in: the plug-ins hear of it, and it is marked when the film is newer. Again after a stop, but for the
+    plug-ins: one may have written the video again, so a call that began is never made twice."""
+    import film
+    import film_plan as plan
+    got = tuple(about["finish"][k] for k in ("seconds", "width", "height"))
+    if not s.get("told"):
+        _write(rid, {**s, "told": True})
+        with contextlib.suppress(Exception, SystemExit):   # (the video is made: nothing after it may undo that)
+            film._rendered(out, s["film"], "hyperframes", v=about["version"], label=None, span=about["span"], sidecar=out[:-4] + ".json")
+    with contextlib.suppress(Exception):   # (a plug-in may have added to it)
+        got = _measured(out) or got
+    with contextlib.suppress(plan.No, OSError):   # (after the plug-ins: one may write the video again)
+        if plan._saved(d)[1] != s["version"]:   # (changed while it rendered: the app sees that the film is newer than this video)
+            before = os.path.getmtime(os.path.join(d, "film.json")) - 2   # (it asks for more than a second between them)
+            os.utime(out, (before, before))
+    return {"state": "done", "progress": 1, "file": os.path.basename(out), "seconds": got[0], "width": got[1], "height": got[2]}
+
+
 def _finish(rid, s):
     import film
     import film_plan as plan
@@ -248,6 +312,9 @@ def _finish(rid, s):
     until, slug = time.monotonic() + LONGEST, s["film"]
     d = plan._find(slug)
     out_dir = _renders(d)
+    came = _came(rid, slug)
+    if came:   # (one before this was stopped after its video came in)
+        return _after(rid, s, d, *came)
     with _shown(slug), paths.room(os.path.join(out_dir, "new.mp4")) as room:
         page, made = os.path.join(room, "film"), os.path.join(room, "film.mp4")
         os.makedirs(page)
@@ -256,13 +323,13 @@ def _finish(rid, s):
             return {"state": "failed", "code": "moved_on"}
         far = [0, 0.0]
 
-        def came(pct):
+        def far_as(pct):
             if min(pct, 99) > far[0] and time.monotonic() - far[1] >= 0.5:
                 far[:] = min(pct, 99), time.monotonic()
                 _write(rid, {**s, "progress": far[0] / 100})
         args = hfcli.argv("render", ".", "--quality", QUALITY, "--no-best-effort", "--refuse-outside-files", "-o", made)
         for _ in range(2):   # (most often a request that dropped, which the next run doesn't meet: `film render` tries twice too)
-            ended, said = _run(args, page, planpage.environment(), until, came, rid)
+            ended, said = _run(args, page, planpage.environment(), until, far_as, rid)
             if not ended:
                 break
         times = hf.timeline(spec)
@@ -280,11 +347,12 @@ def _finish(rid, s):
         out, beside = (os.path.join(out_dir, name + x) for x in (".mp4", ".json"))
         starts, there = [start for _, start in times], False
         try:   # (the video last, and only with what is known of it beside it: a render that failed leaves neither)
-            film.write_json(beside, {
+            about = {
                 "slug": slug, "version": n, "file": film.rel(out), "created": datetime.datetime.now().isoformat(timespec="seconds"),
                 "engine": "hyperframes", "quality": QUALITY, "beat": None, "span": [0.0, whole], "fps": p["fps"], "git": film.git_rev(), "note": "",
                 "beats": {x["id"]: [start, end] for (x, start), end in zip(times, starts[1:] + [whole])},
-                "finish": {"id": rid, "seconds": got[0], "width": got[1], "height": got[2]}})
+                "finish": {"id": rid, "seconds": got[0], "width": got[1], "height": got[2]}}
+            film.write_json(beside, about)
             there = paths.settle(made, out)
         finally:
             if not there:
@@ -292,21 +360,14 @@ def _finish(rid, s):
                     os.remove(beside)
         if not there:
             return {"state": "failed", "code": "no_room" if paths.full(room, out_dir) else "render_failed", "why": "the video couldn't be brought into the film"}
-    with contextlib.suppress(Exception, SystemExit):   # (the video is made: nothing after it may undo that)
-        film._rendered(out, slug, "hyperframes", v=n, label=None, span=[0.0, whole], sidecar=beside)
-    with contextlib.suppress(Exception):   # (a plug-in may have added to it)
-        got = _measured(out) or got
-    with contextlib.suppress(plan.No, OSError):   # (after the plug-ins: one may write the video again)
-        if plan._saved(d)[1] != version:   # (changed while it rendered: the app sees that the film is newer than this video)
-            before = os.path.getmtime(os.path.join(d, "film.json")) - 2   # (it asks for more than a second between them)
-            os.utime(out, (before, before))
-    return {"state": "done", "progress": 1, "file": os.path.basename(out), "seconds": got[0], "width": got[1], "height": got[2]}
+    return _after(rid, s, d, out, about)
 
 
 def main(rid):
     import errno
     import writefile
-    s = _state(rid)
+    s = {**_state(rid), "pid": os.getpid()}
+    _write(rid, s)
     try:
         end = _finish(rid, s)
     except subprocess.TimeoutExpired:

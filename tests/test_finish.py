@@ -1,6 +1,6 @@
 """Finishing a film from a plan (spliced/film_finish.py): the page built fresh, one render a version, how far it is, and the file. A stand-in
 plays HyperFrames: it writes down what it was given, says percentages and makes a small video with ffmpeg."""
-import json, os, signal, subprocess, sys, time, unittest
+import fcntl, json, os, shutil, signal, subprocess, sys, time, unittest
 
 import support
 import test_look
@@ -205,6 +205,8 @@ class Finish(test_look.Standing):
         call = self.begun()
         rid = self.finish(call)["render"]
         self.ask("write", {**call, "edits": [{"op": "retime", "scene": "open", "dur": 4}]})
+        for n in self.renders():
+            os.remove(self.file("acme-launch", "renders", n))
         ran = len(self.asked())
         self.python(f"import film_finish as f; f._write({rid!r}, {{**f._state({rid!r}), 'state': 'running'}}); f.main({rid!r})")
         got = self.ask("finish", {"render": rid})
@@ -284,27 +286,153 @@ film._rendered = rendered""")
         self.flag("slow", False)
         self.assertEqual(self.finish({"film": "other", "version": other})["state"], "done")
 
-    def test_only_what_is_known_to_be_ours_is_ended(self):
-        call = self.begun()
-        rid = self.failed(call)
-        note = os.path.join(self.root, ".cache", "finishes", rid, "runs.json")
-        self.assertFalse(os.path.exists(note), "a render that ended leaves no note of its process")
-        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", self.bin], start_new_session=True)
+    def stranger(self, code="import time; time.sleep(60)"):
+        p = subprocess.Popen([sys.executable, "-c", code, self.bin], start_new_session=True, stdout=subprocess.PIPE)
+        self.addCleanup(p.stdout.close)
         self.addCleanup(p.wait)
         self.addCleanup(p.kill)
-        for said, code in ((json.dumps({"pid": p.pid, "began": ""}), "busy"), ("{", "busy"), (json.dumps({"pid": p.pid, "began": "another time"}), None)):
-            with open(note, "w") as f:
-                f.write(said)
-            got = self.ask("finish", call)
-            self.assertEqual(got.get("code"), code, got)
+        return p
+
+    def note(self, rid, what):
+        with open(os.path.join(self.root, ".cache", "finishes", rid, "runs.json"), "w") as f:
+            f.write(what if isinstance(what, str) else json.dumps(what))
+
+    def test_only_what_is_known_to_be_ours_is_ended_or_waited_for(self):
+        call = self.begun()
+        rid = self.failed(call)
+        self.assertFalse(os.path.exists(os.path.join(self.root, ".cache", "finishes", rid, "runs.json")), "a render that ended leaves no note of its process")
+        p, home = self.stranger(), os.path.realpath(self.root)
+        began = self.python(f"import importer; print(importer.began({p.pid}))").stdout.strip()
+        self.flag("broken")
+        for said in ("{", {"pid": p.pid, "began": ""}, {"pid": p.pid, "began": began}, {"pid": p.pid, "began": "another time", "project": home}, {"pid": p.pid, "began": began, "project": home + "-2"}):
+            self.note(rid, said)
+            self.assertEqual(self.finish(call).get("code"), "render_failed", said)
             self.assertIsNone(p.poll(), "somebody else's process goes on")
+        self.note(rid, {"pid": p.pid, "began": began, "project": home})
+        no = self.broken("import importer; importer.began = lambda pid: ''", "finish", call)
+        self.assertEqual((no.get("code"), p.poll()), ("busy", None), "what may be ours is waited for while that can't be told")
+        self.assertEqual(self.finish(call).get("code"), "render_failed")
+        self.assertEqual(p.wait(timeout=10), -signal.SIGKILL, "and ours is ended")
+
+    def test_what_a_dead_renderer_started_keeps_nobody_waiting(self):
+        call = self.begun()
+        rid = self.failed(call)
+        p = self.stranger("import subprocess, sys; print(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)', sys.argv[1]], stdout=subprocess.DEVNULL).pid, flush=True); sys.stdin.read()")
+        child = int(p.stdout.readline())
+        began = self.python(f"import importer; print(importer.began({p.pid}))").stdout.strip()
+        p.kill()
+        p.wait()
+        self.assertTrue(self.runs(child))
+        self.note(rid, {"pid": p.pid, "began": began, "project": os.path.realpath(self.root)})
         self.assertEqual(self.finish(call)["state"], "done")
+
+    def test_a_copy_of_a_project_leaves_the_first_ones_render_alone(self):
+        call = self.begun()
+        other = self.ask("start", {"title": "Other", "scenes": test_plan.SCENES[:1]})["version"]
+        self.flag("slow")
+        rid = self.ask("finish", call)["render"]
+        self.until(lambda: os.path.exists(os.path.join(self.bin, "asked.jsonl")))
+        first, copy = self.asked()[0]["pid"], self.root + "-copy"
+        shutil.copytree(self.root, copy, symlinks=True)
+        self.assertTrue(os.path.exists(os.path.join(copy, ".cache", "finishes", rid, "runs.json")))
+        home, self.root = self.root, copy
+        self.assertEqual(self.ask("finish", {"film": "other", "version": other})["state"], "running")
+        self.assertTrue(self.runs(first), "the first project's goes on")
+        self.until(lambda: len(self.asked()) == 2)
+        self.flag("slow", False)
+        self.assertEqual(self.finish({"film": "other", "version": other})["state"], "done")
+        self.assertEqual(self.finish(call)["state"], "done", "and the film that rendered there can be rendered here")
+        self.root = home
+        self.assertEqual(self.finish({"render": rid})["state"], "done")
+
+    def test_a_copy_can_render_the_film_that_renders_in_the_first(self):
+        call = self.begun()
+        self.flag("slow")
+        self.ask("finish", call)
+        self.until(lambda: os.path.exists(os.path.join(self.bin, "asked.jsonl")))
+        copy = self.root + "-copy"
+        shutil.copytree(self.root, copy, symlinks=True)
+        self.root = copy
+        self.assertEqual(self.ask("finish", call).get("state"), "running", "its word that it renders is the first project's")
+        self.until(lambda: len(self.asked()) == 2)
+        self.assertTrue(self.runs(self.asked()[0]["pid"]))
+
+    def test_a_video_is_given_only_as_the_render_that_made_it(self):
+        call = self.begun()
+        one = self.finish(call)
+        new = self.ask("write", {**call, "edits": [{"op": "retime", "scene": "open", "dur": 4}]})["version"]
+        two = self.finish({**call, "version": new})
+        self.assertEqual((one["file"], two["file"]), ("acme-launch-v1.mp4", "acme-launch-v2.mp4"))
+        for got in (one, two):
+            self.stopped(got["render"])
+            self.assertEqual(self.ask("finish", {"render": got["render"]})["file"], got["file"])
+        os.remove(self.file("acme-launch", "renders", two["file"]))
+        self.stopped(two["render"])
+        self.assertEqual(self.ask("finish", {"render": two["render"]})["code"], "render_lost", "and never another version's")
+
+    def plug_in(self, code):
+        """The environment with a plug-in installed."""
+        lib = os.path.join(self.bin, "lib")
+        os.makedirs(os.path.join(lib, "acme_after-0.0.0.dist-info"))
+        for name, text in (("acme_after.py", code), ("acme_after-0.0.0.dist-info/METADATA", "Metadata-Version: 2.1\nName: acme-after\nVersion: 0.0.0\n"),
+                           ("acme_after-0.0.0.dist-info/entry_points.txt", "[spliced.plugins]\nacme = acme_after\n")):
+            with open(os.path.join(lib, name), "w") as f:
+                f.write(text)
+        return {"PYTHONPATH": lib}
+
+    def stopped(self, rid, **more):
+        """As if a render's process was killed just after its video came in."""
+        self.python(f"import film_finish as f; s = f._state({rid!r}); f._write({rid!r}, {{k: s[k] for k in ('film', 'version', 'started')}} | {{'state': 'running', 'progress': 0.5, **json.loads(sys.argv[1])}})", json.dumps(more))
+
+    def test_the_rest_is_done_once_for_a_video_whose_render_was_stopped(self):
+        call = self.begun()
+        heard = os.path.join(self.bin, "heard")
+        plug = self.plug_in(f"def rendered(path, about):\n    open({heard!r}, 'a').write(about['file'] + ' ' + str(about['version']) + '\\n')\n")
+        got = self.finish(call, **plug)
+        with open(heard) as f:
+            line = f.read()
+        self.assertEqual(line, "videos/acme-launch/renders/acme-launch-v1.mp4 1\n")
+        self.ask("write", {**call, "edits": [{"op": "retime", "scene": "open", "dur": 4}]})
+        newer = lambda: self.python("print(film.hf_film('acme-launch')['renders'][0]['code_newer'])").stdout.strip().endswith("True")
+        later = time.time() + 5
+        for told, says in ((False, line * 2), (True, line * 2)):
+            os.utime(self.file("acme-launch", "renders", got["file"]), (later, later))
+            self.assertFalse(newer())
+            self.stopped(got["render"], told=told)
+            again = self.ask("finish", {"render": got["render"]}, **plug)
+            self.assertEqual((again["state"], again["file"], again["current"], newer()), ("done", got["file"], False, True))
+            self.ask("finish", {"render": got["render"]}, **plug)
+            with open(heard) as f:
+                self.assertEqual(f.read(), says)
+        self.assertEqual(len(self.asked()), 1, "and nothing was rendered again")
+
+    def test_two_films_never_start_at_the_same_moment(self):
+        call = self.begun()
+        self.failed(call)
+        ran, held = len(self.asked()), os.open(os.path.join(self.root, ".cache", "finishes"), os.O_RDONLY)
+        fcntl.flock(held, fcntl.LOCK_EX)
+        p = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "plan", "finish"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=self.env)
+        self.addCleanup(p.stdout.close)
+        p.stdin.write(json.dumps(call).encode())
+        p.stdin.close()
+        time.sleep(3)
+        self.assertEqual((p.poll(), len(self.asked())), (None, ran), "it waits while another is starting one")
+        os.close(held)
+        self.assertEqual(json.loads(p.stdout.read())["state"], "running")
+        p.wait()
 
     def test_hyperframes_never_begins_before_it_is_written_down(self):
         rid = self.failed(self.begun())
         ran = len(self.asked())
-        got = self.again(rid, "def no(pid): raise OSError('no')\nimporter.began = no")
-        self.assertEqual((got["state"], got["code"], len(self.asked())), ("failed", "render_failed", ran))
+        for how in ("def no(pid): raise OSError('no')\nimporter.began = no", "importer.began = lambda pid: ''", """was = paths.writing
+def late(p, *a, **k):
+    if p.endswith("runs.json"):
+        time.sleep(2)
+        raise OSError("no")
+    return was(p, *a, **k)
+paths.writing = late"""):
+            got = self.again(rid, how)
+            self.assertEqual((got["state"], got["code"], len(self.asked())), ("failed", "render_failed", ran), how)
         r = subprocess.run([sys.executable, "-I", "-c", self.python("import film_finish; print(film_finish.GATE)").stdout, "touch", os.path.join(self.bin, "began")], stdin=subprocess.DEVNULL)
         self.assertEqual((r.returncode, os.path.exists(os.path.join(self.bin, "began"))), (1, False), "nor when who started it is gone")
 

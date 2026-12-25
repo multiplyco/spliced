@@ -44,7 +44,7 @@ Collections: gather scenes into mood boards
 2026-12-25
 *An import read by a background session no longer loads the settings, hooks, skills or servers a project brings.*
 
-If you let Claude read your imports in the background, each session now starts with your own Claude Code settings only. The project's hooks, skills, commands, agents and MCP servers stay out of it. What the project's settings keep Claude Code from still counts, and the session is asked to read the project's AGENTS.md or CLAUDE.md first. Your own sessions in the project work as before.
+If you let Claude read your imports in the background, each session now starts with your own Claude Code settings only. The project's hooks, skills, commands, agents and MCP servers stay out of it. Your own skills, commands and MCP servers aren't loaded there either; your settings and the hooks in them are. What the project's settings deny, or would ask you about, is refused, and if those rules can't be read or passed on, the import says so and no session starts. The session is asked to read the project's AGENTS.md or CLAUDE.md first. Your own sessions in the project work as before.
 
 ## Your AI can finish the film it wrote
 2026-12-25

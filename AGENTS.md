@@ -227,7 +227,8 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 - **An agent is the user's.** Spliced starts one only when the project asks (`runners.py`), fenced in unless
   the person turned that off themselves (`limits.py`): nothing in a project, no command and no environment variable does. A fenced
   session loads none of the project's own Claude Code settings, hooks, skills, commands, agents or MCP servers (`runners.ALONE`); a job
-  that needs one names the file to read in its prompt.
+  that needs one names the file to read in its prompt. What those settings deny or ask about is passed on as denied
+  (`theirs_kept_out`), and when it can't be, no session starts.
 - **Heavy packages stay out of the core.** `cli.py`, the server and the state engine are standard library only.
   A pipeline that needs numpy, librosa or the like declares it in its own `# /// script` header and is run with `uv run`.
 - **Check before you say it works:** `scripts/check.sh` (the unit tests and `uv run tests/smoke.py`, as GitHub runs them), on the branch with

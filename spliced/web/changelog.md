@@ -40,6 +40,24 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Your AI can look at a film before it is rendered
+2026-12-25
+*A new tool shows your AI a frame of each scene, and what is wrong, without a render.*
+
+When your AI writes a film from a plan, `film_look` gives it a picture of each scene and a short list of what to fix: words that run over, colours too close to read, a line that goes by too fast. It takes seconds for a short film, so it can put things right before you wait for a render.
+
+## Your AI can write a film from a plan
+2026-12-25
+*An AI connected to Spliced can start a film from ready-made scenes, change it and read it back.*
+
+Three new tools, `film_start`, `film_write` and `film_plan`, let your AI put a film together from titles, lists, numbers, charts and pictures from your library, with no code. If you change the film while it works, its next change is refused until it has read yours, and a scene you locked stays as it is. It can also start from a copy of a film you have, and leave that one alone. Films you have work as before.
+
+## Export shapes with scenes kept in another folder
+2026-12-25
+*A film with a scene linked in from somewhere else exports tall, square and portrait like any other.*
+
+If a film uses a scene you keep in another folder and linked in, Export used to say the film was made for one shape only, even when the scene fits them all. It reads the scene now. And when a shape can't be saved, nothing of it is left under **Versions**.
+
 ## Typing never replaces words your AI just wrote
 2026-12-25
 *Your AI changing the same words or length as you type no longer goes unseen.*
@@ -63,6 +81,12 @@ When you turn a limit on what your AI may do back on, or cancel an import, Splic
 *Cancelling an import no longer shows up as a failure now and then.*
 
 When you cancelled an import while your AI was reading a film, or turned a limit on what your AI may do back on, the import could say it had failed. It says **Cancelled** now. An import cancelled just as your AI starts on it is stopped as well.
+
+## Clearer words when a hosted render can't be saved
+2026-12-25
+*It says what to do, not what the machine said.*
+
+When Spliced runs on a machine that isn't yours and a render has nowhere to go, it now says so plainly and tells you who to ask. On your own computer it still names the folder to look at. And a storyboard command that runs just as the app closes carries on, instead of stopping with an error.
 
 ## New film stays empty when you leave a film early
 2026-12-24

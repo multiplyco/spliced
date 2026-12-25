@@ -42,12 +42,15 @@ def no(tool, given):
     if tool == "Bash":
         return any(r in ("Bash", "Bash(%s:*)" % given["command"].split()[0]) for r in deny)
     here, kind = os.path.realpath("."), "Read" if tool == "Read" else "Edit"
+    hit = False
     for r in deny:
         if r.startswith(kind + "("):
             p = r[len(kind) + 1:-1]
+            back, p = p.startswith("!"), p.removeprefix("!")   # (takes back what a rule before it refused)
             p = p[1:] if p.startswith("//") else os.path.join(here, p[2:]) if p.startswith("./") else None   # (a "/x" passed on as it is: the docs don't say)
             if p and fnmatch.fnmatchcase(os.path.realpath(given["file_path"]), p.replace("**", "*").replace("\\\\", "")):
-                return True
+                hit = not back
+    return hit
 said = [{"role": "user", "content": a[a.index("-p") + 1] + (open("CLAUDE.md").read() if theirs else "")}]
 while True:
     body = json.dumps({"model": "m", "max_tokens": 9, "stream": True, "tools": [{"name": "Bash"}], "messages": said}).encode()
@@ -311,13 +314,15 @@ class Limits(unittest.TestCase):
         for n in ("one", "two", "three"):
             with open(p(f"{n}.txt"), "w") as f:
                 f.write(f"SECRET {n}\n")
-        self.settings({"deny": ["Read(./one.txt)", "Read(/two.txt)"], "ask": ["Edit(./brand/**)"]})
+        with open(p(".env"), "w") as f:
+            f.write("SECRET key\n")
+        self.settings({"deny": ["Read(./one.txt)", "Read(/two.txt)", "Read(!./.env)"], "ask": ["Edit(./brand/**)", "Read(!./one.txt)", "Edit(!./.codex/**)"]})
         write = lambda *n: ("Write", {"file_path": p(*n), "content": "x"}, p(*n))
         read = lambda n: ("Read", {"file_path": p(f"{n}.txt")}, f"SECRET {n}")
         shell = lambda line, *n: ("Bash", {"command": line, "description": "A file"}, p(*n))
         self.assertEqual(self.does(program, {
             "read": read("three"), "write": write("library", "new.md"), "touch": shell("touch library/t.md", "library", "t.md"),   # (what an import may do: these come through)
-            "deny": read("one"), "deny from the top": read("two"), "ask": write("brand", "new.md"), "codex": write(".codex", "a.toml"), "cursor": write(".cursor", "a.json"), "claude": write(".claude", "a.json"),
+            "keys": ("Read", {"file_path": p(".env")}, "SECRET key"), "deny": read("one"), "deny from the top": read("two"), "ask": write("brand", "new.md"), "codex": write(".codex", "a.toml"), "cursor": write(".cursor", "a.json"), "claude": write(".claude", "a.json"),
             "git": write(".git", "hooks", "post-commit"), "skill": write(".claude", "skills", "new", "SKILL.md"),
             "mv": shell("mv library/new.md library/moved.md", "library", "moved.md"), "cp": shell("cp library/new.md library/copied.md", "library", "copied.md")}), ["read", "write", "touch"])
 
@@ -375,6 +380,19 @@ class Limits(unittest.TestCase):
     def test_what_would_be_asked_about_is_refused(self):
         self.settings({"deny": ["Bash(rm:*)"], "ask": ["Edit(./brand/**)", "Bash(rm:*)", "WebFetch"], "allow": ["Bash"]})
         self.assertEqual(self.kept(), ["Bash(rm:*)", "Edit(./brand/**)", "WebFetch"], "nobody is there to say yes")
+
+    def test_a_rule_that_takes_another_back_is_left_out(self):
+        back = ["Read(!./.env)", "Read(!.env)", "Read( !./.env)", "Read(/!keys/**)", "!Read(./.env)", "Edit(!./.claude/**)"]
+        for kind in ("deny", "ask"):
+            for name in ("settings.json", "settings.local.json"):
+                with self.subTest(kind=kind, name=name):
+                    p = self.settings({kind: [*back, "Read(./kept)"]}, name)
+                    self.assertEqual(self.kept(), ["Read(./kept)"])
+                    argv = json.loads(self.py("print(json.dumps(runners.argv('p')))"))
+                    deny = json.loads(argv[argv.index("--settings") + 1])["permissions"]["deny"]
+                    self.assertIn("Read(./.env)", deny, "Spliced's own is there")
+                    self.assertFalse([r for r in deny if r in back])
+                    os.remove(p)
 
     def test_a_rule_from_the_projects_top_is_passed_on_as_the_whole_path(self):
         self.settings({"deny": ["Read(/keys/**)", "Read(//etc/x)", "Bash(/bin/x:*)"]})

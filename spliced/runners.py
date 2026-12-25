@@ -121,8 +121,9 @@ def _repository(at):
 
 def theirs_kept_out():
     """What the project's own Claude Code settings keep it from, which a fenced session doesn't load, as deny rules: theirs, and what they
-    would have it ask about, since nobody is there to say yes. Always the project's keys. The local file is read where Claude Code keeps
-    it, at the top of the main checkout, and beside the shared one, where it was kept before. ValueError when a file can't be read."""
+    would have it ask about, since nobody is there to say yes. Always the project's keys. A rule with a "!" is an
+    exception and is left out. The local file is read where Claude Code keeps it, at the top of the main checkout, and beside the shared
+    one, where it was kept before. ValueError when a file can't be read."""
     out, root = ["Read(./.env)", "Read(./.env.*)"], paths.ROOT
     files = [os.path.join(d, ".claude", n) for n, folders in (("settings.json", [root]), ("settings.local.json", [root, *_repository(root)])) for d in folders]
     for p in dict.fromkeys(files):
@@ -138,7 +139,7 @@ def theirs_kept_out():
         for kind in ("deny", "ask"):
             theirs = rules.get(kind) if isinstance(rules, dict) else None
             for r in theirs if isinstance(theirs, list) else []:
-                if isinstance(r, str):
+                if isinstance(r, str) and "!" not in r:   # (only what refuses is passed on, never an exception)
                     m = FROM_TOP.fullmatch(r)   # ("/x" is counted from the file it is in, and these come from none)
                     out += [f"{m[1]}(/{_plain(x)}{m[2]})" for x in _both(root)] if m else [r]
     return list(dict.fromkeys(out))

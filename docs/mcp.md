@@ -100,7 +100,7 @@ The same version again gives the same look. The page is built fresh from the pla
 
 The same version again gives the same render, running or done, so an agent that lost an answer finds it by asking again. One render runs at a time in a project (`busy`), for two hours at most. The page is built fresh, as for a look, and the quality is the one `film_render` uses when none is named.
 
-The codes a call can be refused with: `bad_call`, `problems`, `outside_rules`, `no_film`, `not_yours`, `moved_on`, `locked`, `too_many_films`, `unreadable`, `not_set_up`, `no_room`, `page_behind`, `failed`, and for a look `no_look`, `missing_media`, `not_ready` and `busy` (two run at a time), for a render `no_render`, `missing_media`, `not_ready` and `busy`. After any of them the film is as it was, except `page_behind`: the plan was changed, but its page couldn't be made, and the next change makes it. A look that didn't finish says `look_failed`, `look_timed_out`, `look_lost` or `moved_on`; a render, `render_failed`, `render_timed_out`, `render_lost` (it was stopped), `render_gone` (its file was removed since), `moved_on` or `no_room`.
+The codes a call can be refused with: `bad_call`, `problems`, `outside_rules`, `no_film`, `not_yours`, `moved_on`, `locked`, `too_many_films`, `unreadable`, `not_set_up`, `no_room`, `page_behind`, `failed`, and for a look `no_look`, `missing_media`, `not_ready` and `busy` (two run at a time), for a render `no_render`, `missing_media`, `not_ready`, `too_many_versions` and `busy`. After any of them the film is as it was, except `page_behind`: the plan was changed, but its page couldn't be made, and the next change makes it. A look that didn't finish says `look_failed`, `look_timed_out`, `look_lost` or `moved_on`; a render, `render_failed`, `render_timed_out`, `render_lost` (it was stopped), `render_gone` (its file was removed since), `moved_on` or `no_room`.
 
 The same from a shell is `spliced plan start`, `write`, `read`, `look` and `finish`, with the JSON on standard input.
 
@@ -113,6 +113,7 @@ A program that runs Spliced can set these in its environment:
 | `SPLICED_FILM_MAX_SECONDS` | The longest film, in seconds (600) |
 | `SPLICED_FILM_MAX_FILMS` | How many films the project may have before `film_start` is refused (no limit) |
 | `SPLICED_FILM_MAX_FILE_MB` | The biggest picture or clip copied from the library into a film, in MB (no limit) |
+| `SPLICED_FILM_MAX_VERSIONS` | How many finished videos a film may have before `film_finish` refuses to make another (no limit). It never removes one |
 | `SPLICED_PAGE_ADDRESSES` | What a film's page may load when it is looked at or finished: `https` addresses with a space between, a folder's ending in `/`. Empty for none. Unset: the pinned GSAP and Google Fonts. Once it is set, HyperFrames' own process is held to the same hosts, so HyperFrames has to be installed (`HYPERFRAMES_CLI`, or on the PATH) with its browser |
 | `SPLICED_PAGE_FILES` | A folder of copies used in place of addresses. Its `files.json` is `{"addresses": {"<address>": "<file>"}, "files": {"<file>": "<sha256>"}}`; the fonts a stylesheet names are beside it and listed too |
 

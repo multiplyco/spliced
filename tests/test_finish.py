@@ -1,6 +1,6 @@
 """Finishing a film from a plan (spliced/film_finish.py): the page built fresh, one render a version, how far it is, and the file. A stand-in
 plays HyperFrames: it writes down what it was given, says percentages and makes a small video with ffmpeg."""
-import json, os, subprocess, sys, time, unittest
+import json, os, signal, subprocess, sys, time, unittest
 
 import support
 import test_look
@@ -13,7 +13,7 @@ flag = lambda n: os.path.exists(os.path.join(here, n))
 page = open("index.html").read()
 with open(os.path.join(here, "asked.jsonl"), "a") as f:
     f.write(json.dumps({"args": args, "page": page, "files": sorted(os.path.relpath(os.path.join(d, n)) for d, _, ns in os.walk(".") for n in ns), "cwd": os.getcwd(),
-                        "node": os.environ.get("NODE_OPTIONS", ""), "alone": os.environ.get("HYPERFRAMES_NO_WARM_CHECK"), "for": os.getppid()}) + "\n")
+                        "node": os.environ.get("NODE_OPTIONS", ""), "alone": os.environ.get("HYPERFRAMES_NO_WARM_CHECK"), "for": os.getppid(), "pid": os.getpid()}) + "\n")
 print("Rendering /secret/place\n@hf-progress {\"code\":\"capture\",\"done\":81,\"total\":180,\"pct\":45}", flush=True)
 if flag("child"):
     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", here])
@@ -218,6 +218,109 @@ class Finish(test_look.Standing):
         rid = self.finish(call)["render"]
         self.python(f"import film_finish as f, paths; paths.full = lambda *a, **k: 'full'; f._write({rid!r}, {{**f._state({rid!r}), 'state': 'running'}}); f.main({rid!r})")
         self.assertEqual(self.ask("finish", {"render": rid})["code"], "no_room")
+
+    def again(self, rid, how=""):
+        """The render's own process, run here with one thing in the engine broken (`how`)."""
+        r = self.python(f"import film_finish as f, importer, time\n{how}\nf._write({rid!r}, {{**f._state({rid!r}), 'state': 'running'}}); f.main({rid!r})")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return self.ask("finish", {"render": rid})
+
+    def failed(self, call):
+        self.flag("broken")
+        rid = self.finish(call)["render"]
+        self.flag("broken", False)
+        return rid
+
+    def test_a_render_that_cant_be_brought_in_leaves_nothing(self):
+        call = self.begun()
+        rid = self.failed(call)
+        no = "def full(*a, **k): raise OSError(errno.ENOSPC, 'full')\n"
+        for how in ("film.write_json = full", "paths.settle = full"):
+            got = self.again(rid, no + how)
+            self.assertEqual((got["state"], got["code"], self.renders()), ("failed", "no_room", []), how)
+        self.assertEqual(self.again(rid, "paths.settle = lambda *a: False")["code"], "render_failed")
+        self.assertEqual(self.renders(), [])
+        got = self.finish(call)
+        self.assertEqual((got["render"], got["file"], self.renders()), (rid, "acme-launch-v1.mp4", ["acme-launch-v1.json", "acme-launch-v1.mp4"]))
+
+    def test_a_film_changed_meanwhile_is_newer_whatever_a_plug_in_does_to_the_video(self):
+        call = self.begun()
+        got = self.again(self.failed(call), """def rendered(out, slug, *a, **k):
+    p = os.path.join(paths.ROOT, "videos", slug, "film.json")
+    spec = json.load(open(p))
+    spec["title"] = "Another"
+    json.dump(spec, open(p, "w"))
+    b = open(out, "rb").read()
+    open(out, "wb").write(b)
+film._rendered = rendered""")
+        self.assertEqual((got["state"], got["current"]), ("done", False))
+        self.assertTrue(self.python("print(film.hf_film('acme-launch')['renders'][0]['code_newer'])").stdout.strip().endswith("True"))
+
+    def test_a_render_stopped_after_its_video_came_in_is_done(self):
+        call = self.begun()
+        got = self.finish(call)
+        self.python(f"import film_finish as f; s = f._state({got['render']!r}); f._write({got['render']!r}, {{k: s[k] for k in ('film', 'version', 'started')}} | {{'state': 'running', 'progress': 0.5}})")
+        self.assertEqual(self.ask("finish", {"render": got["render"]}), got)
+        self.assertEqual(self.ask("finish", call), got)
+        self.assertEqual((len(self.asked()), len(self.renders())), (1, 2))
+
+    def runs(self, pid):
+        return subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()[:1] not in ("", "Z")
+
+    def test_what_a_killed_render_left_running_is_ended_before_another_starts(self):
+        call = self.begun()
+        other = self.ask("start", {"title": "Other", "scenes": test_plan.SCENES[:1]})["version"]
+        self.flag("slow")
+        rid = self.ask("finish", call)["render"]
+        self.kill_the_one_for("Checkout")
+        first = self.asked()[0]["pid"]
+        self.assertTrue(self.runs(first), "HyperFrames goes on without it")
+        self.assertEqual(self.ask("finish", {"render": rid})["code"], "render_lost")
+        self.assertEqual(self.ask("finish", call)["render"], rid)
+        self.assertFalse(self.runs(first))
+        self.until(lambda: len(self.asked()) == 2)
+        os.kill(self.asked()[1]["for"], signal.SIGKILL)
+        self.until(lambda: self.ask("finish", {"render": rid})["state"] == "failed")
+        self.assertEqual(self.ask("finish", {"film": "other", "version": other})["state"], "running")
+        self.assertFalse(self.runs(self.asked()[1]["pid"]), "and so is one another film left")
+        self.flag("slow", False)
+        self.assertEqual(self.finish({"film": "other", "version": other})["state"], "done")
+
+    def test_only_what_is_known_to_be_ours_is_ended(self):
+        call = self.begun()
+        rid = self.failed(call)
+        note = os.path.join(self.root, ".cache", "finishes", rid, "runs.json")
+        self.assertFalse(os.path.exists(note), "a render that ended leaves no note of its process")
+        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", self.bin], start_new_session=True)
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        for said, code in ((json.dumps({"pid": p.pid, "began": ""}), "busy"), ("{", "busy"), (json.dumps({"pid": p.pid, "began": "another time"}), None)):
+            with open(note, "w") as f:
+                f.write(said)
+            got = self.ask("finish", call)
+            self.assertEqual(got.get("code"), code, got)
+            self.assertIsNone(p.poll(), "somebody else's process goes on")
+        self.assertEqual(self.finish(call)["state"], "done")
+
+    def test_hyperframes_never_begins_before_it_is_written_down(self):
+        rid = self.failed(self.begun())
+        ran = len(self.asked())
+        got = self.again(rid, "def no(pid): raise OSError('no')\nimporter.began = no")
+        self.assertEqual((got["state"], got["code"], len(self.asked())), ("failed", "render_failed", ran))
+        r = subprocess.run([sys.executable, "-I", "-c", self.python("import film_finish; print(film_finish.GATE)").stdout, "touch", os.path.join(self.bin, "began")], stdin=subprocess.DEVNULL)
+        self.assertEqual((r.returncode, os.path.exists(os.path.join(self.bin, "began"))), (1, False), "nor when who started it is gone")
+
+    def test_how_many_finished_videos_a_film_may_have(self):
+        call, one = self.begun(), {"SPLICED_FILM_MAX_VERSIONS": "1"}
+        first = self.finish(call, **one)
+        self.assertEqual(first["state"], "done")
+        new = self.ask("write", {**call, "edits": [{"op": "retime", "scene": "open", "dur": 4}]})["version"]
+        got = self.ask("finish", {**call, "version": new}, **one)
+        self.no(got, "too_many_versions")
+        self.assertEqual((got["most"], got["version"], self.renders()), (1, new, ["acme-launch-v1.json", "acme-launch-v1.mp4"]))
+        self.assertEqual(self.ask("finish", {"render": first["render"]}, **one)["state"], "done", "the one there is can still be asked about")
+        self.assertEqual(self.finish({**call, "version": new})["file"], "acme-launch-v2.mp4", "and with no limit nothing changes")
+        self.no(self.ask("finish", call, SPLICED_FILM_MAX_VERSIONS="none"), "not_set_up")
 
     def test_over_mcp(self):
         call = self.begun()

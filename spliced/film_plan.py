@@ -57,6 +57,7 @@ SAYS = {   # what each refusal says
     "no_film": "There is no film with that name here.",
     "not_yours": "This film has another owner, so it can be read but not changed.",
     "too_many_films": "There are as many films here as there may be, so none was started.",
+    "too_many_versions": "This film has as many finished videos as it may keep, so none was made. Whether one of them goes is for the person to say.",
     "moved_on": "The film has changed since that version. Nothing was written: read it again, then make the change.",
     "locked": "The person has locked a scene this would change. Nothing was changed: ask them to unlock it in the app.",
     "unreadable": "The film's files can't be read, so nothing was changed.",
@@ -94,10 +95,12 @@ def owner():
 
 
 def limits():
-    """The most scenes and seconds a plan may hold, and, only where they are set, films in the project and megabytes in a file copied into one."""
+    """The most scenes and seconds a plan may hold, and, only where they are set, films in the project, megabytes in a file copied into one and
+    finished videos a film keeps."""
     out = {}
     for k, name, usual, most in (("scenes", "FILM_MAX_SCENES", 60, 500), ("seconds", "FILM_MAX_SECONDS", 600, 7200),
-                                 ("films", "FILM_MAX_FILMS", None, 99999), ("file_mb", "FILM_MAX_FILE_MB", None, 99999)):
+                                 ("films", "FILM_MAX_FILMS", None, 99999), ("file_mb", "FILM_MAX_FILE_MB", None, 99999),
+                                 ("versions", "FILM_MAX_VERSIONS", None, 99999)):
         v = paths.env(name)
         if v is not None and not (re.fullmatch(r"[0-9]{1,5}", v) and 1 <= int(v) <= most):
             raise No("not_set_up")
@@ -813,9 +816,11 @@ def finish(call):
         if missing:
             raise No("missing_media", version=version, missing=missing)
         try:
-            rid, wait = finishes.begin(call["film"], d, spec, version), 0
+            rid, wait = finishes.begin(call["film"], d, spec, version, most), 0
         except planpage.Cannot as e:
             raise No(str(e)) from None
+        except finishes.TooMany:
+            raise No("too_many_versions", version=version, most=most["versions"]) from None
         except looks.Busy:
             raise No("busy", say="A render is still running here. Try again when it is done.") from None
     s = finishes.ask(rid, wait)

@@ -40,17 +40,23 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
-## The Music track says when it can't read the sound
+## Typing never replaces words your AI just wrote
 2026-12-25
-*If a film's sound can't be analysed, you see why and can try again.*
+*Your AI changing the same words or length as you type no longer goes unseen.*
 
-The first time Spliced looks at a film's sound, it fetches the tool that does it. Without a connection that failed quietly, and the **Music** track stayed empty for as long as the film was open. The track now says what went wrong, with **Try again** beside it. The **Music** foldout says the same.
+When your AI changed a scene's words at the very moment you were typing over them, your typing could take their place without a word. Your AI's words stay in the film now, and the box says they have changed, for as long as you stay in it. Click outside the box, look, and change them again if you still want to. The same goes for a scene's length. **Esc** now always puts back what the film has.
 
 ## A limit you turn back on really stops what ran without it
 2026-12-25
 *An AI session that doesn't end when it is asked to is ended for good a few seconds later.*
 
 When you turn a limit on what your AI may do back on, or cancel an import, Spliced asks the session to stop. One that takes no notice is now ended after five seconds, with everything it started. A Cancel that came at the very moment an import wrote down where it was could be lost; it holds now. If one import can't be marked as cancelled, on a full disk for example, the others are still stopped, and Settings says what happened. It also says when a session couldn't be stopped, and that restarting your computer ends it. A cancelled session that was still running when Spliced closed is ended the next time Spliced starts.
+
+## The Music track says when it can't read the sound
+2026-12-25
+*If a film's sound can't be analysed, you see why and can try again.*
+
+The first time Spliced looks at a film's sound, it fetches the tool that does it. Without a connection that failed quietly, and the **Music** track stayed empty for as long as the film was open. The track now says what went wrong, with **Try again** beside it. The **Music** foldout says the same.
 
 ## A cancelled import says it was cancelled
 2026-12-25

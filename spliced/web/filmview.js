@@ -1242,23 +1242,30 @@ function bindHand(el, b0) {
   const slug = P.slug, id = b0.id, scene = () => P?.slug === slug && P.beats.find((b) => b.id === id);
   el.querySelectorAll("[data-hand]").forEach((ta) => {
     const path = ta.dataset.hand, dur = path === "dur", err = $("[data-err]", ta.parentElement), n = $(".fv-w-n", ta.parentElement);
-    const field = () => scene()?.fields?.find((f) => f.path === path);
+    const holds = () => { const b = scene(); return dur ? b?.dur : b?.fields?.find((f) => f.path === path)?.text; };   // what the film has now
+    /* What the person's typing is laid over (ta.was): what the film had when they began, or what their last change left there.
+       The film's newest words take its place only once the box is as the film has it, or was left: an AI's are never replaced unseen. */
     ta.saved = ta.value;   // what the film has, as this field shows it
+    const count = () => { if (n) n.textContent = `${ta.value.length}/${n.textContent.split("/")[1]}`; };
+    const asFilm = () => {   // nothing of the person's is in the box: it shows what the film has
+      const v = ta.sent == null ? holds() : null;
+      ta.value = ta.saved = v == null ? ta.saved : dur ? String(+(+v).toFixed(2)) : v; count();
+    };
     let t1 = 0;
     const save = () => {
       clearTimeout(t1); if (handTyping === save) handTyping = null;
       const v = ta.value.trim(), b = scene();
-      if (!b || v === ta.saved.trim() || (dur && !v)) { ta.was = null; return handQueue; }
-      const was = ta.saved, now = field(), had = dur ? ta.sent ?? b.dur : ta.sent ?? ta.was ?? now?.text ?? "";   // (a change on its way counts as there)
+      if (!b || v === ta.saved.trim() || (dur && !v)) { if (v || !dur) asFilm(); ta.was = null; return handQueue; }
+      const was = ta.saved, had = ta.sent ?? ta.was ?? holds() ?? "";   // (a change on its way counts as there)
       ta.saved = ta.value; ta.sent = dur ? +v : v;
       const back = () => { if (ta.sent === (dur ? +v : v)) ta.sent = null; };
       return handEdit(dur ? { scene: id, dur: +v, was: had } : { scene: id, field: path, was: had, to: v }, {
-        ok: () => { back(); err.textContent = ""; ta.was = null; },
-        no: (e) => { back(); err.textContent = `${e.message}.`; ta.saved = was; ta.was = null; if (!ta.isConnected) toast(`Not saved: ${e.message}`, 3600, null, "error"); } });
+        ok: (r) => { back(); err.textContent = ""; ta.was = ta.value.trim() === v ? null : r.now ?? v; },   // (typed on since: over what this one left)
+        no: (e) => { back(); err.textContent = `${e.message}.`; ta.saved = was; if (document.activeElement !== ta) ta.was = null; if (!ta.isConnected) toast(`Not saved: ${e.message}`, 3600, null, "error"); } });
     };
     ta.oninput = () => {
-      err.textContent = ""; if (n) n.textContent = `${ta.value.length}/${n.textContent.split("/")[1]}`;
-      if (ta.was == null) ta.was = field()?.text ?? null;   // the words the person saw when they started: never laid over newer ones
+      err.textContent = ""; count();
+      if (ta.was == null) ta.was = holds() ?? null;
       clearTimeout(t1); handTyping = save; if (!dur) t1 = setTimeout(save, 700);
     };
     ta.onblur = save; if (dur) ta.onchange = save;
@@ -1267,7 +1274,7 @@ function bindHand(el, b0) {
       const undo = KB.is(e, "fvUndo"), redo = KB.is(e, "fvRedo");
       if ((undo || redo) && ta.value === ta.saved) { e.preventDefault(); handBack(redo); }   // (while typing, the box's own undo)
       else if (e.key === "Enter") { e.preventDefault(); save(); }
-      else if (e.key === "Escape") { if (ta.value !== ta.saved) { ta.value = ta.saved; ta.was = null; clearTimeout(t1); if (handTyping === save) handTyping = null; } ta.blur(); }
+      else if (e.key === "Escape") { if (ta.value !== ta.saved) { asFilm(); ta.was = null; clearTimeout(t1); if (handTyping === save) handTyping = null; } ta.blur(); }
     };
   });
 }
@@ -1281,7 +1288,7 @@ function handEdit(ask, { ok, no } = {}) {
     handWaiting.splice(at, 1); handNow = job;
     try {
       const r = await call(`${prodUrl(slug)}/hand`, { method: "POST", body: JSON.stringify(ask), keepalive: true });
-      ok?.();
+      ok?.(r);
       if (P?.slug !== slug || !filmIsUp()) return;
       if (r.done) toast([r.done, ...r.said].join(". ") + ".", r.said.length ? 9000 : 2400, ask.undo || r.left ? null : [{ label: "Undo", title: `Undo (${KB.get("fvUndo").map(KB.label)[0] || ""})`, run: () => handBack(false) }], "done");
       showHand(r.film, ask.scene, !!ask.look);

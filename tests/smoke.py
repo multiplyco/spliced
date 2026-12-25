@@ -1836,6 +1836,7 @@ def changed_by_hand(browser, tmp, env):
         page.keyboard.type("h")
         check("words an AI changed while they were being typed over are not lost", until(lambda: "has changed since you opened it" in said("label")) and plan()["less"]["label"] == "no waiting", str(plan()["less"]))
         page.keyboard.press("Escape")
+        typed_over(page, plan, cli, box, said, still, until)
 
         # a locked scene, a scene in code, a film in code, a rendered film
         page.evaluate("() => SP.film.seek(9)")
@@ -1860,6 +1861,70 @@ def changed_by_hand(browser, tmp, env):
         page.close()
         server.terminate()
         log.close()
+
+
+def typed_over(page, plan, cli, box, said, still, until):
+    """Words and a length an AI changes while the person types over them, in each order it can happen: the AI's stay and the
+    person is told. The order is held in place here, never left to how fast the machine is."""
+    told = lambda field="label": until(lambda: "has changed since you opened it" in said(field), 4)
+    label = lambda text: cli("film", "edit", "planned", "set", "less", f"label={text}")
+    heard = lambda text: until(lambda: text in page.inner_text("#fv-words"), 12)
+    held = []
+
+    def begin(text):
+        still(), label(text), heard(text)
+        until(lambda: page.input_value(box("label")) == text)
+        page.click(box("label")), page.keyboard.press("End")
+
+    def hold(answer):   # the next change waits on its way there, or its answer on its way back
+        held.clear()
+        page.route("**/planned/hand", lambda r: r.continue_() if held else held.append((r, r.fetch() if answer else None)))
+
+    def go():
+        r, answer = held[0]
+        r.fulfill(response=answer) if answer else r.continue_()
+        page.unroute("**/planned/hand")
+
+    begin("first words")
+    hold(answer=True)
+    page.keyboard.type(" and more")
+    until(lambda: held)
+    page.keyboard.type(" typed")   # (before the answer to the first change is back)
+    label("the AI's words")
+    go()
+    heard("the AI's words")
+    page.keyboard.type(" on")
+    check("words typed on while a change is being saved are never laid over what an AI wrote after it", told() and plan()["less"]["label"] == "the AI's words", plan()["less"]["label"] + " | " + said("label"))
+    page.keyboard.press("Escape")
+    check("Esc then shows the film's words, not the ones from before", page.input_value(box("label")) == "the AI's words", page.input_value(box("label")))
+
+    begin("second words")
+    hold(answer=False)
+    page.keyboard.type(" and more")
+    until(lambda: held)
+    label("the AI's again")
+    go()
+    first = told()
+    heard("the AI's again")
+    page.keyboard.type(" typed on")
+    page.wait_for_timeout(300)
+    check("nor are words typed on after it was said that they changed", first and told() and plan()["less"]["label"] == "the AI's again", plan()["less"]["label"] + " | " + said("label"))
+    still()
+    check("leaving the box doesn't put them there either", told() and plan()["less"]["label"] == "the AI's again", plan()["less"]["label"])
+    page.wait_for_timeout(500)
+    page.fill(box("label"), "the person's after all")
+    check("coming back to the box and changing them does", until(lambda: plan()["less"]["label"] == "the person's after all"), plan()["less"]["label"] + " | " + said("label"))
+
+    begin("third words")
+    page.click(box("dur"))
+    page.fill(box("dur"), "3")
+    cli("film", "edit", "planned", "set", "less", "dur=6")
+    until(lambda: "6" in page.evaluate("() => String(SP.film.current().beats.find((b) => b.id === 'less').dur)"), 12)
+    page.keyboard.press("Enter")
+    check("a length an AI changed while another was being typed stays, and the person is told", told("dur") and plan()["less"]["dur"] == 6, str(plan()["less"]["dur"]) + " | " + said("dur"))
+    page.keyboard.press("Escape")
+    cli("film", "edit", "planned", "set", "less", "dur=4")
+    until(lambda: page.input_value(box("dur")) == "4", 12)
 
 
 # What's new as it opens: its entries, whether anything of the whole list is there, and See every update

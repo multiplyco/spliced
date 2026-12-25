@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Background imports load only your own Claude Code settings
+2026-12-25
+*An import read by a background session no longer loads the settings, hooks, skills or servers a project brings.*
+
+If you let Claude read your imports in the background, each session now starts with your own Claude Code settings only. The project's hooks, skills, commands, agents and MCP servers stay out of it. Your own skills, commands and MCP servers aren't loaded there either; your settings and the hooks in them are. What the project's settings deny, or would ask you about, is refused, and if those rules can't be read or passed on, the import says so and no session starts. The session is asked to read the project's AGENTS.md or CLAUDE.md first. Your own sessions in the project work as before.
+
 ## The Profile panel's names keep clear of their boxes
 2026-12-25
 *In a narrow window, a colour's or a typeface's name no longer runs into the box beside it.*

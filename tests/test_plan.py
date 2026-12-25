@@ -1,5 +1,5 @@
 """A film directed from a plan (spliced/film_plan.py): `spliced plan start|write|read`, and the MCP tools that are those commands."""
-import concurrent.futures, copy, json, os, subprocess, sys, time, unittest
+import concurrent.futures, copy, json, os, shutil, subprocess, sys, time, unittest
 
 import support
 
@@ -276,6 +276,18 @@ class Films(Asking):
         os.symlink(out, up)
         self.assertEqual(self.start()["missing"], ["uploads/f1x7u0"])
         self.assertFalse(os.path.lexists(self.file("acme-launch", "assets", "library", "f1x7u0.png")))
+
+    def test_only_what_is_in_the_uploads_folder_is_copied(self):
+        up, own = (os.path.join(self.root, "library", *n) for n in (("uploads", "uploads.json"), ("private.png",)))
+        shutil.copy(os.path.join(self.root, "library", "uploads", "fixture-look-f1x7u0.png"), own)
+        with open(up) as f:
+            was = json.load(f)
+        for file in ("library/private.png", "library/uploads/../private.png"):
+            with open(up, "w") as f:
+                json.dump({**was, "items": [{**was["items"][0], "file": file}]}, f)
+            got = self.start()
+            self.assertEqual(got["missing"], ["uploads/f1x7u0"], file)
+            self.assertFalse(os.path.lexists(self.file(got["film"], "assets", "library", "f1x7u0.png")))
 
     def test_a_film_that_leads_out_of_the_project_is_left_alone(self):
         v = self.start()["version"]

@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A cancelled import says it was cancelled
+2026-12-25
+*Cancelling an import no longer shows up as a failure now and then.*
+
+When you cancelled an import while your AI was reading a film, or turned a limit on what your AI may do back on, the import could say it had failed. It says **Cancelled** now. An import cancelled just as your AI starts on it is stopped as well.
+
 ## New film stays empty when you leave a film early
 2026-12-24
 *A film you just opened no longer draws its tracks on New film.*

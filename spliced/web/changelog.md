@@ -76,6 +76,12 @@ Deleting, answering what your AI asked to delete, and changing a film by hand ar
 
 When you turn a limit on what your AI may do back on, or cancel an import, Spliced asks the session to stop. One that takes no notice is now ended after five seconds, with everything it started. A Cancel that came at the very moment an import wrote down where it was could be lost; it holds now. If one import can't be marked as cancelled, on a full disk for example, the others are still stopped, and Settings says what happened. It also says when a session couldn't be stopped, and that restarting your computer ends it. A cancelled session that was still running when Spliced closed is ended the next time Spliced starts.
 
+## A file that failed stays said while the others are saved
+2026-12-25
+*Exporting several files no longer hides that one of them went wrong.*
+
+When one file of an export couldn't be finished, "Downloading" for the next one took the message away before it could be read. It now stays, and the files after it are saved all the same.
+
 ## The Music track says when it can't read the sound
 2026-12-25
 *If a film's sound can't be analysed, you see why and can try again.*

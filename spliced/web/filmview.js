@@ -2157,12 +2157,12 @@ function paintExport() {
   b.title = `${R && !R.live ? "Export: save the film as a file" : "Export: render the whole film and save it as a file"} (${k.join(" or ")})`;
   b.classList.toggle("primary", !busy && !waiting().length && !!R);
 }
-function download(file) {
+function download(file, next = false) {   // next: not the first of several, so what went wrong with an earlier one stays said
   const name = file.split("/").pop(), a = document.createElement("a");
   a.href = SP.downloadUrl(file); a.download = name; a.hidden = true;
   SP.saving(name, file);   // (the app says where it went, or why it couldn't: SP.saved)
   document.body.append(a); a.click(); a.remove();
-  toast(SP.native ? `Saving ${name}…` : `Downloading ${name}`, 2600);
+  toast(SP.native ? `Saving ${name}…` : `Downloading ${name}`, 2600, null, next ? "step" : null);
 }
 let xSheet = null;
 const webLink = (x) => (x?.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="Open ${esc(x.url)}">${esc(x.link || "Learn more")}</a>` : "");
@@ -2291,15 +2291,16 @@ async function exportFilm(choice, late = []) {
     while (j && j.state === "running") { await sleep(1500); j = (await call(`${prodUrl(slug)}/render`)).job; exporting.progress = j?.progress ?? null; exporting.step = j?.step; paintExport(); }
     const files = (choice?.shapes ? j?.files : j?.state === "done" && j.file && [j.file]) || [];
     if (!files.length) throw new Error(j?.said || "the render stopped without finishing");
-    for (const [i, f] of files.entries()) { if (i) await sleep(600); download(f); }   // (one after another: a browser drops the second of two at once)
+    for (const [i, f] of files.entries()) { if (i) await sleep(600); download(f, i > 0); }   // (one after another: a browser drops the second of two at once)
     const some = choice?.shapes && j.state !== "done", title = exporting.title;
     const done = some ? `Exported ${files.length} of ${choice.shapes.length}: ${j.said || "the render stopped"}` : `${SP.native ? "Saved" : "Downloading"} ${files.length} file${files.length > 1 ? "s" : ""}`;
-    if (some) toast(done, 8000, null, "error"); else if (files.length > 1) toast(done, 2600);
+    const wrong = $("#toast.show.err")?.textContent || "", all = [done.replace(/\.$/, ""), wrong].filter(Boolean).join(". ");   // (a plug-in that couldn't finish a file has said so)
+    if (some) toast(all, 8000, null, "error"); else if (files.length > 1) toast(done, 2600, null, "step");
     exporting = null;
     paintExport();
     if (filmIsUp() && P.slug === slug) reload();
     const missed = (await Promise.all(late)).filter(Boolean);
-    if (missed.length) toast(`${done.replace(/\.$/, "")}. ${missed.map((x) => `${title}, ${x}`).join(" ")}`, 12000, null, "error");
+    if (missed.length) toast(`${all}. ${missed.map((x) => `${title}, ${x}`).join(" ")}`, 12000, null, "error");
   } catch (e) { exporting = null; paintExport(); toast(`Couldn't export the film: ${e.message}`, 6000, null, "error"); }
 }
 async function reveal(path, how = "reveal") {

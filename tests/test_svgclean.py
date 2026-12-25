@@ -99,6 +99,17 @@ class Cleaned(unittest.TestCase):
                     self.assertNotIn(FAR, got)
                     self.assertNotIn("script", got)
 
+    def test_only_a_picture_may_be_held_in_it(self):
+        """A png, jpeg, gif or webp in a profile's logo stays; anything else held in the file, a page or another SVG, goes."""
+        for where, clean in PROFILES.items():
+            for kind in ("png", "jpeg", "jpg", "gif", "webp"):
+                with self.subTest(where=where, kind=kind):
+                    self.assertIn(f"data:image/{kind};base64,AAAA", clean(HEAD + f'<image {SHAPE} href="data:image/{kind};base64,AAAA"/></svg>'))
+            for held in ("data:text/html,x", "data:text/html;base64,AAAA", "data:image/svg+xml;base64,AAAA", "data:image/svg+xml,x", "data:application/xml,x", "data:,x"):
+                for part in (f'<image {SHAPE} href="{held}"/>', f'<image {SHAPE} xlink:href=" {held}"/>', f'<use href="{held}#a"/>', f'<a href="{held}"><rect {SHAPE}/></a>'):
+                    with self.subTest(where=where, part=part):
+                        self.assertNotIn("data:", clean(HEAD + part + "</svg>"))
+
     def test_what_a_logo_keeps(self):
         """Its own parts by link and by url(), a picture held in it, its filters; a page's own <svg> that doesn't say what xlink is."""
         text = (f'<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg viewBox="0 0 9 9"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter>'

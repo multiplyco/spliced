@@ -40,7 +40,7 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
-## Background imports start without the project's own Claude Code setup
+## Background imports load only your own Claude Code settings
 2026-12-25
 *An import read by a background session no longer loads the settings, hooks, skills or servers a project brings.*
 

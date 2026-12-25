@@ -17,6 +17,7 @@ with open(os.path.join(here, "asked.jsonl"), "a") as f:
 print("Rendering /secret/place\n@hf-progress {\"code\":\"capture\",\"done\":81,\"total\":180,\"pct\":45}", flush=True)
 if flag("child"):
     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", here])
+    open(os.path.join(here, "child-began"), "w").close()
 until = time.time() + 60
 while flag("slow") and time.time() < until:
     time.sleep(0.05)
@@ -181,16 +182,13 @@ class Finish(test_look.Standing):
         self.assertEqual(len(self.asked()), 2)
 
     def test_a_render_that_takes_too_long_is_stopped_with_all_it_started(self):
-        call = self.begun()
+        rid = self.failed(self.begun())
         self.flag("slow")
         self.flag("child")
-        rid = self.ask("finish", call)["render"]
-        self.kill_the_one_for("Checkout")
-        self.stop()
-        self.python(f"import film_finish as f; f.LONGEST = 2; f._write({rid!r}, {{**f._state({rid!r}), 'state': 'running'}}); f.main({rid!r})")
-        got = self.ask("finish", {"render": rid})
+        got = self.again(rid, "f.LONGEST = 3")
         self.assertEqual((got["state"], got["code"], self.renders()), ("failed", "render_timed_out", []))
-        self.assertEqual(self.left(), "")
+        self.assertTrue(os.path.exists(os.path.join(self.bin, "child-began")), "there was something to end")
+        self.none_left()
 
     def test_a_render_that_was_killed_is_lost(self):
         call = self.begun()

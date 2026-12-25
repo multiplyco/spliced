@@ -79,9 +79,12 @@ class Standing(test_plan.Asking):
             self.assertLess(time.monotonic(), until, "it never started")
             time.sleep(0.05)
 
-    def left(self):
-        """What a stand-in started that still runs."""
-        return subprocess.run(["pgrep", "-f", "time.sleep.60.*" + self.bin], capture_output=True, text=True).stdout
+    def none_left(self):
+        """Nothing a stand-in started still runs. (One that was just killed may be listed for a moment more; left alone it runs a minute.)"""
+        until = time.monotonic() + 10
+        while subprocess.run(["pgrep", "-f", "time.sleep.60.*" + self.bin], capture_output=True, text=True).stdout:
+            self.assertLess(time.monotonic(), until, "it goes on")
+            time.sleep(0.1)
 
 
 class Look(Standing):
@@ -253,7 +256,7 @@ class Look(Standing):
         v = self.start()["version"]
         self.flag("child")
         self.assertEqual(self.look({"film": "acme-launch", "version": v})["state"], "done")
-        self.assertEqual(self.left(), "")
+        self.none_left()
 
     def test_an_address_in_the_page_that_isnt_on_the_list_stops_it(self):
         v = self.start()["version"]

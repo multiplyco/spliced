@@ -88,6 +88,12 @@ The first time Spliced looks at a film's sound, it fetches the tool that does it
 
 When you cancelled an import while your AI was reading a film, or turned a limit on what your AI may do back on, the import could say it had failed. It says **Cancelled** now. An import cancelled just as your AI starts on it is stopped as well.
 
+## A colour you type never replaces one your AI just changed
+2026-12-25
+*The colour boxes in Profile now hold to what you saw when you began.*
+
+If your AI changes a colour while you are typing another over it, the AI's stays, and you are told it has changed since you opened it. Type yours again to put it there after all. Clicking into a colour box and out again changes nothing. And a scene whose length has many digits can be changed by hand the first time you try.
+
 ## An SVG brought in keeps to itself
 2026-12-25
 *Every SVG Spliced cleans is now checked the same, stricter way.*

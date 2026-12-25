@@ -1162,6 +1162,29 @@ def code_changed_by_hand(browser, tmp, env):
         server.terminate(); server.wait(10); log.close()
 
 
+def colour_typed_over(page, theme, cli, at, until):
+    """A colour an AI changes while the person has the box open, in each order: the AI's stays and the person is told (as typed_over does for words)."""
+    box, shown = at("fg", ".fv-look-hex"), lambda: page.input_value(at("fg", 'input[type="color"]')).upper()
+    told = lambda: until(lambda: "has changed since you opened it" in page.inner_text(at("fg", "[data-err]")), 4)
+
+    def ai(colour):
+        cli("film", "edit", "planned", "film", "theme=" + json.dumps({**(theme() or {}), "fg": colour}))
+        return until(lambda: shown() == colour, 12)
+    page.click(box)
+    heard = ai("#111111")
+    page.evaluate("() => document.activeElement.blur()"), page.wait_for_timeout(500)
+    check("a colour box clicked into and left again changes nothing, whatever an AI did meanwhile", heard and theme()["fg"] == "#111111" and page.input_value(box) == "#111111", f"{heard} {theme()} {page.input_value(box)}")
+    page.click(box, click_count=3), page.keyboard.type("#2222")
+    heard = ai("#333333")
+    page.keyboard.type("22"), page.keyboard.press("Enter")
+    check("a colour an AI changed while another was being typed stays, and the person is told", heard and told() and theme()["fg"] == "#333333", f"{heard} {theme()} {page.inner_text(at('fg', '[data-err]'))}")
+    check("the box then shows the film's", until(lambda: page.input_value(box) == "#333333", 3), page.input_value(box))
+    page.click(box, click_count=3), page.keyboard.type("#444444"), page.keyboard.press("Enter")
+    check("and typing it again puts it there", until(lambda: theme()["fg"] == "#444444"), str(theme()))
+    page.keyboard.press("End"), page.keyboard.press("Backspace"), page.keyboard.type("5"), page.keyboard.press("Enter")
+    check("as does typing on after that", until(lambda: theme()["fg"] == "#444445"), f"{theme()} {page.inner_text(at('fg', '[data-err]'))}")
+
+
 def look_changed_by_hand(browser, tmp, env):
     """The film's colours and typefaces, changed in the Profile panel: in the film's own files and in the live preview at once,
     for a film made from a plan and one written as code, in one history with its words."""
@@ -1279,6 +1302,8 @@ def look_changed_by_hand(browser, tmp, env):
         check("one that never got into the film is said when it is opened again", until(lambda: 'the film\'s text, "#123456"' in page.inner_text("body")))
         page.click('.fv-rail button[data-f="profile"]') if not page.query_selector(".fv-look") else None
         check("a locked scene is named, for it changes too", until(lambda: "Scene 1 is locked, and changes with the rest of the film" in page.inner_text(".fv-look-say")), page.inner_text(".fv-look-say"))
+
+        colour_typed_over(page, theme, cli, at, until)
 
         film("coded")
         check("in a film written as code, a typeface its code never asks for can't be changed, and says so", page.is_disabled(at("text_font", "select")) and "Other text: the film's code never asks" in page.inner_text(".fv-look-say"), page.inner_text(".fv-look-say"))

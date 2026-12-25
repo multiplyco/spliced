@@ -77,17 +77,18 @@ class Whose(unittest.TestCase):
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads everything")
     def test_a_proc_that_cant_be_read(self):
         """Neither way says it: not the person."""
-        rows = [(1, 0, "init", ["/sbin/init"]), (50, 1, "node", ["node", "x.js"])]
+        rows = [(1, 0, "init", ["/sbin/init"]), (40, 1, "node", ["node", "x.js"]), (50, 40, "firefox", ["/usr/lib/firefox/firefox"])]
         def whole(d): os.chmod(d, 0)
         def line(d): os.chmod(os.path.join(d, "50", "cmdline"), 0)
+        def what_runs_it(d): os.chmod(os.path.join(d, "40", "cmdline"), 0)   # (left out, the browser would look like nobody's but the person's)
         def stat_(d): os.chmod(os.path.join(d, "50", "stat"), 0)
         def broken(d):
             with open(os.path.join(d, "50", "stat"), "w") as f:
-                f.write("50 (node")
+                f.write("50 (firefox")
         with mock.patch.dict(os.environ, {"PATH": tempfile.mkdtemp(dir=self.tmp)}), mock.patch.object(person, "peer", return_value=50):
             with mock.patch.object(person, "PROC", proc(self.tmp, *rows)):
                 self.assertEqual(person.whose(self.click), "person")
-            for spoil in (whole, line, stat_, broken):
+            for spoil in (whole, line, what_runs_it, stat_, broken):
                 d = proc(self.tmp, *rows)
                 spoil(d)
                 self.addCleanup(os.chmod, d, 0o700)
@@ -152,11 +153,31 @@ class OnThePage(unittest.TestCase):
         root, ask = self.app(TESTS_NO_PROC="1")
         films = sorted(os.listdir(os.path.join(root, "remotion", "src", "films")))
         for method, path, body in (("DELETE", "/api/productions/demo", None), ("POST", "/api/productions/demo/hand", {"undo": True}),
-                                   ("POST", "/api/asks/decide", {"yes": True, "things": []}), ("POST", "/api/kit", {"do": "later"})):
+                                   ("POST", "/api/asks/decide", {"yes": True, "things": []}), ("POST", "/api/kit", {"do": "later"}),
+                                   ("POST", "/api/ops", {"ops": [{"op": "board.delete", "name": "Fixture board"}, {"op": "board.create", "name": "New"}]}),
+                                   ("POST", "/api/profiles", {"op": "bring", "profile": "calm", "replace": True})):
             code, said = ask(method, path, body)
             self.assertEqual((code, said["error"]), (403, person.UNTOLD), path)
         self.assertEqual(sorted(os.listdir(os.path.join(root, "remotion", "src", "films"))), films)
+        with open(os.path.join(root, "library", "state.json")) as f:
+            boards = json.load(f)["boards"]
+        self.assertEqual(("Fixture board" in boards, "New" in boards), (True, False))
         self.assertEqual(ask("POST", "/api/productions/demo/pins", {"t": 1, "note": "Slower"})[0], 200, "everything else works on")
+
+    def test_a_film_in_a_linked_folder_isnt_put_back_and_it_is_said(self):
+        root, ask = self.app(TESTS_NO_PROC="1")
+        away, tid = os.path.join(os.path.dirname(root), "disk"), "20260101-000001-film-launch-abcd"
+        os.makedirs(away)
+        if os.path.isdir(os.path.join(root, "videos")):
+            os.rmdir(os.path.join(root, "videos"))
+        os.symlink(away, os.path.join(root, "videos"))
+        kept = os.path.join(root, ".trash", tid)
+        os.makedirs(os.path.join(kept, "files", "videos", "launch"))
+        with open(os.path.join(kept, "trash.json"), "w") as f:
+            json.dump({"id": tid, "kind": "film", "name": "launch", "title": "launch", "at": "2026-01-01T00:00:00", "by": "x", "files": ["videos/launch"], "size": 1, "data": {}}, f)
+        code, said = ask("POST", f"/api/trash/{tid}/restore", {})
+        self.assertEqual((code, said["error"]), (400, person.UNTOLD))
+        self.assertEqual((os.listdir(away), os.listdir(os.path.join(kept, "files", "videos"))), ([], ["launch"]))
 
 
 if __name__ == "__main__":

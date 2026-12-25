@@ -809,7 +809,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
 
     def _restore(self, tid, by, tab=None):
         """Put one entry of the trash back, and tell the open tabs (`tab`: as _changed). Call with LOCK held."""
-        r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by, tab), person=person.clicked(self))
+        try:
+            r = trash.put_right(tid, STATE[0], lambda ops: self._changed(ops, by, tab), person=person.clicked(self))
+        except trash.PersonOnly as e:
+            raise trash.Refused(person.refusal(self, str(e))) from None
         if r["kind"] == "reference":
             library_changed()
         elif r["kind"] == "upload":

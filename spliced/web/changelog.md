@@ -64,7 +64,7 @@ If a film uses a scene you keep in another folder and linked in, Export used to 
 
 When your AI changed a scene's words at the very moment you were typing over them, your typing could take their place without a word. Your AI's words stay in the film now, and the box says they have changed, for as long as you stay in it. Click outside the box, look, and change them again if you still want to. The same goes for a scene's length. **Esc** now always puts back what the film has.
 
-## When Spliced can't find out where a click came from, nothing is deleted
+## A click Spliced can't trace deletes nothing
 2026-12-25
 *It leaves everything as it is and says so, instead of taking the click as yours.*
 

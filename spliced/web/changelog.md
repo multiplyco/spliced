@@ -58,6 +58,12 @@ When you turn a limit on what your AI may do back on, or cancel an import, Splic
 
 When you cancelled an import while your AI was reading a film, or turned a limit on what your AI may do back on, the import could say it had failed. It says **Cancelled** now. An import cancelled just as your AI starts on it is stopped as well.
 
+## Clearer words when a hosted render can't be saved
+2026-12-25
+*It says what to do, not what the machine said.*
+
+When Spliced runs on a machine that isn't yours and a render has nowhere to go, it now says so plainly and tells you who to ask. On your own computer it still names the folder to look at. And a storyboard command that runs just as the app closes carries on, instead of stopping with an error.
+
 ## New film stays empty when you leave a film early
 2026-12-24
 *A film you just opened no longer draws its tracks on New film.*

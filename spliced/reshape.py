@@ -113,9 +113,10 @@ def _layer(p, d):
     size = _size(p)
 
     def framed(at, src, frame):
-        text = paths.read_text(paths.inside(at, src))
-        out = hfshapes.framed(text, size, frame)
-        return out
+        page = film.own_file(at, src)
+        if not page:
+            raise No(f"{src} isn't one of the film's own files")
+        return hfshapes.framed(paths.read_text(page), size, frame)
 
     def plan(copy, frame):
         spec = hf.load(d)
@@ -471,6 +472,18 @@ def _cant(e, slug):
     return f"the video couldn't be made or saved: {what + ': ' if what else ''}{(e.strerror or type(e).__name__).lower()}"
 
 
+def _put_back(side, before):
+    """The .json as it was before a video that didn't come."""
+    try:
+        if before is None:
+            os.unlink(side)
+        else:
+            with paths.writing(side, "wb") as f:
+                f.write(before)
+    except OSError:
+        pass   # (what stopped the video is what is said)
+
+
 def _one(a, p, name):
     import film
     if not hfcli.available():
@@ -515,10 +528,16 @@ def _one(a, p, name):
             sys.exit("render failed" + film._why_full(out_dir))
         if short < own_short:
             film._scaled_down(made, size)
-        paths.settle(made, out) or sys.exit("render failed" + film._why_full(out_dir))
-    side = out[:-4] + ".json"
-    film.write_json(side, {"slug": a.slug, "version": v, "shape": name, "file": paths.rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"), "from": started,
-                           "size": [size["width"], size["height"]], "engine": "hyperframes", "quality": quality, "git": film.git_rev(), "note": a.note or ""})
+        side = out[:-4] + ".json"
+        before = paths.read_bytes(side) if os.path.isfile(side) else None
+        film.write_json(side, {"slug": a.slug, "version": v, "shape": name, "file": paths.rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"), "from": started,
+                               "size": [size["width"], size["height"]], "engine": "hyperframes", "quality": quality, "git": film.git_rev(), "note": a.note or ""})
+        there = False
+        try:   # (the video last, and only with its .json: a shape said to have failed leaves nothing, and an older one of its name as it was)
+            there = paths.settle(made, out) or sys.exit("render failed" + film._why_full(out_dir))
+        finally:
+            if not there:
+                _put_back(side, before)
     film._rendered(out, a.slug, "hyperframes", v=v, label=None, span=[0.0, p["duration"]], sidecar=side, export=export, shape=name)
     said = f"{paths.rel(out)}  (v{v}, {name}, {quality})"
     print("\n" + said)

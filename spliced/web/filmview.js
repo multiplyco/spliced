@@ -194,16 +194,16 @@ function scenePrompt(b) {
   ].filter(Boolean).join("\n\n");
 }
 // The notes are with an AI now. It is said of the film they belong to, whatever is on screen by then: only that film's own
-// screen takes the answer, so one that comes after the person went to another film never shows its notes there
+// screen takes the answer, so one that comes after the person went to another film never shows its notes there. null: nothing
+// was marked (a film or a note that isn't there, an error, no answer), which is never the same as nothing to mark
 async function markSent(ids, slug = filmIsUp() ? P.slug : "") {
   const here = () => filmIsUp() && P.slug === slug;
   if (!slug || !ids?.length) return here() ? pins() : [];
-  let list = [];
-  try {
-    const j = await call(`${prodUrl(slug)}/pins/sent`, { method: "POST", body: JSON.stringify({ ids, sent: true }) }); list = Array.isArray(j) ? j : j.pins || [];
-    if (here()) P.pins = list;
-    if (here() && ids.some((i) => i.includes(":"))) { const { handed } = await call(prodUrl(slug)); if (here()) P.handed = handed || {}; }
-  } catch { /* an engine without the "sent" mark: the notes are saved either way */ }
+  let list;
+  try { const j = await call(`${prodUrl(slug)}/pins/sent`, { method: "POST", body: JSON.stringify({ ids, sent: true }) }); list = Array.isArray(j) ? j : j.pins || []; }
+  catch (e) { console.warn(`SP.film.markSent: nothing was marked on ${slug}: ${e.message}`); return null; }
+  if (here()) P.pins = list;
+  if (here() && ids.some((i) => String(i).includes(":"))) { try { const { handed } = await call(prodUrl(slug)); if (here()) P.handed = handed || {}; } catch { /* (marked; the next look at the film shows it) */ } }
   if (!here()) return list;
   paintNotes(); return pins();
 }
@@ -864,7 +864,8 @@ function paintMusic(music, effects) {
   const nm = music?.clips?.[0]?.name || "", name = nm && !/\.(mp4|mov|webm|m4v)$/i.test(nm) && nm !== music?.label ? nm : "";
   const cuts = cutsOf(), bpm = SOUND?.tempo?.bpm;
   const pk = music?.peaks?.length ? music.peaks : null;
-  if (!music && !beats.length) { row.innerHTML = `<div class="fv-music-none" title="${SOUND ? "No music in this film yet" : "The sound check runs once the film has sound"}">${SOUND ? "No music yet" : ""}</div>`; }
+  if (!music && !beats.length && noSound()) { row.innerHTML = `<div class="fv-music-none">${soundLine()}</div>`; bindSoundLine(row); }
+  else if (!music && !beats.length) { row.innerHTML = `<div class="fv-music-none" title="${SOUND ? "No music in this film yet" : "The sound check runs once the film has sound"}">${SOUND ? "No music yet" : ""}</div>`; }
   else {
     // the bed: its name over its waveform (the beats, when there is no waveform to draw)
     row.innerHTML = `<div class="fv-bed" title="${esc(`The music${name ? `: ${name}` : ""}${bpm ? `, ${Math.round(bpm)} bpm` : ""}. Double-click for the Music panel`)}"><span>${esc(name || "Music")}</span>
@@ -938,11 +939,16 @@ function soundMenu(anchor, w) {
     else copy(stamp(w.t), "Copied the exact time. Paste it to any AI.");
   });
 }
-let soundFor = "";
+let soundFor = "", soundWhy = null;   // soundWhy: {slug, why} when a film's sound couldn't be analysed
+const noSound = () => !SOUND && soundWhy?.slug === P?.slug;
+const soundLine = () => `<span class="fv-nosound" title="${esc(`This film's sound couldn't be analysed. ${soundWhy.why}`)}">Sound not analysed: ${esc(soundWhy.why)}</span><button class="linkish" data-a="sound-again" title="Analyse this film's sound again">Try again</button>`;
+const bindSoundLine = (el) => { const b = $('[data-a="sound-again"]', el); b.onpointerdown = (e) => e.stopPropagation();   // (or the tracks take the press, to move the playhead)
+  b.onclick = (e) => { e.stopPropagation(); soundFor = null; loadSound(); paintSound(); }; };
+const paintSound = () => { paintTracks(); paintControls(); if (fold === "music") paintFold(); };
 async function loadSound() {   // once per film opened: the analysis is cached by what the sound is made of (sound.py)
-  const slug = P.slug; if (stemFor !== slug) { stemFor = slug; hear = {}; stemStop(); } if (soundFor === slug) return; soundFor = slug; SOUND = null;
-  try { const j = await call(`/api/sound/${encodeURIComponent(slug)}`); if (P?.slug === slug) { SOUND = j; paintTracks(); paintControls(); if (fold === "music") paintFold(); } }
-  catch { /* no sound yet, or no uv: the Music track says nothing */ }
+  const slug = P.slug; if (stemFor !== slug) { stemFor = slug; hear = {}; stemStop(); } if (soundFor === slug) return; soundFor = slug; SOUND = null; soundWhy = null;
+  try { const j = await call(`/api/sound/${encodeURIComponent(slug)}`); if (P?.slug === slug) { SOUND = j; paintSound(); } }
+  catch (e) { if (P?.slug === slug) { soundWhy = { slug, why: `${e.message.replace(/\.$/, "")}.` }; paintSound(); } }
 }
 /* notes as pins above the scenes: solid while waiting to send, hollow while with the AI; done ones only while Notes shows Done */
 function paintPinRow() {
@@ -1347,16 +1353,19 @@ function foldLook(body) {
   el.querySelectorAll(".fv-look-r").forEach((line) => {
     const role = line.dataset.role, pick = $('input[type="color"]', line), hex = $(".fv-look-hex", line), list = $("select", line), own = $('[data-a="own"]', line), err = $("[data-err]", line);
     let t1 = 0, dragging = false, sent = null;   // sent: a change on its way counts as there
+    let over = null;   // what the person's change is laid over: {was, shown}, as the film had it when they began. An AI's colour is never replaced unseen
+    const begin = () => { const r = row(role); if (r && !over) over = { was: sent ?? r.value, shown: String(sent || r.shows).toUpperCase() }; };
     const save = (to, drag) => {
       clearTimeout(t1); if (handTyping === flush) handTyping = null;
       const r = row(role); if (!r || P.slug !== slug) return handQueue;
-      const was = sent ?? r.value, v = to || "";
+      const was = over ? over.was : sent ?? r.value, v = to || ""; over = null;
       if (v.toLowerCase() === was.toLowerCase()) return handQueue;
       const ask = { look: role, was, to: v, ...(drag && dragging ? { more: true } : {}) };
       dragging = !!drag;
       sent = v; err.textContent = "";
       const back = () => { if (sent === v) sent = null; };
-      return handEdit(ask, { ok: back, no: (e) => { back(); dragging = false; err.textContent = `${e.message}.`; line.paint(true); } });
+      if (dragging) over = { was: v, shown: v };   // (the rest of the drag is over this)
+      return handEdit(ask, { ok: back, no: (e) => { back(); dragging = false; over = null; err.textContent = `${e.message}.`; line.paint(true); } });
     };
     const flush = () => save(pick.value.toUpperCase(), true);
     line.paint = (all) => {
@@ -1379,16 +1388,20 @@ function foldLook(body) {
     own.onclick = () => save("");
     if (list) list.onchange = () => save(list.value);
     else {
-      pick.oninput = () => { hex.value = pick.value.toUpperCase(); clearTimeout(t1); handTyping = flush; t1 = setTimeout(flush, 250); };
-      pick.onchange = () => { if (handTyping === flush) flush(); dragging = false; };
-      const typed = () => { const v = hex.value.trim().toUpperCase().replace(/^#?([0-9A-F])([0-9A-F])([0-9A-F])$/, "#$1$1$2$2$3$3").replace(/^(?=[0-9A-F]{6}$)/, "#"), now = String(row(role)?.shows).toUpperCase(); if (!v) hex.value = now; else { hex.value = v; if (v !== now) save(v); } };
+      pick.oninput = () => { begin(); hex.value = pick.value.toUpperCase(); clearTimeout(t1); handTyping = flush; t1 = setTimeout(flush, 250); };
+      pick.onchange = () => { if (handTyping === flush) flush(); dragging = false; over = null; };
+      hex.oninput = begin;
+      const typed = () => {
+        if (!over) { if (sent == null) hex.value = String(row(role)?.shows).toUpperCase(); return; }   // nothing typed: it shows what the film has
+        const v = hex.value.trim().toUpperCase().replace(/^#?([0-9A-F])([0-9A-F])([0-9A-F])$/, "#$1$1$2$2$3$3").replace(/^(?=[0-9A-F]{6}$)/, "#"), now = String(row(role)?.shows).toUpperCase(); if (!v || v === over.shown || v === now) { hex.value = now; over = null; } else { hex.value = v; save(v); }
+      };
       hex.onblur = typed;
       hex.onkeydown = (e) => {
         e.stopPropagation();
         const undo = KB.is(e, "fvUndo"), redo = KB.is(e, "fvRedo");
         if ((undo || redo) && hex.value.toUpperCase() === String(row(role)?.shows).toUpperCase()) { e.preventDefault(); handBack(redo); }
         else if (e.key === "Enter") { e.preventDefault(); typed(); }
-        else if (e.key === "Escape") { hex.value = String(row(role)?.shows).toUpperCase(); err.textContent = ""; hex.blur(); }
+        else if (e.key === "Escape") { over = null; hex.value = String(row(role)?.shows).toUpperCase(); err.textContent = ""; hex.blur(); }
       };
     }
   });
@@ -1528,13 +1541,14 @@ async function foldMusic(body) {
   body.append(h(`<div class="fv-music-f">
     <h3>In this film</h3>
     ${inFilm.length ? inFilm.map((m) => `<div class="fv-mrow" data-file="${esc(m.file || "")}"><span class="fv-mplay">${icon("music")}</span><span class="fv-mt"><b>${esc(m.name)}</b><small>${bpm ? `${Math.round(bpm)} bpm` : "The whole film"}</small></span><span class="fv-muse">${icon("check")}In use</span></div>`).join("")
-      : `<p class="fv-empty">${SOUND ? `No music in this film yet.` : "Listening to the film…"}</p>`}
+      : noSound() ? `<p class="fv-empty fv-nosound-p">${soundLine()}</p>` : `<p class="fv-empty">${SOUND ? `No music in this film yet.` : "Listening to the film…"}</p>`}
     ${(SOUND?.notes || []).map((n) => `<p class="fv-hint warn-line">${esc(n)}</p>`).join("")}
     ${cuts.length ? `<div class="fv-kv"><b>Cuts</b><span>${miss.length ? `${miss.length} of ${cuts.length} miss the beat by more than 80 ms: ${miss.map((c) => `scene ${c.n}`).join(", ")}` : `All ${cuts.length} land on the beat`}</span></div>` : ""}
     ${effects.length ? `<div class="fv-kv"><b>Effects</b><span>${effects.length}</span></div>` : ""}
     <p class="fv-hint">This changes the film. For what you hear while reviewing, use Controls.</p>
     <h3>Your music</h3><div class="fv-mlist"><p class="dim">Looking…</p></div>
     <h3>Your sound effects</h3><div class="fv-mlist fv-elist"><p class="dim">Looking…</p></div></div>`));
+  if ($(".fv-nosound-p", body)) bindSoundLine(body);
   const addB = h(`<button class="fv-fold-extra" data-a="add" title="Add music or sound effects to this film from your computer (or drop them anywhere on the film screen)">${icon("plus")}Add</button>`);
   addB.onclick = addSounds; $(".fv-fold-head [data-a=\"fold-x\"]")?.before(addB);
   let audio = [];
@@ -2144,12 +2158,12 @@ function paintExport() {
   b.title = `${R && !R.live ? "Export: save the film as a file" : "Export: render the whole film and save it as a file"} (${k.join(" or ")})`;
   b.classList.toggle("primary", !busy && !waiting().length && !!R);
 }
-function download(file) {
+function download(file, next = false) {   // next: not the first of several, so what went wrong with an earlier one stays said
   const name = file.split("/").pop(), a = document.createElement("a");
   a.href = SP.downloadUrl(file); a.download = name; a.hidden = true;
   SP.saving(name, file);   // (the app says where it went, or why it couldn't: SP.saved)
   document.body.append(a); a.click(); a.remove();
-  toast(SP.native ? `Saving ${name}…` : `Downloading ${name}`, 2600);
+  toast(SP.native ? `Saving ${name}…` : `Downloading ${name}`, 2600, null, next ? "step" : null);
 }
 let xSheet = null;
 const webLink = (x) => (x?.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" title="Open ${esc(x.url)}">${esc(x.link || "Learn more")}</a>` : "");
@@ -2308,15 +2322,16 @@ async function exportFilm(choice, late = []) {
     while (j && j.state === "running") { await sleep(1500); j = (await call(`${prodUrl(slug)}/render`)).job; exporting.progress = j?.progress ?? null; exporting.step = j?.step; paintExport(); }
     const files = (choice?.shapes ? j?.files : j?.state === "done" && j.file && [j.file]) || [];
     if (!files.length) throw new Error(j?.said || "the render stopped without finishing");
-    for (const [i, f] of files.entries()) { if (i) await sleep(600); download(f); }   // (one after another: a browser drops the second of two at once)
+    for (const [i, f] of files.entries()) { if (i) await sleep(600); download(f, i > 0); }   // (one after another: a browser drops the second of two at once)
     const some = choice?.shapes && j.state !== "done", title = exporting.title;
     const done = some ? `Exported ${files.length} of ${choice.shapes.length}: ${j.said || "the render stopped"}` : `${SP.native ? "Saved" : "Downloading"} ${files.length} file${files.length > 1 ? "s" : ""}`;
-    if (some) toast(done, 8000, null, "error"); else if (files.length > 1) toast(done, 2600);
+    const wrong = $("#toast.show.err")?.textContent || "", all = [done.replace(/\.$/, ""), wrong].filter(Boolean).join(". ");   // (a plug-in that couldn't finish a file has said so)
+    if (some) toast(all, 8000, null, "error"); else if (files.length > 1) toast(done, 2600, null, "step");
     exporting = null;
     paintExport();
     if (filmIsUp() && P.slug === slug) reload();
     const missed = (await Promise.all(late)).filter(Boolean);
-    if (missed.length) toast(`${done.replace(/\.$/, "")}. ${missed.map((x) => `${title}, ${x}`).join(" ")}`, 12000, null, "error");
+    if (missed.length) toast(`${all}. ${missed.map((x) => `${title}, ${x}`).join(" ")}`, 12000, null, "error");
   } catch (e) { exporting = null; paintExport(); toast(`Couldn't export the film: ${e.message}`, 6000, null, "error"); }
 }
 async function reveal(path, how = "reveal") {

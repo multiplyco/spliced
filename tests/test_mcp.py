@@ -78,7 +78,7 @@ class Mcp(unittest.TestCase):
 
     def test_tools_are_described_well_enough_to_call(self):
         tools = self.call("tools/list")["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["project_info", "library_search", "library_scene", "board_read", "collection_read", "board_edit", "show_in_app", "film_status", "film_context", "film_compile", "film_edit", "film_check", "film_guide", "film_notes",
+        self.assertEqual([t["name"] for t in tools], ["project_info", "library_search", "library_scene", "board_read", "collection_read", "board_edit", "show_in_app", "film_status", "film_context", "film_compile", "film_edit", "film_start", "film_write", "film_plan", "film_look", "film_finish", "film_check", "film_guide", "film_notes",
                                                      "film_note", "film_mark", "film_refs", "film_new", "film_cut", "film_take", "film_rename", "film_delete", "delete", "folders", "profile", "film_sheet", "film_render", "film_voice", "make_list", "make", "make_file", "reference_add", "reference_remove", "reference_restore", "trash", "trash_restore", "film_kit", "film_model", "import_folder", "imports", "uploads", "agents_context", "library_build"])
         for t in tools:
             self.assertGreater(len(t["description"]), 40, t["name"])
@@ -93,7 +93,7 @@ class Mcp(unittest.TestCase):
         tools = {t["name"]: t for t in self.call("tools/list")["result"]["tools"]}
         self.assertEqual({n for n, t in tools.items() if t["annotations"]["readOnlyHint"]},
                          {"project_info", "library_search", "library_scene", "board_read", "collection_read", "film_status", "film_context",
-                          "film_check", "film_guide", "film_notes", "film_sheet", "film_model", "agents_context", "make_list", "trash"})
+                          "film_check", "film_guide", "film_plan", "film_notes", "film_sheet", "film_model", "agents_context", "make_list", "trash"})
         for t in tools.values():
             a = t["annotations"]
             self.assertTrue(a["title"], t["name"])
@@ -108,6 +108,13 @@ class Mcp(unittest.TestCase):
             self.assertTrue(tools[name]["annotations"]["destructiveHint"], name)
         self.assertTrue(tools["reference_add"]["annotations"]["openWorldHint"])
         self.assertFalse(tools["library_search"]["annotations"]["openWorldHint"])
+
+    def test_a_line_nested_without_end_is_refused_and_the_server_lives(self):
+        for line in ("[" * 200000, '{"a":' * 200000, "[" * 200000 + "]" * 200000, '{"jsonrpc": "2.0", "id": 1, "method": "ping", "params": ' + "[" * 900 + "]" * 900 + "}", '"' + '\\"' * 200000):
+            self.p.stdin.write(line + "\n")
+            self.p.stdin.flush()
+            self.assertEqual(json.loads(self.p.stdout.readline())["error"]["code"], -32700)
+        self.assertEqual(self.call("ping", {"words": "[" * 500 + '\\"' + "{" * 500})["result"], {}, "brackets in a text are words")
 
     def test_what_is_not_a_request_gets_a_protocol_error_and_the_server_lives(self):
         self.assertEqual(self.call("frobnicate")["error"]["code"], -32601)

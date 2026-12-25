@@ -31,11 +31,11 @@ usage:
   spliced profile digest <profile> [--fetch] [--force]
 """
 import base64, hashlib, io, json, os, re, shutil, subprocess, sys, urllib.parse
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 import profiles
+import svgclean
 import webget
 
 VERSION = 1
@@ -53,7 +53,6 @@ VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm")
 GENERIC_FONTS = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace",
                  "ui-rounded", "-apple-system", "blinkmacsystemfont", "emoji", "math", "fangsong", "inherit", "initial", "unset", "none",
                  "apple color emoji", "segoe ui emoji", "segoe ui symbol", "noto color emoji"}
-SVG_NS, XLINK_NS = "http://www.w3.org/2000/svg", "http://www.w3.org/1999/xlink"
 
 
 def _sha(data):
@@ -370,41 +369,8 @@ def sheet(images, labels, cols=5):
 
 # ---------- SVG ----------
 def clean_svg(text):
-    """An SVG with nothing that runs or reaches out: no script, foreignObject or embedded documents, no on* handlers,
-    no links but to its own parts or to embedded pictures. None when it isn't an SVG."""
-    ET.register_namespace("", SVG_NS)
-    ET.register_namespace("xlink", XLINK_NS)
-    text = re.sub(r"<!DOCTYPE[^>[]*(\[[^\]]*\])?>", "", text, flags=re.I)   # no entities: they can reach out too
-    try:
-        root = ET.fromstring(text.strip().encode())
-    except ET.ParseError:
-        return None
-    if root.tag.split("}")[-1] != "svg":
-        return None
-    # animate and set can write a link (attributeName="href" to="javascript:..."); another namespace is another
-    # language (an XHTML form or img inside the SVG)
-    bad = {"script", "foreignobject", "iframe", "embed", "object", "handler", "listener", "animate", "set", "animatemotion",
-           "animatetransform", "animatecolor", "discard"}
-    ours = lambda tag: not tag.startswith("{") or tag.startswith("{" + SVG_NS + "}")
-    outside = re.compile(r"url\(\s*['\"]?(?!#)|@import|expression\s*\(|javascript:", re.I)
-    for parent in list(root.iter()):
-        for child in list(parent):
-            if not isinstance(child.tag, str) or not ours(child.tag) or child.tag.split("}")[-1].lower() in bad:
-                parent.remove(child)
-    for el in root.iter():
-        if el.tag.split("}")[-1].lower() == "style" and el.text and outside.search(el.text):   # a stylesheet that reaches out reaches nowhere
-            t = re.sub(r"@import[^;]*;?", "", el.text, flags=re.I)
-            t = re.sub(r"url\(\s*['\"]?(?!#)[^)]*\)", "none", t, flags=re.I)
-            el.text = re.sub(r"expression\s*\(|javascript:", "", t, flags=re.I)
-        for k in list(el.attrib):
-            name, v = k.split("}")[-1].lower(), el.attrib[k].strip()
-            if name.startswith("on"):
-                del el.attrib[k]
-            elif name == "href" and not (v.startswith("#") or re.match(r"data:image/(png|jpe?g|gif|webp);", v, re.I)):
-                del el.attrib[k]
-            elif outside.search(v):   # style, fill, filter, mask, clip-path ...: only a url() to its own parts
-                del el.attrib[k]
-    return ET.tostring(root, encoding="unicode")
+    """An SVG with nothing that runs or reaches out (svgclean.drawing), or None when it isn't one."""
+    return svgclean.drawing(text)
 
 
 def svg_info(text):
@@ -413,13 +379,13 @@ def svg_info(text):
 
 
 # ---------- JSON and HTML ----------
-URL = re.compile(r"^(https?:)?//[^\s\"'<>]+$", re.I)
+URL = re.compile(r"^(https?:)?//[^\s\"'<>]+\Z", re.I)
 IMG_URL = re.compile(r"\.(png|jpe?g|webp|gif|avif|svg)(\?|#|$)", re.I)
 IMG_KEY = re.compile(r"image|img|photo|picture|thumb|logo|icon|og_png|favicon|poster|src$", re.I)
 TITLE_KEYS = ("title", "name", "product_title", "productTitle", "product_name", "productName", "label")
 PRICE_KEY = re.compile(r"price|amount|cost", re.I)
 FONT_PATH = re.compile(r"font|typeface|typograph", re.I)
-HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\Z")
 HEX_IN = re.compile(r"(?<![\w&/])#([0-9a-fA-F]{6})\b")
 DATA_URI = re.compile(r"data:image/(svg\+xml|png|jpe?g|webp|gif)((?:;[\w=.-]+)*),([^\s\"')<>]+)", re.I)
 CSS_FONT = re.compile(r"font-family\s*:\s*([^;}{<>\n]+)", re.I)

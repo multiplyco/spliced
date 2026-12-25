@@ -18,6 +18,8 @@ acme = "acme_spliced.plugin"
 
 The entry point's name (`acme`) is the plug-in's name: short, lower case. Install the package beside Spliced (for example `uv pip install ./acme-spliced`, or `uv run --with ./acme-spliced spliced doctor` to try it).
 
+Import your own modules by their package's name (`from acme_spliced import plan`). Spliced's modules go by plain names (`import paths`), and a plain name that is one of Spliced's means Spliced's once your plug-in has loaded, whatever is first on `sys.path`. A later Spliced may add a name you use.
+
 ## What the module may add
 
 Every name below is optional. Spliced's own modules are importable by their plain names (`import paths`), as Spliced's tools import each other, so a plug-in finds the project the same way they do.
@@ -239,6 +241,15 @@ Every request is shown to it: the page, its scripts, event streams, uploads, a v
 
 Service keys come from the host's environment, which wins over the project's `.env`. The app and the command line can't save or remove one when hosted, and the page shows no key field: a plug-in that lets a team manage its keys adds its own, through its own routes.
 
+A film can have an owner, which `film_start`, `film_write` and `film_plan` keep to ([A film from a plan](mcp.md#a-film-from-a-plan)). One made another way, such as in the app, has none. The host's own code can give it one:
+
+```python
+import film_plan
+film_plan.give("acme-launch", "user-1")   # whoever had it; a ValueError when there is no such film, or the name can't be an owner
+```
+
+No command, tool or route does this: decide in your own code who may, and never pass on a name a caller sent.
+
 ## In the app
 
 A plug-in's script reaches the app through a few places it leaves open (`web/core.js`):
@@ -271,7 +282,7 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.welcome(false)` | The first-run Welcome sheet never opens by itself. Settings and <kbd>⌘K</kbd> still open it |
 | `SP.allows(capability)` | `false` when a plug-in turned `"stock"`, `"voice"`, `"keys"`, `"prices"`, `"delete"`, `"folder"` or `"finder"` off (`allows` above); hosted, `"folder"` and `"finder"` are always off |
 | `SP.hosted` | `true` when Spliced is hosted (`SPLICED_HOSTED=1`): there is no Finder, folder picker or other workspace on this machine |
-| `SP.toast(message, {kind, ms, actions})` | A toast like the app's own. `kind: "error"` for something that went wrong (its dot is red), `"done"` for something finished. With no `kind`, a message that starts by saying it couldn't or failed is an error |
+| `SP.toast(message, {kind, ms, actions})` | A toast like the app's own. `kind: "error"` for something that went wrong (its dot is red), `"done"` for something finished, `"step"` for one step of something longer, which never takes the place of an error still showing. With no `kind`, a message that starts by saying it couldn't or failed is an error |
 | `SP.filmBrief(slug, profile)` | A reference film's build brief, the prompt a reference film's **Copy prompt** copies: rebuild the film beat by beat as a study (`profile` left out, or `"none"`) or in a profile. It is written for the engine the project's films are made with (`/make-film` and `film new --board` for Remotion; `/make-film-hf` and `film kit --board` for HyperFrames). Empty when there is no such film |
 | `SP.slot("who", fn)` | `fn({kind, id, where})` returns an element saying who added a thing and who changed it last, or nothing. `kind` is `film` (a reference film; `id` its slug), `profile` (its slug), `styles` (the library's STYLES.md; `id` is empty) or `skill` (its name). `where` is `card` (a film's card in Films, a profile's card in Profiles, a skill's in Settings, Skills) or `page` (the heading of its page, and of Styles, and a skill's sheet). With no plug-in that fills it, nothing is shown |
 | `SP.sidebarItem({...})` | A button in the sidebar's bottom section, after What's new and above the settings: for a status or a panel, not a view |
@@ -349,7 +360,7 @@ The right column can be hidden by the person; `SP.film.openTab(id)` shows it aga
 | `time()`, `stamp(t)` | The playhead in seconds; the exact time as the app copies it (film, scene, time, frame and version) |
 | `notes(which)` | The notes: `"open"` (default), `"waiting"` (saved, not handed to an AI yet), `"done"` or `"all"`. Each is `{id, film, n, t, end, frame, version, scene, x, y, what, note, by, at, sent, state, replies, done, done_in}`: `x` and `y` are the spot on the picture (0 to 1), `what` what the film's page said is there (when it did), `film` the slug of the film it belongs to, `end` the end of a stretch, `state` one of `waiting`, `sent`, `partly`, `done` |
 | `notesPrompt(ids)` | The notes as one prompt for an AI, each at its exact place, with how to close it. All open notes, or only `ids` |
-| `markSent(ids, film)` | Says those notes were handed to an AI (`POST /api/productions/<slug>/pins/sent`). `film` is the slug they belong to; without it, the film on screen when you call. Returns that film's notes |
+| `markSent(ids, film)` | Says those notes were handed to an AI (`POST /api/productions/<slug>/pins/sent`). `film` is the slug they belong to; without it, the film on screen when you call. Returns that film's notes, `[]` when there was nothing to mark, or `null` (and a sentence in the console) when nothing was marked: no such film, a note that isn't that film's, an error on the server, or no answer from it |
 | `seek(t)`, `play()`, `pause()` | Move the film |
 | `openTab(id)`, `openFoldout(id)`, `refresh()` | Show a tab or a foldout; read the film again |
 

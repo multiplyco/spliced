@@ -28,6 +28,7 @@ COMMANDS = {
     "update": ("updates.py", "Is a newer Spliced out, and the command that gets it; --json"),
     "board": ("board.py", "Boards: find scenes, read and edit a board's script, point the open app at one"),
     "film": ("film.py", "Films in production: status, context (a new session's brief), notes, render, the storyboard beside the render"),
+    "plan": ("film_plan.py", "A film directed by an AI from ready-made scenes: start, write, read, look; a JSON object in, one out"),
     "delete": ("asks.py", "Delete films, storyboards, uploads and the rest, to the trash: an AI's delete waits for the person's yes in the app"),
     "trash": ("trash.py", "What was deleted, and putting it back: list, restore <id or name>; empty is the person's own"),
     "folders": ("folders.py", "The project's folders (one per kind of video, or per client): list, add, remove"),

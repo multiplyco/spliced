@@ -55,6 +55,10 @@ class Refused(ValueError):
     """It can't be deleted or put back now: said in a sentence."""
 
 
+class PersonOnly(Refused):
+    """Only the person may do this, and it wasn't known to be them who asked."""
+
+
 def _main():
     """The main checkout's project folder when this is a git worktree of one, else None."""
     m = paths.main_checkout()
@@ -177,7 +181,7 @@ def _through(base, inner, kind, film, person):
     if kind != "film":
         raise Refused(f"{inner} is in a folder that is linked to a place outside the project. Spliced deletes and restores only films there")
     if not person:
-        raise Refused(f"{inner} is in a folder that is linked to a place outside the project. Only the person deletes or restores a film there: in Spliced, or at their own keyboard")
+        raise PersonOnly(f"{inner} is in a folder that is linked to a place outside the project. Only the person deletes or restores a film there: in Spliced, or at their own keyboard")
     at, name = os.path.split(inner)
     up = os.path.realpath(os.path.join(base, at))
     beyond = os.path.relpath(up, os.path.commonpath([up, os.path.realpath(paths.ROOT)])).split(os.sep)   # (a project may be in a hidden folder itself)

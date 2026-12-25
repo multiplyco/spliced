@@ -110,6 +110,13 @@ class Hand(unittest.TestCase):
         self.refused("has changed since", lambda: self.words("less", "label", "mine", was="less time"), stale=True)
         self.refused("has changed since", lambda: hand.change("planned", {"scene": "less", "dur": 5, "was": 3}), stale=True)
 
+    def test_a_length_with_many_digits_can_be_changed(self):
+        for dur in (10 / 3, 2.7182818284590451):
+            hf.edit_film(self.d, {"op": "set", "scene": "less", "set": {"dur": dur}})
+            self.refused("has changed since", lambda: hand.change("planned", {"scene": "less", "dur": 5, "was": dur + 0.001}), stale=True)
+            hand.change("planned", {"scene": "less", "dur": 5, "was": dur})
+            self.assertEqual(self.scene("less")["dur"], 5)
+
     def test_a_change_says_what_it_left_as_the_next_one_must_ask_for_it(self):
         left = self.words("less", "label", "  mine\n now ")["now"]
         self.assertEqual(left, self.scene("less")["label"])

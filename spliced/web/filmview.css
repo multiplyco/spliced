@@ -100,8 +100,9 @@ html:not(.dark) .fv-cell:not(.none), html:not(.dark) .fv-bed { box-shadow: inset
 .fv-prof-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; }
 .fv-look { display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--splice-border-subtle); }
 .fv-look h3 { margin: 4px 0 2px; }
-.fv-look-r { display: grid; grid-template-columns: 26px minmax(0, 1fr) 76px 36px; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }
-.fv-look-r:has(select) { grid-template-columns: minmax(0, 1fr) 124px 36px; }
+/* the names have the room they need (76 and 64px): where there isn't enough, the boxes give way, all by the same */
+.fv-look-r { display: grid; grid-template-columns: 26px minmax(76px, 1fr) minmax(0, 76px) 36px; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }
+.fv-look-r:has(select) { grid-template-columns: minmax(64px, 1fr) minmax(0, 124px) 36px; }
 .fv-look-l { white-space: nowrap; }
 .fv-look-r .linkish { font-size: 12px; justify-self: end; }
 .fv-look-r.off .fv-look-l { color: var(--splice-text-tertiary); }
@@ -399,6 +400,10 @@ html:not(.dark) .fv-wave { color: rgb(11 11 12 / 0.32); }
 .fv-cut.miss { background: var(--splice-warning); }
 .fv-cut.miss::after { content: ""; position: absolute; top: 11px; left: -1.5px; width: 5px; height: 5px; border-radius: 50%; background: var(--splice-warning); }
 .fv-music-none { display: flex; align-items: center; height: 100%; padding-left: 8px; font-size: 12px; color: var(--splice-text-disabled); }
+.fv-music-none:has(.fv-nosound) { box-sizing: border-box; width: 0; min-width: 100%; }   /* a long reason never makes the tracks wider */
+.fv-music-none .fv-nosound { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--splice-text-secondary); }
+.fv-music-none .linkish { flex: none; margin: 0 8px; }
+.fv-nosound-p .linkish { margin-left: 6px; }
 .fv-fxdot { position: absolute; top: 7px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); background: var(--splice-text-tertiary); border-radius: 1px; cursor: pointer; }
 /* the playhead: a pale line with the volt head */
 .fv-ph { position: absolute; top: 6px; bottom: 0; width: 1.5px; margin-left: -0.75px; background: rgb(244 244 241 / 0.85); pointer-events: none; z-index: 5; }
@@ -517,7 +522,13 @@ html:not(.dark) .fv-switch.on i { background: #FFF; }
 .fv-chip2 button:hover { background: var(--border); }
 .fv-chip2 .i { width: 10px; height: 10px; }
 
-@media (max-width: 1180px) { body:has(.fscreen) { --side: 300px; } .fscreen { --fold: 260px; } }
+@media (max-width: 1180px) { body:has(.fscreen) { --side: 300px; } .fscreen { --fold: 260px; }
+  /* the narrower panel, also with a scrollbar in it: smaller boxes, all of one width */
+  .fv-look-r { grid-template-columns: 22px minmax(76px, 1fr) minmax(0, 70px) 34px; gap: 8px 5px; }
+  .fv-look-r:has(select) { grid-template-columns: minmax(64px, 1fr) minmax(0, 108px) 34px; }
+  .fv-look-r input[type="color"] { width: 22px; height: 22px; }
+  .fv-look-hex { padding: 0 5px; }
+}
 
 /* ---------- the person row at the foot of the sidebar, and its menu ---------- */
 .sb-person { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 44px; padding: 0 8px; border-radius: 9px; text-align: left; color: var(--foreground); }

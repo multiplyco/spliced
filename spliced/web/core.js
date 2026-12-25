@@ -281,7 +281,7 @@ SP.topItems = () => TOP.slice();
                       on: "scene:<beat>" (a note on a scene), "words:<beat>" (words changed here), "sound:<id>" (a
                       sound note); their n is 0, and DELETE /api/productions/<slug>/pins/<id> takes one back
      notesPrompt(ids) the prompt Copy notes prompt copies, for those notes (all open ones when left out)
-     markSent(ids, film)  Promise: the notes are with an AI now (their pins turn hollow). film: the slug they belong to
+     markSent(ids, film)  Promise: the notes are with an AI now (their pins turn hollow); null when refused, nothing marked. film: the slug they belong to
                       (each note's own film), for when the person may have left it; without it, the film on screen
      seek(t), play(), pause(), openTab(id), openFoldout(id), refresh()
    Events on document: "sp:film" (detail: current(), or null when the screen closes), "sp:film-notes" (detail:

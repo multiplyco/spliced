@@ -162,6 +162,15 @@ CLI = paths.CLI
 SOUND_LOCKS = {}
 
 
+def sound_why(said):
+    """Why the sound tool stopped, in a sentence. uv's own errors come before the tool runs: it couldn't get the Python or the packages."""
+    lines = [x.strip() for x in said.strip().splitlines() if x.strip()]
+    if lines and lines[0].startswith(("error:", "\u00d7")):
+        print("sound.py couldn't be set up: " + " ".join(lines)[:1000], file=sys.stderr, flush=True)
+        return "the tool for it couldn't be set up. The first time, it fetches Python and some packages, so this computer has to be online"
+    return lines[-1] if lines else "the sound tool stopped without saying why"
+
+
 def sound_map(slug, separate=False, force=False):
     """Run sound.py (its own environment: numpy, librosa) and return the cached sound map."""
     quiet = film.silent_map(slug)   # nothing to analyse yet: no need to run anything
@@ -170,9 +179,12 @@ def sound_map(slug, separate=False, force=False):
     lock = SOUND_LOCKS.setdefault(slug, threading.Lock())
     with lock:
         cmd = ["uv", "run", "--quiet", paths.tool("sound"), "analyze", slug] + (["--separate"] if separate else []) + (["--force"] if force else [])
-        r = __import__("subprocess").run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1800)
+        try:
+            r = __import__("subprocess").run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1800)
+        except FileNotFoundError:
+            raise RuntimeError(f"it needs uv, which isn't on this computer. {paths.CLI} doctor says how to get it") from None
         if r.returncode:
-            raise RuntimeError((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else "sound analysis failed")
+            raise RuntimeError(sound_why(r.stderr or r.stdout))
         with open(r.stdout.strip().splitlines()[-1], encoding="utf-8") as f:
             m = json.load(f)
     # the picture's cuts against the beat: worked out now, as a beat's times can change without the sound changing

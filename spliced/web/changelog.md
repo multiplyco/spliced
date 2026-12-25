@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## The Music track says when it can't read the sound
+2026-12-25
+*If a film's sound can't be analysed, you see why and can try again.*
+
+The first time Spliced looks at a film's sound, it fetches the tool that does it. Without a connection that failed quietly, and the **Music** track stayed empty for as long as the film was open. The track now says what went wrong, with **Try again** beside it. The **Music** foldout says the same.
+
 ## A limit you turn back on really stops what ran without it
 2026-12-25
 *An AI session that doesn't end when it is asked to is ended for good a few seconds later.*

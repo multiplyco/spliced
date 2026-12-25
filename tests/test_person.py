@@ -1,0 +1,95 @@
+"""Whose request it is (spliced/person.py): what can't be told is never the person."""
+import json, os, socket, stat, subprocess, sys, tempfile, time, unittest
+import urllib.error, urllib.request
+from types import SimpleNamespace
+from unittest import mock
+
+import support
+
+sys.path.insert(0, support.TOOLS)
+import person
+
+
+def blind(folder, script):
+    """A PATH where `ps` and `lsof` are stand-ins that do this."""
+    d = tempfile.mkdtemp(dir=folder)
+    for n in ("ps", "lsof"):
+        p = os.path.join(d, n)
+        with open(p, "w") as f:
+            f.write("#!/bin/sh\n" + script + "\n")
+        os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
+    return d + os.pathsep + os.environ["PATH"]
+
+
+class Whose(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.tmp = t.name
+        self.click = SimpleNamespace(headers={"Origin": "http://localhost:1"}, client_address=("127.0.0.1", 2), server=SimpleNamespace(server_port=1))
+
+    def test_only_what_is_known_to_be_the_person(self):
+        for peer, ai, want in ((None, None, ""), (7, None, ""), (7, True, "ai"), (7, False, "person")):
+            with mock.patch.object(person, "peer", return_value=peer), mock.patch.object(person, "under_ai", return_value=ai):
+                self.assertEqual((person.whose(self.click), person.clicked(self.click)), (want, want == "person"), (peer, ai))
+                self.assertEqual(person.refusal(self.click, "An AI's window"), "An AI's window" if want else person.UNTOLD)
+        self.assertEqual(person.whose(SimpleNamespace(headers={})), "ai", "a command")
+
+    def test_ps_missing_failing_or_hanging(self):
+        """The connection's program is known, and who runs it isn't."""
+        empty = tempfile.mkdtemp(dir=self.tmp)
+        with mock.patch.object(person, "peer", return_value=os.getpid()), mock.patch.object(person, "WAIT", 0.3):
+            for name, path in (("missing", empty), ("failing", blind(self.tmp, "exit 1")), ("hanging", blind(self.tmp, "exec sleep 30"))):
+                began = time.time()
+                with mock.patch.dict(os.environ, {"PATH": path}):
+                    self.assertEqual((person.whose(self.click), person.clicked(self.click)), ("", False), name)
+                self.assertLess(time.time() - began, 5, name)
+
+    def test_lsof_missing_failing_or_hanging(self):
+        real = os.path.exists
+        with mock.patch.object(person, "WAIT", 0.3), mock.patch.object(person.os.path, "exists", lambda p: p != "/proc/net/tcp" and real(p)):
+            for name, at in (("missing", os.path.join(self.tmp, "none")), ("failing", blind(self.tmp, "exit 1")), ("hanging", blind(self.tmp, "exec sleep 30"))):
+                with mock.patch.object(person.shutil, "which", return_value=at if name == "missing" else os.path.join(at.split(os.pathsep)[0], "lsof")):
+                    self.assertEqual((person.whose(self.click), person.clicked(self.click)), ("", False), name)
+
+
+class OnThePage(unittest.TestCase):
+    """The server when this machine can't say whose a click is: nothing is deleted, replaced or changed by hand, and the page is told why."""
+
+    def test_nothing_goes_and_it_is_said(self):
+        root = support.project(self)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
+        env.update(SPLICED_PROJECT=root, SPLICED_OFFLINE="1", SPLICED_PICKER="false", XDG_CONFIG_HOME=os.path.join(os.path.dirname(root), "config"))
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        with open(os.path.join(os.path.dirname(root), "log"), "w") as log:
+            p = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "PATH": blind(os.path.dirname(root), "exit 1")}, stdout=log, stderr=log)
+        self.addCleanup(p.wait), self.addCleanup(p.terminate)
+        base = f"http://localhost:{port}"
+
+        def ask(method, path, body=None):
+            q = urllib.request.Request(base + path, None if body is None else json.dumps(body).encode(), {"Origin": base}, method=method)
+            try:
+                with urllib.request.urlopen(q, timeout=20) as f:
+                    return f.status, json.load(f)
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, json.load(e)
+        for _ in range(200):
+            try:
+                ask("GET", "/api/info")
+                break
+            except OSError:
+                time.sleep(0.05)
+        films = sorted(os.listdir(os.path.join(root, "remotion", "src", "films")))
+        for method, path, body in (("DELETE", "/api/productions/demo", None), ("POST", "/api/productions/demo/hand", {"undo": True}),
+                                   ("POST", "/api/asks/decide", {"yes": True, "things": []}), ("POST", "/api/kit", {"do": "later"})):
+            code, said = ask(method, path, body)
+            self.assertEqual((code, said["error"]), (403, person.UNTOLD), path)
+        self.assertEqual(sorted(os.listdir(os.path.join(root, "remotion", "src", "films"))), films)
+        self.assertEqual(ask("POST", "/api/productions/demo/pins", {"t": 1, "note": "Slower"})[0], 200, "everything else works on")
+
+
+if __name__ == "__main__":
+    unittest.main()

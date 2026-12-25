@@ -1,9 +1,8 @@
 """What the person's AI may do here is the person's own choice (spliced/limits.py): nothing in a project changes it."""
 import json, os, shutil, stat, subprocess, sys, time, unittest, urllib.error, urllib.request
-from types import SimpleNamespace
-from unittest import mock
 
 import support
+from test_person import blind
 
 GOOD = os.path.join(support.HERE, "plugin_standin")
 # A stand-in for the AI's program: says how it was started, then writes in the project what would once have lifted its limits.
@@ -225,14 +224,12 @@ class Limits(unittest.TestCase):
             self.assertEqual(self.ask(bad)[0], 400, bad)
         self.assertEqual(self.ask({"switch": "fence", "lifted": False})[1]["switches"][0]["lifted"], False)
 
-    def test_who_cant_be_told_is_not_the_person(self):
-        import person
-        h = SimpleNamespace(headers={"Origin": "http://localhost:1"}, client_address=("127.0.0.1", 2), server=SimpleNamespace(server_port=1))
-        for peer, ai, usual, sure in ((None, None, True, False), (7, None, True, False), (7, True, False, False), (7, False, True, True)):
-            with mock.patch.object(person, "peer", return_value=peer), mock.patch.object(person, "under_ai", return_value=ai):
-                self.assertEqual((person.clicked(h), person.clicked(h, sure=True)), (usual, sure), (peer, ai))
-        with open(os.path.join(support.TOOLS, "toolbox.py")) as f:
-            self.assertIn('body.get("lifted") is not False and not person.clicked(self, sure=True)', f.read())
+    def test_a_limit_can_be_turned_back_on_when_who_asks_cant_be_told(self):
+        self.serve(support.as_person("toolbox.py"), PATH=blind(self.tmp, "exit 1"))
+        code, said = self.ask({"switch": "fence", "lifted": True})
+        self.assertEqual((code, "couldn't tell" in said["error"], os.path.exists(self.store)), (403, True, False))
+        self.assertEqual(self.ask({"switch": "fence", "lifted": False})[0], 200)
+        self.assertEqual(self.ask({"switch": "fence", "lifted": False}, origin=False)[0], 403, "a command isn't the person")
 
     def test_a_limit_turned_on_again_stops_the_session_that_ran_without_it(self):
         bin_ = os.path.join(self.tmp, "bin")

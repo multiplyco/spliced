@@ -11,7 +11,8 @@ A person is one of two things, and nothing an AI can pass along makes it count a
   clicked(...)    a request from the app's own page, in a browser or window that no AI program runs. Hosted, it is who the
                   host says it is (hosted.py).
 
-What can't be told counts as an AI for a command, which then asks in the app instead: nothing is lost by it.
+What can't be told is not a person, for a command and for the page alike. A command then asks in the app instead; the page is told
+why (`refusal`), and nothing is lost by it.
 
 This keeps an ordinary request to an AI from deleting anything by itself. It is no wall against a program that sets out to
 pass for a person: one that cuts itself loose from what started it, or drives the person's own browser, gets past it.
@@ -27,8 +28,12 @@ AI = re.compile(r"(claude|claude-code|codex|codex-[\w-]+|cursor-agent|gemini|gem
 RUNS = re.compile(r"(node|nodejs|bun|deno|npx|python[\d.]*|uv|sh|bash|zsh|env)(\.exe)?", re.I)   # these run a program named in what follows
 
 
+WAIT = 5   # seconds for ps and lsof to answer
+UNTOLD = "Spliced couldn't tell that this came from your own browser on this computer, so nothing was changed. Try again, or in another browser"
+
+
 def _ps(*a):
-    return subprocess.run(["ps", *a], capture_output=True, text=True, timeout=5, env={**os.environ, "LC_ALL": "C"}).stdout
+    return subprocess.run(["ps", *a], capture_output=True, text=True, timeout=WAIT, env={**os.environ, "LC_ALL": "C"}).stdout
 
 
 def processes():
@@ -90,19 +95,28 @@ def at_keyboard():
     return not any(os.environ.get(k) for k in SIGNS) and under_ai(os.getpid()) is False
 
 
-def clicked(handler, sure=False):
-    """Is this request the person's own click? A browser sends its page's Origin with every change (the server's guard has
-    checked it is ours); a command sends none. Then whose browser: the program on the other end of the connection, when this
-    machine can say. Hosted, a person is who the host says. `sure`: when it can't say, that is no (what gives an AI more room)."""
+def whose(handler):
+    """Whose request is this: "person", "ai", or "" when this machine can't say? A browser sends its page's Origin with every change (the
+    server's guard has checked it is ours); a command sends none. Then whose browser: the program on the other end of the
+    connection. Hosted, a person is who the host says."""
     import hosted
     if hosted.on():
-        return bool(hosted.who())
+        return "person" if hosted.who() else "ai"
     if not handler.headers.get("Origin"):
-        return False
+        return "ai"
     pid = peer(handler.client_address[1], handler.server.server_port)
-    if sure:
-        return bool(pid) and under_ai(pid) is False
-    return not (pid and under_ai(pid))
+    ai = under_ai(pid) if pid else None
+    return "" if ai is None else "ai" if ai else "person"
+
+
+def clicked(handler):
+    """Is this request the person's own click? Only when that is known (whose)."""
+    return whose(handler) == "person"
+
+
+def refusal(handler, said):
+    """What to answer when it isn't the person's click: `said`, or that it couldn't be told."""
+    return said if whose(handler) else UNTOLD
 
 
 def peer(port, ours):
@@ -111,7 +125,7 @@ def peer(port, ours):
         if os.path.exists("/proc/net/tcp"):
             return _proc_peer(port, ours)
         lsof = shutil.which("lsof") or "/usr/sbin/lsof"
-        out = subprocess.run([lsof, "-nP", f"-iTCP:{int(port)}", "-Fpn"], capture_output=True, text=True, timeout=5).stdout
+        out = subprocess.run([lsof, "-nP", f"-iTCP:{int(port)}", "-Fpn"], capture_output=True, text=True, timeout=WAIT).stdout
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
     pid = None

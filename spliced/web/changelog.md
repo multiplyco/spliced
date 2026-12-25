@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Only a click Spliced knows is yours deletes something
+2026-12-25
+*When Spliced can't tell who is asking, it leaves everything as it is and says so.*
+
+Deleting, answering what your AI asked to delete, and changing a film by hand are yours alone. Spliced looks at which program a click comes from to know that. When it couldn't find out, on a computer without the `ps` command for example, it took the click as yours. Now it changes nothing and tells you. A limit on what your AI may do can still be turned back on.
+
 ## A limit you turn back on really stops what ran without it
 2026-12-25
 *An AI session that doesn't end when it is asked to is ended for good a few seconds later.*

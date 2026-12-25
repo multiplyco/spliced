@@ -501,6 +501,22 @@ class Listed(unittest.TestCase):
         self.assertEqual([p["code"] for p in self.problems({"title": "a\nb"})], ["characters"])
         self.assertEqual(self.problems({"message": "a\nb", "title": "\u00c5r 1 \u2764\ufe0f \u65e5\u672c \u0645\u0631\u062d\u0628\u0627"}), [])
 
+    def test_joined_emoji_and_scripts_that_join_letters(self):
+        family, health, runner, heart = "\U0001f468\u200d\U0001f469\u200d\U0001f467", "\U0001f469\U0001f3fd\u200d\u2695\ufe0f", "\U0001f3c3\U0001f3fb\u200d\u2640\ufe0f", "\u2764\ufe0f\u200d\U0001f525"
+        persian, hindi, bengali = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "\u0915\u094d\u200d\u0937", "\u09b0\u200d\u09cd\u09af"
+        for v in (family, health, runner, heart, persian, hindi, bengali, f"Acme {family} 2026", f"{persian}. {persian}!", f"\u00ab{persian}.\u00bb", f"{persian}...", f"acme.example {persian}", f"See: {health}"):
+            self.assertEqual(self.problems({"title": v}), [], ascii(v))
+        for v in ("ht\u200dtps", "ac\u200cme.example", "a\u200d\U0001f469", "\U0001f469\u200da", "\u0645\u200cx", "x\u200c\u0645", "\u0645\u200c", "\u200c\u0645", "\U0001f469\u200d", "\u0645\u200c\u200c\u0645", "\u0645\u200c \u0645",
+                  "\uff48\u200d\uff54", "\u24d0\u200d\u24d1", "\u00aa\u200d\u00ba", "a\u0301\u200d\u0645", "\u01c0\u200d\u01c0", "\u0430\u200d\u0441", "/\u200d/", "\U0001f469\u200c\U0001f469", "\u3164\u200d\u3164", "\u0645\u200b\u0645",
+                  f"{persian}.example", f"{persian}\u3002\u0645", f"{persian}\uff0eexample", f"x@{persian}", f"x:{persian}", f"//{persian}", f"www.acme.example/{persian}", f"{family}.example"):
+            self.assertIn("characters", [p["code"] for p in self.problems({"title": v})], ascii(v))
+        for v in ("https\u200d://x", "/\u200d/host", "java\u200cscript:x", "data\u200d:,hi", f"https://{persian}"):   # (and the look for an address takes every joiner out)
+            self.assertTrue(self.plan.address(v), ascii(v))
+        for v in ("\u0645\u200c" * 750, family * 300, "\U0001f469\u200d" * 750):
+            t = time.process_time()
+            self.problems({"message": v})
+            self.assertLess(time.process_time() - t, 1)
+
     def test_a_file_of_the_wrong_kind(self):
         for scene, field, code in (({"type": "logo", "src": "uploads/v"}, "src", "media_kind"), ({"type": "endcard", "title": "x", "logo": "uploads/v"}, "logo", "media_kind"), ({"type": "media", "src": "own/s"}, "src", "media_kind"),
                                    ({"type": "title", "title": "x", "bg": "uploads/v"}, "bg", "media_kind"), ({"type": "media", "src": "uploads/x"}, "src", "media")):

@@ -64,17 +64,35 @@ If a film uses a scene you keep in another folder and linked in, Export used to 
 
 When your AI changed a scene's words at the very moment you were typing over them, your typing could take their place without a word. Your AI's words stay in the film now, and the box says they have changed, for as long as you stay in it. Click outside the box, look, and change them again if you still want to. The same goes for a scene's length. **Esc** now always puts back what the film has.
 
+## A click Spliced can't trace deletes nothing
+2026-12-25
+*It leaves everything as it is and says so, instead of taking the click as yours.*
+
+Deleting, answering what your AI asked to delete, and changing a film by hand are yours alone. Spliced looks at which program a click comes from to know that. When it couldn't find out, it took the click as yours. Now it changes nothing and tells you. On Linux it has a second way to look, so a computer without the `ps` command works as before. A limit on what your AI may do can still be turned back on.
+
 ## A limit you turn back on really stops what ran without it
 2026-12-25
 *An AI session that doesn't end when it is asked to is ended for good a few seconds later.*
 
 When you turn a limit on what your AI may do back on, or cancel an import, Spliced asks the session to stop. One that takes no notice is now ended after five seconds, with everything it started. A Cancel that came at the very moment an import wrote down where it was could be lost; it holds now. If one import can't be marked as cancelled, on a full disk for example, the others are still stopped, and Settings says what happened. It also says when a session couldn't be stopped, and that restarting your computer ends it. A cancelled session that was still running when Spliced closed is ended the next time Spliced starts.
 
+## The Music track says when it can't read the sound
+2026-12-25
+*If a film's sound can't be analysed, you see why and can try again.*
+
+The first time Spliced looks at a film's sound, it fetches the tool that does it. Without a connection that failed quietly, and the **Music** track stayed empty for as long as the film was open. The track now says what went wrong, with **Try again** beside it. The **Music** foldout says the same.
+
 ## A cancelled import says it was cancelled
 2026-12-25
 *Cancelling an import no longer shows up as a failure now and then.*
 
 When you cancelled an import while your AI was reading a film, or turned a limit on what your AI may do back on, the import could say it had failed. It says **Cancelled** now. An import cancelled just as your AI starts on it is stopped as well.
+
+## An SVG brought in keeps to itself
+2026-12-25
+*Every SVG Spliced cleans is now checked the same, stricter way.*
+
+An illustration in a film, a logo from a website and a logo among a profile's files are all cleaned before they are used. All three now go through one check, and nothing in the cleaned drawing asks for anything outside it: only its own parts, or, in a profile's logos, a picture held in the file. A logo that can't be read well enough to be checked is left out. Names, colours and typefaces in a film's plan are checked to their last character.
 
 ## Clearer words when a hosted render can't be saved
 2026-12-25

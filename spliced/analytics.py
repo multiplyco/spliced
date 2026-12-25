@@ -51,10 +51,10 @@ ABOUT = ("Which views you open and which commands you and your AI run, with the 
          "Your choice on this machine, for every project.")   # what Settings says beside the switch
 COUNTED = ("Apart from this, the daily check for a newer version is counted, with no id, so its makers know how many copies "
            "are in use.")   # what Settings and `spliced analytics` say about the count of copies
-NAME = re.compile(r"^(\$pageview|[a-z][a-z0-9 _:.-]{0,47})$")
-PROP = re.compile(r"^([a-z][a-z0-9_]{0,31}|\$current_url|\$pathname)$")   # (the two PostHog reads a view's name from)
-WORD = re.compile(r"^[A-Za-z0-9_.:+-]{0,40}$")   # a value is a name from the tool (a view, a command's id), never free text or a path
-PLACE = {"$current_url": re.compile(r"^app://spliced/[a-z-]{1,24}$"), "$pathname": re.compile(r"^/[a-z-]{1,24}$")}
+NAME = re.compile(r"^(\$pageview|[a-z][a-z0-9 _:.-]{0,47})\Z")
+PROP = re.compile(r"^([a-z][a-z0-9_]{0,31}|\$current_url|\$pathname)\Z")   # (the two PostHog reads a view's name from)
+WORD = re.compile(r"^[A-Za-z0-9_.:+-]{0,40}\Z")   # a value is a name from the tool (a view, a command's id), never free text or a path
+PLACE = {"$current_url": re.compile(r"^app://spliced/[a-z-]{1,24}\Z"), "$pathname": re.compile(r"^/[a-z-]{1,24}\Z")}
 
 
 def _dir():

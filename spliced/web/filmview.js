@@ -194,16 +194,16 @@ function scenePrompt(b) {
   ].filter(Boolean).join("\n\n");
 }
 // The notes are with an AI now. It is said of the film they belong to, whatever is on screen by then: only that film's own
-// screen takes the answer, so one that comes after the person went to another film never shows its notes there
+// screen takes the answer, so one that comes after the person went to another film never shows its notes there. null: nothing
+// was marked (a film or a note that isn't there, an error, no answer), which is never the same as nothing to mark
 async function markSent(ids, slug = filmIsUp() ? P.slug : "") {
   const here = () => filmIsUp() && P.slug === slug;
   if (!slug || !ids?.length) return here() ? pins() : [];
-  let list = [];
-  try {
-    const j = await call(`${prodUrl(slug)}/pins/sent`, { method: "POST", body: JSON.stringify({ ids, sent: true }) }); list = Array.isArray(j) ? j : j.pins || [];
-    if (here()) P.pins = list;
-    if (here() && ids.some((i) => i.includes(":"))) { const { handed } = await call(prodUrl(slug)); if (here()) P.handed = handed || {}; }
-  } catch { /* an engine without the "sent" mark: the notes are saved either way */ }
+  let list;
+  try { const j = await call(`${prodUrl(slug)}/pins/sent`, { method: "POST", body: JSON.stringify({ ids, sent: true }) }); list = Array.isArray(j) ? j : j.pins || []; }
+  catch (e) { console.warn(`SP.film.markSent: nothing was marked on ${slug}: ${e.message}`); return null; }
+  if (here()) P.pins = list;
+  if (here() && ids.some((i) => String(i).includes(":"))) { try { const { handed } = await call(prodUrl(slug)); if (here()) P.handed = handed || {}; } catch { /* (marked; the next look at the film shows it) */ } }
   if (!here()) return list;
   paintNotes(); return pins();
 }
@@ -864,7 +864,8 @@ function paintMusic(music, effects) {
   const nm = music?.clips?.[0]?.name || "", name = nm && !/\.(mp4|mov|webm|m4v)$/i.test(nm) && nm !== music?.label ? nm : "";
   const cuts = cutsOf(), bpm = SOUND?.tempo?.bpm;
   const pk = music?.peaks?.length ? music.peaks : null;
-  if (!music && !beats.length) { row.innerHTML = `<div class="fv-music-none" title="${SOUND ? "No music in this film yet" : "The sound check runs once the film has sound"}">${SOUND ? "No music yet" : ""}</div>`; }
+  if (!music && !beats.length && noSound()) { row.innerHTML = `<div class="fv-music-none">${soundLine()}</div>`; bindSoundLine(row); }
+  else if (!music && !beats.length) { row.innerHTML = `<div class="fv-music-none" title="${SOUND ? "No music in this film yet" : "The sound check runs once the film has sound"}">${SOUND ? "No music yet" : ""}</div>`; }
   else {
     // the bed: its name over its waveform (the beats, when there is no waveform to draw)
     row.innerHTML = `<div class="fv-bed" title="${esc(`The music${name ? `: ${name}` : ""}${bpm ? `, ${Math.round(bpm)} bpm` : ""}. Double-click for the Music panel`)}"><span>${esc(name || "Music")}</span>
@@ -938,11 +939,16 @@ function soundMenu(anchor, w) {
     else copy(stamp(w.t), "Copied the exact time. Paste it to any AI.");
   });
 }
-let soundFor = "";
+let soundFor = "", soundWhy = null;   // soundWhy: {slug, why} when a film's sound couldn't be analysed
+const noSound = () => !SOUND && soundWhy?.slug === P?.slug;
+const soundLine = () => `<span class="fv-nosound" title="${esc(`This film's sound couldn't be analysed. ${soundWhy.why}`)}">Sound not analysed: ${esc(soundWhy.why)}</span><button class="linkish" data-a="sound-again" title="Analyse this film's sound again">Try again</button>`;
+const bindSoundLine = (el) => { const b = $('[data-a="sound-again"]', el); b.onpointerdown = (e) => e.stopPropagation();   // (or the tracks take the press, to move the playhead)
+  b.onclick = (e) => { e.stopPropagation(); soundFor = null; loadSound(); paintSound(); }; };
+const paintSound = () => { paintTracks(); paintControls(); if (fold === "music") paintFold(); };
 async function loadSound() {   // once per film opened: the analysis is cached by what the sound is made of (sound.py)
-  const slug = P.slug; if (stemFor !== slug) { stemFor = slug; hear = {}; stemStop(); } if (soundFor === slug) return; soundFor = slug; SOUND = null;
-  try { const j = await call(`/api/sound/${encodeURIComponent(slug)}`); if (P?.slug === slug) { SOUND = j; paintTracks(); paintControls(); if (fold === "music") paintFold(); } }
-  catch { /* no sound yet, or no uv: the Music track says nothing */ }
+  const slug = P.slug; if (stemFor !== slug) { stemFor = slug; hear = {}; stemStop(); } if (soundFor === slug) return; soundFor = slug; SOUND = null; soundWhy = null;
+  try { const j = await call(`/api/sound/${encodeURIComponent(slug)}`); if (P?.slug === slug) { SOUND = j; paintSound(); } }
+  catch (e) { if (P?.slug === slug) { soundWhy = { slug, why: `${e.message.replace(/\.$/, "")}.` }; paintSound(); } }
 }
 /* notes as pins above the scenes: solid while waiting to send, hollow while with the AI; done ones only while Notes shows Done */
 function paintPinRow() {
@@ -1528,13 +1534,14 @@ async function foldMusic(body) {
   body.append(h(`<div class="fv-music-f">
     <h3>In this film</h3>
     ${inFilm.length ? inFilm.map((m) => `<div class="fv-mrow" data-file="${esc(m.file || "")}"><span class="fv-mplay">${icon("music")}</span><span class="fv-mt"><b>${esc(m.name)}</b><small>${bpm ? `${Math.round(bpm)} bpm` : "The whole film"}</small></span><span class="fv-muse">${icon("check")}In use</span></div>`).join("")
-      : `<p class="fv-empty">${SOUND ? `No music in this film yet.` : "Listening to the film…"}</p>`}
+      : noSound() ? `<p class="fv-empty fv-nosound-p">${soundLine()}</p>` : `<p class="fv-empty">${SOUND ? `No music in this film yet.` : "Listening to the film…"}</p>`}
     ${(SOUND?.notes || []).map((n) => `<p class="fv-hint warn-line">${esc(n)}</p>`).join("")}
     ${cuts.length ? `<div class="fv-kv"><b>Cuts</b><span>${miss.length ? `${miss.length} of ${cuts.length} miss the beat by more than 80 ms: ${miss.map((c) => `scene ${c.n}`).join(", ")}` : `All ${cuts.length} land on the beat`}</span></div>` : ""}
     ${effects.length ? `<div class="fv-kv"><b>Effects</b><span>${effects.length}</span></div>` : ""}
     <p class="fv-hint">This changes the film. For what you hear while reviewing, use Controls.</p>
     <h3>Your music</h3><div class="fv-mlist"><p class="dim">Looking…</p></div>
     <h3>Your sound effects</h3><div class="fv-mlist fv-elist"><p class="dim">Looking…</p></div></div>`));
+  if ($(".fv-nosound-p", body)) bindSoundLine(body);
   const addB = h(`<button class="fv-fold-extra" data-a="add" title="Add music or sound effects to this film from your computer (or drop them anywhere on the film screen)">${icon("plus")}Add</button>`);
   addB.onclick = addSounds; $(".fv-fold-head [data-a=\"fold-x\"]")?.before(addB);
   let audio = [];

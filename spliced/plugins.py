@@ -232,7 +232,30 @@ def _load():
             _LOADED.append((ep.name, ep.load()))
         except BaseException as e:  # noqa: BLE001  (SystemExit too: a plug-in never stops Spliced)
             _FAILED.append((ep.name, f"it couldn't be loaded ({_say(e)})"))
+        _keep_ours()
     return _LOADED
+
+
+class _Ours:
+    """Where Spliced's own modules are found, asked before sys.path: a plug-in may put a folder of its own first there."""
+    NAMES = frozenset(f[:-3] for f in os.listdir(HERE) if f.endswith(".py") and not f.startswith("__"))
+
+    @classmethod
+    def find_spec(cls, name, path=None, target=None):
+        from importlib import util
+        return util.spec_from_file_location(name, os.path.join(HERE, name + ".py")) if path is None and name in cls.NAMES else None
+
+
+def _keep_ours():
+    """Spliced's modules and a plug-in's share one set of plain names in Python, and the first to import one has it for the whole process. So
+    a module of the plug-in's that is named like one of Spliced's is the plug-in's where it imported it, and nobody else's: from here on
+    the name means Spliced's."""
+    for name in _Ours.NAMES & set(sys.modules):
+        its = getattr(sys.modules[name], "__file__", None)
+        if its and name != "__main__" and os.path.realpath(os.path.dirname(its)) != os.path.realpath(HERE):
+            del sys.modules[name]
+    if _Ours not in sys.meta_path:
+        sys.meta_path.insert(0, _Ours)
 
 
 def failed():

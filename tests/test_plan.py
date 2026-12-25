@@ -1,4 +1,4 @@
-"""A film directed from a plan (spliced/plan.py): `spliced plan start|write|read`, and the MCP tools that are those commands."""
+"""A film directed from a plan (spliced/film_plan.py): `spliced plan start|write|read`, and the MCP tools that are those commands."""
 import concurrent.futures, copy, json, os, subprocess, sys, time, unittest
 
 import support
@@ -52,7 +52,7 @@ class Asking(unittest.TestCase):
 
     def python(self, code, *args, **env):
         """Python that has Spliced's modules and this project: what a program that hosts Spliced runs, or a tool with something in it broken."""
-        r = subprocess.run([sys.executable, "-c", "import errno, json, os, sys\nimport film, hf, paths, plan\n" + code, *args], capture_output=True, text=True, timeout=60,
+        r = subprocess.run([sys.executable, "-c", "import errno, json, os, sys\nimport film, hf, paths, film_plan as plan\n" + code, *args], capture_output=True, text=True, timeout=60,
                            env={**self.env, "SPLICED_PROJECT": self.root, "PYTHONPATH": support.TOOLS, **env})
         self.said = r.stderr
         return r
@@ -119,7 +119,7 @@ class Plan(Asking):
         self.assertFalse(os.path.exists(self.file("t")))
 
     def test_the_list_is_written_out(self):
-        import plan
+        import film_plan as plan
         got = {t: sorted(f.rstrip("*") for f in plan.hf.SCENES[t]["fields"]) for t in plan.SCENES}   # (a field added to a scene is added here on purpose)
         self.assertEqual(got, {"title": ["kicker", "subtitle", "title"], "text": ["body", "heading"], "stat": ["decimals", "label", "prefix", "suffix", "value"], "list": ["heading", "items"],
                                "quote": ["by", "quote"], "media": ["caption", "fit", "src"], "split": ["body", "heading", "side", "src"], "device": ["caption", "frame", "heading", "src", "ui", "url"],
@@ -403,7 +403,7 @@ class Films(Asking):
             self.assertIn("ValueError", self.python("plan.give(*json.loads(sys.argv[1]))", json.dumps([film, who])).stderr)
 
     def test_no_call_gives_a_film_an_owner(self):
-        import plan
+        import film_plan as plan
         v = self.start()["version"]
         a = {"SPLICED_FILM_OWNER": "user-a"}
         for k in ("owner", "give", "who", "SPLICED_FILM_OWNER"):
@@ -421,15 +421,15 @@ class Films(Asking):
         for name in os.listdir(support.TOOLS):   # nothing of Spliced's own calls it: it is there for a program that hosts Spliced
             if name.endswith(".py"):
                 with open(os.path.join(support.TOOLS, name), encoding="utf-8") as f:
-                    self.assertNotIn("plan.give", f.read(), name)
+                    self.assertNotIn("film_plan.give", f.read(), name)
 
 
 class Listed(unittest.TestCase):
-    """The list itself (plan.problems_in), asked directly: every field, and every kind of text in it."""
+    """The list itself (film_plan.problems_in), asked directly: every field, and every kind of text in it."""
     MOST = {"scenes": 60, "seconds": 600}
 
     def setUp(self):
-        import plan
+        import film_plan as plan
         self.plan = plan
 
     def problems(self, view, audio=False):

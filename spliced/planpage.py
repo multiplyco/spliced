@@ -9,7 +9,8 @@ pinned GSAP and Google Fonts). It is held to in three places:
   - the page carries it as a Content-Security-Policy (`policy`), before anything else in it, so the browser refuses the rest;
   - with SPLICED_PAGE_ADDRESSES set, HyperFrames' own process, which a page's policy says nothing about, reaches only those hosts and this
     machine (pagenet.cjs). Left out, HyperFrames works as in every other command.
-The policy is for what a page loads, not for a script somebody else wrote, and a plan can't hold one (plan.py). A program that runs Spliced for people it doesn't know limits the network around it too.
+The policy is for what a page loads, not for a script somebody else wrote, and a plan can't hold one (film_plan.py). A program that runs
+Spliced for people it doesn't know limits the network around it too.
 
 SPLICED_PAGE_FILES is a folder of copies to use in place of addresses: files.json there is {"addresses": {address: file}, "files": {file:
 sha256}}. A stylesheet's own files (its fonts) are named beside it. Each is checked against its hash as it is copied in."""

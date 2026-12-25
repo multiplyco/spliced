@@ -1,7 +1,7 @@
 """Looking at a film made from a plan before it is rendered: what is wrong with it, and a frame of each scene (`spliced plan look`, the MCP
-tool film_look). plan.py takes the call; this starts the look and says how it is going.
+tool film_look). film_plan.py takes the call; this starts the look and says how it is going.
 
-`begin` holds the saved plan to plan.py's list again, builds its page fresh to know what would be looked at, and starts the look as a
+`begin` holds the saved plan to film_plan.py's list again, builds its page fresh to know what would be looked at, and starts the look as a
 process of its own: `film_look` answers at once, with an id. The id is taken from the page and its media, so asking again about a film that
 hasn't changed gives the same look. The process holds a lock on the look's folder (.cache/looks/<id>/) for as long as it lives: a look whose
 state says running and whose folder nobody holds was killed.
@@ -41,7 +41,7 @@ def moment(start, dur):
 
 def _files(d, spec):
     """{path in the film: the real file} for the media a plan names. (plan.opened has held each to the film's own folder.)"""
-    import plan
+    import film_plan as plan
     out = {}
     for at, k in plan._slots(spec):
         p = plan._inside(d, at[k])
@@ -182,7 +182,7 @@ def _run(args, cwd, env, until):
 
 def problems(report, spec):
     """HyperFrames' report as [{code, severity, scene?, field?, at, ...numbers}], errors first, and how many there are."""
-    import plan
+    import film_plan as plan
     starts = {s["id"]: (s, start) for s, start in hf.timeline(spec)}
     out = []
     for section in report.values():
@@ -224,7 +224,7 @@ def _field(scene, text):
 
 def _look(lid, s):
     import film
-    import plan
+    import film_plan as plan
     until = time.monotonic() + LONGEST
     d = film.hf_dirs()[s["film"]]
     with paths.room(os.path.join(d, "index.html")) as room:
@@ -266,7 +266,7 @@ def main(lid):
     except subprocess.TimeoutExpired:
         end = {"state": "failed", "code": "look_timed_out"}
     except (Exception, SystemExit) as e:  # noqa: BLE001  (what went wrong is kept here for whoever runs this, and never in an answer)
-        import plan
+        import film_plan as plan
         moved = isinstance(e, plan.No)   # (the plan left the list, or went, since the call)
         end = {"state": "failed", "code": "moved_on" if moved else "look_failed", "why": f"{type(e).__name__}: {e}"[:500]}
     _write(lid, {**s, **end})

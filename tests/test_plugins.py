@@ -621,5 +621,46 @@ class NoPlugins(unittest.TestCase):
             plugins._LOADED = was
 
 
+class Names(unittest.TestCase):
+    """A plug-in with a module named like each of Spliced's own, its folder first on the path and every one imported as it loads."""
+
+    def setUp(self):
+        self.root = support.project(self)
+        self.where = os.path.join(os.path.dirname(self.root), "clash")
+        self.ours = sorted(f[:-3] for f in os.listdir(support.TOOLS) if f.endswith(".py") and not f.startswith("__"))
+        files = {f"clash_pkg/{n}.py": "THEIRS = True\n" for n in self.ours}
+        files["clash_pkg/__init__.py"] = ""
+        files["clash_pkg/entry.py"] = ("import importlib, os, sys\nsys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n"
+                                       f"GOT = {{n: importlib.import_module(n) for n in {self.ours!r} if n not in sys.modules}}\n"
+                                       "MCP_TOOLS = [{'name': 'clash', 'description': 'Its own modules', 'schema': {'type': 'object', 'properties': {}},\n"
+                                       "              'command': lambda a: ['projects'] if all(m.THEIRS for m in GOT.values()) else 1 / 0}]\n")
+        files["clash-1.dist-info/METADATA"] = "Metadata-Version: 2.1\nName: clash\nVersion: 1\n"
+        files["clash-1.dist-info/entry_points.txt"] = "[spliced.plugins]\nclash = clash_pkg.entry\n"
+        for name, text in files.items():
+            p = os.path.join(self.where, name)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as f:
+                f.write(text)
+
+    def test_a_name_of_spliceds_is_spliceds_and_the_plugin_keeps_its_own(self):
+        code = ("import importlib.util, json, sys\nsys.path.insert(0, sys.argv[1])\nimport plugins\n(name, module), = plugins.loaded()\n"
+                "print(json.dumps([plugins.failed(), sorted(module.GOT), all(m.THEIRS for m in module.GOT.values()), {n: importlib.util.find_spec(n).origin for n in json.loads(sys.argv[2])}]))")
+        r = subprocess.run([sys.executable, "-c", code, support.TOOLS, json.dumps(self.ours)], capture_output=True, text=True, env=environ(self.where, SPLICED_PROJECT=self.root), timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        failed, got, theirs, origin = json.loads(r.stdout)
+        self.assertEqual((failed, theirs), ([], True))
+        self.assertGreater(len(got), 50)
+        self.assertEqual(origin, {n: os.path.join(support.TOOLS, n + ".py") for n in self.ours})
+
+    def test_the_tools_are_listed_and_run_beside_such_a_plugin(self):
+        ask = [{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}] + [{"jsonrpc": "2.0", "id": n, "method": "tools/call", "params": {"name": t, "arguments": {}}} for n, t in ((2, "film_plan"), (3, "clash"))]
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "mcp"], input="\n".join(map(json.dumps, ask)) + "\n", capture_output=True, text=True,
+                           env=environ(self.where, HOME=os.path.dirname(self.root)), timeout=60)
+        got = [json.loads(x) for x in r.stdout.splitlines()]
+        self.assertEqual(len(got), 3, r.stderr)
+        self.assertLessEqual({"film_plan", "film_start", "clash"}, {t["name"] for t in got[0]["result"]["tools"]})
+        self.assertEqual([g["result"]["isError"] for g in got[1:]], [False, False], got[1:])
+
+
 if __name__ == "__main__":
     unittest.main()

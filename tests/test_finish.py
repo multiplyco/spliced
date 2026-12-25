@@ -319,8 +319,9 @@ film._rendered = rendered""")
         rid = self.failed(call)
         rooms = self.python("import writefile; print(os.path.realpath(writefile.rooms()))").stdout.strip()
         pid = self.inside(rid)["pid"]
-        keep = [os.path.join(self.root, "videos"), os.path.join(rooms, f"{pid + 1}-other"), os.path.join(rooms, f"{pid}-x", "..", f"{pid + 1}-other"), rooms]
-        os.makedirs(keep[1])
+        keep = [os.path.join(self.root, "videos", f"{pid}-mine"), os.path.join(rooms, f"{pid + 1}-other"), os.path.join(rooms, f"{pid}-x", "..", f"{pid + 1}-other"), rooms]
+        for room in keep[:2]:
+            os.makedirs(room)
         self.flag("broken")
         for room in keep:
             self.note(rid, {"pid": 2 ** 22 + 1, "began": "then", "project": os.path.realpath(self.root), "room": room})

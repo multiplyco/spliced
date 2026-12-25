@@ -67,10 +67,13 @@ def _colours(fps, w, h):
 def _most():
     """The largest GIF this host lets a film have, in bytes (the limit it sets for a film's files), or None. Only where Spliced is hosted: on a
     person's own computer the room is theirs."""
-    v = paths.env("FILM_MAX_FILE_MB") if hosted.on() else None
-    if v and not (v.isascii() and v.isdigit()):
-        raise SystemExit("the GIF couldn't be made: how large a file may be isn't set up right here")
-    return int(v) * 1000 * 1000 if v else None
+    if not hosted.on():
+        return None
+    import film_plan
+    try:   # (read as the plan's tools read it: one that is 0, or no number, is never taken for "no limit")
+        return film_plan.limits().get("file_mb", 0) * 1000 * 1000 or None
+    except film_plan.No:
+        raise SystemExit("the GIF couldn't be made: how large a file may be isn't set up right here") from None
 
 
 def make(p, video, shape, wanted, version, made_at):
@@ -91,9 +94,9 @@ def make(p, video, shape, wanted, version, made_at):
         raise writefile.LeadsOut(out_dir, paths.ROOT)
     most = _most()
     if most:
-        about_, large = _guess(_try(video), float(p.get("duration") or 0), size["width"], size["height"]), "files here may be at most " + in_mb(most) + ": pick a smaller size, or MP4"
-        if about_ > most:
-            raise SystemExit(f"this GIF would be about {in_mb(about_)}, and {large}")
+        guess, limit = _guess(_try(video), float(p.get("duration") or 0), size["width"], size["height"]), f"may be at most {in_mb(most)}: pick a smaller size, or MP4"
+        if guess > most:
+            raise SystemExit(f"this GIF would be about {in_mb(guess)}, and files here {limit}")
     os.makedirs(out_dir, exist_ok=True)
     side = out + ".json"
     for x in (out, side):
@@ -109,7 +112,7 @@ def make(p, video, shape, wanted, version, made_at):
         except subprocess.TimeoutExpired:
             raise SystemExit("the GIF took too long to make: pick a smaller size, or MP4") from None
         if most and os.path.isfile(made) and os.path.getsize(made) >= most:   # (-fs stopped it there)
-            raise SystemExit(f"this GIF is too large: {large}")
+            raise SystemExit(f"this GIF is too large. Files here {limit}")
         before, there = paths.read_bytes(side) if os.path.isfile(side) else None, False
         try:   # (the GIF last: one whose details never came would be taken for the film as it is now)
             if whole and os.path.isfile(made):

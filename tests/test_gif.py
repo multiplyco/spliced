@@ -148,9 +148,10 @@ except (SystemExit, OSError) as e: said = str(e)
 print(json.dumps(said))"""
         on = {"SPLICED_HOSTED": "1", "SPLICED_FILM_MAX_FILE_MB": "1"}
         self.assertRegex(self.ask(make.format("p['duration'] = 600"), **on), r"^this GIF would be about \d+ MB, and files here may be at most 1\.0 MB: pick a smaller size, or MP4$")
-        self.assertIn("this GIF is too large", self.ask(make.format("gif._try = lambda v: (1, 1)"), **on), "and one that comes to more than was thought is stopped there")
+        self.assertEqual("this GIF is too large. Files here may be at most 1.0 MB: pick a smaller size, or MP4", self.ask(make.format("gif._try = lambda v: (1, 1)"), **on), "and one that comes to more than was thought is stopped there")
         self.assertIn("took too long", self.ask(make.format("gif.LONGEST = 0.001"), SPLICED_HOSTED="1"))
-        self.assertIn("isn't set up right", self.ask(make.format(""), SPLICED_HOSTED="1", SPLICED_FILM_MAX_FILE_MB="lots"))
+        for wrong in ("lots", "0", "-1", "100000", "1.5"):
+            self.assertIn("isn't set up right", self.ask(make.format(""), SPLICED_HOSTED="1", SPLICED_FILM_MAX_FILE_MB=wrong), wrong)
         self.assertEqual(self.made(), ["tour-v1.mp4"])
         out = os.path.join(self.out, "elsewhere")
         os.makedirs(out)
@@ -159,7 +160,8 @@ print(json.dumps(said))"""
             shutil.rmtree(shapes)
         os.symlink(out, shapes)
         said = self.ask(make.format(""), SPLICED_HOSTED="1")
-        self.assertIn("leads outside this project", said)
+        self.assertIn("videos/tour/renders/shapes leads outside this project", said)
+        self.assertIn("Put a folder of its own in its place", said)
         self.assertNotIn(self.out, said)
         self.assertEqual(os.listdir(out), [])
         self.assertEqual(self.ask(make.format("p['duration'] = 600"), SPLICED_FILM_MAX_FILE_MB="1"), "", "on a person's own computer there is no limit, and a folder they linked in is theirs")

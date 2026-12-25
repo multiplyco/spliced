@@ -69,6 +69,23 @@ class Server(unittest.TestCase):
         code, head, body = self.req("GET", "/api/productions/demo/shapes/tall.jpg?v=1")
         self.assertEqual((code, head["content-type"], body), (200, "image/jpeg", b"a still"))
 
+    def test_a_gif_of_a_named_render_is_in_the_films_own_shape(self):
+        """Refused here too, before anything starts: `film render` would say it only in the log of a render already begun."""
+        sys.path.insert(0, support.TOOLS)
+        import hfkit
+        film = os.path.join(self.root, "videos", "gif-tour")
+        try:
+            hfkit.write(film, {}, "none", "1920x1080", title="Globex tour", beats=[{"id": "open", "length": 2, "heading": "One place", "line": ""}])
+            os.makedirs(os.path.join(film, "renders"))
+            shutil.copy(os.path.join(self.root, "remotion", "out", "demo-v1.mp4"), os.path.join(film, "renders", "gif-tour-v1.mp4"))
+            for shapes in (["tall"], ["wide", "tall"]):
+                code, _, body = self.req("POST", "/api/productions/gif-tour/render", {"format": "gif", "of": "gif-tour-v1.mp4", "shapes": shapes},
+                                         {"Origin": f"http://localhost:{self.port}", "Content-Type": "application/json"})
+                self.assertEqual((code, json.loads(body)["error"]), (400, "`of` names a render in the film's own shape, so it goes with that shape alone"))
+            self.assertIsNone(json.loads(self.req("GET", "/api/productions/gif-tour/render")[2])["job"], "nothing was started")
+        finally:
+            shutil.rmtree(film, ignore_errors=True)
+
     def test_an_edit_never_saves_over_boards_that_cannot_be_read(self):
         at = os.path.join(self.root, "library", "state.json")
         with open(at, "rb") as f:

@@ -57,7 +57,7 @@ UA = "Spliced (spliced make)"
 NOTE = ("What made each asset: source, model or author, prompt, credits, licence. Keys are paths under remotion/public "
         "(what staticFile() takes). Spliced's Assets view reads this.")
 NOTE_HERE = "What made each asset: source, model, prompt, licence. Keys are paths inside the assets/ folder beside this file. Spliced's Assets view reads this."
-SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")
 
 
 class MakeError(Exception):

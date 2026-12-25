@@ -631,6 +631,7 @@ TOOLS = [
      S({"film": FILM, "edits": {"type": "array", "items": {"type": "object"}, "description": "The edits, in order"}}, ["film", "edits"])),
     ("film_start", film_start, "Start a new film from ready-made scenes you write: a title and a list of scenes, each with an id, a type and its seconds. "
      "Call film_plan with no film first for the scene types, their fields and limits. Pictures and clips are named from the library (uploads/<id>), never sent. "
+     "With from and a film's name instead, it makes a copy of that film to change on its own. "
      "Answers with the film's name and version: change it with film_write.", PLAN["start"]),
     ("film_write", film_write, "Change a film's plan: any number of edits, all or none, made only if the film is still the version you read. "
      "If it answers moved_on, someone changed it meanwhile: read it again with film_plan. A scene the person locked is refused: ask them to unlock it in the app.", PLAN["write"]),

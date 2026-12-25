@@ -96,7 +96,7 @@ unit() {
 browser() {
   step "the app in a real browser"
   uv run -q --no-project --with playwright python -m playwright install chromium
-  uv run tests/smoke.py
+  PYTHONUNBUFFERED=1 uv run tests/smoke.py   # (each line as it comes, also into a file)
 }
 mac() {
   [ "$(uname)" = Darwin ] || { echo "The mac part runs on a Mac" >&2; return 1; }

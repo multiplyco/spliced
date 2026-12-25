@@ -229,7 +229,8 @@ def _finish(rid, s):
         "beats": {x["id"]: [start, end] for (x, start), end in zip(times, starts[1:] + [whole])}})
     with contextlib.suppress(plan.No):
         if plan._saved(d)[1] != version:   # (changed while it rendered: the app sees that the film is newer than this video)
-            os.utime(out, (s["started"], s["started"]))
+            before = os.path.getmtime(os.path.join(d, "film.json")) - 2   # (it asks for more than a second between them)
+            os.utime(out, (before, before))
     with contextlib.suppress(Exception, SystemExit):   # (the video is made: nothing after it may undo that)
         film._rendered(out, slug, "hyperframes", v=n, label=None, span=[0.0, whole], sidecar=beside)
     seconds, width, height = _measured(out) or got   # (a plug-in may have added to it)

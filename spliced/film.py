@@ -3715,7 +3715,7 @@ def render_job(slug):
     return j
 
 
-_MADE = re.compile(r"^(\S.*\.(?:mp4|mov|webm|m4v))  \(v\d+", re.M)   # the line a render ends with: "<file>  (v3, looks)"
+_MADE = re.compile(r"^(\S.*\.(?:mp4|mov|webm|m4v|gif))  \(v\d+", re.M)   # the line a render ends with: "<file>  (v3, looks)"
 _DONE_OF = [re.compile(r"(\d{1,3}(?:\.\d+)?)\s*%"), re.compile(r"\b(\d+)\s*/\s*(\d+)\b")]
 
 
@@ -3749,6 +3749,8 @@ def render_progress(slug):
     files = list(dict.fromkeys(x.strip() for x in reversed(_MADE.findall(text))))[::-1]   # (each once, in the order the end of the log has them)
     for step in reshape.STEP.finditer(text):   # several shapes, one after another: how far the one at work is
         pass
+    if "gif" in (j.get("args") or []):   # (the videos they were made from are in the log too)
+        files = [x for x in files if x.endswith(".gif")]
     text = text[step.end() if step else 0:][-20000:]
     lines = [l.strip() for l in text.replace("\r", "\n").splitlines() if l.strip()]
     prog = None
@@ -3824,8 +3826,10 @@ def export_info(slug, file=""):
     if r:
         path = paths.media(r["file"])
         size = video_size(path) if path else None
-    import reshape
-    return {"shapes": reshape.about(p), "looked": reshape.seen(p), "sizes": export_sizes(p), "duration": p.get("duration"), "render": {"file": r["file"], "width": size[0], "height": size[1]} if size else None}
+    import gif, reshape
+    ready = gif.source(p, 0, r["name"] if r else None)
+    return {"gif": {"sizes": gif.sizes(*film_size(p)), "usual": gif.size_in(*film_size(p))["id"], "large": gif.LARGE, "video": {k: ready[k] for k in ("file", "version", "width", "height")} if ready else None},
+            "shapes": reshape.about(p), "looked": reshape.seen(p), "sizes": export_sizes(p), "duration": p.get("duration"), "render": {"file": r["file"], "width": size[0], "height": size[1]} if size else None}
 
 
 def _wanted_size(a, p):
@@ -3912,7 +3916,7 @@ def render_in_background(a):
     for flag, v in (("--beat", a.beat), ("--note", a.note), ("--fixes", a.fixes), ("--done", a.done), ("--quality", getattr(a, "quality", None)),
                     ("--variables", getattr(a, "variables", None)), ("--batch", os.path.abspath(batch) if batch else None),
                     ("--resolution", getattr(a, "resolution", None)), ("--export-options", getattr(a, "export_options", None)),
-                    ("--shape", getattr(a, "shape", None))):   # (the job runs from the project)
+                    ("--shape", getattr(a, "shape", None)), ("--format", getattr(a, "format", None)), ("--of", getattr(a, "of", None))):   # (the job runs from the project)
         if v:
             args += [flag, str(v)]
     args += [f for f, on in (("--test", getattr(a, "test", False)), ("--no-assemble", getattr(a, "no_assemble", False))) if on]
@@ -3976,7 +3980,7 @@ def _hand_to_app(a):
     if not live or live.get("pid") in (os.getpid(), os.getppid()):
         return False
     import hosted
-    req = urllib.request.Request(f"http://127.0.0.1:{int(live['port'])}/api/productions/{a.slug}/render", data=b"{}",
+    req = urllib.request.Request(f"http://127.0.0.1:{int(live['port'])}/api/productions/{a.slug}/render", data=json.dumps({"format": "gif", "resolution": getattr(a, "resolution", None)} if getattr(a, "format", None) == "gif" else {}).encode(),
                                  headers={"Content-Type": "application/json", **hosted.local_headers(live)}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -4258,6 +4262,9 @@ def cmd_render(a):
 
 def _render_now(a):
     p = remotion_film(a.slug)
+    if getattr(a, "format", None) == "gif" and (p or _hf_known(a.slug)):   # made from the finished video, in the film's own shape unless others are named
+        import reshape
+        return reshape.render(a, _render_now)
     if p is None:
         if _hf_known(a.slug):
             return hf_render(a)
@@ -4652,6 +4659,8 @@ def main():
     s.add_argument("--quality", choices=HF_QUALITY, help="HyperFrames: draft (fast, the default), looks, or delivery (the final); --scale 1 means looks")
     s.add_argument("--resolution", help="720p, 1080p, 4k or the film's own, where its size allows (instead of --scale)")
     s.add_argument("--shape", help="wide, tall, square or portrait, several with commas, or all: the same film laid out in each, one after another (the film itself stays as it is)")
+    s.add_argument("--format", choices=("mp4", "gif"), help="gif: a GIF made from the finished video (no sound; --resolution 360p, 480p, the default, or 720p). The newest render is used when it is the film as it is now")
+    s.add_argument("--of", help="with --format gif: the render to make it from (its file's name), instead of the newest")
     s.add_argument("--export-options", help=argparse.SUPPRESS)   # what a plug-in's rows in the Export sheet chose, for its rendered()
     s.add_argument("--variables", help="HyperFrames: a JSON object of the film's variables for this render")
     s.add_argument("--batch", help="HyperFrames: a JSON list of variable rows, one video per row, into renders/<slug>-batch-N/")

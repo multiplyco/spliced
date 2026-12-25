@@ -113,7 +113,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "limits.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py", "webget.py", "website.py", "reshape.py", "hfshapes.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "limits.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py", "webget.py", "website.py", "reshape.py", "hfshapes.py", "gif.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -146,6 +146,7 @@ import hosted
 import remove_reference
 import asks
 import person
+import gif
 import reshape
 import trash
 import secrets
@@ -510,6 +511,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, film.export_info(m.group(1), parse_qs(url.query).get("file", [""])[0]))
             except KeyError as e:
                 return self._json(404, {"error": str(e).strip("'\"")})
+        m = re.fullmatch(r"/api/productions/([\w.-]+)/gif", url.path)
+        if m:   # about how large a GIF of the film would be in each size (gif.about), asked when GIF is picked in the Export sheet
+            p = film.production(m.group(1))
+            return self._json(200, gif.about(p, parse_qs(url.query).get("file", [""])[0])) if p else self._json(404, {"error": f"no film called {m.group(1)}"})
         m = re.fullmatch(r"/api/productions/([\w.-]+)/shapes/(\w+)\.jpg", url.path)
         if m:   # the still kept of the film laid out in a shape (reshape.look made it)
             at = reshape.still(*m.groups()) if film.SLUG_RE.match(m[1]) else None
@@ -1036,8 +1041,13 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     return self._json(400, {"error": str(e)})
                 if names != [reshape.about(p)["own"]]:
                     args += ["--shape", ",".join(names)]
+            kind, of = body.get("format") or "mp4", body.get("of")   # gif: made from a finished video, the one named in `of` or one rendered now
+            if kind not in ("mp4", "gif") or of and (kind != "gif" or not isinstance(of, str) or not gif.source(p, 0, of)):
+                return self._json(400, {"error": "a format is mp4 or gif, and `of` a whole render of the film to make a GIF from"})
+            if kind == "gif":
+                args += ["--format", "gif", *(["--of", of] if of else [])]
             if wanted:
-                if wanted not in [x["id"] for x in film.export_sizes(p)]:
+                if wanted not in [x["id"] for x in (gif.sizes(*film.film_size(p)) if kind == "gif" else film.export_sizes(p))]:
                     return self._json(400, {"error": f"{p['title']} doesn't render at {str(wanted)[:20]}"})
                 args += ["--resolution", wanted]
             if options:   # what a plug-in's rows chose, told to its rendered(): names only

@@ -19,6 +19,7 @@ import hf
 import hfcli
 import hfkit
 import hfshapes
+import hosted
 import paths
 import writefile
 
@@ -424,6 +425,8 @@ def _cant(e, slug):
         return str(e)   # (said in a sentence already)
     if e.errno == errno.ENOSPC:
         return "the video couldn't be saved" + (film._why_full(film.hf_dir(slug)) or ": the disk is full")
+    if hosted.on():
+        return writefile.NOWHERE
     at = os.path.abspath(os.fsdecode(e.filename)) if isinstance(e.filename, (str, bytes)) else ""
     home = next((x for x in (paths.render_home(), paths.ROOT) if at.startswith(x + os.sep)), None)
     what = os.path.relpath(at, home) if home else os.path.basename(at)

@@ -382,7 +382,7 @@ class Limits(unittest.TestCase):
         self.assertEqual(self.kept(), ["Bash(rm:*)", "Edit(./brand/**)", "WebFetch"], "nobody is there to say yes")
 
     def test_a_rule_that_takes_another_back_is_left_out(self):
-        back = ["Read(!./.env)", "Read(!.env)", "Read( !./.env)", "Read(/!keys/**)", "!Read(./.env)", "Edit(!./.claude/**)"]
+        back = ["Read(!./.env)", "Read(!.env)", "Read( !./.env)", " Read(!/.env)", "!Read(./.env)", "Edit(!./.claude/**)"]
         for kind in ("deny", "ask"):
             for name in ("settings.json", "settings.local.json"):
                 with self.subTest(kind=kind, name=name):
@@ -393,6 +393,19 @@ class Limits(unittest.TestCase):
                     self.assertIn("Read(./.env)", deny, "Spliced's own is there")
                     self.assertFalse([r for r in deny if r in back])
                     os.remove(p)
+
+    def test_nothing_starts_when_a_rule_has_a_name_that_cant_be_passed_on(self):
+        for kind in ("deny", "ask"):
+            for name in ("settings.json", "settings.local.json"):
+                for rule in ("Edit(./wow!/**)", "Read(/!keys/**)", "Read(./!keys)", "Read(//tmp/a!)", "Bash(echo hi!)"):
+                    with self.subTest(kind=kind, name=name, rule=rule):
+                        p = self.settings({kind: ["Read(!./one)", rule]}, name)
+                        said = self.py("try: runners.argv('p')\nexcept ValueError as e: print(e)")
+                        self.assertIn(f"wasn't started: the rule {rule} in {p} has", said)
+                        self.assertIn('set the runner to "none"', said)
+                        os.remove(p)
+        self.settings({"deny": ["Edit(./wow!/**)"]})
+        self.assertEqual(self.py("j = importer.new_job('reference/demo-one.mp4'); importer.save(j)\ntry: importer.agent(j, 'p')\nexcept ValueError: print('no', j.get('pid'))", PATH=os.environ["PATH"]), "no None", "and no session is there")
 
     def test_a_rule_from_the_projects_top_is_passed_on_as_the_whole_path(self):
         self.settings({"deny": ["Read(/keys/**)", "Read(//etc/x)", "Bash(/bin/x:*)"]})

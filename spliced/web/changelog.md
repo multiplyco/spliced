@@ -50,7 +50,7 @@ When your AI writes a film from a plan, `film_look` gives it a picture of each s
 2026-12-25
 *An AI connected to Spliced can start a film from ready-made scenes, change it and read it back.*
 
-Three new tools, `film_start`, `film_write` and `film_plan`, let your AI put a film together from titles, lists, numbers, charts and pictures from your library, with no code. If you change the film while it works, its next change is refused until it has read yours, and a scene you locked stays as it is. Films you have work as before.
+Three new tools, `film_start`, `film_write` and `film_plan`, let your AI put a film together from titles, lists, numbers, charts and pictures from your library, with no code. If you change the film while it works, its next change is refused until it has read yours, and a scene you locked stays as it is. It can also start from a copy of a film you have, and leave that one alone. Films you have work as before.
 
 ## Export shapes with scenes kept in another folder
 2026-12-25

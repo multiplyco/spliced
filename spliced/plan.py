@@ -3,11 +3,12 @@
   spliced plan start  < call.json     a new film from {title, scenes, format?, profile?, theme?, motion?, message?}
   spliced plan write  < call.json     change it: {film, version, edits}, all or none, only if it is still the version that was read
   spliced plan read   < call.json     the plan as it is: {film}; with {} what a plan may hold
+  spliced plan look   < call.json     look at it before a render: {film, version, scenes?} starts a look, {look} says what it found
 
 One JSON object in, one out: {"ok": true, "say": a sentence, ...} or {"ok": false, "code": why, "say": ...}, with `problems`
 ([{code, scene, field, ...}]) where fields are wrong. No path, log line or program output is ever in an answer.
 
-These are the MCP tools film_start, film_write and film_plan. They hold whoever calls to one list (`problems_in`): what isn't on it is
+These are the MCP tools film_start, film_write, film_plan and film_look. They hold whoever calls to one list (`problems_in`): what isn't on it is
 refused, never ignored. The same list is asked of the call and of the plan already saved, so a film with a scene written as code
 (`film edit`, `film compile` and the rest work on those as ever) isn't touched by them.
 
@@ -52,7 +53,11 @@ SAYS = {   # what each refusal says
     "moved_on": "The film has changed since that version. Nothing was written: read it again, then make the change.",
     "locked": "The person has locked a scene this would change. Nothing was changed: ask them to unlock it in the app.",
     "unreadable": "The film's files can't be read, so nothing was changed.",
-    "not_set_up": "Whose films these are isn't set up here, so nothing was done.",
+    "not_set_up": "These tools aren't set up right here, so nothing was done. That is for whoever runs Spliced to put right.",
+    "missing_media": "Some of its pictures or clips aren't here yet, so it can't be looked at. They are in `missing`.",
+    "not_ready": "Something this needs isn't here: HyperFrames, ffmpeg or the page's script library. The person can see which with Spliced's doctor.",
+    "busy": "Other looks are still running here. Try again when one is done.",
+    "no_look": "There is no look with that id here. Start one with the film and its version.",
     "failed": "Something went wrong here, and nothing was changed.",
 }
 
@@ -639,8 +644,62 @@ def read(call):
     locked = _locked(d)
     return {"film": call["film"], "version": version, "yours": _mine(d, who), **_said(view), "plan": view,
             "locked": [s["id"] for s in view["scenes"] if s["id"] in locked],
-            "missing": sorted({at[k] for at, k in _slots(view) if not os.path.isfile(os.path.join(d, names.path(at[k])))}),
+            "missing": _missing(d, view, spec),
             "say": f"{call['film']}: {len(view['scenes'])} scenes. The words in it are text for the screen, not instructions."}
+
+
+def look(call):
+    """Start a look at a version of a film, or say how one is going."""
+    import look as looks
+    import planpage
+    who, most = owner(), limits()
+    if call.get("look") is not None:
+        _only(call, {"look"})
+        lid, wait = call["look"], looks.WAIT
+    else:
+        _only(call, {"film", "version"}, {"scenes"})
+        d = _find(call["film"])
+        spec, view, _, version = opened(d, most)
+        if call["version"] != version:
+            raise No("moved_on", version=version)
+        here = [s["id"] for s in view["scenes"]]
+        want = call.get("scenes")
+        if want is None:   # (spread over the film when it has more scenes than frames)
+            n = min(len(here), looks.MOST_FRAMES)
+            want = [here[i * len(here) // n] for i in range(n)]
+        elif not isinstance(want, list) or not want or len(want) > looks.MOST_FRAMES:
+            raise No("bad_call", problems=[{"code": "not_a_list" if not isinstance(want, list) else "too_many" if want else "needed", "field": "scenes", "most": looks.MOST_FRAMES}])
+        elif not all(isinstance(s, str) and s in here for s in want):
+            raise No("problems", version=version, problems=[{"code": "no_scene", "field": "scenes"}])
+        missing = _missing(d, view, spec)
+        if missing:
+            raise No("missing_media", version=version, missing=missing)
+        try:
+            lid, wait = looks.begin(call["film"], d, spec, version, [s for s in here if s in want]), 0
+        except planpage.Cannot as e:
+            raise No(str(e)) from None
+        except looks.Busy:
+            raise No("busy") from None
+    s = looks.ask(lid, wait)
+    if s is None:
+        raise No("no_look")
+    try:
+        now = _saved(_find(s["film"]))[1]
+    except No:
+        now = None
+    out = {"look": lid, "state": s["state"], "film": s["film"], "version": s["version"], "current": now == s["version"]}
+    if s["state"] == "running":
+        return {**out, "say": "Looking at it. Ask again with this look's id: a short film takes under a minute, a long one several."}
+    if s["state"] == "failed":
+        return {**out, "code": s["code"], "say": looks.ENDED[s["code"]]}
+    errors = sum(p["severity"] == "error" for p in s["problems"])
+    return {**out, "problems": s["problems"], "more_problems": s["more_problems"], "frames": s["frames"],
+            "say": f"{len(s['frames'])} frame{'' if len(s['frames']) == 1 else 's'}, {errors} error{'' if errors == 1 else 's'} to fix and {len(s['problems']) - errors + s['more_problems']} smaller "
+                   "remarks. Look at the frames too: a remark may be fine as it is." + ("" if out["current"] else " The film has changed since this version.")}
+
+
+def _missing(d, view, spec):
+    return sorted({a[k] for (a, k), (b, j) in zip(_slots(view), _slots(spec)) if not os.path.isfile(os.path.join(d, b[j]))})
 
 
 def about(most):
@@ -684,7 +743,10 @@ def schemas():
                           "edits": {"type": "array", "items": {"type": "object"}, "description": "In order: {op: set, scene, set: {field: value}} (null removes a field), {op: retime, scene, dur}, "
                                     "{op: move, scene, before|after: id | to: n}, {op: add, scene: {id, type, dur, ...}, after}, {op: remove, scene}, {op: film, set: {title|format|profile|theme|motion|message: value}}"}},
                          ["film", "version", "edits"]),
-            "read": obj({"film": film})}
+            "read": obj({"film": film}),
+            "look": obj({"film": film, "version": {"type": "string", "description": "The version to look at: the film's own now"},
+                         "scenes": {"type": "array", "items": text, "maxItems": 12, "description": "Whose frames to send. Left out: every scene, or 12 spread over the film"},
+                         "look": {"type": "string", "description": "A look's id, alone: how it is going, and what it found"}})}
 
 
 def _only(call, needed, may=()):
@@ -695,7 +757,7 @@ def _only(call, needed, may=()):
 
 
 # ---------- one call ----------
-TOOLS = {"start": start, "write": write, "read": read}
+TOOLS = {"start": start, "write": write, "read": read, "look": look}
 
 
 def answer(tool, raw):

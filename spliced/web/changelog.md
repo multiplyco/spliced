@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Export a film as a GIF
 Export one film in several shapes
 Update a project's packages from the app
 What your AI may do is your choice
@@ -39,6 +40,12 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Export a film as a GIF
+2026-12-26
+*Export has a new choice, Format: MP4, or a GIF that plays by itself.*
+
+Pick GIF in the Export window for a page, a chat or an email. It loops without sound, in three sizes, and each says about how large the file will be, with a warning when it is too large for many places. A film that is already rendered becomes a GIF in seconds. It works for every shape you tick, and the files are under Versions.
 
 ## The Profile panel's names keep clear of their boxes
 2026-12-25

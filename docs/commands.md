@@ -86,5 +86,6 @@ spliced board find "typewriter"
 spliced board show "Launch"
 spliced film status launch
 spliced film render launch
+spliced film render launch --format gif
 spliced library --check
 ```

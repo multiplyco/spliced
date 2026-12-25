@@ -99,7 +99,7 @@ Opening a film with nothing to play shows how far it has come, read from its fil
 
 ```js
 SP.slot("film.export", (film) => ({
-  // sizes that can't be picked: by id, "720p", "1080p", "4k" or the film's own ("180p")
+  // sizes that can't be picked: by id, "720p", "1080p", "4k" or the film's own ("180p"), and a GIF's "360p", "480p", "720p"
   lock: { "4k": { reason: "On Pro", url: "https://example.com/plans", link: "See plans" } },
   // rows of cards under Resolution
   rows: [{ id: "watermark", label: "Watermark", options: [
@@ -113,7 +113,7 @@ SP.slot("film.export", (film) => ({
 
 A locked card has a lock; pointing at it or clicking it says `reason`, with the link when `url` is a web address. A row's first card that isn't locked is picked, unless one says `selected`. Row and option `id`s are letters, digits, `-` and `_`, up to 40.
 
-A locked size is locked for every shape ticked, and a row's choice goes with each of them. With a row there, the film is always rendered, and what was picked reaches `rendered()` as `info["export"]`: `{"resolution": "1080p", "options": {"watermark": "clean"}}`. A lock is what the person sees, not a guard: check in `rendered()` that the choice is theirs to make.
+A locked size is locked for every shape ticked and for both formats (`720p` is a size of a video and of a GIF), and a row's choice goes with each of them. With a row there, the film is always rendered, and what was picked reaches `rendered()` as `info["export"]`: `{"resolution": "1080p", "options": {"watermark": "clean"}}`. A lock is what the person sees, not a guard: check in `rendered()` that the choice is theirs to make.
 
 ## After each render
 
@@ -127,6 +127,8 @@ A locked size is locked for every shape ticked, and a row's choice goes with eac
 | `file`, `sidecar` | The video and its sidecar, as project paths |
 | `project` | The project's folder |
 | `batch`, `row` | For a HyperFrames `--batch` render: the folder's project path and the row the video was made from; `None` otherwise (and `version` is `None`) |
+
+A GIF is made from a finished video, so what a plug-in did to that video is in the GIF. `rendered()` is called for a video rendered to make one, and never for the GIF itself; a GIF made from a render there already is calls nothing. With a row in the sheet the film is always rendered first, and `info["export"]["resolution"]` is then `""`: the size picked is the GIF's, and the video is made in full.
 
 `info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `info["shape"]` is there when the video is the film in another shape than its own (`"tall"`, `"square"`, `"portrait"`, `"wide"`): one call for each. `path` is the video's absolute path. The plug-in may change the file: `with paths.beside(path, ".part.mp4") as new:` (`import paths`) gives it the name of a new file, in a folder of its own outside the project, and `paths.settle(new, path)` puts it in place, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and a film's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
 

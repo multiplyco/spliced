@@ -115,7 +115,7 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 
 ## Export
 
-**Export**, at the right end of the title row while a film is open, or <kbd>⌘E</kbd>, asks which shapes you want and which size: **720p**, **1080p** or **4K** where the film's size allows, and the film's own. The film's own shape and size are picked. Under them is how many files you get and how long the film is.
+**Export**, at the right end of the title row while a film is open, or <kbd>⌘E</kbd>, asks which shapes you want, which format (**MP4** or **GIF**) and which size: for a video **720p**, **1080p** or **4K** where the film's size allows, and the film's own. The film's own shape and size are picked, as an MP4. Under them is how many files you get and how long the film is.
 
 Press **Export** in the sheet to save the video. If the render on screen is already that size it is saved as it is; otherwise the whole film is rendered first, and the button in the title row shows how far it has come while you keep working. In the Mac app the file goes into your Downloads folder and is shown in Finder; in a browser it downloads. <kbd>Esc</kbd> closes the sheet.
 
@@ -128,6 +128,15 @@ Tick **Wide** (1920x1080), **Tall** (1080x1920), **Square** (1080x1080) or **Por
 - **Where they are**: under **Versions**, below the version each was made from, with **Save**. When the film changes they say **Out of date**; export again to bring them up to date. They are in the film's `renders/shapes/` folder.
 
 Portrait has no 4K: it is made in its own size.
+
+### A GIF
+
+Pick **GIF** under **Format** for a file that plays by itself, over and over, in a page, a chat or an email. It has no sound, and it is the whole film at 15 frames a second.
+
+- **Sizes**: **360p**, **480p** (picked for you) or **720p**, counted on the film's shorter side and never larger than the film. Each card says about how large the file will be, once Spliced has tried a few seconds of the film.
+- **Large files**: a GIF is far larger than a video of the same film. From about 15 MB the sheet warns you, because many places won't take one that large: pick a smaller size, or MP4. You can export it all the same.
+- **How it is made**: from a finished render, so it takes seconds when the film has one that is up to date. Otherwise the film is rendered first. Other shapes are rendered in turn, then made into GIFs.
+- **Where they are**: under **Versions**, below the version each was made from, with **Save**, and in the film's `renders/shapes/` folder.
 
 ### Sizes
 
@@ -150,7 +159,7 @@ Remotion films render at any of these sizes. A HyperFrames film renders larger o
 | <kbd>T</kbd> | Copy the exact time |
 | <kbd>M</kbd> | Sound on or off |
 | <kbd>F</kbd> | Full screen |
-| <kbd>⌘E</kbd> | Export: save the film as a file |
+| <kbd>⌘E</kbd> | Export: save the film as a video or a GIF |
 | <kbd>⌘J</kbd> | Show or hide the right column |
 | <kbd>=</kbd>, <kbd>-</kbd> and <kbd>0</kbd> | Zoom the tracks in, out, and back to the whole film |
 

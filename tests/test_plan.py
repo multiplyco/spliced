@@ -366,6 +366,78 @@ class Films(Asking):
         self.assertFalse(os.path.lexists(self.file("acme-launch")))
         self.assertTrue(self.ask("start", {"title": "Acme launch", "scenes": SCENES}, SPLICED_FILM_MAX_FILE_MB="2")["ok"])
 
+    # ---- a film from another one
+    def full(self):
+        """A film with everything in it: a picture from the library, one of its own, sound, and what a person left beside it."""
+        self.start(env={"SPLICED_FILM_OWNER": "user-a"})
+        with open(self.file("acme-launch", "assets", "mine.png"), "wb") as f:
+            f.write(b"mine")
+        with open(self.file("acme-launch", "music.mp3"), "wb") as f:
+            f.write(b"music")
+        plan = json.loads(self.text("acme-launch", "film.json"))
+        plan["scenes"].append({"id": "own", "type": "media", "dur": 2, "src": "assets/mine.png"})
+        plan["audio"] = [{"id": "music", "src": "music.mp3", "volume": 0.5}]
+        self.put(json.dumps(plan), "acme-launch", "film.json")
+        self.put(json.dumps({"beats": {"fast": {"status": "approved"}}}), "acme-launch", "review.json")
+        for name in ("hand.json", "notes.txt", "assets/not-named.png", "compositions/x.html", "renders/acme-launch-v1.mp4", "assets/library/other.png"):
+            os.makedirs(os.path.dirname(self.file("acme-launch", name)), exist_ok=True)
+            self.put("private", "acme-launch", name)
+        return self.ask("read", {"film": "acme-launch"})
+
+    def files(self, slug):
+        return {os.path.relpath(os.path.join(d, f), self.file(slug)) for d, _, fs in os.walk(self.file(slug)) for f in fs}
+
+    def test_a_film_from_another_is_whole_and_its_own(self):
+        was, before = self.full(), self.files("acme-launch")
+        bytes_before = self.text("acme-launch", "film.json")
+        os.remove(os.path.join(self.root, "library", "uploads", "fixture-look-f1x7u0.png"))   # (the film's own copy is what it shows)
+        got = self.ask("start", {"from": "acme-launch", "title": "Globex launch"}, SPLICED_FILM_OWNER="user-b")
+        self.assertTrue(got["ok"], (got, self.said))
+        self.assertEqual((got["film"], got["from"], got["missing"], got["scenes"]), ("globex-launch", "acme-launch", [], 5))
+        back = self.ask("read", {"film": "globex-launch"}, SPLICED_FILM_OWNER="user-b")
+        self.assertEqual((back["owner"], back["locked"], back["version"]), ("you", [], got["version"]))
+        self.assertEqual(back["plan"], {**was["plan"], "title": "Globex launch"}, "every name in the plan holds in the copy")
+        self.assertEqual(self.files("globex-launch"), {"film.json", "index.html", "owner.json", "music.mp3", "assets/mine.png", "assets/library/f1x7u0.png"})
+        self.assertIn("music.mp3", self.text("globex-launch", "index.html"))
+        self.assertTrue(self.ask("write", {"film": "globex-launch", "version": got["version"], "edits": [{"op": "retime", "scene": "fast", "dur": 4}]}, SPLICED_FILM_OWNER="user-b")["ok"])
+        self.assertEqual((self.files("acme-launch"), self.text("acme-launch", "film.json")), (before, bytes_before), "the first film is as it was")
+        self.assertEqual(self.ask("start", {"from": "acme-launch"})["film"], "acme-launch-2")
+
+    def test_a_film_that_isnt_a_plan_isnt_copied(self):
+        self.full()
+        out = os.path.join(os.path.dirname(self.root), "private.png")
+        with open(out, "w") as f:
+            f.write("private")
+        plan = json.loads(self.text("acme-launch", "film.json"))
+        os.remove(self.file("acme-launch", "assets", "mine.png"))
+        os.symlink(out, self.file("acme-launch", "assets", "mine.png"))
+        self.no(self.ask("start", {"from": "acme-launch"}), "outside_rules")
+        plan["scenes"][-1] = {"id": "own", "type": "html", "dur": 2, "src": "compositions/x.html"}
+        self.put(json.dumps(plan), "acme-launch", "film.json")
+        self.no(self.ask("start", {"from": "acme-launch"}), "outside_rules", ("scene_type", "own", "type"))
+        self.put("{", "acme-launch", "film.json")
+        self.no(self.ask("start", {"from": "acme-launch"}), "unreadable")
+        for name in ("none", "../acme-launch", "", 7, ["acme-launch"]):
+            self.no(self.ask("start", {"from": name}), "no_film")
+        for k, v in (("scenes", SCENES), ("format", "1080x1920"), ("audio", []), ("owner", "user-a")):
+            self.no(self.ask("start", {"from": "acme-launch", k: v}), "bad_call", ("unknown_field", None, k))
+        self.assertEqual(os.listdir(self.file()), ["acme-launch"])
+
+    def test_a_copy_is_held_to_the_same_limits(self):
+        self.full()
+        with open(self.file("acme-launch", "music.mp3"), "ab") as f:
+            f.truncate(2 << 20)
+        got = self.ask("start", {"from": "acme-launch"}, SPLICED_FILM_MAX_FILE_MB="1")
+        self.no(got, "problems")
+        self.assertEqual([(p["code"], p["most"]) for p in got["problems"]], [("too_big", 1)])
+        self.assertRegex(got["problems"][0]["media"], r"^own/[0-9a-f]{10}$")
+        self.no(self.ask("start", {"from": "acme-launch"}, SPLICED_FILM_MAX_FILMS="1"), "too_many_films")
+        self.no(self.ask("start", {"from": "acme-launch"}, SPLICED_FILM_MAX_SCENES="2"), "outside_rules")
+        self.no(self.ask("start", {"from": "acme-launch", "title": "x" * 101}), "problems", ("too_long", None, "title"))
+        self.assertEqual(os.listdir(self.file()), ["acme-launch"])
+        self.no(self.broken("real = paths.copy\ndef copy(src, dst):\n    if dst.endswith('mp3'): raise OSError(errno.ENOSPC, 'full')\n    real(src, dst)\npaths.copy = copy", "start", {"from": "acme-launch"}), "no_room")
+        self.assertEqual(os.listdir(self.file()), ["acme-launch"], "nothing is left of a copy that stopped")
+
     # ---- the saved plan, after the older tools
     def test_a_plan_film_edit_changed_is_looked_at_again(self):
         self.start()

@@ -44,7 +44,7 @@ Collections: gather scenes into mood boards
 2026-12-25
 *An AI connected to Spliced can start a film from ready-made scenes, change it and read it back.*
 
-Three new tools, `film_start`, `film_write` and `film_plan`, let your AI put a film together from titles, lists, numbers, charts and pictures from your library, with no code. If you change the film while it works, its next change is refused until it has read yours, and a scene you locked stays as it is. Films you have work as before.
+Three new tools, `film_start`, `film_write` and `film_plan`, let your AI put a film together from titles, lists, numbers, charts and pictures from your library, with no code. If you change the film while it works, its next change is refused until it has read yours, and a scene you locked stays as it is. It can also start from a copy of a film you have, and leave that one alone. Films you have work as before.
 
 ## Typing never replaces words your AI just wrote
 2026-12-25

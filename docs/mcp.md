@@ -52,7 +52,7 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 | `film_status` | A film beat by beat: each beat's window, status, references and open notes, and its renders |
 | `film_compile` | Build a HyperFrames film from its `film.json`; with no film, the scene types and moves it can use |
 | `film_edit` | Change a `film.json` film in small steps (set, retime, move, add, remove), all or none, then rebuild it. A locked scene is refused until you say yes |
-| `film_start` | Start a film from [ready-made scenes the agent writes](#a-film-from-a-plan) |
+| `film_start` | Start a film from [ready-made scenes the agent writes](#a-film-from-a-plan), or as a copy of another |
 | `film_write` | Change that film's plan, all the edits or none, and only if nobody changed it since the agent read it |
 | `film_plan` | Read a film's plan back, with its version. With no film: the scene types, their fields and the limits |
 | `film_check` | HyperFrames' check of a film, cut to what to fix, each with its scene; with `shapes`, also whether a film written as code fits every shape |
@@ -77,6 +77,7 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 
 - **Scenes are ready-made**: title, text, stat, list, quote, media, split, device, logo, compare, chart and endcard. A field that isn't on the list is refused, not ignored, and `problems` names the scene, the field and why.
 - **Pictures and clips are named, not sent**: `uploads/<id>`, from the project's library. Spliced copies them into the film. Web addresses and markup are refused; a site's name as words on the screen (`acme.example`) is fine. So are all letters and emoji, but not characters nobody can see, such as zero-width ones: an emoji joined from several counts as one of those.
+- **A film can start from another one.** `film_start` with `from` and a film's name makes a copy: its plan, and the pictures, clips and sound the plan names. A `title` may be given with it. Locks, notes and renders stay with the first film, which isn't changed. When owners are set, the copy belongs to whoever asked for it, whoever's the first one is.
 - **A version guards every change.** The agent names the version it read. If you, or another session, changed the film meanwhile, the answer is `moved_on` with the version now, and nothing is written.
 - **A scene you locked stays as it is.** The answer is `locked`: you unlock it in the app.
 - A film with a scene written as code is left alone (`outside_rules`). `film_edit` works on it as before.
@@ -95,7 +96,7 @@ A program that runs Spliced can set these in its environment:
 | `SPLICED_FILM_MAX_SCENES` | The most scenes in a plan (60) |
 | `SPLICED_FILM_MAX_SECONDS` | The longest film, in seconds (600) |
 | `SPLICED_FILM_MAX_FILMS` | How many films the project may have before `film_start` is refused (no limit) |
-| `SPLICED_FILM_MAX_FILE_MB` | The biggest picture or clip copied from the library into a film, in MB (no limit) |
+| `SPLICED_FILM_MAX_FILE_MB` | The biggest picture, clip or sound copied into a film, in MB (no limit) |
 
 The owner and these limits hold for `film_start`, `film_write` and `film_plan` only. The other tools and commands that change a film (`film_edit`, `film_compile`, `film_render`, `spliced film` and the app) don't ask whose it is. A program that sets an owner offers its callers these three, and keeps the others, and the project's files, to those who may change every film. To give an owner to a film that has none, see [Hosted mode](plugins.md#hosted-mode).
 

@@ -11,7 +11,7 @@ here, args = os.path.dirname(os.path.abspath(__file__)), sys.argv[1:]
 page = open("index.html").read()
 with open(os.path.join(here, "asked.jsonl"), "a") as f:
     f.write(json.dumps({"args": args, "page": page, "files": sorted(os.path.relpath(os.path.join(d, n)) for d, _, ns in os.walk(".") for n in ns), "cwd": os.getcwd(),
-                        "node": os.environ.get("NODE_OPTIONS", ""), "hosts": os.environ.get("SPLICED_PAGE_HOSTS")}) + "\n")
+                        "node": os.environ.get("NODE_OPTIONS", ""), "hosts": os.environ.get("SPLICED_PAGE_HOSTS"), "alone": os.environ.get("HYPERFRAMES_NO_WARM_CHECK")}) + "\n")
 if os.path.exists(os.path.join(here, "slow")):
     time.sleep(60)
 if os.path.exists(os.path.join(here, "broken")):
@@ -33,7 +33,7 @@ FOUND = {"ok": False, "layout": {"findings": [
     "lint": {"findings": [{"code": "nested_structure_needs_subcomposition", "severity": "warning", "time": 0}, {"code": "/secret/place", "severity": "error"}, {"code": "audio_none", "severity": "info", "time": 0, "selector": "[data-composition-id]"}]}}
 
 
-class Look(test_plan.Plan):
+class Look(test_plan.Asking):
     def setUp(self):
         super().setUp()
         self.bin = os.path.dirname(self.root)
@@ -144,6 +144,7 @@ class Look(test_plan.Plan):
         usual = self.asked()[-1]
         self.assertIn("https://fonts.googleapis.com/css2", usual["page"])
         self.assertEqual((usual["node"], usual["hosts"]), ("", None))
+        self.assertEqual(usual["alone"], "1", "nothing of HyperFrames goes on running after a look")
         got = self.look(call, SPLICED_PAGE_ADDRESSES="https://cdn.jsdelivr.net/npm/gsap@3.14.2/")
         self.assertEqual(got["problems"][0], {"code": "typeface_not_here", "severity": "warning", "typeface": "Inter"})
         run = self.asked()[-1]
@@ -232,11 +233,6 @@ class Look(test_plan.Plan):
         self.assertEqual([c["type"] for c in got["content"]], ["text"] + ["image"] * 4)
         self.assertEqual([(f["picture"], "jpeg" in f) for f in got["structuredContent"]["frames"]], [(n, False) for n in range(4)])
         self.assertEqual(json.loads(got["content"][0]["text"]), got["structuredContent"])
-
-
-for name in [n for n in dir(test_plan.Plan) if n.startswith("test_")]:   # (the plan's own tests run in test_plan.py)
-    setattr(Look, name, None)
-del name
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 """A film directed from a plan (spliced/plan.py): `spliced plan start|write|read`, and the MCP tools that are those commands."""
-import concurrent.futures, copy, json, os, subprocess, sys, unittest
+import concurrent.futures, copy, json, os, subprocess, sys, time, unittest
 
 import support
 
@@ -9,7 +9,9 @@ SCENES = [{"id": "open", "type": "title", "dur": 3, "title": "Checkout, *done*",
           {"id": "end", "type": "endcard", "dur": 3, "cta": "Start free", "url": "acme.example"}]
 
 
-class Plan(unittest.TestCase):
+class Asking(unittest.TestCase):
+    """A project, and how a tool is asked in it."""
+
     def setUp(self):
         self.root = support.project(self)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
@@ -48,6 +50,22 @@ class Plan(unittest.TestCase):
         with open(self.file(*names), "w", encoding="utf-8") as f:
             f.write(text)
 
+    def python(self, code, *args, **env):
+        """Python that has Spliced's modules and this project: what a program that hosts Spliced runs, or a tool with something in it broken."""
+        r = subprocess.run([sys.executable, "-c", "import errno, json, os, sys\nimport film, hf, paths, plan\n" + code, *args], capture_output=True, text=True, timeout=60,
+                           env={**self.env, "SPLICED_PROJECT": self.root, "PYTHONPATH": support.TOOLS, **env})
+        self.said = r.stderr
+        return r
+
+    def broken(self, how, tool, call):
+        """A call's answer with one thing in the engine broken (`how`)."""
+        r = self.python(how + "\nprint(json.dumps(plan.answer(sys.argv[1], sys.argv[2].encode())))", tool, json.dumps(call))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn(self.root, r.stdout)
+        return json.loads(r.stdout)
+
+
+class Plan(Asking):
     # ---- start, read, write
     def test_a_film_is_started_read_back_and_changed(self):
         got = self.start()
@@ -154,7 +172,8 @@ class Plan(unittest.TestCase):
         v = self.start(env=a)["version"]
         write = {"film": "acme-launch", "version": v, "edits": [{"op": "retime", "scene": "open", "dur": 4}]}
         self.no(self.ask("write", write, **b), "not_yours")
-        self.assertFalse(self.ask("read", {"film": "acme-launch"}, **b)["yours"])
+        got = self.ask("read", {"film": "acme-launch"}, **b)
+        self.assertEqual((got["yours"], got["owner"]), (False, "other"))
         self.assertTrue(self.ask("read", {"film": "acme-launch"}, **a)["yours"])
         self.assertTrue(self.ask("write", write, **a)["ok"])
         v = self.start()["version"]
@@ -236,6 +255,262 @@ class Plan(unittest.TestCase):
             self.assertEqual(json.loads(g["content"][0]["text"]), g["structuredContent"])
         self.assertEqual(got[3]["structuredContent"]["code"], "moved_on")
         self.assertIn("endcard", got[2]["structuredContent"]["scene_types"])
+
+
+class Films(Asking):
+    """What keeps a film whole: its files, its version, its owner, and an answer that is true when something goes wrong."""
+
+    def edit(self, version, *edits, film="acme-launch"):
+        return {"film": film, "version": version, "edits": list(edits) or [{"op": "set", "scene": "open", "set": {"title": "Globex"}}]}
+
+    def test_a_hundred_edits_and_no_more(self):
+        v = self.start()["version"]
+        e = {"op": "retime", "scene": "open", "dur": 4}
+        self.no(self.ask("write", self.edit(v, *[e] * 101)), "bad_call", ("too_many", None, "edits"))
+        self.assertTrue(self.ask("write", self.edit(v, *[e] * 100))["ok"])
+
+    def test_a_library_file_that_leads_out_isnt_copied(self):
+        out = os.path.join(os.path.dirname(self.root), "private.png")
+        up = os.path.join(self.root, "library", "uploads", "fixture-look-f1x7u0.png")
+        os.rename(up, out)
+        os.symlink(out, up)
+        self.assertEqual(self.start()["missing"], ["uploads/f1x7u0"])
+        self.assertFalse(os.path.lexists(self.file("acme-launch", "assets", "library", "f1x7u0.png")))
+
+    def test_a_film_that_leads_out_of_the_project_is_left_alone(self):
+        v = self.start()["version"]
+        out = os.path.join(os.path.dirname(self.root), "elsewhere")
+        os.rename(self.file("acme-launch"), out)
+        os.symlink(out, self.file("acme-launch"))
+        self.no(self.ask("read", {"film": "acme-launch"}), "outside_rules", ("leads_out", None, None))
+        self.no(self.ask("write", self.edit(v)), "outside_rules", ("leads_out", None, None))
+
+    def test_a_folder_in_the_film_that_leads_out_is_said(self):
+        v = self.ask("start", {"title": "Acme launch", "scenes": SCENES[:2]})["version"]
+        out = os.path.join(os.path.dirname(self.root), "elsewhere")
+        os.mkdir(out)
+        os.symlink(out, self.file("acme-launch", "assets"))
+        self.no(self.ask("write", self.edit(v, {"op": "add", "scene": SCENES[2]})), "outside_rules", ("leads_out", None, None))
+        self.assertEqual(os.listdir(out), [])
+
+    def test_a_folder_is_claimed_in_one_step(self):
+        os.makedirs(self.file("acme-launch"))   # another call's, made after this one looked
+        self.put("theirs", "acme-launch", "note.txt")
+        got = self.broken("real = os.path.lexists\nos.path.lexists = lambda p: False if str(p).endswith('acme-launch') else real(p)", "start", {"title": "Acme launch", "scenes": SCENES[:1]})
+        self.assertEqual(got.get("film"), "acme-launch-2", got)
+        self.assertEqual(os.listdir(self.file("acme-launch")), ["note.txt"])
+
+    def test_a_locked_scenes_name_stays_the_persons(self):
+        v = self.start()["version"]
+        self.put(json.dumps({"beats": {"gone": {"status": "approved"}}}), "acme-launch", "review.json")
+        self.no(self.ask("write", self.edit(v, {"op": "add", "scene": {"id": "gone", "type": "title", "dur": 2, "title": "Hi"}})), "locked")
+        self.no(self.ask("write", self.edit(v, {"op": "set", "scene": "open", "set": {"id": "gone"}})), "problems", ("id_taken", None, "set"))
+
+    # ---- when something goes wrong
+    BREAK = "def _compile(*a): raise RuntimeError('/private/place and what a program said')\nplan._compile = _compile"
+
+    def test_a_start_that_fails_leaves_nothing_and_says_nothing_private(self):
+        got = self.broken(self.BREAK, "start", {"title": "Acme launch", "scenes": SCENES})
+        self.assertEqual(got, {"ok": False, "code": "failed", "say": "Something went wrong here, and nothing was changed."})
+        self.assertIn("/private/place", self.said, "whoever runs it is told")
+        self.assertFalse(os.path.lexists(self.file("acme-launch")))
+
+    def test_a_write_that_fails_puts_back_every_byte(self):
+        self.start()
+        self.put(json.dumps(json.loads(self.text("acme-launch", "film.json")), indent=7), "acme-launch", "film.json")   # (as a person's editor saved it)
+        was, page, v = self.text("acme-launch", "film.json"), self.text("acme-launch", "index.html"), self.ask("read", {"film": "acme-launch"})["version"]
+        self.no(self.broken(self.BREAK, "write", self.edit(v)), "failed")
+        self.assertEqual((self.text("acme-launch", "film.json"), self.text("acme-launch", "index.html")), (was, page))
+        self.assertEqual(self.ask("read", {"film": "acme-launch"})["version"], v)
+
+    def test_a_write_that_cant_be_put_back_says_what_changed(self):
+        v = self.start()["version"]
+        got = self.broken(self.BREAK + "\nreal = paths.writing\ndef writing(p, *a, **k):\n    if a == ('wb',): raise OSError(errno.ENOSPC, 'full')\n    return real(p, *a, **k)\npaths.writing = writing", "write", self.edit(v))
+        self.no(got, "page_behind")
+        self.assertEqual(self.ask("read", {"film": "acme-launch"})["version"], got["version"])
+        self.assertNotIn("Globex", self.text("acme-launch", "index.html"))
+        self.assertTrue(self.ask("write", self.edit(got["version"]))["ok"])
+        self.assertIn("Globex", self.text("acme-launch", "index.html"))
+
+    def test_a_page_older_than_its_plan_is_made_again(self):
+        v = self.start()["version"]
+        r = self.python("plan._compile = lambda *a: os._exit(9)\nplan.answer('write', sys.argv[1].encode())", json.dumps(self.edit(v)))
+        self.assertEqual(r.returncode, 9, r.stderr)   # (stopped between the plan and its page)
+        self.assertNotIn("Globex", self.text("acme-launch", "index.html"))
+        got = self.ask("write", self.edit(self.ask("read", {"film": "acme-launch"})["version"]))
+        self.assertTrue(got["ok"], got)
+        self.assertIn("Globex", self.text("acme-launch", "index.html"))
+
+    def test_a_full_disk_is_said(self):
+        for how in ("OSError(errno.ENOSPC, 'x')", "sys.modules['writefile'].Full('x')"):
+            got = self.broken(f"def copy(*a): raise {how}\npaths.copy = copy", "start", {"title": "Acme launch", "scenes": SCENES})
+            self.no(got, "no_room")
+            self.assertFalse(os.path.lexists(self.file("acme-launch")))
+
+    # ---- the limits a program that runs Spliced may set
+    def test_how_many_films_there_may_be(self):
+        most = len(json.loads(self.python("print(json.dumps(film.slugs()))").stdout)) + 2
+        slow = "import time\nreal = film.slugs\ndef slugs():\n    got = real()\n    time.sleep(0.4)\n    return got\nfilm.slugs = slugs"   # (each has counted before the next is there)
+        ask = lambda _: self.broken(f"os.environ['SPLICED_FILM_MAX_FILMS'] = '{most}'\n{slow}", "start", {"title": "Acme launch", "scenes": SCENES[:1]})
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            got = list(pool.map(ask, range(4)))
+        self.assertEqual(sorted(g.get("code", "started") for g in got), ["started", "started", "too_many_films", "too_many_films"])
+        self.assertEqual(len(os.listdir(self.file())), 2)
+
+    def test_how_big_a_file_copied_in_may_be(self):
+        with open(os.path.join(self.root, "library", "uploads", "fixture-look-f1x7u0.png"), "ab") as f:
+            f.truncate(2 << 20)
+        got = self.ask("start", {"title": "Acme launch", "scenes": SCENES}, SPLICED_FILM_MAX_FILE_MB="1")
+        self.no(got, "problems")
+        self.assertEqual(got["problems"], [{"code": "too_big", "media": "uploads/f1x7u0", "most": 1}])
+        self.assertFalse(os.path.lexists(self.file("acme-launch")))
+        self.assertTrue(self.ask("start", {"title": "Acme launch", "scenes": SCENES}, SPLICED_FILM_MAX_FILE_MB="2")["ok"])
+
+    # ---- the saved plan, after the older tools
+    def test_a_plan_film_edit_changed_is_looked_at_again(self):
+        self.start()
+        self.put("<template></template>", "acme-launch", "mine.html")
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "film", "edit", "acme-launch",
+                            json.dumps({"op": "add", "scene": {"id": "mine", "type": "html", "dur": 2, "src": "mine.html"}})], env=self.env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        got = self.ask("read", {"film": "acme-launch"})
+        self.no(got, "outside_rules", ("scene_type", "mine", "type"))
+        was = self.text("acme-launch", "film.json")
+        self.no(self.ask("write", self.edit(got["version"])), "outside_rules")
+        self.no(self.ask("write", self.edit(got["version"], {"op": "remove", "scene": "mine"})), "outside_rules")
+        self.assertEqual(self.text("acme-launch", "film.json"), was)
+
+    # ---- an owner for a film that has none
+    def test_a_host_gives_a_film_its_owner(self):
+        a, b = {"SPLICED_FILM_OWNER": "user-a"}, {"SPLICED_FILM_OWNER": "user-b"}
+        v = self.start()["version"]
+        for env in (a, b):
+            got = self.ask("read", {"film": "acme-launch"}, **env)
+            self.assertEqual((got["yours"], got["owner"]), (False, "none"))
+            got = self.ask("write", self.edit(v), **env)
+            self.no(got, "not_yours")
+            self.assertEqual(got["owner"], "none")
+        self.assertEqual(self.python("plan.give('acme-launch', 'user-a')").returncode, 0, self.said)
+        self.assertEqual(self.ask("read", {"film": "acme-launch"}, **a)["owner"], "you")
+        got = self.ask("write", self.edit(v), **b)
+        self.no(got, "not_yours")
+        self.assertEqual(got["owner"], "other")
+        self.assertNotIn("user-a", json.dumps(got))
+        self.assertTrue(self.ask("write", self.edit(v), **a)["ok"])
+        self.put("{", "acme-launch", "owner.json")
+        self.assertEqual(self.ask("read", {"film": "acme-launch"}, **a)["owner"], "other", "one that can't be read is nobody's to take")
+        for film, who in (("acme-launch", ""), ("acme-launch", "a b"), ("acme-launch", None), ("none", "user-a"), ("../x", "user-a")):
+            self.assertIn("ValueError", self.python("plan.give(*json.loads(sys.argv[1]))", json.dumps([film, who])).stderr)
+
+    def test_no_call_gives_a_film_an_owner(self):
+        import plan
+        v = self.start()["version"]
+        a = {"SPLICED_FILM_OWNER": "user-a"}
+        for k in ("owner", "give", "who", "SPLICED_FILM_OWNER"):
+            self.no(self.ask("start", {"title": "T", "scenes": SCENES[:1], k: "user-a"}, **a), "bad_call", ("unknown_field", None, k))
+            self.no(self.ask("read", {"film": "acme-launch", k: "user-a"}, **a), "bad_call", ("unknown_field", None, k))
+            self.no(self.ask("write", {**self.edit(v), k: "user-a"}, **a), "bad_call", ("unknown_field", None, k))
+            self.no(self.ask("write", self.edit(v, {"op": "film", "set": {k: "user-a"}})), "problems", ("unknown_field", None, k))
+            self.no(self.ask("write", self.edit(v, {"op": "set", "scene": "open", "set": {k: "user-a"}})), "problems", ("unknown_field", "open", k))
+        for args in (["give", "acme-launch", "user-a"], ["give"], ["read", "--owner", "user-a"]):
+            r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "plan", *args], input=b"{}", env=self.env, capture_output=True)
+            self.assertEqual(r.returncode, 2)
+        self.assertFalse(os.path.lexists(self.file("acme-launch", "owner.json")))
+        self.assertNotIn("give", plan.TOOLS)
+        self.assertNotIn("owner", json.dumps({t: s["properties"] for t, s in plan.schemas().items()}))
+        for name in os.listdir(support.TOOLS):   # nothing of Spliced's own calls it: it is there for a program that hosts Spliced
+            if name.endswith(".py"):
+                with open(os.path.join(support.TOOLS, name), encoding="utf-8") as f:
+                    self.assertNotIn("plan.give", f.read(), name)
+
+
+class Listed(unittest.TestCase):
+    """The list itself (plan.problems_in), asked directly: every field, and every kind of text in it."""
+    MOST = {"scenes": 60, "seconds": 600}
+
+    def setUp(self):
+        import plan
+        self.plan = plan
+
+    def problems(self, view, audio=False):
+        kinds = {"uploads/p": "picture", "uploads/v": "video", "own/s": "sound"}
+        return self.plan.problems_in({"title": "T", "scenes": [{"id": "a", "type": "title", "dur": 2, "title": "Hi"}], **view}, kinds.get, self.MOST, audio)
+
+    def texts(self):
+        """(the scene, field and most letters of a text, the plan with `v` there), for every place in a plan that takes words."""
+        S = self.plan.hf.SCENES
+        yield None, "title", self.plan.MOST_TITLE, lambda v: {"title": v}
+        yield None, "message", self.plan.MOST_NOTE, lambda v: {"message": v}
+        yield "a", "note", self.plan.MOST_NOTE, lambda v: {"scenes": [{"id": "a", "type": "title", "dur": 2, "title": "Hi", "note": v}]}
+        full = {"text": "x", "para": "x", "number": 1, "media": "uploads/p", "list": ["x"], "bars": [{"label": "x", "value": 1}], "ui": {"title": "x"}}
+        for t in self.plan.SCENES:
+            fields = {f.rstrip("*"): (k, lim) for f, (k, lim) in S[t]["fields"].items()}
+            whole = {"id": "a", "type": t, "dur": 2, **{f: full[k] if k != "choice" else lim[0] for f, (k, lim) in fields.items()}}
+            self.assertEqual(self.problems({"scenes": [whole]}), [])
+            for f, (k, lim) in fields.items():
+                at = lambda put, whole=whole, f=f: lambda v: {"scenes": [{**whole, f: put(v)}]}
+                if k in ("text", "para"):
+                    yield "a", f, lim, at(lambda v: v)
+                elif k == "list":
+                    yield "a", f, 60, at(lambda v: ["x", v])
+                elif k == "bars":
+                    yield "a", f + ".label", 24, at(lambda v: [{"label": v, "value": 1}])
+                elif k == "ui":
+                    for x in ("title", "button", "note"):
+                        yield "a", "ui." + x, 40, at(lambda v, x=x: {x: v})
+                    yield "a", "ui.rows", 40, at(lambda v: {"rows": [["x", v]]})
+                    yield "a", "ui.total", 40, at(lambda v: {"total": [v, "x"]})
+
+    def test_every_text_is_held_to_the_list(self):
+        places = list(self.texts())
+        self.assertGreater(len(places), 30)
+        for scene, field, most, view in places:
+            for text, code in (("https://x", "address"), ("a <b>b", "markup"), ("{{x}}", "variable"), ("a\u0007b", "characters"), ("a\u200bb", "characters"), ("a\u202eb", "characters")):
+                with self.subTest(field=field, text=text):
+                    got = [p for p in self.problems(view(text)) if p["code"] != "too_long"]   # (some places take six letters)
+                    self.assertEqual(got, [{"code": code, **({"scene": scene} if scene else {}), "field": field}])
+            for text in ("x" * (most + 1), "https://" * most):   # past three times its length nothing but the length is looked at
+                self.assertEqual([p["code"] for p in self.problems(view(text)) if (p.get("scene"), p["field"]) == (scene, field)], ["too_long"], (field, text[:9]))
+
+    def test_no_text_takes_long(self):
+        n = self.plan.MOST_CALL
+        texts = [(p * n)[:n] for p in ("a", "a.", "a:", "/", "//", " /", "*", "*a", "[", "[a", "{{", "{{a", "<", "&", "&a", "data", "https", "\u200b", "\ufdfa", "\n", "\\")]
+        slowest = 0
+        for scene, field, most, view in self.texts():
+            for v in texts:
+                t = time.process_time()
+                self.assertTrue(self.problems(view(v)))
+                slowest = max(slowest, time.process_time() - t)
+        self.assertLess(slowest, 0.5, "a whole call's worth of text in one field")
+        for v in texts:   # and the look for an address is one pass by itself, whatever is asked before it
+            t = time.process_time()
+            self.plan.address(v)
+            self.assertLess(time.process_time() - t, 5, ascii(v[:4]))
+
+    def test_an_address_however_it_is_written(self):
+        for v in ("https://x", "HTTP://X", "x://y", "//host", "(//host", "see//host", "\\\\host", "\\/host", "https:/x", "https:\\x", "data:,hi", "DATA:text/html,hi", "javascript:x", "java\nscript:x", "mailto:a@b.example",
+                  "blob:x", "ht\u200btps:x", "/\u200d/host", "h\u00adttps://x", "\uff48ttps\uff1a\uff0f\uff0fx", "https&colon;x", "&#47;&#47;host", "&#x2f;/host", "\u2215\u2215host", "file:///x", "C:\\x"):
+            self.assertTrue(self.plan.address(v), ascii(v))
+        for v in ("acme.example", "www.acme.example/pricing", "acme.example:8080", "16:9", "9:30", "24/7", "and/or", "km/h", "Design // Build", "Note: this", "Big data: sales", "re:Invent", "Q4:2026", "AT&T", "50%", "// 01", "\u00bd", "\u4ef7\u683c\uff1a\u4f4e"):
+            self.assertFalse(self.plan.address(v), ascii(v))
+
+    def test_characters_nobody_sees(self):
+        for c in "\u0000\u0009\u001b\u007f\u0085\u00ad\u034f\u061c\u115f\u200b\u200c\u200d\u200e\u200f\u2028\u2029\u202a\u202e\u2060\u2066\u2069\u3164\ufeff\ufff9\U000e0041":
+            for view in (lambda v: {"title": v}, lambda v: {"message": v}):
+                self.assertEqual([p["code"] for p in self.problems(view(f"a{c}b"))], ["characters"], ascii(c))
+        self.assertEqual([p["code"] for p in self.problems({"title": "a\nb"})], ["characters"])
+        self.assertEqual(self.problems({"message": "a\nb", "title": "\u00c5r 1 \u2764\ufe0f \u65e5\u672c \u0645\u0631\u062d\u0628\u0627"}), [])
+
+    def test_a_file_of_the_wrong_kind(self):
+        for scene, field, code in (({"type": "logo", "src": "uploads/v"}, "src", "media_kind"), ({"type": "endcard", "title": "x", "logo": "uploads/v"}, "logo", "media_kind"), ({"type": "media", "src": "own/s"}, "src", "media_kind"),
+                                   ({"type": "title", "title": "x", "bg": "uploads/v"}, "bg", "media_kind"), ({"type": "media", "src": "uploads/x"}, "src", "media")):
+            got = self.problems({"scenes": [{"id": "a", "dur": 2, **scene}]})
+            self.assertEqual([(p["code"], p["field"]) for p in got], [(code, field)])
+        self.assertEqual([(p["code"], p["field"]) for p in self.problems({"audio": [{"id": "m", "src": "uploads/p"}]}, audio=True)], [("media_kind", "audio.src")])
+
+    def test_unknown_fields_further_in(self):
+        for scene, field in (({"type": "device", "ui": {"title": "x", "html": "x"}}, "ui.html"), ({"type": "chart", "bars": [{"label": "x", "value": 1, "href": "x"}]}, "bars.href")):
+            self.assertEqual(self.problems({"scenes": [{"id": "a", "dur": 2, **scene}]}), [{"code": "unknown_field", "scene": "a", "field": field}])
 
 
 if __name__ == "__main__":

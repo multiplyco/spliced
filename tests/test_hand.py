@@ -110,6 +110,16 @@ class Hand(unittest.TestCase):
         self.refused("has changed since", lambda: self.words("less", "label", "mine", was="less time"), stale=True)
         self.refused("has changed since", lambda: hand.change("planned", {"scene": "less", "dur": 5, "was": 3}), stale=True)
 
+    def test_a_change_says_what_it_left_as_the_next_one_must_ask_for_it(self):
+        left = self.words("less", "label", "  mine\n now ")["now"]
+        self.assertEqual(left, self.scene("less")["label"])
+        self.words("less", "label", "mine again", was=left)
+        self.assertEqual(self.scene("less")["label"], "mine again")
+        left = hand.change("planned", {"scene": "less", "dur": 5.004, "was": 4})["now"]
+        hand.change("planned", {"scene": "less", "dur": 6, "was": left})
+        self.assertEqual(self.scene("less")["dur"], 6)
+        self.assertEqual(self.words("open", "subtitle", "")["now"], "")
+
     def test_a_locked_scene_and_one_in_code_stay_as_they_are(self):
         self.lasts("less", 5)
         film.update_beat("planned", "less", {"status": "approved"})

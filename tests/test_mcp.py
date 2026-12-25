@@ -109,6 +109,13 @@ class Mcp(unittest.TestCase):
         self.assertTrue(tools["reference_add"]["annotations"]["openWorldHint"])
         self.assertFalse(tools["library_search"]["annotations"]["openWorldHint"])
 
+    def test_a_line_nested_without_end_is_refused_and_the_server_lives(self):
+        for line in ("[" * 200000, '{"a":' * 200000, "[" * 200000 + "]" * 200000, '{"jsonrpc": "2.0", "id": 1, "method": "ping", "params": ' + "[" * 900 + "]" * 900 + "}", '"' + '\\"' * 200000):
+            self.p.stdin.write(line + "\n")
+            self.p.stdin.flush()
+            self.assertEqual(json.loads(self.p.stdout.readline())["error"]["code"], -32700)
+        self.assertEqual(self.call("ping", {"words": "[" * 500 + '\\"' + "{" * 500})["result"], {}, "brackets in a text are words")
+
     def test_what_is_not_a_request_gets_a_protocol_error_and_the_server_lives(self):
         self.assertEqual(self.call("frobnicate")["error"]["code"], -32601)
         self.assertEqual(self.call("tools/call", {"name": "nope", "arguments": {}})["error"]["code"], -32602)

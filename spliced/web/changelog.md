@@ -52,6 +52,12 @@ When your AI writes a film from a plan, `film_look` gives it a picture of each s
 
 Three new tools, `film_start`, `film_write` and `film_plan`, let your AI put a film together from titles, lists, numbers, charts and pictures from your library, with no code. If you change the film while it works, its next change is refused until it has read yours, and a scene you locked stays as it is. Films you have work as before.
 
+## Typing never replaces words your AI just wrote
+2026-12-25
+*Your AI changing the same words or length as you type no longer goes unseen.*
+
+When your AI changed a scene's words at the very moment you were typing over them, your typing could take their place without a word. Your AI's words stay in the film now, and the box says they have changed, for as long as you stay in it. Click outside the box, look, and change them again if you still want to. The same goes for a scene's length. **Esc** now always puts back what the film has.
+
 ## A limit you turn back on really stops what ran without it
 2026-12-25
 *An AI session that doesn't end when it is asked to is ended for good a few seconds later.*

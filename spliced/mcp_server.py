@@ -924,6 +924,15 @@ def handle(msg):
     return None if mid is None else {"jsonrpc": "2.0", "id": mid, "result": result}
 
 
+def _nested(line):
+    """How deep the JSON in a line goes, counted without reading it as JSON: its strings taken out, then its brackets."""
+    deep = most = 0
+    for c in re.findall(r"[\[\]{}]", re.sub(r'"[^"]*"', "", re.sub(r"\\.", "", line))):
+        deep += 1 if c in "[{" else -1
+        most = max(most, deep)
+    return most
+
+
 def main():
     out = sys.stdout
     sys.stdout = sys.stderr  # nothing but protocol messages may reach the real stdout
@@ -931,9 +940,11 @@ def main():
         if not line.strip():
             continue
         try:
+            if _nested(line) > 100:
+                raise ValueError
             reply = handle(json.loads(line))
         except ValueError:
-            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "that line is not JSON"}}
+            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "that line is not JSON, or is nested too deep"}}
         if reply is not None:
             out.write(json.dumps(reply, ensure_ascii=False) + "\n")
             out.flush()

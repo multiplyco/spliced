@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## The Profile panel's names keep clear of their boxes
+2026-12-25
+*In a narrow window, a colour's or a typeface's name no longer runs into the box beside it.*
+
+When the window was small, names like Headlines and Background ran up against their boxes in a film's Profile panel. The boxes are a little narrower there now, so every name has its room.
+
 ## Your AI can finish the film it wrote
 2026-12-25
 *A new tool renders a film made from a plan, and says how far it is.*

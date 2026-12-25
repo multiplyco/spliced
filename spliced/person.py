@@ -29,11 +29,12 @@ RUNS = re.compile(r"(node|nodejs|bun|deno|npx|python[\d.]*|uv|sh|bash|zsh|env)(\
 
 
 WAIT = 5   # seconds for ps and lsof to answer
+PROC = "/proc"
 UNTOLD = "Spliced couldn't tell that this came from your own browser on this computer, so nothing was changed. Try again, or in another browser"
 
 
 def _ps(*a):
-    return subprocess.run(["ps", *a], capture_output=True, text=True, timeout=WAIT, env={**os.environ, "LC_ALL": "C"}).stdout
+    return subprocess.run(["ps", *a], capture_output=True, text=True, timeout=WAIT, env={**os.environ, "LC_ALL": "C"}, check=True).stdout
 
 
 def processes():
@@ -48,6 +49,27 @@ def processes():
             if len(bits) == 2 and int(bits[0]) in out:
                 out[int(bits[0])][2] = bits[1]
     except (OSError, ValueError, subprocess.SubprocessError):
+        out = {}
+    return out or _proc_processes()   # (a small Linux has no ps, or one that can't say this)
+
+
+def _proc_processes():
+    """The same on Linux, from /proc, {} when it isn't there or can't be read."""
+    out = {}
+    try:
+        for pid in filter(str.isdigit, os.listdir(PROC)):
+            try:
+                with open(f"{PROC}/{pid}/stat", encoding="utf-8", errors="replace") as f:
+                    head, _, rest = f.read().rpartition(")")   # (its name, in brackets, may hold anything)
+            except (FileNotFoundError, ProcessLookupError, PermissionError):   # it ended meanwhile, or is another user's and hidden
+                continue
+            try:
+                with open(f"{PROC}/{pid}/cmdline", encoding="utf-8", errors="replace") as f:
+                    line = f.read().replace("\0", " ").strip()
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            out[int(pid)] = [int(rest.split()[1]), head.partition("(")[2], line]
+    except (OSError, ValueError, IndexError):   # (a command line that is there and can't be read could be an AI's)
         return {}
     return out
 

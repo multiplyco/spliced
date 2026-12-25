@@ -21,6 +21,19 @@ def blind(folder, script, names=("ps", "lsof")):
     return d + os.pathsep + os.environ["PATH"]
 
 
+def proc(folder, *rows):
+    """A /proc of these programs: (pid, parent, name, its command line's words)."""
+    d = tempfile.mkdtemp(dir=folder)
+    for pid, up, name, words in rows:
+        os.mkdir(os.path.join(d, str(pid)))
+        with open(os.path.join(d, str(pid), "stat"), "w") as f:
+            f.write(f"{pid} ({name}) S {up} {pid} {pid} 0 -1 4194560 1 0\n")
+        with open(os.path.join(d, str(pid), "cmdline"), "w") as f:
+            f.write("".join(w + "\0" for w in words))
+    os.mkdir(os.path.join(d, "sys"))
+    return d
+
+
 class Whose(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory()
@@ -38,12 +51,55 @@ class Whose(unittest.TestCase):
     def test_ps_missing_failing_or_hanging(self):
         """The connection's program is known, and who runs it isn't."""
         empty = tempfile.mkdtemp(dir=self.tmp)
-        with mock.patch.object(person, "peer", return_value=os.getpid()), mock.patch.object(person, "WAIT", 0.3):
+        with mock.patch.object(person, "peer", return_value=os.getpid()), mock.patch.object(person, "WAIT", 0.3), mock.patch.object(person, "PROC", os.path.join(self.tmp, "none")):
             for name, path in (("missing", empty), ("failing", blind(self.tmp, "exit 1")), ("hanging", blind(self.tmp, "exec sleep 30"))):
                 began = time.time()
                 with mock.patch.dict(os.environ, {"PATH": path}):
                     self.assertEqual((person.whose(self.click), person.clicked(self.click)), ("", False), name)
                 self.assertLess(time.time() - began, 5, name)
+
+    def test_linux_says_it_without_ps(self):
+        """No ps, one that fails, one that hangs, one that says nothing: /proc tells the person's browser from an AI's."""
+        rows = [(1, 0, "init", ["/sbin/init"]), (40, 1, "a) S 1 (b", ["/opt/a) S 1 (b", "-x"]), (50, 40, "firefox", ["/usr/lib/firefox/firefox"]),
+                (60, 1, "node", ["node", "/usr/lib/node_modules/@openai/codex/bin/codex.js"]), (61, 60, "chrome", ["/opt/chrome", "--headless"]),
+                (70, 1, "claude", ["claude"]), (71, 70, "chrome", ["/opt/chrome"]), (80, 1, "kthread", [])]
+        at = proc(self.tmp, *rows)
+        paths = {"missing": tempfile.mkdtemp(dir=self.tmp), "failing": blind(self.tmp, "exit 1"), "hanging": blind(self.tmp, "exec sleep 30"), "silent": blind(self.tmp, "exit 0"),
+                 "half": blind(self.tmp, 'case "$*" in *ppid*) echo "61 1 chrome"; echo "71 1 chrome"; echo "50 1 firefox";; *) exit 1;; esac')}
+        with mock.patch.object(person, "WAIT", 0.3), mock.patch.object(person, "PROC", at):
+            for name, path in paths.items():
+                with mock.patch.dict(os.environ, {"PATH": path}):
+                    for pid, want in ((50, "person"), (61, "ai"), (71, "ai"), (99, "")):
+                        with self.subTest(name, pid=pid), mock.patch.object(person, "peer", return_value=pid):
+                            self.assertEqual(person.whose(self.click), want)
+                    self.assertEqual(person.processes()[40], [1, "a) S 1 (b", "/opt/a) S 1 (b -x"])
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads everything")
+    def test_a_proc_that_cant_be_read(self):
+        """Neither way says it: not the person."""
+        rows = [(1, 0, "init", ["/sbin/init"]), (50, 1, "node", ["node", "x.js"])]
+        def whole(d): os.chmod(d, 0)
+        def line(d): os.chmod(os.path.join(d, "50", "cmdline"), 0)
+        def stat_(d): os.chmod(os.path.join(d, "50", "stat"), 0)
+        def broken(d):
+            with open(os.path.join(d, "50", "stat"), "w") as f:
+                f.write("50 (node")
+        with mock.patch.dict(os.environ, {"PATH": tempfile.mkdtemp(dir=self.tmp)}), mock.patch.object(person, "peer", return_value=50):
+            with mock.patch.object(person, "PROC", proc(self.tmp, *rows)):
+                self.assertEqual(person.whose(self.click), "person")
+            for spoil in (whole, line, stat_, broken):
+                d = proc(self.tmp, *rows)
+                spoil(d)
+                self.addCleanup(os.chmod, d, 0o700)
+                with self.subTest(spoil.__name__), mock.patch.object(person, "PROC", d):
+                    self.assertEqual((person.whose(self.click), person.clicked(self.click)), ("", False))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this machine's own /proc")
+    def test_this_machine(self):
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            me = person.processes()[os.getpid()]
+        self.assertEqual(me[0], os.getppid())
+        self.assertIn("python", me[2])
 
     def test_lsof_missing_failing_or_hanging(self):
         real = os.path.exists
@@ -56,7 +112,8 @@ class Whose(unittest.TestCase):
 class OnThePage(unittest.TestCase):
     """The server when this machine can't say whose a click is: nothing is deleted, replaced or changed by hand, and the page is told why."""
 
-    def test_nothing_goes_and_it_is_said(self):
+    def app(self, **more):
+        """The project, and how to ask its app, on a machine whose ps fails."""
         root = support.project(self)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
         env.update(SPLICED_PROJECT=root, SPLICED_OFFLINE="1", SPLICED_PICKER="false", XDG_CONFIG_HOME=os.path.join(os.path.dirname(root), "config"))
@@ -64,7 +121,7 @@ class OnThePage(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         with open(os.path.join(os.path.dirname(root), "log"), "w") as log:
-            p = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "PATH": blind(os.path.dirname(root), "exit 1", ("ps",))}, stdout=log, stderr=log)
+            p = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "PATH": blind(os.path.dirname(root), "exit 1", ("ps",)), **more}, stdout=log, stderr=log)
         self.addCleanup(p.wait), self.addCleanup(p.terminate)
         base = f"http://localhost:{port}"
 
@@ -82,6 +139,17 @@ class OnThePage(unittest.TestCase):
                 break
             except OSError:
                 time.sleep(0.05)
+        return root, ask
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "where /proc says it")
+    def test_linux_without_ps_works_on(self):
+        root, ask = self.app()
+        self.assertEqual(ask("POST", "/api/kit", {"do": "later"})[0], 200)
+        self.assertEqual(ask("DELETE", "/api/productions/demo")[0], 200)
+        self.assertNotIn("demo", os.listdir(os.path.join(root, "remotion", "src", "films")))
+
+    def test_nothing_goes_and_it_is_said(self):
+        root, ask = self.app(TESTS_NO_PROC="1")
         films = sorted(os.listdir(os.path.join(root, "remotion", "src", "films")))
         for method, path, body in (("DELETE", "/api/productions/demo", None), ("POST", "/api/productions/demo/hand", {"undo": True}),
                                    ("POST", "/api/asks/decide", {"yes": True, "things": []}), ("POST", "/api/kit", {"do": "later"})):

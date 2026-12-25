@@ -50,7 +50,7 @@ When your AI changed a scene's words at the very moment you were typing over the
 2026-12-25
 *When Spliced can't tell who is asking, it leaves everything as it is and says so.*
 
-Deleting, answering what your AI asked to delete, and changing a film by hand are yours alone. Spliced looks at which program a click comes from to know that. When it couldn't find out, on a computer without the `ps` command for example, it took the click as yours. Now it changes nothing and tells you. A limit on what your AI may do can still be turned back on.
+Deleting, answering what your AI asked to delete, and changing a film by hand are yours alone. Spliced looks at which program a click comes from to know that. When it couldn't find out, it took the click as yours. Now it changes nothing and tells you. On Linux it has a second way to look, so a computer without the `ps` command works as before. A limit on what your AI may do can still be turned back on.
 
 ## A limit you turn back on really stops what ran without it
 2026-12-25

@@ -225,7 +225,7 @@ class Limits(unittest.TestCase):
         self.assertEqual(self.ask({"switch": "fence", "lifted": False})[1]["switches"][0]["lifted"], False)
 
     def test_a_limit_can_be_turned_back_on_when_who_asks_cant_be_told(self):
-        self.serve(support.as_person("toolbox.py"), PATH=blind(self.tmp, "exit 1", ("ps",)))
+        self.serve(support.as_person("toolbox.py"), PATH=blind(self.tmp, "exit 1", ("ps",)), TESTS_NO_PROC="1")
         code, said = self.ask({"switch": "fence", "lifted": True})
         self.assertEqual((code, "couldn't tell" in said["error"], os.path.exists(self.store)), (403, True, False))
         self.assertEqual(self.ask({"switch": "fence", "lifted": False})[0], 200)

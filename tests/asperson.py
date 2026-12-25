@@ -19,5 +19,7 @@ def _seen():
 
 
 person.processes = _seen
+if os.environ.get("TESTS_NO_PROC"):   # (a machine with no /proc to list the programs from: person.PROC)
+    person.PROC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-proc")
 sys.argv = sys.argv[2:]
 runpy.run_path(script, run_name="__main__")

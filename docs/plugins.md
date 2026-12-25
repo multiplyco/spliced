@@ -239,6 +239,15 @@ Every request is shown to it: the page, its scripts, event streams, uploads, a v
 
 Service keys come from the host's environment, which wins over the project's `.env`. The app and the command line can't save or remove one when hosted, and the page shows no key field: a plug-in that lets a team manage its keys adds its own, through its own routes.
 
+A film can have an owner, which `film_start`, `film_write` and `film_plan` keep to ([A film from a plan](mcp.md#a-film-from-a-plan)). One made another way, such as in the app, has none. The host's own code can give it one:
+
+```python
+import plan
+plan.give("acme-launch", "user-1")   # whoever had it; a ValueError when there is no such film, or the name can't be an owner
+```
+
+No command, tool or route does this: decide in your own code who may, and never pass on a name a caller sent.
+
 ## In the app
 
 A plug-in's script reaches the app through a few places it leaves open (`web/core.js`):

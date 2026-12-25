@@ -76,12 +76,14 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 `film_start`, `film_write` and `film_plan` let an agent direct a film without writing any code. Each takes one JSON object and answers with data (`structuredContent`, and the same as text): `ok`, a sentence in `say`, and a `code` when it was refused.
 
 - **Scenes are ready-made**: title, text, stat, list, quote, media, split, device, logo, compare, chart and endcard. A field that isn't on the list is refused, not ignored, and `problems` names the scene, the field and why.
-- **Pictures and clips are named, not sent**: `uploads/<id>`, from the project's library. Spliced copies them into the film. Web addresses and markup are refused; a site's name as words on the screen (`acme.example`) is fine.
+- **Pictures and clips are named, not sent**: `uploads/<id>`, from the project's library. Spliced copies them into the film. Web addresses and markup are refused; a site's name as words on the screen (`acme.example`) is fine. So are all letters and emoji, but not characters nobody can see, such as zero-width ones: an emoji joined from several counts as one of those.
 - **A version guards every change.** The agent names the version it read. If you, or another session, changed the film meanwhile, the answer is `moved_on` with the version now, and nothing is written.
 - **A scene you locked stays as it is.** The answer is `locked`: you unlock it in the app.
 - A film with a scene written as code is left alone (`outside_rules`). `film_edit` works on it as before.
 
-The codes a call can be refused with: `bad_call`, `problems`, `outside_rules`, `no_film`, `not_yours`, `moved_on`, `locked`, `unreadable`, `not_set_up`, `failed`.
+The codes a call can be refused with: `bad_call`, `problems`, `outside_rules`, `no_film`, `not_yours`, `moved_on`, `locked`, `too_many_films`, `unreadable`, `not_set_up`, `no_room`, `page_behind`, `failed`. After any of them the film is as it was, except `page_behind`: the plan was changed, but its page couldn't be made, and the next change makes it.
+
+`film_plan` says whose the film is in `owner`: `you`, `none` (nobody was named when it was made) or `other`. A `not_yours` answer says `none` or `other` the same way, never a name.
 
 The same from a shell is `spliced plan start`, `write` and `read`, with the JSON on standard input.
 
@@ -89,9 +91,13 @@ A program that runs Spliced can set these in its environment:
 
 | Setting | What |
 | --- | --- |
-| `SPLICED_FILM_OWNER` | Whose films a call may change: a name of up to 128 letters, digits and `_ . : @ -`. A film started with one keeps it, and only the same name can change it. Unset, every film in the project can be changed; when Spliced is hosted (`SPLICED_HOSTED=1`), it has to be set |
+| `SPLICED_FILM_OWNER` | Whose films a call may change: a name of up to 128 letters, digits and `_ . : @ -`. A film started with one keeps it, and these three tools change it only for the same name. Unset, they change every film in the project; when Spliced is hosted (`SPLICED_HOSTED=1`), it has to be set |
 | `SPLICED_FILM_MAX_SCENES` | The most scenes in a plan (60) |
 | `SPLICED_FILM_MAX_SECONDS` | The longest film, in seconds (600) |
+| `SPLICED_FILM_MAX_FILMS` | How many films the project may have before `film_start` is refused (no limit) |
+| `SPLICED_FILM_MAX_FILE_MB` | The biggest picture or clip copied from the library into a film, in MB (no limit) |
+
+The owner and these limits hold for `film_start`, `film_write` and `film_plan` only. The other tools and commands that change a film (`film_edit`, `film_compile`, `film_render`, `spliced film` and the app) don't ask whose it is. A program that sets an owner offers its callers these three, and keeps the others, and the project's files, to those who may change every film. To give an owner to a film that has none, see [Hosted mode](plugins.md#hosted-mode).
 
 ### Bringing things in
 

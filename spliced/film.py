@@ -71,6 +71,7 @@ import hosted
 import paths
 import plugins
 import profiles
+import writefile
 
 ROOT = paths.ROOT
 FILMS_DIR = paths.FILMS
@@ -209,7 +210,7 @@ def newest_code(d, skip=("storyboard.json", "review.json")):
 
 
 def _render_name(slug):
-    return re.compile(rf"^{re.escape(slug)}(-(v\d+|draft)[^/]*)?\.(mp4|mov|webm)$")
+    return re.compile(rf"^{re.escape(slug)}(-(v\d+|draft)[^/]*)?\.(mp4|mov|webm)\Z")
 
 
 def render_dirs(folder):
@@ -340,7 +341,7 @@ def hf_frames(md):
             title = title[: pm.start()].strip()
         fields, prose = {}, []
         for line in body.splitlines():
-            bm = re.match(r"^- (\w+):\s*(.*)$", line)
+            bm = re.match(r"^- (\w+):\s*(.*)\Z", line)
             if bm and not prose:
                 fields[bm.group(1)] = bm.group(2).strip()
             elif line.strip() or prose:
@@ -1269,7 +1270,7 @@ def _meta_for_dir(meta, pub_rel):
 # A Blender or code render lands as f_0001.png … f_0120.png: 120 files that are one asset to a person. Images in the
 # same folder whose names differ only by a number are a stack. Every frame stays in the list, marked with its stack
 # and its number, so an agent or an edit still reaches each one; the app shows the stack as one card.
-_NUMBERED = re.compile(r"^(.*?)(\d{1,6})(\.(?:png|jpe?g|webp|avif|gif|svg))$", re.I)
+_NUMBERED = re.compile(r"^(.*?)(\d{1,6})(\.(?:png|jpe?g|webp|avif|gif|svg))\Z", re.I)
 _PLAIN_PREFIX = {"", "f", "s", "frame", "frames", "img", "image", "images", "render", "seq", "out", "still"}
 STACK_MIN = 3
 
@@ -3228,7 +3229,7 @@ def cut_new(a):
         sys.exit(f"{a.slug!r} is not a film name: letters, digits, dots, dashes and underscores")
     if a.slug in slugs():
         sys.exit(f"there is already a film called {a.slug}")
-    if not re.match(r"^\d+x\d+$", a.format or ""):
+    if not re.match(r"^\d+x\d+\Z", a.format or ""):
         sys.exit("--format is WIDTHxHEIGHT, like 1920x1080")
     folder = paths.clean_folder(a.folder) if a.folder else ""
     d = os.path.join(paths.folder_path(folder) if folder else VIDEOS_DIR, a.slug)
@@ -3551,6 +3552,7 @@ def cmd_check(a):
         sys.exit(f"HyperFrames can't run here: it needs Node 22 or newer ({paths.CLI} doctor)")
     for line in hand.overwritten(d) if not os.path.isfile(os.path.join(d, "film.json")) else []:
         print(line)
+    paths.keep_in(d)
     try:
         r = subprocess.run(hfcli.argv("check", "--json"), cwd=d, capture_output=True, text=True, env=hfcli.env(), timeout=a.timeout)
     except subprocess.TimeoutExpired:
@@ -3761,6 +3763,8 @@ def render_progress(slug):
         if m and int(m.group(2)) > 0 and int(m.group(1)) <= int(m.group(2)):
             prog = int(m.group(1)) / int(m.group(2))
             break
+    if lines and hosted.on() and re.match(r"[\w.]*(Error|Exception)\b.*\[Errno ", lines[-1]):   # (a render that broke off: the system's words, and a path)
+        lines[-1] = writefile.NOWHERE
     return {**j, **({"step": {"n": int(step[1]), "of": int(step[2]), "shape": step[3]}} if step else {}), "files": files, "progress": None if prog is None else round(min(1.0, max(0.0, prog)), 3), "said": lines[-1][:320] if lines else "",
             **({"file": files[-1]} if files and j["state"] == "done" else {})}
 
@@ -4094,6 +4098,7 @@ def hf_render_dirs(d):
 def hf_run(d, args, to):
     """`hyperframes <args> -o <to>` in a film's folder. Whether it went through."""
     import hfcli
+    paths.keep_in(d)
     cmd = hfcli.argv(*args, "-o", to)
     print("$ (hyperframes) " + " ".join(cmd), flush=True)
     r = subprocess.run(cmd, cwd=d, env=hfcli.env())
@@ -4152,7 +4157,7 @@ def hf_render(a):
             batch = os.path.join(ROOT, batch)
         if not os.path.isfile(batch):
             sys.exit(f"no file {batch}: --batch takes a JSON list of variable rows")
-        n = 1 + max([int(m.group(1)) for f in os.listdir(out_dir) for m in [re.match(rf"^{re.escape(a.slug)}-batch-(\d+)$", f)] if m], default=0)
+        n = 1 + max([int(m.group(1)) for f in os.listdir(out_dir) for m in [re.match(rf"^{re.escape(a.slug)}-batch-(\d+)\Z", f)] if m], default=0)
         folder = os.path.join(out_dir, f"{a.slug}-batch-{n}")
         os.mkdir(folder)   # (new, so nothing is in it)
     else:

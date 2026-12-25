@@ -13,6 +13,7 @@ import shutil
 import subprocess
 
 import hfcli
+import paths
 import writefile
 
 SHAPES = {"wide": (1920, 1080), "square": (1080, 1080), "portrait": (1080, 1350), "tall": (1080, 1920)}
@@ -71,6 +72,7 @@ def _why(e, film_dir):
 
 
 def _copy(film_dir, to):
+    paths.keep_in(film_dir)
     home = os.path.realpath(film_dir)
 
     def left(folder, names):

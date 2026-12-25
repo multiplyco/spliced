@@ -398,12 +398,14 @@ HAIR = 8   # px: a line, a nudge
 
 def fitting(film_dir, comps):
     """Which beats of a film written as code say they fit every shape, by calling Spliced.fit("<beat>"), and which of those still
-    have sizes typed for one frame: {beat: None (it doesn't say so) or [the sizes typed in px]}. comps: film.hf_compositions."""
-    out, home = {}, os.path.realpath(film_dir) + os.sep
+    have sizes typed for one frame: {beat: None (it doesn't say so) or [the sizes typed in px]}. comps: film.hf_compositions. Only the
+    film's own files are read (film.own_file: one linked in counts where links may lead out)."""
+    import film
+    out = {}
     for c in comps:
-        path = os.path.realpath(os.path.join(film_dir, c["src"]))
+        path = film.own_file(film_dir, c["src"])
         try:
-            code = NOTES.sub("", readfile.read_text(path)) if path.startswith(home) else ""
+            code = NOTES.sub("", readfile.read_text(path)) if path else ""
         except (OSError, ValueError):
             code = ""
         says = any(m.group(2) == c["id"] for m in FITS.finditer(code))

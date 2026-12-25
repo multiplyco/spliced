@@ -25,7 +25,7 @@ Jobs: .cache/imports/<id>.json (local, not in git). The breakdown and the readin
 which agent, and how much it may do unasked, is the project's choice (runners.py). With no runner set the job
 waits for the person's own AI; with `claude` it costs a headless Claude session per film.
 """
-import contextlib, datetime as dt, json, os, re, signal, subprocess, sys, threading, time, secrets
+import calendar, contextlib, datetime as dt, json, os, re, signal, subprocess, sys, threading, time, secrets
 
 import hosted, paths, runners
 
@@ -78,7 +78,7 @@ def save(j):
             except (OSError, ValueError):
                 on_disk = {}
             if on_disk.get("status") == "cancelled":
-                j.update(status="cancelled", activity="Cancelled", ended=on_disk.get("ended") or now(), pid=None)
+                j.update(status="cancelled", activity="Cancelled", ended=on_disk.get("ended") or now())   # (its pid stays until it has ended)
                 for st in j.get("steps", {}).values():
                     if st.get("status") == "running":
                         st["status"] = "cancelled"
@@ -156,33 +156,54 @@ def add(srcs, slug=None, breakdown=True):
 
 
 def cancel(jid):
-    j = load(jid)
+    """Mark an import cancelled and stop its process. What became of that is the answer's `process`: "asked" to end (and seen to),
+    already "gone", or "left": something may be running that can't be told to be this job's, so it isn't touched."""
+    j, how, wrong = cancelled(jid)
+    if wrong:
+        raise wrong
+    return {**j, "process": how}
+
+
+def cancelled(jid):
+    """(the job, what became of its process, why "cancelled" couldn't be written or None)."""
+    j, wrong = load(jid), None
     if not j:
         raise KeyError(f"no import {jid}")
     live = ("queued", "running", "waiting")
-    if j["status"] not in live:
-        return j
-    try:
-        with held():
-            j = load(jid) or j   # (as it is now: its process may have started meanwhile)
-            if j["status"] in live:
-                j.update(status="cancelled", activity="Cancelled", ended=now())
-                for s in j["steps"].values():
-                    if s["status"] in ("running", "waiting"):
-                        s["status"] = "cancelled"
-                written(j)   # said first: whoever sees the process end reads why (the other way round, it could pass for a failure)
-    finally:
-        pid = ours(j)   # (also when that couldn't be written)
-        if pid and worker_pid():
-            signalled(pid, signal.SIGTERM)   # and its worker sees to it that it ends (watched)
-        elif pid:   # its worker is gone: seen to from here, beside whatever comes next
-            threading.Thread(target=end, args=(pid,)).start()
-    return j
+    if j["status"] in live:
+        try:
+            with held():
+                j = load(jid) or j   # (as it is now: its process may have started meanwhile)
+                if j["status"] in live:
+                    j.update(status="cancelled", activity="Cancelled", ended=now())
+                    for s in j["steps"].values():
+                        if s["status"] in ("running", "waiting"):
+                            s["status"] = "cancelled"
+                    written(j)   # said first: whoever sees the process end reads why (the other way round, it could pass for a failure)
+        except (OSError, ValueError) as e:   # (its process is stopped all the same)
+            wrong = e
+    return j, stop(j) if j["status"] == "cancelled" or wrong else "gone", wrong
 
 
 # ---------- stopping a job's process ----------
+PROC = "/proc"
+SOON = 10   # seconds from a step's start within which its process starts
+
+
+def ticks(pid):
+    """When this process started, in the kernel's ticks since the machine did (Linux). Its name, in brackets, may hold anything."""
+    with open(f"{PROC}/{pid}/stat", encoding="utf-8", errors="replace") as f:
+        return int(f.read().rpartition(")")[2].split()[19])
+
+
 def began(pid):
     """When this process started, as the system tells it, "" when it can't: a number is given out again, the two together aren't."""
+    if sys.platform.startswith("linux"):   # (a small Linux has no ps)
+        try:
+            with open(f"{PROC}/sys/kernel/random/boot_id") as f:
+                return f"{f.read().strip()} {ticks(pid)}"
+        except (OSError, ValueError, IndexError):
+            return ""
     try:
         return subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5,
                               env={**os.environ, "LC_ALL": "C", "TZ": "UTC"}).stdout.strip()
@@ -190,10 +211,57 @@ def began(pid):
         return ""
 
 
-def ours(j):
-    """The number of the job's process while it runs, None when it has ended, or when another may have its number by now."""
+def clock(pid):
+    """The same as a time of day, in seconds, None when it can't be told."""
+    try:
+        if not sys.platform.startswith("linux"):
+            return calendar.timegm(time.strptime(began(pid), "%a %b %d %H:%M:%S %Y"))
+        with open(f"{PROC}/stat") as f:
+            boot = next(int(line.split()[1]) for line in f if line.startswith("btime "))
+        return boot + ticks(pid) / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+
+
+def whose(j):
+    """Is the job's process running? "ours", "gone", or "left" when something is there and nothing says for sure whose it is."""
     pid = j.get("pid")
-    return pid if pid and alive(pid) and j.get("began") and began(pid) == j["began"] else None
+    if not pid:
+        return "gone"
+    if not alive(pid):   # (what it started may go on without it, and then has no start time to tell it by)
+        try:
+            os.killpg(pid, 0)
+            return "left"
+        except OSError:
+            return "gone"
+    if j.get("began"):
+        now_ = began(pid)
+        return "ours" if now_ == j["began"] else "gone" if now_ else "left"
+    # started by a Spliced that didn't write its start time down: each leads a session of its own, begun as its step did
+    try:
+        at, leads = clock(pid), os.getsid(pid) == pid
+        step_at, over = (dt.datetime.fromisoformat(x).timestamp() if x else None for x in (j["steps"][j["step"]]["started"], j.get("ended")))
+    except (OSError, KeyError, TypeError, ValueError):
+        return "left"
+    if not leads or at and (at < step_at - 2 or over and at > over + 2):
+        return "gone"
+    return "ours" if at and at <= step_at + SOON else "left"
+
+
+def stop(j):
+    """End the job's process if it is ours, beside whatever comes next. What became of it, as cancel() tells it."""
+    how = whose(j)
+    if how != "ours":
+        return how
+    threading.Thread(target=end, args=(j["pid"],)).start()   # (its worker may see to it too, and may be gone before it has)
+    return "asked"
+
+
+def sweep():
+    """End what a cancelled job left running: whoever was to see to it (the app, a command, its worker) was ended first."""
+    for j in jobs():
+        if j["status"] == "cancelled":
+            stop(j)
 
 
 def signalled(pid, sig):
@@ -235,7 +303,7 @@ def watched(j, p):
         if j.get("free") and not runners.bypass():
             try:
                 cancel(j["id"])
-            except OSError:   # it couldn't be written, and it is ended all the same
+            except (OSError, ValueError, KeyError):   # it couldn't be written, and it is ended all the same
                 pass
             return True
         return False
@@ -261,18 +329,23 @@ def watched(j, p):
 
 
 def stop_free():
-    """The person turned a limit on again: every session that started without it is stopped, as Cancel stops one. What to tell
-    them when that couldn't be written down for one of them, else ""."""
-    found, why = [j["id"] for j in jobs() if j.get("free") and j["status"] == "running"], []
+    """The person turned a limit on again: every session that started without it is stopped, as Cancel stops one, and so is one
+    cancelled before that still runs. What to tell them when one couldn't be stopped, or marked as cancelled, else ""."""
+    found = [j["id"] for j in jobs() if j.get("free") and (j["status"] == "running" or j["status"] == "cancelled" and whose(j) != "gone")]
+    did = []
     for jid in found:
         try:
-            cancel(jid)
-        except (OSError, KeyError) as e:   # (it is stopped all the same, and so are the others)
-            why.append(str(getattr(e, "strerror", None) or e))
-    if not why:
+            did.append(cancelled(jid)[1:])
+        except KeyError:   # (removed meanwhile)
+            pass
+    left, why = sum(how == "left" for how, _ in did), [getattr(e, "strerror", None) or str(e) for _, e in did if e]
+    if not left and not why:
         return ""
-    return (f"The limit is on again, and Spliced is stopping what ran without it. {len(why)} of {len(found)} import{'s' if len(found) > 1 else ''} "
-            f"couldn't be marked as cancelled: {why[0]}")
+    of = f"of {len(did)} import{'s' if len(did) > 1 else ''} couldn't be"
+    return " ".join(filter(None, (
+        "The limit is on again, and Spliced is stopping what ran without it." if any(how == "asked" for how, _ in did) else "The limit is on again.",
+        left and f"{left} {of} stopped and may still be running: restart your computer to end {'it' if left == 1 else 'them'}.",
+        why and f"{len(why)} {of} marked as cancelled: {why[0]}")))
 
 
 def remove(jid):
@@ -739,6 +812,7 @@ def worker():
     with paths.writing(LOCK) as f:
         f.write(str(os.getpid()))
     try:
+        sweep()
         while True:
             q = [j for j in jobs() if j["status"] == "queued"]
             # a job left "running" by a worker that died: pick it up again where it stopped

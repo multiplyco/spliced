@@ -164,24 +164,25 @@ class Jobs(unittest.TestCase):
 
     # ---- a cancel: said first, then the process is stopped
     RUNNING = SEED + ("j['status'] = j['steps']['breakdown']['status'] = 'running'; j.update(pid=4321, began='then'); importer.save(j)\n"
-                      "seen = []; importer.alive = lambda pid: True; importer.began = lambda pid: 'then'; importer.worker_pid = lambda: 1\n")
+                      "seen = []; importer.alive = lambda pid: True; importer.began = lambda pid: 'then'; importer.worker_pid = lambda: 1\n"
+                      "def kill(pid, sig):\n  if seen or not sig: raise ProcessLookupError()\n  seen.append(pid)\nimporter.os.killpg = kill\n"
+                      "def settled(): [t.join() for t in importer.threading.enumerate() if t is not importer.threading.current_thread()]; return seen\n")
 
     def test_a_job_says_cancelled_by_the_time_its_process_is_stopped(self):
-        out = self.py(self.RUNNING + "def kill(pid, sig): d = importer.load(j['id']); seen.append([pid, d['status'], d['steps']['breakdown']['status']])\n"
-                      "importer.os.killpg = kill; importer.cancel(j['id']); print(json.dumps(seen))")
+        out = self.py(self.RUNNING + "def kill(pid, sig): d = importer.load(j['id']); seen.append([pid, d['status'], d['steps']['breakdown']['status']]); raise ProcessLookupError()\n"
+                      "importer.os.killpg = kill; importer.cancel(j['id']); print(json.dumps(settled()))")
         self.assertEqual(json.loads(out), [[4321, "cancelled", "cancelled"]], "or whoever sees it end takes the cancel for a failure")
 
     def test_a_cancel_holds_when_the_process_had_ended(self):
-        gone = "def kill(pid, sig): seen.append(pid); raise ProcessLookupError()\nimporter.os.killpg = kill\n"
-        out = self.py(self.RUNNING + gone + "print(importer.cancel(j['id'])['status'], importer.load(j['id'])['status'], seen)")
+        gone = "def kill(pid, sig):\n  if sig: seen.append(pid)\n  raise ProcessLookupError()\nimporter.os.killpg = kill\n"
+        out = self.py(self.RUNNING + gone + "print(importer.cancel(j['id'])['status'], importer.load(j['id'])['status'], settled())")
         self.assertEqual(out, "cancelled cancelled [4321]", "it ended just before")
-        out = self.py(self.RUNNING + gone + "importer.alive = lambda pid: False\nprint(importer.cancel(j['id'])['status'], importer.load(j['id'])['status'], seen)")
+        out = self.py(self.RUNNING + gone + "importer.alive = lambda pid: False\nprint(importer.cancel(j['id'])['status'], importer.load(j['id'])['status'], settled())")
         self.assertEqual(out, "cancelled cancelled []", "it had long ended")
 
     def test_a_cancel_that_cant_be_written_still_stops_the_process(self):
-        out = self.py(self.RUNNING + "importer.os.killpg = lambda pid, sig: seen.append(pid)\n"
-                      "def full(j): raise OSError('No space left')\nimporter.written = full\n"
-                      "try: importer.cancel(j['id'])\nexcept OSError as e: print(e, seen)")
+        out = self.py(self.RUNNING + "def full(j): raise OSError('No space left')\nimporter.written = full\n"
+                      "try: importer.cancel(j['id'])\nexcept OSError as e: print(e, settled())")
         self.assertEqual(out, "No space left [4321]")
 
     def test_a_cancel_in_the_middle_of_a_save_isnt_lost(self):
@@ -189,17 +190,56 @@ class Jobs(unittest.TestCase):
         for first in (True, False):
             with self.subTest(first=first):
                 out = self.py(self.RUNNING + ("importer.written({**j, 'pid': None})\n" if first else "") +
-                              "importer.os.killpg = lambda pid, sig: seen.append(pid)\nreal = importer.paths.writing; came = []\n"
+                              "real = importer.paths.writing; came = []\n"
                               "def writing(*a, **k):\n  if not came:\n    came.append(importer.threading.Thread(target=importer.cancel, args=(j['id'],))); came[0].start(); came[0].join(1)\n"
                               "  return real(*a, **k)\nimporter.paths.writing = writing\n"
-                              "importer.save(j); came[0].join(); d = importer.load(j['id']); print(d['status'], d['steps']['breakdown']['status'], seen)")
+                              "importer.save(j); came[0].join(); d = importer.load(j['id']); print(d['status'], d['steps']['breakdown']['status'], settled())")
                 self.assertEqual(out, "cancelled cancelled [4321]")
 
     def test_a_number_that_is_another_process_by_now_is_never_signalled(self):
-        for change in ("importer.began = lambda pid: 'later'", "importer.began = lambda pid: ''", "del j['began']; importer.save(j)"):
+        for change, became in (("importer.began = lambda pid: 'later'", "gone"), ("importer.began = lambda pid: ''", "left")):
             with self.subTest(change):
-                out = self.py(self.RUNNING + f"importer.os.killpg = lambda pid, sig: seen.append(pid)\n{change}\nprint(importer.cancel(j['id'])['status'], seen)")
-                self.assertEqual(out, "cancelled []")
+                out = self.py(self.RUNNING + f"{change}\nj = importer.cancel(j['id']); print(j['status'], j['process'], settled())")
+                self.assertEqual(out, f"cancelled {became} []")
+
+    def test_one_with_no_start_time_is_told_by_its_session_and_when_its_step_began(self):
+        """As a Spliced before this one wrote it down: ended only when nothing else could fit."""
+        for leads, at, over, became in ((True, 1, None, "asked"), (False, 1, None, "gone"), (True, -60, None, "gone"), (True, 60, None, "left"),
+                                        (True, 60, 30, "gone"), (True, None, None, "left")):
+            with self.subTest(leads=leads, at=at, over=over):
+                out = self.py(self.RUNNING + "import time, datetime\niso = lambda t: datetime.datetime.fromtimestamp(t).isoformat(timespec='seconds')\n"
+                              f"t = int(time.time()) - 100; del j['began']; j.update(step='breakdown'); j['steps']['breakdown']['started'] = iso(t)\n"
+                              f"if {over}: j.update(status='cancelled', ended=iso(t + {over}))\nimporter.save(j)\n"
+                              f"importer.os.getsid = lambda pid: pid if {leads} else 1\nimporter.clock = lambda pid: {at} and t + {at}\n"
+                              "print(importer.cancel(j['id'])['process'], settled())")
+                self.assertEqual(out, f"{became} {[4321] if became == 'asked' else []}")
+
+    def test_what_a_session_started_and_left_behind_is_said_to_be_left(self):
+        out = self.py(self.RUNNING + "importer.alive = lambda pid: False\ndef kill(pid, sig):\n  if sig: seen.append(pid)\nimporter.os.killpg = kill\n"
+                      "print(importer.cancel(j['id'])['process'], settled())")
+        self.assertEqual(out, "left []", "its number has no start time to be told by any more")
+
+    # /proc of a Linux machine, as it reads there; the name of a program may hold spaces and brackets
+    STAT = "4321 (a ) b (c) S 1 4321 4321 0 -1 4194304 1043 0 0 0 3 1 0 0 20 0 1 0 8154321 8564736 1024 18446744073709551615 1 1 0 0 0 0 0 4096 0 0 0 0 17 2 0 0 0 0 0\n"
+
+    def test_on_linux_the_start_time_is_read_without_ps(self):
+        proc = os.path.join(self.tmp, "proc")
+        for name, text in (("4321/stat", self.STAT), ("stat", "cpu  1 2 3 4\nintr 5\nbtime 1766600000\nprocesses 9\n"),
+                           ("sys/kernel/random/boot_id", "5f0c1c0e-6f3a-4b7e-9d55-0a4c0f2f7b11\n")):
+            os.makedirs(os.path.dirname(os.path.join(proc, name)), exist_ok=True)
+            with open(os.path.join(proc, name), "w") as f:
+                f.write(text)
+        out = self.py(f"importer.PROC = {proc!r}; importer.sys.platform = 'linux'; importer.os.sysconf = lambda name: 100\ndef no(*a, **k): raise FileNotFoundError('ps')\n"
+                      "importer.subprocess.run = no\nprint(importer.began(4321)); print(importer.clock(4321)); print(repr(importer.began(4322)), importer.clock(4322))")
+        self.assertEqual(out.splitlines(), ["5f0c1c0e-6f3a-4b7e-9d55-0a4c0f2f7b11 8154321", "1766681543.21", "'' None"])
+
+    def test_the_start_time_of_a_real_process(self):
+        """On this machine, whichever it is (GitHub's is a Linux), and there without a ps."""
+        bare = {"PATH": self.bin} if sys.platform.startswith("linux") else {}
+        out = self.py("import time\np = importer.subprocess.Popen([sys.executable, '-c', 'input()'], stdin=importer.subprocess.PIPE, start_new_session=True)\n"
+                      "a = importer.began(p.pid); time.sleep(1.1); print(bool(a), a == importer.began(p.pid), abs(importer.clock(p.pid) - time.time()) < 5)\n"
+                      "p.communicate(b'\\n'); print(repr(importer.began(p.pid)), importer.clock(p.pid))", **bare)
+        self.assertEqual(out.splitlines(), ["True True True", "'' None"])
 
     # a session that won't end when it is asked to, nor will what it started; "up" once that is so
     # (it goes by itself in the end, so a session that is never ended fails the test and doesn't hang it)
@@ -232,6 +272,23 @@ class Jobs(unittest.TestCase):
                       "[t.join() for t in importer.threading.enumerate() if t is not importer.threading.current_thread()]\nprint(p.wait(), gone(p.pid))")
         self.assertEqual(out.splitlines(), ["None cancelled None", "-9 True"])
 
+    def test_what_a_cancel_left_running_is_ended_when_spliced_starts(self):
+        """The one who cancelled was ended before it could see to it: by the worker's start and the app's, with or without a start time."""
+        self.stubborn()
+        for old in (False, True):
+            with self.subTest(old=old):
+                out = self.py(self.SEED + self.GONE + "importer.GRACE = 0.5\np = importer.subprocess.Popen(['claude'], stdout=importer.subprocess.PIPE, start_new_session=True); p.stdout.readline()\n"
+                              "j.update(status='cancelled', ended=importer.now(), step='breakdown', pid=p.pid, began=importer.began(p.pid)); j['steps']['breakdown'] = {'status': 'cancelled', 'started': importer.now()}\n"
+                              + ("del j['began']\n" if old else "") + "importer.save(j)\n"
+                              "importer.worker()\nprint(p.wait(), gone(p.pid), importer.load(j['id'])['status'])")
+                self.assertEqual(out, "-9 True cancelled")
+        with open(os.path.join(support.TOOLS, "toolbox.py")) as f:
+            self.assertIn("threading.Thread(target=importer.sweep, daemon=True).start()", f.read())
+
+    def test_a_cancel_the_worker_takes_on_keeps_the_process_until_it_has_ended(self):
+        out = self.py(self.RUNNING + "importer.written({**j, 'status': 'cancelled'}); importer.save(j); print(importer.load(j['id'])['pid'])")
+        self.assertEqual(out, "4321", "or nobody could find it if the worker were ended now")
+
     def test_a_job_that_breaks_off_leaves_nothing_running(self):
         self.stubborn()
         for at in ("note", "save"):   # (a line of it, or that it has started)
@@ -241,16 +298,35 @@ class Jobs(unittest.TestCase):
                 self.assertEqual(out, "No space left True")
 
     def test_every_session_without_the_limit_is_stopped_though_one_cant_be_written_down(self):
-        two = ("ids = []\nfor n in (1, 2, 3):\n  j = importer.new_job(f'reference/{n}.mp4'); j.update(status='running', free=n < 3, pid=n, began='then'); importer.save(j); ids.append(j['id'])\n"
-               "seen = []; importer.alive = lambda pid: True; importer.began = lambda pid: 'then'; importer.worker_pid = lambda: 1\nimporter.os.killpg = lambda pid, sig: seen.append(pid)\n")
-        out = self.py(two + "print(repr(importer.stop_free()), sorted(seen))")
+        two = ("for j in importer.jobs(): importer.os.remove(importer.path(j['id']))\nids = []\nfor n in (1, 2, 3):\n  j = importer.new_job(f'reference/{n}.mp4'); j.update(status='running', free=n < 3, pid=n, began='then'); importer.save(j); ids.append(j['id'])\n"
+               "seen = []; importer.alive = lambda pid: True; importer.began = lambda pid: 'then'; importer.worker_pid = lambda: 1\n"
+               "def kill(pid, sig):\n  if not sig or pid in seen: raise ProcessLookupError()\n  seen.append(pid)\nimporter.os.killpg = kill\n"
+               "def settled(): [t.join() for t in importer.threading.enumerate() if t is not importer.threading.current_thread()]; return sorted(seen)\n")
+        out = self.py(two + "print(repr(importer.stop_free()), settled())")
         self.assertEqual(out, "'' [1, 2]", "the third has its limit")
         out = self.py(two + "real = importer.written\ndef full(j):\n  if j['pid'] in bad: raise OSError(28, 'No space left on device')\n  real(j)\nimporter.written = full\n"
-                      "for bad in ((1,), (2,)):\n  seen.clear(); print(importer.stop_free(), sorted(seen), [importer.load(i)['status'] for i in ids])\n"
+                      "for bad in ((1,), (2,)):\n  seen.clear(); print(importer.stop_free(), settled(), [importer.load(i)['status'] for i in ids])\n"
                       "  for i in ids: j = importer.load(i); j['status'] = 'running'; real({**j, 'status': 'queued'}); importer.os.remove(importer.path(i)); real(j)")
         for line, states in zip(out.splitlines(), (["running", "cancelled", "running"], ["cancelled", "running", "running"]), strict=True):
             self.assertEqual(line, "The limit is on again, and Spliced is stopping what ran without it. 1 of 2 imports couldn't be marked as cancelled: "
                              f"No space left on device [1, 2] {states}")
+
+    def test_a_limit_turned_on_again_says_what_couldnt_be_stopped(self):
+        free = ("for n in (1, 2):\n  j = importer.new_job(f'reference/{n}.mp4'); j.update(status='running', free=True, pid=n); importer.save(j)\n"
+                "def said(*hows, full=()):\n  importer.whose = lambda j: how[j['pid']]; how = dict(zip((1, 2), hows)); importer.end = lambda pid: None\n"
+                "  real = importer.written\n  def w(j):\n    if j['pid'] in full: raise OSError(28, 'No space left on device')\n  importer.written = w\n"
+                "  print(importer.stop_free()); importer.written = real\n")
+        out = self.py(free + "said('ours', 'ours'); said('ours', 'left'); said('left', 'left'); said('left', 'gone', full=(1,))")
+        stopping = "The limit is on again, and Spliced is stopping what ran without it."
+        self.assertEqual(out.splitlines(), [
+            f"{stopping} 1 of 2 imports couldn't be stopped and may still be running: restart your computer to end it.",
+            "The limit is on again. 2 of 2 imports couldn't be stopped and may still be running: restart your computer to end them.",
+            "The limit is on again. 1 of 2 imports couldn't be stopped and may still be running: restart your computer to end it. "
+            "1 of 2 imports couldn't be marked as cancelled: No space left on device"])   # (the first says nothing: all is well)
+
+    def test_a_limit_turned_on_again_ends_one_cancelled_before_that_still_runs(self):
+        out = self.py(self.RUNNING + "j.update(status='cancelled', free=True); importer.save(j); print(repr(importer.stop_free()), settled())")
+        self.assertEqual(out, "'' [4321]")
 
     def test_a_cancel_as_the_process_starts_stops_it_too(self):
         """The cancel comes after the process has started and before the job says its pid, so cancel() has none to stop."""

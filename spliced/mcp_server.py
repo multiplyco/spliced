@@ -16,6 +16,7 @@ import base64, json, os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import paths  # noqa: E402
+import plan  # noqa: E402  (what film_start, film_write and film_plan take)
 import toolbox_state  # noqa: E402  (for the board operations' own description)
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -44,6 +45,19 @@ def run(*args, stdin=None, timeout=180):
         return False, f"`spliced {' '.join(map(str, args[:2]))}` took longer than {timeout}s and was stopped"
     out = (r.stdout + ("\n" + r.stderr if r.stderr.strip() else "")).strip()
     return r.returncode == 0, out or ("done" if r.returncode == 0 else f"failed (exit {r.returncode})")
+
+
+def data(tool, a):
+    """A `spliced plan` call: its answer is an object, given as data and, for an app that shows only text, as the same JSON. Nothing
+    else the command says is passed on."""
+    env = {**os.environ, "SPLICED_PROJECT": paths.ROOT, "SPLICED_BY": BY, **({"SPLICED_FOLDER": HERE_FOLDER} if HERE_FOLDER else {})}
+    try:
+        r = subprocess.run([sys.executable, os.path.join(HERE, "cli.py"), "plan", tool], input=json.dumps(a).encode(), capture_output=True, timeout=180, env=env, cwd=paths.ROOT)
+        got = json.loads(r.stdout.decode("utf-8"))
+        got["ok"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        got = plan.No("failed").answer
+    return {"content": [{"type": "text", "text": json.dumps(got, ensure_ascii=False)}], "structuredContent": got, "isError": not got["ok"]}
 
 
 def text(ok, out):
@@ -140,6 +154,18 @@ def film_edit(a):
     if not isinstance(edits, (list, dict)) or not edits:
         return text(False, "edits: one edit or a list, each {\"op\": \"set\"|\"retime\"|\"move\"|\"add\"|\"remove\"|\"film\", ...}")
     return text(*run("film", "edit", need(a, "film", SLUG), "--file", "-", stdin=json.dumps(edits)))
+
+
+def film_start(a):
+    return data("start", a)
+
+
+def film_write(a):
+    return data("write", a)
+
+
+def film_plan(a):
+    return data("read", a)
 
 
 def film_check(a):
@@ -566,6 +592,7 @@ def S(props=None, required=()):
 
 STR, INT, BOOL = {"type": "string"}, {"type": "integer"}, {"type": "boolean"}
 FILM = {"type": "string", "description": "The film's slug, as film_status lists them"}
+PLAN = plan.schemas()
 TOOLS = [
     ("project_info", project_info, "Start here. What this project is, what is set up on this machine, its boards, its films in production, and any import waiting for you.", S()),
     ("library_search", library_search, "Search the library's scenes by words and tags. Returns scene ids (`<film>/sNN`) with their title, world, motion and length; the best are marked ★★★.",
@@ -594,6 +621,13 @@ TOOLS = [
      "remove {scene}, film {set: {title|format|profile|theme|motion|variables|audio: value}}. Replies in a line or two; never read or write index.html. "
      "A locked scene (approved: the person's) is refused: ask the person first, and with their yes add \"unlock\": true to that edit (the scene is then unlocked, wip).",
      S({"film": FILM, "edits": {"type": "array", "items": {"type": "object"}, "description": "The edits, in order"}}, ["film", "edits"])),
+    ("film_start", film_start, "Start a new film from ready-made scenes you write: a title and a list of scenes, each with an id, a type and its seconds. "
+     "Call film_plan with no film first for the scene types, their fields and limits. Pictures and clips are named from the library (uploads/<id>), never sent. "
+     "Answers with the film's name and version: change it with film_write.", PLAN["start"]),
+    ("film_write", film_write, "Change a film's plan: any number of edits, all or none, made only if the film is still the version you read. "
+     "If it answers moved_on, someone changed it meanwhile: read it again with film_plan. A scene the person locked is refused: ask them to unlock it in the app.", PLAN["write"]),
+    ("film_plan", film_plan, "A film's plan as it is now: its scenes with every field, its version, which scenes are locked, and media that is missing. "
+     "With no film: the scene types, their fields, formats, profiles and limits a plan may hold.", PLAN["read"]),
     ("film_check", film_check, "HyperFrames' check of a film (lint, runtime, layout, contrast, timing), cut to what to fix: errors first, each with its scene. "
      "Takes a minute. Run it after edits and before a render. shapes: true also looks at the words of a film written as code in all four shapes.", S({"film": FILM, "all": BOOL, "shapes": BOOL}, ["film"])),
     ("film_guide", film_guide, "One short section on making a HyperFrames film, instead of a manual: scenes, scene <type> (fields and an example), edits, "
@@ -791,8 +825,8 @@ TOOLS = [
 # it can't tell is harmless: without these, a chat app asked before every search. A tool that reads or writes by
 # its `action` (profile, folders, imports, a render's status) counts as a write.
 READ_ONLY = {"make_list", "project_info", "library_search", "library_scene", "board_read", "collection_read", "film_status", "film_context",
-             "film_check", "film_guide", "film_notes", "film_sheet", "film_model", "agents_context", "trash"}
-ADDS_ONLY = {"make", "make_file", "show_in_app", "film_new", "film_render", "reference_add", "reference_restore", "trash_restore", "import_folder", "library_build"}  # changes nothing already there
+             "film_check", "film_guide", "film_plan", "film_notes", "film_sheet", "film_model", "agents_context", "trash"}
+ADDS_ONLY = {"make", "make_file", "show_in_app", "film_new", "film_start", "film_render", "reference_add", "reference_restore", "trash_restore", "import_folder", "library_build"}  # changes nothing already there
 ONLINE = {"reference_add", "profile", "film_kit", "make"}   # may reach the web: downloads, a website read, packages installed
 
 

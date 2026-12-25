@@ -10,10 +10,10 @@ sys.path.insert(0, support.TOOLS)
 import person
 
 
-def blind(folder, script):
-    """A PATH where `ps` and `lsof` are stand-ins that do this."""
+def blind(folder, script, names=("ps", "lsof")):
+    """A PATH where these are stand-ins that do this."""
     d = tempfile.mkdtemp(dir=folder)
-    for n in ("ps", "lsof"):
+    for n in names:
         p = os.path.join(d, n)
         with open(p, "w") as f:
             f.write("#!/bin/sh\n" + script + "\n")
@@ -64,7 +64,7 @@ class OnThePage(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         with open(os.path.join(os.path.dirname(root), "log"), "w") as log:
-            p = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "PATH": blind(os.path.dirname(root), "exit 1")}, stdout=log, stderr=log)
+            p = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "PATH": blind(os.path.dirname(root), "exit 1", ("ps",))}, stdout=log, stderr=log)
         self.addCleanup(p.wait), self.addCleanup(p.terminate)
         base = f"http://localhost:{port}"
 

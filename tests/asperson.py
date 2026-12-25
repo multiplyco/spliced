@@ -11,6 +11,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(script)))
 import person  # noqa: E402
 
 _all = person.processes
-person.processes = lambda: {**_all(), run: [1, "tests", ""]}   # (the test run is the top: a program with nobody over it)
+
+
+def _seen():
+    all_ = _all()
+    return {**all_, run: [1, "tests", ""]} if all_ else all_   # (the test run is the top: a program with nobody over it. A list that can't be read stays so)
+
+
+person.processes = _seen
 sys.argv = sys.argv[2:]
 runpy.run_path(script, run_name="__main__")

@@ -43,6 +43,7 @@ UPLOAD = re.compile(r"uploads/([A-Za-z0-9][A-Za-z0-9_-]{0,79})")
 OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}")
 # (Every part of this has one length, so it takes one pass however long the text is.)
 ADDRESS = re.compile(r"//\S|[a-z0-9+.-]:/|\b(?:https?|wss?|ftp|file|data|blob|filesystem|javascript|vbscript|mailto|tel|about|view-source):\S")
+HOST = re.compile(r"[^\s.\u3002][.\u3002]\w|:\S|@|//|\\\\")   # what makes a run of letters look like a host or an address
 SLASHES = str.maketrans({"\\": "/", "\u2044": "/", "\u2215": "/", "\u29f8": "/", "\u2236": ":", "\ua789": ":", "\n": None, "\ufe0f": None})
 UNSEEN = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0")   # characters with no look of their own that Unicode doesn't call format characters
 MARKUP = re.compile(r"<[a-zA-Z/!?]")
@@ -112,9 +113,27 @@ def address(v):
     return bool(ADDRESS.search("".join(c for c in v if unicodedata.category(c) not in ("Cc", "Cf") and c not in UNSEEN).lower()))
 
 
-def _unseen(c, lines):
-    """A character that isn't words: a control, or one nobody sees (no width, or one that turns the text's direction)."""
-    return c in UNSEEN or (unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp") and not (lines and c == "\n"))
+def _unseen(v, lines):
+    """Does a text hold a character that isn't words: a control, or one nobody sees (no width, or one that turns the text's direction)? A
+    joiner is fine where a word or an emoji is written with one, and never in something like an address: each word is asked that once."""
+    if any((c in UNSEEN or unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp")) and not (lines and c == "\n") and not (c in "\u200c\u200d" and _joins(v, i))
+           for i, c in enumerate(v)):
+        return True
+    return any(HOST.search(unicodedata.normalize("NFKC", w.replace("\u200c", "").replace("\u200d", ""))) for w in v.split() if "\u200c" in w or "\u200d" in w)
+
+
+def _joins(v, i):
+    """Is the joiner at v[i] part of how a word or an emoji is written? Persian and the scripts of India put one between two letters, and an
+    emoji such as a family is several joined. Not beside a letter that is, or reads as, a Latin one."""
+    def base(at, step):   # the letter or picture there, past what sits on it: marks, a skin tone, the sign that asks for the coloured look
+        while 0 <= at < len(v) and (unicodedata.category(v[at]) in ("Mn", "Mc") or "\U0001f3fb" <= v[at] <= "\U0001f3ff"):
+            at += step
+        c = v[at] if 0 <= at < len(v) else " "
+        plain = unicodedata.normalize("NFKC", c)
+        return "" if c in UNSEEN or plain.isascii() or "LATIN" in unicodedata.name(c, "LATIN") else unicodedata.category(c)
+
+    before, after = base(i - 1, -1), base(i + 1, 1) if i + 1 < len(v) else ""
+    return before == after == "Lo" or (before == after == "So" and v[i] == "\u200d")
 
 
 def problems_in(view, media, most, audio=False):
@@ -135,7 +154,7 @@ def problems_in(view, media, most, audio=False):
             return no("not_text", scene, field)
         if len(v) > 3 * limit:   # (first, and then nothing else: no text is read through before its length is known)
             return no("too_long", scene, field, most=limit)
-        if any(_unseen(c, lines) for c in v):
+        if _unseen(v, lines):
             no("characters", scene, field)
         if address(v):
             no("address", scene, field)

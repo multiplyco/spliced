@@ -508,10 +508,12 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme
 let toastT;
 /* toast(msg, ms, actions, kind): actions = [{label, run}] adds small buttons (Undo, Open) and keeps the toast clickable.
    kind "error" marks something that went wrong (its dot is red), "done" something finished; with no kind, a message that
-   starts by saying it couldn't, failed or isn't there is an error */
+   starts by saying it couldn't, failed or isn't there is an error. "step" is one step of something longer (the next file of an
+   export): it never takes the place of an error still showing */
 const TOAST_ERR = /^(couldn['’]t|could not|can['’]t|cannot|failed|error|nothing (?:was|could)|no such)\b|\b(failed|couldn['’]t|can['’]t)\b[^.]*:/i;
 function toast(msg, ms = 1600, actions = null, kind = null) {
-  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  const t = $("#toast"); if (kind === "step" && t.classList.contains("show") && t.classList.contains("err")) return;
+  t.textContent = msg; t.classList.add("show");
   t.classList.toggle("err", kind ? kind === "error" : TOAST_ERR.test(String(msg)));
   t.classList.toggle("has-act", !!(actions && actions.length));
   for (const a of actions || []) { const b = h(`<button title="${esc(a.title || a.label)}">${esc(a.label)}</button>`); b.onclick = () => { t.classList.remove("show"); a.run(); }; t.append(b); }

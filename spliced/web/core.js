@@ -223,7 +223,7 @@ const privacy = { label: "Open Privacy Settings", title: "Privacy & Security, Fi
 SP.saved = (r = {}) => {
   const file = SAVING.get(r.name);
   SAVING.delete(r.name);
-  if (r.ok) { SP.toast(`Saved ${r.saved || r.name} to ${r.folder || "Downloads"}`, { kind: "done", ms: 3200 }); return; }
+  if (r.ok) { SP.toast(`Saved ${r.saved || r.name} to ${r.folder || "Downloads"}`, { kind: "step", ms: 3200 }); return; }
   const actions = [...(r.why === "permission" ? [privacy] : []),
     ...(r.url ? [{ label: "Save somewhere else…", title: "Choose a folder to save it in", run: () => NATIVE?.ask("saveAs", { url: r.url, name: r.name }) }] : []),
     ...(file && !SP.hosted ? [{ label: "Show the file", title: `Show ${file} in Finder: it is in your project`, run: () => fetch("/api/reveal", { method: "POST", body: JSON.stringify({ path: file }) }) }] : [])];

@@ -2936,6 +2936,31 @@ def plugin_seams(browser, tmp, env):
         page.wait_for_timeout(1200)
         t = page.evaluate("() => document.querySelector('#toast').textContent")
         check("a shape that couldn't be rendered is named, and the others are saved", len(got) == n + 1 and "Exported 1 of 2" in t and "square" in t, f"{got} {t}")
+        # a plug-in that couldn't finish one file says so: what is said of the next file, or at the end, never takes its place
+        page.evaluate("""() => { const go = HTMLAnchorElement.prototype.click; let n = 0;
+            HTMLAnchorElement.prototype.click = function () { if (this.download && !n++) setTimeout(() => SP.toast("Couldn't export the film: the stamp failed", { kind: 'error', ms: 8000 }), 60); return go.call(this); };
+            window.unstamp = () => { HTMLAnchorElement.prototype.click = go; }; }""")
+        toasted = lambda: page.evaluate("() => { const t = document.querySelector('#toast'); return t.classList.contains('show') && t.classList.contains('err') ? t.textContent : '' }")
+        for state, line, want in (("done", "", "Couldn't export the film: the stamp failed"), ("failed", "1 of 3 shapes couldn't be rendered: square", "Exported 2 of 3: 1 of 3 shapes couldn't be rendered: square. Couldn't export the film: the stamp failed")):
+            page.unroute("**/api/productions/teaser/render")
+            page.route("**/api/productions/teaser/render", (lambda job: lambda r: r.fulfill(json={"job": job}))({"state": state, "files": [some, some], "said": line}))
+            page.wait_for_selector('#tabs-view [data-a="export"]:not([disabled])', timeout=8000)
+            n = len(got)
+            page.click('#tabs-view [data-a="export"]')
+            page.wait_for_selector(".imp-scrim.xp.in .xp-shape")
+            page.evaluate("() => { for (const s of ['tall', 'square']) document.querySelector(`.xp-shape[data-shape=\"${s}\"]`).click() }")
+            page.click(".imp-scrim.xp.in [data-a='go']:not([disabled])")
+            page.wait_for_timeout(1800)
+            check(f"a file that failed on its way out stays said when the next one is saved ({state})", len(got) == n + 2 and toasted() == want, f"{len(got) - n} {toasted()}")
+            page.evaluate("() => { SP.toast('Ready'); window.unstamp(); }") if state == "failed" else page.evaluate("() => SP.toast('Ready')")
+            if state == "done":
+                page.evaluate("""() => { window.unstamp(); const go = HTMLAnchorElement.prototype.click; let n = 0;
+                    HTMLAnchorElement.prototype.click = function () { if (this.download && !n++) setTimeout(() => SP.toast("Couldn't export the film: the stamp failed", { kind: 'error', ms: 8000 }), 60); return go.call(this); };
+                    window.unstamp = () => { HTMLAnchorElement.prototype.click = go; }; }""")
+        page.evaluate("() => { SP.saved({ ok: false, name: 'a.mp4', message: 'the disk is full' }); SP.saved({ ok: true, name: 'b.mp4' }); }")
+        check("nor does the Mac app's word of the next file that was saved", "a.mp4" in toasted(), toasted())
+        page.evaluate("() => SP.toast('Ready')")
+        check("anything else said after it does take its place", page.inner_text("#toast") == "Ready" and not toasted())
         # Export pressed while a shape is still being looked at: what didn't fit is said once the film is exported
         page.unroute("**/api/productions/teaser/shapes")
         held = []

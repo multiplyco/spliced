@@ -70,6 +70,12 @@ Go from a film to **New film** while the film's music is still being read, and t
 
 In the smallest window, the Export button stays in place while the choices above it scroll, the Live button under a film keeps to its own room, and "No reference yet" on a new film is said whole. The rows in Export fade at an edge that has more past it, and the time under a film says in its tip how long the film is. In light, the warning that a line doesn't fit a shape is dark enough to read.
 
+## A file that failed stays said while the others are saved
+2026-12-25
+*Exporting several files no longer hides that one of them went wrong.*
+
+When one file of an export couldn't be finished, "Downloading" for the next one took the message away before it could be read. It now stays, and the files after it are saved all the same.
+
 ## A batch says which rows made no video
 2026-12-24
 *When some rows of a batch fail, the render ends as failed and names them.*

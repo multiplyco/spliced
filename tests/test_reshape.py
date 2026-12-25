@@ -10,6 +10,7 @@ import time
 import unittest
 
 import support
+from test_making import HELD
 
 sys.path.insert(0, support.TOOLS)
 import hfkit
@@ -29,6 +30,8 @@ STAND_IN = MEASURES.replace("page = open(", '''if a[0] == "render":
     if os.environ.get("HF_LOCKS"):
         os.chmod(os.environ["HF_LOCKS"], 0o555)
     print("x" * int(os.environ.get("HF_CHATTY", 0)) + "\\n 50%")
+    if os.environ.get("HF_LINKS"):
+        os.symlink(*os.environ["HF_LINKS"].split(">"))
     open(a[a.index("-o") + 1], "wb").write(b"\\0" * 64); sys.exit()
 page = open(''', 1)
 
@@ -152,6 +155,81 @@ class Shapes(unittest.TestCase):
         os.symlink(out, os.path.join(shapes, "tour-v1-portrait.json"))   # what is kept beside a video: known before the render, too
         code, said = self.render("--shape", "portrait")
         self.assertEqual((code, len(self.asked())), (1, 1), said)
+
+    def test_one_whose_details_cant_be_saved_leaves_nothing(self):
+        """Something gets in the way of the .json, or of the video, while it renders: neither stays, and an older one is as it was."""
+        shapes, theirs = os.path.join(self.film, "renders", "shapes"), os.path.join(self.out, "theirs")
+        with open(theirs, "w") as f:
+            f.write("not the project's")
+        for n, end in enumerate((".json", ".mp4")):
+            blocked = os.path.join(shapes, "tour-v1-tall" + end)
+            code, said = self.render("--shape", "tall", HF_LINKS=f"{theirs}>{blocked}")
+            self.assertEqual((code, len(self.asked())), (1, n + 1), said)
+            self.assertIn("leads outside this project", said)
+            self.assertEqual(os.listdir(shapes), [os.path.basename(blocked)], "only what got in the way")
+            os.unlink(blocked)
+        self.assertEqual(self.render("--shape", "tall")[0], 0)
+        kept = {n: open(os.path.join(shapes, n), "rb").read() for n in os.listdir(shapes)}
+        os.rename(os.path.join(shapes, "tour-v1-tall.mp4"), os.path.join(self.out, "older.mp4"))
+        code, said = self.render("--shape", "tall", "--quality", "delivery", HF_LINKS=f"{theirs}>{os.path.join(shapes, 'tour-v1-tall.mp4')}")
+        self.assertEqual(code, 1, said)
+        with open(os.path.join(shapes, "tour-v1-tall.json"), "rb") as f:
+            self.assertEqual(f.read(), kept["tour-v1-tall.json"], "the older one's details")
+        with open(theirs) as f:
+            self.assertEqual(f.read(), "not the project's")
+
+    def linked_in(self, *way):
+        """A scene, or the folder it is in, kept somewhere else and linked into the film."""
+        here, there = os.path.join(self.film, *way), os.path.join(self.out, "elsewhere-" + way[-1])
+        os.rename(here, there)
+        os.symlink(there, here)
+        return there
+
+    def test_a_scene_linked_in_fits_as_any_other(self):
+        for way in (("compositions", "open.html"), ("compositions",)):
+            there = self.linked_in(*way)
+            files = {n: open(n, "rb").read() for n in ([there] if os.path.isfile(there) else [os.path.join(there, x) for x in os.listdir(there) if x.endswith(".html")]) if not os.path.islink(n)}
+            self.assertEqual(self.ask("print(json.dumps(reshape.about(film.production('tour'))['why']))"), "")
+            code, said = self.render("--shape", "tall" if len(way) == 2 else "square")
+            self.assertEqual(code, 0, said)
+            self.assertEqual({n: open(n, "rb").read() for n in files}, files, "what is linked in is never written to")
+        self.assertEqual([x["size"] for x in self.asked()], [[1080, 1920], [1080, 1080]])
+
+    def test_where_links_may_not_lead_out_a_scene_linked_in_isnt_read(self):
+        self.linked_in("compositions", "open.html")
+        for held in HELD:
+            got = self.ask("import hfkit\nprint(json.dumps(hfkit.fitting(film.hf_dir('tour'), [{'id': 'open', 'src': 'compositions/open.html'}, {'id': 'end', 'src': 'compositions/end.html'}])))", **held)
+            self.assertEqual(got, {"open": None, "end": []})
+            self.assertNotEqual(self.render("--shape", "tall", **held)[0], 0)
+        self.assertEqual(self.asked(), [])
+
+    def test_where_links_may_not_lead_out_a_film_that_holds_one_isnt_rendered(self):
+        """Neither as it is, nor in a shape, nor checked: it is said which link, and the renderer isn't started. One to another place in the
+        project is fine, unless that place leads out."""
+        assets, shared = os.path.join(self.film, "assets"), os.path.join(self.root, "shared")
+        os.makedirs(assets, exist_ok=True), os.makedirs(shared)
+        os.symlink(shared, os.path.join(assets, "shared"))
+        os.symlink(assets, os.path.join(shared, "round"))
+        hosted = HELD[0]
+        self.assertEqual(self.render("--shape", "wide,tall", "--scale", "1", **hosted)[0], 0)
+        n = len(self.asked())
+        self.assertEqual(n, 2)
+        for link in (os.path.join(assets, "shot.png"), os.path.join(shared, "shot.png"), os.path.join(self.film, ".hidden")):
+            there = os.path.join(self.out, "elsewhere.png")
+            with open(there, "wb") as f:
+                f.write(b"a picture")
+            os.symlink(there, link)
+            for args in ((), ("--shape", "square")):
+                code, said = self.render(*args, **hosted)
+                self.assertEqual((code, len(self.asked())), (1, n), said)
+                self.assertIn(f"{os.path.basename(link)} leads outside this project", said)
+                self.assertNotIn("Traceback", said)
+            r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "film", "check", "tour"], capture_output=True, text=True, env=self.env(**hosted), timeout=60)
+            self.assertIn("leads outside this project", r.stderr)
+            self.assertEqual((r.returncode, len(self.asked())), (1, n), r.stdout + r.stderr)
+            os.unlink(link)
+        os.symlink(there, os.path.join(assets, "shot.png"))
+        self.assertEqual(self.render("--shape", "square")[0], 0, "on a person's own computer it is theirs to use")
 
     @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "root can write anywhere")
     def test_a_folder_that_cant_be_written_in(self):

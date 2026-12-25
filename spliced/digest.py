@@ -31,7 +31,6 @@ usage:
   spliced profile digest <profile> [--fetch] [--force]
 """
 import base64, hashlib, io, json, os, re, shutil, subprocess, sys, urllib.parse
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
@@ -54,7 +53,6 @@ VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm")
 GENERIC_FONTS = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace",
                  "ui-rounded", "-apple-system", "blinkmacsystemfont", "emoji", "math", "fangsong", "inherit", "initial", "unset", "none",
                  "apple color emoji", "segoe ui emoji", "segoe ui symbol", "noto color emoji"}
-SVG_NS, XLINK_NS = "http://www.w3.org/2000/svg", "http://www.w3.org/1999/xlink"
 
 
 def _sha(data):
@@ -371,38 +369,8 @@ def sheet(images, labels, cols=5):
 
 # ---------- SVG ----------
 def clean_svg(text):
-    """An SVG with nothing that runs or reaches out: no script, foreignObject or embedded documents, no on* handlers,
-    no links but to its own parts or to embedded pictures. None when it isn't an SVG."""
-    ET.register_namespace("", SVG_NS)
-    ET.register_namespace("xlink", XLINK_NS)
-    text = re.sub(r"<!DOCTYPE[^>[]*(\[[^\]]*\])?>", "", text, flags=re.I)   # no entities: they can reach out too
-    try:
-        root = ET.fromstring(text.strip().encode())
-    except ET.ParseError:
-        return None
-    if root.tag.split("}")[-1] != "svg":
-        return None
-    # animate and set can write a link (attributeName="href" to="javascript:..."); another namespace is another
-    # language (an XHTML form or img inside the SVG)
-    bad = {"script", "foreignobject", "iframe", "embed", "object", "handler", "listener", "animate", "set", "animatemotion",
-           "animatetransform", "animatecolor", "discard"}
-    ours = lambda tag: not tag.startswith("{") or tag.startswith("{" + SVG_NS + "}")
-    for parent in list(root.iter()):
-        for child in list(parent):
-            if not isinstance(child.tag, str) or not ours(child.tag) or child.tag.split("}")[-1].lower() in bad:
-                parent.remove(child)
-    for el in root.iter():
-        if el.tag.split("}")[-1].lower() == "style" and el.text:   # a stylesheet that reaches out reaches nowhere
-            el.text = svgclean.stylesheet(el.text)
-        for k in list(el.attrib):
-            name, v = k.split("}")[-1].lower(), el.attrib[k].strip()
-            if name.startswith("on"):
-                del el.attrib[k]
-            elif name == "href" and not svgclean.link(v):
-                del el.attrib[k]
-            elif name != "href" and svgclean.reaches_out(v):   # style, fill, filter, mask, clip-path ...: only a url() to its own parts
-                del el.attrib[k]
-    return ET.tostring(root, encoding="unicode")
+    """An SVG with nothing that runs or reaches out (svgclean.drawing), or None when it isn't one."""
+    return svgclean.drawing(text)
 
 
 def svg_info(text):

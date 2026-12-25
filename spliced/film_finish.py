@@ -107,6 +107,7 @@ def _end_left(rid):
     """End the HyperFrames that a killed render of this project left running. False only while it can't be told whether that is what runs."""
     import film
     import importer
+    import writefile
     s, p = _state(rid) or {}, os.path.join(_folder(rid), "runs.json")
     with contextlib.suppress(OSError, ValueError, KeyError):   # (its word that it renders goes with it: that number may be another's by now)
         mark = film._rendering_marker(s["film"])
@@ -127,6 +128,9 @@ def _end_left(rid):
         until = time.monotonic() + 5
         while now == at and importer.signalled(pid, signal.SIGKILL) and time.monotonic() < until:
             time.sleep(0.05)
+        room = ran.get("room")   # (and the folder it worked in, by the name `paths.room` gave it)
+        if isinstance(room, str) and os.path.dirname(room) == os.path.realpath(writefile.rooms()) and os.path.basename(room).startswith(f"{s.get('pid')}-"):
+            writefile._clear(room)
     os.remove(p)
     return True
 
@@ -232,7 +236,7 @@ def _run(args, cwd, env, until, came, rid):
         if not began:
             raise OSError("the system doesn't say when a process started")   # (nobody could tell later that it is ours)
         with paths.writing(ran) as f:
-            json.dump({"pid": p.pid, "began": began, "project": os.path.realpath(paths.ROOT)}, f)
+            json.dump({"pid": p.pid, "began": began, "project": os.path.realpath(paths.ROOT), "room": os.path.dirname(cwd)}, f)
         os.write(p.stdin.fileno(), b"1")
         said = b""
         while True:

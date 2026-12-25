@@ -273,11 +273,11 @@ film._rendered = rendered""")
         self.flag("slow")
         rid = self.ask("finish", call)["render"]
         self.kill_the_one_for("Checkout")
-        first = self.asked()[0]["pid"]
-        self.assertTrue(self.runs(first), "HyperFrames goes on without it")
+        first, room = self.asked()[0]["pid"], os.path.dirname(self.asked()[0]["cwd"])
+        self.assertTrue(self.runs(first) and os.path.isdir(room), "HyperFrames goes on without it")
         self.assertEqual(self.ask("finish", {"render": rid})["code"], "render_lost")
         self.assertEqual(self.ask("finish", call)["render"], rid)
-        self.assertFalse(self.runs(first))
+        self.assertFalse(self.runs(first) or os.path.exists(room), "it is ended, and the folder it worked in is gone")
         self.until(lambda: len(self.asked()) == 2)
         os.kill(self.asked()[1]["for"], signal.SIGKILL)
         self.until(lambda: self.ask("finish", {"render": rid})["state"] == "failed")
@@ -313,6 +313,19 @@ film._rendered = rendered""")
         self.assertEqual((no.get("code"), p.poll()), ("busy", None), "what may be ours is waited for while that can't be told")
         self.assertEqual(self.finish(call).get("code"), "render_failed")
         self.assertEqual(p.wait(timeout=10), -signal.SIGKILL, "and ours is ended")
+
+    def test_only_a_folder_that_was_made_for_it_is_removed(self):
+        call = self.begun()
+        rid = self.failed(call)
+        rooms = self.python("import writefile; print(os.path.realpath(writefile.rooms()))").stdout.strip()
+        pid = self.inside(rid)["pid"]
+        keep = [os.path.join(self.root, "videos"), os.path.join(rooms, f"{pid + 1}-other"), os.path.join(rooms, f"{pid}-x", "..", f"{pid + 1}-other"), rooms]
+        os.makedirs(keep[1])
+        self.flag("broken")
+        for room in keep:
+            self.note(rid, {"pid": 2 ** 22 + 1, "began": "then", "project": os.path.realpath(self.root), "room": room})
+            self.python(f"import film_finish as f; s = f._state({rid!r}); f._write({rid!r}, {{**s, 'pid': {pid}}}); f._end_left({rid!r})")
+            self.assertTrue(os.path.isdir(room if room != keep[2] else keep[1]), room)
 
     def test_what_a_dead_renderer_started_keeps_nobody_waiting(self):
         call = self.begun()

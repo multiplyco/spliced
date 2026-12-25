@@ -436,7 +436,7 @@ def state(d, spec, profile=None):
 # ---------- doing it ----------
 def change(slug, ask, by="person"):
     """One hand edit: {scene, field, was, to}, {scene, dur, was}, {look: a role of handlook.ROLES, was, to, more}, {undo: true} or
-    {redo: true}. Returns {done, said}. more: still the same choice (a colour being dragged), so it joins the edit before it.
+    {redo: true}. Returns {done, said}, and now for a scene's words or length: what the plan has after it, as `was` is asked for. more: still the same choice (a colour being dragged), so it joins the edit before it.
     Nothing is written unless the plan is still good and the film compiles."""
     import film
     d = film.hf_dir(slug)
@@ -501,10 +501,10 @@ def change(slug, ask, by="person"):
                 raise HandError("Those words aren't in the scene any more", stale=True)
             to = typed(field, ask.get("to") or "", e["before"])
         if not (back or again):
-            if str(ask.get("was")) != (f"{e['before']:.12g}" if not isinstance(e["before"], str) else e["before"]):
+            if str(ask.get("was")) != _as_was(e["before"]):
                 raise HandError(f"{_label(spec, e)[0].upper()}{_label(spec, e)[1:]} has changed since you opened it. Look at it, then change it again", stale=True)
             if to == e["before"]:
-                return {"done": "", "said": []}
+                return {"done": "", "said": [], "now": _as_was(to)}
         end = next(t for x, t in hf.timeline(spec) if x is s) + float(s["dur"])
         said, moved, delta = [], [], 0
         if path == "dur":
@@ -538,7 +538,12 @@ def change(slug, ask, by="person"):
         done = f"Scene {n} lasts {to:g}s"
     else:
         done = f"Scene {n}'s words {'are back as they were' if back else 'are changed'}"
-    return {"done": ("Undone. " if back else "Redone. " if again else "") + done, "said": (_moved(moved) if back or again else []) + [_sentence(x) for x in said]}
+    return {"done": ("Undone. " if back else "Redone. " if again else "") + done, "said": (_moved(moved) if back or again else []) + [_sentence(x) for x in said], "now": _as_was(to)}
+
+
+def _as_was(v):
+    """A value as the page sends back what it saw (`was`)."""
+    return "" if v is None else v if isinstance(v, str) else f"{v:.12g}"
 
 
 OWN = "the profile's own again"

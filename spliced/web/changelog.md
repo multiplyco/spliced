@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Typing never replaces words your AI just wrote
+2026-12-25
+*Your AI changing the same words or length as you type no longer goes unseen.*
+
+When your AI changed a scene's words at the very moment you were typing over them, your typing could take their place without a word. Your AI's words stay in the film now, and the box says they have changed, for as long as you stay in it. Click outside the box, look, and change them again if you still want to. The same goes for a scene's length. **Esc** now always puts back what the film has.
+
 ## Only a click Spliced knows is yours deletes something
 2026-12-25
 *When Spliced can't tell who is asking, it leaves everything as it is and says so.*

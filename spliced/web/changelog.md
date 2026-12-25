@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Your AI can look at a film before it is rendered
+2026-12-25
+*A new tool shows your AI a frame of each scene, and what is wrong, without a render.*
+
+When your AI writes a film from a plan, `film_look` gives it a picture of each scene and a short list of what to fix: words that run over, colours too close to read, a line that goes by too fast. It takes seconds for a short film, so it can put things right before you wait for a render.
+
 ## Your AI can write a film from a plan
 2026-12-25
 *An AI connected to Spliced can start a film from ready-made scenes, change it and read it back.*

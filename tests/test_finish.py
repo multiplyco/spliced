@@ -1,6 +1,6 @@
 """Finishing a film from a plan (spliced/film_finish.py): the page built fresh, one render a version, how far it is, and the file. A stand-in
 plays HyperFrames: it writes down what it was given, says percentages and makes a small video with ffmpeg."""
-import json, os, signal, subprocess, sys, time, unittest
+import json, os, subprocess, sys, time, unittest
 
 import support
 import test_look
@@ -13,7 +13,7 @@ flag = lambda n: os.path.exists(os.path.join(here, n))
 page = open("index.html").read()
 with open(os.path.join(here, "asked.jsonl"), "a") as f:
     f.write(json.dumps({"args": args, "page": page, "files": sorted(os.path.relpath(os.path.join(d, n)) for d, _, ns in os.walk(".") for n in ns), "cwd": os.getcwd(),
-                        "node": os.environ.get("NODE_OPTIONS", ""), "alone": os.environ.get("HYPERFRAMES_NO_WARM_CHECK"), "pid": os.getpid()}) + "\n")
+                        "node": os.environ.get("NODE_OPTIONS", ""), "alone": os.environ.get("HYPERFRAMES_NO_WARM_CHECK"), "for": os.getppid()}) + "\n")
 print("Rendering /secret/place\n@hf-progress {\"code\":\"capture\",\"done\":81,\"total\":180,\"pct\":45}", flush=True)
 if flag("child"):
     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", here])
@@ -185,23 +185,18 @@ class Finish(test_look.Standing):
         self.flag("slow")
         self.flag("child")
         rid = self.ask("finish", call)["render"]
-        self.until(lambda: os.path.exists(os.path.join(self.bin, "asked.jsonl")))
-        self.killed(rid)
+        self.kill_the_one_for("Checkout")
         self.stop()
         self.python(f"import film_finish as f; f.LONGEST = 2; f._write({rid!r}, {{**f._state({rid!r}), 'state': 'running'}}); f.main({rid!r})")
         got = self.ask("finish", {"render": rid})
         self.assertEqual((got["state"], got["code"], self.renders()), ("failed", "render_timed_out", []))
-        self.assertEqual(subprocess.run(["pgrep", "-f", "time.sleep.60.*" + self.bin], capture_output=True, text=True).stdout, "")
-
-    def killed(self, rid):
-        for p in subprocess.run(["pgrep", "-f", "film_finish.py " + rid], capture_output=True, text=True).stdout.split():
-            os.kill(int(p), signal.SIGKILL)
+        self.assertEqual(self.left(), "")
 
     def test_a_render_that_was_killed_is_lost(self):
         call = self.begun()
         self.flag("slow")
         rid = self.ask("finish", call)["render"]
-        self.killed(rid)
+        self.kill_the_one_for("Checkout")
         got = self.ask("finish", {"render": rid})
         self.assertEqual((got["state"], got["code"]), ("failed", "render_lost"))
         self.flag("slow", False)

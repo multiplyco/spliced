@@ -105,7 +105,7 @@ window.SP = {
    explainer, `explain`); stop() is called when another view takes its place. Its id is lower case letters and dashes, and never
    one of the app's own views,
    SP.welcome(false) keeps the first-run Welcome sheet from opening by itself (Settings and ⌘K still open it),
-   SP.toast(message, {kind: "done" | "error", ms, actions}) a toast like the app's own (an error looks like one),
+   SP.toast(message, {kind: "done" | "error" | "step", ms, actions}) a toast like the app's own (an error looks like one),
    SP.topItem({id, icon, label, title, onclick, after}) one at the right end of the top row (the tab strip), in every
    view; after: "export" or "side" puts it right after that button of an open film, "film.renamed" ({film, title, before})
    is a slot told when the person renames a film,
@@ -223,7 +223,7 @@ const privacy = { label: "Open Privacy Settings", title: "Privacy & Security, Fi
 SP.saved = (r = {}) => {
   const file = SAVING.get(r.name);
   SAVING.delete(r.name);
-  if (r.ok) { SP.toast(`Saved ${r.saved || r.name} to ${r.folder || "Downloads"}`, { kind: "done", ms: 3200 }); return; }
+  if (r.ok) { SP.toast(`Saved ${r.saved || r.name} to ${r.folder || "Downloads"}`, { kind: "step", ms: 3200 }); return; }
   const actions = [...(r.why === "permission" ? [privacy] : []),
     ...(r.url ? [{ label: "Save somewhere else…", title: "Choose a folder to save it in", run: () => NATIVE?.ask("saveAs", { url: r.url, name: r.name }) }] : []),
     ...(file && !SP.hosted ? [{ label: "Show the file", title: `Show ${file} in Finder: it is in your project`, run: () => fetch("/api/reveal", { method: "POST", body: JSON.stringify({ path: file }) }) }] : [])];

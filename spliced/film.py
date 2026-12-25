@@ -3551,6 +3551,7 @@ def cmd_check(a):
         sys.exit(f"HyperFrames can't run here: it needs Node 22 or newer ({paths.CLI} doctor)")
     for line in hand.overwritten(d) if not os.path.isfile(os.path.join(d, "film.json")) else []:
         print(line)
+    paths.keep_in(d)
     try:
         r = subprocess.run(hfcli.argv("check", "--json"), cwd=d, capture_output=True, text=True, env=hfcli.env(), timeout=a.timeout)
     except subprocess.TimeoutExpired:
@@ -4094,6 +4095,7 @@ def hf_render_dirs(d):
 def hf_run(d, args, to):
     """`hyperframes <args> -o <to>` in a film's folder. Whether it went through."""
     import hfcli
+    paths.keep_in(d)
     cmd = hfcli.argv(*args, "-o", to)
     print("$ (hyperframes) " + " ".join(cmd), flush=True)
     r = subprocess.run(cmd, cwd=d, env=hfcli.env())

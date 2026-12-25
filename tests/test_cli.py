@@ -1,5 +1,5 @@
 """The one entry point (spliced/spliced.py): it lists what there is, and each command is the tool it names."""
-import json, os, shutil, subprocess, sys, unittest
+import json, os, shutil, subprocess, sys, time, unittest
 
 import support
 
@@ -33,6 +33,8 @@ class Cli(unittest.TestCase):
             self.assertIn(name, spliced.COMMANDS, alias)
 
     def test_a_command_is_the_tool_it_names(self):
+        # (its render is a day and a half old, "1d ago" for hours yet: one minutes old could turn from 3m to 4m between the two runs)
+        os.utime(os.path.join(self.root, "remotion", "out", "demo-v1.mp4"), (time.time() - 36 * 3600,) * 2)
         for args, tool, targs in ((("board", "boards"), "board.py", ("boards",)), (("board", "show", "Fixture board"), "board.py", ("show", "Fixture board")),
                                   (("boards", "find", "whip"), "board.py", ("find", "whip")), (("film", "list"), "film.py", ("list",)),
                                   (("library", "--check"), "build_library.py", ("--check",)), (("uploads", "list"), "uploads.py", ("list",))):
@@ -45,6 +47,8 @@ class Cli(unittest.TestCase):
                 code2, out2 = r.returncode, r.stdout + r.stderr
             self.assertEqual((code, out), (code2, out2), " ".join(args))
             self.assertEqual(code, 0, out)
+            if args == ("film", "list"):
+                self.assertIn("(1d ago)", out)
         self.assertIn("Fixture board", self.run_cli("--project", self.root, "board", "boards")[1])
 
     def test_the_project_is_found_from_where_you_are(self):

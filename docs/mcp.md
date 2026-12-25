@@ -56,6 +56,7 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 | `film_write` | Change that film's plan, all the edits or none, and only if nobody changed it since the agent read it |
 | `film_plan` | Read a film's plan back, with its version. With no film: the scene types, their fields and the limits |
 | `film_look` | Look at that film before a render: what is wrong, and a frame of each scene |
+| `film_finish` | Render the whole of that film, and say how far it is, then the file's name, length and size |
 | `film_check` | HyperFrames' check of a film, cut to what to fix, each with its scene; with `shapes`, also whether a film written as code fits every shape |
 | `film_guide` | One short section on making a HyperFrames film: a kind of scene, the edits, motion, variables, a check finding, the craft |
 | `film_context` | A short brief of a film for a new session: plan, open notes by beat, cues, file map, assets, sound, next commands |
@@ -74,7 +75,7 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 
 ### A film from a plan
 
-`film_start`, `film_write`, `film_plan` and `film_look` let an agent direct a film without writing any code. Each takes one JSON object and answers with data (`structuredContent`, and the same as text): `ok`, a sentence in `say`, and a `code` when it was refused.
+`film_start`, `film_write`, `film_plan`, `film_look` and `film_finish` let an agent direct a film without writing any code. Each takes one JSON object and answers with data (`structuredContent`, and the same as text): `ok`, a sentence in `say`, and a `code` when it was refused.
 
 - **Scenes are ready-made**: title, text, stat, list, quote, media, split, device, logo, compare, chart and endcard. A field that isn't on the list is refused, not ignored, and `problems` names the scene, the field and why.
 - **Pictures and clips are named, not sent**: `uploads/<id>`, from the project's library. Spliced copies them into the film. Web addresses and markup are refused; a site's name as words on the screen (`acme.example`) is fine. So are all letters and emoji, but not characters nobody can see, such as zero-width ones. The ones that join an emoji made of several, or the letters of a Persian or Hindi word, are fine where they do that.
@@ -92,9 +93,17 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 
 The same version again gives the same look. The page is built fresh from the plan and its media, in a folder outside the project. It needs HyperFrames and ffmpeg, as a render does.
 
-The codes a call can be refused with: `bad_call`, `problems`, `outside_rules`, `no_film`, `not_yours`, `moved_on`, `locked`, `too_many_films`, `unreadable`, `not_set_up`, `no_room`, `page_behind`, `failed`, and for a look `no_look`, `missing_media`, `not_ready` and `busy` (two run at a time). After any of them the film is as it was, except `page_behind`: the plan was changed, but its page couldn't be made, and the next change makes it. A look that didn't finish says `look_failed`, `look_timed_out`, `look_lost` or `moved_on`.
+**Finishing it.** `film_finish` with a film and its version starts the render of the whole film and answers at once with an id in `render`. Called with only that id, it says one of:
 
-The same from a shell is `spliced plan start`, `write`, `read` and `look`, with the JSON on standard input.
+- `running`, with `progress` from 0 to 1
+- `done`, with the `file`'s name, its `seconds`, `bytes`, `width` and `height`. The video is in the film's `renders/`, and Studio shows it like any other render
+- `failed`, with a `code`
+
+The same version again gives the same render, running or done, so an agent that lost an answer finds it by asking again. One render runs at a time in a project (`busy`), for two hours at most. The page is built fresh, as for a look, and the quality is the one `film_render` uses when none is named.
+
+The codes a call can be refused with: `bad_call`, `problems`, `outside_rules`, `no_film`, `not_yours`, `moved_on`, `locked`, `too_many_films`, `unreadable`, `not_set_up`, `no_room`, `page_behind`, `failed`, and for a look `no_look`, `missing_media`, `not_ready` and `busy` (two run at a time), for a render `no_render`, `missing_media`, `not_ready`, `too_many_versions` and `busy`. After any of them the film is as it was, except `page_behind`: the plan was changed, but its page couldn't be made, and the next change makes it. A look that didn't finish says `look_failed`, `look_timed_out`, `look_lost` or `moved_on`; a render, `render_failed`, `render_timed_out`, `render_lost` (it was stopped), `render_gone` (its file was removed since), `moved_on` or `no_room`.
+
+The same from a shell is `spliced plan start`, `write`, `read`, `look` and `finish`, with the JSON on standard input.
 
 A program that runs Spliced can set these in its environment:
 
@@ -105,12 +114,13 @@ A program that runs Spliced can set these in its environment:
 | `SPLICED_FILM_MAX_SECONDS` | The longest film, in seconds (600) |
 | `SPLICED_FILM_MAX_FILMS` | How many films the project may have before `film_start` is refused (no limit) |
 | `SPLICED_FILM_MAX_FILE_MB` | The biggest picture, clip or sound copied into a film, in MB (no limit) |
-| `SPLICED_PAGE_ADDRESSES` | What a film's page may load when it is looked at: `https` addresses with a space between, a folder's ending in `/`. Empty for none. Unset: the pinned GSAP and Google Fonts. Once it is set, HyperFrames' own process is held to the same hosts, so HyperFrames has to be installed (`HYPERFRAMES_CLI`, or on the PATH) with its browser |
+| `SPLICED_FILM_MAX_VERSIONS` | How many finished videos a film may have before `film_finish` refuses to make another (no limit). It never removes one |
+| `SPLICED_PAGE_ADDRESSES` | What a film's page may load when it is looked at or finished: `https` addresses with a space between, a folder's ending in `/`. Empty for none. Unset: the pinned GSAP and Google Fonts. Once it is set, HyperFrames' own process is held to the same hosts, so HyperFrames has to be installed (`HYPERFRAMES_CLI`, or on the PATH) with its browser |
 | `SPLICED_PAGE_FILES` | A folder of copies used in place of addresses. Its `files.json` is `{"addresses": {"<address>": "<file>"}, "files": {"<file>": "<sha256>"}}`; the fonts a stylesheet names are beside it and listed too |
 
 The page carries the list as a content security policy, and every address in it is checked against the list before it is used. That is a limit on the page, not on the machine: a program that runs Spliced for people it doesn't know should limit the network around it as well.
 
-The owner and these limits hold for `film_start`, `film_write`, `film_plan` and `film_look` only. Reading a film and looking at it are open to every owner. The other tools and commands that change a film (`film_edit`, `film_compile`, `film_render`, `spliced film` and the app) don't ask whose it is. A program that sets an owner offers its callers these four, and keeps the others, and the project's files, to those who may change every film. To give an owner to a film that has none, see [Hosted mode](plugins.md#hosted-mode).
+The owner and these limits hold for `film_start`, `film_write`, `film_plan`, `film_look` and `film_finish` only. Reading a film, looking at it and asking how a render goes are open to every owner; starting a render isn't. The other tools and commands that change a film (`film_edit`, `film_compile`, `film_render`, `spliced film` and the app) don't ask whose it is. A program that sets an owner offers its callers these five, and keeps the others, and the project's files, to those who may change every film. To give an owner to a film that has none, see [Hosted mode](plugins.md#hosted-mode).
 
 ### Bringing things in
 

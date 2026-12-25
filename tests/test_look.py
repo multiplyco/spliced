@@ -6,12 +6,14 @@ import support
 import test_plan
 
 STAND_IN = r"""#!/usr/bin/env python3
-import json, os, struct, sys, time, zlib
+import json, os, struct, subprocess, sys, time, zlib
 here, args = os.path.dirname(os.path.abspath(__file__)), sys.argv[1:]
 page = open("index.html").read()
 with open(os.path.join(here, "asked.jsonl"), "a") as f:
     f.write(json.dumps({"args": args, "page": page, "files": sorted(os.path.relpath(os.path.join(d, n)) for d, _, ns in os.walk(".") for n in ns), "cwd": os.getcwd(),
-                        "node": os.environ.get("NODE_OPTIONS", ""), "hosts": os.environ.get("SPLICED_PAGE_HOSTS"), "alone": os.environ.get("HYPERFRAMES_NO_WARM_CHECK")}) + "\n")
+                        "node": os.environ.get("NODE_OPTIONS", ""), "hosts": os.environ.get("SPLICED_PAGE_HOSTS"), "alone": os.environ.get("HYPERFRAMES_NO_WARM_CHECK"), "for": os.getppid()}) + "\n")
+if os.path.exists(os.path.join(here, "child")):
+    subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", here], stdout=subprocess.DEVNULL)
 if os.path.exists(os.path.join(here, "slow")):
     time.sleep(60)
 if os.path.exists(os.path.join(here, "broken")):
@@ -22,9 +24,10 @@ else:
     out = args[args.index("--out") + 1]
     os.makedirs(out)
     chunk = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
+    w, h, dots = (768, 432, os.urandom) if os.path.exists(os.path.join(here, "noisy")) else (64, 36, lambda n: b"\x20" * n)
     for n, t in enumerate(args[args.index("--at") + 1].split(",")):
         with open(os.path.join(out, f"frame-{n:02}-at-{t}s.png"), "wb") as f:
-            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 36, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress((b"\0" + b"\x20" * 192) * 36)) + chunk(b"IEND", b""))
+            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + dots(3 * w) for _ in range(h)))) + chunk(b"IEND", b""))
 """
 FOUND = {"ok": False, "layout": {"findings": [
     {"code": "container_overflow", "severity": "warning", "time": 1.0, "selector": "#scene-open > div:nth-of-type(1) > i:nth-of-type(1)", "overflow": {"left": 300}},
@@ -33,7 +36,9 @@ FOUND = {"ok": False, "layout": {"findings": [
     "lint": {"findings": [{"code": "nested_structure_needs_subcomposition", "severity": "warning", "time": 0}, {"code": "/secret/place", "severity": "error"}, {"code": "audio_none", "severity": "info", "time": 0, "selector": "[data-composition-id]"}]}}
 
 
-class Look(test_plan.Asking):
+class Standing(test_plan.Asking):
+    """A project where a stand-in plays HyperFrames."""
+
     def setUp(self):
         super().setUp()
         self.bin = os.path.dirname(self.root)
@@ -63,6 +68,26 @@ class Look(test_plan.Asking):
         with open(p) as f:
             return [json.loads(x) for x in f]
 
+    def kill_the_one_for(self, words):
+        """Kill the engine's process that runs HyperFrames for the film with these words. (Not found by its look's id: the same film in
+        another copy of these tests, running beside this one, has the same.)"""
+        until = time.monotonic() + 30
+        while True:
+            mine = [r["for"] for r in (self.asked() if os.path.exists(os.path.join(self.bin, "asked.jsonl")) else []) if words in r["page"]]
+            if mine:
+                return os.kill(mine[0], signal.SIGKILL)
+            self.assertLess(time.monotonic(), until, "it never started")
+            time.sleep(0.05)
+
+    def none_left(self):
+        """Nothing a stand-in started still runs. (One that was just killed may be listed for a moment more; left alone it runs a minute.)"""
+        until = time.monotonic() + 10
+        while subprocess.run(["pgrep", "-f", "time.sleep.60.*" + self.bin], capture_output=True, text=True).stdout:
+            self.assertLess(time.monotonic(), until, "it goes on")
+            time.sleep(0.1)
+
+
+class Look(Standing):
     def look(self, call, **env):
         got = self.ask("look", call, **env)
         until = time.monotonic() + 60
@@ -219,14 +244,54 @@ class Look(test_plan.Asking):
         self.flag("slow")
         looks = []
         for n in range(3):
-            v = self.ask("start", {"title": f"Film {n}", "scenes": test_plan.SCENES[:1]})["version"]
+            v = self.ask("start", {"title": f"Film {n}", "scenes": [{"id": "open", "type": "title", "dur": 3, "title": f"Words{n}"}]})["version"]
             looks.append(self.ask("look", {"film": f"film-{n}", "version": v}))
         self.assertEqual([x.get("state") for x in looks[:2]], ["running", "running"], looks)
         self.no(looks[2], "busy")
-        for p in subprocess.run(["pgrep", "-f", "look.py " + looks[0]["look"]], capture_output=True, text=True).stdout.split():
-            os.kill(int(p), signal.SIGKILL)
+        self.kill_the_one_for("Words0")
         got = self.ask("look", {"look": looks[0]["look"]})
         self.assertEqual((got["state"], got["code"]), ("failed", "look_lost"))
+
+    def test_everything_a_look_started_ends_with_it(self):
+        v = self.start()["version"]
+        self.flag("child")
+        self.assertEqual(self.look({"film": "acme-launch", "version": v})["state"], "done")
+        self.none_left()
+
+    def test_an_address_in_the_page_that_isnt_on_the_list_stops_it(self):
+        v = self.start()["version"]
+        got = self.broken("""was = hf.compile_film
+def more(d, *a, **k):
+    r = was(d, *a, **k)
+    p = os.path.join(d, "index.html")
+    t = open(p).read()
+    open(p, "w").write(t.replace("</body>", "<img src='https://other.example/x.png'></body>"))
+    return r
+hf.compile_film = more""", "look", {"film": "acme-launch", "version": v})
+        self.no(got, "failed")
+        self.assertFalse(os.path.exists(os.path.join(self.bin, "asked.jsonl")), "and nothing ran")
+
+    def test_with_the_addresses_set_hyperframes_has_to_be_here(self):
+        v = self.start()["version"]
+        how = "import hfcli; hfcli.available = lambda: True; hfcli.argv = lambda *a: ['npx', '--yes', 'hyperframes', *a]; os.environ['SPLICED_PAGE_ADDRESSES'] = 'https://cdn.jsdelivr.net/npm/gsap@3.14.2/'"
+        self.no(self.broken(how, "look", {"film": "acme-launch", "version": v}), "not_ready")
+
+    def test_the_newest_looks_are_kept(self):
+        v = self.start()["version"]
+        there = os.path.join(self.root, ".cache", "looks")
+        for n in range(35):
+            os.makedirs(os.path.join(there, f"{n:016x}"))
+            os.utime(os.path.join(there, f"{n:016x}"), (1000 + n, 1000 + n))
+        got = self.look({"film": "acme-launch", "version": v})
+        self.assertEqual(got["state"], "done")
+        self.assertEqual(sorted(os.listdir(there)), sorted([f"{n:016x}" for n in range(6, 35)] + [got["look"]]))
+
+    def test_a_frame_is_made_small_enough_to_send(self):
+        self.flag("noisy")
+        v = self.start()["version"]
+        got = self.look({"film": "acme-launch", "version": v, "scenes": ["open"]})
+        self.assertEqual(got["state"], "done", got)
+        self.assertLessEqual(len(base64.b64decode(got["frames"][0]["jpeg"])), 150_000)
 
     def test_over_mcp_the_frames_are_pictures(self):
         v = self.start()["version"]

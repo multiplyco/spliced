@@ -13,6 +13,7 @@ import support
 
 sys.path.insert(0, support.TOOLS)
 import hfkit
+import writefile
 from test_hfshapes import STAND_IN as MEASURES
 
 STAND_IN = MEASURES.replace("page = open(", '''if a[0] == "render":
@@ -165,6 +166,8 @@ class Shapes(unittest.TestCase):
         self.assertIn("square: the video", said, "each was tried")
         alone = self.render("--shape", "tall")
         self.assertEqual((alone[0], alone[1].strip().splitlines()[-1]), (1, "the video couldn't be made or saved: videos/tour/renders/shapes: permission denied"))
+        code, away = self.render("--shape", "tall", SPLICED_HOSTED="1")
+        self.assertEqual((code, away.strip().splitlines()[-1]), (1, writefile.NOWHERE), "hosted: no folder and no system's reason")
         os.chmod(shapes, 0o755)
         code, late = self.render("--shape", "tall,square", HF_LOCKS=shapes)
         self.assertEqual((code, len(self.asked())), (1, 1), late)
@@ -298,6 +301,15 @@ reshape.look("tour", "tall"); print(json.dumps(asked))""")
             time.sleep(0.2)
         self.assertEqual((j["state"], [os.path.basename(x) for x in j["files"]]), ("done", ["tour-v1.mp4", "tour-v1-tall.mp4", "tour-v1-square.mp4", "tour-v1-portrait.mp4"]))
         self.assertEqual(j["step"], {"n": 4, "of": 4, "shape": "portrait"})
+
+    def test_a_render_that_broke_off_hosted(self):
+        """Its last line may be the system's own words: hosted, they are never what a person reads."""
+        code = ("film.render_job = lambda slug: {'state': 'failed'}\nfilm._job_log = lambda j: LOG\nprint(json.dumps(film.render_progress('tour')['said']))")
+        broke = "Rendering\nPermissionError: [Errno 13] Permission denied: '/srv/acme/x.mp4'"
+        ask = lambda log, **env: self.ask(code.replace("LOG", repr(log)), **env)
+        self.assertEqual(ask(broke, SPLICED_HOSTED="1"), writefile.NOWHERE)
+        self.assertIn("Permission denied", ask(broke))
+        self.assertEqual(ask("Rendering\nthe film has no scenes", SPLICED_HOSTED="1"), "the film has no scenes")
 
     def test_the_mcp_tool_passes_it_on(self):
         import mcp_server

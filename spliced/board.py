@@ -42,7 +42,7 @@ picks up the file within ~2s). SPLICED_OFFLINE=1 forces the file path.
   spliced board show-in-app "Areas launch v1" | film/s05 [--note "..."]   point the open app at it
   spliced board apply ops.json | -                      a batch of operations (see toolbox_state.py)
 """
-import argparse, json, os, subprocess, sys, urllib.error, urllib.parse, urllib.request
+import argparse, http.client, json, os, subprocess, sys, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosted
@@ -83,7 +83,7 @@ def server():
     try:
         with open_url("/api/info", timeout=1.5) as r:
             info = json.load(r)
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):   # (HTTPException: it stopped while answering)
         return None
     if os.path.realpath(str(info.get("root") or "")) != paths.ROOT:
         OTHER[0] = info.get("root")

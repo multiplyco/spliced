@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Export shapes with scenes kept in another folder
+2026-12-25
+*A film with a scene linked in from somewhere else exports tall, square and portrait like any other.*
+
+If a film uses a scene you keep in another folder and linked in, Export used to say the film was made for one shape only, even when the scene fits them all. It reads the scene now. And when a shape can't be saved, nothing of it is left under **Versions**.
+
 ## Typing never replaces words your AI just wrote
 2026-12-25
 *Your AI changing the same words or length as you type no longer goes unseen.*

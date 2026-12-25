@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Export one film in several shapes
 Update a project's packages from the app
 What your AI may do is your choice
 Change a film's colours and typefaces yourself
@@ -38,6 +39,55 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## New film stays empty when you leave a film early
+2026-12-24
+*A film you just opened no longer draws its tracks on New film.*
+
+Go from a film to **New film** while the film's music is still being read, and that film's music and time ruler used to turn up under "Untitled film", where **Add a scene** should be. They stay with their own film now.
+
+## The smallest window has room for everything
+2026-12-24
+*At 900 by 600, Export's button is always there and nothing runs over its neighbour.*
+
+In the smallest window, the Export button stays in place while the choices above it scroll, the Live button under a film keeps to its own room, and "No reference yet" on a new film is said whole. The rows in Export fade at an edge that has more past it, and the time under a film says in its tip how long the film is. In light, the warning that a line doesn't fit a shape is dark enough to read.
+
+## A batch says which rows made no video
+2026-12-24
+*When some rows of a batch fail, the render ends as failed and names them.*
+
+`spliced film render <film> --batch rows.json` used to end as if all was well when a row failed, a missing picture for one. Now it says how many rows made no video and which. The videos of the other rows are kept, and the batch's `manifest.json` has the reason for each.
+
+## Links are opened with more care
+2026-12-24
+*A link you add is checked each time it leads somewhere else.*
+
+When you upload a picture by its link or read a website into a profile, a page on the public web can no longer send Spliced on to an address on your own network. An address you give yourself still works, your own `localhost` too. A link that is passed on more than five times is given up on. On hosted workspaces only public web addresses are opened, and a website is read without screenshots.
+
+On hosted workspaces a film's scenes and sounds are the files in its own folder. On your own computer nothing changes: a folder of sounds or pictures you have linked into a film works as before.
+
+## Export one film in several shapes
+2026-12-24
+*Tick wide, tall, square or portrait, and get a file of each from the same film.*
+
+![The Export sheet with three shapes ticked](changelog/export-shapes.jpg)
+
+**Export** now asks which shapes you want. It stays one film: each shape is laid out from it and rendered when you ask, with no AI
+and nothing to keep in step. When you tick a shape, Spliced checks that the words fit, names a line that doesn't, and gives you a
+request for your AI. You can export it all the same. The files are listed under **Versions**, marked **Out of date** when the
+film changes.
+
+It works for films made from a plan and for films written as code to fit every shape. An older film written as code gets a request that
+has your AI make it fit, once. Remotion films and films made of clips keep their own shape for now.
+
+## Hosted workspaces take references as links and files
+2026-12-23
+*On hosted workspaces, importing from a folder on the machine is off.*
+
+A workspace that runs on a server takes references as web links, or as files you choose or drop. Bringing in a whole folder, or a file by
+its path, is for Spliced on your own computer, where nothing changes.
+
+That holds wherever an import starts: in the app, with **Retry** on an earlier one, or when your AI asks for it.
 
 ## The Mac app keeps answering while it makes a workspace
 2026-12-23

@@ -276,12 +276,13 @@ SP.topItems = () => TOP.slice();
      scene()          the scene under the playhead;  time()  the playhead in seconds;  stamp(t)  the exact place, as
                       "<slug>/<scene> @ 0:07.20 (f216) in <render>"
      notes(which)     the film's notes: "waiting" (saved, not handed to an AI yet), "open" (waiting or with an AI),
-                      "done". A note: {id, t, end, frame, version, scene, x, y, note, by, at, sent, status, replies,
+                      "done". A note: {id, film, t, end, frame, version, scene, x, y, note, by, at, sent, status, replies,
                       done, done_in}. With them, what else waits for an AI, each with kind and an id by what it is
                       on: "scene:<beat>" (a note on a scene), "words:<beat>" (words changed here), "sound:<id>" (a
                       sound note); their n is 0, and DELETE /api/productions/<slug>/pins/<id> takes one back
      notesPrompt(ids) the prompt Copy notes prompt copies, for those notes (all open ones when left out)
-     markSent(ids)    Promise: the notes are with an AI now (their pins turn hollow)
+     markSent(ids, film)  Promise: the notes are with an AI now (their pins turn hollow). film: the slug they belong to
+                      (each note's own film), for when the person may have left it; without it, the film on screen
      seek(t), play(), pause(), openTab(id), openFoldout(id), refresh()
    Events on document: "sp:film" (detail: current(), or null when the screen closes), "sp:film-notes" (detail:
    {slug, waiting, open}) when the notes change, "sp:film-scene" (detail: the scene) when the playhead enters another.

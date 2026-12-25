@@ -255,7 +255,9 @@ def main():
     rest = [x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or a[i - 1] != "--clip-under")]
     if len(rest) != 1:
         sys.exit(f"one folder at a time: {paths.CLI} import <folder> [--go]")
+    import importer
     try:
+        importer.allowed(folder=True)
         lk = look(rest[0])
     except ValueError as e:
         sys.exit(str(e))
@@ -268,7 +270,6 @@ def main():
     if "--go" not in a:
         print(f"\nNothing has been brought in. To do it:  {paths.CLI} import {json.dumps(rest[0])} --go")
         return
-    import importer
     j = importer.add_folder(lk["folder"], clip_under=clip, reading="--no-reading" not in a)
     print(f"\n{j['id']}  {j['status']}  bringing it in. Follow it with:  {paths.CLI} imports list")
 

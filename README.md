@@ -333,7 +333,9 @@ whether that commit has the current `main` in it. GitHub runs the same script, i
 - **A red night.** One issue opens, "The scheduled checks of main are failing", which names what failed and links to the run, so
   everyone who watches this repository's issues hears of it. The nightly tests and both CodeQL scans share it. It is updated
   while they stay red (they run again until they pass), and closes itself when all of them are green. It says that a scan
-  couldn't run, not what a scan found: that is under Security. GitHub stops scheduled
+  couldn't run, not what a scan found: that is under Security. The three write to it one at a time, and GitHub keeps only one
+  job waiting: if a third arrives, the waiting one is cancelled, and what that workflow had to say is written on its next
+  scheduled run instead. GitHub stops scheduled
   runs in a public repository after 60 days without activity; Actions, the workflow, Enable workflow starts them again.
 
 ## How Spliced is published

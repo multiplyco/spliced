@@ -16,7 +16,8 @@ GATE = os.path.join(support.HERE, "plugin_gate")
 GATE2 = os.path.join(support.HERE, "plugin_gate2")
 STANDIN = os.path.join(support.HERE, "plugin_standin")
 APP_URL, PREVIEW_URL = "http://app.example.test/", "http://preview.example.test/"
-DESKTOP = [("POST", "/api/pick-folder", {"for": "import"}), ("POST", "/api/reveal", {"path": "spliced.json"}),
+DESKTOP = [("POST", "/api/pick-folder", {"for": "import"}), ("POST", "/api/folder/look", {"folder": support.FIXTURE}),
+           ("POST", "/api/folder/import", {"folder": support.FIXTURE}), ("POST", "/api/reveal", {"path": "spliced.json"}),
            ("POST", "/api/projects/new", {"name": "Globex"}), ("POST", "/api/projects/open", {"root": "/"}),
            ("GET", "/api/connect", None), ("POST", "/api/connect", {"agents": True}), ("GET", "/api/fonts", None),
            ("GET", "/api/limits", None), ("POST", "/api/limits", {"switch": "fence", "lifted": True}),
@@ -214,6 +215,84 @@ class Signed(Hosted):
             self.assertEqual((code, said.get("hosted")), (403, True), path)
             self.assertTrue(said["error"] and len(said["error"]) < 160 and "\n" not in said["error"], path)
         self.assertEqual(self.req("GET", "/api/skills/local")[0], 403, "skills in this computer's folders: off")
+
+    def test_references_come_as_web_links(self):
+        with support.no_import_worker(self.root):
+            link = "https://example.test/film"
+            for urls in (["/films/one.mp4"], ["~/one.mp4"], ["one.mp4"], ["file:///films/one.mp4"], ["HTTPS://one.mp4"], [link, "/films/one.mp4"]):
+                code, _, raw = self.req("POST", "/api/imports", {"urls": urls, "breakdown": False})
+                self.assertEqual((code, json.loads(raw).get("hosted")), (403, True), urls)
+            self.assertEqual(json.loads(self.req("GET", "/api/imports")[2])["jobs"], [], "nothing was queued")
+            code, _, raw = self.req("POST", "/api/imports", {"urls": [f" {link} "], "breakdown": False})
+            self.assertEqual((code, [j["src"] for j in json.loads(raw)["jobs"]]), (200, [link]))
+
+    def test_a_stored_import_is_tried_again_only_when_it_is_a_web_link(self):
+        jobs = os.path.join(self.root, ".cache", "imports")
+        with support.no_import_worker(self.root):
+            for jid, more in (("aaa111", {"src": "/films/one.mp4"}), ("bbb222", {"src": support.FIXTURE, "type": "folder"}), ("ccc333", {"src": "https://example.test/film"})):
+                with open(os.path.join(jobs, jid + ".json"), "w") as f:
+                    json.dump({"id": jid, "slug": None, "breakdown": False, "status": "failed", "created": "2026-12-01T10:00:00", "steps": {}, "log": [], **more}, f)
+            for jid in ("aaa111", "bbb222"):
+                code, _, raw = self.req("POST", f"/api/imports/{jid}/retry", {})
+                self.assertEqual((code, json.loads(raw).get("hosted")), (403, True), jid)
+            left = {j["id"]: j["status"] for j in json.loads(self.req("GET", "/api/imports")[2])["jobs"]}
+            self.assertEqual(left, {"aaa111": "failed", "bbb222": "failed", "ccc333": "failed"}, "nothing was queued, and nothing was lost")
+            code, _, raw = self.req("POST", "/api/imports/ccc333/retry", {})
+            self.assertEqual((code, [j["status"] for j in json.loads(raw)["jobs"]]), (200, ["queued"]))
+
+    def test_the_commands_an_agent_runs_take_web_links_only_too(self):
+        """Its tools run these commands (mcp_server.py: reference_add, import_folder)."""
+        def cli(on, *a):
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
+            r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, *a], capture_output=True, text=True,
+                               timeout=60, stdin=subprocess.DEVNULL, env={**env, **({"SPLICED_HOSTED": "1"} if on else {})})
+            return r.returncode, r.stdout + r.stderr
+        with support.no_import_worker(self.root):
+            jobs = os.path.join(self.root, ".cache", "imports")
+            pics = os.path.join(os.path.dirname(self.root), "pics")
+            os.makedirs(pics)
+            with open(os.path.join(pics, "one.png"), "wb") as f:
+                f.write(b"not a real picture")
+            for a in (("imports", "add", "/films/one.mp4"), ("import", pics), ("import", pics, "--go")):
+                code, said = cli(True, *a)
+                self.assertEqual((code, "Traceback" in said, "one.png" in said), (1, False, False), said)
+            self.assertEqual([f for f in os.listdir(jobs) if f.endswith(".json")], [])
+            r = subprocess.run([sys.executable, "-c", "import hosted, importer\nfor f, x in ((importer.add, ['/films/one.mp4']), (importer.add_folder, '/films')):\n"
+                                "    try:\n        f(x); print('queued')\n    except hosted.Off:\n        print('refused')"], capture_output=True, text=True, timeout=60,
+                               env={**os.environ, "SPLICED_HOSTED": "1", "SPLICED_PROJECT": self.root, "PYTHONPATH": support.TOOLS})
+            self.assertEqual(r.stdout.split(), ["refused", "refused"], r.stderr)   # (wherever they are called from)
+            self.assertEqual(cli(True, "imports", "add", "https://example.test/film", "--no-breakdown")[0], 0)
+            for a in (("imports", "add", "/films/one.mp4", "--no-breakdown"), ("import", pics, "--go")):   # on a person's own computer
+                code, said = cli(False, *a)
+                self.assertEqual(code, 0, said)
+            self.assertEqual(len([f for f in os.listdir(jobs) if f.endswith(".json")]), 3)
+
+    def test_the_command_that_brings_a_reference_in_takes_web_links_only_too(self):
+        """spliced reference add, which each import runs. Hosted, one thing that isn't a link refuses the lot, before any of it is brought in."""
+        film, link = os.path.join(os.path.dirname(self.root), "one.mp4"), "http://127.0.0.1:9/film"
+        with open(film, "wb") as f:
+            f.write(b"not a real film")
+        def add(on, *srcs):
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
+            r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "add_reference.py"), "add", *srcs, "--no-analyze"], capture_output=True, text=True,
+                               timeout=60, stdin=subprocess.DEVNULL, env={**env, "SPLICED_PROJECT": self.root, **({"SPLICED_HOSTED": "1"} if on else {})})
+            return r.returncode, r.stdout + r.stderr
+        def there():
+            with open(os.path.join(self.root, "library", "references.tsv"), encoding="utf-8") as f:
+                return f.read(), sorted(os.listdir(os.path.join(self.root, "reference")))
+        was = there()
+        for srcs in ([film], ["file://" + film], [film, link], [link, film]):
+            code, said = add(True, *srcs)
+            self.assertEqual((code, "Only web links can be added here" in said, "Traceback" in said), (1, True, False), (srcs, said))
+        code, said = add(True, f" {link}")   # (taken for a link, so opened as one)
+        self.assertIn("is not on the public internet", said)
+        self.assertEqual(there(), was, "nothing was brought in")
+        code, said = add(False, film)   # on a person's own computer
+        self.assertEqual(code, 0, said)
+        self.assertIn("one\t", there()[0])
+        r = subprocess.run([sys.executable, "-c", "import sys, add_reference\nadd_reference.add(sys.argv[1], 'two', analyze=False)", film], capture_output=True, text=True,
+                           timeout=60, env={**os.environ, "SPLICED_HOSTED": "1", "SPLICED_PROJECT": self.root, "PYTHONPATH": support.TOOLS})
+        self.assertIn("Only web links can be added here", r.stderr)   # (wherever it is called from)
 
     def test_by_is_the_verified_identity(self):
         code, _, body = self.req("POST", "/api/ops", {"by": "claude", "ops": [{"op": "board.create", "name": "Signed board"}]}, gate="grace")

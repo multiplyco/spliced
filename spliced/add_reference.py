@@ -32,8 +32,10 @@ cookies:
 """
 import json, os, re, subprocess, sys, tempfile, unicodedata
 
+import hosted
 import paths
 import signin
+import webget
 
 ROOT = paths.ROOT
 REF = paths.REFERENCE
@@ -122,6 +124,11 @@ def ytdlp(*args):
 
 
 def download(url):
+    if hosted.on():
+        try:
+            webget.check(url)
+        except (OSError, ValueError) as e:
+            sys.exit(f"Spliced can't open this link: {e}")
     # A link is asked for without a sign-in first. Only when the site says it needs one, and the person has turned
     # a browser's sign-in on (signin.py), is it asked again with that browser's cookies.
     extra, used = [], None
@@ -153,8 +160,17 @@ def download(url):
     return os.path.join(REF, got[0]), meta
 
 
+def links_only(srcs):
+    """Hosted, a reference is a web link: anything else ends here, in a sentence. On a person's own computer a file is fine."""
+    no = hosted.links_refusal(srcs)
+    if no:
+        sys.exit(f"Spliced: {no[1]['error']}.")
+
+
 def add(src, slug=None, analyze=True, said_source=None):
-    if re.match(r"https?://", src):
+    links_only([src])
+    if re.match(r"https?://", src.strip()):
+        src = src.strip()
         path, meta = download(src)
         source = meta.get("webpage_url", src).replace("https://", "").replace("www.", "")
         guess = kebab(f"{meta.get('uploader') or ''} {meta.get('title') or ''}")
@@ -272,5 +288,6 @@ if __name__ == "__main__":
         srcs = [x for i, x in enumerate(a[1:], 1) if not x.startswith("--") and a[i - 1] not in ("--slug", "--source")]
         if (slug or said) and len(srcs) > 1:
             sys.exit("--slug and --source work with one source at a time")
+        links_only(srcs)   # (all of them, before the first is brought in)
         for s in srcs:
             add(s, slug, "--no-analyze" not in a, said)

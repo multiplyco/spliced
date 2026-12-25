@@ -364,6 +364,8 @@ def film_render(a):
         args += ["--variables", json.dumps(a["variables"])]
     if a.get("batch"):
         args += ["--batch", str(a["batch"])]
+    if a.get("shape"):
+        args += ["--shape", str(a["shape"])]
     if a.get("test"):
         args.append("--test")
     if a.get("assemble") is False:
@@ -695,9 +697,9 @@ TOOLS = [
      "with the HyperFrames command line (its film.json compiled first when it changed), a cut by rendering its Blender scenes that changed (in order, "
      "going on from where a stopped one stopped; beat: only these scenes, comma-separated) and putting it together from the chosen takes. start returns at once; ask again with action status until it has "
      "finished, then look at it with film_sheet. `fixes` closes the notes this render fixes. HyperFrames only: `quality`, `variables` for this render, "
-     "`batch` for one video per row.",
+     "`batch` for one video per row, `shape` for the same film in other shapes, only when the person asks for them.",
      S({"film": FILM, "action": {"type": "string", "enum": ["start", "status"]}, "beat": {"type": "string", "description": "One beat's id, or a run: first..last"},
-        "scale": {"type": "number", "description": "0.5 (the default) for a draft, 1 for full size"}, "note": {"type": "string", "description": "What changed in this render"},
+        "scale": {"type": "number", "description": "0.5 (the default) for a draft, 1 for full size"}, "shape": {"type": "string", "description": "wide, tall, square, portrait, several with commas, or all"}, "note": {"type": "string", "description": "What changed in this render"},
         "fixes": {"type": "array", "items": STR, "description": "Ids of the notes this render fixes"},
         "quality": {"type": "string", "enum": ["draft", "looks", "delivery"], "description": "HyperFrames: draft (the default), looks, or delivery for the final"},
         "variables": {"type": "object", "description": "HyperFrames: values for the film's variables in this render"},

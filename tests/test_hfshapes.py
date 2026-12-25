@@ -27,8 +27,8 @@ def frame(shape):
     return {"w": w, "h": h, "minText": 43, "safe": dict(zip(("top", "right", "bottom", "left"), SAFE[shape]))}
 
 
-def words(text, l=200, t=400, r=800, b=500, size=60, scene="open", opacity=1, key=None):
-    return {"key": key or text, "opacity": opacity, "words": text, "l": l, "t": t, "r": r, "b": b, "size": size, "scenes": [scene, "main"]}
+def words(text, l=200, t=400, r=800, b=500, size=60, scene="open", opacity=1, key=None, **more):
+    return {**more, "key": key or text, "opacity": opacity, "words": text, "l": l, "t": t, "r": r, "b": b, "size": size, "scenes": [scene, "main"]}
 
 
 def found(**shapes):
@@ -73,6 +73,7 @@ class Said(unittest.TestCase):
 
     def test_each_line_where_it_last_stands_in_full(self):
         f, at = frame("tall"), lambda *seen: [b["t"] for b in hfshapes._rest([[x] if x else [] for x in seen], f)]
+        self.assertEqual([b["at"] for b in hfshapes._rest([[], [words("A", t=320)], [words("A", at=9)], [words("A")]], f)], [2], "and which moment that was")
         w = lambda t, opacity=1: words("A", t=t, opacity=opacity)
         self.assertEqual(at(w(500), w(400), w(400), w(300)), [500], "the last frame, when it is all there")
         self.assertEqual(at(None, None, w(400), w(400)), [400], "gone early")

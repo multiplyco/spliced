@@ -111,7 +111,7 @@ SP.slot("film.export", (film) => ({
 
 A locked card has a lock; pointing at it or clicking it says `reason`, with the link when `url` is a web address. A row's first card that isn't locked is picked, unless one says `selected`. Row and option `id`s are letters, digits, `-` and `_`, up to 40.
 
-With a row there, the film is always rendered, and what was picked reaches `rendered()` as `info["export"]`: `{"resolution": "1080p", "options": {"watermark": "clean"}}`. A lock is what the person sees, not a guard: check in `rendered()` that the choice is theirs to make.
+A locked size is locked for every shape ticked, and a row's choice goes with each of them. With a row there, the film is always rendered, and what was picked reaches `rendered()` as `info["export"]`: `{"resolution": "1080p", "options": {"watermark": "clean"}}`. A lock is what the person sees, not a guard: check in `rendered()` that the choice is theirs to make.
 
 ## After each render
 
@@ -126,7 +126,7 @@ With a row there, the film is always rendered, and what was picked reaches `rend
 | `project` | The project's folder |
 | `batch`, `row` | For a HyperFrames `--batch` render: the folder's project path and the row the video was made from; `None` otherwise (and `version` is `None`) |
 
-`info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `path` is the video's absolute path. The plug-in may change the file: `with paths.beside(path, ".part.mp4") as new:` (`import paths`) gives it the name of a new file, in a folder of its own outside the project, and `paths.settle(new, path)` puts it in place, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and a film's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
+`info["export"]` is there when a size was asked for (the Export sheet, `--resolution`). `info["shape"]` is there when the video is the film in another shape than its own (`"tall"`, `"square"`, `"portrait"`, `"wide"`): one call for each. `path` is the video's absolute path. The plug-in may change the file: `with paths.beside(path, ".part.mp4") as new:` (`import paths`) gives it the name of a new file, in a folder of its own outside the project, and `paths.settle(new, path)` puts it in place, so nothing ever reads half a file. It runs in the process that rendered: a `--background` render (and a film's **Export**) calls it in its own process, once. A failure is said on the command's error output in one sentence, and the render is kept as it is.
 
 ## Generated media
 
@@ -340,16 +340,16 @@ A tab's `actions` are asked each time the tab is drawn (`SP.film.openTab(id)` dr
 The right column can be hidden by the person; `SP.film.openTab(id)` shows it again with that tab.
 `SP.film.notes("waiting")` holds everything left for an AI: notes on the picture, and with a `kind` of `scene`, `words` or `sound` the notes on a scene, words changed here and sound notes. `SP.film.notesPrompt(ids)` and `SP.film.markSent(ids)` take any of them.
 
-`SP.film` answers for the film on screen, and for nothing (`null`, `0`, `[]`) when no film is open:
+`SP.film` answers for the film on screen, and for nothing (`null`, `0`, `[]`) when no film is open. New film and a film being made count as no film open:
 
 | Call | What it gives |
 | --- | --- |
 | `current()` | `{slug, title, engine, dir, profile, motion, duration, fps, render, version, scenes}`. `profile` is the look it is made in (`""` for none named, `"none"` for no profile); `render` the file on screen, or `"live"` for a film made in code playing from its code; `scenes` is `[{n, id, title, start, end, status, locked, building, refs, copy}]` |
 | `scene()` | The scene under the playhead, in the same form. While nothing plays (a film not built yet), the scene the person chose |
 | `time()`, `stamp(t)` | The playhead in seconds; the exact time as the app copies it (film, scene, time, frame and version) |
-| `notes(which)` | The notes: `"open"` (default), `"waiting"` (saved, not handed to an AI yet), `"done"` or `"all"`. Each is `{id, n, t, end, frame, version, scene, x, y, what, note, by, at, sent, state, replies, done, done_in}`: `x` and `y` are the spot on the picture (0 to 1), `what` what the film's page said is there (when it did), `end` the end of a stretch, `state` one of `waiting`, `sent`, `partly`, `done` |
+| `notes(which)` | The notes: `"open"` (default), `"waiting"` (saved, not handed to an AI yet), `"done"` or `"all"`. Each is `{id, film, n, t, end, frame, version, scene, x, y, what, note, by, at, sent, state, replies, done, done_in}`: `x` and `y` are the spot on the picture (0 to 1), `what` what the film's page said is there (when it did), `film` the slug of the film it belongs to, `end` the end of a stretch, `state` one of `waiting`, `sent`, `partly`, `done` |
 | `notesPrompt(ids)` | The notes as one prompt for an AI, each at its exact place, with how to close it. All open notes, or only `ids` |
-| `markSent(ids)` | Says those notes were handed to an AI (`POST /api/productions/<slug>/pins/sent`). Returns the notes |
+| `markSent(ids, film)` | Says those notes were handed to an AI (`POST /api/productions/<slug>/pins/sent`). `film` is the slug they belong to; without it, the film on screen when you call. Returns that film's notes |
 | `seek(t)`, `play()`, `pause()` | Move the film |
 | `openTab(id)`, `openFoldout(id)`, `refresh()` | Show a tab or a foldout; read the film again |
 
@@ -367,8 +367,9 @@ Events on `document`: `sp:film` (the screen opened a film, its `detail` is `curr
 | `film.make-like` | `fn({film, profile, about, title})` returns `true` when the plug-in starts the new film itself from a reference film's **Make one like this**: `film` is the reference's slug, `profile` the chosen profile's slug or `"none"` for a study, `about` what the person wrote the new film is about (may be empty), `title` the reference's title. With any such slot, the sheet's button reads **Make it**. With none that takes it, the app copies the prompt for the person's AI |
 
 A note is saved to the film the moment it is made, so any AI working on the film reads it (`spliced film notes`).
-A plug-in that sends notes to its own AI calls `notesPrompt(ids)` for the words and `markSent(ids)` once they are
-sent; a scene the person locked (`locked`) is theirs, and the prompt says to ask before changing it.
+A plug-in that sends notes to its own AI calls `notesPrompt(ids)` for the words and `markSent(ids, film)` once they are
+sent. Pass each note's own `film`: the person may have gone to another film or New film while the notes were on their
+way, and ids alone are taken for the film on screen (with none there, nothing is marked). A scene the person locked (`locked`) is theirs, and the prompt says to ask before changing it.
 
 ### Where the person is
 

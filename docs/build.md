@@ -115,9 +115,21 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 
 ## Export
 
-**Export**, at the right end of the title row while a film is open, or <kbd>⌘E</kbd>, asks which size you want: **720p**, **1080p** or **4K** where the film's size allows, and the film's own, each with its pixels. The film's own is picked. Under them is how long the film is.
+**Export**, at the right end of the title row while a film is open, or <kbd>⌘E</kbd>, asks which shapes you want and which size: **720p**, **1080p** or **4K** where the film's size allows, and the film's own. The film's own shape and size are picked. Under them is how many files you get and how long the film is.
 
 Press **Export** in the sheet to save the video. If the render on screen is already that size it is saved as it is; otherwise the whole film is rendered first, and the button in the title row shows how far it has come while you keep working. In the Mac app the file goes into your Downloads folder and is shown in Finder; in a browser it downloads. <kbd>Esc</kbd> closes the sheet.
+
+### One film, several shapes
+
+Tick **Wide** (1920x1080), **Tall** (1080x1920), **Square** (1080x1080) or **Portrait** (1080x1350), as many as you need. It stays one film: each shape is laid out from it when you export, with no AI, and saved as a file of its own.
+
+- **A line that doesn't fit**: when you tick a shape, Spliced lays the film out in it and checks its words. If one falls outside the clear area, the sheet names it, with **Ask your AI to fix it** to copy a request for that shape. You can export it all the same. If you press **Export** before the check is over, you are told when the film has been exported. The line also stays under that shape in **Versions**, until the film changes.
+- **Which films**: films made from a plan, and films written as code whose scenes are made to fit every shape, which is how new ones start. An older film written as code has its own shape only, with **Ask your AI to make it fit every shape** to have that done once. Remotion films and films made of clips export in their own shape.
+- **Where they are**: under **Versions**, below the version each was made from, with **Save**. When the film changes they say **Out of date**; export again to bring them up to date. They are in the film's `renders/shapes/` folder.
+
+Portrait has no 4K: it is made in its own size.
+
+### Sizes
 
 Remotion films render at any of these sizes. A HyperFrames film renders larger only by a whole multiple, so one made at 720p has no 1080p, and a shape other than 16:9, 9:16 or square has no larger size; a smaller size is the full render scaled down.
 

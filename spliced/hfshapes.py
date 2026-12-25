@@ -84,10 +84,13 @@ def _copy(film_dir, to):
     shutil.copytree(film_dir, to, ignore=left, copy_function=_bring)
 
 
-def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run):
+def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run, shapes=None, lay=None, keep=None, show=None):
     """{shape: {beat: {"frame", "blocks", "texts"}}} for the beats in `comps` (film.hf_compositions), each block of words at the last
     moment it is fully there (`_rest`). texts: how many lines the scene holds, seen or not; None when the page has no such scene.
-    pages: {path in the film: its code} (index.html and the compositions). size: the film's own frame."""
+    pages: {path in the film: its code} (index.html and the compositions). size: the film's own frame. shapes: only these.
+    lay(copy, frame): the pages laid out for a frame, when it takes more than the frame's size (a plan). keep(shape, picture): given
+    a still of the film in each shape, a file that is gone when it returns. show(shape, {shape: what was measured}): the (beat, words)
+    that still has to show, or None for the scene with the most words."""
     short = [c["id"] for c in comps if c["dur"] <= 0.1]
     if short or not comps:
         raise NoMeasure(f"{', '.join(short) or 'the film'} has no length in index.html (data-duration)")
@@ -104,8 +107,8 @@ def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run):
         except (OSError, shutil.Error) as e:
             raise NoMeasure(f"the film couldn't be copied to try its shapes: {_why(e, film_dir)}") from e
         def look(shape, frame):
-            for p, code in pages.items():
-                code = framed(code, size, frame)
+            laid = lay(copy, frame) if lay else {p: framed(code, size, frame) for p, code in pages.items()}
+            for p, code in laid.items():
                 if p == "index.html":
                     code, n = re.subn(r"(<head[^>]*>)", lambda m: m.group(1) + "\n" + ours, code, count=1, flags=re.I)
                     if not n:
@@ -120,15 +123,34 @@ def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run):
                         cwd=copy, capture_output=True, text=True, env=hfcli.env(), timeout=timeout)
             except subprocess.TimeoutExpired:
                 raise NoMeasure(f"laying it out in {shape} took longer than {timeout}s and was stopped") from None
+            got = _read(listed, at, shape, r)
+            if keep:
+                still = _still(os.path.join(d, shape), at, got, show(shape, {**out, shape: got}) if show else None)
+                if still:
+                    keep(shape, still)
             shutil.rmtree(os.path.join(d, shape), ignore_errors=True)
-            return _read(listed, at, shape, r)
-        for shape, frame in SHAPES.items():
+            return got
+        for shape, frame in (shapes or SHAPES).items():
             out[shape] = look(shape, frame)
             early = [b for b, got in out[shape].items() if got["gone"] and len(at[b]) == 1]
             if early:   # (known after the first shape, as a rule: the others then look at these moments at once)
                 at.update({b: _moments(*length[b]) for b in early})
                 out[shape] = look(shape, frame)
     return out
+
+
+def _still(folder, at, got, show=None):
+    """The picture HyperFrames took of `show` (a beat and a line of its words, when that line was measured), else of the scene with the
+    most words on screen at its last frame, or None. They are numbered in the order of their times."""
+    times = sorted({t for ts in at.values() for t in ts})
+    best = max(at, key=lambda b: (len([x for x in got[b]["blocks"] if x["opacity"] > 0.9]) if not got[b]["gone"] else -1))
+    names = [n for n in (os.listdir(folder) if os.path.isdir(folder) else []) if n.lower().endswith((".png", ".jpg", ".jpeg")) and re.search(r"\d", n)]
+    when = 0
+    if show:
+        best, when = show[0], next((b["at"] for b in got[show[0]]["blocks"] if b["words"] == show[1]), 0)
+    n = times.index(at[best][when])
+    found = sorted((n for n in names if re.match(r"frame-\d+", n)), key=lambda x: int(re.match(r"frame-(\d+)", x)[1]))
+    return os.path.join(folder, found[n]) if len(found) == len(times) else None
 
 
 def _read(listed, at, shape, r):
@@ -177,7 +199,8 @@ def _rest(seen, f):
         full = max(b["opacity"] for _, b in found) * 0.98
         there = [(i, b) for i, b in found if b["opacity"] >= full and not _off(b, f)] or found
         still = [b for (_, b), (_, c) in zip(there, there[1:]) if all(abs(b[k] - c[k]) <= 2 for k in "ltrb")]
-        out.append(there[0][1] if there[0][0] == 0 or not still else still[0])
+        b = there[0][1] if there[0][0] == 0 or not still else still[0]
+        out.append({**b, "at": next(i for i, x in found if x is b)})   # at: which of the moments that was
     return out
 
 
@@ -208,19 +231,23 @@ def _named(blocks):
     return "(" + ", ".join(f'"{x}"' for x in names[:2]) + (f" and {len(names) - 2} more" if names[2:] else "") + ")"
 
 
+def _held(found, own, beat, got):
+    """(the frame, its clear area's edges, the words that are off the frame and aren't in the film's own shape, those on it)."""
+    f, safe = got["frame"], got["frame"]["safe"]
+    clear = {"l": safe["left"], "t": safe["top"], "r": f["w"] - safe["right"], "b": f["h"] - safe["bottom"]}
+    gone = [b for b in got["blocks"] if _off(b, f)]
+    home = (found.get(own) or {}).get(beat) or {"blocks": [], "frame": f}
+    shown = {b["words"] for b in home["blocks"] if not _off(b, home["frame"])}
+    return f, clear, [b for b in gone if b["words"] in shown], [b for b in got["blocks"] if b not in gone]
+
+
 def faults(found, own="wide"):
     """[(beat, shape, sentence)]: what in `measure`'s answer is past the clear area, off the frame, or under the smallest size.
     own: the film's own shape. Words off the frame there too are off it on purpose."""
     out = []
     for shape, beats in found.items():
         for beat, got in beats.items():
-            f, safe = got["frame"], got["frame"]["safe"]
-            clear = {"l": safe["left"], "t": safe["top"], "r": f["w"] - safe["right"], "b": f["h"] - safe["bottom"]}
-            gone = [b for b in got["blocks"] if _off(b, f)]
-            home = (found.get(own) or {}).get(beat) or {"blocks": [], "frame": f}
-            shown = {b["words"] for b in home["blocks"] if not _off(b, home["frame"])}
-            lost = [b for b in gone if b["words"] in shown]
-            here = [b for b in got["blocks"] if b not in gone]
+            f, clear, lost, here = _held(found, own, beat, got)
             if lost:
                 out.append((beat, shape, f"words are off the frame {_named(lost)}"))
             past = []
@@ -234,6 +261,24 @@ def faults(found, own="wide"):
             small = sorted((b for b in here if b["size"] < f["minText"] - 0.5), key=lambda b: b["size"])
             if small:
                 out.append((beat, shape, f"words are {small[0]['size']:.0f} px, under the {f['minText']:g} px a phone reads {_named(small)}"))
+    return out
+
+
+def wrong(found, own="wide"):
+    """The same as `faults`, a line of words at a time, worst first: [{beat, shape, words, kind: off|past|small, px, side}]."""
+    out = []
+    for shape, beats in found.items():
+        for beat, got in beats.items():
+            f, clear, lost, here = _held(found, own, beat, got)
+            out += [{"beat": beat, "shape": shape, "words": b["words"], "kind": "off", "px": 0, "side": ""} for b in lost]
+            some = []
+            for b in here:
+                n, k = max((clear[k] - b[k] if k in "lt" else b[k] - clear[k], k) for k in "ltrb")
+                if n > 1:
+                    some.append({"beat": beat, "shape": shape, "words": b["words"], "kind": "past", "px": math.ceil(n - 0.5), "side": next(w for x, _, w in SIDES if x == k)})
+                elif b["size"] < f["minText"] - 0.5:
+                    some.append({"beat": beat, "shape": shape, "words": b["words"], "kind": "small", "px": b["size"], "side": ""})
+            out += sorted(some, key=lambda x: (x["kind"] == "small", -x["px"]))
     return out
 
 

@@ -27,6 +27,8 @@ const store = { get: (k, d = null) => { try { const v = localStorage.getItem(k);
 
 /* ---------- state ---------- */
 let P = null;          // the film (production)
+let shownAs = null;    // the screen drawn for it. New film and a film being made are laid out with the same classes, and P outlives
+const filmIsUp = () => !!P && !!shownAs?.isConnected;   // the screen: an answer that comes after the person left must not draw on theirs
 let R = null;          // the render on screen, or the live preview
 let B = null;          // "Before": an older render played in the reference pane, in step
 let vid = null, rvid = null, bvid = null;   // the film, the reference, Before
@@ -58,7 +60,8 @@ const covered = (b) => { if (!R || b.start == null) return false; if (R.live) re
 // The scene on screen: the one under the playhead, or the one chosen while nothing plays it (a film not built yet, a version without it)
 const onScreen = () => { const b = P.beats[sel]; return (vid && (!b || covered(b)) && P.beats[beatAt(filmT())]) || b; };
 const moment = () => { const b = onScreen(); return vid && (!b || b === P.beats[beatAt(filmT())]) ? filmT() : win(b || {})[0] || 0; };   // where a note or a copied time goes: in that scene
-const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const two = (n) => String(Math.floor(n)).padStart(2, "0");
+const fmtT = (t) => (t >= 3600 ? `${Math.floor(t / 3600)}:${two((t % 3600) / 60)}:${two(t % 60)}` : `${Math.floor(t / 60)}:${two(t % 60)}`);   // 0:12, 1:02:05
 const stamp = (t = P ? moment() : 0) => { if (!P) return ""; const b = P.beats[beatAt(t)], pl = typeof placeLabel === "function" ? placeLabel(t) : ""; return `${P.slug}${b ? ` / scene ${b.n} "${b.title}"` : ""} @ ${tsf(t)} (f${Math.round(t * fps())}${pl ? `, ${pl}` : ""}${b ? `, ${Math.max(0, t - win(b)[0]).toFixed(2)}s into the scene` : ""})${R ? (R.live ? (isCut() ? " in the cut as it is now" : " in the live preview") : R.version ? ` in v${R.version}` : ` in ${R.name}`) : ""}`; };
 
 /* ---------- what each scene is, as people see it: Building, New since you looked, Open notes, Locked ---------- */
@@ -190,12 +193,18 @@ function scenePrompt(b) {
       : `\`${SP.cmd("film")} render ${P.slug} --beat ${b.id}\`, and do what the render says: it puts the scene under its reference, to compare and fix. Then: \`${mark}\`.`,
   ].filter(Boolean).join("\n\n");
 }
-async function markSent(ids) {
-  if (!P || !ids?.length) return pins();
+// The notes are with an AI now. It is said of the film they belong to, whatever is on screen by then: only that film's own
+// screen takes the answer, so one that comes after the person went to another film never shows its notes there
+async function markSent(ids, slug = filmIsUp() ? P.slug : "") {
+  const here = () => filmIsUp() && P.slug === slug;
+  if (!slug || !ids?.length) return here() ? pins() : [];
+  let list = [];
   try {
-    const j = await call(`${prodUrl(P.slug)}/pins/sent`, { method: "POST", body: JSON.stringify({ ids, sent: true }) }); P.pins = Array.isArray(j) ? j : j.pins || P.pins;
-    if (ids.some((i) => i.includes(":"))) P.handed = (await call(prodUrl(P.slug))).handed || {};
+    const j = await call(`${prodUrl(slug)}/pins/sent`, { method: "POST", body: JSON.stringify({ ids, sent: true }) }); list = Array.isArray(j) ? j : j.pins || [];
+    if (here()) P.pins = list;
+    if (here() && ids.some((i) => i.includes(":"))) { const { handed } = await call(prodUrl(slug)); if (here()) P.handed = handed || {}; }
   } catch { /* an engine without the "sent" mark: the notes are saved either way */ }
+  if (!here()) return list;
   paintNotes(); return pins();
 }
 function notesChanged() {
@@ -205,25 +214,26 @@ function notesChanged() {
 
 /* ---------- the film as a plug-in and SP.context() see it ---------- */
 const sceneOut = (b) => b && ({ n: b.n, id: b.id, title: b.title || "", start: win(b)[0], end: win(b)[1], status: b.status, locked: locked(b), building: building(b), refs: (b.refs || []).slice(), copy: b.copy || "" });
-const noteOut = (x) => ({ ...x, n: noteN(x), frame: x.frame ?? Math.round(x.t * fps()), version: versionOf(x), scene: x.beat, sent: isSent(x), state: noteState(x) });
+const noteOut = (x) => ({ ...x, film: P.slug, n: noteN(x), frame: x.frame ?? Math.round(x.t * fps()), version: versionOf(x), scene: x.beat, sent: isSent(x), state: noteState(x) });
 function current() {
-  if (!P || !document.querySelector(".fscreen")) return null;
+  if (!filmIsUp()) return null;
   return { slug: P.slug, title: P.title, engine: P.engine, dir: P.dir, profile: P.style || "", motion: P.profile || "", duration: P.duration, fps: fps(),
     render: R ? (R.live ? "live" : R.name) : "", version: R && !R.live ? R.version || null : null, scenes: P.beats.map(sceneOut) };
 }
 function here() {
-  if (!P || !document.querySelector(".fscreen")) return null;
+  if (!filmIsUp()) return null;
   const t = filmT(), b = onScreen();
   return { slug: P.slug, title: P.title, engine: P.engine, dir: P.dir, profile: P.style || "", motion: P.profile || "", ...(P.board ? { board: P.board } : {}),
     ...(b ? { beat: { n: b.n, id: b.id, title: b.title || "", ...(b.start != null ? { start: win(b)[0], end: win(b)[1] } : {}), ...(b.refs?.length ? { refs: b.refs.slice(0, 6) } : {}), ...(locked(b) ? { locked: true } : {}) } } : {}),
     playhead: +t.toFixed(2), frame: Math.round(t * fps()), ...(R ? { render: R.live ? (isCut() ? "the cut" : "live preview") : R.name } : {}), notes: openNotes().length };
 }
+const up = (fn, none) => (...a) => (filmIsUp() ? fn(...a) : none);   // for the film on screen; with none there (New film, a film being made), nothing
 Object.assign(SP.film, {
-  current, scene: () => (P ? sceneOut(onScreen()) : null), time: () => filmT(), stamp: (t) => stamp(t ?? undefined),
-  notes: (which = "open") => (!P ? [] : (which === "waiting" ? waiting() : which === "done" ? pins().filter(isDone) : which === "all" ? [...pins(), ...extras()] : [...openNotes(), ...extras()]).map(noteOut)),
-  notesPrompt: (ids) => (P ? notesPrompt(ids) : ""), markSent,
-  seek: (t) => { if (vid) { seekFilm(+t || 0); } }, play: () => vid?.play().catch(() => {}), pause: () => vid?.pause(),
-  openTab: (id) => setSide(id), openFoldout: (id) => setFold(id), refresh: () => P && reload(),
+  current, scene: up(() => sceneOut(onScreen()), null), time: up(() => filmT(), 0), stamp: up((t) => stamp(t ?? undefined), ""),
+  notes: (which = "open") => (!filmIsUp() ? [] : (which === "waiting" ? waiting() : which === "done" ? pins().filter(isDone) : which === "all" ? [...pins(), ...extras()] : [...openNotes(), ...extras()]).map(noteOut)),
+  notesPrompt: up((ids) => notesPrompt(ids), ""), markSent: (ids, film) => markSent(ids, film || undefined),
+  seek: up((t) => seekFilm(+t || 0)), play: up(() => vid?.play().catch(() => {})), pause: up(() => vid?.pause()),
+  openTab: up((id) => setSide(id)), openFoldout: up((id) => setFold(id)), refresh: up(() => reload()),
 });
 const announce = () => document.dispatchEvent(new CustomEvent("sp:film", { detail: current() }));
 
@@ -233,7 +243,7 @@ const announce = () => document.dispatchEvent(new CustomEvent("sp:film", { detai
 // doesn't take its 0:00 for it
 let place = null, keeping = false;
 function inPlace(redraw) {
-  if (P && $(".fscreen") && place?.slug !== P.slug) place = { slug: P.slug, t: filmT(), playing: !!vid && !vid.paused };
+  if (filmIsUp() && place?.slug !== P.slug) place = { slug: P.slug, t: filmT(), playing: !!vid && !vid.paused };
   keeping = true;
   try { return redraw(); } finally { keeping = false; }
 }
@@ -291,7 +301,7 @@ function lookAtMade() {
   if (a != null) seekFilm((a + e) / 2);   // (inside it: a scene's first frame is often still empty)
 }
 function paintPill() {
-  const frame = $(".fv-film .fv-frame"); if (!frame || !P) return;
+  const frame = $(".fv-film .fv-frame"); if (!frame || !filmIsUp()) return;
   if (!vid || $("#fv-screen .mk")) frame.querySelector(".mk-pill")?.remove();
   else window.Making.pill(frame, P.slug, P.making, P.code_t);
 }
@@ -313,7 +323,7 @@ function draw(main) {
     <aside class="fv-side"><div class="fv-side-head"><div class="seg fv-sidetabs" role="tablist"></div></div><div class="fv-side-body"></div></aside>
   </div>`);
   el.style.setProperty("--ar", aspect());
-  main.append(el);
+  main.append(el); shownAs = el;
   $('[data-a="fold-x"]', el).onclick = () => setFold(null);
   mountFilm();
   bindRefHover(el);
@@ -390,7 +400,7 @@ function mountFilm() {
 /* the stage: the reference pane is kept for the whole film when any scene borrows, so the film never jumps in size */
 const refShown = () => borrows() && store.get(`cr.fvRef.${P.slug}`, true) !== false;
 function paintStage() {
-  if (!$(".fv-ref")) return;
+  if (!$(".fv-ref") || !filmIsUp()) return;
   layoutStage();
   paintTransport();
 }
@@ -562,14 +572,14 @@ function breakdown(anchor, s) {
 
 /* ---------- the transport: play, the time, the version, then what is on (speed, loop), the reference, sound, ⋯ ---------- */
 function paintTransport() {
-  const tr = $(".fv-tr"); if (!tr || !P) return;
+  const tr = $(".fv-tr"); if (!tr || !filmIsUp()) return;
   const kk = (id) => KB.get(id).map(KB.label).join(" or ");
   const stale = staleWhy(R);
-  const versionChip = R ? (R.live ? (isCut() ? `<button class="fv-chip" data-a="ver" title="On screen: the film as it is cut now, each scene's chosen take. Open Versions">${icon("film")}Cut</button>`
-    : `<button class="fv-chip" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}Live</button>`)
+  const versionChip = R ? (R.live ? (isCut() ? `<button class="fv-chip live" data-a="ver" title="On screen: the film as it is cut now, each scene's chosen take. Open Versions">${icon("film")}<span>Cut</span></button>`
+    : `<button class="fv-chip live" data-a="ver" title="On screen: the film from its code, as it is now. Open Versions">${icon("radio")}<span>Live</span></button>`)
     : `<button class="fv-chip ${R === P.renders[0] && !stale ? "" : "old"}" data-a="ver" title="${esc(stale ? `${short(R)} is out of date: ${stale}. Open Versions` : R === P.renders[0] ? `Version ${R.version || ""}, the newest. Open Versions` : `An older version. Open Versions`)}">${stale ? icon("triangle-alert") : ""}<span>${esc(short(R))}${stale ? "<span class=\"fv-late\"> · out of date</span>" : ""}</span></button>${R !== P.renders[0] && !canLive() ? `<button class="linkish" data-a="newest" title="Play the newest version">Back to ${esc(short(P.renders[0]))}</button>` : ""}`) : "";
   tr.innerHTML = `<button class="icon-btn ghost sm sq" data-a="play" title="Play (${kk("fvPlay")})" ${vid ? "" : "disabled"}>${icon(vid && !vid.paused ? "pause" : "play")}</button>
-    <span class="fv-tc tc" data-a="tc" title="Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
+    <span class="fv-tc tc" data-a="tc" title="${P.duration ? `The film is ${fmtT(P.duration)} long. ` : ""}Click for frames. Shift-click copies the exact time (${kk("fvTime")})"></span>
     <span class="fv-now"></span>
     ${versionChip}
     ${(() => { const q = renderLine(); return q ? `<button class="fv-chip fv-rendering ${q.stopped ? "stopped" : ""}" data-a="rendering" title="${esc(q.title)}">${q.stopped ? "" : `<span class="spl-loader"></span>`}${esc(q.text)}<span class="fv-rbar"><i style="width:${q.pct}%"></i></span>${q.after ? `<span class="fv-rleft">${esc(q.after)}</span>` : ""}</button>` : ""; })()}
@@ -596,7 +606,8 @@ function paintTransport() {
 let lastTc = "";
 function paintTc(t) {
   const el = $(".fv-tc"); if (!el) return;
-  const txt = tcFrames ? `${tsf(t)} f${Math.round(t * fps())} <span>/ ${tsf(D())}</span>` : `${fmtT(t)} <span>/ ${fmtT(D())}</span>`;
+  const of = (f) => (P?.duration ? ` <span>/ ${f(P.duration)}</span>` : "");
+  const txt = tcFrames ? `${tsf(t)} f${Math.round(t * fps())}${of(tsf)}` : `${fmtT(t)}${of(fmtT)}`;
   if (txt !== lastTc) { el.innerHTML = txt; lastTc = txt; }
 }
 function togglePlay() { if (!vid) return; closeComposer(); vid.paused ? vid.play().catch(() => {}) : vid.pause(); }
@@ -695,7 +706,7 @@ function cutsOf() {   // each cut into a scene against the nearest beat: from th
   });
 }
 function paintTracks() {
-  const box = $(".fv-tracks"); if (!box || !P) return;
+  const box = $(".fv-tracks"); if (!box || !filmIsUp()) return;
   if (zoomFor !== P.slug) { zoomFor = P.slug; zoom = 1; }
   const dur = D();
   const music = musicLane(), effects = effectsOf(), voice = voiceOf(), keep = $("#fv-trk-sc")?.scrollLeft || 0;
@@ -817,7 +828,7 @@ function renderLine() {
   return { id, i: b ? P.beats.indexOf(b) : -1, stopped, text, after, pct, title: `${rendering(b)?.title || text}${more ? `. Then ${more} more scene${more > 1 ? "s" : ""}` : ""}. Click to go to the scene` };
 }
 function paintScenes() {
-  const row = $("#fv-scenes"); if (!row || !P) return;
+  const row = $("#fv-scenes"); if (!row || !filmIsUp()) return;
   const dur = D();
   row.innerHTML = P.beats.filter((b) => b.start != null).map((b) => {
     const [a, e] = win(b), i = P.beats.indexOf(b), w = ((e - a) / dur) * 100, nar = w < 5;
@@ -839,7 +850,7 @@ function paintScenes() {
   });
 }
 function paintWords() {
-  const row = $("#fv-words"); if (!row || !P) return;
+  const row = $("#fv-words"); if (!row || !filmIsUp()) return;
   const dur = D();
   row.innerHTML = P.beats.filter((b) => b.start != null).map((b) => {
     const [a, e] = win(b), w = ((e - a) / dur) * 100, words = shown(scriptCopy(b));
@@ -848,7 +859,7 @@ function paintWords() {
   row.querySelectorAll(".fv-cell").forEach((c) => (c.ondblclick = () => { if (+c.dataset.i !== sel) select(+c.dataset.i, { seek: true }); fold === "words" ? paintFold() : setFold("words"); setTimeout(() => $(`.fv-w.open textarea`)?.focus(), 30); }));
 }
 function paintMusic(music, effects) {
-  const row = $("#fv-music"); if (!row || !P) return;
+  const row = $("#fv-music"); if (!row || !filmIsUp()) return;
   const dur = D(), beats = SOUND?.tempo?.beats || [], bars = new Set((SOUND?.tempo?.bars || []).map((x) => +(+x).toFixed(3)));
   const nm = music?.clips?.[0]?.name || "", name = nm && !/\.(mp4|mov|webm|m4v)$/i.test(nm) && nm !== music?.label ? nm : "";
   const cuts = cutsOf(), bpm = SOUND?.tempo?.bpm;
@@ -935,7 +946,7 @@ async function loadSound() {   // once per film opened: the analysis is cached b
 }
 /* notes as pins above the scenes: solid while waiting to send, hollow while with the AI; done ones only while Notes shows Done */
 function paintPinRow() {
-  const row = $("#fv-pinrow"); if (!row || !P) return;
+  const row = $("#fv-pinrow"); if (!row || !filmIsUp()) return;
   const dur = D(), showDone = fold === "notes" && notesTab === "done";
   row.innerHTML = pins().filter((x) => !isDone(x) || showDone).map((x) => {
     const st = noteState(x), n = noteN(x);
@@ -992,7 +1003,7 @@ function stepScene(d) {
 let seenRun = { i: -1, from: 0 };
 function tick() {
   raf = requestAnimationFrame(tick);
-  if (!P || !document.querySelector(".fscreen")) return;
+  if (!filmIsUp()) return;
   const t = filmT();
   if (vid && R) {
     const b = P.beats[sel];
@@ -1070,7 +1081,7 @@ function FOLDS() {   // the screen's own, with a plug-in's placed after the one 
   return out;
 }
 function paintRail() {
-  const rail = $(".fv-rail"); if (!rail) return;
+  const rail = $(".fv-rail"); if (!rail || !filmIsUp()) return;
   const dotNotes = pins().some((x) => !isDone(x) && (x.replies || []).length && (x.replies[x.replies.length - 1].at || "") > (store.get(`cr.fvNotesSeen.${P.slug}`, "") || ""));
   const nOpen = openNotes().length;
   const tip = (f) => f.id !== "notes" ? f.title || f.label : `${f.title}${nOpen ? `. ${nOpen} open` : ""}${dotNotes ? `, with a new answer from ${SP.ai}` : ""}`;
@@ -1093,7 +1104,7 @@ function setFold(id, save = true) {
   paintPinRow();
 }
 function paintFold() {
-  const f = FOLDS().find((x) => x.id === fold); if (!f) return;
+  const f = FOLDS().find((x) => x.id === fold); if (!f || !filmIsUp()) return;
   $(".fv-fold-head h2").innerHTML = `${esc(f.label)}${f.id === "notes" && openNotes().length ? ` <span class="fv-fold-n" title="Notes no one has dealt with yet">${openNotes().length} open</span>` : ""}`;
   document.querySelector(".fv-fold-head .fv-fold-extra")?.remove();
   const body = $(".fv-fold-body"); body.innerHTML = ""; body.dataset.f = f.id;
@@ -1265,7 +1276,7 @@ function handEdit(ask, { ok, no } = {}) {
     try {
       const r = await call(`${prodUrl(slug)}/hand`, { method: "POST", body: JSON.stringify(ask), keepalive: true });
       ok?.();
-      if (P?.slug !== slug || !$(".fscreen")) return;
+      if (P?.slug !== slug || !filmIsUp()) return;
       if (r.done) toast([r.done, ...r.said].join(". ") + ".", r.said.length ? 9000 : 2400, ask.undo || r.left ? null : [{ label: "Undo", title: `Undo (${KB.get("fvUndo").map(KB.label)[0] || ""})`, run: () => handBack(false) }], "done");
       showHand(r.film, ask.scene, !!ask.look);
     } catch (e) {
@@ -1284,7 +1295,7 @@ async function handBack(redo) {
 }
 /* the film as its plan has it now: its scenes, words and times drawn again, and the live preview loaded again where it was */
 function showHand(np, sceneId, look) {
-  if (!P || np.slug !== P.slug) return;
+  if (!filmIsUp() || np.slug !== P.slug) return;
   const code = np.code_t !== P.code_t, was = P.beats[sel]?.id, longer = JSON.stringify(np.beats.map((b) => [b.id, b.start, b.end])) !== JSON.stringify(P.beats.map((b) => [b.id, b.start, b.end]));
   Object.assign(P, { beats: np.beats, duration: np.duration, code_t: np.code_t, hand: np.hand, warnings: np.warnings, pins: np.pins, sound_notes: np.sound_notes });
   sel = Math.max(0, P.beats.findIndex((b) => b.id === was));
@@ -1692,7 +1703,11 @@ function foldVersions(body) {
     if (canLive()) body.append(isCut() ? versionRow(liveRender(), "Cut", "The film as it is cut now, from each scene's chosen take. Nothing to render.")
       : versionRow(liveRender(), "Live", "The film from its code, as it is now. Nothing to render."));
     if (!P.renders.length) body.append(h(`<p class="fv-empty">No rendered version yet.${canLive() ? (isCut() ? " Cut plays the chosen takes as they are now." : " Live shows the film as its code is now.") : ""}</p>`));
-    P.renders.slice(0, 60).forEach((r, i) => body.append(versionRow(r, i === 0 ? "Newest" : "")));
+    // the film exported in other shapes: under the version each was made from (or first, when that version was never rendered in the film's own)
+    const shapes = P.shapes || [], shown = P.renders.slice(0, 60), under = new Map();
+    for (const s of shapes) { const r = shown.find((x) => !x.beat && x.version === s.version); under.set(r, [...(under.get(r) || []), s]); }
+    if (under.has(undefined)) body.append(shapeRows(under.get(undefined), true));
+    shown.forEach((r, i) => { const el = versionRow(r, i === 0 ? "Newest" : ""); if (under.has(r)) el.append(shapeRows(under.get(r))); body.append(el); });
   } else if (b) {
     const vs = P.renders.filter((r) => { const w = r.beats?.[b.id], sp = r.span || [0, Infinity]; return w && w[0] >= sp[0] - 0.01 && w[1] <= sp[1] + 0.01; }).slice(0, 18);
     body.append(h(`<p class="fv-hint">Scene ${b.n}, ${esc(b.title)}: the same moment in each version. Click one to see it beside the film.</p>`));
@@ -1720,6 +1735,13 @@ async function restore(r, b) {
   } catch (e) { toast(`Couldn't leave the note: ${e.message}`); }
 }
 const restorable = (r) => !r.live && (canLive() || r !== P.renders[0]);
+const lines = (n) => `${n} line${n === 1 ? " doesn't" : "s don't"} fit`;
+function shapeRows(list, alone) {
+  const el = h(`<div class="fv-shapes ${alone ? "alone" : ""}">${list.map((s, i) => `<div class="fv-shape"><i style="width:${Math.round(Math.min(22, 15 * s.width / s.height))}px"></i><b>${esc(s.shape[0].toUpperCase() + s.shape.slice(1))}</b><button class="icon-btn ghost sm" data-i="${i}" title="Save ${esc(s.name)}">${icon("download")}Save</button><p><span class="dim">${alone ? `v${s.version} · ` : ""}${s.width}x${s.height}</span>${s.stale ? `<span class="tag old" title="The film has changed since this was exported. Export it again to bring it up to date">Out of date</span>` : ""}</p></div>${s.fit ? `<div class="xp-fit">${icon("triangle-alert")}<span>${esc(`${lines(s.fit.count)}: ${s.fit.said}`)}</span><button class="linkish" data-fix="${i}" title="Copy a request to paste to ${esc(SP.ai)}">Ask ${esc(SP.ai)} to fix it</button></div>` : ""}`).join("")}</div>`);
+  el.querySelectorAll("[data-fix]").forEach((b) => (b.onclick = () => copy(list[+b.dataset.fix].fit.ask, `Copied. Paste it to ${SP.ai}.`)));
+  el.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => { SP.canSave(); download(list[+b.dataset.i].file); }));
+  return el;
+}
 function versionRow(r, tag, note) {
   const closed = r.live ? [] : pins().filter((x) => x.done_in === r.name);
   const el = h(`<div class="fv-ver ${R && (r.live ? R.live : r.file === R.file) ? "cur" : ""}">
@@ -1776,7 +1798,7 @@ function setSide(id) {
 function setSideOpen(on) { sideOpen = on; store.set("cr.fvSide", on); $(".fscreen")?.classList.toggle("side-off", !on); paintTop(); }
 /* the title row's right end, while a film is open: Export, and the right column shown or hidden */
 function paintTop() {
-  const end = document.getElementById("tabs-view"); if (!end || !P || !$(".fscreen")) return;
+  const end = document.getElementById("tabs-view"); if (!end || !filmIsUp()) return;
   const names = TABS().map((t) => t.label).join(" and ");
   end.innerHTML = `${P.making ? "" : `<button class="fv-xbtn" data-a="export"></button>`}<button class="fv-colbtn ${sideOpen ? "on" : ""}" data-a="side" title="${sideOpen ? "Hide" : "Show"} ${esc(names)} (${KB.get("fvSide").map(KB.label).join(" or ")})">${icon("panel-right")}</button>`;
   $('[data-a="export"]', end)?.addEventListener("click", () => exportSheet());
@@ -1785,7 +1807,7 @@ function paintTop() {
 }
 function paintSideBody() {
   if (sideStop) { try { sideStop(); } catch (e) { console.error(e); } sideStop = null; }
-  const body = $(".fv-side-body"); if (!body) return;
+  const body = $(".fv-side-body"); if (!body || !filmIsUp()) return;
   body.innerHTML = ""; body.dataset.t = side;
   const t = TABS().find((x) => x.id === side);
   SP.filmTabActions($(".fv-side-head"), t, current());
@@ -1815,7 +1837,7 @@ function sideNotes(body) {
   const foot = h(`<div class="fv-sn-foot"><span class="fv-sn-line">${w.length ? `${w.length} note${w.length === 1 ? "" : "s"} waiting. Saved on the film; this copies ${w.length === 1 ? "it" : "them"} for ${esc(SP.ai)}.` : all ? `Every open note is with ${esc(SP.ai)}.` : ""}</span>
     <button class="icon-btn sm ${w.length ? "primary" : "ghost"}" data-a="copy" ${all ? "" : "disabled"} title="Copy every open note, each at its exact moment, as one prompt for ${esc(SP.ai)}">${icon("copy")}Copy notes prompt</button></div>`);
   if (plugs.childElementCount) foot.prepend(plugs);
-  $('[data-a="copy"]', foot).onclick = async () => { await copy(notesPrompt(), `Copied ${all} note${all === 1 ? "" : "s"}. Paste ${all === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(w.map((x) => x.id)); };
+  $('[data-a="copy"]', foot).onclick = async () => { const film = P.slug; await copy(notesPrompt(), `Copied ${all} note${all === 1 ? "" : "s"}. Paste ${all === 1 ? "it" : "them"} to ${SP.ai}.`); markSent(w.map((x) => x.id), film); };
   body.append(foot);
 }
 const listenPrompt = () => `${skill()} Work through my notes on "${P.title}" (${P.dir}/) as I add them in Spliced. Notes are in auto mode: fix the open ones now (\`${SP.cmd("film")} status ${P.slug}\`), then run \`${SP.cmd("film")} watch ${P.slug} --by "<what you are and where, like Claude Code in Terminal>"\` in the background and pick up the next notes each time it returns.`;
@@ -2106,11 +2128,11 @@ function picker(b) {
 let exporting = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function paintExport() {
-  const b = document.querySelector('#tabs-view [data-a="export"]'); if (!b || !P) return;
+  const b = document.querySelector('#tabs-view [data-a="export"]'); if (!b || !filmIsUp()) return;
   const busy = exporting && exporting.slug === P.slug;
   b.disabled = !!exporting;
   const k = KB.get("export").map(KB.label);
-  b.innerHTML = busy ? `${icon("loader")}Rendering${exporting.progress != null ? ` ${Math.round(exporting.progress * 100)}%` : "…"}` : "Export";
+  b.innerHTML = busy ? `${icon("loader")}Rendering${exporting.step?.of > 1 ? ` ${exporting.step.n} of ${exporting.step.of}` : exporting.progress != null ? ` ${Math.round(exporting.progress * 100)}%` : "…"}` : "Export";
   b.title = `${R && !R.live ? "Export: save the film as a file" : "Export: render the whole film and save it as a file"} (${k.join(" or ")})`;
   b.classList.toggle("primary", !busy && !waiting().length && !!R);
 }
@@ -2158,48 +2180,105 @@ async function exportSheet() {
   let size = (free.filter((s) => sizes.indexOf(s) <= mine).pop() || free[0])?.id;
   const chosen = Object.fromEntries(rows.map((r) => [r.id, (r.options.find((o) => o.selected && !o.lock) || r.options.find((o) => !o.lock))?.id]));
   let why = null;   // the locked card last clicked: {row, lock}
-  const reuse = () => { const s = sizes.find((x) => x.id === size), r = info.render; return !rows.length && r && s && r.width === s.width && r.height === s.height ? r.file : null; };
+  const reuse = () => { const s = sizes.find((x) => x.id === size), r = info.render; return picked.has(own) && !rows.length && r && s && r.width === s.width && r.height === s.height ? r.file : null; };
+  // Shapes: the same film laid out in others, each a file of its own. Ticking one asks whether its words fit there (reshape.look); a line
+  // that doesn't fit is said, with what to ask the AI, and the shape can be exported all the same
+  const S = info.shapes, own = S.own, picked = new Set([own]), checking = new Map();   // checking: {shape: the look on its way}
+  let looked = info.looked || {};
+  const px = (s) => { const z = s.sizes.find((x) => x.id === size) || (size ? s.sizes[s.sizes.length - 1] : s); return `${z.width}x${z.height}`; };   // (a shape with no 4K is made as large as it goes)
+  const picture = (s) => {
+    const l = looked[s.id], box = `style="aspect-ratio:${s.width}/${s.height};--r:${s.width / s.height}"`;
+    if (l?.still) return `<img alt="" ${box} src="${prodUrl(slug)}/shapes/${s.id}.jpg?v=${l.still}">`;
+    const r = s.own && (R && !R.live && !R.beat ? R : P.renders.find((x) => !x.beat));
+    return r ? `<img alt="" ${box} src="${SP.frameUrl(r.file, (info.duration || 0) * 0.4, 480, r.mtime)}">` : `<i ${box}></i>`;
+  };
+  const shapeCard = (s) => {
+    const on = picked.has(s.id), l = looked[s.id], warn = s.can && l?.state === "warn";
+    const sub = !s.can ? "Not yet" : checking.has(s.id) ? "Checking its words…" : warn ? lines(l.count) : px(s);
+    const tip = !s.can ? S.why : `${on ? "Leave out" : "Export"} ${s.label.toLowerCase()}, ${px(s)}${s.own ? ", the film's own shape" : ""}`;
+    return `<button class="xp-card xp-shape ${on ? "on" : ""} ${s.can ? "" : "off"}" role="checkbox" aria-checked="${on}" ${s.can ? "" : `aria-disabled="true"`} data-shape="${s.id}" title="${esc(tip)}">
+      <i class="xp-tick">${on ? icon("check") : ""}</i><span class="xp-pic">${picture(s)}</span><b>${esc(s.label)}</b><span class="${warn ? "warn" : ""}">${esc(sub)}</span></button>`;
+  };
+  const shapeLine = (id, text, ask, label) => `<div class="xp-fit" role="status">${icon("triangle-alert")}<span>${esc(text)}</span>${ask ? `<button class="linkish" data-ask="${id}" title="Copy a request to paste to ${esc(SP.ai)}">${esc(label)}</button>` : ""}</div>`;
+  const shapesRow = () => `<div class="xp-k">Shapes</div><div class="xp-cards xp-shapes" role="group" aria-label="Shapes">${S.shapes.map(shapeCard).join("")}</div>`
+    + (S.can ? S.shapes.filter((s) => picked.has(s.id) && looked[s.id]?.said).map((s) => shapeLine(s.id, `${s.label}: ${looked[s.id].said}`, looked[s.id].ask, `Ask ${SP.ai} to fix it`)).join("")
+      : shapeLine("", S.why, S.ask, `Ask ${SP.ai} to make it fit every shape`));
+  async function tick(s) {
+    if (!s.can) return;
+    if (picked.delete(s.id)) { paint(); return; }
+    picked.add(s.id);
+    if (s.own || looked[s.id] || checking.has(s.id)) { paint(); return; }
+    const looking = look(s); checking.set(s.id, looking); paint();
+    looked[s.id] = await looking; checking.delete(s.id);
+    if (xSheet === sheet) paint();
+  }
+  async function look(s) {
+    try { const r = await call(`${prodUrl(slug)}/shapes`, { method: "POST", body: JSON.stringify({ shape: s.id }) }); looked = { ...looked, ...r.looked }; return r.look; }
+    catch (e) { return { state: "unknown", said: `couldn't check whether its words fit: ${e.message}` }; }
+  }
+  const sizeSays = (s, i) => (s.own ? "This film's own" : i < mine ? "Smaller file" : i === sizes.length - 1 ? "Largest file" : "Larger file");
   const card = (row, o, on, body) => `<button class="xp-card ${on ? "on" : ""} ${o.lock ? "locked" : ""}" data-row="${esc(row)}" data-id="${esc(o.id)}" aria-pressed="${on}" title="${esc(o.lock ? o.lock.reason || "Locked" : o.title || `Export ${o.label}`)}">${o.lock ? `<i class="xp-mark">${icon("lock")}</i>` : on ? `<i class="xp-mark xp-dot"></i>` : ""}${body}</button>`;
   const said = (row) => (why?.row === row ? `<div class="xp-why" role="status">${icon("lock")}<span>${esc(why.lock.reason || "Locked")}</span>${webLink(why.lock)}</div>` : "");
   const paint = () => {
-    $(".xp-say", sheet).textContent = reuse() ? "Save the render on screen as a video file." : "The film is rendered first. It takes a few minutes, and you can keep working.";
-    $(".xp-rows", sheet).innerHTML = `<div class="xp-k">Resolution</div><div class="xp-cards">${sizes.map((s) => card("", s, s.id === size, `<b>${esc(s.label)}</b><span>${s.width}x${s.height}</span>`)).join("")}</div>${said("")}`
+    const at = document.activeElement?.closest?.(".xp-card"), n = picked.size, others = n > (picked.has(own) ? 1 : 0);
+    $(".xp-say", sheet).textContent = others ? "Each shape is laid out from this film and rendered in turn. You can keep working."
+      : reuse() ? "Save the render on screen as a video file." : "The film is rendered first. It takes a few minutes, and you can keep working.";
+    $(".xp-rows", sheet).innerHTML = shapesRow() + `<div class="xp-k">Resolution</div><div class="xp-cards">${sizes.map((s, i) => card("", { ...s, title: `Export at ${s.label}: ${s.width}x${s.height}${n > 1 || !picked.has(own) ? ` in ${own}` : ""}` }, s.id === size, `<b>${esc(s.label)}</b><span>${sizeSays(s, i)}</span>`)).join("")}</div>${said("")}`
       + rows.map((r) => `<div class="xp-k">${esc(r.label || "")}</div><div class="xp-cards wide">${r.options.map((o) => card(r.id, o, o.id === chosen[r.id], `${o.image ? `<img src="${esc(o.image)}" alt="">` : ""}<span class="xp-t"><b>${esc(o.label)}</b>${o.note ? `<span>${esc(o.note)}</span>` : ""}</span>`)).join("")}</div>${said(r.id)}`).join("");
-    sheet.querySelectorAll(".xp-card").forEach((b) => (b.onclick = () => {
+    sheet.querySelectorAll(".xp-shape").forEach((b) => (b.onclick = () => tick(S.shapes.find((s) => s.id === b.dataset.shape))));
+    sheet.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => copy(b.dataset.ask ? looked[b.dataset.ask].ask : S.ask, `Copied. Paste it to ${SP.ai}.`)));
+    if (at?.dataset.shape) sheet.querySelector(`.xp-shape[data-shape="${at.dataset.shape}"]`)?.focus();
+    $(".xp-dur", sheet).innerHTML = info.duration ? `${icon("play")}<span>${n} file${n === 1 ? "" : "s"}, <b>${fmtT(info.duration)}</b>${n > 1 ? " each" : ""}</span>` : "";
+    go.textContent = n > 1 ? `Export ${n} files` : "Export";
+    sheet.querySelectorAll(".xp-card:not(.xp-shape)").forEach((b) => (b.onclick = () => {
       const row = b.dataset.row, o = (row ? rows.find((r) => r.id === row).options : sizes).find((x) => String(x.id) === b.dataset.id);
       if (o.lock) why = { row, lock: o.lock };
       else { why = null; if (row) chosen[row] = o.id; else size = o.id; }
       paint();
       sheet.querySelector(`.xp-card[data-row="${CSS.escape(row)}"][data-id="${CSS.escape(String(o.id))}"]`)?.focus();
     }));
-    go.disabled = !size || rows.some((r) => !chosen[r.id]);
+    go.disabled = !size || !n || rows.some((r) => !chosen[r.id]);
+    edges();
   };
+  // (a soft edge where there are more rows, above or below)
+  const scroller = $(".xp-rows", sheet), edges = () => { const e = scroller, end = e.scrollHeight - e.clientHeight; e.classList.toggle("up", e.scrollTop > 2); e.classList.toggle("down", e.scrollTop < end - 2); };
+  scroller.addEventListener("scroll", edges, { passive: true });
+  new ResizeObserver(edges).observe(scroller);
   const line = $(".xp-note", sheet);
   line.hidden = !notes.length;
   line.innerHTML = notes.map((x) => `<span>${esc(x.text)} ${webLink(x)}</span>`).join("");
-  $(".xp-dur", sheet).innerHTML = info.duration ? `${icon("play")}Total duration: <b>${fmtT(info.duration)}</b>` : "";
   paint();
   go.focus();
   go.onclick = () => {
     if (go.disabled) return;
-    const file = reuse(), choice = { resolution: size, ...(rows.length ? { options: { ...chosen } } : {}) };
+    const file = reuse(), left = S.shapes.map((s) => s.id).filter((x) => picked.has(x) && !(file && x === own));
+    const choice = { resolution: size, ...(rows.length ? { options: { ...chosen } } : {}), ...(left.some((x) => x !== own) ? { shapes: left } : {}) };
     close();
     SP.canSave();   // (in the app: macOS asks about Downloads now, while the person is here)
-    if (file) download(file); else exportFilm(choice);
+    if (file) download(file);
+    // (a shape still being checked: what is found is said when the film has been exported)
+    if (left.length) exportFilm(choice, left.filter((x) => checking.has(x)).map((x) => checking.get(x).then((got) => got.said && `${x}: ${got.said}`)));
   };
 }
-async function exportFilm(choice) {
+async function exportFilm(choice, late = []) {
   if (!P || exporting) return;
   const slug = P.slug;
   exporting = { slug, title: P.title, progress: null }; paintExport();
   try {
     let j = (await call(`${prodUrl(slug)}/render`, { method: "POST", body: JSON.stringify(choice || {}) })).job;
     toast(`Rendering ${exporting.title} to export it. It takes a few minutes; you can keep working`, 3600);
-    while (j && j.state === "running") { await sleep(1500); j = (await call(`${prodUrl(slug)}/render`)).job; exporting.progress = j?.progress ?? null; paintExport(); }
-    if (!j || j.state !== "done" || !j.file) throw new Error(j?.said || "the render stopped without finishing");
-    download(j.file); exporting = null;
+    while (j && j.state === "running") { await sleep(1500); j = (await call(`${prodUrl(slug)}/render`)).job; exporting.progress = j?.progress ?? null; exporting.step = j?.step; paintExport(); }
+    const files = (choice?.shapes ? j?.files : j?.state === "done" && j.file && [j.file]) || [];
+    if (!files.length) throw new Error(j?.said || "the render stopped without finishing");
+    for (const [i, f] of files.entries()) { if (i) await sleep(600); download(f); }   // (one after another: a browser drops the second of two at once)
+    const some = choice?.shapes && j.state !== "done", title = exporting.title;
+    const done = some ? `Exported ${files.length} of ${choice.shapes.length}: ${j.said || "the render stopped"}` : `${SP.native ? "Saved" : "Downloading"} ${files.length} file${files.length > 1 ? "s" : ""}`;
+    if (some) toast(done, 8000, null, "error"); else if (files.length > 1) toast(done, 2600);
+    exporting = null;
     paintExport();
-    if (P && P.slug === slug && $(".fscreen")) reload();
+    if (filmIsUp() && P.slug === slug) reload();
+    const missed = (await Promise.all(late)).filter(Boolean);
+    if (missed.length) toast(`${done.replace(/\.$/, "")}. ${missed.map((x) => `${title}, ${x}`).join(" ")}`, 12000, null, "error");
   } catch (e) { exporting = null; paintExport(); toast(`Couldn't export the film: ${e.message}`, 6000, null, "error"); }
 }
 async function reveal(path, how = "reveal") {
@@ -2218,7 +2297,7 @@ function paintNow() { const el = $(".fv-now"), b = P?.beats[nowIdx]; if (el) el.
 // only what is inside the full-screen element shows: the toast goes in with it, and comes back out
 document.addEventListener("fullscreenchange", () => {
   const t = $("#toast"); if (t) (document.fullscreenElement || document.body).append(t);
-  if ($(".fscreen")) { paintTransport(); paintNow(); }
+  if (filmIsUp()) { paintTransport(); paintNow(); }
 });
 
 /* ---------- live: new notes, closed notes, a new render, the film's code changing ---------- */
@@ -2231,7 +2310,7 @@ function watch() {
   // the next look is booked once this one is over, so there is never more than one waiting or on its way
   const again = () => { if (mine === watching) pollT = setTimeout(async () => { try { await look(); } finally { again(); } }, P?.making ? 1200 : 4000); };
   const look = async () => {
-    if (document.hidden || !P || P.slug !== slug || !$(".fscreen")) return;
+    if (document.hidden || !filmIsUp() || P.slug !== slug) return;
     // (an answer that never comes is given up on, so the next look is still booked)
     const late = new AbortController(), t = setTimeout(() => late.abort(), 15000);
     let np; try { np = await call(prodUrl(slug), { signal: late.signal }); } catch { return; } finally { clearTimeout(t); }
@@ -2254,6 +2333,7 @@ function watch() {
       }
     } else if (byHand() && np.hand && (np.code_t !== P.code_t || JSON.stringify(np.hand) !== JSON.stringify(P.hand))) { await handQueue; if (P?.slug === slug && np.code_t >= P.code_t) showHand(np);
     } else if (np.code_t && np.code_t !== P.code_t) { P.code_t = np.code_t; if (vid?.live) vid.reload(); }
+    if (JSON.stringify(np.shapes) !== JSON.stringify(P.shapes)) { P.shapes = np.shapes; if (fold === "versions") paintFold(); }   // (one more exported, or all out of date)
     const fresh = np.renders.filter((r) => !(r.file in seenRenders) || r.mtime > seenRenders[r.file] + 0.5);
     if (fresh.length && fresh.every((r) => Date.now() / 1000 - r.mtime > 3)) {
       for (const r of fresh) seenRenders[r.file] = r.mtime;
@@ -2274,7 +2354,7 @@ function keepMaking(np) {
   const now = np.making?.stage === "ready" ? null : np.making || null;
   if (state(P.making, P) === state(now, np) && now) return;
   const resized = np.format !== P.format;
-  Object.assign(P, { beats: np.beats, duration: np.duration, format: np.format, renders: np.renders, code_t: np.code_t, title: np.title, warnings: np.warnings, making: now });
+  Object.assign(P, { beats: np.beats, duration: np.duration, format: np.format, renders: np.renders, code_t: np.code_t, title: np.title, warnings: np.warnings, making: now, shapes: np.shapes });
   seenRenders = Object.fromEntries(P.renders.map((r) => [r.file, r.mtime]));
   sel = Math.min(sel, Math.max(0, P.beats.length - 1));
   $(".fscreen")?.style.setProperty("--ar", aspect());
@@ -2315,7 +2395,7 @@ function scriptMarkdown() {
 function commands() {
   if (!window.CR?.command) return;
   CR.uncommand("fv.");
-  const on = () => !!P && !!$(".fscreen");
+  const on = filmIsUp;
   const cmd = (id, title, run, extra = {}) => CR.command({ id: `fv.${id}`, title, group: "Film", when: on, run, ...extra });
   cmd("copynotes", "Copy notes for another AI", () => { copy(notesPrompt(), `Copied. Paste it to ${SP.ai}.`); markSent(waiting().map((x) => x.id)); }, { when: () => on() && openNotes().length + extras().length > 0 });
   cmd("listen", "Copy a prompt that has an AI pick up notes as they come", () => copy(listenPrompt(), `Prompt copied: paste it into a chat with ${SP.ai}`));
@@ -2345,7 +2425,7 @@ function commands() {
 /* ---------- keys (rebindable: keys.js, Settings) ---------- */
 const hands = (e) => byHand() && (KB.is(e, "fvUndo") || KB.is(e, "fvRedo"));
 function onKey(e) {
-  if (!P || !$(".fscreen") || composer || (e.metaKey && !KB.is(e, "export") && !KB.is(e, "fvSide") && !hands(e)) || (e.ctrlKey && !hands(e)) || e.altKey) return false;
+  if (!filmIsUp() || composer || (e.metaKey && !KB.is(e, "export") && !KB.is(e, "fvSide") && !hands(e)) || (e.ctrlKey && !hands(e)) || e.altKey) return false;
   if (document.querySelector(".fv-picker, .imp-scrim")) return false;
   const K = KB, b = K.of(e), exact = (id) => K.get(id).includes(b);
   // exact bindings first: KB.is counts Shift+Arrow as the plain arrow, and here they are different actions
@@ -2392,12 +2472,12 @@ function stop() {
 // a plug-in that adds a tab or a foldout after the screen is drawn: put it there
 let tabsKnown = new Set();
 document.addEventListener("sp:film-places", () => {
-  if (!$(".fscreen")) return;
+  if (!filmIsUp()) return;
   const fresh = SP.filmTabs().find((t) => t.first && !tabsKnown.has(t.id));   // a tab that asked to come first opens as it arrives
   tabsKnown = new Set(SP.filmTabs().map((t) => t.id));
   if (fresh) side = fresh.id;
   paintRail(); paintSide(); commands();
 });
 
-return { render, stop, inPlace, onKey, retitle, dropSounds, loadSound: () => P && loadSound(), exportKey: () => { if (!P || !$(".fscreen")) return false; exportSheet(); return true; } };
+return { render, stop, inPlace, onKey, retitle, dropSounds, loadSound: () => P && loadSound(), exportKey: () => { if (!filmIsUp()) return false; exportSheet(); return true; } };
 };

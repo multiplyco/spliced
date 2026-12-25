@@ -30,12 +30,13 @@ fetched/ (and measures them like any picture). That is the one time this goes on
 usage:
   spliced profile digest <profile> [--fetch] [--force]
 """
-import base64, hashlib, io, json, os, re, shutil, subprocess, sys, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, io, json, os, re, shutil, subprocess, sys, urllib.parse
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 import profiles
+import webget
 
 VERSION = 1
 MIN_SIDE, MIN_AREA = 96, 160 * 160          # a picture smaller than this is a bullet, a rule or an icon: left out
@@ -638,41 +639,15 @@ def video(path, name, out, idx):
     idx["documents"].append(entry)
 
 
-def _public(host):
-    """Whether every address a host name stands for is on the public internet: never this machine, the local network,
-    a link-local cloud metadata address or anything reserved."""
-    import ipaddress, socket
-    try:
-        addrs = {ai[4][0] for ai in socket.getaddrinfo(host, None)}
-    except (OSError, UnicodeError):
-        return False
-    for a in addrs:
-        ip = ipaddress.ip_address(a.split("%")[0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
-            return False
-        if getattr(ip, "ipv4_mapped", None) and not _public(str(ip.ipv4_mapped)):
-            return False
-    return bool(addrs)
-
-
-class _PublicRedirects(urllib.request.HTTPRedirectHandler):
-    """A redirect is followed only to another public web address."""
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        u = urllib.parse.urlsplit(newurl)
-        if u.scheme not in ("http", "https") or not u.hostname or not _public(u.hostname):
-            raise urllib.error.HTTPError(newurl, code, "a redirect away from the public web", headers, fp)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
 def _get(url, deadline):
     """One picture from the public web: its bytes and content type, or None. Never past the deadline, never above FETCH_BYTES."""
     import time
-    u = urllib.parse.urlsplit(url)
-    if u.scheme not in ("http", "https") or not u.hostname or not _public(u.hostname):
+    try:
+        reply = webget.open(url, {"User-Agent": "Mozilla/5.0 (Spliced profile digest)"}, max(1, min(20, deadline - time.time())),
+                            webget.Trip(public=True))
+    except webget.Refused:
         return None
-    opener = urllib.request.build_opener(_PublicRedirects)
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Spliced profile digest)"})
-    with opener.open(req, timeout=max(1, min(20, deadline - time.time()))) as r:
+    with reply as r:
         ctype, data = r.headers.get("Content-Type", ""), b""
         while len(data) <= FETCH_BYTES:
             if time.time() > deadline:

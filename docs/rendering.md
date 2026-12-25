@@ -56,6 +56,8 @@ spliced film render-status launch
 
 Each render gets a version number, so you can play one beside another with **Before** on the film. **Export** on a film asks which size, then saves a render as a file, rendering the whole film first when it needs to: see [Export](build.md#export). `spliced film render <film> --resolution 720p` (or `1080p`, `4k`) renders at one of those sizes.
 
+`spliced film render <film> --shape tall,square` renders the same film in other shapes, one after another: `wide`, `tall`, `square`, `portrait`, or `all`. The film's own files stay as they are, and the videos go into its `renders/shapes/`. Which films can: see [One film, several shapes](build.md#one-film-several-shapes).
+
 ## Notes, and closing them
 
 You leave a note on a film by clicking the picture, or with <kbd>N</kbd>. Your AI works through them:
@@ -186,7 +188,7 @@ spliced film render teaser --batch rows.json            # one video per row of v
 spliced film render teaser --background                 # then: spliced film render-status teaser
 ```
 
-If the film's `film.json` changed since its code was written, Spliced writes the code first. A render is named and versioned like any other (`teaser-v3.mp4`, `teaser-v4-stat.mp4`) and keeps a note of what it covers, so the film lines it up with its scenes and `--fixes` closes the notes it fixes. A batch goes into a folder of its own, `renders/teaser-batch-1/`, one video per row and a `manifest.json` that says which row made which.
+If the film's `film.json` changed since its code was written, Spliced writes the code first. A render is named and versioned like any other (`teaser-v3.mp4`, `teaser-v4-stat.mp4`) and keeps a note of what it covers, so the film lines it up with its scenes and `--fixes` closes the notes it fixes. A batch goes into a folder of its own, `renders/teaser-batch-1/`, one video per row and a `manifest.json` that says which row made which. When a row fails, the videos of the others are kept, and the render ends as failed and names the rows that made none, counted from 0 as the videos are named.
 
 ## A film made as a cut
 

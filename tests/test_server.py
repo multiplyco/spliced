@@ -48,6 +48,27 @@ class Server(unittest.TestCase):
     def state(self):
         return json.loads(self.req("GET", "/api/state")[2])
 
+    def test_the_shapes_of_a_film(self):
+        """Export's Shapes: a shape a film can't have, or that isn't one, is a sentence and starts nothing (reshape.py)."""
+        info = json.loads(self.req("GET", "/api/productions/demo/export")[2])
+        self.assertEqual([(s["id"], s["can"]) for s in info["shapes"]["shapes"]], [("wide", True), ("tall", False), ("square", False), ("portrait", False)])
+        ask = lambda path, body: (lambda r: (r[0], json.loads(r[2]).get("error", "")))(self.req("POST", f"/api/productions/{path}", body, {"Origin": f"http://localhost:{self.port}", "Content-Type": "application/json"}))
+        self.assertEqual(ask("demo/shapes", {"shape": "tall"})[0], 400)
+        self.assertIn("Remotion", ask("demo/shapes", {"shape": "tall"})[1])
+        for bad in ("round", ["tall"], {"a": 1}, None, 3, "../tall"):
+            self.assertEqual(ask("demo/shapes", {"shape": bad}), (400, "a shape is one of wide, tall, square, portrait"), bad)
+        self.assertEqual(ask("nothing/shapes", {"shape": "tall"})[0], 404)
+        for bad in ("tall", [["tall"]], [3], ["tall"], ["wide", "--batch"], {"tall": 1}):
+            self.assertEqual(ask("demo/render", {"shapes": bad})[0], 400, bad)
+        self.assertIsNone(json.loads(self.req("GET", "/api/productions/demo/render")[2])["job"], "nothing was started")
+        for at in ("demo/shapes/tall.jpg", "demo/shapes/round.jpg", "../shapes/tall.jpg"):
+            self.assertEqual(self.req("GET", f"/api/productions/{at}")[0], 404)
+        os.makedirs(os.path.join(self.root, ".cache", "shapes"), exist_ok=True)
+        with open(os.path.join(self.root, ".cache", "shapes", "demo-tall.jpg"), "wb") as f:
+            f.write(b"a still")
+        code, head, body = self.req("GET", "/api/productions/demo/shapes/tall.jpg?v=1")
+        self.assertEqual((code, head["content-type"], body), (200, "image/jpeg", b"a still"))
+
     def test_an_edit_never_saves_over_boards_that_cannot_be_read(self):
         at = os.path.join(self.root, "library", "state.json")
         with open(at, "rb") as f:
@@ -424,6 +445,20 @@ class Server(unittest.TestCase):
         self.assertEqual((code, json.loads(body).get("jobs")), (200, None))
         self.assertEqual(json.loads(self.req("GET", "/api/imports")[2])["jobs"], [])
         self.assertEqual(self.req("POST", "/api/folder/import", body={"folder": demo}, headers={"Origin": "http://evil.test"})[0], 403, "another site's page can't make the app read a folder")
+
+    def test_a_reference_can_be_a_file_of_this_computer(self):
+        film = os.path.join(self.root, "one.mp4")   # (hosted, only a web link: test_hosted.py)
+        with support.no_import_worker(self.root):
+            code, _, body = self.req("POST", "/api/imports", body={"urls": [film], "breakdown": False})
+            self.assertEqual((code, [j["src"] for j in json.loads(body)["jobs"]]), (200, [film]))
+
+    def test_a_stored_file_and_folder_can_be_tried_again(self):
+        with support.no_import_worker(self.root):   # (hosted, neither: test_hosted.py)
+            for jid, more in (("aaa111", {"src": "/films/one.mp4"}), ("bbb222", {"src": support.FIXTURE, "type": "folder"})):
+                with open(os.path.join(self.root, ".cache", "imports", jid + ".json"), "w") as f:
+                    json.dump({"id": jid, "slug": None, "breakdown": False, "status": "failed", "created": "2026-12-01T10:00:00", "steps": {}, "log": [], **more}, f)
+                code, _, body = self.req("POST", f"/api/imports/{jid}/retry", body={})
+                self.assertEqual((code, [j["src"] for j in json.loads(body)["jobs"]]), (200, [more["src"]]))
 
     def test_a_link_to_upload_must_be_a_web_link(self):
         for url in ("file:///etc/hosts", "FILE:///etc/hosts", "ftp://example.com/a.png", "/etc/hosts", ""):

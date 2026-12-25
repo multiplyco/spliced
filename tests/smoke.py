@@ -361,6 +361,271 @@ print(film.making("offer")["stage"])"""], env={**env, "PYTHONPATH": support.TOOL
         log.close()
 
 
+# In the page: how a colour of text stands against what is behind it (WCAG 2's contrast), every see-through layer laid over the next
+CONTRAST = """(els) => { const rgb = (c) => { const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.clearRect(0, 0, 1, 1); x.fillStyle = c; x.fillRect(0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+    const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).concat(1), lum = (c) => c.slice(0, 3).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+    return els.map((e) => { const layers = []; for (let n = e; n; n = n.parentElement) { const c = rgb(getComputedStyle(n).backgroundColor); if (c[3]) layers.push(c); if (c[3] === 1) break; }
+      const back = layers.reverse().reduce((under, c) => over(c, under), [255, 255, 255, 1]), a = lum(over(rgb(getComputedStyle(e).color), back)), b = lum(back); return +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2); }); }"""
+
+
+def a_film_in_the_smallest_window(browser, tmp, env):
+    """The film screen, New film and Export at 900 x 600, in dark and in light: the controls under a film that plays live
+    keep to their own room with any foldout open, Export's button is always there, words that are cut are said whole, and
+    a shape's warning can be read."""
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    root = os.path.join(tmp, "smallest")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    os.makedirs(os.path.join(root, "videos", "planned", "assets"))
+    shutil.copy(os.path.join(root, "remotion", "public", "films", "demo", "plate.png"), os.path.join(root, "videos", "planned", "assets", "plate.png"))
+    for f, seconds in (("bed.wav", 14), ("line.wav", 3)):
+        silence(os.path.join(root, "videos", "planned", "assets", f), seconds)
+    with open(os.path.join(root, "videos", "planned", "film.json"), "w") as f:
+        json.dump({**HAND_PLAN, "scenes": HAND_PLAN["scenes"][:3]}, f)
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "film", "compile", "planned"], capture_output=True, env=env, cwd=root, timeout=120)
+    port = free_port()
+    base = f"http://localhost:{port}"
+    log = open(os.path.join(tmp, "smallest.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 900, "height": 600})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    dark = lambda on: page.evaluate("on => { const d = document.documentElement; d.classList.toggle('dark', on); d.dataset.theme = on ? 'dark' : 'light' }", on)
+    contrast = lambda sel: page.evaluate("s => (" + CONTRAST + ")([...document.querySelectorAll(s)])", sel)
+    shot = lambda name: shots and page.screenshot(path=os.path.join(shots, f"smallest-{name}.png"))
+    said = 'in scene 2, "Order 1045" is 12 px below the clear area.'
+    look = {"shape": "square", "state": "warn", "count": 1, "said": said, "ask": "Fix the square one", "still": 0}
+    made = {"shape": "square", "file": "videos/planned/renders/shapes/planned-v1-square.mp4", "name": "planned-v1-square.mp4", "version": 1, "width": 1080, "height": 1080, "mtime": 1, "stale": False}
+    length = {}   # (the film's length, when a check gives it another)
+    page.route("**/api/productions/planned/shapes", lambda r: r.fulfill(json={"look": look, "looked": {"square": look}}))
+    page.route("**/api/productions/planned", lambda r: (lambda a: r.fulfill(json={**a, **length, "shapes": [{**made, "fit": {"count": 1, "said": said, "ask": "Fix"}}, {**made, "shape": "tall", "stale": True}]}))(r.fetch().json()))
+    try:
+        for _ in range(300):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(base + "/app/#/studio/planned")
+        page.wait_for_selector(".bx-live iframe", timeout=15000)
+        page.wait_for_selector('.fv-tr [data-a="play"]:not([disabled])', timeout=10000)
+        # every control under the film: its own words and signs inside it, and none on the next
+        row = """() => { const tr = document.querySelector('.fv-tr'), seen = [...tr.children].filter(e => e.getClientRects().length && !e.matches('.spacer')), at = (e) => e.getBoundingClientRect(), wrong = [];
+            seen.forEach((e, i) => { const r = at(e); let right = r.right; for (const n of e.childNodes) { const g = document.createRange(); g.selectNodeContents(n); const c = n.nodeType === 3 ? g.getBoundingClientRect() : at(n); if (c.width) right = Math.max(right, c.right); }
+              if (right > r.right + 1) wrong.push(`${e.dataset.a} is ${Math.round(r.width)} wide, what is in it ends ${Math.round(right - r.right)} past it`);
+              if (seen[i + 1] && right > at(seen[i + 1]).left + 1) wrong.push(`${e.dataset.a} runs over ${seen[i + 1].dataset.a}`); });
+            const last = at(seen[seen.length - 1]).right, room = at(document.querySelector('.fv-center')).right; if (last > room) wrong.push(`the row ends ${Math.round(last - room)} past its place`);
+            return [seen.map(e => e.dataset.a), wrong, document.querySelector('.fv-tr [data-a="ver"]').title]; }"""
+        for name in ("words", "notes", "versions"):
+            page.click(f'.fv-rail [data-f="{name}"]')
+            page.wait_for_timeout(500)
+            names, wrong, tip = page.evaluate(row)
+            check(f"with {name} open, the controls under a live film keep to their own room", "ver" in names and "more" in names and not wrong and "from its code" in tip, f"{names} {wrong} {tip}")
+            shot(f"live-{name}")
+        tip = page.evaluate("() => { const e = document.querySelector('.fv-tr [data-a=\"tc\"]'); return e.title || e.dataset.tip }")
+        check("the time's tip says how long the film is, which a narrow row leaves out", "0:12 long" in tip, tip)
+        # and with more in the row: a loop, another speed, the time in frames
+        full = []
+        for press in (lambda: page.keyboard.press("l"), lambda: page.keyboard.press("ArrowUp"), lambda: page.keyboard.press("l"), lambda: page.click('.fv-tr [data-a="tc"]'), lambda: page.keyboard.press("ArrowDown")):
+            page.evaluate("() => document.activeElement?.blur()")
+            press()
+            page.wait_for_timeout(200)
+            names, wrong, _ = page.evaluate(row)
+            full.append([[n for n in names if n in ("loop", "speed1")], wrong])
+        check("and so with a loop, another speed or the time in frames", [x[0] for x in full] == [["loop"], ["speed1", "loop"], ["speed1"], ["speed1"], []] and not any(x[1] for x in full), str(full))
+        shot("live-frames")
+        page.click('.fv-tr [data-a="tc"]')
+        # (Versions is open: a shape's warning and its Out of date)
+        for on in (True, False):
+            dark(on)
+            page.wait_for_timeout(250)
+            c = contrast(".fv-shapes .xp-fit span, .fv-shapes .tag.old, .fv-shapes .xp-fit .i")
+            check(f"a shape's warning in Versions can be read in {'dark' if on else 'light'}", len(c) == 3 and min(c) >= 4.5, str(c))
+            shot(f"versions-{'dark' if on else 'light'}")
+        # Export, with a row of a plug-in's in it and a line that doesn't fit: its foot stays while the rows scroll
+        page.evaluate("""() => SP.slot('film.export', async () => ({ rows: [{ id: 'mark', label: 'Watermark', options: [{ id: 'a', label: 'With watermark', note: 'Free' }, { id: 'b', label: 'Clean', note: 'Paid plan' }] }] }))""")
+        page.click('#tabs-view [data-a="export"]')
+        page.wait_for_selector(".imp-scrim.xp.in .xp-shape")
+        page.click('.xp-shape[data-shape="square"]')
+        page.wait_for_selector(".xp-shape .warn")
+        page.wait_for_timeout(300)
+        foot = """() => { const b = document.querySelector('.xp [data-a="go"]'), r = b.getBoundingClientRect(), s = document.querySelector('.xp-sheet').getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            const x = document.querySelector('.xp [data-a="x"]').getBoundingClientRect(), last = [...document.querySelectorAll('.xp-card')].pop().getBoundingClientRect();
+            return { inside: r.bottom <= Math.min(s.bottom, innerHeight) && r.top >= s.top, on_top: b.contains(top), close: x.top >= s.top, last: last.bottom <= r.top, sheet: [s.top, s.bottom] }; }"""
+        scroll = lambda to: page.evaluate("to => { for (const e of document.querySelectorAll('.xp-sheet, .xp-sheet *')) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = to }", to)
+        # (which of its edges are soft: how far the first and the last solid stop are from the ends)
+        soft = lambda: (page.wait_for_timeout(120), page.evaluate("() => { const e = document.querySelector('.xp-rows'), m = getComputedStyle(e).maskImage; return m === 'none' ? [] : [...(/rgb\\(0, 0, 0\\) [1-9]\\d*px/.test(m) ? ['top'] : []), ...(/calc\\(100% - [1-9]\\d*px\\)/.test(m) ? ['bottom'] : [])] }"))[1]
+        scroll(0)   # (the click above may have scrolled them)
+        top, edges = page.evaluate(foot), [soft()]
+        shot("export-dark")
+        boxes = page.evaluate("""() => [...document.querySelectorAll('.xp-shape')].map(c => { const a = c.getBoundingClientRect(), b = c.querySelector('.xp-pic > *'), r = b.getBoundingClientRect(), [w, h] = b.style.aspectRatio.split('/').map(Number);
+            return [c.dataset.shape, r.left >= a.left + 6 && r.right <= a.right - 6 && r.height <= 92.5, Math.abs(r.width / r.height - w / h) < 0.02, Math.round(r.width), Math.round(r.height)]; })""")
+        check("each shape's picture is inside its card, in its own proportions", len(boxes) == 4 and all(b[1] and b[2] for b in boxes), str(boxes))
+        scroll(40)
+        edges.append(soft())
+        shot("export-middle")
+        scroll(9999)
+        end = page.evaluate(foot)
+        edges.append(soft())
+        check("Export's button and its close are in the window, over whatever scrolls", top["inside"] and top["on_top"] and top["close"] and end["inside"] and end["on_top"] and end["close"], f"{top} {end}")
+        check("and its last row can be scrolled clear of the button", end["last"], str(end))
+        page.evaluate("() => document.querySelectorAll('.xp-card:not(.xp-shape)')[0].click()")
+        held = page.evaluate("() => { const r = document.querySelector('.xp-rows'); return [r.scrollTop, r.scrollHeight - r.clientHeight] }")
+        check("a choice made further down doesn't jump back to the top", held[1] > 20 and held[0] > 0, str(held))
+        page.set_viewport_size({"width": 1440, "height": 900})
+        edges.append(soft())
+        page.set_viewport_size({"width": 900, "height": 600})
+        check("the rows have a soft edge where there are more, and none where there aren't", edges == [["bottom"], ["top", "bottom"], ["top"], []], str(edges))
+        # with the keyboard: every control in the rows stops where it is solid, its ring too (4 px), down and up again
+        for warned in (False, True):
+            scroll(0)
+            page.evaluate("() => document.querySelector('.xp-shape[data-shape=\"square\"]').click()")
+            page.wait_for_function("(on) => /to fix it/.test(document.querySelector('.xp-rows').innerText) === on", arg=warned)
+            page.evaluate("() => document.querySelector('.xp [data-a=\"x\"]').focus()")
+            faded, reached = [], []
+            for key in ["Tab"] * 12 + ["Shift+Tab"] * 12:
+                page.keyboard.press(key)
+                page.wait_for_timeout(60)
+                f = page.evaluate("""() => { const e = document.querySelector('.xp-rows'), f = document.activeElement; if (!e.contains(f)) return null; const a = e.getBoundingClientRect(), r = f.getBoundingClientRect();
+                    return [f.innerText.replace(/\\s+/g, ' ').trim().slice(0, 24), f.matches(':focus-visible'), Math.round(r.top - 4 - a.top - (e.classList.contains('up') ? 28 : 0)), Math.round(a.bottom - (e.classList.contains('down') ? 28 : 0) - r.bottom - 4)]; }""")
+                if f:
+                    reached.append(f[0])
+                    if not f[1] or min(f[2:]) < 0:
+                        faded.append([key, *f])
+            check(f"what the keyboard reaches in the rows is clear of their soft edges, {'with' if warned else 'without'} a warning's line", {"720p This film's own", "4K Largest file", "Clean Paid plan"} <= set(reached) and not faded, f"{faded} {reached}")
+        scroll(0)
+        for on in (True, False):
+            dark(on)
+            page.wait_for_timeout(250)
+            c = contrast(".xp .xp-shape .warn, .xp .xp-fit span, .xp .xp-fit .i")
+            check(f"\"1 line doesn't fit\" in Export can be read in {'dark' if on else 'light'}", len(c) == 3 and min(c) >= 4.5, str(c))
+        shot("export-light")
+        dark(True)
+        page.keyboard.press("Escape")
+        # a new film: what is cut beside it is whole, or its tip says it
+        page.evaluate("() => { location.hash = '#/new' }")
+        page.wait_for_selector(".sk-screen .fv-cap-t")
+        page.wait_for_timeout(500)
+        cut = page.evaluate("""() => [...document.querySelectorAll('.sk-screen .fv-cap-t > span > *')].map(e => [e.textContent, e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().height <= e.closest('.fv-cap').clientHeight, e.title || e.dataset.tip || ''])""")
+        check("a new film's \"No reference yet\" is whole, or its tip says it", cut and cut[0][0] == "No reference yet" and all(whole or tip == text for text, whole, tip in cut), str(cut))
+        shot("new-film")
+        # a film with no length says none; one past an hour says it in hours, the same in its tip as in the row
+        for seconds, tip, row_says in ((0, "Click for frames.", "0:00"), (3725, "The film is 1:02:05 long.", "0:00 / 1:02:05")):
+            length["duration"] = seconds
+            page.goto(f"{base}/app/#/studio/planned")
+            page.reload()
+            page.wait_for_selector('.fv-tr [data-a="tc"]')
+            page.wait_for_function("() => document.querySelector('.fv-tr [data-a=\"tc\"]').textContent.trim()")
+            got = page.evaluate("() => { const e = document.querySelector('.fv-tr [data-a=\"tc\"]'); return [e.title || e.dataset.tip, e.textContent] }")
+            check(f"a film of {seconds} seconds: its length is said as it is, or not at all", got[0].startswith(tip) and got[1] == row_says, str(got))
+        check("no errors in the smallest window", not errs, "; ".join(errs[:3]))
+    finally:
+        server.terminate()
+        log.close()
+        page.close()
+
+
+def a_film_left_while_it_loads(browser, tmp, env):
+    """What a film asked for may arrive after the person went on to New film, which is laid out with the same parts: none of
+    it is drawn there, and the film has it when they come back. (The answers are held here; a long track takes seconds.)"""
+    root = os.path.join(tmp, "left")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    os.makedirs(os.path.join(root, "videos", "planned", "assets"))
+    for f, seconds in (("bed.wav", 14), ("line.wav", 3)):
+        silence(os.path.join(root, "videos", "planned", "assets", f), seconds)
+    with open(os.path.join(root, "videos", "planned", "film.json"), "w") as f:
+        json.dump({**HAND_PLAN, "scenes": HAND_PLAN["scenes"][:3]}, f)
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    subprocess.run([sys.executable, os.path.join(REPO, "spliced", "cli.py"), "--project", root, "film", "compile", "planned"], capture_output=True, env=env, cwd=root, timeout=120)
+    port = free_port()
+    log = open(os.path.join(tmp, "left.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=log)
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    errs, held = [], []
+    page.on("pageerror", lambda e: errs.append(e.message))
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")   # (a film's own page has none)
+    page.route("**/api/sound/planned", lambda r: held.append(r))
+    try:
+        for _ in range(300):
+            try:
+                urllib.request.urlopen(f"http://localhost:{port}/api/info", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"http://localhost:{port}/app/#/studio/planned")
+        page.wait_for_selector("#fv-ruler")
+        for _ in range(100):
+            if held:
+                break
+            page.wait_for_timeout(50)
+        page.evaluate("() => { location.hash = '#/studio' }")
+        page.click("#yf-new")
+        page.wait_for_selector(".sk-screen .fv-tracks")
+        check("the film's sound is still on its way when New film opens", len(held) == 1, str(len(held)))
+        with page.expect_response("**/api/sound/planned"):
+            held[0].continue_()
+        page.wait_for_timeout(300)
+        got = page.evaluate("() => { const t = document.querySelector('.sk-screen .fv-tracks'); return [!!t.querySelector('#fv-ruler'), /Add a scene/.test(t.textContent), SP.film.current()?.slug || null] }")
+        check("a film's sound that arrives late isn't drawn on New film, and no film is said to be open there", got == [False, True, None], str(got))
+        page.evaluate("() => { location.hash = '#/studio/planned' }")
+        page.wait_for_selector("#fv-ruler")
+        check("back on the film, its music is on its tracks", "bed" in page.inner_text(".fv-tracks"), page.inner_text(".fv-tracks")[:200])
+        # SP.film answers for the film on screen, a version playing here, and for nothing on New film
+        page.evaluate("() => fetch('/api/productions/demo/pins', { method: 'POST', body: JSON.stringify({ t: 1, note: 'Slower here', by: 'person' }) }).then(r => r.json())")
+        page.evaluate("() => { location.hash = '#/studio/demo' }")
+        page.wait_for_function("() => SP.film.current()?.slug === 'demo' && document.querySelector('#fv-screen video')?.readyState >= 1")
+        page.evaluate("() => { SP.film.seek(1); SP.film.openFoldout('notes'); SP.film.status('demo', 'Rendering a preview') }")
+        page.wait_for_function("() => SP.film.time() > 0.9")
+        says = "() => [SP.film.scene()?.n ?? null, SP.film.notes('waiting').map(n => n.note), SP.film.notesPrompt(), SP.film.stamp(), Math.round(SP.film.time())]"
+        got = page.evaluate(says)
+        check("SP.film answers for the film on screen", got[0] == 1 and got[1] == ["Slower here"] and "Slower here" in got[2] and got[3].startswith("demo / ") and got[4] == 1, str(got)[:400])
+        check("its status line is on its picture, and its foldout opens", "Rendering a preview" in page.inner_text(".fv-film .mk-pill") and page.is_visible(".fv-fold"))
+        page.evaluate("() => { document.querySelector('.fscreen').dataset.before = '1'; SP.film.refresh() }")
+        page.wait_for_function("() => { const f = document.querySelector('.fscreen'); return f && !f.dataset.before && SP.film.current() }")
+        check("and refresh draws it again", page.evaluate("() => SP.film.current().slug") == "demo")
+        page.wait_for_function("() => document.querySelector('#fv-screen video')?.readyState >= 1")
+        page.evaluate("() => { location.hash = '#/studio' }")
+        page.click("#yf-new")
+        page.wait_for_selector(".sk-screen .fv-tracks")
+        got = page.evaluate(says)
+        check("on New film it answers with nothing", got == [None, [], "", "", 0], str(got)[:400])
+        page.evaluate("() => SP.film.status('demo', 'Rendering another')")
+        page.wait_for_timeout(200)
+        check("a status line for the film that was left isn't on New film's picture", page.locator(".sk-screen .mk-pill").count() == 0)
+        on_disk = lambda: page.evaluate("() => fetch('/api/productions/demo').then(r => r.json()).then(p => p.pins.map(x => [x.id, x.note, !!x.sent_at]))")
+        note = on_disk()[0][0]
+        back = page.evaluate("id => SP.film.markSent([id])", note)
+        check("markSent there, with no film named, marks nothing", back == [] and on_disk() == [[note, "Slower here", False]], f"{back} {on_disk()}")
+        back = page.evaluate("id => SP.film.markSent([id], 'demo').then(l => l.map(x => x.note))", note)
+        check("with its film named, the note is marked on that film", back == ["Slower here"] and on_disk() == [[note, "Slower here", True]], f"{back} {on_disk()}")
+        page.evaluate("() => { SP.film.seek(2); SP.film.play(); SP.film.pause(); SP.film.openTab('notes'); SP.film.openFoldout('words'); SP.film.refresh() }")
+        page.wait_for_timeout(600)
+        check("refresh there draws no film over it", page.evaluate("() => [location.hash, !!document.querySelector('.sk-screen'), !!document.querySelector('#fv-ruler')]") == ["#/new", True, False])
+        # marked as the person goes to another film: the answer is the first film's, and the second never shows its notes
+        page.evaluate("() => fetch('/api/productions/demo/pins', { method: 'POST', body: JSON.stringify({ t: 1, note: 'Louder here', by: 'person' }) }).then(r => r.json())")
+        page.evaluate("() => { location.hash = '#/studio/demo' }")
+        page.wait_for_function("() => SP.film.notes('all').length === 2")
+        got = page.evaluate("() => SP.film.notes('all').map(n => [n.note, n.film, n.state])")
+        check("back on the film, the note is with the AI, and each note names its film", got == [["Slower here", "demo", "sent"], ["Louder here", "demo", "waiting"]], str(got))
+        marks = []
+        page.route("**/api/productions/demo/pins/sent", lambda r: marks.append(r))
+        page.evaluate("() => { const w = SP.film.notes('waiting'); window.marking = SP.film.markSent(w.map(n => n.id)) }")   # (as a plug-in did before it could name the film)
+        for _ in range(100):
+            if marks:
+                break
+            page.wait_for_timeout(50)
+        page.evaluate("() => { location.hash = '#/studio/planned' }")
+        page.wait_for_function("() => SP.film.current()?.slug === 'planned'")
+        marks[0].continue_()
+        shown = page.evaluate("async () => { await window.marking; return SP.film.notes('all').map(n => n.note) }")
+        check("an answer that lands on another film doesn't put the first one's notes there", shown == [] and [x[2] for x in on_disk()] == [True, True], f"{shown} {on_disk()}")
+        check("no errors when a film is left while it loads", not errs, "; ".join(errs[:3]))
+    finally:
+        server.terminate()
+        log.close()
+        page.close()
+
+
 def undo_on_a_hosted_one(browser, tmp, env):
     """Hosted, a change carries the person's name. What they deleted themselves keeps its Undo, and is never told to them
     as somebody else's change; what another person deletes still is."""
@@ -2501,10 +2766,14 @@ def plugin_seams(browser, tmp, env):
         # the Export sheet: the sizes the film's allows, its own picked, its length; Escape closes it
         page.click('#tabs-view [data-a="export"]')
         page.wait_for_selector(".imp-scrim.xp .xp-card", timeout=5000)
-        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card')].map(c => c.innerText.replace(/\\s+/g, ' ').trim()), on: document.querySelector('.xp-card.on b').textContent,
+        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card:not(.xp-shape)')].map(c => c.innerText.replace(/\\s+/g, ' ').trim()), on: document.querySelector('.xp-card.on:not(.xp-shape) b').textContent,
+            shapes: [...document.querySelectorAll('.xp-shape')].map(c => c.innerText.replace(/\\s+/g, ' ').trim() + (c.getAttribute('aria-checked') === 'true' ? ' *' : '')), fit: document.querySelector('.xp-fit')?.innerText.trim(), ask: !!document.querySelector('[data-ask]'),
             dur: document.querySelector('.xp-dur').textContent, rows: document.querySelectorAll('.xp-k').length, note: document.querySelector('.xp-note').hidden })""")
-        check("Export opens a sheet with the sizes, each in pixels, the film's own picked, and its length",
-              x["cards"] == ["180p 320x180", "720p 1280x720", "1080p 1920x1080", "4K 3840x2160"] and x["on"] == "180p" and "0:06" in x["dur"] and x["rows"] == 1 and x["note"], str(x))
+        check("Export opens a sheet with the sizes, the film's own picked, and its length",
+              x["cards"] == ["180p This film's own", "720p Larger file", "1080p Larger file", "4K Largest file"] and x["on"] == "180p" and "1 file, 0:06" in x["dur"] and x["rows"] == 2 and x["note"], str(x))
+        page.evaluate("() => document.querySelector('.xp-shape[data-shape=\"tall\"]').click()")
+        check("a Remotion film has its own shape only, says so, and has nothing to ask an AI for",
+              x["shapes"] == ["Wide 320x180 *", "Tall Not yet", "Square Not yet", "Portrait Not yet"] and "Remotion" in x["fit"] and not x["ask"] and page.evaluate("() => document.querySelectorAll('.xp-shape.on').length") == 1, str(x))
         page.keyboard.press("Escape")
         page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=3000)
         # what a plug-in adds: a locked size and why, a row of cards, a line; its choice goes with the render
@@ -2514,11 +2783,11 @@ def plugin_seams(browser, tmp, env):
         page.click('#tabs-view [data-a="export"]')
         page.wait_for_selector(".imp-scrim.xp .xp-card[data-row='watermark']", timeout=5000)
         page.click(".xp-card[data-row=''][data-id='4k']")
-        why = page.evaluate("() => ({ why: document.querySelector('.xp-why')?.innerText, href: document.querySelector('.xp-why a')?.href, on: document.querySelector('.xp-card.on b').textContent, locks: document.querySelectorAll('.xp-card.locked').length })")
+        why = page.evaluate("() => ({ why: document.querySelector('.xp-why')?.innerText, href: document.querySelector('.xp-why a')?.href, on: document.querySelector('.xp-card.on:not(.xp-shape) b').textContent, locks: document.querySelectorAll('.xp-card.locked').length })")
         check("a locked card says why, with its link, and isn't picked", "paid plan" in (why["why"] or "") and why["href"] == "https://example.com/plans" and why["on"] == "180p" and why["locks"] == 2, str(why))
         extra = page.evaluate("() => ({ keys: [...document.querySelectorAll('.xp-k')].map(e => e.textContent), line: document.querySelector('.xp-note').innerText, links: document.querySelectorAll('.xp-note a').length })")
         check("a plug-in's row and line are there, and a link that isn't a web address is left out",
-              extra["keys"] == ["Resolution", "Watermark"] and "3 of 3 exports left." in extra["line"] and extra["links"] == 0, str(extra))
+              extra["keys"] == ["Shapes", "Resolution", "Watermark"] and "3 of 3 exports left." in extra["line"] and extra["links"] == 0, str(extra))
         page.click(".xp-card[data-row=''][data-id='720p']")
         page.click(".imp-scrim.xp [data-a='go']")
         page.wait_for_timeout(800)
@@ -2554,6 +2823,97 @@ def plugin_seams(browser, tmp, env):
         with open(os.path.join(root, ".cache", "standin-rendered.jsonl")) as f:
             told = [json.loads(l) for l in f]
         check("and the plug-in's rendered() hook is told once, by the render's own process", len(told) == 1 and told[0]["info"]["slug"] == "teaser", str(told))
+        # the same film in other shapes: ticked, looked at (stand-ins for the looking), a line that doesn't fit said and exported all the same
+        looks = {"tall": {"shape": "tall", "state": "ok", "count": 0, "said": "", "ask": "", "still": 0},
+                 "square": {"shape": "square", "state": "warn", "count": 1, "said": 'in scene 2, "<b>Order</b> 1045" is 12 px below the clear area.', "ask": "Fix the square one", "still": 0}}
+        asked = []
+
+        def looked(r):
+            s = json.loads(r.request.post_data)["shape"]
+            asked.append(s)
+            r.fulfill(json={"look": looks[s], "looked": {x: looks[x] for x in asked}})
+        page.route("**/api/productions/teaser/shapes", looked)
+        page.wait_for_selector('#tabs-view [data-a="export"]:not([disabled])', timeout=8000)
+        page.wait_for_timeout(600)
+        page.click('#tabs-view [data-a="export"]')
+        for s in ("tall", "square"):
+            page.click(f'.xp-shape[data-shape="{s}"]')
+            page.wait_for_function("() => document.querySelector('.xp-shape') && !/Checking/.test(document.querySelector('.xp-shapes').textContent)", timeout=5000)
+        x = page.evaluate("""() => ({ shapes: [...document.querySelectorAll('.xp-shape')].map(c => c.innerText.replace(/\\s+/g, ' ').trim() + (c.classList.contains('on') ? ' *' : '')), fit: [...document.querySelectorAll('.xp-fit')].map(e => e.innerText.replace(/\\s+/g, ' ').trim()),
+            bold: document.querySelectorAll('.xp-fit b').length, go: document.querySelector('.xp [data-a="go"]').textContent, off: document.querySelector('.xp [data-a="go"]').disabled, dur: document.querySelector('.xp-dur').textContent, focus: document.activeElement.dataset.shape })""")
+        check("ticking a shape in Export looks at it once, and the sheet counts the files", asked == ["tall", "square"] and x["go"] == "Export 3 files" and "3 files" in x["dur"] and "each" in x["dur"]
+              and [s[-1] == "*" for s in x["shapes"]] == [True, True, True, False] and x["focus"] == "square", str(x))
+        check("a line that doesn't fit is said as text, with a request for the AI, and the export stays allowed",
+              "1 line doesn't fit" in x["shapes"][2] and x["fit"] == ['Square: in scene 2, "<b>Order</b> 1045" is 12 px below the clear area. Ask your AI to fix it'] and not x["bold"] and not x["off"], str(x))
+        page.evaluate("() => { window.__copied = ''; navigator.clipboard.writeText = async (t) => { window.__copied = t } }")
+        page.click(".xp-fit [data-ask]")
+        page.wait_for_timeout(200)
+        check("its link copies the request for that shape", page.evaluate("() => window.__copied") == "Fix the square one", "")
+        got = []
+        page.on("download", lambda d: got.append(d.suggested_filename))
+        page.click(".imp-scrim.xp.in [data-a='go']:not([disabled])")
+        for _ in range(60):
+            if len(got) == 3:
+                break
+            page.wait_for_timeout(500)
+        check("Export 3 files saves the film and each shape, all one version", sorted(re.sub(r"-v\d+", "", x) for x in got) == ["teaser-square.mp4", "teaser-tall.mp4", "teaser.mp4"]
+              and len({re.search(r"-v(\d+)", x)[1] for x in got}) == 1, str(got))
+        # one shape that couldn't be rendered: the others are saved all the same, and it says so
+        page.wait_for_selector('#tabs-view [data-a="export"]:not([disabled])', timeout=8000)
+        page.wait_for_timeout(600)
+        some = next(f"videos/teaser/renders/shapes/{x}" for x in got if "tall" in x) if any("tall" in x for x in got) else ""
+        page.route("**/api/productions/teaser/render", lambda r: r.fulfill(json={"job": {"state": "failed", "files": [some], "said": "1 of 2 shapes couldn't be rendered: square"}}))
+        n = len(got)
+        page.click('#tabs-view [data-a="export"]')
+        page.wait_for_selector(".imp-scrim.xp.in .xp-shape")
+        page.evaluate("() => { for (const s of ['wide', 'tall', 'square']) document.querySelector(`.xp-shape[data-shape=\"${s}\"]`).click() }")
+        page.click(".imp-scrim.xp.in [data-a='go']:not([disabled])")
+        page.wait_for_timeout(1200)
+        t = page.evaluate("() => document.querySelector('#toast').textContent")
+        check("a shape that couldn't be rendered is named, and the others are saved", len(got) == n + 1 and "Exported 1 of 2" in t and "square" in t, f"{got} {t}")
+        # Export pressed while a shape is still being looked at: what didn't fit is said once the film is exported
+        page.unroute("**/api/productions/teaser/shapes")
+        held = []
+        page.route("**/api/productions/teaser/shapes", held.append)
+        page.route("**/api/productions/teaser/export**", lambda r: (lambda a: r.fulfill(json={**a.json(), "looked": {}}))(r.fetch()))
+        page.unroute("**/api/productions/teaser/render")
+        page.route("**/api/productions/teaser/render", lambda r: r.fulfill(json={"job": {"state": "done", "files": [some], "said": ""}}))
+        page.wait_for_selector('#tabs-view [data-a="export"]:not([disabled])', timeout=8000)
+        n = len(got)
+        page.click('#tabs-view [data-a="export"]')
+        page.wait_for_selector(".imp-scrim.xp.in .xp-shape")
+        page.evaluate("() => { for (const s of ['wide', 'square']) document.querySelector(`.xp-shape[data-shape=\"${s}\"]`).click() }")
+        page.click(".imp-scrim.xp.in [data-a='go']:not([disabled])")
+        page.wait_for_timeout(1000)
+        before = page.evaluate("() => document.querySelector('#toast').textContent")
+        held[0].fulfill(json={"look": looks["square"], "looked": {"square": looks["square"]}})
+        page.wait_for_timeout(400)
+        t = page.evaluate("() => [document.querySelector('#toast').textContent, document.querySelectorAll('#toast b').length]")
+        check("a line that doesn't fit, found after Export was pressed, is said when the film has been exported", len(got) == n + 1 and "square" not in before
+              and ', square: in scene 2, "<b>Order</b> 1045" is 12 px below the clear area.' in t[0] and not t[1], f"{before} | {t}")
+        page.unroute("**/api/productions/teaser/export**")
+        page.unroute("**/api/productions/teaser/render")
+        page.unroute("**/api/productions/teaser/shapes")
+        fit = {"count": 1, "said": looks["square"]["said"], "ask": "Fix the square one"}
+        page.route("**/api/productions/teaser", lambda r: (lambda a: r.fulfill(json={**a, "shapes": [{**s, **({"fit": fit} if s["shape"] == "square" and not s["stale"] else {})} for s in a["shapes"]]}))(r.fetch().json()))
+        page.wait_for_selector('#tabs-view [data-a="export"]:not([disabled])', timeout=8000)
+        page.click('.fv-rail [data-f="versions"], .fv-rail button:has-text("Versions")')
+        page.wait_for_selector(".fv-shape", timeout=8000)
+        vers = lambda: page.evaluate("() => [...document.querySelectorAll('.fv-shape')].map(e => [e.closest('.fv-ver')?.querySelector('b').textContent, e.querySelector('b').textContent, !!e.querySelector('.old')])")
+        v = vers()
+        page.wait_for_selector(".fv-shapes .xp-fit", timeout=8000)
+        page.evaluate("() => { window.__copied = '' }")
+        page.click(".fv-shapes [data-fix]")
+        x = page.evaluate("() => [[...document.querySelectorAll('.fv-shapes .xp-fit')].map(e => e.innerText.replace(/\\s+/g, ' ').trim()), document.querySelectorAll('.fv-shapes .xp-fit b').length, window.__copied]")
+        check("each in its card, Save and all", page.evaluate("() => [...document.querySelectorAll('.fv-shapes')].every(c => { const r = (c.closest('.fv-ver') || c).getBoundingClientRect(); return [...c.querySelectorAll('button, span')].every(b => b.getBoundingClientRect().right <= r.right + 1) })"), "")
+        check("and says which didn't fit, with the request for the AI", x == [["1 line doesn't fit: in scene 2, \"<b>Order</b> 1045\" is 12 px below the clear area. Ask your AI to fix it"], 0, "Fix the square one"], str(x))
+        page.unroute("**/api/productions/teaser")
+        check("Versions lists each shape under the version it was made from", len(v) == 2 and sorted(x[1] for x in v) == ["Square", "Tall"] and all(x[0] and not x[2] for x in v), str(v))
+        late = time.time() + 5
+        os.utime(os.path.join(root, "videos", "teaser", "index.html"), (late, late))
+        os.utime(os.path.join(root, "videos", "teaser", "film.json"), (late, late))
+        page.wait_for_selector(".fv-shape .old", timeout=12000)
+        check("and marks them out of date when the film changes, without a reload", all(x[2] for x in vers()), str(vers()))
         page.wait_for_selector('.fv-sn-plug [data-a="standin"]', timeout=10000)
         page.click('.fv-sn-plug [data-a="standin"]')
         page.wait_for_timeout(200)
@@ -4428,6 +4788,8 @@ def main():
                 log3.close()
             family(browser, tmp, env)
             in_a_small_window(browser, tmp, env)
+            a_film_in_the_smallest_window(browser, tmp, env)
+            a_film_left_while_it_loads(browser, tmp, env)
             undo_on_a_hosted_one(browser, tmp, env)
             what_was_clicked(browser, tmp, env)
             films_in_every_shape(browser, tmp, env)

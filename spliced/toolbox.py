@@ -113,7 +113,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "limits.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "limits.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py", "webget.py", "website.py", "reshape.py", "hfshapes.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths
@@ -146,6 +146,7 @@ import hosted
 import remove_reference
 import asks
 import person
+import reshape
 import trash
 import secrets
 import shlex
@@ -509,6 +510,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(200, film.export_info(m.group(1), parse_qs(url.query).get("file", [""])[0]))
             except KeyError as e:
                 return self._json(404, {"error": str(e).strip("'\"")})
+        m = re.fullmatch(r"/api/productions/([\w.-]+)/shapes/(\w+)\.jpg", url.path)
+        if m:   # the still kept of the film laid out in a shape (reshape.look made it)
+            at = reshape.still(*m.groups()) if film.SLUG_RE.match(m[1]) else None
+            return self._jpg(at) if at else self._json(404, {"error": "no picture of that shape"})
         m = re.fullmatch(r"/api/productions/([\w.-]+)/render", url.path)
         if m:   # how the film's last background render is going (Build's Export follows it): film.render_progress
             return self._json(200, {"job": film.render_progress(m.group(1))})
@@ -692,7 +697,11 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(500, {"error": str(e)})
         if not jpg:
             return self._json(404, {"error": "no frame there"})
-        body = open(jpg, "rb").read()
+        self._jpg(jpg)
+
+    def _jpg(self, at):
+        with open(at, "rb") as f:
+            body = f.read()
         self.send_response(200); self.send_header("Content-Type", "image/jpeg"); self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "max-age=86400"); self.end_headers(); self.wfile.write(body)
 
@@ -905,7 +914,10 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             # Add reference: {urls: [...], slug?, breakdown?} -> queued jobs (importer.py runs them)
             urls = [u for u in (body.get("urls") or []) if str(u).strip()]
             if not urls:
-                return self._json(400, {"error": "paste a link (YouTube, Vimeo, X, LinkedIn...) or a file path"})
+                return self._json(400, {"error": "paste a link (YouTube, Vimeo, X, LinkedIn...)" + ("" if hosted.on() else " or a file path")})
+            no = hosted.links_refusal(urls)
+            if no:
+                return self._json(*no)
             try:
                 return self._json(200, {"jobs": importer.add(urls, body.get("slug") or None, body.get("breakdown", True) is not False)})
             except (OSError, ValueError) as e:
@@ -925,12 +937,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 if im.group(2) == "cancel":
                     return self._json(200, importer.cancel(im.group(1)))
                 j = importer.load(im.group(1)) or {}
+                if j.get("type") != "uploads":   # (before the job goes, so a refused one stays in the list)
+                    importer.allowed([j["src"]] if j.get("type") != "folder" else (), folder=j.get("type") == "folder")
                 importer.remove(im.group(1))
                 if j.get("type") == "uploads":
                     return self._json(200, {"jobs": [importer.add_uploads_job()]})
                 if j.get("type") == "folder":
                     return self._json(200, {"jobs": [importer.add_folder(j["src"], j.get("clip_under"), j.get("breakdown", True))]})
                 return self._json(200, {"jobs": importer.add([j["src"]], j.get("slug"), j.get("breakdown", True))})
+            except hosted.Off as e:
+                return self._json(403, {"error": str(e), "hosted": True})
             except (KeyError, ValueError) as e:
                 return self._json(400, {"error": str(e).strip("'\"")})
         sn = re.fullmatch(r"/api/productions/([\w.-]+)/seen", urlsplit(self.path).path)
@@ -992,6 +1008,15 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(404, {"error": str(e).strip("'\"")})
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
+        sm = re.fullmatch(r"/api/productions/([\w.-]+)/shapes", urlsplit(self.path).path)
+        if sm:   # a shape ticked in the Export sheet: do the film's words fit in it? {shape} -> {look, looked}
+            try:
+                got = reshape.look(sm.group(1), body.get("shape"))
+                return self._json(200, {"look": got, "looked": reshape.seen(film.production(sm.group(1)))})
+            except KeyError as e:
+                return self._json(404, {"error": str(e).strip("'\"")})
+            except (ValueError, OSError) as e:
+                return self._json(400, {"error": str(e)})
         rm = re.fullmatch(r"/api/productions/([\w.-]+)/render", urlsplit(self.path).path)
         if rm:
             # Render the whole film for Export, in the background, at full size: `spliced film render <slug> --background`
@@ -1001,7 +1026,16 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             if not p:
                 return self._json(404, {"error": f"no film called {slug}"})
             args = ["film", "render", slug, "--scale", "1", "--note", "Export", "--background"]
-            wanted, options = body.get("resolution"), body.get("options")
+            wanted, options, shapes = body.get("resolution"), body.get("options"), body.get("shapes")
+            if shapes:   # the film in these shapes, one after another; its own alone is the usual render
+                try:
+                    if not isinstance(shapes, list) or not all(isinstance(x, str) for x in shapes):
+                        raise reshape.No("shapes is a list of names")
+                    names = reshape.wanted(p, ",".join(shapes))
+                except reshape.No as e:
+                    return self._json(400, {"error": str(e)})
+                if names != [reshape.about(p)["own"]]:
+                    args += ["--shape", ",".join(names)]
             if wanted:
                 if wanted not in [x["id"] for x in film.export_sizes(p)]:
                     return self._json(400, {"error": f"{p['title']} doesn't render at {str(wanted)[:20]}"})

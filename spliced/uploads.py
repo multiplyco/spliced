@@ -20,11 +20,12 @@ Analysis: each upload is read like a film scene (role, world, subject, camera, m
 production from TAXONOMY.md, plus on_screen, how_it_moves, recreate, steal and a title), so it filters and briefs
 like one. New uploads queue it on their own (importer.py, a headless Claude session); the palette is measured.
 """
-import datetime as dt, json, os, re, secrets, shutil, subprocess, sys, urllib.request
+import datetime as dt, json, os, re, secrets, shutil, subprocess, sys
 
 import paths
 import plugins
 import trash
+import webget
 
 ROOT = paths.ROOT
 DIR = paths.UPLOADS
@@ -166,8 +167,7 @@ def add_path(path, **kw):
 def add_url(url, **kw):
     if not re.match(r"https?://", url, re.I):  # a web link only: never file:// or another scheme the server could be made to read
         raise ValueError("that isn't a web link (it should start with http:// or https://)")
-    req = urllib.request.Request(url, headers={"User-Agent": "Spliced/1.0"})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with webget.open(url, {"User-Agent": "Spliced/1.0"}, timeout=60) as r:
         data = r.read(int(MAX) + 1)
         ctype = (r.headers.get("Content-Type") or "").split(";")[0]
     name = os.path.basename(url.split("?")[0]) or "image"

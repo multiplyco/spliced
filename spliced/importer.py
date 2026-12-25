@@ -140,17 +140,24 @@ def cancel(jid):
     if not j:
         raise KeyError(f"no import {jid}")
     if j["status"] in ("queued", "running", "waiting"):
-        if j.get("pid") and alive(j["pid"]):
-            try:
-                os.killpg(j["pid"], signal.SIGTERM)
-            except OSError:
-                pass
         j.update(status="cancelled", activity="Cancelled", ended=now())
         for s in j["steps"].values():
             if s["status"] in ("running", "waiting"):
                 s["status"] = "cancelled"
-        save(j)
+        try:
+            save(j)   # said first: whoever sees the process end reads why (the other way round, it could pass for a failure)
+        finally:
+            stop(j.get("pid"))   # (also when that couldn't be written)
     return j
+
+
+def stop(pid):
+    """Ask a job's process, and what it started, to end. One that has already ended is fine."""
+    if pid and alive(pid):
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except OSError:
+            pass
 
 
 def stop_free():
@@ -183,6 +190,8 @@ def run(j, cmd, step):
     p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     j["pid"] = p.pid
     save(j)
+    if j["status"] == "cancelled":   # as it started, before its pid was there for cancel() to stop
+        stop(p.pid)
     out = []
     for line in p.stdout:
         out.append(line.rstrip())
@@ -263,7 +272,9 @@ def agent(j, prompt):
     p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     j["pid"], j["free"] = p.pid, "bypassPermissions" in cmd
     save(j)
-    if j["free"] and not runners.bypass():   # turned on again as it started
+    if j["status"] == "cancelled":   # as it started, before its pid was there for cancel() to stop
+        stop(p.pid)
+    elif j["free"] and not runners.bypass():   # turned on again as it started
         cancel(j["id"])
     final, last_text = "", ""
     for line in p.stdout:

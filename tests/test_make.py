@@ -721,6 +721,8 @@ class Sender(unittest.TestCase):
         self.assertEqual(makers._gw_image_estimate({"size": "4096x4096"})[0], 0.14)
         self.assertEqual(makers._gw_image_estimate({"size": "999x999"})[0], 0.14, "a size with no price: the dearest listed")
         self.assertIsNone(makers._gw_image_estimate({"model": "acme/unknown"})[0])
+        self.assertIsNone(makers._gw_speech_estimate({"prompt": "Hello.", "model": "openai/tts-1"})[0], "a voice that closes in January 2027 has no price, so it isn't made unasked")
+        self.assertAlmostEqual(makers._gw_speech_estimate({"prompt": "x" * 1000})[0], 0.08)
         self.assertAlmostEqual(makers._el_music_estimate({"seconds": 600})[0], 1.5)
         self.assertAlmostEqual(makers._el_effect_estimate({})[0], 0.06)
         self.assertAlmostEqual(makers._el_voice_estimate({"prompt": "x" * 1000, "voice": "a"})[0], 0.08)

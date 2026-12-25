@@ -20,7 +20,7 @@ import hashlib, io, json, os, re, secrets, shutil, stat, time, urllib.error, url
 import paths
 import skillset
 
-NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 MAX_ARCHIVE = 100 * 1024 * 1024   # an upload or a repository's zip
 MAX_SKILL = 25 * 1024 * 1024      # one skill, unpacked
 MAX_FILES = 400                   # files in one skill
@@ -51,7 +51,7 @@ def front(text):
     for line in lines:
         if line.strip() == "---":
             break
-        m = re.match(r"^([A-Za-z_][\w-]*):(.*)$", line)   # (no \s* before .*: that runs slow on a long line of spaces)
+        m = re.match(r"^([A-Za-z_][\w-]*):(.*)\Z", line)   # (no \s* before .*: that runs slow on a long line of spaces)
         if m:
             key, v = m.group(1).lower(), m.group(2).strip()
             out[key] = "" if v in (">", "|", ">-", "|-") else v.strip("'\"")
@@ -368,9 +368,9 @@ def stage_file(project, data, filename):
         raise
 
 
-GITHUB = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/(?:tree|blob)/([^/]+)(/.*)?)?/?$")
-SHORT = re.compile(r"^([\w.-]+)/([\w.-]+)((?:/[\w.-]+)*)/?$")
-SKILLS_SH = re.compile(r"^(?:https?://)?(?:www\.)?skills\.sh/([\w.-]+)/([\w.-]+)(?:/([\w.:-]+))?/?$")
+GITHUB = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/(?:tree|blob)/([^/]+)(/.*)?)?/?\Z")
+SHORT = re.compile(r"^([\w.-]+)/([\w.-]+)((?:/[\w.-]+)*)/?\Z")
+SKILLS_SH = re.compile(r"^(?:https?://)?(?:www\.)?skills\.sh/([\w.-]+)/([\w.-]+)(?:/([\w.:-]+))?/?\Z")
 
 
 def parse_github(spec):

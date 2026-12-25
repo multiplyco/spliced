@@ -399,6 +399,10 @@ html:not(.dark) .fv-wave { color: rgb(11 11 12 / 0.32); }
 .fv-cut.miss { background: var(--splice-warning); }
 .fv-cut.miss::after { content: ""; position: absolute; top: 11px; left: -1.5px; width: 5px; height: 5px; border-radius: 50%; background: var(--splice-warning); }
 .fv-music-none { display: flex; align-items: center; height: 100%; padding-left: 8px; font-size: 12px; color: var(--splice-text-disabled); }
+.fv-music-none:has(.fv-nosound) { box-sizing: border-box; width: 0; min-width: 100%; }   /* a long reason never makes the tracks wider */
+.fv-music-none .fv-nosound { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--splice-text-secondary); }
+.fv-music-none .linkish { flex: none; margin: 0 8px; }
+.fv-nosound-p .linkish { margin-left: 6px; }
 .fv-fxdot { position: absolute; top: 7px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); background: var(--splice-text-tertiary); border-radius: 1px; cursor: pointer; }
 /* the playhead: a pale line with the volt head */
 .fv-ph { position: absolute; top: 6px; bottom: 0; width: 1.5px; margin-left: -0.75px; background: rgb(244 244 241 / 0.85); pointer-events: none; z-index: 5; }

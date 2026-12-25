@@ -11,6 +11,8 @@ A film's sound is on its screen in [Studio](build.md): the tracks under the pict
 
 **Music** is drawn as the film's waveform, with a mark at every cut, amber where a cut misses the beat. A film with voice has a **Voice** row under it. In a HyperFrames film the music is the `<audio>` named as such (`music`, `bed`, `score`, `soundtrack`), or else a long one that isn't a voice or an effect. A cut or a sound effect opens a menu: **Note on this cut**, **Put it on the beat**, **Copy the exact time**. A note on the sound is listed with the film's [notes](build.md#leave-a-note).
 
+The first time Spliced looks at a film's sound it fetches the tool for it, so your computer has to be online. When the sound can't be analysed, the **Music** track says why, with **Try again** beside it.
+
 ## The Music foldout
 
 The film's music with its tempo, which cuts miss the beat, and your project's other music to play under the film; **Use** leaves a note asking your AI to put it in.

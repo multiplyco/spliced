@@ -360,7 +360,7 @@ The right column can be hidden by the person; `SP.film.openTab(id)` shows it aga
 | `time()`, `stamp(t)` | The playhead in seconds; the exact time as the app copies it (film, scene, time, frame and version) |
 | `notes(which)` | The notes: `"open"` (default), `"waiting"` (saved, not handed to an AI yet), `"done"` or `"all"`. Each is `{id, film, n, t, end, frame, version, scene, x, y, what, note, by, at, sent, state, replies, done, done_in}`: `x` and `y` are the spot on the picture (0 to 1), `what` what the film's page said is there (when it did), `film` the slug of the film it belongs to, `end` the end of a stretch, `state` one of `waiting`, `sent`, `partly`, `done` |
 | `notesPrompt(ids)` | The notes as one prompt for an AI, each at its exact place, with how to close it. All open notes, or only `ids` |
-| `markSent(ids, film)` | Says those notes were handed to an AI (`POST /api/productions/<slug>/pins/sent`). `film` is the slug they belong to; without it, the film on screen when you call. Returns that film's notes |
+| `markSent(ids, film)` | Says those notes were handed to an AI (`POST /api/productions/<slug>/pins/sent`). `film` is the slug they belong to; without it, the film on screen when you call. Returns that film's notes, `[]` when there was nothing to mark, or `null` (and a sentence in the console) when nothing was marked: no such film, a note that isn't that film's, an error on the server, or no answer from it |
 | `seek(t)`, `play()`, `pause()` | Move the film |
 | `openTab(id)`, `openFoldout(id)`, `refresh()` | Show a tab or a foldout; read the film again |
 

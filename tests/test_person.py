@@ -61,7 +61,7 @@ class Whose(unittest.TestCase):
     def test_linux_says_it_without_ps(self):
         """No ps, one that fails, one that hangs, one that says nothing: /proc tells the person's browser from an AI's."""
         rows = [(1, 0, "init", ["/sbin/init"]), (40, 1, "a) S 1 (b", ["/opt/a) S 1 (b", "-x"]), (50, 40, "firefox", ["/usr/lib/firefox/firefox"]),
-                (60, 1, "node", ["node", "/usr/lib/node_modules/@openai/codex/bin/codex.js"]), (61, 60, "chrome", ["/opt/chrome", "--headless"]),
+                (60, 1, "node", ["node", "/usr/lib/node_modules/@openai/codex/bin/codex.js"]), (61, 60, "chrome", ["/opt/chrome", "--type=x"]),
                 (70, 1, "claude", ["claude"]), (71, 70, "chrome", ["/opt/chrome"]), (80, 1, "kthread", [])]
         at = proc(self.tmp, *rows)
         paths = {"missing": tempfile.mkdtemp(dir=self.tmp), "failing": blind(self.tmp, "exit 1"), "hanging": blind(self.tmp, "exec sleep 30"), "silent": blind(self.tmp, "exit 0"),

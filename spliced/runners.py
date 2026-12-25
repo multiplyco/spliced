@@ -41,8 +41,8 @@ FROM_TOP = re.compile(r"(Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep)\((/(?
 EXCEPTION = re.compile(r"\s*(\w+\s*\(\s*)?!")   # a rule whose pattern starts with "!"
 MOST_RULES = 100_000   # characters of settings on the command line (Linux takes 128 KB in one piece)
 UNREAD = "The background session wasn't started: {} can't be read, so Spliced can't tell what it keeps Claude Code from. Mend that file or move it away, then try the import again."
-NAMED = ("The background session wasn't started: the rule {} in {} has a \"!\" in it, and Spliced can't pass that on. Rename the file or folder it names and change "
-         "the rule to match, or let your own AI read the import: set the runner to \"none\" in spliced.json.")
+NAMED = ("The background session wasn't started: the rule {} in {} has a \"!\" in it, and Spliced can't pass that on. Change the rule so it has no \"!\" "
+         "(if it names a file or folder, rename that too), or let your own AI read the import: set the runner to \"none\" in spliced.json.")
 TOO_MANY = ("The background session wasn't started: this project's Claude Code settings have more deny and ask rules than Spliced can pass on. "
             "Shorten those lists in .claude/settings.json or .claude/settings.local.json and try the import again, or let your own AI read it: set the runner to \"none\" in spliced.json.")
 

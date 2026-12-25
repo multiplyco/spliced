@@ -1066,6 +1066,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             kind, of = body.get("format") or "mp4", body.get("of")   # gif: made from a finished video, the one named in `of` or one rendered now
             if kind not in ("mp4", "gif") or of and (kind != "gif" or not isinstance(of, str) or not gif.source(p, 0, of)):
                 return self._json(400, {"error": "a format is mp4 or gif, and `of` a whole render of the film to make a GIF from"})
+            if of and "--shape" in args:
+                return self._json(400, {"error": "`of` names a render in the film's own shape, so it goes with that shape alone"})
             if kind == "gif":
                 args += ["--format", "gif", *(["--of", of] if of else [])]
             if wanted:

@@ -3751,7 +3751,8 @@ def render_progress(slug):
     files = list(dict.fromkeys(x.strip() for x in reversed(_MADE.findall(text))))[::-1]   # (each once, in the order the end of the log has them)
     for step in reshape.STEP.finditer(text):   # several shapes, one after another: how far the one at work is
         pass
-    if "gif" in (j.get("args") or []):   # (the videos they were made from are in the log too)
+    args = j.get("args") or []
+    if ("--format", "gif") in zip(args, args[1:]):   # (the videos they were made from are in the log too)
         files = [x for x in files if x.endswith(".gif")]
     text = text[step.end() if step else 0:][-20000:]
     lines = [l.strip() for l in text.replace("\r", "\n").splitlines() if l.strip()]
@@ -3831,7 +3832,7 @@ def export_info(slug, file=""):
         path = paths.media(r["file"])
         size = video_size(path) if path else None
     import gif, reshape
-    ready = gif.source(p, 0, r["name"] if r else None)
+    ready = (gif.source(p, 0, r["name"], current=True) if r else None) or gif.source(p, 0)   # (neither is the film as it is now: it is rendered first)
     return {"gif": {"sizes": gif.sizes(*film_size(p)), "usual": gif.size_in(*film_size(p))["id"], "large": gif.LARGE, "video": {k: ready[k] for k in ("file", "version", "width", "height")} if ready else None},
             "shapes": reshape.about(p), "looked": reshape.seen(p), "sizes": export_sizes(p), "duration": p.get("duration"), "render": {"file": r["file"], "width": size[0], "height": size[1]} if size else None}
 
@@ -3984,7 +3985,7 @@ def _hand_to_app(a):
     if not live or live.get("pid") in (os.getpid(), os.getppid()):
         return False
     import hosted
-    req = urllib.request.Request(f"http://127.0.0.1:{int(live['port'])}/api/productions/{a.slug}/render", data=json.dumps({"format": "gif", "resolution": getattr(a, "resolution", None)} if getattr(a, "format", None) == "gif" else {}).encode(),
+    req = urllib.request.Request(f"http://127.0.0.1:{int(live['port'])}/api/productions/{a.slug}/render", data=json.dumps({"format": "gif", "resolution": getattr(a, "resolution", None), "of": getattr(a, "of", None)} if getattr(a, "format", None) == "gif" else {}).encode(),
                                  headers={"Content-Type": "application/json", **hosted.local_headers(live)}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -4251,6 +4252,8 @@ def cut_render(a, d):
 
 
 def cmd_render(a):
+    if getattr(a, "of", None) and getattr(a, "format", None) != "gif":
+        sys.exit("--of names the render a GIF is made from, so it goes with --format gif")
     if getattr(a, "background", False):
         return render_in_background(a)
     mark = _rendering_marker(a.slug) if SLUG_RE.match(str(a.slug)) else None   # so the app can say a render is running

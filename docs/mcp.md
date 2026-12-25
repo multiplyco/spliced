@@ -113,7 +113,7 @@ A program that runs Spliced can set these in its environment:
 | `SPLICED_FILM_MAX_SCENES` | The most scenes in a plan (60) |
 | `SPLICED_FILM_MAX_SECONDS` | The longest film, in seconds (600) |
 | `SPLICED_FILM_MAX_FILMS` | How many films the project may have before `film_start` is refused (no limit) |
-| `SPLICED_FILM_MAX_FILE_MB` | The biggest picture, clip or sound copied into a film, in MB (no limit) |
+| `SPLICED_FILM_MAX_FILE_MB` | The biggest picture, clip or sound copied into a film, in MB (no limit). Where Spliced is hosted, the biggest GIF of a film too |
 | `SPLICED_FILM_MAX_VERSIONS` | How many finished videos a film may have before `film_finish` refuses to make another (no limit). It never removes one |
 | `SPLICED_PAGE_ADDRESSES` | What a film's page may load when it is looked at or finished: `https` addresses with a space between, a folder's ending in `/`. Empty for none. Unset: the pinned GSAP and Google Fonts. Once it is set, HyperFrames' own process is held to the same hosts, so HyperFrames has to be installed (`HYPERFRAMES_CLI`, or on the PATH) with its browser |
 | `SPLICED_PAGE_FILES` | A folder of copies used in place of addresses. Its `files.json` is `{"addresses": {"<address>": "<file>"}, "files": {"<file>": "<sha256>"}}`; the fonts a stylesheet names are beside it and listed too |

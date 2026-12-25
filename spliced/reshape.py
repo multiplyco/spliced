@@ -397,6 +397,8 @@ def render(a, own_render):
     except No as e:
         ask = about(p)["ask"]
         sys.exit(f"{a.slug}: {e}" + (f"\n\nTo make it fit every shape:\n{ask}" if ask else ""))
+    if getattr(a, "of", None) and names != [own]:
+        sys.exit(f"--of names a render in the film's own shape, so it goes with {own} alone")
     if a.fixes and own not in names:
         sys.exit(f"--fixes closes notes on the film's own render: add {own} to --shape")
     failed, made = [], []

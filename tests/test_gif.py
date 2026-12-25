@@ -85,6 +85,86 @@ class Gifs(unittest.TestCase):
         self.assertIn("tour-v9.mp4 isn't one", said)
         self.assertNotIn("Traceback", said)
 
+    def test_of_means_one_thing(self):
+        """--of names the film's own video for a GIF: with a video asked for, or another shape, it is refused, never passed over."""
+        self.assertEqual(self.render("--scale", "1")[0], 0)
+        for args, why in ((("--of", "tour-v1.mp4"), "goes with --format gif"), (("--of", "tour-v1.mp4", "--format", "mp4"), "goes with --format gif"),
+                          (("--of", "tour-v1.mp4", "--format", "gif", "--shape", "wide,tall"), "goes with wide alone"), (("--of", "tour-v1.mp4", "--format", "gif", "--shape", "tall"), "goes with wide alone")):
+            code, said = self.render(*args)
+            self.assertNotEqual(code, 0, args)
+            self.assertIn(why, said)
+        self.assertEqual((len(self.asked()), self.made()), (1, ["tour-v1.mp4"]), "nothing was started")
+
+    def test_the_app_is_told_which_render(self):
+        """A cut the running app renders instead: it gets the whole request, the render named with --of too."""
+        sent = self.ask("""import argparse, contextlib, cut, projects, urllib.request
+sent = []
+cut.is_cut = lambda d: True
+cut.plan = lambda d: [(None, "changed", None, None)]
+projects.running = lambda root: {"port": 9, "pid": 1}
+urllib.request.urlopen = lambda q, timeout=0: (sent.append(json.loads(q.data)), contextlib.closing(__import__("io").BytesIO()))[1]
+film._hand_to_app(argparse.Namespace(slug="tour", beat=None, format="gif", resolution="360p", of="tour-v1.mp4"))
+print(json.dumps(sent))""")
+        self.assertEqual(sent, [{"format": "gif", "resolution": "360p", "of": "tour-v1.mp4"}])
+
+    def test_a_plug_ins_choice_renders_the_film_again(self):
+        self.assertEqual(self.render("--scale", "1")[0], 0)
+        code, said = self.render("--format", "gif", "--export-options", json.dumps({"watermark": "marked"}))
+        self.assertEqual((code, len(self.asked())), (0, 2), said)
+        self.assertEqual(self.made(), ["shapes/tour-v2-wide-480p.gif", "tour-v1.mp4", "tour-v2.mp4"])
+
+    def test_a_render_smaller_than_the_gif_isnt_used(self):
+        self.assertEqual(self.render("--scale", "1")[0], 0)
+        at = os.path.join(self.film, "renders", "tour-v1.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=1", "-pix_fmt", "yuv420p", at], check=True)
+        self.assertEqual((self.render("--format", "gif", "--resolution", "360p")[0], len(self.asked())), (0, 1))
+        code, said = self.render("--format", "gif", "--resolution", "480p")
+        self.assertEqual((code, len(self.asked())), (0, 2), said)
+        self.assertEqual(self.look("shapes/tour-v2-wide-480p.gif")[:2], (853, 480))
+
+    def test_its_details_are_there_before_it_is(self):
+        """Stopped at any moment, a GIF never stands there without what it was made from (it would be taken for the film as it is now)."""
+        self.assertEqual(self.render("--scale", "1")[0], 0)
+        run = """import gif, os, paths
+p = film.production('tour'); real = paths.settle; seen = []
+def settle(tmp, to):
+    if to.endswith('.gif'):
+        seen.append(os.path.isfile(to + '.json')); return False
+    return real(tmp, to)
+paths.settle = settle
+try: gif.make(p, gif.source(p, 0)['path'], 'wide', '360p', 1, 0)
+except SystemExit as e: seen.append(str(e))
+print(json.dumps([seen, film.production('tour')['shapes']]))"""
+        self.assertEqual(self.ask(run), [[True, "the GIF couldn't be made"], []])
+        self.assertEqual([n for n in os.listdir(os.path.join(self.film, "renders", "shapes")) if n.endswith(".json")], [], "and one that never came leaves none")
+
+    def test_where_spliced_is_hosted(self):
+        """A host's limit for a file holds for a GIF too, ffmpeg has only so long, and a folder that leads out of the project isn't followed."""
+        self.assertEqual(self.render("--scale", "1")[0], 0)
+        make = """import gif, os
+p = film.production('tour'); {}
+try: gif.make(p, gif.source(p, 0)['path'], 'wide', '720p', 1, 0); said = ''
+except (SystemExit, OSError) as e: said = str(e)
+print(json.dumps(said))"""
+        on = {"SPLICED_HOSTED": "1", "SPLICED_FILM_MAX_FILE_MB": "1"}
+        self.assertRegex(self.ask(make.format("p['duration'] = 600"), **on), r"^this GIF would be about \d+ MB, and files here may be at most 1\.0 MB: pick a smaller size, or MP4$")
+        self.assertIn("this GIF is too large", self.ask(make.format("gif._try = lambda v: (1, 1)"), **on), "and one that comes to more than was thought is stopped there")
+        self.assertIn("took too long", self.ask(make.format("gif.LONGEST = 0.001"), SPLICED_HOSTED="1"))
+        self.assertIn("isn't set up right", self.ask(make.format(""), SPLICED_HOSTED="1", SPLICED_FILM_MAX_FILE_MB="lots"))
+        self.assertEqual(self.made(), ["tour-v1.mp4"])
+        out = os.path.join(self.out, "elsewhere")
+        os.makedirs(out)
+        shapes = os.path.join(self.film, "renders", "shapes")
+        if os.path.isdir(shapes):
+            shutil.rmtree(shapes)
+        os.symlink(out, shapes)
+        said = self.ask(make.format(""), SPLICED_HOSTED="1")
+        self.assertIn("leads outside this project", said)
+        self.assertNotIn(self.out, said)
+        self.assertEqual(os.listdir(out), [])
+        self.assertEqual(self.ask(make.format("p['duration'] = 600"), SPLICED_FILM_MAX_FILE_MB="1"), "", "on a person's own computer there is no limit, and a folder they linked in is theirs")
+        self.assertEqual(sorted(os.listdir(out)), ["tour-v1-wide-720p.gif", "tour-v1-wide-720p.gif.json"])
+
     def test_what_it_doesnt_go_with(self):
         for args, why in ((("--resolution", "4k"), "a GIF is 360p, 480p, 720p"), (("--test",), "whole film")):
             code, said = self.render("--format", "gif", *args)
@@ -124,7 +204,7 @@ class Gifs(unittest.TestCase):
         for size in ("360p", "720p"):
             self.assertEqual(self.render("--format", "gif", "--resolution", size)[0], 0)
             real = self.look(f"shapes/tour-v1-wide-{size}.gif")[3]
-            self.assertTrue(real / 1.5 < got["bytes"][size] < real * 1.5, f"{size}: {got['bytes'][size]} said, {real} made")
+            self.assertTrue(real < got["bytes"][size] < real * 1.6, f"{size}: {got['bytes'][size]} said, {real} made")
 
     def test_what_the_export_sheet_is_told(self):
         self.assertEqual(self.render("--scale", "1")[0], 0)
@@ -132,6 +212,7 @@ class Gifs(unittest.TestCase):
         self.assertEqual(([s["id"] for s in x["sizes"]], x["usual"], x["video"]["file"]), (["360p", "480p", "720p"], "480p", "videos/tour/renders/tour-v1.mp4"))
         self.later()
         self.assertIsNone(self.ask("print(json.dumps(film.export_info('tour', '')['gif']['video']))"), "it isn't the film as it is now")
+        self.assertIsNone(self.ask("print(json.dumps(film.export_info('tour', 'videos/tour/renders/tour-v1.mp4')['gif']['video']))"), "nor is it for being on screen")
 
     def test_how_far_a_background_one_is(self):
         """The files a GIF export is done with are the GIFs, not the videos they were made from."""
@@ -141,6 +222,8 @@ class Gifs(unittest.TestCase):
         one = "videos/tour/renders/shapes/tour-v1-wide-480p.gif"
         got = self.ask(f"film.render_job = lambda slug: {{'args': ['--format', 'gif'], 'log': {log!r}, 'state': 'done'}}; film._job_log = lambda j: open({log!r}).read(); j = film.render_progress('tour'); print(json.dumps([j['files'], j['file']]))")
         self.assertEqual(got, [[one], one])
+        got = self.ask(f"film.render_job = lambda slug: {{'args': ['--note', 'gif'], 'log': {log!r}, 'state': 'done'}}; film._job_log = lambda j: 'videos/tour/renders/tour-v1.mp4  (v1)\\n'; print(json.dumps(film.render_progress('tour')['files']))")
+        self.assertEqual(got, ["videos/tour/renders/tour-v1.mp4"], "a video whose note is the word")
 
 
 class Sizes(unittest.TestCase):

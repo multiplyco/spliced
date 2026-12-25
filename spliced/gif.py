@@ -10,6 +10,8 @@ and the dithering that keeps soft gradients free of bands (none is a quarter sma
 import datetime as dt
 import os, subprocess, tempfile
 
+import bounds
+import hosted
 import paths
 import writefile
 
@@ -18,6 +20,8 @@ USUAL = 480
 FPS = 15
 LARGE = 15 * 1000 * 1000   # bytes: from here a person is told, before and after
 RATE = 260 * 1000          # bytes a second at 854x480, for a film with no video to try it on (measured on Spliced's introduction film)
+HIGH = 1.2                 # a guess leans high: a few seconds can miss what moves most (87 MB was said of one that came to 100)
+LONGEST = 600              # seconds for each of the two passes, where Spliced is hosted
 GROWS = 0.85               # a GIF of twice the pixels has 2 ** 0.85 times the bytes (measured from 360p to 720p)
 
 
@@ -36,9 +40,10 @@ def size_in(w, h, wanted=None):
     return got or have[-1]
 
 
-def source(p, side, name=None):
+def source(p, side, name=None, current=False):
     """The film's own video a GIF can be made from without rendering: {file, version, mtime, path, width, height}, or None. name: that
-    render (its file's name or project path), whichever version it is; else the newest, when it is the film as it is now."""
+    render (its file's name or project path), whichever version it is (current: only when it is the film as it is now); else the newest,
+    when it is the film as it is now."""
     import film
     whole = [r for r in p["renders"] if not r.get("beat")]
     r = next((r for r in whole if name in (r["name"], r["file"])), None) if name else whole[0] if whole else None
@@ -47,7 +52,7 @@ def source(p, side, name=None):
         return None
     side_file = film.load_json(os.path.splitext(path)[0] + ".json")
     side_file = side_file if isinstance(side_file, dict) else {}
-    if not name and (r.get("code_newer") or side_file.get("variables") or side_file.get("quality") == "draft"):
+    if (current or not name) and (r.get("code_newer") or r.get("stale") or side_file.get("variables") or side_file.get("quality") == "draft"):
         return None
     size = film.video_size(path)
     if not size or min(size) < side:
@@ -59,21 +64,18 @@ def _colours(fps, w, h):
     return f"fps={fps:g},scale={w}:{h}:flags=lanczos"
 
 
-def _run(*args):
-    return subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *args]).returncode == 0
-
-
-def _encode(video, to, folder, fps, w, h):
-    """The two passes: the palette, then the GIF. Whether both went through."""
-    palette, look = os.path.join(folder, "palette.png"), _colours(fps, w, h)
-    return (_run("-i", video, "-vf", f"{look},palettegen=stats_mode=diff", "-frames:v", "1", "-update", "1", palette)
-            and _run("-i", video, "-i", palette, "-lavfi", f"{look}[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle", "-loop", "0", to)
-            and os.path.isfile(to))
+def _most():
+    """The largest GIF this host lets a film have, in bytes (the limit it sets for a film's files), or None. Only where Spliced is hosted: on a
+    person's own computer the room is theirs."""
+    v = paths.env("FILM_MAX_FILE_MB") if hosted.on() else None
+    if v and not (v.isascii() and v.isdigit()):
+        raise SystemExit("the GIF couldn't be made: how large a file may be isn't set up right here")
+    return int(v) * 1000 * 1000 if v else None
 
 
 def make(p, video, shape, wanted, version, made_at):
     """The GIF of a finished video (its real path). What `film render` ends with: "<file>  (v3, tall, 480p GIF, 9.4 MB)"."""
-    import film
+    import film, reshape
     said = paths.missing("ffmpeg", "Making a GIF")
     if said:
         raise SystemExit(said)
@@ -85,16 +87,40 @@ def make(p, video, shape, wanted, version, made_at):
     if os.path.basename(os.path.dirname(video)) == "shapes":
         out_dir = os.path.dirname(video)
     out = os.path.join(out_dir, f"{p['slug']}-v{version}-{shape}-{size['id']}.gif")
+    if paths.links_held() and not any(bounds.within(os.path.realpath(out_dir), os.path.realpath(x)) for x in (paths.ROOT, paths.render_home())):
+        raise writefile.LeadsOut(out_dir, paths.ROOT)
+    most = _most()
+    if most:
+        about_, large = _guess(_try(video), float(p.get("duration") or 0), size["width"], size["height"]), "files here may be at most " + in_mb(most) + ": pick a smaller size, or MP4"
+        if about_ > most:
+            raise SystemExit(f"this GIF would be about {in_mb(about_)}, and {large}")
     os.makedirs(out_dir, exist_ok=True)
-    for x in (out, out + ".json"):
+    side = out + ".json"
+    for x in (out, side):
         writefile.check(x)
     print(f"$ (ffmpeg) making the GIF, {size['width']}x{size['height']}, {fps:g} frames a second", flush=True)
+    look, longest = _colours(fps, size["width"], size["height"]), LONGEST if hosted.on() else None
     with paths.room(out) as new:
-        made = os.path.join(new, os.path.basename(out))
-        if not _encode(video, made, new, fps, size["width"], size["height"]) or not paths.settle(made, out):
-            raise SystemExit("the GIF couldn't be made" + film._why_full(out_dir))
-    film.write_json(out + ".json", {"slug": p["slug"], "version": version, "shape": shape, "file": paths.rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"),
-                                    "from": made_at, "of": paths.rel(video), "size": [size["width"], size["height"]], "fps": fps})
+        palette, made = os.path.join(new, "palette.png"), os.path.join(new, os.path.basename(out))
+        try:   # the two passes: the palette, then the GIF
+            whole = (not subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", video, "-vf", f"{look},palettegen=stats_mode=diff", "-frames:v", "1", "-update", "1", palette], timeout=longest).returncode
+                     and not subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", video, "-i", palette, "-lavfi", f"{look}[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle",
+                                             "-loop", "0", "-fs", str(most or 2 ** 62), made], timeout=longest).returncode)
+        except subprocess.TimeoutExpired:
+            raise SystemExit("the GIF took too long to make: pick a smaller size, or MP4") from None
+        if most and os.path.isfile(made) and os.path.getsize(made) >= most:   # (-fs stopped it there)
+            raise SystemExit(f"this GIF is too large: {large}")
+        before, there = paths.read_bytes(side) if os.path.isfile(side) else None, False
+        try:   # (the GIF last: one whose details never came would be taken for the film as it is now)
+            if whole and os.path.isfile(made):
+                film.write_json(side, {"slug": p["slug"], "version": version, "shape": shape, "file": paths.rel(out), "created": dt.datetime.now().isoformat(timespec="seconds"),
+                                       "from": made_at, "of": paths.rel(video), "size": [size["width"], size["height"]], "fps": fps})
+                there = paths.settle(made, out)
+            if not there:
+                raise SystemExit("the GIF couldn't be made" + film._why_full(out_dir))
+        finally:
+            if not there:
+                reshape._put_back(side, before)
     weighs = os.path.getsize(out)
     if weighs >= LARGE:
         print(f"This GIF is large, {in_mb(weighs)}: many places won't take one. A smaller --resolution, or the video, is far smaller.", flush=True)
@@ -126,8 +152,13 @@ def about(p, file=""):
         if key not in _tried:
             _tried[key] = _try(path)
         got = _tried[key]
-    a_second, pixels = got or (RATE, 854 * 480)
-    return {"bytes": {s["id"]: round(a_second * seconds * (s["width"] * s["height"] / pixels) ** GROWS) for s in have}, "tried": bool(got)}
+    return {"bytes": {s["id"]: _guess(got, seconds, s["width"], s["height"]) for s in have}, "tried": bool(got)}
+
+
+def _guess(tried, seconds, w, h):
+    """About how many bytes a w x h GIF of so many seconds comes to, rather too many than too few. tried: what `_try` gave."""
+    a_second, pixels = tried or (RATE, 854 * 480)
+    return round(HIGH * a_second * seconds * (w * h / pixels) ** GROWS)
 
 
 def _try(path):

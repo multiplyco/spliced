@@ -2791,6 +2791,8 @@ def plugin_seams(browser, tmp, env):
     like one; a reference's build brief for either engine. And Build's Export, which saves the render on screen."""
     root = os.path.join(tmp, "with-plugin-seams")
     shutil.copytree(os.path.join(HERE, "fixture"), root)
+    video = os.path.join(root, "remotion", "out", "demo-v1.mp4")
+    os.utime(video)   # (rendered after the film last changed, whatever order git wrote the files in)
     # a HyperFrames film with no render yet, and a stand-in for HyperFrames' command line (test_hf_render's), so Export renders it
     sys.path.insert(0, HERE)
     import test_hf_render
@@ -2979,6 +2981,15 @@ def plugin_seams(browser, tmp, env):
         check("Export then saves the GIF, with nothing rendered", dl6.value.suggested_filename == "demo-v1-wide-180p.gif" and head == b"GIF89a" and [json.loads(a) for a in sent] == [{"resolution": "180p", "format": "gif", "of": "remotion/out/demo-v1.mp4"}],
               f"{dl6.value.suggested_filename} {head} {sent}")
         page.wait_for_selector('#tabs-view [data-a="export"]:not([disabled])', timeout=8000)
+        os.utime(video, (1, 1))   # the film has changed since: the render on screen isn't what a GIF is made from
+        page.click('#tabs-view [data-a="export"]')
+        page.click(".imp-scrim.xp.in .xp-card[data-id='gif']")
+        page.wait_for_function("() => /About/.test(document.querySelector('.xp-rows').textContent)", timeout=15000)
+        old = page.evaluate(gifs)["say"]
+        check("a GIF isn't made from an out of date render, on screen or not", old == "The film is rendered first, then made into a GIF. It takes a few minutes, and you can keep working.", old)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=3000)
+        os.utime(video)
         three = [{"id": f"{n}p", "label": f"{n}p", "width": w, "height": n} for n, w in ((360, 640), (480, 853), (720, 1280))]
         page.route("**/api/productions/demo/export**", lambda r: (lambda a: r.fulfill(json={**a, "gif": {**a["gif"], "sizes": three, "usual": "480p", "video": None}}))(r.fetch().json()))
         page.route("**/api/productions/demo/gif**", lambda r: r.fulfill(json={"bytes": {"360p": 9_400_000, "480p": 16_000_000, "720p": 34_000_000}, "tried": True}))

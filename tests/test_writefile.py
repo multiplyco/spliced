@@ -1,5 +1,5 @@
 """Writing a file of the project (writefile.py): whole or not at all, through a new file of its own, and never through one that leads out of the project."""
-import ast, json, os, shutil, stat, subprocess, sys, tempfile, unittest
+import ast, errno, json, os, shutil, stat, subprocess, sys, tempfile, unittest
 from unittest import mock
 
 from support import FIXTURE, TOOLS, fake_npm
@@ -331,7 +331,7 @@ class Writing(Base):
         with mock.patch.object(writefile, "_confined", lambda: True), mock.patch.dict(os.environ, {"SPLICED_HOSTED": "1"}):
             for on, code in (("linux", no.EROFS), ("linux", no.EACCES), (sys.platform, no.EPERM)):
                 with self.subTest(f"{on} {no.errorcode[code]}"), mock.patch.object(sys, "platform", on):
-                    self.assertIn("isn't locked and is yours to write in", self.refused(code))
+                    self.assertEqual(self.refused(code), writefile.NOWHERE)
 
     @unittest.skipUnless(sys.platform == "darwin", "a Mac's own locks and rules")
     def test_a_folder_the_person_locked_is_said(self):
@@ -379,6 +379,20 @@ class Writing(Base):
             r = subprocess.run(["sandbox-exec", "-p", fence, "/bin/ln", "-s", self.theirs, os.path.join(d, "v.mp4")], capture_output=True, text=True, timeout=30)
             self.assertNotEqual(r.returncode, 0)
             self.assertEqual(os.listdir(d), [])
+
+    def test_hosted_no_folder_and_no_reason_is_said(self):
+        rooms = writefile.rooms()
+        with mock.patch.dict(os.environ, {"SPLICED_HOSTED": "1"}):
+            for code in (errno.EACCES, errno.EPERM, errno.EROFS, errno.ENOSPC):
+                said = self.refused(code)
+                self.assertRegex(said, "whoever runs", code)
+                for no in (rooms, os.path.expanduser("~"), os.strerror(code).lower(), "/", "your"):
+                    self.assertNotIn(no, said, code)
+            os.makedirs(rooms, exist_ok=True)
+            os.chmod(rooms, 0o777)
+            self.assertEqual(self.refused(), writefile.NOWHERE)
+            os.chmod(rooms, 0o700)
+        self.assertIn(rooms, self.refused(errno.EACCES), "on a person's own computer the folder is named")
 
     def test_which_disk_is_full(self):
         usage, was = writefile.shutil.disk_usage, os.replace

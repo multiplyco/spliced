@@ -1347,16 +1347,19 @@ function foldLook(body) {
   el.querySelectorAll(".fv-look-r").forEach((line) => {
     const role = line.dataset.role, pick = $('input[type="color"]', line), hex = $(".fv-look-hex", line), list = $("select", line), own = $('[data-a="own"]', line), err = $("[data-err]", line);
     let t1 = 0, dragging = false, sent = null;   // sent: a change on its way counts as there
+    let over = null;   // what the person's change is laid over: {was, shown}, as the film had it when they began. An AI's colour is never replaced unseen
+    const begin = () => { const r = row(role); if (r && !over) over = { was: sent ?? r.value, shown: String(sent || r.shows).toUpperCase() }; };
     const save = (to, drag) => {
       clearTimeout(t1); if (handTyping === flush) handTyping = null;
       const r = row(role); if (!r || P.slug !== slug) return handQueue;
-      const was = sent ?? r.value, v = to || "";
+      const was = over ? over.was : sent ?? r.value, v = to || ""; over = null;
       if (v.toLowerCase() === was.toLowerCase()) return handQueue;
       const ask = { look: role, was, to: v, ...(drag && dragging ? { more: true } : {}) };
       dragging = !!drag;
       sent = v; err.textContent = "";
       const back = () => { if (sent === v) sent = null; };
-      return handEdit(ask, { ok: back, no: (e) => { back(); dragging = false; err.textContent = `${e.message}.`; line.paint(true); } });
+      if (dragging) over = { was: v, shown: v };   // (the rest of the drag is over this)
+      return handEdit(ask, { ok: back, no: (e) => { back(); dragging = false; over = null; err.textContent = `${e.message}.`; line.paint(true); } });
     };
     const flush = () => save(pick.value.toUpperCase(), true);
     line.paint = (all) => {
@@ -1379,16 +1382,20 @@ function foldLook(body) {
     own.onclick = () => save("");
     if (list) list.onchange = () => save(list.value);
     else {
-      pick.oninput = () => { hex.value = pick.value.toUpperCase(); clearTimeout(t1); handTyping = flush; t1 = setTimeout(flush, 250); };
-      pick.onchange = () => { if (handTyping === flush) flush(); dragging = false; };
-      const typed = () => { const v = hex.value.trim().toUpperCase().replace(/^#?([0-9A-F])([0-9A-F])([0-9A-F])$/, "#$1$1$2$2$3$3").replace(/^(?=[0-9A-F]{6}$)/, "#"), now = String(row(role)?.shows).toUpperCase(); if (!v) hex.value = now; else { hex.value = v; if (v !== now) save(v); } };
+      pick.oninput = () => { begin(); hex.value = pick.value.toUpperCase(); clearTimeout(t1); handTyping = flush; t1 = setTimeout(flush, 250); };
+      pick.onchange = () => { if (handTyping === flush) flush(); dragging = false; over = null; };
+      hex.oninput = begin;
+      const typed = () => {
+        if (!over) { if (sent == null) hex.value = String(row(role)?.shows).toUpperCase(); return; }   // nothing typed: it shows what the film has
+        const v = hex.value.trim().toUpperCase().replace(/^#?([0-9A-F])([0-9A-F])([0-9A-F])$/, "#$1$1$2$2$3$3").replace(/^(?=[0-9A-F]{6}$)/, "#"), now = String(row(role)?.shows).toUpperCase(); if (!v || v === over.shown || v === now) { hex.value = now; over = null; } else { hex.value = v; save(v); }
+      };
       hex.onblur = typed;
       hex.onkeydown = (e) => {
         e.stopPropagation();
         const undo = KB.is(e, "fvUndo"), redo = KB.is(e, "fvRedo");
         if ((undo || redo) && hex.value.toUpperCase() === String(row(role)?.shows).toUpperCase()) { e.preventDefault(); handBack(redo); }
         else if (e.key === "Enter") { e.preventDefault(); typed(); }
-        else if (e.key === "Escape") { hex.value = String(row(role)?.shows).toUpperCase(); err.textContent = ""; hex.blur(); }
+        else if (e.key === "Escape") { over = null; hex.value = String(row(role)?.shows).toUpperCase(); err.textContent = ""; hex.blur(); }
       };
     }
   });

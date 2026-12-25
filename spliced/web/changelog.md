@@ -64,6 +64,12 @@ When you cancelled an import while your AI was reading a film, or turned a limit
 
 Go from a film to **New film** while the film's music is still being read, and that film's music and time ruler used to turn up under "Untitled film", where **Add a scene** should be. They stay with their own film now.
 
+## A colour you type never replaces one your AI just changed
+2026-12-25
+*The colour boxes in Profile now hold to what you saw when you began.*
+
+If your AI changes a colour while you are typing another over it, the AI's stays, and you are told it has changed since you opened it. Type yours again to put it there after all. Clicking into a colour box and out again changes nothing. And a scene whose length has many digits can be changed by hand the first time you try.
+
 ## The smallest window has room for everything
 2026-12-24
 *At 900 by 600, Export's button is always there and nothing runs over its neighbour.*

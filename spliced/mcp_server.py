@@ -16,7 +16,7 @@ import base64, json, os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import paths  # noqa: E402
-import plan  # noqa: E402  (what film_start, film_write and film_plan take)
+import film_plan as plan  # noqa: E402  (what film_start, film_write and film_plan take)
 import toolbox_state  # noqa: E402  (for the board operations' own description)
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")

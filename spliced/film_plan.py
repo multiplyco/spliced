@@ -487,7 +487,7 @@ def _own(d, who):
 
 
 def give(film, who):
-    """For the program that hosts Spliced, and only from its own code (`import plan`): make `who` the owner of a film, whoever had it. No
+    """For the program that hosts Spliced, and only from its own code (`import film_plan`): make `who` the owner of a film, whoever had it. No
     command, tool, route or field of a plan leads here, so who calls a tool can't. ValueError when either name can't be one."""
     if not isinstance(who, str) or not OWNER.fullmatch(who):
         raise ValueError("an owner is a name of up to 128 letters, digits and _ . : @ -")

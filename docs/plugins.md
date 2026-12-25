@@ -18,6 +18,8 @@ acme = "acme_spliced.plugin"
 
 The entry point's name (`acme`) is the plug-in's name: short, lower case. Install the package beside Spliced (for example `uv pip install ./acme-spliced`, or `uv run --with ./acme-spliced spliced doctor` to try it).
 
+Import your own modules by their package's name (`from acme_spliced import plan`). Spliced's modules go by plain names (`import paths`), and a plain name that is one of Spliced's means Spliced's once your plug-in has loaded, whatever is first on `sys.path`. A later Spliced may add a name you use.
+
 ## What the module may add
 
 Every name below is optional. Spliced's own modules are importable by their plain names (`import paths`), as Spliced's tools import each other, so a plug-in finds the project the same way they do.
@@ -242,8 +244,8 @@ Service keys come from the host's environment, which wins over the project's `.e
 A film can have an owner, which `film_start`, `film_write` and `film_plan` keep to ([A film from a plan](mcp.md#a-film-from-a-plan)). One made another way, such as in the app, has none. The host's own code can give it one:
 
 ```python
-import plan
-plan.give("acme-launch", "user-1")   # whoever had it; a ValueError when there is no such film, or the name can't be an owner
+import film_plan
+film_plan.give("acme-launch", "user-1")   # whoever had it; a ValueError when there is no such film, or the name can't be an owner
 ```
 
 No command, tool or route does this: decide in your own code who may, and never pass on a name a caller sent.

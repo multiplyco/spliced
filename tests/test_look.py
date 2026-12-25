@@ -33,7 +33,9 @@ FOUND = {"ok": False, "layout": {"findings": [
     "lint": {"findings": [{"code": "nested_structure_needs_subcomposition", "severity": "warning", "time": 0}, {"code": "/secret/place", "severity": "error"}, {"code": "audio_none", "severity": "info", "time": 0, "selector": "[data-composition-id]"}]}}
 
 
-class Look(test_plan.Asking):
+class Standing(test_plan.Asking):
+    """A project where a stand-in plays HyperFrames."""
+
     def setUp(self):
         super().setUp()
         self.bin = os.path.dirname(self.root)
@@ -63,6 +65,8 @@ class Look(test_plan.Asking):
         with open(p) as f:
             return [json.loads(x) for x in f]
 
+
+class Look(Standing):
     def look(self, call, **env):
         got = self.ask("look", call, **env)
         until = time.monotonic() + 60

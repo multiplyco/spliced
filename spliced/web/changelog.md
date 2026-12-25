@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Your AI can finish the film it wrote
+2026-12-25
+*A new tool renders a film made from a plan, and says how far it is.*
+
+Once a film from a plan looks right, your AI can render it with `film_finish`. The video appears in Studio like any other render. Asking twice for the same version gives the same video, so nothing is rendered again for no reason.
+
 ## Your AI can look at a film before it is rendered
 2026-12-25
 *A new tool shows your AI a frame of each scene, and what is wrong, without a render.*

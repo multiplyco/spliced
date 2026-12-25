@@ -163,12 +163,17 @@ SOUND_LOCKS = {}
 
 
 def sound_why(said):
-    """Why the sound tool stopped, in a sentence. uv's own errors come before the tool runs: it couldn't get the Python or the packages."""
-    lines = [x.strip() for x in said.strip().splitlines() if x.strip()]
-    if lines and lines[0].startswith(("error:", "\u00d7")):
-        print("sound.py couldn't be set up: " + " ".join(lines)[:1000], file=sys.stderr, flush=True)
+    """Why the sound tool stopped, in a sentence of ours; its own words go to the server's log only (they can be a programmer's, or name a
+    folder). uv's errors come before the tool runs: it couldn't get the Python or the packages."""
+    lines = [x.strip() for x in said.splitlines() if x.strip()]
+    ran = next((i for i, x in enumerate(lines) if x.startswith("Traceback")), len(lines))
+    setup = any(x.startswith(("error:", "\u00d7")) for x in lines[:ran])   # (a warning may come first)
+    print(f"sound.py {'could not be set up' if setup else 'stopped'}: " + (" ".join(lines)[-1000:] or "it didn't say why"), file=sys.stderr, flush=True)
+    if setup:
         return "the tool for it couldn't be set up. The first time, it fetches Python and some packages, so this computer has to be online"
-    return lines[-1] if lines else "the sound tool stopped without saying why"
+    if lines and lines[-1].startswith("nothing to analyse"):
+        return "there is no sound in it yet, and no full render to listen to"
+    return "the tool for it stopped before it was done"
 
 
 def sound_map(slug, separate=False, force=False):
@@ -183,6 +188,8 @@ def sound_map(slug, separate=False, force=False):
             r = __import__("subprocess").run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1800)
         except FileNotFoundError:
             raise RuntimeError(f"it needs uv, which isn't on this computer. {paths.CLI} doctor says how to get it") from None
+        except __import__("subprocess").TimeoutExpired:
+            raise RuntimeError(sound_why("it took more than half an hour")) from None
         if r.returncode:
             raise RuntimeError(sound_why(r.stderr or r.stdout))
         with open(r.stdout.strip().splitlines()[-1], encoding="utf-8") as f:

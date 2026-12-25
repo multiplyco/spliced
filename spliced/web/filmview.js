@@ -194,8 +194,8 @@ function scenePrompt(b) {
   ].filter(Boolean).join("\n\n");
 }
 // The notes are with an AI now. It is said of the film they belong to, whatever is on screen by then: only that film's own
-// screen takes the answer, so one that comes after the person went to another film never shows its notes there. null: refused, and
-// nothing was marked (a film or a note that isn't there), which is never the same as nothing to mark
+// screen takes the answer, so one that comes after the person went to another film never shows its notes there. null: nothing
+// was marked (a film or a note that isn't there, an error, no answer), which is never the same as nothing to mark
 async function markSent(ids, slug = filmIsUp() ? P.slug : "") {
   const here = () => filmIsUp() && P.slug === slug;
   if (!slug || !ids?.length) return here() ? pins() : [];

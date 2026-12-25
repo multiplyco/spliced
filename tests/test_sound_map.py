@@ -29,12 +29,26 @@ class NoTool(unittest.TestCase):
         self.assertNotIn("os error", said)
         self.assertIn("Failed to fetch", log, "what uv said is in the server's own output")
 
+    def test_uv_warns_before_its_error(self):
+        for error in ("error: Failed to fetch: numpy", "  × Failed to build numpy==2.0"):
+            said, log = self.why(f"echo 'warning: a setting in /srv/team/uv.toml is old' >&2; echo '{error}' >&2; echo '  cause: Connection refused (os error 61)' >&2; exit 2")
+            self.assertIn("couldn't be set up", said)
+            self.assertNotIn("os error", said)
+            self.assertIn("os error", log)
+
     def test_there_is_no_uv(self):
         self.assertIn("it needs uv, which isn't on this computer", self.why(None)[0])
 
     def test_the_tool_ran_and_stopped(self):
-        self.assertEqual(self.why("echo 'Traceback (most recent call last):' >&2; echo 'ValueError: no sound in bed.wav' >&2; exit 1")[0], "ValueError: no sound in bed.wav")
-        self.assertEqual(self.why("exit 1")[0], "the sound tool stopped without saying why")
+        """A plain sentence on the track; what the tool said, a file's path too, is in the server's own output only."""
+        stopped = "the tool for it stopped before it was done"
+        said, log = self.why("echo 'Traceback (most recent call last):' >&2; echo 'error: in a line of the tool' >&2; echo 'ValueError: no sound in /srv/team/bed.wav' >&2; exit 1")
+        self.assertEqual(said, stopped)
+        self.assertIn("ValueError: no sound in /srv/team/bed.wav", log)
+        self.assertEqual(self.why("exit 1")[0], stopped)
+
+    def test_nothing_to_listen_to(self):
+        self.assertEqual(self.why("echo 'nothing to analyse: no declared tracks and no full render' >&2; exit 1")[0], "there is no sound in it yet, and no full render to listen to")
 
 
 if __name__ == "__main__":

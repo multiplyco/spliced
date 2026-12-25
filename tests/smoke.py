@@ -1185,6 +1185,36 @@ def colour_typed_over(page, theme, cli, at, until):
     check("as does typing on after that", until(lambda: theme()["fg"] == "#444445"), f"{theme()} {page.inner_text(at('fg', '[data-err]'))}")
 
 
+def names_beside_their_boxes(page, shots):
+    """In the Profile panel no name touches or runs under its box, from the smallest window (900) to 1440, also with a scrollbar in the
+    panel (10px, which a headless browser hides). The boxes line up and hold what they did, and at 1440 they are as wide as ever."""
+    size, seen = page.viewport_size, {}
+    for width in (1440, 1300, 1181, 1180, 1100, 1000, 900):
+        page.set_viewport_size({"width": width, "height": 700 if width < 1440 else size["height"]})
+        for bar in (0, 10):
+            seen[width, bar] = page.evaluate("""async (bar) => {
+                const body = document.querySelector('.fv-look').closest('.fv-fold-body');
+                body.style.paddingRight = bar ? `${16 + bar}px` : '';
+                await new Promise((r) => setTimeout(r, 150));
+                const out = [...document.querySelectorAll('.fv-look-r')].map((x) => {
+                    const l = x.querySelector('.fv-look-l'), b = x.querySelector('.fv-look-hex, select'), t = document.createRange(); t.selectNodeContents(l);
+                    const r = b.getBoundingClientRect(), own = x.querySelector('[data-a="own"]').getBoundingClientRect(), row = x.getBoundingClientRect();
+                    return { name: l.textContent, gap: r.left - t.getBoundingClientRect().right, left: Math.round(r.left), width: Math.round(r.width), kind: b.tagName,
+                             over: b.tagName === 'INPUT' ? b.scrollWidth - b.clientWidth : 0, inside: (own.width ? own.right : r.right) <= row.right + 1 && x.scrollWidth <= x.clientWidth + 1 };
+                });
+                body.style.paddingRight = '';
+                return out; }""", bar)
+        if shots and width in (1100, 900):
+            page.screenshot(path=os.path.join(shots, f"profile-{width}.png"))
+    page.set_viewport_size(size)
+    tight = [(at, x["name"], round(x["gap"], 1)) for at, rows in seen.items() for x in rows if x["gap"] < 4 or not x["inside"]]
+    check("no name in the Profile panel touches its box, at any width", all(len(rows) == 6 for rows in seen.values()) and not tight, str(tight))
+    uneven = [(at, kind, sorted({x["left"] for x in rows if x["kind"] == kind})) for at, rows in seen.items() for kind in ("INPUT", "SELECT") if len({x["left"] for x in rows if x["kind"] == kind}) > 1]
+    check("its boxes line up, also under what was said about one", not uneven, str(uneven))
+    check("a colour is as whole in a narrow panel as in a wide one", all(x["over"] <= wide["over"] for rows in seen.values() for x, wide in zip(rows, seen[1440, 0])), str({at: [x["over"] for x in rows] for at, rows in seen.items()}))
+    check("at 1440 the boxes are as wide as they were", [x["width"] for x in seen[1440, 0]] == [76] * 4 + [124] * 2, str([x["width"] for x in seen[1440, 0]]))
+
+
 def look_changed_by_hand(browser, tmp, env):
     """The film's colours and typefaces, changed in the Profile panel: in the film's own files and in the live preview at once,
     for a film made from a plan and one written as code, in one history with its words."""
@@ -1268,6 +1298,7 @@ def look_changed_by_hand(browser, tmp, env):
         check("and text it leaves hard to read is said", until(lambda: "Text is hard to read on this background" in page.inner_text(".fv-look-say")), page.inner_text(".fv-look-say"))
         page.fill(at("fg", ".fv-look-hex"), "red"), page.keyboard.press("Enter")
         check("what isn't a colour isn't taken, and says why", until(lambda: "A colour is # and six" in page.inner_text(at("fg", "[data-err]"))) and theme() == {"bg": "#1A2B3C"})
+        names_beside_their_boxes(page, shots)
         page.fill(at("fg", ".fv-look-hex"), "#fff"), page.keyboard.press("Enter")
         check("a colour can be typed, and the warning goes", until(lambda: theme() == {"bg": "#1A2B3C", "fg": "#FFFFFF"} and "Text is hard" not in page.inner_text(".fv-look-say")), str(theme()))
         page.select_option(at("font", "select"), "system-ui")

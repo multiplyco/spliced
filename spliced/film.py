@@ -71,6 +71,7 @@ import hosted
 import paths
 import plugins
 import profiles
+import writefile
 
 ROOT = paths.ROOT
 FILMS_DIR = paths.FILMS
@@ -3551,6 +3552,7 @@ def cmd_check(a):
         sys.exit(f"HyperFrames can't run here: it needs Node 22 or newer ({paths.CLI} doctor)")
     for line in hand.overwritten(d) if not os.path.isfile(os.path.join(d, "film.json")) else []:
         print(line)
+    paths.keep_in(d)
     try:
         r = subprocess.run(hfcli.argv("check", "--json"), cwd=d, capture_output=True, text=True, env=hfcli.env(), timeout=a.timeout)
     except subprocess.TimeoutExpired:
@@ -3761,6 +3763,8 @@ def render_progress(slug):
         if m and int(m.group(2)) > 0 and int(m.group(1)) <= int(m.group(2)):
             prog = int(m.group(1)) / int(m.group(2))
             break
+    if lines and hosted.on() and re.match(r"[\w.]*(Error|Exception)\b.*\[Errno ", lines[-1]):   # (a render that broke off: the system's words, and a path)
+        lines[-1] = writefile.NOWHERE
     return {**j, **({"step": {"n": int(step[1]), "of": int(step[2]), "shape": step[3]}} if step else {}), "files": files, "progress": None if prog is None else round(min(1.0, max(0.0, prog)), 3), "said": lines[-1][:320] if lines else "",
             **({"file": files[-1]} if files and j["state"] == "done" else {})}
 
@@ -4094,6 +4098,7 @@ def hf_render_dirs(d):
 def hf_run(d, args, to):
     """`hyperframes <args> -o <to>` in a film's folder. Whether it went through."""
     import hfcli
+    paths.keep_in(d)
     cmd = hfcli.argv(*args, "-o", to)
     print("$ (hyperframes) " + " ".join(cmd), flush=True)
     r = subprocess.run(cmd, cwd=d, env=hfcli.env())

@@ -16,7 +16,7 @@ import base64, json, os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import paths  # noqa: E402
-import film_plan as plan  # noqa: E402  (what film_start, film_write and film_plan take)
+import film_plan as plan  # noqa: E402  (what film_start, film_write, film_plan and film_look take)
 import toolbox_state  # noqa: E402  (for the board operations' own description)
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -57,7 +57,11 @@ def data(tool, a):
         got["ok"]
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         got = plan.No("failed").answer
-    return {"content": [{"type": "text", "text": json.dumps(got, ensure_ascii=False)}], "structuredContent": got, "isError": not got["ok"]}
+    pictures = []
+    for n, f in enumerate(got.get("frames") or []):   # a look's frames go beside the data, as pictures, in the order `picture` says
+        pictures.append({"type": "image", "data": f.pop("jpeg"), "mimeType": "image/jpeg"})
+        f["picture"] = n
+    return {"content": [{"type": "text", "text": json.dumps(got, ensure_ascii=False)}] + pictures, "structuredContent": got, "isError": not got["ok"]}
 
 
 def text(ok, out):
@@ -166,6 +170,10 @@ def film_write(a):
 
 def film_plan(a):
     return data("read", a)
+
+
+def film_look(a):
+    return data("look", a)
 
 
 def film_check(a):
@@ -623,11 +631,15 @@ TOOLS = [
      S({"film": FILM, "edits": {"type": "array", "items": {"type": "object"}, "description": "The edits, in order"}}, ["film", "edits"])),
     ("film_start", film_start, "Start a new film from ready-made scenes you write: a title and a list of scenes, each with an id, a type and its seconds. "
      "Call film_plan with no film first for the scene types, their fields and limits. Pictures and clips are named from the library (uploads/<id>), never sent. "
+     "With from and a film's name instead, it makes a copy of that film to change on its own. "
      "Answers with the film's name and version: change it with film_write.", PLAN["start"]),
     ("film_write", film_write, "Change a film's plan: any number of edits, all or none, made only if the film is still the version you read. "
      "If it answers moved_on, someone changed it meanwhile: read it again with film_plan. A scene the person locked is refused: ask them to unlock it in the app.", PLAN["write"]),
     ("film_plan", film_plan, "A film's plan as it is now: its scenes with every field, its version, which scenes are locked, and media that is missing. "
      "With no film: the scene types, their fields, formats, profiles and limits a plan may hold.", PLAN["read"]),
+    ("film_look", film_look, "Look at a film from a plan before it is rendered: what is wrong (a code, the scene, the field and numbers) and a frame of each scene. "
+     "Name the film and its version: it answers at once with a look's id. Then call it with only that id until its state is done or failed. "
+     "The same version again gives the same look.", PLAN["look"]),
     ("film_check", film_check, "HyperFrames' check of a film (lint, runtime, layout, contrast, timing), cut to what to fix: errors first, each with its scene. "
      "Takes a minute. Run it after edits and before a render. shapes: true also looks at the words of a film written as code in all four shapes.", S({"film": FILM, "all": BOOL, "shapes": BOOL}, ["film"])),
     ("film_guide", film_guide, "One short section on making a HyperFrames film, instead of a manual: scenes, scene <type> (fields and an example), edits, "
@@ -826,7 +838,7 @@ TOOLS = [
 # its `action` (profile, folders, imports, a render's status) counts as a write.
 READ_ONLY = {"make_list", "project_info", "library_search", "library_scene", "board_read", "collection_read", "film_status", "film_context",
              "film_check", "film_guide", "film_plan", "film_notes", "film_sheet", "film_model", "agents_context", "trash"}
-ADDS_ONLY = {"make", "make_file", "show_in_app", "film_new", "film_start", "film_render", "reference_add", "reference_restore", "trash_restore", "import_folder", "library_build"}  # changes nothing already there
+ADDS_ONLY = {"make", "make_file", "show_in_app", "film_new", "film_start", "film_look", "film_render", "reference_add", "reference_restore", "trash_restore", "import_folder", "library_build"}  # changes nothing already there
 ONLINE = {"reference_add", "profile", "film_kit", "make"}   # may reach the web: downloads, a website read, packages installed
 
 

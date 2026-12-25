@@ -162,6 +162,39 @@ class Jobs(unittest.TestCase):
         self.assertIn("exit 3", j["error"])
         self.assertIn("I could not read the sheets.", j["error"])
 
+    # ---- a cancel: said first, then the process is stopped
+    RUNNING = SEED + ("j['status'] = j['steps']['breakdown']['status'] = 'running'; j['pid'] = 4321; importer.save(j)\n"
+                      "seen = []; importer.alive = lambda pid: True\n")
+
+    def test_a_job_says_cancelled_by_the_time_its_process_is_stopped(self):
+        out = self.py(self.RUNNING + "def kill(pid, sig): d = importer.load(j['id']); seen.append([pid, d['status'], d['steps']['breakdown']['status']])\n"
+                      "importer.os.killpg = kill; importer.cancel(j['id']); print(json.dumps(seen))")
+        self.assertEqual(json.loads(out), [[4321, "cancelled", "cancelled"]], "or whoever sees it end takes the cancel for a failure")
+
+    def test_a_cancel_holds_when_the_process_had_ended(self):
+        gone = "def kill(pid, sig): seen.append(pid); raise ProcessLookupError()\nimporter.os.killpg = kill\n"
+        out = self.py(self.RUNNING + gone + "print(importer.cancel(j['id'])['status'], importer.load(j['id'])['status'], seen)")
+        self.assertEqual(out, "cancelled cancelled [4321]", "it ended just before")
+        out = self.py(self.RUNNING + gone + "importer.alive = lambda pid: False\nprint(importer.cancel(j['id'])['status'], importer.load(j['id'])['status'], seen)")
+        self.assertEqual(out, "cancelled cancelled []", "it had long ended")
+
+    def test_a_cancel_that_cant_be_written_still_stops_the_process(self):
+        out = self.py(self.RUNNING + "importer.os.killpg = lambda pid, sig: seen.append(pid)\n"
+                      "def full(j): raise OSError('No space left')\nimporter.save = full\n"
+                      "try: importer.cancel(j['id'])\nexcept OSError as e: print(e, seen)")
+        self.assertEqual(out, "No space left [4321]")
+
+    def test_a_cancel_as_the_process_starts_stops_it_too(self):
+        """The cancel comes after the process has started and before the job says its pid, so cancel() has none to stop."""
+        with open(os.path.join(self.bin, "claude"), "w") as f:
+            f.write("#!/bin/sh\nexec sleep 60\n")
+        early = (self.SEED + "j['status'] = 'running'; importer.save(j)\nreal = importer.subprocess.Popen; ran = []\n"
+                 "def start(*a, **k): p = real(*a, **k); ran.append(p); importer.cancel(j['id']); return p\nimporter.subprocess.Popen = start\n")
+        for call, says in (("importer.agent(j, 'p')", "InterruptedError"), ("importer.run(j, ['sleep', '60'], 'download')", "RuntimeError")):
+            with self.subTest(call):
+                out = self.py(early + f"try: {call}\nexcept Exception as e: print(type(e).__name__, ran[0].returncode, importer.load(j['id'])['status'])", SPLICED_RUNNER="claude")
+                self.assertEqual(out, f"{says} -15 cancelled")
+
     def test_a_link_on_a_mac_without_ytdlp_fails_in_one_sentence(self):
         """A fresh Mac: no yt-dlp anywhere. What the sheet shows is the sentence and the command, not a traceback."""
         for name, real in (("uv", shutil.which("uv")), ("python3", sys.executable)):

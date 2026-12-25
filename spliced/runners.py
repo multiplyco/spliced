@@ -13,10 +13,14 @@ Nobody is there to ask while a headless session runs, so it is fenced in: it may
 Spliced's own tools; anything else is refused. Only the person turns that off, in Settings, AI models (limits.py), and then
 it may do anything (Claude Code's bypassPermissions). Nothing in the project does: a film's page or an uploaded file is
 content from the internet, read by an agent that writes in the project.
+
+So a fenced session starts with nothing of the project's that could widen it: not its Claude Code settings, hooks, skills, commands,
+agents or MCP servers (ALONE). An import needs none of them: its prompt names the files to read. What the project's settings keep
+Claude Code from still counts (theirs_kept_out), and what a later session would start with isn't written (next_time).
 """
 import json, os, re, shutil, unicodedata
 
-import limits, paths
+import limits, paths, readfile
 
 RUNNERS = ("none", "claude")
 NAME_MAX = 40   # characters in what the app calls the AI
@@ -27,6 +31,11 @@ NAME_MAX = 40   # characters in what the app calls the AI
 # address, which a page the agent reads must not be able to ask for.
 FENCED_COMMANDS = ("library", "uploads", "reference", "analyze", "imports",
                    "profile show", "profile set", "profile motion", "profile learn", "profile drafted")
+
+
+# only the person's own Claude Code settings are loaded; no skill or command, whoever's it is; no MCP server
+ALONE = ["--setting-sources", "user", "--disable-slash-commands", "--strict-mcp-config"]
+NOTES = "If this project has an AGENTS.md or a CLAUDE.md, read it before you start: it holds the project's own notes."   # (they come with the settings that aren't loaded)
 
 
 def allowed():
@@ -78,6 +87,24 @@ def kept_out():
     return sorted(set().union(*(rule(d, "/**") for d in own), *(rule(f) for f in files))) + ["Edit(./.claude/settings*.json)"]
 
 
+def theirs_kept_out():
+    """The deny rules in the project's own Claude Code settings, which a fenced session doesn't load, and always its keys."""
+    out = ["Read(./.env)", "Read(./.env.*)"]
+    for n in ("settings.json", "settings.local.json"):
+        try:
+            deny = readfile.read_json(os.path.join(paths.ROOT, ".claude", n), readfile.MOST_SETTINGS)["permissions"]["deny"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        out += [r for r in deny if isinstance(r, str) and len(r) <= 500 and r not in out] if isinstance(deny, list) else []
+    return out[:200]   # (they go on a command line, which has room for no more than that)
+
+
+def next_time():
+    """What a fenced session doesn't write: what an AI's next session here, or git, would start with. An edit rule doesn't hold for a file
+    that is moved or copied in, and an import moves none."""
+    return [f"Edit(./{p})" for p in (".claude/**", ".codex/**", ".cursor/**", ".git/**", ".mcp.json")] + ["Bash(mv:*)", "Bash(cp:*)"]
+
+
 def available(n=None):
     """Whether the runner's program is installed (none always is)."""
     n = n or name()
@@ -92,10 +119,10 @@ def argv(prompt):
     home = paths.profile_home()
     if home != paths.ROOT:   # a worktree: its profiles are the main checkout's, and a profile job writes there
         cmd += ["--add-dir", os.path.join(home, paths.LAYOUT["profiles"])]
-    cmd += ["--settings", json.dumps({"permissions": {"deny": kept_out()}})]
     if bypass():
-        return cmd + ["--permission-mode", "bypassPermissions"]
-    return cmd + ["--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed())]
+        return cmd + ["--settings", json.dumps({"permissions": {"deny": kept_out()}}), "--permission-mode", "bypassPermissions"]
+    mine = {"permissions": {"deny": kept_out() + next_time() + theirs_kept_out()}, "disableSkillShellExecution": True}
+    return cmd + ALONE + ["--append-system-prompt", NOTES, "--settings", json.dumps(mine), "--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed())]
 
 
 def activity_of(c):

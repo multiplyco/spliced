@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Background imports start without the project's own Claude Code setup
+2026-12-25
+*An import read by a background session no longer loads the settings, hooks, skills or servers a project brings.*
+
+If you let Claude read your imports in the background, each session now starts with your own Claude Code settings only. The project's hooks, skills, commands, agents and MCP servers stay out of it. What the project's settings keep Claude Code from still counts, and the session is asked to read the project's AGENTS.md or CLAUDE.md first. Your own sessions in the project work as before.
+
 ## Your AI can finish the film it wrote
 2026-12-25
 *A new tool renders a film made from a plan, and says how far it is.*

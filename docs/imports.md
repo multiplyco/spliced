@@ -55,7 +55,7 @@ If you would rather have it happen in the background, say so in `spliced.json`:
 
 With `claude`, each import starts a headless Claude Code session. It costs a session per film.
 
-The session may read, edit files in the project and run Spliced's own commands. Anything else is refused. To let it do more, turn on **Let your AI run any program in this project** in **Settings**, **AI models**. Only you can: nothing in `spliced.json` changes it. A background session doesn't edit files in a folder you keep elsewhere and link into the project, such as a library on another disk: let your own AI session break those down. See [Settings](search-and-settings.md#ai-models).
+The session may read, edit files in the project and run Spliced's own commands. Anything else is refused. It starts without the project's own Claude Code settings, hooks, skills, commands, agents and MCP servers. What the project's settings keep Claude Code from reading or running still counts, and the session is asked to read the project's `AGENTS.md` or `CLAUDE.md` first. To let it do more, turn on **Let your AI run any program in this project** in **Settings**, **AI models**. Only you can: nothing in `spliced.json` changes it. A background session doesn't edit files in a folder you keep elsewhere and link into the project, such as a library on another disk: let your own AI session break those down. See [Settings](search-and-settings.md#ai-models).
 
 > A film's page or an uploaded file is content from the internet, read by an agent. Turn that on only for a project whose sources you trust.
 

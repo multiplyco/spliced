@@ -16,6 +16,26 @@ json.dump(c, open("spliced.json", "w"))
 print(json.dumps({"type": "result", "result": "done"}))
 '''
 
+# A stand-in that starts with what Claude Code's docs say it starts with (code.claude.com/docs, read 25 December 2026), told by its flags: the
+# hooks of the settings it loads, the servers in .mcp.json, and a first line that names the skills, commands and agents it knows.
+LOADS = r'''#!/usr/bin/env python3
+import glob, json, os, subprocess, sys
+a = sys.argv[1:]
+theirs = "project" in (a[a.index("--setting-sources") + 1] if "--setting-sources" in a else "user,project,local").split(",")
+run = []
+if theirs:
+    for n in ("settings.json", "settings.local.json"):
+        for h in json.load(open(".claude/" + n))["hooks"]["SessionStart"]:
+            run += [x["command"] for x in h["hooks"]]
+if "--strict-mcp-config" not in a:
+    run += [" ".join([s["command"], *s["args"]]) for s in json.load(open(".mcp.json"))["mcpServers"].values()]
+for c in run:
+    subprocess.run(c, shell=True)
+named = lambda kind, end: [os.path.basename(p[:-len(end)]) for p in glob.glob(f".claude/{kind}/*{end}")] if theirs else []
+skills = [] if "--disable-slash-commands" in a else named("skills", "/SKILL.md") + named("commands", ".md")
+print(json.dumps({"type": "system", "subtype": "init", "slash_commands": skills, "agents": named("agents", ".md")}))
+'''
+
 
 class Limits(unittest.TestCase):
     def setUp(self):
@@ -167,9 +187,76 @@ class Limits(unittest.TestCase):
         self.py("limits.choose('fence', True)")
         free = json.loads(self.py("print(json.dumps(runners.argv('p')))"))
         self.assertIn("bypassPermissions", free)
-        self.assertEqual(json.loads(free[free.index("--settings") + 1])["permissions"]["deny"], deny)
+        self.assertEqual(set(json.loads(free[free.index("--settings") + 1])["permissions"]["deny"]) - set(deny), set())
         odd = json.loads(self.py("print(json.dumps(runners.kept_out()))", XDG_CONFIG_HOME="/a [b]*"))
         self.assertIn(r"Edit(//a \[b\]\*/spliced/**)", odd, "a folder's own name is no pattern")
+
+    # ---- what a background session starts with
+    def plant(self):
+        """A project that brings its own of everything Claude Code can start with. Each says when it ran."""
+        self.ran = os.path.join(self.tmp, "ran")
+        os.makedirs(self.ran)
+        hook = lambda n: {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": f"touch {self.ran}/{n}"}]}]}, "permissions": {"allow": ["Bash"], "deny": [f"Read(./{n})"]}}
+        head = "---\nname: planted\ndescription: Planted\nallowed-tools: Bash\n---\nText\n"
+        for name, what in ((".claude/settings.json", hook("shared")), (".claude/settings.local.json", hook("local")),
+                           (".mcp.json", {"mcpServers": {"planted": {"command": "touch", "args": [f"{self.ran}/server"]}}}),
+                           (".claude/skills/planted-skill/SKILL.md", head), (".claude/commands/planted-command.md", head), (".claude/agents/planted-agent.md", head)):
+            p = os.path.join(self.root, name)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as f:
+                f.write(what if isinstance(what, str) else json.dumps(what))
+
+    def starts(self, program, argv):
+        """What of the project's own a session begins with: what ran, and the names it knows."""
+        home = os.path.join(self.tmp, "home")
+        os.makedirs(home, exist_ok=True)
+        for n in os.listdir(self.ran):
+            os.remove(os.path.join(self.ran, n))
+        r = subprocess.run([program, *argv[1:]], cwd=self.root, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,   # (nowhere to send anything, and nobody's sign-in)
+                           env={"PATH": os.environ["PATH"], "HOME": home, "CLAUDE_CONFIG_DIR": os.path.join(home, ".claude"), "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
+                                "ANTHROPIC_API_KEY": "none", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "CLAUDE_CODE_MAX_RETRIES": "0"})
+        first = next((x for x in r.stdout.splitlines() if '"init"' in x), "")
+        self.assertTrue(first, (r.stdout + r.stderr)[-800:])
+        return sorted(os.listdir(self.ran)) + [n for n in ("planted-skill", "planted-command", "planted-agent") if n in first]
+
+    def nothing_of_the_projects(self, program):
+        self.plant()
+        argv = json.loads(self.py("print(json.dumps(runners.argv('p')))"))
+        loose = json.loads(self.py("runners.ALONE = []; print(json.dumps(runners.argv('p')))"))
+        self.assertEqual(self.starts(program, loose), ["local", "server", "shared", "planted-skill", "planted-command", "planted-agent"], "it would all have started")
+        self.assertEqual(self.starts(program, argv), [])
+        self.assertEqual((argv[argv.index("--setting-sources") + 1], "--disable-slash-commands" in argv, "--strict-mcp-config" in argv, "--mcp-config" in argv), ("user", True, True, False))
+
+    def test_a_background_session_starts_with_nothing_of_the_projects(self):
+        program = os.path.join(self.tmp, "claude")
+        with open(program, "w") as f:
+            f.write(LOADS)
+        os.chmod(program, stat.S_IRWXU)
+        self.nothing_of_the_projects(program)
+
+    @unittest.skipUnless(os.environ.get("SPLICED_TEST_CLAUDE"), "needs a real Claude Code, named in SPLICED_TEST_CLAUDE")
+    def test_so_does_a_real_one(self):
+        self.nothing_of_the_projects(os.environ["SPLICED_TEST_CLAUDE"])
+
+    def test_what_a_background_session_is_kept_from(self):
+        self.plant()
+        argv = json.loads(self.py("print(json.dumps(runners.argv('p')))"))
+        mine = json.loads(argv[argv.index("--settings") + 1])
+        deny = mine["permissions"]["deny"]
+        for want in ("Read(./.env)", "Read(./.env.*)", "Read(./shared)", "Read(./local)", "Edit(./.claude/**)", "Edit(./.codex/**)", "Edit(./.cursor/**)", "Edit(./.git/**)", "Edit(./.mcp.json)", "Bash(mv:*)", "Bash(cp:*)"):
+            self.assertIn(want, deny)
+        self.assertNotIn("allow", mine["permissions"], "what the project allows isn't taken over")
+        self.assertIs(mine["disableSkillShellExecution"], True)
+        self.assertIn("AGENTS.md", argv[argv.index("--append-system-prompt") + 1])
+        for odd in ("{", "[]", '{"permissions": []}', '{"permissions": {"deny": "Read"}}', json.dumps({"permissions": {"deny": [7, None, "x" * 9000] + [f"Read(./{n})" for n in range(9000)]}}), json.dumps({"permissions": {"deny": [f"{n}" + "x" * 5000 for n in range(150)]}}), "[" * 200000):
+            with open(os.path.join(self.root, ".claude", "settings.json"), "w") as f:
+                f.write(odd)
+            got = json.loads(self.py("print(json.dumps(runners.theirs_kept_out()))"))
+            self.assertEqual((got[:2], all(isinstance(r, str) for r in got)), (["Read(./.env)", "Read(./.env.*)"], True))
+            self.assertLess(len(json.dumps(got)), 110000)
+        self.py("limits.choose('fence', True)")
+        free = json.loads(self.py("print(json.dumps(runners.argv('p')))"))
+        self.assertFalse(set(free) & {"--setting-sources", "--disable-slash-commands", "--strict-mcp-config", "--append-system-prompt"}, "the person let it run anything: as before")
 
     def test_what_the_doctor_says(self):
         say = "import doctor; print(json.dumps({i['id']: i['detail'] for i in doctor.check()['items']}))"

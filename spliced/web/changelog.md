@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Export shapes with scenes kept in another folder
+2026-12-25
+*A film with a scene linked in from somewhere else exports tall, square and portrait like any other.*
+
+If a film uses a scene you keep in another folder and linked in, Export used to say the film was made for one shape only, even when the scene fits them all. It reads the scene now. And when a shape can't be saved, nothing of it is left under **Versions**.
+
 ## Typing never replaces words your AI just wrote
 2026-12-25
 *Your AI changing the same words or length as you type no longer goes unseen.*
@@ -63,6 +69,12 @@ The first time Spliced looks at a film's sound, it fetches the tool that does it
 *Cancelling an import no longer shows up as a failure now and then.*
 
 When you cancelled an import while your AI was reading a film, or turned a limit on what your AI may do back on, the import could say it had failed. It says **Cancelled** now. An import cancelled just as your AI starts on it is stopped as well.
+
+## Clearer words when a hosted render can't be saved
+2026-12-25
+*It says what to do, not what the machine said.*
+
+When Spliced runs on a machine that isn't yours and a render has nowhere to go, it now says so plainly and tells you who to ask. On your own computer it still names the folder to look at. And a storyboard command that runs just as the app closes carries on, instead of stopping with an error.
 
 ## New film stays empty when you leave a film early
 2026-12-24

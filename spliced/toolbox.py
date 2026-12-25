@@ -1176,14 +1176,15 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             body = body if isinstance(body, dict) else {}
             if body.get("lifted") is not False and not person.clicked(self, sure=True):   # (off again is always let through)
                 return self._json(403, {"error": "Spliced couldn't tell that this came from your own browser on this computer, so nothing changed. Try again, or from another browser."})
+            said = ""
             try:
                 with LOCK:
                     limits.choose(body.get("switch"), body.get("lifted"))
                 if body["switch"] == "fence" and not body["lifted"]:
-                    importer.stop_free()
+                    said = importer.stop_free()
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
-            return self._json(200, limits.status())
+            return self._json(200, {**limits.status(), **({"said": said} if said else {})})
         if self.path == "/api/link-signin":
             # Settings, Links: {browser: "chrome"} turns a browser's sign-in on for links that need one, {browser: "off"} turns it off.
             # The person's own choice on this machine (~/.config/spliced/settings.json), never a project's.

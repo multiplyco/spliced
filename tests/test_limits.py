@@ -259,6 +259,33 @@ class Limits(unittest.TestCase):
         self.assertEqual(self.ask({"switch": "fence", "lifted": False})[0], 200)
         self.assertEqual(p.communicate(timeout=15)[0].strip(), "stopped")
 
+    def test_a_session_that_no_cancel_reached_ends_when_its_limit_is_on_again(self):
+        bin_ = os.path.join(self.tmp, "bin")
+        os.makedirs(bin_)
+        with open(os.path.join(bin_, "claude"), "w") as f:
+            f.write("#!/bin/sh\necho up\nexec sleep 5\n")   # (never stopped, it ends by itself)
+        os.chmod(os.path.join(bin_, "claude"), stat.S_IRWXU)
+        out = self.py("import importer\nlimits.choose('fence', True)\nj = importer.new_job('reference/demo-one.mp4'); j['status'] = 'running'; importer.save(j)\n"
+                      "note = importer.note\ndef hear(j, *a): note(j, *a); limits.choose('fence', False)\nimporter.note = hear\n"
+                      "try: importer.agent(j, 'p')\nexcept InterruptedError: print('stopped', importer.load(j['id'])['status'])", PATH=bin_ + os.pathsep + os.environ["PATH"])
+        self.assertEqual(out, "stopped cancelled")
+
+    @unittest.skipIf(os.geteuid() == 0, "root writes anywhere")
+    def test_the_switch_says_what_couldnt_be_written_and_everything_is_stopped(self):
+        self.serve(support.as_person("toolbox.py"))
+        self.assertEqual(self.ask({"switch": "fence", "lifted": True})[0], 200)
+        ran = [subprocess.Popen(["sleep", "60"], start_new_session=True) for _ in range(2)]
+        for p in ran:
+            self.addCleanup(lambda p=p: p.poll() is None and p.kill())
+            self.py(f"import importer\nj = importer.new_job('reference/{p.pid}.mp4'); j.update(status='running', free=True, pid={p.pid}, began=importer.began({p.pid})); importer.save(j)")
+        jobs = os.path.join(self.root, ".cache", "imports")
+        os.chmod(jobs, 0o500)
+        self.addCleanup(os.chmod, jobs, 0o700)
+        code, st = self.ask({"switch": "fence", "lifted": False})
+        self.assertEqual((code, st["switches"][0]["lifted"]), (200, False), "the limit is on, whatever became of the imports")
+        self.assertIn("2 of 2 imports couldn't be marked as cancelled", st["said"])
+        self.assertEqual([p.wait(timeout=15) for p in ran], [-15, -15])
+
     def test_a_plugins_sessions_bring_the_switches_they_follow(self):
         _, st = self.serve(support.as_person("toolbox.py"), SPLICED_RUNNER="none", PYTHONPATH=GOOD)
         self.assertEqual([s["id"] for s in st["switches"]], ["fence", "web"])

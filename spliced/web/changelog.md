@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A limit you turn back on really stops what ran without it
+2026-12-25
+*An AI session that doesn't end when it is asked to is ended for good a few seconds later.*
+
+When you turn a limit on what your AI may do back on, or cancel an import, Spliced asks the session to stop. One that takes no notice is now ended after five seconds, with everything it started. A Cancel that came at the very moment an import wrote down where it was could be lost; it holds now. If one import can't be marked as cancelled, on a full disk for example, the others are still stopped, and Settings says what happened.
+
 ## A cancelled import says it was cancelled
 2026-12-25
 *Cancelling an import no longer shows up as a failure now and then.*

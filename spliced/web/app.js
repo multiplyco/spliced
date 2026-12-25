@@ -2441,7 +2441,7 @@ function renderSettings() {
         try {
           const r = await fetch("/api/limits", { method: "POST", body: JSON.stringify({ switch: id, lifted: !on }) });
           const j = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn't change it");
-          paint(j);
+          paint(j); if (j.said) toast(j.said, 9000);
         } catch (e) { toast(e.message, 6000); }
       };
       lim.append(row);

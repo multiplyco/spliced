@@ -25,7 +25,7 @@ Jobs: .cache/imports/<id>.json (local, not in git). The breakdown and the readin
 which agent, and how much it may do unasked, is the project's choice (runners.py). With no runner set the job
 waits for the person's own AI; with `claude` it costs a headless Claude session per film.
 """
-import datetime as dt, json, os, re, signal, subprocess, sys, time, secrets
+import contextlib, datetime as dt, json, os, re, signal, subprocess, sys, threading, time, secrets
 
 import hosted, paths, runners
 
@@ -34,6 +34,7 @@ JOBS = paths.JOBS
 LOCK = os.path.join(JOBS, "worker.pid")
 TSV = paths.REFS_TSV
 STEPS = ["download", "analyse", "breakdown", "library"]
+GRACE = 5   # seconds a process has to end by itself once it is asked to, before it is ended for good
 LABELS = {"download": "Download", "analyse": "Analyse", "breakdown": "Break down", "library": "Add to library"}
 
 
@@ -52,21 +53,40 @@ def load(jid):
         return None
 
 
+@contextlib.contextmanager
+def held():
+    """One at a time from reading a job to writing it, of every process and thread here: else a save that read "running" just before
+    a cancel was written would put it back just after, and the cancel would be lost."""
+    os.makedirs(JOBS, exist_ok=True)
+    with paths.adding(os.path.join(JOBS, ".lock")) as f:
+        try:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+        except (ImportError, OSError):   # (a disk that can't lock: as good as it gets there)
+            pass
+        yield
+
+
 def save(j):
     """Write a job. A cancel always wins: the worker holds its own copy of the job and saves it often, so if the file
     already says cancelled, the copy takes that on instead of writing "running" back (which made the worker loop
     pick the job up again as if its worker had died, so a cancelled breakdown restarted)."""
-    os.makedirs(JOBS, exist_ok=True)
-    if j.get("status") in ("queued", "running"):
-        try:
-            on_disk = json.load(open(path(j["id"])))
-        except (OSError, ValueError):
-            on_disk = {}
-        if on_disk.get("status") == "cancelled":
-            j.update(status="cancelled", activity="Cancelled", ended=on_disk.get("ended") or now(), pid=None)
-            for st in j.get("steps", {}).values():
-                if st.get("status") == "running":
-                    st["status"] = "cancelled"
+    with held():
+        if j.get("status") in ("queued", "running"):
+            try:
+                on_disk = json.load(open(path(j["id"])))
+            except (OSError, ValueError):
+                on_disk = {}
+            if on_disk.get("status") == "cancelled":
+                j.update(status="cancelled", activity="Cancelled", ended=on_disk.get("ended") or now(), pid=None)
+                for st in j.get("steps", {}).values():
+                    if st.get("status") == "running":
+                        st["status"] = "cancelled"
+        written(j)
+
+
+def written(j):
+    """The job, into its file. For who has it held."""
     with paths.writing(path(j["id"])) as f:
         json.dump(j, f, indent=1, ensure_ascii=False)
 
@@ -139,30 +159,120 @@ def cancel(jid):
     j = load(jid)
     if not j:
         raise KeyError(f"no import {jid}")
-    if j["status"] in ("queued", "running", "waiting"):
-        j.update(status="cancelled", activity="Cancelled", ended=now())
-        for s in j["steps"].values():
-            if s["status"] in ("running", "waiting"):
-                s["status"] = "cancelled"
-        try:
-            save(j)   # said first: whoever sees the process end reads why (the other way round, it could pass for a failure)
-        finally:
-            stop(j.get("pid"))   # (also when that couldn't be written)
+    live = ("queued", "running", "waiting")
+    if j["status"] not in live:
+        return j
+    try:
+        with held():
+            j = load(jid) or j   # (as it is now: its process may have started meanwhile)
+            if j["status"] in live:
+                j.update(status="cancelled", activity="Cancelled", ended=now())
+                for s in j["steps"].values():
+                    if s["status"] in ("running", "waiting"):
+                        s["status"] = "cancelled"
+                written(j)   # said first: whoever sees the process end reads why (the other way round, it could pass for a failure)
+    finally:
+        pid = ours(j)   # (also when that couldn't be written)
+        if pid and worker_pid():
+            signalled(pid, signal.SIGTERM)   # and its worker sees to it that it ends (watched)
+        elif pid:   # its worker is gone: seen to from here, beside whatever comes next
+            threading.Thread(target=end, args=(pid,)).start()
     return j
 
 
-def stop(pid):
-    """Ask a job's process, and what it started, to end. One that has already ended is fine."""
-    if pid and alive(pid):
-        try:
-            os.killpg(pid, signal.SIGTERM)
-        except OSError:
-            pass
+# ---------- stopping a job's process ----------
+def began(pid):
+    """When this process started, as the system tells it, "" when it can't: a number is given out again, the two together aren't."""
+    try:
+        return subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5,
+                              env={**os.environ, "LC_ALL": "C", "TZ": "UTC"}).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def ours(j):
+    """The number of the job's process while it runs, None when it has ended, or when another may have its number by now."""
+    pid = j.get("pid")
+    return pid if pid and alive(pid) and j.get("began") and began(pid) == j["began"] else None
+
+
+def signalled(pid, sig):
+    """Send this to a process and all it started (its group). Is any of it still there?"""
+    try:
+        os.killpg(pid, sig)
+    except ProcessLookupError:
+        return False
+    except OSError:   # (a Mac says this of one that has ended and isn't collected yet)
+        pass
+    return True
+
+
+def end(pid, p=None):
+    """End a process of ours and all it started: asked first, and GRACE seconds later for good. Its group is followed all the way,
+    so the number can't have become another's in between. `p`: the same process, for the one who started it to collect."""
+    there, until = signalled(pid, signal.SIGTERM), time.monotonic() + GRACE
+    while there and time.monotonic() < until:
+        time.sleep(0.1)
+        if p:
+            p.poll()
+        there = signalled(pid, 0)
+    if there:
+        signalled(pid, signal.SIGKILL)
+    if p:
+        p.wait()
+
+
+@contextlib.contextmanager
+def watched(j, p):
+    """Around the reading of a job's process: ends it, and all it started, once the job is cancelled, whether or not it says
+    anything or cancel() could reach it, or once a limit it runs without is on again."""
+    over = threading.Event()
+
+    def must():
+        now_ = load(j["id"])
+        if (now_ or {}).get("status") == "cancelled" or not now_ and not os.path.exists(path(j["id"])):   # (gone: cancelled, then Retry)
+            return True
+        if j.get("free") and not runners.bypass():
+            try:
+                cancel(j["id"])
+            except OSError:   # it couldn't be written, and it is ended all the same
+                pass
+            return True
+        return False
+
+    def look():
+        last = False
+        while not must():
+            if last:
+                return
+            last = over.wait(0.5)
+        end(p.pid, p)
+
+    t = threading.Thread(target=look, daemon=True)
+    t.start()
+    try:
+        yield
+    except BaseException:   # (the job is over, as when a line of it couldn't be written: what it ran doesn't go on by itself)
+        end(p.pid, p)
+        raise
+    finally:
+        over.set()
+        t.join()
 
 
 def stop_free():
-    """The person turned a limit on again: the sessions that started without it are stopped, as Cancel stops one."""
-    return [cancel(j["id"])["id"] for j in jobs() if j.get("free") and j["status"] == "running"]
+    """The person turned a limit on again: every session that started without it is stopped, as Cancel stops one. What to tell
+    them when that couldn't be written down for one of them, else ""."""
+    found, why = [j["id"] for j in jobs() if j.get("free") and j["status"] == "running"], []
+    for jid in found:
+        try:
+            cancel(jid)
+        except (OSError, KeyError) as e:   # (it is stopped all the same, and so are the others)
+            why.append(str(getattr(e, "strerror", None) or e))
+    if not why:
+        return ""
+    return (f"The limit is on again, and Spliced is stopping what ran without it. {len(why)} of {len(found)} import{'s' if len(found) > 1 else ''} "
+            f"couldn't be marked as cancelled: {why[0]}")
 
 
 def remove(jid):
@@ -188,18 +298,15 @@ def note(j, line, activity=None):
 def run(j, cmd, step):
     """Run a step's command in its own process group (so cancel can stop it), keeping the tail of its output."""
     p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
-    j["pid"] = p.pid
-    save(j)
-    if j["status"] == "cancelled":   # as it started, before its pid was there for cancel() to stop
-        stop(p.pid)
+    j["pid"], j["began"] = p.pid, began(p.pid)
     out = []
-    for line in p.stdout:
-        out.append(line.rstrip())
-        if line.strip():
-            note(j, line)
-        if (load(j["id"]) or {}).get("status") == "cancelled":
-            p.terminate()
-    p.wait()
+    with watched(j, p):
+        save(j)
+        for line in p.stdout:
+            out.append(line.rstrip())
+            if line.strip():
+                note(j, line)
+        p.wait()
     j["pid"] = None
     if p.returncode:
         raise RuntimeError("\n".join(out[-6:]) or f"{step} failed")
@@ -270,30 +377,26 @@ def agent(j, prompt):
     if not cmd:
         raise NeedsAgent(prompt)
     p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
-    j["pid"], j["free"] = p.pid, "bypassPermissions" in cmd
-    save(j)
-    if j["status"] == "cancelled":   # as it started, before its pid was there for cancel() to stop
-        stop(p.pid)
-    elif j["free"] and not runners.bypass():   # turned on again as it started
-        cancel(j["id"])
+    j["pid"], j["began"], j["free"] = p.pid, began(p.pid), "bypassPermissions" in cmd
     final, last_text = "", ""
-    for line in p.stdout:
-        events = runners.read(line)
-        if (load(j["id"]) or {}).get("status") == "cancelled":
-            p.terminate()
-            break
-        for ev in events:
-            if ev[0] == "raw":
-                note(j, ev[1])
-            elif ev[0] == "text":
-                last_text = ev[1]
-                note(j, last_text, last_text.splitlines()[0])
-            elif ev[0] == "tool":
-                note(j, ev[1], ev[2])
-            elif ev[0] == "final":
-                final = ev[1] or last_text
-                j["cost"] = ev[2]
-    p.wait()
+    with watched(j, p):
+        save(j)
+        for line in p.stdout:
+            events = runners.read(line)
+            if (load(j["id"]) or {}).get("status") == "cancelled":
+                break
+            for ev in events:
+                if ev[0] == "raw":
+                    note(j, ev[1])
+                elif ev[0] == "text":
+                    last_text = ev[1]
+                    note(j, last_text, last_text.splitlines()[0])
+                elif ev[0] == "tool":
+                    note(j, ev[1], ev[2])
+                elif ev[0] == "final":
+                    final = ev[1] or last_text
+                    j["cost"] = ev[2]
+        p.wait()
     j["pid"], j["free"] = None, False
     if (load(j["id"]) or {}).get("status") == "cancelled":
         raise InterruptedError("cancelled")

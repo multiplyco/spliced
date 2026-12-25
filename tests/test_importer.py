@@ -163,8 +163,8 @@ class Jobs(unittest.TestCase):
         self.assertIn("I could not read the sheets.", j["error"])
 
     # ---- a cancel: said first, then the process is stopped
-    RUNNING = SEED + ("j['status'] = j['steps']['breakdown']['status'] = 'running'; j['pid'] = 4321; importer.save(j)\n"
-                      "seen = []; importer.alive = lambda pid: True\n")
+    RUNNING = SEED + ("j['status'] = j['steps']['breakdown']['status'] = 'running'; j.update(pid=4321, began='then'); importer.save(j)\n"
+                      "seen = []; importer.alive = lambda pid: True; importer.began = lambda pid: 'then'; importer.worker_pid = lambda: 1\n")
 
     def test_a_job_says_cancelled_by_the_time_its_process_is_stopped(self):
         out = self.py(self.RUNNING + "def kill(pid, sig): d = importer.load(j['id']); seen.append([pid, d['status'], d['steps']['breakdown']['status']])\n"
@@ -180,17 +180,85 @@ class Jobs(unittest.TestCase):
 
     def test_a_cancel_that_cant_be_written_still_stops_the_process(self):
         out = self.py(self.RUNNING + "importer.os.killpg = lambda pid, sig: seen.append(pid)\n"
-                      "def full(j): raise OSError('No space left')\nimporter.save = full\n"
+                      "def full(j): raise OSError('No space left')\nimporter.written = full\n"
                       "try: importer.cancel(j['id'])\nexcept OSError as e: print(e, seen)")
         self.assertEqual(out, "No space left [4321]")
+
+    def test_a_cancel_in_the_middle_of_a_save_isnt_lost(self):
+        """The save has read "running" and is about to write, with the pid for the first time or later on, when the cancel comes."""
+        for first in (True, False):
+            with self.subTest(first=first):
+                out = self.py(self.RUNNING + ("importer.written({**j, 'pid': None})\n" if first else "") +
+                              "importer.os.killpg = lambda pid, sig: seen.append(pid)\nreal = importer.paths.writing; came = []\n"
+                              "def writing(*a, **k):\n  if not came:\n    came.append(importer.threading.Thread(target=importer.cancel, args=(j['id'],))); came[0].start(); came[0].join(1)\n"
+                              "  return real(*a, **k)\nimporter.paths.writing = writing\n"
+                              "importer.save(j); came[0].join(); d = importer.load(j['id']); print(d['status'], d['steps']['breakdown']['status'], seen)")
+                self.assertEqual(out, "cancelled cancelled [4321]")
+
+    def test_a_number_that_is_another_process_by_now_is_never_signalled(self):
+        for change in ("importer.began = lambda pid: 'later'", "importer.began = lambda pid: ''", "del j['began']; importer.save(j)"):
+            with self.subTest(change):
+                out = self.py(self.RUNNING + f"importer.os.killpg = lambda pid, sig: seen.append(pid)\n{change}\nprint(importer.cancel(j['id'])['status'], seen)")
+                self.assertEqual(out, "cancelled []")
+
+    # a session that won't end when it is asked to, nor will what it started; "up" once that is so
+    # (it goes by itself in the end, so a session that is never ended fails the test and doesn't hang it)
+    STUBBORN = "#!/bin/sh\ntrap '' TERM\nsh -c 'for i in $(seq 50); do sleep 0.2; done' &\necho up\nfor i in $(seq 25); do sleep 0.2; done\n"
+    # is all of it gone? (what has ended is still in the system's list for a moment, until it is collected)
+    GONE = ("def gone(pid):\n  for _ in range(100):\n    try: importer.os.killpg(pid, 0)\n    except ProcessLookupError: return True\n    except PermissionError: pass\n"
+            "    importer.time.sleep(0.05)\n  return False\n")
+
+    def stubborn(self):
+        with open(os.path.join(self.bin, "claude"), "w") as f:
+            f.write(self.STUBBORN)
+
+    def test_a_session_that_wont_end_is_ended_for_good_with_what_it_started(self):
+        self.stubborn()
+        heard = ("j['status'] = 'running'; importer.save(j); importer.GRACE = 0.5; ran = []; real = importer.subprocess.Popen\n"
+                 "def start(*a, **k):\n  p = real(*a, **k)\n  if k.get('start_new_session'): ran.append(p)\n  return p\nimporter.subprocess.Popen = start\n"
+                 "note = importer.note\ndef hear(j, *a): note(j, *a); importer.cancel(j['id'])\nimporter.note = hear\n")
+        for call, says in (("importer.agent(j, 'p')", "InterruptedError"), ("importer.run(j, ['claude'], 'download')", "RuntimeError")):
+            with self.subTest(call):
+                out = self.py(self.SEED + heard + self.GONE + f"try: {call}\nexcept Exception as e: print(type(e).__name__, ran[0].returncode, gone(ran[0].pid), importer.load(j['id'])['status'])",
+                              SPLICED_RUNNER="claude")
+                self.assertEqual(out, f"{says} -9 True cancelled")
+
+    def test_with_its_worker_gone_a_session_is_still_ended_and_the_cancel_doesnt_wait_for_it(self):
+        self.stubborn()
+        out = self.py(self.SEED + self.GONE + "importer.GRACE = 1\n"
+                      "p = importer.subprocess.Popen(['claude'], stdout=importer.subprocess.PIPE, start_new_session=True); p.stdout.readline()\n"
+                      "j.update(status='running', pid=p.pid, began=importer.began(p.pid)); importer.save(j)\n"
+                      "print(importer.worker_pid(), importer.cancel(j['id'])['status'], p.poll())\n"
+                      "[t.join() for t in importer.threading.enumerate() if t is not importer.threading.current_thread()]\nprint(p.wait(), gone(p.pid))")
+        self.assertEqual(out.splitlines(), ["None cancelled None", "-9 True"])
+
+    def test_a_job_that_breaks_off_leaves_nothing_running(self):
+        self.stubborn()
+        for at in ("note", "save"):   # (a line of it, or that it has started)
+            with self.subTest(at):
+                out = self.py(self.SEED + self.GONE + f"importer.GRACE = 0.5; pid = []\ndef full(j, *a): pid.append(j['pid']); raise OSError('No space left')\nimporter.{at} = full\n"
+                              "try: importer.agent(j, 'p')\nexcept OSError as e: print(e, gone(pid[0]))", SPLICED_RUNNER="claude")
+                self.assertEqual(out, "No space left True")
+
+    def test_every_session_without_the_limit_is_stopped_though_one_cant_be_written_down(self):
+        two = ("ids = []\nfor n in (1, 2, 3):\n  j = importer.new_job(f'reference/{n}.mp4'); j.update(status='running', free=n < 3, pid=n, began='then'); importer.save(j); ids.append(j['id'])\n"
+               "seen = []; importer.alive = lambda pid: True; importer.began = lambda pid: 'then'; importer.worker_pid = lambda: 1\nimporter.os.killpg = lambda pid, sig: seen.append(pid)\n")
+        out = self.py(two + "print(repr(importer.stop_free()), sorted(seen))")
+        self.assertEqual(out, "'' [1, 2]", "the third has its limit")
+        out = self.py(two + "real = importer.written\ndef full(j):\n  if j['pid'] in bad: raise OSError(28, 'No space left on device')\n  real(j)\nimporter.written = full\n"
+                      "for bad in ((1,), (2,)):\n  seen.clear(); print(importer.stop_free(), sorted(seen), [importer.load(i)['status'] for i in ids])\n"
+                      "  for i in ids: j = importer.load(i); j['status'] = 'running'; real({**j, 'status': 'queued'}); importer.os.remove(importer.path(i)); real(j)")
+        for line, states in zip(out.splitlines(), (["running", "cancelled", "running"], ["cancelled", "running", "running"]), strict=True):
+            self.assertEqual(line, "The limit is on again, and Spliced is stopping what ran without it. 1 of 2 imports couldn't be marked as cancelled: "
+                             f"No space left on device [1, 2] {states}")
 
     def test_a_cancel_as_the_process_starts_stops_it_too(self):
         """The cancel comes after the process has started and before the job says its pid, so cancel() has none to stop."""
         with open(os.path.join(self.bin, "claude"), "w") as f:
-            f.write("#!/bin/sh\nexec sleep 60\n")
+            f.write("#!/bin/sh\nexec sleep 5\n")   # (never stopped, it ends with 0 and not -15)
         early = (self.SEED + "j['status'] = 'running'; importer.save(j)\nreal = importer.subprocess.Popen; ran = []\n"
-                 "def start(*a, **k): p = real(*a, **k); ran.append(p); importer.cancel(j['id']); return p\nimporter.subprocess.Popen = start\n")
-        for call, says in (("importer.agent(j, 'p')", "InterruptedError"), ("importer.run(j, ['sleep', '60'], 'download')", "RuntimeError")):
+                 "def start(*a, **k):\n  p = real(*a, **k)\n  if k.get('start_new_session'): ran.append(p); importer.cancel(j['id'])\n  return p\nimporter.subprocess.Popen = start\n")
+        for call, says in (("importer.agent(j, 'p')", "InterruptedError"), ("importer.run(j, ['sleep', '5'], 'download')", "RuntimeError")):
             with self.subTest(call):
                 out = self.py(early + f"try: {call}\nexcept Exception as e: print(type(e).__name__, ran[0].returncode, importer.load(j['id'])['status'])", SPLICED_RUNNER="claude")
                 self.assertEqual(out, f"{says} -15 cancelled")

@@ -2093,7 +2093,7 @@ def whats_new_with_a_plugin(browser, tmp, env):
               back and again["n"] == 5 and not again["all"] and again["every"] and not again["back"]
               and whole["heads"] > 2 and whole["on"] == "*" and whole["filter"] and whole["back"] and whole["hidden"] == 0, f"{back} {again} {whole}")
         page.keyboard.press("Escape")
-        soon(page, "async () => document.querySelector('#nav-whatsnew .nav-new').hidden && await Changelog.unseen() === 0")
+        soon(page, "async () => document.querySelector('#nav-whatsnew .nav-new').hidden && !document.querySelector('.cl-sheet') && await Changelog.unseen() === 0")
         check("once opened, neither list is news", page.evaluate("() => document.querySelector('#nav-whatsnew .nav-new').hidden") and page.evaluate("() => Changelog.unseen()") == 0, "")
         def head():   # the menu under the person's name: what its head says under the name
             page.click('#status [data-a="person"]')
@@ -3681,6 +3681,7 @@ def main():
 
             # the global search reaches all of it, and lands where the thing lives
             def find(typed, *want):
+                page.wait_for_selector(".pal-scrim", state="detached", timeout=15000)   # (the last search on its way out: typing would go to that one)
                 page.evaluate("() => window.CR.openPalette()")
                 page.wait_for_selector(".cmdk input", timeout=5000)
                 page.fill(".cmdk input", typed)

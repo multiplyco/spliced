@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Adding a film without uv says what to install
+2026-12-26
+*When uv isn't on your computer, the import says so and how to get it.*
+
+Spliced runs its imports with a small program called uv. Without it, adding a film showed an error code and left the film at "Waiting to start". Now the film says that uv is missing and what to run (`brew install uv` on a Mac with Homebrew, a link otherwise). Install it, then press **Retry**. Uploads, folders and profiles say the same.
+
 ## Chat apps start Spliced the same way every time
 2026-12-26
 *A chat app you connect starts Spliced's tools the same way, whichever folder it starts them in.*

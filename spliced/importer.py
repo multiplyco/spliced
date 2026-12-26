@@ -130,13 +130,24 @@ def new_job(src, slug=None, breakdown=True, source=None):
     return j
 
 
+NEEDS_UV = {"uploads": "Analysing uploads", "folder": "Bringing a folder in", "profile": "Filling a profile in"}   # what a job was for, in its sentence
+
+
 def ensure_worker():
     if worker_pid():
         return
     os.makedirs(JOBS, exist_ok=True)
     log = paths.adding(os.path.join(JOBS, "worker.log"))
-    subprocess.Popen(**starts.uv(__file__, "worker", root=ROOT, at=ROOT), stdout=log, stderr=log,
-                     stdin=subprocess.DEVNULL, start_new_session=True)
+    how = starts.uv(__file__, "worker", root=ROOT, at=ROOT)
+    try:
+        subprocess.Popen(**how, stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
+    except FileNotFoundError:   # no uv, so nothing can run: what waits says so, with a Retry, as when ffmpeg is missing
+        with held():
+            for j in jobs():
+                why = j["status"] == "queued" and paths.missing("uv", NEEDS_UV.get(j.get("type"), "Adding a film"), how["env"]["PATH"])
+                if why:
+                    j.update(status="failed", ended=now(), error=why, activity="Failed")
+                    written(j)
 
 
 def allowed(srcs=(), folder=False):
@@ -152,7 +163,7 @@ def add(srcs, slug=None, breakdown=True):
     allowed([s for s in srcs if s.strip()])
     out = [new_job(s, slug if len(srcs) == 1 else None, breakdown) for s in srcs if s.strip()]
     ensure_worker()
-    return out
+    return [load(j["id"]) or j for j in out]   # (as they are now: with no uv here they have failed already)
 
 
 def cancel(jid):

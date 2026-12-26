@@ -2990,6 +2990,20 @@ def plugin_seams(browser, tmp, env):
         page.keyboard.press("Escape")
         page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=3000)
         os.utime(video)
+        page.click('#tabs-view [data-a="export"]')
+        page.click(".imp-scrim.xp.in .xp-card[data-id='gif']")
+        page.wait_for_function("() => /About/.test(document.querySelector('.xp-rows').textContent)", timeout=15000)
+        fresh = page.evaluate(gifs)["say"]
+        os.utime(video, (1, 1))   # it changes while the sheet is open
+        late = []
+        page.route("**/api/productions/demo/render", lambda r: (late.append(r.request.post_data), r.fulfill(json={"job": {"state": "failed", "said": "stand-in"}})))
+        page.click(go)
+        page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=5000)
+        page.wait_for_selector('#tabs-view [data-a="export"]:not([disabled])', timeout=5000)
+        check("a film that changes while Export is open is rendered first, not made into a GIF of the older render",
+              "made from the render on screen" in fresh and [json.loads(x or "{}") for x in late] == [{"resolution": "180p", "format": "gif"}], f"{fresh} {late}")
+        page.unroute("**/api/productions/demo/render")
+        os.utime(video)
         three = [{"id": f"{n}p", "label": f"{n}p", "width": w, "height": n} for n, w in ((360, 640), (480, 853), (720, 1280))]
         page.route("**/api/productions/demo/export**", lambda r: (lambda a: r.fulfill(json={**a, "gif": {**a["gif"], "sizes": three, "usual": "480p", "video": None}}))(r.fetch().json()))
         page.route("**/api/productions/demo/gif**", lambda r: r.fulfill(json={"bytes": {"360p": 9_400_000, "480p": 16_000_000, "720p": 34_000_000}, "tried": True}))
@@ -3002,6 +3016,14 @@ def plugin_seams(browser, tmp, env):
         small = page.evaluate(gifs)
         check("a large GIF is warned about before it is made, and a smaller size takes the warning away", big["sizes"] == ["360p About 9.4 MB", "480p About 16 MB", "720p About 34 MB"] and not small["warn"]
               and big["warn"] == ["This GIF will be about 34 MB. Many places won't take one that large: pick a smaller size, or MP4."] and "rendered first, then made into a GIF" in big["say"], f"{big} {small}")
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=3000)
+        page.unroute("**/api/productions/demo/gif**")
+        page.route("**/api/productions/demo/gif**", lambda r: r.fulfill(json={"bytes": {"360p": 51_000_000, "480p": 84_000_000, "720p": 167_000_000}, "tried": True}))
+        page.click('#tabs-view [data-a="export"]')
+        page.click(".imp-scrim.xp.in .xp-card[data-id='gif']")
+        page.wait_for_function("() => /About/.test(document.querySelector('.xp-rows').textContent)", timeout=5000)
+        check("where every smaller size is too large as well, it says to pick MP4", page.evaluate(gifs)["warn"] == ["This GIF will be about 84 MB. Many places won't take one that large: pick MP4 instead."], str(page.evaluate(gifs)["warn"]))
         page.click(".xp-card[data-id='mp4']")
         check("and MP4 has its own size back", page.evaluate(gifs)["on"] == ["MP4", "180p"], "")
         page.unroute("**/api/productions/demo/export**")

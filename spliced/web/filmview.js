@@ -2187,8 +2187,9 @@ async function exportSheet() {
   addEventListener("hashchange", close); document.addEventListener("keydown", key, true);
   sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
   $('[data-a="x"]', sheet).onclick = close;
+  const ask = () => call(`${prodUrl(slug)}/export?file=${encodeURIComponent(onScreen)}`);
   let info;
-  try { info = await call(`${prodUrl(slug)}/export?file=${encodeURIComponent(onScreen)}`); }
+  try { info = await ask(); }
   catch (e) { close(); toast(`Couldn't export the film: ${e.message}`, 6000, null, "error"); return; }
   if (xSheet !== sheet) return;
   // what plug-ins add (SP.slot "film.export"): locks on sizes, rows of cards, a line of text. Export waits for them
@@ -2258,7 +2259,7 @@ async function exportSheet() {
   const large = () => {
     const s = sized(), n = isGif() && s && about(s);
     if (!n || n < info.gif.large) return "";
-    const less = all.gif.some((x) => !x.lock && x.width < s.width);
+    const less = all.gif.some((x) => !x.lock && x.width < s.width && about(x) < info.gif.large);   // (a smaller one that is too large as well is no way out)
     return shapeLine("", `This GIF ${weighs.tried ? "will" : "could"} be about ${mb(n)}. Many places won't take one that large: ${less ? "pick a smaller size, or MP4" : "pick MP4 instead"}.`);
   };
   const FORMATS = [{ id: "mp4", label: "MP4", says: "Video, with its sound", title: "Export a video" }, { id: "gif", label: "GIF", says: "Loops by itself, no sound", title: "Export a GIF: it plays by itself in a page, a chat or an email, over and over" }];
@@ -2300,8 +2301,13 @@ async function exportSheet() {
   line.innerHTML = notes.map((x) => `<span>${esc(x.text)} ${webLink(x)}</span>`).join("");
   paint();
   go.focus();
-  go.onclick = () => {
+  go.onclick = async () => {
     if (go.disabled) return;
+    if (from()) {   // asked again: when the film has changed while the sheet was open, it is rendered first
+      go.disabled = true;
+      info.gif.video = await ask().then((x) => x.gif.video, () => null);
+      if (xSheet !== sheet) return;
+    }
     const file = reuse(), left = S.shapes.map((s) => s.id).filter((x) => picked.has(x) && !(file && x === own));
     const others = left.some((x) => x !== own), of = !others && from();   // (with other shapes too, the engine finds the video of the film's own)
     const choice = { resolution: size[format], ...(isGif() ? { format } : {}), ...(of ? { of } : {}), ...(rows.length ? { options: { ...chosen } } : {}), ...(others ? { shapes: left } : {}) };

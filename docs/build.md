@@ -134,7 +134,7 @@ Portrait has no 4K: it is made in its own size.
 Pick **GIF** under **Format** for a file that plays by itself, over and over, in a page, a chat or an email. It has no sound, and it is the whole film at 15 frames a second.
 
 - **Sizes**: **360p**, **480p** (picked for you) or **720p**, counted on the film's shorter side and never larger than the film. Each card says about how large the file will be, once Spliced has tried a few seconds of the film.
-- **Large files**: a GIF is far larger than a video of the same film. From about 15 MB the sheet warns you, because many places won't take one that large: pick a smaller size, or MP4. You can export it all the same.
+- **Large files**: a GIF is far larger than a video of the same film. From about 15 MB the sheet warns you, because many places won't take one that large, and says whether a smaller size helps or MP4 is the way. You can export it all the same.
 - **How it is made**: from a finished render, so it takes seconds when the film has one that is up to date. Otherwise the film is rendered first. Other shapes are rendered in turn, then made into GIFs.
 - **Where they are**: under **Versions**, below the version each was made from, with **Save**, and in the film's `renders/shapes/` folder.
 

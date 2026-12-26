@@ -177,6 +177,21 @@ class Workflows(unittest.TestCase):
         with open(os.path.join(REPO, "scripts", "check.sh"), encoding="utf-8") as f:
             self.assertIn("\n  PYTHONUNBUFFERED=1 uv run tests/smoke.py ", f.read())
 
+    def test_the_browsers_parts_are_the_whole_of_it(self):
+        with open(os.path.join(REPO, "tests", "smoke.py"), encoding="utf-8") as f:
+            body = ast.parse(f.read()).body
+        listed = next(n.value.elts for n in body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "SECTIONS")
+        listed = [(e.elts[0].id, e.elts[1].value) for e in listed]
+        written = [n.name for n in body if isinstance(n, ast.FunctionDef) and [a.arg for a in n.args.args] == ["browser", "tmp", "env"]]
+        self.assertEqual(sorted(n for n, _ in listed), sorted(written), "every section is on the list, once")
+        browser = jobs(workflow("nightly.yml"))["browser"]
+        parts = sorted({p for _, p in listed})
+        self.assertEqual(json.loads(re.search(r"(?m)^        part: (\[.+?\])", browser).group(1)), parts, "every part has its machine")
+        self.assertIn(f"    name: The app in a real browser (${{{{ matrix.part }}}} of {len(parts)})\n", browser)
+        self.assertIn("      - run: scripts/check.sh browser:${{ matrix.part }}\n", browser)
+        self.assertIn("      fail-fast: false ", browser)
+        self.assertNotIn("continue-on-error", browser, "a red part makes the job red")
+
     def test_a_label_runs_what_it_names(self):
         for n, labels in (("nightly.yml", ["run-browser", "run-mac", "run-all"]), ("codeql.yml", ["run-codeql", "run-all"]), ("codeql-swift.yml", ["run-swift", "run-all"])):
             with self.subTest(n):
@@ -209,7 +224,8 @@ class Workflows(unittest.TestCase):
                 text = workflow(n)
                 self.assertTrue(text.startswith(f"name: {name}\n"), "the name the script is given (GITHUB_WORKFLOW)")
                 every = jobs(text)
-                said = {job: re.search(r"(?m)^    name: (.+)$", every[job]).group(1) for job in every if job != "tell"}
+                # (a job in parts has one result, and one name in the issue: what comes before "(1 of 4)")
+                said = {job: re.search(r"(?m)^    name: (.+?)(?: \(\$\{\{ matrix\.part \}\} of \d\))?$", every[job]).group(1) for job in every if job != "tell"}
                 if n == "codeql.yml":   # (one job for three languages: GitHub gives one result for them)
                     self.assertEqual((list(said), "[actions, javascript-typescript, python]" in text), (["analyze"], True))
                 else:

@@ -273,7 +273,7 @@ hf.compile_film = more""", "look", {"film": "acme-launch", "version": v})
 
     def test_with_the_addresses_set_hyperframes_has_to_be_here(self):
         v = self.start()["version"]
-        how = "import hfcli; hfcli.available = lambda: True; hfcli.argv = lambda *a: ['npx', '--yes', 'hyperframes', *a]; os.environ['SPLICED_PAGE_ADDRESSES'] = 'https://cdn.jsdelivr.net/npm/gsap@3.14.2/'"
+        how = "import hfcli; hfcli.available = lambda: True; hfcli.argv = lambda *a, **k: ['npx', '--yes', 'hyperframes', *a]; os.environ['SPLICED_PAGE_ADDRESSES'] = 'https://cdn.jsdelivr.net/npm/gsap@3.14.2/'"
         self.no(self.broken(how, "look", {"film": "acme-launch", "version": v}), "not_ready")
 
     def test_the_newest_looks_are_kept(self):

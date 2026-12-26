@@ -334,9 +334,9 @@ def _finish(rid, s):
             if min(pct, 99) > far[0] and time.monotonic() - far[1] >= 0.5:
                 far[:] = min(pct, 99), time.monotonic()
                 _write(rid, {**s, "progress": far[0] / 100})
-        args = hfcli.argv("render", ".", "--quality", QUALITY, "--no-best-effort", "--refuse-outside-files", "-o", made)
+        args = hfcli.argv("render", ".", "--quality", QUALITY, "--no-best-effort", "--refuse-outside-files", "-o", made, at=page)
         for _ in range(2):   # (most often a request that dropped, which the next run doesn't meet: `film render` tries twice too)
-            ended, said = _run(args, page, planpage.environment(), until, far_as, rid)
+            ended, said = _run(args, hfcli.start(page), planpage.environment(), until, far_as, rid)
             if not ended:
                 break
         times = hf.timeline(spec)

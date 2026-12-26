@@ -39,7 +39,7 @@ SECTIONS = ("dependencies", "devDependencies")
 PUBLIC = "https://registry.npmjs.org/"
 SPACE = 2 << 30   # what an update wants free: the new packages, npm's own copy of them, and the old ones until the end
 FLAGS = ["--ignore-scripts", "--no-audit", "--no-fund", f"--git={os.devnull}"]
-OURS = ("userconfig", "globalconfig")   # what of npm's settings a program npm itself started still takes from it (see `_env`)
+OURS = ("userconfig", "globalconfig")   # what of npm's settings a program npm itself started still takes from it (see `clean_env`)
 KEEP_ENV = (*OURS, "cache", "registry", "proxy", "https_proxy", "noproxy", "ca", "cafile", "strict_ssl", "offline", "prefer_offline")
 
 
@@ -358,7 +358,7 @@ def later():
 
 
 # ---------- npm, in a room of its own ----------
-def _env():
+def clean_env(node_options=False):
     """This person's environment, without what npm was told on the way here (`npx` hands on the settings of the folder it was run in that
     way, a project's too), and with no program looked for in the project."""
     low = {k.lower(): v for k, v in os.environ.items()}
@@ -371,13 +371,13 @@ def _env():
     for k, v in os.environ.items():
         m = re.match(r"npm_config_(.+)", k, re.I)
         name = m[1].lower().replace("-", "_") if m else ""
-        if k.upper() == "NODE_OPTIONS" or k.lower().startswith("npm_package_") or (m and not name.startswith("//") and name not in (OURS if by_npm else KEEP_ENV)):
+        if (k.upper() == "NODE_OPTIONS" and not node_options) or k.lower().startswith("npm_package_") or (m and not name.startswith("//") and name not in (OURS if by_npm else KEEP_ENV)):
             continue
         if name in OURS and not (os.path.isabs(v) and not any(_within(v, d) for d in theirs)):
             continue
         out[k] = v
     out["PATH"] = os.pathsep.join(p for p in out.get("PATH", "").split(os.pathsep)
-                                  if p and not _within(p, theirs[0]) and not os.path.normpath(p).endswith(os.path.join("node_modules", ".bin")))
+                                  if os.path.isabs(p) and not _within(p, theirs[0]) and not os.path.normpath(p).endswith(os.path.join("node_modules", ".bin")))
     return out
 
 
@@ -388,7 +388,7 @@ def _within(p, d):
 def _run(cmd, cwd, out, wait=None):
     """Run a program; what it prints goes to `out` (None: this terminal). Its exit code."""
     try:
-        return subprocess.run(cmd, cwd=cwd, env=_env(), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT if out else None, timeout=wait).returncode
+        return subprocess.run(cmd, cwd=cwd, env=clean_env(), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT if out else None, timeout=wait).returncode
     except subprocess.TimeoutExpired:
         return 124
     except OSError:
@@ -396,7 +396,7 @@ def _run(cmd, cwd, out, wait=None):
 
 
 def _npm(args, d, out):
-    npm = shutil.which("npm", path=_env()["PATH"])
+    npm = shutil.which("npm", path=clean_env()["PATH"])
     if not npm:
         raise Stopped("npm isn't on this machine. It comes with Node.js: https://nodejs.org/en/download")
     if _run([npm, *args, *FLAGS, "--prefix", d], d, out):
@@ -406,9 +406,9 @@ def _npm(args, d, out):
 
 def _own_registry(d):
     """The registry of this person's own npm settings, as npm says it from the room d, or the public one."""
-    npm = shutil.which("npm", path=_env()["PATH"])
+    npm = shutil.which("npm", path=clean_env()["PATH"])
     try:
-        said = subprocess.run([npm, "config", "get", "registry", "--prefix", d], cwd=d, env=_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60).stdout.strip()
+        said = subprocess.run([npm, "config", "get", "registry", "--prefix", d], cwd=d, env=clean_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60).stdout.strip()
     except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
         return PUBLIC
     return said.rstrip("/") + "/" if re.fullmatch(r"https?://[^\s/]+\S*", said) else PUBLIC

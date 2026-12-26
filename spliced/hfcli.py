@@ -4,9 +4,11 @@ HyperFrames (npm `hyperframes`, Apache-2.0) checks, snapshots and renders HTML f
   - from HYPERFRAMES_CLI when that names a binary (the hosted image, the tests),
   - else a `hyperframes` on the PATH,
   - else `npx --yes hyperframes@<VERSION>`, so every machine runs the same version without installing anything.
-Every run has its telemetry, update check and skill installs switched off.
+Every run has its telemetry, update check and skill installs switched off. Which HyperFrames runs is Spliced's to say, never the
+project's: npx starts in a folder of Spliced's own (START), with no program looked for in the project, and the one it brought then
+goes to the film's folder (hfstart/start.py).
 """
-import glob, os, re, shutil, subprocess
+import glob, os, re, shutil, subprocess, sys
 
 VERSION = "0.10.52"
 CHROME = "158.0.8127.107"   # the Chrome headless shell hyperframes@VERSION pins (its managedChromeVersion): moves with VERSION
@@ -15,26 +17,40 @@ CHROME = "158.0.8127.107"   # the Chrome headless shell hyperframes@VERSION pins
 QUIET = {"HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1", "HYPERFRAMES_SKIP_SKILLS": "1"}
 
 
-def argv(*args):
-    """The command to run `hyperframes <args>`."""
+START = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hfstart")
+
+
+def _found(program):
+    return shutil.which(program, path=env()["PATH"])
+
+
+def argv(*args, at=None):
+    """The command to run `hyperframes <args>` in the folder `at`. It is started in `start(at)`."""
     own = os.environ.get("HYPERFRAMES_CLI")
     if own and os.path.isfile(own) and os.access(own, os.X_OK):
         return [own, *map(str, args)]
-    found = shutil.which("hyperframes")
+    found = _found("hyperframes")
     if found:
         return [found, *map(str, args)]
-    return ["npx", "--yes", f"hyperframes@{VERSION}", *map(str, args)]
+    return ["npx", "--yes", f"--package=hyperframes@{VERSION}", "--", sys.executable, "-I", os.path.join(START, "start.py"),
+            os.path.abspath(at) if at else "", *map(str, args)]
 
 
-def env(base=None):
-    """The environment it runs in: the caller's, with HyperFrames kept quiet."""
-    return {**(os.environ if base is None else base), **QUIET}
+def start(at=None):
+    """The folder argv's command is started in: npx in Spliced's own (START), a HyperFrames of the person's own in the film's."""
+    return START if argv()[0] == "npx" else at
+
+
+def env():
+    """The environment it runs in: this person's, without a project's npm settings and programs, and with HyperFrames kept quiet."""
+    import npmkit
+    return {**npmkit.clean_env(node_options=True), **QUIET}
 
 
 def available():
     """Can HyperFrames run here (its own binary, or npx to fetch it)?"""
     own = os.environ.get("HYPERFRAMES_CLI")
-    return bool(own and os.path.isfile(own)) or bool(shutil.which("hyperframes")) or bool(shutil.which("npx"))
+    return bool(own and os.path.isfile(own)) or bool(_found("hyperframes")) or bool(_found("npx"))
 
 
 def node_major(ask=None):
@@ -89,7 +105,7 @@ def warm(say=print):
     fetches the package the first time) and `hyperframes browser ensure`. Returns True when both went through."""
     for args, what in ((("--version",), f"HyperFrames {VERSION}"), (("browser", "ensure"), "its Chrome")):
         try:
-            r = subprocess.run(argv(*args), env=env(), capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
+            r = subprocess.run(argv(*args), cwd=start(), env=env(), capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError) as e:
             say(f"  {what}: couldn't run ({e})")
             return False

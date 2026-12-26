@@ -121,8 +121,8 @@ def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run, shape
                     f.write(code)
             listed = os.path.join(d, shape + ".json")
             try:
-                r = run(hfcli.argv("snapshot", "--at", ",".join(f"{t:g}" for t in sorted({t for ts in at.values() for t in ts})), "--no-end", "--elements", listed, "--out", os.path.join(d, shape)),
-                        cwd=copy, capture_output=True, text=True, env=hfcli.env(), timeout=timeout)
+                r = run(hfcli.argv("snapshot", "--at", ",".join(f"{t:g}" for t in sorted({t for ts in at.values() for t in ts})), "--no-end", "--elements", listed, "--out", os.path.join(d, shape), at=copy),
+                        cwd=hfcli.start(copy), capture_output=True, text=True, env=hfcli.env(), timeout=timeout)
             except subprocess.TimeoutExpired:
                 raise NoMeasure(f"laying it out in {shape} took longer than {timeout}s and was stopped") from None
             got = _read(listed, at, shape, r)

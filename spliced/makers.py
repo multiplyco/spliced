@@ -147,8 +147,8 @@ def _hf_speech(req, send):
         with open(txt, "w", encoding="utf-8") as f:
             f.write(req["prompt"])
         try:
-            p = subprocess.run(hfcli.argv("tts", "--text-file", txt, "--voice", voice, "--output", wav, "--json"), env=hfcli.env(),
-                               capture_output=True, text=True, timeout=900, cwd=d)
+            p = subprocess.run(hfcli.argv("tts", "--text-file", txt, "--voice", voice, "--output", wav, "--json", at=d), env=hfcli.env(),
+                               capture_output=True, text=True, timeout=900, cwd=hfcli.start(d))
         except (OSError, subprocess.TimeoutExpired) as e:
             raise make.MakeError(f"HyperFrames' speech couldn't run ({type(e).__name__})") from None
         said = {}

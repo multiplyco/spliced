@@ -158,6 +158,13 @@ class Media(unittest.TestCase):
 
 class Inside(unittest.TestCase):
     """paths.inside: a path made from a name that came from outside is held inside the folder it belongs in."""
+    def own_project(self):
+        """A project of its own for a test that writes: other classes copy the fixture while this one runs (parallel.py)."""
+        root = support.project(self)
+        p = mock.patch.multiple(paths, ROOT=root, VIDEOS=os.path.join(root, "videos"), CACHE=os.path.join(root, ".cache"))
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_a_name_stays_in_its_folder(self):
         base = os.path.join(paths.ROOT, "library")
         self.assertEqual(paths.inside(base, "uploads", "a b.png"), os.path.join(paths.ROOT, "library", "uploads", "a b.png"))
@@ -188,33 +195,26 @@ class Inside(unittest.TestCase):
 
     def test_a_file_can_be_added_to_a_hyperframes_film(self):
         import stock
+        self.own_project()
         d = os.path.join(paths.VIDEOS, "acme-hf")
-        os.makedirs(d, exist_ok=True)
-        open(os.path.join(d, "film.json"), "w").write("{}")
-        try:
-            r = stock.add_file("acme-hf", b"x", "Logo.png")
-            self.assertEqual(r["path"], "assets/uploads/logo.png")
-            self.assertTrue(os.path.isfile(os.path.join(d, r["path"])))
-        finally:
-            shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d)
+        with open(os.path.join(d, "film.json"), "w") as f:
+            f.write("{}")
+        r = stock.add_file("acme-hf", b"x", "Logo.png")
+        self.assertEqual(r["path"], "assets/uploads/logo.png")
+        self.assertTrue(os.path.isfile(os.path.join(d, r["path"])))
 
     def test_new_since_you_looked(self):
         import film
+        self.own_project()
         beats = [{"id": "a", "changed": 100.0}, {"id": "b", "changed": 100.0, "status": "wip"}]
-        had = os.path.isdir(film.paths.CACHE)
-        try:
-            self.assertEqual(film.new_scenes("demo", beats), [], "a film never opened has nothing new")
-            film.mark_scenes_seen("demo", {"a": 50, "b": 50})
-            self.assertEqual(film.new_scenes("demo", beats), ["a"])
-            film.mark_scenes_seen("demo", {"a": 200})
-            self.assertEqual(film.new_scenes("demo", beats), [])
-            with self.assertRaises(ValueError):
-                film.mark_scenes_seen("../x", {})
-        finally:
-            if os.path.exists(film._seen_file()):
-                os.remove(film._seen_file())
-            if not had and os.path.isdir(film.paths.CACHE) and not os.listdir(film.paths.CACHE):
-                os.rmdir(film.paths.CACHE)
+        self.assertEqual(film.new_scenes("demo", beats), [], "a film never opened has nothing new")
+        film.mark_scenes_seen("demo", {"a": 50, "b": 50})
+        self.assertEqual(film.new_scenes("demo", beats), ["a"])
+        film.mark_scenes_seen("demo", {"a": 200})
+        self.assertEqual(film.new_scenes("demo", beats), [])
+        with self.assertRaises(ValueError):
+            film.mark_scenes_seen("../x", {})
 
 
 class Layout(unittest.TestCase):

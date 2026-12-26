@@ -388,7 +388,8 @@ _ffmpeg_fallback()
 # it here: a plug-in's own way when one offers it (it may keep a copy of its own first on the PATH), else Homebrew when
 # the Mac has it, else a way that needs no password. The doctor's fix for the same program says the same.
 BREW = sys.platform == "darwin" and bool(shutil.which("brew"))
-WITHOUT_BREW = {"ffmpeg": STATIC_FFMPEG, "ffprobe": STATIC_FFMPEG, "yt-dlp": "uv tool install yt-dlp"}
+WITHOUT_BREW = {"ffmpeg": STATIC_FFMPEG, "ffprobe": STATIC_FFMPEG, "yt-dlp": "uv tool install yt-dlp",
+                "uv": "Install uv (https://docs.astral.sh/uv/getting-started/installation/)"}
 COMES_WITH = {"ffprobe": "ffmpeg"}   # what a person installs to get it
 
 
@@ -408,10 +409,10 @@ def how_to_get(program):
     return how if how[:1].isupper() else f"Run {how} in a terminal"
 
 
-def missing(program, needed_for):
+def missing(program, needed_for, path=None):
     """None when the program is on the PATH, else one sentence: what needs it, and how to get it here, then Retry.
-    needed_for: what the person was doing ("Adding a film from a link")."""
-    if shutil.which(program):
+    needed_for: what the person was doing ("Adding a film from a link"). path: the PATH it would be started with, when that isn't this one's."""
+    if shutil.which(program, path=path):
         return None
     here = "this Mac" if sys.platform == "darwin" else "this computer"
     return f"{needed_for} needs {COMES_WITH.get(program, program)}, which isn't on {here}. {how_to_get(program)}, then Retry."

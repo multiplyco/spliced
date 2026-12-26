@@ -353,6 +353,25 @@ class Jobs(unittest.TestCase):
         self.assertIn("uv tool install yt-dlp", j["error"])
         self.assertTrue(j["error"].endswith("then Retry."), j["error"])
 
+    def test_without_uv_what_was_added_fails_in_one_sentence_and_can_be_retried(self):
+        """No uv on the PATH, or only one inside the project, which Spliced doesn't start: nothing is left "Waiting to start"."""
+        inside = os.path.join(self.root, "bin")
+        os.makedirs(inside)
+        for d in (self.bin, inside):
+            os.symlink(sys.executable, os.path.join(d, "python3"))
+        with open(os.path.join(inside, "uv"), "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(os.path.join(inside, "uv"), 0o755)
+        for path in (self.bin, inside + os.pathsep + self.bin):
+            with self.subTest(path=path):
+                got = json.loads(self.py("a = importer.add(['https://example.com/film'])[0]; b = importer.add_folder('/nowhere/refs'); importer.remove(a['id'])\n"
+                                         "again = importer.add([a['src']])[0]; print(json.dumps([a, importer.load(b['id']), again])); [importer.remove(x['id']) for x in importer.jobs()]", PATH=path))
+                for j, doing in zip(got, ("Adding a film", "Bringing a folder in", "Adding a film")):
+                    self.assertEqual((j["status"], j["activity"]), ("failed", "Failed"))
+                    self.assertTrue(j["error"].startswith(f"{doing} needs uv, which isn't on this"), j["error"])
+                    self.assertIn("https://docs.astral.sh/uv/", j["error"])
+                    self.assertTrue(j["error"].endswith("then Retry."), j["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

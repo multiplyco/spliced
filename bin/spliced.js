@@ -34,6 +34,7 @@ const homely = !process.env.HOME || (real(process.env.HOME) + path.sep).startsWi
 env.PATH = (process.env.PATH || "").split(path.delimiter).filter((d) => path.isAbsolute(d) && !path.normalize(d + path.sep).endsWith(path.join("node_modules", ".bin", path.sep))
   && (homely || !(real(d) + path.sep).startsWith(HERE + path.sep))).join(path.delimiter);
 delete env.VIRTUAL_ENV;
+if (env.npm_config_prefix === path.parse(HERE).root) delete env.npm_config_prefix;   // (connect.py's `npx --prefix /`: said to that npx, not to an npm started later)
 const onPath = (cmd) => !!which(cmd);
 function works(py) {
   const r = spawnSync(py, ["-c", "import sys; sys.exit(sys.version_info < (3, 12))"], { stdio: "ignore", env });

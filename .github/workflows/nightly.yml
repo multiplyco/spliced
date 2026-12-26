@@ -61,15 +61,19 @@ jobs:
       - uses: ./.github/actions/setup
       - run: scripts/check.sh unit
   browser:
-    name: The app in a real browser
+    name: The app in a real browser (${{ matrix.part }} of 4)
     needs: look
     if: ${{ !cancelled() && needs.look.result != 'skipped' && needs.look.outputs.browser != 'no' }}
+    strategy:
+      fail-fast: false   # (a red part doesn't end the others: every part says what it found, and one red part makes the job red)
+      matrix:
+        part: [1, 2, 3, 4]   # (the parts in tests/smoke.py's SECTIONS; tests/test_ci.py holds the two to each other)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: scripts/check.sh browser
+      - run: scripts/check.sh browser:${{ matrix.part }}
   mac-app:
     name: The Mac app
     needs: look

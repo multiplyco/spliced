@@ -1,5 +1,5 @@
 """What GitHub runs, and when: the Mac's jobs only where a Mac can matter, and no required check that never reports."""
-import ast, contextlib, io, json, os, re, shutil, subprocess, sys, tempfile, unittest
+import ast, contextlib, io, json, os, re, shutil, subprocess, sys, tempfile, textwrap, unittest
 
 from support import REPO
 
@@ -177,6 +177,60 @@ class Workflows(unittest.TestCase):
         with open(os.path.join(REPO, "scripts", "check.sh"), encoding="utf-8") as f:
             self.assertIn("\n  PYTHONUNBUFFERED=1 uv run tests/smoke.py ", f.read())
 
+    def test_the_browsers_parts_are_the_whole_of_it(self):
+        with open(os.path.join(REPO, "tests", "smoke.py"), encoding="utf-8") as f:
+            body = ast.parse(f.read()).body
+        listed = next(n.value.elts for n in body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "SECTIONS")
+        listed = [(e.elts[0].id, e.elts[1].value) for e in listed]
+        self.assertEqual(len(listed), len({n for n, _ in listed}), "no section twice")
+        # Whatever checks something, by any name and with any arguments, is on the list or used by what is
+        uses = {n.name: {x.id for x in ast.walk(n) if isinstance(x, ast.Name)} for n in body if isinstance(n, ast.FunctionDef)}
+        reached, todo = set(), [n for n, _ in listed]
+        while todo:
+            n = todo.pop()
+            if n not in reached:
+                reached.add(n)
+                todo += uses[n] & set(uses)
+        self.assertEqual({n for n in uses if "check" in uses[n]} - reached, set(), "every section is on the list")
+        browser = jobs(workflow("nightly.yml"))["browser"]
+        parts = sorted({p for _, p in listed})
+        self.assertEqual(json.loads(re.search(r"(?m)^        part: (\[.+?\])", browser).group(1)), parts, "every part has its machine")
+        self.assertIn(f"    name: The app in a real browser (${{{{ matrix.part }}}} of {len(parts)})\n", browser)
+        self.assertIn("      - run: scripts/check.sh browser:${{ matrix.part }}\n", browser)
+        self.assertIn("      fail-fast: false ", browser)
+        self.assertNotIn("continue-on-error", browser, "a red part makes the job red")
+        with open(os.path.join(REPO, "scripts", "check.sh"), encoding="utf-8") as f:
+            self.assertRegex(f.read(), r'(?s)smoke\.py \$\{1:\+--part "\$1"\} .+browser:\*\) browser "\$\{p#\*:\}" ;;', "the part it is given reaches the suite")
+
+    def test_the_browser_suite_runs_every_section_of_a_part(self):
+        """tests/smoke.py's own main(), with stand-ins for the browser, the server and what each section does: which ones ran."""
+        code = textwrap.dedent("""
+            import json, sys, types
+            from unittest import mock
+            sys.modules["playwright"], sys.modules["playwright.sync_api"] = types.ModuleType("playwright"), mock.MagicMock()
+            sys.path.insert(0, "tests")
+            import smoke
+            listed, ran = [[f.__name__, n] for f, n in smoke.SECTIONS], []
+            smoke.own_browser, smoke.subprocess, smoke.get = mock.MagicMock(), mock.MagicMock(), lambda url: {"root": ""}
+            red, sys.argv = sys.argv[1], ["smoke.py", *sys.argv[2:]]
+            smoke.SECTIONS = [((lambda *a, name=n_: (ran.append(name), smoke.check(name, name != red))), n) for n_, n in listed]
+            try:
+                smoke.main()
+            except SystemExit as e:
+                print(json.dumps([listed, ran, e.code]))
+        """)
+
+        def run(*args, red="-"):
+            p = subprocess.run([sys.executable, "-c", code, red, *args], cwd=REPO, capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            return json.loads(p.stdout.splitlines()[-1])
+        listed, ran, ended = run()
+        self.assertEqual((ran, ended), ([n for n, _ in listed], 0), "with no part named, all of them in order")
+        for part in sorted({n for _, n in listed}):
+            mine = [n for n, k in listed if k == part]
+            self.assertEqual(run("--part", str(part))[1:], [mine, 0], f"part {part}")
+            self.assertEqual(run("--part", str(part), red=mine[-1])[1:], [mine, 1], f"part {part}, red")
+
     def test_a_label_runs_what_it_names(self):
         for n, labels in (("nightly.yml", ["run-browser", "run-mac", "run-all"]), ("codeql.yml", ["run-codeql", "run-all"]), ("codeql-swift.yml", ["run-swift", "run-all"])):
             with self.subTest(n):
@@ -209,7 +263,8 @@ class Workflows(unittest.TestCase):
                 text = workflow(n)
                 self.assertTrue(text.startswith(f"name: {name}\n"), "the name the script is given (GITHUB_WORKFLOW)")
                 every = jobs(text)
-                said = {job: re.search(r"(?m)^    name: (.+)$", every[job]).group(1) for job in every if job != "tell"}
+                # (a job in parts has one result, and one name in the issue: what comes before "(1 of 4)")
+                said = {job: re.search(r"(?m)^    name: (.+?)(?: \(\$\{\{ matrix\.part \}\} of \d\))?$", every[job]).group(1) for job in every if job != "tell"}
                 if n == "codeql.yml":   # (one job for three languages: GitHub gives one result for them)
                     self.assertEqual((list(said), "[actions, javascript-typescript, python]" in text), (["analyze"], True))
                 else:

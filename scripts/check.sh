@@ -4,7 +4,8 @@
 #   scripts/check.sh [unit] [browser] [mac]      (no part named: unit and browser; --browser and --mac work too)
 # unit     the app's JavaScript parses, every Python file compiles on the oldest Python Spliced promises, the unit tests on it (four
 #          classes at a time, tests/parallel.py), and that Spliced installs and runs: with uv, with `spliced setup`, and through npx.
-# browser  the app in a real browser: Playwright's own Chromium, headless, never yours.
+# browser  the app in a real browser: Playwright's own Chromium, headless, never yours. browser:2 is only its second part (SECTIONS in
+#          tests/smoke.py says what is in which): GitHub runs the parts at once, each on a machine of its own. The evidence is all of it.
 # mac      on a Mac with Xcode's tools: how files are written there, which folders its app opens, and the Mac app builds and
 #          its engine runs on its own. Opens no window.
 # Needs uv, Node.js and ffmpeg. What it installs goes into a temporary folder, removed at the end; your own Spliced is left alone.
@@ -15,7 +16,7 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 parts=""
-for a in "$@"; do case "$a" in unit|browser|mac) parts="$parts $a" ;; --browser|--mac) parts="$parts ${a#--}" ;; *) echo "usage: $0 [unit] [browser] [mac]" >&2; exit 2 ;; esac; done
+for a in "$@"; do case "$a" in unit|browser|browser:[1-9]|mac) parts="$parts $a" ;; --browser|--mac) parts="$parts ${a#--}" ;; *) echo "usage: $0 [unit] [browser] [mac]" >&2; exit 2 ;; esac; done
 [ -n "$parts" ] || parts=" unit browser"
 if [ "$parts" = " mac" ]; then tools="uv"; else tools="uv node npm ffmpeg ffprobe"; fi
 for t in $tools; do command -v "$t" >/dev/null || { echo "$t isn't on PATH, and this needs it" >&2; exit 1; }; done
@@ -96,7 +97,7 @@ unit() {
 browser() {
   step "the app in a real browser"
   uv run -q --no-project --with playwright python -m playwright install chromium
-  PYTHONUNBUFFERED=1 uv run tests/smoke.py   # (each line as it comes, also into a file)
+  PYTHONUNBUFFERED=1 uv run tests/smoke.py ${1:+--part "$1"}   # (each line as it comes, also into a file)
 }
 mac() {
   [ "$(uname)" = Darwin ] || { echo "The mac part runs on a Mac" >&2; return 1; }
@@ -119,7 +120,7 @@ mac() {
   cd "$ROOT"
 }
 
-for p in $parts; do "$p"; done
+for p in $parts; do case "$p" in browser:*) browser "${p#*:}" ;; *) "$p" ;; esac; done
 printf '\nscripts/check.sh: passed:%s on %s, %s file(s) changed or untracked\n' "$parts" "$(git rev-parse --short HEAD)" "$(git status --porcelain --untracked-files=all | grep -c . || true)"
 if [ -n "$MAIN" ]; then
   short="$(git rev-parse --short "$MAIN")"

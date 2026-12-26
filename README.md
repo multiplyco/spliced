@@ -324,6 +324,8 @@ whether that commit has the current `main` in it. GitHub runs the same script, i
 | Every Monday, on `main` | CodeQL for the Swift, when `mac/` changed since its last green scan |
 | A label on a pull request | `run-browser`, `run-mac`, `run-codeql` or `run-swift` runs that part, `run-all` runs them all. Take it off and put it on again to run it once more |
 
+- **The browser in parts.** On request and at night the browser's checks run in four parts at once, each on a machine of its own
+  (`scripts/check.sh browser:2` runs the second). One red part makes it red. `scripts/check.sh browser` is all of them, one after the other.
 - **On request.** Only people with triage rights on this repository, or more, can put on a `run-*` label. Without one: Actions,
   the workflow, Run workflow, with a branch.
 - **What waits for the night.** On our own pull requests GitHub doesn't open the browser, scan the code, or try the engine's

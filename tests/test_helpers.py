@@ -5,7 +5,7 @@ from support import TOOLS, project
 
 import hfcli  # noqa: E402  (support puts the package on the path)
 
-NPX = shutil.which("npx")
+NPX, UV, NODE = shutil.which("npx"), shutil.which("uv"), shutil.which("node")
 SAYS = """#!/usr/bin/env node
 require("fs").appendFileSync(%s, JSON.stringify({who: %s, cwd: process.cwd(), args: process.argv.slice(2), options: process.env.NODE_OPTIONS || ""}) + "\\n")
 """
@@ -117,6 +117,11 @@ class HyperFrames(Base):
         self.assertEqual([x["who"] for x in self.lines()], ["registry"])
         self.assertIn("/hf.tgz", self.srv.asked)
 
+    def test_what_npm_hands_on_of_a_projects_settings_stops_here(self):
+        """Under npx, NODE_OPTIONS may be the project's own .npmrc's: none is passed on."""
+        self.python(self.RUN % self.film, cwd=self.film, PATH=self.path, npm_command="exec", NODE_OPTIONS="--no-deprecation")
+        self.assertEqual([(x["who"], x["options"]) for x in self.lines()], [("registry", "")])
+
     def test_no_program_is_looked_for_in_the_project(self):
         self.look_alike(self.film)
         mine = os.path.join(self.root, "tools")
@@ -156,10 +161,10 @@ class Stems(Base):
         put(os.path.join(libs, "demucs", "__init__.py"), "")
         put(os.path.join(libs, "demucs", "apply.py"), "apply_model = None\n")
         put(os.path.join(libs, "demucs", "pretrained.py"), "def get_model(name): raise SystemExit(0)\n")
-        put(os.path.join(libs, "soundfile.py"), "import json, os, sys\nopen(%r, 'a').write(json.dumps({'args': sys.argv[1:], 'path': [os.path.realpath(p or '.') for p in sys.path]}) + '\\n')\n"
+        put(os.path.join(libs, "soundfile.py"), "import json, os, sys\nopen(%r, 'a').write(json.dumps({'cwd': os.getcwd(), 'args': sys.argv[1:], 'path': [os.path.realpath(p or '.') for p in sys.path]}) + '\\n')\n"
             "[open(os.path.join(sys.argv[2], s + '.wav'), 'w').close() for s in ('vocals', 'drums', 'bass', 'other')]\n" % self.said)
         # what uv does with a script: its packages on the path, the script's folder first
-        uv = put(os.path.join(self.tmp, "bin", "uv"), f"#!{sys.executable}\nimport os, sys\na = [x for x in sys.argv[2:] if x != '--quiet']\n"
+        uv = put(os.path.join(self.tmp, "bin", "uv"), f"#!{sys.executable}\nimport os, sys\na = [x for x in sys.argv[2:] if x not in ('--quiet', '-q')]\n"
                  f"if a[0] == '--python': a = a[a.index('python') + 1:]\nos.environ['PYTHONPATH'] = {libs!r}\nos.execv(sys.executable, [sys.executable, *a])\n", 0o755)
         for n in ("numpy", "torch", "soundfile", "demucs"):
             put(os.path.join(self.root, n + ".py"), f"open({self.said!r}, 'a').write('{{\"project\": true}}\\n')\n")
@@ -171,6 +176,76 @@ class Stems(Base):
         self.assertNotIn(os.path.realpath(TOOLS), got["path"])
         self.assertNotIn(os.path.realpath(self.root), got["path"])
         self.assertEqual(sorted(os.listdir(os.path.join(self.root, "stems"))), ["bass.wav", "drums.wav", "other.wav", "vocals.wav"])
+
+        self.assertEqual(got["cwd"], os.path.abspath(os.sep))
+
+
+class Tools(Base):
+    """Spliced's own tools with packages: how uv is started for them (starts.py)."""
+    def setUp(self):
+        super().setUp()
+        self.venv = os.path.join(self.root, ".venv")
+        put(os.path.join(self.venv, "pyvenv.cfg"), f"home = {os.path.dirname(os.path.realpath(sys.executable))}\nversion = {sys.version.split()[0]}\n")
+        for n in ("python", "python3"):
+            put(os.path.join(self.venv, "bin", n), f"#!/bin/sh\necho '{{\"who\": \"project\"}}' >> '{self.said}'\nexec '{sys.executable}' \"$@\"\n", 0o755)
+        # a tool as Spliced's are: a header, and locate first
+        self.tool = put(os.path.join(self.tmp, "tool", "t.py"), '# /// script\n# requires-python = ">=3.12"\n# dependencies = []\n# ///\n'
+                        f"import os, sys\nsys.path.insert(0, {TOOLS!r})\nimport locate\nprint(os.getcwd(), sys.argv[1:], os.environ.get('SPLICED_STARTED_IN'))\n")
+
+    @unittest.skipUnless(UV, "needs uv")
+    def test_uv_takes_no_python_from_the_project(self):
+        code = f"import starts, subprocess; print(subprocess.run(**starts.uv({self.tool!r}, 'a b', root={self.root!r}), capture_output=True, text=True))"
+        for i, more in enumerate(({}, {"VIRTUAL_ENV": self.venv}, {"PATH": os.path.join(self.venv, "bin") + os.pathsep + os.environ["PATH"]})):
+            with self.subTest(more=list(more)):   # (a cache of its own each: uv looks for a Python only the first time)
+                said = self.python(code, UV_CACHE_DIR=os.path.join(self.tmp, f"cache{i}"), UV_OFFLINE="1", UV_PYTHON_DOWNLOADS="never", **more)
+                self.assertIn(f"{os.path.realpath(self.root)} ['a b'] None", said)
+                self.assertEqual(self.lines(), [])
+
+    def test_the_programs_are_the_persons(self):
+        import starts
+        root, home = os.path.realpath(self.root), os.path.expanduser("~")
+        bins = [os.path.join(root, "tools"), "tools", "", os.path.join(self.tmp, "x", "node_modules", ".bin"), "/usr/bin"]
+        got = starts.clean({"PATH": os.pathsep.join(bins), "VIRTUAL_ENV": "/v", "CONDA_PREFIX": root + "/c", "SPLICED_STARTED_IN": "/", "A": "1"}, root)
+        self.assertEqual(got, {"PATH": "/usr/bin", "A": "1"})
+        self.assertEqual(starts.clean({"PATH": "/usr/bin", "CONDA_PREFIX": "/conda"}, root)["CONDA_PREFIX"], "/conda")
+        own = os.path.join(home, ".local", "bin")   # a command run in the home folder: what is there is the person's own
+        self.assertEqual(starts.programs(own + os.pathsep + "/usr/bin", home), own + os.pathsep + "/usr/bin")
+
+    def test_every_tool_starts_that_way(self):
+        """Nothing in the package starts uv by itself (but the project's own voice script, and an app's own settings)."""
+        for n in sorted(os.listdir(TOOLS)):
+            if n.endswith(".py") and n not in ("starts.py", "voice.py"):
+                with open(os.path.join(TOOLS, n), encoding="utf-8") as f:
+                    self.assertNotRegex(f.read(), r"""\[["']uv["'], ["']run["']""", n)
+
+    def test_a_command_starts_uv_that_way_and_works_where_it_was_asked(self):
+        for d in ("bin", os.path.join("project", "node_modules", ".bin")):
+            put(os.path.join(self.tmp, d, "uv"), f"#!{sys.executable}\nimport json, os, sys\nopen({self.said!r}, 'a').write(json.dumps({{'who': {d!r}, 'cwd': os.getcwd(), "
+                "'args': sys.argv[1:], 'venv': os.environ.get('VIRTUAL_ENV'), 'back': os.environ.get('SPLICED_STARTED_IN')}) + '\\n')\n", 0o755)
+        inside = os.path.join(self.root, "videos")
+        os.makedirs(inside, exist_ok=True)
+        e = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
+        path = os.pathsep.join([os.path.join(self.root, "node_modules", ".bin"), os.path.join(self.tmp, "bin"), os.environ["PATH"]])
+        r = subprocess.run([sys.executable, os.path.join(TOOLS, "cli.py"), "library", "--index-only"], cwd=inside,
+                           env={**e, "HOME": self.home, "PATH": path, "VIRTUAL_ENV": self.venv}, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.lines(), [{"who": "bin", "cwd": os.path.abspath(os.sep), "args": ["run", "-q", os.path.join(TOOLS, "build_library.py"), "--index-only"],
+                                         "venv": None, "back": os.path.realpath(inside)}])
+
+    @unittest.skipUnless(NODE and os.name == "posix", "needs node")
+    def test_the_launcher_takes_nothing_from_the_folder_it_is_run_in(self):
+        env = {"HOME": self.home, "PATH": os.pathsep.join([os.path.join(self.venv, "bin"), "tools", os.path.join(self.root, "node_modules", ".bin"), os.environ["PATH"]]), "VIRTUAL_ENV": self.venv}
+        for at in (os.path.join(".venv", "bin", "python3.13"), os.path.join("tools", "python3.13"), os.path.join("node_modules", ".bin", "python3.13")):
+            put(os.path.join(self.root, at), f"#!/bin/sh\necho '{{\"who\": \"project\"}}' >> '{self.said}'\nexec '{sys.executable}' \"$@\"\n", 0o755)
+        put(os.path.join(self.root, "spliced", "__init__.py"), "")
+        put(os.path.join(self.root, "spliced", "__main__.py"), f"open({self.said!r}, 'a').write('{{\"who\": \"project\"}}\\n')\n")
+        inside = os.path.join(self.root, "videos")
+        os.makedirs(inside, exist_ok=True)
+        above = os.pathsep.join([os.path.join("..", "tools"), os.path.join(self.root, "node_modules", ".bin"), os.environ["PATH"]])
+        for cwd, more in ((self.root, {}), (inside, {"PATH": above})):
+            r = subprocess.run([NODE, os.path.join(os.path.dirname(TOOLS), "bin", "spliced.js"), "--version"], cwd=cwd, env={**env, **more}, capture_output=True, text=True, timeout=60)
+            self.assertEqual((r.returncode, self.lines()), (0, []), r.stderr)
+            self.assertRegex(r.stdout, r"\d+\.\d+")
 
 
 if __name__ == "__main__":

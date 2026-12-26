@@ -33,7 +33,7 @@ import numpy as np
 warnings.filterwarnings("ignore")
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
-import paths  # noqa: E402
+import paths, starts  # noqa: E402
 import film  # noqa: E402  (stdlib only at import time)
 
 ROOT = paths.ROOT
@@ -297,7 +297,7 @@ def separate(wav, outdir):
     if all(os.path.exists(p) for p in stems.values()):
         return stems
     with tempfile.TemporaryDirectory() as td:
-        r = subprocess.run(["uv", "run", "--quiet", os.path.join(TOOLS, "stems.py"), os.path.abspath(wav), td],
+        r = subprocess.run(**starts.uv(os.path.join(TOOLS, "stems.py"), os.path.abspath(wav), td, root=paths.ROOT),
                            capture_output=True, text=True)
         made = {s: os.path.join(td, f"{s}.wav") for s in stems}
         if r.returncode or not all(os.path.exists(p) for p in made.values()):

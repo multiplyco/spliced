@@ -19,7 +19,7 @@ Standard library only.
 import contextlib, datetime, hashlib, json, os, re, secrets, shlex, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import kit, paths, writefile
+import kit, paths, starts, writefile
 
 # When the update happens. "ask": the app offers it, once per project after a Spliced that brings something. "open": by itself, when the
 # project is opened. "hold": as "ask", and Remotion films don't render until it is answered.
@@ -360,7 +360,7 @@ def later():
 # ---------- npm, in a room of its own ----------
 def clean_env(node_options=False):
     """This person's environment, without what npm was told on the way here (`npx` hands on the settings of the folder it was run in that
-    way, a project's too), and with no program looked for in the project."""
+    way, a project's too), and with no program looked for in the project. `node_options`: the person's own NODE_OPTIONS stay (npm's don't)."""
     low = {k.lower(): v for k, v in os.environ.items()}
     by_npm = any(k in low for k in ("npm_execpath", "npm_command", "npm_lifecycle_event"))
     theirs, home = [os.path.realpath(paths.ROOT)], os.path.realpath(os.path.expanduser("~"))
@@ -371,14 +371,12 @@ def clean_env(node_options=False):
     for k, v in os.environ.items():
         m = re.match(r"npm_config_(.+)", k, re.I)
         name = m[1].lower().replace("-", "_") if m else ""
-        if (k.upper() == "NODE_OPTIONS" and not node_options) or k.lower().startswith("npm_package_") or (m and not name.startswith("//") and name not in (OURS if by_npm else KEEP_ENV)):
+        if (k.upper() == "NODE_OPTIONS" and (by_npm or not node_options)) or k.lower().startswith("npm_package_") or (m and not name.startswith("//") and name not in (OURS if by_npm else KEEP_ENV)):
             continue
         if name in OURS and not (os.path.isabs(v) and not any(_within(v, d) for d in theirs)):
             continue
         out[k] = v
-    out["PATH"] = os.pathsep.join(p for p in out.get("PATH", "").split(os.pathsep)
-                                  if os.path.isabs(p) and not _within(p, theirs[0]) and not os.path.normpath(p).endswith(os.path.join("node_modules", ".bin")))
-    return out
+    return starts.clean(out, theirs[0])
 
 
 def _within(p, d):

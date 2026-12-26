@@ -27,7 +27,7 @@ waits for the person's own AI; with `claude` it costs a headless Claude session 
 """
 import calendar, contextlib, datetime as dt, json, os, re, signal, subprocess, sys, threading, time, secrets
 
-import hosted, paths, runners
+import hosted, paths, runners, starts
 
 ROOT = paths.ROOT
 JOBS = paths.JOBS
@@ -135,7 +135,7 @@ def ensure_worker():
         return
     os.makedirs(JOBS, exist_ok=True)
     log = paths.adding(os.path.join(JOBS, "worker.log"))
-    subprocess.Popen(["uv", "run", "-q", os.path.abspath(__file__), "worker"], cwd=ROOT, stdout=log, stderr=log,
+    subprocess.Popen(**starts.uv(__file__, "worker", root=ROOT, at=ROOT), stdout=log, stderr=log,
                      stdin=subprocess.DEVNULL, start_new_session=True)
 
 
@@ -369,8 +369,8 @@ def note(j, line, activity=None):
 
 
 def run(j, cmd, step):
-    """Run a step's command in its own process group (so cancel can stop it), keeping the tail of its output."""
-    p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    """Run a step's tool (`cmd`: its script and arguments) in its own process group (so cancel can stop it), keeping the tail of its output."""
+    p = subprocess.Popen(**starts.uv(*cmd, root=ROOT, at=ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     j["pid"], j["began"] = p.pid, began(p.pid)
     out = []
     with watched(j, p):
@@ -753,7 +753,7 @@ def work(j):
 
     def download():
         note(j, f"Downloading {src}", "Downloading")
-        cmd = ["uv", "run", "-q", paths.tool("add_reference"), "add", src, "--no-analyze"]
+        cmd = [paths.tool("add_reference"), "add", src, "--no-analyze"]
         if j.get("slug"):
             cmd += ["--slug", j["slug"]]
         if j.get("from"):
@@ -775,11 +775,11 @@ def work(j):
             return
         r = row_for(src) or next((x for x in [l.split("\t") for l in open(TSV).read().splitlines()[1:]] if x[0] == j["film"]), None)
         note(j, "Finding shots, tempo and contact sheets", "Finding shots and tempo")
-        run(j, ["uv", "run", "-q", paths.tool("analyze_reference"), "analyze", os.path.join(ROOT, r[1]), j["film"]], "analyse")
+        run(j, [paths.tool("analyze_reference"), "analyze", os.path.join(ROOT, r[1]), j["film"]], "analyse")
 
     def library():
         note(j, "Building the library", "Adding it to the library")
-        run(j, ["uv", "run", "-q", paths.tool("build_library")], "library")
+        run(j, [paths.tool("build_library")], "library")
         bd = os.path.join(ROOT, "library", "references", j["film"], "breakdown.json")
         if os.path.exists(bd):
             j["scenes"] = len(json.load(open(bd)).get("scenes", []))

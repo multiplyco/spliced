@@ -257,7 +257,7 @@ class Jobs(unittest.TestCase):
         heard = ("j['status'] = 'running'; importer.save(j); importer.GRACE = 0.5; ran = []; real = importer.subprocess.Popen\n"
                  "def start(*a, **k):\n  p = real(*a, **k)\n  if k.get('start_new_session'): ran.append(p)\n  return p\nimporter.subprocess.Popen = start\n"
                  "note = importer.note\ndef hear(j, *a): note(j, *a); importer.cancel(j['id'])\nimporter.note = hear\n")
-        for call, says in (("importer.agent(j, 'p')", "InterruptedError"), ("importer.run(j, ['claude'], 'download')", "RuntimeError")):
+        for call, says in (("importer.agent(j, 'p')", "InterruptedError"), ("importer.starts.uv = lambda *a, **k: {'args': ['claude']}; importer.run(j, ['tool'], 'download')", "RuntimeError")):
             with self.subTest(call):
                 out = self.py(self.SEED + heard + self.GONE + f"try: {call}\nexcept Exception as e: print(type(e).__name__, ran[0].returncode, gone(ran[0].pid), importer.load(j['id'])['status'])",
                               SPLICED_RUNNER="claude")

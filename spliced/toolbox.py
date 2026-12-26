@@ -113,10 +113,10 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "runners.py", "limits.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py", "webget.py", "website.py", "reshape.py", "hfshapes.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "starts.py", "runners.py", "limits.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py", "webget.py", "website.py", "reshape.py", "hfshapes.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
-import paths
+import paths, starts
 import toolbox_state as ts
 import film
 import hand
@@ -183,9 +183,9 @@ def sound_map(slug, separate=False, force=False):
         return quiet
     lock = SOUND_LOCKS.setdefault(slug, threading.Lock())
     with lock:
-        cmd = ["uv", "run", "--quiet", paths.tool("sound"), "analyze", slug] + (["--separate"] if separate else []) + (["--force"] if force else [])
+        cmd = starts.uv(paths.tool("sound"), "analyze", slug, *(["--separate"] if separate else []), *(["--force"] if force else []), root=ROOT, at=ROOT)
         try:
-            r = __import__("subprocess").run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1800)
+            r = __import__("subprocess").run(**cmd, capture_output=True, text=True, timeout=1800)
         except FileNotFoundError:
             raise RuntimeError(f"it needs uv, which isn't on this computer. {paths.CLI} doctor says how to get it") from None
         except __import__("subprocess").TimeoutExpired:
@@ -2017,7 +2017,7 @@ if __name__ == "__main__":
     plugins.warn()      # a plug-in that couldn't be loaded, in one sentence
     if library_is_stale():  # a fresh clone, a pull that brought breakdowns, or a breakdown edited while we were down
         print("Spliced: building the library index...", flush=True)
-        r = subprocess.run(["uv", "run", "-q", paths.tool("build_library"), "--index-only"], capture_output=True, text=True)
+        r = subprocess.run(**starts.uv(paths.tool("build_library"), "--index-only", root=ROOT), capture_output=True, text=True)
         if not os.path.exists(DATA_JS):
             sys.exit("Spliced: couldn't build the library index (spliced library):\n" + (r.stdout + r.stderr).strip()[-1500:])
         if r.returncode:

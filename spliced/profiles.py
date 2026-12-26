@@ -80,7 +80,7 @@ its first profile, once, and leaves both files where they were.
 import argparse, datetime as dt, json, os, re, shutil, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import paths
+import paths, starts
 import plugins
 
 LOCAL = paths.PROFILE_DIR   # this folder's own profiles/: the store, except in a worktree (store())
@@ -825,7 +825,7 @@ def _digest_cmd(slug, fetch=False, force=False):
         raise ValueError(f"there's no profile called {slug}")
     if not shutil.which("uv"):
         raise ValueError("digesting a profile's sources needs uv: https://docs.astral.sh/uv/getting-started/installation/")
-    return ["uv", "run", "-q", paths.tool("digest"), name, *(["--fetch"] if fetch else []), *(["--force"] if force else [])]
+    return starts.uv(paths.tool("digest"), name, *(["--fetch"] if fetch else []), *(["--force"] if force else []), root=paths.ROOT, at=paths.ROOT)
 
 
 def digest(slug, fetch=False, force=False, quiet=False):
@@ -833,7 +833,7 @@ def digest(slug, fetch=False, force=False, quiet=False):
     what changed is redone; --fetch is the one time it goes online. Returns the command's exit code."""
     get(slug)
     import subprocess
-    r = subprocess.run(_digest_cmd(slug, fetch, force), cwd=paths.ROOT, capture_output=quiet, text=True, timeout=3600)
+    r = subprocess.run(**_digest_cmd(slug, fetch, force), capture_output=quiet, text=True, timeout=3600)
     return r.returncode
 
 
@@ -854,7 +854,7 @@ def digest_later(slug):
     except (OSError, ImportError):
         pass
     try:
-        subprocess.Popen(_digest_cmd(slug), cwd=paths.ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        subprocess.Popen(**_digest_cmd(slug), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except (OSError, ValueError):
         pass
 

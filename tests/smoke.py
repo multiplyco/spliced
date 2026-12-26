@@ -5127,8 +5127,6 @@ def main():
             for section, n in SECTIONS:
                 if part in (None, str(n)):
                     section(browser, tmp, env)
-            if part == "3":
-                check("red on purpose, for one run", False)
             browser.close()
     finally:
         server.terminate()

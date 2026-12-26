@@ -87,16 +87,16 @@ class Launcher(unittest.TestCase):
     def test_a_python_that_is_too_old_is_passed_over_for_uv(self):
         for name in ("python3.10", "python3.11", "python3.12", "python3"):
             self.python(name, MINOR - 1)
-        self.put("uv", 'echo "uv $*"\n')
-        self.assertEqual(self.run_it().stdout, f"uv run --no-project --python >={LEAST} -- python -m spliced film list\n")
+        self.put("uv", 'echo "uv $* from $(pwd) for $SPLICED_STARTED_IN"\n')
+        self.assertEqual(self.run_it().stdout, f"uv run --no-project --python >={LEAST} -- python -P -m spliced film list from / for {os.getcwd()}\n")
 
     def test_the_oldest_promised_is_used(self):
         self.python("python" + LEAST, MINOR)
-        self.assertEqual(self.run_it().stdout, f"python{LEAST} -m spliced film list\n")
+        self.assertEqual(self.run_it().stdout, f"python{LEAST} -P -m spliced film list\n")
 
     def test_a_macs_plain_python3_counts_unless_it_is_apples_own(self):
         self.python("python3", MINOR)   # (as pyenv and conda put it there)
-        self.assertEqual(self.run_it(AS_MAC="1").stdout, "python3 -m spliced film list\n")
+        self.assertEqual(self.run_it(AS_MAC="1").stdout, "python3 -P -m spliced film list\n")
         self.assertIn("install uv", self.run_it(AS_MAC="1", APPLES="1").stderr)   # (that one would open an installer)
         self.python("python3", MINOR - 1)
         self.assertIn("install uv", self.run_it(AS_MAC="1").stderr)
@@ -115,7 +115,7 @@ class Launcher(unittest.TestCase):
                 self.assertEqual(r.stdout, "")
                 self.assertIn("install uv", r.stderr)
         os.chmod(first, 0o644)
-        self.assertEqual(self.run_it(**both).stdout, "python3 -m spliced film list\n")   # the next one is the person's own
+        self.assertEqual(self.run_it(**both).stdout, "python3 -P -m spliced film list\n")   # the next one is the person's own
 
     def test_so_it_does_in_the_mac_app(self):
         app = os.path.join(self.d, "app", "bin", "spliced")
@@ -129,7 +129,7 @@ class Launcher(unittest.TestCase):
             os.makedirs(os.path.join(self.d, "tools"), exist_ok=True)
             os.symlink(shutil.which(tool), os.path.join(self.d, "tools", tool))
         self.python("python3", MINOR)
-        self.assertEqual(run().stdout, "python3 -m spliced film list\n")
+        self.assertEqual(run().stdout, "python3 -P -m spliced film list\n")
         self.put("readlink", 'case "$2" in */python3) echo /usr/bin/python3;; *) echo "$2";; esac\n')
         self.assertIn("Spliced needs Python", run().stderr)
 

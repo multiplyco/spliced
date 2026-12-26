@@ -40,6 +40,14 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Films and stems run with the tools Spliced names
+2026-12-26
+*Checks, looks, renders and stems use the packages Spliced asks for, whatever a project's folders hold.*
+
+A film made with HyperFrames is checked, looked at and rendered with the HyperFrames version this Spliced was tested with, and a song is split into stems with Demucs in an environment of its own. A copy of either in the project or in a film's folder is not used, and neither are the npm settings there. If you installed HyperFrames yourself for your whole computer, or point `HYPERFRAMES_CLI` at a copy, that one is still used, as before.
+
+Spliced's own tools now use the programs installed on your computer, not ones inside a project. If you have `ffmpeg`, `yt-dlp` or `uv` only in a project's own Python environment, install it for the whole computer: `spliced doctor` says how.
+
 ## Background imports load only your own Claude Code settings
 2026-12-25
 *An import read by a background session no longer loads the settings, hooks, skills or servers a project brings.*

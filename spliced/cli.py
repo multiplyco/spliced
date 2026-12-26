@@ -19,7 +19,7 @@ import json, os, re, shlex, shutil, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import locate, writefile  # noqa: E402
+import locate, starts, writefile  # noqa: E402
 
 # command -> (the tool's file, what it is for). The order is the order of the help.
 COMMANDS = {
@@ -645,7 +645,14 @@ def main():
     script = os.path.join(HERE, COMMANDS[name][0]) if name in COMMANDS else added[name]["script"]
     env = os.environ if name in COMMANDS else __import__("plugins").command_env()
     # a tool with its own packages (its `# /// script` header) runs in its own uv environment; the rest run as they are
-    argv = ["uv", "run", "-q", script, *a[1:]] if is_uv_script(script) else [sys.executable, script, *a[1:]]
+    root = project or os.getcwd()
+    argv, env = [sys.executable, script, *a[1:]], starts.clean(env, root)
+    if is_uv_script(script):
+        how = starts.uv(script, *a[1:], root=root, env=env)
+        argv = how["args"]
+        if name in COMMANDS:   # (a plug-in's own script may not know the way back: it starts where it was asked for)
+            env = how["env"]
+            os.chdir(how["cwd"])
     sys.stdout.flush()
     try:
         os.execvpe(argv[0], argv, env)

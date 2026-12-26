@@ -22,15 +22,21 @@ if (process.env.npm_command === "exec") {
 
 function real(p) { try { return fs.realpathSync(p); } catch { return p; } }
 function which(cmd) {
-  for (const d of (process.env.PATH || "").split(path.delimiter)) {
+  for (const d of (env.PATH || "").split(path.delimiter)) {
     const p = path.join(d, cmd);
     try { if (fs.statSync(p).isFile()) { fs.accessSync(p, fs.constants.X_OK); return p; } } catch { /* not here, or not one that runs */ }
   }
   return null;
 }
+// A Python and uv are looked for on the person's own PATH: not in the folder this runs in, nor in what npm put first
+const HERE = real(process.cwd());
+const homely = !process.env.HOME || (real(process.env.HOME) + path.sep).startsWith(HERE.endsWith(path.sep) ? HERE : HERE + path.sep);
+env.PATH = (process.env.PATH || "").split(path.delimiter).filter((d) => path.isAbsolute(d) && !path.normalize(d + path.sep).endsWith(path.join("node_modules", ".bin", path.sep))
+  && (homely || !(real(d) + path.sep).startsWith(HERE + path.sep))).join(path.delimiter);
+delete env.VIRTUAL_ENV;
 const onPath = (cmd) => !!which(cmd);
 function works(py) {
-  const r = spawnSync(py, ["-c", "import sys; sys.exit(sys.version_info < (3, 12))"], { stdio: "ignore" });
+  const r = spawnSync(py, ["-c", "import sys; sys.exit(sys.version_info < (3, 12))"], { stdio: "ignore", env });
   return r.status === 0;
 }
 
@@ -40,14 +46,19 @@ const APPLE = "/usr/bin/python3";
 const plain = which("python3");
 const pythons = [process.env.SPLICED_PYTHON, "python3.13", "python3.12", "/opt/homebrew/bin/python3", "/usr/local/bin/python3",
   process.platform === "darwin" && plain && [plain, real(plain)].includes(APPLE) ? null : plain].filter(Boolean);
-let cmd = null;
-for (const py of pythons) if ((py.includes("/") ? fs.existsSync(py) : onPath(py)) && works(py)) { cmd = [py, "-m", "spliced"]; break; }
-if (!cmd && onPath("uv")) cmd = ["uv", "run", "--no-project", "--python", ">=3.12", "--", "python", "-m", "spliced"];
+let cmd = null;   // (-P: Spliced is the package beside this file, whatever the folder it is run in has)
+for (const py of pythons) if ((py.includes("/") ? fs.existsSync(py) : onPath(py)) && works(py)) { cmd = [py, "-P", "-m", "spliced"]; break; }
+let cwd;
+if (!cmd && onPath("uv")) {   // (uv chooses a Python by the folder it is started in: the top of the disk, and Spliced goes back, locate.py)
+  cwd = path.parse(HERE).root;
+  env.SPLICED_STARTED_IN = process.cwd();
+  cmd = ["uv", "run", "--no-project", "--python", ">=3.12", "--", "python", "-P", "-m", "spliced"];
+}
 if (!cmd) {
   console.error("Spliced needs Python 3.12 or newer, which uv gets for you: install uv with `curl -LsSf https://astral.sh/uv/install.sh | sh`, then open a new terminal and run this again.");
   process.exit(1);
 }
 
-const child = spawn(cmd[0], [...cmd.slice(1), ...args], { stdio: "inherit", env });
+const child = spawn(cmd[0], [...cmd.slice(1), ...args], { stdio: "inherit", env, cwd });
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => child.kill(sig));   // Ctrl+C reaches the server
 child.on("exit", (code, signal) => process.exit(signal ? 1 : code ?? 0));

@@ -174,7 +174,7 @@ class Packages(unittest.TestCase):
                     npm_config_node_options="--require ./x.js", npm_config_registry="https://npm.example.com/", npm_config_strict_ssl="", **more)
 
     def test_started_by_npx_it_takes_nothing_of_the_project(self):
-        says = "e = npmkit._env()\nprint(json.dumps([e['PATH'].split(os.pathsep)[0], sorted(k for k in e if k.lower().startswith('npm_config_') or k == 'NODE_OPTIONS')]))"
+        says = "e = npmkit.clean_env()\nprint(json.dumps([e['PATH'].split(os.pathsep)[0], sorted(k for k in e if k.lower().startswith('npm_config_') or k == 'NODE_OPTIONS')]))"
         top = os.path.dirname(self.root)
         write("x", self.root, "mine.npmrc")
         os.symlink(os.path.join(self.root, "mine.npmrc"), os.path.join(self.home, "linked.npmrc"))

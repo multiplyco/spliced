@@ -33,7 +33,7 @@ import numpy as np
 warnings.filterwarnings("ignore")
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
-import paths  # noqa: E402
+import paths, starts  # noqa: E402
 import film  # noqa: E402  (stdlib only at import time)
 
 ROOT = paths.ROOT
@@ -296,20 +296,8 @@ def separate(wav, outdir):
     stems = {s: os.path.join(outdir, f"{s}.wav") for s in ("vocals", "drums", "bass", "other")}
     if all(os.path.exists(p) for p in stems.values()):
         return stems
-    code = (
-        "import sys, numpy as np, soundfile as sf, torch\n"
-        "from demucs.pretrained import get_model\nfrom demucs.apply import apply_model\n"
-        "m = get_model('htdemucs'); m.eval()\n"
-        "x, sr = sf.read(sys.argv[1], dtype='float32', always_2d=True)\n"
-        "assert sr == m.samplerate, sr\n"
-        "w = torch.from_numpy(x.T.copy())\nref = w.mean(0)\nw = (w - ref.mean()) / (ref.std() + 1e-8)\n"
-        "dev = 'mps' if torch.backends.mps.is_available() else 'cpu'\n"
-        "with torch.no_grad(): out = apply_model(m, w[None], device=dev, split=True, overlap=0.25, progress=False)[0]\n"
-        "out = out * (ref.std() + 1e-8) + ref.mean()\n"
-        "for name, s in zip(m.sources, out): sf.write(f'{sys.argv[2]}/{name}.wav', s.cpu().numpy().T, sr)\n"
-    )
     with tempfile.TemporaryDirectory() as td:
-        r = subprocess.run(["uv", "run", "--quiet", "--python", "3.12", "--with", "demucs", "--with", "soundfile", "python", "-c", code, wav, td],
+        r = subprocess.run(**starts.uv(os.path.join(TOOLS, "stems.py"), os.path.abspath(wav), td, root=paths.ROOT),
                            capture_output=True, text=True)
         made = {s: os.path.join(td, f"{s}.wav") for s in stems}
         if r.returncode or not all(os.path.exists(p) for p in made.values()):

@@ -59,7 +59,7 @@ The session may read, edit files in the project and run Spliced's own commands. 
 
 The session loads your own Claude Code settings, with the hooks and rules in them. It doesn't load your skills, commands or MCP servers, and it loads none of the project's settings, hooks, skills, commands, agents or MCP servers. What the project's settings deny is still refused, and so is what they would have Claude Code ask about, since nobody is there to answer. If those rules can't be read or passed on (there are too many, or one names a file or folder with a `!` in its name), the session isn't started and the import says why. The session is asked to read the project's `AGENTS.md` or `CLAUDE.md` first.
 
-To let it do more, turn on **Let your AI run any program in this project** in **Settings**, **AI models**. Only you can: nothing in `spliced.json` changes it. A background session doesn't edit files in a folder you keep elsewhere and link into the project, such as a library on another disk: let your own AI session break those down. See [Settings](search-and-settings.md#ai-models).
+To let it do more, turn on **Let your AI run any program in this project** in **Settings**, **AI models**. Spliced asks you first, in a window of its own. Nothing in `spliced.json` turns it on. A background session doesn't edit files in a folder you keep elsewhere and link into the project, such as a library on another disk: let your own AI session break those down. See [Settings](search-and-settings.md#ai-models).
 
 > A film's page or an uploaded file is content from the internet, read by an agent. Turn that on only for a project whose sources you trust.
 

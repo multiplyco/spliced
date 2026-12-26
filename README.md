@@ -158,9 +158,9 @@ The app calls your AI "Claude" when the project has Claude read its imports, and
 sets your own name for it.
 
 The background session is fenced in: it may read, edit files in the project and run Spliced's own commands.
-Code in the project can still do more, so open only projects you trust. Only you can turn its limits off, in
-Settings, AI models. A film's page is content from the internet, read by an
-agent, so choose that knowingly.
+Code in the project can still do more, so open only projects you trust. The switches for its limits are
+in Settings, AI models, and Spliced asks you in a window of its own before it turns one off. A film's page is
+content from the internet, read by an agent, so choose that knowingly.
 
 ## Making films
 

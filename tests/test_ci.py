@@ -137,7 +137,7 @@ class WhatRuns(unittest.TestCase):
     def test_the_list_holds_what_starts_the_engine_and_writes_files(self):
         app, mac = lists()
         self.assertEqual(sorted(p for p in mac if p.startswith("spliced/")),
-                         sorted(["spliced/__init__.py", *(f"spliced/{n}.py" for n in needs("__main__", "cli", "person", "plugins", "writefile", "paths", "projects", "bounds"))]))
+                         sorted(["spliced/__init__.py", "spliced/askperson.py", *(f"spliced/{n}.py" for n in needs("__main__", "cli", "person", "plugins", "writefile", "paths", "projects", "bounds"))]))
         self.assertIn("mac", app)
         with open(os.path.join(REPO, "scripts", "check.sh"), encoding="utf-8") as f:
             for t in re.findall(r"discover tests -p (\S+)", f.read()):

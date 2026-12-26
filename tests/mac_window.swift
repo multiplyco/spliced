@@ -4,7 +4,7 @@ import WebKit
 
 final class Page: NSObject, WKNavigationDelegate {
     func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) {
-        let js = "const r = await fetch('/api/limits', { method: 'POST', body: JSON.stringify({ switch: 'fence', lifted: true }) }); return r.status + ' ' + await r.text()"
+        let js = "const r = await fetch('/api/kit', { method: 'POST', body: JSON.stringify({ do: 'later' }) }); return r.status + ' ' + await r.text()"
         web.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
             switch result {
             case .success(let said): print(said); exit(0)

@@ -8,7 +8,10 @@ import os, runpy, sys
 
 run, script = int(sys.argv[1]), sys.argv[2]
 sys.path.insert(0, os.path.dirname(os.path.abspath(script)))
-import person  # noqa: E402
+import askperson, person  # noqa: E402
+
+# No test opens a window on anyone's screen: the question is answered by a stand-in, and it says no unless the test says otherwise.
+askperson.command = lambda *words: (["/bin/sh", "-c", os.environ.get("TESTS_DIALOG") or "echo no", "dialog", *words], lambda r: r.stdout.strip())
 
 _all = person.processes
 

@@ -74,6 +74,8 @@ spliced connect cursor --dry-run       # show what would change, change nothing
 
 Then, in any chat, the app can search your library, read a scene, and read or change a board, the same as an AI working in the folder. Each project is added under its own name, so you can connect several. Everything else in the app's settings is kept, and so is the file as it was before the first change. An entry that is already there stays as it is until you run `spliced connect <app>` again: do that after installing Spliced or updating it.
 
+When the app starts Spliced through `npx`, npm's settings file for the whole computer isn't read. If your company's package registry is set only there, set it in your own npm settings too (`npm config set registry <address>`).
+
 In the app, **Connect your AI** in Setup does both steps from one sheet: a box for the agents that open the folder, and one for each chat app it found on your machine, ticked when already connected. In the Mac app it is also in the Project menu.
 
 > Run `spliced connect` from your main checkout, not from a git worktree. An app pointed at a worktree breaks when the worktree is removed. `--here` connects a worktree anyway.

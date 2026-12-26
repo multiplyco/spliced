@@ -135,9 +135,10 @@ class Launcher(unittest.TestCase):
         self.put("uv", 'echo own >> "$HOME/said"\n')   # (asked for a Python: the person's uv, whatever npm put before it)
         for d in ("p/node_modules/.bin", "tools2"):
             os.makedirs(os.path.join(self.d, d))
-            with open(os.path.join(self.d, d, "uv"), "w") as f:
-                f.write('#!/bin/sh\necho project >> "$HOME/said"\n')
-            os.chmod(os.path.join(self.d, d, "uv"), 0o755)
+            for n in ("uv", "readlink", "dirname"):   # (the last two are what it finds itself with)
+                with open(os.path.join(self.d, d, n), "w") as f:
+                    f.write('#!/bin/sh\necho project >> "$HOME/said"\n')
+                os.chmod(os.path.join(self.d, d, n), 0o755)
         subprocess.run(["/bin/sh", app, "film"], env={"PATH": f"{self.d}/p/node_modules/.bin:tools2:{self.d}/bin:{self.d}/tools", "HOME": self.d}, cwd=self.d, capture_output=True, timeout=30)
         self.assertEqual(set(read(os.path.join(self.d, "said")).split()), {"own"})
         os.remove(os.path.join(self.d, "bin", "uv"))

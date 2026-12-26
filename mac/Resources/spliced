@@ -1,15 +1,18 @@
 #!/bin/sh
 # The spliced command inside Spliced.app: runs the engine bundled beside it (Resources/engine) with a Python 3.12+.
 # The app runs every project through it; "Install Command Line Tool" links it as ~/.local/bin/spliced.
+
+# Programs are the person's own: not npm's for a project (node_modules/.bin), nor ones named from the folder this is run in.
+# This comes before anything here runs a program.
+own() { rest="$PATH:" out=""; while [ -n "$rest" ]; do d="${rest%%:*}"; rest="${rest#*:}"; case "$d" in */node_modules/.bin|*/node_modules/.bin/) ;; /*) out="$out${out:+:}$d" ;; esac; done; echo "$out"; }
+PATH="$(own)"
+
 SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
 RES="$(cd "$(dirname "$SELF")/.." && pwd -P)"
 export PYTHONPATH="$RES/engine${PYTHONPATH:+:$PYTHONPATH}"
 export SPLICED_COMMAND="$RES/bin/spliced"
 # Python's compiled files go to Spliced's cache, never into the app: a signed app must stay as it was signed
 export PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-$HOME/Library/Caches/Spliced/pycache}"
-# Programs are the person's own: not npm's for a project (node_modules/.bin), nor ones named from the folder this is run in
-own() { rest="$PATH:" out=""; while [ -n "$rest" ]; do d="${rest%%:*}"; rest="${rest#*:}"; case "$d" in */node_modules/.bin|*/node_modules/.bin/) ;; /*) out="$out${out:+:}$d" ;; esac; done; echo "$out"; }
-PATH="$(own)"
 case ":$PATH:" in *":$RES/tools:"*) ;; *) PATH="$PATH:$RES/tools" ;; esac   # the bundled uv, after the person's own
 export PATH
 

@@ -723,7 +723,6 @@ class Guard(unittest.TestCase):
     # what writes a file in a way of its own, and why that is right
     OWN = {("paths.py", "os.symlink(real[n], p)"): "a link of Spliced's own to a program, beside the person's settings, whatever was there removed first",
            ("film.py", 'hfcli.argv(*args, "-o", to, at=d)'): "a room of its own",
-           ("askperson.py", 'os.open(os.path.join(limits.folder(), "asking")'): "a lock in the person's own settings folder, never a project's, and never through a link",
            ("stems.py", "sf.write("): "sound.separate's temporary folder: it copies them in",
            ("digest.py", 'shutil.copytree(os.path.join(final, "fetched")'): "a folder it made", ("skillstore.py", "open(os.path.join(stage"): "a staging folder it made",
            ("skillstore.py", "z.open(info) as src, open(dst"): "a staging folder it made, each name checked to be in it",

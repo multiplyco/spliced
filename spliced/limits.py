@@ -33,6 +33,7 @@ KEPT = {   # why a limit is still on after the person was asked, or couldn't be
     "late": "Nobody answered Spliced's question, so nothing was changed. Try again when you can answer it",
     "busy": "Spliced is already asking you something, in a window of its own. Answer that first",
     "rest": "Spliced asked you a moment ago and didn't get a yes, so nothing was changed. Try again in half a minute",
+    "stop": "Spliced asked you twice and didn't get a yes, so nothing was changed. It asks again once you have closed Spliced and opened it again",
     "none": "Spliced asks you in a window of its own before it turns a limit off, and it couldn't show one here, so nothing was changed. It needs a computer with a screen, and on Linux the program zenity",
 }
 

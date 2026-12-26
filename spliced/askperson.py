@@ -5,6 +5,7 @@
     "late"   nobody answered within WAIT seconds
     "busy"   a question of Spliced's is up already, here or in another project's app
     "rest"   the last one was answered no, or not at all, less than REST seconds ago
+    "stop"   MOST in a row were: no more until Spliced is closed and opened again
     "none"   no window can be shown: no screen, no program for it, a hosted Spliced
 
 Who sent the request that led here doesn't matter: the answer comes from the dialog's program to this process, never in a
@@ -14,18 +15,15 @@ the system's own, by its full path. `keep` is the default button, and whatever i
 For what only the person may loosen (limits.py). A plug-in may ask with it too, from its own code. It waits for the answer,
 so never call it with a lock held. Standard library only.
 """
-import os, re, subprocess, sys, time, unicodedata
-from contextlib import contextmanager
+import json, os, re, subprocess, sys, time, unicodedata
+from contextlib import contextmanager, suppress
 
-import hosted
-
-try:
-    import fcntl
-except ImportError:   # (Windows: no dialog there yet, so nothing is asked)
-    fcntl = None
+import hosted, readfile, writefile
 
 WAIT = 120   # seconds a question stays up
 REST = 30    # seconds before another, after one that wasn't a yes
+MOST = 2     # this many in a row that weren't, and it stops asking
+DAY = 86400  # and a count this old is over (its process number may be another program's by then)
 OSASCRIPT = "/usr/bin/osascript"
 ZENITY = ("/usr/bin/zenity", "/usr/local/bin/zenity", "/run/current-system/sw/bin/zenity")
 SCREEN = ("DISPLAY", "WAYLAND_DISPLAY")
@@ -62,46 +60,111 @@ def command(title, text, agree, keep):
             lambda r: {0: "yes", 1: "no", 5: "late"}.get(r.returncode, "none"))
 
 
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:   # (another user's)
+        pass
+    return True
+
+
+def _held(p):
+    """Is a question up? Its file says which process asks. One left by a process that ended, or older than a question lasts, doesn't count."""
+    try:
+        if not -5 < time.time() - os.lstat(p).st_mtime < WAIT + 20:
+            return False
+        with open(p, encoding="utf-8", errors="replace") as f:
+            said = f.read(20).strip()
+    except FileNotFoundError:
+        return False
+    return not said.isdecimal() or int(said) < 2 or _alive(int(said))   # (nothing in it yet: it is being made)
+
+
 @contextmanager
 def _turn():
-    """One question at a time for this person, whichever project's app asks, and a rest after a no: the open file, or "busy" or "rest"."""
+    """One question at a time for this person, whichever project's app asks: True when it is ours. What says so is that the file
+    is there, made by us alone. It is no lock on a file, which any program that can read the file could hold."""
     import limits
     os.makedirs(limits.folder(), exist_ok=True)
-    fd = os.open(os.path.join(limits.folder(), "asking"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK, 0o600)
-    with os.fdopen(fd, "r+", encoding="utf-8", errors="replace") as f:
+    p, fd, cleared = os.path.join(limits.folder(), "asking"), None, False
+    for _ in range(2):
         try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            yield "busy"
-            return
+            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o600)
+            break
+        except FileExistsError:
+            if _held(p):
+                break
+            with suppress(FileNotFoundError):
+                os.unlink(p)
+            cleared = True
+    if fd is None:
+        yield False
+        return
+    try:
+        os.write(fd, str(os.getpid()).encode())
+
+        def ours():
+            try:
+                return os.path.samestat(os.fstat(fd), os.lstat(p))
+            except FileNotFoundError:
+                return False
+        if cleared:   # (two that cleared the same old one: the last to make it has it)
+            time.sleep(0.2)
         try:
-            last = float(f.read(40) or 0)
-        except ValueError:
-            last = 0
-        yield "rest" if 0 <= time.time() - last < REST else f
+            yield ours()
+        finally:
+            if ours():
+                os.unlink(p)
+    finally:
+        os.close(fd)
+
+
+def _asked():
+    """How many questions in a row got no yes, and when the last was: [0, 0] when there were none. They count while the Spliced that
+    asked is open, and it stays the same process when it restarts by itself (toolbox.restart), so only closing it starts over."""
+    import limits
+    try:
+        d = readfile.read_json(os.path.join(limits.folder(), "asked.json"), 1000)
+        n, last, by = int(d["n"]), float(d["last"]), int(d["by"])
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return [0, 0]
+    age = time.time() - last
+    return [n if by > 1 and _alive(by) and age < DAY else 0, last] if age >= 0 else [0, 0]
+
+
+def _keep(n, last):
+    import limits
+    with writefile.writing(os.path.join(limits.folder(), "asked.json")) as f:
+        json.dump({"n": n, "last": last, "by": os.getpid()}, f)
 
 
 def yes(title, text, agree, keep):
     """The person's answer to one question (above). Only "yes" is a yes."""
-    if hosted.on() or fcntl is None:
+    how = None if hosted.on() else command(title, text, agree, keep)
+    if not how:
         return "none"
     try:
-        with _turn() as f:
-            if isinstance(f, str):
-                return f
-            how = command(title, text, agree, keep)
-            if not how:
-                return "none"
+        with _turn() as mine:
+            if not mine:
+                return "busy"
+            n, last = _asked()
+            if n >= MOST:
+                return "stop"
+            if time.time() - last < REST:
+                return "rest"
+            _keep(n + 1, time.time())   # (first, so one that is cut short counts too)
             argv, read = how
             try:
                 got = read(subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=WAIT + 15, cwd=os.sep,
                                           env={k: os.environ[k] for k in KEPT if k in os.environ}))
             except subprocess.TimeoutExpired:
                 got = "late"
+            except OSError:
+                got = "none"
             got = got if got in ("yes", "no", "late") else "none"
-            if got in ("no", "late"):
-                f.seek(0), f.truncate()
-                f.write(str(time.time()))
+            _keep(*{"yes": (0, 0), "none": (n, last)}.get(got, (n + 1, time.time())))
             return got
     except OSError:
         return "none"

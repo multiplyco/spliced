@@ -449,7 +449,7 @@ def agent(j, prompt):
     cmd = runners.argv(prompt)
     if not cmd:
         raise NeedsAgent(prompt)
-    p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    p = subprocess.Popen(cmd, cwd=ROOT, env=runners.environment(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     j["pid"], j["began"], j["free"] = p.pid, began(p.pid), "bypassPermissions" in cmd
     final, last_text = "", ""
     with watched(j, p):

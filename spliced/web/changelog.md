@@ -40,6 +40,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Chat apps start Spliced the same way every time
+2026-12-26
+*A chat app you connect starts Spliced's tools the same way, whichever folder it starts them in.*
+
+What `spliced connect` and Connect your AI write into a chat app no longer depends on the folder the app starts it in. An app you connected before keeps its entry as it is: run `spliced connect <app>` again to renew it, then quit and reopen the app. If you run Spliced through `npx`, installing it once with `npm install -g spliced-app` makes a connected app start faster. An import read by a background session now runs its commands with the Spliced that started it.
+
 ## Films and stems run with the tools Spliced names
 2026-12-26
 *Checks, looks, renders and stems use the packages Spliced asks for, whatever a project's folders hold.*

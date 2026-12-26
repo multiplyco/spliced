@@ -20,7 +20,7 @@ order: 4
 
 ## Your AI, fenced in
 
-By default nothing starts on its own. A background session, if you ask for one, may read, edit files in the project and run Spliced's own commands, nothing else. See [Imports and breakdowns](imports.md).
+By default nothing starts on its own. A background session, if you ask for one, may read, edit files in the project and run Spliced's own commands. Code in the project can still do more, so open only projects you trust. See [Imports and breakdowns](imports.md).
 
 ## Skills you install
 

@@ -19,10 +19,10 @@ import hosted, paths, readfile, writefile
 
 SWITCHES = {
     "fence": {"name": "Let your AI run any program in this project",
-              "what": "Without this, your AI can only use Spliced and this project's files. Turn it on only if you trust everything it reads here.",
+              "what": "Without this, Spliced keeps your AI to its own commands and this project's files. Code in the project can still do more, so open only projects you trust. Turn it on only if you trust everything it reads here.",
               "ask": "Let your AI run any program in this project?\n\nIt can then do anything on this computer that you can, without asking you. Web pages and files it reads here may be written by anybody."},
     "web": {"name": "Let your AI use the web in this project",
-            "what": "Without this, your AI can't open web pages or search. Spliced's own commands still reach their services.",
+            "what": "Without this, your AI isn't given web pages or search. Spliced's own commands still reach their services, and code in the project can still do more.",
             "ask": "Let your AI use the web in this project?\n\nIt can then open any page and search without asking you. A web page may be written to steer an AI."},
 }
 ASKED = "This project's settings file asks to give your AI more freedom. Only you can do that now, in Settings, AI models."

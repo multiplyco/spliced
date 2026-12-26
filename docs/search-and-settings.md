@@ -60,14 +60,14 @@ Settings takes the whole window. Its left column has **Back to app**, a search (
 
 ## AI models
 
-When Spliced starts your AI for you, to break down an import in the background for instance, it works within limits: it can use Spliced and this project's files. **Settings**, **AI models** has a switch for each, off until you turn it on and confirm:
+When Spliced starts your AI for you, to break down an import in the background for instance, it works within limits: Spliced keeps it to its own commands and this project's files. Code in the project can still do more, so open only projects you trust. **Settings**, **AI models** has a switch for each, off until you turn it on and confirm:
 
 - **Let your AI run any program in this project.** Turn it on only if you trust everything it reads here.
 - **Let your AI use the web in this project.** Shown only when something here can use it, such as a plug-in. While your AI may run any program it is included, since a program can reach the web.
 
 Turning the first one off also stops an import's background session that was started while it was on. Start that import again to go on. If Spliced can't stop one, because it can't be sure the process is still that session's, the page says so and leaves it alone: restarting your computer ends it.
 
-You change them, in the app. No AI that Spliced keeps within limits, and nothing in the project, can. Turning one on needs a browser on this computer: when Spliced can't tell where the click came from, nothing changes. The choice is kept on this computer, for the project in the folder the page names: move or copy the project, or put another in its place later, and it starts off again there. If your settings folder is a link, the choice isn't kept and the limits stay on. If `spliced.json` asks for more, as it once could, the page says so and nothing changes. A Spliced that is hosted for a team has no switches: the limits are always on.
+You change them, in the app. A project's `spliced.json` can't. Turning one on needs a browser on this computer: when Spliced can't tell where the click came from, nothing changes. The choice is kept on this computer, for the project in the folder the page names: move or copy the project, or put another in its place later, and it starts off again there. If your settings folder is a link, the choice isn't kept and the limits stay on. If `spliced.json` asks for more, as it once could, the page says so and nothing changes. A Spliced that is hosted for a team has no switches: the limits are always on.
 
 ## Usage analytics
 

@@ -485,7 +485,7 @@ def a_film_in_the_smallest_window(browser, tmp, env):
         edges.append(soft())
         check("Export's button and its close are in the window, over whatever scrolls", top["inside"] and top["on_top"] and top["close"] and end["inside"] and end["on_top"] and end["close"], f"{top} {end}")
         check("and its last row can be scrolled clear of the button", end["last"], str(end))
-        page.evaluate("() => document.querySelectorAll('.xp-card:not(.xp-shape)')[0].click()")
+        page.evaluate("() => document.querySelectorAll('.xp-card[data-row=\"\"]')[0].click()")
         held = page.evaluate("() => { const r = document.querySelector('.xp-rows'); return [r.scrollTop, r.scrollHeight - r.clientHeight] }")
         check("a choice made further down doesn't jump back to the top", held[1] > 20 and held[0] > 0, str(held))
         page.set_viewport_size({"width": 1440, "height": 900})
@@ -2807,6 +2807,8 @@ def plugin_seams(browser, tmp, env):
     like one; a reference's build brief for either engine. And Build's Export, which saves the render on screen."""
     root = os.path.join(tmp, "with-plugin-seams")
     shutil.copytree(os.path.join(HERE, "fixture"), root)
+    video = os.path.join(root, "remotion", "out", "demo-v1.mp4")
+    os.utime(video)   # (rendered after the film last changed, whatever order git wrote the files in)
     # a HyperFrames film with no render yet, and a stand-in for HyperFrames' command line (test_hf_render's), so Export renders it
     sys.path.insert(0, HERE)
     import test_hf_render
@@ -2936,11 +2938,11 @@ def plugin_seams(browser, tmp, env):
         # the Export sheet: the sizes the film's allows, its own picked, its length; Escape closes it
         page.click('#tabs-view [data-a="export"]')
         page.wait_for_selector(".imp-scrim.xp .xp-card", timeout=5000)
-        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card:not(.xp-shape)')].map(c => c.innerText.replace(/\\s+/g, ' ').trim()), on: document.querySelector('.xp-card.on:not(.xp-shape) b').textContent,
+        x = page.evaluate("""() => ({ cards: [...document.querySelectorAll('.xp-card:not(.xp-shape)')].map(c => c.innerText.replace(/\\s+/g, ' ').trim()), on: [...document.querySelectorAll('.xp-card.on:not(.xp-shape) b')].map(b => b.textContent),
             shapes: [...document.querySelectorAll('.xp-shape')].map(c => c.innerText.replace(/\\s+/g, ' ').trim() + (c.getAttribute('aria-checked') === 'true' ? ' *' : '')), fit: document.querySelector('.xp-fit')?.innerText.trim(), ask: !!document.querySelector('[data-ask]'),
             dur: document.querySelector('.xp-dur').textContent, rows: document.querySelectorAll('.xp-k').length, note: document.querySelector('.xp-note').hidden })""")
         check("Export opens a sheet with the sizes, the film's own picked, and its length",
-              x["cards"] == ["180p This film's own", "720p Larger file", "1080p Larger file", "4K Largest file"] and x["on"] == "180p" and "1 file, 0:06" in x["dur"] and x["rows"] == 2 and x["note"], str(x))
+              x["cards"] == ["MP4 Video, with its sound", "GIF Loops by itself, no sound", "180p This film's own", "720p Larger file", "1080p Larger file", "4K Largest file"] and x["on"] == ["MP4", "180p"] and "1 file, 0:06" in x["dur"] and x["rows"] == 3 and x["note"], str(x))
         page.evaluate("() => document.querySelector('.xp-shape[data-shape=\"tall\"]').click()")
         check("a Remotion film has its own shape only, says so, and has nothing to ask an AI for",
               x["shapes"] == ["Wide 320x180 *", "Tall Not yet", "Square Not yet", "Portrait Not yet"] and "Remotion" in x["fit"] and not x["ask"] and page.evaluate("() => document.querySelectorAll('.xp-shape.on').length") == 1, str(x))
@@ -2953,11 +2955,11 @@ def plugin_seams(browser, tmp, env):
         page.click('#tabs-view [data-a="export"]')
         page.wait_for_selector(".imp-scrim.xp .xp-card[data-row='watermark']", timeout=5000)
         page.click(".xp-card[data-row=''][data-id='4k']")
-        why = page.evaluate("() => ({ why: document.querySelector('.xp-why')?.innerText, href: document.querySelector('.xp-why a')?.href, on: document.querySelector('.xp-card.on:not(.xp-shape) b').textContent, locks: document.querySelectorAll('.xp-card.locked').length })")
+        why = page.evaluate("() => ({ why: document.querySelector('.xp-why')?.innerText, href: document.querySelector('.xp-why a')?.href, on: document.querySelector('.xp-card.on[data-row=\"\"] b').textContent, locks: document.querySelectorAll('.xp-card.locked').length })")
         check("a locked card says why, with its link, and isn't picked", "paid plan" in (why["why"] or "") and why["href"] == "https://example.com/plans" and why["on"] == "180p" and why["locks"] == 2, str(why))
         extra = page.evaluate("() => ({ keys: [...document.querySelectorAll('.xp-k')].map(e => e.textContent), line: document.querySelector('.xp-note').innerText, links: document.querySelectorAll('.xp-note a').length })")
         check("a plug-in's row and line are there, and a link that isn't a web address is left out",
-              extra["keys"] == ["Shapes", "Resolution", "Watermark"] and "3 of 3 exports left." in extra["line"] and extra["links"] == 0, str(extra))
+              extra["keys"] == ["Shapes", "Format", "Resolution", "Watermark"] and "3 of 3 exports left." in extra["line"] and extra["links"] == 0, str(extra))
         page.click(".xp-card[data-row=''][data-id='720p']")
         page.click(".imp-scrim.xp [data-a='go']")
         page.wait_for_timeout(800)
@@ -2975,6 +2977,74 @@ def plugin_seams(browser, tmp, env):
             page.keyboard.press("Meta+e")
             page.click(go)
         check("⌘E exports on the film screen too", dl5.value.suggested_filename == "demo-v1.mp4", "")
+        # as a GIF, made from the render on screen: its sizes with about how large each will be, no render, and a word before a large one
+        page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=3000)
+        gifs = """() => ({ on: [...document.querySelectorAll('.xp-card.on:not(.xp-shape) b')].map(b => b.textContent), sizes: [...document.querySelectorAll('.xp-card[data-row=""]')].map(c => c.innerText.replace(/\\s+/g, ' ').trim()),
+            say: document.querySelector('.xp-say').textContent, warn: [...document.querySelectorAll('.xp-fit')].map(e => e.innerText.trim()).filter(t => /GIF/.test(t)), shape: document.querySelector('.xp-shape span:last-child').textContent, focus: document.activeElement.dataset.id })"""
+        page.click('#tabs-view [data-a="export"]')
+        page.click(".imp-scrim.xp.in .xp-card[data-id='gif']")
+        page.wait_for_function("() => /About/.test(document.querySelector('.xp-rows').textContent)", timeout=15000)
+        x = page.evaluate(gifs)
+        check("GIF in Export has its own sizes, says about how large, and that it is made from the render on screen", x["on"] == ["GIF", "180p"] and len(x["sizes"]) == 1 and re.fullmatch(r"180p About [\d.]+ MB", x["sizes"][0])
+              and x["say"] == "The GIF is made from the render on screen. You can keep working." and not x["warn"] and x["shape"] == "320x180" and x["focus"] == "gif", str(x))
+        sent = []
+        page.on("request", lambda q: sent.append(q.post_data) if q.method == "POST" and q.url.endswith("/productions/demo/render") else None)
+        with page.expect_download(timeout=30000) as dl6:
+            page.click(go)
+            page.wait_for_function("() => /Making the GIF/.test(document.querySelector('#tabs-view [data-a=\"export\"]')?.textContent || '')", timeout=5000)
+        with open(dl6.value.path(), "rb") as f:
+            head = f.read(6)
+        check("Export then saves the GIF, with nothing rendered", dl6.value.suggested_filename == "demo-v1-wide-180p.gif" and head == b"GIF89a" and [json.loads(a) for a in sent] == [{"resolution": "180p", "format": "gif", "of": "remotion/out/demo-v1.mp4"}],
+              f"{dl6.value.suggested_filename} {head} {sent}")
+        page.wait_for_selector('#tabs-view [data-a="export"]:not([disabled])', timeout=8000)
+        os.utime(video, (1, 1))   # the film has changed since: the render on screen isn't what a GIF is made from
+        page.click('#tabs-view [data-a="export"]')
+        page.click(".imp-scrim.xp.in .xp-card[data-id='gif']")
+        page.wait_for_function("() => /About/.test(document.querySelector('.xp-rows').textContent)", timeout=15000)
+        old = page.evaluate(gifs)["say"]
+        check("a GIF isn't made from an out of date render, on screen or not", old == "The film is rendered first, then made into a GIF. It takes a few minutes, and you can keep working.", old)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=3000)
+        os.utime(video)
+        page.click('#tabs-view [data-a="export"]')
+        page.click(".imp-scrim.xp.in .xp-card[data-id='gif']")
+        page.wait_for_function("() => /About/.test(document.querySelector('.xp-rows').textContent)", timeout=15000)
+        fresh = page.evaluate(gifs)["say"]
+        os.utime(video, (1, 1))   # it changes while the sheet is open
+        late = []
+        page.route("**/api/productions/demo/render", lambda r: (late.append(r.request.post_data), r.fulfill(json={"job": {"state": "failed", "said": "stand-in"}})))
+        page.click(go)
+        page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=5000)
+        page.wait_for_selector('#tabs-view [data-a="export"]:not([disabled])', timeout=5000)
+        check("a film that changes while Export is open is rendered first, not made into a GIF of the older render",
+              "made from the render on screen" in fresh and [json.loads(x or "{}") for x in late] == [{"resolution": "180p", "format": "gif"}], f"{fresh} {late}")
+        page.unroute("**/api/productions/demo/render")
+        os.utime(video)
+        three = [{"id": f"{n}p", "label": f"{n}p", "width": w, "height": n} for n, w in ((360, 640), (480, 853), (720, 1280))]
+        page.route("**/api/productions/demo/export**", lambda r: (lambda a: r.fulfill(json={**a, "gif": {**a["gif"], "sizes": three, "usual": "480p", "video": None}}))(r.fetch().json()))
+        page.route("**/api/productions/demo/gif**", lambda r: r.fulfill(json={"bytes": {"360p": 9_400_000, "480p": 16_000_000, "720p": 34_000_000}, "tried": True}))
+        page.click('#tabs-view [data-a="export"]')
+        page.click(".imp-scrim.xp.in .xp-card[data-id='gif']")
+        page.wait_for_function("() => /About/.test(document.querySelector('.xp-rows').textContent)", timeout=5000)
+        page.click(".xp-card[data-id='720p']")
+        big = page.evaluate(gifs)
+        page.click(".xp-card[data-id='360p']")
+        small = page.evaluate(gifs)
+        check("a large GIF is warned about before it is made, and a smaller size takes the warning away", big["sizes"] == ["360p About 9.4 MB", "480p About 16 MB", "720p About 34 MB"] and not small["warn"]
+              and big["warn"] == ["This GIF will be about 34 MB. Many places won't take one that large: pick a smaller size, or MP4."] and "rendered first, then made into a GIF" in big["say"], f"{big} {small}")
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".imp-scrim.xp", state="detached", timeout=3000)
+        page.unroute("**/api/productions/demo/gif**")
+        page.route("**/api/productions/demo/gif**", lambda r: r.fulfill(json={"bytes": {"360p": 51_000_000, "480p": 84_000_000, "720p": 167_000_000}, "tried": True}))
+        page.click('#tabs-view [data-a="export"]')
+        page.click(".imp-scrim.xp.in .xp-card[data-id='gif']")
+        page.wait_for_function("() => /About/.test(document.querySelector('.xp-rows').textContent)", timeout=5000)
+        check("where every smaller size is too large as well, it says to pick MP4", page.evaluate(gifs)["warn"] == ["This GIF will be about 84 MB. Many places won't take one that large: pick MP4 instead."], str(page.evaluate(gifs)["warn"]))
+        page.click(".xp-card[data-id='mp4']")
+        check("and MP4 has its own size back", page.evaluate(gifs)["on"] == ["MP4", "180p"], "")
+        page.unroute("**/api/productions/demo/export**")
+        page.unroute("**/api/productions/demo/gif**")
+        page.keyboard.press("Escape")
         # a film with no render: Export renders it first (in the background, with progress), then saves it
         page.evaluate("() => { location.hash = '#/studio/teaser' }")
         page.wait_for_selector("#fv-refscreen", state="attached", timeout=10000)

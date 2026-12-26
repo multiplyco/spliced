@@ -58,6 +58,8 @@ Each render gets a version number, so you can play one beside another with **Bef
 
 `spliced film render <film> --shape tall,square` renders the same film in other shapes, one after another: `wide`, `tall`, `square`, `portrait`, or `all`. The film's own files stay as they are, and the videos go into its `renders/shapes/`. Which films can: see [One film, several shapes](build.md#one-film-several-shapes).
 
+`spliced film render <film> --format gif` makes a GIF of the film, without sound, from its newest render when that is the film as it is now, and from a new render otherwise. Add `--resolution 360p`, `480p` (the usual) or `720p` for its size, `--shape tall,square` for other shapes, or `--of <render>` to make it from a render you name (in the film's own shape only). It goes into the film's `renders/shapes/` too: see [A GIF](build.md#a-gif).
+
 ## Notes, and closing them
 
 You leave a note on a film by clicking the picture, or with <kbd>N</kbd>. Your AI works through them:

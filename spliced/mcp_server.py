@@ -404,6 +404,10 @@ def film_render(a):
         args += ["--batch", str(a["batch"])]
     if a.get("shape"):
         args += ["--shape", str(a["shape"])]
+    if a.get("format"):
+        args += ["--format", str(a["format"])]
+    if a.get("resolution"):
+        args += ["--resolution", str(a["resolution"])]
     if a.get("test"):
         args.append("--test")
     if a.get("assemble") is False:
@@ -751,7 +755,9 @@ TOOLS = [
      "finished, then look at it with film_sheet. `fixes` closes the notes this render fixes. HyperFrames only: `quality`, `variables` for this render, "
      "`batch` for one video per row, `shape` for the same film in other shapes, only when the person asks for them.",
      S({"film": FILM, "action": {"type": "string", "enum": ["start", "status"]}, "beat": {"type": "string", "description": "One beat's id, or a run: first..last"},
-        "scale": {"type": "number", "description": "0.5 (the default) for a draft, 1 for full size"}, "shape": {"type": "string", "description": "wide, tall, square, portrait, several with commas, or all"}, "note": {"type": "string", "description": "What changed in this render"},
+        "scale": {"type": "number", "description": "0.5 (the default) for a draft, 1 for full size"}, "shape": {"type": "string", "description": "wide, tall, square, portrait, several with commas, or all"},
+        "format": {"type": "string", "enum": ["mp4", "gif"], "description": "gif, only when the person asks for one: made from the finished video, no sound"},
+        "resolution": {"type": "string", "description": "720p, 1080p or 4k where the film's size allows; a GIF is 360p, 480p (the default) or 720p"}, "note": {"type": "string", "description": "What changed in this render"},
         "fixes": {"type": "array", "items": STR, "description": "Ids of the notes this render fixes"},
         "quality": {"type": "string", "enum": ["draft", "looks", "delivery"], "description": "HyperFrames: draft (the default), looks, or delivery for the final"},
         "variables": {"type": "object", "description": "HyperFrames: values for the film's variables in this render"},

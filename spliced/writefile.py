@@ -14,7 +14,7 @@ class LeadsOut(OSError, ValueError):
 
     def __init__(self, path, project=""):
         super().__init__(f"{os.path.relpath(path, project) if project else path} leads outside this project, so nothing was written and what "
-                         "it leads to is as it was. Put a file of its own in its place, then try again.")
+                         f"it leads to is as it was. Put a {'folder' if os.path.isdir(path) else 'file'} of its own in its place, then try again.")
 
 
 class Unsafe(OSError):

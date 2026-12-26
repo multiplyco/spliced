@@ -65,7 +65,7 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 | `film_mark` | Set a beat's status as the agent works, and keep what differs between a beat and its reference (`gaps`, and the `render` it was seen in). It never locks or unlocks a scene (`approved`): only you do, in the app |
 | `film_refs` | The library scenes a beat borrows: read them, or set, add or remove one (at most six) |
 | `film_sheet` | A film's newest render against its plan, as one picture. For one beat: its reference in motion, and yours under it |
-| `film_render` | Render a film, or one beat of it, in the background: a Remotion film with Remotion, a HyperFrames film with HyperFrames (its quality, its variables, other shapes, or one video per row), a cut by rendering its Blender scenes that changed and putting it together |
+| `film_render` | Render a film, or one beat of it, in the background: a Remotion film with Remotion, a HyperFrames film with HyperFrames (its quality, its variables, other shapes, a GIF, or one video per row), a cut by rendering its Blender scenes that changed and putting it together |
 | `film_voice` | A film's voice-over, read with the agent's own ElevenLabs connector |
 | `make_list` | What each kind of generated media can be made with here, in order, and why one isn't ready |
 | `make` | Make a voice-over, music, a sound effect, a picture, a video clip or a 3D model with the first service that is ready, filed in the film with what made it. `dry_run` says the estimate; a call above the project's ceiling waits for the person's yes (`go_ahead`) |
@@ -113,7 +113,7 @@ A program that runs Spliced can set these in its environment:
 | `SPLICED_FILM_MAX_SCENES` | The most scenes in a plan (60) |
 | `SPLICED_FILM_MAX_SECONDS` | The longest film, in seconds (600) |
 | `SPLICED_FILM_MAX_FILMS` | How many films the project may have before `film_start` is refused (no limit) |
-| `SPLICED_FILM_MAX_FILE_MB` | The biggest picture, clip or sound copied into a film, in MB (no limit) |
+| `SPLICED_FILM_MAX_FILE_MB` | The biggest picture, clip or sound copied into a film, in MB (no limit). Where Spliced is hosted, the biggest GIF of a film too |
 | `SPLICED_FILM_MAX_VERSIONS` | How many finished videos a film may have before `film_finish` refuses to make another (no limit). It never removes one |
 | `SPLICED_PAGE_ADDRESSES` | What a film's page may load when it is looked at or finished: `https` addresses with a space between, a folder's ending in `/`. Empty for none. Unset: the pinned GSAP and Google Fonts. Once it is set, HyperFrames' own process is held to the same hosts, so HyperFrames has to be installed (`HYPERFRAMES_CLI`, or on the PATH) with its browser |
 | `SPLICED_PAGE_FILES` | A folder of copies used in place of addresses. Its `files.json` is `{"addresses": {"<address>": "<file>"}, "files": {"<file>": "<sha256>"}}`; the fonts a stylesheet names are beside it and listed too |

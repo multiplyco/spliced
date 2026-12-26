@@ -1756,9 +1756,10 @@ async function restore(r, b) {
   } catch (e) { toast(`Couldn't leave the note: ${e.message}`); }
 }
 const restorable = (r) => !r.live && (canLive() || r !== P.renders[0]);
+const mb = (n) => (n < 9.95e6 ? `${Math.max(0.1, n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e6)} MB`);
 const lines = (n) => `${n} line${n === 1 ? " doesn't" : "s don't"} fit`;
 function shapeRows(list, alone) {
-  const el = h(`<div class="fv-shapes ${alone ? "alone" : ""}">${list.map((s, i) => `<div class="fv-shape"><i style="width:${Math.round(Math.min(22, 15 * s.width / s.height))}px"></i><b>${esc(s.shape[0].toUpperCase() + s.shape.slice(1))}</b><button class="icon-btn ghost sm" data-i="${i}" title="Save ${esc(s.name)}">${icon("download")}Save</button><p><span class="dim">${alone ? `v${s.version} · ` : ""}${s.width}x${s.height}</span>${s.stale ? `<span class="tag old" title="The film has changed since this was exported. Export it again to bring it up to date">Out of date</span>` : ""}</p></div>${s.fit ? `<div class="xp-fit">${icon("triangle-alert")}<span>${esc(`${lines(s.fit.count)}: ${s.fit.said}`)}</span><button class="linkish" data-fix="${i}" title="Copy a request to paste to ${esc(SP.ai)}">Ask ${esc(SP.ai)} to fix it</button></div>` : ""}`).join("")}</div>`);
+  const el = h(`<div class="fv-shapes ${alone ? "alone" : ""}">${list.map((s, i) => `<div class="fv-shape"><i style="width:${Math.round(Math.min(22, 15 * s.width / s.height))}px"></i><b>${esc(s.shape[0].toUpperCase() + s.shape.slice(1))}${s.format === "gif" ? " GIF" : ""}</b><button class="icon-btn ghost sm" data-i="${i}" title="Save ${esc(s.name)}">${icon("download")}Save</button><p><span class="dim">${alone ? `v${s.version} · ` : ""}${s.width}x${s.height}${s.format === "gif" ? ` · ${mb(s.size)}` : ""}</span>${s.stale ? `<span class="tag old" title="The film has changed since this was exported. Export it again to bring it up to date">Out of date</span>` : ""}</p></div>${s.fit ? `<div class="xp-fit">${icon("triangle-alert")}<span>${esc(`${lines(s.fit.count)}: ${s.fit.said}`)}</span><button class="linkish" data-fix="${i}" title="Copy a request to paste to ${esc(SP.ai)}">Ask ${esc(SP.ai)} to fix it</button></div>` : ""}`).join("")}</div>`);
   el.querySelectorAll("[data-fix]").forEach((b) => (b.onclick = () => copy(list[+b.dataset.fix].fit.ask, `Copied. Paste it to ${SP.ai}.`)));
   el.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => { SP.canSave(); download(list[+b.dataset.i].file); }));
   return el;
@@ -2153,7 +2154,7 @@ function paintExport() {
   const busy = exporting && exporting.slug === P.slug;
   b.disabled = !!exporting;
   const k = KB.get("export").map(KB.label);
-  b.innerHTML = busy ? `${icon("loader")}Rendering${exporting.step?.of > 1 ? ` ${exporting.step.n} of ${exporting.step.of}` : exporting.progress != null ? ` ${Math.round(exporting.progress * 100)}%` : "…"}` : "Export";
+  b.innerHTML = busy && exporting.gif ? `${icon("loader")}Making the GIF…` : busy ? `${icon("loader")}Rendering${exporting.step?.of > 1 ? ` ${exporting.step.n} of ${exporting.step.of}` : exporting.progress != null ? ` ${Math.round(exporting.progress * 100)}%` : "…"}` : "Export";
   b.title = `${R && !R.live ? "Export: save the film as a file" : "Export: render the whole film and save it as a file"} (${k.join(" or ")})`;
   b.classList.toggle("primary", !busy && !waiting().length && !!R);
 }
@@ -2186,8 +2187,9 @@ async function exportSheet() {
   addEventListener("hashchange", close); document.addEventListener("keydown", key, true);
   sheet.addEventListener("mousedown", (e) => { if (e.target === sheet) close(); });
   $('[data-a="x"]', sheet).onclick = close;
+  const ask = () => call(`${prodUrl(slug)}/export?file=${encodeURIComponent(onScreen)}`);
   let info;
-  try { info = await call(`${prodUrl(slug)}/export?file=${encodeURIComponent(onScreen)}`); }
+  try { info = await ask(); }
   catch (e) { close(); toast(`Couldn't export the film: ${e.message}`, 6000, null, "error"); return; }
   if (xSheet !== sheet) return;
   // what plug-ins add (SP.slot "film.export"): locks on sizes, rows of cards, a line of text. Export waits for them
@@ -2196,17 +2198,26 @@ async function exportSheet() {
   const locks = Object.assign({}, ...plug.map((x) => x.lock || {}));
   const rows = plug.flatMap((x) => x.rows || []).filter((r) => r?.id && r.options?.length);
   const notes = plug.map((x) => (typeof x.note === "string" ? { text: x.note } : x.note)).filter((x) => x?.text);
-  const sizes = info.sizes.map((s) => ({ ...s, lock: locks[s.id] }));
-  const free = sizes.filter((s) => !s.lock), mine = sizes.findIndex((s) => s.own);
-  let size = (free.filter((s) => sizes.indexOf(s) <= mine).pop() || free[0])?.id;
+  // Format: a video, or a GIF made from one (gif.py), which has sizes of its own and says about how large it will be
+  let format = "mp4", weighs = null;   // weighs: about how many bytes in each size (gif.about), asked the first time GIF is picked
+  const all = { mp4: info.sizes, gif: info.gif.sizes }, isGif = () => format === "gif";
+  for (const f in all) all[f] = all[f].map((s) => ({ ...s, lock: locks[s.id] }));
+  const mine = all.mp4.findIndex((s) => s.own), usual = all.gif.findIndex((s) => s.id === info.gif.usual);
+  const first = (list, upTo) => { const free = list.filter((s) => !s.lock); return (free.filter((s) => list.indexOf(s) <= upTo).pop() || free[0])?.id; };
+  const size = { mp4: first(all.mp4, mine), gif: first(all.gif, usual) }, sized = () => all[format].find((s) => s.id === size[format]);
   const chosen = Object.fromEntries(rows.map((r) => [r.id, (r.options.find((o) => o.selected && !o.lock) || r.options.find((o) => !o.lock))?.id]));
   let why = null;   // the locked card last clicked: {row, lock}
-  const reuse = () => { const s = sizes.find((x) => x.id === size), r = info.render; return picked.has(own) && !rows.length && r && s && r.width === s.width && r.height === s.height ? r.file : null; };
+  const reuse = () => { const s = sized(), r = info.render; return !isGif() && picked.has(own) && !rows.length && r && s && r.width === s.width && r.height === s.height ? r.file : null; };
+  // the video a GIF of the film's own shape is made from with nothing rendered: the one on screen, or the newest when it is the film as it is
+  const from = () => { const s = sized(), v = info.gif.video; return isGif() && picked.has(own) && !rows.length && v && s && Math.min(v.width, v.height) >= Math.min(s.width, s.height) ? v.file : null; };
   // Shapes: the same film laid out in others, each a file of its own. Ticking one asks whether its words fit there (reshape.look); a line
   // that doesn't fit is said, with what to ask the AI, and the shape can be exported all the same
   const S = info.shapes, own = S.own, picked = new Set([own]), checking = new Map();   // checking: {shape: the look on its way}
   let looked = info.looked || {};
-  const px = (s) => { const z = s.sizes.find((x) => x.id === size) || (size ? s.sizes[s.sizes.length - 1] : s); return `${z.width}x${z.height}`; };   // (a shape with no 4K is made as large as it goes)
+  const px = (s) => {
+    if (isGif()) { const g = sized() || s, k = Math.min(1, Math.min(g.width, g.height) / Math.min(s.width, s.height)); return `${Math.round(s.width * k)}x${Math.round(s.height * k)}`; }
+    const z = s.sizes.find((x) => x.id === size.mp4) || (size.mp4 ? s.sizes[s.sizes.length - 1] : s); return `${z.width}x${z.height}`;
+  };   // (a shape with no 4K is made as large as it goes)
   const picture = (s) => {
     const l = looked[s.id], box = `style="aspect-ratio:${s.width}/${s.height};--r:${s.width / s.height}"`;
     if (l?.still) return `<img alt="" ${box} src="${prodUrl(slug)}/shapes/${s.id}.jpg?v=${l.still}">`;
@@ -2237,28 +2248,48 @@ async function exportSheet() {
     try { const r = await call(`${prodUrl(slug)}/shapes`, { method: "POST", body: JSON.stringify({ shape: s.id }) }); looked = { ...looked, ...r.looked }; return r.look; }
     catch (e) { return { state: "unknown", said: `couldn't check whether its words fit: ${e.message}` }; }
   }
-  const sizeSays = (s, i) => (s.own ? "This film's own" : i < mine ? "Smaller file" : i === sizes.length - 1 ? "Largest file" : "Larger file");
+  const about = (s) => weighs?.bytes?.[s.id];
+  async function weigh() {
+    if (weighs) return;
+    weighs = {};
+    try { weighs = await call(`${prodUrl(slug)}/gif?file=${encodeURIComponent(info.gif.video?.file || onScreen)}`); }
+    catch { weighs = { failed: true }; }   // (the sizes say their pixels instead)
+    if (xSheet === sheet) paint();
+  }
+  const large = () => {
+    const s = sized(), n = isGif() && s && about(s);
+    if (!n || n < info.gif.large) return "";
+    const less = all.gif.some((x) => !x.lock && x.width < s.width && about(x) < info.gif.large);   // (a smaller one that is too large as well is no way out)
+    return shapeLine("", `This GIF ${weighs.tried ? "will" : "could"} be about ${mb(n)}. Many places won't take one that large: ${less ? "pick a smaller size, or MP4" : "pick MP4 instead"}.`);
+  };
+  const FORMATS = [{ id: "mp4", label: "MP4", says: "Video, with its sound", title: "Export a video" }, { id: "gif", label: "GIF", says: "Loops by itself, no sound", title: "Export a GIF: it plays by itself in a page, a chat or an email, over and over" }];
+  const sizeSays = (s, i) => isGif() ? (about(s) ? `About ${mb(about(s))}${picked.size > 1 ? " each" : ""}` : weighs?.failed ? `${s.width}x${s.height}` : "Checking its size…") : (s.own ? "This film's own" : i < mine ? "Smaller file" : i === all.mp4.length - 1 ? "Largest file" : "Larger file");
   const card = (row, o, on, body) => `<button class="xp-card ${on ? "on" : ""} ${o.lock ? "locked" : ""}" data-row="${esc(row)}" data-id="${esc(o.id)}" aria-pressed="${on}" title="${esc(o.lock ? o.lock.reason || "Locked" : o.title || `Export ${o.label}`)}">${o.lock ? `<i class="xp-mark">${icon("lock")}</i>` : on ? `<i class="xp-mark xp-dot"></i>` : ""}${body}</button>`;
   const said = (row) => (why?.row === row ? `<div class="xp-why" role="status">${icon("lock")}<span>${esc(why.lock.reason || "Locked")}</span>${webLink(why.lock)}</div>` : "");
   const paint = () => {
     const at = document.activeElement?.closest?.(".xp-card"), n = picked.size, others = n > (picked.has(own) ? 1 : 0);
-    $(".xp-say", sheet).textContent = others ? "Each shape is laid out from this film and rendered in turn. You can keep working."
+    $(".xp-say", sheet).textContent = others ? `Each shape is laid out from this film${isGif() ? ", rendered in turn and made into a GIF" : " and rendered in turn"}. You can keep working.`
+      : from() ? `The GIF is made from ${from() === onScreen ? "the render on screen" : "the newest render"}. You can keep working.`
+      : isGif() ? "The film is rendered first, then made into a GIF. It takes a few minutes, and you can keep working."
       : reuse() ? "Save the render on screen as a video file." : "The film is rendered first. It takes a few minutes, and you can keep working.";
-    $(".xp-rows", sheet).innerHTML = shapesRow() + `<div class="xp-k">Resolution</div><div class="xp-cards">${sizes.map((s, i) => card("", { ...s, title: `Export at ${s.label}: ${s.width}x${s.height}${n > 1 || !picked.has(own) ? ` in ${own}` : ""}` }, s.id === size, `<b>${esc(s.label)}</b><span>${sizeSays(s, i)}</span>`)).join("")}</div>${said("")}`
+    $(".xp-rows", sheet).innerHTML = shapesRow()
+      + `<div class="xp-k">Format</div><div class="xp-cards">${FORMATS.map((f) => card("@format", f, f.id === format, `<b>${f.label}</b><span>${f.says}</span>`)).join("")}</div>`
+      + `<div class="xp-k">Resolution</div><div class="xp-cards">${all[format].map((s, i) => card("", { ...s, title: `Export at ${s.label}: ${s.width}x${s.height}${n > 1 || !picked.has(own) ? ` in ${own}` : ""}` }, s.id === size[format], `<b>${esc(s.label)}</b><span>${sizeSays(s, i)}</span>`)).join("")}</div>${said("")}${large()}`
       + rows.map((r) => `<div class="xp-k">${esc(r.label || "")}</div><div class="xp-cards wide">${r.options.map((o) => card(r.id, o, o.id === chosen[r.id], `${o.image ? `<img src="${esc(o.image)}" alt="">` : ""}<span class="xp-t"><b>${esc(o.label)}</b>${o.note ? `<span>${esc(o.note)}</span>` : ""}</span>`)).join("")}</div>${said(r.id)}`).join("");
     sheet.querySelectorAll(".xp-shape").forEach((b) => (b.onclick = () => tick(S.shapes.find((s) => s.id === b.dataset.shape))));
     sheet.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => copy(b.dataset.ask ? looked[b.dataset.ask].ask : S.ask, `Copied. Paste it to ${SP.ai}.`)));
     if (at?.dataset.shape) sheet.querySelector(`.xp-shape[data-shape="${at.dataset.shape}"]`)?.focus();
+    else if (at) sheet.querySelector(`.xp-card[data-row="${CSS.escape(at.dataset.row)}"][data-id="${CSS.escape(at.dataset.id)}"]`)?.focus();
     $(".xp-dur", sheet).innerHTML = info.duration ? `${icon("play")}<span>${n} file${n === 1 ? "" : "s"}, <b>${fmtT(info.duration)}</b>${n > 1 ? " each" : ""}</span>` : "";
     go.textContent = n > 1 ? `Export ${n} files` : "Export";
     sheet.querySelectorAll(".xp-card:not(.xp-shape)").forEach((b) => (b.onclick = () => {
-      const row = b.dataset.row, o = (row ? rows.find((r) => r.id === row).options : sizes).find((x) => String(x.id) === b.dataset.id);
+      const row = b.dataset.row, o = (row === "@format" ? FORMATS : row ? rows.find((r) => r.id === row).options : all[format]).find((x) => String(x.id) === b.dataset.id);
       if (o.lock) why = { row, lock: o.lock };
-      else { why = null; if (row) chosen[row] = o.id; else size = o.id; }
+      else { why = null; if (row === "@format") { format = o.id; if (isGif()) weigh(); } else if (row) chosen[row] = o.id; else size[format] = o.id; }
       paint();
       sheet.querySelector(`.xp-card[data-row="${CSS.escape(row)}"][data-id="${CSS.escape(String(o.id))}"]`)?.focus();
     }));
-    go.disabled = !size || !n || rows.some((r) => !chosen[r.id]);
+    go.disabled = !size[format] || !n || rows.some((r) => !chosen[r.id]);
     edges();
   };
   // (a soft edge where there are more rows, above or below)
@@ -2270,10 +2301,16 @@ async function exportSheet() {
   line.innerHTML = notes.map((x) => `<span>${esc(x.text)} ${webLink(x)}</span>`).join("");
   paint();
   go.focus();
-  go.onclick = () => {
+  go.onclick = async () => {
     if (go.disabled) return;
+    if (from()) {   // asked again: when the film has changed while the sheet was open, it is rendered first
+      go.disabled = true;
+      info.gif.video = await ask().then((x) => x.gif.video, () => null);
+      if (xSheet !== sheet) return;
+    }
     const file = reuse(), left = S.shapes.map((s) => s.id).filter((x) => picked.has(x) && !(file && x === own));
-    const choice = { resolution: size, ...(rows.length ? { options: { ...chosen } } : {}), ...(left.some((x) => x !== own) ? { shapes: left } : {}) };
+    const others = left.some((x) => x !== own), of = !others && from();   // (with other shapes too, the engine finds the video of the film's own)
+    const choice = { resolution: size[format], ...(isGif() ? { format } : {}), ...(of ? { of } : {}), ...(rows.length ? { options: { ...chosen } } : {}), ...(others ? { shapes: left } : {}) };
     close();
     SP.canSave();   // (in the app: macOS asks about Downloads now, while the person is here)
     if (file) download(file);
@@ -2284,10 +2321,10 @@ async function exportSheet() {
 async function exportFilm(choice, late = []) {
   if (!P || exporting) return;
   const slug = P.slug;
-  exporting = { slug, title: P.title, progress: null }; paintExport();
+  exporting = { slug, title: P.title, progress: null, gif: !!choice?.of }; paintExport();   // (gif: made from a render there is, so nothing is rendered)
   try {
     let j = (await call(`${prodUrl(slug)}/render`, { method: "POST", body: JSON.stringify(choice || {}) })).job;
-    toast(`Rendering ${exporting.title} to export it. It takes a few minutes; you can keep working`, 3600);
+    toast(exporting.gif ? `Making a GIF of ${exporting.title}. You can keep working` : `Rendering ${exporting.title} to export it. It takes a few minutes; you can keep working`, 3600);
     while (j && j.state === "running") { await sleep(1500); j = (await call(`${prodUrl(slug)}/render`)).job; exporting.progress = j?.progress ?? null; exporting.step = j?.step; paintExport(); }
     const files = (choice?.shapes ? j?.files : j?.state === "done" && j.file && [j.file]) || [];
     if (!files.length) throw new Error(j?.said || "the render stopped without finishing");

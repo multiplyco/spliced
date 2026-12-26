@@ -7,6 +7,7 @@ Any other film has its own shape only, and says what to ask the AI for (`ask`).
 
   renders/shapes/<film>-v<N>-<shape>.mp4   the video, and a .json beside it with what it was made from. In a folder of its own, so the
                                            newest video in renders/ is always the film itself
+  ... .gif                                 the same as a GIF, made from the finished video (gif.py)
   .cache/shapes/<film>.json, -<shape>.jpg  whether its words fit each shape that was looked at (hfshapes.py), and a still, kept until
                                            the film changes
 
@@ -15,6 +16,7 @@ import copy as copying
 import datetime as dt
 import errno, hashlib, os, re, shutil, subprocess, sys, threading, time
 
+import gif
 import hf
 import hfcli
 import hfkit
@@ -25,7 +27,7 @@ import writefile
 
 SHAPES = ("wide", "tall", "square", "portrait")   # as the sheet shows them
 KEPT = os.path.join(paths.CACHE, "shapes")
-NAME = re.compile(r"-v(\d+)-(wide|tall|square|portrait)(?:-(720p|1080p|4k|\d+p))?\.mp4\Z")
+NAME = re.compile(r"-v(\d+)-(wide|tall|square|portrait)(?:-(720p|1080p|4k|\d+p))?\.(mp4|gif)\Z")
 STEP = re.compile(r"^== (\d+) of (\d+): (\w+)", re.M)   # what a render of several shapes says before each (film.render_progress)
 _looking = threading.Lock()
 
@@ -272,7 +274,7 @@ def with_fit(p):
     new = [s for s in p["shapes"] if not s["stale"]]
     looked = seen(p) if new and os.path.isfile(paths.inside(KEPT, p["slug"] + ".json")) else {}
     for s in new:
-        got = looked.get(s["shape"])
+        got = looked.get(s["shape"]) if s["format"] == "mp4" else None   # (said once, not again for its GIF)
         if got and got["state"] == "warn":
             s["fit"] = {k: got[k] for k in ("count", "said", "ask")}
     return p
@@ -334,13 +336,13 @@ def files(d, code_t):
             at, m = os.path.join(folder, n), NAME.search(n)
             if not m or paths.leftover(n) or not os.path.isfile(at):
                 continue
-            side, st = film.load_json(at[:-4] + ".json"), os.stat(at)
+            side, st = film.load_json((at if m[4] == "gif" else at[:-4]) + ".json"), os.stat(at)
             side = side if isinstance(side, dict) else {}
             size, made = side.get("size"), side.get("from")
             good = isinstance(size, list) and len(size) == 2 and all(isinstance(x, int) and not isinstance(x, bool) for x in size)
             w, h = size if good else hfshapes.SHAPES[m[2]]
             made = min(made, st.st_mtime) if isinstance(made, (int, float)) and not isinstance(made, bool) else st.st_mtime
-            out.append({"file": paths.rel(at), "name": n, "shape": m[2], "version": int(m[1]), "width": w, "height": h, "mtime": st.st_mtime, "size": st.st_size,
+            out.append({"file": paths.rel(at), "name": n, "format": m[4], "shape": m[2], "version": int(m[1]), "width": w, "height": h, "mtime": st.st_mtime, "size": st.st_size,
                         "quality": str(side.get("quality") or ""), "stale": code_t > made + 1})
     return sorted(out, key=lambda x: x["mtime"], reverse=True)
 
@@ -380,19 +382,32 @@ def render(a, own_render):
     for flag, given in (("--beat", a.beat), ("--batch", getattr(a, "batch", None)), ("--variables", getattr(a, "variables", None))):
         if given:
             sys.exit(f"--shape renders the whole film as it is, so it doesn't go with {flag}")
+    as_gif, own = getattr(a, "format", None) == "gif", hfshapes.shape_of(*_size(p))
+    if as_gif:
+        try:
+            gif.size_in(*_size(p), (getattr(a, "resolution", None) or "").lower() or None)
+        except ValueError as e:
+            sys.exit(f"{a.slug}: {e}")
+        if getattr(a, "test", False) or getattr(a, "no_assemble", False):
+            sys.exit("--format gif makes a GIF of the whole film, so it doesn't go with --test or --no-assemble")
+    if getattr(a, "of", None) and not (as_gif and gif.source(p, 0, a.of)):
+        sys.exit(f"--of names a whole render of {a.slug} that can be read, for --format gif: {a.of} isn't one")
     try:
-        names = wanted(p, a.shape)
+        names = wanted(p, a.shape or own)
     except No as e:
         ask = about(p)["ask"]
         sys.exit(f"{a.slug}: {e}" + (f"\n\nTo make it fit every shape:\n{ask}" if ask else ""))
-    own = hfshapes.shape_of(*_size(p))
+    if getattr(a, "of", None) and names != [own]:
+        sys.exit(f"--of names a render in the film's own shape, so it goes with {own} alone")
     if a.fixes and own not in names:
         sys.exit(f"--fixes closes notes on the film's own render: add {own} to --shape")
     failed, made = [], []
     for i, name in enumerate(names):
         print(f"== {i + 1} of {len(names)}: {name}", flush=True)
         try:
-            if name == own:
+            if as_gif:
+                made.append(_gif(a, name, own, own_render))
+            elif name == own:
                 b = copying.copy(a)
                 b.shape = None
                 own_render(b)
@@ -416,6 +431,32 @@ def render(a, own_render):
     if failed:
         why = {x for _, x in failed}   # (the last line is what the app shows: with the reason, when there is one for all)
         sys.exit(f"{len(failed)} of {len(names)} shapes couldn't be rendered: {', '.join(n for n, _ in failed)}" + (". " + " ".join(why.pop().split()) if len(why) == 1 else ""))
+
+
+def _gif(a, name, own, own_render):
+    """The film in a shape as a GIF: from the video there is of it, else from one rendered now."""
+    import film
+    b, p = copying.copy(a), film.production(a.slug)
+    b.shape = b.format = b.resolution = None   # (the size asked for is the GIF's; its video is made in full)
+    b.scale = 1
+    wanted_ = (getattr(a, "resolution", None) or "").lower() or None
+    if name != own:
+        rel = _one(b, p, name).rpartition("  (v")[0]
+        s = next(s for s in film.production(a.slug)["shapes"] if s["file"] == rel)
+        at = paths.media(rel)
+        side = film.load_json(at[:-4] + ".json") or {}
+        return gif.make(p, at, name, wanted_, s["version"], side.get("from") or s["mtime"])
+    # (what a plug-in's rows chose, or notes to close, need a render of their own)
+    fresh = getattr(a, "export_options", None) or a.fixes
+    r = None if fresh else gif.source(p, 0 if a.of else min(gif.size_in(*_size(p), wanted_)[k] for k in ("width", "height")), a.of)
+    if not r:
+        own_render(b)
+        p = film.production(a.slug)
+        new = next(r for r in p["renders"] if not r.get("beat"))
+        r = {**new, "path": paths.media(new["file"])}
+    else:
+        print(f"from {r['file']}, which is already rendered", flush=True)
+    return gif.make(p, r["path"], name, wanted_, r["version"] or version(p, own=False), r["mtime"])
 
 
 def _cant(e, slug):

@@ -157,8 +157,9 @@ agent to pick it up (`spliced imports next`). If you would rather have it happen
 The app calls your AI "Claude" when the project has Claude read its imports, and "your AI" otherwise; `"agent": {"name": "..."}`
 sets your own name for it.
 
-The background session is fenced in: it may read, edit files in the project and run Spliced's own commands, nothing
-else. Only you can let it do more, in Settings, AI models. A film's page is content from the internet, read by an
+The background session is fenced in: it may read, edit files in the project and run Spliced's own commands.
+Code in the project can still do more, so open only projects you trust. Only you can turn its limits off, in
+Settings, AI models. A film's page is content from the internet, read by an
 agent, so choose that knowingly.
 
 ## Making films

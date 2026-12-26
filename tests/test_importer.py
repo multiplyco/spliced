@@ -1,6 +1,6 @@
 """Import jobs and who does their reading (spliced/importer.py, tools/runners.py), on a throwaway copy of the fixture.
 No network and no real agent: the film is already downloaded and analysed, and `claude` is a stand-in script."""
-import json, os, shutil, stat, subprocess, sys, time, unittest
+import json, os, shlex, shutil, stat, subprocess, sys, time, unittest
 
 import support
 
@@ -96,6 +96,31 @@ class Jobs(unittest.TestCase):
         free = json.loads(self.py("import limits; limits.lifted = lambda *a: True; print(json.dumps(runners.argv('p')))", SPLICED_RUNNER="claude"))
         self.assertEqual(free[free.index("--permission-mode") + 1], "bypassPermissions", "the person's own choice (test_limits.py)")
         self.assertNotIn("--allowedTools", free)
+
+    def test_a_session_is_told_a_command_that_is_spliceds_own(self):
+        """Through npx or from a checkout: this copy, by its path, in what is allowed, the prompt, the note and what the commands print."""
+        code = "print(json.dumps([runners.argv(f'run {paths.CLI} library now'), runners.environment().get('SPLICED_VIA'), runners.command(), paths.CLI]))"
+        for more in ({"SPLICED_VIA": "npx -y spliced-app"}, {"PATH": "/usr/bin:/bin"}):
+            with self.subTest(more=more):
+                cmd, via, mine, cli = json.loads(self.py("import paths\n" + code, SPLICED_RUNNER="claude", **more))
+                self.assertEqual(mine, shlex.join([sys.executable, os.path.join(support.TOOLS, "cli.py")]))
+                self.assertEqual((cmd[2], via), (f"run {mine} library now", mine))
+                allowed = cmd[cmd.index("--allowedTools") + 1].split(",")
+                self.assertIn(f"Bash({mine} library:*)", allowed)
+                self.assertEqual([a for a in allowed if cli in a], [])
+                self.assertIn(f"`{mine} <command>`", cmd[cmd.index("--append-system-prompt") + 1])
+        with open(os.path.join(self.bin, "claude"), "w") as f:
+            f.write(f"#!/bin/sh\necho \"$SPLICED_VIA\" > '{self.log}'\n")
+        self.py(self.SEED + "importer.agent(j, 'p')", SPLICED_RUNNER="claude", SPLICED_VIA="npx -y spliced-app")
+        with open(self.log) as f:
+            self.assertEqual(f.read().strip(), shlex.join([sys.executable, os.path.join(support.TOOLS, "cli.py")]))
+        own = os.path.join(self.bin, "spliced")   # one that is installed: by its name, as ever
+        with open(own, "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(own, 0o755)
+        cmd, via, mine, cli = json.loads(self.py("import paths\n" + code, SPLICED_RUNNER="claude"))
+        self.assertEqual((cmd[2], via, mine, cli), ("run spliced library now", None, "spliced", "spliced"))
+        self.assertNotIn("<command>", cmd[cmd.index("--append-system-prompt") + 1])
 
     # ---- no runner: the job waits for the person's own AI
     def test_without_a_runner_the_job_waits_and_your_own_ai_finishes_it(self):
@@ -257,7 +282,7 @@ class Jobs(unittest.TestCase):
         heard = ("j['status'] = 'running'; importer.save(j); importer.GRACE = 0.5; ran = []; real = importer.subprocess.Popen\n"
                  "def start(*a, **k):\n  p = real(*a, **k)\n  if k.get('start_new_session'): ran.append(p)\n  return p\nimporter.subprocess.Popen = start\n"
                  "note = importer.note\ndef hear(j, *a): note(j, *a); importer.cancel(j['id'])\nimporter.note = hear\n")
-        for call, says in (("importer.agent(j, 'p')", "InterruptedError"), ("importer.run(j, ['claude'], 'download')", "RuntimeError")):
+        for call, says in (("importer.agent(j, 'p')", "InterruptedError"), ("importer.starts.uv = lambda *a, **k: {'args': ['claude']}; importer.run(j, ['tool'], 'download')", "RuntimeError")):
             with self.subTest(call):
                 out = self.py(self.SEED + heard + self.GONE + f"try: {call}\nexcept Exception as e: print(type(e).__name__, ran[0].returncode, gone(ran[0].pid), importer.load(j['id'])['status'])",
                               SPLICED_RUNNER="claude")
@@ -352,6 +377,25 @@ class Jobs(unittest.TestCase):
         self.assertTrue(j["error"].startswith("Adding a film from a link needs yt-dlp, which isn't on this"), j["error"])
         self.assertIn("uv tool install yt-dlp", j["error"])
         self.assertTrue(j["error"].endswith("then Retry."), j["error"])
+
+    def test_without_uv_what_was_added_fails_in_one_sentence_and_can_be_retried(self):
+        """No uv on the PATH, or only one inside the project, which Spliced doesn't start: nothing is left "Waiting to start"."""
+        inside = os.path.join(self.root, "bin")
+        os.makedirs(inside)
+        for d in (self.bin, inside):
+            os.symlink(sys.executable, os.path.join(d, "python3"))
+        with open(os.path.join(inside, "uv"), "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(os.path.join(inside, "uv"), 0o755)
+        for path in (self.bin, inside + os.pathsep + self.bin):
+            with self.subTest(path=path):
+                got = json.loads(self.py("a = importer.add(['https://example.com/film'])[0]; b = importer.add_folder('/nowhere/refs'); importer.remove(a['id'])\n"
+                                         "again = importer.add([a['src']])[0]; print(json.dumps([a, importer.load(b['id']), again])); [importer.remove(x['id']) for x in importer.jobs()]", PATH=path))
+                for j, doing in zip(got, ("Adding a film", "Bringing a folder in", "Adding a film")):
+                    self.assertEqual((j["status"], j["activity"]), ("failed", "Failed"))
+                    self.assertTrue(j["error"].startswith(f"{doing} needs uv, which isn't on this"), j["error"])
+                    self.assertIn("https://docs.astral.sh/uv/", j["error"])
+                    self.assertTrue(j["error"].endswith("then Retry."), j["error"])
 
 
 if __name__ == "__main__":

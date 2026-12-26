@@ -234,14 +234,14 @@ def _look(lid, s):
         if version != s["version"] or _page(d, spec, s["scenes"], page)[0] != lid:
             return {"state": "failed", "code": "moved_on"}
         env = planpage.environment()
-        _, out = _run(hfcli.argv("check", "--json", "--budget", "8m"), page, env, until)
+        _, out = _run(hfcli.argv("check", "--json", "--budget", "8m", at=page), hfcli.start(page), env, until)
         report = json.loads(out)
         if not isinstance(report, dict) or report.get("browserSkipped") or not isinstance(report.get("layout"), dict):
             raise ValueError("no report")
         found, many = problems(report, spec)
         found = [{"code": "typeface_not_here", "severity": "warning", "typeface": t} for t in s["typefaces"]] + found
         at = [(x["id"], moment(start, float(x["dur"]))) for x, start in hf.timeline(spec) if x["id"] in s["scenes"]]
-        _run(hfcli.argv("snapshot", "--at", ",".join(f"{t:g}" for _, t in at), "--no-end", "--out", shots), page, env, until)
+        _run(hfcli.argv("snapshot", "--at", ",".join(f"{t:g}" for _, t in at), "--no-end", "--out", shots, at=page), hfcli.start(page), env, until)
         made = sorted(n for n in os.listdir(shots) if re.match(r"frame-\d+", n))
         if len(made) != len(at):
             raise ValueError("frames are missing")

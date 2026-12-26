@@ -7,6 +7,10 @@ A project is a folder with a spliced.json in it. It is found in this order:
 """
 import os, sys
 
+_back = os.environ.pop("SPLICED_STARTED_IN", "")   # (starts.py: where a tool uv started was asked for)
+if _back:
+    os.chdir(_back)
+
 MARKER = "spliced.json"
 NO_PROJECT = ("Spliced: this folder isn't inside a project (no spliced.json here or above).\n"
               "Go to your project's folder, pass --project <folder>, or start a new one with: spliced init <folder>")

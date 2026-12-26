@@ -289,7 +289,7 @@ class Strips(unittest.TestCase):
 
     def test_no_ffmpeg_never_blocks_a_scene(self):
         self.cli("film", "strip", "demo-one/s02")   # (frames kept from when it was here don't bring the look back)
-        bare = os.path.join(self.root, "bin")   # the programs a command needs, and no ffmpeg
+        bare = os.path.join(os.path.dirname(self.root), "bare")   # the programs a command needs, and no ffmpeg
         os.makedirs(bare)
         for n in ("uv", "git", "python3"):
             if shutil.which(n):

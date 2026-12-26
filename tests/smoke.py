@@ -65,6 +65,22 @@ def check(name, ok, detail=""):
         fails.append(name)
 
 
+def soon(page, what, seconds=15):
+    """Wait for `what` (JavaScript for the page, or something to call) to be true, for as long as a slow machine may need.
+    It never fails by itself: the check after it says what is wrong. Only for what must appear: a check that something
+    does not happen needs its pause (`wait_for_timeout`), or it passes before the thing had its chance."""
+    end = time.time() + seconds
+    while True:
+        try:
+            if page.evaluate(what) if isinstance(what, str) else what():
+                return True
+        except Exception:   # noqa: BLE001 (the page, or what it saves, is on its way)
+            pass
+        if time.time() > end:
+            return False
+        page.wait_for_timeout(50)
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -122,7 +138,7 @@ def family(browser, tmp, env):
                 time.sleep(0.1)
         page.goto(f"http://localhost:{port}/app/#/studio")
         page.wait_for_selector("#main a.yf-film[href^='#/new/Spring']", timeout=30000)
-        page.wait_for_timeout(600)
+        soon(page, "() => [...document.querySelectorAll(\"a.yf-film[href^='#/new/'] .bx-eng\")].some(e => e.textContent === 'studio')")
         away = page.evaluate("() => [...document.querySelectorAll(\"a.yf-film[href^='#/new/']\")].map(c => c.querySelector('h3').textContent + ' | ' + (c.querySelector('.bx-eng')?.textContent || ''))")
         check("Studio lists the main checkout's storyboard under In other workspaces", "Spring launch | studio" in away, str(away))
         page.click("a.yf-film[href^='#/new/Spring']")
@@ -131,7 +147,7 @@ def family(browser, tmp, env):
         check("opening it brings it into this workspace, scene by scene", "Spring launch" in st["boards"] and page.evaluate("() => document.querySelectorAll('.sk-scenes .sk-clip').length") == 3)
         page.evaluate("() => { location.hash = '#/profiles' }")
         page.wait_for_selector(".pf-card", timeout=10000)
-        page.wait_for_timeout(500)
+        soon(page, "() => [...document.querySelectorAll('.bx-group')].some(e => e.textContent.startsWith('In other workspaces'))")
         check("Profiles lists the main checkout's profile under In other workspaces",
               page.evaluate("() => [...document.querySelectorAll('.bx-group')].some(e => e.textContent.startsWith('In other workspaces'))"))
         snap("profiles")
@@ -723,7 +739,7 @@ def undo_on_a_hosted_one(browser, tmp, env):
         page.evaluate("() => { window.told.length = 0 }")
         urllib.request.urlopen(urllib.request.Request(base + "/api/ops", method="POST", data=json.dumps({"ops": [{"op": "board.delete", "name": "Grinder"}]}).encode(),
                                                       headers={"X-Gate": "grace", "Content-Type": "application/json"}), timeout=10).read()
-        page.wait_for_timeout(1000)
+        soon(page, lambda: any("Grace Hopper" in x and "Grinder" in x for x in undo()[2]))
         check("and what somebody else deletes is still said, with their name", any("Grace Hopper" in x and "Grinder" in x for x in undo()[2]), str(undo()[2]))
     finally:
         ctx.close()
@@ -1770,7 +1786,7 @@ def changed_by_hand(browser, tmp, env):
         check("typing on while a change is being saved is saved too", until(lambda: plan()["open"]["subtitle"] == "Typed on"), plan()["open"]["subtitle"] + said("subtitle"))
         page.unroute("**/planned/hand")
         page.wait_for_timeout(500)
-        undo(), page.wait_for_timeout(600), undo()
+        undo(), until(lambda: plan()["open"]["subtitle"] == "Typed"), undo()
         check("as two changes", until(lambda: plan()["open"]["subtitle"] == before), plan()["open"]["subtitle"])
         page.wait_for_timeout(500)
         page.fill(box("subtitle"), "Typed just before leaving")
@@ -1791,8 +1807,8 @@ def changed_by_hand(browser, tmp, env):
         page.wait_for_selector(".fv-hand [data-a='undo']:not([disabled])", timeout=15000)
         page.wait_for_timeout(4200)
         check("and nothing is said about them", "isn't in the film" not in toast(), toast())
-        for _ in range(3):
-            undo(), page.wait_for_timeout(700)
+        for text in ("Second of three", "First of three", before):
+            undo(), until(lambda: plan()["open"]["subtitle"] == text)
         check("each can be undone", until(lambda: plan()["open"]["subtitle"] == before), plan()["open"]["subtitle"])
         page.wait_for_timeout(300), open_words(), page.wait_for_selector(box("subtitle"))
         page.fill(box("subtitle"), "A *new* accent <b>")
@@ -2077,7 +2093,7 @@ def whats_new_with_a_plugin(browser, tmp, env):
               back and again["n"] == 5 and not again["all"] and again["every"] and not again["back"]
               and whole["heads"] > 2 and whole["on"] == "*" and whole["filter"] and whole["back"] and whole["hidden"] == 0, f"{back} {again} {whole}")
         page.keyboard.press("Escape")
-        page.wait_for_timeout(400)
+        soon(page, "async () => document.querySelector('#nav-whatsnew .nav-new').hidden && !document.querySelector('.cl-sheet') && await Changelog.unseen() === 0")
         check("once opened, neither list is news", page.evaluate("() => document.querySelector('#nav-whatsnew .nav-new').hidden") and page.evaluate("() => Changelog.unseen()") == 0, "")
         def head():   # the menu under the person's name: what its head says under the name
             page.click('#status [data-a="person"]')
@@ -3587,7 +3603,7 @@ def main():
             before = list(get(base + "/api/state")["boards"])
             page.click(".sk-ai [data-c]")
             page.click('.sk-ai [data-a="go"]')
-            page.wait_for_timeout(500)
+            soon(page, "async () => { const t = await navigator.clipboard.readText(); return ['/make-film', 'board add', 'Untitled film'].every(x => t.includes(x)) }")
             said = page.evaluate("() => navigator.clipboard.readText()")
             check("Copy prompt asks the AI to lay it out on this storyboard", ("/make-film" in said and "board add" in said and "Untitled film" in said), said[:160])
             page.click(".sk-add")
@@ -3615,14 +3631,15 @@ def main():
                   tabs == ["Scenes", "Whole films"] and new == ["Untitled film"] and len(items) == 2 and items[0]["note"] == "The inbox opens" and items[0]["copy"] == "Too much to read" and items[0].get("id") and not items[1].get("id"), str((tabs, new, items)))
             page.click(".sk-scenes .sk-clip >> nth=0")
             page.click('.sk-screen .fv-ref [data-a="unref"]')
-            page.wait_for_timeout(600)
-            gone = get(base + "/api/state")["boards"][new[0]]["items"][0] if new else {}
+            first = lambda: get(base + "/api/state")["boards"][new[0]]["items"][0] if new else {}
+            soon(page, lambda: not first().get("id") and page.locator(".sk-screen .fv-ref .sk-slot").count() == 1)
+            gone = first()
             slot = page.locator(".sk-screen .fv-ref .sk-slot").count()
             page.click(".sk-screen .fv-ref .sk-slot")
             page.wait_for_selector(".sk-borrow .bl-card", timeout=5000)
             page.click(".sk-borrow .bl-card")
-            page.wait_for_timeout(600)
-            back = get(base + "/api/state")["boards"][new[0]]["items"][0] if new else {}
+            soon(page, lambda: first().get("id"))
+            back = first()
             check("Remove, beside the reference, stops a scene borrowing it; its place then borrows another",
                   not gone.get("id") and slot == 1 and back.get("id"), str((gone, slot, back)))
             widths = page.evaluate("() => [...document.querySelectorAll('.sk-scenes .sk-clip')].map(c => Math.round(c.getBoundingClientRect().width))")
@@ -3643,7 +3660,7 @@ def main():
             check("a change made elsewhere to a just-saved New film shows its scenes",
                   not page.evaluate("() => document.querySelector('.sk-frame').textContent.includes('An empty film')"))
             page.click('#tabs [data-a="back"]')
-            page.wait_for_timeout(400)
+            soon(page, "() => location.hash === '#/assets'")
             at = page.evaluate("() => location.hash")
             check("Back from a just-saved New film goes where you were before", at == "#/assets", at)
             page.evaluate("n => fetch('/api/ops', { method: 'POST', body: JSON.stringify({ ops: [{ op: 'board.delete', name: n }] }) })", made[0])
@@ -3733,13 +3750,16 @@ def main():
             page.fill(".vsearch input", "")
 
             # the global search reaches all of it, and lands where the thing lives
-            def find(typed):
+            def find(typed, *want):
+                page.wait_for_selector(".pal-scrim", state="detached", timeout=15000)   # (the last search on its way out: typing would go to that one)
                 page.evaluate("() => window.CR.openPalette()")
                 page.wait_for_selector(".cmdk input", timeout=5000)
                 page.fill(".cmdk input", typed)
-                page.wait_for_timeout(1500)   # films in production arrive from the server a moment after it opens
-                return page.evaluate("() => [...document.querySelectorAll('.pal-list .pal-g')].map(g => g.childNodes[0].textContent.trim())")
-            groups = find("whip")
+                heads = lambda: page.evaluate("() => [...document.querySelectorAll('.pal-list .pal-g')].map(g => g.childNodes[0].textContent.trim())")
+                # (the list is drawn for what was typed, and films in production arrive from the server a moment after it opens)
+                soon(page, lambda: f"“{typed}”" in page.inner_text(".pal-list") and set(want) <= set(heads()))
+                return heads()
+            groups = find("whip", "Scenes", "Moves")
             check("the global search finds a scene and a named move for the same word", "Scenes" in groups and "Moves" in groups, str(groups))
             page.evaluate("() => [...document.querySelectorAll('.pal-it')].find(b => b.innerText.includes('The whip')).click()")
             page.wait_for_selector(".moves .move:not(.vs-hide)", timeout=5000)
@@ -3747,14 +3767,14 @@ def main():
             landed = page.evaluate("() => ({ hash: location.hash, q: document.querySelector('.vsearch input')?.value, shown: document.querySelectorAll('.moves .move:not(.vs-hide)').length })")
             check("and opens Moves already narrowed to it", landed == {"hash": "#/moves?q=The%20whip", "q": "The whip", "shown": 1}, str(landed))
             page.keyboard.press("Escape")
-            groups = find("end card")
+            groups = find("end card", "Beats in production")
             check("a beat of a film in production is found", "Beats in production" in groups, str(groups))
             page.evaluate("() => [...document.querySelectorAll('.pal-it')].find(b => b.innerText.includes('End card')).click()")
             page.wait_for_selector(".fv-clip", timeout=10000)
-            page.wait_for_timeout(600)
+            soon(page, "() => location.hash === '#/studio/demo?beat=end-card' && document.querySelector('.fv-clip.sel')?.dataset.i === '2'")
             at = page.evaluate("() => ({ hash: location.hash, sel: document.querySelector('.fv-clip.sel')?.dataset.i })")
             check("and the film screen opens on that scene", at == {"hash": "#/studio/demo?beat=end-card", "sel": "2"}, str(at))
-            groups = find("stem")
+            groups = find("stem", "Words")
             check("a film word is found too", "Words" in groups, str(groups))
             page.keyboard.press("Escape")
             page.wait_for_timeout(200)
@@ -3804,10 +3824,10 @@ def main():
                 page.wait_for_timeout(150)
                 if done:
                     break
-            page.wait_for_timeout(500)
+            soon(page, "() => [...document.querySelectorAll('.cl-list img')].every(i => i.complete && i.naturalWidth > 0)")
             check("its pictures load", page.evaluate("() => [...document.querySelectorAll('.cl-list img')].every(i => i.complete && i.naturalWidth > 0)"), "")
             page.keyboard.press("Escape")
-            page.wait_for_timeout(400)
+            soon(page, "() => { const n = document.querySelector('#nav-whatsnew'); return n.querySelector('.nav-new').hidden && !n.classList.contains('has-news') && !document.querySelector('.cl-sheet') }")
             after = page.evaluate("() => ({ marker: document.querySelector('#nav-whatsnew .nav-new').hidden, dot: document.querySelector('#nav-whatsnew').classList.contains('has-news'), open: !!document.querySelector('.cl-sheet') })")
             check("once opened, it is no longer news", after == {"marker": True, "dot": False, "open": False}, str(after))
 
@@ -3857,10 +3877,12 @@ def main():
             page.keyboard.press("n")
             in_note = page.evaluate("() => document.activeElement?.id === 'note'")
             page.keyboard.type("Steal the cut")
-            page.wait_for_timeout(700)
-            noted = page.evaluate("() => !!document.querySelector('#review [data-a=\"note\"].note-on')")
-            with open(os.path.join(root, "library", "state.json")) as f:
-                saved = json.load(f)["reviews"].get("demo-two/s02", {}).get("note")
+            is_noted = lambda: page.evaluate("() => !!document.querySelector('#review [data-a=\"note\"].note-on')")
+            def on_disk():
+                with open(os.path.join(root, "library", "state.json")) as f:
+                    return json.load(f)["reviews"].get("demo-two/s02", {}).get("note")
+            soon(page, lambda: is_noted() and on_disk() == "Steal the cut")
+            noted, saved = is_noted(), on_disk()
             page.keyboard.press("Escape")
             check("N writes a note on the open scene, and it is saved", in_note and noted and saved == "Steal the cut", f"{in_note} {noted} {saved}")
             strips = page.evaluate("() => { location.hash = '#/scenes'; return new Promise(r => setTimeout(() => r([...document.querySelectorAll('.thumb img')].map(i => [i.getAttribute('src'), i.naturalWidth])), 900)) }")
@@ -4173,7 +4195,7 @@ def main():
                 page.wait_for_timeout(600)
                 stays = page.evaluate("s => { const e = document.querySelector(s + '.in'); return !!e && (e.querySelector('.ren-in')?.value ?? true) }", sheet)
                 page.evaluate("h => { location.hash = h }", "#/assets")
-                page.wait_for_timeout(600)
+                soon(page, lambda: page.query_selector(sheet) is None)
                 over[v] = [stays, page.query_selector(sheet) is None]
                 page.evaluate("h => { location.hash = h }", "#/studio")
                 page.wait_for_selector(tile, timeout=8000)
@@ -4330,8 +4352,7 @@ def main():
             page.keyboard.press("Meta+k")
             page.wait_for_selector(".pal-scrim .pal-in input", timeout=5000)
             page.keyboard.type("New profile")
-            page.wait_for_timeout(400)
-            page.click('.pal-scrim .pal-it:has(.t:text-is("New profile"))')
+            page.click('.pal-scrim .pal-it:has(.t:text-is("New profile"))')   # (it waits for the row)
             page.wait_for_selector(".pf-new .pf-new-ways", timeout=5000)
             from_k = page.evaluate("() => location.hash")
             page.keyboard.press("Escape")
@@ -4371,7 +4392,7 @@ def main():
             page.wait_for_selector('.fv-tr [data-a="play"]:not([disabled])', timeout=10000)
             page.wait_for_timeout(500)
             page.click('.fv-tr [data-a="play"]')
-            page.wait_for_timeout(900)
+            soon(page, lambda: film.evaluate("() => parseFloat(document.getElementById('t').textContent.slice(2)) > 0.5 && parseFloat(document.getElementById('sub')?.dataset.t) > 0.5"))
             page.click('.fv-tr [data-a="play"]')
             shown = film.evaluate("() => [document.getElementById('t').textContent, document.getElementById('sub')?.dataset.t]")
             check("the transport plays the film in the frame, its hand-written scene too", shown[0] != "t=0.00" and float(shown[0][2:]) > 0.3 and float(shown[1] or 0) > 0.3, str(shown))
@@ -4512,16 +4533,16 @@ def main():
             same = lambda w: abs(w[0] - w[1]) <= 2
             page.mouse.move(8, 300); page.wait_for_timeout(900)
             small = page.evaluate(widths)
-            page.hover(".fv-ref .fv-frame"); page.wait_for_timeout(1100)
+            page.hover(".fv-ref .fv-frame"); soon(page, lambda: same(page.evaluate(widths)))
             hovered = page.evaluate(widths)
-            page.mouse.move(8, 300); page.wait_for_timeout(1000)
+            page.mouse.move(8, 300); soon(page, lambda: page.evaluate(widths) == small)
             left = page.evaluate(widths)
             check("the reference is the small pane, as big as the film while pointed at, and small again after",
                   small[1] < small[0] * 0.7 and same(hovered) and left == small, str([small, hovered, left]))
             page.click('.fv-cap [data-a="pin"]'); page.mouse.move(8, 300); page.wait_for_timeout(900)
             pinned = page.evaluate(widths)
             kept = page.evaluate("() => localStorage.getItem('cr.fvPin')")
-            page.click('.fv-cap [data-a="pin"]'); page.mouse.move(8, 300); page.wait_for_timeout(900)
+            page.click('.fv-cap [data-a="pin"]'); page.mouse.move(8, 300); soon(page, lambda: page.evaluate(widths) == small)
             check("pinned, the two stay the same size, remembered; unpinned, it is small again",
                   same(pinned) and kept == "true" and page.evaluate(widths) == small, str([pinned, kept, page.evaluate(widths)]))
 
@@ -4697,9 +4718,11 @@ def main():
             mac.goto(base + "/app/#/films")
             mac.wait_for_selector("#tabs .tab")
             mac.evaluate("""() => { const p = document.createElement('aside'); p.id = 'smoke-panel'; p.style.cssText = 'position:fixed;top:0;right:0;bottom:0;width:300px;z-index:19;background:#222'; document.body.append(p) }""")
-            mac.wait_for_timeout(500)
-            last = mac.evaluate("() => window.__native.filter(m => m.type === 'dragRegions').pop()")
-            hole = [r for r in (last or {}).get("holes", []) if abs(r[0] - 980) < 1 and r[1] == 0 and abs(r[2] - 300) < 1]
+            regions = lambda: mac.evaluate("() => window.__native.filter(m => m.type === 'dragRegions').pop()")
+            holes = lambda last: [r for r in (last or {}).get("holes", []) if abs(r[0] - 980) < 1 and r[1] == 0 and abs(r[2] - 300) < 1]
+            soon(mac, lambda: holes(regions()))
+            last = regions()
+            hole = holes(last)
             check("in the Mac app, a panel drawn over the top row is not a place that drags the window", bool(hole), str(last)[:300])
             mac.close()
             # Share feedback: the sheet shows what goes, with home folders and keys blanked; Send sends it through the
@@ -4938,7 +4961,7 @@ def main():
                 empty.click('[data-a="again"]')
                 empty.wait_for_selector(".su section", timeout=30000)
                 empty.evaluate("h => { location.hash = h }", "#/settings")
-                empty.wait_for_timeout(400)
+                soon(empty, "() => !!document.querySelector('.set a[href=\"#/setup\"]')")
                 check("Settings leads to Setup", empty.evaluate("() => !!document.querySelector('.set a[href=\"#/setup\"]')"), "")
                 # Settings, Workspace: this one, the others this person has opened (the fixture's, opened first), and a new one by
                 # its name alone: no folder to choose. The logo stays at the top left
@@ -4981,7 +5004,7 @@ def main():
                 empty.keyboard.press("Escape")
                 empty.wait_for_timeout(300)
                 empty.evaluate("h => { location.hash = h }", "#/film/system-moves")
-                empty.wait_for_timeout(500)
+                soon(empty, "() => document.querySelector('#main').innerText.includes('No film kit in this project yet')")
                 check("Systems explains itself in a project with no film kit", "No film kit in this project yet" in empty.evaluate("() => document.querySelector('#main').innerText"), "")
             finally:
                 server2.terminate()

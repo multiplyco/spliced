@@ -33,7 +33,7 @@ cookies:
 import json, os, re, subprocess, sys, tempfile, unicodedata
 
 import hosted
-import paths
+import paths, starts
 import signin
 import webget
 
@@ -204,7 +204,7 @@ def add(src, slug=None, analyze=True, said_source=None):
         print(f"registered: {slug}  ({rel})")
     done = os.path.exists(os.path.join(LIB, "references", slug, "analysis.json"))
     if analyze and not done:
-        subprocess.run(["uv", "run", "-q", paths.tool("analyze_reference"), "analyze", path, slug], check=True)
+        subprocess.run(**starts.uv(paths.tool("analyze_reference"), "analyze", path, slug, root=paths.ROOT), check=True)
     elif done:
         print(f"analysis exists: library/references/{slug}/")
     return slug

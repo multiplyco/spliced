@@ -3554,7 +3554,7 @@ def cmd_check(a):
         print(line)
     paths.keep_in(d)
     try:
-        r = subprocess.run(hfcli.argv("check", "--json"), cwd=d, capture_output=True, text=True, env=hfcli.env(), timeout=a.timeout)
+        r = subprocess.run(hfcli.argv("check", "--json", at=d), cwd=hfcli.start(d), capture_output=True, text=True, env=hfcli.env(), timeout=a.timeout)
     except subprocess.TimeoutExpired:
         sys.exit(f"{a.slug}: the check took longer than {a.timeout}s and was stopped")
     out = r.stdout
@@ -4104,12 +4104,12 @@ def hf_run(d, args, to):
     """`hyperframes <args> -o <to>` in a film's folder. Whether it went through."""
     import hfcli
     paths.keep_in(d)
-    cmd = hfcli.argv(*args, "-o", to)
-    print("$ (hyperframes) " + " ".join(cmd), flush=True)
-    r = subprocess.run(cmd, cwd=d, env=hfcli.env())
+    cmd = hfcli.argv(*args, "-o", to, at=d)
+    print("$ hyperframes " + " ".join(cmd[-len(args) - 2:]), flush=True)
+    r = subprocess.run(cmd, cwd=hfcli.start(d), env=hfcli.env())
     if r.returncode:   # most often a request that dropped, which the next run doesn't meet: once more before giving up
         print("$ (hyperframes) the render stopped; trying once more", flush=True)
-        r = subprocess.run(cmd, cwd=d, env=hfcli.env())
+        r = subprocess.run(cmd, cwd=hfcli.start(d), env=hfcli.env())
     return not r.returncode
 
 

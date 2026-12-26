@@ -47,6 +47,26 @@ Collections: gather scenes into mood boards
 
 Pick GIF in the Export window for a page, a chat or an email. It loops without sound, in three sizes, and each says about how large the file will be, with a warning when it is too large for many places. A film that is already rendered becomes a GIF in seconds. It works for every shape you tick, and the files are under Versions.
 
+## Adding a film without uv says what to install
+2026-12-26
+*When uv isn't on your computer, the import says so and how to get it.*
+
+Spliced runs its imports with a small program called uv. Without it, adding a film showed an error code and left the film at "Waiting to start". Now the film says that uv is missing and what to run (`brew install uv` on a Mac with Homebrew, a link otherwise). Install it, then press **Retry**. Uploads, folders and profiles say the same.
+
+## Chat apps start Spliced the same way every time
+2026-12-26
+*A chat app you connect starts Spliced's tools the same way, whichever folder it starts them in.*
+
+What `spliced connect` and Connect your AI write into a chat app no longer depends on the folder the app starts it in. An app you connected before keeps its entry as it is: run `spliced connect <app>` again to renew it, then quit and reopen the app. If you run Spliced through `npx`, installing it once with `npm install -g spliced-app` makes a connected app start faster. An import read by a background session now runs its commands with the Spliced that started it.
+
+## Films and stems run with the tools Spliced names
+2026-12-26
+*Checks, looks, renders and stems use the packages Spliced asks for, whatever a project's folders hold.*
+
+A film made with HyperFrames is checked, looked at and rendered with the HyperFrames version this Spliced was tested with, and a song is split into stems with Demucs in an environment of its own. A copy of either in the project or in a film's folder is not used, and neither are the npm settings there. If you installed HyperFrames yourself for your whole computer, or point `HYPERFRAMES_CLI` at a copy, that one is still used, as before.
+
+Spliced's own tools now use the programs installed on your computer, not ones inside a project. If you have `ffmpeg`, `yt-dlp` or `uv` only in a project's own Python environment, install it for the whole computer: `spliced doctor` says how.
+
 ## Background imports load only your own Claude Code settings
 2026-12-25
 *An import read by a background session no longer loads the settings, hooks, skills or servers a project brings.*
@@ -238,11 +258,11 @@ portrait films stay as they are.
 
 ## What your AI may do is your choice
 2026-12-23
-*A project's settings file can no longer give your AI more freedom. You can, in Settings, AI models.*
+*A project's `spliced.json` can no longer give your AI more freedom. You can, in Settings, AI models.*
 
-When Spliced starts your AI for you, it can use Spliced and this project's files. Letting it run any program used to be a line
-in `spliced.json`. Now it is a switch in **Settings**, **AI models**, kept on your computer for each project, and no AI
-that Spliced keeps within limits can turn it on. If a project had that line, its limits are back until you turn it on.
+When Spliced starts your AI for you, it keeps it to Spliced's own commands and this project's files. Code in the project can
+still do more, so open only projects you trust. Letting your AI run any program used to be a line in `spliced.json`. Now it is a
+switch in **Settings**, **AI models**, kept on your computer for each project, and a project's `spliced.json` can't turn it on. If a project had that line, its limits are back until you turn it on.
 
 A session Spliced starts in the background no longer edits a `library` or `profiles` folder you keep on another disk and link in.
 
@@ -2049,7 +2069,7 @@ Claude Code and with Codex.
 When you add a reference, Spliced downloads it and cuts it into shots. The breakdown is your AI's work, and
 by default it now waits for you to hand it over ("needs your AI", with the line to give it). A project that
 prefers a background session says so in `spliced.json`, and that session is fenced in: it may read, edit
-files in the project and run Spliced's own commands, nothing else.
+files in the project and run Spliced's own commands.
 
 ## Spliced is its own tool
 2026-11-20

@@ -129,7 +129,7 @@ def _hf_ready(req):
     py = os.environ.get("HYPERFRAMES_PYTHON") or shutil.which("python3") or "python3"
     try:
         has = subprocess.run([py, "-c", "import importlib.util as u, sys; sys.exit(0 if u.find_spec('kokoro_onnx') and u.find_spec('soundfile') else 1)"],
-                             capture_output=True, timeout=20).returncode == 0
+                             capture_output=True, timeout=20, cwd=os.path.abspath(os.sep)).returncode == 0
     except (OSError, subprocess.SubprocessError):
         has = False
     return None if has else "needs Python with kokoro-onnx and soundfile (pip install kokoro-onnx soundfile); its model is fetched once on first use"
@@ -147,8 +147,8 @@ def _hf_speech(req, send):
         with open(txt, "w", encoding="utf-8") as f:
             f.write(req["prompt"])
         try:
-            p = subprocess.run(hfcli.argv("tts", "--text-file", txt, "--voice", voice, "--output", wav, "--json"), env=hfcli.env(),
-                               capture_output=True, text=True, timeout=900, cwd=d)
+            p = subprocess.run(hfcli.argv("tts", "--text-file", txt, "--voice", voice, "--output", wav, "--json", at=d), env=hfcli.env(),
+                               capture_output=True, text=True, timeout=900, cwd=hfcli.start(d))
         except (OSError, subprocess.TimeoutExpired) as e:
             raise make.MakeError(f"HyperFrames' speech couldn't run ({type(e).__name__})") from None
         said = {}

@@ -1,6 +1,12 @@
 #!/bin/sh
 # The spliced command inside Spliced.app: runs the engine bundled beside it (Resources/engine) with a Python 3.12+.
 # The app runs every project through it; "Install Command Line Tool" links it as ~/.local/bin/spliced.
+
+# Programs are the person's own: not npm's for a project (node_modules/.bin), nor ones named from the folder this is run in.
+# This comes before anything here runs a program.
+own() { rest="$PATH:" out=""; while [ -n "$rest" ]; do d="${rest%%:*}"; rest="${rest#*:}"; case "$d" in */node_modules/.bin|*/node_modules/.bin/) ;; /*) out="$out${out:+:}$d" ;; esac; done; echo "$out"; }
+PATH="$(own)"
+
 SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
 RES="$(cd "$(dirname "$SELF")/.." && pwd -P)"
 export PYTHONPATH="$RES/engine${PYTHONPATH:+:$PYTHONPATH}"
@@ -12,16 +18,17 @@ export PATH
 
 ok() { [ -n "$1" ] && [ -x "$1" ] && "$1" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null; }
 # A Python of the person's own first (not /usr/bin/python3: on a Mac without developer tools it asks to install them),
-# then one uv manages, then a plain python3 on the PATH (pyenv's, conda's).
+# then one uv manages (asked at the top of the disk: uv looks at the folder it is in), then a plain python3 on the PATH (pyenv's, conda's).
 plain() { p="$(command -v python3)" && [ "$p" != /usr/bin/python3 ] && [ "$(readlink -f "$p" 2>/dev/null)" != /usr/bin/python3 ] && echo "$p"; }
-managed() { command -v uv >/dev/null 2>&1 && uv python find --python-preference only-managed '>=3.12' 2>/dev/null; }
+managed() { command -v uv >/dev/null 2>&1 && (cd / && unset VIRTUAL_ENV && uv python find --python-preference only-managed '>=3.12' 2>/dev/null); }
+# (-P: Spliced is the engine beside this file, whatever the folder it is run in has)
 for py in "$SPLICED_PYTHON" /opt/homebrew/bin/python3 /usr/local/bin/python3 "$(managed)" "$(plain)"; do
-  ok "$py" && exec "$py" -m spliced "$@"
+  ok "$py" && exec "$py" -P -m spliced "$@"
 done
 # None yet: uv fetches one, once (about 20 MB).
 if command -v uv >/dev/null 2>&1; then
   echo "Spliced: fetching Python (once)..." >&2
-  uv python install -q 3.12 >&2 && py="$(managed)" && ok "$py" && exec "$py" -m spliced "$@"
+  uv python install -q 3.12 >&2 && py="$(managed)" && ok "$py" && exec "$py" -P -m spliced "$@"
 fi
 echo "Spliced needs Python 3.12 or newer. Install it from https://www.python.org/downloads/macos/ or with Homebrew (brew install python), then open Spliced again." >&2
 exit 1

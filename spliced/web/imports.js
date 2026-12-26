@@ -139,7 +139,8 @@ function open(prefill = "") {
     try {
       const r = await call("/api/imports", { method: "POST", body: JSON.stringify({ urls, slug: slug.value.trim() || undefined, breakdown: chk.checked }) });
       ta.value = ""; slug.value = ""; sync();
-      toast(`${r.jobs.length} film${r.jobs.length > 1 ? "s" : ""} on the way`);
+      const on = r.jobs.filter((j) => j.status !== "failed").length;   // (one that couldn't start says why in the list below)
+      if (on) toast(`${on} film${on > 1 ? "s" : ""} on the way`);
       refresh();
     } catch (e) { toast(`Couldn't add it: ${e.message}`); go.disabled = false; }
   };

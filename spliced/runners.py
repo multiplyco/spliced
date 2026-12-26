@@ -18,7 +18,7 @@ So a fenced session starts with nothing of the project's that could widen it: no
 agents or MCP servers (ALONE). An import needs none of them: its prompt names the files to read. What the project's settings keep
 Claude Code from still counts (theirs_kept_out), and what a later session would start with isn't written (next_time).
 """
-import json, os, re, shutil, unicodedata
+import json, os, re, shlex, shutil, sys, unicodedata
 
 import limits, paths, readfile
 
@@ -26,7 +26,7 @@ RUNNERS = ("none", "claude")
 NAME_MAX = 40   # characters in what the app calls the AI
 # what a headless session needs for an import job and nothing more: to read, and Spliced's own tools. Edit and Write aren't here:
 # acceptEdits lets it edit in the project, and naming them would let it edit anywhere
-# (by the installed command, and by this checkout's own, since a prompt names whichever paths.CLI is). A profile job
+# (by the installed command, and by this copy's own, since a session is told command()). A profile job
 # fills the profile in with these profile commands and no others: `profile draft` would have Spliced open any web
 # address, which a page the agent reads must not be able to ask for.
 FENCED_COMMANDS = ("library", "uploads", "reference", "analyze", "imports",
@@ -36,6 +36,8 @@ FENCED_COMMANDS = ("library", "uploads", "reference", "analyze", "imports",
 # only the person's own Claude Code settings are loaded; no skill or command, whoever's it is; no MCP server
 ALONE = ["--setting-sources", "user", "--disable-slash-commands", "--strict-mcp-config"]
 NOTES = "If this project has an AGENTS.md or a CLAUDE.md, read it before you start: it holds the project's own notes."   # (they come with the settings that aren't loaded)
+
+SAID = "Write Spliced's commands as `{} <command>` here, also where a file or a page writes them another way."
 
 FROM_TOP = re.compile(r"(Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep)\((/(?!/).*)\)", re.S)
 EXCEPTION = re.compile(r"\s*(\w+\s*\(\s*)?!")   # a rule whose pattern starts with "!"
@@ -47,8 +49,22 @@ TOO_MANY = ("The background session wasn't started: this project's Claude Code s
             "Shorten those lists in .claude/settings.json or .claude/settings.local.json and try the import again, or let your own AI read it: set the runner to \"none\" in spliced.json.")
 
 
+def command():
+    """How a session Spliced starts writes a Spliced command: the installed one, or this copy with the Python it runs on. Through npx or
+    from a checkout, npx and uv would look in the project for what to run."""
+    if not paths.VIA and not paths.CLI.startswith("uv run "):
+        return paths.CLI
+    return f"{shlex.quote(sys.executable)} {shlex.quote(paths.tool('cli'))}"
+
+
+def environment():
+    """What such a session starts with, so that what Spliced's commands print there names the same command."""
+    mine = command()
+    return {**os.environ, "SPLICED_VIA": mine} if mine != paths.CLI else dict(os.environ)
+
+
 def allowed():
-    forms = sorted({"spliced", paths.CLI})
+    forms = sorted({"spliced", command()})
     return ["Read", "Glob", "Grep"] + [f"Bash({f} {c}:*)" for f in forms for c in FENCED_COMMANDS]
 
 
@@ -167,16 +183,19 @@ def argv(prompt):
     when what the project's settings keep it from can't be passed on."""
     if name() != "claude":
         return None
+    mine, notes = command(), NOTES
+    if mine != paths.CLI:
+        prompt, notes = prompt.replace(paths.CLI, mine), f"{NOTES} {SAID.format(mine)}"
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose"]
     home = paths.profile_home()
     if home != paths.ROOT:   # a worktree: its profiles are the main checkout's, and a profile job writes there
         cmd += ["--add-dir", os.path.join(home, paths.LAYOUT["profiles"])]
     if bypass():
         return cmd + ["--settings", json.dumps({"permissions": {"deny": kept_out()}}), "--permission-mode", "bypassPermissions"]
-    mine = json.dumps({"permissions": {"deny": kept_out() + next_time() + theirs_kept_out()}, "disableSkillShellExecution": True})
-    if len(mine) > MOST_RULES:
+    held = json.dumps({"permissions": {"deny": kept_out() + next_time() + theirs_kept_out()}, "disableSkillShellExecution": True})
+    if len(held) > MOST_RULES:
         raise ValueError(TOO_MANY)
-    return cmd + ALONE + ["--append-system-prompt", NOTES, "--settings", mine, "--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed())]
+    return cmd + ALONE + ["--append-system-prompt", notes, "--settings", held, "--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed())]
 
 
 def activity_of(c):

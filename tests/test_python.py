@@ -94,6 +94,10 @@ class Launcher(unittest.TestCase):
         self.python("python" + LEAST, MINOR)
         self.assertEqual(self.run_it().stdout, f"python{LEAST} -P -m spliced film list\n")
 
+    def test_where_npx_was_pointed_goes_no_further(self):
+        self.put("python" + LEAST, f'[ "$1" = -c ] || echo "$npm_config_prefix"\n')
+        self.assertEqual([self.run_it(npm_config_prefix=p).stdout for p in ("/", "/opt/own")], ["\n", "/opt/own\n"])
+
     def test_a_macs_plain_python3_counts_unless_it_is_apples_own(self):
         self.python("python3", MINOR)   # (as pyenv and conda put it there)
         self.assertEqual(self.run_it(AS_MAC="1").stdout, "python3 -P -m spliced film list\n")
@@ -128,6 +132,16 @@ class Launcher(unittest.TestCase):
         for tool in ("dirname", "readlink"):
             os.makedirs(os.path.join(self.d, "tools"), exist_ok=True)
             os.symlink(shutil.which(tool), os.path.join(self.d, "tools", tool))
+        self.put("uv", 'echo own >> "$HOME/said"\n')   # (asked for a Python: the person's uv, whatever npm put before it)
+        for d in ("p/node_modules/.bin", "tools2"):
+            os.makedirs(os.path.join(self.d, d))
+            for n in ("uv", "readlink", "dirname"):   # (the last two are what it finds itself with)
+                with open(os.path.join(self.d, d, n), "w") as f:
+                    f.write('#!/bin/sh\necho project >> "$HOME/said"\n')
+                os.chmod(os.path.join(self.d, d, n), 0o755)
+        subprocess.run(["/bin/sh", app, "film"], env={"PATH": f"{self.d}/p/node_modules/.bin:tools2:{self.d}/bin:{self.d}/tools", "HOME": self.d}, cwd=self.d, capture_output=True, timeout=30)
+        self.assertEqual(set(read(os.path.join(self.d, "said")).split()), {"own"})
+        os.remove(os.path.join(self.d, "bin", "uv"))
         self.python("python3", MINOR)
         self.assertEqual(run().stdout, "python3 -P -m spliced film list\n")
         self.put("readlink", 'case "$2" in */python3) echo /usr/bin/python3;; *) echo "$2";; esac\n')

@@ -20,6 +20,7 @@ import json, os, re, shlex, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 import plugins
+import starts
 
 HOME = os.path.expanduser("~")
 APPS = {
@@ -38,7 +39,8 @@ def key():
 
 def entry():
     """How an app starts Spliced's MCP server for this project, with full paths. A chat app starts its tools with a
-    bare PATH (/usr/bin:/bin), where uv, ffmpeg and node aren't, so the entry carries this shell's PATH too."""
+    bare PATH (/usr/bin:/bin), where uv, ffmpeg and node aren't, so the entry carries this shell's PATH too (cli.py has
+    taken what the project adds to it out). An app may start it in any folder: npx and uv are pointed at the top of the disk, which is always there."""
     seen, dirs = set(), []
     for d in os.environ.get("PATH", "").split(os.pathsep):
         if d and d not in seen and os.path.isdir(d):
@@ -51,9 +53,9 @@ def entry():
         return {"command": paths.COMMAND, "args": ["--project", paths.ROOT, "mcp"], "env": env}
     if paths.VIA:       # npx: "npx -y <package>", with npx's full path
         first, *rest = shlex.split(paths.VIA)
-        return {"command": shutil.which(first) or first, "args": [*rest, "--project", paths.ROOT, "mcp"], "env": env}
+        return {"command": shutil.which(first) or first, "args": [*(["--prefix", starts.FROM] if first == "npx" else []), *rest, "--project", paths.ROOT, "mcp"], "env": env}
     uv = shutil.which("uv") or "uv"
-    return {"command": os.path.abspath(uv) if uv != "uv" else uv, "args": ["run", paths.tool("cli"), "--project", paths.ROOT, "mcp"], "env": env}
+    return {"command": os.path.abspath(uv) if uv != "uv" else uv, "args": ["run", "--directory", starts.FROM, paths.tool("cli"), "--project", paths.ROOT, "mcp"], "env": env}
 
 
 def target(app):

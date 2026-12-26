@@ -71,6 +71,40 @@ class Connect(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(set(self.config()["mcpServers"]), {"other"})
 
+    def entry(self, **more):
+        """What would be written, by a Spliced run as `more` says (the environment)."""
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_", "npm_"))}
+        env.update({"HOME": self.home, "APPDATA": self.home, **more})
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "connect", "--json"], env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)["entry"]
+
+    def test_an_app_starts_it_the_same_from_any_folder(self):
+        bins, mine = os.path.join(self.home, "bin"), os.path.join(self.root, "node_modules", ".bin")
+        for d in (bins, mine):
+            os.makedirs(d)
+            for n in ("npx", "uv"):
+                with open(os.path.join(d, n), "w") as f:
+                    f.write("#!/bin/sh\n")
+                os.chmod(os.path.join(d, n), 0o755)
+        path, top, root = os.pathsep.join([mine, bins, "/usr/bin", "/bin"]), os.path.abspath(os.sep), os.path.realpath(self.root)
+        e = self.entry(PATH=path, SPLICED_VIA="npx -y spliced-app")
+        self.assertEqual((e["command"], e["args"]), (os.path.join(bins, "npx"), ["--prefix", top, "-y", "spliced-app", "--project", root, "mcp"]))
+        self.assertNotIn(mine, e["env"]["PATH"].split(os.pathsep))
+        e = self.entry(PATH=path)
+        self.assertEqual((e["command"], e["args"]), (os.path.join(bins, "uv"), ["run", "--directory", top, os.path.join(support.TOOLS, "cli.py"), "--project", root, "mcp"]))
+
+    def test_one_already_there_changes_when_it_is_connected_again(self):
+        self.cli("claude-desktop")
+        cfg = self.config()
+        cfg["mcpServers"]["spliced-fixture"]["args"] = ["-y", "spliced-app", "--project", self.root, "mcp"]
+        with open(self.claude, "w") as f:
+            json.dump(cfg, f)
+        self.cli()
+        self.assertEqual(self.config(), cfg, "a look changes nothing")
+        self.assertIn("Added spliced-fixture", self.cli("claude-desktop")[1])
+        self.assertNotEqual(self.config(), cfg)
+
     def test_cursor_gets_its_own_file(self):
         code, out = self.cli("cursor")
         self.assertEqual(code, 0, out)

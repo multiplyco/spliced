@@ -1,6 +1,6 @@
 """Import jobs and who does their reading (spliced/importer.py, tools/runners.py), on a throwaway copy of the fixture.
 No network and no real agent: the film is already downloaded and analysed, and `claude` is a stand-in script."""
-import json, os, shutil, stat, subprocess, sys, time, unittest
+import json, os, shlex, shutil, stat, subprocess, sys, time, unittest
 
 import support
 
@@ -96,6 +96,31 @@ class Jobs(unittest.TestCase):
         free = json.loads(self.py("import limits; limits.lifted = lambda *a: True; print(json.dumps(runners.argv('p')))", SPLICED_RUNNER="claude"))
         self.assertEqual(free[free.index("--permission-mode") + 1], "bypassPermissions", "the person's own choice (test_limits.py)")
         self.assertNotIn("--allowedTools", free)
+
+    def test_a_session_is_told_a_command_that_is_spliceds_own(self):
+        """Through npx or from a checkout: this copy, by its path, in what is allowed, the prompt, the note and what the commands print."""
+        code = "print(json.dumps([runners.argv(f'run {paths.CLI} library now'), runners.environment().get('SPLICED_VIA'), runners.command(), paths.CLI]))"
+        for more in ({"SPLICED_VIA": "npx -y spliced-app"}, {"PATH": "/usr/bin:/bin"}):
+            with self.subTest(more=more):
+                cmd, via, mine, cli = json.loads(self.py("import paths\n" + code, SPLICED_RUNNER="claude", **more))
+                self.assertEqual(mine, shlex.join([sys.executable, os.path.join(support.TOOLS, "cli.py")]))
+                self.assertEqual((cmd[2], via), (f"run {mine} library now", mine))
+                allowed = cmd[cmd.index("--allowedTools") + 1].split(",")
+                self.assertIn(f"Bash({mine} library:*)", allowed)
+                self.assertEqual([a for a in allowed if cli in a], [])
+                self.assertIn(f"`{mine} <command>`", cmd[cmd.index("--append-system-prompt") + 1])
+        with open(os.path.join(self.bin, "claude"), "w") as f:
+            f.write(f"#!/bin/sh\necho \"$SPLICED_VIA\" > '{self.log}'\n")
+        self.py(self.SEED + "importer.agent(j, 'p')", SPLICED_RUNNER="claude", SPLICED_VIA="npx -y spliced-app")
+        with open(self.log) as f:
+            self.assertEqual(f.read().strip(), shlex.join([sys.executable, os.path.join(support.TOOLS, "cli.py")]))
+        own = os.path.join(self.bin, "spliced")   # one that is installed: by its name, as ever
+        with open(own, "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(own, 0o755)
+        cmd, via, mine, cli = json.loads(self.py("import paths\n" + code, SPLICED_RUNNER="claude"))
+        self.assertEqual((cmd[2], via, mine, cli), ("run spliced library now", None, "spliced", "spliced"))
+        self.assertNotIn("<command>", cmd[cmd.index("--append-system-prompt") + 1])
 
     # ---- no runner: the job waits for the person's own AI
     def test_without_a_runner_the_job_waits_and_your_own_ai_finishes_it(self):

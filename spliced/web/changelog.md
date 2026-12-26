@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Spliced asks you before your AI gets more freedom
 Export a film as a GIF
 Export one film in several shapes
 Update a project's packages from the app
@@ -40,6 +41,12 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Spliced asks you before your AI gets more freedom
+2026-12-26
+*Turning off a limit on what your AI may do now takes your yes in a window of Spliced's own.*
+
+The switches in **Settings**, **AI models** used to ask in the page. Now Spliced opens a small window of its own that names the limit and the project's folder, with **Keep the limit** chosen already. Closing it, or not answering for two minutes, changes nothing. Bringing a limit back asks nothing. On a computer without a screen, or on Linux without the program `zenity`, the limits stay on.
 
 ## Export a film as a GIF
 2026-12-26

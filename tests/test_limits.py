@@ -465,7 +465,7 @@ class Limits(unittest.TestCase):
         say = "import doctor; print(json.dumps({i['id']: i['detail'] for i in doctor.check()['items']}))"
         self.assertNotIn("limits", json.loads(self.py(say)))
         self.agent({"permissions": "bypass"})
-        self.assertIn("Only you can do that now, in Settings, AI models", json.loads(self.py(say))["limits"])
+        self.assertIn("That is now a switch of yours, in Settings, AI models", json.loads(self.py(say))["limits"])
         self.assertNotIn("limits", json.loads(self.py(say, SPLICED_RUNNER="none")), "nothing is started here, so it means nothing")
         self.py("limits.choose('fence', True)")
         self.assertNotIn("limits", json.loads(self.py(say)))
@@ -473,7 +473,7 @@ class Limits(unittest.TestCase):
     # ---- the app
     def serve(self, start, **kw):
         port = self.free()
-        p = subprocess.Popen([*start, "--port", str(port), "--no-open"], env=self.env(SPLICED_OFFLINE="1", **kw), cwd=self.root,
+        p = subprocess.Popen([*start, "--port", str(port), "--no-open"], env=self.env(**{"SPLICED_OFFLINE": "1", "TESTS_DIALOG": "echo yes", **kw}), cwd=self.root,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(p.wait)
         self.addCleanup(p.terminate)
@@ -513,6 +513,62 @@ class Limits(unittest.TestCase):
         for bad in ({}, [], {"switch": "all", "lifted": True}, {"switch": "fence", "lifted": "yes"}):
             self.assertEqual(self.ask(bad)[0], 400, bad)
         self.assertEqual(self.ask({"switch": "fence", "lifted": False})[1]["switches"][0]["lifted"], False)
+
+    def dialog(self, then):
+        """A stand-in for the system's dialog: it keeps the words it was given, one file a time it is shown, and answers with `then`."""
+        self.shown = os.path.join(self.tmp, "shown")
+        os.makedirs(self.shown)
+        return f"printf '%s|' \"$@\" > '{self.shown}'/$$; {then}"
+
+    def test_a_limit_goes_off_only_after_a_yes_in_the_systems_own_window(self):
+        self.serve(support.as_person("toolbox.py"), TESTS_DIALOG=self.dialog("echo no"))
+        off = {"switch": "fence", "lifted": True}
+        self.assertEqual(self.ask(off, origin=False)[0], 403)
+        self.assertEqual(self.ask({"switch": "all", "lifted": True})[0], 400)
+        self.assertEqual(os.listdir(self.shown), [], "what isn't the person's click, or can't be done, never opens it")
+        self.assertEqual(self.ask(off), (403, {"error": "You kept the limit, so nothing was changed"}))
+        code, said = self.ask({**off, "yes": True, "answer": "yes"})
+        self.assertEqual((code, "a moment ago" in said["error"], len(os.listdir(self.shown))), (403, True, 1), "and it isn't asked again at once")
+        self.assertFalse(os.path.exists(self.store))
+        with open(os.path.join(self.shown, os.listdir(self.shown)[0])) as f:
+            title, text, agree, keep, _ = f.read().split("|")
+        self.assertEqual((title, agree, keep), ("Spliced", "Turn the limit off", "Keep the limit"))
+        self.assertTrue(text.startswith("Spliced is asking: let your AI run any program in this project?\n\nProject folder: "), text)
+        self.assertIn(os.path.basename(self.root) + "\n", text)
+        self.assertEqual(self.ask({"switch": "fence", "lifted": False})[0], 200, "a limit comes back without a question")
+        self.assertEqual(len(os.listdir(self.shown)), 1)
+
+    def kept_when(self, answer, want):
+        self.serve(support.as_person("toolbox.py"), TESTS_DIALOG=answer)
+        code, said = self.ask({"switch": "fence", "lifted": True})
+        self.assertEqual((code, want in said["error"], os.path.exists(self.store)), (403, True, False), said)
+
+    def test_no_answer_keeps_the_limit(self):
+        self.kept_when("echo late", "Nobody answered")
+
+    def test_no_window_keeps_the_limit(self):
+        self.kept_when("exit 1", "couldn't show one here")
+
+    def test_one_question_at_a_time_and_the_app_works_on_meanwhile(self):
+        go = os.path.join(self.tmp, "go")
+        self.serve(support.as_person("toolbox.py"), TESTS_DIALOG=self.dialog(f"while [ ! -e '{go}' ]; do sleep 0.05; done; echo yes"))
+        got, off = [], {"switch": "fence", "lifted": True}
+        t = threading.Thread(target=lambda: got.append(self.ask(off)))
+        t.start()
+        for _ in range(500):
+            if os.listdir(self.shown):
+                break
+            time.sleep(0.02)
+        code, said = self.ask(off)
+        self.assertEqual((code, "already asking" in said["error"]), (403, True))
+        self.assertEqual(self.ask()[1]["switches"][0]["lifted"], False)
+        self.assertEqual(self.ask({"switch": "fence", "lifted": False})[0], 200, "nothing else waits for the answer")
+        with open(go, "w"):
+            pass
+        t.join()
+        self.assertEqual((got[0][0], got[0][1]["switches"][0]["lifted"], len(os.listdir(self.shown))), (200, True, 1))
+        self.assertEqual(self.ask(off)[0], 200)
+        self.assertEqual(len(os.listdir(self.shown)), 1, "one that is off already asks nothing")
 
     def test_a_limit_can_be_turned_back_on_when_who_asks_cant_be_told(self):
         self.serve(support.as_person("toolbox.py"), PATH=blind(self.tmp, "exit 1", ("ps",)), TESTS_NO_PROC="1")

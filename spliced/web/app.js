@@ -2341,7 +2341,7 @@ function renderSettings() {
     <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p><div class="set-card">
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </div></section>
-    ${SP.hosted ? "" : `<section data-sec="ai-models" data-icon="shield-check"><h2>AI models</h2><p class="set-lead">What your AI may do when Spliced starts it for you. Only you can change this.</p><p class="set-lead set-asked" hidden></p><div class="set-card set-limits"></div></section>`}
+    ${SP.hosted ? "" : `<section data-sec="ai-models" data-icon="shield-check"><h2>AI models</h2><p class="set-lead">What your AI may do when Spliced starts it for you. Spliced asks you, in a window of its own, before it turns a limit off.</p><p class="set-lead set-asked" hidden></p><div class="set-card set-limits"></div></section>`}
     <section data-sec="usage" data-icon="sliders"><h2>Usage analytics</h2><p class="set-lead">What Spliced may tell its makers about how it is used.</p><div class="set-card set-usage"></div></section>
     ${SP.native ? `<section data-sec="mac" data-icon="monitor"><h2>Mac app</h2><p class="set-lead">What belongs to the app itself, not to this workspace.</p><div class="set-card set-mac"></div></section>` : ""}
     <section data-sec="help" data-icon="circle-help"><h2>Help</h2><p class="set-lead">How Spliced works, and which version this is.</p><div class="set-card">
@@ -2421,7 +2421,7 @@ function renderSettings() {
     }
   }
   paintKeys();
-  // what the person's AI may do here (limits.py): each switch is off until they turn it on and say yes
+  // what the person's AI may do here (limits.py): each switch is off until they turn it on and say yes in the window Spliced opens
   const lim = $(".set-limits", page);
   if (lim) fetch("/api/limits", { cache: "no-store" }).then((r) => r.json()).then((st) => {
     if (!st.switches?.length) { lim.closest("section").remove(); settingsNav(page); return; }   // Spliced starts no AI here: nothing to choose
@@ -2434,17 +2434,19 @@ function renderSettings() {
         b.classList.toggle("on", s.lifted); b.setAttribute("aria-checked", s.lifted); b.setAttribute("aria-disabled", !!s.included); b.title = s.included || s.name;   // (still reached by the keyboard, so it can say why)
       }
     };
-    for (const { id, name, ask } of st.switches) {
+    for (const { id, name } of st.switches) {
       const row = rows[id] = h(`<div class="set-row"><div><b>${esc(name)}</b><span id="limit-${esc(id)}"></span></div><button class="set-switch" role="switch" data-limit="${esc(id)}" aria-describedby="limit-${esc(id)}" aria-label="${esc(name)}"><i></i></button></div>`);
       $("button", row).onclick = async () => {
         const { lifted: on, included } = st.switches.find((x) => x.id === id);
         if (included) { toast(included); return; }
-        if (!on && !confirm(`${ask}\n\nTurn it off again any time here.`)) return;
+        if (row.classList.contains("asking")) return;
+        if (!on) { row.classList.add("asking"); $("span", row).textContent = "Spliced is asking you in a window of its own. Answer there."; }
         try {
           const r = await fetch("/api/limits", { method: "POST", body: JSON.stringify({ switch: id, lifted: !on }) });
           const j = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn't change it");
-          paint(j); if (j.said) toast(j.said, 9000);
+          st = j; if (j.said) toast(j.said, 9000);
         } catch (e) { toast(e.message, 6000); }
+        row.classList.remove("asking"); paint(st);
       };
       lim.append(row);
     }

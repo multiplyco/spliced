@@ -1207,9 +1207,13 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             # Settings, AI models: {switch: "fence" | "web", lifted: true | false}, for this project, kept with the person's own settings
             body, whose = body if isinstance(body, dict) else {}, person.whose(self)
             if whose == "ai" or not whose and body.get("lifted") is not False:   # (when it can't be told, a limit can still be turned back on)
-                return self._json(403, {"error": person.refusal(self, "Only the person changes what their AI may do, in Settings, AI models")})
+                return self._json(403, {"error": person.refusal(self, "What an AI may do here is the person's to change, in Settings, AI models")})
             said = ""
             try:
+                if body.get("lifted") is True:   # a limit goes off only after a yes in a window of the system's own, whoever sent this
+                    kept = limits.ask(body.get("switch"))
+                    if kept:
+                        return self._json(403, {"error": kept})
                 with LOCK:
                     limits.choose(body.get("switch"), body.get("lifted"))
                 if body["switch"] == "fence" and not body["lifted"]:

@@ -5,7 +5,8 @@
 
 Both are on for every project until the person turns one off. The choice is kept with their own settings
 (~/.config/spliced/limits.json, or under XDG_CONFIG_HOME), by the project's folder, and nothing in a project counts:
-a project's files may come from anybody, and an AI writes them. No command and no environment variable turns one off.
+a project's files may come from anybody, and an AI writes them. No command and no environment variable turns one off, and no
+request to the app does by itself: Spliced asks the person first, in a window of the system's own (ask, askperson.py).
 A file that can't be read, a project it doesn't name, another folder where that project was, and a hosted Spliced: the
 limits are on. So they are when the file isn't plainly the person's own: a link on the way to it, another owner, or a
 place inside the project (odd_place).
@@ -15,17 +16,26 @@ Spliced's own sessions (runners.py) have only the fence. A plug-in with sessions
 """
 import json, os, stat
 
-import hosted, paths, readfile, writefile
+import askperson, hosted, paths, readfile, writefile
 
 SWITCHES = {
     "fence": {"name": "Let your AI run any program in this project",
               "what": "Without this, Spliced keeps your AI to its own commands and this project's files. Code in the project can still do more, so open only projects you trust. Turn it on only if you trust everything it reads here.",
-              "ask": "Let your AI run any program in this project?\n\nIt can then do anything on this computer that you can, without asking you. Web pages and files it reads here may be written by anybody."},
+              "ask": "let your AI run any program in this project?", "means": "It can then do anything on this computer that you can, without asking you. Web pages and files it reads there may be written by anybody."},
     "web": {"name": "Let your AI use the web in this project",
             "what": "Without this, your AI isn't given web pages or search. Spliced's own commands still reach their services, and code in the project can still do more.",
-            "ask": "Let your AI use the web in this project?\n\nIt can then open any page and search without asking you. A web page may be written to steer an AI."},
+            "ask": "let your AI use the web in this project?", "means": "It can then open any page and search without asking you. A web page may be written to steer an AI."},
 }
-ASKED = "This project's settings file asks to give your AI more freedom. Only you can do that now, in Settings, AI models."
+ASKED = "This project's settings file asks to give your AI more freedom. That is now a switch of yours, in Settings, AI models."
+AGREE, KEEP = "Turn the limit off", "Keep the limit"
+KEPT = {   # why a limit is still on after the person was asked, or couldn't be
+    "no": "You kept the limit, so nothing was changed",
+    "late": "Nobody answered Spliced's question, so nothing was changed. Try again when you can answer it",
+    "busy": "Spliced is already asking you something, in a window of its own. Answer that first",
+    "rest": "Spliced asked you a moment ago and didn't get a yes, so nothing was changed. Try again in half a minute",
+    "stop": "Spliced asked you twice and didn't get a yes, so nothing was changed. It asks again once you have closed Spliced and opened it again",
+    "none": "Spliced asks you in a window of its own before it turns a limit off, and it couldn't show one here, so nothing was changed. It needs a computer with a screen, and on Linux the program zenity",
+}
 
 
 def folder():
@@ -160,9 +170,8 @@ def followed():
     return [k for k in SWITCHES if k in by]
 
 
-def choose(switch, off):
-    """The person's choice for this project: a limit turned off, or on again. Whoever calls this has checked that it is the
-    person (person.clicked). ValueError in a sentence when it can't be kept."""
+def _ready(switch, off):
+    """The project and what is kept now, when a choice can be. ValueError in a sentence when it can't."""
     if switch not in SWITCHES or not isinstance(off, bool):
         raise ValueError("switch: fence or web, and lifted: true or false")
     root = os.path.realpath(paths.ROOT)
@@ -172,6 +181,32 @@ def choose(switch, off):
         raise ValueError(f"{_file()} can't be used ({e}), so it was left as it is, and the limits are on. Mend it or move it away, then try again") from None
     if switch == "web" and lifted("fence", root):
         raise ValueError(INCLUDED)
+    return root, d
+
+
+def _shown(root):
+    home = os.path.realpath(os.path.expanduser("~"))
+    return "~" + root[len(home):] if root.startswith(home + os.sep) else root
+
+
+def question(switch, root):
+    """What the window says before a limit is turned off."""
+    s = SWITCHES[switch]
+    return (f"Spliced is asking: {s['ask']}\n\nProject folder: {askperson.plain(_shown(root))}\n\n{s['means']}\n\n"
+            "Say yes only if you just turned this on in Settings, AI models. You can bring the limit back there any time.")
+
+
+def ask(switch):
+    """Does the person want this limit off? Asked in a window of its own (askperson.py), with no lock held. "" for a yes, or for
+    one that is off already; else why not, in a sentence. ValueError when the choice couldn't be kept anyway."""
+    root, _ = _ready(switch, True)
+    return "" if _chose(switch, root) else KEPT.get(askperson.yes("Spliced", question(switch, root), AGREE, KEEP), "")
+
+
+def choose(switch, off):
+    """The person's choice for this project: a limit turned off, or on again. Whoever calls this has checked that it is the
+    person (person.clicked), and asked them before one is turned off (ask). ValueError in a sentence when it can't be kept."""
+    root, d = _ready(switch, off)
     mine = {k: True for k in SWITCHES if k != switch and _same(root, d.get(root)) and d[root].get(k) is True}
     if off:
         mine[switch] = True
@@ -190,6 +225,6 @@ def choose(switch, off):
 def status():
     """What Settings, AI models shows: the switches that count for something here, the folder they are for, and ASKED when the
     project's file asks for one of them."""
-    on, root, home = followed(), os.path.realpath(paths.ROOT), os.path.realpath(os.path.expanduser("~"))
-    return {"switches": [{"id": k, "lifted": lifted(k), **SWITCHES[k], **({"included": INCLUDED} if k == "web" and lifted("fence") else {})} for k in on], "folder": "~" + root[len(home):] if root.startswith(home + os.sep) else root,
+    on, root = followed(), os.path.realpath(paths.ROOT)
+    return {"switches": [{"id": k, "lifted": lifted(k), "name": SWITCHES[k]["name"], "what": SWITCHES[k]["what"], **({"included": INCLUDED} if k == "web" and lifted("fence") else {})} for k in on], "folder": _shown(root),
             "asked": ASKED if set(asked()) & set(on) else ""}

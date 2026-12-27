@@ -2316,6 +2316,8 @@ function renderSettings() {
   const seg = (k, opts) => `<div class="seg" data-pref="${k}">${opts.map(([v, l]) => `<button data-v="${v}" class="${pref(k) === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const theme = themeMode();
   const sw = (k, label) => `<button class="set-switch ${pref(k) === "1" ? "on" : ""}" role="switch" aria-checked="${pref(k) === "1"}" data-sw="${k}" title="${esc(label)}" aria-label="${esc(label)}"><i></i></button>`;
+  const own = { ais: slotParts("settings.ais"), limits: slotParts("settings.limits") };   // a plug-in's parts of AI models, beside the switches
+  const ownAi = own.ais.length + own.limits.length > 0;
   // Settings takes the window: its own left column (Back to app, search, the sections) and one section at a time
   // (#/settings?sec=appearance): a title, a line, and a card of rows
   const page = h(`<div class="set">
@@ -2341,7 +2343,7 @@ function renderSettings() {
     <section data-sec="links" data-icon="link-2"><h2>Links</h2><p class="set-lead set-signin-what"></p><div class="set-card">
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </div></section>
-    ${SP.hosted ? "" : `<section data-sec="ai-models" data-icon="shield-check"><h2>AI models</h2><p class="set-lead">What your AI may do when Spliced starts it for you. Spliced asks you, in a window of its own, before it turns a limit off.</p><p class="set-lead set-asked" hidden></p><div class="set-card set-limits"></div></section>`}
+    ${ownAi ? aiModelsWithPlugin() : SP.hosted ? "" : `<section data-sec="ai-models" data-icon="shield-check"><h2>AI models</h2><p class="set-lead">What your AI may do when Spliced starts it for you. Spliced asks you, in a window of its own, before it turns a limit off.</p><p class="set-lead set-asked" hidden></p><div class="set-card set-limits"></div></section>`}
     <section data-sec="usage" data-icon="sliders"><h2>Usage analytics</h2><p class="set-lead">What Spliced may tell its makers about how it is used.</p><div class="set-card set-usage"></div></section>
     ${SP.native ? `<section data-sec="mac" data-icon="monitor"><h2>Mac app</h2><p class="set-lead">What belongs to the app itself, not to this workspace.</p><div class="set-card set-mac"></div></section>` : ""}
     <section data-sec="help" data-icon="circle-help"><h2>Help</h2><p class="set-lead">How Spliced works, and which version this is.</p><div class="set-card">
@@ -2354,6 +2356,7 @@ function renderSettings() {
     </div>
   </div>`);
   main.append(page);
+  if (ownAi) fillAiModels(page, own);
   settingsNav(page);
   new MutationObserver(() => settingsNav(page)).observe($(".set-main", page), { childList: true });   // a section added later gets its entry
   $('[data-a="back"]', page).onclick = () => (location.hash = lastApp || SP.homeHash());
@@ -2423,8 +2426,9 @@ function renderSettings() {
   paintKeys();
   // what the person's AI may do here (limits.py): each switch is off until they turn it on and say yes in the window Spliced opens
   const lim = $(".set-limits", page);
+  const noLimits = () => { if (ownAi) { $(".set-switches", page)?.remove(); return; } lim.closest("section")?.remove(); settingsNav(page); };   // (what a plug-in put there stays)
   if (lim) fetch("/api/limits", { cache: "no-store" }).then((r) => r.json()).then((st) => {
-    if (!st.switches?.length) { lim.closest("section").remove(); settingsNav(page); return; }   // Spliced starts no AI here: nothing to choose
+    if (!st.switches?.length) { noLimits(); return; }   // Spliced starts no AI here: nothing to choose
     const said = $(".set-asked", page), rows = {};
     const paint = (now) => {   // (one switch may include the other: every answer draws them all)
       st = now; said.textContent = st.asked || ""; said.hidden = !st.asked;
@@ -2452,7 +2456,7 @@ function renderSettings() {
     }
     paint(st);
     lim.append(h(`<div class="set-row"><div><b>Only for this folder</b><span>${esc(st.folder)}<br>Kept on this computer, for the project in this folder. If you move or copy it, ${st.switches.length > 1 ? "both start" : "this starts"} off again there.</span></div></div>`));
-  }).catch(() => { lim.closest("section")?.remove(); settingsNav(page); });
+  }).catch(noLimits);
   // a browser's sign-in for links that need one (signin.py): off until the person picks a browser and says yes
   const sel = $(".set-signin", page), what = $(".set-signin-what", page);
   if (SP.hosted) { sel.closest("section")?.remove(); settingsNav(page); }   // a browser's sign-in on this machine isn't the person's when hosted
@@ -3142,16 +3146,43 @@ async function macSection(page) {
   box.innerHTML = `<p class="dim">Asking the app…</p>`;
   paint(await SP.native.ask("appSettings"));
 }
+/* AI models with a plug-in in it: "settings.ais" first, then "settings.limits" under the switches, each in a card of its
+   own. The elements are the plug-in's, to draw again as it likes; the switches are never drawn again for it. */
+function slotParts(name) {
+  return SP.slots(name).flatMap((fn) => { try { const el = fn(); return el instanceof Element ? [el] : []; } catch (e) { console.error(e); return []; } });
+}
+function aiModelsWithPlugin() {
+  return `<section data-sec="ai-models" data-icon="shield-check"><h2>AI models</h2><p class="set-lead set-both">The AIs you use with Spliced, and what they may do.</p>
+      <div class="set-part" data-part="ais"><h3>Your AIs</h3><div class="set-card set-own"></div></div>
+      <div class="set-part" data-part="limits"><h3>What your AI may do</h3>${SP.hosted ? "" : `<div class="set-switches"><p class="set-lead">These limits hold when Spliced starts your AI for you. Spliced asks you, in a window of its own, before it turns one off.</p><p class="set-lead set-asked" hidden></p><div class="set-card set-limits"></div></div>`}<div class="set-card set-own"></div></div></section>`;
+}
+function fillAiModels(page, own) {
+  const parts = Object.keys(own).map((k) => $(`.set-part[data-part="${k}"]`, page)), find = $(".set-find input", page);
+  parts.forEach((p) => $(".set-own", p).append(...own[p.dataset.part]));
+  const settle = () => {   // a heading or a card with nothing under it isn't shown, and a row drawn again keeps to the search
+    for (const p of parts) {
+      const card = $(".set-own", p), none = ![...card.children].some((el) => el.childElementCount || el.textContent.trim());
+      card.classList.toggle("bare", none); p.classList.toggle("bare", none && !$(".set-switches", p));
+    }
+    $(".set-both", page).hidden = parts.some((p) => p.classList.contains("bare"));
+    if (find.value.trim()) settingsFind(page, find.value);
+  };
+  settle();
+  const seen = new MutationObserver(settle);
+  parts.forEach((p) => { seen.observe(p, { childList: true }); seen.observe($(".set-own", p), { childList: true, subtree: true, characterData: true }); });
+}
 /* search: the sections with the word in them, and in a section only the rows that have it (all of them when the word is
    the section's own) */
 function settingsFind(page, words) {
   const q = words.trim().toLowerCase(), has = (el) => el.textContent.toLowerCase().includes(q);
   const found = [...page.querySelectorAll(".set-main > section[data-sec]")].filter((sec) => {
     const named = !q || [...sec.querySelectorAll(":scope > h2, :scope > .set-lead")].some(has);
-    const rows = [...sec.querySelectorAll(".set-row, .set-key")];
-    for (const r of rows) r.hidden = !named && !has(r);
+    const rows = [...sec.querySelectorAll(".set-row, .set-key")], parts = [...sec.querySelectorAll(":scope > .set-part")];   // (a part has a heading of its own: AI models with a plug-in)
+    const whole = parts.filter((p) => [...p.querySelectorAll(":scope > h3, .set-switches > .set-lead")].some(has));
+    for (const r of rows) r.hidden = !named && !has(r) && !whole.some((p) => p.contains(r));
+    for (const p of parts) p.hidden = !named && !whole.includes(p) && !rows.some((r) => !r.hidden && p.contains(r));
     for (const x of sec.querySelectorAll(".set-keys h3, .set-foot, .ws-new")) x.hidden = !named;
-    return named || rows.some((r) => !r.hidden);
+    return named || whole.length > 0 || rows.some((r) => !r.hidden);
   });
   const buttons = [...page.querySelectorAll(".set-secs button")];
   for (const b of buttons) b.hidden = !found.some((s) => s.dataset.sec === b.dataset.sec);

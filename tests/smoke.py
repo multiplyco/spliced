@@ -743,8 +743,158 @@ def undo_on_a_hosted_one(browser, tmp, env):
                                                       headers={"X-Gate": "grace", "Content-Type": "application/json"}), timeout=10).read()
         soon(page, lambda: any("Grace Hopper" in x and "Grinder" in x for x in undo()[2]))
         check("and what somebody else deletes is still said, with their name", any("Grace Hopper" in x and "Grinder" in x for x in undo()[2]), str(undo()[2]))
+
+        # Settings, AI models: nothing of it when hosted, and a plug-in's part alone when it has one
+        page.goto(base + "/app/#/settings?sec=ai-models")
+        page.wait_for_selector(".set-secs button.on")
+        check("hosted, Settings has no AI models by itself", page.locator('[data-sec="ai-models"]').count() == 0)
+        page.evaluate(AI_PARTS)
+        page.evaluate("() => { location.hash = '#/studio' }")
+        page.wait_for_selector(".set", state="detached")
+        page.evaluate("() => { location.hash = '#/settings?sec=ai-models' }")
+        page.wait_for_selector("#own-ais", timeout=8000)
+        page.wait_for_timeout(700)   # (nothing may take it away again)
+        at = page.evaluate(AI_SECTION)
+        check("hosted, the link to AI models opens a plug-in's parts, with no switches and no word of them",
+              at["on"] == "ai-models" and at["shown"] == ["Your AIs", "own-ais", "What your AI may do", "own-limits"] and not at["switches"] and "window of its own" not in at["text"], str(at))
     finally:
         ctx.close()
+        server.terminate(); server.wait(timeout=10); log.close()
+
+
+# a stand-in for a plug-in's two parts of Settings, AI models: elements it keeps, and draws again itself
+AI_PARTS = """() => {
+  const part = (id, name) => { const el = document.createElement('div'); el.id = id;
+    el.draw = (say) => { el.innerHTML = `<div class="set-row"><div><b>${name}</b><span>${say}</span></div><button class="icon-btn sm" title="Look again">Check again</button></div>`; };
+    el.draw('Signed in'); return el; };
+  window.own = { ais: part('own-ais', 'Acme AI'), limits: part('own-limits', 'Acme settings'), calls: [] };
+  SP.slot('settings.ais', (...a) => { own.calls.push(a.length); return own.ais; });
+  SP.slot('settings.limits', () => own.limits);
+  SP.slot('settings.ais', () => { throw new Error('a part that fails'); });
+  SP.slot('settings.limits', () => null);
+}"""
+# what a person sees of the section, top to bottom
+AI_SECTION = """() => { const sec = document.querySelector('.set-main > [data-sec="ai-models"]'), seen = (el) => el.getClientRects().length > 0;
+  return { on: document.querySelector('.set-secs button.on')?.dataset.sec, text: sec?.innerText || '',
+    shown: [...(sec?.querySelectorAll('.set-part > h3, #own-ais, .set-limits, #own-limits') || [])].filter(seen).map((el) => el.id || (el.matches('h3') ? el.textContent : 'switches')),
+    switches: [...document.querySelectorAll('[data-limit]')].filter(seen).map((b) => b.dataset.limit) } }"""
+
+
+def ai_models_with_a_plugin(browser, tmp, env):
+    """Settings, AI models: as it always was by itself; with a plug-in's parts in it, theirs and the switches in order, each
+    drawn without the other, the section there with no switches too, and nothing wider than its card."""
+    root = os.path.join(tmp, "ai-models")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    port = free_port()
+    log = open(os.path.join(tmp, "ai-models.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"],
+                              env={**env, "SPLICED_PROJECT": root, "PYTHONPATH": os.path.join(HERE, "plugin_standin")}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+
+    def again(ready):
+        page.evaluate("() => { location.hash = '#/studio' }")
+        page.wait_for_selector(".set", state="detached")
+        page.evaluate("() => { location.hash = '#/settings?sec=ai-models' }")
+        page.wait_for_selector(ready, timeout=15000)
+    try:
+        for _ in range(900):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"http://localhost:{port}/app/#/settings?sec=ai-models")
+        page.wait_for_selector("[data-limit=web]", timeout=30000)
+        alone = page.evaluate("""() => { const s = document.querySelector('.set-main > [data-sec="ai-models"]');
+            return { kids: [...s.children].map((e) => e.tagName + '.' + e.className), lead: s.querySelector('.set-lead').textContent, h3: s.querySelectorAll('h3').length } }""")
+        check("with no part from a plug-in, AI models is a title, its line and the switches",
+              alone == {"kids": ["H2.", "P.set-lead", "P.set-lead set-asked", "DIV.set-card set-limits"], "h3": 0,
+                        "lead": "What your AI may do when Spliced starts it for you. Spliced asks you, in a window of its own, before it turns a limit off."}, str(alone))
+        page.route("**/api/limits", lambda route: route.fulfill(json={"switches": [], "folder": "", "asked": ""}))
+        page.evaluate("() => { location.hash = '#/studio' }")
+        page.wait_for_selector(".set", state="detached")
+        with page.expect_response("**/api/limits"):
+            page.evaluate("() => { location.hash = '#/settings?sec=ai-models' }")
+        page.wait_for_selector('[data-sec="ai-models"]', state="detached", timeout=8000)
+        check("and it goes when there are no switches", page.locator('[data-sec="ai-models"]').count() == 0)
+
+        page.evaluate(AI_PARTS)
+        again("#own-ais")
+        page.wait_for_selector(".set-switches", state="detached", timeout=8000)
+        page.wait_for_timeout(500)   # (nothing may take the section away again)
+        at = page.evaluate(AI_SECTION)
+        check("with a plug-in's parts and no switches, the link still opens AI models, with those parts alone",
+              at["on"] == "ai-models" and at["shown"] == ["Your AIs", "own-ais", "What your AI may do", "own-limits"] and "window of its own" not in at["text"], str(at))
+
+        page.unroute("**/api/limits")
+        again("[data-limit=web]")
+        at = page.evaluate(AI_SECTION)
+        check("the person's AIs come first, then the switches, then the plug-in's rows beside them",
+              at["on"] == "ai-models" and at["shown"] == ["Your AIs", "own-ais", "What your AI may do", "switches", "own-limits"] and at["switches"] == ["fence", "web"]
+              and "The AIs you use with Spliced, and what they may do." in at["text"], str(at))
+        check("a plug-in is given nothing, and its elements sit outside the switches' card",
+              page.evaluate("() => own.calls.every((n) => n === 0) && !document.querySelector('.set-switches').contains(own.limits) && !own.limits.closest('.set-limits')"))
+
+        # drawn again by the plug-in: the switches are the same elements, and keep the focus
+        page.focus("[data-limit=fence]")
+        same = page.evaluate("""() => { const was = [...document.querySelectorAll('.set-limits *')], calls = own.calls.length;
+            own.ais.draw('Checked just now'); own.limits.draw('Read just now');
+            return new Promise((done) => setTimeout(() => { const now = [...document.querySelectorAll('.set-limits *')];
+              done([was.length === now.length && was.every((e, i) => e === now[i]), document.activeElement?.dataset.limit, own.calls.length === calls, own.ais.innerText.includes('Checked just now')]) }, 300)) }""")
+        check("a plug-in draws its part again without the switches being drawn, or losing the focus", same == [True, "fence", True, True], str(same))
+
+        # the question of a limit, asked while the plug-in draws: its row says so, and nothing of the plug-in's is in it
+        held = []
+        page.route("**/api/limits", lambda route: held.append(route) if route.request.method == "POST" else route.continue_())
+        page.click("[data-limit=fence]")
+        page.wait_for_selector(".set-limits .set-row.asking")
+        page.evaluate("() => { own.ais.draw('While it asks'); own.limits.draw('While it asks') }")
+        page.wait_for_timeout(300)
+        asking = page.evaluate("() => { const r = document.querySelector('.set-limits .set-row.asking'); return [r?.innerText || '', !!r?.querySelector('#own-ais, #own-limits'), document.querySelectorAll('.asking').length] }")
+        check("while Spliced asks in its own window, the switch's row goes on saying so", "Answer there." in asking[0] and "While it asks" not in asking[0] and asking[1:] == [False, 1], str(asking))
+        soon(page, lambda: held)
+        held[0].continue_()   # (the system's dialog is a stand-in that says no: asperson.py)
+        page.wait_for_selector(".set-limits .set-row.asking", state="detached", timeout=20000)
+        check("and a no leaves the limit on", page.get_attribute("[data-limit=fence]", "aria-checked") == "false")
+        page.unroute("**/api/limits")
+
+        # search finds a plug-in's rows, also ones drawn while it is on
+        page.fill(".set-find input", "acme ai")
+        found = page.evaluate(AI_SECTION)
+        page.evaluate("() => own.ais.draw('Drawn while searching')")
+        page.evaluate("() => own.limits.draw('Drawn while searching')")
+        page.wait_for_timeout(300)
+        still = page.evaluate(AI_SECTION)
+        check("search finds a plug-in's row and leaves the rest out, also once it is drawn again",
+              found["on"] == "ai-models" and found["shown"] == still["shown"] == ["Your AIs", "own-ais"] and not still["switches"], str([found, still]))
+        page.fill(".set-find input", "")
+        check("and with the search empty all of it is back", page.evaluate(AI_SECTION)["shown"] == at["shown"], str(page.evaluate(AI_SECTION)))
+
+        # a heading with nothing under it isn't shown, and comes back with its row
+        page.evaluate("() => { own.ais.innerHTML = '' }")
+        soon(page, lambda: "Your AIs" not in page.evaluate(AI_SECTION)["shown"])
+        bare = page.evaluate(AI_SECTION)
+        page.evaluate("() => own.ais.draw('Back')")
+        soon(page, lambda: "Your AIs" in page.evaluate(AI_SECTION)["shown"])
+        check("a heading with nothing under it isn't shown until there is", bare["shown"] == at["shown"][2:] and "The AIs you use" not in bare["text"] and page.evaluate(AI_SECTION)["shown"] == at["shown"], str(bare))
+
+        # a long command, name and address in the plug-in's rows: nothing past its card, at either width
+        page.evaluate("""() => { const long = 'spliced-example-' + 'sign-in-'.repeat(30);
+            for (const el of [own.ais, own.limits]) el.innerHTML = `<div class="set-row"><div><b>${long}</b><span>${long}<br><code>${long}</code></span></div><button class="icon-btn sm" title="Look again">Check again</button></div><p>${long}</p>`; }""")
+        for wide in (1100, 900):
+            page.set_viewport_size({"width": wide, "height": 800})
+            page.wait_for_timeout(200)
+            past = page.evaluate("""() => { const out = [], main = document.querySelector('.set-main');
+                for (const card of document.querySelectorAll('.set-own')) { const c = card.getBoundingClientRect(), r = document.createRange();
+                  for (const el of card.querySelectorAll('*')) { r.selectNodeContents(el); for (const b of [el.getBoundingClientRect(), r.getBoundingClientRect()]) if (b.right > c.right + 0.5 || b.left < c.left - 0.5) out.push(el.tagName + ' ' + Math.round(b.right - c.right)); } }
+                if (main.scrollWidth > main.clientWidth) out.push('page ' + (main.scrollWidth - main.clientWidth));
+                return out }""")
+            check(f"nothing a plug-in puts there is wider than its card, {wide} wide", not past, str(past))
+        check("AI models with a plug-in: no error in the page", not errs, str(errs))
+    finally:
+        page.close()
         server.terminate(); server.wait(timeout=10); log.close()
 
 
@@ -5041,6 +5191,7 @@ SECTIONS = [
     (odd_shapes_in_the_library, 3),
     (names_a_person_would_give, 4),
     (plugin_seams, 4),
+    (ai_models_with_a_plugin, 4),
     (back_to_app, 4),
     (nothing_private, 1),
 ]

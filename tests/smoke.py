@@ -845,6 +845,13 @@ def ai_models_with_a_plugin(browser, tmp, env):
               done([was.length === now.length && was.every((e, i) => e === now[i]), document.activeElement?.dataset.limit, own.calls.length === calls, own.ais.innerText.includes('Checked just now')]) }, 300)) }""")
         check("a plug-in draws its part again without the switches being drawn, or losing the focus", same == [True, "fence", True, True], str(same))
 
+        # the project changed while Settings is open, so it is drawn again: with what the plug-in last put in its elements
+        page.evaluate("() => { document.activeElement?.blur(); window.wasSet = document.querySelector('.set'); CR.rerender() }")
+        page.wait_for_function("() => document.querySelector('.set') !== window.wasSet && document.querySelector('[data-limit=web]')", timeout=8000)
+        anew = page.evaluate(AI_SECTION)
+        check("Settings drawn again keeps the section open, with what the plug-in last drew",
+              anew["on"] == "ai-models" and anew["shown"] == at["shown"] and "Checked just now" in anew["text"] and "Read just now" in anew["text"], str(anew))
+
         # the question of a limit, asked while the plug-in draws: its row says so, and nothing of the plug-in's is in it
         held = []
         page.route("**/api/limits", lambda route: held.append(route) if route.request.method == "POST" else route.continue_())
@@ -888,7 +895,7 @@ def ai_models_with_a_plugin(browser, tmp, env):
             page.wait_for_timeout(200)
             past = page.evaluate("""() => { const out = [], main = document.querySelector('.set-main');
                 for (const card of document.querySelectorAll('.set-own')) { const c = card.getBoundingClientRect(), r = document.createRange();
-                  for (const el of card.querySelectorAll('*')) { r.selectNodeContents(el); for (const b of [el.getBoundingClientRect(), r.getBoundingClientRect()]) if (b.right > c.right + 0.5 || b.left < c.left - 0.5) out.push(el.tagName + ' ' + Math.round(b.right - c.right)); } }
+                  for (const el of card.querySelectorAll('*')) { r.selectNodeContents(el); for (const b of [el.getBoundingClientRect(), r.getBoundingClientRect()]) if (b.width && (b.right > c.right + 0.5 || b.left < c.left - 0.5)) out.push(el.tagName + ' ' + Math.round(b.right - c.right)); } }
                 if (main.scrollWidth > main.clientWidth) out.push('page ' + (main.scrollWidth - main.clientWidth));
                 return out }""")
             check(f"nothing a plug-in puts there is wider than its card, {wide} wide", not past, str(past))

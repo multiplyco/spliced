@@ -96,9 +96,9 @@ window.SP = {
      "settings.ais"   fn() -> an element for Settings, AI models: the plug-in's part about the person's AIs, first in the
                       section under "Your AIs". Rows are .set-row, as Settings' own (its search finds those)
      "settings.limits" fn() -> an element for the same section, under "What your AI may do": in a card of its own below
-                      Spliced's switches. Both are called each time Settings is drawn, never again while it is open: the
-                      plug-in keeps its element and changes what is in it when it likes (el.isConnected says whether it
-                      is still on screen). The section is there while either gives an element, hosted or with no
+                      Spliced's switches. Both are called each time Settings is drawn (it is opened, or the project
+                      changed while it was open): the plug-in keeps one element, gives the same one again, and changes
+                      what is in it when it likes (el.isConnected says whether it is on screen). The section is there while either gives an element, hosted or with no
                       switches too. null: nothing here
    (SP.context(), below, says where the person is: the view, and the scene, film, board or beat on screen.)
    SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button in the sidebar's bottom section, after What's

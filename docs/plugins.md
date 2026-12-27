@@ -302,18 +302,20 @@ Every control a plug-in draws needs a `title`, like the app's own.
 ### In Settings, AI models
 
 `settings.ais` and `settings.limits` each take a function that returns an element, or `null` for nothing. Spliced calls
-it each time Settings is drawn, with nothing passed in, and puts the element in a card under its heading. Build it from
-rows like Settings' own, which its search then finds:
+it with nothing passed in each time Settings is drawn: when it is opened, and when the project changes while it is
+open. The element goes in a card under its heading. Keep one element and return it each time, and build it from rows
+like Settings' own, which its search then finds:
 
 ```js
 const el = document.createElement("div");
+draw("Signed in");
 function draw(state) {
   el.innerHTML = `<div class="set-row"><div><b>Acme AI</b><span></span></div>
     <button class="icon-btn sm" title="Look again">Check again</button></div>`;
   el.querySelector("span").textContent = state;
   el.querySelector("button").onclick = () => draw("Checked just now");
 }
-SP.slot("settings.ais", () => { draw("Signed in"); return el; });
+SP.slot("settings.ais", () => el);
 ```
 
 - **Drawing again** is yours: change what is in your element whenever something changes. Spliced's switches aren't

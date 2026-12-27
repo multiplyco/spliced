@@ -42,6 +42,13 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A plug-in can add to Settings, AI models
+2026-12-27
+*A plug-in can show the AIs you use, and rows of its own beside the limits, in Settings, AI models.*
+
+With Spliced by itself nothing changes. With such a plug-in the section opens with **Your AIs**, then **What your AI may
+do** with Spliced's own switches first. The docs page for plug-ins has the details.
+
 ## Spliced asks you before your AI gets more freedom
 2026-12-26
 *Turning off a limit on what your AI may do now takes your yes in a window of Spliced's own.*

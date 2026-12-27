@@ -93,6 +93,15 @@ window.SP = {
                       or "page" (its page's heading, and the Styles view's). SP.who(...) is what the app calls
      "asks"           fn(card) -> true when the plug-in shows the card of what the person's AI asked to delete (asks.js) in
                       a place of its own (its chat); else it floats over the app. card is null when nothing waits
+     "settings.ais"   fn() -> an element for Settings, AI models: the plug-in's part about the person's AIs, first in the
+                      section under "Your AIs". Rows are .set-row, as Settings' own (its search finds those)
+     "settings.limits" fn() -> an element for the same section, under "What your AI may do": in a card of its own below
+                      Spliced's switches. Both are called each time Settings is drawn (it is opened, or the project
+                      changed while it was open): the plug-in keeps one element, gives the same one again, and changes
+                      what is in it when it likes (el.isConnected says whether it is on screen). The section is there
+                      while either gives an element, hosted or with no switches too. null: nothing here. Its buttons are the plug-in's to wire, whatever attributes they
+                      have. The "sp:limits" event (on document, with nothing in it) says a press on one of Spliced's
+                      switches is over, whatever came of it
    (SP.context(), below, says where the person is: the view, and the scene, film, board or beat on screen.)
    SP.sidebarItem({id, icon, label, title, kbd, onclick}) puts a button in the sidebar's bottom section, after What's
    new and above the settings (a status, a panel: not a view),

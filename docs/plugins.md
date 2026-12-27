@@ -276,6 +276,8 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.slot("collection.menu", fn)` | `fn({name, scenes, prompt})` returns `[{label, icon, title, run}]` for a collection: at the top of its **⋯** menu, and in <kbd>⌘K</kbd> while the collection is on screen. `scenes` is `[{key, t}]`, `prompt` what **Copy for your AI** copies |
 | `SP.slot("job.ai", fn)` | `fn({job, type, title, prompt})` returns `{label, icon, title, run}` to hand a job that waits for an AI (an import, an upload's analysis, a profile draft) to the plug-in's own, in place of **Copy for your AI** in **Add references** and <kbd>⌘K</kbd>; `null` leaves it. Settings, Skills asks it too, with `type: "skill"` and no `job`, for **Create skill** |
 | `SP.slot("asks", fn)` | `fn(card)` returns `true` when the plug-in shows the card of what an AI asked to delete in a place of its own, such as a chat. `card` is an element that answers by itself; it is drawn again, and `fn` called again, when the question changes, and `card` is `null` when nothing waits. With nothing taking it, the card floats over the page |
+| `SP.slot("settings.ais", fn)` | `fn()` returns an element for Settings, AI models: the person's AIs, first in the section under **Your AIs** (below) |
+| `SP.slot("settings.limits", fn)` | `fn()` returns an element for the same section, under **What your AI may do**, in a card of its own below Spliced's switches (below) |
 | `SP.slot("skills.tab", fn)` | `fn()` returns `{id, label, title, lead, empty, list}`: a tab of the plug-in's own in Settings, Skills, after Installed. `list()` is a promise of `[{name, title, description, source: {kind, label, url}, install?: {github, skill?}}]`; a skill the workspace has shows as installed, and one with `install` gets an **Install** that stages it from GitHub |
 | `SP.slot("skills.discover", fn)` | `fn()` returns `[{id, title, lead, github}]`: a repository whose skills are listed in Discover, above skills.sh, each with **Install** |
 | `SP.slot("skills.note", fn)` | `fn({action, names})` returns a sentence said before a skill is installed (`action: "install"`, under the word on trust) or removed (`"remove"`): what else happens, such as who else gets it |
@@ -293,9 +295,40 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.context()` | Where the person is, for anything that acts on "this" (below) |
 | `SP.context.set(part, value)` | Add a part to it while a plug-in's own view is on screen. A `value` may be a function, read each time `SP.context()` is |
 | `sp:context` event | `SP.context()` changed: the person moved, or a view said something new. Its `detail` is the new one |
+| `sp:limits` event | A press on a switch in Settings, AI models is over, whatever came of it. It carries nothing (below) |
 | `sp:escape` event | <kbd>Esc</kbd> was pressed and nothing of the app's own was open to close (a menu, a scene, a sheet). A plug-in's panel closes on it |
 
 Every control a plug-in draws needs a `title`, like the app's own.
+
+### In Settings, AI models
+
+`settings.ais` and `settings.limits` each take a function that returns an element, or `null` for nothing. Spliced calls
+it with nothing passed in each time Settings is drawn: when it is opened, and when the project changes while it is
+open. The element goes in a card under its heading. Keep one element and return it each time, and build it from rows
+like Settings' own, which its search then finds:
+
+```js
+const el = document.createElement("div");
+draw("Signed in");
+function draw(state) {
+  el.innerHTML = `<div class="set-row"><div><b>Acme AI</b><span></span></div>
+    <button class="icon-btn sm" title="Look again">Check again</button></div>`;
+  el.querySelector("span").textContent = state;
+  el.querySelector("button").onclick = () => draw("Checked just now");
+}
+SP.slot("settings.ais", () => el);
+```
+
+- **Drawing again** is yours: change what is in your element whenever something changes. Spliced's switches aren't
+  drawn again for it and keep their focus. `el.isConnected` is `false` once the person has left Settings.
+- **The section stays** while either function returns an element: when Spliced is hosted, and when it has no switches
+  to show. `#/settings?sec=ai-models` opens it then too. A heading with nothing under it isn't shown, so return an
+  element with a line in it while you are still finding out.
+- **Your buttons are yours.** Spliced puts nothing on them, whatever attributes they have.
+- **When a limit changes**, `document` gets an `sp:limits` event: a press on one of Spliced's switches is over, and the
+  limit was turned off, kept or turned back on. There is nothing in the event, so ask your own server what holds now.
+- **The switches stay Spliced's.** Your function is given nothing of them, and turning a limit off is still asked in a
+  window outside the page.
 
 ### A view of its own
 

@@ -159,6 +159,13 @@ html body.set-on .main { left: 0; padding: 0; overflow: hidden; transition: none
 .set .set-card { margin-top: 20px; padding: 2px 18px; border-radius: 14px; border: 1px solid var(--splice-border-subtle); }
 .set .set-card > * + * { border-top: 1px solid var(--splice-border-subtle); }
 .set .set-card > :empty { display: none; }
+/* AI models with a plug-in's parts in it (fillAiModels in app.js) */
+.set .set-part > h3 { margin: 32px 0 4px; font: 600 15px/1.35 var(--sans); }
+.set .set-part > h3 + .set-card { margin-top: 12px; }
+.set .set-part .set-switches .set-card { margin-top: 12px; }
+.set .set-part.bare, .set .set-part[hidden], .set .set-card.bare, .set .set-both[hidden] { display: none; }
+.set .set-own { overflow-wrap: anywhere; }
+.set .set-own > *, .set .set-own .set-row > * { min-width: 0; max-width: 100%; }
 .set .set-row { gap: 24px; min-height: 68px; padding: 14px 0; margin: 0; border: 0; border-radius: 0; background: none; }
 .set .set-row:not([hidden]) ~ .set-row { border-top: 1px solid var(--splice-border-subtle); }
 .set .set-row b { font-size: 13.5px; line-height: 1.3; }

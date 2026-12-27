@@ -2356,7 +2356,10 @@ function renderSettings() {
     </div>
   </div>`);
   main.append(page);
-  if (ownAi) fillAiModels(page, own);
+  // Settings' own choices, wired before a plug-in's elements are in the page (its cards of skills, its parts of AI models): those are its own to wire
+  page.querySelectorAll("[data-pref]").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => { setPref(g.dataset.pref, b.dataset.v); g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); if (g.dataset.pref === "sounds" && b.dataset.v === "1") window.HW?.sound.play("clack"); })));   // turning the sounds on lets you hear one
+  page.querySelectorAll("[data-sw]").forEach((b) => (b.onclick = () => { const on = pref(b.dataset.sw) !== "1"; setPref(b.dataset.sw, on ? "1" : "0"); b.classList.toggle("on", on); b.setAttribute("aria-checked", on); if (b.dataset.sw === "sounds" && on) window.HW?.sound.play("clack"); }));
+  const themes = [...page.querySelectorAll(".seg[data-theme] button")]; themes.forEach((b) => (b.onclick = () => { localStorage.setItem("cr.theme", b.dataset.v); applyTheme(); themes.forEach((x) => x.classList.toggle("on", x === b)); }));
   settingsNav(page);
   new MutationObserver(() => settingsNav(page)).observe($(".set-main", page), { childList: true });   // a section added later gets its entry
   $('[data-a="back"]', page).onclick = () => (location.hash = lastApp || SP.homeHash());
@@ -2391,9 +2394,6 @@ function renderSettings() {
     };
   }
   $('[data-a="glossary"]', page).onclick = () => window.Tips?.glossary();
-  page.querySelectorAll("[data-pref]").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => { setPref(g.dataset.pref, b.dataset.v); g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); if (g.dataset.pref === "sounds" && b.dataset.v === "1") window.HW?.sound.play("clack"); })));   // turning the sounds on lets you hear one
-  page.querySelectorAll("[data-sw]").forEach((b) => (b.onclick = () => { const on = pref(b.dataset.sw) !== "1"; setPref(b.dataset.sw, on ? "1" : "0"); b.classList.toggle("on", on); b.setAttribute("aria-checked", on); if (b.dataset.sw === "sounds" && on) window.HW?.sound.play("clack"); }));
-  page.querySelectorAll(".seg[data-theme] button").forEach((b) => (b.onclick = () => { localStorage.setItem("cr.theme", b.dataset.v); applyTheme(); page.querySelectorAll(".seg[data-theme] button").forEach((x) => x.classList.toggle("on", x === b)); }));
   $('[data-a="reset-sizes"]', page).onclick = () => { ["cr.sidebarW", "cr.detailW"].forEach((k) => localStorage.removeItem(k)); document.documentElement.style.removeProperty("--sidebar-w"); document.documentElement.style.removeProperty("--detail"); toast("Panel sizes reset"); };
   $('[data-a="reset-keys"]', page).onclick = () => { KB.reset(); paintKeys(); toast("Shortcuts reset"); };
   const keys = $(".set-keys", page);
@@ -2425,11 +2425,11 @@ function renderSettings() {
   }
   paintKeys();
   // what the person's AI may do here (limits.py): each switch is off until they turn it on and say yes in the window Spliced opens
-  const lim = $(".set-limits", page);
-  const noLimits = () => { if (ownAi) { $(".set-switches", page)?.remove(); return; } lim.closest("section")?.remove(); settingsNav(page); };   // (what a plug-in put there stays)
+  const lim = $(".set-limits", page), said = $(".set-asked", page), limPart = $(".set-switches", page);
+  const noLimits = () => { if (ownAi) { limPart?.remove(); return; } lim.closest("section")?.remove(); settingsNav(page); };   // (what a plug-in put there stays)
   if (lim) fetch("/api/limits", { cache: "no-store" }).then((r) => r.json()).then((st) => {
     if (!st.switches?.length) { noLimits(); return; }   // Spliced starts no AI here: nothing to choose
-    const said = $(".set-asked", page), rows = {};
+    const rows = {};
     const paint = (now) => {   // (one switch may include the other: every answer draws them all)
       st = now; said.textContent = st.asked || ""; said.hidden = !st.asked;
       for (const s of st.switches) {
@@ -2451,6 +2451,7 @@ function renderSettings() {
           st = j; if (j.said) toast(j.said, 9000);
         } catch (e) { toast(e.message, 6000); }
         row.classList.remove("asking"); paint(st);
+        document.dispatchEvent(new CustomEvent("sp:limits"));   // (for a plug-in's rows beside the switches: it asks its own server what holds now)
       };
       lim.append(row);
     }
@@ -2488,6 +2489,7 @@ function renderSettings() {
       keyList.append(row);
     }
   }).catch(() => keyList.append(h(`<p class="dim">Open Spliced with ${esc(SP.cmd("open"))} to manage keys.</p>`)));
+  if (ownAi) fillAiModels(page, own);   // last: everything of Settings' own is found by now, so nothing above can take a plug-in's element for its own
 }
 // What's new, in the sidebar's bottom section: the list of changes, marked while there is news this browser hasn't opened
 (() => {
@@ -3157,41 +3159,43 @@ function aiModelsWithPlugin() {
       <div class="set-part" data-part="limits"><h3>What your AI may do</h3>${SP.hosted ? "" : `<div class="set-switches"><p class="set-lead">These limits hold when Spliced starts your AI for you. Spliced asks you, in a window of its own, before it turns one off.</p><p class="set-lead set-asked" hidden></p><div class="set-card set-limits"></div></div>`}<div class="set-card set-own"></div></div></section>`;
 }
 function fillAiModels(page, own) {
-  const parts = Object.keys(own).map((k) => $(`.set-part[data-part="${k}"]`, page)), find = $(".set-find input", page);
-  parts.forEach((p) => $(".set-own", p).append(...own[p.dataset.part]));
+  // (Spliced's own cards are found before a plug-in's elements go in, and never looked for again)
+  const parts = Object.keys(own).map((k) => { const el = $(`.set-part[data-part="${k}"]`, page); return { el, card: $(".set-own", el), switches: $(".set-switches", el), given: own[k] }; });
+  const find = $(".set-find input", page), both = $(".set-both", page);
+  for (const p of parts) p.card.append(...p.given);
   const settle = () => {   // a heading or a card with nothing under it isn't shown, and a row drawn again keeps to the search
     for (const p of parts) {
-      const card = $(".set-own", p), none = ![...card.children].some((el) => el.childElementCount || el.textContent.trim());
-      card.classList.toggle("bare", none); p.classList.toggle("bare", none && !$(".set-switches", p));
+      const none = ![...p.card.children].some((el) => el.childElementCount || el.textContent.trim());
+      p.card.classList.toggle("bare", none); p.el.classList.toggle("bare", none && !p.switches?.isConnected);
     }
-    $(".set-both", page).hidden = parts.some((p) => p.classList.contains("bare"));
+    both.hidden = parts.some((p) => p.el.classList.contains("bare"));
     if (find.value.trim()) settingsFind(page, find.value);
   };
   settle();
   const seen = new MutationObserver(settle);
-  parts.forEach((p) => { seen.observe(p, { childList: true }); seen.observe($(".set-own", p), { childList: true, subtree: true, characterData: true }); });
+  parts.forEach((p) => { seen.observe(p.el, { childList: true }); seen.observe(p.card, { childList: true, subtree: true, characterData: true }); });
 }
 /* search: the sections with the word in them, and in a section only the rows that have it (all of them when the word is
    the section's own) */
 function settingsFind(page, words) {
   const q = words.trim().toLowerCase(), has = (el) => el.textContent.toLowerCase().includes(q);
-  const found = [...page.querySelectorAll(".set-main > section[data-sec]")].filter((sec) => {
+  const found = [...page.querySelectorAll(":scope > .set-main > section[data-sec]")].filter((sec) => {
     const named = !q || [...sec.querySelectorAll(":scope > h2, :scope > .set-lead")].some(has);
     const rows = [...sec.querySelectorAll(".set-row, .set-key")], parts = [...sec.querySelectorAll(":scope > .set-part")];   // (a part has a heading of its own: AI models with a plug-in)
-    const whole = parts.filter((p) => [...p.querySelectorAll(":scope > h3, .set-switches > .set-lead")].some(has));
+    const whole = parts.filter((p) => [...p.querySelectorAll(":scope > h3, :scope > .set-switches > .set-lead")].some(has));
     for (const r of rows) r.hidden = !named && !has(r) && !whole.some((p) => p.contains(r));
     for (const p of parts) p.hidden = !named && !whole.includes(p) && !rows.some((r) => !r.hidden && p.contains(r));
     for (const x of sec.querySelectorAll(".set-keys h3, .set-foot, .ws-new")) x.hidden = !named;
     return named || whole.length > 0 || rows.some((r) => !r.hidden);
   });
-  const buttons = [...page.querySelectorAll(".set-secs button")];
+  const buttons = [...$(".set-secs", page).querySelectorAll("button")];
   for (const b of buttons) b.hidden = !found.some((s) => s.dataset.sec === b.dataset.sec);
   const on = buttons.find((b) => b.classList.contains("on") && !b.hidden);
   if (!on) buttons.find((b) => !b.hidden)?.click();
   page.classList.toggle("none", !found.length);
 }
 function settingsNav(page) {
-  const nav = $(".set-secs", page), secs = [...page.querySelectorAll(".set-main > section[data-sec]")];
+  const nav = $(".set-secs", page), secs = [...page.querySelectorAll(":scope > .set-main > section[data-sec]")];
   const want = nav.querySelector("button.on")?.dataset.sec || new URLSearchParams(location.hash.split("?")[1] || "").get("sec");
   const show = (k) => {
     const on = secs.find((x) => x.dataset.sec === k) || secs[0];

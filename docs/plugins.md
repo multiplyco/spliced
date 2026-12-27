@@ -295,6 +295,7 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | `SP.context()` | Where the person is, for anything that acts on "this" (below) |
 | `SP.context.set(part, value)` | Add a part to it while a plug-in's own view is on screen. A `value` may be a function, read each time `SP.context()` is |
 | `sp:context` event | `SP.context()` changed: the person moved, or a view said something new. Its `detail` is the new one |
+| `sp:limits` event | A press on a switch in Settings, AI models is over, whatever came of it. It carries nothing (below) |
 | `sp:escape` event | <kbd>Esc</kbd> was pressed and nothing of the app's own was open to close (a menu, a scene, a sheet). A plug-in's panel closes on it |
 
 Every control a plug-in draws needs a `title`, like the app's own.
@@ -323,6 +324,9 @@ SP.slot("settings.ais", () => el);
 - **The section stays** while either function returns an element: when Spliced is hosted, and when it has no switches
   to show. `#/settings?sec=ai-models` opens it then too. A heading with nothing under it isn't shown, so return an
   element with a line in it while you are still finding out.
+- **Your buttons are yours.** Spliced puts nothing on them, whatever attributes they have.
+- **When a limit changes**, `document` gets an `sp:limits` event: a press on one of Spliced's switches is over, and the
+  limit was turned off, kept or turned back on. There is nothing in the event, so ask your own server what holds now.
 - **The switches stay Spliced's.** Your function is given nothing of them, and turning a limit off is still asked in a
   window outside the page.
 

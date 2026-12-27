@@ -757,6 +757,11 @@ def undo_on_a_hosted_one(browser, tmp, env):
         at = page.evaluate(AI_SECTION)
         check("hosted, the link to AI models opens a plug-in's parts, with no switches and no word of them",
               at["on"] == "ai-models" and at["shown"] == ["Your AIs", "own-ais", "What your AI may do", "own-limits"] and not at["switches"] and "window of its own" not in at["text"], str(at))
+        page.route("**/api/limits", lambda route: route.fulfill(json={"switches": [{"id": "fence", "name": "Any program", "what": "", "lifted": False, "included": ""}], "folder": "", "asked": ""}))
+        page.evaluate("() => { own.limits.innerHTML = '<p class=\"set-limits set-switches\">Mine</p>'; window.wasSet = document.querySelector('.set'); document.activeElement?.blur(); CR.rerender() }")
+        page.wait_for_function("() => document.querySelector('.set') !== window.wasSet && document.querySelector('#own-limits')", timeout=8000)
+        page.wait_for_timeout(700)
+        check("hosted, no switch is drawn into a plug-in's part, whatever its names", page.locator("[data-limit]").count() == 0 and page.inner_text("#own-limits") == "Mine", page.inner_text("#own-limits"))
     finally:
         ctx.close()
         server.terminate(); server.wait(timeout=10); log.close()
@@ -772,6 +777,8 @@ AI_PARTS = """() => {
   SP.slot('settings.limits', () => own.limits);
   SP.slot('settings.ais', () => { throw new Error('a part that fails'); });
   SP.slot('settings.limits', () => null);
+  SP.slot('settings.ais', () => '<b>a word, not an element</b>');
+  SP.slot('settings.limits', async () => own.limits);
 }"""
 # what a person sees of the section, top to bottom
 AI_SECTION = """() => { const sec = document.querySelector('.set-main > [data-sec="ai-models"]'), seen = (el) => el.getClientRects().length > 0;
@@ -829,11 +836,20 @@ def ai_models_with_a_plugin(browser, tmp, env):
               at["on"] == "ai-models" and at["shown"] == ["Your AIs", "own-ais", "What your AI may do", "own-limits"] and "window of its own" not in at["text"], str(at))
 
         page.unroute("**/api/limits")
+        page.route("**/api/limits", lambda route: route.abort())
+        again("#own-ais")
+        page.wait_for_selector(".set-switches", state="detached", timeout=8000)
+        page.wait_for_timeout(500)
+        gone = page.evaluate(AI_SECTION)
+        check("and when the limits can't be asked about, the plug-in's parts stay", gone["on"] == "ai-models" and gone["shown"] == at["shown"], str(gone))
+        page.unroute("**/api/limits")
         again("[data-limit=web]")
         at = page.evaluate(AI_SECTION)
         check("the person's AIs come first, then the switches, then the plug-in's rows beside them",
               at["on"] == "ai-models" and at["shown"] == ["Your AIs", "own-ais", "What your AI may do", "switches", "own-limits"] and at["switches"] == ["fence", "web"]
               and "The AIs you use with Spliced, and what they may do." in at["text"], str(at))
+        check("only an element is taken: not words, not a promise",
+              page.evaluate("() => [...document.querySelectorAll('.set-own')].map((c) => [...c.childNodes].map((n) => n.id || n.textContent).join()).join(' ')") == "own-ais own-limits")
         check("a plug-in is given nothing, and its elements sit outside the switches' card",
               page.evaluate("() => own.calls.every((n) => n === 0) && !document.querySelector('.set-switches').contains(own.limits) && !own.limits.closest('.set-limits')"))
 
@@ -855,17 +871,65 @@ def ai_models_with_a_plugin(browser, tmp, env):
         # the question of a limit, asked while the plug-in draws: its row says so, and nothing of the plug-in's is in it
         held = []
         page.route("**/api/limits", lambda route: held.append(route) if route.request.method == "POST" else route.continue_())
+        page.evaluate("""() => { window.heard = []; document.addEventListener('sp:limits', (e) => { const b = document.querySelector('[data-limit=fence]');   // (what the page says by then)
+            window.heard.push([b.getAttribute('aria-checked'), !!b.closest('.asking'), e.detail].join(' ').replace(/ $/, ' null')) }) }""")
         page.click("[data-limit=fence]")
         page.wait_for_selector(".set-limits .set-row.asking")
         page.evaluate("() => { own.ais.draw('While it asks'); own.limits.draw('While it asks') }")
         page.wait_for_timeout(300)
+        page.evaluate("() => window.heard.push('asked')")
         asking = page.evaluate("() => { const r = document.querySelector('.set-limits .set-row.asking'); return [r?.innerText || '', !!r?.querySelector('#own-ais, #own-limits'), document.querySelectorAll('.asking').length] }")
         check("while Spliced asks in its own window, the switch's row goes on saying so", "Answer there." in asking[0] and "While it asks" not in asking[0] and asking[1:] == [False, 1], str(asking))
         soon(page, lambda: held)
         held[0].continue_()   # (the system's dialog is a stand-in that says no: asperson.py)
         page.wait_for_selector(".set-limits .set-row.asking", state="detached", timeout=20000)
         check("and a no leaves the limit on", page.get_attribute("[data-limit=fence]", "aria-checked") == "false")
+        soon(page, "() => window.heard.length > 1")
+        heard = page.evaluate("() => window.heard")
+        check("sp:limits is sent once the question is answered, not while it is asked, with nothing in it", heard == ["asked", "false false null"], str(heard))
         page.unroute("**/api/limits")
+
+        # every other answer sends it too: turned off, turned back on, refused
+        now = page.evaluate("() => fetch('/api/limits').then((r) => r.json())")
+        answers = [(200, True), (200, False), (400, None)]
+        def answer(route):
+            if route.request.method != "POST":
+                return route.continue_()
+            status, lifted = answers.pop(0)
+            route.fulfill(status=status, json={"error": "Not now"} if lifted is None else {**now, "switches": [{**s, "lifted": lifted if s["id"] == "fence" else s["lifted"]} for s in now["switches"]]})
+        page.route("**/api/limits", answer)
+        page.evaluate("() => { window.heard = [] }")
+        for n in (1, 2, 3):
+            page.click("[data-limit=fence]")
+            soon(page, f"() => window.heard.length === {n}")
+        heard = page.evaluate("() => window.heard")
+        check("and for a limit turned off, turned back on, and a press that was refused", heard == ["true false null", "false false null", "false false null"], str(heard))
+        page.unroute("**/api/limits")
+        asked = []
+        page.on("request", lambda q: asked.append(q.url) if q.url.endswith("/api/limits") else None)
+        page.evaluate("() => { window.wasLim = document.querySelector('.set-limits').innerHTML; document.dispatchEvent(new CustomEvent('sp:limits', { detail: { fence: true } })) }")
+        page.wait_for_timeout(400)
+        check("sent by anybody else it does nothing to Spliced", not asked and page.evaluate("() => window.wasLim === document.querySelector('.set-limits').innerHTML"), str(asked))
+
+        # buttons that look like Settings' own (its attributes) are the plug-in's all the same
+        page.evaluate("""() => { own.ais.innerHTML = `<div class="set-row"><div><b>Acme AI</b><span>Signed in</span></div>
+              <button class="set-switch" role="switch" aria-checked="false" data-sw="claude" title="Show it"><i></i></button>
+              <div class="seg" data-pref="claude"><button data-v="1" title="One">One</button></div><div class="seg" data-theme><button data-v="light" title="Two">Two</button></div>
+              <button data-a="welcome" title="Three">Three</button><button data-a="glossary" title="Four">Four</button><button data-a="upd" title="Five">Five</button></div><p class="set-asked set-signin-what set-usage set-apikeys set-limits set-switches set-both">Mine</p>`;
+            window.wasSet = document.querySelector('.set'); document.activeElement?.blur(); CR.rerender() }""")
+        page.wait_for_function("() => document.querySelector('.set') !== window.wasSet && document.querySelector('[data-limit=web]')", timeout=8000)
+        page.wait_for_timeout(500)   # (Links and Service keys are filled in a moment later)
+        kept = "() => JSON.stringify([Object.entries(localStorage).sort(), document.documentElement.className, [...document.querySelectorAll('[data-limit]')].map((b) => b.getAttribute('aria-checked'))])"
+        before = page.evaluate(kept)
+        for b in page.query_selector_all("#own-ais button"):
+            b.click()
+        page.wait_for_timeout(300)
+        after = page.evaluate(kept)
+        took = page.evaluate("""() => ({ wired: [...own.ais.querySelectorAll('button')].filter((b) => b.onclick || b.classList.contains('on')).length, checked: own.ais.querySelector('[data-sw]').getAttribute('aria-checked'), said: own.ais.querySelector('p').textContent,
+            own: ['[data-a="welcome"]', '[data-a="glossary"]', '[data-a="upd"]', '[data-sw="explainFirst"]', '[data-theme] button'].map((s) => !![...document.querySelectorAll('.set-main ' + s)].find((b) => !b.closest('.set-own')).onclick) })""")
+        check("a plug-in's buttons with Settings' own attributes save no preference and flip no switch", before == after and took["wired"] == 0 and took["checked"] == "false" and took["said"] == "Mine", str([before == after, took]))
+        check("and Settings' own still work, with the switches in Spliced's own card", all(took["own"]) and page.locator(".set-own [data-limit]").count() == 0 and page.locator("[data-limit]").count() == 2, str(took))
+        page.evaluate("() => { own.ais.draw('Signed in') }")
 
         # search finds a plug-in's rows, also ones drawn while it is on
         page.fill(".set-find input", "acme ai")
@@ -876,6 +940,20 @@ def ai_models_with_a_plugin(browser, tmp, env):
         still = page.evaluate(AI_SECTION)
         check("search finds a plug-in's row and leaves the rest out, also once it is drawn again",
               found["on"] == "ai-models" and found["shown"] == still["shown"] == ["Your AIs", "own-ais"] and not still["switches"], str([found, still]))
+        page.fill(".set-find input", "found later")
+        none = page.evaluate(AI_SECTION)["shown"]
+        page.evaluate("() => own.ais.draw('Found later')")
+        soon(page, lambda: "own-ais" in page.evaluate(AI_SECTION)["shown"])
+        came = page.evaluate(AI_SECTION)["shown"]
+        page.evaluate("() => own.ais.draw('Gone again')")
+        soon(page, lambda: "own-ais" not in page.evaluate(AI_SECTION)["shown"])
+        went = page.evaluate(AI_SECTION)["shown"]
+        check("a row drawn while searching is shown or left out by what it says now", none == went == [] and came == ["Your AIs", "own-ais"], str([none, came, went]))
+        page.fill(".set-find input", "your ais")
+        first = page.evaluate(AI_SECTION)["shown"]
+        page.fill(".set-find input", "what your ai may do")
+        second = page.evaluate(AI_SECTION)
+        check("search by a part's heading shows that part, whole", first == ["Your AIs", "own-ais"] and second["shown"] == at["shown"][2:] and second["switches"] == ["fence", "web"], str([first, second]))
         page.fill(".set-find input", "")
         check("and with the search empty all of it is back", page.evaluate(AI_SECTION)["shown"] == at["shown"], str(page.evaluate(AI_SECTION)))
 

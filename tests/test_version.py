@@ -60,6 +60,10 @@ class Changelog(unittest.TestCase):
             self.assertEqual(d, sorted(d, reverse=True), f"{version or 'not released'}: the newest change goes at the top")
         numbers = [tuple(map(int, v.split("."))) for v in dates if v]
         self.assertEqual(numbers, sorted(numbers, reverse=True), "the newest release goes at the top")
+        marked = dict(re.findall(r"(?m)^<!-- release (\d+\.\d+\.\d+) (\d{4}-\d{2}-\d{2}) -->$", release.read(release.CHANGELOG)))
+        self.assertEqual(list(marked.values()), sorted(marked.values(), reverse=True), "the newest release has the newest date")
+        for version, day in marked.items():
+            self.assertLessEqual(max(dates[version]), day, f"{version} holds a change dated after it was released")
         text = "\n".join("\n".join(l) for l in self.entries)
         self.assertNotIn("—", text, "no em dashes")
         self.assertNotIn("/Users/", text)

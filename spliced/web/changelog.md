@@ -42,6 +42,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Check for Updates says when it couldn't check
+2026-12-28
+*In the Mac app, a check that got no answer said "Spliced is up to date". Now it says it couldn't check.*
+
+When you are offline, or the place new versions come from doesn't answer, **Check for Updates** in the Spliced menu and in **Settings** says so and why. "Up to date" now means it really asked. What is offered, and when Spliced looks by itself, is as before.
+
 ## Voice and sound tools set up again on a new install
 2026-12-28
 *On a new install, recording a voice, reading a film's sound and adding a film could stop with an error. They work again.*

@@ -105,6 +105,8 @@ mac() {
   python -m unittest discover tests -p test_writefile.py
   step "which folders open as projects, with the Mac app's own code"
   python -m unittest discover tests -p test_opening.py
+  step "what Check for Updates says, with the Mac app's own code"
+  python -m unittest discover tests -p test_mac_updates.py
   step "a click in the Mac app's kind of window is the person's (on GitHub's Mac only)"
   python -m unittest discover tests -p test_mac_window.py
   step "the question in the Mac's own window: its script, with no window opened"

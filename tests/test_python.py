@@ -61,6 +61,28 @@ class Minimum(unittest.TestCase):
                 self.assertEqual(set(re.findall(r"Python (3\.\d+)(?:\+| or newer)", read(*at))), {LEAST})
 
 
+class Packages(unittest.TestCase):
+    """What uv may pick for a script with packages. librosa needs numba, and each numba works with numpy up to one version.
+    With no least numba, uv answers a numpy newer than that with an old numba that names no limit, and the two crash."""
+    LEAST_NUMBA = "numba>=0.68"
+
+    def test_a_script_with_librosa_names_the_least_numba(self):
+        found = []
+        for top in ("spliced", "starter", "scripts", "tests", "skills"):
+            for d, dirs, names in os.walk(os.path.join(ROOT, top)):
+                dirs[:] = [x for x in dirs if x not in ("__pycache__", "node_modules")]
+                for n in names:
+                    if not n.endswith(".py"):
+                        continue
+                    header = re.search(r"(?ms)^# /// script$(.*?)^# ///$", read(d, n))
+                    needs = re.findall(r'"([^"]+)"', header.group(1).partition("dependencies")[2]) if header else []
+                    if any(re.match(r"(librosa|numba)\b", x) for x in needs):
+                        found.append(n)
+                        with self.subTest(file=os.path.relpath(os.path.join(d, n), ROOT)):
+                            self.assertIn(self.LEAST_NUMBA, needs)
+        self.assertLessEqual({"voice.py", "analyze_reference.py", "sound.py", "soundkit.py", "score.py", "sfx.py"}, set(found))
+
+
 @unittest.skipUnless(NODE and os.name == "posix", "needs node")
 class Launcher(unittest.TestCase):
     """bin/spliced.js with stand-ins for what is on the PATH: which one it hands the command to, and what it says with none."""

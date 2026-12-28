@@ -27,6 +27,7 @@ _ACCEPT = threading.Lock()  # held across "may we take one?" and taking it, so s
 _OPEN = {}           # each connection being served: {"answered": the status line went out, "told": settle() answered it}
 LEAVE = 2.0          # seconds a server that stops gives what is in hand (the Mac app ends it for good after three)
 GOING = threading.Lock()   # taken once, by whichever comes first: the restart (just before it replaces the process) or leave()
+STOPPING = threading.Event()   # set: this process is on its way out (deaf)
 SAID = b"Spliced restarted for new code or settings before this was done. Ask again."
 
 
@@ -42,6 +43,8 @@ class Server:
             time.sleep(0.2)   # (the main thread, held: a SIGTERM still stops the server from here)
 
     def shutdown_request(self, request):
+        if STOPPING.is_set() and threading.current_thread() is threading.main_thread():
+            return   # (the stop landed while this one was being handed to its thread: that thread answers and closes it)
         with _LOCK:
             _OPEN.pop(request, None)
             _LOCK.notify_all()
@@ -102,6 +105,7 @@ def settle(limit=LIMIT, grace=1.0, say=print):
 
 def deaf():
     """A stop that comes while we are stopping changes nothing (main thread only)."""
+    STOPPING.set()
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     signal.signal(signal.SIGINT, signal.SIG_IGN)
 

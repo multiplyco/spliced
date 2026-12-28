@@ -1821,6 +1821,8 @@ def announce(port, url):
         handoff.deaf()
         sys.exit(0)
     signal.signal(signal.SIGTERM, stopped)
+    if signal.getsignal(signal.SIGINT) is signal.default_int_handler:   # Ctrl+C, unless whoever started us keeps it from us
+        signal.signal(signal.SIGINT, stopped)
     if hasattr(signal, "pthread_sigmask"):   # a stop that came while restart() was replacing us waited for this: it lands now
         signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
     parent = paths.env("PARENT_PID")

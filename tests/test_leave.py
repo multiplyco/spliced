@@ -3,7 +3,7 @@
 Python aborts itself ("Fatal Python error: _enter_buffered_busy", which macOS shows as "Python quit unexpectedly") when it
 ends while one of its background threads is in the middle of writing a line. The server has such threads all the time.
 """
-import http.client, os, signal, socket, subprocess, sys, tempfile, threading, time, unittest
+import http.client, os, signal, socket, struct, subprocess, sys, threading, time, unittest
 
 import support
 
@@ -58,12 +58,12 @@ def reading(pipe):
 
 class App(unittest.TestCase):
     """The app itself, with a thread that is always writing."""
-    def stop(self, sig, read=True):
+    def stop(self, sig, read=True, writer=True, before=None):
         root = support.project(self)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        p = started(self, (WRITER if read else "") + TOOLBOX, os.path.join(support.TOOLS, "toolbox.py"), "--port", str(port), "--no-open", SPLICED_PROJECT=root)
+        p = started(self, (WRITER if read and writer else "") + TOOLBOX, os.path.join(support.TOOLS, "toolbox.py"), "--port", str(port), "--no-open", SPLICED_PROJECT=root)
         out, err = reading(p.stdout), reading(p.stderr) if read else None
 
         def ask(path):
@@ -90,6 +90,8 @@ class App(unittest.TestCase):
                     break
             else:
                 self.fail("the pipe never filled")
+        if before:
+            before(port)
         at = time.monotonic()
         p.send_signal(sig)
         code = p.wait(15)
@@ -98,7 +100,8 @@ class App(unittest.TestCase):
         if err:
             err[0].join(5)
             self.assertNotIn(b"Fatal Python error", err[1][0])
-            self.assertNotIn(b"Traceback", err[1][0])
+            if writer:   # (a dropped connection leaves one of its own)
+                self.assertNotIn(b"Traceback", err[1][0])
         self.assertEqual(code, 0)
         self.assertLess(took, 3, "the Mac app ends it for good after three seconds")
         self.assertFalse(os.path.exists(os.path.join(root, ".cache", "server.json")), "it tidies up")
@@ -108,6 +111,23 @@ class App(unittest.TestCase):
 
     def test_ctrl_c_while_a_thread_writes(self):
         self.stop(signal.SIGINT)
+
+    def test_stopped_just_after_the_browser_dropped_its_connections(self):
+        """How it happened: each dropped connection makes its thread write an error, many lines long."""
+        def drop(port):
+            open_ = []
+            for i in range(150):
+                try:
+                    s = socket.create_connection(("127.0.0.1", port), timeout=5)
+                except OSError:   # (its queue is full: the ones it has are enough)
+                    continue
+                s.sendall(f"GET {'/app/' if i % 2 else '/api/events'} HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n".encode())
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))   # (closed at once, as when a browser is ended)
+                open_.append(s)
+            for s in open_:
+                s.close()
+            time.sleep(0.03)   # (their threads are writing now)
+        self.stop(signal.SIGTERM, writer=False, before=drop)
 
     def test_stopped_when_nobody_reads_what_it_says(self):
         self.stop(signal.SIGTERM, read=False)
@@ -136,8 +156,8 @@ def stopped(*_):
 signal.signal(signal.SIGTERM, stopped)
 """
 SERVE = """
-say(str(srv.server_port))
 try:
+    say(str(srv.server_port))
     with srv: srv.serve_forever()
 except SystemExit:
     pass
@@ -180,6 +200,11 @@ class InHand(unittest.TestCase):
         said, took, got = self.run_it(ask=("POST", "/1"))
         self.assertEqual((said, got), (["saved", "tidied"], (200, b"done")))
         self.assertLess(took, 2)
+
+    def test_a_change_just_taken_is_finished_too(self):
+        """The stop lands while the main thread is still handing the request to its own."""
+        said, _, got = self.run_it("def slowly(*a, real=srv.process_request):\n    real(*a); time.sleep(0.5)\nsrv.process_request = slowly\n", ask=("POST", "/1"))
+        self.assertEqual((said, got), (["saved", "tidied"], (200, b"done")))
 
     def test_a_page_reading_something_is_not_waited_for(self):
         said, took, _ = self.run_it(ask=("GET", "/8"))

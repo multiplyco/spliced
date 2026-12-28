@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10,<3.13"
-# dependencies = ["numpy", "scipy", "soundfile", "librosa"]
+# dependencies = ["numpy", "scipy", "soundfile", "librosa", "numba>=0.68"]
 # ///
 """A film's sound, taken apart: voice, music and sound effects on separate lanes, on the music's beat grid.
 

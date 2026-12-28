@@ -206,6 +206,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   the project asks otherwise.
 - **Heavy packages stay out of the core.** `cli.py`, the server and the state engine are standard library only.
   A pipeline that needs numpy, librosa or the like declares it in its own `# /// script` header and is run with `uv run`.
+  One that names `librosa` names `numba>=0.68` too, or uv may pair a new numpy with an old numba that crashes on it (`tests/test_packages.py`).
 - **Check before you say it works:** `python3 -m unittest discover tests` and `uv run tests/smoke.py`. A change
   to the app is looked at in a browser, not only tested.
 - No em dashes in any copy or docs.

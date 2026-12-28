@@ -75,7 +75,7 @@ class Packages(unittest.TestCase):
                     if not n.endswith(".py"):
                         continue
                     header = re.search(r"(?ms)^# /// script$(.*?)^# ///$", read(d, n))
-                    needs = re.findall(r'"([^"]+)"', header.group(1).partition("dependencies")[2]) if header else []
+                    needs = re.findall(r"""["']([^"']+)["']""", header.group(1).partition("dependencies")[2]) if header else []
                     if any(re.match(r"(librosa|numba)\b", x) for x in needs):
                         found.append(n)
                         with self.subTest(file=os.path.relpath(os.path.join(d, n), ROOT)):

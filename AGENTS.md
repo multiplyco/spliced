@@ -235,6 +235,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
   (`theirs_kept_out`), and when it can't be, no session starts.
 - **Heavy packages stay out of the core.** `cli.py`, the server and the state engine are standard library only.
   A pipeline that needs numpy, librosa or the like declares it in its own `# /// script` header and is run with `uv run`.
+  One that names `librosa` names `numba>=0.68` too, or uv may pair a new numpy with an old numba that crashes on it (`tests/test_python.py`).
 - **Check before you say it works:** `scripts/check.sh` (the unit tests and `uv run tests/smoke.py`, as GitHub runs them), on the branch with
   `main` merged in before a merge; on a Mac, `scripts/check.sh mac` too when `mac/` or a file in `what-runs.sh`'s list changed. A change
   to the app is looked at in a browser, not only tested.

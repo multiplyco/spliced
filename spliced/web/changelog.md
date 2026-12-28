@@ -46,7 +46,7 @@ Collections: gather scenes into mood boards
 2026-12-28
 *With Spliced started from a terminal, a Mac now and then said "Python quit unexpectedly" when you stopped it. It doesn't any more.*
 
-This is about `spliced open`, with or without `--background`. However you stop Spliced, it now also finishes what you just asked for, a save for example, for up to two seconds before it goes. A render, an import or an update of a project's packages goes on by itself, as before.
+This is about `spliced open`, with or without `--background`. When you stop Spliced, it now also finishes what you just asked for, a save for example, for up to two seconds before it goes. A render, an import or an update of a project's packages goes on by itself, as before.
 
 ## A plug-in can add to Settings, AI models
 2026-12-27

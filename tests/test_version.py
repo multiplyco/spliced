@@ -53,8 +53,13 @@ class Changelog(unittest.TestCase):
         self.assertTrue(5 <= len(named) < len(titles) / 2, "the few worth a person's time")
 
     def test_newest_first_and_in_house_style(self):
-        dates = [lines[1] for lines in self.entries]
-        self.assertEqual(dates, sorted(dates, reverse=True), "the newest change goes at the top")
+        dates = {}   # within each release: a small one made beside main is dated after changes the next one holds
+        for title, version, _ in release.entries(release.read(release.CHANGELOG)):
+            dates.setdefault(version, []).append(next(lines[1] for lines in self.entries if lines[0].strip() == title))
+        for version, d in dates.items():
+            self.assertEqual(d, sorted(d, reverse=True), f"{version or 'not released'}: the newest change goes at the top")
+        numbers = [tuple(map(int, v.split("."))) for v in dates if v]
+        self.assertEqual(numbers, sorted(numbers, reverse=True), "the newest release goes at the top")
         text = "\n".join("\n".join(l) for l in self.entries)
         self.assertNotIn("—", text, "no em dashes")
         self.assertNotIn("/Users/", text)

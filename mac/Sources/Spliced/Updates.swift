@@ -136,7 +136,8 @@ final class Updates {
                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let tag = obj["tag_name"] as? String else { return self.finish(nil, unchecked: Updates.badAnswer) }
             let v = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-            guard Updates.newer(v, than: Bundle.main.shortVersion) else { return self.finish(nil) }
+            guard let newer = Updates.newer(v, than: Bundle.main.shortVersion) else { return self.finish(nil, unchecked: Updates.badAnswer) }
+            guard newer else { return self.finish(nil) }
             let assets = (obj["assets"] as? [[String: Any]]) ?? []
             let dmg = assets.compactMap { ($0["browser_download_url"] as? String).flatMap(URL.init(string:)) }.first { $0.pathExtension == "dmg" }
             let page = (obj["html_url"] as? String).flatMap(URL.init(string:))
@@ -320,11 +321,11 @@ final class Updates {
         return URL(string: s + "/commits")
     }
 
-    /// "0.10.0" is newer than "0.9.2"; a build that isn't a release ("dev") never asks.
-    static func newer(_ a: String, than b: String) -> Bool {
-        let p = { (s: String) in s.split(separator: ".").map { Int($0) ?? -1 } }
-        let x = p(a), y = p(b)
-        guard !y.contains(-1), !x.contains(-1) else { return false }
+    /// "0.10.0" is newer than "0.9.2". nil when either isn't numbers and dots ("nightly", "1.2.0-beta", "dev", nothing): it can't be told.
+    static func newer(_ a: String, than b: String) -> Bool? {
+        let p = { (s: String) in s.split(separator: ".", omittingEmptySubsequences: false).map { UInt($0) } }
+        let x = p(a).compactMap { $0 }, y = p(b).compactMap { $0 }
+        guard x.count == p(a).count, y.count == p(b).count else { return nil }
         for i in 0..<max(x.count, y.count) {
             let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
             if l != r { return l > r }

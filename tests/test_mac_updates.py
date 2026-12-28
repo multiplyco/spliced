@@ -86,6 +86,21 @@ class Check(unittest.TestCase):
         for code, body in ((500, b"{}"), (404, b'{"message": "Not Found"}'), (403, b'{"message": "rate limit"}'), (200, b"<html>"), (200, b"{}"), (200, b"[]")):
             self.couldnt(self.check(self.answering(code, body)), "couldn't be used")
 
+    def test_a_version_that_cant_be_compared(self):
+        for tag in ("nightly", "v1.2.0-beta", "", "v", "v1.x", "v1..2"):
+            with self.subTest(tag=tag):
+                self.couldnt(self.check(self.answering(200, json.dumps({"tag_name": tag}).encode())), "couldn't be used")
+        for own in ("dev", ""):   # this copy's own
+            with self.subTest(own=own):
+                self.couldnt(self.check(self.answering(200, b'{"tag_name": "v1.1.0"}'), CFBundleShortVersionString=own), "couldn't be used")
+
+    def test_a_newer_one_is_told_by_its_numbers(self):
+        for tag, own, state in (("v0.10.0", "0.9.2", "available"), ("v1.1", "1.0.9", "available"), ("v1.0", "1.0.0", "current")):
+            with self.subTest(tag=tag, own=own):
+                got = self.check(self.answering(200, json.dumps({"tag_name": tag}).encode()), CFBundleShortVersionString=own)
+                self.assertEqual(got["state"], state)
+                self.assertNotIn("unchecked", got)
+
     def test_a_copy_with_nowhere_to_ask(self):
         self.couldnt(self.check(), "where new versions are")
 

@@ -32,6 +32,16 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.20.2 2026-12-28 -->
+
+## Voice, sound and new films work again on a new install
+2026-12-28
+*A new install can again add films to the library, take a film's sound apart and make voice-over.*
+
+Spliced fetches the sound packages these tools need the first time you use them. Two of those packages no longer worked together after one of them was updated on 28 December, and the tools stopped with an error. Spliced now asks for versions that do. If you saw an error that mentions `numpy` or `numba`, update Spliced and try again.
+
+A script in your own project that uses `librosa` can stop the same way, also the example film's `score.py` and `sfx.py` if you added that film earlier. Add `"numba>=0.68"` to the `dependencies` line at the top of the script, and run it again.
+
 <!-- release 1.20.1 2026-12-22 -->
 
 ## A security fix: update Spliced

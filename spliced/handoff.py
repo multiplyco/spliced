@@ -104,10 +104,26 @@ def settle(limit=LIMIT, grace=1.0, say=print):
 
 
 def deaf():
-    """A stop that comes while we are stopping changes nothing (main thread only)."""
+    """A stop that comes while we are stopping changes nothing (main thread only). Handled by nothing rather than ignored:
+    an ignored signal stays ignored in every process started from here, and a render begun now must still end when asked."""
     STOPPING.set()
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        if signal.getsignal(sig) != signal.SIG_IGN:   # (one that whoever started us keeps from us stays so)
+            signal.signal(sig, lambda *_: None)
+
+
+def _cut(code):
+    """The limit is over and something is still stuck: say so, and end. The line goes straight to the log's file, on the
+    side and with a moment only, since what is stuck may be the log itself."""
+    def say():
+        try:
+            os.write(2, b"Spliced: something didn't finish in time, so the app was stopped without it\n")
+        except OSError:
+            pass
+    t = threading.Thread(target=say, daemon=True)
+    t.start()
+    t.join(0.1)
+    os._exit(code)
 
 
 def leave(code=0, lock=None, limit=LEAVE):
@@ -120,7 +136,7 @@ def leave(code=0, lock=None, limit=LEAVE):
     saves) get up to `limit` seconds together, then the exit functions run and the streams are flushed. A timer ends the
     process all the same when one of those is stuck, as a flush is when nobody reads the other end."""
     deaf()
-    hard = threading.Timer(limit + 0.5, os._exit, (code,))
+    hard = threading.Timer(limit + 0.5, _cut, (code,))
     hard.daemon = True
     hard.start()
     end = time.monotonic() + (limit if GOING.acquire(blocking=False) else 0)   # (a restart is replacing us right now: no waiting)

@@ -30,7 +30,7 @@ exec(compile(open(path, encoding="utf-8").read(), path, "exec"), {"__name__": "_
 
 def started(case, code, *args, **env):
     """A Python running this code, with its stderr on a pipe. Ended for good after the test if it is still there."""
-    clean = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
+    clean = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_")) and k != "PYTHONUNBUFFERED"}   # (unbuffered, nothing here could abort)
     p = subprocess.Popen([sys.executable, "-c", QUIET + code, *args], env={**clean, "SPLICED_NO_UPDATE_CHECK": "1", **env},
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
@@ -117,13 +117,13 @@ class App(unittest.TestCase):
         def drop(port):
             open_ = []
             for i in range(150):
-                try:
+                try:   # (its queue may be full, and it then turns one away: the ones it has are enough)
                     s = socket.create_connection(("127.0.0.1", port), timeout=5)
-                except OSError:   # (its queue is full: the ones it has are enough)
-                    continue
-                s.sendall(f"GET {'/app/' if i % 2 else '/api/events'} HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n".encode())
-                s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))   # (closed at once, as when a browser is ended)
-                open_.append(s)
+                    open_.append(s)
+                    s.sendall(f"GET {'/app/' if i % 2 else '/api/events'} HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n".encode())
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))   # (closed at once, as when a browser is ended)
+                except OSError:
+                    pass
             for s in open_:
                 s.close()
             time.sleep(0.03)   # (their threads are writing now)
@@ -167,7 +167,7 @@ handoff.leave(0, LOCK)
 
 class InHand(unittest.TestCase):
     """What is under way when the stop comes."""
-    def run_it(self, extra="", ask=None):
+    def run_it(self, extra="", ask=None, logged=b""):
         """What it said, how long it took to stop, and what the request `ask` was answered (None: no answer)."""
         p = started(self, SMALL + extra + SERVE, support.TOOLS)
         port, got = int(p.stdout.readline()), [None]
@@ -181,7 +181,7 @@ class InHand(unittest.TestCase):
         took = time.monotonic() - at
         if t:
             t.join(10)
-        self.assertEqual(p.stderr.read(), b"")
+        self.assertEqual(p.stderr.read(), logged)
         return p.stdout.read().decode().split(), took, got[0]
 
     @staticmethod
@@ -225,8 +225,28 @@ class InHand(unittest.TestCase):
         self.assertEqual(said, ["ended", "tidied"])
 
     def test_an_exit_function_that_hangs_holds_nothing_up(self):
-        _, took, _ = self.run_it("atexit.register(time.sleep, 60)\n")
-        self.assertLess(took, 4)
+        _, took, _ = self.run_it("atexit.register(time.sleep, 60)\n", logged=b"Spliced: something didn't finish in time, so the app was stopped without it\n")
+        self.assertLess(took, 3)
+
+    def test_what_is_started_on_the_way_out_can_still_be_stopped(self):
+        """A render begun by the change in hand: Cancel ends it with SIGTERM, a terminal with SIGINT."""
+        said, _, _ = self.run_it("""
+import subprocess
+def begin(self):
+    say("asked")
+    time.sleep(0.5)
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        c = subprocess.Popen(["sleep", "30"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        c.send_signal(sig)
+        try:
+            say(str(c.wait(0.5)))
+        except subprocess.TimeoutExpired:
+            c.kill()
+            say("deaf")
+    self.send_response(200); self.end_headers()
+H.do_POST = begin
+""", ask=("POST", "/"))
+        self.assertEqual(said, [str(-signal.SIGTERM), str(-signal.SIGINT), "tidied"])
 
     def test_a_restart_never_brings_back_a_server_that_is_stopping(self):
         said, _, _ = self.run_it("def again():\n    time.sleep(0.5); handoff.GOING.acquire(); say('back')\nthreading.Thread(target=again, daemon=True).start()\n", ask=("POST", "/1"))

@@ -93,7 +93,7 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
 What installed plug-ins add (plugins.py): their routes under /api/, matched after these and behind the same guard,
 and their web files at /app/plugins/<plugin>/<file> (JavaScript and CSS only), loaded by the page before app.js
 """
-import atexit, gzip, http.server, json, os, re, signal, socketserver, subprocess, sys, threading, time, urllib.request, webbrowser
+import atexit, gzip, http.server, json, os, re, signal, socketserver, subprocess, sys, threading, time, traceback, urllib.request, webbrowser
 from urllib.parse import parse_qs, unquote, urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1816,7 +1816,11 @@ def announce(port, url):
         except (OSError, ValueError):
             pass
     atexit.register(gone)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))   # the Mac app stops us with SIGTERM: clean up on the way out
+
+    def stopped(*_):   # the Mac app and `open --stop` stop us with SIGTERM: out of serve(), then handoff.leave()
+        handoff.deaf()
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, stopped)
     if hasattr(signal, "pthread_sigmask"):   # a stop that came while restart() was replacing us waited for this: it lands now
         signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
     parent = paths.env("PARENT_PID")
@@ -1855,7 +1859,12 @@ def restart():
     # under its (unchanged) pid. Held back across the exec instead, and let in by announce() once the handler is set.
     if hasattr(signal, "pthread_sigmask"):
         signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
-    os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)] + sys.argv[1:])
+    handoff.GOING.acquire()   # (stopping already: wait here for the end, so a server that was asked to stop never comes back)
+    try:
+        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)] + sys.argv[1:])
+    except OSError:
+        handoff.GOING.release()   # (it didn't happen: this process goes on)
+        raise
 
 
 FIRST_PORT, PORTS = 8765, 40          # where a project's app is served when nothing says otherwise, and how far to look
@@ -2022,12 +2031,9 @@ def _watch_code():
                 CODE["web"], CODE["data"] = web, data
 
 
-if __name__ == "__main__":
-    a = sys.argv[1:]
-    if "--stop" in a:
-        sys.exit(stop())
-    if "--background" in a:
-        sys.exit(background([x for x in a if x != "--background"]))
+def serve(a):
+    """Serve this project until told to stop. The threads started here are still running when it returns or exits, so the
+    process ends with handoff.leave()."""
     restarted = paths.env("RESTARTED") == "1"
     plugins.prepare()   # (started without the command line, as the tests do: what plug-ins bring, for what the server runs)
     plugins.warn()      # a plug-in that couldn't be loaded, in one sentence
@@ -2105,3 +2111,24 @@ if __name__ == "__main__":
             httpd.serve_forever()
         except KeyboardInterrupt:
             pass
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if "--stop" in a:
+        sys.exit(stop())
+    if "--background" in a:
+        sys.exit(background([x for x in a if x != "--background"]))
+    code = 0
+    try:
+        serve(a)
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else 1 if e.code else 0
+        if code and not isinstance(e.code, int):
+            print(e.code, file=sys.stderr, flush=True)
+    except KeyboardInterrupt:   # (Ctrl+C before it served)
+        code = 130
+    except BaseException:  # noqa: BLE001
+        traceback.print_exc()
+        code = 1
+    handoff.leave(code, LOCK)

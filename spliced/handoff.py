@@ -13,15 +13,20 @@ process had started and bound it again. Now:
   4. the listening sockets go to the new process (inherited across exec, named in the environment), which takes the
      queued connections as soon as it serves.
 
+A server that stops for good (SIGTERM, Ctrl+C) leaves in order instead (leave): what was asked of it is finished, within
+a short limit, and the process ends without Python's own teardown.
+
 Servers use the mixins: Server before socketserver's classes, Handler before http.server's.
 """
-import json, os, socket, threading, time
+import atexit, json, os, signal, socket, sys, threading, time
 
 LIMIT = 120          # seconds a restart waits for the answers in hand before it says so and goes ahead
 HOLD = threading.Event()   # set: no new connection is taken (they queue for the process that comes next)
 _LOCK = threading.Condition()
 _ACCEPT = threading.Lock()  # held across "may we take one?" and taking it, so settle() sees every connection taken
 _OPEN = {}           # each connection being served: {"answered": the status line went out, "told": settle() answered it}
+LEAVE = 2.0          # seconds a server that stops gives what is in hand (the Mac app ends it for good after three)
+GOING = threading.Lock()   # taken once, by whichever comes first: the restart (just before it replaces the process) or leave()
 SAID = b"Spliced restarted for new code or settings before this was done. Ask again."
 
 
@@ -44,6 +49,14 @@ class Server:
 
 
 class Handler:
+    def parse_request(self):
+        ok = super().parse_request()
+        if ok and self.command not in ("GET", "HEAD"):
+            with _LOCK:
+                if self.connection in _OPEN:
+                    _OPEN[self.connection]["change"] = True   # (leave() waits for it)
+        return ok
+
     def flush_headers(self):
         with _LOCK:
             st = _OPEN.get(self.connection)
@@ -85,6 +98,43 @@ def settle(limit=LIMIT, grace=1.0, say=print):
                 pass
     if left:
         say(f"Spliced: {len(left)} request{'s' if len(left) > 1 else ''} still running after {limit}s, told to ask again")
+
+
+def deaf():
+    """A stop that comes while we are stopping changes nothing (main thread only)."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+
+
+def leave(code=0, lock=None, limit=LEAVE):
+    """End this process, in order. Never returns; call it from the main thread, once no connection is being taken.
+
+    The server's threads are daemons, and Python's teardown stops each one wherever it is. One stopped in the middle of
+    writing a line keeps the stream it was writing to, and Python then aborts itself over it ("Fatal Python error", which
+    macOS shows as "Python quit unexpectedly"). So the teardown never runs. What it did for us is done here instead: a
+    change a person asked for, a thread that must finish and whatever holds `lock` (the server's own, held while it
+    saves) get up to `limit` seconds together, then the exit functions run and the streams are flushed. A timer ends the
+    process all the same when one of those is stuck, as a flush is when nobody reads the other end."""
+    deaf()
+    hard = threading.Timer(limit + 0.5, os._exit, (code,))
+    hard.daemon = True
+    hard.start()
+    end = time.monotonic() + (limit if GOING.acquire(blocking=False) else 0)   # (a restart is replacing us right now: no waiting)
+    left = lambda: max(0, end - time.monotonic())
+    with _LOCK:
+        _LOCK.wait_for(lambda: not any(st.get("change") for st in _OPEN.values()), timeout=left())
+    for t in threading.enumerate():
+        if not t.daemon and t is not threading.current_thread():
+            t.join(left())
+    if lock:
+        lock.acquire(timeout=left())   # (and kept: nothing starts to save now)
+    atexit._run_exitfuncs()
+    for out in (sys.stdout, sys.stderr):
+        try:
+            out.flush()
+        except (AttributeError, OSError, ValueError):   # (no stream, or nobody at the other end)
+            pass
+    os._exit(code)
 
 
 def pass_on(server, name):

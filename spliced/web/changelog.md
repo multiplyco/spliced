@@ -42,6 +42,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Closing Spliced no longer says that Python quit
+2026-12-28
+*Now and then a Mac said "Python quit unexpectedly" when Spliced was closed. It doesn't any more.*
+
+It could happen when Spliced was writing a line in its log at the very moment it was stopped. Now it finishes what you just asked for, a save for example, for up to two seconds, and then closes. A render, an import or an update of a project's packages goes on by itself, as before.
+
 ## A plug-in can add to Settings, AI models
 2026-12-27
 *A plug-in can show the AIs you use, and rows of its own beside the limits, in Settings, AI models.*

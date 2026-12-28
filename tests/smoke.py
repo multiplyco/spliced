@@ -4727,6 +4727,9 @@ def the_app(browser, tmp, env):
     page.wait_for_selector("#smoke-kit", timeout=3000)
     page.click('.fv-sidetabs button[data-t="notes"]')
     # a click on the picture leaves a note at that spot and moment, saved to the film at once
+    # (once the picture stands still: the foldout above makes it smaller, and just after a pin that is a move, not a jump)
+    soon(page, """async () => { const at = () => { const r = document.querySelector('.fv-hit').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join() };
+            const was = at(); await new Promise(r => setTimeout(r, 150)); return !document.querySelector('.fv-stage.sizing') && at() === was }""")
     box = page.evaluate("() => { const r = document.querySelector('.fv-hit').getBoundingClientRect(); return [r.left, r.top, r.width, r.height] }")
     page.mouse.click(box[0] + box[2] * 0.25, box[1] + box[3] * 0.5)
     page.wait_for_selector(".fv-compose textarea", timeout=3000)

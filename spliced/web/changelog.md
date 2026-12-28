@@ -48,6 +48,12 @@ Collections: gather scenes into mood boards
 
 When you are offline, or the place new versions come from doesn't answer, **Check for Updates** in the Spliced menu and in **Settings** says so and why. "Up to date" now means it really asked. What is offered, and when Spliced looks by itself, is as before.
 
+## Voice and sound tools set up again on a new install
+2026-12-28
+*On a new install, recording a voice, reading a film's sound and adding a film could stop with an error. They work again.*
+
+Spliced fetches the sound packages these tools need the first time you use them. Two of those packages no longer worked together after one of them was updated on 28 December. Spliced now asks for versions that do. If you saw an error that mentions `numpy` or `numba`, update Spliced and try again.
+
 ## Stopping Spliced no longer says that Python quit
 2026-12-28
 *With Spliced started from a terminal, a Mac now and then said "Python quit unexpectedly" when you stopped it. It doesn't any more.*

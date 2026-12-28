@@ -49,6 +49,8 @@ The browser has its own versions of most of these: **Add a folder** opens your s
 
 When a newer Spliced is out, the app shows **Update app** at the end of the tab strip, in the Spliced menu, in Settings and in the start window. It closes, updates and opens again with your projects.
 
+**Check for Updates…** in the Spliced menu asks right away. When it gets no answer, as when you are offline, it says it couldn't check, not that you have the newest.
+
 If your account on the Mac isn't an administrator, Applications is a folder it can't change: macOS asks for an administrator's name and password, and the update goes on once they are entered. Spliced can't update a copy opened straight from the disk image, or from Downloads before it was moved: drag it to Applications, open it from there, then update.
 
 ## Share feedback

@@ -7,8 +7,8 @@ import AppKit
 ///   this copy is, and opens it.
 /// - a release (the .app from a .dmg): newer is the latest GitHub release of the repo in Info.plist (SplicedReleases);
 ///   updating downloads its .dmg, puts the new app where this one is, and opens it.
-/// Checked at launch and every few hours; "Check for Updates…" asks now. Says nothing when it can't tell (offline,
-/// no such repo yet). Open projects come back after the relaunch (Projects.openAtQuit).
+/// Checked at launch and every few hours; "Check for Updates…" asks now. When it can't tell (offline, no such repo
+/// yet) it says nothing by itself, and to who asks, that it couldn't check (`unchecked`): never that this is the newest. Open projects come back after the relaunch (Projects.openAtQuit).
 final class Updates {
     static let shared = Updates()
 
@@ -23,6 +23,7 @@ final class Updates {
     private(set) var available: Release? { didSet { changed() } }
     private(set) var state: State = .idle { didSet { changed() } }
     private(set) var lastChecked: Date?
+    private(set) var unchecked: String?      // why the last check found out nothing: not the same as "nothing newer"
     private var timer: Timer?
     private let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Spliced/update.log")
 
@@ -64,7 +65,8 @@ final class Updates {
         DispatchQueue.main.async { NotificationCenter.default.post(name: .updateChanged, object: nil) }
     }
 
-    /// What the page shows (SP.native.ask("update")): {kind, state, version?, detail?, checked?}
+    /// What the page shows (SP.native.ask("update")): {kind, state, version?, detail?, checked?, unchecked?}
+    /// `unchecked` is there only after a check that didn't go through (`state` is then "current", as before), and says why.
     var summary: [String: Any] {
         var d: [String: Any] = ["kind": kind, "current": Bundle.main.shortVersion]
         switch state {
@@ -74,11 +76,22 @@ final class Updates {
         case .failed(let why): d["state"] = "failed"; d["error"] = why
         }
         if let a = available { d["version"] = a.version; d["detail"] = a.detail }
+        if let unchecked { d["unchecked"] = unchecked }
         if let c = lastChecked { d["checked"] = Int(c.timeIntervalSince1970) }
         return d
     }
 
+    /// What Check for Updates says when it has nothing to put in.
+    var nothing: (title: String, text: String) {
+        if case .failed(let why) = state { return ("Couldn't check for updates", why) }
+        if let unchecked { return ("Couldn't check for updates", unchecked) }
+        return ("Spliced is up to date", checkout != nil ? "Your checkout has every change on its branch." : "Version \(Bundle.main.shortVersion) is the newest.")
+    }
+
     // MARK: checking
+
+    private static let noAnswer = "There was no answer. Check your internet connection, or try again later."
+    private static let badAnswer = "The answer couldn't be used. Try again later."
 
     func check() {
         if case .updating = state { return }
@@ -86,9 +99,10 @@ final class Updates {
         if let repo = checkout { checkCheckout(repo) } else { checkRelease() }
     }
 
-    private func finish(_ r: Release?) {
+    private func finish(_ r: Release?, unchecked: String? = nil) {
         DispatchQueue.main.async {
             self.lastChecked = Date()
+            self.unchecked = unchecked
             self.available = r
             if self.state == .checking { self.state = .idle }
         }
@@ -99,9 +113,9 @@ final class Updates {
             let git = { (args: [String]) in Updates.run("/usr/bin/git", ["-C", repo.path] + args) }
             // the branch must follow an upstream; a detached or local-only checkout has nothing to pull
             guard git(["rev-parse", "--abbrev-ref", "@{u}"]).ok else { return self.finish(nil) }
-            _ = git(["fetch", "--quiet"])
-            let n = Int(git(["rev-list", "--count", "HEAD..@{u}"]).out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-            guard n > 0 else { return self.finish(nil) }
+            let fetched = git(["fetch", "--quiet"]).ok
+            guard let n = Int(git(["rev-list", "--count", "HEAD..@{u}"]).out.trimmingCharacters(in: .whitespacesAndNewlines)) else { return self.finish(nil, unchecked: Updates.badAnswer) }
+            guard n > 0 else { return self.finish(nil, unchecked: fetched ? nil : Updates.noAnswer) }   // (changes an earlier fetch brought are still offered)
             let newest = git(["log", "-1", "--format=%s", "@{u}"]).out.trimmingCharacters(in: .whitespacesAndNewlines)
             let remote = git(["remote", "get-url", "origin"]).out.trimmingCharacters(in: .whitespacesAndNewlines)
             let page = Updates.webURL(remote)
@@ -112,14 +126,15 @@ final class Updates {
     private func checkRelease() {
         let api = ProcessInfo.processInfo.environment["SPLICED_RELEASES_URL"]   // a stand-in server, for checks of this code
             ?? (Bundle.main.object(forInfoDictionaryKey: "SplicedReleases") as? String).map { "https://api.github.com/repos/\($0)/releases/latest" }
-        guard let api, let url = URL(string: api) else { return finish(nil) }
+        guard let api, let url = URL(string: api) else { return finish(nil, unchecked: "This copy doesn't say where new versions are.") }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("Spliced/\(Bundle.main.shortVersion)", forHTTPHeaderField: "User-Agent")
-        URLSession.shared.dataTask(with: req) { data, resp, _ in
+        URLSession.shared.dataTask(with: req) { data, resp, err in
+            guard err == nil else { return self.finish(nil, unchecked: Updates.noAnswer) }
             guard (resp as? HTTPURLResponse)?.statusCode == 200, let data,
                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tag = obj["tag_name"] as? String else { return self.finish(nil) }
+                  let tag = obj["tag_name"] as? String else { return self.finish(nil, unchecked: Updates.badAnswer) }
             let v = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
             guard Updates.newer(v, than: Bundle.main.shortVersion) else { return self.finish(nil) }
             let assets = (obj["assets"] as? [[String: Any]]) ?? []

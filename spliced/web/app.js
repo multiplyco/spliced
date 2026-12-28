@@ -2390,7 +2390,7 @@ function renderSettings() {
       await SP.native.ask("update", { action: "check" });
       const s = await new Promise((res) => { const t = setInterval(async () => { const x = await SP.native.ask("update", { action: "status" }); if (x.state !== "checking") { clearInterval(t); res(x); } }, 700); });
       SPUpdate.changed(s);
-      toast(s.state === "available" ? `${s.version}: ready to update` : s.state === "failed" ? s.error : "Spliced is up to date");
+      toast(s.state === "available" ? `${s.version}: ready to update` : s.state === "failed" ? s.error : s.unchecked ? `Couldn't check for updates. ${s.unchecked}` : "Spliced is up to date", s.unchecked ? 5000 : 1600);
     };
   }
   $('[data-a="glossary"]', page).onclick = () => window.Tips?.glossary();

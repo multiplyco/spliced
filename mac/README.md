@@ -80,7 +80,7 @@ writes the clone's path into its Info.plist as `SplicedCheckout`, except for a .
 upstream has new commits; Update app pulls them (`--ff-only`), runs `build.sh`, puts the new build where this copy is
 and opens it. Either way the project windows come back. The page shows Update app at the end of the tab strip and under
 Settings; the log is `~/Library/Logs/Spliced/update.log`. While the release repo is private or has no release, a
-release copy says nothing. `SPLICED_RELEASES_URL` points a copy at a stand-in for checks.
+release copy says nothing by itself, and Check for Updates says it couldn't check. `SPLICED_RELEASES_URL` points a copy at a stand-in for checks.
 
 **Updates of an app that isn't notarised.** The new app comes off the release's .dmg, downloaded by the app itself,
 so macOS doesn't quarantine it and it opens without asking again. A copy running from the disk image, or from

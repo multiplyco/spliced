@@ -54,11 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
                 a.informativeText = (u.checkout != nil ? "Newest: \(r.detail)\n\n" : "") + "Spliced closes, updates and opens again with your projects."
                 a.addButton(withTitle: "Update app"); a.addButton(withTitle: "Later")
                 if a.runModal() == .alertFirstButtonReturn { u.install() }
-            } else if case .failed(let why) = u.state {
-                a.messageText = "Couldn't check for updates"; a.informativeText = why; a.runModal()
             } else {
-                a.messageText = "Spliced is up to date"
-                a.informativeText = u.checkout != nil ? "Your checkout has every change on its branch." : "Version \(Bundle.main.shortVersion) is the newest."
+                (a.messageText, a.informativeText) = u.nothing
                 a.runModal()
             }
         }

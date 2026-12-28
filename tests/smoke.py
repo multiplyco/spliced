@@ -4727,6 +4727,9 @@ def the_app(browser, tmp, env):
     page.wait_for_selector("#smoke-kit", timeout=3000)
     page.click('.fv-sidetabs button[data-t="notes"]')
     # a click on the picture leaves a note at that spot and moment, saved to the film at once
+    # (once the picture stands still: the foldout above makes it smaller, and just after a pin that is a move, not a jump)
+    soon(page, """async () => { const at = () => { const r = document.querySelector('.fv-hit').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join() };
+            const was = at(); await new Promise(r => setTimeout(r, 150)); return !document.querySelector('.fv-stage.sizing') && at() === was }""")
     box = page.evaluate("() => { const r = document.querySelector('.fv-hit').getBoundingClientRect(); return [r.left, r.top, r.width, r.height] }")
     page.mouse.click(box[0] + box[2] * 0.25, box[1] + box[3] * 0.5)
     page.wait_for_selector(".fv-compose textarea", timeout=3000)
@@ -4892,6 +4895,20 @@ def the_app(browser, tmp, env):
     hole = holes(last)
     check("in the Mac app, a panel drawn over the top row is not a place that drags the window", bool(hole), str(last)[:300])
     mac.close()
+    # Check for updates in the Mac app, from Settings: what the app answers after a check (Updates.swift, summary), in words
+    said = []
+    for answer in ("{ state: 'current' }", "{ state: 'current', unchecked: 'There was no answer.' }"):
+        up = browser.new_page(viewport={"width": 1280, "height": 800})
+        up.add_init_script("""localStorage.setItem('cr.welcomed', '1');
+                window.webkit = { messageHandlers: { spliced: { postMessage: (m) => setTimeout(() => SP.native.answer(m.id, m.type === 'update' ? ANSWER : null), 0) } } };""".replace("ANSWER", answer))
+        up.goto(base + "/app/#/settings")
+        up.wait_for_selector('[data-a="upd"]', state="attached", timeout=10000)
+        up.evaluate("() => document.querySelector('[data-a=\"upd\"]').click()")
+        soon(up, lambda: up.evaluate("() => /updates|up to date/.test(document.querySelector('#toast').textContent)"))
+        said.append(up.evaluate("() => document.querySelector('#toast').textContent"))
+        up.close()
+    check("in the Mac app, a check for updates that didn't go through says so, and only a real one says up to date",
+          "Spliced is up to date" in said[0] and "Couldn't check for updates. There was no answer." in said[1] and "up to date" not in said[1], str(said)[:300])
     # Share feedback: the sheet shows what goes, with home folders and keys blanked; Send sends it through the
     # server (POST /api/feedback) to where reports go (a stand-in here), with what the server adds
     fb = browser.new_page(viewport={"width": 1280, "height": 800})

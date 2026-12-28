@@ -42,7 +42,7 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
-## Stopping Spliced in a terminal no longer says that Python quit
+## Stopping Spliced no longer says that Python quit
 2026-12-28
 *With Spliced started from a terminal, a Mac now and then said "Python quit unexpectedly" when you stopped it. It doesn't any more.*
 

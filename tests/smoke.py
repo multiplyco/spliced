@@ -5400,6 +5400,15 @@ def the_bar_itself(page):
             page.evaluate("() => document.querySelector('#filter-btn')?.append(' · on')")   # its longest
             fits = page.evaluate("() => { const m = document.querySelector('#main'); return [m.scrollWidth - m.clientWidth, Math.max(...[...document.querySelectorAll('#main .view-head > *')].map(e => e.getBoundingClientRect().right)), innerWidth] }")
             check(f"#/{v}: the bar is inside a window {w} wide", fits[0] == 0 and fits[1] <= fits[2], str(fits))
+    page.set_viewport_size({"width": 1100, "height": was["height"]})
+    for v in ("scenes", "films", "moves", "styles", "moments"):   # beside an open scene
+        to(v)
+        page.evaluate("() => { location.hash = '#/scene/demo-one/s01' }")
+        page.wait_for_timeout(700)
+        fits = page.evaluate("() => { const m = document.querySelector('#main'); return [m.dataset.view, document.body.classList.contains('detail-open'), m.scrollWidth - m.clientWidth, Math.max(...[...document.querySelectorAll('#main .view-head > *')].map(e => e.getBoundingClientRect().right)), m.getBoundingClientRect().right] }")
+        check(f"#/{v}: the bar is inside its side of a window with a scene open", fits[:2] == [v, True] and fits[2] == 0 and fits[3] <= fits[4], str(fits))
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
     page.set_viewport_size(was)
     # what is carried is kept by the Library's own links too, and Styles keeps the section its address points at
     page.evaluate("() => fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ by: 'browser', client: 'smoke', ops: [{ op: 'collection.add', name: 'Soft looks', key: 'demo-one/s01', uid: 'a1b2c3' }] }) }).then(r => r.status)")

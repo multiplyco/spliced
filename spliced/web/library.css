@@ -265,6 +265,10 @@ html:not(.dark) .imp-scrim.nf, html:not(.dark) .imp-scrim.ml { background: rgba(
 .view-head.lh .lb-q input::-webkit-search-cancel-button { display: none; }
 body.detail-open .view-head.lh .lb-q { width: 190px; }
 body.detail-open .view-head.lh { gap: 4px; }
+/* beside an open scene the whole bar still fits: Sort is its icon, as Filter and Add reference are, and the row gives up its air */
+body.detail-open #sort-btn { font-size: 0; gap: 0; }
+body.detail-open .view-head.lh:has(#add-ref) .spacer { min-width: 0; }
+body.detail-open .view-head.lh:has(#add-ref) .lb-q { min-width: 84px; }
 .lb-active { margin: 16px 0 0; gap: 6px; }
 .lb-active .fchip { height: 26px; padding: 0 6px 0 10px; gap: 5px; border-radius: 8px; background: var(--lb-raised); box-shadow: inset 0 0 0 1px var(--lb-line-2); font: 500 12px/1 var(--sans); color: var(--lb-text); }
 html:not(.dark) .lb-active .fchip { background: var(--splice-bg-surface); }

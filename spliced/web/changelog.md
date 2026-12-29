@@ -75,12 +75,6 @@ A collection now has **Add reference** too, and you can drop files on it. They g
 
 When you are offline, or the place new versions come from doesn't answer, **Check for Updates** in the Spliced menu and in **Settings** says so and why. "Up to date" now means it really asked. What is offered, and when Spliced looks by itself, is as before.
 
-## Voice and sound tools set up again on a new install
-2026-12-28
-*On a new install, recording a voice, reading a film's sound and adding a film could stop with an error. They work again.*
-
-Spliced fetches the sound packages these tools need the first time you use them. Two of those packages no longer worked together after one of them was updated on 28 December. Spliced now asks for versions that do. If you saw an error that mentions `numpy` or `numba`, update Spliced and try again.
-
 ## Stopping Spliced no longer says that Python quit
 2026-12-28
 *With Spliced started from a terminal, a Mac now and then said "Python quit unexpectedly" when you stopped it. It doesn't any more.*
@@ -460,6 +454,16 @@ fixes it, and can call a scene ready for you once it has compared it since its l
 Your AI also goes from the storyboard straight to building now, unless you asked to see the storyboard first. And when you ask it to
 match a reference, the reference wins over the profile. When it can't read your product's code, it uses what is
 in your project, says what is missing, and tells you that you can add the code or screenshots there.
+
+<!-- release 1.20.2 2026-12-28 -->
+
+## Voice, sound and new films work again on a new install
+2026-12-28
+*A new install can again add films to the library, take a film's sound apart and make voice-over.*
+
+Spliced fetches the sound packages these tools need the first time you use them. Two of those packages no longer worked together after one of them was updated on 28 December, and the tools stopped with an error. Spliced now asks for versions that do. If you saw an error that mentions `numpy` or `numba`, update Spliced and try again.
+
+A script in your own project that uses `librosa` can stop the same way, also the example film's `score.py` and `sfx.py` if you added that film earlier. Add `"numba>=0.68"` to the `dependencies` line at the top of the script, and run it again.
 
 <!-- release 1.20.1 2026-12-22 -->
 

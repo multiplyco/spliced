@@ -67,6 +67,14 @@ Library in the sidebar folds out into more ways into the same library (the arrow
 | Styles | What the films do, grouped into looks, pace and moves, from `library/STYLES.md` |
 | Moments | The exact frames you saved with <kbd>K</kbd> |
 
+Each has the Library's bar at the top:
+
+- **Search** and **Add reference** are in every view. What you add goes to the Library, whichever view you add it from. In a [collection](#collections), pictures, GIFs and clips go into the collection too.
+- **Filter** (<kbd>F</kbd>) in Films, Moves and Moments keeps the films, moves or moments with a scene that matches. Styles isn't filtered.
+- **Sort** in Films, Moves and Moments has the orders that fit: films **By category**, by when they came in or by length, moves in **Film order** or by when their film came in, moments by when you saved them or in **Film order**.
+
+What you search for, filter by and sort by goes along when you click from one view to another in the sidebar, and into a collection. Click the view you are on to see everything again. Leaving the Library clears it.
+
 ## Collections
 
 A collection is a set of scenes you gather because they share a look, a client or a mood, like a mood board. **Collections** sits under Library in the sidebar and folds out into your collections; a scene can be in as many as you like.
@@ -74,6 +82,7 @@ A collection is a set of scenes you gather because they share a look, a client o
 - **+** beside **Collections** starts one.
 - On a card, the pictures button saves the scene to a collection, or makes a new one. You can also drag the card onto a collection in the sidebar, or press <kbd>S</kbd> with the scene open.
 - A moment's card has the same button, to save that exact frame.
+- With a collection open, **Add reference** and files you drop go to the Library, and pictures, GIFs and clips go into the collection as well. A film or a folder goes to the Library only: add a film's scenes to the collection once it is in.
 - A collection opens as the Library with only its scenes, newest first, so filters and sorting work the same. **⋯** beside its name copies it for your AI, renames it or deletes it. Deleting a collection leaves its scenes in the Library, and the [trash](trash.md) keeps the collection.
 
 **Copy for your AI** (in that menu, or <kbd>⌘K</kbd> while the collection is open) hands the collection over as the look to aim for: your AI reads it with `spliced board collection "<name>"`.

@@ -1437,24 +1437,29 @@ function trimDrag(e, clip, b) {
   mv(e);
   grip.addEventListener("pointermove", mv); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", no); document.addEventListener("keydown", esc_, true);
 }
-/* Assets: one panel, grouped by where things come from: this film, the film's profile, the house profile, uploads.
+/* Assets: one panel, grouped by where things come from: this film, the project's own (added in Assets), the film's profile, the house profile, uploads.
    Drag a tile onto the picture to leave a note there that uses it (the AI gets the file and the exact place). */
 const IMG = /\.(png|jpe?g|webp|gif|svg|avif)$/i, VID = /\.(mp4|mov|webm|m4v)$/i;
 let assetQ = "", assetF = "all", assetShut = store.get("cr.fvAssetShut", {});
 const assetKind = (f) => (/logo/i.test(f.split("/").pop()) || /\.svg$/i.test(f) ? "logos" : VID.test(f) ? "video" : IMG.test(f) ? "pictures" : "other");
 async function foldAssets(body) {
   body.innerHTML = `<div class="dim">Looking…</div>`;
-  let mine = [];
-  try { const j = await call(`${prodUrl(P.slug)}/assets`); mine = j.assets || []; } catch {}
+  let mine = [], all = [];
+  await Promise.all([call(`${prodUrl(P.slug)}/assets`).then((j) => (mine = j.assets || [])).catch(() => {}), call("/api/assets").then((j) => (all = j.assets || [])).catch(() => {})]);
   if (fold !== "assets") return;
   // a stack (frames of one shot) is one tile, as in Assets
-  const seenStack = new Set(), film = [];
-  for (const a of mine) { if (a.stack) { if (seenStack.has(a.stack)) continue; seenStack.add(a.stack); } if (IMG.test(a.file) || VID.test(a.file)) film.push({ file: a.file, name: a.stack ? `${a.dir.split("/").pop()} (frames)` : a.name, uses: a.uses || [] }); }
+  const tiles = (list, name) => {
+    const seen = new Set(), out = [];
+    for (const a of list) { if (a.stack) { if (seen.has(a.stack)) continue; seen.add(a.stack); } if (IMG.test(a.file) || VID.test(a.file)) out.push({ file: a.file, name: a.stack ? `${a.dir.split("/").pop()} (frames)` : name(a), uses: a.uses || [] }); }
+    return out;
+  };
+  const film = tiles(mine, (a) => a.name), project = tiles(all.filter((a) => a.used_in), (a) => a.label || a.name);
   const src = (slug) => (window.Profiles?.get(slug)?.sources || []).filter((x) => x.kind === "image" || x.kind === "video").map((x) => ({ file: x.file, name: x.name }));
   const own = P.style && P.style !== "none" ? P.style : "", house = window.Profiles?.default?.() || "";
   const ups = Object.values(BY_KEY).filter((x) => x.upload && (x.upload.kind === "video" || x.upload.kind === "image" || IMG.test(x.upload.file || ""))).map((x) => ({ file: x.upload.file, name: x.title || x.upload.file.split("/").pop() }));
   const groups = [
     { id: "film", name: "This film", sub: "What the film uses now", items: film, add: true, link: ["All of this film's", "#/assets"] },
+    { id: "project", name: "Project assets", sub: "Pictures and clips you added in Assets", items: project, link: ["Assets", "#/assets?source=upload"] },
     ...(own ? [{ id: "profile", name: window.Profiles?.get(own)?.name || own, sub: "What the film's profile was made from", items: src(own), link: ["Open profile", `#/profiles/${own}`] }] : []),
     ...(house && house !== own ? [{ id: "house", name: `${window.Profiles?.get(house)?.name || house} (house)`, sub: "The house profile: your own look", items: src(house), link: ["Open profile", `#/profiles/${house}`] }] : []),
     { id: "uploads", name: "Uploads", sub: "Pictures and clips you added to the Library", items: ups, link: ["Library", "#/scenes"] },

@@ -50,7 +50,8 @@ Operations (a list of dicts, applied in order, all or nothing):
   collection.create {name}
   collection.rename {name, to}
   collection.delete {name}
-  collection.add    {name, key, t?, uid?}                    makes the collection if there is none; a scene (at that t) already in it stays once
+  collection.add    {name, key, t?, uid?, existing?}         makes the collection if there is none; a scene (at that t) already in it stays once
+                                                             (existing: true refuses instead: it was there when the person chose it)
   collection.remove {name, uid | key}                        key: every item of that scene
   put.back     {boards?, collections?, entries?: {collection: [items]}, moments?, reviews?}   what the trash kept, added again (trash.py)
 board.delete and collection.delete keep what they take in the project's trash (trash.change).
@@ -453,8 +454,10 @@ def apply(state, ops, by="someone", known=None, deleted=None):
             del s["collections"][op["name"]]
             notes.append(f"deleted collection {op['name']!r}")
         elif kind == "collection.add":
-            _only(op, ["op", "name", "key", "t", "uid"], "collections")
+            _only(op, ["op", "name", "key", "t", "uid", "existing"], "collections")
             name = _collection_name(op.get("name"))
+            if op.get("existing"):
+                _collection(s, name)   # (renamed or deleted since: never made again under its old name)
             key = str(op.get("key") or "")
             if not key or (known is not None and key not in known):
                 raise OpError(f"unknown scene {key!r}")

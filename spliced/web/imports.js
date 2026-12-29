@@ -92,9 +92,10 @@ function badge() {
 /* ---------- the sheet ---------- */
 function open(prefill = "") {
   if (sheet) { const ta = $("textarea", sheet); if (prefill) ta.value = prefill; ta.focus(); return; }
+  const coll = window.CR?.collection?.() || "";   // opened in a collection: pictures, GIFs and clips go into it too, films and folders to the Library only
   sheet = h(`<div class="imp-scrim"><div class="imp-sheet" role="dialog" aria-label="Add references">
     <div class="imp-head"><h2>Add references</h2><button class="icon-btn sm sq ghost" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
-    <p class="imp-lead">Paste links, drop files, or add a whole folder you already have. A film link (YouTube, Vimeo, X…) is downloaded and broken down scene by scene; images, GIFs and clips are added as they are and analysed. Everything lands in the Library.</p>
+    <p class="imp-lead">Paste links, drop files, or add a whole folder you already have. A film link (YouTube, Vimeo, X…) is downloaded and broken down scene by scene; images, GIFs and clips are added as they are and analysed. Everything lands in the Library.${coll ? ` <span class="imp-joins" title="${esc(coll)}">${esc(LibViews.joins(coll))}</span>` : ""}</p>
     <div class="imp-drop" tabindex="-1">
       <textarea rows="3" placeholder="Paste links, one per line" spellcheck="false">${esc(prefill)}</textarea>
       <div class="imp-files"><span>${icon("upload")}Drop images, GIFs or clips here, or</span><button class="icon-btn sm" data-a="pick">Choose files…</button>${SP.hosted ? "" : `<button class="icon-btn sm" data-a="folder" title="Bring in a whole folder of pictures, clips and films you already have">Add a folder…</button>`}</div>
@@ -115,17 +116,23 @@ function open(prefill = "") {
   document.body.append(sheet);
   requestAnimationFrame(() => sheet.classList.add("in"));
   const drop = $(".imp-drop", sheet);
-  const files = (list) => { if (window.CR?.uploadFiles) { close(); window.CR.uploadFiles(list); } };
+  const files = (list) => { if (window.CR?.uploadFiles) { close(); window.CR.uploadFiles(list, { coll }); } };
   $('[data-a="pick"]', sheet).onclick = () => { const inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "image/*,video/*,.gif"; inp.onchange = () => files(inp.files); inp.click(); };
   drop.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove("over"); document.body.classList.remove("dropping"); if (e.dataTransfer.files.length) files(e.dataTransfer.files); });
   const ta = $("textarea", sheet), go = $('[data-a="go"]', sheet), slug = $(".imp-slug input", sheet), chk = $(".imp-chk input", sheet);
   if (!claude) chk.checked = false;
-  const sync = () => { const n = (ta.value.match(URL_RE) || []).length + (ta.value.trim() && !URL_RE.test(ta.value) ? 1 : 0); URL_RE.lastIndex = 0; slug.disabled = n > 1; slug.parentElement.classList.toggle("off", n > 1); go.disabled = !ta.value.trim(); };
+  let busy = false;   // (an Add under way: the button, a second ⌘Enter and typing all wait for it, or its pictures would go in twice)
+  const sync = () => { const n = (ta.value.match(URL_RE) || []).length + (ta.value.trim() && !URL_RE.test(ta.value) ? 1 : 0); URL_RE.lastIndex = 0; slug.disabled = n > 1; slug.parentElement.classList.toggle("off", n > 1); go.disabled = busy || !ta.value.trim(); };
   ta.oninput = sync; sync();
   ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   const submit = async () => {
+    if (busy) return;
+    busy = true;
+    try { await add(); } finally { busy = false; sync(); }
+  };
+  const add = async () => {
     const found = ta.value.match(URL_RE);
     let urls = found ? [...new Set(found)] : ta.value.split(/\n/).map((x) => x.trim()).filter(Boolean);
     if (!urls.length) return;
@@ -134,15 +141,19 @@ function open(prefill = "") {
     // links straight to an image, GIF or clip file are uploads; everything else is a film to import
     const media = urls.filter((u) => window.CR?.isMediaUrl?.(u));
     urls = urls.filter((u) => !media.includes(u));
-    for (const u of media) await window.CR.uploadUrl(u, { stay: true });
-    if (!urls.length) { ta.value = ""; sync(); go.disabled = false; if (media.length) close(); return; }
+    // there is one notice, so what became of each is added up and said once, with the films that are on their way
+    const sum = { joined: 0, went: 0, refused: "", id: "" }, inLibrary = new Set();
+    for (const u of media) { const one = await window.CR.uploadUrl(u, { stay: true, coll, quiet: true }); sum.joined += one.joined; sum.went += one.went; sum.refused = one.refused || sum.refused; sum.id = one.id || sum.id; if (one.went) inLibrary.add(u); }
+    if (!urls.length) { ta.value = ""; if (media.length) { close(); window.CR.saidLinks(coll, sum); } return; }
     try {
       const r = await call("/api/imports", { method: "POST", body: JSON.stringify({ urls, slug: slug.value.trim() || undefined, breakdown: chk.checked }) });
       ta.value = ""; slug.value = ""; sync();
       const on = r.jobs.filter((j) => j.status !== "failed").length;   // (one that couldn't start says why in the list below)
-      if (on) toast(`${on} film${on > 1 ? "s" : ""} on the way`);
+      window.CR.saidLinks(coll, sum, !on ? "" : coll ? LibViews.coming(on) : `${on} film${on > 1 ? "s" : ""} on the way`);
       refresh();
-    } catch (e) { toast(`Couldn't add it: ${e.message}`); go.disabled = false; }
+    } catch (e) { window.CR.saidLinks(coll, { ...sum, refused: LibViews.sentences(sum.refused, `Couldn't add it: ${e.message}`) });
+      ta.value = ta.value.replace(URL_RE, (u) => (inLibrary.has(u) ? "" : u)).replace(/\n\s*\n/g, "\n").trim(); sync();   // (to try again: only what isn't in yet)
+    }
   };
   // A folder: look first (how many of what), bring it in only when the person says so
   const fbox = $(".imp-folder", sheet), fin = $("input", fbox), found = $(".imp-found", fbox), lookBtn = $('[data-a="look"]', fbox);
@@ -177,7 +188,7 @@ function open(prefill = "") {
       if (bring) bring.onclick = async () => {
         askToNotify();
         bring.disabled = true;
-        try { await call("/api/folder/import", { method: "POST", body: JSON.stringify({ folder: r.folder, reading: chk.checked }) }); found.textContent = ""; fin.value = ""; fbox.hidden = true; ta.focus(); toast(`Bringing in ${r.name}`); refresh(); }   // (focus stays in the sheet, so Esc still closes it)
+        try { await call("/api/folder/import", { method: "POST", body: JSON.stringify({ folder: r.folder, reading: chk.checked }) }); found.textContent = ""; fin.value = ""; fbox.hidden = true; ta.focus(); toast(coll ? LibViews.FOLDER_COMING : `Bringing in ${r.name}`, coll ? 5200 : 1800); refresh(); }   // (focus stays in the sheet, so Esc still closes it)
         catch (e) { toast(`Couldn't bring it in: ${e.message}`); bring.disabled = false; }
       };
     } catch (e) { found.innerHTML = `<p class="imp-err">${esc(e.message)}</p>`; }
@@ -399,6 +410,7 @@ const upload = {
   progress(frac) { if (!up) return; up.frac = frac; paintDock(); },
   done(ok) { if (!up) return; ok ? up.ok++ : up.failed++; up.frac = 0; paintDock(); },
   end({ cancelled = false } = {}) { if (!up) return; up.cancelled = cancelled; up.ended = Date.now(); up.i = up.files.length; paintDock(); refresh(); setTimeout(paintDock, 6200); },
+  say(after) { if (up?.ended) { up.after = after; paintDock(); } },   // one more thing about what just came in
 };
 setInterval(() => { if (dockShown()) paintDock(); }, 1000);   // the clocks
 

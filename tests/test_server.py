@@ -374,6 +374,13 @@ class Server(unittest.TestCase):
         self.assertEqual(srv.wait(timeout=90), 0)
         self.assertFalse(os.path.exists(os.path.join(root, ".cache", "server.json")))
 
+    def test_a_file_added_in_assets_needs_no_film(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        c.request("POST", "/api/assets/upload", body=b"a door", headers={"X-Filename": "Front%20Door.wav", "X-Kind": "effect"})
+        r = c.getresponse(); got = json.loads(r.read()); c.close()
+        self.addCleanup(shutil.rmtree, os.path.join(self.root, "assets"), ignore_errors=True)
+        self.assertEqual((r.status, got.get("file")), (200, "assets/uploads/sfx/front-door.wav"), got)
+
     # ---- who may ask
     def test_only_localhost_is_answered(self):
         for host in ("evil.test", f"evil.test:{self.port}", f"localhost:{self.port + 1}", "localhost", ""):

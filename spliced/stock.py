@@ -359,7 +359,7 @@ def get(sid, film, name=None):
     return {"file": os.path.relpath(path, ROOT), "path": under, "item": it}
 
 
-# ---------- your own files, uploaded from the computer into a film (Spliced's Assets, "Upload") ----------
+# ---------- your own files, added from the computer: to the project (Spliced's Assets) or to a film (its own screen) ----------
 # the kinds the Assets view lists (film.py MEDIA_EXT), so whatever is added shows there
 MEDIA = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif",
          "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov", "video/x-m4v": ".m4v", "audio/mpeg": ".mp3", "audio/wav": ".wav",
@@ -383,18 +383,63 @@ def _record(film, path, entry):
 SOUND_KINDS = {"music": "music", "effect": "sfx"}   # a sound's kind, and the folder under uploads/ that says it (film._audio_role)
 
 
+def _free(folder, name):
+    """A path in the folder that nothing has yet: name.png, name-2.png, name-3.png and so on. (the path, its number)"""
+    i, at = 1, name
+    while True:
+        try:
+            path = paths.inside(folder, at)
+        except ValueError:   # (a link by that name; the message goes to the page, so it names the file and no folder of this machine)
+            raise ValueError(f"{at} is a link that leads out of this folder, so nothing was added") from None
+        if not os.path.lexists(path):
+            return path, i
+        i += 1
+        at = f"{os.path.splitext(name)[0]}-{i}{os.path.splitext(name)[1]}"
+
+
+def _add_to_project(data, sub, name, page, label):
+    """A file into the project's own assets/uploads/, in no film. Its readable name goes into assets/assets.json, the
+    register `spliced make` keeps there too, so both write it under the same lock; the lock also keeps two files of one
+    name that arrive together from taking the same place."""
+    import make
+    top = os.path.join(ROOT, "assets")
+    try:
+        out_dir, reg = paths.inside(top, "uploads", *sub), os.path.join(top, "assets.json")
+    except ValueError:   # (as in _free: the message names the folder, and no path of this machine)
+        raise ValueError(f"{'/'.join(('assets', 'uploads', *sub))} leads out of the project's assets through a link, so nothing was added") from None
+    os.makedirs(out_dir, exist_ok=True)
+    with make._Lock(reg):
+        path, n = _free(out_dir, name)
+        with paths.writing(path, "wb") as f:
+            f.write(data)
+        try:
+            meta = make._load_register(reg)
+        except make.MakeError:   # (one that can't be read is never written over: the file is in, under its file name)
+            meta = None
+        if meta is not None:
+            meta.setdefault("_note", make.NOTE_HERE)
+            meta[os.path.relpath(path, os.path.realpath(top)).replace(os.sep, "/")] = {
+                "source": "upload", "label": f"{label} {n}" if n > 1 else label, **({"page": page} if page else {}), "added": datetime.date.today().isoformat()}
+            with paths.writing(reg) as f:
+                json.dump(meta, f, indent=2, ensure_ascii=False)
+    shrink(path)
+    file = "assets/" + os.path.relpath(path, os.path.realpath(top)).replace(os.sep, "/")   # (as the asset list names it, assets/ a link or not)
+    return {"file": file, "path": file}
+
+
 def add_file(film, data, filename, page="", label="", kind=""):
-    """Put a file of the person's own (a design export, a clip, a sound) into the film's uploads/ folder and record it.
+    """Put a file of the person's own (a design export, a clip, a sound) into the film's uploads/ folder and record it,
+    or with no film ("") into the project's own, assets/uploads/. Nothing is replaced: a name that is taken gets a number.
     A sound can say what it is: kind "music" puts it in uploads/music/, "effect" in uploads/sfx/, so the asset list
     and the person's AI read it as that whatever its name."""
-    if not re.fullmatch(r"[\w.-]+", film or ""):
+    if film and not re.fullmatch(r"[\w.-]+", film):
         raise ValueError(f"no film called {film!r}")
     hf = None
     try:
-        remotion = os.path.isdir(_film("src", film))
+        remotion = bool(film) and os.path.isdir(_film("src", film))
     except ValueError:
         remotion = False
-    if not remotion:   # a HyperFrames film keeps its files in its own folder, assets/
+    if film and not remotion:   # a HyperFrames film keeps its files in its own folder, assets/
         import film as _films
         hf = _films.hf_dirs().get(film)
         if not hf:
@@ -407,21 +452,20 @@ def add_file(film, data, filename, page="", label="", kind=""):
         raise ValueError(f"{len(data) / 1e6:.0f} MB is too big for the repo (under 95 MB, please)")
     if kind and kind not in SOUND_KINDS:
         raise ValueError(f"a sound is music or an effect, not {kind!r}")
-    out_dir = os.path.join(hf, "assets", "uploads") if hf else os.path.join(_film("public", film), "uploads")
-    if kind and ext in (".mp3", ".wav", ".m4a", ".aac", ".ogg"):
-        out_dir = os.path.join(out_dir, SOUND_KINDS[kind])
-    os.makedirs(out_dir, exist_ok=True)
+    sub = (SOUND_KINDS[kind],) if kind and ext in (".mp3", ".wav", ".m4a", ".aac", ".ogg") else ()
     name = (slugify(base, 60) or "upload") + (".jpg" if ext == ".jpeg" else ext)
-    path, i = paths.inside(out_dir, name), 2
-    while os.path.lexists(path):
-        path = paths.inside(out_dir, f"{os.path.splitext(name)[0]}-{i}{os.path.splitext(name)[1]}"); i += 1
+    label = (label or base.replace("-", " ").replace("_", " ")).strip()[:120]
+    if not film:
+        return _add_to_project(data, sub, name, page, label)
+    out_dir = os.path.join(hf, "assets", "uploads", *sub) if hf else os.path.join(_film("public", film), "uploads", *sub)
+    os.makedirs(out_dir, exist_ok=True)
+    path, _ = _free(out_dir, name)
     with paths.writing(path, "wb") as f:
         f.write(data)
     shrink(path)
     if hf:
         return {"file": os.path.relpath(path, ROOT), "path": os.path.relpath(path, hf)}
-    under = _record(film, path, {"source": "upload", "label": (label or base.replace("-", " ").replace("_", " ")).strip()[:120],
-                                 **({"page": page} if page else {}), "added": datetime.date.today().isoformat()})
+    under = _record(film, path, {"source": "upload", "label": label, **({"page": page} if page else {}), "added": datetime.date.today().isoformat()})
     return {"file": os.path.relpath(path, ROOT), "path": under}
 
 

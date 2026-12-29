@@ -41,6 +41,7 @@ TAKES = "takes.json"
 IMAGE_EXT = ("png", "jpg", "jpeg", "exr", "tif", "tiff")
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".m4v")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}\Z")
+TAKE_RE = re.compile(r"^t[1-9][0-9]{0,8}\Z")   # (add_take and render_scene number them)
 GAP_LEN = 3.0
 CUT_NOTE = ("The film as a cut: scenes in order, each playing its chosen take (takes.json, \"scenes\") from `in` to `out`, "
             "seconds into the take (out: null for its end). A scene with no take is a gap: `len` seconds and a `prompt` for "
@@ -308,6 +309,50 @@ def _place(path):
     return real
 
 
+def _blend(file):
+    """A scene's .blend as a real one, held inside the project. Asked when it is set, and again each time it is used: cut.json is a
+    file, and may have been changed since."""
+    if not isinstance(file, str) or not file or "\0" in file:
+        raise CutError("a Blender scene in cut.json names no .blend file: set it with --blend")
+    real = _place(file)
+    if not real.lower().endswith(".blend") or not os.path.isfile(real):
+        raise CutError(f"{file} is not a .blend file in the project")
+    return real
+
+
+def _in_film(d, file):
+    """A path as named, when it is in the film's folder, else None. A folder the person linked in is followed; where links may not lead
+    out (paths.links_held) it has to be in there really."""
+    p = os.path.normpath(os.path.join(ROOT, file))
+    if not p.startswith(os.path.join(os.path.abspath(d), "")):
+        return None
+    if paths.links_held() and not os.path.realpath(p).startswith(os.path.join(os.path.realpath(d), "")):
+        return None
+    return p
+
+
+def _render_folder(d, file):
+    """The folder a scene's frames are rendered into, held to the film's own: takes.json is a file too."""
+    folder = _in_film(d, str(file).replace("\0", ""))
+    if not folder:
+        raise CutError(f"{file!r} is outside the film's folder, so nothing is rendered there: correct it in {TAKES}, or remove that take from it")
+    return folder
+
+
+def _take_path(d, t):
+    """Where a take's clip or frames are, asked each time they are read: in the film's folder, or somewhere in the project."""
+    file = t.get("file")
+    if not isinstance(file, str) or not file or "\0" in file:
+        raise CutError(f"take {t.get('id')} in {TAKES} names no file")
+    p = _in_film(d, file) or _place(file)
+    if os.path.isdir(p):
+        try:
+            paths.keep_in(p)   # (ffmpeg opens the pictures by itself: where links are held, none of them may lead out)
+        except paths.LeadsOut as e:
+            raise CutError(str(e))
+    return p
+
+
 def parse_frames(x):
     m = re.match(r"^\s*(\d+)\s*[-:]\s*(\d+)\s*\Z", str(x or ""))
     if not m or int(m.group(2)) < int(m.group(1)):
@@ -366,9 +411,7 @@ def set_scene(d, sid, title=None, after=None, first=False, start=None, end=None,
         if s["out"] is not None and s["out"] <= _f(s.get("in"), 0.0):
             raise CutError(f"{sid}: the out point ({s['out']:g} s) has to come after the in point ({_f(s.get('in'), 0.0):g} s)")
     if blend is not None:
-        src = _place(blend)
-        if not src.lower().endswith(".blend") or not os.path.isfile(src):
-            raise CutError(f"{blend} is not a .blend file in the project")
+        src = _blend(blend)
         s["source"] = {"engine": "blender", "file": rel(src), **({"frames": parse_frames(frames)} if frames else {})}
     elif frames is not None and s.get("source"):
         s["source"]["frames"] = parse_frames(frames)
@@ -402,6 +445,8 @@ def add_take(d, sid, file, fps=None, name="", note="", brief="", model="", via="
             t[k] = round(float(v), 3) if k != "tokens" else int(v)
     if deps:
         t["deps"] = deps
+    if t["kind"] == "frames":
+        proxy_path(d, sid, t["id"])   # (refused before anything is written down)
     entry["takes"].append(t)
     save_takes(d, tdoc)
     if use or not s.get("take"):
@@ -438,7 +483,15 @@ def _stamp(folder):
 
 
 def proxy_path(d, sid, tid):
-    return os.path.join(d, "takes", sid, f"{tid}.mp4")
+    """Where that clip goes. The ids come from cut.json and takes.json, so they are looked at here, before they are part of a path."""
+    if not isinstance(sid, str) or not ID_RE.match(sid):
+        raise CutError(f"{sid!r} is not a scene id: lowercase letters, digits and dashes. Correct it in {CUT} and {TAKES}")
+    if not isinstance(tid, str) or not TAKE_RE.match(tid):
+        raise CutError(f"{tid!r} is not a take id (they are t1, t2, ...): correct it in {TAKES}, and in {CUT} where the scene plays it")
+    p = os.path.join(d, "takes", sid, f"{tid}.mp4")
+    if not _in_film(d, p):
+        raise CutError(f"{rel(p)} is outside the film's folder, so no clip is made there: put a real folder in its place")
+    return p
 
 
 def proxy(d, sid, tid, force=False):
@@ -448,9 +501,9 @@ def proxy(d, sid, tid, force=False):
     t = next((x for x in scene_takes(d, sid, tdoc) if x["id"] == tid), None)
     if t is None or t["kind"] != "frames":
         return t["file"] if t else ""
-    folder = os.path.join(ROOT, t["file"])
-    seq = frames_in(folder)
     out = proxy_path(d, sid, tid)
+    folder = _take_path(d, t)
+    seq = frames_in(folder)
     stamp = _stamp(folder)
     if not force and t.get("proxy_stamp") == stamp and os.path.isfile(out):
         return rel(out)
@@ -504,8 +557,16 @@ def check(d):
         if tk is None:
             out.append(("error", sid, "a gap: no take yet" + (f" ({s['prompt']})" if s.get("prompt") else "")))
             continue
-        path = os.path.join(ROOT, tk["file"])
+        try:
+            path = _take_path(d, tk)
+        except CutError as e:
+            out.append(("error", sid, str(e)))
+            continue
         if tk["kind"] == "frames":
+            try:
+                proxy_path(d, sid, tk["id"])
+            except CutError as e:
+                out.append(("warning", sid, f"the app has no clip of this take to play: {e}"))
             seq = frames_in(path)
             if not seq:
                 out.append(("error", sid, f"take {tk['id']}: no frames in {tk['file']}"))
@@ -554,7 +615,7 @@ def assemble(d, out_path, progress=print):
     args, chains, n = [exe, "-v", "error", "-stats" if sys.stdout.isatty() else "-nostats", "-y"], [], 0
     for s in timeline(d, doc):
         tk = s["take"]
-        path = os.path.join(ROOT, tk["file"])
+        path = _take_path(d, tk)
         if tk["kind"] == "frames":
             seq = frames_in(path)
             tf = float(tk.get("fps") or fps)
@@ -604,7 +665,7 @@ def source_hash(src, deps=()):
     """What a scene is rendered from, as one hash: the .blend's bytes, the size and time of each file it links (its
     caches, textures, motion) as the last render listed them, and the frame range. The same hash: nothing to render."""
     h = hashlib.sha1()
-    with open(os.path.join(ROOT, src["file"]), "rb") as f:
+    with open(_blend(src.get("file")), "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     h.update(json.dumps(src.get("frames") or []).encode())
@@ -717,23 +778,32 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
         raise CutError("this scene is made in Blender, which isn't on this machine: get it from blender.org (or set SPLICED_BLENDER to its program)")
     src = s["source"]
     sid = s["id"]
+    blend = _blend(src.get("file"))
     tdoc = takes_doc(d)
     entry = tdoc.setdefault("scenes", {}).setdefault(sid, {"takes": []})
-    if take is None:
+    new_one = take is None
+    if new_one:
         n = max([t.get("n", 0) for t in entry["takes"]], default=0) + 1
         take = {"id": f"t{n}", "n": n, "name": ("Test frames" if test else f"Render {n}"), "kind": "frames",
                 "file": rel(os.path.join(d, "takes", sid, f"t{n}")), "fps": float(load(d).get("fps") or 24),
                 "source_hash": hsh, "partial": True, "at": dt.datetime.now().isoformat(timespec="seconds"),
                 "by": {"via": "blender"}, **({"test": True} if test else {})}
+    proxy_path(d, sid, take.get("id"))   # (the clip made of it afterwards: refused before Blender starts, and before anything is written down)
+    folder = _render_folder(d, take.get("file"))
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except (FileExistsError, NotADirectoryError):
+        raise CutError(f"{rel(folder)} is where {sid}'s frames go, and there is a file in the way: move it, or correct the take in {TAKES}")
+    if new_one:
         entry["takes"].append(take)
         save_takes(d, tdoc)
-    folder = os.path.join(ROOT, take["file"])
-    os.makedirs(folder, exist_ok=True)
     gone, _ = _clean_tail(folder)
     if gone:
         progress(f"{sid}: {len(gone)} frame{'s' if len(gone) > 1 else ''} cut off by the last stop, made again")
     a, b = (src.get("frames") or [None, None])[:2]
-    args = [exe, "-b", "--factory-startup", os.path.join(ROOT, src["file"]), "--python-exit-code", "1",
+    # (Blender takes its arguments in order: no script saved in the .blend runs by itself, said before the file is opened)
+    # Its working folder is the .blend's own: a file the .blend names without "//" is looked for from there
+    args = [exe, "-b", "--factory-startup", "--disable-autoexec", blend, "--python-exit-code", "1",
             "--python", BLENDER_SCRIPT, "--", "--out", folder, "--deps", os.path.join(folder, ".deps.json"), "--tools", paths.TOOLS]
     if a is not None:
         args += ["--first", str(a), "--last", str(b)]
@@ -741,9 +811,9 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
         args += ["--test"]
     total = None
     started = time.time()
-    progress(f"$ (blender) {sid}: {os.path.basename(src['file'])}" + (f", frames {a}-{b}" if a is not None else ""))
+    progress(f"$ (blender) {sid}: {os.path.basename(blend)}" + (f", frames {a}-{b}" if a is not None else ""))
     log = paths.adding(os.path.join(folder, ".render.log"))
-    p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(os.path.join(ROOT, src["file"])))
+    p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(blend))
     first_count = (frames_in(folder) or {}).get("count", 0)
     marks, said = [], False
     while p.poll() is None:
@@ -870,14 +940,21 @@ def run_queue(d, slug, only=None, test=False, progress=print):
     return done
 
 
-def stale_proxies(d):
-    """[(scene, take)] of the frame-folder takes whose playable clip is missing or older than their frames."""
+def stale_proxies(d, refused=None):
+    """[(scene, take)] of the frame-folder takes whose playable clip is missing or older than their frames. A take no clip may be made of
+    is left out, and why goes into `refused` (the check says it too)."""
     doc, tdoc = load(d), takes_doc(d)
     out = []
     for s in doc["scenes"]:
         for t in scene_takes(d, s["id"], tdoc):
             if t.get("kind") == "frames" and not t.get("test"):
-                if not os.path.isfile(proxy_path(d, s["id"], t["id"])) or t.get("proxy_stamp") != _stamp(os.path.join(ROOT, t["file"])):
+                try:
+                    clip, folder = proxy_path(d, s["id"], t.get("id")), _take_path(d, t)
+                except CutError as e:
+                    if refused is not None:
+                        refused.append(str(e))
+                    continue
+                if not os.path.isfile(clip) or t.get("proxy_stamp") != _stamp(folder):
                     out.append((s["id"], t["id"]))
     return out
 
@@ -908,8 +985,11 @@ def proxies_in_background(d, slug, film_py):
 
 
 def make_proxies(d, slug):
-    for sid, tid in stale_proxies(d):
+    refused = []
+    for sid, tid in stale_proxies(d, refused):
         proxy(d, sid, tid)
+    for why in refused:
+        print(f"{slug}: {why}", file=sys.stderr)
     try:
         os.remove(_lock(slug))
     except OSError:

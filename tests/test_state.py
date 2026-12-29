@@ -137,6 +137,14 @@ class Ops(unittest.TestCase):
         new, _, _ = ts.apply(new, [{"op": "collection.delete", "name": "Warm light"}], known=KNOWN)
         self.assertEqual(list(new["collections"]), ["Fixture looks"])
 
+    def test_a_collection_that_has_gone_is_not_made_again(self):
+        add = {"op": "collection.add", "name": "Warm", "key": "demo-one/s01", "existing": True}
+        self.refuses(add)
+        self.refuses({"op": "collection.rename", "name": "Fixture looks", "to": "Looks"}, {**add, "name": "Fixture looks"})
+        new, _, _ = self.run_ops({"op": "collection.create", "name": "Warm"}, add)
+        self.assertEqual([x["key"] for x in new["collections"]["Warm"]["items"]], ["demo-one/s01"])
+        self.assertNotIn("existing", new["collections"]["Warm"]["items"][0])
+
     def test_collections_refuse(self):
         self.refuses({"op": "collection.create", "name": " "})
         self.refuses({"op": "collection.create", "name": "Fixture looks"})

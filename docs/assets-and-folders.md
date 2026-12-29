@@ -15,7 +15,9 @@ Every tile keeps its own shape, and each row fills the width. Point at a tile fo
 
 The row at the top picks **All**, **Pictures**, **Video** or **Sound**. **From** narrows it to one place: a profile, a film, Uploads, Made for the films, Stock footage, or what made it (Higgsfield, ElevenLabs and the like). **Show drafts**, at the foot of the same menu, adds placeholders and raw takes.
 
-**Add files** puts your own pictures, clips and sounds into a film from this computer; you can also drop them anywhere on Assets. A sound is filed as music or an effect by its name or its length ([Sound](sound.md#add-your-own-music-and-sound-effects)).
+**Add files** adds your own pictures, clips and sounds from this computer; you can also drop them anywhere on Assets. They belong to the project, not to a film: they are kept in its `assets/uploads/` folder and show under **Uploads**, marked for a moment when they come in. A file with a name that is already there is kept beside the first, with a number. A sound is filed as music or an effect by its name or its length ([Sound](sound.md#add-your-own-music-and-sound-effects)).
+
+To use one in a film, open the film: pictures and clips are in its Assets foldout under **Project assets**, and sounds are in Music. Assets then says which films use it.
 
 The search also looks in free footage libraries. **Add** pulls a clip or photo into a film and writes down its author and licence, so you can see later where it came from.
 

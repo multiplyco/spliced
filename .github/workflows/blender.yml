@@ -1,0 +1,62 @@
+name: blender
+# The check in spliced/blender/render.py of where a scene saves files, tried in Blender itself (tests/real_blender.py). Only when
+# somebody puts the label run-blender on a pull request (it takes triage rights): nothing else starts it, and no merge waits for it.
+# The program is Blender's own download for Linux, held to its hash. For a newer one, change the version and the hash together
+# (download.blender.org/release/Blender<major.minor>/blender-<version>.sha256).
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+jobs:
+  scenes:
+    name: Scenes in Blender ${{ matrix.version }}
+    if: github.event.label.name == 'run-blender'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - series: "5.3"
+            version: "5.3.1"
+            sha256: 32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe
+          - series: "5.2"
+            version: "5.2.6"
+            sha256: cb46b4a3f2cb033e4a1813d024ca5b184bd8738194e5aca8e6d313cd8a4cde4e
+          - series: "4.5"
+            version: "4.5.18"
+            sha256: 1109ac2261edee8d1074283ddefc6f150a7590e1d6c73ac00144ce64cc81ffad
+          - series: "4.2"
+            version: "4.2.23"
+            sha256: bea0eb3146be13eae6225409a117b215184f41b7f79e799f97cb3abb8f6dc404
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: What Blender needs from the system
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libegl1 libgl1 libgomp1 libice6 libsm6 libx11-6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1
+      - name: Blender, held to its hash
+        timeout-minutes: 8
+        env:
+          SERIES: ${{ matrix.series }}
+          VERSION: ${{ matrix.version }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          curl -fsSL --retry 3 --connect-timeout 20 --max-time 420 -o "$RUNNER_TEMP/blender.tar.xz" \
+            "https://download.blender.org/release/Blender$SERIES/blender-$VERSION-linux-x64.tar.xz"
+          echo "$SHA256  $RUNNER_TEMP/blender.tar.xz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+      - name: The scenes
+        timeout-minutes: 12
+        run: python3 tests/real_blender.py "$RUNNER_TEMP/blender/blender"

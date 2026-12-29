@@ -1,6 +1,6 @@
 """Run inside Blender by `spliced film render` for a scene made in Blender (cut.py):
 
-  blender -b --factory-startup scene.blend --python-exit-code 1 --python render.py -- --out <folder> --deps <json>
+  blender -b --factory-startup --disable-autoexec scene.blend --python-exit-code 1 --python render.py -- --out <folder> --deps <json>
           --tools <Spliced's folder> [--first N --last M] [--test]
 
 It picks the GPU for this process only (Metal on a Mac, else OptiX, CUDA, HIP or oneAPI; the person's saved
@@ -8,12 +8,17 @@ preferences are left as they are), writes numbered PNGs into --out, and keeps th
 that was stopped goes on where it stopped. --deps gets the files the .blend links (caches, textures, motion), how many
 frames there are, the device, and the seconds a frame took. --test renders only the first, middle and last frame.
 """
-import json
-import os
 import sys
-import time
 
-import bpy
+# Modules come from Blender's own Python and Spliced only, never from the folder Blender was started in (the .blend's). First of all:
+sys.path[:] = [p for p in sys.path if p not in ("", ".")]
+import os  # noqa: E402  (Python has loaded it by itself before any script runs)
+sys.path[:] = [p for p in sys.path if os.path.isabs(p) and os.path.realpath(p) != os.path.realpath(os.getcwd())]
+
+import json  # noqa: E402
+import time  # noqa: E402
+
+import bpy  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 

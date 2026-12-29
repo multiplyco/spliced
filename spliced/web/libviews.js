@@ -57,5 +57,16 @@ function link(view, query, coll = "") {
   const qs = [own, rest].filter(Boolean).join("&");
   return `#/${view}${qs ? `?${qs}` : ""}`;
 }
-return { SORTS, VIEWS, has, sortsOf, firstSort, sortNow, said, kept, order, tally, link };
+/* What is said when something is added from a collection. Pictures, GIFs and clips go into it as well as into the
+   Library; a film (its scenes come later) and a folder go to the Library only. */
+const sentences = (...all) => all.filter(Boolean).map((x) => String(x).replace(/\.$/, "")).join(". ");
+/** joined of went into the collection; name: said once the person has left it ("this collection" is then another one). */
+const added = (joined, went, name = "") => {
+  const it = name || "this collection";
+  return joined === went ? `Added to ${it}` : `Added to the Library, but not ${joined ? "all " : ""}to ${it}`;
+};
+const coming = (films) => (films > 1 ? `${films} films on their way to the Library. Add their scenes to this collection once they're in.`
+  : "On its way to the Library. Add its scenes to this collection once it's in.");
+const FOLDER_COMING = "On its way to the Library, not to this collection.";
+return { sentences, added, coming, FOLDER_COMING, SORTS, VIEWS, has, sortsOf, firstSort, sortNow, said, kept, order, tally, link };
 })();

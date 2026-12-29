@@ -92,6 +92,7 @@ function badge() {
 /* ---------- the sheet ---------- */
 function open(prefill = "") {
   if (sheet) { const ta = $("textarea", sheet); if (prefill) ta.value = prefill; ta.focus(); return; }
+  const coll = window.CR?.collection?.() || "";   // opened in a collection: pictures, GIFs and clips go into it too, films and folders to the Library only
   sheet = h(`<div class="imp-scrim"><div class="imp-sheet" role="dialog" aria-label="Add references">
     <div class="imp-head"><h2>Add references</h2><button class="icon-btn sm sq ghost" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
     <p class="imp-lead">Paste links, drop files, or add a whole folder you already have. A film link (YouTube, Vimeo, X…) is downloaded and broken down scene by scene; images, GIFs and clips are added as they are and analysed. Everything lands in the Library.</p>
@@ -115,7 +116,7 @@ function open(prefill = "") {
   document.body.append(sheet);
   requestAnimationFrame(() => sheet.classList.add("in"));
   const drop = $(".imp-drop", sheet);
-  const files = (list) => { if (window.CR?.uploadFiles) { close(); window.CR.uploadFiles(list); } };
+  const files = (list) => { if (window.CR?.uploadFiles) { close(); window.CR.uploadFiles(list, { coll }); } };
   $('[data-a="pick"]', sheet).onclick = () => { const inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "image/*,video/*,.gif"; inp.onchange = () => files(inp.files); inp.click(); };
   drop.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
@@ -134,13 +135,15 @@ function open(prefill = "") {
     // links straight to an image, GIF or clip file are uploads; everything else is a film to import
     const media = urls.filter((u) => window.CR?.isMediaUrl?.(u));
     urls = urls.filter((u) => !media.includes(u));
-    for (const u of media) await window.CR.uploadUrl(u, { stay: true });
+    let lost = "";
+    for (const u of media) lost = await window.CR.uploadUrl(u, { stay: true, coll }) || lost;
     if (!urls.length) { ta.value = ""; sync(); go.disabled = false; if (media.length) close(); return; }
     try {
       const r = await call("/api/imports", { method: "POST", body: JSON.stringify({ urls, slug: slug.value.trim() || undefined, breakdown: chk.checked }) });
       ta.value = ""; slug.value = ""; sync();
       const on = r.jobs.filter((j) => j.status !== "failed").length;   // (one that couldn't start says why in the list below)
-      if (on) toast(`${on} film${on > 1 ? "s" : ""} on the way`);
+      if (on && coll) toast((lost ? `${LibViews.sentences(lost)}. ` : "") + LibViews.coming(on), lost ? 9000 : 5200);
+      else if (on) toast(`${on} film${on > 1 ? "s" : ""} on the way`);
       refresh();
     } catch (e) { toast(`Couldn't add it: ${e.message}`); go.disabled = false; }
   };
@@ -177,7 +180,7 @@ function open(prefill = "") {
       if (bring) bring.onclick = async () => {
         askToNotify();
         bring.disabled = true;
-        try { await call("/api/folder/import", { method: "POST", body: JSON.stringify({ folder: r.folder, reading: chk.checked }) }); found.textContent = ""; fin.value = ""; fbox.hidden = true; ta.focus(); toast(`Bringing in ${r.name}`); refresh(); }   // (focus stays in the sheet, so Esc still closes it)
+        try { await call("/api/folder/import", { method: "POST", body: JSON.stringify({ folder: r.folder, reading: chk.checked }) }); found.textContent = ""; fin.value = ""; fbox.hidden = true; ta.focus(); toast(coll ? LibViews.FOLDER_COMING : `Bringing in ${r.name}`, coll ? 5200 : 1800); refresh(); }   // (focus stays in the sheet, so Esc still closes it)
         catch (e) { toast(`Couldn't bring it in: ${e.message}`); bring.disabled = false; }
       };
     } catch (e) { found.innerHTML = `<p class="imp-err">${esc(e.message)}</p>`; }

@@ -328,6 +328,16 @@ class Cut(unittest.TestCase):
         os.symlink(os.path.join(away, "a.png"), os.path.join(self.d, "shots", "street", "0004.png"))
         self.refused(self.cli("proxies", "station", env={**env, **HOSTED}, timeout=30), "leads outside this project", ran)
 
+    def test_a_blend_that_isnt_rendered_is_said_in_its_own_sentence(self):
+        self.blender_scene()
+        r = self.cli("render", "station", "--no-assemble", ok=False, env={"STANDIN_REFUSED": "the File Output node\n is somewhere else"}, timeout=30)
+        self.assertIn("hall wasn't rendered: the File Output node is somewhere else", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertNotIn("Blender stopped", r.stderr)
+        self.assertNotEqual(self.doc()["scenes"][1].get("take"), "t1", "the film doesn't play a take that was never made")
+        r = self.cli("render", "station", "--no-assemble", timeout=30)
+        self.assertIn("hall: take t1, 2 frames", r.stdout, "asked again, it is looked at again")
+
     def test_blender_starts_beside_the_blend_and_loads_no_module_from_there(self):
         self.blender_scene()
         where = os.path.join(self.root, "standin-cwd.txt")

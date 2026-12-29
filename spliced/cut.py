@@ -812,6 +812,9 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
     total = None
     started = time.time()
     progress(f"$ (blender) {sid}: {os.path.basename(blend)}" + (f", frames {a}-{b}" if a is not None else ""))
+    notes = os.path.join(folder, ".deps.json")
+    if (_load(notes, {}) or {}).get("refused"):
+        os.remove(notes)   # (what was said last time: this time it is looked at again)
     log = paths.adding(os.path.join(folder, ".render.log"))
     p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(blend))
     first_count = (frames_in(folder) or {}).get("count", 0)
@@ -837,7 +840,8 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
                         "eta": round(spf * max(0, (total or have) - have)) if spf else None})
             _save_state(slug, state)
     log.close()
-    info = _load(os.path.join(folder, ".deps.json"), {}) or {}
+    info = _load(notes, {}) or {}
+    refused = " ".join(str(info.get("refused") or "").split())[:600]   # (render.py's sentence: the .blend saves files somewhere else)
     seq = frames_in(folder) or {}
     tdoc = takes_doc(d)
     entry = tdoc["scenes"][sid]
@@ -854,10 +858,12 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
         wh = png_size(frame_path(folder, seq, seq["first"]))
         if wh:
             take["size"] = f"{wh[0]}x{wh[1]}"
-    ok = p.returncode == 0 and seq and (test or (not seq["missing"] and (not total or seq["count"] >= total)))
+    ok = p.returncode == 0 and not refused and seq and (test or (not seq["missing"] and (not total or seq["count"] >= total)))
     if ok:
         take.pop("partial", None)
     save_takes(d, tdoc)
+    if refused:
+        raise CutError(f"{sid} wasn't rendered: {refused}")
     if not ok:
         raise CutError(f"{sid}: Blender stopped (exit {p.returncode}) with {seq.get('count', 0)} of {total or '?'} frames: "
                        f"see {rel(os.path.join(folder, '.render.log'))}. Run {paths.CLI} film render {slug} again to go on from there")

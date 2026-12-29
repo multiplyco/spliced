@@ -7,6 +7,10 @@ It picks the GPU for this process only (Metal on a Mac, else OptiX, CUDA, HIP or
 preferences are left as they are), writes numbered PNGs into --out, and keeps the frames already there, so a render
 that was stopped goes on where it stopped. --deps gets the files the .blend links (caches, textures, motion), how many
 frames there are, the device, and the seconds a frame took. --test renders only the first, middle and last frame.
+
+Before anything is rendered it looks at where the .blend would save files of its own: its File Output nodes and its
+simulation caches (`saves`). One outside --out, or one this check can't read, and nothing is rendered: --deps gets why,
+in a sentence, as "refused".
 """
 import sys
 
@@ -36,6 +40,163 @@ sc = bpy.context.scene
 r = sc.render
 if arg("--first") is not None:
     sc.frame_start, sc.frame_end = int(arg("--first")), int(arg("--last"))
+
+
+WRITTEN_FOR = "4.2 to 5.3"   # the Blender versions whose field names `saves` was written from
+
+
+class Refused(Exception):
+    """Why nothing is rendered, in a sentence."""
+
+
+def unknown(what):
+    return Refused(f"Spliced checks where a .blend saves files before it renders, and couldn't read {what}. The check was written for "
+                   f"Blender {WRITTEN_FOR}, and this is Blender {bpy.app.version_string}")
+
+
+def of(thing, field, what):
+    """A field the check needs. One that isn't there means this Blender isn't the one the check knows."""
+    try:
+        return getattr(thing, field)
+    except AttributeError:
+        raise unknown(f"{what} ({field})")
+
+
+def named(thing):
+    """A thing's name as a sentence can hold it."""
+    return '"' + " ".join(str(getattr(thing, "name", "")).split())[:60] + '"'
+
+
+def within(path, owner=None):
+    """Is what would be saved at `path` in --out? Not when it can't be told: a name filled in as it is saved, or a path
+    beside a library's own file."""
+    path = str(path)
+    if os.sep == "\\":
+        path = path.replace("\\", "/")
+    if any(c in path for c in "{\\\0") or path.startswith("///") or len(path) > 900:   # (Blender cuts a long one short)
+        return False
+    if path.startswith("//"):
+        if not bpy.data.filepath or getattr(owner, "library", None):
+            return False
+        path = os.path.join(os.path.dirname(bpy.data.filepath), path[2:])
+    out = os.path.realpath(OUT)
+    ways = {os.path.realpath(path), os.path.realpath(os.path.normpath(path))}   # (a ".." after a link, read either way)
+    return all(p.startswith(out + os.sep) or (p == out and path.endswith("/")) for p in ways)   # (a file named like the folder is beside it)
+
+
+def node_files(node):
+    """What a File Output node saves: the folder, then the name each picture's own begins with."""
+    what = f"the File Output node {named(node)}"
+    if hasattr(node, "file_output_items"):   # (Blender 5)
+        start = str(of(node, "directory", what)) + "/" + str(of(node, "file_name", what))
+        return [start] + [start + str(of(i, "name", what)) for i in node.file_output_items]
+    base = str(of(node, "base_path", what))
+    slots = [base + "/" + str(of(s, "path", what)) for s in of(node, "file_slots", what)]
+    return slots + [base if of(of(node, "format", what), "file_format", what) == "OPEN_EXR_MULTILAYER" else base + "/"]
+
+
+def look_at_nodes():
+    """Every compositor in the file: each scene's, the groups (a strip can use one too), and the groups in those."""
+    todo, seen = [], []
+    for s in bpy.data.scenes:
+        fields = [f for f in ("compositing_node_group", "node_tree") if hasattr(s, f)]   # (Blender 5, and before)
+        if not fields:
+            raise unknown(f"the compositor of the scene {named(s)}")
+        todo += [getattr(s, f) for f in fields]
+    todo += [g for g in bpy.data.node_groups if of(g, "bl_idname", f"the node group {named(g)}") == "CompositorNodeTree"]
+    while todo:
+        tree = todo.pop()
+        if tree is None or tree in seen:
+            continue
+        seen.append(tree)
+        for node in of(tree, "nodes", f"the compositor {named(tree)}"):
+            kind = of(node, "bl_idname", f"the node {named(node)}")
+            if kind == "CompositorNodeOutputFile":
+                if not all(within(p, tree) for p in node_files(node)):
+                    raise Refused(f"the File Output node {named(node)} saves pictures outside this scene's take. Remove the node in Blender and "
+                                  "save the file: Spliced saves the frames itself")
+            elif kind == "CompositorNodeGroup":
+                todo.append(of(node, "node_tree", f"the node group {named(node)}"))
+            elif any(hasattr(node, f) for f in ("base_path", "file_slots", "file_output_items")):
+                raise unknown(f"the node {named(node)}, which saves files")
+            else:
+                todo.append(getattr(node, "node_tree", None))   # (an add-on's own kind of group)
+
+
+def look_at_cache(cache, what, owner):
+    if cache is None:
+        return
+    disk, external, path = (of(cache, f, what) for f in ("use_disk_cache", "use_external", "filepath"))
+    beside = "//blendcache_" + os.path.splitext(os.path.basename(bpy.data.filepath))[0]
+    if (external and not within(str(path) + "/", owner)) or (disk and not external and not within(beside + "/", owner)):
+        raise Refused(f"{what} keeps its cache on disk, outside this scene's take. In Blender, turn off External and Disk Cache, bake it "
+                      "again and save: the .blend then holds it")
+
+
+def look_at_bakes(m, what, owner):
+    """A geometry nodes modifier's simulations and bakes: in the .blend, or in a folder."""
+    for bake in of(m, "bakes", what):
+        target = of(bake, "bake_target", what)
+        if target == "INHERIT":
+            target = of(m, "bake_target", what)
+        if target == "PACKED":
+            continue
+        if target != "DISK":
+            raise unknown(f"{what} (bake_target)")
+        folder = of(bake, "directory", what) if of(bake, "use_custom_path", what) else of(m, "bake_directory", what)
+        if not folder or not within(str(folder) + "/", owner):
+            raise Refused(f"{what} keeps its bake on disk, outside this scene's take. In Blender, set its Bake Target to Packed, bake it again "
+                          "and save: the .blend then holds it")
+
+
+def look_at_caches():
+    for s in bpy.data.scenes:
+        world = of(s, "rigidbody_world", f"the scene {named(s)}")
+        if world is not None:
+            what = f"the rigid body world of the scene {named(s)}"
+            look_at_cache(of(world, "point_cache", what), what, s)
+    for o in bpy.data.objects:
+        for m in of(o, "modifiers", f"the object {named(o)}"):
+            what = f"the modifier {named(m)} of the object {named(o)}"
+            kind = of(m, "type", what)
+            if kind in ("CLOTH", "SOFT_BODY") or hasattr(m, "point_cache"):
+                look_at_cache(of(m, "point_cache", what), what, o)
+            elif kind == "DYNAMIC_PAINT":
+                canvas = of(m, "canvas_settings", what)
+                for surface in of(canvas, "canvas_surfaces", what) if canvas is not None else ():
+                    look_at_cache(of(surface, "point_cache", what), what, o)
+            elif kind == "FLUID" and of(m, "fluid_type", what) == "DOMAIN":
+                if not within(str(of(of(m, "domain_settings", what), "cache_directory", what)) + "/", o):
+                    raise Refused(f"{what} is a fluid simulation, which keeps its cache on disk, outside this scene's take. Bring the finished "
+                                  "simulation in as files the scene only reads (OpenVDB or Alembic), and take the simulation out")
+            elif kind == "NODES":
+                look_at_bakes(m, what, o)
+        for p in of(o, "particle_systems", f"the object {named(o)}"):
+            what = f"the particles {named(p)} of the object {named(o)}"
+            look_at_cache(of(p, "point_cache", what), what, o)
+            cloth = of(p, "cloth", what)   # (hair that moves)
+            if cloth is not None:
+                look_at_cache(of(cloth, "point_cache", what), what, o)
+
+
+def saves():
+    """Why this .blend isn't rendered, or None: everything it would save by itself is in this take's folder."""
+    try:
+        look_at_nodes()
+        look_at_caches()
+    except Refused as e:
+        return str(e)
+    except Exception as e:   # (whatever went wrong, it wasn't looked at to the end)
+        return str(unknown(f"this file ({type(e).__name__})"))
+
+
+why = saves()
+if why:
+    print(f"Spliced: not rendered: {why}", flush=True)
+    if DEPS:
+        with writefile.writing(DEPS) as f:
+            json.dump({"refused": why}, f)
+    sys.exit(1)
 
 
 def gpu():

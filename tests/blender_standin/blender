@@ -3,7 +3,8 @@
 It takes the arguments Spliced's render.py takes after "--", lists the .blend as its one linked file, and writes a
 small PNG for each frame that isn't there yet, STANDIN_SPF seconds apart. STANDIN_STOP_AT=N stops it (exit 1) once
 frame N is written, the way a render that was stopped would; STANDIN_CUT_LAST leaves that last frame cut off. STANDIN_ARGS=<file>
-is where it writes down the arguments it was given, STANDIN_CWD=<file> the folder it was started in."""
+is where it writes down the arguments it was given, STANDIN_CWD=<file> the folder it was started in. STANDIN_REFUSED=<sentence> is
+render.py refusing the .blend: the sentence goes into --deps and nothing is rendered."""
 import json, os, struct, sys, time, zlib
 
 argv = sys.argv
@@ -27,6 +28,9 @@ def png(w=4, h=4):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 
 
+if os.environ.get("STANDIN_REFUSED"):
+    json.dump({"refused": os.environ["STANDIN_REFUSED"]}, open(deps, "w"))
+    sys.exit(1)
 frames = sorted({first, (first + last) // 2, last}) if test else range(first, last + 1)
 info = {"deps": [os.path.abspath(blend)], "total": len(frames), "device": "stand-in", "frames": [first, last]}
 json.dump(info, open(deps, "w"))

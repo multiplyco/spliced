@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Blender scenes save only in their own take
+2026-12-29
+*Before a Blender scene renders, Spliced looks at where its file would save things.*
+
+A `.blend` with a File Output node or a simulation cache that saves outside the scene's own take is no longer rendered. Spliced says which node or object it is and what to change: remove the node, or bake the simulation into the `.blend`. A fluid simulation has to come in as finished OpenVDB or Alembic files.
+
 ## Add references from inside a collection
 2026-12-29
 *A picture, a GIF or a clip you add with a collection open goes into that collection, and into the Library.*

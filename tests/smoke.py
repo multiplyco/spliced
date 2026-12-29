@@ -5029,6 +5029,12 @@ def the_app(browser, tmp, env):
     page.wait_for_function(marked, arg="assets/uploads/shop-front.png", timeout=10000)
     check("a picture dropped on Assets is in view under Uploads, whatever was picked", page.evaluate("() => [location.hash, localStorage.getItem('cr.folder'), document.querySelector('.just-added').closest('.as-grp').querySelector('.as-fold b').innerText, document.querySelector('.just-added .sub').textContent]")
           == ["#/assets", None, "Uploads", "Not used yet"], page.evaluate("() => location.hash"))
+    page.wait_for_timeout(500)   # (the tile has risen into place)
+    edge = page.evaluate("""async png => { const i = new Image(); i.src = 'data:image/png;base64,' + png; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+              const g = c.getContext('2d'); g.drawImage(i, 0, 0); const p = document.createElement('canvas').getContext('2d'); p.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--sel').trim(); p.fillRect(0, 0, 1, 1);
+              const want = p.getImageData(0, 0, 1, 1).data, d = g.getImageData(i.width >> 1, 0, 1, 8).data;   // down from the top edge, in the middle
+              return [0, 1, 2, 3, 4, 5, 6, 7].filter(y => [0, 1, 2].every(k => Math.abs(d[y * 4 + k] - want[k]) < 40)).length; }""", base64.b64encode(page.locator(".just-added .th").screenshot()).decode())
+    check("and its outline is seen over the picture", 1 <= edge <= 4, f"{edge} of its top 8 rows")
     page.evaluate(drag, ["drop", [door]])
     page.wait_for_function(marked, arg="assets/uploads/sfx/door.wav", timeout=10000)
     check("a sound dropped there opens Sound at its row", page.evaluate("() => [location.hash, document.querySelector('.just-added .snd-u').textContent]") == ["#/assets?view=sound", "Not used yet · Uploaded"], page.inner_text(".just-added"))

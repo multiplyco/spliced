@@ -1664,7 +1664,8 @@ html:not(.dark) .as-up { background: var(--splice-bg-surface); }
 
 /* in Assets, dropped files go into the project's own assets; what was just added is marked for a moment */
 body.dropping[data-drop-assets]::after { content: "Drop to add to Assets"; }
-.snd-row.just-added, .as-tile.just-added .th { outline: 2px solid var(--sel); outline-offset: -2px; }
+.snd-row.just-added { outline: 2px solid var(--sel); outline-offset: -2px; }
+.as-tile.just-added .th::after { content: ""; position: absolute; inset: 0; z-index: 1; border: 2px solid var(--sel); border-radius: inherit; pointer-events: none; }   /* (over the picture, which covers an outline) */
 .as-tile.unused.just-added .th { opacity: 1; }
 body.dropping[data-drop-sound="film"]::after { content: "Drop to add to this film\2019s music and sound effects"; }
 body.dropping[data-drop-sound="elsewhere"]::after { content: "Drop music and sound effects on Assets, or on an open film"; }

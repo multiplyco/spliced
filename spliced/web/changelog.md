@@ -51,6 +51,12 @@ Collections: gather scenes into mood boards
 
 With Spliced by itself nothing changes. The docs page for plug-ins has the details.
 
+## Connected tools, in Settings
+2026-12-29
+*A page for the apps on your Mac that your AI may use. Blender is the first.*
+
+**Settings**, **Connected tools** has a switch for Blender, off until you turn it on, for one project at a time. The switch isn't in use yet: it keeps your choice, and your AI can render a film's Blender scenes as before, on or off. With Blender not on your Mac, **Get it** opens Blender's own download page.
+
 ## Blender scenes save only in your project
 2026-12-29
 *Before a Blender scene renders, Spliced looks at where its file would save things.*

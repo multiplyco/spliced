@@ -54,6 +54,7 @@ Settings takes the whole window. Its left column has **Back to app**, a search (
 | Service keys | Paste a key for voice-over, music and sound effects, pictures, or a footage library. See [Setup](setup.md) and [Generated media](make.md) |
 | Trash | What was deleted in this workspace, with **Restore** for each and **Empty trash…**. See [The trash](trash.md) |
 | AI models | What your AI may do when Spliced starts it for you. There only when Spliced starts one here, or when a plug-in adds a part of its own, such as the AIs you use. Below |
+| Connected tools | The apps on this Mac your AI may use in this project. On a Mac only. Below |
 | Links | Whether Spliced may use a browser's sign-in for links whose video only shows to a signed-in account. Off until you pick a browser |
 | Usage analytics | Whether anonymous usage is shared with Spliced's makers. Off until you choose. Below |
 | Help | Setup, the welcome, the [Glossary](glossary.md), whether explainers open by themselves, and the version: which Spliced is running, with **Check for updates** |
@@ -70,6 +71,14 @@ Turning the first one off also stops an import's background session that was sta
 When you turn one on, Spliced asks you in a window of its own, outside the page. It names the limit and the project's folder, and **Keep the limit** is the button that is chosen already. Press **Turn the limit off** to go on. Closing the window, or leaving it for two minutes, keeps the limit, and Spliced then waits half a minute before it asks again. After two in a row without a yes it stops asking until you close Spliced and open it again (`spliced open --stop`, then `spliced open`, if you started it from a terminal). It asks one question at a time. Turning a switch off again asks nothing.
 
 The window needs a computer with a screen, and on Linux the program `zenity`. Without them the limits stay on, and the page says so. The app must be open in a browser on this computer, or in the Mac app: when Spliced can't tell where the click came from, nothing changes. A project's `spliced.json` can't turn a switch on. The choice is kept on this computer, for the project in the folder the page names: move or copy the project, or put another in its place later, and it starts off again there. If your settings folder is a link, the choice isn't kept and the limits stay on. If `spliced.json` asks for more, as it once could, the page says so and nothing changes. A Spliced that is hosted for a team has no switches: the limits are always on.
+
+## Connected tools
+
+**Settings**, **Connected tools** lists the apps on this Mac your AI may use in this project, each with a switch that is off until you turn it on. The first is Blender. With Blender not on this Mac, the row has **Get it** instead, which opens Blender's own download page.
+
+**The switch isn't in use yet.** It keeps your choice, and nothing asks for it: your AI can render a film's Blender scenes whether it is on or off, as before.
+
+The choice is kept on this computer, for the project in the folder the page names. It isn't shared with a team, and nothing in the project can change it. Move or copy the project and it starts off again there. There is no such page on Linux, or in a Spliced that is hosted for a team.
 
 ## Usage analytics
 

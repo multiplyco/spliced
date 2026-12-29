@@ -787,6 +787,82 @@ AI_SECTION = """() => { const sec = document.querySelector('.set-main > [data-se
     switches: [...document.querySelectorAll('[data-limit]')].filter(seen).map((b) => b.dataset.limit) } }"""
 
 
+def connected_tools(browser, tmp, env):
+    """Settings, Connected tools: a row a tool, one press a choice with nothing more asked, Get it when the app isn't here, and no
+    section with no tools. The answers are stand-ins, so it is the same on every system; the server's own are in test_connected.py."""
+    root = os.path.join(tmp, "connected-tools")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    port = free_port()
+    log = open(os.path.join(tmp, "connected-tools.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1100, "height": 800})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    errs, sent, asked = [], [], []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.on("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+    now = {"id": "blender", "name": "Blender", "logo": "brand/tools/blender.png", "get": "https://www.blender.org/download/", "installed": True, "on": False, "what": "What it <b>allows</b>"}
+    refuse = []
+
+    def answer(route):
+        if route.request.method == "POST":
+            sent.append(route.request.post_data_json)
+            if refuse:
+                return route.fulfill(status=403, json={"error": refuse[0]})
+            now["on"] = sent[-1]["on"]
+        route.fulfill(json={"tools": [now] if now else [], "folder": "~/films/acme"})
+    page.route("**/api/connected-tools", answer)
+
+    def again(ready, state="visible"):
+        page.evaluate("() => { location.hash = '#/studio' }")
+        page.wait_for_selector(".set", state="detached")
+        page.evaluate("() => { location.hash = '#/settings?sec=tools' }")
+        page.wait_for_selector(".set")
+        page.wait_for_selector(ready, state=state, timeout=15000)
+    state = "() => { const b = document.querySelector('[data-tool=blender]'); return [b.getAttribute('aria-checked'), b.classList.contains('on'), document.activeElement === b] }"
+    try:
+        for _ in range(900):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"http://localhost:{port}/app/#/settings?sec=tools")
+        page.wait_for_selector("[data-tool=blender]", timeout=15000)
+        page.wait_for_function("() => document.querySelector('.ct-logo').naturalWidth === 128", timeout=8000)
+        sec = page.locator('.set-main > [data-sec="tools"]')
+        said = sec.inner_text()
+        check("Settings, Connected tools: the tool's mark, what its switch allows as text, and which folder it is for",
+              page.evaluate("() => document.querySelector('.set-secs button.on').dataset.sec") == "tools" and "What it <b>allows</b>" in said and "~/films/acme" in said, said)
+        page.focus("[data-tool=blender]")
+        page.keyboard.press("Space")
+        page.wait_for_selector('[data-tool=blender][aria-checked="true"]', timeout=5000)
+        on = page.evaluate(state)
+        page.keyboard.press("Space")
+        page.wait_for_selector('[data-tool=blender][aria-checked="false"]', timeout=5000)
+        check("one press turns it on, one more off, from the keyboard too, and nothing more is asked",
+              on == ["true", True, True] and page.evaluate(state) == ["false", False, True] and sent == [{"tool": "blender", "on": True}, {"tool": "blender", "on": False}] and not asked, str([on, sent, asked]))
+        refuse.append("Not from here")
+        page.click("[data-tool=blender]")
+        page.wait_for_function("() => document.body.innerText.includes('Not from here')", timeout=5000)
+        check("a press that is refused says why and leaves it off", page.evaluate(state)[0] == "false")
+        for width in (900, 760, 390):
+            page.set_viewport_size({"width": width, "height": 800})
+            wide = page.evaluate("() => [...document.querySelectorAll('.set-tools *')].filter((e) => e.getBoundingClientRect().right > document.querySelector('.set-tools').getBoundingClientRect().right + 1).length")
+            check(f"nothing is wider than its card at {width}", wide == 0, str(wide))
+        page.set_viewport_size({"width": 1100, "height": 800})
+        now["installed"] = False
+        again('.set-tools a[href="https://www.blender.org/download/"]')
+        check("with the app not here: Get it, to its own page, and no switch", page.inner_text(".set-tools a") == "Get it" and page.locator("[data-tool]").count() == 0)
+        now.clear()
+        again('[data-sec="tools"]', state="detached")
+        check("and no section with no tools", page.locator('[data-sec="tools"]').count() == 0)
+        check("no errors in Connected tools", not errs, "; ".join(errs[:3]))
+    finally:
+        page.close()
+        server.terminate()
+        server.wait(10)
+        log.close()
+
+
 def ai_models_with_a_plugin(browser, tmp, env):
     """Settings, AI models: as it always was by itself; with a plug-in's parts in it, theirs and the switches in order, each
     drawn without the other, the section there with no switches too, and nothing wider than its card."""
@@ -5873,6 +5949,7 @@ SECTIONS = [
     (names_a_person_would_give, 4),
     (plugin_seams, 4),
     (ai_models_with_a_plugin, 4),
+    (connected_tools, 4),
     (back_to_app, 4),
     (nothing_private, 1),
 ]

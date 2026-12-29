@@ -28,6 +28,10 @@ The UI sounds in the film kit (spliced/kit/managed/public/audio/kit/) are origin
 its publisher with ElevenLabs Sound Effects; kit.json beside them records the prompt each came from. They are
 covered by the code's licence: use them in your own films.
 
+The marks in spliced/web/brand/tools/ belong to their owners, name their products in Settings, and aren't covered by
+this licence. Their owners don't sponsor or endorse Spliced. blender.png is the Blender logo, unaltered, from
+https://download.blender.org/branding/blender_logo_kit.zip (square/blender_icon_128x128.png).
+
 The Spliced name and logo (spliced/web/brand/) identify this project. The licence covers the
 code; it does not grant the right to use the name or logo for your own product.
 

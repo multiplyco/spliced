@@ -13,7 +13,7 @@ the page reaches the project's state, and another site's page can change nothing
 It starts its own server on a free port with a throwaway copy of tests/fixture, so the project you are working
 on (and the toolbox you have open) are never touched. Exit code 0 when everything passed.
 """
-import http.server, json, math, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request, wave
+import base64, http.server, io, json, math, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request, wave
 import unicodedata
 
 from datetime import date, timedelta
@@ -5006,6 +5006,37 @@ def the_app(browser, tmp, env):
     page.evaluate("h => { location.hash = h }", "#/assets")
     page.wait_for_selector(".as-grp-h", timeout=5000)
     check("and it goes when the page leaves Sound", page.evaluate("() => !document.getElementById('sp-player')"), "")
+    # Files added in Assets belong to the project: no film to pick, in view and marked when they land, and in every film's Assets foldout
+    page.click('#main [data-a="upload"]')
+    page.wait_for_selector(".as-up")
+    check("Add files asks for no film", page.evaluate("() => !document.querySelector('.as-up select')") and "Or drop files anywhere on Assets." in page.inner_text(".as-up"), page.inner_text(".as-up"))
+    page.keyboard.press("Escape")
+    drag = """([kind, files]) => { const d = new DataTransfer(); for (const [name, type, b64] of files) d.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], name, { type }));
+              document.body.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: d })); return getComputedStyle(document.body, '::after').content; }"""
+    with open(os.path.join(root, "remotion", "public", "films", "demo", "plate.png"), "rb") as f:
+        plate = ["Shop front.png", "image/png", base64.b64encode(f.read()).decode()]
+    tone = io.BytesIO()
+    with wave.open(tone, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000), w.writeframes(b"\0\0" * 4000)
+    door = ["Door.wav", "audio/wav", base64.b64encode(tone.getvalue()).decode()]
+    said = page.evaluate(drag, ["dragenter", [plate]])
+    check("a drag over Assets says where it goes", said == '"Drop to add to Assets"', said)
+    marked = "f => { const e = document.querySelector(`.just-added[data-file=\"${f}\"]`); if (!e) return false; const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }"
+    page.evaluate("() => { localStorage.setItem('cr.folder', '-'); localStorage.setItem('cr.assetsFolded', '[\"uploads\"]') }")
+    page.evaluate("h => { location.hash = h }", "#/assets?source=code")   # a filter that would hide it
+    page.wait_for_function("() => document.querySelector('.as-from b')?.innerText === 'Made in code'", timeout=5000)
+    page.evaluate(drag, ["drop", [plate]])
+    page.wait_for_function(marked, arg="assets/uploads/shop-front.png", timeout=10000)
+    check("a picture dropped on Assets is in view under Uploads, whatever was picked", page.evaluate("() => [location.hash, localStorage.getItem('cr.folder'), document.querySelector('.just-added').closest('.as-grp').querySelector('.as-fold b').innerText, document.querySelector('.just-added .sub').textContent]")
+          == ["#/assets", None, "Uploads", "Not used yet"], page.evaluate("() => location.hash"))
+    page.evaluate(drag, ["drop", [door]])
+    page.wait_for_function(marked, arg="assets/uploads/sfx/door.wav", timeout=10000)
+    check("a sound dropped there opens Sound at its row", page.evaluate("() => [location.hash, document.querySelector('.just-added .snd-u').textContent]") == ["#/assets?view=sound", "Not used yet · Uploaded"], page.inner_text(".just-added"))
+    page.evaluate("h => { location.hash = h }", "#/studio/demo/assets")
+    page.wait_for_selector('.fv-asset[data-file="assets/uploads/shop-front.png"]', timeout=10000)
+    check("a film's Assets foldout has it under Project assets", page.evaluate("() => document.querySelector('.fv-asset[data-file=\"assets/uploads/shop-front.png\"]').closest('.fv-ag').querySelector('.fv-ag-t').innerText.trim()") == "Project assets")
+    shutil.rmtree(os.path.join(root, "assets"))
+    page.evaluate("() => localStorage.removeItem('cr.assetsFolded')")
 
     # a profile from a film in the Library: its own sheet, colours to drop, and it stays on the film's page
     page.evaluate("h => { location.hash = h }", "#/film/demo-one")

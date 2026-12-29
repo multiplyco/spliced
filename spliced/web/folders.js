@@ -7,6 +7,7 @@
   const list = () => window.SPLICED?.folders || [];
   const name = (f) => (f ? list().find((x) => x.folder === f)?.name || f : "Shared");
   const filter = () => { const v = localStorage.getItem(KEY) || ""; return v === "-" || !v || list().some((x) => x.folder === v) ? v : ""; };
+  const showAll = () => localStorage.removeItem(KEY);   // everything again (a file was just added that a folder would hide)
   const matches = (f) => { const v = filter(); return !v || (v === "-" ? !f : f === v); };
 
   async function refresh() {
@@ -77,5 +78,5 @@
   }
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  window.Folders = { list, any: () => list().length > 0, name, filter, matches, refresh, create, items, pick, groups, chips, count };
+  window.Folders = { list, any: () => list().length > 0, name, filter, showAll, matches, refresh, create, items, pick, groups, chips, count };
 })();

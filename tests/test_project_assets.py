@@ -70,6 +70,29 @@ out["there"], out["register"] = out["file"] in listed(), read("assets/assets.jso
 ''')
         self.assertEqual((d["there"], d["register"]), (True, "{ broken"))
 
+    def test_a_link_at_the_name_is_refused_without_saying_where_anything_is(self):
+        d = self.run_it('''
+os.makedirs(at("assets/uploads"))
+os.symlink(os.path.join(os.path.dirname(paths.ROOT), "elsewhere.png"), at("assets/uploads/logo.png"))
+try: stock.add_file("", b"x", "Logo.png"); out["said"] = "taken"
+except ValueError as e: out["said"] = str(e)
+out["written"] = os.path.exists(os.path.join(os.path.dirname(paths.ROOT), "elsewhere.png"))
+''')
+        self.assertEqual(d, {"said": "logo.png is a link that leads out of this folder, so nothing was added", "written": False})
+
+    def test_a_film_in_a_folder_counts_as_soon_as_it_uses_it(self):
+        d = self.run_it('''
+f = stock.add_file("", b"a song", "bed.mp3", kind="music")["file"]
+def used():
+    paths.reload_folders()   # (as /api/assets does before it answers)
+    return listed()[f]["used_in"]
+c = json.loads(read("spliced.json")); c["folders"] = ["ads"]; put("spliced.json", json.dumps(c))
+put("ads/launch/index.html", "<div></div>"); out["before"] = used()
+put("ads/launch/index.html", '<audio src="audio/bed.mp3">'); out["uses"] = used()
+put("ads/launch/index.html", "<div></div>"); out["stopped"] = used()
+''')
+        self.assertEqual(d, {"before": [], "uses": ["launch"], "stopped": []})
+
     def test_which_films_use_it(self):
         d = self.run_it('''
 f = stock.add_file("", b"a song", "bed.mp3", kind="music")["file"]

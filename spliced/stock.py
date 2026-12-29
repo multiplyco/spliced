@@ -385,11 +385,16 @@ SOUND_KINDS = {"music": "music", "effect": "sfx"}   # a sound's kind, and the fo
 
 def _free(folder, name):
     """A path in the folder that nothing has yet: name.png, name-2.png, name-3.png and so on. (the path, its number)"""
-    path, i = paths.inside(folder, name), 1
-    while os.path.lexists(path):
+    i, at = 1, name
+    while True:
+        try:
+            path = paths.inside(folder, at)
+        except ValueError:   # (a link by that name; the message goes to the page, so it names the file and no folder of this machine)
+            raise ValueError(f"{at} is a link that leads out of this folder, so nothing was added") from None
+        if not os.path.lexists(path):
+            return path, i
         i += 1
-        path = paths.inside(folder, f"{os.path.splitext(name)[0]}-{i}{os.path.splitext(name)[1]}")
-    return path, i
+        at = f"{os.path.splitext(name)[0]}-{i}{os.path.splitext(name)[1]}"
 
 
 def _add_to_project(data, sub, name, page, label):

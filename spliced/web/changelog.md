@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Add references from inside a collection
 The Library's bar is on every view
 Add files to Assets without picking a film
 Spliced asks you before your AI gets more freedom
@@ -43,6 +44,12 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Add references from inside a collection
+2026-12-29
+*A picture, a GIF or a clip you add with a collection open goes into that collection, and into the Library.*
+
+A collection now has **Add reference** too, and you can drop files on it. They go in as soon as they are uploaded, even if you have moved on by then. A film or a folder goes to the Library only, and Spliced says so: add a film's scenes to the collection once it is in. Beside an open scene, a collection's search, **Filter** and **Sort** now stay in sight.
 
 ## The Library's bar is on every view
 2026-12-29

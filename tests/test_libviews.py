@@ -53,6 +53,32 @@ class Views(unittest.TestCase):
         self.assertEqual(self.js("""[LibViews.link("films", "collection=Looks&role=hook&q=two+words&sort=new"), LibViews.link("moves", ""), LibViews.link("scenes", "role=hook", "Soft looks"), LibViews.link("scenes", "", "A&B")]"""),
                          ["#/films?role=hook&q=two+words&sort=new", "#/moves", "#/scenes?collection=Soft%20looks&role=hook", "#/scenes?collection=A%26B"])
 
+    def test_what_is_said_of_something_added_from_a_collection(self):
+        self.assertEqual(self.js("[LibViews.added(1, 1), LibViews.added(0, 2), LibViews.added(1, 2), LibViews.added(3, 3, 'Soft looks'), LibViews.added(0, 1, 'Soft looks')]"),
+                         ["Added to this collection", "Added to the Library, but not to this collection", "Added to the Library, but not all to this collection",
+                          "Added to Soft looks", "Added to the Library, but not to Soft looks"])
+        self.assertEqual(self.js("[LibViews.coming(1), LibViews.coming(3), LibViews.FOLDER_COMING]"),
+                         ["On its way to the Library. Add its scenes to this collection once it's in.",
+                          "3 films on their way to the Library. Add their scenes to this collection once they're in.", "On its way to the Library, not to this collection."])
+
+    def test_the_sheet_says_what_will_join_the_collection(self):
+        self.assertEqual(self.js("[LibViews.joins('Soft looks'), LibViews.joins('Soft product shots on warm paper for the spring launch')]"),
+                         ["Images, GIFs and clips also join Soft looks; films and folders don't.",
+                          "Images, GIFs and clips also join Soft product shots on warm paper for th…; films and folders don't."])
+
+    def test_a_refusal_stays_in_the_one_notice(self):
+        self.assertEqual(self.js("""[LibViews.sentences("Couldn't upload a.png: it is empty.", "Added to this collection", "Drop music"), LibViews.sentences("", "One", ""), LibViews.sentences("")]"""),
+                         ["Couldn't upload a.png: it is empty. Added to this collection. Drop music", "One", ""])
+        self.assertEqual(self.js("LibViews.sentences('No.', LibViews.added(0, 1), LibViews.coming(1))"),
+                         "No. Added to the Library, but not to this collection. On its way to the Library. Add its scenes to this collection once it's in.")
+
+    def test_a_joined_notice_stays_as_long_as_it_takes_to_read(self):
+        why = "Couldn't add it: that link isn't an image, GIF or clip (application/octet-stream). For a film on YouTube or Vimeo use Add reference."
+        got = self.js("[LibViews.staying(['Added to this collection', ''], 5200), LibViews.staying(['x'.repeat(400)], 5200), LibViews.staying(['Added', 'Drop music'], 5200),"
+                      f" LibViews.staying([{json.dumps(why)}, LibViews.added(1, 2), LibViews.coming(3)], 9000), LibViews.staying(['x'.repeat(400), 'y'], 9000)]")
+        self.assertEqual(got[:3] + got[4:], [5200, 5200, 5200, 15000], "one sentence keeps its own time; there is an end to it")
+        self.assertTrue(14000 <= got[3] <= 15000, got[3])
+
     def test_many_moments_are_sorted_and_filtered_in_no_time(self):
         ms = self.js("""(() => { const many = Array.from({ length: 20000 }, (_, n) => ({ ...items[n % 2], x: n, added: String(n).padStart(9, "0"), at: n }));
             const t = performance.now(); LibViews.order(LibViews.kept(many, (s) => s.steal > 1), "new"); return performance.now() - t; })()""")

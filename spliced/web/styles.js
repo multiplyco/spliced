@@ -211,7 +211,7 @@ function section(sec) {
 }
 
 /* ---------- the page ---------- */
-let io = null, unscroll = null;
+let io = null, unscroll = null, chosen = false;   // chosen: a section was picked, and its mark stays until the person scrolls
 function render(main, bar) {
   stop();
   const st = L.styles;
@@ -232,28 +232,32 @@ function render(main, bar) {
     count: (n, total, q) => (smeta.textContent = q ? `${n} of ${total} looks, moves and structures` : swas) });
   main.append(h(`<p class="st-foot">From <code>library/STYLES.md</code>: edit it there and run <code>${SP.cmd("library")}</code>. Hover a scene to play it, click to open it.</p>`));
   // the index casts a line only once it's stuck to the top
+  const letGo = () => { chosen = false; }, SCROLLS = ["wheel", "touchmove", "pointerdown", "keydown"];
+  SCROLLS.forEach((t) => document.addEventListener(t, letGo, { passive: true, capture: true }));
   const navTop = nav.offsetTop;
   const onScroll = () => nav.classList.toggle("stuck", main.scrollTop > navTop - 30);
   main.addEventListener("scroll", onScroll, { passive: true }); onScroll();
-  unscroll = () => main.removeEventListener("scroll", onScroll);
+  unscroll = () => { main.removeEventListener("scroll", onScroll); SCROLLS.forEach((t) => document.removeEventListener(t, letGo, { capture: true })); };
   // the index follows the scroll. It starts on the first section, which can sit below the band that is watched: a short
   // window, or a line more under the heading
   nav.querySelector("button")?.classList.add("on");
   io = new IntersectionObserver((ents) => {
-    for (const en of ents) if (en.isIntersecting) nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === en.target.dataset.id));
+    for (const en of ents) if (en.isIntersecting && !chosen) mark(nav, en.target.dataset.id);
   }, { root: main, rootMargin: "-20% 0px -70% 0px" });
   main.querySelectorAll(".st-sec").forEach((s) => io.observe(s));
   const want = new URLSearchParams(location.hash.split("?")[1] || "").get("s");
   if (want) requestAnimationFrame(() => go(want, false));
 }
+const mark = (nav, id) => nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === id));
 function go(id, smooth = true) {
   const sec = document.getElementById(`st-${id}`), main = document.getElementById("main"); if (!sec || !main) return;
   const nav = $(".st-index", main);
+  if (nav) { chosen = true; mark(nav, id); }   // (a short last section never reaches the band that is watched)
   main.scrollTo({ top: sec.offsetTop - (nav ? nav.offsetHeight + 16 : 0) - main.offsetTop, behavior: smooth ? "smooth" : "auto" });
   const p = new URLSearchParams(location.hash.split("?")[1] || ""); p.set("s", id);   // (beside the search and the filters it carries)
   history.replaceState(null, "", `#/styles?${p}`);
 }
-function stop() { stopLive(); if (io) { io.disconnect(); io = null; } if (unscroll) { unscroll(); unscroll = null; } }
+function stop() { stopLive(); chosen = false; if (io) { io.disconnect(); io = null; } if (unscroll) { unscroll(); unscroll = null; } }
 for (const s of (L.styles?.sections || [])) window.CR?.command({ id: `st.${s.id}`, title: `Styles: ${s.title}`, group: "Go to", run: () => { location.hash = `#/styles?s=${s.id}`; } });
 return { render, stop };
 })();

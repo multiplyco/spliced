@@ -128,11 +128,11 @@ async function uploadSounds(files, film, title) {
   return done;
 }
 /** note: what else the drop has to say (sounds that went nowhere), said again once the upload is done, whose own notice would replace it. */
-async function uploadFiles(files, note = "") {
+async function uploadFiles(files, note = "", { coll = collOn() } = {}) {
   files = [...files].filter((f) => UP_EXT.test(f.name) || /^(image|video)\//.test(f.type));
   if (!files.length) { toast("Drop images, GIFs or clips (png, jpg, webp, gif, mp4, mov, webm). Drop music and sound effects on Assets, or on an open film"); return; }
   if (!server) { toast(`Run ${SP.cmd("open")} to upload`); return; }
-  let last = null;
+  let last = null, joined = 0, went = 0, refused = "";
   const dock = window.Imports?.upload;   // the dock at the bottom shows each file's progress, then the analysis
   let xhr = null, stop = false;
   dock?.start(files, { cancel: () => { stop = true; xhr?.abort(); } });
@@ -140,14 +140,21 @@ async function uploadFiles(files, note = "") {
     if (stop) break;
     const name = f.name && f.name !== "image.png" ? f.name : `pasted-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`;
     if (dock) dock.file(i, name); else toast(`Uploading ${name}…`, 8000);
-    try { last = await sendUpload(f, name, (p) => dock?.progress(p), (x) => (xhr = x)); dock?.done(true); }
-    catch (e) { if (stop) break; dock?.done(false); toast(`Couldn't upload ${name}: ${e.message}`, 4000); }
+    try {
+      last = await sendUpload(f, name, (p) => dock?.progress(p), (x) => (xhr = x)); dock?.done(true); went++;
+      if (coll && await joinCollection(coll, `uploads/${last.id}`)) joined++;
+    } catch (e) { if (stop) break; dock?.done(false); refused = `Couldn't upload ${name}: ${e.message}`; toast(refused, 4000); }
   }
   dock?.end({ cancelled: stop });
-  if (!last) { if (note) toast(note, 5200, [OPEN_ASSETS]); return; }
+  if (!last) { if (note) closing([refused, note], refused ? 9000 : 5200, [OPEN_ASSETS]); return; }   // (there is one notice: a refusal stays in it)
   await loadUploads();
   if (!dock) toast(files.length > 1 ? `${files.length} references uploaded` : `Uploaded: ${last.title}`, 2600);
-  if (files.length === 1) saidWhere(last.id, note); else if (note) toast(note, 5200, [OPEN_ASSETS]);   // (several: the Library opens on them)
+  if (coll) {   // (several stay in the collection: that is where they went; and nobody who has left it is taken back)
+    const there = saidJoined(coll, joined, went, note, refused);
+    if (there && files.length === 1) location.hash = `#/scene/uploads/${last.id}`; else if (there) render();
+    return;
+  }
+  if (files.length === 1) saidWhere(last.id, note); else if (note) closing([refused, note], refused ? 9000 : 5200, [OPEN_ASSETS]);   // (several: the Library opens on them)
   location.hash = files.length > 1 ? UPLOADS : `#/scene/uploads/${last.id}`;
 }
 // one file to the server, with its upload progress (fetch can't report that; XHR can)
@@ -166,22 +173,53 @@ const UPLOADS = "#/scenes?film=uploads&sort=new";   // (the newest first: what w
 const OPEN_ASSETS = { label: "Open Assets", run: () => (location.hash = "#/assets?view=sound") };
 /** Say where a picture or clip went, unless it is in what is on screen: the Library itself, with a search and a filter
     that let it through. There is one notice, so what else has to be said (note: sounds that were left out) goes in it. */
-function saidWhere(id, note = "") {
+function saidWhere(id, note = "", refused = "") {
   const s = BY_KEY[`uploads/${id}`], there = libOn(true) === "scenes" && !ui.coll && s && matches(s);
-  if (there && !note) return;
-  toast([there ? "" : "Added to the Library", note].filter(Boolean).join(". "), 5200, [...(there ? [] : [{ label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }]), ...(note ? [OPEN_ASSETS] : [])]);
+  if (there && !note && !refused) return;
+  closing([refused, there ? "" : "Added to the Library", note], refused ? 9000 : 5200, [...(there ? [] : [{ label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }]), ...(note ? [OPEN_ASSETS] : [])]);
 }
-async function uploadUrl(url, { stay = false } = {}) {
+/** The one notice at the end, its sentences joined. More than one: it stays as long as it takes to read, and while the pointer is on it. */
+function closing(parts, ms, actions = null) { toast(LibViews.sentences(...parts), LibViews.staying(parts, ms), actions, null, parts.filter(Boolean).length > 1); }
+/** The collection on screen, or "": what is added while it is open goes into it too. */
+const collOn = () => (libOn(true) === "scenes" && ui.coll && state.collections[ui.coll] ? ui.coll : "");
+/** Say how adding to a collection went: all of it, some or none (joined of went). refused goes first, then this, then
+    coming (films on their way) and note. Is the person still in the collection? */
+function saidJoined(coll, joined, went, note = "", refused = "", coming = "") {
+  const there = collOn() === coll;
+  closing([refused, LibViews.added(joined, went, there ? "" : coll), coming, note], refused || coming ? 9000 : 5200, [joined ? { label: "Show it", title: `Open ${coll}`, run: () => (location.hash = state.collections[coll] ? collHash(coll) : UPLOADS) }   // (gone since: the Library has them)
+    : { label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }, ...(note ? [OPEN_ASSETS] : [])]);
+  return there;
+}
+/** One link straight to a picture or clip: { joined, went, refused, id }, went being 1 when it is in the Library and joined 1
+    when it is in the collection too. quiet: nothing is said here, for whoever adds several up and says it once (saidLinks). */
+async function uploadUrl(url, { stay = false, coll = collOn(), quiet = false } = {}) {
   const dock = window.Imports?.upload;
   if (dock) dock.start([url.split("/").pop().split("?")[0] || url], { fetching: true }); else toast("Fetching the image…", 8000);
   try {
     const r = await fetch("/api/uploads/url", { method: "POST", body: JSON.stringify({ url }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error);
     dock?.done(true); dock?.end();
-    await loadUploads(); if (!dock) toast(`Uploaded: ${j.title}`); saidWhere(j.id); if (!stay) location.hash = `#/scene/uploads/${j.id}`;
-  } catch (e) { dock?.done(false); dock?.end(); toast(`Couldn't add it: ${e.message}`, 4000); }
+    const joined = coll && await joinCollection(coll, `uploads/${j.id}`) ? 1 : 0, was = { joined, went: 1, refused: "", id: j.id };
+    await loadUploads(); if (!dock) toast(`Uploaded: ${j.title}`);
+    if (quiet) return was;
+    const there = saidLinks(coll, was);
+    if (there && !stay) location.hash = `#/scene/uploads/${j.id}`;
+    return was;
+  } catch (e) {
+    dock?.done(false); dock?.end(); const refused = `Couldn't add it: ${e.message}`;
+    if (!quiet) toast(refused, 4000);
+    return { joined: 0, went: 0, refused, id: "" };
+  }
 }
-window.CR = window.CR || {}; CR.uploadUrl = uploadUrl; CR.uploadFiles = (f) => uploadFiles(f); CR.isMediaUrl = (u) => UP_EXT.test(u);
+/** The one notice for links that were added together (their results added up), and for films on their way with them
+    (coming). False when the person has left the collection they were added from. */
+function saidLinks(coll, { joined, went, refused, id }, coming = "") {
+  if (went && coll) { const there = saidJoined(coll, joined, went, "", refused, coming); if (there) render(); return there; }
+  if (went && !coming) saidWhere(id, "", refused);
+  else if (refused || coming) closing([refused, coming], refused ? 9000 : coll ? 5200 : 1800);
+  return true;
+}
+window.CR = window.CR || {}; CR.uploadUrl = uploadUrl; CR.saidLinks = saidLinks; CR.uploadFiles = (f, opts) => uploadFiles(f, "", opts); CR.collection = () => collOn(); CR.isMediaUrl = (u) => UP_EXT.test(u);
 CR.isSound = isSound; CR.soundKind = soundKind; CR.uploadSounds = uploadSounds;
 function pickFiles() {
   const inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "image/*,video/*,.gif";
@@ -523,15 +561,21 @@ let toastT;
    starts by saying it couldn't, failed or isn't there is an error. "step" is one step of something longer (the next file of an
    export): it never takes the place of an error still showing */
 const TOAST_ERR = /^(couldn['’]t|could not|can['’]t|cannot|failed|error|nothing (?:was|could)|no such)\b|\b(failed|couldn['’]t|can['’]t)\b[^.]*:/i;
-function toast(msg, ms = 1600, actions = null, kind = null) {
+let pointer = null;   // where the mouse is (a notice with no button lets clicks through, so it can't be asked)
+document.addEventListener("mousemove", (e) => { pointer = [e.clientX, e.clientY]; }, { passive: true, capture: true });
+document.documentElement.addEventListener("mouseleave", () => { pointer = null; });
+const pointedAt = (el) => { const r = el.getBoundingClientRect(); return !!pointer && pointer[0] >= r.left && pointer[0] <= r.right && pointer[1] >= r.top && pointer[1] <= r.bottom; };
+/* hold: it also stays while the pointer is on it (closing) */
+function toast(msg, ms = 1600, actions = null, kind = null, hold = false) {
   const t = $("#toast"); if (kind === "step" && t.classList.contains("show") && t.classList.contains("err")) return;
   t.textContent = msg; t.classList.add("show");
   t.classList.toggle("err", kind ? kind === "error" : TOAST_ERR.test(String(msg)));
   t.classList.toggle("has-act", !!(actions && actions.length));
   for (const a of actions || []) { const b = h(`<button title="${esc(a.title || a.label)}">${esc(a.label)}</button>`); b.onclick = () => { t.classList.remove("show"); a.run(); }; t.append(b); }
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), actions && actions.length ? Math.max(ms, 4200) : ms);
+  const go = () => { if (hold && pointedAt(t)) toastT = setTimeout(go, 700); else t.classList.remove("show"); };
+  clearTimeout(toastT); toastT = setTimeout(go, actions && actions.length ? Math.max(ms, 4200) : ms);
 }
-window.crToast = (msg, ms, actions, kind) => toast(msg, ms, actions, kind);
+window.crToast = (msg, ms, actions, kind, hold) => toast(msg, ms, actions, kind, hold);
 SP.filmBrief = (slug, profile) => filmBrief(slug, profile ?? window.Profiles.NONE);   // a reference film's build brief, for a plug-in (core.js)  // for imports.js, assets.js, styles.js (window.toast is the #toast element)
 // for profiles.js: the app's menus, copying, and a scene by its key with its thumbnail
 Object.assign(window.CR, { menu: (...a) => menu(...a), copy: (...a) => copy(...a), scene: (k) => BY_KEY[k], scenes: () => SCENES,
@@ -1265,10 +1309,8 @@ function barButtons(head) {
     head.append(h(`<button class="lb-btn ${sortNow() !== defaultSort() ? "is-active" : ""}" id="sort-btn" title="Sort: ${esc(sortName.toLowerCase())}${scenes ? ". Also the grid or the list, and the card size" : ""}">${icon("arrow-up-down")}Sort</button>`));
     $("#sort-btn", head).onclick = (e) => sortMenu(e.currentTarget);
   }
-  if (!ui.coll) {
-    head.append(h(`<button class="lb-btn" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`));
-    $("#add-ref", head).onclick = () => (window.Imports ? window.Imports.open() : pickFiles());
-  }
+  head.append(h(`<button class="lb-btn" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`));
+  $("#add-ref", head).onclick = () => (window.Imports ? window.Imports.open() : pickFiles());
   window.Imports?.refresh?.();  // its running-jobs badge
 }
 /* what is chosen, under the heading: click one to take it off */
@@ -1306,9 +1348,9 @@ function renderScenes() {
   const nf = filterCount();
   const coll = ui.coll ? state.collections[ui.coll] : null;
   const head = h(`<div class="view-head lh">${ui.coll
-      ? `<h1><a class="crumb" href="${esc(libLink("scenes"))}">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="lb-icon" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
+      ? `<h1><a class="crumb" href="${esc(libLink("scenes"))}">Library</a><span class="sep">/</span><span class="nm" title="${esc(ui.coll)}">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="lb-icon" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
       : `<h1>Library</h1>`}<span class="spacer"></span>
-    <label class="vsearch lb-q" title="Search the scenes' words, their films and how they move">${icon("search")}<input id="lib-q" type="search" placeholder="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" spellcheck="false" autocomplete="off" aria-label="Search the library" value="${esc(ui.q)}"></label></div>`);
+    <label class="vsearch lb-q" title="Search the scenes' words, their films and how they move">${icon("search")}<input id="lib-q" type="search" placeholder="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" spellcheck="false" autocomplete="off" aria-label="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" value="${esc(ui.q)}"></label></div>`);
   main.append(head);
   barButtons(head);
   const q = $("#lib-q", head);
@@ -2306,6 +2348,18 @@ function collect(name, key, t) {
   localStorage.setItem("cr.coll", name);
   toast(`Saved to ${name}`, 2400, [{ label: "Open", run: () => (location.hash = collHash(name)) }]);
   afterCollect(key);
+}
+/** Something just added, into a collection as well: once, and only while that collection is there (a rename or a delete
+    while it came in never brings the old one back). False when it isn't in it after all. */
+async function joinCollection(name, key) {
+  const c = state.collections[name]; if (!c) return false;
+  if (c.items.some((x) => x.key === key && x.t == null)) return true;
+  const it = { uid: uid(), key, at: nowIso() };
+  c.items.push(it); c.updated = it.at;
+  const ok = !!(await send([{ op: "collection.add", name, key, uid: it.uid }])), now = state.collections[name];
+  if (!ok && now) now.items = now.items.filter((x) => x.uid !== it.uid);
+  paintCollections();
+  return ok;
 }
 function uncollect(name, key) {
   const c = state.collections[name]; if (!c) return;

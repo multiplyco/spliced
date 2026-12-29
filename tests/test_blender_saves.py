@@ -18,17 +18,20 @@ def output(directory, file_name="", *items, name="File Output"):
     return node("CompositorNodeOutputFile", name, directory=directory, file_name=file_name, file_output_items=[O(name=i) for i in items])
 def output4(base_path, *paths, kind="PNG", name="File Output"):
     return node("CompositorNodeOutputFile", name, base_path=base_path, file_slots=[O(path=p) for p in paths], format=O(file_format=kind))
-def cache(**k): return O(**{"use_disk_cache": False, "use_external": False, "filepath": "", **k})
+def cache(**k): return O(**{"use_disk_cache": False, "use_external": False, "filepath": "", "name": "", **k})
 def mod(kind, **k): return O(type=kind, name="Mod", **k)
 def bake(**k): return O(**{"bake_target": "INHERIT", "use_custom_path": False, "directory": "", **k})
 def thing(*modifiers, particles=(), **k): return O(**{"name": "Cube", "library": None, "modifiers": list(modifiers), "particle_systems": list(particles), **k})
+def layer(mode="EDITOR", name="ViewLayer", *sets): return O(name=name, freestyle_settings=O(mode=mode, linesets=[O(name=n) for n in sets]))
+def osl(path, mode="EXTERNAL"): return node("ShaderNodeScript", "Script", mode=mode, filepath=path)
+def shader(*nodes): return O(name="Paint", bl_idname="ShaderNodeTree", library=None, nodes=list(nodes))
 rendered = []
 scene = O(name="Scene", library=None, rigidbody_world=None, frame_start=1, frame_end=3, objects=[], frame_set=lambda k: None, compositing_node_group=tree(
     node("CompositorNodeRLayers"), node("NodeGroupOutput")),
-    render=O(engine="BLENDER_EEVEE", filepath="", image_settings=O(file_format="PNG")))
+    view_layers=[layer()], render=O(use_freestyle=False, engine="BLENDER_EEVEE", filepath="", image_settings=O(file_format="PNG")))
 bpy = types.ModuleType("bpy")
 bpy.context = O(scene=scene)
-bpy.data = O(filepath=blend, scenes=[scene], node_groups=[], objects=[])
+bpy.data = O(filepath=blend, scenes=[scene], node_groups=[], objects=[], materials=[], worlds=[], lights=[], linestyles=[], cameras=[O(name='Lens', library=None)])
 bpy.app = O(version_string="5.3.0", handlers=O(render_pre=[], render_post=[]))
 bpy.utils = O(blend_paths=lambda absolute: [])
 bpy.ops = O(render=O(render=lambda **k: rendered.append(k)))
@@ -133,7 +136,7 @@ class BlenderSavesTest(unittest.TestCase):
         self.refuses(inner + "nodes(node('CompositorNodeGroup', node_tree=tree(node('CompositorNodeGroup', node_tree=g))))", '"Deep"')
         self.refuses(inner + "bpy.data.node_groups.append(g)", '"Deep"')
         self.refuses(inner + "nodes(node('AddOnGroup', node_tree=g))", '"Deep"')
-        self.refuses(inner + "bpy.data.scenes.append(O(name='Other', rigidbody_world=None, compositing_node_group=g))", '"Deep"')
+        self.refuses(inner + "bpy.data.scenes.append(O(name='Other', rigidbody_world=None, compositing_node_group=g, view_layers=[], render=scene.render))", '"Deep"')
         self.renders("g = tree(name='Loop'); g.nodes.append(node('CompositorNodeGroup', node_tree=g)); nodes(*g.nodes)")
         self.renders("bpy.data.node_groups.append(O(name='Rocks', bl_idname='GeometryNodeTree'))")
 
@@ -167,6 +170,58 @@ class BlenderSavesTest(unittest.TestCase):
         os.symlink(self.outside, os.path.join(self.project, "assets", "blendcache_hall"))
         self.refuses("bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache(use_disk_cache=True))))", "keeps its cache outside the project")
 
+    def test_a_caches_own_name(self):
+        for name in ("a/b", "../b", "a\\b"):
+            with self.subTest(name):
+                self.refuses(f"bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache(use_disk_cache=True, name={name!r}))))", "slash in its name")
+                self.refuses(f"bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache(use_external=True, filepath='//caches', name={name!r}))))", "slash in its name")
+        self.renders("bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache(use_disk_cache=True, name='Flag, take 2'))))")
+
+    def test_a_fluids_folder_holds_nothing_else(self):
+        put = "bpy.data.objects.append(thing(mod('FLUID', fluid_type='DOMAIN', domain_settings=O(cache_directory=%r))))"
+        for where in ("//.", "//../", self.project, "//../film"):
+            with self.subTest(where):
+                self.refuses(put % where, "a folder that holds other things")
+        fluid = os.path.join(self.project, "assets", "cache_fluid")
+        for n in ("config", "data", "guiding", "mesh", "noise", "particles", "script"):
+            os.makedirs(os.path.join(fluid, n))
+        self.renders(put % "//cache_fluid")
+        with open(os.path.join(fluid, "notes.txt"), "w") as f:
+            f.write("somebody's")
+        self.refuses(put % "//cache_fluid", "a folder that holds other things")
+
+    def test_an_osl_script_in_a_file(self):
+        for where in ("bpy.data.materials.append(O(name='Paint', library=None, node_tree=shader(S)))", "bpy.data.worlds.append(O(name='Sky', library=None, node_tree=shader(S)))",
+                      "bpy.data.lights.append(O(name='Sun', library=None, node_tree=shader(S)))", "bpy.data.linestyles.append(O(name='Line', library=None, node_tree=shader(S)))",
+                      "bpy.data.node_groups.append(shader(S))"):
+            with self.subTest(where):
+                self.refuses("S = osl(outside + '/paint.osl'); " + where, "OSL script outside the project")
+                self.refuses("S = osl('//../../paint.osl'); " + where, "OSL script outside the project")
+                self.renders("S = osl('//paint.osl'); " + where)
+                self.renders("S = osl(outside + '/paint.osl', 'INTERNAL'); " + where)
+        camera = "bpy.data.cameras.append(O(name='Fisheye', library=None, custom_mode=%r, custom_filepath=%s))"
+        self.refuses(camera % ("EXTERNAL", "outside + '/lens.osl'"), 'the camera "Fisheye" uses an OSL script outside the project')
+        self.renders(camera % ("EXTERNAL", "'//lens.osl'"))
+        self.renders(camera % ("INTERNAL", "''"))
+        self.renders("bpy.data.materials.append(O(name='Plain', library=None, node_tree=None))")
+
+    @unittest.skipIf(os.name == "nt", "links as a Mac and Linux have them")
+    def test_what_is_made_of_an_osl_script_stays_in_the_project_too(self):
+        for n in ("paint.oso", "ink.osl"):
+            os.symlink(os.path.join(self.outside, n), os.path.join(self.project, "assets", n))
+        self.refuses("bpy.data.materials.append(O(name='Ink', library=None, node_tree=shader(osl('//ink.osl'))))", "OSL script outside the project")
+        self.refuses("bpy.data.materials.append(O(name='Paint', library=None, node_tree=shader(osl('//paint.osl'))))", "OSL script outside the project")
+
+    def test_freestyle(self):
+        on = "scene.render.use_freestyle = True; "
+        self.renders("scene.view_layers = [layer('SCRIPT')]")   # (off)
+        self.renders(on + "scene.view_layers = [layer('EDITOR', \"Ink's\", 'Outer lines')]")
+        self.refuses(on + "scene.view_layers = [layer(), layer('SCRIPT', 'Ink')]", "Freestyle's Python scripting mode isn't rendered; use the Parameter Editor", '"Ink"')
+        self.refuses(on + "scene.view_layers = [layer('EDITOR', 'In' + chr(92) + 'k')]", "a backslash in its name")
+        self.refuses(on + "scene.view_layers = [layer('EDITOR', 'Ink', 'Outer', 'li' + chr(92) + 'nes')]", "a backslash in its name")
+        self.refuses("bpy.data.scenes.append(O(name='Other', rigidbody_world=None, compositing_node_group=None, render=O(use_freestyle=True), "
+                     "view_layers=[layer('SCRIPT')]))", "use the Parameter Editor")
+
     def test_a_fluid_simulation(self):
         put = "bpy.data.objects.append(thing(mod('FLUID', fluid_type='DOMAIN', domain_settings=O(cache_directory=%s))))"
         self.renders(put % "'//cache_fluid'")
@@ -195,7 +250,15 @@ class BlenderSavesTest(unittest.TestCase):
                        "bpy.data.objects.append(thing(mod('CLOTH', point_cache=O(use_disk_cache=False))))",
                        "bpy.data.objects.append(thing(mod('NODES')))",
                        "bpy.data.objects.append(thing(mod('NODES', bakes=[bake()])))",
-                       "bpy.data.objects.append(thing(mod('NODES', bake_target='CLOUD', bakes=[bake()])))",
+                       "bpy.data.objects.append(thing(mod('NODES', bake_target='CLOUD', bake_directory='//bakes', bakes=[bake()])))",
+                       "bpy.data.objects.append(thing(mod('NODES', bake_target='PACKED', bake_directory='//bakes', bakes=[bake(bake_target='CLOUD')])))",
+                       "c = cache(); del c.name; scene.rigidbody_world = O(point_cache=c)",
+                       "del scene.render.use_freestyle",
+                       "scene.render.use_freestyle = True; del scene.view_layers[0].freestyle_settings.mode",
+                       "scene.render.use_freestyle = True; del scene.view_layers[0].freestyle_settings.linesets",
+                       "del bpy.data.materials",
+                       "s = osl('//a.osl'); del s.mode; bpy.data.node_groups.append(shader(s))",
+                       "bpy.data.cameras.append(O(name='Lens', custom_filepath='//a.osl'))",
                        "bpy.data.objects.append(thing(mod('FLUID', fluid_type='DOMAIN', domain_settings=None)))",
                        "o = thing(); del o.particle_systems; bpy.data.objects.append(o)",
                        "del scene.rigidbody_world",

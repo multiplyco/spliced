@@ -49,7 +49,7 @@ Collections: gather scenes into mood boards
 2026-12-29
 *Before a Blender scene renders, Spliced looks at where its file would save things.*
 
-A `.blend` with a File Output node that saves outside the scene's own take, or with a simulation cache outside the project, is no longer rendered. Spliced says which node or object it is and what to change. A cache beside the `.blend` works as before.
+A `.blend` with a File Output node that saves outside the scene's own take, or with a simulation cache outside the project, is no longer rendered. Spliced says which node or object it is and what to change. A cache beside the `.blend` works as before. Freestyle's Python scripting mode isn't rendered; use the Parameter Editor.
 
 ## Add references from inside a collection
 2026-12-29

@@ -576,8 +576,8 @@ def may_reuse(path, info):
         try:
             got = fn(path, dict(info))
         except BaseException as e:  # noqa: BLE001  (SystemExit too: leaving isn't an answer)
-            if isinstance(e, KeyboardInterrupt):
-                raise
+            if isinstance(e, KeyboardInterrupt) and threading.current_thread() is threading.main_thread():
+                raise   # (the person stopped the command)
             left_out(name, f"may_reuse failed ({_say(e)})")
             got = ""
         if got is None or got is True:

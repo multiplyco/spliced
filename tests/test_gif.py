@@ -131,7 +131,7 @@ print(json.dumps(sent))""")
             return got
         return {"PYTHONPATH": lib, "PYTHONDONTWRITEBYTECODE": "1"}, said
 
-    NO = "This one was made for the Globex plan."
+    NO = "This render can't be used again here."
 
     def test_a_plug_in_lets_a_render_be_used(self):
         self.assertEqual(self.render("--scale", "1")[0], 0)
@@ -174,6 +174,26 @@ print(json.dumps(sent))""")
         with open(at, "rb") as f:
             self.assertEqual(f.read(), before)
         self.assertNotIn("shapes/tour-v1-wide-480p.gif", self.made())
+
+    def test_a_plug_in_that_changes_its_answer(self):
+        """Yes as the command starts and no a moment later: still the sentence, and nothing made."""
+        self.assertEqual(self.render("--scale", "1")[0], 0)
+        plug, heard = self.plug_in(f"return {self.NO!r} if sum(1 for _ in open({os.path.join(self.out, 'heard')!r})) > 1 else None")
+        code, said = self.render("--format", "gif", "--of", "tour-v1.mp4", **plug)
+        self.assertEqual((code, said.strip().splitlines()[-1], len(heard())), (1, self.NO, 2), said)
+        self.assertEqual((len(self.asked()), self.made()), (1, ["tour-v1.mp4"]))
+
+    def test_a_plug_in_that_is_stopped_in_a_request(self):
+        """A KeyboardInterrupt is the person's only in the main thread: in a request's it is a no, and the request is answered."""
+        got = self.ask("""import plugins, threading
+def stops(path, info): raise KeyboardInterrupt
+plugins.hooks = lambda attr: [("acme", stops)]
+got = []
+t = threading.Thread(target=lambda: got.append(plugins.may_reuse("x.mp4", {"file": "x.mp4"}))); t.start(); t.join()
+try: plugins.may_reuse("x.mp4", {"file": "x.mp4"})
+except KeyboardInterrupt: got.append("stopped")
+print(json.dumps(got))""")
+        self.assertEqual(got, ["Whether x.mp4 may be used as it is couldn't be told, so it wasn't.", "stopped"])
 
     def test_a_plug_in_is_asked_about_a_shape_too(self):
         self.assertEqual(self.render("--shape", "tall", "--scale", "1")[0], 0)

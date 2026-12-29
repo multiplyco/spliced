@@ -429,10 +429,10 @@ class Server(unittest.TestCase):
         try:
             self.assertEqual(told()["render"]["file"], "remotion/out/demo-v1.mp4")
             with open(no, "w") as f:
-                f.write("This one was made\nfor the Globex plan.")
+                f.write("This render can't be\nused again here.")
             self.assertEqual((told()["render"], told()["gif"]["video"]), (None, None))
             code, _, body = self.req("POST", "/api/productions/demo/render", {"format": "gif", "of": "demo-v1.mp4"})
-            self.assertEqual((code, json.loads(body)["error"]), (400, "This one was made for the Globex plan."))
+            self.assertEqual((code, json.loads(body)["error"]), (400, "This render can't be used again here."))
             self.assertFalse(os.path.isfile(os.path.join(self.root, "remotion", "out", "demo-v2.mp4")), "nothing was rendered")
         finally:
             if os.path.isfile(no):

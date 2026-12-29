@@ -18,7 +18,7 @@ def output(directory, file_name="", *items, name="File Output"):
     return node("CompositorNodeOutputFile", name, directory=directory, file_name=file_name, file_output_items=[O(name=i) for i in items])
 def output4(base_path, *paths, kind="PNG", name="File Output"):
     return node("CompositorNodeOutputFile", name, base_path=base_path, file_slots=[O(path=p) for p in paths], format=O(file_format=kind))
-def cache(**k): return O(**{"use_disk_cache": False, "use_external": False, "filepath": "", "name": "", **k})
+def cache(**k): return O(**{"use_disk_cache": False, "use_external": False, "filepath": "", "name": "", "point_caches": [], **k})
 def mod(kind, **k): return O(type=kind, name="Mod", **k)
 def bake(**k): return O(**{"bake_target": "INHERIT", "use_custom_path": False, "directory": "", **k})
 def thing(*modifiers, particles=(), **k): return O(**{"name": "Cube", "library": None, "modifiers": list(modifiers), "particle_systems": list(particles), **k})
@@ -158,11 +158,37 @@ class BlenderSavesTest(unittest.TestCase):
     def test_a_simulation_cache_in_a_place_that_cant_be_told(self):
         put = "bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache(%s))%s))"
         self.refuses(put % ("use_external=True", ""), "a place that can't be told")
-        self.refuses(put % ("use_disk_cache=True", ", library=O()"), "a place that can't be told")
-        self.renders(put % ("", ", library=O()"))   # (in memory)
         self.refuses(put % ("use_external=True, filepath='//caches/{blend_name}'", ""), "a place that can't be told")
         self.refuses("bpy.data.filepath = ''; " + put % ("use_disk_cache=True", ""), "a place that can't be told")
         self.refuses("project = ''; " + put % ("use_disk_cache=True", ""), "a place that can't be told")
+
+    def test_every_cache_in_the_list(self):
+        put = "bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache(point_caches=[cache(), cache(%s)]))))"
+        self.renders(put % "use_disk_cache=True, name='Take 2'")
+        self.refuses(put % "filepath=outside", "keeps its cache outside the project")
+        self.refuses(put % "name='a/b'", "slash in its name")
+
+    def test_the_cache_of_a_linked_object(self):
+        put = "bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache(%s)), library=O(filepath=%s)))"
+        inside, away = ("'//../library/flags.blend'", "project + '/library/flags.blend'"), ("outside + '/flags.blend'", "'//../../outside/flags.blend'")
+        for how in ("", "use_disk_cache=True", "filepath='//caches'", "use_external=True, filepath='//caches'"):
+            with self.subTest(how):
+                for library in inside:
+                    self.renders(put % (how, library))
+                for library in away:
+                    self.refuses(put % (how, library), 'the object "Cube" keeps its cache outside the project', "bring the .blend it is linked from into the project")
+        self.refuses(put % ("use_external=True, filepath='//../caches'", "'//../flags.blend'"), "keeps its cache outside the project")   # (beside this .blend it is in)
+        self.refuses(put % ("use_external=True, filepath='//../caches'", "project + '/library/deep/flags.blend'") + "; bpy.data.filepath = project + '/hall.blend'",
+                     "keeps its cache outside the project")   # (and beside the library it is)
+        self.refuses(put % ("use_external=True, filepath=outside", inside[0]), "keeps its cache outside the project")
+        for library in ("''", "'//{blend_name}.blend'"):
+            self.refuses(put % ("", library), "a place that can't be told")
+
+    @unittest.skipIf(os.name == "nt", "links as a Mac and Linux have them")
+    def test_a_link_beside_a_library_doesnt_lead_a_cache_out(self):
+        os.makedirs(os.path.join(self.project, "library"))
+        os.symlink(self.outside, os.path.join(self.project, "library", "blendcache_flags"))
+        self.refuses("bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache()), library=O(filepath='//../library/flags.blend')))", "keeps its cache outside the project")
 
     @unittest.skipIf(os.name == "nt", "links as a Mac and Linux have them")
     def test_a_link_in_the_project_doesnt_lead_a_cache_out(self):
@@ -257,10 +283,12 @@ class BlenderSavesTest(unittest.TestCase):
                        "nodes(node('CompositorNodeGroup'))",
                        "bpy.data.objects.append(thing(mod('CLOTH')))",
                        "bpy.data.objects.append(thing(mod('CLOTH', point_cache=O(use_disk_cache=False))))",
+                       "bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache()), library=O()))",
                        "bpy.data.objects.append(thing(mod('NODES')))",
                        "bpy.data.objects.append(thing(mod('NODES', bakes=[bake()])))",
                        "bpy.data.objects.append(thing(mod('NODES', bake_target='CLOUD', bake_directory='//bakes', bakes=[bake()])))",
                        "bpy.data.objects.append(thing(mod('NODES', bake_target='PACKED', bake_directory='//bakes', bakes=[bake(bake_target='CLOUD')])))",
+                       "c = cache(); del c.point_caches; scene.rigidbody_world = O(point_cache=c)",
                        "c = cache(); del c.name; scene.rigidbody_world = O(point_cache=c)",
                        "del scene.render.use_freestyle",
                        "scene.render.use_freestyle = True; del scene.view_layers[0].freestyle_settings.mode",

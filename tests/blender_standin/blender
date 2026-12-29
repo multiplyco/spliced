@@ -3,12 +3,14 @@
 It takes the arguments Spliced's render.py takes after "--", lists the .blend as its one linked file, and writes a
 small PNG for each frame that isn't there yet, STANDIN_SPF seconds apart. STANDIN_STOP_AT=N stops it (exit 1) once
 frame N is written, the way a render that was stopped would; STANDIN_CUT_LAST leaves that last frame cut off. STANDIN_ARGS=<file>
-is where it writes down the arguments it was given."""
+is where it writes down the arguments it was given, STANDIN_CWD=<file> the folder it was started in."""
 import json, os, struct, sys, time, zlib
 
 argv = sys.argv
 if os.environ.get("STANDIN_ARGS"):
     json.dump(argv[1:], open(os.environ["STANDIN_ARGS"], "w"))
+if os.environ.get("STANDIN_CWD"):
+    open(os.environ["STANDIN_CWD"], "w").write(os.getcwd())
 blend = next(a for a in argv if a.endswith(".blend"))
 rest = argv[argv.index("--") + 1:]
 arg = lambda n, d=None: rest[rest.index(n) + 1] if n in rest else d

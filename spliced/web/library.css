@@ -269,10 +269,13 @@ body.detail-open .view-head.lh { gap: 4px; }
 body.detail-open #sort-btn { font-size: 0; gap: 0; }
 body.detail-open .view-head.lh:has(#add-ref) .spacer { min-width: 0; }
 body.detail-open .view-head.lh:has(#add-ref) .lb-q { min-width: 84px; }
-/* a collection: its name gives way before its controls do, and beside an open scene the way back is the sidebar's */
+/* a collection: the search takes only what its name leaves, then the name gives way, never the controls. Beside an open
+   scene, and in a narrow window, the way back is the sidebar's */
 #main[data-view="scenes"] .view-head.lh h1:has(.crumb) { display: flex; align-items: baseline; min-width: 0; }
 #main[data-view="scenes"] .view-head.lh h1 .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#main[data-view="scenes"] .view-head.lh h1:has(.crumb) ~ .lb-q { flex-shrink: 50; }
+#main[data-view="scenes"] .view-head.lh h1:has(.crumb) ~ .lb-q { flex: 1000 1 0; width: auto; max-width: 280px; }
+body.detail-open #main[data-view="scenes"] .view-head.lh h1:has(.crumb) ~ .lb-q { max-width: 190px; }
+body.detail-open #main[data-view="scenes"] .view-head.lh h1:has(.crumb) ~ :is(#filter-btn, #sort-btn) { width: 28px; padding: 0; }
 #main[data-view="scenes"] .view-head.lh h1:has(.crumb) ~ :is(.lb-btn, .lb-icon) { flex: none; }
 body.detail-open #main[data-view="scenes"] .view-head.lh h1 :is(.crumb, .sep) { display: none; }
 .lb-active { margin: 16px 0 0; gap: 6px; }
@@ -293,6 +296,7 @@ html:not(.dark) .lb-active .fchip { background: var(--splice-bg-surface); }
 #main[data-view="styles"] .st-index { margin-top: 8px; }
 #main[data-view="styles"] .prose { margin-top: 20px; }
 /* a narrow window: the row gives up its air before anything goes past the edge */
+@media (max-width: 1000px) { #main[data-view="scenes"] .view-head.lh:has(h1 .crumb) :is(.crumb, .sep, .meta) { display: none; } }
 @media (max-width: 1000px) { .view-head.lh:has(#add-ref) .spacer { min-width: 0; } .view-head.lh:has(#add-ref) .lb-q { min-width: 84px; } }
 /* the Filter popover: Show, Media, Steal-worthy, then every tag; a long tag group shows its most used values first */
 .lib-fpop .lb-chip.more { box-shadow: none; color: var(--lb-text-3); }

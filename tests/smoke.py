@@ -5601,6 +5601,8 @@ def added_in_a_collection(page):
         says(want)
         box = page.evaluate("() => { const r = document.querySelector('#toast').getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, innerWidth, innerHeight] }")
         check(f"{n} film{'s' if n > 1 else ''} from a collection: to the Library, said inside a window 900 wide", said()[0] == want and box[0] >= 0 and box[1] <= box[4] and box[3] <= box[5], f"{said()} {box}")
+        over = page.evaluate("() => { const t = document.querySelector('#toast'), r = t.getBoundingClientRect(), was = t.style.pointerEvents; t.style.pointerEvents = 'auto'; const at = [0.1, 0.5, 0.9].map(x => t.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2))); t.style.pointerEvents = was; return [!!document.querySelector('.imp-sheet'), ...at] }")
+        check("and can be read: it is over the Add references sheet, not behind it", over == [True] * 4, str(over))
         page.click(".imp-sheet [data-a='x']")
         page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
     check("and the import is never told of the collection", len(sent) == 2 and all("Soft" not in json.dumps(s) for s in sent) and keys() == had, str(sent))
@@ -5632,8 +5634,10 @@ def added_in_a_collection(page):
                 page.evaluate("() => { location.hash = '#/scene/demo-one/s01' }")
                 page.wait_for_timeout(700)
             got = page.evaluate("""() => { const m = document.querySelector('#main'), e = m.getBoundingClientRect().right, all = [...document.querySelectorAll('#main .view-head > :is(.vsearch, .lb-btn, .lb-icon)')].map(x => x.getBoundingClientRect());
-                return [document.body.classList.contains('detail-open'), all.length, m.scrollWidth - m.clientWidth, all.every((r, i) => r.width >= 24 && r.right <= e && (!i || r.left >= all[i - 1].right)), Math.round(document.querySelector('#main h1 .nm').getBoundingClientRect().width)] }""")
-            check(f"{'a long' if name == long else 'a'} collection's whole bar is in sight at {w}{' beside an open scene' if scene else ''}", got[:4] == [scene, 5, 0, True] and got[4] >= 60, str(got))
+                return [document.body.classList.contains('detail-open'), all.length, m.scrollWidth - m.clientWidth, all.every((r, i) => r.width >= 24 && r.right <= e && (!i || r.left >= all[i - 1].right)), Math.round(document.querySelector('#main h1 .nm').getBoundingClientRect().width),
+                    Math.max(...[...document.querySelectorAll('#main .view-head > *')].map(x => x.getBoundingClientRect().right)) <= e, (n => n.scrollWidth <= n.clientWidth)(document.querySelector('#main h1 .nm'))] }""")
+            check(f"{'a long' if name == long else 'a'} collection's whole bar is in sight at {w}{' beside an open scene' if scene else ''}", got[:4] == [scene, 5, 0, True] and got[4] >= 80 and got[5], str(got))
+            if name == C and not scene: check(f"and at {w} a short name is whole", got[6], str(got))
             check("and its whole name is a hover away", page.evaluate("() => { const e = document.querySelector('#main h1 .nm'); return e.title || e.dataset.tip || e.getAttribute('aria-label') }") == name, name)
             if scene:
                 page.keyboard.press("Escape")

@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+The Library's bar is on every view
 Add files to Assets without picking a film
 Spliced asks you before your AI gets more freedom
 Export a film as a GIF
@@ -42,6 +43,12 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## The Library's bar is on every view
+2026-12-29
+*Films, Moves, Styles and Moments keep the Library's bar: search, filter, sort and Add reference.*
+
+**Films**, **Moves** and **Moments** can now be filtered and sorted like the Library, with the same **Filter** and **Sort** buttons: a filter keeps the films, moves or moments with a scene that matches. Moments has a search. **Add reference** is on all of them, and on **Styles**. What you search for, filter by and sort by goes along as you click from one view to the next in the sidebar.
 
 ## Add files to Assets without picking a film
 2026-12-29

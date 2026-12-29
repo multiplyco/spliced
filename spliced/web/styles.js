@@ -212,21 +212,23 @@ function section(sec) {
 
 /* ---------- the page ---------- */
 let io = null, unscroll = null;
-function render(main) {
+function render(main, bar) {
   stop();
   const st = L.styles;
   main.innerHTML = "";
-  const head = h(`<div class="view-head"><h1>Styles</h1><span class="meta">The looks, moves and structures across the library, with the scenes that show them</span><span class="spacer"></span></div>`);
+  const head = h(`<div class="view-head lh"><h1>Styles</h1><span class="spacer"></span></div>`);
+  const sub = h(`<div class="lib-sub"><span class="meta">The looks, moves and structures across the library, with the scenes that show them</span></div>`);
   const who = SP.who({ kind: "styles", id: "", where: "page" });   // (a plug-in's, core.js)
   if (who) head.querySelector(".spacer").before(who);
-  main.append(head);
-  if (!st || !st.sections?.length) { const p = h(`<div class="prose"></div>`); p.append(SP.prose(L.styles_html)); main.append(p); return; }
+  main.append(head, sub, bar.off());
+  bar.buttons(head);   // (the Library's own bar, app.js)
+  if (!st || !st.sections?.length) { const p = h(`<div class="prose"></div>`); p.append(SP.prose(L.styles_html)); main.append(p); bar.search(head, "styles", { placeholder: "Search styles", cards: ".prose > *" }); return; }
   const nav = h(`<nav class="st-index">${st.sections.map((s) => `<button data-id="${esc(s.id)}">${esc(s.title)}</button>`).join("")}</nav>`);
   main.append(nav);
   nav.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.id)));
   for (const sec of st.sections) main.append(section(sec));
-  const smeta = head.querySelector(".meta"), swas = smeta.textContent;
-  ViewSearch.attach(head, "styles", { placeholder: "Search styles", cards: ".st-look, .st-move, .st-struct, .st-tier", sections: ".st-sec",
+  const smeta = sub.querySelector(".meta"), swas = smeta.textContent;
+  bar.search(head, "styles", { placeholder: "Search styles", cards: ".st-look, .st-move, .st-struct, .st-tier", sections: ".st-sec",
     count: (n, total, q) => (smeta.textContent = q ? `${n} of ${total} looks, moves and structures` : swas) });
   main.append(h(`<p class="st-foot">From <code>library/STYLES.md</code>: edit it there and run <code>${SP.cmd("library")}</code>. Hover a scene to play it, click to open it.</p>`));
   // the index casts a line only once it's stuck to the top
@@ -234,7 +236,9 @@ function render(main) {
   const onScroll = () => nav.classList.toggle("stuck", main.scrollTop > navTop - 30);
   main.addEventListener("scroll", onScroll, { passive: true }); onScroll();
   unscroll = () => main.removeEventListener("scroll", onScroll);
-  // the index follows the scroll
+  // the index follows the scroll. It starts on the first section, which can sit below the band that is watched: a short
+  // window, or a line more under the heading
+  nav.querySelector("button")?.classList.add("on");
   io = new IntersectionObserver((ents) => {
     for (const en of ents) if (en.isIntersecting) nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === en.target.dataset.id));
   }, { root: main, rootMargin: "-20% 0px -70% 0px" });
@@ -246,7 +250,8 @@ function go(id, smooth = true) {
   const sec = document.getElementById(`st-${id}`), main = document.getElementById("main"); if (!sec || !main) return;
   const nav = $(".st-index", main);
   main.scrollTo({ top: sec.offsetTop - (nav ? nav.offsetHeight + 16 : 0) - main.offsetTop, behavior: smooth ? "smooth" : "auto" });
-  history.replaceState(null, "", `#/styles?s=${id}`);
+  const p = new URLSearchParams(location.hash.split("?")[1] || ""); p.set("s", id);   // (beside the search and the filters it carries)
+  history.replaceState(null, "", `#/styles?${p}`);
 }
 function stop() { stopLive(); if (io) { io.disconnect(); io = null; } if (unscroll) { unscroll(); unscroll = null; } }
 for (const s of (L.styles?.sections || [])) window.CR?.command({ id: `st.${s.id}`, title: `Styles: ${s.title}`, group: "Go to", run: () => { location.hash = `#/styles?s=${s.id}`; } });

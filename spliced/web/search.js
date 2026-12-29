@@ -7,7 +7,8 @@
 
    What a card is matched on: its data-search if it has one, else opts.text(el), else the words on it. Every word
    typed has to be in there. The bar keeps what was typed while the view draws itself again, empties when you go
-   somewhere else, and takes its start from the address (#/moves?q=whip), which is how the global search hands over. */
+   somewhere else, and takes its start from the address (#/moves?q=whip), which is how the global search hands over.
+   The Library's views share one search instead: app.js keeps it, hands it in (q) and hears what is typed (onInput). */
 window.ViewSearch = (() => {
 "use strict";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -34,12 +35,15 @@ const words = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
  *   sections      selector of groups to hide when none of their cards is left
  *   count(shown, total, q)   tell the view how many are left (to update its "34 films")
  *   after(root, q)           anything else the view wants done once the cards are filtered
+ *   q, onInput(q)            the search is kept by the caller: what it is now, and told of every change
+ *   cls                      a class for the bar
  */
 function attach(head, key, opts) {
   const root = opts.root || head.parentNode;
-  const hq = hashQ();
+  const hq = "q" in opts ? null : hashQ();
+  if ("q" in opts && (typed[key] || "").trim() !== opts.q) typed[key] = opts.q;
   if (hq != null && hq !== fromHash[key]) { fromHash[key] = hq; typed[key] = hq; }
-  const bar = h(`<label class="vsearch">${window.icon("search")}<input type="search" spellcheck="false" autocomplete="off" placeholder="${esc(opts.placeholder || "Search")}" aria-label="${esc(opts.placeholder || "Search")}">
+  const bar = h(`<label class="vsearch ${opts.cls || ""}">${window.icon("search")}<input type="search" spellcheck="false" autocomplete="off" placeholder="${esc(opts.placeholder || "Search")}" aria-label="${esc(opts.placeholder || "Search")}">
     <button type="button" class="vs-x" title="Clear the search (Esc)" hidden>${window.icon("x")}</button></label>`);
   const inp = bar.querySelector("input"), x = bar.querySelector(".vs-x");
   inp.value = typed[key] || "";
@@ -68,9 +72,9 @@ function attach(head, key, opts) {
     opts.count?.(shown, cards.length, q);
     opts.after?.(root, q);
   }
-  function set(v) { typed[key] = v; inp.value = v; apply(); }
+  function set(v) { typed[key] = v; inp.value = v; opts.onInput?.(v); apply(); }
   let t;
-  inp.addEventListener("input", () => { typed[key] = inp.value; clearTimeout(t); t = setTimeout(apply, 60); });
+  inp.addEventListener("input", () => { typed[key] = inp.value; opts.onInput?.(inp.value); clearTimeout(t); t = setTimeout(apply, 60); });
   inp.addEventListener("focus", () => (focusKey = key));
   inp.addEventListener("blur", () => { if (focusKey === key) focusKey = null; });
   inp.addEventListener("keydown", (e) => {

@@ -3747,7 +3747,7 @@ def the_app(browser, tmp, env):
         page.fill(".view-head .vsearch input", typed)
         page.wait_for_timeout(350)
         return page.evaluate("""c => ({ shown: [...document.querySelectorAll(c)].filter(e => !e.classList.contains('vs-hide') && e.offsetParent).length, all: document.querySelectorAll(c).length,
-                    meta: document.querySelector('.view-head .meta')?.innerText || '', none: !!document.querySelector('.vs-none'), hash: location.hash, focused: document.activeElement?.closest('.vsearch') != null })""", cards)
+                    meta: document.querySelector('#main .lib-sub .meta, #main .view-head .meta')?.innerText || '', none: !!document.querySelector('.vs-none'), hash: location.hash, focused: document.activeElement?.closest('.vsearch') != null })""", cards)
     for view, typed, cards, want_shown, want_all, says in (("#/films", "explainer", ".films .film", 1, 2, "1 of 2 films"), ("#/films", "sharpen", ".films .film", 1, 2, "1 of 2"),
                                                       ("#/moves", "whip", ".moves .move", 1, 2, "1 of 2 named"),
                                                       ("#/film/demo-two", "logo", ".grid > .card", 1, 3, "1 of 3 scenes"), ("#/styles", "dark", ".st-look, .st-move, .st-struct, .st-tier", 1, None, "1 of"),
@@ -3897,7 +3897,7 @@ def the_app(browser, tmp, env):
     page.fill("#lib-q", "")
     page.wait_for_selector(".grid.lib .card", timeout=3000)
     r = bar("#/films", "bfkn zzz", ".films .film")   # letters that are single-key shortcuts elsewhere: here they are just typing
-    check("a search with no match says so, and typing in it is only typing", r["shown"] == 0 and r["none"] and r["hash"] == "#/films", str(r))
+    check("a search with no match says so, and typing in it is only typing", r["shown"] == 0 and r["none"] and r["hash"] == "#/films?q=bfkn+zzz", str(r))
     page.evaluate("h => { location.hash = h }", "#/moves")
     page.wait_for_selector(".moves .move", timeout=5000)
     page.evaluate("h => { location.hash = h }", "#/films")
@@ -5308,6 +5308,178 @@ def a_long_library(browser, tmp, env):
         log3.close()
 
 
+def the_library_bar(browser, tmp, env):
+    root = os.path.join(tmp, "bar")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    port = free_port()
+    base = f"http://localhost:{port}"
+    log = open(os.path.join(tmp, "bar.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    try:
+        for _ in range(300):
+            try:
+                get(base + "/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(base + "/app/#/scenes")
+        page.wait_for_selector("#main .card", timeout=30000)
+        the_bar_itself(page)
+        what_was_added_is_said(page)
+        check("the Library's bar raises no error", not errs, str(errs[:3]))
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
+def the_bar_itself(page):
+    # every view of the Library has its bar: the same controls in the same order, less what a view has no use for (SPL-702)
+    lib = lambda: page.evaluate("""() => ({ bar: [...document.querySelectorAll('#main .view-head > .vsearch, #main .view-head > .lb-btn')].map(e => e.id || 'search').map(x => x === 'lib-q' ? 'search' : x),
+        q: document.querySelector('#main .vsearch input')?.value, on: !!document.querySelector('#filter-btn')?.innerText.includes('on'), chips: document.querySelectorAll('.lb-active .fchip').length,
+        off: document.querySelector('#main .lib-off span')?.innerText || '', none: document.querySelector('#main .empty')?.innerText || '', hash: location.hash,
+        films: [...document.querySelectorAll('.films .film')].map(e => e.dataset.slug), moves: document.querySelectorAll('.moves .move').length })""")
+    def to(view, link=None):   # by its address, or by the sidebar's link, which carries what is chosen
+        if link: page.evaluate("s => document.querySelector(s).click()", link)
+        else: page.evaluate("h => { location.hash = h }", "#/" + view)
+        page.wait_for_function("v => document.querySelector('#main').dataset.view === v", arg=view, timeout=8000)
+        page.wait_for_timeout(200)
+        return lib()
+    nav = lambda v: to(v, f'#views a[data-view="{v}"]')
+    whole = ["search", "filter-btn", "sort-btn", "add-ref"]
+    for v, want in (("scenes", whole), ("films", whole), ("moves", whole), ("moments", whole), ("styles", ["search", "add-ref"])):
+        got = to(v)
+        check(f"#/{v} has the Library's bar", got["bar"] == want, str(got["bar"]))
+    to("films")
+    page.keyboard.press("f")
+    page.wait_for_selector(".lib-fpop .lb-chip[data-f='world']", timeout=3000)
+    pop = page.evaluate("() => ({ media: document.querySelectorAll('.lib-fpop [data-f=media]').length, mine: document.querySelectorAll('.lib-fpop [data-show=mine]').length, tip: document.querySelector('.lib-fpop [data-v=\"white-stage\"]')?.title || '' })")
+    check("F opens the Filter in Films, which counts films and leaves out what films have no use for", pop["media"] == 0 and pop["mine"] == 0 and "1 film." in pop["tip"], str(pop))
+    page.click(".lib-fpop .lb-chip[data-v='white-stage']")
+    page.wait_for_timeout(300)
+    got = lib()
+    check("a tag leaves the films with a scene that has it", got["films"] == ["demo-one"] and got["on"] and got["chips"] == 1 and got["hash"] == "#/films?world=white-stage", str(got))
+    page.keyboard.press("Escape")
+    got = nav("moves")
+    check("the filter goes along to Moves", got["on"] and got["chips"] == 1 and got["moves"] == 1 and "world=white-stage" in got["hash"], str(got))
+    got = nav("styles")
+    check("Styles says the filter doesn't apply there", got["off"] == "Your filter doesn't apply to Styles." and not got["chips"], str(got))
+    was = page.viewport_size
+    page.set_viewport_size({"width": 1100, "height": 500})   # short, so the first section starts low in it
+    to("scenes"); page.evaluate("() => { location.hash = '#/styles?world=white-stage' }")
+    page.wait_for_selector("#main .lib-off", timeout=5000)
+    page.wait_for_timeout(400)
+    marked = "() => [...document.querySelectorAll('.st-index button')].map(b => b.classList.contains('on'))"
+    first = page.evaluate(marked)
+    check("Styles' index marks the first section with that line above it", first[0] and first.count(True) == 1, str(first))
+    page.evaluate("() => { const m = document.querySelector('#main'); m.scrollTop = document.querySelectorAll('.st-sec')[1].offsetTop - m.clientHeight * 0.25 }")
+    page.wait_for_timeout(400)
+    second = page.evaluate(marked)
+    check("and still follows the scroll", second[1] and second.count(True) == 1, str(second))
+    page.set_viewport_size(was)
+    got = nav("scenes")
+    check("and it is still on in the Library", got["on"] and got["chips"] == 1, str(got))
+    page.fill("#lib-q", "sharpens")
+    page.wait_for_timeout(400)
+    got = nav("films")
+    check("the search goes along too, and shows in the bar", got["q"] == "sharpens" and "q=sharpens" in got["hash"], str(got))
+    got = nav("films")
+    check("a click on the view you are on shows everything again", got["q"] == "" and not got["on"] and len(got["films"]) == 2, str(got))
+    page.evaluate("() => { location.hash = '#/films?world=nowhere' }")
+    page.wait_for_selector("#main .empty .vs-clear", timeout=5000)
+    got = lib()
+    check("a view the filter empties says so", " ".join(got["none"].split()).startswith("No film matches. Clear a filter or search for something broader.") and got["chips"] == 1, str(got))
+    page.click("#main .empty .vs-clear")
+    page.wait_for_timeout(250)
+    got = lib()
+    check("and Clear all brings everything back", len(got["films"]) == 2 and not got["on"] and got["hash"] == "#/films", str(got))
+    page.click("#sort-btn")
+    page.wait_for_selector(".menu.lb-sort", timeout=3000)
+    sorts = page.evaluate("() => [[...document.querySelectorAll('.menu.lb-sort button .lbl')].map(e => e.innerText), !!document.querySelector('#lib-view')]")
+    check("Films sorts by what films have", sorts == [["By category", "Newest first", "Oldest first", "Shortest", "Longest"], False], str(sorts))
+    page.click(".menu.lb-sort button[data-v='long']")
+    page.wait_for_timeout(250)
+    check("longest first", page.evaluate("() => { const d = [...document.querySelectorAll('.films .film')].map(e => LIBRARY.films.find(f => f.slug === e.dataset.slug).duration); return d.length === 2 && d[0] >= d[1] && location.hash === '#/films?sort=long' }"), str(lib()))
+    to("studio")
+    check("outside the Library its links are plain again", page.evaluate("() => document.querySelector('#views a[data-view=films]').getAttribute('href')") == "#/films", "")
+    was = page.viewport_size
+    for w in (1100, 900):
+        page.set_viewport_size({"width": w, "height": was["height"]})
+        for v in ("scenes", "films", "moves", "styles", "moments"):
+            to(v)
+            page.evaluate("() => document.querySelector('#filter-btn')?.append(' · on')")   # its longest
+            fits = page.evaluate("() => { const m = document.querySelector('#main'); return [m.scrollWidth - m.clientWidth, Math.max(...[...document.querySelectorAll('#main .view-head > *')].map(e => e.getBoundingClientRect().right)), innerWidth] }")
+            check(f"#/{v}: the bar is inside a window {w} wide", fits[0] == 0 and fits[1] <= fits[2], str(fits))
+    page.set_viewport_size({"width": 1100, "height": was["height"]})
+    for v in ("scenes", "films", "moves", "styles", "moments"):   # beside an open scene
+        to(v)
+        page.evaluate("() => { location.hash = '#/scene/demo-one/s01' }")
+        page.wait_for_timeout(700)
+        fits = page.evaluate("() => { const m = document.querySelector('#main'); return [m.dataset.view, document.body.classList.contains('detail-open'), m.scrollWidth - m.clientWidth, Math.max(...[...document.querySelectorAll('#main .view-head > *')].map(e => e.getBoundingClientRect().right)), m.getBoundingClientRect().right] }")
+        check(f"#/{v}: the bar is inside its side of a window with a scene open", fits[:2] == [v, True] and fits[2] == 0 and fits[3] <= fits[4], str(fits))
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+    page.set_viewport_size(was)
+    # what is carried is kept by the Library's own links too, and Styles keeps the section its address points at
+    page.evaluate("() => fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ by: 'browser', client: 'smoke', ops: [{ op: 'collection.add', name: 'Soft looks', key: 'demo-one/s01', uid: 'a1b2c3' }] }) }).then(r => r.status)")
+    page.wait_for_selector('#nav-colls a[data-coll="Soft looks"]', state="attached", timeout=5000)
+    to("films"); page.evaluate("() => { location.hash = '#/films?q=sharpen' }"); page.wait_for_timeout(200)
+    page.evaluate("() => document.querySelector('#nav-colls a[data-coll=\"Soft looks\"]').click()")
+    page.wait_for_selector("#main h1 .crumb", timeout=5000)
+    check("a collection is opened with the search, and its way back keeps it", page.evaluate("() => [location.hash, document.querySelector('#main h1 .crumb').getAttribute('href')]") == ["#/scenes?collection=Soft%20looks&q=sharpen", "#/scenes?q=sharpen"], str(lib()))
+    page.evaluate("() => { location.hash = '#/styles?s=' + LIBRARY.styles.sections[0].id }")
+    page.wait_for_function("() => document.querySelector('#main').dataset.view === 'styles'")
+    page.wait_for_timeout(300)
+    page.fill("#main .vsearch input", "dark")
+    page.wait_for_timeout(200)
+    check("typing in Styles' search keeps the section in the address", page.evaluate("() => { const p = new URLSearchParams(location.hash.split('?')[1]); return [p.get('q'), p.get('s') === LIBRARY.styles.sections[0].id] }") == ["dark", True], page.evaluate("() => location.hash"))
+    page.evaluate("() => { window.__secs = LIBRARY.styles.sections; LIBRARY.styles.sections = [] }")
+    got = to("studio") and to("styles")
+    check("a STYLES.md with no sections has the search too", got["bar"] == ["search", "add-ref"], str(got["bar"]))
+    page.evaluate("() => { LIBRARY.styles.sections = window.__secs }")
+    has = lambda v: to(v) and page.evaluate("() => { const c = CR.commands.get('lib.filter'); return [c.title, !!c.when()] }")
+    cmds = {v: has(v) for v in ("scenes", "films", "styles")}
+    check("the palette offers the Filter wherever there is one", cmds == {"scenes": ["Filter this view…", True], "films": ["Filter this view…", True], "styles": ["Filter this view…", False]}, str(cmds))
+
+
+def what_was_added_is_said(page):
+    """A picture added where it can't be seen says where it went, and Show it brings it into view among many."""
+    add = """([names, extra]) => { const png = (n) => { const c = document.createElement('canvas'); c.width = 64; c.height = 36; const x = c.getContext('2d'); x.fillStyle = '#' + (n * 1234567 % 0xffffff).toString(16).padStart(6, '0'); x.fillRect(0, 0, 64, 36);
+            return new Promise((ok) => c.toBlob((b) => ok(new File([b], names[n], { type: 'image/png' })))) };
+        return Promise.all(names.map((_, n) => png(n))).then((files) => { const t = new DataTransfer(); files.forEach((f) => t.items.add(f)); (extra || []).forEach((n) => t.items.add(new File(['x'], n, { type: 'audio/mpeg' })));
+            document.querySelector('#main').dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })) }) }"""
+    said = lambda: page.evaluate("() => { const t = document.querySelector('#toast'); return [t.classList.contains('show') ? (t.firstChild?.data || '') : '', [...t.querySelectorAll('button')].map(b => b.innerText)] }")
+    ups = lambda: page.evaluate("() => fetch('/api/uploads').then(r => r.json()).then(j => j.items)")
+    def drop(where, names, extra=None):
+        page.evaluate("() => { document.querySelector('#toast').classList.remove('show'); document.querySelector('#toast').textContent = '' }")
+        page.evaluate("h => { location.hash = h }", where)
+        page.wait_for_timeout(400)
+        n = len(ups())
+        page.evaluate(add, [names, extra])
+        soon(page, lambda: len(ups()) == n + len(names))
+        page.wait_for_timeout(900)
+        return said()
+    drop("#/scenes", [f"many-{i}.png" for i in range(12)])
+    check("several pictures open the Library on them, newest first", page.evaluate("() => location.hash") == "#/scenes?film=uploads&sort=new", page.evaluate("() => location.hash"))
+    time.sleep(1.1)   # (an upload's date is to the second)
+    for where, name in (("#/moments", "Moments"), ("#/scenes?collection=Soft%20looks", "a collection"), ("#/scenes?role=hook", "a Library filtered so it is hidden")):
+        got = drop(where, ["one-more.png"])
+        check(f"a picture added in {name} says where it went", got == ["Added to the Library", ["Show it"]], str(got))
+    key = "uploads/" + ups()[-1]["id"]
+    page.evaluate("() => document.querySelector('#toast button').click()")
+    page.wait_for_selector(".grid.lib .card", timeout=5000)
+    page.wait_for_timeout(500)
+    at = page.evaluate("k => { const r = document.querySelector(`.grid.lib .card[data-key='${k}']`)?.getBoundingClientRect(); return r ? [r.top, r.bottom, innerHeight] : null }", key)
+    check("Show it brings it into view among many", at and at[0] >= 0 and at[1] <= at[2], str(at))
+    got = drop("#/scenes", ["seen.png"])
+    check("in the Library itself nothing needs saying", got[0] == "", str(got))
+    got = drop("#/films", ["with-a-sound.png"], ["a-track.mp3"])
+    check("a sound dropped with a picture is still said not to have gone in", got[0] == "Added to the Library. Drop music and sound effects on Assets, or on an open film" and got[1] == ["Show it", "Open Assets"], str(got))
+
+
 def nothing_private(browser, tmp, env):
     base = GROUND["base"]
     # nothing private is reachable, by any address
@@ -5329,6 +5501,7 @@ SECTIONS = [
     (the_app, 1),
     (first_run, 2),
     (a_long_library, 2),
+    (the_library_bar, 2),
     (family, 2),
     (in_a_small_window, 2),
     (a_film_in_the_smallest_window, 2),

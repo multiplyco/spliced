@@ -9,7 +9,7 @@ order: 7
 
 <kbd>⌘K</kbd>, <kbd>/</kbd> or the Search field in the sidebar opens one search for everything: scenes, films, storyboards, a beat of a film in production, a named move, a look from Styles, a film word. Choosing a result opens the place it lives, already narrowed to it.
 
-The same box runs every action in the app: New film, Filter scenes, Copy notes prompt on a film. Paste a link into it to add a film.
+The same box runs every action in the app: New film, Filter this view, Copy notes prompt on a film. Paste a link into it to add a film.
 
 Each view that lists things also has its own search bar, top right. It looks further than titles: films in production by a beat or by a note you left. Leaving the view empties its bar.
 

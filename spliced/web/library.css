@@ -18,7 +18,7 @@ html:not(.dark) {
 
 /* ---------- the page: the prototype's margins in the views drawn here ---------- */
 @media (min-width: 1201px) {
-  #main[data-view="scenes"], #main[data-view="films"], #main[data-view="film"], body:not(.fv-on) #main[data-view="build"] { --px: 48px; padding-top: 36px; }
+  #main[data-view="scenes"], #main[data-view="films"], #main[data-view="moves"], #main[data-view="styles"], #main[data-view="moments"], #main[data-view="film"], body:not(.fv-on) #main[data-view="build"] { --px: 48px; padding-top: 36px; }
 }
 
 /* ---------- a view's heading: the title, then its controls at the right ---------- */
@@ -265,6 +265,10 @@ html:not(.dark) .imp-scrim.nf, html:not(.dark) .imp-scrim.ml { background: rgba(
 .view-head.lh .lb-q input::-webkit-search-cancel-button { display: none; }
 body.detail-open .view-head.lh .lb-q { width: 190px; }
 body.detail-open .view-head.lh { gap: 4px; }
+/* beside an open scene the whole bar still fits: Sort is its icon, as Filter and Add reference are, and the row gives up its air */
+body.detail-open #sort-btn { font-size: 0; gap: 0; }
+body.detail-open .view-head.lh:has(#add-ref) .spacer { min-width: 0; }
+body.detail-open .view-head.lh:has(#add-ref) .lb-q { min-width: 84px; }
 .lb-active { margin: 16px 0 0; gap: 6px; }
 .lb-active .fchip { height: 26px; padding: 0 6px 0 10px; gap: 5px; border-radius: 8px; background: var(--lb-raised); box-shadow: inset 0 0 0 1px var(--lb-line-2); font: 500 12px/1 var(--sans); color: var(--lb-text); }
 html:not(.dark) .lb-active .fchip { background: var(--splice-bg-surface); }
@@ -274,7 +278,16 @@ html:not(.dark) .lb-active .fchip { background: var(--splice-bg-surface); }
 .lb-active .fclear { margin-left: 6px; font: 500 12.5px/1 var(--sans); color: var(--lb-text-3); }
 .lb-active .fclear:hover { color: var(--lb-text); }
 #main[data-view="scenes"] .grid.lib { margin-top: 24px; }
-#main[data-view="scenes"] .view-head.lh ~ .empty { margin-top: 24px; }
+#main:is([data-view="scenes"], [data-view="films"], [data-view="moves"], [data-view="moments"], [data-view="styles"]) .view-head.lh ~ .empty { margin-top: 24px; }
+/* the Library's other views: the same bar, and under it the view's own line (a count, a hint, Moves' switch) */
+.lib-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; min-height: 28px; font-size: 13px; color: var(--lb-text-3); }
+.lib-sub .hint { font-size: 12.5px; }
+#main[data-view="films"] .view-head.lh .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#main:is([data-view="moves"], [data-view="moments"]) :is(.moves, .mo-grid) { margin-top: 20px; }
+#main[data-view="styles"] .st-index { margin-top: 8px; }
+#main[data-view="styles"] .prose { margin-top: 20px; }
+/* a narrow window: the row gives up its air before anything goes past the edge */
+@media (max-width: 1000px) { .view-head.lh:has(#add-ref) .spacer { min-width: 0; } .view-head.lh:has(#add-ref) .lb-q { min-width: 84px; } }
 /* the Filter popover: Show, Media, Steal-worthy, then every tag; a long tag group shows its most used values first */
 .lib-fpop .lb-chip.more { box-shadow: none; color: var(--lb-text-3); }
 .lib-fpop .lb-chip.more:hover { color: var(--lb-text); background: var(--lb-hover); }

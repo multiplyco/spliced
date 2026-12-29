@@ -8,9 +8,9 @@ preferences are left as they are), writes numbered PNGs into --out, and keeps th
 that was stopped goes on where it stopped. --deps gets the files the .blend links (caches, textures, motion), how many
 frames there are, the device, and the seconds a frame took. --test renders only the first, middle and last frame.
 
-Before anything is rendered it looks at where the .blend would save files of its own: its File Output nodes and its
-simulation caches (`saves`). A node that saves outside --out, a cache outside --project, or one this check can't read, and
-nothing is rendered: --deps gets why, in a sentence, as "refused".
+Before anything is rendered it looks at where the .blend would save files of its own (`saves`): its File Output nodes, its
+simulation caches and its OSL scripts; and at Freestyle's settings. A node that saves outside --out, a cache outside
+--project, or something this check can't read, and nothing is rendered: --deps gets why, in a sentence, as "refused".
 """
 import sys
 
@@ -149,10 +149,23 @@ def kept(folder, owner):
 def look_at_cache(cache, what, owner):
     if cache is None:
         return
+    if any(c in str(of(cache, "name", what)) for c in "/\\"):   # (its files are named after it)
+        raise Refused(f"{what} has a cache with a slash in its name. Give the cache a plain name in Blender and save")
     disk, external, path = (of(cache, f, what) for f in ("use_disk_cache", "use_external", "filepath"))
     if (external and not (path and kept(path, owner))) or (disk and not external and not kept("", owner)):
         raise Refused(f"{what} keeps its cache outside the project, or in a place that can't be told. In Blender, give it a folder in the "
                       "project, bake it again and save")
+
+
+FLUID = {"config", "data", "guiding", "mesh", "noise", "particles", "script"}   # what a fluid's cache is made of
+
+
+def fluids_own(folder, owner):
+    """Is this folder a fluid's cache and nothing else? Blender clears a cache by taking folders of these names away."""
+    folder = os.path.realpath(place(folder, owner))
+    if folder in (os.path.realpath(PROJECT), os.path.realpath(os.path.dirname(bpy.data.filepath))):
+        return False
+    return not os.path.exists(folder) or set(os.listdir(folder)) <= FLUID | {".DS_Store"}   # (the Finder's own note)
 
 
 def look_at_bakes(m, what, owner):
@@ -192,6 +205,9 @@ def look_at_caches():
                 if not folder or not kept(folder, o):
                     raise Refused(f"{what} keeps its fluid cache outside the project, or in a place that can't be told. In Blender, give it a "
                                   "Cache Directory in the project, bake it again and save")
+                if not fluids_own(folder, o):
+                    raise Refused(f"{what} keeps its fluid cache in a folder that holds other things. In Blender, give it a Cache Directory of "
+                                  "its own in the project, bake it again and save")
             elif kind == "NODES":
                 look_at_bakes(m, what, o)
         for p in of(o, "particle_systems", f"the object {named(o)}"):
@@ -202,6 +218,42 @@ def look_at_caches():
                 look_at_cache(of(cloth, "point_cache", what), what, o)
 
 
+def look_at_osl():
+    """OSL scripts kept in files: Cycles saves what it makes of one beside it. In every shader, and in a camera's own lens."""
+    trees = [(g, g) for g in bpy.data.node_groups if of(g, "bl_idname", f"the node group {named(g)}") == "ShaderNodeTree"]
+    for kind in ("materials", "worlds", "lights", "linestyles"):
+        trees += [(of(x, "node_tree", f"the shader {named(x)}"), x) for x in of(bpy.data, kind, "this file's shaders")]
+    files = []
+    for tree, owner in trees:
+        for node in of(tree, "nodes", f"the shader {named(owner)}") if tree is not None else ():
+            what = f"the Script node {named(node)} of {named(owner)}"
+            if of(node, "bl_idname", what) == "ShaderNodeScript" and of(node, "mode", what) != "INTERNAL":
+                files.append((of(node, "filepath", what), what, owner))
+    for camera in of(bpy.data, "cameras", "this file's cameras"):
+        what = f"the camera {named(camera)}"
+        if hasattr(camera, "custom_filepath") and of(camera, "custom_mode", what) != "INTERNAL":   # (since Blender 4.5)
+            files.append((camera.custom_filepath, what, camera))
+    for path, what, owner in files:
+        made = os.path.splitext(str(path))[0] + ".oso"
+        if path and not (PROJECT and within(path, PROJECT, owner) and within(made, PROJECT, owner)):
+            raise Refused(f"{what} uses an OSL script outside the project, or in a place that can't be told. Bring the script into the project, "
+                          "choose it there and save")
+
+
+def look_at_freestyle():
+    """Freestyle's scripting mode runs Python kept in the file, and its editor passes these names on to Python."""
+    for s in bpy.data.scenes:
+        if not of(of(s, "render", f"the scene {named(s)}"), "use_freestyle", f"the scene {named(s)}"):
+            continue
+        for layer in of(s, "view_layers", f"the scene {named(s)}"):
+            what = f"the view layer {named(layer)}"
+            settings = of(layer, "freestyle_settings", what)
+            if of(settings, "mode", what) != "EDITOR":
+                raise Refused(f"Freestyle's Python scripting mode isn't rendered; use the Parameter Editor. It is on in {what}")
+            if any("\\" in str(of(x, "name", what)) for x in (layer, *of(settings, "linesets", what))):
+                raise Refused(f"{what}, or a line set in it, has a backslash in its name, and Freestyle is on. Give it a plain name in Blender and save")
+
+
 def saves():
     """Why this .blend isn't rendered, or None: its pictures go into this take's folder, and its caches are in the project."""
     try:
@@ -209,6 +261,8 @@ def saves():
             raise Refused("this take's folder holds a link that leads out of it. Take the link out of the folder")
         look_at_nodes()
         look_at_caches()
+        look_at_osl()
+        look_at_freestyle()
     except Refused as e:
         return str(e)
     except Exception as e:   # (whatever went wrong, it wasn't looked at to the end)

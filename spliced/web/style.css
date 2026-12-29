@@ -554,7 +554,7 @@ body:has(#kit-bar):has(#err-bar):not(:has(.fscreen)) #unread-bar { bottom: 132px
 body { --from: var(--sidebar-w); }   /* where the page begins (the film screen has its own, filmview.css) */
 html.sb-off body { --from: 0px; }
 .toast { max-width: calc(100vw - var(--from) - 48px); }   /* (a long one wraps beside the sidebar, its buttons whole) */
-body:has(.imp-sheet[aria-label="Add references"]) .toast { z-index: 81; bottom: 20px; }   /* (said while Add references is open: over it, not behind it) */
+body:has(.imp-sheet[aria-label="Add references"]) .toast { z-index: 81; bottom: 8px; }   /* (said while Add references is open: over it, not behind it) */
 .toast button { flex: none; white-space: nowrap; margin-left: 4px; height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; font-weight: 500; color: var(--foreground); background: var(--muted); }
 .toast button:first-of-type { margin-left: 8px; }
 .toast button:hover { background: var(--accent); box-shadow: inset 0 0 0 1px var(--border-strong); }

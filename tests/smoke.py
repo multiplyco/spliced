@@ -5605,8 +5605,13 @@ def added_in_a_collection(page):
             at = "{0.scheme}://{0.netloc}/api/ops".format(urllib.parse.urlsplit(page.url))
             urllib.request.urlopen(urllib.request.Request(at, json.dumps({"by": "browser", "client": "other", "ops": [{"op": "collection.rename", "name": C, "to": "Softer looks"}]}).encode(), {"Content-Type": "application/json"}), timeout=10).read()
         route.continue_()
+    def save_to():
+        go("#/scenes?film=demo-two")
+        page.evaluate("() => document.querySelector(\".grid.lib .card[data-key='demo-two/s02'] [data-a='coll']\").click()")
+        page.wait_for_timeout(200)
+        page.evaluate("() => [...document.querySelectorAll('.menu .lbl')].find(e => e.innerText === 'Soft looks').click()")
     for what, add, want in (("a picture on its way in", lambda: drop(["c-late.png"]), "Added to the Library, but not to Soft looks"),
-                            ("Save to", lambda: page.evaluate("() => { collect('Soft looks', 'demo-two/s02') }"), "Not saved: there is no collection called Soft looks now")):
+                            ("Save to", save_to, "Not saved: there is no collection called Soft looks now")):
         go(there)
         away.clear()
         page.route("**/api/ops", just_gone)
@@ -5649,6 +5654,7 @@ def added_in_a_collection(page):
         go(there)
         paste("\n".join(f"https://example.com/film-{i}" for i in range(n)))
         says(want)
+        page.wait_for_timeout(400)   # (it slides up into its place)
         box = page.evaluate("() => { const r = document.querySelector('#toast').getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, innerWidth, innerHeight] }")
         check(f"{n} film{'s' if n > 1 else ''} from a collection: to the Library, said inside a window 900 wide", said()[0] == want and box[0] >= 0 and box[1] <= box[4] and box[3] <= box[5], f"{said()} {box}")
         over = page.evaluate("() => { const t = document.querySelector('#toast'), r = t.getBoundingClientRect(), was = t.style.pointerEvents; t.style.pointerEvents = 'auto'; const at = [0.1, 0.5, 0.9].map(x => t.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2))); t.style.pointerEvents = was; return [!!document.querySelector('.imp-sheet'), ...at] }")
@@ -5693,6 +5699,8 @@ def added_in_a_collection(page):
         check("beside the sidebar, not over it, its dot round", box[0] >= side[0] and side[1] == 6, f"{box} {side}")
         check("which fits a window 900 wide, clear of Add", box[0] >= 0 and box[1] <= 900 and box[3] <= 700 and box[4] <= 0 and box[5] <= box[2], str(box))
         if page.query_selector(".imp-scrim.in"):
+            box = page.evaluate("() => { document.querySelector('.imp-folder').hidden = false; return [document.querySelector('.imp-sheet [data-a=go]').getBoundingClientRect().bottom, document.querySelector('#toast').getBoundingClientRect().top] }")
+            check("and clear of Add with the folder part open too", box[0] <= box[1], str(box))
             page.click(".imp-sheet [data-a='x']")
         page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
     page.unroute("**/api/ops")
@@ -5750,8 +5758,8 @@ def added_in_a_collection(page):
     check("the longest notice fits a window 900 wide", box[0] >= 0 and box[1] <= box[3] and box[2] <= box[4] and box[5] <= 0, str(box))
     # its left edge follows the sidebar at once: as it is, dragged wider, hidden
     got = page.evaluate("""() => { const root = document.documentElement, left = () => Math.round(document.querySelector('#toast').getBoundingClientRect().left), w = parseFloat(getComputedStyle(root).getPropertyValue('--sidebar-w'));
-        const out = [left() - w]; root.style.setProperty('--sidebar-w', '320px'); out.push(left() - 320); setSidebar(false, false); out.push(left());
-        setSidebar(true, false); root.style.removeProperty('--sidebar-w'); out.push(left() - w); return out }""")
+        const out = [left() - w]; root.style.setProperty('--sidebar-w', '320px'); out.push(left() - 320); root.classList.add('sb-off'); out.push(left());
+        root.classList.remove('sb-off'); root.style.removeProperty('--sidebar-w'); out.push(left() - w); return out }""")
     check("a long notice begins beside the sidebar, also when that is widened, and at the window's edge when it is hidden", got == [24] * 4, str(got))
     long = "Soft product shots on warm paper for the spring launch"
     page.evaluate(op, [{"op": "collection.add", "name": long, "key": "demo-one/s01", "uid": "a1b2c4"}])

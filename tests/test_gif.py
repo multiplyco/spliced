@@ -113,6 +113,89 @@ print(json.dumps(sent))""")
         self.assertEqual((code, len(self.asked())), (0, 2), said)
         self.assertEqual(self.made(), ["shapes/tour-v2-wide-480p.gif", "tour-v1.mp4", "tour-v2.mp4"])
 
+    def plug_in(self, answer):
+        """A stand-in plug-in whose may_reuse does `answer`: the environment that has it, and what it was asked and told."""
+        lib, heard = os.path.join(self.out, "lib"), os.path.join(self.out, "heard")
+        for name, text in (("acme_reuse.py", f"import json, sys\ndef hear(what, path, info):\n    with open({heard!r}, 'a') as f:\n        f.write(json.dumps([what, path, info]) + '\\n')\n"
+                                             f"def may_reuse(path, info):\n    hear('asked', path, info)\n    {answer}\ndef rendered(path, info):\n    hear('rendered', path, info)\n"),
+                           ("acme_reuse-0.0.0.dist-info/METADATA", "Metadata-Version: 2.1\nName: acme-reuse\nVersion: 0.0.0\n"),
+                           ("acme_reuse-0.0.0.dist-info/entry_points.txt", "[spliced.plugins]\nacme = acme_reuse\n")):
+            os.makedirs(os.path.dirname(os.path.join(lib, name)), exist_ok=True)
+            with open(os.path.join(lib, name), "w") as f:
+                f.write(text)
+
+        def said():
+            with open(heard) as f:
+                got = [json.loads(line) for line in f]
+            os.remove(heard)
+            return got
+        return {"PYTHONPATH": lib, "PYTHONDONTWRITEBYTECODE": "1"}, said
+
+    NO = "This one was made for the Globex plan."
+
+    def test_a_plug_in_lets_a_render_be_used(self):
+        self.assertEqual(self.render("--scale", "1")[0], 0)
+        for answer in ("return None", "return True"):
+            plug, heard = self.plug_in(answer)
+            code, said = self.render("--format", "gif", **plug)
+            self.assertEqual((code, len(self.asked())), (0, 1), said)
+            [(what, path, info)] = heard()
+            self.assertEqual((what, os.path.realpath(path)), ("asked", os.path.realpath(os.path.join(self.film, "renders", "tour-v1.mp4"))))
+            self.assertEqual({k: v for k, v in info.items() if k != "project"}, {"slug": "tour", "engine": "hyperframes", "version": 1, "file": "videos/tour/renders/tour-v1.mp4",
+                                                                                 "sidecar": "videos/tour/renders/tour-v1.json", "format": "gif"})
+            self.assertEqual(self.render("--format", "gif", "--of", "tour-v1.mp4", **plug)[0], 0)
+            self.assertEqual({x[0] for x in heard()}, {"asked"})
+
+    def test_a_plug_in_keeps_a_render_from_being_used(self):
+        """The film is rendered afresh, by the ordinary render, which tells the plug-in; the render that is there stays as it was."""
+        self.assertEqual(self.render("--scale", "1")[0], 0)
+        at = os.path.join(self.film, "renders", "tour-v1.mp4")
+        with open(at, "rb") as f:
+            before = f.read()
+        n = 1
+        for answer, why in ((f"return {self.NO!r}", self.NO), ("raise RuntimeError('no')", "couldn't be told, so it wasn't"), ("sys.exit()", "couldn't be told, so it wasn't"),
+                            ("return False", "couldn't be told, so it wasn't"), ("return {'said': 1}", "couldn't be told, so it wasn't")):
+            with self.subTest(answer):
+                plug, heard = self.plug_in(answer)
+                code, said = self.render("--format", "gif", "--of", "tour-v1.mp4", **plug)
+                self.assertNotEqual(code, 0)
+                self.assertIn(why, said)
+                self.assertNotIn("Traceback", said)
+                self.assertEqual((len(self.asked()), {x[0] for x in heard()}), (n, {"asked"}), "one that is named is refused, and nothing is rendered")
+                code, said = self.render("--format", "gif", **plug)
+                n += 1
+                self.assertEqual((code, len(self.asked())), (0, n), said)
+                self.assertIn(f"videos/tour/renders/tour-v{n - 1}.mp4 isn't used as it is: ", said)
+                self.assertIn(why, said)
+                told = heard()
+                self.assertEqual([x[0] for x in told], ["asked", "rendered"])
+                self.assertEqual(told[1][2]["file"], f"videos/tour/renders/tour-v{n}.mp4")
+                self.assertIn(f"shapes/tour-v{n}-wide-480p.gif", self.made())
+        with open(at, "rb") as f:
+            self.assertEqual(f.read(), before)
+        self.assertNotIn("shapes/tour-v1-wide-480p.gif", self.made())
+
+    def test_a_plug_in_is_asked_about_a_shape_too(self):
+        self.assertEqual(self.render("--shape", "tall", "--scale", "1")[0], 0)
+        for args, kind in ((("--format", "gif"), "gif"), ((), "mp4")):
+            for answer, more, says in (("return None", 0, ["asked"]), (f"return {self.NO!r}", 1, ["asked", "rendered"])):
+                plug, heard = self.plug_in(answer)
+                was = len(self.asked())
+                code, said = self.render("--shape", "tall", "--scale", "1", *args, **plug)
+                self.assertEqual((code, len(self.asked()) - was), (0, more), said)
+                told = heard()
+                self.assertEqual([x[0] for x in told], says)
+                self.assertEqual((told[0][2]["shape"], told[0][2]["format"]), ("tall", kind))
+
+    def test_a_plug_in_and_the_export_sheet(self):
+        """With a no the sheet is told of no render to save or to make a GIF from, so it renders the film; the app refuses one named to it with the sentence."""
+        self.assertEqual(self.render("--scale", "1")[0], 0)
+        ask = "x = film.export_info('tour', 'videos/tour/renders/tour-v1.mp4'); print(json.dumps([bool(x['gif']['video']), bool(x['render'])]))"
+        self.assertEqual(self.ask(ask), [True, True])
+        for answer, there in (("return None", True), (f"return {self.NO!r}", False), ("raise RuntimeError('no')", False), ("return None if info['format'] == 'mp4' else 'No GIFs.'", None)):
+            plug, _ = self.plug_in(answer)
+            self.assertEqual(self.ask(ask, **plug), [False, True] if there is None else [there, there], answer)
+
     def test_a_render_smaller_than_the_gif_isnt_used(self):
         self.assertEqual(self.render("--scale", "1")[0], 0)
         at = os.path.join(self.film, "renders", "tour-v1.mp4")

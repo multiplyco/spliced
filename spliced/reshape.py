@@ -390,7 +390,11 @@ def render(a, own_render):
             sys.exit(f"{a.slug}: {e}")
         if getattr(a, "test", False) or getattr(a, "no_assemble", False):
             sys.exit("--format gif makes a GIF of the whole film, so it doesn't go with --test or --no-assemble")
-    if getattr(a, "of", None) and not (as_gif and gif.source(p, 0, a.of)):
+    try:
+        there = not getattr(a, "of", None) or as_gif and gif.source(p, 0, a.of)
+    except gif.Refused as e:
+        sys.exit(str(e))
+    if not there:
         sys.exit(f"--of names a whole render of {a.slug} that can be read, for --format gif: {a.of} isn't one")
     try:
         names = wanted(p, a.shape or own)
@@ -441,14 +445,14 @@ def _gif(a, name, own, own_render):
     b.scale = 1
     wanted_ = (getattr(a, "resolution", None) or "").lower() or None
     if name != own:
-        rel = _one(b, p, name).rpartition("  (v")[0]
+        rel = _one(b, p, name, "gif").rpartition("  (v")[0]
         s = next(s for s in film.production(a.slug)["shapes"] if s["file"] == rel)
         at = paths.media(rel)
         side = film.load_json(at[:-4] + ".json") or {}
         return gif.make(p, at, name, wanted_, s["version"], side.get("from") or s["mtime"])
     # (what a plug-in's rows chose, or notes to close, need a render of their own)
     fresh = getattr(a, "export_options", None) or a.fixes
-    r = None if fresh else gif.source(p, 0 if a.of else min(gif.size_in(*_size(p), wanted_)[k] for k in ("width", "height")), a.of)
+    r = None if fresh else gif.source(p, 0 if a.of else min(gif.size_in(*_size(p), wanted_)[k] for k in ("width", "height")), a.of, tell=lambda said: print(said, flush=True))
     if not r:
         own_render(b)
         p = film.production(a.slug)
@@ -486,7 +490,8 @@ def _put_back(side, before):
         pass   # (what stopped the video is what is said)
 
 
-def _one(a, p, name):
+def _one(a, p, name, kind="mp4"):
+    """The film's video in another shape: its project path and what it is. kind: what it is wanted for ("gif": a GIF is made of it)."""
     import film
     if not hfcli.available():
         sys.exit(f"HyperFrames can't run here: it needs Node.js 22 or newer (npx fetches the HyperFrames command line). {paths.CLI} doctor says what to install")
@@ -502,6 +507,11 @@ def _one(a, p, name):
     out = os.path.join(out_dir, stem + ".mp4")
     export = film._export_choice(a)
     have = next((s for s in p.get("shapes") or [] if s["name"] == stem + ".mp4" and not s["stale"] and s["quality"] == quality), None)
+    if have and not (export or {}).get("options"):
+        kept = gif.reusable(p, have, paths.media(have["file"]) or out, kind, shape=name)
+        if kept:
+            print(f"{have['file']} isn't used as it is: {kept}", flush=True)
+            have = None
     if have and not (export or {}).get("options"):
         said = f"{have['file']}  (v{v}, {name}, {quality}, rendered before)"
         print("\n" + said)

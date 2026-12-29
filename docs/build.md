@@ -100,7 +100,7 @@ Underneath, a scene still has one of five statuses, which `spliced film status` 
 | Foldout | What is in it |
 | --- | --- |
 | Words | Every scene's words on screen, one line each; the scene you are on opens with its words, and what is spoken when the film has a voice. Click another to open it. Edit them here: in a film made from a plan the change is [in the film at once](#change-words-lengths-and-colours-by-hand), in any other it is saved for your AI to pick up |
-| Assets | This film's pictures and clips, its profile's, the house ones, and your uploads. Search, filter, **Add** a file, or drag one onto the picture |
+| Assets | This film's pictures and clips, the ones you added in [Assets](assets-and-folders.md) (**Project assets**), its profile's, the house ones, and your uploads. Search, filter, **Add** a file, or drag one onto the picture |
 | Music | The film's music with its tempo, which cuts miss the beat, and your project's other music to play from the playhead; **Use** leaves a note. |
 | Profile | The [profile](profiles.md) the film is made in: its colours, type and latest rules. Type a rule and press <kbd>Enter</kbd> to teach it one |
 | Notes | Open and done notes |

@@ -15,6 +15,7 @@ A project's layout (every name relative to ROOT; spliced.json may override a fol
                                  state.json (reviews, boards, moments)
   reference/                     downloaded reference films
   remotion/                      films in production: src/films/<slug>/, public/films/<slug>/, out/ (renders)
+  assets/                        media that belongs to no film: uploads/ (added in Assets), made/ (`spliced make` with no film)
   videos/, music/                HyperFrames films and music beds, when the project has them
   <folder>/                      the project's own folders, when it sorts its work (spliced.json "folders"): a
                                  folder's renders/, its HyperFrames films, and any files the person put there

@@ -69,7 +69,7 @@ HyperFrames films in videos/. Frame thumbnails are cut with ffmpeg and cached in
        | {undo: true} | {redo: true} | {all: [those, in order]} as the page closes   (hand.py)
   POST /api/productions/<slug>/rename {title}   another title for a film (spliced film rename)
   POST /api/reveal {path, how: reveal|open|folder}   show a repo file in Finder, or open it
-  POST /api/assets/upload (raw file; X-Filename, X-Film, X-Kind for a sound: music|effect)   the person's own files into a film
+  POST /api/assets/upload (raw file; X-Filename, X-Kind for a sound: music|effect; X-Film)   the person's own files into the project, or into a film
   GET  /api/skills   GET /api/skill/<name>   DELETE /api/skill/<name>   the project's skills (skillstore.py; Settings, Skills)
   POST /api/skills/upload (raw .zip, .skill or SKILL.md; X-Filename)   POST /api/skills/stage {github, skill?} | {folder}
        staged, never installed: what it is, its files and scripts   POST /api/skills/install {token, names, replace?}
@@ -855,7 +855,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
         if not self._guard() or self._desktop():
             return
         if urlsplit(self.path).path == "/api/assets/upload":
-            # A file of the person's own into a film (Assets' Upload): the raw file as the body, X-Filename and X-Film (url-encoded)
+            # A file of the person's own into the project (Assets), or into a film (X-Film): the raw file as the body, X-Filename and X-Film url-encoded
             n = int(self.headers.get("Content-Length", 0))
             if n > stock.MAX_FILE:
                 return self._json(413, {"error": f"{n / 1e6:.0f} MB is too big for the repo (under 95 MB, please)"})

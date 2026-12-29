@@ -64,7 +64,7 @@ function match(a, ignore) {
 }
 
 async function render(main) {
-  stop(); readHash();
+  stop(); readHash(); document.body.dataset.dropAssets = "1";   // what the drop overlay says here (style.css)
   main.innerHTML = `<div class="view-head"><h1>Assets</h1><span class="meta">Loading…</span></div>`;
   try { [data] = await Promise.all([fetch("/api/assets").then((r) => r.json()), window.Profiles?.load?.(),
     fetch("/api/productions").then((r) => r.json()).then((l) => { for (const p of l || []) TITLES[p.slug] = p.title; }).catch(() => {})]); } catch { main.innerHTML = `<div class="empty">Spliced's server isn't answering. Start it with <b>${SP.cmd("open")}</b>.</div>`; return; }
@@ -90,7 +90,7 @@ function folded(list) {
 function stackTile(e, i, main) {
   const s = e.stack, frames = e.frames.slice().sort((a, b) => a.frame - b.frame), cover = frames[Math.floor(frames.length / 2)];
   const part = frames.length < s.count ? `${frames.length} of ${s.count}` : `${s.count}`;
-  const el = h(`<button class="as-tile stack ${s.used === false ? "unused" : ""}" style="animation-delay:${Math.min(i, 30) * 14}ms" title="${esc(`${s.pattern}\nA stack: ${s.count} frames, ${s.first} to ${s.last}. Move across it to run through them; click to open every frame.`)}">
+  const el = h(`<button class="as-tile stack ${s.used === false ? "unused" : ""}" data-file="${esc(s.id)}" style="animation-delay:${Math.min(i, 30) * 14}ms" title="${esc(`${s.pattern}\nA stack: ${s.count} frames, ${s.first} to ${s.last}. Move across it to run through them; click to open every frame.`)}">
     <div class="th"><img alt="" src="${fileUrl(cover.file)}"><span class="stk as-tag">${icon("layout-list")}${part} frames</span><i class="run"></i></div>
     <div class="cap"><span class="nm">${esc(s.label || s.name)}</span><span class="sub">${esc(usedText(s))}</span><span class="src">${esc(whose(s))} · ${esc(SOURCES[s.source] || s.source)}</span></div></button>`);
   learn(el, s.id, $("img", el));
@@ -131,8 +131,9 @@ const ROW_H = 132, FILM_H = 118, GAP = 8;   // a row's height in a group, and in
 const TITLES = {};   // a film's title by its slug, for the group headings
 const filmName = (slug) => TITLES[slug] || slug;
 const filmLink = (a) => a.film && ["remotion", "hyperframes"].includes(a.engine) ? `#/studio/${encodeURIComponent(a.film)}/assets` : "";
-/** Whether a file is used, in words: "Used in <film>", "Not used yet", or nothing when nobody knows. */
-const usedText = (a) => a.used === false ? "Not used yet" : a.used ? (a.film ? `Used in ${filmName(a.film)}` : "Used") : "";
+/** Whether a file is used, in words: "Used in <film>", "Not used yet", or nothing when nobody knows. A file added to the
+    project itself says every film that uses it (used_in, film.py _say_used). */
+const usedText = (a) => a.used_in?.length ? `Used in ${a.used_in.length === 1 ? filmName(a.used_in[0]) : `${a.used_in.length} films`}` : a.used === false ? "Not used yet" : a.used ? (a.film ? `Used in ${filmName(a.film)}` : "Used") : "";
 /** A profile's group, said simply: the default, or what it was read from (its websites and how many files). */
 function profSub(slug) {
   if (slug === window.Profiles?.default()) return "your default profile";
@@ -144,11 +145,13 @@ function profSub(slug) {
 function groupOf(a) {
   if (a.profile) return { key: `p:${a.profile}`, rank: 0, name: profName(a.profile), sub: profSub(a.profile),
     href: `#/profiles/${encodeURIComponent(a.profile)}`, link: "Open profile", tip: `Open ${profName(a.profile)}: its look, its rules and what it was drafted from` };
+  const added = { key: "uploads", rank: 3, name: "Uploads", sub: "files you added" };
+  if (a.used_in) return added;   // added in Assets, in no film (assets/uploads/)
   if (a.engine === "folder" || a.engine === "shared") {   // a file put straight into one of the project's folders (or the shared assets/): under that folder
     const name = (window.Folders ? Folders.name(a.folder) : "") || a.folder || "Shared";
     return { key: `d:${a.folder || ""}`, rank: 2, name, sub: a.folder ? `files in ${a.folder}/` : "files every folder shares" };
   }
-  if (a.source === "upload") return { key: "uploads", rank: 3, name: "Uploads", sub: "files you added" };
+  if (a.source === "upload") return added;
   if (a.stock) return { key: "stock", rank: 5, name: "Stock footage", sub: "free photos and clips, with author and licence" };
   if (made(a)) return { key: "made", rank: 4, name: "Made for the films", sub: "generated, rendered in Blender, or made in code" };
   const name = (a.film && filmName(a.film)) || (window.Folders ? Folders.name(a.folder) : "") || "Shared", folder = a.film && a.folder && window.Folders ? Folders.name(a.folder) : "";
@@ -198,7 +201,6 @@ function fromMenu(anchor, main) {
 }
 
 function draw(main) {
-  document.body.dataset.dropFilm = upTargetSafe();
   document.getElementById("sp-player")?.remove(); rowsRO?.disconnect(); boxes.clear();
   if (f.stack && f.view === "visuals") return drawStack(main);
   const all = everything(), list = all.filter((a) => match(a));
@@ -208,7 +210,7 @@ function draw(main) {
     <div class="seg as-seg" id="as-kind" role="group" aria-label="Kind">${[...VKINDS, ["sound", "Sound", "Music, effects and voice, as a list with a player"]].map(([k, l, tip]) => `<button data-v="${k}" class="${kind === k ? "on" : ""}" aria-pressed="${kind === k}" title="${esc(tip)}">${l}</button>`).join("")}</div>
     <button class="as-from" data-a="from" title="Where it comes from: everywhere, a profile, a film, uploads, stock footage, or what made it. Drafts are here too">From <b>${esc(fromLabel())}</b>${icon("chevron-down")}</button>
     <label class="as-search" title="${f.view === "sound" ? "Search the names, prompts and notes of the films' sounds" : stockOn() ? "Search your films' and profiles' pictures and video, and below them photos and clips from free libraries (Pexels, Pixabay, Unsplash, NASA, Openverse) to add to a film" : "Search your films' and profiles' pictures and video"}">${icon("search")}<input placeholder="Search" value="${esc(f.q)}" spellcheck="false" aria-label="Search assets"></label>
-    <button class="as-add" data-a="upload" title="Add your own files to a film from this computer (or drop them anywhere here)">${icon("plus")}Add files</button></div>`);
+    <button class="as-add" data-a="upload" title="Add your own files from this computer (or drop them anywhere here)">${icon("plus")}Add files</button></div>`);
   $('[data-a="upload"]', head).onclick = (e) => uploadPop(e.currentTarget, main);
   $('[data-a="from"]', head).onclick = (e) => fromMenu(e.currentTarget, main);
   head.querySelectorAll("#as-kind button").forEach((b) => (b.onclick = () => {
@@ -325,7 +327,7 @@ function justify(box) {
 }
 function tile(a, i, among) {   // among: the frames of the stack this one is shown in, so the viewer can step through them
   const src = a.type === "video" ? `/api/frame?file=${encodeURIComponent(a.file)}&t=0.6&w=480&v=${Math.round(a.mtime || 0)}` : fileUrl(a.file);
-  const el = h(`<div class="as-tile ${a.used === false ? "unused" : ""}" role="button" tabindex="0" style="animation-delay:${Math.min(i, 30) * 14}ms" title="${esc(`${a.label || a.name}: click to open it. ${a.file}`)}">
+  const el = h(`<div class="as-tile ${a.used === false ? "unused" : ""}" data-file="${esc(a.file)}" role="button" tabindex="0" style="animation-delay:${Math.min(i, 30) * 14}ms" title="${esc(`${a.label || a.name}: click to open it. ${a.file}`)}">
     <div class="th"><img ${a.type === "video" ? 'loading="lazy"' : ""} alt="" src="${src}">${a.type === "video" ? `<span class="as-dur">${icon("play")}<span></span></span>` : ""}
       <button class="as-tile-more" data-a="more" title="More: open it, copy the path, open its film or profile">${icon("ellipsis")}</button></div>
     <div class="cap"><span class="nm">${esc(a.label || a.name)}</span><span class="sub">${esc(usedText(a))}</span><span class="src">${esc(whose(a))} · ${esc(SOURCES[a.source] || a.source)}</span></div></div>`);
@@ -383,7 +385,7 @@ function soundList(main, list) {
     for (const a of items) {
       if (i >= queue.length) break;
       const n = i++;
-      const el = h(`<div class="snd-row ${a.used === false ? "unused" : ""}" data-i="${n}" title="${esc(`${title(a)}: click to play it (Space). ${a.file}`)}">
+      const el = h(`<div class="snd-row ${a.used === false ? "unused" : ""}" data-i="${n}" data-file="${esc(a.file)}" title="${esc(`${title(a)}: click to play it (Space). ${a.file}`)}">
         <button class="snd-pp" title="Play (Space)">${icon("play")}</button>
         <span class="snd-n">${esc(title(a))}</span>
         <canvas class="snd-w" aria-hidden="true"></canvas>
@@ -561,7 +563,7 @@ function preview(a, among) {
       ${a.credits != null ? `<dt>Credits</dt><dd>${esc(a.credits)}</dd>` : ""}
       ${a.author ? `<dt>By</dt><dd>${a.author_url ? `<a href="${esc(a.author_url)}" target="_blank" rel="noopener">${esc(a.author)}</a>` : esc(a.author)}</dd>` : ""}
       ${a.license ? `<dt>Licence</dt><dd>${a.license_url ? `<a href="${esc(a.license_url)}" target="_blank" rel="noopener">${esc(a.license)}</a>` : esc(a.license)}${a.credit ? `<br><span class="dim">${esc(a.credit)}</span>` : ""}</dd>` : ""}
-      ${a.page ? `<dt>Source</dt><dd><a href="${esc(a.page)}" target="_blank" rel="noopener">Open the original</a></dd>` : ""}${a.profile ? "" : `<dt>Used</dt><dd>${a.used == null ? "unknown" : a.used ? "in the film" : "not used"}</dd>`}
+      ${a.page ? `<dt>Source</dt><dd><a href="${esc(a.page)}" target="_blank" rel="noopener">Open the original</a></dd>` : ""}${a.profile ? "" : `<dt>Used</dt><dd>${a.used_in?.length ? `in ${esc(a.used_in.map(filmName).join(", "))}` : a.used == null ? "unknown" : a.used ? "in the film" : "not used"}</dd>`}
       <dt>File</dt><dd class="mono tc-copy" data-copy="${esc(a.file)}" title="Copy the path">${esc(a.file)}</dd><dt>Size</dt><dd>${[size(a.size), ago(a.mtime)].filter(Boolean).join(" · ") || "unknown"}</dd></dl>
       ${a.prompt ? `<h5>Prompt</h5><p class="as-prompt tc-copy" data-copy="${esc(a.prompt)}" title="Copy the prompt">${esc(a.prompt)}</p>` : a.profile ? `<p class="dim">One of the files ${esc(SP.ai)} drafted this profile from.</p>` : `<p class="dim">No prompt recorded for this file.</p>`}
       ${a.engine === "remotion" ? `<a class="icon-btn sm" href="#/studio/${esc(a.film)}/assets" title="Open the film with its assets beside it">${icon("list-video")}Open the film</a>` : ""}</div></div></div>`);
@@ -677,29 +679,24 @@ function extTile(x, i) {
   };
   return el;
 }
-/* ---------- Upload: the person's own files into a film (stock.py add_file) ----------
-   From this computer only (the file picker, or drop files anywhere on Assets). They land in
-   remotion/public/films/<film>/uploads/ and in the film's assets.json as source "upload". Links (YouTube, a page)
-   belong to the Library's Add reference, which downloads, analyses and breaks them down. */
+/* ---------- Add files: the person's own, into the project (stock.py add_file) ----------
+   From this computer only (the file picker, or drop files anywhere on Assets). They land in the project's own
+   assets/uploads/ (a sound in music/ or sfx/ there), in no film; a film is given files on its own screen. Links
+   (YouTube, a page) belong to the Library's Add reference, which downloads, analyses and breaks them down. */
 let upPop = null;
-const filmsForUpload = () => data.films.filter((x) => x.engine === "remotion").map((x) => x.slug);
-function upTargetSafe() { try { return upTarget(); } catch { return ""; } }
-function upTarget() { const fl = filmsForUpload(); if (f.film && fl.includes(f.film)) target = f.film; if (!fl.includes(target)) target = fl[0] || ""; return target; }
 function closeUpPop() { if (!upPop) return; upPop.remove(); upPop = null; document.removeEventListener("pointerdown", upOutside, true); document.removeEventListener("keydown", upEsc, true); }
 const upOutside = (e) => { if (upPop && !upPop.contains(e.target) && !e.target.closest('[data-a="upload"]')) closeUpPop(); };
 const upEsc = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeUpPop(); } };
 function uploadPop(anchor, main) {
   if (upPop) return closeUpPop();
-  const fl = filmsForUpload(); upTarget();
   upPop = h(`<div class="as-up" role="dialog" aria-label="Add files">
     <div class="as-up-hd"><b>Add files</b><button class="icon-btn sm sq ghost" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
-    <label class="as-up-to">Into <select>${fl.map((x) => `<option ${x === target ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
     <button class="as-up-file" data-a="pick">${icon("folder-open")}<span><b>From this computer…</b><small>Images, clips and sounds, up to 95 MB</small></span></button>
     <p class="as-up-hint">Or drop files anywhere on Assets. Links go in the Library, with Add reference.</p></div>`);
   document.body.append(upPop);
-  const r = anchor.getBoundingClientRect();
-  upPop.style.top = `${r.bottom + 8}px`; upPop.style.left = `${Math.max(12, Math.min(r.right, innerWidth - 12) - upPop.offsetWidth)}px`;
-  $("select", upPop).onchange = (e) => { target = e.target.value; localStorage.setItem("cr.stockFilm", target); document.body.dataset.dropFilm = target; };
+  const r = anchor.getBoundingClientRect(), w = upPop.offsetWidth, page = document.getElementById("main").getBoundingClientRect().left;
+  // under the button, its right edges in line, but never over the sidebar (the button may stand at the page's left) or past the window
+  upPop.style.top = `${r.bottom + 8}px`; upPop.style.left = `${Math.max(12, Math.min(Math.max(page + 12, r.right - w), innerWidth - 12 - w))}px`;
   $('[data-a="x"]', upPop).onclick = closeUpPop;
   $('[data-a="pick"]', upPop).onclick = () => {
     const inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "image/*,video/*,audio/*,.gif"; inp.hidden = true;
@@ -709,11 +706,11 @@ function uploadPop(anchor, main) {
   $('[data-a="pick"]', upPop).focus();
   document.addEventListener("pointerdown", upOutside, true); document.addEventListener("keydown", upEsc, true);
 }
-function sendAsset(file, film, onProgress, onXhr, kind) {
+function sendAsset(file, onProgress, onXhr, kind) {
   return new Promise((res, rej) => {
     const x = new XMLHttpRequest(); onXhr?.(x);
     x.onabort = () => rej(new Error("cancelled"));
-    x.open("POST", "/api/assets/upload"); x.setRequestHeader("X-Filename", encodeURIComponent(file.name)); x.setRequestHeader("X-Film", encodeURIComponent(film));
+    x.open("POST", "/api/assets/upload"); x.setRequestHeader("X-Filename", encodeURIComponent(file.name));
     if (kind) x.setRequestHeader("X-Kind", kind);   // a sound: music or an effect (app.js soundKind), so it is listed as one
     x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status < 300 ? res(j) : rej(new Error(j.error || x.statusText)); };
@@ -722,28 +719,53 @@ function sendAsset(file, film, onProgress, onXhr, kind) {
 }
 async function uploadAssets(files, main) {
   files = [...files]; if (!files.length) return;
-  const film = upTarget(), dock = window.Imports?.upload;
-  let ok = 0, xhr = null, stop = false;
-  dock?.start(files, { after: `In ${film}'s assets (uploads/)`, open: `#/assets?film=${film}`, cancel: () => { stop = true; xhr?.abort(); } });
+  const dock = window.Imports?.upload, added = [], after = "In your project's assets";
+  let xhr = null, stop = false;
+  dock?.start(files, { after, open: `#/assets?${files.every((x) => window.CR?.isSound?.(x)) ? "view=sound&" : ""}source=upload`, cancel: () => { stop = true; xhr?.abort(); } });
   for (const [i, file] of files.entries()) {
     if (stop) break;
     dock?.file(i, file.name);
-    try { const kind = window.CR?.isSound?.(file) ? await window.CR.soundKind(file) : ""; await sendAsset(file, film, (p) => dock?.progress(p), (x) => (xhr = x), kind); ok++; dock?.done(true); }
+    try { const kind = window.CR?.isSound?.(file) ? await window.CR.soundKind(file) : ""; added.push((await sendAsset(file, (p) => dock?.progress(p), (x) => (xhr = x), kind)).file); dock?.done(true); }
     catch (e) { if (stop) break; dock?.done(false); window.crToast?.(`Couldn't upload ${file.name}: ${e.message}`, 4200); }
   }
   dock?.end({ cancelled: stop });
-  if (ok) await reload(main);
+  if (added.length && await showAdded(main, added)) dock?.say(`${after}, filters cleared`);
 }
-async function reload(main) {
+/** The page again with the files just added in view, scrolled to the first and all of them marked for a moment, so it is
+    plain that they came in. What would hide them all is changed, and nothing else: the folder picked, the kind shown, the
+    filters. True when a folder or a filter was cleared. */
+async function showAdded(main, files) {
   try { data = await (await fetch("/api/assets")).json(); } catch { return; }
-  if (location.hash.startsWith("#/assets")) draw(main);
+  if (!location.hash.startsWith("#/assets")) return;
+  const now = data.assets.filter((a) => files.includes(a.file)), one = now[0];
+  if (!one) return draw(main);
+  let cleared = false;
+  if (byFolder() && !now.some((a) => Folders.matches(a.folder))) { Folders.showAll(); cleared = true; }
+  const seen = () => !f.stack && now.some((a) => match(a));
+  if (!seen()) {
+    const here = now.find((a) => (a.type === "audio") === (f.view === "sound")) || one;
+    Object.assign(f, { view: here.type === "audio" ? "sound" : "visuals", kind: "all", stack: "" });
+  }
+  if (!seen()) { Object.assign(f, { source: "all", film: "", profile: "", q: "" }); cleared = true; }
+  if (f.view === "visuals" && folds.delete("uploads")) localStorage.setItem(FOLD_KEY, JSON.stringify([...folds]));
+  writeHash(); draw(main);
+  const keys = new Set(now.flatMap((a) => [a.file, a.stack].filter(Boolean)));
+  const marks = () => [...main.querySelectorAll(".snd-row, .as-tile")].filter((el) => keys.has(el.dataset.file));
+  if (!marks().length && f.view === "sound") {   // past what the list shows at once: its own kind only, where the newest is first
+    f.kind = now.find((a) => a.type === "audio").role; writeHash(); draw(main);
+  }
+  const els = marks();
+  els.forEach((el) => el.classList.add("just-added"));
+  els[0]?.scrollIntoView({ block: "center" });
+  setTimeout(() => els.forEach((el) => el.classList.remove("just-added")), 4000);
+  return cleared;
 }
-// files dropped on Assets go into a film, not the Library (app.js asks first)
+// files dropped on Assets go into the project's assets, not the Library (app.js asks first)
 function drop(files) { uploadAssets(files, $("#main")); return true; }
-window.CR?.command({ id: "as.up", title: "Add files to a film's assets…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => { const b = $('[data-a="upload"]'); if (b) uploadPop(b, $("#main")); }, 500); } });
+window.CR?.command({ id: "as.up", title: "Add files to Assets…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => { const b = $('[data-a="upload"]'); if (b) uploadPop(b, $("#main")); }, 500); } });
 if (stockOn()) window.CR?.command({ id: "as.stock", title: "Search assets and free libraries…", group: "App", run: () => { location.hash = "#/assets"; setTimeout(() => $(".as-search input")?.focus(), 500); } });
 function stop() {
-  closeUpPop(); delete document.body.dataset.dropFilm; if (audio) { audio.onended = null; audio.pause(); audio = null; } cur = -1; now = null; cancelAnimationFrame(raf); durObs?.disconnect();
+  closeUpPop(); delete document.body.dataset.dropAssets; if (audio) { audio.onended = null; audio.pause(); audio = null; } cur = -1; now = null; cancelAnimationFrame(raf); durObs?.disconnect();
   document.getElementById("sp-player")?.remove(); dockRO?.disconnect(); window.removeEventListener("resize", placeDock); rowsRO?.disconnect(); boxes.clear();
 }
 window.CR?.command({ id: "as.go", title: "Go to Assets", group: "Go to", run: () => (location.hash = "#/assets") });

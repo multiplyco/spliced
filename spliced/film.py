@@ -1234,7 +1234,7 @@ def _audio_role(rel_path):
 def _source(rel_path, typ, film_engine):
     p = "/" + rel_path.lower()
     if p.startswith("/uploads/"):
-        return "upload"       # the person's own files, added from Spliced's Assets or the film screen (stock.add_file)
+        return "upload"       # the person's own files, added on the film screen (stock.add_file)
     if typ == "audio":
         if "/fx/" in p and film_engine == "remotion":
             return "code"
@@ -1341,6 +1341,52 @@ def _asset_roots():
     return roots
 
 
+PROJECT_UPLOADS = os.path.join(ROOT, "assets", "uploads")   # what a person added in Assets, in no film (stock.add_file)
+_NOT_CODE = {"assets.json", "takes.json", "storyboard.json", "review.json"}   # records, plans and notes: a note that asks for a file isn't a film that uses it
+_MEDIA_NAME = re.compile(r"\.(?:" + "|".join(e[1:] for e in MEDIA_EXT) + r")(?![\w-])", re.I)
+
+
+def _more_films(roots):
+    """The films with no folder of media of their own, as roots with no files: their code may name a project file too."""
+    seen = {r[0] for r in roots}
+    out = [(s, "code", "", d, "") for s, d in hf_dirs().items() if s not in seen]
+    for s in sorted(os.listdir(FILMS_DIR)) if os.path.isdir(FILMS_DIR) else []:
+        if s not in seen and os.path.isdir(os.path.join(FILMS_DIR, s)):
+            out.append((s, "code", "", os.path.join(FILMS_DIR, s), ""))
+    return out
+
+
+def _names_in(text):
+    """The names of the media files a film's code mentions ("bed.mp3" in "audio/bed.mp3"), read in one pass."""
+    out = set()
+    for m in _MEDIA_NAME.finditer(text):
+        i = m.start()
+        while i > 0 and m.start() - i < 200 and (text[i - 1].isalnum() or text[i - 1] in "._-"):
+            i -= 1
+        out.add(text[i:m.end()])
+    return out
+
+
+def _say_used(items, code):
+    """Which films use each file of the project's own uploads: a["used_in"], and a["used"]. A film works on a copy in its
+    own folder, so a film that has the same file (name and size) uses it when it uses that copy; one that has another
+    file of that name doesn't; one that has none does when its code names it. `code`: each film's code, as one text."""
+    mine = [a for a in items if "used_in" in a]
+    if not mine:
+        return
+    own = {}
+    for a in items:
+        if a["film"] in code:
+            own.setdefault((a["film"], a["name"]), []).append(a)
+    names = {slug: _names_in(text) for slug, text in code.items()}
+    for a in mine:
+        for slug in code:
+            has = own.get((slug, a["name"]))
+            if any(x["size"] == a["size"] and x["used"] for x in has) if has else a["name"] in names[slug]:
+                a["used_in"].append(slug)
+        a["used"] = bool(a["used_in"])
+
+
 def _folder_skip(base, dp, dn):
     """In a folder's own files: not its renders, its HyperFrames films (listed as films), another folder, or a dot name."""
     keep = []
@@ -1384,10 +1430,12 @@ def library_assets():
     The answer is kept until a file it was made from changes, so treat it as read-only."""
     global _ASSETS
     roots = _asset_roots()
+    if os.path.isdir(PROJECT_UPLOADS):
+        roots += _more_films(roots)
     stamp = _assets_stamp(roots)
     if _ASSETS[0] == stamp:
         return _ASSETS[1]
-    out, films = [], []
+    out, films, code = [], [], {}
     for slug, engine, base, src, folder in roots:
         # what made each file: the film's assets.json; the project's own assets/ keeps one too (spliced make with no film)
         meta = load_json(os.path.join(src, "assets.json"), {}) if src else load_json(os.path.join(base, "assets.json"), {}) if engine == "shared" else {}
@@ -1406,12 +1454,17 @@ def library_assets():
                     if isinstance(v, dict) and v.get("src") and v.get("label"):
                         labels.setdefault("remotion/public/" + v["src"], v["label"])
         text = ""
+        if src:
+            code[slug] = ""
         if src and os.path.isdir(src):  # the film's code, cues and sound plan: is the file named anywhere?
             for dp, dn, fn in os.walk(src):
                 dn[:] = [x for x in dn if x not in SKIP_DIRS | {"assets"}]
                 for f in fn:
                     if f.endswith((".tsx", ".ts", ".json", ".html", ".js", ".md")) and f not in ("assets.json", "takes.json"):
-                        text += _text(os.path.join(dp, f))
+                        t = _text(os.path.join(dp, f))
+                        text += t
+                        if f not in _NOT_CODE and not f.endswith(".md"):
+                            code[slug] += t + "\n"
         n = 0
         for dp, dn, fn in os.walk(base):
             dn[:] = [x for x in (_folder_skip(base, dp, dn) if engine == "folder" else sorted(x for x in dn if x not in SKIP_DIRS)) if not paths.leftover(x)]
@@ -1425,6 +1478,7 @@ def library_assets():
                 m = (meta or {}).get(pub_rel) or (meta or {}).get(inner) or _meta_for_dir(meta, pub_rel) or {}
                 source = m.get("source") or ("upload" if engine in ("folder", "shared") else _source(inner, typ, engine))   # a folder's own files are the person's
                 st = os.stat(full)
+                added = full.startswith(PROJECT_UPLOADS + os.sep)   # added in Assets, in no film
                 out.append({
                     "file": rel(full), "name": f, "label": m.get("label") or labels.get(rel(full), ""), "film": slug, "engine": engine, "dir": os.path.dirname(inner) or ".",
                     "folder": folder,
@@ -1434,15 +1488,22 @@ def library_assets():
                     # a frame sequence is named by its folder or its prefix ("…/sunrise/s_"), not by each frame
                     "used": None if not text else (f in text or inner in text or (_seq_prefix(pub_rel) is not None and (
                         _seq_prefix(pub_rel) in text or os.path.dirname(pub_rel) + "/" in text))),
-                    "raw": bool(re.search(r"-raw\b|/sfx-raw/|/raw/", inner)),
+                    "raw": not added and bool(re.search(r"-raw\b|/sfx-raw/|/raw/", inner)),   # (what a person adds is never a draft, whatever its name)
                     "size": st.st_size, "mtime": st.st_mtime,
+                    **({"used_in": []} if added else {}),   # (_say_used fills it in)
                     **{k: m[k] for k in ("model", "prompt", "credits", "note", "job", "voice", "author", "author_url", "page", "license", "license_url", "credit", "made") if k in m},
                 })
                 n += 1
         if n and slug:
             films.append({"slug": slug, "engine": engine, "count": n, "folder": folder})
     out.sort(key=lambda a: -a["mtime"])
-    answer = {"assets": out, "films": films, "stacks": stack_assets(out)}
+    _say_used(out, code)
+    stacks = stack_assets(out)
+    for s in stacks:
+        frames = [a for a in out if a.get("stack") == s["id"] and "used_in" in a]
+        if frames:
+            s["used_in"] = sorted({x for a in frames for x in a["used_in"]})
+    answer = {"assets": out, "films": films, "stacks": stacks}
     _ASSETS = (stamp, answer)
     return answer
 

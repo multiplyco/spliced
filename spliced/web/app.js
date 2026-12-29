@@ -81,7 +81,7 @@ async function loadOwn(force) {
   }
   return true;
 }
-/* Sounds of the person's own (music, effects): they go into a film's assets, never the Library, which reads pictures.
+/* Sounds of the person's own (music, effects): they go into Assets or a film, never the Library, which reads pictures.
    Whether one is music or an effect is told from its name, else its length: a track runs on, an effect is over in
    seconds. The server files it by that (uploads/music/, uploads/sfx/), so the film screen and the AI read it so. */
 const SOUND_EXT = /\.(mp3|wav|m4a|aac|ogg)$/i, EFFECT_MAX = 20;
@@ -130,7 +130,7 @@ async function uploadSounds(files, film, title) {
 /** note: what else the drop has to say (sounds that went nowhere), said again once the upload is done, whose own notice would replace it. */
 async function uploadFiles(files, note = "") {
   files = [...files].filter((f) => UP_EXT.test(f.name) || /^(image|video)\//.test(f.type));
-  if (!files.length) { toast("Drop images, GIFs or clips (png, jpg, webp, gif, mp4, mov, webm). Music and sound effects go into a film: drop them on its screen"); return; }
+  if (!files.length) { toast("Drop images, GIFs or clips (png, jpg, webp, gif, mp4, mov, webm). Drop music and sound effects on Assets, or on an open film"); return; }
   if (!server) { toast(`Run ${SP.cmd("open")} to upload`); return; }
   let last = null;
   const dock = window.Imports?.upload;   // the dock at the bottom shows each file's progress, then the analysis
@@ -220,13 +220,13 @@ document.addEventListener("drop", (e) => {
     return;
   }
   endDrag();
-  if (route().view === "assets" && window.AssetsView?.drop) { window.AssetsView.drop(e.dataTransfer.files); return; }   // into a film's assets
+  if (route().view === "assets" && window.AssetsView?.drop) { window.AssetsView.drop(e.dataTransfer.files); return; }   // into the project's assets
   if (route().view === "profiles" && window.Profiles?.drop) { window.Profiles.drop(e.dataTransfer.files); return; }   // a profile drafted from them
   const all = [...e.dataTransfer.files], sounds = all.filter(isSound), rest = all.filter((f) => !isSound(f));
   let note = "";
-  if (sounds.length) {   // music and effects go into the film on screen; anywhere else, the person is told where they can go
+  if (sounds.length) {   // music and effects go into the film on screen; anywhere else, the person is told where they can go (on Assets: above)
     if (onFilm() && window.FilmView?.dropSounds) window.FilmView.dropSounds(sounds);
-    else toast(note = "Music and sound effects go into a film. Open the film and drop them on it, or add them in Assets", 5200, [OPEN_ASSETS]);
+    else toast(note = "Drop music and sound effects on Assets, or on an open film", 5200, [OPEN_ASSETS]);
   }
   if (rest.length || !sounds.length) uploadFiles(rest, note);
 });

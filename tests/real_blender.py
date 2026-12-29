@@ -4,7 +4,7 @@
 
 For GitHub's Linux machine only (.github/workflows/blender.yml). Each scene is made by tests/real_blender_scenes.py in a folder of its own
 and rendered on the processor, with the arguments `film render` gives (spliced/cut.py, held by tests/test_cut.py). A scene that does
-otherwise than it should makes the run red. A finding is something to know: it is written down, and never does."""
+otherwise than it should makes the run red."""
 import hashlib, json, os, shutil, signal, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -99,7 +99,7 @@ def renders(s, may=("project/film/takes/hall/t1/",), more=None):
 
 
 def refused(s, words):
-    """What was saved all the same, beside render.py's own notes."""
+    """Not rendered, and why. Gives back what is new, changed or gone beside render.py's own notes."""
     why, changed = s.render()
     if words not in (why or ""):
         raise Trouble(f"it should have been refused, and render.py said: {why}")
@@ -125,25 +125,6 @@ CHECKS = [
 ]
 
 
-def only_read(s):
-    renders(s, IN_PROJECT)
-    return "no" if [p for p in s.changed() if not p.startswith("project/film/")] else "yes"
-
-
-def opened(s):
-    s.blender(s.blend)
-    return "no" if s.changed() else "yes"
-
-
-FINDINGS = [
-    ("a scene that is refused leaves its cache's folder as it was", "fluid", "outside", lambda s: "no" if refused(s, CACHE) else "yes"),
-    ("a baked cloth cache is only read", "cloth-baked", "project", only_read),
-    ("a baked fluid cache is only read", "fluid-baked", "project", only_read),
-    ("opening a scene with a cloth cache leaves its files as they were", "cloth", "project", opened),
-    ("opening a scene with a fluid cache leaves its files as they were", "fluid", "project", opened),
-]
-
-
 def tried(exe, which, where, what):
     s = None
     try:
@@ -165,12 +146,6 @@ def main():
         except Trouble as e:
             red += 1
             print(f"FAILED  {name}: {e}", flush=True)
-    for name, which, where, what in FINDINGS:
-        try:
-            said = tried(exe, which, where, what)
-        except Trouble as e:
-            said = f"couldn't be told: {e}"
-        print(f"finding {name}: {said}", flush=True)
     print(f"{len(CHECKS) - red} of {len(CHECKS)} scenes did as they should", flush=True)
     sys.exit(1 if red else 0)
 

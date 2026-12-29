@@ -27,6 +27,12 @@ jobs:
           - series: "5.2"
             version: "5.2.6"
             sha256: cb46b4a3f2cb033e4a1813d024ca5b184bd8738194e5aca8e6d313cd8a4cde4e
+          - series: "4.5"
+            version: "4.5.18"
+            sha256: 1109ac2261edee8d1074283ddefc6f150a7590e1d6c73ac00144ce64cc81ffad
+          - series: "4.2"
+            version: "4.2.23"
+            sha256: bea0eb3146be13eae6225409a117b215184f41b7f79e799f97cb3abb8f6dc404
     steps:
       - uses: actions/checkout@v4
         with:

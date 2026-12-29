@@ -250,6 +250,9 @@ class Workflows(unittest.TestCase):
         self.assertLess(text.index("sha256sum -c -"), text.index("tar -xJf"), "held to its hash before it is opened")
         pinned = re.findall(r'series: "([\d.]+)"\n +version: "([\d.]+)"\n +sha256: ([0-9a-f]{64})\n', text)
         self.assertEqual((len(pinned), [v.rpartition(".")[0] for _, v, _ in pinned]), (text.count("- series:"), [s for s, _, _ in pinned]))
+        with open(os.path.join(REPO, "spliced", "blender", "render.py"), encoding="utf-8") as f:
+            first, last = re.search(r'(?m)^WRITTEN_FOR = "([\d.]+) to ([\d.]+)"', f.read()).groups()
+        self.assertEqual((pinned[-1][0], pinned[0][0]), (first, last), "the oldest and the newest the check says it knows")
         self.assertGreaterEqual(text.count("timeout-minutes:"), 4)
         with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
             self.assertIn("`run-blender`", f.read())

@@ -5319,7 +5319,7 @@ def the_bar_itself(page):
     page.evaluate("() => { location.hash = '#/films?world=nowhere' }")
     page.wait_for_selector("#main .empty .vs-clear", timeout=5000)
     got = lib()
-    check("a view the filter empties says so", got["none"].startswith("No film matches. Clear a filter or search for something broader.") and got["chips"] == 1, str(got))
+    check("a view the filter empties says so", " ".join(got["none"].split()).startswith("No film matches. Clear a filter or search for something broader.") and got["chips"] == 1, str(got))
     page.click("#main .empty .vs-clear")
     page.wait_for_timeout(250)
     got = lib()
@@ -5343,7 +5343,8 @@ def the_bar_itself(page):
             check(f"#/{v}: the bar is inside a window {w} wide", fits[0] == 0 and fits[1] <= fits[2], str(fits))
     page.set_viewport_size(was)
     # what is carried is kept by the Library's own links too, and Styles keeps the section its address points at
-    page.evaluate("() => { state.collections['Soft looks'] = { items: [{ uid: 'a', key: 'demo-one/s01' }] } }")
+    page.evaluate("() => fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ by: 'browser', client: 'smoke', ops: [{ op: 'collection.add', name: 'Soft looks', key: 'demo-one/s01', uid: 'a1b2c3' }] }) }).then(r => r.status)")
+    page.wait_for_selector('#nav-colls a[data-coll="Soft looks"]', state="attached", timeout=5000)
     to("films"); page.evaluate("() => { location.hash = '#/films?q=sharpen' }"); page.wait_for_timeout(200)
     page.evaluate("() => document.querySelector('#nav-colls a[data-coll=\"Soft looks\"]').click()")
     page.wait_for_selector("#main h1 .crumb", timeout=5000)
@@ -5370,14 +5371,15 @@ def what_was_added_is_said(page):
         return Promise.all(names.map((_, n) => png(n))).then((files) => { const t = new DataTransfer(); files.forEach((f) => t.items.add(f)); (extra || []).forEach((n) => t.items.add(new File(['x'], n, { type: 'audio/mpeg' })));
             document.querySelector('#main').dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })) }) }"""
     said = lambda: page.evaluate("() => { const t = document.querySelector('#toast'); return [t.classList.contains('show') ? (t.firstChild?.data || '') : '', [...t.querySelectorAll('button')].map(b => b.innerText)] }")
+    ups = lambda: page.evaluate("() => fetch('/api/uploads').then(r => r.json()).then(j => j.items)")
     def drop(where, names, extra=None):
         page.evaluate("() => { document.querySelector('#toast').classList.remove('show'); document.querySelector('#toast').textContent = '' }")
         page.evaluate("h => { location.hash = h }", where)
         page.wait_for_timeout(400)
-        n = page.evaluate("() => FILMS.uploads.scenes.length")
+        n = len(ups())
         page.evaluate(add, [names, extra])
-        page.wait_for_function("n => FILMS.uploads.scenes.length === n", arg=n + len(names), timeout=20000)
-        page.wait_for_timeout(400)
+        soon(page, lambda: len(ups()) == n + len(names))
+        page.wait_for_timeout(900)
         return said()
     drop("#/scenes", [f"many-{i}.png" for i in range(12)])
     check("several pictures open the Library on them, newest first", page.evaluate("() => location.hash") == "#/scenes?film=uploads&sort=new", page.evaluate("() => location.hash"))
@@ -5385,7 +5387,7 @@ def what_was_added_is_said(page):
     for where, name in (("#/moments", "Moments"), ("#/scenes?collection=Soft%20looks", "a collection"), ("#/scenes?role=hook", "a Library filtered so it is hidden")):
         got = drop(where, ["one-more.png"])
         check(f"a picture added in {name} says where it went", got == ["Added to the Library", ["Show it"]], str(got))
-    key = page.evaluate("() => FILMS.uploads.scenes[0].key")
+    key = "uploads/" + ups()[-1]["id"]
     page.evaluate("() => document.querySelector('#toast button').click()")
     page.wait_for_selector(".grid.lib .card", timeout=5000)
     page.wait_for_timeout(500)

@@ -80,6 +80,23 @@ out["written"] = os.path.exists(os.path.join(os.path.dirname(paths.ROOT), "elsew
 ''')
         self.assertEqual(d, {"said": "logo.png is a link that leads out of this folder, so nothing was added", "written": False})
 
+    def test_a_folder_that_is_a_link_out_is_refused_without_saying_where_anything_is(self):
+        d = self.run_it('''
+away = os.path.join(os.path.dirname(paths.ROOT), "elsewhere")
+os.makedirs(away)
+def said(kind):
+    try: return stock.add_file("", b"x", "bed.mp3", kind=kind)["file"]
+    except ValueError as e: return str(e)
+os.makedirs(at("assets/uploads"))
+os.symlink(away, at("assets/uploads/music")); os.symlink(away, at("assets/uploads/sfx"))
+out["said"] = [said("music"), said("effect")]
+shutil.rmtree(at("assets/uploads")); os.symlink(away, at("assets/uploads"))
+out["said"] += [said(""), said("music")]
+out["written"] = os.listdir(away)
+''')
+        why = " leads out of the project's assets through a link, so nothing was added"
+        self.assertEqual(d, {"said": [f"assets/uploads{x}{why}" for x in ("/music", "/sfx", "", "/music")], "written": []})
+
     def test_a_film_in_a_folder_counts_as_soon_as_it_uses_it(self):
         d = self.run_it('''
 f = stock.add_file("", b"a song", "bed.mp3", kind="music")["file"]

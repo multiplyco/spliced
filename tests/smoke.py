@@ -5007,6 +5007,18 @@ def the_app(browser, tmp, env):
     page.wait_for_selector(".as-grp-h", timeout=5000)
     check("and it goes when the page leaves Sound", page.evaluate("() => !document.getElementById('sp-player')"), "")
     # Files added in Assets belong to the project: no film to pick, in view and marked when they land, and in every film's Assets foldout
+    size = page.viewport_size
+    for wide in (1100, 900):   # (the button stands at the page's left at some widths, near its right at others)
+        page.set_viewport_size({"width": wide, "height": 720})
+        page.wait_for_timeout(300)
+        page.click('#main [data-a="upload"]')
+        page.wait_for_selector(".as-up")
+        at = page.evaluate("() => { const u = document.querySelector('.as-up').getBoundingClientRect(), m = document.querySelector('#main').getBoundingClientRect(); return [u.left, u.right, m.left, innerWidth]; }")
+        check(f"at {wide} wide, Add files' dialog doesn't cover the sidebar", at[2] > 100 and at[0] >= at[2], str(at))
+        check(f"at {wide} wide, it isn't cut off at the right", at[1] <= at[3], str(at))
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".as-up", state="detached")
+    page.set_viewport_size(size)
     page.click('#main [data-a="upload"]')
     page.wait_for_selector(".as-up")
     check("Add files asks for no film", page.evaluate("() => !document.querySelector('.as-up select')") and "Or drop files anywhere on Assets." in page.inner_text(".as-up"), page.inner_text(".as-up"))

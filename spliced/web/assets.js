@@ -694,8 +694,9 @@ function uploadPop(anchor, main) {
     <button class="as-up-file" data-a="pick">${icon("folder-open")}<span><b>From this computer…</b><small>Images, clips and sounds, up to 95 MB</small></span></button>
     <p class="as-up-hint">Or drop files anywhere on Assets. Links go in the Library, with Add reference.</p></div>`);
   document.body.append(upPop);
-  const r = anchor.getBoundingClientRect();
-  upPop.style.top = `${r.bottom + 8}px`; upPop.style.left = `${Math.max(12, Math.min(r.right, innerWidth - 12) - upPop.offsetWidth)}px`;
+  const r = anchor.getBoundingClientRect(), w = upPop.offsetWidth, page = document.getElementById("main").getBoundingClientRect().left;
+  // under the button, its right edges in line, but never over the sidebar (the button may stand at the page's left) or past the window
+  upPop.style.top = `${r.bottom + 8}px`; upPop.style.left = `${Math.max(12, Math.min(Math.max(page + 12, r.right - w), innerWidth - 12 - w))}px`;
   $('[data-a="x"]', upPop).onclick = closeUpPop;
   $('[data-a="pick"]', upPop).onclick = () => {
     const inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "image/*,video/*,audio/*,.gif"; inp.hidden = true;

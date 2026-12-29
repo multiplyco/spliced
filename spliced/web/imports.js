@@ -95,7 +95,7 @@ function open(prefill = "") {
   const coll = window.CR?.collection?.() || "";   // opened in a collection: pictures, GIFs and clips go into it too, films and folders to the Library only
   sheet = h(`<div class="imp-scrim"><div class="imp-sheet" role="dialog" aria-label="Add references">
     <div class="imp-head"><h2>Add references</h2><button class="icon-btn sm sq ghost" data-a="x" title="Close (Esc)">${icon("x")}</button></div>
-    <p class="imp-lead">Paste links, drop files, or add a whole folder you already have. A film link (YouTube, Vimeo, X…) is downloaded and broken down scene by scene; images, GIFs and clips are added as they are and analysed. Everything lands in the Library.</p>
+    <p class="imp-lead">Paste links, drop files, or add a whole folder you already have. A film link (YouTube, Vimeo, X…) is downloaded and broken down scene by scene; images, GIFs and clips are added as they are and analysed. Everything lands in the Library.${coll ? ` <span class="imp-joins" title="${esc(coll)}">${esc(LibViews.joins(coll))}</span>` : ""}</p>
     <div class="imp-drop" tabindex="-1">
       <textarea rows="3" placeholder="Paste links, one per line" spellcheck="false">${esc(prefill)}</textarea>
       <div class="imp-files"><span>${icon("upload")}Drop images, GIFs or clips here, or</span><button class="icon-btn sm" data-a="pick">Choose files…</button>${SP.hosted ? "" : `<button class="icon-btn sm" data-a="folder" title="Bring in a whole folder of pictures, clips and films you already have">Add a folder…</button>`}</div>

@@ -67,6 +67,8 @@ const added = (joined, went, name = "") => {
 };
 const coming = (films) => (films > 1 ? `${films} films on their way to the Library. Add their scenes to this collection once they're in.`
   : "On its way to the Library. Add its scenes to this collection once it's in.");
+/** In the Add references sheet, opened in a collection: what will join it. A long name is shortened. */
+const joins = (name) => `Images, GIFs and clips also join ${[...name].length > 40 ? `${[...name].slice(0, 39).join("").trimEnd()}…` : name}; films and folders don't.`;
 const FOLDER_COMING = "On its way to the Library, not to this collection.";
-return { sentences, added, coming, FOLDER_COMING, SORTS, VIEWS, has, sortsOf, firstSort, sortNow, said, kept, order, tally, link };
+return { sentences, added, coming, joins, FOLDER_COMING, SORTS, VIEWS, has, sortsOf, firstSort, sortNow, said, kept, order, tally, link };
 })();

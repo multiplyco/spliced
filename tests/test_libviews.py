@@ -61,6 +61,11 @@ class Views(unittest.TestCase):
                          ["On its way to the Library. Add its scenes to this collection once it's in.",
                           "3 films on their way to the Library. Add their scenes to this collection once they're in.", "On its way to the Library, not to this collection."])
 
+    def test_the_sheet_says_what_will_join_the_collection(self):
+        self.assertEqual(self.js("[LibViews.joins('Soft looks'), LibViews.joins('Soft product shots on warm paper for the spring launch')]"),
+                         ["Images, GIFs and clips also join Soft looks; films and folders don't.",
+                          "Images, GIFs and clips also join Soft product shots on warm paper for th…; films and folders don't."])
+
     def test_a_refusal_stays_in_the_one_notice(self):
         self.assertEqual(self.js("""[LibViews.sentences("Couldn't upload a.png: it is empty.", "Added to this collection", "Drop music"), LibViews.sentences("", "One", ""), LibViews.sentences("")]"""),
                          ["Couldn't upload a.png: it is empty. Added to this collection. Drop music", "One", ""])

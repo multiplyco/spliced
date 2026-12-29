@@ -10,7 +10,7 @@ body:has(.fscreen.side-off) { --side: 0px; }
 body:has(.fscreen) { --from: calc(var(--sidebar-w) + 56px); }
 html.sb-off body:has(.fscreen) { --from: 56px; }
 body:has(.fscreen) .upd-bar { left: var(--from); right: var(--side); max-width: calc(100vw - var(--from) - var(--side) - 32px); }
-body:has(.fscreen) .upd-bar .dot, body:has(.fscreen) .toast::before { flex: none; }
+body:has(.fscreen) .upd-bar .dot { flex: none; }
 body:has(.fscreen):not(:has(#upd-bar)) .upd-bar.err { bottom: 10px; }
 body:has(.fscreen):not(:has(#upd-bar)):has(#err-bar) #unread-bar { bottom: 66px; }
 body:has(.fscreen) #unread-bar span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* (whole in its tooltip) */

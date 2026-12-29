@@ -123,10 +123,16 @@ function open(prefill = "") {
   drop.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove("over"); document.body.classList.remove("dropping"); if (e.dataTransfer.files.length) files(e.dataTransfer.files); });
   const ta = $("textarea", sheet), go = $('[data-a="go"]', sheet), slug = $(".imp-slug input", sheet), chk = $(".imp-chk input", sheet);
   if (!claude) chk.checked = false;
-  const sync = () => { const n = (ta.value.match(URL_RE) || []).length + (ta.value.trim() && !URL_RE.test(ta.value) ? 1 : 0); URL_RE.lastIndex = 0; slug.disabled = n > 1; slug.parentElement.classList.toggle("off", n > 1); go.disabled = !ta.value.trim(); };
+  let busy = false;   // (an Add under way: the button, a second ⌘Enter and typing all wait for it, or its pictures would go in twice)
+  const sync = () => { const n = (ta.value.match(URL_RE) || []).length + (ta.value.trim() && !URL_RE.test(ta.value) ? 1 : 0); URL_RE.lastIndex = 0; slug.disabled = n > 1; slug.parentElement.classList.toggle("off", n > 1); go.disabled = busy || !ta.value.trim(); };
   ta.oninput = sync; sync();
   ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   const submit = async () => {
+    if (busy) return;
+    busy = true;
+    try { await add(); } finally { busy = false; sync(); }
+  };
+  const add = async () => {
     const found = ta.value.match(URL_RE);
     let urls = found ? [...new Set(found)] : ta.value.split(/\n/).map((x) => x.trim()).filter(Boolean);
     if (!urls.length) return;
@@ -136,16 +142,18 @@ function open(prefill = "") {
     const media = urls.filter((u) => window.CR?.isMediaUrl?.(u));
     urls = urls.filter((u) => !media.includes(u));
     // there is one notice, so what became of each is added up and said once, with the films that are on their way
-    const sum = { joined: 0, went: 0, refused: "", id: "" };
-    for (const u of media) { const one = await window.CR.uploadUrl(u, { stay: true, coll, quiet: true }); sum.joined += one.joined; sum.went += one.went; sum.refused = one.refused || sum.refused; sum.id = one.id || sum.id; }
-    if (!urls.length) { ta.value = ""; sync(); go.disabled = false; if (media.length) { close(); window.CR.saidLinks(coll, sum); } return; }
+    const sum = { joined: 0, went: 0, refused: "", id: "" }, inLibrary = new Set();
+    for (const u of media) { const one = await window.CR.uploadUrl(u, { stay: true, coll, quiet: true }); sum.joined += one.joined; sum.went += one.went; sum.refused = one.refused || sum.refused; sum.id = one.id || sum.id; if (one.went) inLibrary.add(u); }
+    if (!urls.length) { ta.value = ""; if (media.length) { close(); window.CR.saidLinks(coll, sum); } return; }
     try {
       const r = await call("/api/imports", { method: "POST", body: JSON.stringify({ urls, slug: slug.value.trim() || undefined, breakdown: chk.checked }) });
       ta.value = ""; slug.value = ""; sync();
       const on = r.jobs.filter((j) => j.status !== "failed").length;   // (one that couldn't start says why in the list below)
       window.CR.saidLinks(coll, sum, !on ? "" : coll ? LibViews.coming(on) : `${on} film${on > 1 ? "s" : ""} on the way`);
       refresh();
-    } catch (e) { window.CR.saidLinks(coll, { ...sum, refused: LibViews.sentences(sum.refused, `Couldn't add it: ${e.message}`) }); go.disabled = false; }
+    } catch (e) { window.CR.saidLinks(coll, { ...sum, refused: LibViews.sentences(sum.refused, `Couldn't add it: ${e.message}`) });
+      ta.value = ta.value.replace(URL_RE, (u) => (inLibrary.has(u) ? "" : u)).replace(/\n\s*\n/g, "\n").trim(); sync();   // (to try again: only what isn't in yet)
+    }
   };
   // A folder: look first (how many of what), bring it in only when the person says so
   const fbox = $(".imp-folder", sheet), fin = $("input", fbox), found = $(".imp-found", fbox), lookBtn = $('[data-a="look"]', fbox);

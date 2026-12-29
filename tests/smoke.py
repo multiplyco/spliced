@@ -5539,6 +5539,32 @@ def added_in_a_collection(page):
     check("a link to a picture goes in, and never twice", keys().count(other) == 1, str(keys().count(other)))
     page.unroute("**/api/uploads/url")
 
+    # Cmd+Enter again while the first Add is under way (typing in between, which wakes the button): each link is sent once
+    asked = []
+    page.route("**/api/uploads/url", lambda r: asked.append(r))
+    go(there)
+    page.click("#add-ref")
+    page.wait_for_selector(".imp-sheet textarea", timeout=5000)
+    page.fill(".imp-sheet textarea", "https://example.com/a.png\nhttps://example.com/b.png")
+    page.press(".imp-sheet textarea", "Meta+Enter")
+    page.press(".imp-sheet textarea", "Meta+Enter")
+    page.evaluate("() => document.querySelector('.imp-sheet textarea').dispatchEvent(new Event('input'))")
+    waits = page.evaluate("() => document.querySelector('.imp-sheet [data-a=go]').disabled")
+    page.press(".imp-sheet textarea", "Meta+Enter")
+    page.wait_for_timeout(300)
+    answered = 0
+    while answered < len(asked) and answered < 8:
+        asked[answered].fulfill(content_type="application/json", body=json.dumps({"id": other.split("/")[1], "title": "By its link"}))
+        answered += 1
+        page.wait_for_timeout(400)
+    sent = [json.loads(r.request.post_data)["url"][-5:] for r in asked]
+    says("Added to this collection")
+    check("Cmd+Enter again while an Add is under way sends each link once", sent == ["a.png", "b.png"] and waits, f"{sent} {waits}")
+    page.unroute("**/api/uploads/url")
+    if page.query_selector(".imp-scrim.in"):
+        page.click(".imp-sheet [data-a='x']")
+    page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
+
     # the upload is held until the person has left, or the collection is gone
     held = []
     def hold(route):
@@ -5570,6 +5596,31 @@ def added_in_a_collection(page):
     check("a collection renamed meanwhile isn't made again under its old name", keys() == [] and key not in keys("Softer looks") and said()[0] == "Added to the Library, but not to Soft looks", str(said()))
     page.evaluate(op, [{"op": "collection.rename", "name": "Softer looks", "to": C}])
     page.wait_for_selector('#nav-colls a[data-coll="Soft looks"]', state="attached", timeout=5000)
+
+    # renamed in another window a moment before this one hears of it: the server refuses, and it isn't made again either
+    away = []
+    def just_gone(route):
+        if not away:   # (only the first: the rename back goes round this)
+            away.append(1)
+            at = "{0.scheme}://{0.netloc}/api/ops".format(urllib.parse.urlsplit(page.url))
+            urllib.request.urlopen(urllib.request.Request(at, json.dumps({"by": "browser", "client": "other", "ops": [{"op": "collection.rename", "name": C, "to": "Softer looks"}]}).encode(), {"Content-Type": "application/json"}), timeout=10).read()
+        route.continue_()
+    def save_to():
+        go("#/scenes?film=demo-two")
+        page.evaluate("() => document.querySelector(\".grid.lib .card[data-key='demo-two/s02'] [data-a='coll']\").click()")
+        page.wait_for_timeout(200)
+        page.evaluate("() => [...document.querySelectorAll('.menu .lbl')].find(e => e.innerText === 'Soft looks').click()")
+    for what, add, want in (("a picture on its way in", lambda: drop(["c-late.png"]), "Added to the Library, but not to Soft looks"),
+                            ("Save to", save_to, "Not saved: there is no collection called Soft looks now")):
+        go(there)
+        away.clear()
+        page.route("**/api/ops", just_gone)
+        add()
+        says(want)
+        check(f"{what}: a collection that has just gone isn't made again, and that is said", said()[0] == want and keys() == [] and keys("Softer looks") != [], f"{said()} {keys()}")
+        page.unroute("**/api/ops")
+        page.evaluate(op, [{"op": "collection.rename", "name": "Softer looks", "to": C}])
+        page.wait_for_selector('#nav-colls a[data-coll="Soft looks"]', state="attached", timeout=5000)
 
     # the collection can't be saved: it is in the Library, and that is said
     go(there)
@@ -5603,6 +5654,7 @@ def added_in_a_collection(page):
         go(there)
         paste("\n".join(f"https://example.com/film-{i}" for i in range(n)))
         says(want)
+        page.wait_for_timeout(400)   # (it slides up into its place)
         box = page.evaluate("() => { const r = document.querySelector('#toast').getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, innerWidth, innerHeight] }")
         check(f"{n} film{'s' if n > 1 else ''} from a collection: to the Library, said inside a window 900 wide", said()[0] == want and box[0] >= 0 and box[1] <= box[4] and box[3] <= box[5], f"{said()} {box}")
         over = page.evaluate("() => { const t = document.querySelector('#toast'), r = t.getBoundingClientRect(), was = t.style.pointerEvents; t.style.pointerEvents = 'auto'; const at = [0.1, 0.5, 0.9].map(x => t.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2))); t.style.pointerEvents = was; return [!!document.querySelector('.imp-sheet'), ...at] }")
@@ -5643,11 +5695,26 @@ def added_in_a_collection(page):
         page.wait_for_timeout(400)
         box = page.evaluate("() => { const t = document.querySelector('#toast'), r = t.getBoundingClientRect(), a = document.querySelector('.imp-scrim.in [data-a=go]')?.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, t.scrollWidth - t.clientWidth, a ? a.bottom : 0] }")
         check(f"{what}: all of it in one notice", said() == [want, ["Show it"]], str(said()))
+        side = page.evaluate("() => [document.querySelector('.sidebar').getBoundingClientRect().right, parseFloat(getComputedStyle(document.querySelector('#toast'), '::before').width)]")
+        check("beside the sidebar, not over it, its dot round", box[0] >= side[0] and side[1] == 6, f"{box} {side}")
         check("which fits a window 900 wide, clear of Add", box[0] >= 0 and box[1] <= 900 and box[3] <= 700 and box[4] <= 0 and box[5] <= box[2], str(box))
         if page.query_selector(".imp-scrim.in"):
+            box = page.evaluate("() => { document.querySelector('.imp-folder').hidden = false; return [document.querySelector('.imp-sheet [data-a=go]').getBoundingClientRect().bottom, document.querySelector('#toast').getBoundingClientRect().top] }")
+            check("and clear of Add with the folder part open too", box[0] <= box[1], str(box))
             page.click(".imp-sheet [data-a='x']")
         page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
     page.unroute("**/api/ops")
+    # the films couldn't be started: what is in already isn't left in the box to go in twice
+    page.route("**/api/imports", lambda r: r.fulfill(status=500, content_type="application/json", body='{"error": "no room"}') if r.request.method == "POST" else r.continue_())
+    go(there)
+    paste("\n".join([A, F, "https://example.com/refused.png"]))
+    says(f"Couldn't add it: {why} Couldn't add it: no room. Added to this collection")
+    box = page.evaluate("() => [document.querySelector('.imp-sheet textarea').value, document.querySelector('.imp-sheet [data-a=go]').disabled]")
+    check("after a failed start, Add again sends only what isn't in yet", box == [f"{F}\nhttps://example.com/refused.png", False], f"{box} {said()}")
+    page.click(".imp-sheet [data-a='x']")
+    page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
+    page.unroute("**/api/imports")
+    page.route("**/api/imports", start)
     go("#/films")
     paste("\n".join(["https://example.com/refused.png", F]))
     says(f"Couldn't add it: {why} 1 film on the way")
@@ -5689,6 +5756,11 @@ def added_in_a_collection(page):
     page.wait_for_timeout(500)
     box = page.evaluate("() => { const t = document.querySelector('#toast'), r = t.getBoundingClientRect(); return [r.left, r.right, r.bottom, innerWidth, innerHeight, t.scrollWidth - t.clientWidth] }")
     check("the longest notice fits a window 900 wide", box[0] >= 0 and box[1] <= box[3] and box[2] <= box[4] and box[5] <= 0, str(box))
+    # its left edge follows the sidebar at once: as it is, dragged wider, hidden
+    got = page.evaluate("""() => { const root = document.documentElement, left = () => Math.round(document.querySelector('#toast').getBoundingClientRect().left), w = parseFloat(getComputedStyle(root).getPropertyValue('--sidebar-w'));
+        const out = [left() - w]; root.style.setProperty('--sidebar-w', '320px'); out.push(left() - 320); root.classList.add('sb-off'); out.push(left());
+        root.classList.remove('sb-off'); root.style.removeProperty('--sidebar-w'); out.push(left() - w); return out }""")
+    check("a long notice begins beside the sidebar, also when that is widened, and at the window's edge when it is hidden", got == [24] * 4, str(got))
     long = "Soft product shots on warm paper for the spring launch"
     page.evaluate(op, [{"op": "collection.add", "name": long, "key": "demo-one/s01", "uid": "a1b2c4"}])
     page.wait_for_selector(f'#nav-colls a[data-coll="{long}"]', state="attached", timeout=5000)

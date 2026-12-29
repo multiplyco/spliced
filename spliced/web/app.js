@@ -334,12 +334,13 @@ async function loadState() {
   }
 }
 /** Send operations (already applied locally, optimistically). Field edits are debounced by the caller. */
-async function send(ops) {
+/** refused: told why instead of a notice, for whoever has a better sentence for it (what is here is up to date again after). */
+async function send(ops, refused = null) {
   if (!server) { localStorage.setItem("cr.state", JSON.stringify(state)); return; }
   try {
     const r = await fetch("/api/ops", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by: "browser", client: CLIENT, ops }) });
     const j = await r.json();
-    if (!r.ok) { toast(j.error || "Couldn't save"); await pull(); return false; }
+    if (!r.ok) { (refused || toast)(j.error || "Couldn't save"); await pull(); return false; }
     if (j.rev !== state.rev + 1) await pull(); else state.rev = j.rev;
     return j;
   } catch { toast("Couldn't reach the toolbox server"); return false; }
@@ -2339,15 +2340,19 @@ function afterCollect(key) {
   paintCollections(); if (key) refreshBadges(key);
   if (route().view === "scenes" && ui.coll && !detailKey) render();
 }
-function collect(name, key, t) {
+async function collect(name, key, t) {
+  const existing = !!state.collections[name];   // (one that is there: gone by the time this is saved, it isn't made again)
   const c = (state.collections[name] ||= { items: [], created: nowIso().slice(0, 10), updated: nowIso() });
   if (c.items.some((x) => x.key === key && (x.t ?? null) === (t ?? null))) { toast(`Already in ${name}`); return; }
   const it = { uid: uid(), key, at: nowIso(), ...(t != null ? { t } : {}) };
   c.items.push(it); c.updated = it.at;
-  send([{ op: "collection.add", name, key, uid: it.uid, ...(t != null ? { t } : {}) }]);
+  let why = "";
+  const sent = send([{ op: "collection.add", name, key, uid: it.uid, ...(t != null ? { t } : {}), ...(existing ? { existing } : {}) }], (e) => { why = e; });
   localStorage.setItem("cr.coll", name);
   toast(`Saved to ${name}`, 2400, [{ label: "Open", run: () => (location.hash = collHash(name)) }]);
   afterCollect(key);
+  await sent;
+  if (why) toast(state.collections[name] ? why : `Not saved: there is no collection called ${name} now`, 4200);
 }
 /** Something just added, into a collection as well: once, and only while that collection is there (a rename or a delete
     while it came in never brings the old one back). False when it isn't in it after all. */
@@ -2356,7 +2361,7 @@ async function joinCollection(name, key) {
   if (c.items.some((x) => x.key === key && x.t == null)) return true;
   const it = { uid: uid(), key, at: nowIso() };
   c.items.push(it); c.updated = it.at;
-  const ok = !!(await send([{ op: "collection.add", name, key, uid: it.uid }])), now = state.collections[name];
+  const ok = !!(await send([{ op: "collection.add", name, key, uid: it.uid, existing: true }], () => {})), now = state.collections[name];
   if (!ok && now) now.items = now.items.filter((x) => x.uid !== it.uid);
   paintCollections();
   return ok;

@@ -241,6 +241,22 @@ class Workflows(unittest.TestCase):
                 for label in labels:
                     self.assertTrue(f"`{label}`" in readme, f"{label} is in README.md")
 
+    def test_blender_itself_is_only_started_by_its_label(self):
+        text = workflow("blender.yml")
+        self.assertEqual(text[text.index("\non:"):text.index("\nconcurrency:")], "\non:\n  pull_request:\n    types: [labeled]\npermissions:\n  contents: read")
+        self.assertEqual(re.findall(r"(?m)^    if: (.+)$", text), ["github.event.label.name == 'run-blender'"] * len(jobs(text)))
+        self.assertNotRegex(re.sub(r"(?m)#.*$", "", text), r"write|github\.token|cache@")
+        self.assertIn("persist-credentials: false", text)
+        self.assertLess(text.index("sha256sum -c -"), text.index("tar -xJf"), "held to its hash before it is opened")
+        pinned = re.findall(r'series: "([\d.]+)"\n +version: "([\d.]+)"\n +sha256: ([0-9a-f]{64})\n', text)
+        self.assertEqual((len(pinned), [v.rpartition(".")[0] for _, v, _ in pinned]), (text.count("- series:"), [s for s, _, _ in pinned]))
+        self.assertGreaterEqual(text.count("timeout-minutes:"), 4)
+        with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
+            self.assertIn("`run-blender`", f.read())
+        r = subprocess.run([sys.executable, os.path.join(REPO, "tests", "real_blender.py"), "/no/such/blender"], capture_output=True, text=True, timeout=30,
+                           env={k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"})
+        self.assertIn("GitHub's Linux machine", r.stderr, "never on a person's own machine")
+
     def test_a_look_up_that_fails_is_seen(self):
         for n in ("nightly.yml", "codeql-swift.yml"):
             self.assertNotRegex(re.sub(r"(?m)#.*$", "", workflow(n)), r"export \w+=")

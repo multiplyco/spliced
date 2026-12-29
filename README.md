@@ -322,7 +322,7 @@ whether that commit has the current `main` in it. GitHub runs the same script, i
 | A push to `main` | Nothing |
 | Every night, on `main` | The unit tests, the browser and, when one of its files changed, the Mac app: only when `main` moved since the last green night. CodeQL for the Python, the JavaScript and the workflows |
 | Every Monday, on `main` | CodeQL for the Swift, when `mac/` changed since its last green scan |
-| A label on a pull request | `run-browser`, `run-mac`, `run-codeql` or `run-swift` runs that part, `run-all` runs them all. Take it off and put it on again to run it once more |
+| A label on a pull request | `run-browser`, `run-mac`, `run-codeql` or `run-swift` runs that part, `run-all` runs them all. `run-blender`, never part of `run-all`, tries the check of where a Blender scene saves files in Blender itself, on Linux (`tests/real_blender.py`). Take it off and put it on again to run it once more |
 
 - **The browser in parts.** On request and at night the browser's checks run in four parts at once, each on a machine of its own
   (`scripts/check.sh browser:2` runs the second). One red part makes it red. `scripts/check.sh browser` is all of them, one after the other.

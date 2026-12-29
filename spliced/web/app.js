@@ -127,7 +127,8 @@ async function uploadSounds(files, film, title) {
   dock?.end({ cancelled: stop });
   return done;
 }
-async function uploadFiles(files) {
+/** note: what else the drop has to say (sounds that went nowhere), said again once the upload is done, whose own notice would replace it. */
+async function uploadFiles(files, note = "") {
   files = [...files].filter((f) => UP_EXT.test(f.name) || /^(image|video)\//.test(f.type));
   if (!files.length) { toast("Drop images, GIFs or clips (png, jpg, webp, gif, mp4, mov, webm). Music and sound effects go into a film: drop them on its screen"); return; }
   if (!server) { toast(`Run ${SP.cmd("open")} to upload`); return; }
@@ -143,11 +144,11 @@ async function uploadFiles(files) {
     catch (e) { if (stop) break; dock?.done(false); toast(`Couldn't upload ${name}: ${e.message}`, 4000); }
   }
   dock?.end({ cancelled: stop });
-  if (!last) return;
+  if (!last) { if (note) toast(note, 5200, [OPEN_ASSETS]); return; }
   await loadUploads();
   if (!dock) toast(files.length > 1 ? `${files.length} references uploaded` : `Uploaded: ${last.title}`, 2600);
-  if (files.length === 1) saidWhere();
-  location.hash = files.length > 1 ? "#/scenes?film=uploads" : `#/scene/uploads/${last.id}`;
+  if (files.length === 1) saidWhere(last.id, note); else if (note) toast(note, 5200, [OPEN_ASSETS]);   // (several: the Library opens on them)
+  location.hash = files.length > 1 ? UPLOADS : `#/scene/uploads/${last.id}`;
 }
 // one file to the server, with its upload progress (fetch can't report that; XHR can)
 function sendUpload(f, name, onProgress, onXhr) {
@@ -161,9 +162,14 @@ function sendUpload(f, name, onProgress, onXhr) {
     x.send(f);
   });
 }
-// a picture or clip added from Films, Moves, Styles or Moments isn't in that view: say where it is
-function saidWhere() {
-  if (libOn() !== "scenes") toast("Added to the Library", 5200, [{ label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = "#/scenes?film=uploads") }]);
+const UPLOADS = "#/scenes?film=uploads&sort=new";   // (the newest first: what was just added is at the top)
+const OPEN_ASSETS = { label: "Open Assets", run: () => (location.hash = "#/assets?view=sound") };
+/** Say where a picture or clip went, unless it is in what is on screen: the Library itself, with a search and a filter
+    that let it through. There is one notice, so what else has to be said (note: sounds that were left out) goes in it. */
+function saidWhere(id, note = "") {
+  const s = BY_KEY[`uploads/${id}`], there = libOn(true) === "scenes" && !ui.coll && s && matches(s);
+  if (there && !note) return;
+  toast([there ? "" : "Added to the Library", note].filter(Boolean).join(". "), 5200, [...(there ? [] : [{ label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }]), ...(note ? [OPEN_ASSETS] : [])]);
 }
 async function uploadUrl(url, { stay = false } = {}) {
   const dock = window.Imports?.upload;
@@ -172,7 +178,7 @@ async function uploadUrl(url, { stay = false } = {}) {
     const r = await fetch("/api/uploads/url", { method: "POST", body: JSON.stringify({ url }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error);
     dock?.done(true); dock?.end();
-    await loadUploads(); if (!dock) toast(`Uploaded: ${j.title}`); saidWhere(); if (!stay) location.hash = `#/scene/uploads/${j.id}`;
+    await loadUploads(); if (!dock) toast(`Uploaded: ${j.title}`); saidWhere(j.id); if (!stay) location.hash = `#/scene/uploads/${j.id}`;
   } catch (e) { dock?.done(false); dock?.end(); toast(`Couldn't add it: ${e.message}`, 4000); }
 }
 window.CR = window.CR || {}; CR.uploadUrl = uploadUrl; CR.uploadFiles = (f) => uploadFiles(f); CR.isMediaUrl = (u) => UP_EXT.test(u);
@@ -217,11 +223,12 @@ document.addEventListener("drop", (e) => {
   if (route().view === "assets" && window.AssetsView?.drop) { window.AssetsView.drop(e.dataTransfer.files); return; }   // into a film's assets
   if (route().view === "profiles" && window.Profiles?.drop) { window.Profiles.drop(e.dataTransfer.files); return; }   // a profile drafted from them
   const all = [...e.dataTransfer.files], sounds = all.filter(isSound), rest = all.filter((f) => !isSound(f));
+  let note = "";
   if (sounds.length) {   // music and effects go into the film on screen; anywhere else, the person is told where they can go
     if (onFilm() && window.FilmView?.dropSounds) window.FilmView.dropSounds(sounds);
-    else toast("Music and sound effects go into a film. Open the film and drop them on it, or add them in Assets", 5200, [{ label: "Open Assets", run: () => (location.hash = "#/assets?view=sound") }]);
+    else toast(note = "Music and sound effects go into a film. Open the film and drop them on it, or add them in Assets", 5200, [OPEN_ASSETS]);
   }
-  if (rest.length || !sounds.length) uploadFiles(rest);
+  if (rest.length || !sounds.length) uploadFiles(rest, note);
 });
 document.addEventListener("paste", (e) => {
   if (/input|textarea|select/i.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable) return;
@@ -693,10 +700,10 @@ function hoverLoop(el, s) {
 
 /* ---------- filtering ---------- */
 /* Which of the Library's views is on screen (libviews.js), under an open scene too; "scenes" when it is none of them. */
-let libWas = [null, "scenes"];   // (asked once a scene: worked out again only when the address changed)
-function libOn() {
-  if (libWas[0] !== ui.base) { const v = ui.base.replace(/^#\/?/, "").split(/[?/]/)[0] || SP.home(); libWas = [ui.base, LibViews.has(v) ? v : "scenes"]; }
-  return libWas[1];
+let libWas = [null, ""];   // (asked once a scene: worked out again only when the address changed)
+function libOn(only = false) {   // only: "" outside the Library, instead
+  if (libWas[0] !== ui.base) { const v = ui.base.replace(/^#\/?/, "").split(/[?/]/)[0] || SP.home(); libWas = [ui.base, LibViews.has(v) ? v : ""]; }
+  return libWas[1] || (only ? "" : "scenes");
 }
 function matches(s, except) {
   if (ui.q) for (const w of ui.q.toLowerCase().split(/\s+/).filter(Boolean)) if (!s.text.includes(w) && !s.key.includes(w)) return false;
@@ -756,7 +763,11 @@ function queryToFilters(qs) {
 }
 function syncHash() {
   const r = route();
-  if (LibViews.has(r.view)) { history.replaceState(null, "", LibViews.link(r.view, filtersToQuery(), ui.coll)); ui.base = location.hash; paintLibLinks(r.view); }
+  if (LibViews.has(r.view)) {
+    const p = new URLSearchParams(filtersToQuery()), sec = r.view === "styles" && new URLSearchParams(r.qs).get("s");
+    if (sec) p.set("s", sec);   // (the section of Styles the address points at)
+    history.replaceState(null, "", LibViews.link(r.view, p, ui.coll)); ui.base = location.hash; paintLibLinks(r.view);
+  }
 }
 
 /* ---------- routing ---------- */
@@ -810,6 +821,7 @@ function renderBase(hash) {
   if (!LibViews.VIEWS[view]?.filter || path !== lastPath) closeFpop();
   if (path !== lastPath) { $("#main").scrollTop = 0; lastPath = path; }
   $("#main").dataset.view = view;
+  libCarry = LibViews.has(view) || (view === "film" && libCarry);   // (before the view is drawn: its own links ask)
   build.stop(); window.FilmView?.stop(); window.Making?.stop(); window.SketchView?.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
   for (const v of SP.views()) { try { v.stop?.(); } catch (e) { console.error(e); } }   // (a plug-in's view: SP.view)
   filmHero = null;
@@ -835,7 +847,6 @@ function renderBase(hash) {
   else if (SP.viewOf(view)) plugView(SP.viewOf(view), parts.slice(1));
   else renderScenes();
   movesSwitch(view, parts);
-  libCarry = LibViews.has(view) || (view === "film" && libCarry);
   paintCollections();
   paintLibLinks(view);
 }
@@ -1295,7 +1306,7 @@ function renderScenes() {
   const nf = filterCount();
   const coll = ui.coll ? state.collections[ui.coll] : null;
   const head = h(`<div class="view-head lh">${ui.coll
-      ? `<h1><a class="crumb" href="#/scenes">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="lb-icon" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
+      ? `<h1><a class="crumb" href="${esc(libLink("scenes"))}">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="lb-icon" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
       : `<h1>Library</h1>`}<span class="spacer"></span>
     <label class="vsearch lb-q" title="Search the scenes' words, their films and how they move">${icon("search")}<input id="lib-q" type="search" placeholder="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" spellcheck="false" autocomplete="off" aria-label="Search the library" value="${esc(ui.q)}"></label></div>`);
   main.append(head);
@@ -2260,7 +2271,7 @@ function movesSwitch(view, parts) {
   if (!kit && !(view === "moves" && FILMS["system-moves"])) return;
   const h1 = $("#main .view-head h1"); if (!h1) return;
   const seg = h(`<div class="seg quiet" id="moves-src"><button data-h="#/moves" class="${kit ? "" : "on"}" title="The named moves of your reference films">From your references</button><button data-h="#/film/system-moves" class="${kit ? "on" : ""}" title="The film kit's own moves, each a scene you can borrow like any other">From the film kit</button></div>`);
-  seg.querySelectorAll("button").forEach((b) => (b.onclick = () => (location.hash = b.dataset.h)));
+  seg.querySelectorAll("button").forEach((b) => (b.onclick = () => (location.hash = b.dataset.h === "#/moves" ? libLink("moves") : b.dataset.h)));
   const sub = $("#main .lib-sub"); if (sub) sub.prepend(seg); else h1.after(seg);   // (under Moves' heading: the bar is the same in every view)
 }
 
@@ -2788,7 +2799,7 @@ CR.command({ id: "coll.copy", title: `Copy this collection for ${SP.ai}`, hint: 
   when: () => view() === "scenes" && !!state.collections[ui.coll], run: () => copy(collectionPrompt(ui.coll), `Copied: paste it into ${SP.ai}`) });
 const scenesOnly = () => view() === "scenes";
 for (const c of [
-  { id: "lib.filter", title: "Filter scenes…", group: "Library", keys: "F", when: scenesOnly, run: () => openFpop() },
+  { id: "lib.filter", title: "Filter this view…", group: "Library", keys: "F", when: () => !!LibViews.VIEWS[view()]?.filter, run: () => openFpop() },
   { id: "lib.clear", title: "Clear all filters", group: "Library", when: () => LibViews.has(view()) && activeCount() > 0, run: () => clearFilters() },
   { id: "lib.favs", title: "Show favourites", group: "Library", run: () => { ui.fav = true; ui.notes = false; location.hash = "#/scenes?" + filtersToQuery(); } },
   { id: "lib.noted", title: "Show scenes with notes", group: "Library", run: () => { ui.notes = true; ui.fav = false; location.hash = "#/scenes?" + filtersToQuery(); } },

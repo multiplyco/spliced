@@ -222,7 +222,7 @@ function render(main, bar) {
   if (who) head.querySelector(".spacer").before(who);
   main.append(head, sub, bar.off());
   bar.buttons(head);   // (the Library's own bar, app.js)
-  if (!st || !st.sections?.length) { const p = h(`<div class="prose"></div>`); p.append(SP.prose(L.styles_html)); main.append(p); return; }
+  if (!st || !st.sections?.length) { const p = h(`<div class="prose"></div>`); p.append(SP.prose(L.styles_html)); main.append(p); bar.search(head, "styles", { placeholder: "Search styles", cards: ".prose > *" }); return; }
   const nav = h(`<nav class="st-index">${st.sections.map((s) => `<button data-id="${esc(s.id)}">${esc(s.title)}</button>`).join("")}</nav>`);
   main.append(nav);
   nav.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.id)));

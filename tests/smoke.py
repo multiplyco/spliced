@@ -5329,6 +5329,7 @@ def the_library_bar(browser, tmp, env):
         page.wait_for_selector("#main .card", timeout=30000)
         the_bar_itself(page)
         what_was_added_is_said(page)
+        added_in_a_collection(page)
         check("the Library's bar raises no error", not errs, str(errs[:3]))
     finally:
         page.close()
@@ -5350,6 +5351,10 @@ def the_bar_itself(page):
         return lib()
     nav = lambda v: to(v, f'#views a[data-view="{v}"]')
     whole = ["search", "filter-btn", "sort-btn", "add-ref"]
+    page.evaluate("() => { location.hash = '#/scenes?collection=Fixture%20looks' }")
+    page.wait_for_selector("#main h1 .crumb", timeout=5000)
+    got = lib()
+    check("a collection has the Library's bar", got["bar"] == whole, str(got["bar"]))
     for v, want in (("scenes", whole), ("films", whole), ("moves", whole), ("moments", whole), ("styles", ["search", "add-ref"])):
         got = to(v)
         check(f"#/{v} has the Library's bar", got["bar"] == want, str(got["bar"]))
@@ -5465,7 +5470,7 @@ def what_was_added_is_said(page):
     drop("#/scenes", [f"many-{i}.png" for i in range(12)])
     check("several pictures open the Library on them, newest first", page.evaluate("() => location.hash") == "#/scenes?film=uploads&sort=new", page.evaluate("() => location.hash"))
     time.sleep(1.1)   # (an upload's date is to the second)
-    for where, name in (("#/moments", "Moments"), ("#/scenes?collection=Soft%20looks", "a collection"), ("#/scenes?role=hook", "a Library filtered so it is hidden")):
+    for where, name in (("#/moments", "Moments"), ("#/scenes?role=hook", "a Library filtered so it is hidden")):
         got = drop(where, ["one-more.png"])
         check(f"a picture added in {name} says where it went", got == ["Added to the Library", ["Show it"]], str(got))
     key = "uploads/" + ups()[-1]["id"]
@@ -5478,6 +5483,174 @@ def what_was_added_is_said(page):
     check("in the Library itself nothing needs saying", got[0] == "", str(got))
     got = drop("#/films", ["with-a-sound.png"], ["a-track.mp3"])
     check("a sound dropped with a picture is still said not to have gone in", got[0] == "Added to the Library. Drop music and sound effects on Assets, or on an open film" and got[1] == ["Show it", "Open Assets"], str(got))
+
+
+def added_in_a_collection(page):
+    """Pictures, GIFs and clips added with a collection open go into it too, once, wherever the person is by then; a film and a folder don't."""
+    C, there = "Soft looks", "#/scenes?collection=Soft%20looks"
+    keys = lambda name=C: page.evaluate("n => fetch('/api/state').then(r => r.json()).then(s => (s.collections[n]?.items || []).map(i => i.key))", name)
+    ups = lambda: page.evaluate("() => fetch('/api/uploads').then(r => r.json()).then(j => j.items.map(i => 'uploads/' + i.id))")
+    said = lambda: page.evaluate("() => { const t = document.querySelector('#toast'); return [t.classList.contains('show') ? (t.firstChild?.data || '') : '', [...t.querySelectorAll('button')].map(b => b.innerText)] }")
+    go = lambda h: (page.evaluate("h => { document.querySelector('#toast').classList.remove('show'); location.hash = h }", h), page.wait_for_timeout(400))
+    put = """([names, sounds]) => Promise.all(names.map((n, i) => new Promise((ok) => { const c = document.createElement('canvas'); c.width = 64; c.height = 36; const x = c.getContext('2d');
+            x.fillStyle = `rgb(${Math.random() * 255 | 0},${Math.random() * 255 | 0},${i * 40})`; x.fillRect(0, 0, 64, 36); c.toBlob((b) => ok(new File([b], n, { type: 'image/png' }))) })))
+        .then((files) => { const t = new DataTransfer(); files.forEach((f) => t.items.add(f)); sounds.forEach((n) => t.items.add(new File(['x'], n, { type: 'audio/mpeg' })));
+            document.querySelector('#main').dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })) })"""
+    drop = lambda names, sounds=(): page.evaluate(put, [list(names), list(sounds)])
+    says = lambda text: soon(page, lambda: said()[0] == text)
+
+    go(there)
+    had = keys()
+    drop(["c-one.png"])
+    says("Added to this collection")
+    new = [k for k in keys() if k not in had]
+    check("a picture dropped on a collection goes into it, once, and into the Library", len(new) == 1 and new[0] in ups() and said() == ["Added to this collection", ["Show it"]], f"{new} {said()}")
+    page.evaluate("() => document.querySelector('#toast button').click()")
+    page.wait_for_timeout(500)
+    check("Show it is the collection, with it in", page.evaluate("k => [location.hash, !!document.querySelector(`.grid.lib [data-key='${k}']`)]", new[0]) == [there, True], page.evaluate("() => location.hash"))
+
+    had = keys()
+    page.click("#add-ref")
+    page.wait_for_selector(".imp-sheet textarea", timeout=5000)
+    page.evaluate(put.replace("'#main'", "'.imp-drop'"), [["c-two.png", "c-three.png", "c-four.png"], []])
+    says("Added to this collection")
+    new = [k for k in keys() if k not in had]
+    check("several through Add reference all go in, and the collection stays open", len(new) == len(set(new)) == 3 and page.evaluate("() => location.hash") == there, f"{new} {page.evaluate('() => location.hash')}")
+    page.wait_for_timeout(300)
+    check("and are in what is on screen", page.evaluate("ks => ks.every(k => document.querySelector(`.grid.lib [data-key='${k}']`))", new), str(new))
+
+    # a link straight to a picture: the server's answer is one already uploaded that the collection doesn't have
+    other = next(k for k in ups() if k not in keys())
+    page.route("**/api/uploads/url", lambda r: r.fulfill(content_type="application/json", body=json.dumps({"id": other.split("/")[1], "title": "By its link"})))
+    def paste(text):
+        page.click("#add-ref")
+        page.wait_for_selector(".imp-sheet textarea", timeout=5000)
+        page.fill(".imp-sheet textarea", text)
+        page.click(".imp-sheet [data-a='go']")
+    for _ in range(2):   # (the second time it is in already)
+        go(there)
+        paste("https://example.com/a.png")
+        says("Added to this collection")
+        page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
+    check("a link to a picture goes in, and never twice", keys().count(other) == 1, str(keys().count(other)))
+    page.unroute("**/api/uploads/url")
+
+    # the upload is held until the person has left, or the collection is gone
+    held = []
+    def hold(route):
+        held.append(route) if route.request.method == "POST" else route.continue_()
+    def slow(meanwhile):
+        go(there)
+        before = ups()
+        page.route("**/api/uploads", hold)
+        drop(["c-slow.png"])
+        soon(page, lambda: bool(held) or page.wait_for_timeout(50))
+        meanwhile()
+        page.wait_for_timeout(300)
+        held.pop().continue_()
+        page.unroute("**/api/uploads")
+        soon(page, lambda: len(ups()) == len(before) + 1)
+        soon(page, lambda: said()[0].startswith("Added to"))
+        return next(k for k in ups() if k not in before)
+    key = slow(lambda: go("#/films"))
+    check("one that is ready after the person left still goes into the collection", keys().count(key) == 1 and said() == ["Added to Soft looks", ["Show it"]], str(said()))
+    check("and nobody is taken away from where they are", page.evaluate("() => location.hash").startswith("#/films"), page.evaluate("() => location.hash"))
+    op = "ops => fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ by: 'browser', client: 'smoke', ops }) }).then(r => r.status)"
+    key = slow(lambda: (page.evaluate(op, [{"op": "collection.rename", "name": C, "to": "Softer looks"}]), page.wait_for_selector('#nav-colls a[data-coll="Softer looks"]', state="attached", timeout=5000)))
+    check("a collection renamed meanwhile isn't made again under its old name", keys() == [] and key not in keys("Softer looks") and said()[0] == "Added to the Library, but not to Soft looks", str(said()))
+    page.evaluate(op, [{"op": "collection.rename", "name": "Softer looks", "to": C}])
+    page.wait_for_selector('#nav-colls a[data-coll="Soft looks"]', state="attached", timeout=5000)
+
+    # the collection can't be saved: it is in the Library, and that is said
+    go(there)
+    had, before = keys(), len(ups())
+    page.route("**/api/ops", lambda r: r.fulfill(status=400, content_type="application/json", body='{"error": "no"}'))
+    drop(["c-not.png"])
+    says("Added to the Library, but not to this collection")
+    check("a collection that couldn't be saved is said, and the picture is in the Library", said() == ["Added to the Library, but not to this collection", ["Show it"]] and keys() == had and len(ups()) == before + 1, str(said()))
+    page.unroute("**/api/ops")
+
+    # refused by the server, with a sound beside it: both are said
+    go(there)
+    page.route("**/api/uploads", lambda r: r.fulfill(status=400, content_type="application/json", body='{"error": "the picture is damaged"}') if r.request.method == "POST" else r.continue_())
+    sound = "Drop music and sound effects on Assets, or on an open film"
+    drop(["bad.png"], ["a-track.mp3"])
+    says(f"Couldn't upload bad.png: the picture is damaged. {sound}")
+    check("a refused picture is still said beside the line about a sound", said() == [f"Couldn't upload bad.png: the picture is damaged. {sound}", ["Open Assets"]], str(said()))
+    page.unroute("**/api/uploads")
+
+    # films and folders: to the Library only (no import is started here: the server's answers are stand-ins)
+    sent = []
+    def start(route):
+        if route.request.method != "POST":
+            return route.continue_()
+        sent.append(json.loads(route.request.post_data))
+        route.fulfill(content_type="application/json", body=json.dumps({"jobs": [{"id": f"x{i}", "status": "queued"} for i in range(len(sent[-1].get("urls", [1])))]}))
+    page.route("**/api/imports", start)
+    had, was = keys(), page.viewport_size
+    page.set_viewport_size({"width": 900, "height": was["height"]})
+    for n, want in ((1, "On its way to the Library. Add its scenes to this collection once it's in."), (3, "3 films on their way to the Library. Add their scenes to this collection once they're in.")):
+        go(there)
+        paste("\n".join(f"https://example.com/film-{i}" for i in range(n)))
+        says(want)
+        box = page.evaluate("() => { const r = document.querySelector('#toast').getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, innerWidth, innerHeight] }")
+        check(f"{n} film{'s' if n > 1 else ''} from a collection: to the Library, said inside a window 900 wide", said()[0] == want and box[0] >= 0 and box[1] <= box[4] and box[3] <= box[5], f"{said()} {box}")
+        page.click(".imp-sheet [data-a='x']")
+        page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
+    check("and the import is never told of the collection", len(sent) == 2 and all("Soft" not in json.dumps(s) for s in sent) and keys() == had, str(sent))
+    page.unroute("**/api/imports")
+    page.route("**/api/folder/look", lambda r: r.fulfill(content_type="application/json", body=json.dumps({"name": "Looks", "folder": "/made/up", "pictures": 2, "videos": 0, "bytes": 1000, "other": 0})))
+    page.route("**/api/folder/import", lambda r: r.fulfill(content_type="application/json", body="{}"))
+    go(there)
+    page.evaluate("() => window.Imports.folder('/made/up')")
+    page.click(".imp-sheet [data-a='bring']")
+    says("On its way to the Library, not to this collection.")
+    check("a folder from a collection: to the Library, and said", said()[0] == "On its way to the Library, not to this collection.", str(said()))
+    page.click(".imp-sheet [data-a='x']")
+    page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
+    page.unroute("**/api/folder/look"); page.unroute("**/api/folder/import")
+
+    # the longest notice there is, and a collection with a long name, in a narrow window and beside an open scene
+    page.evaluate("s => window.crToast(s, 9000, [{ label: 'Show it', run() {} }, { label: 'Open Assets', run() {} }])", f"Couldn't upload a-picture-with-quite-a-long-name.png: the picture is damaged. Added to the Library, but not all to this collection. {sound}")
+    page.wait_for_timeout(500)
+    box = page.evaluate("() => { const t = document.querySelector('#toast'), r = t.getBoundingClientRect(); return [r.left, r.right, r.bottom, innerWidth, innerHeight, t.scrollWidth - t.clientWidth] }")
+    check("the longest notice fits a window 900 wide", box[0] >= 0 and box[1] <= box[3] and box[2] <= box[4] and box[5] <= 0, str(box))
+    long = "Soft product shots on warm paper for the spring launch"
+    page.evaluate(op, [{"op": "collection.add", "name": long, "key": "demo-one/s01", "uid": "a1b2c4"}])
+    page.wait_for_selector(f'#nav-colls a[data-coll="{long}"]', state="attached", timeout=5000)
+    for w, scene in ((900, False), (1100, False), (1100, True)):
+        page.set_viewport_size({"width": w, "height": was["height"]})
+        for name in (C, long):
+            go(f"#/scenes?collection={urllib.parse.quote(name)}")
+            if scene:
+                page.evaluate("() => { location.hash = '#/scene/demo-one/s01' }")
+                page.wait_for_timeout(700)
+            got = page.evaluate("""() => { const m = document.querySelector('#main'), e = m.getBoundingClientRect().right, all = [...document.querySelectorAll('#main .view-head > :is(.vsearch, .lb-btn, .lb-icon)')].map(x => x.getBoundingClientRect());
+                return [document.body.classList.contains('detail-open'), all.length, m.scrollWidth - m.clientWidth, all.every((r, i) => r.width >= 24 && r.right <= e && (!i || r.left >= all[i - 1].right)), Math.round(document.querySelector('#main h1 .nm').getBoundingClientRect().width)] }""")
+            check(f"{'a long' if name == long else 'a'} collection's whole bar is in sight at {w}{' beside an open scene' if scene else ''}", got[:4] == [scene, 5, 0, True] and got[4] >= 60, str(got))
+            if scene:
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(400)
+    page.set_viewport_size(was)
+
+    # Styles: a short last section can never reach the band the index watches, and is marked all the same
+    marked = "() => { const b = [...document.querySelectorAll('.st-index button')]; return [b.length, b.findIndex(x => x.classList.contains('on')), b.filter(x => x.classList.contains('on')).length] }"
+    page.evaluate("() => { location.hash = '#/styles?s=' + LIBRARY.styles.sections.at(-1).id }")
+    page.wait_for_function("() => document.querySelector('#main').dataset.view === 'styles'")
+    page.wait_for_timeout(700)
+    got = page.evaluate(marked)
+    check("Styles marks the section its address names, the last one too", got[1] == got[0] - 1 and got[2] == 1, str(got))
+    page.click(".st-index button")
+    page.wait_for_timeout(1200)
+    page.click(".st-index button:last-child")
+    page.wait_for_timeout(1200)
+    got = page.evaluate(marked)
+    check("and the one that is clicked", got[1] == got[0] - 1 and got[2] == 1, str(got))
+    page.mouse.move(700, 500)
+    page.mouse.wheel(0, -20000)
+    page.wait_for_timeout(700)
+    got = page.evaluate(marked)
+    check("and follows the scroll again after it", got[1] == 0, str(got))
 
 
 def nothing_private(browser, tmp, env):

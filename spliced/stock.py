@@ -403,7 +403,10 @@ def _add_to_project(data, sub, name, page, label):
     name that arrive together from taking the same place."""
     import make
     top = os.path.join(ROOT, "assets")
-    out_dir, reg = paths.inside(top, "uploads", *sub), os.path.join(top, "assets.json")
+    try:
+        out_dir, reg = paths.inside(top, "uploads", *sub), os.path.join(top, "assets.json")
+    except ValueError:   # (as in _free: the message names the folder, and no path of this machine)
+        raise ValueError(f"{'/'.join(('assets', 'uploads', *sub))} leads out of the project's assets through a link, so nothing was added") from None
     os.makedirs(out_dir, exist_ok=True)
     with make._Lock(reg):
         path, n = _free(out_dir, name)

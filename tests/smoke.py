@@ -5512,6 +5512,8 @@ def added_in_a_collection(page):
     had = keys()
     page.click("#add-ref")
     page.wait_for_selector(".imp-sheet textarea", timeout=5000)
+    lead = lambda: page.evaluate("() => document.querySelector('.imp-lead').innerText")
+    check("Add references says what will join the collection", lead().endswith("Everything lands in the Library. Images, GIFs and clips also join Soft looks; films and folders don't."), lead())
     page.evaluate(put.replace("'#main'", "'.imp-drop'"), [["c-two.png", "c-three.png", "c-four.png"], []])
     says("Added to this collection")
     new = [k for k in keys() if k not in had]
@@ -5637,12 +5639,37 @@ def added_in_a_collection(page):
                 return [document.body.classList.contains('detail-open'), all.length, m.scrollWidth - m.clientWidth, all.every((r, i) => r.width >= 24 && r.right <= e && (!i || r.left >= all[i - 1].right)), Math.round(document.querySelector('#main h1 .nm').getBoundingClientRect().width),
                     Math.max(...[...document.querySelectorAll('#main .view-head > *')].map(x => x.getBoundingClientRect().right)) <= e, (n => n.scrollWidth <= n.clientWidth)(document.querySelector('#main h1 .nm'))] }""")
             check(f"{'a long' if name == long else 'a'} collection's whole bar is in sight at {w}{' beside an open scene' if scene else ''}", got[:4] == [scene, 5, 0, True] and got[4] >= 80 and got[5], str(got))
-            if name == C and not scene: check(f"and at {w} a short name is whole", got[6], str(got))
+            if name == C:
+                check(f"and at {w}{' beside an open scene' if scene else ''} a short name is whole", got[6], str(got))
+            if name == C and scene:   # its search is an icon there, until it is wanted
+                look = lambda: page.evaluate("() => { const m = document.querySelector('#main'), q = m.querySelector('.lb-q'), i = q.querySelector('input'); return [Math.round(q.getBoundingClientRect().width), document.activeElement === i, i.value, Math.max(...[...m.querySelectorAll('.view-head > *')].map(x => x.getBoundingClientRect().right)) <= m.getBoundingClientRect().right] }")
+                shut = look()
+                page.click("#main .lb-q")
+                page.wait_for_timeout(200)
+                opened = look()
+                check("its search is an icon there, and opens when clicked", shut[0] <= 36 and not shut[1] and opened[0] >= 150 and opened[1] and opened[3], f"{shut} {opened}")
+                page.keyboard.type("sharpen")
+                page.wait_for_timeout(500)
+                typed = look()
+                page.evaluate("() => document.activeElement.blur()")
+                page.wait_for_timeout(200)
+                left = look()
+                check("it stays open while it is typed in, and its words stay in sight after", typed[0] >= 150 and typed[1] and typed[2] == left[2] == "sharpen" and left[0] >= 80 and left[3], f"{typed} {left}")
+                page.fill("#lib-q", "")
+                page.wait_for_timeout(500)
+                page.evaluate("() => document.activeElement.blur()")
             check("and its whole name is a hover away", page.evaluate("() => { const e = document.querySelector('#main h1 .nm'); return e.title || e.dataset.tip || e.getAttribute('aria-label') }") == name, name)
             if scene:
                 page.keyboard.press("Escape")
                 page.wait_for_timeout(400)
     page.set_viewport_size(was)
+
+    go("#/films")
+    page.click("#add-ref")
+    page.wait_for_selector(".imp-lead", timeout=5000)
+    check("and outside a collection only that it goes to the Library", lead().endswith("Everything lands in the Library."), lead())
+    page.click(".imp-sheet [data-a='x']")
+    page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
 
     # Styles: a short last section can never reach the band the index watches, and is marked all the same
     marked = "() => { const b = [...document.querySelectorAll('.st-index button')]; return [b.length, b.findIndex(x => x.classList.contains('on')), b.filter(x => x.classList.contains('on')).length] }"

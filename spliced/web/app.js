@@ -146,6 +146,7 @@ async function uploadFiles(files) {
   if (!last) return;
   await loadUploads();
   if (!dock) toast(files.length > 1 ? `${files.length} references uploaded` : `Uploaded: ${last.title}`, 2600);
+  if (files.length === 1) saidWhere();
   location.hash = files.length > 1 ? "#/scenes?film=uploads" : `#/scene/uploads/${last.id}`;
 }
 // one file to the server, with its upload progress (fetch can't report that; XHR can)
@@ -160,6 +161,10 @@ function sendUpload(f, name, onProgress, onXhr) {
     x.send(f);
   });
 }
+// a picture or clip added from Films, Moves, Styles or Moments isn't in that view: say where it is
+function saidWhere() {
+  if (libOn() !== "scenes") toast("Added to the Library", 5200, [{ label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = "#/scenes?film=uploads") }]);
+}
 async function uploadUrl(url, { stay = false } = {}) {
   const dock = window.Imports?.upload;
   if (dock) dock.start([url.split("/").pop().split("?")[0] || url], { fetching: true }); else toast("Fetching the image…", 8000);
@@ -167,7 +172,7 @@ async function uploadUrl(url, { stay = false } = {}) {
     const r = await fetch("/api/uploads/url", { method: "POST", body: JSON.stringify({ url }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error);
     dock?.done(true); dock?.end();
-    await loadUploads(); if (!dock) toast(`Uploaded: ${j.title}`); if (!stay) location.hash = `#/scene/uploads/${j.id}`;
+    await loadUploads(); if (!dock) toast(`Uploaded: ${j.title}`); saidWhere(); if (!stay) location.hash = `#/scene/uploads/${j.id}`;
   } catch (e) { dock?.done(false); dock?.end(); toast(`Couldn't add it: ${e.message}`, 4000); }
 }
 window.CR = window.CR || {}; CR.uploadUrl = uploadUrl; CR.uploadFiles = (f) => uploadFiles(f); CR.isMediaUrl = (u) => UP_EXT.test(u);
@@ -256,7 +261,7 @@ let server = false, live = false;
 const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 const CLIENT = SP.client = randomHex(4);
 const ui = {
-  filters: {}, q: "", fav: false, verdicts: new Set(), minSteal: 0, notes: false, mine: false, sort: "best", coll: "",
+  filters: {}, q: "", fav: false, verdicts: new Set(), minSteal: 0, notes: false, mine: false, sort: "", coll: "",   // (sort: the order chosen, "" for the view's own: sortNow)
   closed: new Set(JSON.parse(localStorage.getItem("cr.closed") || "null") || FACETS.map((f) => f[0]).filter((f) => !OPEN_DEFAULT.has(f))),
   base: "#/scenes",
   flash: new Set(), pending: false,
@@ -687,14 +692,26 @@ function hoverLoop(el, s) {
 }
 
 /* ---------- filtering ---------- */
+/* Which of the Library's views is on screen (libviews.js), under an open scene too; "scenes" when it is none of them. */
+let libWas = [null, "scenes"];   // (asked once a scene: worked out again only when the address changed)
+function libOn() {
+  if (libWas[0] !== ui.base) { const v = ui.base.replace(/^#\/?/, "").split(/[?/]/)[0] || SP.home(); libWas = [ui.base, LibViews.has(v) ? v : "scenes"]; }
+  return libWas[1];
+}
 function matches(s, except) {
   if (ui.q) for (const w of ui.q.toLowerCase().split(/\s+/).filter(Boolean)) if (!s.text.includes(w) && !s.key.includes(w)) return false;
+  return passes(s, except);
+}
+/** A scene against the filters alone (not the search). Which scenes are on show (a collection's, Studio's) is the
+    scenes view's own: a film, a move or a moment is there whoever made it. */
+function passes(s, except) {
   const r = rev(s.key);
   if (ui.fav && !r.fav) return false;
   if (ui.verdicts.size && !ui.verdicts.has(r.verdict || "none")) return false;
   if (ui.notes && !r.note) return false;
-  if (ui.coll) { if (!collKeys().has(s.key)) return false; }
-  else if (ui.mine !== !!s.own) return false;   // your own films have their own place: All is the inspiration, Studio is what you made
+  const scenes = libOn() === "scenes";
+  if (scenes && ui.coll) { if (!collKeys().has(s.key)) return false; }
+  else if (scenes && ui.mine !== !!s.own) return false;   // your own films have their own place: All is the inspiration, Studio is what you made
   if (s.steal < ui.minSteal) return false;
   for (const [f, set] of Object.entries(ui.filters)) {
     if (f === except || !set.size) continue;
@@ -723,7 +740,7 @@ function filtersToQuery() {
   if (ui.minSteal) p.set("steal", ui.minSteal);
   if (ui.notes) p.set("notes", "1");
   if (ui.mine) p.set("mine", "1");
-  if (ui.sort !== defaultSort()) p.set("sort", ui.sort);
+  if (ui.sort) p.set("sort", ui.sort);
   return p.toString();
 }
 function queryToFilters(qs) {
@@ -735,11 +752,11 @@ function queryToFilters(qs) {
   ui.fav = p.get("fav") === "1"; ui.notes = p.get("notes") === "1"; ui.mine = p.get("mine") === "1";
   ui.verdicts = new Set((p.get("verdict") || "").split(",").filter(Boolean));
   ui.coll = p.get("collection") || "";
-  ui.minSteal = +p.get("steal") || 0; ui.sort = p.get("sort") || defaultSort();
+  ui.minSteal = +p.get("steal") || 0; ui.sort = p.get("sort") || "";
 }
 function syncHash() {
   const r = route();
-  if (r.view === "scenes") { const qs = filtersToQuery(); history.replaceState(null, "", "#/scenes" + (qs ? "?" + qs : "")); ui.base = location.hash; }
+  if (LibViews.has(r.view)) { history.replaceState(null, "", LibViews.link(r.view, filtersToQuery(), ui.coll)); ui.base = location.hash; paintLibLinks(r.view); }
 }
 
 /* ---------- routing ---------- */
@@ -777,7 +794,7 @@ function onHash() {
   }
   closeDetail(false);
   ui.base = location.hash || SP.homeHash();
-  if (r.view === "scenes") queryToFilters(r.qs);
+  if (LibViews.has(r.view)) queryToFilters(r.qs);
   renderBase(ui.base);
 }
 let lastPath = null, onFilmScreen = false;
@@ -790,7 +807,7 @@ function renderBase(hash) {
   const navOn = view === "scenes" && ui.coll ? "" : view === "film" ? (kit ? "moves" : "films") : view;
   document.querySelectorAll("#views a[data-view]").forEach((a) => a.classList.toggle("on", a.dataset.view === navOn));
   paintFolds({ lib: ["films", "moves", "styles", "moments"].includes(navOn) || !!(view === "scenes" && ui.coll), colls: !!(view === "scenes" && ui.coll) });
-  if (view !== "scenes") closeFpop();
+  if (!LibViews.VIEWS[view]?.filter || path !== lastPath) closeFpop();
   if (path !== lastPath) { $("#main").scrollTop = 0; lastPath = path; }
   $("#main").dataset.view = view;
   build.stop(); window.FilmView?.stop(); window.Making?.stop(); window.SketchView?.stop(); stopPreviews(); window.AssetsView?.stop?.(); window.StylesView?.stop?.(); delete document.body.dataset.dropProfile;
@@ -818,7 +835,18 @@ function renderBase(hash) {
   else if (SP.viewOf(view)) plugView(SP.viewOf(view), parts.slice(1));
   else renderScenes();
   movesSwitch(view, parts);
+  libCarry = LibViews.has(view) || (view === "film" && libCarry);
   paintCollections();
+  paintLibLinks(view);
+}
+/* The search, the filters and the sort follow the person between the Library's views (a film's page is one step into
+   them): the sidebar's links carry them in their address, and so does a film page's way back. The link of the view on
+   screen is its plain address, so a click on it shows everything again. Anywhere else the links are plain. */
+let libCarry = false;
+const libLink = (view, coll = "") => LibViews.link(view, libCarry ? filtersToQuery() : "", coll);
+function paintLibLinks(on = libOn()) {
+  document.querySelectorAll("#views a[data-view]").forEach((a) => { const v = a.dataset.view; if (LibViews.has(v)) a.setAttribute("href", v === on && !ui.coll ? `#/${v}` : libLink(v)); });
+  document.querySelectorAll("#nav-colls a[data-coll]").forEach((a) => a.setAttribute("href", a.dataset.coll === ui.coll && on === "scenes" ? collHash(ui.coll) : libLink("scenes", a.dataset.coll)));
 }
 function render() { renderBase(ui.base); }
 // the view on screen has a new address without being drawn again (New film, once saved or renamed): everything that
@@ -856,7 +884,23 @@ const MEDIA_L = { video: "Video", image: "Images", gif: "GIFs" };
 const valueLabel = (f, v) => f === "film" ? FILMS[v]?.title || v : f === "media" ? MEDIA_L[v] || v : v;
 const SHOWS = [["all", "All"], ["fav", "Favourites"], ["notes", "With notes"], ["mine", "Studio"]];
 const SHOW_TIPS = { all: "Your inspiration: the reference films and what you uploaded", fav: "The scenes you marked as favourites", notes: "The scenes you wrote a note on", mine: "The films you made in Studio, beat by beat. They stay out of All, so work in progress never crowds your inspiration" };
-const showMode = () => ui.fav ? "fav" : ui.notes ? "notes" : ui.mine ? "mine" : "all";
+const showMode = () => ui.fav ? "fav" : ui.notes ? "notes" : ui.mine && libOn() === "scenes" ? "mine" : "all";   // (Studio is a choice among scenes only)
+const filterCount = () => Object.values(ui.filters).reduce((a, x) => a + x.size, 0) + (ui.minSteal ? 1 : 0) + ui.verdicts.size + (!ui.coll && showMode() !== "all" ? 1 : 0);
+// the Filter's words where the view lists something else than scenes: "The films with a scene ..."
+const ofView = (v = LibViews.VIEWS[libOn()]) => `${v.one}s ${v.having} a scene`;
+const showTip = (k) => libOn() === "scenes" ? SHOW_TIPS[k] : k === "all" ? `Every ${LibViews.VIEWS[libOn()].one}` : `The ${ofView()} you ${k === "fav" ? "marked as a favourite" : "wrote a note on"}`;
+const stealTip = (v, l) => libOn() === "scenes" ? (v ? `Only the scenes rated ${l} worth borrowing from` : "Every scene, however it was rated")
+  : v ? `Only the ${ofView()} rated ${l}` : `Every ${LibViews.VIEWS[libOn()].one}, however its scenes were rated`;
+/* What Films, Moves and Moments list, each with the scenes it holds (libviews.js) */
+const LIB_ITEMS = {
+  films: () => L.films.map((f) => ({ x: f, scenes: f.scenes, added: f.added, at: 0, length: f.duration, category: f.category, slug: f.slug,
+    text: [f.title, f.brand, f.slug, f.category, f.voice, (f.music_feel || []).join(" "), f.summary, (f.signature_moves || []).map((m) => m.name).join(" ")].join(" ") })),
+  moves: () => L.films.flatMap((f, n) => (f.signature_moves || []).map((m) => ({ x: { ...m, f }, scenes: (m.scenes || []).map((id) => BY_KEY[`${f.slug}/${id}`]).filter(Boolean),
+    added: f.added, at: n, slug: "", text: [m.name, f.title, f.brand, m.description, m.recreate].filter(Boolean).join(" ") }))),   // (film order is the films' own)
+  moments: () => state.moments.map((m, n) => { const s = BY_KEY[m.key], f = s && FILMS[s.film]; return { x: m, scenes: s ? [s] : [], added: String(n).padStart(9, "0"), at: m.t, slug: m.key.split("/")[0], text: momentText(m, s, f) }; }),
+};
+const momentText = (m, s = BY_KEY[m.key], f = s && FILMS[s.film]) => [m.key, m.note, s?.title, f?.title, f?.brand].filter(Boolean).join(" ");
+const libItems = (view) => LibViews.order(LibViews.kept(LIB_ITEMS[view](), filterCount() ? passes : null), sortNow());
 const FPOP_FEW = 12;   // a tag group shows its most used values first; the rest are one click away
 let fpop = null;
 const fpopMore = new Set();
@@ -867,7 +911,7 @@ function openFpop() {
   if (fpop) { closeFpop(); return; }
   if (!$("#filter-btn")) return;
   closeMenu();
-  fpop = h(`<div class="lb-pop lib-fpop" role="dialog" aria-label="Filter scenes"><label class="lb-fp-q">${icon("search")}<input placeholder="Find a tag, film or role" spellcheck="false" aria-label="Find a tag" title="Find a tag, a film or a role in every group"></label><div class="lb-fp"></div>
+  fpop = h(`<div class="lb-pop lib-fpop" role="dialog" aria-label="Filter ${LibViews.VIEWS[libOn()].one}s"><label class="lb-fp-q">${icon("search")}<input placeholder="Find a tag, film or role" spellcheck="false" aria-label="Find a tag" title="Find a tag, a film or a role in every group"></label><div class="lb-fp"></div>
     <div class="lb-fp-foot"><span><b>Alt</b>-click a tag for only that one</span><button class="lb-fp-clear" title="Clear every filter">Clear all</button></div></div>`);
   document.body.append(fpop);
   $(".lb-fp", fpop).addEventListener("scroll", fpopFade, { passive: true });
@@ -890,9 +934,14 @@ function fpopFade() { const b = fpop && $(".lb-fp", fpop); if (b) b.classList.to
 function paintFpop() {
   if (!fpop) return;
   const body = $(".lb-fp", fpop);
-  const counts = (f) => { const c = {}; for (const s of SCENES) if (matches(s, f)) for (const v of sceneVal(s, f)) c[v] = (c[v] || 0) + 1; return c; };
+  const on = libOn(), scenes = on === "scenes", one = LibViews.VIEWS[on].one;
+  const items = scenes ? [] : LIB_ITEMS[on]().filter((i) => LibViews.said(i, ui.q));
+  const counts = (f) => {
+    if (!scenes) return LibViews.tally(items, (s) => passes(s, f), (s) => sceneVal(s, f));
+    const c = {}; for (const s of SCENES) if (matches(s, f)) for (const v of sceneVal(s, f)) c[v] = (c[v] || 0) + 1; return c;
+  };
   const sec = (k, inner) => `<div class="lb-fp-sec"><div class="lb-fp-k">${k}</div>${inner}</div>`;
-  const chip = (f, v, n, on, group) => `<button class="lb-chip ${on ? "on" : ""}" data-f="${esc(f)}" data-v="${esc(v)}" aria-pressed="${on}" title="${esc(`${f === "media" ? `Only ${valueLabel(f, v).toLowerCase()}` : valueTitle(f, v) || v}: ${n || 0} scene${n === 1 ? "" : "s"}. Alt-click for only this one`)}">${group ? `<span class="g">${esc(group)}</span>` : ""}${esc(valueLabel(f, v))}<span class="n">${n || 0}</span></button>`;
+  const chip = (f, v, n, on, group) => `<button class="lb-chip ${on ? "on" : ""}" data-f="${esc(f)}" data-v="${esc(v)}" aria-pressed="${on}" title="${esc(`${f === "media" ? `Only ${valueLabel(f, v).toLowerCase()}` : valueTitle(f, v) || v}: ${n || 0} ${one}${n === 1 ? "" : "s"}. Alt-click for only this one`)}">${group ? `<span class="g">${esc(group)}</span>` : ""}${esc(valueLabel(f, v))}<span class="n">${n || 0}</span></button>`;
   const q = fpopQ.trim().toLowerCase();
   if (q) {   // a search: the matching tags of every group, each with its group's name
     const hits = [];
@@ -903,12 +952,13 @@ function paintFpop() {
     body.innerHTML = hits.length ? sec("Found", `<div class="lb-chips">${hits.join("")}</div>`) : `<div class="lb-fp-none">No tag matches "${esc(fpopQ)}"</div>`;
     placeFpop(); return;
   }
-  const steal = sec("Steal-worthy", `<div class="lb-seg">${STEAL.map(([v, l]) => `<button data-steal="${v}" class="${ui.minSteal === v ? "on" : ""}" title="${v ? `Only the scenes rated ${l} worth borrowing from` : "Every scene, however it was rated"}">${l}</button>`).join("")}</div>`);
+  const steal = sec("Steal-worthy", `<div class="lb-seg">${STEAL.map(([v, l]) => `<button data-steal="${v}" class="${ui.minSteal === v ? "on" : ""}" title="${stealTip(v, l)}">${l}</button>`).join("")}</div>`);
   let out = "";
   if (!ui.coll) {
-    const mine = SCENES.some((s) => s.own), mode = showMode();
-    const n = { fav: SCENES.filter((x) => rev(x.key).fav).length, notes: SCENES.filter((x) => rev(x.key).note).length, mine: SCENES.filter((x) => x.own).length };
-    out += sec("Show", `<div class="lb-seg">${SHOWS.filter(([v]) => v !== "mine" || mine || mode === "mine").map(([v, l]) => `<button data-show="${v}" class="${mode === v ? "on" : ""}" title="${SHOW_TIPS[v]}">${l}${v in n ? `<span class="n">${n[v]}</span>` : ""}</button>`).join("")}</div>`);
+    const mine = scenes && SCENES.some((s) => s.own), mode = showMode();
+    const many = (f) => scenes ? SCENES.filter(f).length : items.filter((i) => i.scenes.some(f)).length;
+    const n = { fav: many((x) => rev(x.key).fav), notes: many((x) => rev(x.key).note), mine: many((x) => x.own) };
+    out += sec("Show", `<div class="lb-seg">${SHOWS.filter(([v]) => v !== "mine" || mine || mode === "mine").map(([v, l]) => `<button data-show="${v}" class="${mode === v ? "on" : ""}" title="${showTip(v)}">${l}${v in n ? `<span class="n">${n[v]}</span>` : ""}</button>`).join("")}</div>`);
   }
   let stealDone = false;
   for (const [f, label] of FACETS) {
@@ -916,6 +966,7 @@ function paintFpop() {
     let vals = facetValues(f).filter((v) => c[v] || sel.has(v));
     if (f === "media") vals = ["video", "image", "gif"].filter((v) => c[v] || sel.has(v));
     else vals.sort((a, b) => (c[b] || 0) - (c[a] || 0));
+    if (f === "media" && !scenes && vals.length < 2) vals = [];   // (films are all video: nothing to choose)
     if (vals.length) {
       const few = f === "media" || fpopMore.has(f) || vals.length <= FPOP_FEW + 2 ? vals : vals.filter((v, i) => i < FPOP_FEW || sel.has(v));
       const rest = vals.length - few.length;
@@ -942,17 +993,20 @@ function placeFpop() {
 const addedAt = (s) => (ui.coll ? collAt(s.key) : s.added) || "";
 const filmOrder = (a, b) => a.film.localeCompare(b.film) || a.idx - b.idx;
 function sortScenes(list) {
-  if (ui.sort === "new") return list.sort((a, b) => addedAt(b).localeCompare(addedAt(a)) || filmOrder(a, b));
-  if (ui.sort === "old") return list.sort((a, b) => addedAt(a).localeCompare(addedAt(b)) || filmOrder(a, b));
-  if (ui.sort === "best") return list.sort((a, b) => b.steal - a.steal || (rev(b.key).fav ? 1 : 0) - (rev(a.key).fav ? 1 : 0) || a.key.localeCompare(b.key, undefined, { numeric: true }));
-  if (ui.sort === "film") return list.sort((a, b) => a.film.localeCompare(b.film) || a.idx - b.idx);
-  if (ui.sort === "short") return list.sort((a, b) => (a.end - a.start) - (b.end - b.start));
-  if (ui.sort === "long") return list.sort((a, b) => (b.end - b.start) - (a.end - a.start));
+  const by = sortNow();
+  if (by === "new") return list.sort((a, b) => addedAt(b).localeCompare(addedAt(a)) || filmOrder(a, b));
+  if (by === "old") return list.sort((a, b) => addedAt(a).localeCompare(addedAt(b)) || filmOrder(a, b));
+  if (by === "best") return list.sort((a, b) => b.steal - a.steal || (rev(b.key).fav ? 1 : 0) - (rev(a.key).fav ? 1 : 0) || a.key.localeCompare(b.key, undefined, { numeric: true }));
+  if (by === "film") return list.sort((a, b) => a.film.localeCompare(b.film) || a.idx - b.idx);
+  if (by === "short") return list.sort((a, b) => (a.end - a.start) - (b.end - b.start));
+  if (by === "long") return list.sort((a, b) => (b.end - b.start) - (a.end - a.start));
   return list;
 }
-const SORTS = [["best", "Best first"], ["new", "Newest first"], ["old", "Oldest first"], ["film", "Film order"], ["short", "Shortest"], ["long", "Longest"]];
+const SORTS = LibViews.sortsOf("scenes");
 // a collection opens with what was saved last first; the whole Library with the best scenes first
-const defaultSort = () => (ui.coll ? "new" : "best");
+const defaultSort = () => LibViews.firstSort(libOn(), ui.coll);
+const sortNow = () => LibViews.sortNow(libOn(), ui.sort, ui.coll);
+function pickSort(v) { ui.sort = v === defaultSort() ? "" : v; syncHash(); render(); }
 function card(s) {
   const f = FILMS[s.film];
   const el = h(`<article class="card" data-key="${esc(s.key)}">
@@ -1173,11 +1227,10 @@ function paintLibView() {
 function sortMenu(anchor) {
   if (menuJustClosed(anchor)) return;
   closeFpop();
-  menu(anchor, SORTS.map(([v, l]) => ({ value: v, html: `<span class="lbl">${l}</span>`, on: ui.sort === v })), (v) => { ui.sort = v; syncHash(); render(); });
+  menu(anchor, LibViews.sortsOf(libOn()).map(([v, l]) => ({ value: v, html: `<span class="lbl">${l}</span>`, on: sortNow() === v })), pickSort);
   menuEl.classList.add("lb-menu", "lb-sort"); menuEl._anchor = anchor; anchor.classList.add("is-open");
   menuEl.prepend(h(`<div class="lb-menu-h">Sort</div>`));
-  menuEl.append(h(`<i class="menu-sep"></i>`), h(`<div class="lib-view" id="lib-view"></div>`));
-  paintLibView();
+  if (libOn() === "scenes") { menuEl.append(h(`<i class="menu-sep"></i>`), h(`<div class="lib-view" id="lib-view"></div>`)); paintLibView(); }
   const r = anchor.getBoundingClientRect(), w = menuEl.offsetWidth;
   menuEl.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
 }
@@ -1188,39 +1241,71 @@ document.addEventListener("wheel", (e) => {
   setZoom(libZoom - e.deltaY * 1.5);
 }, { passive: false });
 let zoomAcc = 0, libQT = 0;
+/* The bar every view of the Library has at the right of its heading: its search, then these. A control a view has no use
+   for is left out of it (libviews.js), never shown dead. The heading is in the page already (Imports looks for its button). */
+function barButtons(head) {
+  const on = libOn(), v = LibViews.VIEWS[on], scenes = on === "scenes", nf = filterCount();
+  const sortName = LibViews.SORTS.find((x) => x[0] === sortNow())?.[1] || "";
+  if (v.filter) {
+    head.append(h(`<button class="lb-btn ${nf ? "is-active" : ""} ${fpop ? "is-open" : ""}" id="filter-btn" title="Filter ${v.one}s: what to show, ${scenes ? "media, " : ""}steal-worthy and every tag (F)">${icon("sliders")}Filter${nf ? " · on" : ""}</button>`));
+    $("#filter-btn", head).onclick = openFpop;
+  }
+  if (v.sorts.length) {
+    head.append(h(`<button class="lb-btn ${sortNow() !== defaultSort() ? "is-active" : ""}" id="sort-btn" title="Sort: ${esc(sortName.toLowerCase())}${scenes ? ". Also the grid or the list, and the card size" : ""}">${icon("arrow-up-down")}Sort</button>`));
+    $("#sort-btn", head).onclick = (e) => sortMenu(e.currentTarget);
+  }
+  if (!ui.coll) {
+    head.append(h(`<button class="lb-btn" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`));
+    $("#add-ref", head).onclick = () => (window.Imports ? window.Imports.open() : pickFiles());
+  }
+  window.Imports?.refresh?.();  // its running-jobs badge
+}
+/* what is chosen, under the heading: click one to take it off */
+function activeRow() {
+  const act = h(`<div class="active-filters lb-active"></div>`), mode = showMode();
+  const fchip = (k, v, title, off) => { const c = h(`<button class="fchip" title="${esc(title)}"><span class="f">${esc(k)}</span>${v}${icon("x")}</button>`); c.onclick = () => { off(); paintFpop(); }; act.append(c); };
+  if (!ui.coll && mode !== "all") fchip("Show:", esc(SHOWS.find((x) => x[0] === mode)[1]), `Show every ${LibViews.VIEWS[libOn()].one} again`, () => { ui.fav = ui.notes = ui.mine = false; syncHash(); render(); });
+  if (ui.minSteal) fchip("Steal-worthy", ui.minSteal === 3 ? "★★★" : "★★ and up", "Remove this filter", () => { ui.minSteal = 0; syncHash(); render(); });
+  for (const [f, set] of Object.entries(ui.filters)) for (const v of set) fchip(`${facetLabel(f)}:`, esc(valueLabel(f, v)), "Remove this filter", () => toggleFilter(f, v));
+  if (act.children.length > 1) { const c = h(`<button class="fclear" title="Remove every filter and the search">Clear all</button>`); c.onclick = () => { clearFilters(); paintFpop(); }; act.append(c); }
+  return act.children.length ? act : "";
+}
+/* the search of Films, Moves, Styles and Moments (search.js): the Library's own words, so they are there in the next view too */
+const libSearch = (head, view, opts) => ViewSearch.attach(head, view, { ...opts, cls: "lb-q", q: ui.q, onInput: (q) => { ui.q = q.trim(); $("#q").value = ui.q; syncHash(); } });
+function noneOf(view) {
+  const e = h(`<div class="empty">No ${LibViews.VIEWS[view].one} matches. <b>Clear a filter</b> or search for something broader. <button class="vs-clear" title="Remove every filter and the search">Clear all</button></div>`);
+  $("button", e).onclick = () => { clearFilters(); paintFpop(); };
+  return e;
+}
+/* A choice made in another view that this one can't use is never quietly there: a line says so, and can take it off.
+   Styles isn't filtered at all; Studio (your own films) is a choice among scenes. */
+function notHere() {
+  const on = libOn(), v = LibViews.VIEWS[on];
+  const said = !v.filter ? (filterCount() || ui.mine ? "Your filter doesn't apply to Styles." : "") : on !== "scenes" && ui.mine && !ui.fav && !ui.notes ? `Show: Studio doesn't apply to ${v.one[0].toUpperCase()}${v.one.slice(1)}s.` : "";
+  if (!said) return "";
+  const el = h(`<div class="lib-sub lib-off"><span>${said}</span><button class="vs-clear" title="Remove this filter">Clear it</button></div>`);
+  $("button", el).onclick = () => { ui.mine = false; if (!v.filter) { ui.filters = {}; ui.fav = ui.notes = false; ui.minSteal = 0; ui.verdicts.clear(); } syncHash(); render(); };
+  return el;
+}
 function renderScenes() {
   const main = $("#main");
   const list = sortScenes(SCENES.filter((s) => matches(s)));
   const typing = document.activeElement?.id === "lib-q" ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   main.innerHTML = "";
-  const shown = !ui.coll && showMode() !== "all";
-  const nf = Object.values(ui.filters).reduce((a, x) => a + x.size, 0) + (ui.minSteal ? 1 : 0) + (shown ? 1 : 0);
+  const nf = filterCount();
   const coll = ui.coll ? state.collections[ui.coll] : null;
-  const sortName = (SORTS.find((x) => x[0] === ui.sort) || SORTS[0])[1];
   const head = h(`<div class="view-head lh">${ui.coll
       ? `<h1><a class="crumb" href="#/scenes">Library</a><span class="sep">/</span><span class="nm">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="lb-icon" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
       : `<h1>Library</h1>`}<span class="spacer"></span>
-    <label class="vsearch lb-q" title="Search the scenes' words, their films and how they move">${icon("search")}<input id="lib-q" type="search" placeholder="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" spellcheck="false" autocomplete="off" aria-label="Search the library" value="${esc(ui.q)}"></label>
-    <button class="lb-btn ${nf ? "is-active" : ""} ${fpop ? "is-open" : ""}" id="filter-btn" title="Filter scenes: what to show, media, steal-worthy and every tag (F)">${icon("sliders")}Filter${nf ? " · on" : ""}</button>
-    <button class="lb-btn ${ui.sort !== defaultSort() ? "is-active" : ""}" id="sort-btn" title="Sort: ${esc(sortName.toLowerCase())}. Also the grid or the list, and the card size">${icon("arrow-up-down")}Sort</button>
-    ${ui.coll ? "" : `<button class="lb-btn" id="add-ref" title="Paste links or drop files: films, images, GIFs and clips (or drop them anywhere)">${icon("plus")}<span>Add reference</span></button>`}</div>`);
+    <label class="vsearch lb-q" title="Search the scenes' words, their films and how they move">${icon("search")}<input id="lib-q" type="search" placeholder="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" spellcheck="false" autocomplete="off" aria-label="Search the library" value="${esc(ui.q)}"></label></div>`);
   main.append(head);
+  barButtons(head);
   const q = $("#lib-q", head);
   q.oninput = () => { clearTimeout(libQT); libQT = setTimeout(() => { ui.q = q.value.trim(); $("#q").value = ui.q; syncHash(); render(); }, 160); };
   q.onkeydown = (e) => { if (e.key === "Escape" && q.value) { e.preventDefault(); e.stopPropagation(); q.value = ""; q.oninput(); } };
   if (typing) { q.focus(); try { q.setSelectionRange(...typing); } catch {} }
-  $("#filter-btn", head).onclick = openFpop;
-  if (!ui.coll) $("#add-ref", head).onclick = () => (window.Imports ? window.Imports.open() : pickFiles());
   if (coll) { $("#coll-more", head).onclick = (e) => collectionMenu(e.currentTarget, ui.coll); collectionCommands(ui.coll); }
-  window.Imports?.refresh?.();  // its running-jobs badge
-  $("#sort-btn", head).onclick = (e) => sortMenu(e.currentTarget);
-  const act = h(`<div class="active-filters lb-active"></div>`);
-  const fchip = (k, v, title, off) => { const c = h(`<button class="fchip" title="${esc(title)}"><span class="f">${esc(k)}</span>${v}${icon("x")}</button>`); c.onclick = () => { off(); paintFpop(); }; act.append(c); };
-  if (shown) fchip("Show:", esc(SHOWS.find((x) => x[0] === showMode())[1]), "Show every scene again", () => { ui.fav = ui.notes = ui.mine = false; syncHash(); render(); });
-  if (ui.minSteal) fchip("Steal-worthy", ui.minSteal === 3 ? "★★★" : "★★ and up", "Remove this filter", () => { ui.minSteal = 0; syncHash(); render(); });
-  for (const [f, set] of Object.entries(ui.filters)) for (const v of set) fchip(`${facetLabel(f)}:`, esc(valueLabel(f, v)), "Remove this filter", () => toggleFilter(f, v));
-  if (act.children.length > 1) { const c = h(`<button class="fclear" title="Remove every filter and the search">Clear all</button>`); c.onclick = () => { clearFilters(); paintFpop(); }; act.append(c); }
-  if (act.children.length) main.append(act);
+  main.append(activeRow());
   if (!SCENES.length) {
     const e = h(`<div class="empty start"><b>Your library is empty</b><p>Start with one film whose look or motion you like. Paste its link: Spliced downloads it and cuts it into scenes you can browse, tag and borrow from.</p>
       <div><button class="icon-btn" data-a="add">${icon("plus")}Add a reference</button><button class="icon-btn" data-a="how">How Spliced works</button></div></div>`);
@@ -1230,7 +1315,7 @@ function renderScenes() {
   }
   if (ui.coll && !coll) { main.append(h(`<div class="empty">There is no collection called ${esc(ui.coll)} now. <a href="#/scenes"><b>Back to the Library</b></a></div>`)); return; }
   if (ui.coll && !coll.items.length) { main.append(h(`<div class="empty start"><b>Nothing in ${esc(ui.coll)} yet</b><p>In the Library, press ${icon("images")} on a scene, or drag it onto ${esc(ui.coll)} in the sidebar. In a scene, press <b>S</b>. Gather the scenes that share a look, then ask ${esc(SP.ai)} to make a film in it.</p></div>`)); return; }
-  if (!list.length) { main.append(h(`<div class="empty">No scene matches. <b>Clear a filter</b> or search for something broader.</div>`)); return; }
+  if (!list.length) { main.append(noneOf("scenes")); return; }
   viewOrder = list.map((x) => x.key);
   if (nf || ui.q) SP.context.set("library", { query: filtersToQuery(), shown: list.length });
   const grid = h(`<div class="grid lib ${libView === "list" ? "list" : ""}"></div>`);
@@ -1711,14 +1796,13 @@ async function openAway(name) {
 /* ---------- moves ---------- */
 function renderMoves() {
   const main = $("#main"); main.innerHTML = "";
-  const all = [];
-  for (const f of L.films) for (const m of f.signature_moves || []) all.push({ ...m, f });
-  const list = all;
-  const head = h(`<div class="view-head"><h1>Signature moves</h1><span class="meta"></span></div>`);
-  main.append(head);
+  const list = libItems("moves");
+  const head = h(`<div class="view-head lh"><h1>Moves</h1><span class="spacer"></span></div>`), sub = h(`<div class="lib-sub"><span class="meta"></span></div>`);
+  main.append(head, sub, notHere(), activeRow());
+  barButtons(head);
   const box = h(`<div class="moves"></div>`);
-  list.forEach((m, i) => {
-    const el = h(`<div class="move" style="animation-delay:${Math.min(i, 20) * 20}ms"><h3>${esc(m.name)}</h3>
+  list.forEach(({ x: m, text }, i) => {
+    const el = h(`<div class="move" data-search="${esc(text)}" style="animation-delay:${Math.min(i, 20) * 20}ms"><h3>${esc(m.name)}</h3>
       <div class="from"><a href="#/film/${esc(m.f.slug)}">${esc(m.f.title)}</a> · ${esc(m.f.brand)}</div>
       <p>${esc(m.description)}</p><div class="scenes"></div>${m.recreate ? `<details class="rec"><summary>Recreate</summary><p>${esc(m.recreate)}</p></details>` : ""}</div>`);
     const sc = $(".scenes", el);
@@ -1728,9 +1812,9 @@ function renderMoves() {
     }
     box.append(el);
   });
-  main.append(box);
-  ViewSearch.attach(head, "moves", { placeholder: "Search moves", cards: ".moves .move",
-    count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} named techniques` : `${total} named techniques`) });
+  main.append(list.length || !filterCount() ? box : noneOf("moves"));
+  libSearch(head, "moves", { placeholder: "Search moves", cards: ".moves .move",
+    count: (n, total, q) => ($(".meta", sub).textContent = q ? `${n} of ${total} named techniques` : `${total} named techniques`) });
 }
 
 /* ---------- films ---------- */
@@ -1800,13 +1884,14 @@ function filmPreview(f) {
 }
 function renderFilms() {
   const main = $("#main"); main.innerHTML = "";
-  const list = L.films.slice().sort((a, b) => a.category.localeCompare(b.category) || a.slug.localeCompare(b.slug));
+  const list = libItems("films");
   const head = h(`<div class="view-head lh"><h1>Films</h1><span class="meta"></span><span class="spacer"></span></div>`);
-  main.append(head);
+  main.append(head, notHere(), activeRow());
+  barButtons(head);
   const grid = h(`<div class="films lb-films"></div>`);
-  list.forEach((f, i) => {
+  list.forEach(({ x: f, text }, i) => {
     const pal = (f.style_signature?.palette || []).slice(0, 6);
-    const el = h(`<div class="film" style="animation-delay:${Math.min(i, 20) * 20}ms" title="${esc(f.summary)}" data-slug="${esc(f.slug)}" data-search="${esc([f.title, f.brand, f.slug, f.category, f.voice, (f.music_feel || []).join(" "), f.summary, (f.signature_moves || []).map((m) => m.name).join(" ")].join(" "))}">
+    const el = h(`<div class="film" style="animation-delay:${Math.min(i, 20) * 20}ms" title="${esc(f.summary)}" data-slug="${esc(f.slug)}" data-search="${esc(text)}">
       <div class="film-t"><h3>${esc(f.title)}</h3>${f.slug !== "system-moves" ? `<button class="lb-icon" data-a="more" title="More: make one like this, make a profile from it, its scenes in Library, remove it from the library" aria-label="More">${icon("ellipsis")}</button>` : ""}</div><div class="k"><span>${esc(f.brand)}</span><span>${esc(f.category.replace(/-/g, " "))}</span><span>${f.scenes.length} scenes</span></div>
       ${pal.length ? `<div class="fpal">${pal.map((p) => `<i style="background:${esc(p.hex)}" title="${esc(p.hex + " " + (p.name || ""))}"></i>`).join("")}</div>` : ""}</div>`);
     el.prepend(filmPreview(f));
@@ -1816,8 +1901,8 @@ function renderFilms() {
     $('[data-a="more"]', el)?.addEventListener("click", (e) => { e.stopPropagation(); filmMenu(e.currentTarget, f); });
     grid.append(el);
   });
-  main.append(grid);
-  ViewSearch.attach(head, "films", { placeholder: "Search films", cards: ".films .film",
+  main.append(list.length || !filterCount() ? grid : noneOf("films"));
+  libSearch(head, "films", { placeholder: "Search films", cards: ".films .film",
     count: (n, total, q) => ($(".meta", head).textContent = q ? `${n} of ${total} films` : "") });   // (the count only while searching)
   // Boards left the sidebar; the Library keeps a quiet way to them (and ⌘K, Go to Boards)
 }
@@ -1844,7 +1929,7 @@ function renderFilm(slug) {
     ...(f.category ? [["category", f.category.replace(/-/g, " ")]] : []), ...(f.voice ? [["voice", f.voice]] : []),
     ...(f.tempo?.notes ? [["tempo", f.tempo.notes]] : []), ...(f.structure ? [["structure", f.structure]] : [])];
   const page = h(`<div class="film-page lfp-page">
-    <div class="view-head lfp-top"><a class="lb-crumb" href="${kit ? "#/moves" : "#/films"}" title="Back to ${kit ? "Moves" : "Films"}">${icon("chevron-left")}${kit ? "Moves" : "Films"}</a><span class="spacer"></span></div>
+    <div class="view-head lfp-top"><a class="lb-crumb" href="${esc(libLink(kit ? "moves" : "films"))}" title="Back to ${kit ? "Moves" : "Films"}">${icon("chevron-left")}${kit ? "Moves" : "Films"}</a><span class="spacer"></span></div>
     <div class="lfp">
       <div class="lfp-left">
         <div class="lfp-hero" title="Click to play or pause; double-click for full screen"><video preload="metadata" playsinline src="${fileUrl(f.file)}"></video>
@@ -2117,15 +2202,19 @@ function paintMomentPins() {
 }
 function renderMoments() {
   const main = $("#main"); main.innerHTML = "";
-  const q = ui.q.toLowerCase();
-  const all = [...state.moments].reverse();
-  const list = all.filter((m) => !q || [m.key, m.note, BY_KEY[m.key]?.title].join(" ").toLowerCase().includes(q));
-  main.append(h(`<div class="view-head"><h1>Moments</h1><span class="meta">${list.length}${list.length !== all.length ? ` of ${all.length}` : ""} saved frame${all.length === 1 ? "" : "s"}${q ? ` matching "${esc(ui.q)}"` : ""}</span><span class="spacer"></span><span class="meta hint">Press <kbd>K</kbd> in a scene or a film to save the frame you're on</span></div>`));
-  if (!all.length) { main.append(h(`<div class="empty">No moments yet. Open a scene (or a film) and press <b>K</b>, or <b>Save moment</b>, at the frame you mean. It saves the scene and the exact time, so you can point at it, open it there, or save it to a collection.</div>`)); return; }
+  const all = state.moments, list = libItems("moments");
+  const head = h(`<div class="view-head lh"><h1>Moments</h1><span class="spacer"></span></div>`);
+  const sub = h(`<div class="lib-sub"><span class="meta"></span><span class="meta hint">Press <kbd>K</kbd> in a scene or a film to save the frame you're on</span></div>`);
+  main.append(head, sub, notHere(), activeRow());
+  barButtons(head);
+  const search = () => libSearch(head, "moments", { placeholder: "Search moments", cards: ".mo-grid .mo-card",
+    count: (n, total, q) => ($(".meta", sub).textContent = `${q || total !== all.length ? `${n} of ${all.length}` : all.length} saved frame${all.length === 1 ? "" : "s"}`) });
+  if (!all.length) { main.append(h(`<div class="empty">No moments yet. Open a scene (or a film) and press <b>K</b>, or <b>Save moment</b>, at the frame you mean. It saves the scene and the exact time, so you can point at it, open it there, or save it to a collection.</div>`)); search(); return; }
+  if (!list.length) { main.append(noneOf("moments")); search(); return; }
   const grid = h(`<div class="mo-grid"></div>`);
-  list.forEach((m, i) => {
+  list.forEach(({ x: m, text }, i) => {
     const s = BY_KEY[m.key], f = s && FILMS[s.film];
-    const el = h(`<div class="mo-card ${ui.flash.has(m.uid) ? "flash" : ""}" style="animation-delay:${Math.min(i, 20) * 18}ms">
+    const el = h(`<div class="mo-card ${ui.flash.has(m.uid) ? "flash" : ""}" data-search="${esc(text)}" style="animation-delay:${Math.min(i, 20) * 18}ms">
       <div class="mo-frame">${f ? (server ? `<img alt="" loading="lazy" src="/api/frame?file=${encodeURIComponent(f.file)}&t=${m.t.toFixed(2)}&w=480">` : "") : ""}<span class="mo-t">${tsf(m.t)}</span></div>
       <div class="mo-body"><div class="id">${tcCopy(`${esc(m.key)} @ ${tsf(m.t)}`, momentStamp(m))}${s ? ` · ${(m.t - s.start).toFixed(2)}s in` : ""}</div>
         <div class="t">${esc(s ? s.title : "Not in the library")}</div>${f ? `<div class="from">${esc(f.title)} · ${esc(f.brand)}</div>` : ""}
@@ -2138,12 +2227,13 @@ function renderMoments() {
     else if (s) $(".mo-frame", el).prepend(thumb(s, { scrub: false }));
     $(".mo-frame", el).onclick = () => (location.hash = `#/scene/${m.key}?t=${m.t}`);
     const ta = $("textarea", el);
-    ta.oninput = () => { m.note = ta.value; debounced(`moment:${m.uid}`, () => send([{ op: "moment.update", uid: m.uid, patch: { note: ta.value.trim() } }])); };
+    ta.oninput = () => { m.note = ta.value; el.dataset.search = momentText(m); el._vs = null; debounced(`moment:${m.uid}`, () => send([{ op: "moment.update", uid: m.uid, patch: { note: ta.value.trim() } }])); };
     $('[data-a="coll"]', el).onclick = (e) => collectMenu(e.currentTarget, m.key, m.t);
     $('[data-a="rm"]', el).onclick = () => { state.moments = state.moments.filter((x) => x !== m); send([{ op: "moment.remove", uid: m.uid }]); renderMoments(); paintNavCounts(); };
     grid.append(el);
   });
   main.append(grid);
+  search();   // (once its cards are there)
 }
 
 /* ---------- the Library in the sidebar: a foldout with its views (Films, Moves, Styles, Moments) and, folded inside it,
@@ -2171,7 +2261,7 @@ function movesSwitch(view, parts) {
   const h1 = $("#main .view-head h1"); if (!h1) return;
   const seg = h(`<div class="seg quiet" id="moves-src"><button data-h="#/moves" class="${kit ? "" : "on"}" title="The named moves of your reference films">From your references</button><button data-h="#/film/system-moves" class="${kit ? "on" : ""}" title="The film kit's own moves, each a scene you can borrow like any other">From the film kit</button></div>`);
   seg.querySelectorAll("button").forEach((b) => (b.onclick = () => (location.hash = b.dataset.h)));
-  h1.after(seg);
+  const sub = $("#main .lib-sub"); if (sub) sub.prepend(seg); else h1.after(seg);   // (under Moves' heading: the bar is the same in every view)
 }
 
 /* ---------- collections: the person's own sets of inspiration (state.collections), like boards on a mood-board site.
@@ -2285,7 +2375,7 @@ function paintCollections() {
   // each collection with a still of its first scene (the prototype's thumbnail), or its icon when it has none
   const pic = (n) => { const it = (state.collections[n]?.items || [])[0], k = typeof it === "string" ? it : it?.key, x = k ? BY_KEY[k] : null; const u = x && sceneStill(x);
     return u ? `<i class="nav-thumb"><img src="${esc(u)}" alt="" loading="lazy"></i>` : icon("images"); };
-  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(collHash(n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${pic(n)}<span class="nm">${esc(n)}</span></a>`).join("")
+  box.innerHTML = names.length ? names.map((n) => `<a href="${esc(cur === n ? collHash(n) : libLink("scenes", n))}" class="${cur === n ? "on" : ""}" data-coll="${esc(n)}" title="${esc(n)}: the scenes you saved to it. Drop a scene's card here to add it">${pic(n)}<span class="nm">${esc(n)}</span></a>`).join("")
     : `<button class="nav-coll-empty" title="New collection: a set of scenes you gather as inspiration">New collection</button>`;
   $(".nav-coll-empty", box)?.addEventListener("click", newCollection);
   box.querySelectorAll("a[data-coll]").forEach((a) => {
@@ -2515,7 +2605,7 @@ CR.command?.({ id: "app.settings", title: "Settings", hint: `Skills, theme, keyb
 /* ---------- styles ---------- */
 function renderStyles() {
   const main = $("#main");
-  if (window.StylesView) { window.StylesView.render(main); return; } // styles.js: the visual Styles view
+  if (window.StylesView) { window.StylesView.render(main, { buttons: barButtons, search: libSearch, off: notHere }); return; } // styles.js: the visual Styles view
   main.innerHTML = "";
   main.append(h(`<div class="prose"></div>`)); main.lastElementChild.append(SP.prose(L.styles_html));
 }
@@ -2547,7 +2637,7 @@ document.addEventListener("keydown", (e) => {
   if (KB.is(e, "settings")) { e.preventDefault(); location.hash = "#/settings"; return; }
   if (!detailKey) {
     const lib = route().view === "scenes";
-    if (lib && KB.is(e, "filter")) { e.preventDefault(); openFpop(); return; }
+    if (LibViews.VIEWS[route().view]?.filter && KB.is(e, "filter")) { e.preventDefault(); openFpop(); return; }
     if (lib && KB.is(e, "zoomOut")) { e.preventDefault(); setZoom(libZoom - 40); return; }
     if (lib && KB.is(e, "zoomIn")) { e.preventDefault(); setZoom(libZoom + 40); return; }
     if (filmHero && KB.is(e, "moment")) { e.preventDefault(); saveMoment(filmHero.f, filmHero.video.currentTime || 0, $('[data-a="moment"]')); return; }
@@ -2699,10 +2789,10 @@ CR.command({ id: "coll.copy", title: `Copy this collection for ${SP.ai}`, hint: 
 const scenesOnly = () => view() === "scenes";
 for (const c of [
   { id: "lib.filter", title: "Filter scenes…", group: "Library", keys: "F", when: scenesOnly, run: () => openFpop() },
-  { id: "lib.clear", title: "Clear all filters", group: "Library", when: () => scenesOnly() && activeCount() > 0, run: () => clearFilters() },
+  { id: "lib.clear", title: "Clear all filters", group: "Library", when: () => LibViews.has(view()) && activeCount() > 0, run: () => clearFilters() },
   { id: "lib.favs", title: "Show favourites", group: "Library", run: () => { ui.fav = true; ui.notes = false; location.hash = "#/scenes?" + filtersToQuery(); } },
   { id: "lib.noted", title: "Show scenes with notes", group: "Library", run: () => { ui.notes = true; ui.fav = false; location.hash = "#/scenes?" + filtersToQuery(); } },
-  ...SORTS.map(([v, l]) => ({ id: `lib.sort.${v}`, title: `Sort scenes: ${l.toLowerCase()}`, group: "Library", when: scenesOnly, run: () => { ui.sort = v; syncHash(); render(); } })),
+  ...SORTS.map(([v, l]) => ({ id: `lib.sort.${v}`, title: `Sort scenes: ${l.toLowerCase()}`, group: "Library", when: scenesOnly, run: () => pickSort(v) })),
   { id: "lib.brief", title: "Copy the scene's brief", group: "Scene", keys: "C", when: inDetail, run: () => copy(brief(BY_KEY[detailKey]), `Brief copied: paste it into ${SP.ai}`) },
   { id: "lib.id", title: "Copy the scene ID", group: "Scene", when: inDetail, run: () => copy(detailKey, `Copied ${detailKey}`) },
   { id: "lib.fav", title: "Favourite the scene", group: "Scene", keys: "F", when: inDetail, run: () => setRev(detailKey, { fav: !rev(detailKey).fav }) },

@@ -3747,7 +3747,7 @@ def the_app(browser, tmp, env):
         page.fill(".view-head .vsearch input", typed)
         page.wait_for_timeout(350)
         return page.evaluate("""c => ({ shown: [...document.querySelectorAll(c)].filter(e => !e.classList.contains('vs-hide') && e.offsetParent).length, all: document.querySelectorAll(c).length,
-                    meta: document.querySelector('.view-head .meta')?.innerText || '', none: !!document.querySelector('.vs-none'), hash: location.hash, focused: document.activeElement?.closest('.vsearch') != null })""", cards)
+                    meta: document.querySelector('#main .lib-sub .meta, #main .view-head .meta')?.innerText || '', none: !!document.querySelector('.vs-none'), hash: location.hash, focused: document.activeElement?.closest('.vsearch') != null })""", cards)
     for view, typed, cards, want_shown, want_all, says in (("#/films", "explainer", ".films .film", 1, 2, "1 of 2 films"), ("#/films", "sharpen", ".films .film", 1, 2, "1 of 2"),
                                                       ("#/moves", "whip", ".moves .move", 1, 2, "1 of 2 named"),
                                                       ("#/film/demo-two", "logo", ".grid > .card", 1, 3, "1 of 3 scenes"), ("#/styles", "dark", ".st-look, .st-move, .st-struct, .st-tier", 1, None, "1 of"),
@@ -3897,7 +3897,7 @@ def the_app(browser, tmp, env):
     page.fill("#lib-q", "")
     page.wait_for_selector(".grid.lib .card", timeout=3000)
     r = bar("#/films", "bfkn zzz", ".films .film")   # letters that are single-key shortcuts elsewhere: here they are just typing
-    check("a search with no match says so, and typing in it is only typing", r["shown"] == 0 and r["none"] and r["hash"] == "#/films", str(r))
+    check("a search with no match says so, and typing in it is only typing", r["shown"] == 0 and r["none"] and r["hash"] == "#/films?q=bfkn+zzz", str(r))
     page.evaluate("h => { location.hash = h }", "#/moves")
     page.wait_for_selector(".moves .move", timeout=5000)
     page.evaluate("h => { location.hash = h }", "#/films")
@@ -3915,6 +3915,71 @@ def the_app(browser, tmp, env):
     page.wait_for_timeout(350)
     check("Styles hides the sections with nothing left in them", page.evaluate("() => [...document.querySelectorAll('.st-sec')].filter(s => !s.classList.contains('vs-hide')).length") == 1, "")
     page.fill(".vsearch input", "")
+
+    # every view of the Library has its bar: the same controls in the same order, less what a view has no use for (SPL-702)
+    lib = lambda: page.evaluate("""() => ({ bar: [...document.querySelectorAll('#main .view-head > .vsearch, #main .view-head > .lb-btn')].map(e => e.id || 'search').map(x => x === 'lib-q' ? 'search' : x),
+        q: document.querySelector('#main .vsearch input')?.value, on: !!document.querySelector('#filter-btn')?.innerText.includes('on'), chips: document.querySelectorAll('.lb-active .fchip').length,
+        off: document.querySelector('#main .lib-off span')?.innerText || '', none: document.querySelector('#main .empty')?.innerText || '', hash: location.hash,
+        films: [...document.querySelectorAll('.films .film')].map(e => e.dataset.slug), moves: document.querySelectorAll('.moves .move').length })""")
+    def to(view, link=None):   # by its address, or by the sidebar's link, which carries what is chosen
+        if link: page.evaluate("s => document.querySelector(s).click()", link)
+        else: page.evaluate("h => { location.hash = h }", "#/" + view)
+        page.wait_for_function("v => document.querySelector('#main').dataset.view === v", arg=view, timeout=8000)
+        page.wait_for_timeout(200)
+        return lib()
+    nav = lambda v: to(v, f'#views a[data-view="{v}"]')
+    whole = ["search", "filter-btn", "sort-btn", "add-ref"]
+    for v, want in (("scenes", whole), ("films", whole), ("moves", whole), ("moments", whole), ("styles", ["search", "add-ref"])):
+        got = to(v)
+        check(f"#/{v} has the Library's bar", got["bar"] == want, str(got["bar"]))
+    to("films")
+    page.keyboard.press("f")
+    page.wait_for_selector(".lib-fpop .lb-chip[data-f='world']", timeout=3000)
+    pop = page.evaluate("() => ({ media: document.querySelectorAll('.lib-fpop [data-f=media]').length, mine: document.querySelectorAll('.lib-fpop [data-show=mine]').length, tip: document.querySelector('.lib-fpop [data-v=\"white-stage\"]')?.title || '' })")
+    check("F opens the Filter in Films, which counts films and leaves out what films have no use for", pop["media"] == 0 and pop["mine"] == 0 and "1 film." in pop["tip"], str(pop))
+    page.click(".lib-fpop .lb-chip[data-v='white-stage']")
+    page.wait_for_timeout(300)
+    got = lib()
+    check("a tag leaves the films with a scene that has it", got["films"] == ["demo-one"] and got["on"] and got["chips"] == 1 and got["hash"] == "#/films?world=white-stage", str(got))
+    page.keyboard.press("Escape")
+    got = nav("moves")
+    check("the filter goes along to Moves", got["on"] and got["chips"] == 1 and got["moves"] == 1 and "world=white-stage" in got["hash"], str(got))
+    got = nav("styles")
+    check("Styles says the filter doesn't apply there", got["off"] == "Your filter doesn't apply to Styles." and not got["chips"], str(got))
+    got = nav("scenes")
+    check("and it is still on in the Library", got["on"] and got["chips"] == 1, str(got))
+    page.fill("#lib-q", "sharpens")
+    page.wait_for_timeout(400)
+    got = nav("films")
+    check("the search goes along too, and shows in the bar", got["q"] == "sharpens" and "q=sharpens" in got["hash"], str(got))
+    got = nav("films")
+    check("a click on the view you are on shows everything again", got["q"] == "" and not got["on"] and len(got["films"]) == 2, str(got))
+    page.evaluate("() => { location.hash = '#/films?world=nowhere' }")
+    page.wait_for_selector("#main .empty .vs-clear", timeout=5000)
+    got = lib()
+    check("a view the filter empties says so", got["none"].startswith("No film matches. Clear a filter or search for something broader.") and got["chips"] == 1, str(got))
+    page.click("#main .empty .vs-clear")
+    page.wait_for_timeout(250)
+    got = lib()
+    check("and Clear all brings everything back", len(got["films"]) == 2 and not got["on"] and got["hash"] == "#/films", str(got))
+    page.click("#sort-btn")
+    page.wait_for_selector(".menu.lb-sort", timeout=3000)
+    sorts = page.evaluate("() => [[...document.querySelectorAll('.menu.lb-sort button .lbl')].map(e => e.innerText), !!document.querySelector('#lib-view')]")
+    check("Films sorts by what films have", sorts == [["By category", "Newest first", "Oldest first", "Shortest", "Longest"], False], str(sorts))
+    page.click(".menu.lb-sort button[data-v='long']")
+    page.wait_for_timeout(250)
+    check("longest first", page.evaluate("() => { const d = [...document.querySelectorAll('.films .film')].map(e => LIBRARY.films.find(f => f.slug === e.dataset.slug).duration); return d.length === 2 && d[0] >= d[1] && location.hash === '#/films?sort=long' }"), str(lib()))
+    to("studio")
+    check("outside the Library its links are plain again", page.evaluate("() => document.querySelector('#views a[data-view=films]').getAttribute('href')") == "#/films", "")
+    was = page.viewport_size
+    for w in (1100, 900):
+        page.set_viewport_size({"width": w, "height": was["height"]})
+        for v in ("scenes", "films", "moves", "styles", "moments"):
+            to(v)
+            page.evaluate("() => document.querySelector('#filter-btn')?.append(' · on')")   # its longest
+            fits = page.evaluate("() => { const m = document.querySelector('#main'); return [m.scrollWidth - m.clientWidth, Math.max(...[...document.querySelectorAll('#main .view-head > *')].map(e => e.getBoundingClientRect().right)), innerWidth] }")
+            check(f"#/{v}: the bar is inside a window {w} wide", fits[0] == 0 and fits[1] <= fits[2], str(fits))
+    page.set_viewport_size(was)
 
     # the global search reaches all of it, and lands where the thing lives
     def find(typed, *want):

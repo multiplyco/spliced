@@ -42,6 +42,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## The Library's bar is on every view
+2026-12-29
+*Films, Moves, Styles and Moments keep the Library's bar: search, filter, sort and Add reference.*
+
+**Films**, **Moves** and **Moments** can now be filtered and sorted like the Library, with the same **Filter** and **Sort** buttons: a filter keeps the films, moves or moments with a scene that matches. Moments has a search. **Add reference** is on all of them, and on **Styles**. What you search for, filter by and sort by goes along as you click from one view to the next in the sidebar.
+
 ## Check for Updates says when it couldn't check
 2026-12-28
 *In the Mac app, a check that got no answer said "Spliced is up to date". Now it says it couldn't check.*

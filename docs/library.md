@@ -67,6 +67,14 @@ Library in the sidebar folds out into more ways into the same library (the arrow
 | Styles | What the films do, grouped into looks, pace and moves, from `library/STYLES.md` |
 | Moments | The exact frames you saved with <kbd>K</kbd> |
 
+Each has the Library's bar at the top:
+
+- **Search** and **Add reference** are in every view. What you add goes to the Library, whichever view you add it from.
+- **Filter** (<kbd>F</kbd>) in Films, Moves and Moments keeps the films, moves or moments with a scene that matches. Styles isn't filtered.
+- **Sort** in Films, Moves and Moments has the orders that fit: films **By category**, by when they came in or by length, moves in **Film order** or by when their film came in, moments by when you saved them or in **Film order**.
+
+What you search for, filter by and sort by goes along when you click from one view to another in the sidebar, and into a collection. Click the view you are on to see everything again. Leaving the Library clears it.
+
 ## Collections
 
 A collection is a set of scenes you gather because they share a look, a client or a mood, like a mood board. **Collections** sits under Library in the sidebar and folds out into your collections; a scene can be in as many as you like.

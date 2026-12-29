@@ -249,7 +249,17 @@ H.do_POST = begin
         self.assertEqual(said, [str(-signal.SIGTERM), str(-signal.SIGINT), "tidied"])
 
     def test_a_restart_never_brings_back_a_server_that_is_stopping(self):
-        said, _, _ = self.run_it("def again():\n    time.sleep(0.5); handoff.GOING.acquire(); say('back')\nthreading.Thread(target=again, daemon=True).start()\n", ask=("POST", "/1"))
+        # (the restart comes just after the stop, however long the stop took to come: once leave() has the lock, or a second later when it never takes it)
+        said, _, _ = self.run_it("""
+def again():
+    handoff.STOPPING.wait()
+    end = time.monotonic() + 1
+    while not handoff.GOING.locked() and time.monotonic() < end:
+        time.sleep(0.01)
+    handoff.GOING.acquire()
+    say("back")
+threading.Thread(target=again, daemon=True).start()
+""", ask=("POST", "/1.5"))
         self.assertEqual(said, ["saved", "tidied"])
 
 

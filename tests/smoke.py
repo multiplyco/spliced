@@ -5722,6 +5722,11 @@ def added_in_a_collection(page):
     page.wait_for_timeout(500)
     box = page.evaluate("() => { const t = document.querySelector('#toast'), r = t.getBoundingClientRect(); return [r.left, r.right, r.bottom, innerWidth, innerHeight, t.scrollWidth - t.clientWidth] }")
     check("the longest notice fits a window 900 wide", box[0] >= 0 and box[1] <= box[3] and box[2] <= box[4] and box[5] <= 0, str(box))
+    # its left edge follows the sidebar at once: as it is, dragged wider, hidden
+    got = page.evaluate("""() => { const root = document.documentElement, left = () => Math.round(document.querySelector('#toast').getBoundingClientRect().left), w = parseFloat(getComputedStyle(root).getPropertyValue('--sidebar-w'));
+        const out = [left() - w]; root.style.setProperty('--sidebar-w', '320px'); out.push(left() - 320); setSidebar(false, false); out.push(left());
+        setSidebar(true, false); root.style.removeProperty('--sidebar-w'); out.push(left() - w); return out }""")
+    check("a long notice begins beside the sidebar, also when that is widened, and at the window's edge when it is hidden", got == [24] * 4, str(got))
     long = "Soft product shots on warm paper for the spring launch"
     page.evaluate(op, [{"op": "collection.add", "name": long, "key": "demo-one/s01", "uid": "a1b2c4"}])
     page.wait_for_selector(f'#nav-colls a[data-coll="{long}"]', state="attached", timeout=5000)

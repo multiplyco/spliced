@@ -236,7 +236,9 @@ function render(main, bar) {
   const onScroll = () => nav.classList.toggle("stuck", main.scrollTop > navTop - 30);
   main.addEventListener("scroll", onScroll, { passive: true }); onScroll();
   unscroll = () => main.removeEventListener("scroll", onScroll);
-  // the index follows the scroll
+  // the index follows the scroll. It starts on the first section, which can sit below the band that is watched: a short
+  // window, or a line more under the heading
+  nav.querySelector("button")?.classList.add("on");
   io = new IntersectionObserver((ents) => {
     for (const en of ents) if (en.isIntersecting) nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === en.target.dataset.id));
   }, { root: main, rootMargin: "-20% 0px -70% 0px" });

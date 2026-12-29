@@ -5367,6 +5367,19 @@ def the_bar_itself(page):
     check("the filter goes along to Moves", got["on"] and got["chips"] == 1 and got["moves"] == 1 and "world=white-stage" in got["hash"], str(got))
     got = nav("styles")
     check("Styles says the filter doesn't apply there", got["off"] == "Your filter doesn't apply to Styles." and not got["chips"], str(got))
+    was = page.viewport_size
+    page.set_viewport_size({"width": 1100, "height": 500})   # short, so the first section starts low in it
+    to("scenes"); page.evaluate("() => { location.hash = '#/styles?world=white-stage' }")
+    page.wait_for_selector("#main .lib-off", timeout=5000)
+    page.wait_for_timeout(400)
+    marked = "() => [...document.querySelectorAll('.st-index button')].map(b => b.classList.contains('on'))"
+    first = page.evaluate(marked)
+    check("Styles' index marks the first section with that line above it", first[0] and first.count(True) == 1, str(first))
+    page.evaluate("() => { const m = document.querySelector('#main'); m.scrollTop = document.querySelectorAll('.st-sec')[1].offsetTop - m.clientHeight * 0.25 }")
+    page.wait_for_timeout(400)
+    second = page.evaluate(marked)
+    check("and still follows the scroll", second[1] and second.count(True) == 1, str(second))
+    page.set_viewport_size(was)
     got = nav("scenes")
     check("and it is still on in the Library", got["on"] and got["chips"] == 1, str(got))
     page.fill("#lib-q", "sharpens")

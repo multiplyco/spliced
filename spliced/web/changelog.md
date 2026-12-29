@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Add files to Assets without picking a film
 Spliced asks you before your AI gets more freedom
 Export a film as a GIF
 Export one film in several shapes
@@ -41,6 +42,12 @@ Export a film from Studio
 Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
+
+## Add files to Assets without picking a film
+2026-12-29
+*Drop a picture, a clip or a sound on Assets and it is in your project. There is no film to pick.*
+
+**Add files** and a drop on **Assets** now keep the file with the project, in `assets/uploads/`, and show you where it landed. Use it in a film when you want to: an open film lists your pictures and clips under **Project assets** in its Assets foldout, and your sounds in Music. Assets says which films use each one. Dropping a file on an open film still adds it to that film, and files already in your films stay where they are.
 
 ## Check for Updates says when it couldn't check
 2026-12-28

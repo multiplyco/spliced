@@ -184,7 +184,7 @@ const collOn = () => (libOn(true) === "scenes" && ui.coll && state.collections[u
 /** Say how adding to a collection went: all of it, some or none (joined of went). Is the person still in the collection? */
 function saidJoined(coll, joined, went, note = "", refused = "") {
   const there = collOn() === coll;
-  toast(sentences(refused, LibViews.added(joined, went, there ? "" : coll), note), refused ? 9000 : 5200, [joined ? { label: "Show it", title: `Open ${coll}`, run: () => (location.hash = collHash(coll)) }
+  toast(sentences(refused, LibViews.added(joined, went, there ? "" : coll), note), refused ? 9000 : 5200, [joined ? { label: "Show it", title: `Open ${coll}`, run: () => (location.hash = state.collections[coll] ? collHash(coll) : UPLOADS) }   // (gone since: the Library has them)
     : { label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }, ...(note ? [OPEN_ASSETS] : [])]);
   return there;
 }

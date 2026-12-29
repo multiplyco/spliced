@@ -5556,6 +5556,12 @@ def added_in_a_collection(page):
     check("one that is ready after the person left still goes into the collection", keys().count(key) == 1 and said() == ["Added to Soft looks", ["Show it"]], str(said()))
     check("and nobody is taken away from where they are", page.evaluate("() => location.hash").startswith("#/films"), page.evaluate("() => location.hash"))
     op = "ops => fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ by: 'browser', client: 'smoke', ops }) }).then(r => r.status)"
+    rename = lambda a, b: (page.evaluate(op, [{"op": "collection.rename", "name": a, "to": b}]), page.wait_for_selector(f'#nav-colls a[data-coll="{b}"]', state="attached", timeout=5000))
+    rename(C, "Softer looks")
+    page.evaluate("() => document.querySelector('#toast button').click()")
+    page.wait_for_timeout(300)
+    check("Show it, once that collection has gone, is the Library", page.evaluate("() => location.hash") == "#/scenes?film=uploads&sort=new", page.evaluate("() => location.hash"))
+    rename("Softer looks", C)
     key = slow(lambda: (page.evaluate(op, [{"op": "collection.rename", "name": C, "to": "Softer looks"}]), page.wait_for_selector('#nav-colls a[data-coll="Softer looks"]', state="attached", timeout=5000)))
     check("a collection renamed meanwhile isn't made again under its old name", keys() == [] and key not in keys("Softer looks") and said()[0] == "Added to the Library, but not to Soft looks", str(said()))
     page.evaluate(op, [{"op": "collection.rename", "name": "Softer looks", "to": C}])
@@ -5628,6 +5634,7 @@ def added_in_a_collection(page):
             got = page.evaluate("""() => { const m = document.querySelector('#main'), e = m.getBoundingClientRect().right, all = [...document.querySelectorAll('#main .view-head > :is(.vsearch, .lb-btn, .lb-icon)')].map(x => x.getBoundingClientRect());
                 return [document.body.classList.contains('detail-open'), all.length, m.scrollWidth - m.clientWidth, all.every((r, i) => r.width >= 24 && r.right <= e && (!i || r.left >= all[i - 1].right)), Math.round(document.querySelector('#main h1 .nm').getBoundingClientRect().width)] }""")
             check(f"{'a long' if name == long else 'a'} collection's whole bar is in sight at {w}{' beside an open scene' if scene else ''}", got[:4] == [scene, 5, 0, True] and got[4] >= 60, str(got))
+            check("and its whole name is a hover away", page.evaluate("() => { const e = document.querySelector('#main h1 .nm'); return e.title || e.dataset.tip || e.getAttribute('aria-label') }") == name, name)
             if scene:
                 page.keyboard.press("Escape")
                 page.wait_for_timeout(400)

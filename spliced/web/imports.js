@@ -123,10 +123,16 @@ function open(prefill = "") {
   drop.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove("over"); document.body.classList.remove("dropping"); if (e.dataTransfer.files.length) files(e.dataTransfer.files); });
   const ta = $("textarea", sheet), go = $('[data-a="go"]', sheet), slug = $(".imp-slug input", sheet), chk = $(".imp-chk input", sheet);
   if (!claude) chk.checked = false;
-  const sync = () => { const n = (ta.value.match(URL_RE) || []).length + (ta.value.trim() && !URL_RE.test(ta.value) ? 1 : 0); URL_RE.lastIndex = 0; slug.disabled = n > 1; slug.parentElement.classList.toggle("off", n > 1); go.disabled = !ta.value.trim(); };
+  let busy = false;   // (an Add under way: the button, a second ⌘Enter and typing all wait for it, or its pictures would go in twice)
+  const sync = () => { const n = (ta.value.match(URL_RE) || []).length + (ta.value.trim() && !URL_RE.test(ta.value) ? 1 : 0); URL_RE.lastIndex = 0; slug.disabled = n > 1; slug.parentElement.classList.toggle("off", n > 1); go.disabled = busy || !ta.value.trim(); };
   ta.oninput = sync; sync();
   ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   const submit = async () => {
+    if (busy) return;
+    busy = true;
+    try { await add(); } finally { busy = false; sync(); }
+  };
+  const add = async () => {
     const found = ta.value.match(URL_RE);
     let urls = found ? [...new Set(found)] : ta.value.split(/\n/).map((x) => x.trim()).filter(Boolean);
     if (!urls.length) return;
@@ -138,7 +144,7 @@ function open(prefill = "") {
     // there is one notice, so what became of each is added up and said once, with the films that are on their way
     const sum = { joined: 0, went: 0, refused: "", id: "" }, inLibrary = new Set();
     for (const u of media) { const one = await window.CR.uploadUrl(u, { stay: true, coll, quiet: true }); sum.joined += one.joined; sum.went += one.went; sum.refused = one.refused || sum.refused; sum.id = one.id || sum.id; if (one.went) inLibrary.add(u); }
-    if (!urls.length) { ta.value = ""; sync(); go.disabled = false; if (media.length) { close(); window.CR.saidLinks(coll, sum); } return; }
+    if (!urls.length) { ta.value = ""; if (media.length) { close(); window.CR.saidLinks(coll, sum); } return; }
     try {
       const r = await call("/api/imports", { method: "POST", body: JSON.stringify({ urls, slug: slug.value.trim() || undefined, breakdown: chk.checked }) });
       ta.value = ""; slug.value = ""; sync();

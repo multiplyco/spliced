@@ -5539,6 +5539,32 @@ def added_in_a_collection(page):
     check("a link to a picture goes in, and never twice", keys().count(other) == 1, str(keys().count(other)))
     page.unroute("**/api/uploads/url")
 
+    # Cmd+Enter again while the first Add is under way (typing in between, which wakes the button): each link is sent once
+    asked = []
+    page.route("**/api/uploads/url", lambda r: asked.append(r))
+    go(there)
+    page.click("#add-ref")
+    page.wait_for_selector(".imp-sheet textarea", timeout=5000)
+    page.fill(".imp-sheet textarea", "https://example.com/a.png\nhttps://example.com/b.png")
+    page.press(".imp-sheet textarea", "Meta+Enter")
+    page.press(".imp-sheet textarea", "Meta+Enter")
+    page.evaluate("() => document.querySelector('.imp-sheet textarea').dispatchEvent(new Event('input'))")
+    waits = page.evaluate("() => document.querySelector('.imp-sheet [data-a=go]').disabled")
+    page.press(".imp-sheet textarea", "Meta+Enter")
+    page.wait_for_timeout(300)
+    answered = 0
+    while answered < len(asked) and answered < 8:
+        asked[answered].fulfill(content_type="application/json", body=json.dumps({"id": other.split("/")[1], "title": "By its link"}))
+        answered += 1
+        page.wait_for_timeout(400)
+    sent = [json.loads(r.request.post_data)["url"][-5:] for r in asked]
+    says("Added to this collection")
+    check("Cmd+Enter again while an Add is under way sends each link once", sent == ["a.png", "b.png"] and waits, f"{sent} {waits}")
+    page.unroute("**/api/uploads/url")
+    if page.query_selector(".imp-scrim.in"):
+        page.click(".imp-sheet [data-a='x']")
+    page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
+
     # the upload is held until the person has left, or the collection is gone
     held = []
     def hold(route):

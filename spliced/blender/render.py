@@ -67,24 +67,25 @@ def named(thing):
     return '"' + " ".join(str(getattr(thing, "name", "")).split())[:60] + '"'
 
 
-def place(path, owner=None):
-    """Where Blender would save at `path`. None when it can't be told: a name filled in as it is saved, or a path beside a
-    library's own file."""
+def place(path, owner=None, blend=None):
+    """Where Blender would save at `path`; `blend` is the file a path that starts with // goes by, when it is known. None when it
+    can't be told: a name filled in as it is saved, or a path beside a library's own file."""
     path = str(path)
     if os.sep == "\\":
         path = path.replace("\\", "/")
     if any(c in path for c in "{\\\0") or path.startswith("///") or len(path) > 900:
         return None
     if path.startswith("//"):
-        if not bpy.data.filepath or getattr(owner, "library", None):
+        blend = blend or ("" if getattr(owner, "library", None) else bpy.data.filepath)
+        if not blend:
             return None
-        path = os.path.join(os.path.dirname(bpy.data.filepath), path[2:])
+        path = os.path.join(os.path.dirname(blend), path[2:])
     return path
 
 
-def within(path, folder, owner=None):
+def within(path, folder, owner=None, blend=None):
     """Is what would be saved at `path` in `folder`? Not when it can't be told where that is."""
-    path = place(path, owner)
+    path = place(path, owner, blend)
     if path is None:
         return False
     out = os.path.realpath(folder)
@@ -139,23 +140,31 @@ def look_at_nodes():
                 todo.append(getattr(node, "node_tree", None))   # (an add-on's own kind of group)
 
 
-def kept(folder, owner):
+def kept(folder, owner, blend=None):
     """Is a simulation's folder in the project? None named: Blender's own place for it, beside the .blend."""
-    beside = "//blendcache_" + os.path.splitext(os.path.basename(bpy.data.filepath))[0]
+    beside = "//blendcache_" + os.path.splitext(os.path.basename(blend or bpy.data.filepath))[0]
     folder = str(folder or beside) + "/"
-    return bool(PROJECT) and within(folder, PROJECT, owner) and not links_out(place(folder, owner), PROJECT)
+    return bool(PROJECT) and within(folder, PROJECT, owner, blend) and not links_out(place(folder, owner, blend), PROJECT)
 
 
 def look_at_cache(cache, what, owner):
-    if cache is None:
-        return
+    if cache is not None:
+        for one in (cache, *of(cache, "point_caches", what)):   # (each in its list, not only the one in use)
+            look_at_one_cache(one, what, owner)
+
+
+def look_at_one_cache(cache, what, owner):
     if any(c in str(of(cache, "name", what)) for c in "/\\"):
         raise Refused(f"{what} has a cache with a slash in its name. Give the cache a plain name in Blender and save")
-    disk, external, path = (of(cache, f, what) for f in ("use_disk_cache", "use_external", "filepath"))
-    beside = (disk and not external) or not getattr(owner, "library", None)   # (a folder is looked at whenever one is named)
-    if (path and not kept(path, owner)) or (external and not path) or (beside and not kept("", owner)):
-        raise Refused(f"{what} keeps its cache outside the project, or in a place that can't be told. In Blender, give it a folder in the "
-                      "project, bake it again and save")
+    external, path = (of(cache, f, what) for f in ("use_external", "filepath"))
+    of(cache, "use_disk_cache", what)
+    fix = "give it a folder in the project, bake it again and save"
+    blends, library = [bpy.data.filepath], getattr(owner, "library", None)
+    if library is not None:   # (linked: its cache can be beside its own .blend, or beside this one)
+        blends.append(place(of(library, "filepath", what)))
+        fix = "bring the .blend it is linked from into the project, link it from there and save"
+    if (external and not path) or not all(b and kept(f, owner, b) for b in blends for f in {"", str(path)}):
+        raise Refused(f"{what} keeps its cache outside the project, or in a place that can't be told. In Blender, {fix}")
 
 
 FLUID = {"config", "data", "guiding", "mesh", "noise", "particles", "script"}   # what a fluid's cache is made of

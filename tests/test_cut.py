@@ -163,6 +163,7 @@ class Cut(unittest.TestCase):
         self.assertLess(given.index("--disable-autoexec"), given.index(blend), "said before the file is opened")
         self.assertFalse({"-y", "--enable-autoexec"} & set(given))
         self.assertEqual(os.path.realpath(given[given.index("--out") + 1]), os.path.join(os.path.realpath(self.d), "takes", "hall", "t1"))
+        self.assertEqual(os.path.realpath(given[given.index("--project") + 1]), os.path.realpath(self.root))
 
     def test_a_blend_is_looked_at_again_when_it_is_rendered(self):
         args = self.blender_scene()

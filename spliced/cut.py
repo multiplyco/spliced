@@ -804,7 +804,8 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
     # (Blender takes its arguments in order: no script saved in the .blend runs by itself, said before the file is opened)
     # Its working folder is the .blend's own: a file the .blend names without "//" is looked for from there
     args = [exe, "-b", "--factory-startup", "--disable-autoexec", blend, "--python-exit-code", "1",
-            "--python", BLENDER_SCRIPT, "--", "--out", folder, "--deps", os.path.join(folder, ".deps.json"), "--tools", paths.TOOLS]
+            "--python", BLENDER_SCRIPT, "--", "--out", folder, "--deps", os.path.join(folder, ".deps.json"), "--tools", paths.TOOLS,
+            "--project", ROOT]
     if a is not None:
         args += ["--first", str(a), "--last", str(b)]
     if test:

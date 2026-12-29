@@ -1,7 +1,7 @@
 """Run inside Blender by `spliced film render` for a scene made in Blender (cut.py):
 
   blender -b --factory-startup --disable-autoexec scene.blend --python-exit-code 1 --python render.py -- --out <folder> --deps <json>
-          --tools <Spliced's folder> [--first N --last M] [--test]
+          --tools <Spliced's folder> --project <the project> [--first N --last M] [--test]
 
 It picks the GPU for this process only (Metal on a Mac, else OptiX, CUDA, HIP or oneAPI; the person's saved
 preferences are left as they are), writes numbered PNGs into --out, and keeps the frames already there, so a render
@@ -9,8 +9,8 @@ that was stopped goes on where it stopped. --deps gets the files the .blend link
 frames there are, the device, and the seconds a frame took. --test renders only the first, middle and last frame.
 
 Before anything is rendered it looks at where the .blend would save files of its own: its File Output nodes and its
-simulation caches (`saves`). One outside --out, or one this check can't read, and nothing is rendered: --deps gets why,
-in a sentence, as "refused".
+simulation caches (`saves`). A node that saves outside --out, a cache outside --project, or one this check can't read, and
+nothing is rendered: --deps gets why, in a sentence, as "refused".
 """
 import sys
 
@@ -31,7 +31,7 @@ def arg(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 
 
-OUT, DEPS = arg("--out"), arg("--deps")
+OUT, DEPS, PROJECT = arg("--out"), arg("--deps"), arg("--project")
 sys.path.append(arg("--tools"))   # (Spliced's own modules)
 import writefile  # noqa: E402
 
@@ -67,21 +67,37 @@ def named(thing):
     return '"' + " ".join(str(getattr(thing, "name", "")).split())[:60] + '"'
 
 
-def within(path, owner=None):
-    """Is what would be saved at `path` in --out? Not when it can't be told: a name filled in as it is saved, or a path
-    beside a library's own file."""
+def place(path, owner=None):
+    """Where Blender would save at `path`. None when it can't be told: a name filled in as it is saved, or a path beside a
+    library's own file."""
     path = str(path)
     if os.sep == "\\":
         path = path.replace("\\", "/")
     if any(c in path for c in "{\\\0") or path.startswith("///") or len(path) > 900:   # (Blender cuts a long one short)
-        return False
+        return None
     if path.startswith("//"):
         if not bpy.data.filepath or getattr(owner, "library", None):
-            return False
+            return None
         path = os.path.join(os.path.dirname(bpy.data.filepath), path[2:])
-    out = os.path.realpath(OUT)
+    return path
+
+
+def within(path, folder, owner=None):
+    """Is what would be saved at `path` in `folder`? Not when it can't be told where that is."""
+    path = place(path, owner)
+    if path is None:
+        return False
+    out = os.path.realpath(folder)
     ways = {os.path.realpath(path), os.path.realpath(os.path.normpath(path))}   # (a ".." after a link, read either way)
     return all(p.startswith(out + os.sep) or (p == out and path.endswith("/")) for p in ways)   # (a file named like the folder is beside it)
+
+
+def links_out(path, folder):
+    """Does a link in the folder at `path` lead out of `folder`?"""
+    if not os.path.isdir(path):
+        return False
+    with os.scandir(path) as entries:
+        return any(e.is_symlink() and not within(e.path, folder) for e in entries)
 
 
 def node_files(node):
@@ -112,7 +128,7 @@ def look_at_nodes():
         for node in of(tree, "nodes", f"the compositor {named(tree)}"):
             kind = of(node, "bl_idname", f"the node {named(node)}")
             if kind == "CompositorNodeOutputFile":
-                if not all(within(p, tree) for p in node_files(node)):
+                if not all(within(p, OUT, tree) for p in node_files(node)):
                     raise Refused(f"the File Output node {named(node)} saves pictures outside this scene's take. Remove the node in Blender and "
                                   "save the file: Spliced saves the frames itself")
             elif kind == "CompositorNodeGroup":
@@ -123,14 +139,20 @@ def look_at_nodes():
                 todo.append(getattr(node, "node_tree", None))   # (an add-on's own kind of group)
 
 
+def kept(folder, owner):
+    """Is a simulation's folder in the project? None named: Blender's own place for it, beside the .blend."""
+    beside = "//blendcache_" + os.path.splitext(os.path.basename(bpy.data.filepath))[0]
+    folder = str(folder or beside) + "/"
+    return bool(PROJECT) and within(folder, PROJECT, owner) and not links_out(place(folder, owner), PROJECT)
+
+
 def look_at_cache(cache, what, owner):
     if cache is None:
         return
     disk, external, path = (of(cache, f, what) for f in ("use_disk_cache", "use_external", "filepath"))
-    beside = "//blendcache_" + os.path.splitext(os.path.basename(bpy.data.filepath))[0]
-    if (external and not within(str(path) + "/", owner)) or (disk and not external and not within(beside + "/", owner)):
-        raise Refused(f"{what} keeps its cache on disk, outside this scene's take. In Blender, turn off External and Disk Cache, bake it "
-                      "again and save: the .blend then holds it")
+    if (external and not (path and kept(path, owner))) or (disk and not external and not kept("", owner)):
+        raise Refused(f"{what} keeps its cache outside the project, or in a place that can't be told. In Blender, give it a folder in the "
+                      "project, bake it again and save")
 
 
 def look_at_bakes(m, what, owner):
@@ -144,9 +166,9 @@ def look_at_bakes(m, what, owner):
         if target != "DISK":
             raise unknown(f"{what} (bake_target)")
         folder = of(bake, "directory", what) if of(bake, "use_custom_path", what) else of(m, "bake_directory", what)
-        if not folder or not within(str(folder) + "/", owner):
-            raise Refused(f"{what} keeps its bake on disk, outside this scene's take. In Blender, set its Bake Target to Packed, bake it again "
-                          "and save: the .blend then holds it")
+        if not kept(folder, owner):
+            raise Refused(f"{what} keeps its bake outside the project, or in a place that can't be told. In Blender, give it a folder in the "
+                          "project, bake it again and save")
 
 
 def look_at_caches():
@@ -166,9 +188,10 @@ def look_at_caches():
                 for surface in of(canvas, "canvas_surfaces", what) if canvas is not None else ():
                     look_at_cache(of(surface, "point_cache", what), what, o)
             elif kind == "FLUID" and of(m, "fluid_type", what) == "DOMAIN":
-                if not within(str(of(of(m, "domain_settings", what), "cache_directory", what)) + "/", o):
-                    raise Refused(f"{what} is a fluid simulation, which keeps its cache on disk, outside this scene's take. Bring the finished "
-                                  "simulation in as files the scene only reads (OpenVDB or Alembic), and take the simulation out")
+                folder = of(of(m, "domain_settings", what), "cache_directory", what)
+                if not folder or not kept(folder, o):
+                    raise Refused(f"{what} keeps its fluid cache outside the project, or in a place that can't be told. In Blender, give it a "
+                                  "Cache Directory in the project, bake it again and save")
             elif kind == "NODES":
                 look_at_bakes(m, what, o)
         for p in of(o, "particle_systems", f"the object {named(o)}"):
@@ -180,8 +203,10 @@ def look_at_caches():
 
 
 def saves():
-    """Why this .blend isn't rendered, or None: everything it would save by itself is in this take's folder."""
+    """Why this .blend isn't rendered, or None: its pictures go into this take's folder, and its caches are in the project."""
     try:
+        if links_out(OUT, OUT):
+            raise Refused("this take's folder holds a link that leads out of it. Take the link out of the folder")
         look_at_nodes()
         look_at_caches()
     except Refused as e:

@@ -5608,6 +5608,52 @@ def added_in_a_collection(page):
         page.click(".imp-sheet [data-a='x']")
         page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
     check("and the import is never told of the collection", len(sent) == 2 and all("Soft" not in json.dumps(s) for s in sent) and keys() == had, str(sent))
+    # several links at once: one notice, with what became of each added up (the server's answers are stand-ins: refused.png is refused)
+    page.set_viewport_size({"width": 900, "height": 700})
+    free = [k.split("/")[1] for k in ups() if k not in keys()]
+    why = "that link isn't an image, GIF or clip (application/octet-stream). For a film on YouTube or Vimeo use Add reference."
+    def link(route):
+        u = json.loads(route.request.post_data)["url"]
+        if "refused" in u:
+            return route.fulfill(status=400, content_type="application/json", body=json.dumps({"error": why}))
+        route.fulfill(content_type="application/json", body=json.dumps({"id": free.pop(), "title": "By its link"}))
+    page.route("**/api/uploads/url", link)
+    lost = []   # the first `lost[0]` saves to the collection fail
+    def ops(route):
+        if lost and lost[0]:
+            lost[0] -= 1
+            return route.fulfill(status=400, content_type="application/json", body='{"error": "no"}')
+        route.continue_()
+    page.route("**/api/ops", ops)
+    A, B, F = "https://example.com/a.png", "https://example.com/b.png", "https://example.com/film-1"
+    films3 = [f"https://example.com/film-{i}" for i in range(3)]
+    one, three = "On its way to the Library. Add its scenes to this collection once it's in.", "3 films on their way to the Library. Add their scenes to this collection once they're in."
+    no, some = "Added to the Library, but not to this collection", "Added to the Library, but not all to this collection"
+    for what, links, fails_first, want in (
+            ("a picture that didn't join, and a film", [A, F], 1, f"{no}. {one}"),
+            ("two pictures, the first of which didn't join", [A, B], 1, some),
+            ("a refused link, and a picture", ["https://example.com/refused.png", A], 0, f"Couldn't add it: {why} Added to this collection"),
+            ("a refused link, some that joined and films", ["https://example.com/refused.png", A, B, *films3], 1, f"Couldn't add it: {why} {some}. {three}")):
+        go(there)
+        lost[:] = [fails_first]
+        paste("\n".join(links))
+        says(want)
+        page.wait_for_timeout(400)
+        box = page.evaluate("() => { const t = document.querySelector('#toast'), r = t.getBoundingClientRect(), a = document.querySelector('.imp-scrim.in [data-a=go]')?.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, t.scrollWidth - t.clientWidth, a ? a.bottom : 0] }")
+        check(f"{what}: all of it in one notice", said() == [want, ["Show it"]], str(said()))
+        check("which fits a window 900 wide, clear of Add", box[0] >= 0 and box[1] <= 900 and box[3] <= 700 and box[4] <= 0 and box[5] <= box[2], str(box))
+        if page.query_selector(".imp-scrim.in"):
+            page.click(".imp-sheet [data-a='x']")
+        page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
+    page.unroute("**/api/ops")
+    go("#/films")
+    paste("\n".join(["https://example.com/refused.png", F]))
+    says(f"Couldn't add it: {why} 1 film on the way")
+    check("outside a collection a refused link stays in the notice too", said()[0] == f"Couldn't add it: {why} 1 film on the way", str(said()))
+    page.click(".imp-sheet [data-a='x']")
+    page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
+    page.unroute("**/api/uploads/url")
+    page.set_viewport_size({"width": 900, "height": was["height"]})
     page.unroute("**/api/imports")
     page.route("**/api/folder/look", lambda r: r.fulfill(content_type="application/json", body=json.dumps({"name": "Looks", "folder": "/made/up", "pictures": 2, "videos": 0, "bytes": 1000, "other": 0})))
     page.route("**/api/folder/import", lambda r: r.fulfill(content_type="application/json", body="{}"))

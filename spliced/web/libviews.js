@@ -59,7 +59,7 @@ function link(view, query, coll = "") {
 }
 /* What is said when something is added from a collection. Pictures, GIFs and clips go into it as well as into the
    Library; a film (its scenes come later) and a folder go to the Library only. */
-const sentences = (...all) => all.filter(Boolean).map((x) => String(x).replace(/\.$/, "")).join(". ");
+const sentences = (...all) => all.filter(Boolean).map((x, i, l) => (i < l.length - 1 ? String(x).replace(/\.$/, "") : String(x))).join(". ");
 /** joined of went into the collection; name: said once the person has left it ("this collection" is then another one). */
 const added = (joined, went, name = "") => {
   const it = name || "this collection";

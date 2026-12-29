@@ -135,17 +135,17 @@ function open(prefill = "") {
     // links straight to an image, GIF or clip file are uploads; everything else is a film to import
     const media = urls.filter((u) => window.CR?.isMediaUrl?.(u));
     urls = urls.filter((u) => !media.includes(u));
-    let lost = "";
-    for (const u of media) lost = await window.CR.uploadUrl(u, { stay: true, coll }) || lost;
-    if (!urls.length) { ta.value = ""; sync(); go.disabled = false; if (media.length) close(); return; }
+    // there is one notice, so what became of each is added up and said once, with the films that are on their way
+    const sum = { joined: 0, went: 0, refused: "", id: "" };
+    for (const u of media) { const one = await window.CR.uploadUrl(u, { stay: true, coll, quiet: true }); sum.joined += one.joined; sum.went += one.went; sum.refused = one.refused || sum.refused; sum.id = one.id || sum.id; }
+    if (!urls.length) { ta.value = ""; sync(); go.disabled = false; if (media.length) { close(); window.CR.saidLinks(coll, sum); } return; }
     try {
       const r = await call("/api/imports", { method: "POST", body: JSON.stringify({ urls, slug: slug.value.trim() || undefined, breakdown: chk.checked }) });
       ta.value = ""; slug.value = ""; sync();
       const on = r.jobs.filter((j) => j.status !== "failed").length;   // (one that couldn't start says why in the list below)
-      if (on && coll) toast((lost ? `${LibViews.sentences(lost)}. ` : "") + LibViews.coming(on), lost ? 9000 : 5200);
-      else if (on) toast(`${on} film${on > 1 ? "s" : ""} on the way`);
+      window.CR.saidLinks(coll, sum, !on ? "" : coll ? LibViews.coming(on) : `${on} film${on > 1 ? "s" : ""} on the way`);
       refresh();
-    } catch (e) { toast(`Couldn't add it: ${e.message}`); go.disabled = false; }
+    } catch (e) { window.CR.saidLinks(coll, { ...sum, refused: LibViews.sentences(sum.refused, `Couldn't add it: ${e.message}`) }); go.disabled = false; }
   };
   // A folder: look first (how many of what), bring it in only when the person says so
   const fbox = $(".imp-folder", sheet), fin = $("input", fbox), found = $(".imp-found", fbox), lookBtn = $('[data-a="look"]', fbox);

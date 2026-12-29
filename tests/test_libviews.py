@@ -69,6 +69,8 @@ class Views(unittest.TestCase):
     def test_a_refusal_stays_in_the_one_notice(self):
         self.assertEqual(self.js("""[LibViews.sentences("Couldn't upload a.png: it is empty.", "Added to this collection", "Drop music"), LibViews.sentences("", "One", ""), LibViews.sentences("")]"""),
                          ["Couldn't upload a.png: it is empty. Added to this collection. Drop music", "One", ""])
+        self.assertEqual(self.js("LibViews.sentences('No.', LibViews.added(0, 1), LibViews.coming(1))"),
+                         "No. Added to the Library, but not to this collection. On its way to the Library. Add its scenes to this collection once it's in.")
 
     def test_many_moments_are_sorted_and_filtered_in_no_time(self):
         ms = self.js("""(() => { const many = Array.from({ length: 20000 }, (_, n) => ({ ...items[n % 2], x: n, added: String(n).padStart(9, "0"), at: n }));

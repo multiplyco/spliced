@@ -173,37 +173,52 @@ const UPLOADS = "#/scenes?film=uploads&sort=new";   // (the newest first: what w
 const OPEN_ASSETS = { label: "Open Assets", run: () => (location.hash = "#/assets?view=sound") };
 /** Say where a picture or clip went, unless it is in what is on screen: the Library itself, with a search and a filter
     that let it through. There is one notice, so what else has to be said (note: sounds that were left out) goes in it. */
-function saidWhere(id, note = "") {
+function saidWhere(id, note = "", refused = "") {
   const s = BY_KEY[`uploads/${id}`], there = libOn(true) === "scenes" && !ui.coll && s && matches(s);
-  if (there && !note) return;
-  toast([there ? "" : "Added to the Library", note].filter(Boolean).join(". "), 5200, [...(there ? [] : [{ label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }]), ...(note ? [OPEN_ASSETS] : [])]);
+  if (there && !note && !refused) return;
+  toast(sentences(refused, there ? "" : "Added to the Library", note), refused ? 9000 : 5200, [...(there ? [] : [{ label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }]), ...(note ? [OPEN_ASSETS] : [])]);
 }
 const sentences = LibViews.sentences;
 /** The collection on screen, or "": what is added while it is open goes into it too. */
 const collOn = () => (libOn(true) === "scenes" && ui.coll && state.collections[ui.coll] ? ui.coll : "");
-/** Say how adding to a collection went: all of it, some or none (joined of went). Is the person still in the collection? */
-function saidJoined(coll, joined, went, note = "", refused = "") {
+/** Say how adding to a collection went: all of it, some or none (joined of went). refused goes first, then this, then
+    coming (films on their way) and note. Is the person still in the collection? */
+function saidJoined(coll, joined, went, note = "", refused = "", coming = "") {
   const there = collOn() === coll;
-  toast(sentences(refused, LibViews.added(joined, went, there ? "" : coll), note), refused ? 9000 : 5200, [joined ? { label: "Show it", title: `Open ${coll}`, run: () => (location.hash = state.collections[coll] ? collHash(coll) : UPLOADS) }   // (gone since: the Library has them)
+  toast(sentences(refused, LibViews.added(joined, went, there ? "" : coll), coming, note), refused || coming ? 9000 : 5200, [joined ? { label: "Show it", title: `Open ${coll}`, run: () => (location.hash = state.collections[coll] ? collHash(coll) : UPLOADS) }   // (gone since: the Library has them)
     : { label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }, ...(note ? [OPEN_ASSETS] : [])]);
   return there;
 }
-/** One link straight to a picture or clip. Gives back why it couldn't be added, or "". */
-async function uploadUrl(url, { stay = false, coll = collOn() } = {}) {
+/** One link straight to a picture or clip: { joined, went, refused, id }, went being 1 when it is in the Library and joined 1
+    when it is in the collection too. quiet: nothing is said here, for whoever adds several up and says it once (saidLinks). */
+async function uploadUrl(url, { stay = false, coll = collOn(), quiet = false } = {}) {
   const dock = window.Imports?.upload;
   if (dock) dock.start([url.split("/").pop().split("?")[0] || url], { fetching: true }); else toast("Fetching the image…", 8000);
   try {
     const r = await fetch("/api/uploads/url", { method: "POST", body: JSON.stringify({ url }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error);
     dock?.done(true); dock?.end();
-    const joined = coll && await joinCollection(coll, `uploads/${j.id}`);
+    const joined = coll && await joinCollection(coll, `uploads/${j.id}`) ? 1 : 0, was = { joined, went: 1, refused: "", id: j.id };
     await loadUploads(); if (!dock) toast(`Uploaded: ${j.title}`);
-    const there = coll ? saidJoined(coll, joined ? 1 : 0, 1) : (saidWhere(j.id), true);
-    if (there && !stay) location.hash = `#/scene/uploads/${j.id}`; else if (there && coll) render();
-    return "";
-  } catch (e) { dock?.done(false); dock?.end(); const why = `Couldn't add it: ${e.message}`; toast(why, 4000); return why; }
+    if (quiet) return was;
+    const there = saidLinks(coll, was);
+    if (there && !stay) location.hash = `#/scene/uploads/${j.id}`;
+    return was;
+  } catch (e) {
+    dock?.done(false); dock?.end(); const refused = `Couldn't add it: ${e.message}`;
+    if (!quiet) toast(refused, 4000);
+    return { joined: 0, went: 0, refused, id: "" };
+  }
 }
-window.CR = window.CR || {}; CR.uploadUrl = uploadUrl; CR.uploadFiles = (f, opts) => uploadFiles(f, "", opts); CR.collection = () => collOn(); CR.isMediaUrl = (u) => UP_EXT.test(u);
+/** The one notice for links that were added together (their results added up), and for films on their way with them
+    (coming). False when the person has left the collection they were added from. */
+function saidLinks(coll, { joined, went, refused, id }, coming = "") {
+  if (went && coll) { const there = saidJoined(coll, joined, went, "", refused, coming); if (there) render(); return there; }
+  if (went && !coming) saidWhere(id, "", refused);
+  else if (refused || coming) toast(sentences(refused, coming), refused ? 9000 : coll ? 5200 : 1800);
+  return true;
+}
+window.CR = window.CR || {}; CR.uploadUrl = uploadUrl; CR.saidLinks = saidLinks; CR.uploadFiles = (f, opts) => uploadFiles(f, "", opts); CR.collection = () => collOn(); CR.isMediaUrl = (u) => UP_EXT.test(u);
 CR.isSound = isSound; CR.soundKind = soundKind; CR.uploadSounds = uploadSounds;
 function pickFiles() {
   const inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "image/*,video/*,.gif";

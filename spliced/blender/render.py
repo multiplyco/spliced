@@ -1,6 +1,6 @@
 """Run inside Blender by `spliced film render` for a scene made in Blender (cut.py):
 
-  blender -b --factory-startup scene.blend --python-exit-code 1 --python render.py -- --out <folder> --deps <json>
+  blender -b --factory-startup --disable-autoexec scene.blend --python-exit-code 1 --python render.py -- --out <folder> --deps <json>
           --tools <Spliced's folder> [--first N --last M] [--test]
 
 It picks the GPU for this process only (Metal on a Mac, else OptiX, CUDA, HIP or oneAPI; the person's saved

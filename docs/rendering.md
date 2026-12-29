@@ -226,6 +226,8 @@ spliced film render station --background                # then: spliced film ren
 spliced film render station --no-assemble               # render the scenes that changed, and stop there
 ```
 
+The `.blend` has to be in the project, and Spliced looks again each time it renders. It has Blender run no script saved in the file by itself.
+
 Spliced picks the GPU for the render (Metal on a Mac) and keeps the Mac awake while it runs. While it renders, the film screen says so whatever is on screen: a line under the picture with the scene, a progress bar and the time left (click it to go to the scene), and the scene itself shows the same on its picture and fills in on the tracks. The film's card in Studio says **Rendering** and the time left. A render that stopped (a restart, a crash) goes on from its last whole frame when you render again. Blender started inside an AI's sandbox finds no GPU, so while the app is open `--background` hands the render to the app. Blender comes from blender.org; `SPLICED_BLENDER` points Spliced at another copy. `spliced film guide blender` is how your AI sets a scene up.
 
 ## Watch it live before it is rendered

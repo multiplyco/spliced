@@ -1,7 +1,7 @@
 """A film made as a cut (cut.py): scenes that each play a take (a clip or a frame folder), takes kept with what made
 them, the cut in film time, the check, putting it together, and Blender scenes rendered by the queue. Blender here is
 always the stand-in in tests/blender_standin (no GPU, no window), and ffmpeg runs only where it is installed."""
-import json, os, shutil, struct, subprocess, sys, unittest, zlib
+import json, os, shutil, struct, subprocess, sys, tempfile, unittest, zlib
 
 import support
 
@@ -24,9 +24,9 @@ class Cut(unittest.TestCase):
                         SPLICED_NO_UPDATE_CHECK="1", STANDIN_SPF="0.01")
         self.d = os.path.join(self.root, "videos", "station")
 
-    def cli(self, *args, ok=True, env=None):
+    def cli(self, *args, ok=True, env=None, timeout=120):
         r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "film", *map(str, args)],
-                           env={**self.env, **(env or {})}, capture_output=True, text=True, timeout=120)
+                           env={**self.env, **(env or {})}, capture_output=True, text=True, timeout=timeout)
         if ok:
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r
@@ -136,6 +136,64 @@ class Cut(unittest.TestCase):
         self.assertEqual(self.doc()["scenes"][1]["take"], "t2", "test frames never become what the film plays")
         status = self.cli("render-status", "station").stdout
         self.assertIn("hall: done, take t3", status)
+
+    def blender_scene(self):
+        """The hall is made in Blender. Gives back where the stand-in writes down its arguments: no file, never started."""
+        self.start()
+        os.makedirs(os.path.join(self.root, "assets"))
+        with open(os.path.join(self.root, "assets", "hall.blend"), "w") as f:
+            f.write("one")
+        self.cli("cut", "station", "hall", "--blend", "assets/hall.blend", "--frames", "1-2", timeout=30)
+        return os.path.join(self.root, "standin-args.json")
+
+    def change(self, name, fn):
+        """cut.json or takes.json, changed as a file."""
+        doc = self.doc(name)
+        fn(doc)
+        with open(os.path.join(self.d, name), "w") as f:
+            json.dump(doc, f)
+
+    def test_blender_is_told_to_run_no_script_of_the_files_and_where_to_write(self):
+        args = self.blender_scene()
+        self.cli("render", "station", "--no-assemble", env={"STANDIN_ARGS": args}, timeout=30)
+        with open(args) as f:
+            given = json.load(f)
+        blend = os.path.join(os.path.realpath(self.root), "assets", "hall.blend")
+        self.assertLess(given.index("--disable-autoexec"), given.index(blend), "said before the file is opened")
+        self.assertFalse({"-y", "--enable-autoexec"} & set(given))
+        self.assertEqual(os.path.realpath(given[given.index("--out") + 1]), os.path.join(os.path.realpath(self.d), "takes", "hall", "t1"))
+
+    def test_a_blend_is_looked_at_again_when_it_is_rendered(self):
+        args = self.blender_scene()
+        away = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, away)
+        other = os.path.join(away, "other.blend")
+        with open(other, "w") as f:
+            f.write("not the project's")
+        os.symlink(other, os.path.join(self.root, "assets", "linked.blend"))
+        for file, said in ((other, "outside the project"), (os.path.relpath(os.path.realpath(other), os.path.realpath(self.root)), "outside the project"),
+                           ("assets/linked.blend", "outside the project"), ("assets/gone.blend", "not a .blend file in the project"),
+                           ("spliced.json", "not a .blend file in the project"), (None, "names no .blend file"), (["x"], "names no .blend file"), ("a\0.blend", "names no .blend file")):
+            with self.subTest(file=file):
+                self.change("cut.json", lambda doc: doc["scenes"][1]["source"].update(file=file))
+                r = self.cli("render", "station", "--no-assemble", ok=False, env={"STANDIN_ARGS": args}, timeout=30)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(said, r.stderr)
+                self.assertNotIn("Traceback", r.stderr, "said in a sentence")
+                self.assertFalse(os.path.exists(args), "Blender isn't started")
+
+    def test_a_stopped_render_goes_on_only_in_the_films_folder(self):
+        args = self.blender_scene()
+        self.cli("render", "station", "--no-assemble", ok=False, env={"STANDIN_STOP_AT": "1"}, timeout=30)
+        away = os.path.join(self.root, "assets", "elsewhere")
+        for file in (away, "assets/elsewhere", "videos/station/../../assets/elsewhere", "videos/station"):
+            with self.subTest(file=file):
+                self.change("takes.json", lambda doc: doc["scenes"]["hall"]["takes"][0].update(file=file))
+                r = self.cli("render", "station", "--no-assemble", ok=False, env={"STANDIN_ARGS": args}, timeout=30)
+                self.assertIn("outside the film's folder", r.stderr)
+                self.assertNotIn("Traceback", r.stderr, "said in a sentence")
+                self.assertFalse(os.path.exists(args), "Blender isn't started")
+                self.assertFalse(os.path.exists(away))
 
     @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg")
     def test_the_film_is_put_together_from_the_chosen_takes(self):

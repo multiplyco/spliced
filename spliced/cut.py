@@ -308,6 +308,25 @@ def _place(path):
     return real
 
 
+def _blend(file):
+    """A scene's .blend as a real one, held inside the project. Asked when it is set, and again each time it is used: cut.json is a
+    file, and may have been changed since."""
+    if not isinstance(file, str) or not file or "\0" in file:
+        raise CutError("a Blender scene in cut.json names no .blend file: set it with --blend")
+    real = _place(file)
+    if not real.lower().endswith(".blend") or not os.path.isfile(real):
+        raise CutError(f"{file} is not a .blend file in the project")
+    return real
+
+
+def _render_folder(d, file):
+    """The folder a scene's frames are rendered into, held to the film's own: takes.json is a file too."""
+    folder = os.path.normpath(os.path.join(ROOT, str(file).replace("\0", "")))
+    if not folder.startswith(os.path.join(os.path.abspath(d), "")):
+        raise CutError(f"{file!r} is outside the film's folder, so nothing is rendered there: correct it in {TAKES}, or remove that take from it")
+    return folder
+
+
 def parse_frames(x):
     m = re.match(r"^\s*(\d+)\s*[-:]\s*(\d+)\s*\Z", str(x or ""))
     if not m or int(m.group(2)) < int(m.group(1)):
@@ -366,9 +385,7 @@ def set_scene(d, sid, title=None, after=None, first=False, start=None, end=None,
         if s["out"] is not None and s["out"] <= _f(s.get("in"), 0.0):
             raise CutError(f"{sid}: the out point ({s['out']:g} s) has to come after the in point ({_f(s.get('in'), 0.0):g} s)")
     if blend is not None:
-        src = _place(blend)
-        if not src.lower().endswith(".blend") or not os.path.isfile(src):
-            raise CutError(f"{blend} is not a .blend file in the project")
+        src = _blend(blend)
         s["source"] = {"engine": "blender", "file": rel(src), **({"frames": parse_frames(frames)} if frames else {})}
     elif frames is not None and s.get("source"):
         s["source"]["frames"] = parse_frames(frames)
@@ -604,7 +621,7 @@ def source_hash(src, deps=()):
     """What a scene is rendered from, as one hash: the .blend's bytes, the size and time of each file it links (its
     caches, textures, motion) as the last render listed them, and the frame range. The same hash: nothing to render."""
     h = hashlib.sha1()
-    with open(os.path.join(ROOT, src["file"]), "rb") as f:
+    with open(_blend(src.get("file")), "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     h.update(json.dumps(src.get("frames") or []).encode())
@@ -717,6 +734,7 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
         raise CutError("this scene is made in Blender, which isn't on this machine: get it from blender.org (or set SPLICED_BLENDER to its program)")
     src = s["source"]
     sid = s["id"]
+    blend = _blend(src.get("file"))
     tdoc = takes_doc(d)
     entry = tdoc.setdefault("scenes", {}).setdefault(sid, {"takes": []})
     if take is None:
@@ -725,15 +743,17 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
                 "file": rel(os.path.join(d, "takes", sid, f"t{n}")), "fps": float(load(d).get("fps") or 24),
                 "source_hash": hsh, "partial": True, "at": dt.datetime.now().isoformat(timespec="seconds"),
                 "by": {"via": "blender"}, **({"test": True} if test else {})}
+        _render_folder(d, take["file"])
         entry["takes"].append(take)
         save_takes(d, tdoc)
-    folder = os.path.join(ROOT, take["file"])
+    folder = _render_folder(d, take.get("file"))
     os.makedirs(folder, exist_ok=True)
     gone, _ = _clean_tail(folder)
     if gone:
         progress(f"{sid}: {len(gone)} frame{'s' if len(gone) > 1 else ''} cut off by the last stop, made again")
     a, b = (src.get("frames") or [None, None])[:2]
-    args = [exe, "-b", "--factory-startup", os.path.join(ROOT, src["file"]), "--python-exit-code", "1",
+    # (Blender takes its arguments in order: no script saved in the .blend runs by itself, said before the file is opened)
+    args = [exe, "-b", "--factory-startup", "--disable-autoexec", blend, "--python-exit-code", "1",
             "--python", BLENDER_SCRIPT, "--", "--out", folder, "--deps", os.path.join(folder, ".deps.json"), "--tools", paths.TOOLS]
     if a is not None:
         args += ["--first", str(a), "--last", str(b)]
@@ -741,9 +761,9 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
         args += ["--test"]
     total = None
     started = time.time()
-    progress(f"$ (blender) {sid}: {os.path.basename(src['file'])}" + (f", frames {a}-{b}" if a is not None else ""))
+    progress(f"$ (blender) {sid}: {os.path.basename(blend)}" + (f", frames {a}-{b}" if a is not None else ""))
     log = paths.adding(os.path.join(folder, ".render.log"))
-    p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(os.path.join(ROOT, src["file"])))
+    p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(blend))
     first_count = (frames_in(folder) or {}).get("count", 0)
     marks, said = [], False
     while p.poll() is None:

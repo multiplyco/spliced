@@ -399,6 +399,7 @@ const upload = {
   progress(frac) { if (!up) return; up.frac = frac; paintDock(); },
   done(ok) { if (!up) return; ok ? up.ok++ : up.failed++; up.frac = 0; paintDock(); },
   end({ cancelled = false } = {}) { if (!up) return; up.cancelled = cancelled; up.ended = Date.now(); up.i = up.files.length; paintDock(); refresh(); setTimeout(paintDock, 6200); },
+  say(after) { if (up?.ended) { up.after = after; paintDock(); } },   // one more thing about what just came in
 };
 setInterval(() => { if (dockShown()) paintDock(); }, 1000);   // the clocks
 

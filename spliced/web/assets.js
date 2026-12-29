@@ -719,9 +719,9 @@ function sendAsset(file, onProgress, onXhr, kind) {
 }
 async function uploadAssets(files, main) {
   files = [...files]; if (!files.length) return;
-  const dock = window.Imports?.upload, added = [];
+  const dock = window.Imports?.upload, added = [], after = "In your project's assets";
   let xhr = null, stop = false;
-  dock?.start(files, { after: "In your project's assets", open: `#/assets?${files.every((x) => window.CR?.isSound?.(x)) ? "view=sound&" : ""}source=upload`, cancel: () => { stop = true; xhr?.abort(); } });
+  dock?.start(files, { after, open: `#/assets?${files.every((x) => window.CR?.isSound?.(x)) ? "view=sound&" : ""}source=upload`, cancel: () => { stop = true; xhr?.abort(); } });
   for (const [i, file] of files.entries()) {
     if (stop) break;
     dock?.file(i, file.name);
@@ -729,20 +729,24 @@ async function uploadAssets(files, main) {
     catch (e) { if (stop) break; dock?.done(false); window.crToast?.(`Couldn't upload ${file.name}: ${e.message}`, 4200); }
   }
   dock?.end({ cancelled: stop });
-  if (added.length) await showAdded(main, added);
+  if (added.length && await showAdded(main, added)) dock?.say(`${after}, filters cleared`);
 }
-/** The page again with the files just added in view: every folder, without a filter that would hide them, scrolled to
-    the first and all of them marked for a moment, so it is plain that they came in. */
+/** The page again with the files just added in view, scrolled to the first and all of them marked for a moment, so it is
+    plain that they came in. What would hide them all is changed, and nothing else: the folder picked, the kind shown, the
+    filters. True when a folder or a filter was cleared. */
 async function showAdded(main, files) {
   try { data = await (await fetch("/api/assets")).json(); } catch { return; }
   if (!location.hash.startsWith("#/assets")) return;
   const now = data.assets.filter((a) => files.includes(a.file)), one = now[0];
   if (!one) return draw(main);
-  window.Folders?.showAll();
-  if (f.stack || !now.some((a) => match(a))) {
-    const sounds = f.view === "sound", here = now.find((a) => (a.type === "audio") === sounds) || one;
-    Object.assign(f, { view: here.type === "audio" ? "sound" : "visuals", kind: "all", source: "all", film: "", profile: "", q: "", stack: "" });
+  let cleared = false;
+  if (byFolder() && !now.some((a) => Folders.matches(a.folder))) { Folders.showAll(); cleared = true; }
+  const seen = () => !f.stack && now.some((a) => match(a));
+  if (!seen()) {
+    const here = now.find((a) => (a.type === "audio") === (f.view === "sound")) || one;
+    Object.assign(f, { view: here.type === "audio" ? "sound" : "visuals", kind: "all", stack: "" });
   }
+  if (!seen()) { Object.assign(f, { source: "all", film: "", profile: "", q: "" }); cleared = true; }
   if (f.view === "visuals" && folds.delete("uploads")) localStorage.setItem(FOLD_KEY, JSON.stringify([...folds]));
   writeHash(); draw(main);
   const keys = new Set(now.flatMap((a) => [a.file, a.stack].filter(Boolean)));
@@ -754,6 +758,7 @@ async function showAdded(main, files) {
   els.forEach((el) => el.classList.add("just-added"));
   els[0]?.scrollIntoView({ block: "center" });
   setTimeout(() => els.forEach((el) => el.classList.remove("just-added")), 4000);
+  return cleared;
 }
 // files dropped on Assets go into the project's assets, not the Library (app.js asks first)
 function drop(files) { uploadAssets(files, $("#main")); return true; }

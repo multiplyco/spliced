@@ -5040,7 +5040,9 @@ def the_app(browser, tmp, env):
     page.evaluate(drag, ["drop", [plate]])
     page.wait_for_function(marked, arg="assets/uploads/shop-front.png", timeout=10000)
     check("a picture dropped on Assets is in view under Uploads, whatever was picked", page.evaluate("() => [location.hash, localStorage.getItem('cr.folder'), document.querySelector('.just-added').closest('.as-grp').querySelector('.as-fold b').innerText, document.querySelector('.just-added .sub').textContent]")
-          == ["#/assets", None, "Uploads", "Not used yet"], page.evaluate("() => location.hash"))
+          == ["#/assets", "-", "Uploads", "Not used yet"], page.evaluate("() => location.hash"))   # (Shared shows it, so that choice stays)
+    note = "() => { const e = [...document.querySelectorAll('.dk-sub')].find(e => e.textContent.startsWith(\"In your project's assets\")); return e ? e.textContent + (e.scrollWidth > e.clientWidth ? ' (cut off)' : '') : '' }"
+    check("and the notice says that filters were cleared", soon(page, f"() => ({note})() === \"In your project's assets, filters cleared\"", 5), page.evaluate(note))
     page.wait_for_timeout(500)   # (the tile has risen into place)
     edge = page.evaluate("""async png => { const i = new Image(); i.src = 'data:image/png;base64,' + png; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
               const g = c.getContext('2d'); g.drawImage(i, 0, 0); const p = document.createElement('canvas').getContext('2d'); p.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--sel').trim(); p.fillRect(0, 0, 1, 1);
@@ -5050,6 +5052,14 @@ def the_app(browser, tmp, env):
     page.evaluate(drag, ["drop", [door]])
     page.wait_for_function(marked, arg="assets/uploads/sfx/door.wav", timeout=10000)
     check("a sound dropped there opens Sound at its row", page.evaluate("() => [location.hash, document.querySelector('.just-added .snd-u').textContent]") == ["#/assets?view=sound", "Not used yet · Uploaded"], page.inner_text(".just-added"))
+    page.wait_for_timeout(300)
+    check("with nothing cleared, the notice says only where it is", page.evaluate(note) == "In your project's assets", page.evaluate(note))
+    page.evaluate("() => { window.__folders = SPLICED.folders; SPLICED.folders = [{ folder: 'ads', name: 'Ads' }]; localStorage.setItem('cr.folder', 'ads') }")
+    page.evaluate(drag, ["drop", [door]])
+    page.wait_for_function(marked, arg="assets/uploads/sfx/door-2.wav", timeout=10000)
+    check("a folder that would hide the file gives way to All, and the notice says so", page.evaluate("() => localStorage.getItem('cr.folder')") is None
+          and soon(page, f"() => ({note})().endsWith('assets, filters cleared')", 5), page.evaluate(note))
+    page.evaluate("() => { SPLICED.folders = window.__folders }")
     page.evaluate("h => { location.hash = h }", "#/studio/demo/assets")
     page.wait_for_selector('.fv-asset[data-file="assets/uploads/shop-front.png"]', timeout=10000)
     check("a film's Assets foldout has it under Project assets", page.evaluate("() => document.querySelector('.fv-asset[data-file=\"assets/uploads/shop-front.png\"]').closest('.fv-ag').querySelector('.fv-ag-t').innerText.trim()") == "Project assets")

@@ -43,7 +43,7 @@ class Jobs(unittest.TestCase):
 
     def py(self, code, **kw):
         r = subprocess.run([sys.executable, "-c", "import sys, json; sys.path.insert(0, sys.argv[1]); import importer, runners\n" + code, support.TOOLS],
-                           env=self.env(**kw), capture_output=True, text=True, cwd=self.root)
+                           env=self.env(**kw), capture_output=True, text=True, cwd=self.root, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout.strip()
 
@@ -355,11 +355,13 @@ class Jobs(unittest.TestCase):
 
     def test_a_cancel_as_the_process_starts_stops_it_too(self):
         """The cancel comes after the process has started and before the job says its pid, so cancel() has none to stop."""
-        with open(os.path.join(self.bin, "claude"), "w") as f:
-            f.write("#!/bin/sh\nexec sleep 5\n")   # (never stopped, it ends with 0 and not -15)
+        for name in ("claude", "uv"):   # (a stand-in for uv too: the real one ends by itself, with 2, when what it is to run isn't a script)
+            with open(os.path.join(self.bin, name), "w") as f:
+                f.write("#!/bin/sh\nexec sleep 5\n")   # (never stopped, it ends with 0 and not -15)
+            os.chmod(os.path.join(self.bin, name), 0o755)
         early = (self.SEED + "j['status'] = 'running'; importer.save(j)\nreal = importer.subprocess.Popen; ran = []\n"
                  "def start(*a, **k):\n  p = real(*a, **k)\n  if k.get('start_new_session'): ran.append(p); importer.cancel(j['id'])\n  return p\nimporter.subprocess.Popen = start\n")
-        for call, says in (("importer.agent(j, 'p')", "InterruptedError"), ("importer.run(j, ['sleep', '5'], 'download')", "RuntimeError")):
+        for call, says in (("importer.agent(j, 'p')", "InterruptedError"), ("importer.run(j, ['tool.py'], 'download')", "RuntimeError")):
             with self.subTest(call):
                 out = self.py(early + f"try: {call}\nexcept Exception as e: print(type(e).__name__, ran[0].returncode, importer.load(j['id'])['status'])", SPLICED_RUNNER="claude")
                 self.assertEqual(out, f"{says} -15 cancelled")

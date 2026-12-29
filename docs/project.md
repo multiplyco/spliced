@@ -16,6 +16,7 @@ Everything Spliced knows about your work is in one folder on your machine. There
 | `reference/` | The downloaded films |
 | `profiles/` | Your [profiles](profiles.md): the looks your films are made in, one folder each |
 | `remotion/`, `videos/` | Films in production, if you make them here |
+| `assets/` | Media that belongs to no film: what you add in [Assets](assets-and-folders.md) is in `assets/uploads/` |
 | `.cache/` | Rebuilt on demand. Never served or committed |
 | `.env` | Your service keys. Never served or committed |
 

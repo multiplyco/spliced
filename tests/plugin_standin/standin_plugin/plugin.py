@@ -196,6 +196,17 @@ def rendered(path, info):
         os.replace(path + ".part", path)
 
 
+def _may_reuse(path, info):
+    """A no in the words of the file STANDIN_REUSE names, while it is there."""
+    if os.path.isfile(os.environ["STANDIN_REUSE"]):
+        with open(os.environ["STANDIN_REUSE"]) as f:
+            return f.read()
+
+
+if os.environ.get("STANDIN_REUSE"):
+    may_reuse = _may_reuse
+
+
 def renamed(slug, title):
     """Each new title a film is given, written down in the project's .cache/standin-renamed.jsonl."""
     import paths

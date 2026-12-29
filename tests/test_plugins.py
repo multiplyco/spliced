@@ -292,7 +292,7 @@ class Server(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             cls.port = s.getsockname()[1]
         cls.proc = subprocess.Popen([sys.executable, os.path.join(support.TOOLS, "toolbox.py"), "--port", str(cls.port), "--no-open"],
-                                    env=environ(GOOD, BROKEN, SPLICED_PROJECT=cls.root), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                    env=environ(GOOD, BROKEN, SPLICED_PROJECT=cls.root, STANDIN_REUSE=os.path.join(cls.root, "no-reuse")), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(900):
             try:
                 if cls.req("GET", "/api/info")[0] == 200:
@@ -421,6 +421,22 @@ class Server(unittest.TestCase):
         code, _, out = self.req("POST", "/api/productions/nobody/render", {})
         self.assertEqual(code, 404)
         self.assertEqual(self.req("POST", "/api/productions/demo/render", {}, headers={"Origin": "https://evil.example"})[0], 403)
+
+    def test_a_render_a_plugin_keeps_from_being_used(self):
+        """Named to the app for a GIF, it is refused with the plug-in's sentence before anything starts, and Export isn't told of it."""
+        no = os.path.join(self.root, "no-reuse")
+        told = lambda: json.loads(self.req("GET", "/api/productions/demo/export?file=remotion/out/demo-v1.mp4")[2])
+        try:
+            self.assertEqual(told()["render"]["file"], "remotion/out/demo-v1.mp4")
+            with open(no, "w") as f:
+                f.write("This render can't be\nused again here.")
+            self.assertEqual((told()["render"], told()["gif"]["video"]), (None, None))
+            code, _, body = self.req("POST", "/api/productions/demo/render", {"format": "gif", "of": "demo-v1.mp4"})
+            self.assertEqual((code, json.loads(body)["error"]), (400, "This render can't be used again here."))
+            self.assertFalse(os.path.isfile(os.path.join(self.root, "remotion", "out", "demo-v2.mp4")), "nothing was rendered")
+        finally:
+            if os.path.isfile(no):
+                os.remove(no)
 
     def test_spliceds_own_routes_come_first(self):
         code, _, body = self.req("GET", "/api/state")

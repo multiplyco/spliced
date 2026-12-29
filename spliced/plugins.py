@@ -141,6 +141,13 @@ is imported when a command, the server or the MCP server needs it, and may defin
       --batch render), row (its number in the batch)}. The plug-in may change the file in place (`with
       paths.beside(path, ".part.mp4") as new:`, write into new, then paths.settle(new, path)). Called once per video, by the process that rendered it: a --background render is
       called in its own process, never twice. Its failure is said and the render is kept as it is.
+  may_reuse(path, info) -> None or a sentence
+      Whether a finished render may be used as it is, asked where Spliced would otherwise render the film again: for a GIF made from it,
+      for a shape rendered before, and for the Export sheet, which can save the render on screen. path is the video (absolute), info {slug,
+      engine, version, file, sidecar (project path, or None), project, format ("gif" or "mp4": what it is wanted for), and shape when it is
+      the film in another shape}. None (or True): it is used. A sentence is why not: the film is rendered afresh, which calls rendered(),
+      and `--of`, which names that very render, is refused with the sentence. Anything else, an exception and leaving (sys.exit) refuse
+      too. It may be asked more than once for one export, by the server as well, so keep it quick and change nothing in it.
   verify(request) -> {"name": "Ada", ...} or None
       Hosted mode only (SPLICED_HOSTED=1, hosted.py): whether a request may be answered, in place of the localhost
       check. request is {"server": "app" | "preview", "method", "path" (with its query), "headers" {lower-case
@@ -560,6 +567,23 @@ def refused(capability):
         if isinstance(said, str) and said.strip():
             return " ".join(said.split())[:400]
     return (CAPABILITIES.get(capability) or REFUSALS.get(capability) or f"{capability} isn't available in this copy of Spliced") + "."
+
+
+def may_reuse(path, info):
+    """None when every plug-in lets this finished render be used as it is, in place of rendering again (may_reuse(path, info): None or
+    True), else why not, in a sentence. One that fails, leaves, or gives something else refuses: the film is rendered afresh then."""
+    for name, fn in hooks("may_reuse"):
+        try:
+            got = fn(path, dict(info))
+        except BaseException as e:  # noqa: BLE001  (SystemExit too: leaving isn't an answer)
+            if isinstance(e, KeyboardInterrupt) and threading.current_thread() is threading.main_thread():
+                raise   # (the person stopped the command)
+            left_out(name, f"may_reuse failed ({_say(e)})")
+            got = ""
+        if got is None or got is True:
+            continue
+        return (plain(got)[:400] if isinstance(got, str) else "") or f"Whether {info['file']} may be used as it is couldn't be told, so it wasn't."
+    return None
 
 
 def rendered(path, info):

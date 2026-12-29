@@ -13,6 +13,7 @@ import os, subprocess, tempfile
 import bounds
 import hosted
 import paths
+import plugins
 import writefile
 
 SIDES = (360, 480, 720)
@@ -40,10 +41,21 @@ def size_in(w, h, wanted=None):
     return got or have[-1]
 
 
-def source(p, side, name=None, current=False):
+class Refused(ValueError):
+    """The render named for a GIF may not be used as it is: a plug-in's sentence (plugins.may_reuse)."""
+
+
+def reusable(p, r, path, kind, shape=None):
+    """None when this finished render (one of the film's, or of its shapes) may be used as it is for a `kind` ("gif", "mp4"), else why not."""
+    side = os.path.splitext(r["file"])[0] + ".json"
+    return plugins.may_reuse(os.path.abspath(path), {"slug": p["slug"], "engine": p.get("engine"), "version": r["version"], "file": r["file"], "sidecar": side if os.path.isfile(os.path.splitext(path)[0] + ".json") else None,
+                                                     "project": paths.ROOT, "format": kind, **({"shape": shape} if shape else {})})
+
+
+def source(p, side, name=None, current=False, tell=None):
     """The film's own video a GIF can be made from without rendering: {file, version, mtime, path, width, height}, or None. name: that
     render (its file's name or project path), whichever version it is (current: only when it is the film as it is now); else the newest,
-    when it is the film as it is now."""
+    when it is the film as it is now. One a plug-in keeps from being used is none (tell(sentence) is called), and Refused when it was named."""
     import film
     whole = [r for r in p["renders"] if not r.get("beat")]
     r = next((r for r in whole if name in (r["name"], r["file"])), None) if name else whole[0] if whole else None
@@ -56,6 +68,13 @@ def source(p, side, name=None, current=False):
         return None
     size = film.video_size(path)
     if not size or min(size) < side:
+        return None
+    said = reusable(p, r, path, "gif")
+    if said and name and not current:
+        raise Refused(said)
+    if said:
+        if tell:
+            tell(f"{r['file']} isn't used as it is: {said}")
         return None
     return {"file": r["file"], "version": r["version"], "mtime": r["mtime"], "path": path, "width": size[0], "height": size[1]}
 

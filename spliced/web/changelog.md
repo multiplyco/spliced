@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A plug-in can say which renders are used again
+2026-12-29
+*A plug-in is asked before a finished render is used for a GIF, a shape or an export, and can have the film rendered instead.*
+
+With Spliced by itself nothing changes. The docs page for plug-ins has the details.
+
 ## Blender scenes save only in your project
 2026-12-29
 *Before a Blender scene renders, Spliced looks at where its file would save things.*

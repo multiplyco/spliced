@@ -3889,10 +3889,11 @@ def export_info(slug, file=""):
         raise KeyError(f"no film called {slug}")
     r = next((r for r in p["renders"] if r["file"] == file and not r.get("beat")), None)
     size = None
+    import gif, reshape
     if r:
         path = paths.media(r["file"])
         size = video_size(path) if path else None
-    import gif, reshape
+        size = size if size and not gif.reusable(p, r, path, "mp4") else None   # (one a plug-in keeps from being used: the film is rendered)
     ready = (gif.source(p, 0, r["name"], current=True) if r else None) or gif.source(p, 0)   # (neither is the film as it is now: it is rendered first)
     return {"gif": {"sizes": gif.sizes(*film_size(p)), "usual": gif.size_in(*film_size(p))["id"], "large": gif.LARGE, "video": {k: ready[k] for k in ("file", "version", "width", "height")} if ready else None},
             "shapes": reshape.about(p), "looked": reshape.seen(p), "sizes": export_sizes(p), "duration": p.get("duration"), "render": {"file": r["file"], "width": size[0], "height": size[1]} if size else None}

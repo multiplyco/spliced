@@ -73,7 +73,7 @@ def place(path, owner=None):
     path = str(path)
     if os.sep == "\\":
         path = path.replace("\\", "/")
-    if any(c in path for c in "{\\\0") or path.startswith("///") or len(path) > 900:   # (Blender cuts a long one short)
+    if any(c in path for c in "{\\\0") or path.startswith("///") or len(path) > 900:
         return None
     if path.startswith("//"):
         if not bpy.data.filepath or getattr(owner, "library", None):
@@ -88,8 +88,8 @@ def within(path, folder, owner=None):
     if path is None:
         return False
     out = os.path.realpath(folder)
-    ways = {os.path.realpath(path), os.path.realpath(os.path.normpath(path))}   # (a ".." after a link, read either way)
-    return all(p.startswith(out + os.sep) or (p == out and path.endswith("/")) for p in ways)   # (a file named like the folder is beside it)
+    ways = {os.path.realpath(path), os.path.realpath(os.path.normpath(path))}
+    return all(p.startswith(out + os.sep) or (p == out and path.endswith("/")) for p in ways)
 
 
 def links_out(path, folder):
@@ -112,7 +112,7 @@ def node_files(node):
 
 
 def look_at_nodes():
-    """Every compositor in the file: each scene's, the groups (a strip can use one too), and the groups in those."""
+    """Every compositor in the file: each scene's, the groups, and the groups in those."""
     todo, seen = [], []
     for s in bpy.data.scenes:
         fields = [f for f in ("compositing_node_group", "node_tree") if hasattr(s, f)]   # (Blender 5, and before)
@@ -149,10 +149,11 @@ def kept(folder, owner):
 def look_at_cache(cache, what, owner):
     if cache is None:
         return
-    if any(c in str(of(cache, "name", what)) for c in "/\\"):   # (its files are named after it)
+    if any(c in str(of(cache, "name", what)) for c in "/\\"):
         raise Refused(f"{what} has a cache with a slash in its name. Give the cache a plain name in Blender and save")
     disk, external, path = (of(cache, f, what) for f in ("use_disk_cache", "use_external", "filepath"))
-    if (external and not (path and kept(path, owner))) or (disk and not external and not kept("", owner)):
+    beside = (disk and not external) or not getattr(owner, "library", None)   # (a folder is looked at whenever one is named)
+    if (path and not kept(path, owner)) or (external and not path) or (beside and not kept("", owner)):
         raise Refused(f"{what} keeps its cache outside the project, or in a place that can't be told. In Blender, give it a folder in the "
                       "project, bake it again and save")
 
@@ -161,7 +162,7 @@ FLUID = {"config", "data", "guiding", "mesh", "noise", "particles", "script"}   
 
 
 def fluids_own(folder, owner):
-    """Is this folder a fluid's cache and nothing else? Blender clears a cache by taking folders of these names away."""
+    """Is this folder a fluid's cache and nothing else? A cache gets a folder of its own."""
     folder = os.path.realpath(place(folder, owner))
     if folder in (os.path.realpath(PROJECT), os.path.realpath(os.path.dirname(bpy.data.filepath))):
         return False
@@ -219,7 +220,7 @@ def look_at_caches():
 
 
 def look_at_osl():
-    """OSL scripts kept in files: Cycles saves what it makes of one beside it. In every shader, and in a camera's own lens."""
+    """OSL scripts kept in files, in every shader and in a camera's own lens: the script and what is made of it stay in the project."""
     trees = [(g, g) for g in bpy.data.node_groups if of(g, "bl_idname", f"the node group {named(g)}") == "ShaderNodeTree"]
     for kind in ("materials", "worlds", "lights", "linestyles"):
         trees += [(of(x, "node_tree", f"the shader {named(x)}"), x) for x in of(bpy.data, kind, "this file's shaders")]
@@ -227,11 +228,11 @@ def look_at_osl():
     for tree, owner in trees:
         for node in of(tree, "nodes", f"the shader {named(owner)}") if tree is not None else ():
             what = f"the Script node {named(node)} of {named(owner)}"
-            if of(node, "bl_idname", what) == "ShaderNodeScript" and of(node, "mode", what) != "INTERNAL":
+            if of(node, "bl_idname", what) == "ShaderNodeScript":
                 files.append((of(node, "filepath", what), what, owner))
     for camera in of(bpy.data, "cameras", "this file's cameras"):
         what = f"the camera {named(camera)}"
-        if hasattr(camera, "custom_filepath") and of(camera, "custom_mode", what) != "INTERNAL":   # (since Blender 4.5)
+        if hasattr(camera, "custom_filepath"):   # (since Blender 4.5)
             files.append((camera.custom_filepath, what, camera))
     for path, what, owner in files:
         made = os.path.splitext(str(path))[0] + ".oso"
@@ -241,7 +242,7 @@ def look_at_osl():
 
 
 def look_at_freestyle():
-    """Freestyle's scripting mode runs Python kept in the file, and its editor passes these names on to Python."""
+    """Freestyle is rendered from its Parameter Editor only, with no style module. Names with a backslash aren't rendered while Freestyle is on."""
     for s in bpy.data.scenes:
         if not of(of(s, "render", f"the scene {named(s)}"), "use_freestyle", f"the scene {named(s)}"):
             continue
@@ -250,6 +251,9 @@ def look_at_freestyle():
             settings = of(layer, "freestyle_settings", what)
             if of(settings, "mode", what) != "EDITOR":
                 raise Refused(f"Freestyle's Python scripting mode isn't rendered; use the Parameter Editor. It is on in {what}")
+            if any(of(m, "script", what) is not None for m in of(settings, "modules", what)):
+                raise Refused(f"Freestyle's Python scripting mode isn't rendered; use the Parameter Editor. {what[0].upper() + what[1:]} has a style "
+                              "module: remove it in Blender and save")
             if any("\\" in str(of(x, "name", what)) for x in (layer, *of(settings, "linesets", what))):
                 raise Refused(f"{what}, or a line set in it, has a backslash in its name, and Freestyle is on. Give it a plain name in Blender and save")
 

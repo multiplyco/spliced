@@ -22,7 +22,7 @@ def cache(**k): return O(**{"use_disk_cache": False, "use_external": False, "fil
 def mod(kind, **k): return O(type=kind, name="Mod", **k)
 def bake(**k): return O(**{"bake_target": "INHERIT", "use_custom_path": False, "directory": "", **k})
 def thing(*modifiers, particles=(), **k): return O(**{"name": "Cube", "library": None, "modifiers": list(modifiers), "particle_systems": list(particles), **k})
-def layer(mode="EDITOR", name="ViewLayer", *sets): return O(name=name, freestyle_settings=O(mode=mode, linesets=[O(name=n) for n in sets]))
+def layer(mode="EDITOR", name="ViewLayer", *sets): return O(name=name, freestyle_settings=O(mode=mode, modules=[], linesets=[O(name=n) for n in sets]))
 def osl(path, mode="EXTERNAL"): return node("ShaderNodeScript", "Script", mode=mode, filepath=path)
 def shader(*nodes): return O(name="Paint", bl_idname="ShaderNodeTree", library=None, nodes=list(nodes))
 rendered = []
@@ -105,7 +105,7 @@ class BlenderSavesTest(unittest.TestCase):
     def test_a_file_output_node_outside_the_take_in_blender_4(self):
         self.refuses("four(); nodes(output4(outside, 'Image'))", "outside this scene's take")
         self.refuses("four(); nodes(output4(OUT, 'Image', '../../x'))", "outside this scene's take")
-        self.refuses("four(); nodes(output4(OUT, kind='OPEN_EXR_MULTILAYER'))", "outside this scene's take")   # (saved as t10001.exr, beside it)
+        self.refuses("four(); nodes(output4(OUT, kind='OPEN_EXR_MULTILAYER'))", "outside this scene's take")
 
     def test_a_file_output_node_in_the_take(self):
         self.renders("nodes(output(OUT, 'depth_', 'Image'))")
@@ -151,6 +151,7 @@ class BlenderSavesTest(unittest.TestCase):
                 self.renders("C = cache(use_disk_cache=True); " + where)   # (beside the .blend)
                 self.renders("C = cache(use_external=True, filepath='//../caches/one'); " + where)
                 self.refuses("C = cache(use_external=True, filepath=outside); " + where, "keeps its cache outside the project")
+                self.refuses("C = cache(filepath=outside); " + where, "keeps its cache outside the project")
         self.refuses("scene.rigidbody_world = O(point_cache=cache(use_external=True, filepath='//../../elsewhere'))", "keeps its cache outside the project")
         self.renders("bpy.data.objects.append(thing(mod('DYNAMIC_PAINT', canvas_settings=None), mod('SUBSURF')))")
 
@@ -158,6 +159,7 @@ class BlenderSavesTest(unittest.TestCase):
         put = "bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache(%s))%s))"
         self.refuses(put % ("use_external=True", ""), "a place that can't be told")
         self.refuses(put % ("use_disk_cache=True", ", library=O()"), "a place that can't be told")
+        self.renders(put % ("", ", library=O()"))   # (in memory)
         self.refuses(put % ("use_external=True, filepath='//caches/{blend_name}'", ""), "a place that can't be told")
         self.refuses("bpy.data.filepath = ''; " + put % ("use_disk_cache=True", ""), "a place that can't be told")
         self.refuses("project = ''; " + put % ("use_disk_cache=True", ""), "a place that can't be told")
@@ -169,6 +171,7 @@ class BlenderSavesTest(unittest.TestCase):
         self.refuses("bpy.data.objects.append(thing(mod('FLUID', fluid_type='DOMAIN', domain_settings=O(cache_directory='//cache_fluid'))))", "outside the project")
         os.symlink(self.outside, os.path.join(self.project, "assets", "blendcache_hall"))
         self.refuses("bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache(use_disk_cache=True))))", "keeps its cache outside the project")
+        self.refuses("bpy.data.objects.append(thing(mod('CLOTH', point_cache=cache(use_external=True, filepath='//caches'))))", "keeps its cache outside the project")
 
     def test_a_caches_own_name(self):
         for name in ("a/b", "../b", "a\\b"):
@@ -198,10 +201,12 @@ class BlenderSavesTest(unittest.TestCase):
                 self.refuses("S = osl(outside + '/paint.osl'); " + where, "OSL script outside the project")
                 self.refuses("S = osl('//../../paint.osl'); " + where, "OSL script outside the project")
                 self.renders("S = osl('//paint.osl'); " + where)
-                self.renders("S = osl(outside + '/paint.osl', 'INTERNAL'); " + where)
+                self.refuses("S = osl(outside + '/paint.osl', 'INTERNAL'); " + where, "OSL script outside the project")
+                self.renders("S = osl('', 'INTERNAL'); " + where)
         camera = "bpy.data.cameras.append(O(name='Fisheye', library=None, custom_mode=%r, custom_filepath=%s))"
         self.refuses(camera % ("EXTERNAL", "outside + '/lens.osl'"), 'the camera "Fisheye" uses an OSL script outside the project')
         self.renders(camera % ("EXTERNAL", "'//lens.osl'"))
+        self.refuses(camera % ("INTERNAL", "outside + '/lens.osl'"), 'the camera "Fisheye" uses an OSL script outside the project')
         self.renders(camera % ("INTERNAL", "''"))
         self.renders("bpy.data.materials.append(O(name='Plain', library=None, node_tree=None))")
 
@@ -219,6 +224,10 @@ class BlenderSavesTest(unittest.TestCase):
         self.refuses(on + "scene.view_layers = [layer(), layer('SCRIPT', 'Ink')]", "Freestyle's Python scripting mode isn't rendered; use the Parameter Editor", '"Ink"')
         self.refuses(on + "scene.view_layers = [layer('EDITOR', 'In' + chr(92) + 'k')]", "a backslash in its name")
         self.refuses(on + "scene.view_layers = [layer('EDITOR', 'Ink', 'Outer', 'li' + chr(92) + 'nes')]", "a backslash in its name")
+        module = "scene.view_layers[0].freestyle_settings.modules.append(O(script=%s))"
+        self.refuses(on + module % "O(name='style.py')", "use the Parameter Editor", 'The view layer "ViewLayer" has a style module')
+        self.renders(on + module % "None")   # (an empty slot)
+        self.renders(module % "O(name='style.py')")   # (Freestyle is off)
         self.refuses("bpy.data.scenes.append(O(name='Other', rigidbody_world=None, compositing_node_group=None, render=O(use_freestyle=True), "
                      "view_layers=[layer('SCRIPT')]))", "use the Parameter Editor")
 
@@ -257,8 +266,8 @@ class BlenderSavesTest(unittest.TestCase):
                        "scene.render.use_freestyle = True; del scene.view_layers[0].freestyle_settings.mode",
                        "scene.render.use_freestyle = True; del scene.view_layers[0].freestyle_settings.linesets",
                        "del bpy.data.materials",
-                       "s = osl('//a.osl'); del s.mode; bpy.data.node_groups.append(shader(s))",
-                       "bpy.data.cameras.append(O(name='Lens', custom_filepath='//a.osl'))",
+                       "scene.render.use_freestyle = True; del scene.view_layers[0].freestyle_settings.modules",
+                       "s = osl('//a.osl'); del s.filepath; bpy.data.node_groups.append(shader(s))",
                        "bpy.data.objects.append(thing(mod('FLUID', fluid_type='DOMAIN', domain_settings=None)))",
                        "o = thing(); del o.particle_systems; bpy.data.objects.append(o)",
                        "del scene.rigidbody_world",

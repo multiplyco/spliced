@@ -43,7 +43,7 @@ def four():   # the scene as Blender 4 has it
 def nodes(*n):
     (scene.compositing_node_group if hasattr(scene, "compositing_node_group") else scene.node_tree).nodes.extend(n)
 exec(change)
-sys.argv = ["blender", "--", "--out", OUT, "--deps", deps, "--tools", tools, *(["--project", project] if project else [])]
+sys.argv = ["blender", "--", "--out", OUT, "--deps", deps, "--tools", tools, *(["--project", project] if project else []), *(["--closed"] if "CLOSED" in change else [])]
 try:
     exec(compile(open(script).read(), script, "exec"), {"__name__": "__main__"})
 finally:
@@ -73,6 +73,34 @@ class BlenderSavesTest(unittest.TestCase):
         except OSError:
             self.fail(r.stderr)
         return r, said
+
+    def test_in_the_lock_a_file_blender_cant_read_is_named(self):
+        shut, ok = os.path.join(self.outside, "wood.png"), os.path.join(self.project, "assets", "ok.png")
+        for p in (shut, ok):
+            with open(p, "w") as f:
+                f.write("x")
+        uses = "bpy.utils.blend_paths = lambda absolute: {}\n"
+        # (closed as the lock closes it: opening it says no)
+        lock = f"""CLOSED = 1
+import builtins
+was, ls = builtins.open, os.listdir
+def no(p):
+    if str(p).startswith({self.outside!r}): raise PermissionError(1, "no", p)
+def held(p, *a, **k):
+    no(p)
+    return was(p, *a, **k)
+def listed(p="."):
+    no(p)
+    return ls(p)
+builtins.open, os.listdir = held, listed
+"""
+        gone, tiles = os.path.join(self.project, "gone.png"), os.path.join(self.outside, "wall.<UDIM>.png")
+        self.renders(lock + uses.format([ok, gone]))
+        self.renders(uses.format([shut]))
+        r, said = self.run_it(lock + uses.format([ok, shut]))
+        self.assertIn(f"it uses a file Blender can't read here, from outside the project: {shut}. Put it in the project", said)
+        self.assertIn("RENDERED 0", r.stdout)
+        self.assertIn("2 files", self.run_it(lock + uses.format([shut, tiles]))[1])
 
     def renders(self, change):
         r, said = self.run_it(change)

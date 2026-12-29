@@ -5,7 +5,7 @@ with their limits (limits.py: the same file, by the project's folder, with the s
 write it, it isn't synced, and nothing in a project, no command and no environment variable turns one on. A file that can't be
 read, another folder where that project was, and a hosted Spliced: off.
 
-Nothing asks on() yet: a Blender scene renders as before, whatever the switch says, and the row says so (`what`).
+blenderlock.may() asks on("blender") before an AI's render of a Blender scene; the person's own render doesn't need it.
 Standard library only.
 """
 import os, sys
@@ -14,8 +14,9 @@ import hosted, limits, paths
 
 TOOLS = {
     "blender": {"name": "Blender", "logo": "brand/tools/blender.png", "get": "https://www.blender.org/download/",
-                "what": "Your AI may render this project's Blender scenes. Not in use yet: for now it can, on or off.",
-                "missing": "Free 3D software. It isn't on this Mac."},
+                "what": "Your AI can render this project's Blender scenes. Blender then sees this project only, and has no web.",
+                "missing": "Free 3D software. It isn't on this Mac.",
+                "unsigned": "This copy of Blender isn't signed by the Blender Foundation, so Spliced can't start it. The one from blender.org works."},
 }
 
 
@@ -24,9 +25,10 @@ def offered():
     return sys.platform == "darwin" and not hosted.on()
 
 
-def installed(tool):
-    import cut
-    return bool({"blender": cut.blender}[tool]())   # (looked for, never started)
+def state(tool):
+    """"ok", "missing", or "unsigned": here, but not the one its makers signed. Looked at, never started."""
+    import blenderlock
+    return {"blender": blenderlock.look}[tool]()
 
 
 def on(tool, root=None):
@@ -41,13 +43,14 @@ def choose(tool, yes):
         raise ValueError(f"tool: {' or '.join(TOOLS)}, and on: true or false")
     if not offered():
         raise ValueError("Connected tools are for Spliced on your own Mac")
-    if yes and not installed(tool):
-        raise ValueError(f"{TOOLS[tool]['name']} isn't on this Mac. Get it first, then turn it on")
+    is_ = state(tool) if yes else "ok"
+    if is_ != "ok":
+        raise ValueError(f"{TOOLS[tool]['name']} isn't on this Mac. Get it first, then turn it on" if is_ == "missing" else TOOLS[tool][is_])
     limits.choose_tool(tool, yes)
 
 
 def status():
     """What the page shows: a row a tool, and the folder the choice is for. No rows where there are no switches."""
-    rows = [{"id": k, "name": t["name"], "logo": t["logo"], "get": t["get"], "installed": here, "on": on(k), "what": t["what"] if here else t["missing"]}
-            for k, t in TOOLS.items() for here in [installed(k)]] if offered() else []
+    rows = [{"id": k, "name": t["name"], "logo": t["logo"], "get": t["get"], "installed": is_ == "ok", "on": on(k), "what": t["what"] if is_ == "ok" else t[is_]}
+            for k, t in TOOLS.items() for is_ in [state(k)]] if offered() else []
     return {"tools": rows, "folder": limits.shown(os.path.realpath(paths.ROOT)) if rows else ""}

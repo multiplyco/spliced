@@ -3,7 +3,7 @@ import http.client, json, os, socket, stat, subprocess, sys, time, unittest
 
 import support
 
-START = "import sys, json; sys.path.insert(0, sys.argv[1]); import connected, limits, sys\nsys.platform = 'darwin'\n"
+START = "import sys, json; sys.path.insert(0, sys.argv[1]); import connected, limits, blenderlock, sys\nsys.platform = 'darwin'\nblenderlock.look = lambda: 'ok'\n"
 ON = "print(connected.on('blender'))"
 TURN = "connected.choose('blender', True)"
 SAID = "try: {}\nexcept ValueError as e: print(e)"
@@ -90,10 +90,17 @@ class Connected(unittest.TestCase):
             self.assertIn("your own Mac", self.py(code + SAID.format(TURN), **kw))
 
     def test_an_app_that_isnt_here_says_where_to_get_it(self):
-        gone = "import cut; cut.blender = lambda: None\n"
+        gone = "blenderlock.look = lambda: 'missing'\n"
         row = json.loads(self.py(gone + "print(json.dumps(connected.status()['tools'][0]))"))
         self.assertEqual((row["installed"], row["on"], row["get"]), (False, False, "https://www.blender.org/download/"))
         self.assertIn("isn't on this Mac", self.py(gone + SAID.format(TURN)))
+
+    def test_a_copy_its_makers_didnt_sign_has_no_switch(self):
+        other = "blenderlock.look = lambda: 'unsigned'\n"
+        row = json.loads(self.py(other + "print(json.dumps(connected.status()['tools'][0]))"))
+        self.assertEqual((row["installed"], "isn't signed by the Blender Foundation" in row["what"]), (False, True))
+        self.assertIn("isn't signed", self.py(other + SAID.format(TURN)))
+        self.assertEqual(self.py(ON), "False")
 
     def test_its_mark_is_a_file_of_ours(self):
         for t in json.loads(self.py("print(json.dumps(connected.TOOLS))")).values():
@@ -104,7 +111,7 @@ class Connected(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         # (the server as on a Mac, wherever this runs: only what connected.py is told differs)
-        start = "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); import connected; connected.offered = lambda: True; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        start = "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); import connected, blenderlock; connected.offered = lambda: True; blenderlock.look = lambda: 'ok'; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
         person = support.as_person("toolbox.py")
         p = subprocess.Popen([person[0], "-c", start, support.TOOLS, *person[1:], "--port", str(port), "--no-open"], env=self.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(p.wait, 15)

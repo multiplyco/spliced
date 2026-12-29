@@ -74,9 +74,9 @@ The window needs a computer with a screen, and on Linux the program `zenity`. Wi
 
 ## Connected tools
 
-**Settings**, **Connected tools** lists the apps on this Mac your AI may use in this project, each with a switch that is off until you turn it on. The first is Blender. With Blender not on this Mac, the row has **Get it** instead, which opens Blender's own download page.
+**Settings**, **Connected tools** lists the apps on this Mac your AI may use in this project, each with a switch that is off until you turn it on. The first is Blender. With Blender not on this Mac, the row has **Get it** instead, which opens Blender's own download page. It says the same when the copy here isn't signed by the Blender Foundation, one you built yourself for instance: Spliced can't start that one.
 
-**The switch isn't in use yet.** It keeps your choice, and nothing asks for it: your AI can render a film's Blender scenes whether it is on or off, as before.
+**On**, your AI can render the Blender scenes of this project's films. Blender then sees this project only, and has no web ([Scenes rendered in Blender](rendering.md#scenes-rendered-in-blender)). **Off**, your AI is told so and carries on without it. Your own **Export** works either way.
 
 The choice is kept on this computer, for the project in the folder the page names. It isn't shared with a team, and nothing in the project can change it. Move or copy the project and it starts off again there. There is no such page on Linux, or in a Spliced that is hosted for a team.
 

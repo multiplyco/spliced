@@ -19,7 +19,7 @@ pass for a person: one that cuts itself loose from what started it, or drives th
 
 Standard library only.
 """
-import os, re, shutil, subprocess, sys
+import contextlib, os, re, shutil, stat, subprocess, sys
 
 # what AI programs set in the commands they run. Not CLAUDE_CODE_SSE_PORT and the like: an editor's own terminal has those.
 SIGNS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_AGENT_SDK_VERSION", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID",
@@ -134,6 +134,46 @@ def whose(handler):
 def clicked(handler):
     """Is this request the person's own click? Only when that is known (whose)."""
     return whose(handler) == "person"
+
+
+ASKED = "SPLICED_ASKED_FD"
+
+
+@contextlib.contextmanager
+def passing(slug, yes=True):
+    """For a render the person asked for: what subprocess needs to say so to the command it starts, and to nothing else that runs
+    meanwhile: subprocess.run(..., pass_fds=how["pass_fds"], env={**os.environ, **how["env"]}). The word goes through a pipe only that
+    command is given. (An AI that makes a pipe of its own gets the same render in the same lock, without the person's switch: blenderlock.py.)"""
+    if not yes:
+        yield {"pass_fds": (), "env": {}}
+        return
+    r, w = os.pipe()
+    try:
+        os.write(w, f"person:{slug}".encode())
+        os.close(w)
+        w = None
+        yield {"pass_fds": (r,), "env": {ASKED: str(r)}}
+    finally:
+        os.close(r)
+        if w is not None:
+            os.close(w)
+
+
+def asked(slug):
+    """Did whoever started this command say, by `passing`, that the person asked for this film's render? It is read once, then gone."""
+    fd = os.environ.pop(ASKED, "")
+    if not fd.isdecimal() or int(fd) < 3:
+        return False
+    fd = int(fd)
+    try:
+        if not stat.S_ISFIFO(os.fstat(fd).st_mode):
+            return False
+        os.set_blocking(fd, False)
+        said = os.read(fd, 1000)
+        os.close(fd)
+    except OSError:
+        return False
+    return said == f"person:{slug}".encode()
 
 
 def refusal(handler, said):

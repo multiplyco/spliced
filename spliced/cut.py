@@ -23,6 +23,7 @@ takes.json beside it (the sound's takes are under "tracks"), each scene's takes 
 
 Standard library only; ffmpeg and Blender are run as programs.
 """
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -33,6 +34,7 @@ import subprocess
 import sys
 import time
 
+import blenderlock
 import paths
 
 ROOT = paths.ROOT
@@ -770,11 +772,43 @@ def plan(d):
     return out
 
 
-def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=None):
+def _watch(p, d, folder, sid, slug, take, state, progress):
+    """Follow a render by the frames in its folder until it ends, into the queue's state. How many frames there are to be, or None.
+    Whatever stops the watching ends the render too."""
+    total = None
+    first_count = (frames_in(folder) or {}).get("count", 0)
+    marks, said = [], False
+    while p.poll() is None:
+        time.sleep(2)
+        info = _load(os.path.join(folder, ".deps.json"), {}) or {}
+        total = total or info.get("total")
+        if info.get("device") and not said:
+            said = True
+            progress(f"{sid}: rendering on {info['device']}")
+            if str(info["device"]).startswith("CPU"):
+                progress(f"{sid}: Blender found no GPU, so this is slow. A render started inside an agent's sandbox gets none: "
+                         f"start it from the app (Export), or with the app open ({paths.CLI} film render {slug} --background hands it over)")
+        seq = frames_in(folder) or {}
+        have = seq.get("count", 0)
+        if not marks or marks[-1][1] != have:
+            marks.append((time.time(), have))
+        spf = _spf(marks, first_count)
+        if state is not None:
+            row = state["scenes"].setdefault(sid, {})
+            row.update({"state": "rendering", "take": take["id"], "done": have, "total": total, "spf": spf,
+                        "eta": round(spf * max(0, (total or have) - have)) if spf else None})
+            _save_state(slug, state)
+    return total
+
+
+def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=None, person=False):
     """Render one Blender scene into a take's folder (a new one, or the one a stopped render left), watching the folder
-    for progress. Frames already there are kept. Returns the take."""
-    exe = blender()
-    if not exe:
+    for progress. Frames already there are kept. Returns the take. `person`: they asked for it themselves (blenderlock.py)."""
+    no, locked = blenderlock.may(person), blenderlock.here()
+    if no:
+        raise CutError(no)
+    exe = None if locked else blender()
+    if not exe and not locked:
         raise CutError("this scene is made in Blender, which isn't on this machine: get it from blender.org (or set SPLICED_BLENDER to its program)")
     src = s["source"]
     sid = s["id"]
@@ -803,44 +837,25 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
     a, b = (src.get("frames") or [None, None])[:2]
     # (Blender takes its arguments in order: no script saved in the .blend runs by itself, said before the file is opened)
     # Its working folder is the .blend's own: a file the .blend names without "//" is looked for from there
-    args = [exe, "-b", "--factory-startup", "--disable-autoexec", blend, "--python-exit-code", "1",
+    args = ["-b", "--factory-startup", "--disable-autoexec", blend, "--python-exit-code", "1",
             "--python", BLENDER_SCRIPT, "--", "--out", folder, "--deps", os.path.join(folder, ".deps.json"), "--tools", paths.TOOLS,
-            "--project", ROOT]
+            "--project", ROOT, *(["--closed"] if locked else [])]
     if a is not None:
         args += ["--first", str(a), "--last", str(b)]
     if test:
         args += ["--test"]
-    total = None
     started = time.time()
     progress(f"$ (blender) {sid}: {os.path.basename(blend)}" + (f", frames {a}-{b}" if a is not None else ""))
     notes = os.path.join(folder, ".deps.json")
     if (_load(notes, {}) or {}).get("refused"):
         os.remove(notes)   # (what was said last time: this time it is looked at again)
-    log = paths.adding(os.path.join(folder, ".render.log"))
-    p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(blend))
-    first_count = (frames_in(folder) or {}).get("count", 0)
-    marks, said = [], False
-    while p.poll() is None:
-        time.sleep(2)
-        info = _load(os.path.join(folder, ".deps.json"), {}) or {}
-        total = total or info.get("total")
-        if info.get("device") and not said:
-            said = True
-            progress(f"{sid}: rendering on {info['device']}")
-            if str(info["device"]).startswith("CPU"):
-                progress(f"{sid}: Blender found no GPU, so this is slow. A render started inside an agent's sandbox gets none: "
-                         f"start it from the app (Export), or with the app open ({paths.CLI} film render {slug} --background hands it over)")
-        seq = frames_in(folder) or {}
-        have = seq.get("count", 0)
-        if not marks or marks[-1][1] != have:
-            marks.append((time.time(), have))
-        spf = _spf(marks, first_count)
-        if state is not None:
-            row = state["scenes"].setdefault(sid, {})
-            row.update({"state": "rendering", "take": take["id"], "done": have, "total": total, "spf": spf,
-                        "eta": round(spf * max(0, (total or have) - have)) if spf else None})
-            _save_state(slug, state)
-    log.close()
+    with paths.adding(os.path.join(folder, ".render.log")) as log, (paths.room(notes) if locked else contextlib.nullcontext()) as room:
+        try:
+            cmd, env = blenderlock.held(["-noaudio", *args], ROOT, folder, room, person) if locked else ([exe, *args], None)
+        except blenderlock.No as e:
+            raise CutError(str(e))
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL if locked else None, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(blend), env=env)
+        total = _watch(p, d, folder, sid, slug, take, state, progress)
     info = _load(notes, {}) or {}
     refused = " ".join(str(info.get("refused") or "").split())[:600]   # (render.py's sentence: the .blend saves files somewhere else)
     seq = frames_in(folder) or {}
@@ -891,15 +906,18 @@ def keep_awake():
     return False
 
 
-def run_queue(d, slug, only=None, test=False, progress=print):
+def run_queue(d, slug, only=None, test=False, progress=print, person=False):
     """Render, in the cut's order, every Blender scene whose source changed since its take (or only those named),
     each into a take of its own that the scene then plays. An unchanged scene is never rendered again; a stopped one
-    goes on from its last whole frame. With test: the first, middle and last frame of each, to time it.
+    goes on from its last whole frame. `person`: they asked for it themselves. With test: the first, middle and last frame of each, to time it.
     Returns [(scene id, what happened)]."""
     todo = [x for x in plan(d) if not only or x[0]["id"] in only]
     if only and not todo:
         raise CutError(f"no Blender scene called {', '.join(only)} in the cut (a scene renders from Blender once it has "
                        f"a source: {paths.CLI} film cut {slug} <scene> --blend <file.blend> --frames 1-168)")
+    no = blenderlock.may(person) if any(test or what != "unchanged" for _, what, _, _ in todo) else None
+    if no:
+        raise CutError(no)
     lock = _hold_queue(slug)
     keep_awake()
     st = {"state": "running", "started": dt.datetime.now().isoformat(timespec="seconds"), "pid": os.getpid(), "test": test,
@@ -917,7 +935,7 @@ def run_queue(d, slug, only=None, test=False, progress=print):
                 continue
             if what == "resume" and not test:
                 progress(f"{sid}: going on with take {t['id']} from where it stopped")
-            take = render_scene(d, slug, s, hsh, take=t if what == "resume" and not test else None, test=test, progress=progress, state=st)
+            take = render_scene(d, slug, s, hsh, take=t if what == "resume" and not test else None, test=test, progress=progress, state=st, person=person)
             row = st["scenes"][sid]
             row.update({"state": "done", "take": take["id"], "done": take.get("count"), "eta": 0, "spf": take.get("spf")})
             _save_state(slug, st)

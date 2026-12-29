@@ -63,12 +63,14 @@ changing it (`film edit ... --unlock` once they say yes).
 import datetime as dt, hashlib, json, os, re, shutil, stat, subprocess, sys, time, unicodedata
 import html as htmllib
 
+import blenderlock
 import hand
 import handcode
 import hf
 import hfkit
 import hosted
 import paths
+import person
 import plugins
 import profiles
 import writefile
@@ -3752,7 +3754,8 @@ RENDER_JOBS = os.path.join(paths.CACHE, "renders")
 _RENDER_WRAP = (f"import sys; sys.path[0] = {paths.TOOLS!r}\n"   # (Spliced's own modules, and nothing of the folder it runs in)
                 "import json, subprocess, datetime, writefile\n"
                 "log, job, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]\n"
-                "with writefile.anew(log) as f:\n    code = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT)\n"
+                "import os, person; fd = os.environ.get(person.ASKED, '')\n"   # (whose render it is, handed on: person.passing)
+                "with writefile.anew(log) as f:\n    code = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT, pass_fds=[int(fd)] if fd else [])\n"
                 "j = json.load(open(job)); j.update(exit=code, ended=datetime.datetime.now().isoformat(timespec='seconds'))\n"
                 "with writefile.writing(job) as f:\n    json.dump(j, f, indent=1)\n")   # (in one step: whoever asks meanwhile never finds it empty)
 
@@ -3975,7 +3978,8 @@ def render_in_background(a):
     j = render_job(a.slug)
     if j and j["state"] == "running":
         sys.exit(f"a render of {a.slug} is already running (started {j['started']}): {paths.CLI} film render-status {a.slug}")
-    if _hand_to_app(a):
+    mine = _blender_asked(a)
+    if not (mine and blenderlock.here()) and _hand_to_app(a):   # (what the person asked for at their own keyboard is theirs, and the app couldn't tell)
         return
     os.makedirs(RENDER_JOBS, exist_ok=True)
     args = [a.slug, "--scale", str(a.scale), "--pad", str(a.pad)]
@@ -3990,8 +3994,9 @@ def render_in_background(a):
     jid = hashlib.sha1(f"{a.slug}{time.time()}".encode()).hexdigest()[:6]
     job, log = os.path.join(RENDER_JOBS, f"{a.slug}.json"), os.path.join(RENDER_JOBS, f"{a.slug}-{jid}.log")
     write_json(job, {"id": jid, "slug": a.slug, "started": dt.datetime.now().isoformat(timespec="seconds"), "args": args[1:], "log": rel(log), "pid": None})
-    p = subprocess.Popen([sys.executable, "-c", _RENDER_WRAP, log, job, sys.executable, os.path.abspath(__file__), "render", *args],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd=ROOT)
+    with person.passing(a.slug, mine) as how:
+        p = subprocess.Popen([sys.executable, "-c", _RENDER_WRAP, log, job, sys.executable, os.path.abspath(__file__), "render", *args], pass_fds=how["pass_fds"],
+                             env={**os.environ, **how["env"]}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd=ROOT)
     j = load_json(job) or {}
     if "exit" not in j:  # (a render that failed at once has already written how it ended)
         j["pid"] = p.pid
@@ -4028,6 +4033,26 @@ def queue_lines(slug):
 def _dur_words(s):
     s = int(s or 0)
     return f"{s // 3600} h {s % 3600 // 60} min" if s >= 3600 else f"{max(1, s // 60)} min" if s >= 60 else f"{s} s"
+
+
+def _blender_asked(a):
+    """Did the person ask for this render themselves? Only looked into for a cut with Blender scenes to render: anything else is no,
+    and nobody asks. Ends the command, with why, when Blender may not be started for whoever asked (blenderlock.may)."""
+    import cut
+    d = _hf_known(a.slug)
+    if not d or not cut.is_cut(d) or getattr(a, "format", None) == "gif" and getattr(a, "of", None):
+        return False
+    try:
+        only = [x.strip() for x in a.beat.split(",")] if a.beat else None
+        if not any((getattr(a, "test", False) or what != "unchanged") and (not only or s["id"] in only) for s, what, _, _ in cut.plan(d)):
+            return False
+    except (cut.CutError, OSError):
+        return False   # (said by the render itself)
+    mine = person.asked(a.slug) or person.at_keyboard()
+    no = blenderlock.may(mine)
+    if no:
+        sys.exit(f"{a.slug}: {no}")
+    return mine
 
 
 def _hand_to_app(a):
@@ -4290,7 +4315,7 @@ def cut_render(a, d):
     import cut
     only = [x.strip() for x in a.beat.split(",")] if a.beat else None
     try:
-        cut.run_queue(d, a.slug, only=only, test=getattr(a, "test", False), progress=lambda m: print(m, flush=True))
+        cut.run_queue(d, a.slug, only=only, test=getattr(a, "test", False), person=_blender_asked(a), progress=lambda m: print(m, flush=True))
         if getattr(a, "test", False) or getattr(a, "no_assemble", False):
             return
         p = hf_film(a.slug)

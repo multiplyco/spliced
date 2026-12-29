@@ -72,6 +72,13 @@ class Views(unittest.TestCase):
         self.assertEqual(self.js("LibViews.sentences('No.', LibViews.added(0, 1), LibViews.coming(1))"),
                          "No. Added to the Library, but not to this collection. On its way to the Library. Add its scenes to this collection once it's in.")
 
+    def test_a_joined_notice_stays_as_long_as_it_takes_to_read(self):
+        why = "Couldn't add it: that link isn't an image, GIF or clip (application/octet-stream). For a film on YouTube or Vimeo use Add reference."
+        got = self.js("[LibViews.staying(['Added to this collection', ''], 5200), LibViews.staying(['x'.repeat(400)], 5200), LibViews.staying(['Added', 'Drop music'], 5200),"
+                      f" LibViews.staying([{json.dumps(why)}, LibViews.added(1, 2), LibViews.coming(3)], 9000), LibViews.staying(['x'.repeat(400), 'y'], 9000)]")
+        self.assertEqual(got[:3] + got[4:], [5200, 5200, 5200, 15000], "one sentence keeps its own time; there is an end to it")
+        self.assertTrue(14000 <= got[3] <= 15000, got[3])
+
     def test_many_moments_are_sorted_and_filtered_in_no_time(self):
         ms = self.js("""(() => { const many = Array.from({ length: 20000 }, (_, n) => ({ ...items[n % 2], x: n, added: String(n).padStart(9, "0"), at: n }));
             const t = performance.now(); LibViews.order(LibViews.kept(many, (s) => s.steal > 1), "new"); return performance.now() - t; })()""")

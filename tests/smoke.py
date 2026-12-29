@@ -5500,6 +5500,8 @@ def added_in_a_collection(page):
     says = lambda text: soon(page, lambda: said()[0] == text)
 
     go(there)
+    got = page.evaluate("() => { const q = document.querySelector('#lib-q'); return [q.placeholder, q.getAttribute('aria-label')] }")
+    check("a collection's search is named after it, for a screen reader too", got == [f"Search {C}"] * 2, str(got))
     had = keys()
     drop(["c-one.png"])
     says("Added to this collection")
@@ -5665,6 +5667,22 @@ def added_in_a_collection(page):
     page.click(".imp-sheet [data-a='x']")
     page.wait_for_selector(".imp-sheet", state="detached", timeout=5000)
     page.unroute("**/api/folder/look"); page.unroute("**/api/folder/import")
+
+    # a joined notice stays while the pointer is on it, a single sentence goes when its time is up
+    shown = "() => document.querySelector('#toast').classList.contains('show')"
+    def pointed(hold):
+        page.mouse.move(5, 5)
+        page.evaluate("h => window.crToast('One thing. And another', 900, null, null, h)", hold)
+        page.wait_for_timeout(450)   # (it slides in)
+        r = page.evaluate("() => { const r = document.querySelector('#toast').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }")
+        page.mouse.move(*r)
+        page.wait_for_timeout(1700)
+        on = page.evaluate(shown)
+        page.mouse.move(5, 5)
+        page.wait_for_timeout(1000)
+        return [on, page.evaluate(shown)]
+    got = [pointed(True), pointed(False)]
+    check("a joined notice stays while the pointer is on it", got == [[True, False], [False, False]], str(got))
 
     # the longest notice there is, and a collection with a long name, in a narrow window and beside an open scene
     page.evaluate("s => window.crToast(s, 9000, [{ label: 'Show it', run() {} }, { label: 'Open Assets', run() {} }])", f"Couldn't upload a-picture-with-quite-a-long-name.png: the picture is damaged. Added to the Library, but not all to this collection. {sound}")

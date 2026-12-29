@@ -146,7 +146,7 @@ async function uploadFiles(files, note = "", { coll = collOn() } = {}) {
     } catch (e) { if (stop) break; dock?.done(false); refused = `Couldn't upload ${name}: ${e.message}`; toast(refused, 4000); }
   }
   dock?.end({ cancelled: stop });
-  if (!last) { if (note) toast(sentences(refused, note), refused ? 9000 : 5200, [OPEN_ASSETS]); return; }   // (there is one notice: a refusal stays in it)
+  if (!last) { if (note) closing([refused, note], refused ? 9000 : 5200, [OPEN_ASSETS]); return; }   // (there is one notice: a refusal stays in it)
   await loadUploads();
   if (!dock) toast(files.length > 1 ? `${files.length} references uploaded` : `Uploaded: ${last.title}`, 2600);
   if (coll) {   // (several stay in the collection: that is where they went; and nobody who has left it is taken back)
@@ -154,7 +154,7 @@ async function uploadFiles(files, note = "", { coll = collOn() } = {}) {
     if (there && files.length === 1) location.hash = `#/scene/uploads/${last.id}`; else if (there) render();
     return;
   }
-  if (files.length === 1) saidWhere(last.id, note); else if (note) toast(sentences(refused, note), refused ? 9000 : 5200, [OPEN_ASSETS]);   // (several: the Library opens on them)
+  if (files.length === 1) saidWhere(last.id, note); else if (note) closing([refused, note], refused ? 9000 : 5200, [OPEN_ASSETS]);   // (several: the Library opens on them)
   location.hash = files.length > 1 ? UPLOADS : `#/scene/uploads/${last.id}`;
 }
 // one file to the server, with its upload progress (fetch can't report that; XHR can)
@@ -176,16 +176,17 @@ const OPEN_ASSETS = { label: "Open Assets", run: () => (location.hash = "#/asset
 function saidWhere(id, note = "", refused = "") {
   const s = BY_KEY[`uploads/${id}`], there = libOn(true) === "scenes" && !ui.coll && s && matches(s);
   if (there && !note && !refused) return;
-  toast(sentences(refused, there ? "" : "Added to the Library", note), refused ? 9000 : 5200, [...(there ? [] : [{ label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }]), ...(note ? [OPEN_ASSETS] : [])]);
+  closing([refused, there ? "" : "Added to the Library", note], refused ? 9000 : 5200, [...(there ? [] : [{ label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }]), ...(note ? [OPEN_ASSETS] : [])]);
 }
-const sentences = LibViews.sentences;
+/** The one notice at the end, its sentences joined. More than one: it stays as long as it takes to read, and while the pointer is on it. */
+function closing(parts, ms, actions = null) { toast(LibViews.sentences(...parts), LibViews.staying(parts, ms), actions, null, parts.filter(Boolean).length > 1); }
 /** The collection on screen, or "": what is added while it is open goes into it too. */
 const collOn = () => (libOn(true) === "scenes" && ui.coll && state.collections[ui.coll] ? ui.coll : "");
 /** Say how adding to a collection went: all of it, some or none (joined of went). refused goes first, then this, then
     coming (films on their way) and note. Is the person still in the collection? */
 function saidJoined(coll, joined, went, note = "", refused = "", coming = "") {
   const there = collOn() === coll;
-  toast(sentences(refused, LibViews.added(joined, went, there ? "" : coll), coming, note), refused || coming ? 9000 : 5200, [joined ? { label: "Show it", title: `Open ${coll}`, run: () => (location.hash = state.collections[coll] ? collHash(coll) : UPLOADS) }   // (gone since: the Library has them)
+  closing([refused, LibViews.added(joined, went, there ? "" : coll), coming, note], refused || coming ? 9000 : 5200, [joined ? { label: "Show it", title: `Open ${coll}`, run: () => (location.hash = state.collections[coll] ? collHash(coll) : UPLOADS) }   // (gone since: the Library has them)
     : { label: "Show it", title: "Your uploads, in the Library", run: () => (location.hash = UPLOADS) }, ...(note ? [OPEN_ASSETS] : [])]);
   return there;
 }
@@ -215,7 +216,7 @@ async function uploadUrl(url, { stay = false, coll = collOn(), quiet = false } =
 function saidLinks(coll, { joined, went, refused, id }, coming = "") {
   if (went && coll) { const there = saidJoined(coll, joined, went, "", refused, coming); if (there) render(); return there; }
   if (went && !coming) saidWhere(id, "", refused);
-  else if (refused || coming) toast(sentences(refused, coming), refused ? 9000 : coll ? 5200 : 1800);
+  else if (refused || coming) closing([refused, coming], refused ? 9000 : coll ? 5200 : 1800);
   return true;
 }
 window.CR = window.CR || {}; CR.uploadUrl = uploadUrl; CR.saidLinks = saidLinks; CR.uploadFiles = (f, opts) => uploadFiles(f, "", opts); CR.collection = () => collOn(); CR.isMediaUrl = (u) => UP_EXT.test(u);
@@ -560,15 +561,21 @@ let toastT;
    starts by saying it couldn't, failed or isn't there is an error. "step" is one step of something longer (the next file of an
    export): it never takes the place of an error still showing */
 const TOAST_ERR = /^(couldn['’]t|could not|can['’]t|cannot|failed|error|nothing (?:was|could)|no such)\b|\b(failed|couldn['’]t|can['’]t)\b[^.]*:/i;
-function toast(msg, ms = 1600, actions = null, kind = null) {
+let pointer = null;   // where the mouse is (a notice with no button lets clicks through, so it can't be asked)
+document.addEventListener("mousemove", (e) => { pointer = [e.clientX, e.clientY]; }, { passive: true, capture: true });
+document.documentElement.addEventListener("mouseleave", () => { pointer = null; });
+const pointedAt = (el) => { const r = el.getBoundingClientRect(); return !!pointer && pointer[0] >= r.left && pointer[0] <= r.right && pointer[1] >= r.top && pointer[1] <= r.bottom; };
+/* hold: it also stays while the pointer is on it (closing) */
+function toast(msg, ms = 1600, actions = null, kind = null, hold = false) {
   const t = $("#toast"); if (kind === "step" && t.classList.contains("show") && t.classList.contains("err")) return;
   t.textContent = msg; t.classList.add("show");
   t.classList.toggle("err", kind ? kind === "error" : TOAST_ERR.test(String(msg)));
   t.classList.toggle("has-act", !!(actions && actions.length));
   for (const a of actions || []) { const b = h(`<button title="${esc(a.title || a.label)}">${esc(a.label)}</button>`); b.onclick = () => { t.classList.remove("show"); a.run(); }; t.append(b); }
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), actions && actions.length ? Math.max(ms, 4200) : ms);
+  const go = () => { if (hold && pointedAt(t)) toastT = setTimeout(go, 700); else t.classList.remove("show"); };
+  clearTimeout(toastT); toastT = setTimeout(go, actions && actions.length ? Math.max(ms, 4200) : ms);
 }
-window.crToast = (msg, ms, actions, kind) => toast(msg, ms, actions, kind);
+window.crToast = (msg, ms, actions, kind, hold) => toast(msg, ms, actions, kind, hold);
 SP.filmBrief = (slug, profile) => filmBrief(slug, profile ?? window.Profiles.NONE);   // a reference film's build brief, for a plug-in (core.js)  // for imports.js, assets.js, styles.js (window.toast is the #toast element)
 // for profiles.js: the app's menus, copying, and a scene by its key with its thumbnail
 Object.assign(window.CR, { menu: (...a) => menu(...a), copy: (...a) => copy(...a), scene: (k) => BY_KEY[k], scenes: () => SCENES,
@@ -1343,7 +1350,7 @@ function renderScenes() {
   const head = h(`<div class="view-head lh">${ui.coll
       ? `<h1><a class="crumb" href="${esc(libLink("scenes"))}">Library</a><span class="sep">/</span><span class="nm" title="${esc(ui.coll)}">${esc(ui.coll)}</span></h1><span class="meta">${coll ? `${coll.items.length} saved` : ""}</span>${coll ? `<button class="lb-icon" id="coll-more" title="More: copy it for ${esc(SP.ai)}, rename or delete the collection" aria-label="More">${icon("ellipsis")}</button>` : ""}`
       : `<h1>Library</h1>`}<span class="spacer"></span>
-    <label class="vsearch lb-q" title="Search the scenes' words, their films and how they move">${icon("search")}<input id="lib-q" type="search" placeholder="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" spellcheck="false" autocomplete="off" aria-label="Search the library" value="${esc(ui.q)}"></label></div>`);
+    <label class="vsearch lb-q" title="Search the scenes' words, their films and how they move">${icon("search")}<input id="lib-q" type="search" placeholder="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" spellcheck="false" autocomplete="off" aria-label="${ui.coll ? `Search ${esc(ui.coll)}` : "Search the library"}" value="${esc(ui.q)}"></label></div>`);
   main.append(head);
   barButtons(head);
   const q = $("#lib-q", head);

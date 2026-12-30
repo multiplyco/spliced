@@ -372,7 +372,7 @@ def film_sheet(a):
     film = need(a, "film", SLUG)
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "sheet.jpg")
-        ok, said = run("film", "sheet", film, *(["--beat", str(a["beat"])] if a.get("beat") else []), "--out", out, timeout=240)
+        ok, said = run("film", "sheet", film, *(["--beat", str(a["beat"])] if a.get("beat") else []), *([f"--render={a['render']}"] if a.get("render") else []), "--tool", "--out", out, timeout=240)
         pic = image(out) if ok else None
         if ok and not pic:
             said += "\n(The sheet is too large to send here. Ask for one beat with `beat`.)"
@@ -747,9 +747,10 @@ TOOLS = [
         "transition": {"type": "string", "description": "motion: one or more scene changes, comma-separated, the first leading (`spliced profile motion <profile>` lists them), or base"},
         "words": {"type": "string", "description": "motion: one or more word styles, comma-separated, the first leading, or base"}, "idle": {"type": ["number", "string"], "description": "motion: 0 to 1, how much held things float"},
         "about": {"type": "string", "description": "new: one line about it"}, "from_film": {"type": "string", "description": "new: a reference film's slug to start from"}})),
-    ("film_sheet", film_sheet, "A film's newest render against its plan, as one picture. With `beat`: its reference in motion and ours under it, frame by frame. "
-     "A Blender scene with no render of it yet, or tested since (film_render with test), gives its test frames, and says so.",
-     S({"film": FILM, "beat": {"type": "string", "description": "One beat's id"}}, ["film"])),
+    ("film_sheet", film_sheet, "A film against its plan, as one picture: its newest render, or the one named in `render`. With `beat`: its reference in motion and ours under it, frame by frame. "
+     "With `beat` and no `render`, a Blender scene that isn't rendered yet, or was tested since (film_render with test), gives its test frames, and says so.",
+     S({"film": FILM, "beat": {"type": "string", "description": "One beat's id"},
+        "render": {"type": "string", "description": "A render by name, e.g. station-v1.mp4, to see it and not the newest, or not a newer test"}}, ["film"])),
     ("film_render", film_render, "Render a film, or one beat of it, in the background (a render takes minutes): a Remotion film with Remotion, a HyperFrames film "
      "with the HyperFrames command line (its film.json compiled first when it changed), a cut by rendering its Blender scenes that changed (in order, "
      "going on from where a stopped one stopped; beat: only these scenes, comma-separated) and putting it together from the chosen takes. start returns at once; ask again with action status until it has "

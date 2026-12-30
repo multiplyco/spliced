@@ -108,11 +108,38 @@ def scene_takes(d, sid, doc=None):
     return ((doc.get("scenes") or {}).get(sid) or {}).get("takes") or []
 
 
+def take_trouble(d, t):
+    """Why a take written in takes.json (a file anyone may have changed) can't be read, or None. Where a test's frames are is asked too."""
+    if not isinstance(t, dict):
+        return "it isn't an object"
+    if not TAKE_RE.match(str(t.get("id"))):
+        return "its id isn't one of Spliced's (t1, t2)"
+    number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+    if not number(t.get("n")):
+        return "it has no number (n)"
+    if not (t.get("fps") is None or number(t["fps"]) and t["fps"] > 0):
+        return "its fps isn't a number"
+    if not (t.get("deps") is None or isinstance(t["deps"], list) and all(isinstance(x, str) for x in t["deps"])):
+        return "its deps aren't a list of files"
+    if t.get("test") and not t.get("partial"):
+        try:
+            _take_path(d, t)
+        except CutError as e:
+            return str(e)
+    return None
+
+
+def left_out(d, sid):
+    """The takes of a scene that can't be read, each in a sentence."""
+    return [f"Left out: take {(t.get('id') if isinstance(t, dict) else None) or i + 1} of {sid} in {TAKES} can't be read: {why}. Correct it there, or remove it."
+            for i, t in enumerate(scene_takes(d, sid)) for why in [take_trouble(d, t)] if why]
+
+
 def test_take(d, sid):
     """The newest test of a Blender scene (`film render --test`) whose frames are here: (take, its folder, the numbers of its
-    frames), or None. A test that was stopped doesn't count."""
+    frames), or None. A test that was stopped doesn't count, nor one that can't be read (left_out says it)."""
     for t in reversed(scene_takes(d, sid)):
-        if t.get("test") and not t.get("partial") and t.get("kind") == "frames":
+        if not take_trouble(d, t) and t.get("test") and not t.get("partial") and t.get("kind") == "frames":
             folder = _take_path(d, t)
             seq = frames_in(folder)
             nums = [k for k in range(seq["first"], seq["last"] + 1) if k not in seq["missing"]] if seq else []

@@ -372,9 +372,9 @@ the eye land on, and is it the subject? If something competes, move or dim it be
 show what they reflect: give them something bright and something dark, even out of frame. Bevel edges, give thin things
 thickness. A glowing object has to light what is near it. Use the least haze that separates near from far. The three
 test frames can miss the hardest moment (a contact, a close pass): test that with a short --frames around it, then set
-the range back.
+the range back (those test frames are then said to be from before a change, which is expected).
 Budget: frames x seconds a frame is the render (192 x 17 s is about 55 min), so time it before promising it. Set the
-samples yourself: Cycles allows up to 4096 a pixel until you do. Keep a scene under about 25 s a frame;
+samples yourself: a new Cycles scene renders up to 4096 samples a pixel. Keep a scene under about 25 s a frame;
 cut samples, use denoising, and turn off what the camera never sees before asking for hours.
 The queue: `spliced film render <film> --background` renders every changed Blender scene in the cut's order, keeps
 the Mac awake, and puts the film together. Studio shows each scene filling in, frames and time left. A render that

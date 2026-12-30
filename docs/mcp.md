@@ -64,7 +64,7 @@ Each tool tells the app whether it only reads, changes something, deletes someth
 | `film_note` | File, answer or close a note |
 | `film_mark` | Set a beat's status as the agent works, and keep what differs between a beat and its reference (`gaps`, and the `render` it was seen in). It never locks or unlocks a scene (`approved`): only you do, in the app |
 | `film_refs` | The library scenes a beat borrows: read them, or set, add or remove one (at most six) |
-| `film_sheet` | A film's newest render against its plan, as one picture. For one beat: its reference in motion, and yours under it, or the test frames of a Blender scene |
+| `film_sheet` | A film's newest render, or the one named in `render`, against its plan, as one picture. For one beat: its reference in motion, and yours under it, or the test frames of a Blender scene |
 | `film_render` | Render a film, or one beat of it, in the background: a Remotion film with Remotion, a HyperFrames film with HyperFrames (its quality, its variables, other shapes, a GIF, or one video per row), a cut by rendering its Blender scenes that changed and putting it together |
 | `film_voice` | A film's voice-over, read with the agent's own ElevenLabs connector |
 | `make_list` | What each kind of generated media can be made with here, in order, and why one isn't ready |

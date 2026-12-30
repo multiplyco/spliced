@@ -227,7 +227,7 @@ spliced film render station --background                # then: spliced film ren
 spliced film render station --no-assemble               # render the scenes that changed, and stop there
 ```
 
-Your AI looks at the test frames before it asks for hours of rendering, fixes what is wrong and tests again. `film sheet --beat` shows them while the scene has no render, or when they are newer than it, and says they are a test.
+Your AI looks at the test frames before it asks for hours of rendering, fixes what is wrong and tests again. `film sheet --beat` shows them while the scene has no render, or when they are newer than it, and says they are a test. Add `--render station-v1.mp4` to see that render instead.
 
 The `.blend` has to be in the project, and Spliced looks again each time it renders. It has Blender run no script saved in the file by itself.
 

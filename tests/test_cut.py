@@ -379,6 +379,29 @@ except Stop as e:
         with open(os.path.join(self.root, ".cache", "strips", "station", name + ".json")) as f:
             return json.load(f)
 
+    def tool(self, name, **args):
+        """What an AI with no shell gets from a tool of the station's: the words, and a picture with film_sheet."""
+        ask = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": {"film": "station", **args}}}) + "\n"
+        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "mcp"], input=ask, env=self.env, capture_output=True, text=True, timeout=120)
+        got = json.loads(r.stdout.splitlines()[-1])["result"]
+        self.assertEqual([c["type"] for c in got["content"]], ["text", "image"] if name == "film_sheet" else ["text"], r.stdout + r.stderr)
+        return got["content"][0]["text"]
+
+    def tested_since(self):
+        """The hall in a render, station-v1, and tested again after a change."""
+        self.blender_scene()
+        self.cli("cut", "station", "hall", "--frames", "1-12")
+        self.cli("cut", "station", "street", "--drop")
+        self.cli("refs", "station", "hall", "--set", "demo-one/s01")
+        self.cli("render", "station")
+        with open(os.path.join(self.root, "assets", "hall.blend"), "w") as f:
+            f.write("two")
+        self.cli("render", "station", "--beat", "hall", "--test")
+        later = os.path.getmtime(os.path.join(self.d, "renders", "station-v1.mp4")) + 10
+        folder = os.path.join(self.d, "takes", "hall", "t2")
+        for n in os.listdir(folder):
+            os.utime(os.path.join(folder, n), (later, later))
+
     def seen(self, *more, scene="hall"):
         return self.cli("sheet", "station", "--beat", scene, *more).stdout
 
@@ -406,11 +429,7 @@ except Stop as e:
     def test_an_ai_without_a_shell_sees_its_test_frames(self):
         self.blender_scene()
         self.cli("render", "station", "--beat", "hall", "--test")
-        ask = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "film_sheet", "arguments": {"film": "station", "beat": "hall"}}}) + "\n"
-        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "mcp"], input=ask, env=self.env, capture_output=True, text=True, timeout=120)
-        got = json.loads(r.stdout.splitlines()[-1])["result"]
-        self.assertEqual([c["type"] for c in got["content"]], ["text", "image"], r.stdout + r.stderr)
-        self.assertIn("Test frames, not the final render", got["content"][0]["text"])
+        self.assertIn("Test frames, not the final render", self.tool("film_sheet", beat="hall"))
 
     @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg")
     def test_which_test_frames_count(self):
@@ -454,6 +473,67 @@ except Stop as e:
         self.assertIn("Test frames, not the final render", said)
         self.assertIn("newer than station-v1.mp4: add --render station-v1.mp4", said)
         self.assertNotIn("Test frames", self.seen("--render", "station-v1.mp4"))
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg")
+    def test_the_render_is_still_there_to_see_and_compare_after_a_newer_test(self):
+        self.tested_since()
+        said = self.tool("film_sheet", beat="hall")
+        self.assertIn('newer than station-v1.mp4: ask again with `render`: "station-v1.mp4"', said)
+        self.assertNotIn("--render", said, "a tool has no flags")
+        for name in ("station-v1.mp4", "station-v1"):
+            said = self.tool("film_sheet", beat="hall", render=name)
+            self.assertNotIn("Test frames", said)
+            self.assertIn("ours ", said)
+        for said in (self.tool("film_mark", beat="hall", status="wip", gaps=["The wall is flat"]),
+                     self.cli("mark", "station", "hall", "wip", "--gaps", "The wall is flat", ok=False).stderr):
+            self.assertIn("hall has test frames newer than station-v1.mp4", said)
+            self.assertIn("--render station-v1 (`render` in film_sheet and film_mark)", said)
+        said = self.tool("film_mark", beat="hall", status="review")
+        self.assertRegex(said, r"film sheet station --beat hall --render station-v1\.mp4, then: .*wip --render station-v1\.mp4 --gaps")
+        shutil.rmtree(os.path.join(self.root, ".cache", "strips", "station"))
+        self.assertRegex(self.tool("film_mark", beat="hall", status="wip", gaps=["none"], render="station-v1"), r"Make one.*film sheet station --beat hall --render station-v1")
+        self.tool("film_sheet", beat="hall", render="station-v1")
+        self.assertIn("1 gap kept for station-v1.mp4", self.tool("film_mark", beat="hall", status="wip", gaps=["The wall is flat"], render="station-v1"))
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg")
+    def test_a_take_that_cant_be_read_is_left_out_and_said(self):
+        self.tested_since()
+        self.cli("render", "station", "--beat", "hall", "--test")
+        good = self.doc("takes.json")
+        for change, why in (({"n": None}, "it has no number (n)"), ({"fps": "many"}, "its fps isn't a number"), ({"deps": 3}, "its deps aren't a list of files"),
+                            ({"file": None}, "names no file"), ({"id": "../t3"}, "its id isn't one of Spliced's")):
+            with self.subTest(change=change):
+                self.change("takes.json", lambda doc: doc.update(scenes=json.loads(json.dumps(good["scenes"]))))
+                self.change("takes.json", lambda doc: doc["scenes"]["hall"]["takes"][2].update(change))
+                r = self.cli("sheet", "station", "--beat", "hall")
+                self.assertIn("(take t2)", r.stdout, "the test before it is shown")
+                self.assertIn(f"Left out: take {change.get('id', 't3')} of hall in takes.json can't be read: ", r.stderr)
+                self.assertIn(why, r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+        self.change("takes.json", lambda doc: doc.update(scenes=json.loads(json.dumps(good["scenes"]))))
+        self.change("takes.json", lambda doc: doc["scenes"]["hall"]["takes"][0].pop("n"))   # (the whole scene's own render)
+        r = self.cli("sheet", "station", "--beat", "hall")
+        self.assertIn("(take t3)", r.stdout)
+        self.assertIn("take t1 of hall", r.stderr)
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg")
+    def test_test_frames_are_read_only_from_the_project(self):
+        self.blender_scene()
+        self.cli("render", "station", "--beat", "hall", "--test")
+        away = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, away)
+        png(os.path.join(away, "0001.png"))
+        os.symlink(away, os.path.join(self.root, "assets-elsewhere"))
+        os.symlink(away, os.path.join(self.d, "linked"))
+        up = os.path.relpath(os.path.realpath(away), os.path.realpath(self.root))
+        self.cli("refs", "station", "hall", "--set", "demo-one/s01")   # (so there is a picture without them)
+        for file, held in ((away, {}), (up, {}), ("videos/station/../../" + up, {}), ("assets-elsewhere", {}), *(("videos/station/linked", h) for h in HELD)):
+            with self.subTest(file=file, held=sorted(held)):
+                self.change("takes.json", lambda doc: doc["scenes"]["hall"]["takes"][0].update(file=file))
+                r = self.cli("sheet", "station", "--beat", "hall", env=held)
+                self.assertNotIn("Test frames", r.stdout)
+                self.assertIn("Left out: take t1 of hall", r.stderr)
+                self.assertIn("outside the project", r.stderr)
 
     @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg")
     def test_the_film_is_put_together_from_the_chosen_takes(self):

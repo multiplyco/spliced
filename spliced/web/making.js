@@ -26,13 +26,15 @@ const remember = (slug, what) => { const all = waits(), was = all.find((x) => x.
 const forget = (slug) => { if (waitOf(slug)) keepWaits(waits().filter((x) => x.slug !== slug)); };
 const lines = new Set();   // the films a plug-in has a line on now ("" is New film)
 const since = new Map();   // slug: when this page began to wait for it with no line
-const came = new Map();    // slug: {at, films, titles}: the films that are new or changed since the wait began, and every film's title
+const came = new Map();    // slug: {films, titles}: the films that are new or changed since the wait began, and every film's title;
+                           // old until a list has been read (since the AI ended), at, asking and failed: when, and how that goes
+const held = new Map();    // slug: when what to say began to wait for that list
 const moved = new Map();   // slug: when it last came further while this page watched, and what it was then
 function note(i) {
   const is = JSON.stringify([i.stage, i.scenes, i.changed]), was = moved.get(i.slug);
   if (was?.is !== is) moved.set(i.slug, { is, at: was ? Date.now() : 0 });
 }
-const films = async () => { const r = await fetch("/api/productions"); if (!r.ok) throw new Error(r.statusText); return (await r.json()).filter((f) => !f.workspace); };
+const films = async (signal) => { const r = await fetch("/api/productions", { signal }); if (!r.ok) throw new Error(r.statusText); return (await r.json()).filter((f) => !f.workspace); };
 const titles = (all) => new Map(all.map((f) => [f.slug, f.title]));
 async function begin(slug) {
   if (waitOf(slug)?.had) return;
@@ -40,19 +42,32 @@ async function begin(slug) {
   try {
     const all = await films();
     if (!waitOf(slug)?.had) remember(slug, { had: all.map((f) => f.slug), mark: Math.max(0, ...all.map((f) => f.changed || 0)) });
-    if (!came.has(slug)) came.set(slug, { at: 0, films: [], titles: titles(all) });
+    if (!came.has(slug)) came.set(slug, { at: 0, films: [], titles: titles(all), old: true });
   } catch { /* then none can be told to be new */ }
 }
 async function look(slug) {
-  const was = came.get(slug);
-  if (was && Date.now() - was.at < 4000) return;
-  came.set(slug, { films: [], titles: new Map(), ...was, at: Date.now() });
+  const was = came.get(slug), ago = Date.now() - (was?.at || 0);
+  if (was && ago < (was.asking ? 15000 : was.failed ? 1000 : 4000)) return;
+  const mine = { films: [], titles: new Map(), old: true, ...was, at: Date.now(), asking: true, failed: false };
+  came.set(slug, mine);
+  const late = new AbortController(), t = setTimeout(() => late.abort(), 15000);
   try {
-    const all = await films(), w = waitOf(slug), first = (f) => (f.slug === w.to ? 2 : f.fresh ? 1 : 0);
-    const now = !w?.had ? [] : all.map((f) => ({ slug: f.slug, title: f.title, changed: f.changed || 0, fresh: !w.had.includes(f.slug) }))
+    const all = await films(late.signal), w = waitOf(slug), first = (f) => (f.slug === w?.to ? 2 : f.fresh ? 1 : 0);
+    mine.films = !w?.had ? [] : all.map((f) => ({ slug: f.slug, title: f.title, changed: f.changed || 0, fresh: !w.had.includes(f.slug) }))
       .filter((f) => f.slug !== slug && (f.fresh || f.changed > w.mark)).sort((a, b) => first(b) - first(a) || b.changed - a.changed).slice(0, 3);
-    came.set(slug, { at: Date.now(), films: now, titles: titles(all) });
-  } catch { /* asked again in a moment */ }
+    mine.titles = titles(all); mine.old = false;
+  } catch { mine.failed = true; /* asked again in a moment */ } finally { clearTimeout(t); mine.asking = false; }
+  if (came.get(slug) !== mine) return;   // (its AI has ended since: that list is from before)
+  if (!mine.old) held.delete(slug);
+  paintAll();
+}
+// the AI has ended: what it made is in a list read from now on, and nothing is said of it before that
+function lookAgain(slug) { held.delete(slug); came.set(slug, { films: [], titles: new Map(), ...came.get(slug), at: 0, asking: false, old: true }); }
+/** Is what to say still waiting for the list of films? Only for a few seconds: without one it is said all the same. */
+function listing(slug) {
+  if (came.get(slug)?.old === false) return false;
+  if (!held.has(slug)) held.set(slug, Date.now());
+  return Date.now() - held.get(slug) < api.answer;
 }
 /** Why there is nothing to wait for: "stopped" (its line was taken away and went nowhere else), "silent" (nobody has said a
     word, or not for a while, and nothing comes: whether its AI has stopped isn't known), or "" while it is being made. */
@@ -63,7 +78,7 @@ function ended(i) {
   if (!since.has(i.slug)) since.set(i.slug, now);
   if (m > (s ? s.at + api.settle : 0) && now - m < api.quiet) return "";   // (somebody carries on with it, and has no line to say)
   const waited = now - since.get(i.slug);
-  if (w?.over) return waited <= api.settle ? "" : w.done ? "stopped" : "silent";
+  if (w?.over) return waited < (w.done && !s ? 0 : api.settle) ? "" : w.done ? "stopped" : "silent";   // (after a reload it is known already)
   return waited > api.patience && (i.stage === "waiting" || now - (i.changed || 0) * 1000 > api.quiet) ? "silent" : "";
 }
 /** The film an AI is at work on instead, by its line: "" when it is New film, null when there is no such line. */
@@ -85,6 +100,8 @@ function endedHtml(i, why) {
   const w = waitOf(i.slug), all = i.scenes.length ? [] : came.get(i.slug)?.films || [], to = all.find((f) => f.slug === w?.to), some = to ? [to] : all;
   if (some.length) return block("Nothing was made under this name", to ? `${SP.Ai} ${to.fresh && w.done ? "made" : "worked on"} “${to.title}” instead.`
     : `${SP.Ai} may have ${some.every((f) => f.fresh) ? "made" : "worked on"} ${some.length > 1 ? "one of these" : "this one"} instead:`, some.map(open));
+  if (!i.scenes.length && came.get(i.slug)?.old !== false) return block(i.stage === "waiting" ? "Nothing has been made here" : "The film isn't finished", `Your other films couldn't be read just now. If ${SP.ai} made it under another name, it is in Studio.`,
+    [button("studio", "Go to Studio", "See every film in this project")]);
   if (i.stage === "waiting") return block("Nothing has been made here", `${why === "stopped" ? `${SP.Ai} has stopped. Ask it again` : `If ${SP.ai} isn't working on it, ask it again`}, or start a new film. If something comes, it shows here.`,
     [button("new", "New film", "Start a new film"), button("studio", "Go to Studio", "See every film in this project")]);
   return why === "stopped" ? block(`${SP.Ai} has stopped`, "The film isn't finished. Ask it to carry on, and the rest shows here.")
@@ -93,7 +110,9 @@ function endedHtml(i, why) {
 function paint(el) {
   const i = el.info, why = ended(i), at = elsewhere(i, why), away = at !== null;
   if (why || away) look(i.slug);
-  const now = away ? workHtml(i, at) : why ? endedHtml(i, why) : html(i);
+  const holds = why && !away && !i.scenes.length && listing(i.slug);
+  if (holds && el.dataset.now) return;   // (what is there stays until it is known what to say instead)
+  const now = away ? workHtml(i, at) : holds ? `<i class="mk-spin" aria-hidden="true"></i>${block("Looking for the film", "One moment.")}` : why ? endedHtml(i, why) : html(i);
   el.closest(".mk-screen")?.classList.toggle("mk-over", away || !!why);
   if (el.dataset.now === now) return;
   el.dataset.now = now;
@@ -102,6 +121,7 @@ function paint(el) {
   if (turning && next) next.replaceWith(turning);   // (the same spinner: it doesn't start its turn again)
   el.replaceChildren(...t.childNodes);
 }
+const paintAll = () => document.querySelectorAll(".mk[data-slug]").forEach(paint);
 let ticking = 0;
 function tick() {
   const all = document.querySelectorAll(".mk[data-slug]");
@@ -135,17 +155,20 @@ document.addEventListener("sp:film-status", (e) => {
   if (text) {
     lines.add(slug); since.delete(slug);
     const w = waitOf(slug);
-    if (w?.done) { forget(slug); came.delete(slug); begin(slug); }   // (asked again: a new wait)
+    if (w?.done) { forget(slug); came.delete(slug); held.delete(slug); begin(slug); }   // (asked again: a new wait)
     else if (w?.over) remember(slug, { over: false, to: "" });
     if (slug) for (const k of leaving) if (k !== slug) behind(k).forEach((x) => remember(x.slug, { to: slug }));
     leaving.clear();
+    paintAll();
   } else if (lines.delete(slug)) {
     since.delete(slug);
     if (waitOf(slug)) remember(slug, { over: true });
     leaving.add(slug);
-    queueMicrotask(() => { if (leaving.delete(slug)) behind(slug).forEach((x) => remember(x.slug, { done: true })); });
+    queueMicrotask(() => {   // (drawn once it is known whether it went on to another film)
+      if (leaving.delete(slug)) behind(slug).forEach((x) => { remember(x.slug, { done: true }); lookAgain(x.slug); });
+      paintAll();
+    });
   }
-  document.querySelectorAll(".mk[data-slug]").forEach(paint);
 });
 // New film while a plug-in's AI works on it: over the empty stage, or along the foot of a scene being described
 function sketch(text, over) {
@@ -264,6 +287,7 @@ document.addEventListener("sp:film-places", () => { const el = document.querySel
 
 const api = { box, update, begin, forget, show, stop, shown, sketch, pill, quiet: 180000,
   settle: 3000, patience: 20000,   // how long after its line went, and with no line at all, a film is taken as not being made
+  answer: 4000,   // and how long that waits for the list of films, before it is said without one
   // New film has become this film: its screen goes up at once, before the server is asked, so nothing blinks
   expect: (slug) => (expected = slug), expecting: (slug) => { const yes = expected === slug; expected = ""; return yes; },
   blank: (slug) => ({ slug, title: slug.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()), engine: window.SPLICED?.engine || "", exists: false, stage: "waiting", n: 0, m: 0, scenes: [] }) };

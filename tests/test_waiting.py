@@ -7,7 +7,7 @@ import support
 NODE = shutil.which("node")
 PAGE = r"""
 const fs = require("fs"), vm = require("vm"), code = fs.readFileSync(process.env.MAKING, "utf8");
-let clock = 1e12, timers = [], full = false;
+let clock = 1e12, timers = [], full = false, net = "ok";   // net: how the list of films comes: ok, fails, hangs
 const store = {}, films = [];
 const film = (slug, changed = clock / 1000) => { const f = films.find((x) => x.slug === slug); if (f) f.changed = changed; else films.push({ slug, title: slug.toUpperCase(), changed }); };
 let SP, Making, el;
@@ -19,9 +19,9 @@ function open(info) {   // a page of its own: opened, or loaded again
   SP = { ai: "your AI", Ai: "Your AI", film: { statusOf: (k) => S[k]?.text || "", statusEntry: (k) => S[k] || null,
     status(k, text) { k ||= ""; S[k] = { text, at: clock }; on["sp:film-status"].forEach((f) => f({ detail: { slug: k, text } })); } } };
   const window = {};
-  vm.runInNewContext(code, { window, SP, document, console, queueMicrotask, CSS: { escape: (x) => x }, Date: { now: () => clock }, clearTimeout() {}, setTimeout: () => 0, clearInterval: () => { timers = []; },
+  vm.runInNewContext(code, { window, SP, document, console, queueMicrotask, AbortController, CSS: { escape: (x) => x }, Date: { now: () => clock }, clearTimeout() {}, setTimeout: () => 0, clearInterval: () => { timers = []; },
     setInterval: (f) => timers.push(f), localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { if (full) throw new Error("full"); store[k] = v; } },
-    fetch: async () => ({ ok: true, json: async () => films.map((f) => ({ ...f })) }) });
+    fetch: async () => { if (net === "hangs") await new Promise(() => {}); if (net === "fails") throw new Error("no answer"); return { ok: true, json: async () => films.map((f) => ({ ...f })) }; } });
   Making = window.Making; el = Making.box(info);
 }
 const wait = async (seconds) => { for (let i = 0; i < seconds; i++) { clock += 1000; timers.forEach((f) => f()); await new Promise(setImmediate); } };
@@ -85,6 +85,37 @@ class Waiting(unittest.TestCase):
         got = self.js("""await began(); await go(null, "mine"); film("before"); await go("mine", null); await wait(9); say(); await wait(5);
             await go(null, "mine"); say(); await wait(5); await go("mine", null); await wait(9); say();""")
         self.assertEqual([[x[0], x[1], x[3]] for x in got], [[False, "Nothing was made under this name", ["Open BEFORE"]], [True, "Your AI is making the film", []], [False, "Nothing has been made here", ["New film", "Go to Studio"]]])
+
+    def test_the_end_is_said_once_and_rightly(self):
+        """From the moment the AI ends there is one sentence, the right one: no other shows on the way, on this page or after a reload."""
+        got = self.js("""film("old", 5); await began(); await go(null, "mine"); await wait(5); await go("mine", "new"); film("new"); await wait(9);
+            const drawn = []; const watch = () => { const now = JSON.stringify(says()); if (drawn.at(-1) !== now) drawn.push(now); };
+            const each = async (n) => { for (let i = 0; i < n; i++) { await wait(1); watch(); } };
+            watch(); SP.film.status("new", ""); watch(); await new Promise(setImmediate); watch(); await each(9); out.push(drawn.splice(0).map(JSON.parse));
+            open(info()); watch(); await new Promise(setImmediate); watch(); await each(9); out.push(drawn.splice(0).map(JSON.parse));""")
+        made = [False, "Nothing was made under this name", "Your AI made “NEW” instead.", ["Open NEW"]]
+        self.assertEqual([x[1:] for x in got], [[made], [made]])
+        self.assertEqual([x[0][:2] for x in got], [[True, "Your AI is working on another film"], [True, "Looking for the film"]])
+
+    def test_a_film_changed_in_the_last_second_is_in_what_is_said(self):
+        got = self.js("""film("old", 5); await began(); await go(null, "mine"); await wait(5); await go("mine", "old"); await wait(5); film("old"); await go("old", null); say();""")
+        self.assertEqual(got[0][1:3], ["Nothing was made under this name", "Your AI worked on “OLD” instead."])
+
+    def test_without_the_list_of_films_it_still_ends(self):
+        for net in ("fails", "hangs"):
+            for reload in ("", "open(info());"):
+                with self.subTest(net=net, reload=reload):
+                    got = self.js(f"""await began(); await go(null, "mine"); await wait(5); await go("mine", "new"); await wait(9); net = "{net}"; await go("new", null); {reload}
+                        await wait(5); say(); let spun = 0; for (let i = 0; i < 600; i++) {{ await wait(1); spun += says()[0]; }} out.push(spun);
+                        film("new"); net = "ok"; await wait(20); say();""")
+                    self.assertEqual(got[0], [False, "Nothing has been made here", "Your other films couldn't be read just now. If your AI made it under another name, it is in Studio.", ["Go to Studio"]])
+                    self.assertEqual(got[1:], [0, [False, "Nothing was made under this name", "Your AI made “NEW” instead.", ["Open NEW"]]])
+
+    def test_the_film_waited_for_is_never_the_one_offered(self):
+        got = self.js("""film("old", 5); await began(); await go(null, "mine"); await go("mine", "old"); film("mine"); await wait(5); say(); await go("old", null); await wait(9); say();
+            film("new"); await wait(9); say(); await go(null, "mine"); await go("mine", "old"); await go("old", "mine"); await go("mine", null); await wait(9); say();""")
+        self.assertEqual([x[3] for x in got], [["Open OLD"], ["New film", "Go to Studio"], ["Open NEW"], ["New film", "Go to Studio"]])
+        self.assertEqual(got[2][2], "Your AI may have made this one instead:")
 
     def test_nothing_can_be_kept(self):
         got = self.js("""full = true; await began(); await go(null, "mine"); await wait(5); await go("mine", null); await wait(30); say();

@@ -21,7 +21,24 @@ os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(os.path.join(_HOM
 os.environ["HOME"] = tempfile.mkdtemp(prefix="spliced-home-")
 atexit.register(shutil.rmtree, os.environ["HOME"], ignore_errors=True)
 # The real settings are closed to this process whatever a test does (run_on_top/ closes them to the ones it starts).
-runpy.run_path(os.path.join(HERE, "run_on_top", "sitecustomize.py"))["keep_out"]()
+_TOP = runpy.run_path(os.path.join(HERE, "run_on_top", "sitecustomize.py"))
+_TOP["keep_out"]()
+
+
+def _reached():
+    try:
+        return os.path.getsize(_TOP["REAL"])
+    except OSError:
+        return 0
+
+
+def _none_reached(before=_reached()):   # (code that lets an error pass can hide that it was stopped)
+    if _reached() > before:
+        print(f"A test, or what it started, reached for the real settings: {_TOP['REAL']}", file=sys.stderr, flush=True)
+        os._exit(1)
+
+
+atexit.register(_none_reached)
 # Usage analytics (analytics.py) never leave a test, whatever the person running them chose: test_analytics.py lifts
 # this for itself and sends to a stand-in.
 os.environ["DO_NOT_TRACK"] = "1"

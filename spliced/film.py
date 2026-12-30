@@ -3755,7 +3755,8 @@ _RENDER_WRAP = (f"import sys; sys.path[0] = {paths.TOOLS!r}\n"   # (Spliced's ow
                 "import json, subprocess, datetime, writefile\n"
                 "log, job, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]\n"
                 "import os, person\n"   # (whose render it is, asked here and said again: whoever started this may be gone by the time the render asks)
-                "with person.passing(cmd[3], person.asked(cmd[3])) as how, writefile.anew(log) as f:\n"
+                "film = cmd[3] if cmd[2:3] == ['render'] else ''\n"
+                "with person.passing(film, person.asked(film)) as how, writefile.anew(log) as f:\n"
                 "    code = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT, pass_fds=how['pass_fds'], env={**os.environ, **how['env']})\n"
                 "j = json.load(open(job)); j.update(exit=code, ended=datetime.datetime.now().isoformat(timespec='seconds'))\n"
                 "with writefile.writing(job) as f:\n    json.dump(j, f, indent=1)\n")   # (in one step: whoever asks meanwhile never finds it empty)

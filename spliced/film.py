@@ -41,7 +41,7 @@ usage:
   spliced film render <slug> [--beat <id>] [--scale 0.5] [--note "..."]
   spliced film render <slug> ... --background        # start it and return; then: spliced film render-status <slug>
   spliced film render <slug> [--quality draft|looks|delivery] [--variables '{"k": "v"}'] [--batch rows.json]   # HyperFrames
-  spliced film sheet <slug> [--beat <id>] [--render <file>] [--out <jpg>]   # --beat: its reference in motion, ours under it
+  spliced film sheet <slug> [--beat <id>] [--render <file>] [--out <jpg>]   # --beat: its reference in motion, ours under it (a Blender scene: its test frames)
   spliced film strip <film/sNN> | <slug> <beat>    # how a scene moves: 12 to 16 frames with times, when it stands still
   spliced film sound-done <slug> <note-id> --done "what changed"   # sound notes (see sound.py)
   spliced film note <slug> <0:18.66 | beat> "note" [--by chat]    # pin a note to a moment (Studio's N)
@@ -2676,6 +2676,13 @@ def _strip_out(p, b, r):
     return os.path.join(paths.STRIPS, slugify(p["slug"], 100), (os.path.splitext(r["name"])[0] if r else "reference") + f"-{b['id']}.jpg")
 
 
+def _strip_head(b, keys):
+    """What stands over a scene's strips: what it should show, the person's note, and what else it borrows."""
+    others = [k for k in b["refs"] if k not in keys]
+    return " ".join(x for x in (f"{b['n']}. {b['title']} ({b['id']}).", b["on_screen"] or b["copy"], f"NOTE: {b['review']}" if b["review"] else "",
+                                f"Also borrows {', '.join(others)}." if others else "") if x)
+
+
 def beat_strip(p, b, r, out=None):
     """A scene of ours as a strip, under the strips of the scenes it borrows (BESIDE of them), in one picture: {"file", "refs",
     "references", "ours"} (the last two: the measured motion). r None: the references alone."""
@@ -2685,9 +2692,7 @@ def beat_strip(p, b, r, out=None):
     path = paths.abspath(r["file"]) if r else None
     if not (path or keys):
         raise ValueError(f"{b['id']} has no render and borrows no scene")
-    others = [k for k in b["refs"] if k not in keys]
-    head = " ".join(x for x in (f"{b['n']}. {b['title']} ({b['id']}).", b["on_screen"] or b["copy"], f"NOTE: {b['review']}" if b["review"] else "",
-                                f"Also borrows {', '.join(others)}." if others else "") if x)
+    head = _strip_head(b, keys)
 
     def make(to):
         n, parts, found = 12 if len(keys) + bool(r) > 1 else None, [], {"refs": keys, "references": [], "ours": None}
@@ -2706,6 +2711,65 @@ def beat_strip(p, b, r, out=None):
         return found
     return _made(out or _strip_out(p, b, r), [head, [[k, lib[k]["start"], lib[k]["end"], _mtime_of(lib[k])] for k in keys], _our_window(b, r) if r else None,
                                        os.path.getmtime(path) if r else None], make)
+
+
+def test_frames(p, b, r, tool=False):
+    """The newest test frames of a cut's Blender scene (cut.test_take), when they are what there is to look at: no finished render
+    shows the scene (r is None), or they are newer than the one that does. {"take", "folder", "nums", "said"}, or None. `tool`: said
+    to an AI that asks with film_sheet, which has arguments and no flags."""
+    import cut
+    d = _hf_known(p["slug"])
+    if not d or not cut.is_cut(d):
+        return None
+    try:
+        s = next((s for s in cut.load(d)["scenes"] if s["id"] == b["id"]), {})
+        got = cut.test_take(d, b["id"]) if (s.get("source") or {}).get("engine") == "blender" else None
+        if not got:
+            return None
+        take, folder, nums = got
+        seq = cut.frames_in(folder)
+        if r and os.path.getmtime(cut.frame_path(folder, seq, nums[-1])) <= r["mtime"]:
+            return None
+        said = [f"Test frames, not the final render: frame{'s' if len(nums) > 1 else ''} {', '.join(map(str, nums))} (take {take['id']}). How the scene moves can't be judged from them."]
+        since = next((t for t in reversed(cut.scene_takes(d, b["id"])) if not cut.take_trouble(d, t) and t.get("source_hash") and not t.get("test") and not t.get("partial")), None)
+        if since and since["n"] > take["n"]:
+            said.append(f"The whole scene was rendered after them (take {since['id']}): put the film together to see it.")
+        elif take.get("source_hash") != cut.source_hash(s["source"], take.get("deps")):
+            said.append("The scene's files or frame range have changed since they were made: test again to see that.")
+        elif r:
+            said.append(f"They are newer than {r['name']}: " + (f'ask again with `render`: "{r["name"]}"' if tool else f"add --render {r['name']}") + " to see the scene as it is there.")
+    except (cut.CutError, OSError):
+        return None
+    return {"take": take, "folder": folder, "seq": seq, "nums": nums, "said": " ".join(said)}
+
+
+def test_strip(p, b, t, out=None):
+    """The test frames of a Blender scene, large, under the strips of the scenes it borrows, in one picture: {"file", "refs", "references"}.
+    Kept under a name no render has, so nobody has compared the scene with its reference by looking at a test."""
+    import cut, strip
+    from PIL import Image
+    lib = library()
+    keys, take = _ref_keys(b, lib), t["take"]
+    files = [cut.frame_path(t["folder"], t["seq"], k) for k in t["nums"]]
+    files = files if len(files) <= 12 else [files[round(i * (len(files) - 1) / 11)] for i in range(12)]
+    head = _strip_head(b, keys)
+
+    def make(to):
+        parts, refs = [], []
+        for key in keys:
+            title, said, sheet, m = _ref_part(key, lib[key], 12)
+            refs.append(m)
+            parts.append((title, said, sheet))
+        got = [(Image.open(f), os.path.basename(x)) for x, f in ((x, frame_jpg(x, 0, 960)) for x in files) if f]
+        if not got:
+            raise ValueError(f"the test frames of {b['id']} can't be read ({rel(t['folder'])})")
+        fps, first = float(take.get("fps") or 24), t["nums"][0]
+        num = lambda name: int(cut.SEQ_RE.match(name).group(2))
+        parts.append((f"TEST FRAMES  take {take['id']}", t["said"], strip.sheet([im for im, _ in got], [f"frame {num(n)}, {(num(n) - first) / fps:.2f} s" for _, n in got], few=True)))
+        strip.picture(parts, to, head)
+        return {"refs": keys, "references": refs}
+    return _made(out or os.path.join(paths.STRIPS, slugify(p["slug"], 100), f"test-{slugify(str(take['id']))}-{b['id']}.jpg"),
+                 [head, t["said"], [[k, lib[k]["start"], lib[k]["end"], _mtime_of(lib[k])] for k in keys], [[f, os.path.getmtime(f)] for f in files]], make)
 
 
 def _in_numbers(x):
@@ -2788,13 +2852,17 @@ def record_look(slug, beat_id, gaps, render=None):
         raise ValueError(f"{b['id']} isn't rendered yet: render it, then compare")
     had, done = _pictured(p, b), {x.get("render") for x in _looks(b)}
     stem = lambda n: os.path.splitext(os.path.basename(n))[0]
+    shown = _covering(p["renders"], b)
+    if not render and test_frames(p, b, shown):   # (what was looked at last may be the test: then no render is guessed)
+        raise ValueError(f"{b['id']} has test frames newer than {shown['name']}, and those are what its picture shows now. Look at the render you compare "
+                         f"({paths.CLI} film sheet {slug} --beat {b['id']} --render {shown['name']}), and name it here too: --render {stem(shown['name'])} (`render` in film_sheet and film_mark)")
     if render:
         had = [x for x in had if stem(x[0]["name"]) == stem(render)]
     else:
         last = next((i for i, x in enumerate(had) if x[0]["name"] in done), len(had))
         had = had[:last] or had[:1]
     if not had:
-        raise ValueError(f"no picture of {b['id']} beside its reference was made" + (f" of {render}" if render else "") + f" yet. Make one, open it, then say what differs: {paths.CLI} film sheet {slug} --beat {b['id']}")
+        raise ValueError(f"no picture of {b['id']} beside its reference was made" + (f" of {render}" if render else "") + f" yet. Make one, open it, then say what differs: {paths.CLI} film sheet {slug} --beat {b['id']}" + (f" --render {render}" if render else ""))
     if len(had) > 1:
         raise ValueError(f"{b['id']} has pictures of {', '.join(stem(x[0]['name']) for x in had)}: add --render with the one you looked at (its name is over OURS)")
     r, x = had[0]
@@ -3730,9 +3798,11 @@ def cmd_mark(a):
         b = next((x for x in p["beats"] if x["id"] == a.beat), None)
         todo = b and next_look(p, b)
         if todo and not __import__("person").at_keyboard():   # (a person says so when they like, here or in the app)
+            r = _covering(p["renders"], b)
+            which = f" --render {r['name']}" if r and test_frames(p, b, r) else ""   # (a newer test would be shown otherwise)
             sys.exit(f"{a.slug}/{b['id']} isn't ready for review: it borrows a scene, and " + (f"isn't rendered yet: {paths.CLI} film render {a.slug} --beat {b['id']}" if todo == "render" else
-                     f"{'changed since it was' if _looks(b) else 'was never'} compared with it. Open {paths.CLI} film sheet {a.slug} --beat {b['id']}, then: "
-                     f"{paths.CLI} film mark {a.slug} {b['id']} wip --gaps \"<gap>\" \"<gap>\"   (or: --gaps none)"))
+                     f"{'changed since it was' if _looks(b) else 'was never'} compared with it. Open {paths.CLI} film sheet {a.slug} --beat {b['id']}{which}, then: "
+                     f"{paths.CLI} film mark {a.slug} {b['id']} wip{which} --gaps \"<gap>\" \"<gap>\"   (or: --gaps none)"))
     p = update_beat(a.slug, a.beat, {"status": a.status}, done=a.done)
     b = next(x for x in p["beats"] if x["id"] == a.beat)
     print(f"{a.slug}/{a.beat}: {b['status']}" + (" (note filed in the log)" if a.done is not None else ""))
@@ -4286,7 +4356,7 @@ def hf_render(a):
 
 def cut_render(a, d):
     """Render a cut film: first every Blender scene whose source changed (the queue, in the cut's order; --beat: only
-    those scenes; --test: only their first, middle and last frame, to time them), then the film from the chosen takes
+    those scenes; --test: only their first, middle and last frame, to look at and time them), then the film from the chosen takes
     in one encode (cut.py). --no-assemble renders the scenes and stops there."""
     import cut
     only = [x.strip() for x in a.beat.split(",")] if a.beat else None
@@ -4423,11 +4493,24 @@ def cmd_sheet(a):
     p = production(a.slug) or sys.exit(f"no film called {a.slug}")
     rs = p["renders"]
     if a.render:
-        rs = [r for r in rs if a.render in (r["file"], r["name"])] or sys.exit(f"no render {a.render}")
+        rs = [r for r in rs if a.render in (r["file"], r["name"], os.path.splitext(r["name"])[0])] or sys.exit(f"no render {a.render}")
     beats = [b for b in p["beats"] if not a.beat or b["id"] == a.beat]
     if not beats:
         sys.exit(f"no beat {a.beat}")
     lib = library()
+    if a.beat and p["engine"] == "cut":
+        import cut
+        for said in cut.left_out(hf_dir(p["slug"]), beats[0]["id"]):
+            print(said, file=sys.stderr)
+    tested = test_frames(p, beats[0], _covering(rs, beats[0]), a.tool) if a.beat and not a.render else None
+    if tested:   # a Blender scene with nothing newer to see than its test
+        try:
+            x = test_strip(p, beats[0], tested)
+        except ValueError as e:
+            sys.exit(str(e))
+        if a.out:
+            paths.copy(x["file"], a.out)
+        return print("\n".join(s for s in (rel(os.path.abspath(a.out)) if a.out else rel(x["file"]), tested["said"], _in_numbers(x)) if s))
     if a.beat and (_covering(rs, beats[0]) or _ref_keys(beats[0], lib)):   # one scene: the strips
         x = beat_strip(p, beats[0], _covering(rs, beats[0]))   # (kept where record_look finds it; --out is a copy)
         if a.out:
@@ -4735,7 +4818,7 @@ def main():
     s.add_argument("--export-options", help=argparse.SUPPRESS)   # what a plug-in's rows in the Export sheet chose, for its rendered()
     s.add_argument("--variables", help="HyperFrames: a JSON object of the film's variables for this render")
     s.add_argument("--batch", help="HyperFrames: a JSON list of variable rows, one video per row, into renders/<slug>-batch-N/")
-    s.add_argument("--test", action="store_true", help="a cut: render only the first, middle and last frame of its Blender scenes (or --beat's), to time them")
+    s.add_argument("--test", action="store_true", help="a cut: render only the first, middle and last frame of its Blender scenes (or --beat's), to look at (film sheet --beat) and time them")
     s.add_argument("--no-assemble", action="store_true", help="a cut: render the Blender scenes that changed, and don't put the film together yet")
     s.set_defaults(fn=cmd_render)
     s = sub.add_parser("render-status", help="how the film's background render is going: running, finished or failed, with the end of its log")
@@ -4815,7 +4898,8 @@ def main():
     s.add_argument("--force", action="store_true"); s.set_defaults(fn=cmd_specimen)
     s = sub.add_parser("strip", help="how a scene moves, as one picture: 12 to 16 frames in order with their times, and when it moves and stands still")
     s.add_argument("what", help="a library scene (film/sNN or uploads/<id>), or a film of yours"); s.add_argument("beat", nargs="?", help="a film of yours: the beat"); s.set_defaults(fn=cmd_strip)
-    s = sub.add_parser("sheet"); s.add_argument("slug"); s.add_argument("--beat"); s.add_argument("--render"); s.add_argument("--out"); s.set_defaults(fn=cmd_sheet)
+    s = sub.add_parser("sheet"); s.add_argument("slug"); s.add_argument("--beat"); s.add_argument("--render", help="this render of it, not the newest (or a Blender scene's newer test)"); s.add_argument("--out")
+    s.add_argument("--tool", action="store_true", help=argparse.SUPPRESS); s.set_defaults(fn=cmd_sheet)   # (asked by film_sheet: said in its words)
     a = ap.parse_args()
     try:
         a.fn(a)

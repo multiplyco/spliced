@@ -51,6 +51,12 @@ Collections: gather scenes into mood boards
 
 It used to go on saying **Waiting for your AI to start**, also after a reload. Now, if your AI works on another film instead, a button opens that one. If nothing came, you can ask your AI again or start a new film. A film left half made says that too, instead of a spinner that never ends.
 
+## Your AI looks at its Blender test frames
+2026-12-30
+*Before it asks for a long Blender render, your AI sees its test frames as a picture and fixes what is wrong.*
+
+A test renders the first, middle and last frame of a scene. Your AI got only the time they took. Now it gets the frames too, under the scene you want it to borrow from, and Spliced's guide asks it to fix the worst thing it sees and test again. The guide also has a short part on light, materials and what the eye lands on. Your brief and your profile still come first. To see the frames yourself: `spliced film sheet <film> --beat <scene>`.
+
 ## A plug-in can say which renders are used again
 2026-12-29
 *A plug-in is asked before a finished render is used for a GIF, a shape or an export, and can have the film rendered instead.*

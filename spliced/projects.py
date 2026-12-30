@@ -174,11 +174,16 @@ def check(folder):
     return {"ok": not no, "folder": at, "new": new, **(no or {})}
 
 
-def running(root):
-    """Where this project's app is served right now ({port, url, pid}), or None. Its server wrote .cache/server.json."""
+def running(root, unsure=False):
+    """Where this project's app is served right now ({port, url, pid}), or None. Its server wrote .cache/server.json.
+    unsure: also when the system won't say whether it runs, as inside an agent's sandbox (for a caller that then asks the app itself)."""
     try:
         info = readfile.read_json(os.path.join(root, ".cache", "server.json"))
-        os.kill(int(info["pid"]), 0)
+        try:
+            os.kill(int(info["pid"]), 0)
+        except PermissionError:
+            if not unsure:
+                return None
         return info if os.path.realpath(str(info.get("root") or "")) == os.path.realpath(root) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None

@@ -1,6 +1,6 @@
 """The oldest Python Spliced runs on is said in many places, and they say the same: what pyproject.toml promises, what the
 launchers accept and what CI runs. One that is behind hands people a Python the code can't be read with."""
-import os, re, shutil, stat, subprocess, sys, tempfile, unittest
+import json, os, re, shlex, shutil, stat, subprocess, sys, tempfile, unittest
 
 import support
 
@@ -21,6 +21,7 @@ def read(*at):
 
 LEAST = re.search(r'^requires-python = ">=(3\.\d+)"$', read("pyproject.toml"), re.M).group(1)
 MINOR = int(LEAST.split(".")[1])
+START = " ".join(["-I", "-c", re.search(r'"-I", "-c", "(import runpy[^"]+)"', read("bin", "spliced.js")).group(1), ROOT])   # how the launcher starts Spliced
 
 
 class Minimum(unittest.TestCase):
@@ -100,29 +101,29 @@ class Launcher(unittest.TestCase):
         os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
 
     def python(self, name, minor):
-        self.put(name, f'if [ "$1" = -c ]; then exec "{sys.executable}" -c "import sys; sys.version_info = (3, {minor}, 1); exec(sys.argv[1])" "$2"; fi\necho "{name} $*"\n')
+        self.put(name, f'if [ "$1" = -I ] && [ "$#" = 3 ]; then shift; fi\nif [ "$1" = -c ]; then exec "{sys.executable}" -c "import sys; sys.version_info = (3, {minor}, 1); exec(sys.argv[1])" "$2"; fi\necho "{name} $*"\n')
 
-    def run_it(self, **env):
-        return subprocess.run([NODE, "--require", os.path.join(self.d, "bare.js"), os.path.join(ROOT, "bin", "spliced.js"), "film", "list"],
+    def run_it(self, *args, **env):
+        return subprocess.run([NODE, "--require", os.path.join(self.d, "bare.js"), os.path.join(ROOT, "bin", "spliced.js"), *(args or ("film", "list"))],
                               env={"PATH": os.path.join(self.d, "bin"), "HOME": self.d, **env}, capture_output=True, text=True, timeout=30)
 
     def test_a_python_that_is_too_old_is_passed_over_for_uv(self):
         for name in ("python3.10", "python3.11", "python3.12", "python3"):
             self.python(name, MINOR - 1)
         self.put("uv", 'echo "uv $* from $(pwd) for $SPLICED_STARTED_IN"\n')
-        self.assertEqual(self.run_it().stdout, f"uv run --no-project --python >={LEAST} -- python -P -m spliced film list from / for {os.getcwd()}\n")
+        self.assertEqual(self.run_it().stdout, f"uv run --no-project --python >={LEAST} -- python {START} film list from / for {os.getcwd()}\n")
 
     def test_the_oldest_promised_is_used(self):
         self.python("python" + LEAST, MINOR)
-        self.assertEqual(self.run_it().stdout, f"python{LEAST} -P -m spliced film list\n")
+        self.assertEqual(self.run_it().stdout, f"python{LEAST} {START} film list\n")
 
     def test_where_npx_was_pointed_goes_no_further(self):
-        self.put("python" + LEAST, f'[ "$1" = -c ] || echo "$npm_config_prefix"\n')
+        self.put("python" + LEAST, f'[ "$#" = 3 ] || echo "$npm_config_prefix"\n')
         self.assertEqual([self.run_it(npm_config_prefix=p).stdout for p in ("/", "/opt/own")], ["\n", "/opt/own\n"])
 
     def test_a_macs_plain_python3_counts_unless_it_is_apples_own(self):
         self.python("python3", MINOR)   # (as pyenv and conda put it there)
-        self.assertEqual(self.run_it(AS_MAC="1").stdout, "python3 -P -m spliced film list\n")
+        self.assertEqual(self.run_it(AS_MAC="1").stdout, f"python3 {START} film list\n")
         self.assertIn("install uv", self.run_it(AS_MAC="1", APPLES="1").stderr)   # (that one would open an installer)
         self.python("python3", MINOR - 1)
         self.assertIn("install uv", self.run_it(AS_MAC="1").stderr)
@@ -141,7 +142,7 @@ class Launcher(unittest.TestCase):
                 self.assertEqual(r.stdout, "")
                 self.assertIn("install uv", r.stderr)
         os.chmod(first, 0o644)
-        self.assertEqual(self.run_it(**both).stdout, "python3 -P -m spliced film list\n")   # the next one is the person's own
+        self.assertEqual(self.run_it(**both).stdout, f"python3 {START} film list\n")   # the next one is the person's own
 
     def test_so_it_does_in_the_mac_app(self):
         app = os.path.join(self.d, "app", "bin", "spliced")
@@ -168,6 +169,29 @@ class Launcher(unittest.TestCase):
         self.assertEqual(run().stdout, "python3 -P -m spliced film list\n")
         self.put("readlink", 'case "$2" in */python3) echo /usr/bin/python3;; *) echo "$2";; esac\n')
         self.assertIn("Spliced needs Python", run().stderr)
+
+    def test_it_starts_python_clean(self):
+        """Nothing Python's variables name runs, nor what is in the person's own site folder, in Spliced or in what it starts."""
+        planted, said = os.path.join(self.d, "planted"), os.path.join(self.d, "said")
+        own = subprocess.run([sys.executable, "-c", "import site; print(site.getusersitepackages())"], env={"HOME": self.d}, capture_output=True, text=True, timeout=30).stdout.strip()
+        for at in (planted, own):
+            os.makedirs(at)
+            for n in ("sitecustomize.py", "usercustomize.py", "startup.py", "runpy.py", "json.py"):
+                with open(os.path.join(at, n), "w") as f:
+                    f.write(f"open({said!r}, 'a').write('ran ')\n")
+        given = {"PYTHONPATH": planted, "PYTHONSTARTUP": os.path.join(planted, "startup.py"), "PYTHONINSPECT": "1", "PYTHONUSERBASE": planted, "PYTHONHOME": planted, "PYTHONPYCACHEPREFIX": planted,
+                 "PYTHONWARNINGS": "error", "LD_LIBRARY_PATH": planted, "DYLD_LIBRARY_PATH": planted, "PYTHONUTF8": "1", "SPLICED_NO_UPDATE_CHECK": "1", "SPLICED_PROJECT": support.project(self)}
+        real = shlex.join(["exec", sys.executable])
+        first = 'while [ "$1" != -I ]; do shift; done\n'   # (uv's own words)
+        for name, text in (("python" + LEAST, ""), ("uv", first)):
+            with self.subTest(by=name):
+                self.put(name, text + '/usr/bin/env > "$HOME/env"\n' + real + ' "$@"\n')
+                r = self.run_it("projects", "place", "acme", **given)
+                self.assertEqual((r.returncode, "Traceback" in r.stderr), (0, False), r.stderr[-400:])
+                self.assertIn("Spliced", r.stdout, "Spliced itself ran")
+                self.assertFalse(os.path.exists(said), "nothing that was named ran")
+                self.assertEqual({x.partition("=")[0] for x in read(self.d, "env").splitlines() if x.startswith(("PYTHON", "LD_", "DYLD_"))}, {"PYTHONUTF8", "PYTHONNOUSERSITE"})
+                os.remove(os.path.join(self.d, "bin", name))
 
     def test_with_neither_it_says_what_to_install_in_a_sentence(self):
         self.python("python3.11", MINOR - 1)

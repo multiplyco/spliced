@@ -12,7 +12,12 @@ const PKG = path.resolve(__dirname, "..");
 const NAME = require(path.join(PKG, "package.json")).name;
 const args = process.argv.slice(2);
 
-const env = { ...process.env, PYTHONPATH: PKG + (process.env.PYTHONPATH ? path.delimiter + process.env.PYTHONPATH : "") };
+// Python is started clean (-I), with this package put on its path by the line it starts with. For what Spliced starts in turn, only
+// these of Python's own variables are handed on, and none of the system loader's.
+const KEPT = ["PYTHONUNBUFFERED", "PYTHONUTF8", "PYTHONIOENCODING", "PYTHONDONTWRITEBYTECODE"];
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => KEPT.includes(k) || !/^(PYTHON|DYLD_|LD_)/i.test(k)));
+env.PYTHONNOUSERSITE = "1";
+const START = ["-I", "-c", "import runpy, sys; sys.path.insert(0, sys.argv.pop(1)); runpy.run_module('spliced', run_name='__main__', alter_sys=True)", PKG];
 // Run through npx, not installed: npx puts its temporary copy of this file on the PATH as `spliced`, gone after the
 // run. Tell Spliced, so what it writes for agents (AGENTS.md, .mcp.json) says "npx -y <name>" instead.
 if (process.env.npm_command === "exec") {
@@ -37,7 +42,7 @@ delete env.VIRTUAL_ENV;
 if (env.npm_config_prefix === path.parse(HERE).root) delete env.npm_config_prefix;   // (connect.py's `npx --prefix /`: said to that npx, not to an npm started later)
 const onPath = (cmd) => !!which(cmd);
 function works(py) {
-  const r = spawnSync(py, ["-c", "import sys; sys.exit(sys.version_info < (3, 12))"], { stdio: "ignore", env });
+  const r = spawnSync(py, ["-I", "-c", "import sys; sys.exit(sys.version_info < (3, 12))"], { stdio: "ignore", env });
   return r.status === 0;
 }
 
@@ -47,13 +52,13 @@ const APPLE = "/usr/bin/python3";
 const plain = which("python3");
 const pythons = [process.env.SPLICED_PYTHON, "python3.13", "python3.12", "/opt/homebrew/bin/python3", "/usr/local/bin/python3",
   process.platform === "darwin" && plain && [plain, real(plain)].includes(APPLE) ? null : plain].filter(Boolean);
-let cmd = null;   // (-P: Spliced is the package beside this file, whatever the folder it is run in has)
-for (const py of pythons) if ((py.includes("/") ? fs.existsSync(py) : onPath(py)) && works(py)) { cmd = [py, "-P", "-m", "spliced"]; break; }
+let cmd = null;
+for (const py of pythons) if ((py.includes("/") ? fs.existsSync(py) : onPath(py)) && works(py)) { cmd = [py, ...START]; break; }
 let cwd;
 if (!cmd && onPath("uv")) {   // (uv chooses a Python by the folder it is started in: the top of the disk, and Spliced goes back, locate.py)
   cwd = path.parse(HERE).root;
   env.SPLICED_STARTED_IN = process.cwd();
-  cmd = ["uv", "run", "--no-project", "--python", ">=3.12", "--", "python", "-P", "-m", "spliced"];
+  cmd = ["uv", "run", "--no-project", "--python", ">=3.12", "--", "python", ...START];
 }
 if (!cmd) {
   console.error("Spliced needs Python 3.12 or newer, which uv gets for you: install uv with `curl -LsSf https://astral.sh/uv/install.sh | sh`, then open a new terminal and run this again.");

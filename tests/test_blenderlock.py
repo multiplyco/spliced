@@ -152,13 +152,79 @@ class Render(unittest.TestCase):
         self.assertEqual((self.job() or {}).get("exit"), 0)
         self.assertIsNotNone(self.ran())
 
-    def test_the_apps_export_is_the_persons_only_from_their_own_page(self):
+    def app(self, **env):
+        """This project's app, running: its port."""
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
-        p = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**self.env, **env}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(p.wait, 15)
         self.addCleanup(p.terminate)
+        until = time.time() + 30
+        while time.time() < until:
+            try:
+                socket.create_connection(("127.0.0.1", port), 1).close()
+                if os.path.isfile(os.path.join(self.root, ".cache", "server.json")):
+                    return port
+            except OSError:
+                pass
+            time.sleep(0.1)
+        self.fail("the app didn't start")
+
+    def args(self):
+        return (self.job() or {}).get("args")
+
+    def test_an_ais_test_frames_are_rendered_by_the_app_and_waited_for(self):
+        self.app(**self.ON)
+        # (nothing in the command's own environment says yes: what renders is the app's)
+        r = self.film("render", "station", "--test", "--beat", "hall", env=self.ON, under=[self.ai])
+        self.assertIn("the app started the render", r.stdout)
+        self.assertIn("s a frame on the test frames", r.stdout, "what the render said is said here")
+        self.assertEqual((self.job()["exit"], self.args()[self.args().index("--beat"):]), (0, ["--beat", "hall", "--test"]))
+        self.assertEqual(self.ran()["params"]["PROJECT"], self.root, "in the same lock")
+        self.assertFalse(os.path.isdir(os.path.join(self.root, "videos", "station", "renders")), "and no film is put together")
+        os.remove(os.path.join(self.at, "ran.json"))
+        r = self.film("render", "station", "--no-assemble", "--note", "--a try", env=self.ON, under=[self.ai])
+        self.assertIn("now in the cut", r.stdout)
+        self.assertEqual([self.args()[self.args().index("--note") + 1], "--no-assemble" in self.args()], ["--a try", True])
+
+    def test_a_render_that_fails_in_the_app_fails_here(self):
+        self.app(**self.ON)
+        open(os.path.join(self.at, "changed"), "w").close()
+        r = self.film("render", "station", "--test", ok=False, env=self.ON, under=[self.ai])
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(blenderlock.UNSIGNED, r.stdout)
+        self.assertIn("the render failed", r.stderr)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_the_app_asks_for_the_switch_itself(self):
+        self.app()   # (off there, whatever the command thinks)
+        for more in ((), ("--background",)):
+            r = self.film("render", "station", "--test", *more, ok=False, env=self.ON, under=[self.ai])
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn(blenderlock.OFF, r.stderr)
+        self.assertIsNone(self.ran())
+
+    def test_what_the_app_takes_of_a_part(self):
+        port = self.app(**self.ON)
+        for body in ({"test": "yes"}, {"beat": "hall,nope"}, {"beat": ["hall"]}, {"beat": "--shape"}, {"test": True, "format": "gif"}, {"assemble": False, "resolution": "720p"}, {"note": 3}):
+            with self.subTest(body=body):
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+                c.request("POST", "/api/productions/station/render", body=json.dumps(body), headers={"Host": f"localhost:{port}"})
+                self.assertEqual(c.getresponse().status, 400)
+                c.close()
+        self.assertIsNone(self.job())
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS's own sandbox")
+    def test_a_command_in_a_sandbox_finds_the_app(self):
+        self.app(**self.ON)
+        box = ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny signal)(allow signal (target same-sandbox))"]
+        r = self.film("render", "station", "--test", env=self.ON, under=[*box, self.ai])
+        self.assertIn("the app started the render", r.stdout)
+        self.assertIn("s a frame on the test frames", r.stdout)
+
+    def test_the_apps_export_is_the_persons_only_from_their_own_page(self):
+        port = self.app()
 
         def export(**headers):
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)

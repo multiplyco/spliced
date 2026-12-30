@@ -46,6 +46,16 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Test frames of a Blender scene go through the app too
+2026-12-30
+*Your AI can try a scene before it renders all of it, also from inside its own sandbox.*
+
+While Spliced is open, the app now does every render of a Blender scene your AI asks for: test frames and single
+scenes too, not only whole films. The same switch, lock and queue apply. A note your AI writes with a render, and the
+notes that render closes, now come along when the app does it.
+
+The `spliced` command from npm now starts Python clean: Python settings of your own, such as `PYTHONPATH`, and packages in your own site folder (`pip install --user`) stay outside it.
+
 ## A plug-in can say which renders are used again
 2026-12-29
 *A plug-in is asked before a finished render is used for a GIF, a shape or an export, and can have the film rendered instead.*

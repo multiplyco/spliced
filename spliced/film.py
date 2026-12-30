@@ -3787,21 +3787,25 @@ _MADE = re.compile(r"^(\S.*\.(?:mp4|mov|webm|m4v|gif))  \(v\d+", re.M)   # the l
 _DONE_OF = [re.compile(r"(\d{1,3}(?:\.\d+)?)\s*%"), re.compile(r"\b(\d+)\s*/\s*(\d+)\b")]
 
 
-def _job_log(j):
-    """The text of a background render's log, its last 200 KB: only a plain file of its own in
+def _job_log(j, after=None):
+    """The text of a background render's log, its last 200 KB (`after`: what came after so many bytes, as bytes): only a plain file of its own in
     RENDER_JOBS, whatever path the job's record names. The record is a file in the project, which anything that could
     write there could point at another file (a key), and the app and the connector show what a log says."""
     name = os.path.basename(str(j.get("log") or ""))
+    none = "" if after is None else b""
     if not re.fullmatch(r"[\w.-]+\.log", name):
-        return ""
+        return none
     try:
         fd = os.open(os.path.join(RENDER_JOBS, name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
-        return ""
+        return none
     with os.fdopen(fd, "rb") as f:
         st = os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
-            return ""
+            return none
+        if after is not None:
+            f.seek(after)
+            return f.read()
         f.seek(max(0, st.st_size - 200000))
         return f.read().decode("utf-8", errors="replace")
 
@@ -3981,7 +3985,7 @@ def render_in_background(a):
     if j and j["state"] == "running":
         sys.exit(f"a render of {a.slug} is already running (started {j['started']}): {paths.CLI} film render-status {a.slug}")
     mine = _blender_asked(a)
-    if not (mine and blenderlock.here()) and _hand_to_app(a):   # (what the person asked for at their own keyboard is theirs, and the app couldn't tell)
+    if not (mine and blenderlock.here()) and _hand_to_app(a) is not None:   # (what the person asked for at their own keyboard is theirs, and the app couldn't tell)
         return
     os.makedirs(RENDER_JOBS, exist_ok=True)
     args = [a.slug, "--scale", str(a.scale), "--pad", str(a.pad)]
@@ -3998,7 +4002,7 @@ def render_in_background(a):
     write_json(job, {"id": jid, "slug": a.slug, "started": dt.datetime.now().isoformat(timespec="seconds"), "args": args[1:], "log": rel(log), "pid": None})
     with person.passing(a.slug, mine) as how:
         p = subprocess.Popen([sys.executable, "-c", _RENDER_WRAP, log, job, sys.executable, os.path.abspath(__file__), "render", *args], pass_fds=how["pass_fds"],
-                             env={**os.environ, **how["env"]}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd=ROOT)
+                             env={**os.environ, "SPLICED_RENDER_HERE": "1", **how["env"]}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd=ROOT)
         how["taken"](30)
     j = load_json(job) or {}
     if "exit" not in j:  # (a render that failed at once has already written how it ended)
@@ -4038,6 +4042,21 @@ def _dur_words(s):
     return f"{s // 3600} h {s % 3600 // 60} min" if s >= 3600 else f"{max(1, s // 60)} min" if s >= 60 else f"{s} s"
 
 
+def _blender_scenes(a, d):
+    """Has this render of the cut in `d` Blender scenes to render: ones that changed, or with --test any; with --beat only those named?"""
+    import cut
+    try:
+        only = [x.strip() for x in a.beat.split(",")] if a.beat else None
+        return any((getattr(a, "test", False) or what != "unchanged") and (not only or s["id"] in only) for s, what, _, _ in cut.plan(d))
+    except (cut.CutError, OSError):
+        return False   # (said by the render itself)
+
+
+def _part(a):
+    """Is this only a part of a cut's render: test frames, some of its scenes, or its scenes and not the film?"""
+    return bool(getattr(a, "test", False) or getattr(a, "beat", None) or getattr(a, "no_assemble", False))
+
+
 def _blender_asked(a):
     """Did the person ask for this render themselves? Only looked into for a cut with Blender scenes to render: anything else is no,
     and nobody asks. Ends the command, with why, when Blender may not be started for whoever asked (blenderlock.may)."""
@@ -4045,12 +4064,8 @@ def _blender_asked(a):
     d = _hf_known(a.slug)
     if not d or not cut.is_cut(d) or getattr(a, "format", None) == "gif" and getattr(a, "of", None):
         return False
-    try:
-        only = [x.strip() for x in a.beat.split(",")] if a.beat else None
-        if not any((getattr(a, "test", False) or what != "unchanged") and (not only or s["id"] in only) for s, what, _, _ in cut.plan(d)):
-            return False
-    except (cut.CutError, OSError):
-        return False   # (said by the render itself)
+    if not _blender_scenes(a, d):
+        return False
     mine = person.asked(a.slug) or person.at_keyboard()
     no = blenderlock.may(mine)
     if no:
@@ -4061,30 +4076,86 @@ def _blender_asked(a):
 def _hand_to_app(a):
     """A cut with Blender scenes to render, while this project's app is running: the app starts the render, so it runs
     outside whatever this command was started in (an agent's sandbox gives Blender no GPU) and goes on after the
-    session that asked for it ends. Not for test frames, or a render the app itself asked for."""
-    import cut, projects, urllib.request
+    session that asked for it ends. Not for a render the app itself asked for. Returns the render as the app says it
+    (render_progress), or None: then it is rendered from here."""
+    import cut, projects, urllib.error, urllib.request
     d = _hf_known(a.slug)
-    if not d or not cut.is_cut(d) or getattr(a, "test", False) or getattr(a, "no_assemble", False) or a.beat or os.environ.get("SPLICED_RENDER_HERE"):
-        return False
-    try:
-        if not any(what != "unchanged" for _, what, _, _ in cut.plan(d)):
-            return False
-    except (cut.CutError, OSError):
-        return False
-    live = projects.running(ROOT)
+    if not d or not cut.is_cut(d) or os.environ.get("SPLICED_RENDER_HERE") or not _blender_scenes(a, d):
+        return None
+    gif = getattr(a, "format", None) == "gif"
+    if gif and _part(a):
+        return None
+    live = projects.running(ROOT, unsure=True)
     if not live or live.get("pid") in (os.getpid(), os.getppid()):
-        return False
+        return None
     import hosted
-    req = urllib.request.Request(f"http://127.0.0.1:{int(live['port'])}/api/productions/{a.slug}/render", data=json.dumps({"format": "gif", "resolution": getattr(a, "resolution", None), "of": getattr(a, "of", None)} if getattr(a, "format", None) == "gif" else {}).encode(),
+    asks = {"format": "gif", "resolution": getattr(a, "resolution", None), "of": getattr(a, "of", None)} if gif else {}
+    asks.update({k: v for k, v in (("test", getattr(a, "test", False)), ("beat", a.beat), ("note", getattr(a, "note", None)),
+                                   ("fixes", getattr(a, "fixes", None)), ("done", getattr(a, "done", None))) if v})
+    if getattr(a, "no_assemble", False):
+        asks["assemble"] = False
+    req = urllib.request.Request(f"http://127.0.0.1:{int(live['port'])}/api/productions/{a.slug}/render", data=json.dumps(asks).encode(),
                                  headers={"Content-Type": "application/json", **hosted.local_headers(live)}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            r.read()
+            got = r.read()
+    except urllib.error.HTTPError as e:
+        if e.code != 409:
+            return None
+        try:   # (the app has said no, for a reason that holds here too: another render at work, or Blender is off)
+            why = json.loads(e.read())["error"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        sys.exit(str(why))
     except (OSError, ValueError):
-        return False   # (the app couldn't take it: rendered from here instead)
+        return None   # (the app couldn't take it: rendered from here instead)
     print(f"{a.slug}: the app started the render, so Blender runs outside this session, on the GPU. It takes a while.\n"
-          f"See how it is going: {paths.CLI} film render-status {a.slug}   or in Studio.")
-    return True
+          f"See how it is going: {paths.CLI} film render-status {a.slug}   or in Studio.", flush=True)
+    try:
+        return json.loads(got)["job"] or {}
+    except (ValueError, KeyError, TypeError):
+        return {}
+
+
+def _follow(slug, job):
+    """Wait for a render the app started (_hand_to_app), saying what it says as it goes, and end as it ended. The app is
+    asked how it goes: from inside an agent's sandbox this command can't tell whether another process is alive."""
+    import hosted, projects, urllib.request
+
+    def now():
+        live = projects.running(ROOT, unsure=True)
+        if live:
+            try:
+                q = urllib.request.Request(f"http://127.0.0.1:{int(live['port'])}/api/productions/{slug}/render", headers=hosted.local_headers(live))
+                with urllib.request.urlopen(q, timeout=20) as r:
+                    return json.loads(r.read())["job"]
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        return render_job(slug)
+    at, rest = 0, b""
+
+    def said(last=False):
+        nonlocal at, rest
+        new = _job_log(job, at)
+        at, rest = at + len(new), rest + new
+        whole, cut_at = (rest, len(rest)) if last else (rest[:rest.rfind(b"\n") + 1], rest.rfind(b"\n") + 1)
+        rest = rest[cut_at:]
+        if whole:
+            print(whole.decode("utf-8", errors="replace"), end="", flush=True)
+    try:
+        while True:
+            j = now() or {}
+            said()
+            if j.get("id") != job["id"] or j.get("state") != "running":
+                break
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        sys.exit(f"\n{slug}: the render goes on in the app: {paths.CLI} film render-status {slug}")
+    said(last=True)
+    if j.get("id") != job["id"]:
+        sys.exit(f"{slug}: another render has started since, so how this one ended isn't known: {paths.CLI} film render-status {slug}")
+    if j.get("state") != "done":
+        sys.exit(f"{slug}: the render {'failed' if j.get('state') == 'failed' else 'stopped without finishing'}: {paths.CLI} film render-status {slug}")
 
 
 def cmd_render_status(a):
@@ -4318,7 +4389,7 @@ def cut_render(a, d):
     import cut
     only = [x.strip() for x in a.beat.split(",")] if a.beat else None
     try:
-        cut.run_queue(d, a.slug, only=only, test=getattr(a, "test", False), person=_blender_asked(a), progress=lambda m: print(m, flush=True))
+        cut.run_queue(d, a.slug, only=only, test=getattr(a, "test", False), person=a.mine if hasattr(a, "mine") else _blender_asked(a), progress=lambda m: print(m, flush=True))
         if getattr(a, "test", False) or getattr(a, "no_assemble", False):
             return
         p = hf_film(a.slug)
@@ -4346,6 +4417,11 @@ def cmd_render(a):
         sys.exit("--of names the render a GIF is made from, so it goes with --format gif")
     if getattr(a, "background", False):
         return render_in_background(a)
+    if _part(a) and _hf_known(a.slug):   # (a cut's: what an AI asks for goes to the app, as in the background, and is waited for here)
+        a.mine = _blender_asked(a)   # (asked once: the word is gone when it has been read)
+        job = None if a.mine else _hand_to_app(a)
+        if job is not None:
+            return _follow(a.slug, job) if job.get("id") else None
     mark = _rendering_marker(a.slug) if SLUG_RE.match(str(a.slug)) else None   # so the app can say a render is running
     try:
         if mark:

@@ -101,7 +101,7 @@ class Gifs(unittest.TestCase):
 sent = []
 cut.is_cut = lambda d: True
 cut.plan = lambda d: [(None, "changed", None, None)]
-projects.running = lambda root: {"port": 9, "pid": 1}
+projects.running = lambda root, unsure=False: {"port": 9, "pid": 1}
 urllib.request.urlopen = lambda q, timeout=0: (sent.append(json.loads(q.data)), contextlib.closing(__import__("io").BytesIO()))[1]
 film._hand_to_app(argparse.Namespace(slug="tour", beat=None, format="gif", resolution="360p", of="tour-v1.mp4"))
 print(json.dumps(sent))""")

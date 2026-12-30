@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## On Linux, your own delete is no longer refused now and then
+2026-12-30
+*Spliced sometimes couldn't tell that the click came from your browser, and asked you to try again.*
+
+It could happen when the browser was busy at that moment, also with other clicks only you may make. Nothing was lost, and a second try worked. Macs weren't touched by it.
+
 ## A film's screen stops waiting when your AI is done
 2026-12-30
 *If your AI went on with another film, or stopped with nothing made, the film's screen now says so.*

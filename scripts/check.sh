@@ -6,7 +6,7 @@
 #          classes at a time, tests/parallel.py), and that Spliced installs and runs: with uv, with `spliced setup`, and through npx.
 # browser  the app in a real browser: Playwright's own Chromium, headless, never yours. browser:2 is only its second part (SECTIONS in
 #          tests/smoke.py says what is in which): GitHub runs the parts at once, each on a machine of its own. The evidence is all of it.
-# mac      on a Mac with Xcode's tools: how files are written there, which folders its app opens, and the Mac app builds and
+# mac      on a Mac with Xcode's tools: how files are written there, the lock Blender is started in, which folders its app opens, and the Mac app builds and
 #          its engine runs on its own. Opens no window.
 # Needs uv, Node.js and ffmpeg. What it installs goes into a temporary folder, removed at the end; your own Spliced is left alone.
 # Any failure ends it with an error, and so does a test that was expected to fail and passed. The last lines say what passed, on which
@@ -103,6 +103,8 @@ mac() {
   [ "$(uname)" = Darwin ] || { echo "The mac part runs on a Mac" >&2; return 1; }
   step "how files are written, with a Mac's own locks and sandbox"
   python -m unittest discover tests -p test_writefile.py
+  step "what the lock Blender is started in lets a program do (Blender itself is never started)"
+  python -m unittest discover tests -p test_blenderlock.py -k Places -k Profile
   step "which folders open as projects, with the Mac app's own code"
   python -m unittest discover tests -p test_opening.py
   step "what Check for Updates says, with the Mac app's own code"

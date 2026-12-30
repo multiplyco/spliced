@@ -10,15 +10,13 @@ sys.path.insert(0, support.TOOLS)
 import person
 
 
-def blind(folder, script, names=("ps", "lsof")):
-    """A PATH where these are stand-ins that do this."""
-    d = tempfile.mkdtemp(dir=folder)
-    for n in names:
-        p = os.path.join(d, n)
-        with open(p, "w") as f:
-            f.write("#!/bin/sh\n" + script + "\n")
-        os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
-    return d + os.pathsep + os.environ["PATH"]
+def blind(folder, script):
+    """A stand-in for ps or lsof that does this."""
+    p = os.path.join(tempfile.mkdtemp(dir=folder), "standin")
+    with open(p, "w") as f:
+        f.write(f"#!/bin/sh\n{script}\n")
+    os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
+    return p
 
 
 def proc(folder, *rows):
@@ -50,13 +48,25 @@ class Whose(unittest.TestCase):
 
     def test_ps_missing_failing_or_hanging(self):
         """The connection's program is known, and who runs it isn't."""
-        empty = tempfile.mkdtemp(dir=self.tmp)
+        empty = os.path.join(self.tmp, "none")
         with mock.patch.object(person, "peer", return_value=os.getpid()), mock.patch.object(person, "WAIT", 0.3), mock.patch.object(person, "PROC", os.path.join(self.tmp, "none")):
             for name, path in (("missing", empty), ("failing", blind(self.tmp, "exit 1")), ("hanging", blind(self.tmp, "exec sleep 30"))):
                 began = time.time()
-                with mock.patch.dict(os.environ, {"PATH": path}):
+                with mock.patch.object(person, "PS", (path,)):
                     self.assertEqual((person.whose(self.click), person.clicked(self.click)), ("", False), name)
                 self.assertLess(time.time() - began, 5, name)
+
+    def test_the_path_names_no_program_that_is_asked(self):
+        """A look-alike first on the PATH is never run: what the system's own say is what counts."""
+        d, ran = tempfile.mkdtemp(dir=self.tmp), os.path.join(self.tmp, "ran")
+        for name in ("ps", "lsof"):
+            os.rename(blind(self.tmp, f"echo {name} >> '{ran}'; echo '{os.getpid()} 1 zsh'"), os.path.join(d, name))
+        want, port = person.under_ai(os.getpid()), 9
+        with mock.patch.dict(os.environ, {"PATH": d}):
+            self.assertEqual(person.under_ai(os.getpid()), want)
+            self.assertIn("ython", " ".join(map(str, person.processes()[os.getpid()])))
+            person.peer(port, port)
+        self.assertFalse(os.path.exists(ran))
 
     def test_linux_says_it_without_ps(self):
         """No ps, one that fails, one that hangs, one that says nothing: /proc tells the person's browser from an AI's."""
@@ -64,11 +74,11 @@ class Whose(unittest.TestCase):
                 (60, 1, "node", ["node", "/usr/lib/node_modules/@openai/codex/bin/codex.js"]), (61, 60, "chrome", ["/opt/chrome", "--type=x"]),
                 (70, 1, "claude", ["claude"]), (71, 70, "chrome", ["/opt/chrome"]), (80, 1, "kthread", [])]
         at = proc(self.tmp, *rows)
-        paths = {"missing": tempfile.mkdtemp(dir=self.tmp), "failing": blind(self.tmp, "exit 1"), "hanging": blind(self.tmp, "exec sleep 30"), "silent": blind(self.tmp, "exit 0"),
+        paths = {"missing": os.path.join(self.tmp, "none"), "failing": blind(self.tmp, "exit 1"), "hanging": blind(self.tmp, "exec sleep 30"), "silent": blind(self.tmp, "exit 0"),
                  "half": blind(self.tmp, 'case "$*" in *ppid*) echo "61 1 chrome"; echo "71 1 chrome"; echo "50 1 firefox";; *) exit 1;; esac')}
         with mock.patch.object(person, "WAIT", 0.3), mock.patch.object(person, "PROC", at):
             for name, path in paths.items():
-                with mock.patch.dict(os.environ, {"PATH": path}):
+                with mock.patch.object(person, "PS", (path,)):
                     for pid, want in ((50, "person"), (61, "ai"), (71, "ai"), (99, "")):
                         with self.subTest(name, pid=pid), mock.patch.object(person, "peer", return_value=pid):
                             self.assertEqual(person.whose(self.click), want)
@@ -85,7 +95,7 @@ class Whose(unittest.TestCase):
         def broken(d):
             with open(os.path.join(d, "50", "stat"), "w") as f:
                 f.write("50 (firefox")
-        with mock.patch.dict(os.environ, {"PATH": tempfile.mkdtemp(dir=self.tmp)}), mock.patch.object(person, "peer", return_value=50):
+        with mock.patch.object(person, "PS", ()), mock.patch.object(person, "peer", return_value=50):
             with mock.patch.object(person, "PROC", proc(self.tmp, *rows)):
                 self.assertEqual(person.whose(self.click), "person")
             for spoil in (whole, line, what_runs_it, stat_, broken):
@@ -97,7 +107,7 @@ class Whose(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "this machine's own /proc")
     def test_this_machine(self):
-        with mock.patch.dict(os.environ, {"PATH": ""}):
+        with mock.patch.object(person, "PS", ()):
             me = person.processes()[os.getpid()]
         self.assertEqual(me[0], os.getppid())
         self.assertIn("python", me[2])
@@ -106,7 +116,7 @@ class Whose(unittest.TestCase):
         real = os.path.exists
         with mock.patch.object(person, "WAIT", 0.3), mock.patch.object(person.os.path, "exists", lambda p: p != "/proc/net/tcp" and real(p)):
             for name, at in (("missing", os.path.join(self.tmp, "none")), ("failing", blind(self.tmp, "exit 1")), ("hanging", blind(self.tmp, "exec sleep 30"))):
-                with mock.patch.object(person.shutil, "which", return_value=at if name == "missing" else os.path.join(at.split(os.pathsep)[0], "lsof")):
+                with mock.patch.object(person, "LSOF", (at,)):
                     self.assertEqual((person.whose(self.click), person.clicked(self.click)), ("", False), name)
 
 
@@ -122,7 +132,7 @@ class OnThePage(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         with open(os.path.join(os.path.dirname(root), "log"), "w") as log:
-            p = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "PATH": blind(os.path.dirname(root), "exit 1", ("ps",)), **more}, stdout=log, stderr=log)
+            p = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "TESTS_PS": blind(os.path.dirname(root), "exit 1"), **more}, stdout=log, stderr=log)
         self.addCleanup(p.wait), self.addCleanup(p.terminate)
         base = f"http://localhost:{port}"
 

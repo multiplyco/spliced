@@ -824,6 +824,8 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
                 "by": {"via": "blender"}, **({"test": True} if test else {})}
     proxy_path(d, sid, take.get("id"))   # (the clip made of it afterwards: refused before Blender starts, and before anything is written down)
     folder = _render_folder(d, take.get("file"))
+    if locked and not person and not blenderlock._in(os.path.realpath(folder), os.path.realpath(ROOT)):   # (as blenderlock.places has it, before a folder is made there)
+        raise CutError(blenderlock.PLACE)
     try:
         os.makedirs(folder, exist_ok=True)
     except (FileExistsError, NotADirectoryError):

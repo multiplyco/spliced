@@ -13,15 +13,10 @@ import askperson, person  # noqa: E402
 # No test opens a window on anyone's screen: the question is answered by a stand-in, and it says no unless the test says otherwise.
 askperson.command = lambda *words: (["/bin/sh", "-c", os.environ.get("TESTS_DIALOG") or "echo no", "dialog", *words], lambda r: r.stdout.strip())
 
-_all = person.processes
-
-
-def _seen():
-    all_ = _all()
-    return {**all_, run: [1, "tests", ""]} if all_ else all_   # (the test run is the top: a program with nobody over it. A list that can't be read stays so)
-
-
-person.processes = _seen
+os.environ["TESTS_RUN"] = str(run)
+runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "run_on_top", "sitecustomize.py"))   # (the test run is the top)
+if os.environ.get("TESTS_PS"):   # (a stand-in for ps: person.PS)
+    person.PS = (os.environ["TESTS_PS"],)
 if os.environ.get("TESTS_NO_PROC"):   # (a machine with no /proc to list the programs from: person.PROC)
     person.PROC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-proc")
 sys.argv = sys.argv[2:]

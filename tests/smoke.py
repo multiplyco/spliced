@@ -6038,7 +6038,8 @@ def main():
         w.writeframes(b"".join(int(600 * math.sin(i / 8)).to_bytes(2, "little", signed=True) for i in range(22050 * 4)))
     log = open(os.path.join(tmp, "server.log"), "w")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
-    env["XDG_CONFIG_HOME"] = os.path.join(tmp, "config")   # the list of opened projects (projects.py): the test's own, not the person's
+    env["XDG_CONFIG_HOME"] = os.path.join(tmp, ".config")   # the list of opened projects (projects.py): the test's own, not the person's
+    env["TESTS_ACCOUNT"] = tmp   # (and their limits: run_on_top/)
     env["DO_NOT_TRACK"] = "1"   # usage analytics (analytics.py) never leave a test: the one-time ask stays away too
     env["SPLICED_PICKER"] = "false"   # the system's folder picker never opens on the screen of whoever runs this: it answers "cancelled"
     # Share feedback goes to a stand-in that keeps what it was sent (feedback.py), never to the real place

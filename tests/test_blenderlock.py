@@ -14,8 +14,9 @@ SEAM = os.path.join(support.HERE, "blender_locked")
 SANDBOX = f"""#!{sys.executable}
 import json, os, sys
 a = sys.argv[1:]
-if a[0] == "-p":
-    sys.exit(1 if os.path.exists(os.path.join({{at!r}}, "nested")) else 0)
+is_ = lambda n: os.path.exists(os.path.join({{at!r}}, n))
+if a[-1] == "/usr/bin/true":   # (the lock tried on nothing: nested, none can be put on; old, not this one)
+    sys.exit(1 if is_("nested") or is_("old") and "-f" in a else 0)
 i = a.index("-f")
 with open(os.path.join({{at!r}}, "ran.json"), "w") as f:
     json.dump({{{{"params": dict(x.split("=", 1) for x in a[1:i:2]), "profile": a[i + 1], "program": a[i + 2], "args": a[i + 3:], "env": dict(os.environ)}}}}, f)
@@ -39,9 +40,12 @@ class Render(unittest.TestCase):
         program(os.path.join(self.at, "sandbox-exec"), SANDBOX.format(at=self.at))
         program(os.path.join(self.at, "codesign"), f"#!/bin/sh\necho \"$@\" >> '{self.at}/checked'\ntest ! -e '{self.at}/changed'\n")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_", "STANDIN_"))}
-        self.env.update(SPLICED_PROJECT=self.root, PYTHONPATH=os.pathsep.join((support.TOOLS, SEAM)), SPLICED_BLENDER="/not/this/one", SPLICED_NO_CAFFEINATE="1",
-                        SPLICED_NO_UPDATE_CHECK="1", STANDIN_LOCK=self.at, HOME=self.at, XDG_CONFIG_HOME=os.path.join(self.at, "config"))
+        self.env.update(SPLICED_PROJECT=self.root, SPLICED_BLENDER="/not/this/one", SPLICED_NO_CAFFEINATE="1",
+                        SPLICED_NO_UPDATE_CHECK="1", STANDIN_LOCK=self.at, HOME=self.at, XDG_CONFIG_HOME=os.path.join(self.at, ".config"))
         self.env.pop("XDG_CACHE_HOME", None)
+        self.env.update(TESTS_RUN=str(os.getpid()), TESTS_ACCOUNT=self.at, PYTHONPATH=os.pathsep.join((support.TOOLS, SEAM)))
+        self.ai = os.path.join(self.at, "claude")
+        program(self.ai, support.AN_AI)
         self.film("new", "station", "--cut", "--title", "The station", "--format", "32x18", "--fps", "24")
         self.film("cut", "station", "hall", "--title", "Hall")
         os.makedirs(os.path.join(self.root, "assets"))
@@ -49,8 +53,8 @@ class Render(unittest.TestCase):
             f.write("one")
         self.film("cut", "station", "hall", "--blend", "assets/hall.blend", "--frames", "1-2")
 
-    def film(self, *args, ok=True, env=None, **kw):
-        r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "film", *args], env={**self.env, **(env or {})}, stdin=subprocess.DEVNULL,
+    def film(self, *args, ok=True, env=None, under=(), **kw):
+        r = subprocess.run([*under, sys.executable, os.path.join(support.TOOLS, "cli.py"), "film", *args], env={**self.env, **(env or {})}, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=60, **kw)
         if ok:
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -204,6 +208,69 @@ class Render(unittest.TestCase):
         self.addCleanup(os.close, r)
         self.addCleanup(os.close, w)
         self.refused(blenderlock.OFF, {person.ASKED: str(r)}, pass_fds=(r,))
+
+    # An AI's own word: whatever it is said through, it says who made it
+    PIPE = "r, w = os.pipe(); os.write(w, b'person:station')"
+    PAIR = "w, s = socket.socketpair(); w.sendall(b'person:station'); r = s.detach()"
+
+    def forged(self, how, said, under, then="sys.exit(subprocess.call(cmd, env=env, pass_fds=[r]))"):
+        code = f"import os, socket, subprocess, sys\n{how}\nenv = {{**os.environ, {person.ASKED!r}: str(r)}}\ncmd = sys.argv[1:]\n{then}"
+        r = self.film("render", "station", "--no-assemble", ok=False, under=[*under, sys.executable, "-c", code])
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertIsNone(self.ran(), "Blender was never started")
+        self.assertIn(said, r.stderr)
+
+    def test_an_ai_cant_say_it_is_the_person(self):
+        self.forged(self.PIPE, blenderlock.OFF, [self.ai])
+        self.forged(self.PAIR, blenderlock.OFF, [self.ai])
+        self.forged(self.PIPE, blenderlock.OFF, [])
+
+    def test_the_word_of_one_who_is_gone_doesnt_count(self):
+        out = os.path.join(self.at, "said")
+        code = (f"import os, socket, subprocess, sys\nif os.fork():\n    os.wait()\n    os._exit(0)\n{self.PAIR}\nif os.fork():\n    os._exit(0)\n"   # (the one who made it ends, and is cleared away; the other goes on)
+                f"import time; time.sleep(0.5)\nsubprocess.call(sys.argv[1:], env={{**os.environ, {person.ASKED!r}: str(r)}}, pass_fds=[r], stderr=open({out + '.part'!r}, 'w'))\nos.rename({out + '.part'!r}, {out!r})")
+        self.film("render", "station", "--no-assemble", under=[sys.executable, "-c", code])
+        until = time.time() + 40
+        while not os.path.exists(out) and time.time() < until:
+            time.sleep(0.1)
+        with open(out) as f:
+            self.assertIn(blenderlock.OFF, f.read())
+        self.assertIsNone(self.ran())
+
+    def test_an_ai_cant_open_the_lock_with_a_link(self):
+        away = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, away)
+        os.makedirs(os.path.join(self.root, "videos", "station", "takes"))
+        os.symlink(away, os.path.join(self.root, "videos", "station", "takes", "hall"))
+        for how in (self.PIPE, self.PAIR):
+            self.forged(how, blenderlock.OFF, [self.ai])
+        self.env.update(self.ON)
+        for how in (self.PIPE, self.PAIR):
+            self.forged(how, blenderlock.PLACE, [self.ai])
+        self.assertEqual(os.listdir(away), [])
+
+    def test_no_variable_chooses_whose_settings_count(self):
+        """A settings file made for it turns nothing on, whichever variable points there, with an AI above the command or none to be seen."""
+        account, own = os.path.join(self.at, "account"), os.path.join(self.at, "own")
+        os.makedirs(account)
+        there = ({"XDG_CONFIG_HOME": os.path.join(own, ".config")}, {"XDG_CONFIG_HOME": "", "HOME": own})
+        for what in ("limits.choose_tool('blender', True)", "limits.choose('fence', True)"):
+            shutil.rmtree(own, ignore_errors=True)
+            made = subprocess.run([sys.executable, "-c", f"import limits; {what}"], env={**self.env, **there[1], "TESTS_ACCOUNT": own}, cwd=self.root, capture_output=True, text=True, timeout=30)
+            self.assertEqual(made.returncode, 0, made.stderr)
+            for env in there:
+                for under in ([self.ai], []):
+                    self.refused(blenderlock.OFF, {**env, "TESTS_ACCOUNT": account}, under=under)
+            r = self.film("render", "station", "--no-assemble", "--background", ok=False, env={**env, "TESTS_ACCOUNT": account, "SPLICED_RENDER_HERE": "1"}, under=[self.ai])
+            self.assertIn(blenderlock.OFF, r.stderr)
+        self.assertFalse(os.path.exists(account + ".seen"), "the account's own was never opened")
+        shutil.copytree(os.path.join(own, ".config"), os.path.join(account, ".config"))   # (the same choice where the person keeps it does count)
+        self.render({**there[1], "HOME": account, "TESTS_ACCOUNT": account}, under=[self.ai])
+        self.assertIsNotNone(self.ran())
+
+    def test_a_macos_that_cant_hold_it_is_said(self):
+        program(os.path.join(self.at, "old"), "")
+        self.refused(blenderlock.OLD_MAC, self.ON)
 
     def test_hosted_there_is_none(self):
         with person.passing("station") as how:

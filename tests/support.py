@@ -1,5 +1,5 @@
 """Shared by the tests: where things are, and a throwaway copy of the fixture project."""
-import atexit, contextlib, hashlib, os, re, shlex, shutil, sys, tempfile
+import atexit, contextlib, hashlib, os, re, runpy, shlex, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -20,6 +20,8 @@ os.environ.setdefault("UV_PYTHON_INSTALL_DIR", os.path.join(os.environ.get("XDG_
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(os.path.join(_HOME, "Library", "Caches") if sys.platform == "darwin" else _CACHE, "ms-playwright"))
 os.environ["HOME"] = tempfile.mkdtemp(prefix="spliced-home-")
 atexit.register(shutil.rmtree, os.environ["HOME"], ignore_errors=True)
+# The real settings are closed to this process whatever a test does (run_on_top/ closes them to the ones it starts).
+runpy.run_path(os.path.join(HERE, "run_on_top", "sitecustomize.py"))["keep_out"]()
 # Usage analytics (analytics.py) never leave a test, whatever the person running them chose: test_analytics.py lifts
 # this for itself and sends to a stand-in.
 os.environ["DO_NOT_TRACK"] = "1"
@@ -71,6 +73,15 @@ def project(test):
 def as_person(script):
     """How to start one of Spliced's scripts as a person would, whoever runs the tests (asperson.py): the start of a command line."""
     return [sys.executable, os.path.join(HERE, "asperson.py"), str(os.getpid()), os.path.join(TOOLS, script)]
+
+
+def on_top(home, *more):
+    """For a test's environment: what runs the tests isn't above them, and `home` is this account's (run_on_top/). `more`: folders to go on the
+    PYTHONPATH too."""
+    return {"TESTS_RUN": str(os.getpid()), "TESTS_ACCOUNT": home, "PYTHONPATH": os.pathsep.join([os.path.join(HERE, "run_on_top"), *more])}
+
+
+AN_AI = f"#!{sys.executable}\nimport os, subprocess, sys\nsys.exit(subprocess.call(sys.argv[1:], close_fds=False))\n"   # (written as <folder>/claude, and run with a command after it)
 
 
 def at_keyboard(root, *args, answer="y", under=(), **extra):

@@ -18,6 +18,7 @@ import paths
 
 PROFILE = os.path.join(paths.TOOLS, "blender", "render.sb")
 SANDBOX, CODESIGN, GETCONF = "/usr/bin/sandbox-exec", "/usr/bin/codesign", "/usr/bin/getconf"
+TRUE = "/usr/bin/true"
 PROGRAM = os.path.join("Contents", "MacOS", "Blender")
 ID = "org.blenderfoundation.blender"
 SIGNED = (f'identifier "{ID}" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and '
@@ -32,6 +33,7 @@ MISSING = "this scene is made in Blender, which isn't on this Mac: get it from b
 UNSIGNED = ("the Blender on this Mac isn't signed by the Blender Foundation, or was changed since, so Spliced doesn't start it. "
             "The one from blender.org works")
 PLACE = "Blender can't be started safely with this folder's name or place, so it wasn't started"
+OLD_MAC = "Spliced can't keep Blender to this project on this version of macOS, so it wasn't started. A newer macOS can"
 NO_LOCK = "Blender can't be started safely from here. Open Spliced, then render again with --background, or press Export"
 
 
@@ -134,6 +136,13 @@ def places(project, take, room, person):
     return {"PROJECT": project, "TAKE": take, "ROOM": room, "TOOLS": tools}
 
 
+def _starts(cmd):
+    try:
+        return subprocess.run(cmd, env=PLAIN, stdin=subprocess.DEVNULL, capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def held(args, project, take, room, person):
     """(command, environment) that start Blender with `args` inside the lock. No, in a sentence, when it can't be."""
     app = _app(person)
@@ -143,12 +152,9 @@ def held(args, project, take, room, person):
     if not (app.isprintable() and signed(app)):
         raise No(UNSIGNED)
     lock = [SANDBOX, *(x for k, v in where.items() for x in ("-D", f"{k}={v}")), "-f", PROFILE]
-    # (a lock can't be put on inside another: an AI's own sandbox, for one)
-    try:
-        if subprocess.run([SANDBOX, "-p", "(version 1)(allow default)", "/usr/bin/true"], env=PLAIN, stdin=subprocess.DEVNULL, capture_output=True, timeout=20).returncode:
-            raise No(NO_LOCK)
-    except (OSError, subprocess.SubprocessError):
-        raise No(NO_LOCK) from None
+    # Tried first on a program that does nothing. A lock can't be put on inside another (an AI's own sandbox, for one): then a plain one fails too
+    if not _starts([SANDBOX, *(x for k, v in {**where, "BLENDER": TRUE}.items() for x in ("-D", f"{k}={v}")), "-f", PROFILE, TRUE]):
+        raise No(OLD_MAC if _starts([SANDBOX, "-p", "(version 1)(allow default)", TRUE]) else NO_LOCK)
     env = {**PLAIN, "HOME": os.path.join(where["ROOM"], "home"), "TMPDIR": os.path.join(where["ROOM"], "tmp"), "PYTHONDONTWRITEBYTECODE": "1"}
     env.update({f"BLENDER_USER_{k}": os.path.join(where["ROOM"], "blender", k.lower()) for k in ("RESOURCES", "CONFIG", "SCRIPTS", "DATAFILES", "EXTENSIONS")})
     for k, v in env.items():

@@ -19,7 +19,7 @@ pass for a person: one that cuts itself loose from what started it, or drives th
 
 Standard library only.
 """
-import contextlib, os, re, shutil, stat, subprocess, sys
+import contextlib, os, re, socket, stat, struct, subprocess, sys
 
 # what AI programs set in the commands they run. Not CLAUDE_CODE_SSE_PORT and the like: an editor's own terminal has those.
 SIGNS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_AGENT_SDK_VERSION", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID",
@@ -33,8 +33,20 @@ PROC = "/proc"
 UNTOLD = "Spliced couldn't tell that this came from your own browser on this computer, so nothing was changed. Try again, or in another browser"
 
 
+# Where the system keeps the two programs that are asked, never looked for on the PATH: whoever starts a command chooses that
+PS = ("/bin/ps", "/usr/bin/ps", "/run/current-system/sw/bin/ps")
+LSOF = ("/usr/sbin/lsof", "/usr/bin/lsof", "/run/current-system/sw/bin/lsof")
+
+
+def _run(places, *a, **kw):
+    exe = next((p for p in places if os.path.exists(p)), None)
+    if not exe:
+        raise FileNotFoundError("it isn't on this machine")
+    return subprocess.run([exe, *a], capture_output=True, text=True, timeout=WAIT, env={"LC_ALL": "C"}, **kw).stdout
+
+
 def _ps(*a):
-    return subprocess.run(["ps", *a], capture_output=True, text=True, timeout=WAIT, env={**os.environ, "LC_ALL": "C"}, check=True).stdout
+    return _run(PS, *a, check=True)
 
 
 def processes():
@@ -141,39 +153,54 @@ ASKED = "SPLICED_ASKED_FD"
 
 @contextlib.contextmanager
 def passing(slug, yes=True):
-    """For a render the person asked for: what subprocess needs to say so to the command it starts, and to nothing else that runs
-    meanwhile: subprocess.run(..., pass_fds=how["pass_fds"], env={**os.environ, **how["env"]}). The word goes through a pipe only that
-    command is given. (An AI that makes a pipe of its own gets the same render in the same lock, without the person's switch: blenderlock.py.)"""
+    """For a render the person asked for: what subprocess needs to say so to the command it starts: subprocess.run(..., pass_fds=how["pass_fds"],
+    env={**os.environ, **how["env"]}). The word goes through a socket, and the command asks the system which process made that (asked):
+    so whoever says it has to be running still when it is read. how["taken"](seconds) waits for that, for one that starts a command
+    and ends."""
     if not yes:
-        yield {"pass_fds": (), "env": {}}
+        yield {"pass_fds": (), "env": {}, "taken": lambda seconds: False}
         return
-    r, w = os.pipe()
-    try:
-        os.write(w, f"person:{slug}".encode())
-        os.close(w)
-        w = None
-        yield {"pass_fds": (r,), "env": {ASKED: str(r)}}
-    finally:
-        os.close(r)
-        if w is not None:
-            os.close(w)
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        ours.sendall(f"person:{slug}".encode())
+
+        def taken(seconds):
+            theirs.close()   # (then a command that ended without reading it is seen too)
+            ours.settimeout(seconds)
+            try:
+                return ours.recv(1) == b"1"
+            except OSError:
+                return False
+        yield {"pass_fds": (theirs.fileno(),), "env": {ASKED: str(theirs.fileno())}, "taken": taken}
+
+
+def _maker(s):
+    """The process at the other end of a socket made as a pair, as the system says it, or None."""
+    if s.family != socket.AF_UNIX or s.getpeername() or s.getsockname():   # (one with a name is somebody's service, not a pair)
+        return None
+    if hasattr(socket, "SO_PEERCRED"):   # (Linux)
+        return struct.unpack("3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
+    return s.getsockopt(0, 2) if sys.platform == "darwin" else None   # (SOL_LOCAL, LOCAL_PEERPID)
 
 
 def asked(slug):
-    """Did whoever started this command say, by `passing`, that the person asked for this film's render? It is read once, then gone."""
+    """Did the person ask for this film's render, by the word of whoever started this command (`passing`)? It counts only from a process that is
+    there and that no AI program runs, as a click does (whose). It is read once, then gone."""
     fd = os.environ.pop(ASKED, "")
     if not fd.isdecimal() or int(fd) < 3:
         return False
-    fd = int(fd)
     try:
-        if not stat.S_ISFIFO(os.fstat(fd).st_mode):
+        if not stat.S_ISSOCK(os.fstat(int(fd)).st_mode):
             return False
-        os.set_blocking(fd, False)
-        said = os.read(fd, 1000)
-        os.close(fd)
-    except OSError:
+        with socket.socket(fileno=int(fd)) as s:
+            s.setblocking(False)
+            pid = _maker(s)
+            if s.recv(1000) != f"person:{slug}".encode() or not pid or under_ai(pid) is not False:
+                return False
+            s.sendall(b"1")
+            return True
+    except (OSError, ValueError):
         return False
-    return said == f"person:{slug}".encode()
 
 
 def refusal(handler, said):
@@ -186,8 +213,7 @@ def peer(port, ours):
     try:
         if os.path.exists("/proc/net/tcp"):
             return _proc_peer(port, ours)
-        lsof = shutil.which("lsof") or "/usr/sbin/lsof"
-        out = subprocess.run([lsof, "-nP", f"-iTCP:{int(port)}", "-Fpn"], capture_output=True, text=True, timeout=WAIT).stdout
+        out = _run(LSOF, "-nP", f"-iTCP:{int(port)}", "-Fpn")
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
     pid = None

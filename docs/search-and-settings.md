@@ -70,7 +70,7 @@ Turning the first one off also stops an import's background session that was sta
 
 When you turn one on, Spliced asks you in a window of its own, outside the page. It names the limit and the project's folder, and **Keep the limit** is the button that is chosen already. Press **Turn the limit off** to go on. Closing the window, or leaving it for two minutes, keeps the limit, and Spliced then waits half a minute before it asks again. After two in a row without a yes it stops asking until you close Spliced and open it again (`spliced open --stop`, then `spliced open`, if you started it from a terminal). It asks one question at a time. Turning a switch off again asks nothing.
 
-The window needs a computer with a screen, and on Linux the program `zenity`. Without them the limits stay on, and the page says so. The app must be open in a browser on this computer, or in the Mac app: when Spliced can't tell where the click came from, nothing changes. A project's `spliced.json` can't turn a switch on. The choice is kept on this computer, for the project in the folder the page names: move or copy the project, or put another in its place later, and it starts off again there. If your settings folder is a link, the choice isn't kept and the limits stay on. If `spliced.json` asks for more, as it once could, the page says so and nothing changes. A Spliced that is hosted for a team has no switches: the limits are always on.
+The window needs a computer with a screen, and on Linux the program `zenity`. Without them the limits stay on, and the page says so. The app must be open in a browser on this computer, or in the Mac app: when Spliced can't tell where the click came from, nothing changes. A project's `spliced.json` can't turn a switch on. The choice is kept on this computer, for the project in the folder the page names: move or copy the project, or put another in its place later, and it starts off again there. If your settings folder is a link, the choice isn't kept and the limits stay on. The same goes when `XDG_CONFIG_HOME` or `HOME` names another place than your account's own `~/.config`: a choice counts only there. If `spliced.json` asks for more, as it once could, the page says so and nothing changes. A Spliced that is hosted for a team has no switches: the limits are always on.
 
 ## Connected tools
 
@@ -80,7 +80,7 @@ The window needs a computer with a screen, and on Linux the program `zenity`. Wi
 
 This page lets one app in while the limits stay on. The wider choice is under **AI models**: with **Let your AI run any program in this project** on, your AI can use every app already, so Blender shows as on and can't be switched here. Blender still runs inside its lock. Turn that limit back on and the row is what you last chose. The switch for the web changes nothing here.
 
-The choice is kept on this computer, for the project in the folder the page names. It isn't shared with a team, and nothing in the project can change it. Move or copy the project and it starts off again there. There is no such page on Linux, or in a Spliced that is hosted for a team.
+The choice is kept on this computer, for the project in the folder the page names. It isn't shared with a team, and nothing in the project can change it. It counts only in your account's own `~/.config`, as the limits do. Move or copy the project and it starts off again there. There is no such page on Linux, or in a Spliced that is hosted for a team.
 
 ## Usage analytics
 

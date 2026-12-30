@@ -3754,8 +3754,9 @@ RENDER_JOBS = os.path.join(paths.CACHE, "renders")
 _RENDER_WRAP = (f"import sys; sys.path[0] = {paths.TOOLS!r}\n"   # (Spliced's own modules, and nothing of the folder it runs in)
                 "import json, subprocess, datetime, writefile\n"
                 "log, job, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]\n"
-                "import os, person; fd = os.environ.get(person.ASKED, '')\n"   # (whose render it is, handed on: person.passing)
-                "with writefile.anew(log) as f:\n    code = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT, pass_fds=[int(fd)] if fd else [])\n"
+                "import os, person\n"   # (whose render it is, asked here and said again: whoever started this may be gone by the time the render asks)
+                "with person.passing(cmd[3], person.asked(cmd[3])) as how, writefile.anew(log) as f:\n"
+                "    code = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT, pass_fds=how['pass_fds'], env={**os.environ, **how['env']})\n"
                 "j = json.load(open(job)); j.update(exit=code, ended=datetime.datetime.now().isoformat(timespec='seconds'))\n"
                 "with writefile.writing(job) as f:\n    json.dump(j, f, indent=1)\n")   # (in one step: whoever asks meanwhile never finds it empty)
 
@@ -3997,6 +3998,7 @@ def render_in_background(a):
     with person.passing(a.slug, mine) as how:
         p = subprocess.Popen([sys.executable, "-c", _RENDER_WRAP, log, job, sys.executable, os.path.abspath(__file__), "render", *args], pass_fds=how["pass_fds"],
                              env={**os.environ, **how["env"]}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd=ROOT)
+        how["taken"](30)
     j = load_json(job) or {}
     if "exit" not in j:  # (a render that failed at once has already written how it ended)
         j["pid"] = p.pid

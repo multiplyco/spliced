@@ -13,7 +13,7 @@ class Connected(unittest.TestCase):
     def setUp(self):
         self.root = support.project(self)
         self.tmp = os.path.dirname(self.root)
-        self.store = os.path.join(self.tmp, "config", "spliced", "limits.json")
+        self.store = os.path.join(self.tmp, ".config", "spliced", "limits.json")
         self.app = os.path.join(self.tmp, "blender")   # (a stand-in that is there, and says so if anything starts it)
         with open(self.app, "w") as f:
             f.write(f"#!/bin/sh\ntouch '{self.tmp}/started'\n")
@@ -24,7 +24,7 @@ class Connected(unittest.TestCase):
 
     def env(self, **kw):
         e = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
-        return {**e, "SPLICED_PROJECT": self.root, "XDG_CONFIG_HOME": os.path.join(self.tmp, "config"), "SPLICED_BLENDER": self.app, **kw}
+        return {**e, "SPLICED_PROJECT": self.root, "XDG_CONFIG_HOME": os.path.join(self.tmp, ".config"), "SPLICED_BLENDER": self.app, **support.on_top(self.tmp), **kw}
 
     def py(self, code, **kw):
         r = subprocess.run([sys.executable, "-c", START + code, support.TOOLS], env=self.env(**kw), capture_output=True, text=True, cwd=self.root, timeout=60)

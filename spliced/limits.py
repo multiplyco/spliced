@@ -4,9 +4,11 @@
   web     it doesn't reach the web by itself
 
 Both are on for every project until the person turns one off. The choice is kept with their own settings
-(~/.config/spliced/limits.json, or under XDG_CONFIG_HOME), by the project's folder, and nothing in a project counts:
+(~/.config/spliced/limits.json), by the project's folder, and nothing in a project counts:
 a project's files may come from anybody, and an AI writes them. No command and no environment variable turns one off, and no
 request to the app does by itself: Spliced asks the person first, in a window of the system's own (ask, askperson.py).
+Whoever starts a command chooses its environment, so only the account's own place for settings counts: with XDG_CONFIG_HOME or
+HOME pointing anywhere else the limits are on, and neither place is opened (theirs).
 A file that can't be read, a project it doesn't name, another folder where that project was, and a hosted Spliced: the
 limits are on. So they are when the file isn't plainly the person's own: a link on the way to it, another owner, or a
 place inside the project (odd_place).
@@ -16,6 +18,11 @@ Spliced's own sessions (runners.py) have only the fence. A plug-in with sessions
 Standard library only.
 """
 import json, os, stat
+
+try:
+    import pwd
+except ImportError:   # (Windows)
+    pwd = None
 
 import askperson, hosted, paths, readfile, writefile
 
@@ -43,6 +50,22 @@ def folder():
     """Where the person's own settings are. A session inside the fence never writes here (runners.py)."""
     home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
     return os.path.join(home, "spliced")
+
+
+def account():
+    """This person's home as the system has it, whatever the environment says. None when it has none."""
+    try:
+        return pwd.getpwuid(os.getuid()).pw_dir
+    except KeyError:
+        return None
+
+
+def theirs():
+    """Is folder() where this account keeps its settings? Told by the two names alone: nothing is looked at in either."""
+    if pwd is None:   # (Windows)
+        return True
+    home = account()
+    return bool(home) and os.path.normpath(folder()) == os.path.normpath(os.path.join(home, ".config", "spliced"))
 
 
 def _file():
@@ -82,6 +105,8 @@ def _inside(path, root):
 
 def odd_place(root):
     """Why the file can't be taken for the person's own, or None."""
+    if not theirs():
+        return "a choice counts only in this account's own ~/.config, and XDG_CONFIG_HOME or HOME names another place"
     p = _file()
     links = _links(p)
     if links:

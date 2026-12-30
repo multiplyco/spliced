@@ -263,7 +263,6 @@ class Render(unittest.TestCase):
                     self.refused(blenderlock.OFF, {**env, "TESTS_ACCOUNT": account}, under=under)
             r = self.film("render", "station", "--no-assemble", "--background", ok=False, env={**env, "TESTS_ACCOUNT": account, "SPLICED_RENDER_HERE": "1"}, under=[self.ai])
             self.assertIn(blenderlock.OFF, r.stderr)
-        self.assertFalse(os.path.exists(account + ".seen"), "the account's own was never opened")
         shutil.copytree(os.path.join(own, ".config"), os.path.join(account, ".config"))   # (the same choice where the person keeps it does count)
         self.render({**there[1], "HOME": account, "TESTS_ACCOUNT": account}, under=[self.ai])
         self.assertIsNotNone(self.ran())

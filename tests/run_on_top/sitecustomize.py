@@ -1,12 +1,12 @@
-"""Put on a test's PYTHONPATH (support.on_top): what runs the tests doesn't count as being above them, for every command a test starts and what
+"""On the PYTHONPATH of every command a test starts (support.py sees to it). TESTS_ACCOUNT=<folder> is this account's home in place of the
+real one (limits.account), and what Spliced keeps in the real one (OURS) is closed: a test that reaches for it is stopped, leaves a line in
+REAL, and its run fails (support.py).
+
+With TESTS_RUN too (support.on_top): what runs the tests doesn't count as being above them, for every command a test starts and what
 those start. The tests may be run by an AI, and Spliced then rightly takes them for one (person.py). An AI program the test itself puts between
 (a stand-in called claude) is still found. asperson.py does the same for one script.
-
-TESTS_ACCOUNT=<folder> is this account's home in place of the real one (limits.account), and what is opened or listed under it is written
-down in <folder>.seen. What Spliced keeps in the real one (OURS) is closed: a test that
-reaches for it is stopped, leaves a line in REAL, and its run fails (support.py).
 A file of the tests, never of the package."""
-import os, sys, tempfile
+import os, runpy, sys, tempfile
 
 REAL = os.path.join(tempfile.gettempdir(), "spliced-tests-opened-the-real-settings")
 
@@ -62,14 +62,29 @@ def watch(places, seen, stop):
     sys.addaudithook(hook)
 
 
-def keep_out():
-    """What Spliced keeps for whoever runs the tests is closed to this process."""
+def home():
+    """The real home of whoever runs the tests, or ""."""
     try:
         import pwd
-        home = pwd.getpwuid(os.getuid()).pw_dir
+        return pwd.getpwuid(os.getuid()).pw_dir
     except (ImportError, KeyError):
+        return ""
+
+
+def keep_out():
+    """What Spliced keeps for whoever runs the tests is closed to this process."""
+    if home():
+        watch([os.path.join(home(), x) for x in OURS], REAL, True)
+
+
+def account(at):
+    """This account's home is `at`, for this process. Its real one is not asked for again."""
+    try:
+        import pwd
+    except ImportError:
         return
-    watch([os.path.join(home, x) for x in OURS], REAL, True)
+    from types import SimpleNamespace
+    pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=at)
 
 
 def on_top():
@@ -81,15 +96,17 @@ def on_top():
         all_ = listed()
         return {**all_, run: [1, "tests", ""]} if all_ else all_   # (the test run is the top. A list that can't be read stays so)
     person.processes = seen
-    at = os.environ.get("TESTS_ACCOUNT")
-    if at:
-        import pwd
-        from types import SimpleNamespace
-        pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=at)
-        watch([at], at + ".seen", False)
 
 
-if os.environ.get("TESTS_RUN") and not hasattr(sys, "tests_on_top"):   # (once in a process: asperson.py runs this too)
-    sys.tests_on_top = True
+if os.environ.get("TESTS_ACCOUNT") and not hasattr(sys, "tests_account"):   # (once in a process: asperson.py runs this too)
+    sys.tests_account = True
     keep_out()
+    account(os.environ["TESTS_ACCOUNT"])
+    for p in sys.path:   # (only the first one found is loaded: the Python's own, such as Homebrew's, still has its turn)
+        p = os.path.join(p, "sitecustomize.py")
+        if os.path.isfile(p) and os.path.basename(os.path.dirname(p)) not in ("run_on_top", "blender_locked"):
+            runpy.run_path(p)
+            break
+if os.environ.get("TESTS_RUN") and not hasattr(sys, "tests_on_top"):
+    sys.tests_on_top = True
     on_top()

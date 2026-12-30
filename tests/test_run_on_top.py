@@ -47,6 +47,21 @@ class Closed(unittest.TestCase):
     def test_the_rest_is_left_alone(self):
         self.assertEqual(self.ask("open('own').close(); os.listdir('.config'); os.mkdir('.config/other'); os.rename('own', '.config/own')"), "")
 
+    def test_whatever_a_test_starts_has_an_account_of_the_tests_own(self):
+        """With the environment as it is, one of the test's own, or none at all, and for what that starts in turn."""
+        say = "import sys; sys.path.insert(0, sys.argv[1]); import limits; print(limits.folder())"
+        twice = "import subprocess, sys; print(subprocess.run([sys.executable, '-c', *sys.argv[1:]], capture_output=True, text=True).stdout, end='')"
+        home = os.environ["HOME"]
+        import limits
+        self.assertEqual(limits.folder(), os.path.join(home, ".config", "spliced"))
+        for env, want in ((None, home), ({}, home), ({"PYTHONPATH": support.TOOLS, "XDG_CONFIG_HOME": self.home}, home), ({"HOME": self.home}, self.home), ({"HOME": support._HOME}, home),
+                          (support.on_top(self.home), self.home), ({"PYTHONPATH": os.pathsep.join([support.TOOLS, os.path.join(support.HERE, "blender_locked")])}, home)):
+            env = env if env is None else {"SPLICED_PROJECT": support.FIXTURE, **env}
+            for argv in ((say, support.TOOLS), (twice, say, support.TOOLS)):
+                with self.subTest(env=env and sorted(env), twice=argv[0] == twice):
+                    r = subprocess.run([sys.executable, "-c", *argv], env=env, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(r.stdout.strip(), os.path.join(want, ".config", "spliced"), r.stderr[-300:])
+
     def test_a_run_that_reached_for_them_fails(self):
         """Also when the code under test let the error pass."""
         code = ("import sys; sys.path.insert(0, sys.argv[1]); import support\n"

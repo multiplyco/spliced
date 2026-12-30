@@ -224,17 +224,26 @@ class Limits(unittest.TestCase):
         self.assertEqual(self.py(self.ALL), "True True True True", "and as it was, it counts")
 
     def test_only_the_accounts_own_settings_count(self):
-        """Whichever variable names another place, a choice kept there is none, and neither place is opened."""
+        """Whichever variable names another place, a choice kept there is none, and the person's own is kept and found in the account's."""
         self.py("limits.choose('fence', True)")
-        other, seen = os.path.join(self.tmp, "account"), os.path.join(self.tmp, "account.seen")
-        shutil.copytree(self.config, os.path.join(other, ".config"))
-        self.assertEqual(self.py(self.ALL, HOME=self.tmp, XDG_CONFIG_HOME=""), "True True True True", "the same place, by the home")
-        for kw in ({}, {"HOME": self.tmp, "XDG_CONFIG_HOME": ""}, {"XDG_CONFIG_HOME": os.path.join(other, ".config", "..", "elsewhere")}):
-            self.assertEqual(self.py(self.ALL, TESTS_ACCOUNT=other, **kw), self.ON)
-            self.assertIn("this account's own", self.py("try: limits.choose('web', True)\nexcept ValueError as e: print(e)", TESTS_ACCOUNT=other, **kw))
-        self.assertFalse(os.path.exists(seen), "the account's own was left alone")
-        self.py(self.ALL, TESTS_ACCOUNT=other, HOME=other, XDG_CONFIG_HOME="")
-        self.assertTrue(os.path.exists(seen), "and it would have been seen")
+        made = self.config   # (a whole settings folder that says yes, wherever the variables point)
+        for n, kw in enumerate(({"XDG_CONFIG_HOME": made}, {"HOME": self.tmp, "XDG_CONFIG_HOME": ""}, {"XDG_CONFIG_HOME": os.path.join(made, "..", ".config")})):
+            with self.subTest(kw=kw):
+                own = {"TESTS_ACCOUNT": os.path.join(self.tmp, f"account{n}"), **kw}
+                self.assertEqual(self.py(self.ALL, **own), self.ON)
+                self.py("limits.choose('fence', True); limits.choose_tool('blender', True)", **own)
+                self.assertEqual(self.py(self.ALL + "; print(limits.tools())", **own), "True True True True\n{'blender'}", "a switch that works")
+                self.assertEqual(os.listdir(os.path.join(own["TESTS_ACCOUNT"], ".config", "spliced")), ["limits.json"])
+                self.py("limits.choose('fence', False)", **own)
+                self.assertEqual(self.py(self.ALL, **own), self.ON)
+        self.assertEqual(self.py(self.ALL), "True True True True", "and the other place was left as it was")
+
+    def test_an_account_with_no_home_has_the_limits_on(self):
+        self.py("limits.choose('fence', True)")
+        none = "import pwd\ndef gone(uid): raise KeyError(uid)\npwd.getpwuid = gone\n"
+        self.assertEqual(self.py(none + self.ALL), self.ON)
+        self.assertIn("no home folder", self.py(none + "try: limits.choose('fence', True)\nexcept ValueError as e: print(e)"))
+        self.assertIn(f"Edit(/{os.path.realpath(self.config)}/spliced/**)", json.loads(self.py(none + "print(json.dumps(runners.kept_out()))")), "and a session still starts")
 
     def test_what_cant_be_read_or_is_hosted_keeps_the_limits_on(self):
         self.py("limits.choose('fence', True)")
@@ -270,6 +279,9 @@ class Limits(unittest.TestCase):
         self.assertEqual(set(json.loads(free[free.index("--settings") + 1])["permissions"]["deny"]) - set(deny), set())
         odd = json.loads(self.py("print(json.dumps(runners.kept_out()))", XDG_CONFIG_HOME="/a [b]*"))
         self.assertIn(r"Edit(//a \[b\]\*/spliced/**)", odd, "a folder's own name is no pattern")
+        own = f"Edit(/{os.path.realpath(self.config)}/spliced/**)"
+        self.assertIn(own, odd, "and the account's own, where the choices are, whatever the environment names")
+        self.assertIn(own, json.loads(self.py("print(json.dumps(runners.kept_out()))", XDG_CONFIG_HOME="", HOME="/elsewhere")))
 
     # ---- what a background session starts with
     def plant(self):

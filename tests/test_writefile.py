@@ -2,7 +2,7 @@
 import ast, errno, json, os, shutil, stat, subprocess, sys, tempfile, unittest
 from unittest import mock
 
-from support import FIXTURE, TOOLS, fake_npm
+from support import FIXTURE, REAL_HOME, TOOLS, fake_npm
 
 sys.path.insert(0, TOOLS)
 import writefile  # noqa: E402
@@ -232,8 +232,7 @@ class Writing(Base):
         return h, writefile.rooms()
 
     def test_rooms_are_in_the_persons_own_cache(self):
-        import pwd
-        real = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+        real = os.path.realpath(REAL_HOME)
         self.assertNotIn(os.path.realpath(writefile.rooms()), [os.path.join(real, *p, "rooms") for p in (("Library", "Caches", "Spliced"), (".cache", "spliced"))],
                          "a test never makes one in the real cache")
         h, _ = self.home()

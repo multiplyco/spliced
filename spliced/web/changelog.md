@@ -60,7 +60,7 @@ With Spliced by itself nothing changes. The docs page for plug-ins has the detai
 
 Blender now runs inside a lock on a Mac, for your renders too: it reads this project and none of your other files, saves in the scene's take, and has no web. A scene that uses a texture or another file from outside the project isn't rendered until the file is in the project or packed into the `.blend`; Spliced names the files. The Blender in your Applications folder has to be the one from blender.org.
 
-These choices, and the limits under AI models, now count only from your account's own `~/.config`. If you set `XDG_CONFIG_HOME` to another place, the limits are on there and no tool is.
+These choices, and the limits under AI models, are now always kept in your account's own `~/.config/spliced`. If you set `XDG_CONFIG_HOME`, the rest of your Spliced settings stay there, and you turn off any limit once more in Settings.
 
 ## Connected tools, in Settings
 2026-12-29

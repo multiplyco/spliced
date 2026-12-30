@@ -1,5 +1,5 @@
 """Shared by the tests: where things are, and a throwaway copy of the fixture project."""
-import atexit, contextlib, hashlib, os, re, runpy, shlex, shutil, sys, tempfile
+import atexit, contextlib, hashlib, os, re, runpy, shlex, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -20,9 +20,35 @@ os.environ.setdefault("UV_PYTHON_INSTALL_DIR", os.path.join(os.environ.get("XDG_
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(os.path.join(_HOME, "Library", "Caches") if sys.platform == "darwin" else _CACHE, "ms-playwright"))
 os.environ["HOME"] = tempfile.mkdtemp(prefix="spliced-home-")
 atexit.register(shutil.rmtree, os.environ["HOME"], ignore_errors=True)
-# The real settings are closed to this process whatever a test does (run_on_top/ closes them to the ones it starts).
-_TOP = runpy.run_path(os.path.join(HERE, "run_on_top", "sitecustomize.py"))
+# The limits are kept in the account's own home, whatever the environment says (limits.folder), so no environment a test makes would
+# keep it from the real ones. Here that home is the one above, and the real settings are closed, whatever a test does (run_on_top/).
+os.environ.pop("TESTS_ACCOUNT", None)
+_SEAM = os.path.join(HERE, "run_on_top")
+_TOP = runpy.run_path(os.path.join(_SEAM, "sitecustomize.py"))
 _TOP["keep_out"]()
+REAL_HOME = _TOP["home"]()   # (only to say that something isn't there)
+_TOP["account"](os.environ["HOME"])
+
+
+# And so it is for every command a test starts, with whatever environment: its account's home is the test's own, or the HOME it is given.
+def _with_seam(env):
+    env = {os.fsdecode(k): os.fsdecode(v) for k, v in (os.environ if env is None else env).items()}
+    home = env.get("HOME") or ""
+    env.setdefault("TESTS_ACCOUNT", home if os.path.isabs(home) and os.path.realpath(home) != os.path.realpath(_HOME) else os.environ["HOME"])
+    env["PYTHONPATH"] = os.pathsep.join([*(p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p and p != _SEAM), _SEAM])
+    return env
+
+
+_START = subprocess.Popen.__init__
+
+
+def _started(self, args, *more, **kw):
+    if len(more) > 9:
+        raise TypeError("a test names Popen's env")
+    _START(self, args, *more, **{**kw, "env": _with_seam(kw.get("env"))})
+
+
+subprocess.Popen.__init__ = _started
 
 
 def _reached():
@@ -95,7 +121,7 @@ def as_person(script):
 def on_top(home, *more):
     """For a test's environment: what runs the tests isn't above them, and `home` is this account's (run_on_top/). `more`: folders to go on the
     PYTHONPATH too."""
-    return {"TESTS_RUN": str(os.getpid()), "TESTS_ACCOUNT": home, "PYTHONPATH": os.pathsep.join([os.path.join(HERE, "run_on_top"), *more])}
+    return {"TESTS_RUN": str(os.getpid()), "TESTS_ACCOUNT": home, "PYTHONPATH": os.pathsep.join([_SEAM, *more])}
 
 
 AN_AI = f"#!{sys.executable}\nimport os, subprocess, sys\nsys.exit(subprocess.call(sys.argv[1:], close_fds=False))\n"   # (written as <folder>/claude, and run with a command after it)

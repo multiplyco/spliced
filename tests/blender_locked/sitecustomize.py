@@ -4,7 +4,7 @@ STANDIN_LOCK unset: as off a Mac, no lock and no gate. STANDIN_LOCK=<folder>: as
 (made by the test) for the only one here, and the folder's own `sandbox-exec` and `codesign` in place of macOS's."""
 import os, runpy, sys
 
-if os.environ.get("TESTS_RUN"):   # (only one sitecustomize is loaded)
+if os.environ.get("TESTS_ACCOUNT"):   # (only one sitecustomize is loaded)
     runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "run_on_top", "sitecustomize.py"))
 given = list(getattr(sys, "argv", []))
 import blenderlock  # noqa: E402  (Spliced's modules take --project out of the arguments, which the stand-in for Blender is to be given)

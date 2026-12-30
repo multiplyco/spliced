@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A film's screen stops waiting when your AI is done
+2026-12-30
+*If your AI went on with another film, or stopped with nothing made, the film's screen now says so.*
+
+It used to go on saying **Waiting for your AI to start**, also after a reload. Now, if your AI works on another film instead, a button opens that one. If nothing came, you can ask your AI again or start a new film. A film left half made says that too, instead of a spinner that never ends.
+
 ## Your AI looks at its Blender test frames
 2026-12-30
 *Before it asks for a long Blender render, your AI sees its test frames as a picture and fixes what is wrong.*

@@ -108,6 +108,19 @@ def scene_takes(d, sid, doc=None):
     return ((doc.get("scenes") or {}).get(sid) or {}).get("takes") or []
 
 
+def test_take(d, sid):
+    """The newest test of a Blender scene (`film render --test`) whose frames are here: (take, its folder, the numbers of its
+    frames), or None. A test that was stopped doesn't count."""
+    for t in reversed(scene_takes(d, sid)):
+        if t.get("test") and not t.get("partial") and t.get("kind") == "frames":
+            folder = _take_path(d, t)
+            seq = frames_in(folder)
+            nums = [k for k in range(seq["first"], seq["last"] + 1) if k not in seq["missing"]] if seq else []
+            if nums:
+                return t, folder, nums
+    return None
+
+
 def save_takes(d, doc):
     paths.to_change(os.path.join(d, TAKES))   # (one that can't be read was taken for empty: refused, never written over)
     doc["_scenes_note"] = TAKES_SCENES_NOTE
@@ -929,6 +942,7 @@ def run_queue(d, slug, only=None, test=False, progress=print):
                     sc["source"]["spf"] = take["spf"]
                     save(d, doc)
                 progress(f"{sid}: {take.get('spf', '?')} s a frame on the test frames: about {round((take.get('spf') or 0) * n / 60)} min for {n} frames")
+                progress(f"{sid}: look at them before you go on: {paths.CLI} film sheet {slug} --beat {sid}")
                 done.append((sid, "tested"))
                 continue
             use_take(d, sid, take["id"])

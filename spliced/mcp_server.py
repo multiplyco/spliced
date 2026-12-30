@@ -747,7 +747,8 @@ TOOLS = [
         "transition": {"type": "string", "description": "motion: one or more scene changes, comma-separated, the first leading (`spliced profile motion <profile>` lists them), or base"},
         "words": {"type": "string", "description": "motion: one or more word styles, comma-separated, the first leading, or base"}, "idle": {"type": ["number", "string"], "description": "motion: 0 to 1, how much held things float"},
         "about": {"type": "string", "description": "new: one line about it"}, "from_film": {"type": "string", "description": "new: a reference film's slug to start from"}})),
-    ("film_sheet", film_sheet, "A film's newest render against its plan, as one picture. With `beat`: its reference in motion and ours under it, frame by frame.",
+    ("film_sheet", film_sheet, "A film's newest render against its plan, as one picture. With `beat`: its reference in motion and ours under it, frame by frame. "
+     "A Blender scene with no render of it yet, or tested since (film_render with test), gives its test frames, and says so.",
      S({"film": FILM, "beat": {"type": "string", "description": "One beat's id"}}, ["film"])),
     ("film_render", film_render, "Render a film, or one beat of it, in the background (a render takes minutes): a Remotion film with Remotion, a HyperFrames film "
      "with the HyperFrames command line (its film.json compiled first when it changed), a cut by rendering its Blender scenes that changed (in order, "
@@ -762,7 +763,7 @@ TOOLS = [
         "quality": {"type": "string", "enum": ["draft", "looks", "delivery"], "description": "HyperFrames: draft (the default), looks, or delivery for the final"},
         "variables": {"type": "object", "description": "HyperFrames: values for the film's variables in this render"},
         "batch": {"type": "string", "description": "HyperFrames: a JSON file of variable rows in the project, one video per row (renders/<film>-batch-N/)"},
-        "test": {"type": "boolean", "description": "A cut: only the first, middle and last frame of its Blender scenes (or beat's), to time them"},
+        "test": {"type": "boolean", "description": "A cut: only the first, middle and last frame of its Blender scenes (or beat's), to look at with film_sheet and to time them"},
         "assemble": {"type": "boolean", "description": "A cut: false renders the Blender scenes that changed and stops there"}}, ["film"])),
     ("film_voice", film_voice, "A film's voice-over, read with a voice service you are connected to (ElevenLabs or another). status: every line, script against what was recorded. "
      "lines: the changed lines (or the ones named) with the provider, the exact prompt and the voice to generate each with; read the prompt as written (for ElevenLabs it starts with the "

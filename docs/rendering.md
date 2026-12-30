@@ -222,9 +222,12 @@ A scene can say how it is made: a `.blend` and its frames. `film render` then re
 ```bash
 spliced film cut station platform --blend assets/platform.blend --frames 1-192
 spliced film render station --beat platform --test      # the first, middle and last frame, and the seconds a frame
+spliced film sheet station --beat platform              # those test frames as one picture
 spliced film render station --background                # then: spliced film render-status station
 spliced film render station --no-assemble               # render the scenes that changed, and stop there
 ```
+
+Your AI looks at the test frames before it asks for hours of rendering, fixes what is wrong and tests again. `film sheet --beat` shows them while the scene has no render, or when they are newer than it, and says they are a test.
 
 The `.blend` has to be in the project, and Spliced looks again each time it renders. It has Blender run no script saved in the file by itself.
 

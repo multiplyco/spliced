@@ -66,7 +66,7 @@ class Waiting(unittest.TestCase):
     def test_a_reload_in_the_middle_doesnt_say_it_stopped(self):
         got = self.js("""film("old", 5); await began(); await go(null, "mine"); await go("mine", "old"); await wait(5); open(info()); await wait(60); say();
             await go(null, "old"); await wait(1); say();""")
-        self.assertEqual(got[0][1:3], ["Nothing has been made here", "If your AI isn't working on it, ask it again, or start a new film. If something comes, it shows here."])
+        self.assertEqual(got[0], [False, "Nothing has been made here", "Your AI went on to “OLD”. If something comes here, it shows.", ["Open OLD"]])
         self.assertEqual(got[1][:2], [True, "Your AI is working on another film"])
 
     def test_a_line_said_once_holds_while_the_film_comes_further(self):

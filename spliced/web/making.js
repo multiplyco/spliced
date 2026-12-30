@@ -98,6 +98,8 @@ function workHtml(i, at) {
 }
 function endedHtml(i, why) {
   const w = waitOf(i.slug), all = i.scenes.length ? [] : came.get(i.slug)?.films || [], to = all.find((f) => f.slug === w?.to), some = to ? [to] : all;
+  const on = !i.scenes.length && w?.over && !w.done && !to && came.get(i.slug)?.titles.get(w.to);   // (last heard of there, and nothing since: a reload in the middle)
+  if (on) return block("Nothing has been made here", `${SP.Ai} went on to “${on}”. If something comes here, it shows.`, [open({ slug: w.to, title: on })]);
   if (some.length) return block("Nothing was made under this name", to ? `${SP.Ai} ${to.fresh && w.done ? "made" : "worked on"} “${to.title}” instead.`
     : `${SP.Ai} may have ${some.every((f) => f.fresh) ? "made" : "worked on"} ${some.length > 1 ? "one of these" : "this one"} instead:`, some.map(open));
   if (!i.scenes.length && came.get(i.slug)?.old !== false) return block(i.stage === "waiting" ? "Nothing has been made here" : "The film isn't finished", `Your other films couldn't be read just now. If ${SP.ai} made it under another name, it is in Studio.`,

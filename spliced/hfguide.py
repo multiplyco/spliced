@@ -362,9 +362,21 @@ render read, so a scene whose .blend and links haven't changed is never rendered
 GPU: Spliced picks it for the render's process only (Metal on a Mac, else OptiX, CUDA, HIP or oneAPI). Blender
 started inside an agent's sandbox finds no GPU and crawls; `film render --background` hands the render to the app
 when it is open, and the log names the device.
-Budget: time it before promising it. Test frames first: the first, middle and last frame, with seconds per frame:
+Test first, and look: the first, middle and last frame, as a picture, with the seconds a frame takes:
   spliced film render <film> --beat platform --test
-Then frames x seconds a frame is the render (192 x 17 s is about 55 min). Keep a scene under about 25 s a frame;
+  spliced film sheet <film> --beat platform                (test frames until the scene is rendered, and it says so)
+Fix the worst thing you see, with a copy of the .blend kept beside it, and test the same frames again.
+Keep the earlier version if the new one isn't clearly better. Tests cost time too: stop when what is left to fix isn't
+worth another round.
+The picture (the brief and the film's profile come first; this is for what they leave open): block the scene in plain
+grey with the real camera, scale and main light, and test that before any detail. Look at the frames small: what does
+the eye land on, and is it the subject? If something competes, move or dim it before you add anything. Metal and glass
+show what they reflect: give them something bright and something dark, even out of frame. Bevel edges, give thin things
+thickness. A glowing object has to light what is near it. Use the least haze that separates near from far. The three
+test frames can miss the hardest moment (a contact, a close pass): test that with a short --frames around it, then set
+the range back (those test frames are then said to be from before a change, which is expected).
+Budget: frames x seconds a frame is the render (192 x 17 s is about 55 min), so time it before promising it. Set the
+samples yourself: a new Cycles scene renders up to 4096 samples a pixel. Keep a scene under about 25 s a frame;
 cut samples, use denoising, and turn off what the camera never sees before asking for hours.
 The queue: `spliced film render <film> --background` renders every changed Blender scene in the cut's order, keeps
 the Mac awake, and puts the film together. Studio shows each scene filling in, frames and time left. A render that

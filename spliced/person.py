@@ -176,7 +176,11 @@ def _proc_peer(port, ours):
     for pid in filter(str.isdigit, os.listdir("/proc")):
         try:
             for fd in os.listdir(f"/proc/{pid}/fd"):
-                if os.readlink(f"/proc/{pid}/fd/{fd}") == f"socket:[{inode}]":
+                try:
+                    at = os.readlink(f"/proc/{pid}/fd/{fd}")
+                except FileNotFoundError:   # (closed since the list was read: that one file isn't the connection, the others may be)
+                    continue
+                if at == f"socket:[{inode}]":
                     return int(pid)
         except OSError:
             continue

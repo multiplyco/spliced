@@ -1,5 +1,5 @@
 """Whose request it is (spliced/person.py): what can't be told is never the person."""
-import json, os, socket, stat, subprocess, sys, tempfile, time, unittest
+import errno, json, os, socket, stat, subprocess, sys, tempfile, time, unittest
 import urllib.error, urllib.request
 from types import SimpleNamespace
 from unittest import mock
@@ -94,6 +94,48 @@ class Whose(unittest.TestCase):
                 self.addCleanup(os.chmod, d, 0o700)
                 with self.subTest(spoil.__name__), mock.patch.object(person, "PROC", d):
                     self.assertEqual((person.whose(self.click), person.clicked(self.click)), ("", False))
+
+    def test_a_file_closed_during_the_look_hides_no_browser(self):
+        """Linux: whose open file the connection is. One that is gone is passed over; whatever else goes wrong, nobody is found."""
+        d = proc(self.tmp, (1, 0, "init", ["/sbin/init"]), (50, 1, "firefox", ["/usr/lib/firefox/firefox"]), (60, 1, "claude", ["claude"]), (61, 60, "chrome", ["/opt/chrome"]))
+        os.mkdir(os.path.join(d, "net"))
+        with open(os.path.join(d, "net", "tcp"), "w") as f:
+            f.write("  sl  local_address rem_address\n   0: 0100007F:0002 0100007F:0001 01 0:0 0:0 0 1000 0 777 1\n")
+        for pid in (1, 50, 60, 61):
+            os.mkdir(os.path.join(d, str(pid), "fd"))
+            os.symlink("/dev/null", os.path.join(d, str(pid), "fd", "0"))
+        at = lambda p: d + p[len("/proc"):] if str(p).startswith("/proc") else p
+        listdir, readlink = os.listdir, os.readlink
+
+        def look(pid, went=None, folder=None):
+            """Whose click it is when `pid` has the connection and its file 3, listed before it, answers so (or its whole folder does)."""
+            def names(p):
+                if folder and p == f"/proc/{pid}/fd":
+                    raise folder
+                return sorted(listdir(at(p)) + (["3"] if went and p == f"/proc/{pid}/fd" else []))
+            def link(p):
+                if went and p == f"/proc/{pid}/fd/3":
+                    if isinstance(went, str):
+                        return went
+                    raise went
+                return readlink(at(p))
+            mine = os.path.join(d, str(pid), "fd", "7")
+            os.symlink("socket:[777]", mine)
+            try:
+                with mock.patch.object(person, "open", lambda p, *a, **k: open(at(p), *a, **k), create=True), mock.patch.object(person.os, "listdir", names), \
+                        mock.patch.object(person.os, "readlink", link), mock.patch.object(person, "peer", person._proc_peer), \
+                        mock.patch.object(person, "PROC", d), mock.patch.dict(os.environ, {"PATH": ""}):
+                    return person.whose(self.click)
+            finally:
+                os.remove(mine)
+        gone = FileNotFoundError(errno.ENOENT, "gone")
+        self.assertEqual((look(50), look(61)), ("person", "ai"))
+        self.assertEqual((look(50, gone), look(61, gone)), ("person", "ai"), "one file closed meanwhile")
+        self.assertEqual(look(50, "/somewhere/else (deleted)"), "person", "another file of its own")
+        for e in (errno.EACCES, errno.EPERM, errno.ESRCH, errno.EIO, errno.EINVAL, errno.ELOOP, errno.ENOTDIR):
+            self.assertEqual(look(50, OSError(e, "no")), "", errno.errorcode[e])
+        for e in (errno.ENOENT, errno.EACCES, errno.ESRCH):
+            self.assertEqual(look(50, folder=OSError(e, "no")), "", "its whole folder: " + errno.errorcode[e])
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "this machine's own /proc")
     def test_this_machine(self):

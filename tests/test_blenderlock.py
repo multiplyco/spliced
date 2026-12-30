@@ -183,6 +183,8 @@ class Render(unittest.TestCase):
         self.assertEqual((self.job()["exit"], self.args()[self.args().index("--beat"):]), (0, ["--beat", "hall", "--test"]))
         self.assertEqual(self.ran()["params"]["PROJECT"], self.root, "in the same lock")
         self.assertFalse(os.path.isdir(os.path.join(self.root, "videos", "station", "renders")), "and no film is put together")
+        seen = subprocess.run([sys.executable, "-c", "import cut, film; print(bool(cut.test_take(film._hf_known('station'), 'hall')))"], env=self.env, cwd=self.root, capture_output=True, text=True, timeout=30)
+        self.assertEqual(seen.stdout.strip(), "True", "and `film sheet` has them to show: " + seen.stderr[-300:])
         os.remove(os.path.join(self.at, "ran.json"))
         r = self.film("render", "station", "--no-assemble", "--note", "--a try", env=self.ON, under=[self.ai])
         self.assertIn("now in the cut", r.stdout)

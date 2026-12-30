@@ -112,11 +112,11 @@ def words(m):
             + (f"Stands still {say(m['stills'])}." if m["stills"] else "Never stands still."))
 
 
-def sheet(frames, labels):
-    """The frames in order, left to right and down, each with its label: a wide film four across, others six."""
+def sheet(frames, labels, few=False):
+    """The frames in order, left to right and down, each with its label: a wide film four across, others six. `few`: three across, larger."""
     from PIL import Image, ImageDraw
     wide = frames[0].width > frames[0].height * 1.2
-    fw, cols = (480, 4) if wide else (316, 6)
+    fw, cols = ((640, 3) if wide else (420, 3)) if few else (480, 4) if wide else (316, 6)
     fh = round(fw * frames[0].height / frames[0].width)
     cols, f = min(cols, len(frames)), font(20)
     rows = math.ceil(len(frames) / cols)

@@ -102,13 +102,14 @@ class Waiting(unittest.TestCase):
         self.assertEqual(got[0][1:3], ["Nothing was made under this name", "Your AI worked on “OLD” instead."])
 
     def test_without_the_list_of_films_it_still_ends(self):
-        for net in ("fails", "hangs"):
+        """A list that is only slow isn't read yet; one that failed couldn't be. Neither sentence changes while it is asked for again."""
+        for net, why in (("fails", "couldn't be read just now"), ("hangs", "aren't read yet")):
             for reload in ("", "open(info());"):
                 with self.subTest(net=net, reload=reload):
                     got = self.js(f"""await began(); await go(null, "mine"); await wait(5); await go("mine", "new"); await wait(9); net = "{net}"; await go("new", null); {reload}
-                        await wait(5); say(); let spun = 0; for (let i = 0; i < 600; i++) {{ await wait(1); spun += says()[0]; }} out.push(spun);
+                        await wait(5); say(); const first = JSON.stringify(says()); let other = 0; for (let i = 0; i < 600; i++) {{ clock += 1000; timers.forEach((f) => f()); other += JSON.stringify(says()) !== first; await new Promise(setImmediate); other += JSON.stringify(says()) !== first; }} out.push(other);
                         film("new"); net = "ok"; await wait(20); say();""")
-                    self.assertEqual(got[0], [False, "Nothing has been made here", "Your other films couldn't be read just now. If your AI made it under another name, it is in Studio.", ["Go to Studio"]])
+                    self.assertEqual(got[0], [False, "Nothing has been made here", f"Your other films {why}. If your AI made it under another name, it is in Studio.", ["Go to Studio"]])
                     self.assertEqual(got[1:], [0, [False, "Nothing was made under this name", "Your AI made “NEW” instead.", ["Open NEW"]]])
 
     def test_the_film_waited_for_is_never_the_one_offered(self):

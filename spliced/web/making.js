@@ -48,21 +48,21 @@ async function begin(slug) {
 async function look(slug) {
   const was = came.get(slug), ago = Date.now() - (was?.at || 0);
   if (was && ago < (was.asking ? 15000 : was.failed ? 1000 : 4000)) return;
-  const mine = { films: [], titles: new Map(), old: true, ...was, at: Date.now(), asking: true, failed: false };
+  const mine = { films: [], titles: new Map(), old: true, ...was, at: Date.now(), asking: true };   // (failed stays until a list comes: asking again doesn't change what is said)
   came.set(slug, mine);
   const late = new AbortController(), t = setTimeout(() => late.abort(), 15000);
   try {
     const all = await films(late.signal), w = waitOf(slug), first = (f) => (f.slug === w?.to ? 2 : f.fresh ? 1 : 0);
     mine.films = !w?.had ? [] : all.map((f) => ({ slug: f.slug, title: f.title, changed: f.changed || 0, fresh: !w.had.includes(f.slug) }))
       .filter((f) => f.slug !== slug && (f.fresh || f.changed > w.mark)).sort((a, b) => first(b) - first(a) || b.changed - a.changed).slice(0, 3);
-    mine.titles = titles(all); mine.old = false;
+    mine.titles = titles(all); mine.old = mine.failed = false;
   } catch { mine.failed = true; /* asked again in a moment */ } finally { clearTimeout(t); mine.asking = false; }
   if (came.get(slug) !== mine) return;   // (its AI has ended since: that list is from before)
   if (!mine.old) held.delete(slug);
   paintAll();
 }
 // the AI has ended: what it made is in a list read from now on, and nothing is said of it before that
-function lookAgain(slug) { held.delete(slug); came.set(slug, { films: [], titles: new Map(), ...came.get(slug), at: 0, asking: false, old: true }); }
+function lookAgain(slug) { held.delete(slug); came.set(slug, { films: [], titles: new Map(), ...came.get(slug), at: 0, asking: false, failed: false, old: true }); }
 /** Is what to say still waiting for the list of films? Only for a few seconds: without one it is said all the same. */
 function listing(slug) {
   if (came.get(slug)?.old === false) return false;
@@ -102,7 +102,7 @@ function endedHtml(i, why) {
   if (on) return block("Nothing has been made here", `${SP.Ai} went on to “${on}”. If something comes here, it shows.`, [open({ slug: w.to, title: on })]);
   if (some.length) return block("Nothing was made under this name", to ? `${SP.Ai} ${to.fresh && w.done ? "made" : "worked on"} “${to.title}” instead.`
     : `${SP.Ai} may have ${some.every((f) => f.fresh) ? "made" : "worked on"} ${some.length > 1 ? "one of these" : "this one"} instead:`, some.map(open));
-  if (!i.scenes.length && came.get(i.slug)?.old !== false) return block(i.stage === "waiting" ? "Nothing has been made here" : "The film isn't finished", `Your other films couldn't be read just now. If ${SP.ai} made it under another name, it is in Studio.`,
+  if (!i.scenes.length && came.get(i.slug)?.old !== false) return block(i.stage === "waiting" ? "Nothing has been made here" : "The film isn't finished", `Your other films ${came.get(i.slug)?.failed ? "couldn't be read just now" : "aren't read yet"}. If ${SP.ai} made it under another name, it is in Studio.`,
     [button("studio", "Go to Studio", "See every film in this project")]);
   if (i.stage === "waiting") return block("Nothing has been made here", `${why === "stopped" ? `${SP.Ai} has stopped. Ask it again` : `If ${SP.ai} isn't working on it, ask it again`}, or start a new film. If something comes, it shows here.`,
     [button("new", "New film", "Start a new film"), button("studio", "Go to Studio", "See every film in this project")]);

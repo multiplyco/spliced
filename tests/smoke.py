@@ -246,6 +246,8 @@ def a_film_made_under_another_name(browser, tmp, env):
         check("made under another name, the tab stops waiting and leads to it", now["at"] == "#/studio/summer-teaser" and leads(now) and len(now["to"]) == 1 and not now["spins"] and not now["chip"], str(now))
         if "--shots" in sys.argv:
             page.screenshot(path=os.path.join(sys.argv[sys.argv.index("--shots") + 1], "made-under-another-name.png"))
+        why = "() => document.querySelector('.mk-screen .mk span')?.textContent || ''"
+        check("and says what its AI did", page.evaluate(why) == "Your AI made “Summer launch” instead.", page.evaluate(why))
         page.reload()
         page.wait_for_selector(".mk-screen .mk")
         now = settle(leads)
@@ -279,6 +281,23 @@ def a_film_made_under_another_name(browser, tmp, env):
         page.evaluate("() => { SP.film.status('not-there-yet', 'Reading the website') }")
         now = settle(lambda s: s["spins"], 5)
         check("an AI at work on a film with no name here yet is still waited for", now["said"] == "Your AI is making the film" and now["spins"], str(now))
+        page.evaluate("() => { SP.film.status('not-there-yet', '') }")
+
+        # begun, and left while no page was open to hear that its AI stopped: opened again (a reload) long after its files changed
+        for name, scenes in (("begun", False), ("half-made", True)):
+            subprocess.run([sys.executable, "-c", """import os, sys, time, film, hfkit
+d = os.path.join(film.VIDEOS_DIR, sys.argv[1]); os.makedirs(d)
+if sys.argv[2] == "True": hfkit.write(d, {}, fmt="1280x720")
+for at, _, names in os.walk(d, topdown=False):
+    for x in [*names, "."]: os.utime(os.path.join(at, x), (time.time() - 600,) * 2)""", name, str(scenes)], env={**env, "PYTHONPATH": support.TOOLS}, check=True, timeout=60)
+            page.evaluate("n => { location.hash = '#/studio/' + n }", name)
+            page.wait_for_selector(".mk[data-slug='%s']" % name)
+            page.reload()
+            page.wait_for_selector(".mk[data-slug='%s']" % name)
+            page.evaluate("() => { Making.patience = 500 }")
+            box = "() => { const el = document.querySelector('.mk'); return [el?.querySelector('b')?.textContent, !!el?.querySelector('.mk-spin')]; }"
+            soon(page, lambda: page.evaluate(box)[1] is False, 10)
+            check(f"a film {'with its scenes only planned' if scenes else 'only begun'}, left alone for minutes, says so after a reload", page.evaluate(box) == ["Nothing has changed for a few minutes", False], str(page.evaluate(box)))
         check("a tab that waited in vain: nothing fails in the page", not errors, str(errors[:3]))
     finally:
         page.context.close(); server.terminate(); server.wait(timeout=10); log.close()

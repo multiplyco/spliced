@@ -92,7 +92,7 @@ A person's own files are never affected: uploads, a voice-over they recorded (`v
 
 ## A film being made
 
-Opening a film with nothing to play shows how far it has come, read from its files (`GET /api/productions/<slug>/making`: `{stage, n, m, scenes}`, `stage` being `waiting`, `planning`, `building`, `rendering` or `ready`). Before the film has scenes, the right column's tabs are drawn with `film = {making: true, slug, title, engine, stage, scenes: [{n, id, title, built}]}` and are not drawn again as it changes; the `sp:film-making` event carries the new one. Once it has scenes the film screen takes over and the tabs get the usual `film`.
+Opening a film with nothing to play shows how far it has come, read from its files (`GET /api/productions/<slug>/making`: `{stage, n, m, scenes, changed}`, `stage` being `waiting`, `planning`, `building`, `rendering` or `ready`). Before the film has scenes, the right column's tabs are drawn with `film = {making: true, slug, title, engine, stage, scenes: [{n, id, title, built}]}` and are not drawn again as it changes; the `sp:film-making` event carries the new one. Once it has scenes the film screen takes over and the tabs get the usual `film`.
 
 ## The Export sheet
 

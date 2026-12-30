@@ -50,8 +50,26 @@ class Connected(unittest.TestCase):
         self.assertEqual(self.py(ON), "True")
         self.py("limits.choose('web', False)")
         self.assertEqual(self.py(ON), "True")
-        self.py("limits.choose('fence', True); connected.choose('blender', False)")
-        self.assertEqual(self.py(ON + "\nprint(limits.lifted('fence'))"), "False\nTrue", "and any program turns on no tool")
+
+    def test_with_any_program_allowed_every_tool_is_and_the_choice_rests(self):
+        row = "print(json.dumps(connected.status()['tools'][0]))"
+        self.py("limits.choose('web', True)")
+        r = json.loads(self.py(row))
+        self.assertEqual((r["on"], "included" in r, self.py(ON)), (False, False, "False"), "the web alone lets no program run")
+        for chosen in (False, True):
+            self.py(f"connected.choose('blender', {chosen})")
+            self.py("limits.choose('fence', True)")
+            r = json.loads(self.py(row))
+            self.assertEqual((r["on"], r["what"], self.py(ON)), (True, r["included"], "True"))
+            self.assertIn("any program", r["included"])
+            for yes in ("True", "False"):
+                self.assertIn("any program", self.py(SAID.format(f"connected.choose('blender', {yes})")))
+            for gone in ("missing", "unsigned"):
+                r = json.loads(self.py(f"blenderlock.look = lambda: '{gone}'\n" + row))
+                self.assertEqual((r["installed"], "included" in r), (False, False), "Get it, as before")
+            self.py("limits.choose('fence', False)")
+            r = json.loads(self.py(row))
+            self.assertEqual((r["on"], "included" in r, self.py(ON)), (chosen, False, str(chosen)), "what they chose is as it was")
 
     def test_nothing_in_the_project_or_the_environment_counts(self):
         p = os.path.join(self.root, "spliced.json")

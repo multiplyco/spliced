@@ -78,6 +78,8 @@ The window needs a computer with a screen, and on Linux the program `zenity`. Wi
 
 **On**, your AI can render the Blender scenes of this project's films. Blender then sees this project only, and has no web ([Scenes rendered in Blender](rendering.md#scenes-rendered-in-blender)). **Off**, your AI is told so and carries on without it. Your own **Export** works either way.
 
+This page lets one app in while the limits stay on. The wider choice is under **AI models**: with **Let your AI run any program in this project** on, your AI can use every app already, so Blender shows as on and can't be switched here. Blender still runs inside its lock. Turn that limit back on and the row is what you last chose. The switch for the web changes nothing here.
+
 The choice is kept on this computer, for the project in the folder the page names. It isn't shared with a team, and nothing in the project can change it. Move or copy the project and it starts off again there. There is no such page on Linux, or in a Spliced that is hosted for a team.
 
 ## Usage analytics

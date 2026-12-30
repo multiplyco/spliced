@@ -6,6 +6,9 @@ write it, it isn't synced, and nothing in a project, no command and no environme
 read, another folder where that project was, and a hosted Spliced: off.
 
 blenderlock.may() asks on("blender") before an AI's render of a Blender scene; the person's own render doesn't need it.
+
+Where the person let their AI run any program (limits.py, "fence"), every tool is on and its switch rests: a switch that said "off"
+would be untrue. What they chose here is kept as it was, and counts again when that limit is back. The web's limit changes nothing here.
 Standard library only.
 """
 import os, sys
@@ -20,6 +23,9 @@ TOOLS = {
 }
 
 
+INCLUDED = "Your AI may run any program in this project, so it can use {}."   # what the row says then, and why its switch can't be turned
+
+
 def offered():
     """Are there switches here? On a person's own Mac only."""
     return sys.platform == "darwin" and not hosted.on()
@@ -32,8 +38,8 @@ def state(tool):
 
 
 def on(tool, root=None):
-    """Did the person turn this tool on for this project? Anything that can't be told is no."""
-    return tool in TOOLS and offered() and tool in limits.tools(root)
+    """May the person's AI use this tool in this project: did they turn it on, or let it run any program? Anything that can't be told is no."""
+    return tool in TOOLS and offered() and (limits.lifted("fence", root) or tool in limits.tools(root))
 
 
 def choose(tool, yes):
@@ -43,14 +49,23 @@ def choose(tool, yes):
         raise ValueError(f"tool: {' or '.join(TOOLS)}, and on: true or false")
     if not offered():
         raise ValueError("Connected tools are for Spliced on your own Mac")
+    if limits.lifted("fence"):
+        raise ValueError(INCLUDED.format(TOOLS[tool]["name"]) + " The limit is in Settings, AI models")
     is_ = state(tool) if yes else "ok"
     if is_ != "ok":
         raise ValueError(f"{TOOLS[tool]['name']} isn't on this Mac. Get it first, then turn it on" if is_ == "missing" else TOOLS[tool][is_])
     limits.choose_tool(tool, yes)
 
 
+def _row(k, t, is_, free):
+    said = INCLUDED.format(t["name"]) if free and is_ == "ok" else ""
+    return {"id": k, "name": t["name"], "logo": t["logo"], "get": t["get"], "installed": is_ == "ok", "on": on(k), "what": said or t["what" if is_ == "ok" else is_], **({"included": said} if said else {})}
+
+
 def status():
-    """What the page shows: a row a tool, and the folder the choice is for. No rows where there are no switches."""
-    rows = [{"id": k, "name": t["name"], "logo": t["logo"], "get": t["get"], "installed": is_ == "ok", "on": on(k), "what": t["what"] if is_ == "ok" else t[is_]}
-            for k, t in TOOLS.items() for is_ in [state(k)]] if offered() else []
-    return {"tools": rows, "folder": limits.shown(os.path.realpath(paths.ROOT)) if rows else ""}
+    """What the page shows: a row a tool (`included`: on because the AI may run any program, so not to be switched), the folder the choice
+    is for, and whether Settings, AI models has the wider choice. No rows where there are no switches."""
+    if not offered():
+        return {"tools": [], "folder": "", "wider": False}
+    free = limits.lifted("fence")
+    return {"tools": [_row(k, t, state(k), free) for k, t in TOOLS.items()], "folder": limits.shown(os.path.realpath(paths.ROOT)), "wider": "fence" in limits.followed()}

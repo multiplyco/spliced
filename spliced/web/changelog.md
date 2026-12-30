@@ -56,7 +56,7 @@ With Spliced by itself nothing changes. The docs page for plug-ins has the detai
 2026-12-29
 *On a Mac, your AI renders Blender scenes only when you have turned Blender on, and Blender sees only your project.*
 
-**Settings**, **Connected tools** has a switch for Blender, off until you turn it on, for one project at a time. If your AI rendered Blender scenes before, it stops once and tells you where the switch is. Your own **Export** works without it.
+**Settings**, **Connected tools** has a switch for Blender, off until you turn it on, for one project at a time. If your AI rendered Blender scenes before, it stops once and tells you where the switch is. Your own **Export** works without it. If you let your AI run any program in a project, it can use Blender there too, and the row says so.
 
 Blender now runs inside a lock on a Mac, for your renders too: it reads this project and none of your other files, saves in the scene's take, and has no web. A scene that uses a texture or another file from outside the project isn't rendered until the file is in the project or packed into the `.blend`; Spliced names the files. The Blender in your Applications folder has to be the one from blender.org.
 

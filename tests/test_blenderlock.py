@@ -83,6 +83,24 @@ class Render(unittest.TestCase):
         self.assertIn("hall: take t1, 2 frames", self.render(self.ON).stdout)
         self.assertNotIn("Blender is off", self.render().stdout, "and with nothing left to render nobody asks")
 
+    def limit(self, name, off):
+        """The person's own limits, as Settings, AI models keeps them."""
+        r = subprocess.run([sys.executable, "-c", f"import limits; limits.choose({name!r}, {off})"], env=self.env, cwd=self.root, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_an_ai_that_may_run_any_program_needs_no_switch_and_has_the_same_lock(self):
+        self.limit("web", True)
+        self.refused(blenderlock.OFF)
+        self.limit("fence", True)
+        self.render()
+        ran = self.ran()
+        self.assertEqual((ran["profile"], ran["params"]["PROJECT"], "--closed" in ran["args"]), (blenderlock.PROFILE, self.root, True))
+        os.remove(os.path.join(self.at, "ran.json"))
+        with open(os.path.join(self.root, "assets", "hall.blend"), "a") as f:
+            f.write("more")
+        self.limit("fence", False)
+        self.refused(blenderlock.OFF)
+
     def test_the_lock_it_is_started_in(self):
         self.render(self.ON)
         ran, take = self.ran(), os.path.join(self.root, "videos", "station", "takes", "hall", "t1")

@@ -16,6 +16,7 @@ if at:
     blenderlock.SANDBOX, blenderlock.CODESIGN = os.path.join(at, "sandbox-exec"), os.path.join(at, "codesign")
     blenderlock.cache = lambda: os.path.join(at, "gpu")
     blenderlock.spelled = os.path.realpath
+    import connected
+    connected.offered = lambda: True
     if os.environ.get("STANDIN_SWITCH"):   # (the person's own switch, which test_connected.py tries for real)
-        import connected
         connected.on = lambda tool, root=None: os.environ["STANDIN_SWITCH"] == tool

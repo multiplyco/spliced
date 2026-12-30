@@ -809,7 +809,7 @@ def connected_tools(browser, tmp, env):
             if refuse:
                 return route.fulfill(status=403, json={"error": refuse[0]})
             now["on"] = sent[-1]["on"]
-        route.fulfill(json={"tools": [now] if now else [], "folder": "~/films/acme"})
+        route.fulfill(json={"tools": [now] if now else [], "folder": "~/films/acme", "wider": True})
     page.route("**/api/connected-tools", answer)
 
     def again(ready, state="visible"):
@@ -849,7 +849,20 @@ def connected_tools(browser, tmp, env):
             wide = page.evaluate("() => [...document.querySelectorAll('.set-tools *')].filter((e) => e.getBoundingClientRect().right > document.querySelector('.set-tools').getBoundingClientRect().right + 1).length")
             check(f"nothing is wider than its card at {width}", wide == 0, str(wide))
         page.set_viewport_size({"width": 1100, "height": 800})
-        now["installed"] = False
+        why = "Your AI may run any program in this project, so it can use Blender."
+        now.update(on=True, included=why, what=why)
+        page.evaluate("() => document.dispatchEvent(new CustomEvent('sp:limits'))")   # (the limit was turned off on this same page)
+        page.wait_for_selector('[data-tool=blender][aria-disabled="true"]', timeout=5000)
+        before = len(sent)
+        page.focus("[data-tool=blender]")
+        page.keyboard.press("Space")
+        page.wait_for_function("(w) => [...document.querySelectorAll('body *')].filter((e) => !e.children.length && e.textContent === w).length > 1", arg=why, timeout=5000)
+        check("with any program allowed the tool shows as on, says why, and can't be switched",
+              page.evaluate(state)[0] == "true" and page.inner_text("#tool-blender") == why and len(sent) == before)
+        lead = page.locator('.set-main > [data-sec="tools"] .set-lead')
+        check("and the page says where the wider choice is", "AI models, What your AI may do" in lead.inner_text() and lead.locator("a").get_attribute("href") == "#/settings?sec=ai-models", lead.inner_text())
+        del now["included"]
+        now.update(on=False, installed=False, what="Not here")
         again('.set-tools a[href="https://www.blender.org/download/"]')
         check("with the app not here: Get it, to its own page, and no switch", page.inner_text(".set-tools a") == "Get it" and page.locator("[data-tool]").count() == 0)
         now.clear()

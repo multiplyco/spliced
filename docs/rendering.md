@@ -228,7 +228,7 @@ spliced film render station --no-assemble               # render the scenes that
 
 The `.blend` has to be in the project, and Spliced looks again each time it renders. It has Blender run no script saved in the file by itself.
 
-**On a Mac, your AI needs your yes.** It can render a film's Blender scenes only when Blender is on for the project in **Settings**, **Connected tools** ([Settings](search-and-settings.md#connected-tools)). Your own **Export** works without it, and so does `spliced film render` at your own keyboard.
+**On a Mac, your AI needs your yes.** It can render a film's Blender scenes only when Blender is on for the project in **Settings**, **Connected tools** ([Settings](search-and-settings.md#connected-tools)), or when you let it run any program there. Your own **Export** works without it, and so does `spliced film render` at your own keyboard.
 
 **On a Mac, Blender runs inside a lock**, whoever asked for the render. It can read this project, and none of your other files in your home folder, on other disks or in temporary folders. It can save in the scene's take, and has no web. So a texture or a linked `.blend` that is somewhere else has to come into the project, or be packed into the file (in Blender: **File**, **External Data**, **Pack Resources**). Spliced names the files, and renders nothing until they are there. The lock takes the Blender from blender.org, in your Applications folder; Spliced checks each time that it is signed by the Blender Foundation. On Linux there is no switch and no lock, and Blender renders as it did.
 

@@ -191,6 +191,99 @@ CLICKED_SCENE = """<template><div data-composition-id="one" data-width="1280" da
 </div><script>window.__timelines["one"] = { seek() {}, duration() { return 8; } };</script></template>"""
 
 
+def a_film_made_under_another_name(browser, tmp, env):
+    """A tab waiting for a film its AI never makes: made under another name the tab leads there, with nothing made it says
+    so, and a reload says the same. The AI is a script (ai_standin.py), and the page's plug-in does what a chat's does: New
+    film becomes the first film the AI's steps name, and its line follows the film they name now."""
+    root = os.path.join(tmp, "another-name")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    env = {**env, "SPLICED_PROJECT": root, "SPLICED_OFFLINE": "1"}
+    port, log = free_port(), open(os.path.join(tmp, "another-name.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    app, page = f"http://localhost:{port}/app/", browser.new_page(viewport={"width": 1440, "height": 900})
+    page.set_default_timeout(15000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    stage = lambda: page.evaluate("""() => { const el = document.querySelector('.mk-screen .mk'); return { at: location.hash, said: el?.querySelector('b')?.textContent || '', spins: !!el?.querySelector('.mk-spin'),
+        to: [...(el?.querySelectorAll('button') || [])].map(b => b.textContent), chip: [...document.querySelectorAll('.mk-screen .sk-chip')].some(e => e.offsetWidth > 0) }; }""")
+    def settle(ok, seconds=10):   # (what the stage says once it is that, or in the end)
+        soon(page, lambda: ok(stage()), seconds)
+        return stage()
+    def ask(*what, new=True):
+        """The person asks for a film and the AI does its turn, start to end. Gives what the stage said at each step."""
+        if new:
+            page.evaluate("() => { window.__film = null; window.__new = SP.newFilm({ prompt: 'A film for the summer' }) }")
+            page.wait_for_selector(".sk-screen")
+        seen = []
+        ai = subprocess.Popen([sys.executable, os.path.join(HERE, "ai_standin.py"), *what], env=env, stdout=subprocess.PIPE, text=True)
+        over = threading.Timer(90, ai.kill); over.start()
+        try:
+            for line in ai.stdout:
+                page.evaluate("""({ film, says }) => {
+                    if (window.__film && window.__film !== film) SP.film.status(window.__film, '');
+                    window.__film = film; SP.film.status(film, says);
+                    window.__new?.becomes(film); window.__new = null;
+                }""", json.loads(line))
+                page.wait_for_timeout(700)
+                seen.append(stage())
+            ai.wait(timeout=30)
+        finally:
+            over.cancel(); ai.stdout.close()
+        page.evaluate("() => SP.film.status(window.__film, '')")
+        return seen
+    try:
+        for _ in range(900):
+            try: get(app.replace("/app/", "/api/info")); break
+            except OSError: time.sleep(0.1)
+        page.goto(app + "#/films")
+        page.wait_for_selector("#main .view-head")
+        page.evaluate("() => SP.welcome?.(false)")
+
+        seen = ask("summer-teaser", "summer-launch")
+        check("New film becomes the film its AI names first, and says it is being made", seen[0]["at"] == "#/studio/summer-teaser" and seen[0]["said"] == "Your AI is making the film" and seen[0]["spins"], str(seen[0]))
+        leads = lambda s: any(t.startswith("Open ") for t in s["to"])
+        now = settle(leads)
+        check("made under another name, the tab stops waiting and leads to it", now["at"] == "#/studio/summer-teaser" and leads(now) and len(now["to"]) == 1 and not now["spins"] and not now["chip"], str(now))
+        if "--shots" in sys.argv:
+            page.screenshot(path=os.path.join(sys.argv[sys.argv.index("--shots") + 1], "made-under-another-name.png"))
+        page.reload()
+        page.wait_for_selector(".mk-screen .mk")
+        now = settle(leads)
+        check("and a reload says the same, with nobody there to say a line", leads(now) and not now["spins"], str(now))
+        if leads(now):
+            page.click(".mk button")
+        check("one click opens the film, in that tab", soon(page, "() => location.hash === '#/studio/summer-launch' && !!document.querySelector('.fscreen:not(.mk-screen)')", 10 if leads(now) else 0), str(stage()))
+
+        ask("autumn-teaser")
+        nothing = lambda s: s["said"] == "Nothing has been made here"
+        now = settle(nothing)
+        check("with nothing made, the tab says so and offers a new film", nothing(now) and now["to"] == ["New film", "Go to Studio"] and not now["spins"] and not now["chip"], str(now))
+        if "--shots" in sys.argv:
+            page.screenshot(path=os.path.join(sys.argv[sys.argv.index("--shots") + 1], "nothing-made.png"))
+        page.reload()
+        page.wait_for_selector(".mk-screen .mk")
+        now = settle(nothing)
+        check("and still does after a reload", nothing(now) and not now["spins"] and soon(page, lambda: not stage()["chip"], 5), str(now))
+        page.evaluate("() => SP.film.status('autumn-teaser', 'Getting started')")
+        now = stage()
+        check("asked again, it is being made again", now["said"] == "Your AI is making the film" and now["spins"], str(now))
+        ask("autumn-teaser", "autumn-teaser", new=False)
+        check("and made this time, the tab is the film, without a reload", soon(page, "() => location.hash === '#/studio/autumn-teaser' && !!document.querySelector('.fscreen:not(.mk-screen)')", 10), str(stage()))
+
+        page.evaluate("() => { location.hash = '#/studio/never-asked-for' }")
+        page.wait_for_selector(".mk-screen .mk")
+        first = stage()
+        page.evaluate("() => { Making.patience = 500 }")
+        now = settle(nothing)
+        check("a film nobody says a word about is waited for a while, then not", first["said"] == "Waiting for your AI to start" and first["spins"] and nothing(now) and not now["spins"], f"{first} {now}")
+        page.evaluate("() => { SP.film.status('not-there-yet', 'Reading the website') }")
+        now = settle(lambda s: s["spins"], 5)
+        check("an AI at work on a film with no name here yet is still waited for", now["said"] == "Your AI is making the film" and now["spins"], str(now))
+        check("a tab that waited in vain: nothing fails in the page", not errors, str(errors[:3]))
+    finally:
+        page.context.close(); server.terminate(); server.wait(timeout=10); log.close()
+
+
 def in_a_small_window(browser, tmp, env):
     """The Mac app's smallest window (900 x 600): nothing squashed, cut or past the edge. A film being made is asked for
     by one loop. A note from a person known by name (a hosted Spliced) waits like any other. Escape closes the person menu."""
@@ -5881,6 +5974,7 @@ SECTIONS = [
     (a_long_library, 2),
     (the_library_bar, 2),
     (family, 2),
+    (a_film_made_under_another_name, 2),
     (in_a_small_window, 2),
     (a_film_in_the_smallest_window, 2),
     (a_film_left_while_it_loads, 2),

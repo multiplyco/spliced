@@ -1656,7 +1656,7 @@ def making(slug, p=None):
         return {**out, "stage": "ready"}
     if not d:
         return out
-    out.update(stage="planning", changed=max(_mtime(d), (p or {}).get("code_t") or newest_code(d)))
+    out.update(stage="planning", changed=(p or {}).get("code_t") or newest_code(d) or _mtime(d))
     beats = p["beats"] if p else []
     if engine == "cut":
         scenes = [{"n": b["n"], "id": b["id"], "title": b["title"], "built": not b.get("gap")} for b in beats]
@@ -1988,6 +1988,7 @@ def summaries():
             "pins": len([x for x in p.get("pins", []) if x.get("status") != "done"]),
             "new": new_scenes(p["slug"], p["beats"]), "looked": max((seen_scenes(p["slug"]) or {}).values(), default=None),
             "updated": max([r0["mtime"] if r0 else 0, _mtime(p["storyboard"])]),
+            "changed": max(r0["mtime"] if r0 else 0, p.get("code_t") or 0),   # its code or its newest render, whichever is later
             **({"workspace": p["workspace"]} if p.get("workspace") else {}),
             **({"queue": _queue_brief(p)} if p.get("queue") else {}),
         })

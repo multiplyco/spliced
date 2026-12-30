@@ -256,6 +256,13 @@ def a_film_made_under_another_name(browser, tmp, env):
             page.click(".mk button")
         check("one click opens the film, in that tab", soon(page, "() => location.hash === '#/studio/summer-launch' && !!document.querySelector('.fscreen:not(.mk-screen)')", 10 if leads(now) else 0), str(stage()))
 
+        seen = ask("winter-teaser", "summer-launch")
+        there = "Your AI is working on another film"
+        check("gone on to a film that was there already, the AI is at work, never stopped, with a way to that film",
+              all(s["said"] == there and s["spins"] and s["to"] == ["Open Summer launch"] and not s["chip"] for s in seen[1:]), str(seen))
+        now = settle(lambda s: leads(s) and not s["spins"])
+        check("and once it is done, the film it changed is offered", now["said"] == "Nothing was made under this name" and leads(now) and page.evaluate(why) == "Your AI worked on “Summer launch” instead.", f"{now} {page.evaluate(why)}")
+
         ask("autumn-teaser")
         nothing = lambda s: s["said"] == "Nothing has been made here"
         now = settle(nothing)
@@ -280,7 +287,7 @@ def a_film_made_under_another_name(browser, tmp, env):
         check("a film nobody says a word about is waited for a while, then not", first["said"] == "Waiting for your AI to start" and first["spins"] and nothing(now) and not now["spins"], f"{first} {now}")
         page.evaluate("() => { SP.film.status('not-there-yet', 'Reading the website') }")
         now = settle(lambda s: s["spins"], 5)
-        check("an AI at work on a film with no name here yet is still waited for", now["said"] == "Your AI is making the film" and now["spins"], str(now))
+        check("an AI at work on a film with no name here yet is still waited for", now["said"] == "Your AI is at work" and now["spins"], str(now))
         page.evaluate("() => { SP.film.status('not-there-yet', '') }")
 
         # begun, and left while no page was open to hear that its AI stopped: opened again (a reload) long after its files changed

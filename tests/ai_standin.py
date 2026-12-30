@@ -1,8 +1,9 @@
 """A stand-in for the person's AI, for the browser tests: no model, no network. It prints the steps an agent would, one a
 line as JSON ({"film", "says"}: the film the step names, and the line for the screen), and does them with Spliced's own code.
 
-    ai_standin.py <looks at> [<makes>]     # asks where the first film is, then makes the second under its own name, or
-                                           # nothing at all (it ends with 1, as an agent that failed)
+    ai_standin.py <looks at> [<makes>]     # asks where the first film is, then makes the second under its own name (one
+                                           # that is there already is changed), or nothing at all (it ends with 1, as an
+                                           # agent that failed)
 """
 import json, os, subprocess, sys
 
@@ -22,8 +23,9 @@ def main(looks, makes=None):
     sys.path.insert(0, TOOLS)
     import film, hfkit
     d = os.path.join(film.VIDEOS_DIR, makes)
-    os.makedirs(d, exist_ok=True)
-    hfkit.write(d, {}, fmt="1280x720")
+    if not os.path.isdir(d):
+        os.makedirs(d)
+        hfkit.write(d, {}, fmt="1280x720")
     with open(os.path.join(d, "compositions", "open.html"), "a") as f:
         f.write("<!-- written -->")   # (its one scene is written: the film plays)
     step(makes, "Checking the film")

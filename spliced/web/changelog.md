@@ -47,9 +47,9 @@ Collections: gather scenes into mood boards
 
 ## A film's screen stops waiting when your AI is done
 2026-12-30
-*If your AI made the film under another name, or stopped with nothing made, the film's screen now says so.*
+*If your AI went on with another film, or stopped with nothing made, the film's screen now says so.*
 
-It used to go on saying **Waiting for your AI to start**, also after a reload. Now, if a film came under another name meanwhile, a button opens it. If nothing came, you can ask your AI again or start a new film. A film left half made says that too, instead of a spinner that never ends.
+It used to go on saying **Waiting for your AI to start**, also after a reload. Now, if your AI works on another film instead, a button opens that one. If nothing came, you can ask your AI again or start a new film. A film left half made says that too, instead of a spinner that never ends.
 
 ## A plug-in can say which renders are used again
 2026-12-29

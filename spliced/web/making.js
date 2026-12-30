@@ -3,7 +3,7 @@
    the track. Once the film has scenes the film screen takes over (filmview.js), which shows the same on its stage until
    there is something to look at, and then the film itself with a small "Building" pill over it. SP.film.status(slug, text) puts a plug-in's own line under it, and while there is one the
    film is being worked on, not waited for. When the line is taken away, or nobody ever says one, and nothing comes, the stage says
-   so and leads on: to a film made meanwhile under another name, or to New film. SP.film.status(null, text) is the same on New film, before there is a film. */
+   so and leads on: to the film the AI is on now, to one made or changed meanwhile, or to New film. SP.film.status(null, text) is the same on New film, before there is a film. */
 window.Making = (() => {
 "use strict";
 const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -15,72 +15,86 @@ const under = (i) => (i.stage === "rendering" ? "It plays here as soon as it is 
 const html = (i) => `<i class="mk-spin" aria-hidden="true"></i><b>${esc(said(i))}</b><span>${esc(under(i))}</span><span class="mk-plug" ${SP.film.statusOf(i.slug) ? "" : "hidden"}>${esc(SP.film.statusOf(i.slug))}</span>`;
 
 /* ---------- when nobody is making it any more ---------- */
-// What is remembered of a film waited for, so a reload doesn't start the wait again: had (the films there were when it
-// began), over (its line was taken away: the AI stopped, or went on under another name), to (that name, when the same line
-// went straight on to it). The last twenty.
+// What is remembered of a film waited for, so a reload doesn't start the wait again: had and mark (the films there were
+// when it began, and when the newest of their files had changed), over (its line was taken away), to (the film the same
+// line went on to), done (it was taken away and went nowhere: the AI stopped). The last twenty.
 const WAITS = "cr.waits";
 const waits = () => { try { const w = JSON.parse(localStorage.getItem(WAITS)); return Array.isArray(w) ? w.filter((x) => x && typeof x.slug === "string") : []; } catch { return []; } };
 const waitOf = (slug) => waits().find((x) => x.slug === slug);
-function remember(slug, what) {
-  const all = waits(), was = all.find((x) => x.slug === slug);
-  try { localStorage.setItem(WAITS, JSON.stringify([...all.filter((x) => x !== was), { ...was, slug, ...what }].slice(-20))); } catch { /* it is only asked again */ }
-}
-const forget = (slug) => { if (waitOf(slug)) localStorage.setItem(WAITS, JSON.stringify(waits().filter((x) => x.slug !== slug))); };
-const lines = new Map();   // slug: a plug-in's line there is now, on any film
+const keepWaits = (all) => { try { localStorage.setItem(WAITS, JSON.stringify(all.slice(-20))); } catch { /* no room, or not allowed: it is only asked again */ } };
+const remember = (slug, what) => { const all = waits(), was = all.find((x) => x.slug === slug); keepWaits([...all.filter((x) => x !== was), { ...was, slug, ...what }]); };
+const forget = (slug) => { if (waitOf(slug)) keepWaits(waits().filter((x) => x.slug !== slug)); };
+const lines = new Set();   // the films a plug-in has a line on now ("" is New film)
 const since = new Map();   // slug: when this page began to wait for it with no line
-const came = new Map();    // slug: {at, films}: the films that weren't there when the wait for it began
+const came = new Map();    // slug: {at, films, titles}: the films that are new or changed since the wait began, and every film's title
 const moved = new Map();   // slug: when it last came further while this page watched, and what it was then
 function note(i) {
-  const is = JSON.stringify([i.stage, i.scenes]), was = moved.get(i.slug);
+  const is = JSON.stringify([i.stage, i.scenes, i.changed]), was = moved.get(i.slug);
   if (was?.is !== is) moved.set(i.slug, { is, at: was ? Date.now() : 0 });
 }
 const films = async () => { const r = await fetch("/api/productions"); if (!r.ok) throw new Error(r.statusText); return (await r.json()).filter((f) => !f.workspace); };
+const titles = (all) => new Map(all.map((f) => [f.slug, f.title]));
 async function begin(slug) {
   if (waitOf(slug)?.had) return;
-  try { const had = (await films()).map((f) => f.slug); if (!waitOf(slug)?.had) remember(slug, { had }); } catch { /* then none can be told to be new */ }
+  remember(slug, {});
+  try {
+    const all = await films();
+    if (!waitOf(slug)?.had) remember(slug, { had: all.map((f) => f.slug), mark: Math.max(0, ...all.map((f) => f.changed || 0)) });
+    if (!came.has(slug)) came.set(slug, { at: 0, films: [], titles: titles(all) });
+  } catch { /* then none can be told to be new */ }
 }
 async function look(slug) {
-  const had = waitOf(slug)?.had, was = came.get(slug);
-  if (!had || (was && Date.now() - was.at < 4000)) return;
-  came.set(slug, { at: Date.now(), films: was?.films || [] });
+  const was = came.get(slug);
+  if (was && Date.now() - was.at < 4000) return;
+  came.set(slug, { films: [], titles: new Map(), ...was, at: Date.now() });
   try {
-    const now = (await films()).filter((f) => f.slug !== slug && !had.includes(f.slug)).sort((a, b) => b.updated - a.updated).sort((a, b) => (b.slug === waitOf(slug).to) - (a.slug === waitOf(slug).to)).slice(0, 3);
-    came.set(slug, { at: Date.now(), films: now.map((f) => ({ slug: f.slug, title: f.title })) });
+    const all = await films(), w = waitOf(slug), first = (f) => (f.slug === w.to ? 2 : f.fresh ? 1 : 0);
+    const now = !w?.had ? [] : all.map((f) => ({ slug: f.slug, title: f.title, changed: f.changed || 0, fresh: !w.had.includes(f.slug) }))
+      .filter((f) => f.slug !== slug && (f.fresh || f.changed > w.mark)).sort((a, b) => first(b) - first(a) || b.changed - a.changed).slice(0, 3);
+    came.set(slug, { at: Date.now(), films: now, titles: titles(all) });
   } catch { /* asked again in a moment */ }
 }
-/** Why there is nothing to wait for: "stopped" (its line was taken away, or left alone too long), "silent" (nobody has said a
-    word, and there is nothing of it, or its files haven't changed for a while), or "" while it is being made. */
+/** Why there is nothing to wait for: "stopped" (its line was taken away and went nowhere else), "silent" (nobody has said a
+    word, or not for a while, and nothing comes: whether its AI has stopped isn't known), or "" while it is being made. */
 function ended(i) {
-  const s = SP.film.statusEntry(i.slug), now = Date.now();
+  const s = SP.film.statusEntry(i.slug), w = waitOf(i.slug), now = Date.now(), m = moved.get(i.slug)?.at || 0;
   if (i.stage === "rendering") return "";
-  if (s?.text) return now - s.at > api.quiet ? "stopped" : "";
-  const m = moved.get(i.slug)?.at || 0;
-  if (m > (s ? s.at + api.settle : 0) && now - m < api.quiet) return "";   // (somebody carries on with it, and has no line to say)
-  if (s ? now - s.at > api.settle : waitOf(i.slug)?.over) return "stopped";
+  if (s?.text) return now - Math.max(s.at, m) > api.quiet ? "silent" : "";   // (as the pill: its line, or the film's own files)
   if (!since.has(i.slug)) since.set(i.slug, now);
-  return now - since.get(i.slug) > api.patience && (i.stage === "waiting" || now - (i.changed || 0) * 1000 > api.quiet) ? "silent" : "";
+  if (m > (s ? s.at + api.settle : 0) && now - m < api.quiet) return "";   // (somebody carries on with it, and has no line to say)
+  const waited = now - since.get(i.slug);
+  if (w?.over) return waited <= api.settle ? "" : w.done ? "stopped" : "silent";
+  return waited > api.patience && (i.stage === "waiting" || now - (i.changed || 0) * 1000 > api.quiet) ? "silent" : "";
+}
+/** The film an AI is at work on instead, by its line: "" when it is New film, null when there is no such line. */
+function elsewhere(i, why) {
+  const w = waitOf(i.slug);
+  if (!why && (!w?.over || SP.film.statusOf(i.slug))) return null;
+  const live = [...lines].filter((k) => k !== i.slug && Date.now() - (SP.film.statusEntry(k)?.at || 0) <= api.quiet);
+  return !live.length ? null : live.includes(w?.to) ? w.to : live.find(Boolean) || "";
 }
 const button = (a, label, title, slug = "") => `<button class="lb-btn outline" data-a="${a}" data-to="${esc(slug)}" title="${esc(title)}">${esc(label)}</button>`;
+const open = (f) => button("open", `Open ${f.title}`, `Open ${f.title} here`, f.slug);
+const block = (head, text, acts = []) => `<b>${esc(head)}</b><span>${esc(text)}</span>${acts.length ? `<div class="mk-acts">${acts.join("")}</div>` : ""}`;
+function workHtml(i, at) {
+  const title = at && came.get(i.slug)?.titles.get(at);
+  return `<i class="mk-spin" aria-hidden="true"></i>${title ? block(`${SP.Ai} is working on another film`, `It is on “${title}” now. If something comes here, it shows.`, [open({ slug: at, title })])
+    : block(`${SP.Ai} is at work`, "What it makes here shows as it is made. You can leave and come back.")}`;
+}
 function endedHtml(i, why) {
-  const all = i.scenes.length ? [] : came.get(i.slug)?.films || [], to = all.find((f) => f.slug === waitOf(i.slug)?.to), others = to ? [to] : all;
-  const [head, text, acts] = others.length
-    ? ["Nothing was made under this name", to ? `${SP.Ai} ${lines.has(to.slug) ? "is making" : "made"} “${to.title}” instead.` : `${SP.Ai} may have made ${others.length > 1 ? "one of these" : "this one"} instead:`,
-      others.map((f) => button("open", `Open ${f.title}`, `Open ${f.title} here`, f.slug))]
-    : i.stage === "waiting"
-      ? ["Nothing has been made here", `${why === "stopped" ? `${SP.Ai} has stopped. Ask it again` : `If ${SP.ai} isn't working on it, ask it again`}, or start a new film. If something comes, it shows here.`,
-        [button("new", "New film", "Start a new film"), button("studio", "Go to Studio", "See every film in this project")]]
-      : why === "stopped" ? [`${SP.Ai} has stopped`, "The film isn't finished. Ask it to carry on, and the rest shows here.", []]
-        : ["Nothing has changed for a few minutes", `The film isn't finished. If ${SP.ai} has stopped, ask it to carry on, and the rest shows here.`, []];
-  return `<b>${esc(head)}</b><span>${esc(text)}</span>${acts.length ? `<div class="mk-acts">${acts.join("")}</div>` : ""}`;
+  const w = waitOf(i.slug), all = i.scenes.length ? [] : came.get(i.slug)?.films || [], to = all.find((f) => f.slug === w?.to), some = to ? [to] : all;
+  if (some.length) return block("Nothing was made under this name", to ? `${SP.Ai} ${to.fresh && w.done ? "made" : "worked on"} “${to.title}” instead.`
+    : `${SP.Ai} may have ${some.every((f) => f.fresh) ? "made" : "worked on"} ${some.length > 1 ? "one of these" : "this one"} instead:`, some.map(open));
+  if (i.stage === "waiting") return block("Nothing has been made here", `${why === "stopped" ? `${SP.Ai} has stopped. Ask it again` : `If ${SP.ai} isn't working on it, ask it again`}, or start a new film. If something comes, it shows here.`,
+    [button("new", "New film", "Start a new film"), button("studio", "Go to Studio", "See every film in this project")]);
+  return why === "stopped" ? block(`${SP.Ai} has stopped`, "The film isn't finished. Ask it to carry on, and the rest shows here.")
+    : block("Nothing has changed for a few minutes", `The film isn't finished. If ${SP.ai} has stopped, ask it to carry on, and the rest shows here.`);
 }
 function paint(el) {
-  const i = el.info, why = ended(i);
-  if (why && !i.scenes.length) look(i.slug);
-  // the AI went on under a name there is no film of yet: it is at work, so this isn't the end
-  const had = waitOf(i.slug)?.had, elsewhere = why && i.stage === "waiting" && !came.get(i.slug)?.films.length
-    && [...lines.keys()].some((k) => k && k !== i.slug && had && !had.includes(k));
-  const now = !why ? html(i) : elsewhere ? `<i class="mk-spin" aria-hidden="true"></i><b>${esc(working())}</b><span>${esc(under(i))}</span>` : endedHtml(i, why);
-  el.closest(".mk-screen")?.classList.toggle("mk-over", !!why && !elsewhere);
+  const i = el.info, why = ended(i), at = elsewhere(i, why), away = at !== null;
+  if (why || away) look(i.slug);
+  const now = away ? workHtml(i, at) : why ? endedHtml(i, why) : html(i);
+  el.closest(".mk-screen")?.classList.toggle("mk-over", away || !!why);
   if (el.dataset.now === now) return;
   el.dataset.now = now;
   const t = document.createElement("div"); t.innerHTML = now;
@@ -113,15 +127,25 @@ function update(info) {
   if (!el) return;
   el.info = info; note(info); paint(el);
 }
-let left = null;   // the film whose line was just taken away: a line for another in the same breath is the same AI, gone on to it
+// A line taken away and one for another film in the same breath is one AI, gone on to that film: the waits it leaves go with it
+const leaving = new Set();
+const behind = (slug) => waits().filter((w) => w.over && !w.done && (w.to || w.slug) === slug);
 document.addEventListener("sp:film-status", (e) => {
   const { slug, text } = e.detail;
-  if (text && slug && left && left !== slug && waitOf(left)?.had && !waitOf(left).had.includes(slug)) remember(left, { to: slug });
-  if (!text && slug && lines.has(slug)) { left = slug; queueMicrotask(() => { left = null; }); } else left = null;
-  if (text) { lines.set(slug, text); since.delete(slug); } else lines.delete(slug);
-  if (slug && waitOf(slug) && !!waitOf(slug).over === !!text) remember(slug, { over: !text });
-  const el = document.querySelector(`.mk[data-slug="${CSS.escape(slug)}"]`);
-  if (el) paint(el);
+  if (text) {
+    lines.add(slug); since.delete(slug);
+    const w = waitOf(slug);
+    if (w?.done) { forget(slug); came.delete(slug); begin(slug); }   // (asked again: a new wait)
+    else if (w?.over) remember(slug, { over: false, to: "" });
+    if (slug) for (const k of leaving) if (k !== slug) behind(k).forEach((x) => remember(x.slug, { to: slug }));
+    leaving.clear();
+  } else if (lines.delete(slug)) {
+    since.delete(slug);
+    if (waitOf(slug)) remember(slug, { over: true });
+    leaving.add(slug);
+    queueMicrotask(() => { if (leaving.delete(slug)) behind(slug).forEach((x) => remember(x.slug, { done: true })); });
+  }
+  document.querySelectorAll(".mk[data-slug]").forEach(paint);
 });
 // New film while a plug-in's AI works on it: over the empty stage, or along the foot of a scene being described
 function sketch(text, over) {
@@ -238,7 +262,7 @@ function stop() {
 }
 document.addEventListener("sp:film-places", () => { const el = document.querySelector(".mk-screen"); if (el) { const slug = el.dataset.slug; fetch(`/api/productions/${encodeURIComponent(slug)}/making`).then((r) => r.json()).then((i) => { if (shown(slug)) side(i); }).catch(() => {}); } });
 
-const api = { box, update, show, stop, shown, sketch, pill, quiet: 180000,
+const api = { box, update, begin, forget, show, stop, shown, sketch, pill, quiet: 180000,
   settle: 3000, patience: 20000,   // how long after its line went, and with no line at all, a film is taken as not being made
   // New film has become this film: its screen goes up at once, before the server is asked, so nothing blinks
   expect: (slug) => (expected = slug), expecting: (slug) => { const yes = expected === slug; expected = ""; return yes; },

@@ -2236,6 +2236,36 @@ def typed_over(page, plan, cli, box, said, still, until):
     until(lambda: page.input_value(box("dur")) == "4", 12)
 
 
+def out_of_order(rows, newer, older):
+    """What is wrong with the order of What's new's whole list, [] when nothing is. In each of the two lists: what isn't
+    released yet first, then the newest release first, each under its own heading, and inside each the newest entry first.
+    Dates are not compared across releases: one made beside main holds an entry newer than what main hasn't released. The
+    two lists are one by date: here every entry of `newer` has a later date than any of `older`, so all of them come first."""
+    wrong, last, head = [], {}, None
+    def number(v):
+        return (float("inf"),) if v == "Next release" else tuple(int(n) for n in v.split("."))
+    for e in rows:
+        if "head" in e:
+            if head:
+                wrong.append(f"{head} has no entry")
+            head = e["head"]
+            continue
+        src, version, date_ = e["src"], e["version"], e["date"]
+        was = last.get(src)
+        begins = version != (was[0] if was else "Next release")
+        if head != (f"{src} {version}" if begins else None):
+            wrong.append(f"{src} {version}, {date_}: under the heading {head}")
+        if was and number(version) > number(was[0]):
+            wrong.append(f"{src} {version} after {was[0]}")
+        if was and version == was[0] and date_ > was[1]:
+            wrong.append(f"{src} {version}: {date_} after {was[1]}")
+        last[src], head = (version, date_), None
+    order = [e["src"] for e in rows if "src" in e]
+    if order != sorted(order, key=[newer, older].index):
+        wrong.append(f"the lists aren't one by date: {order[:6]}")
+    return wrong
+
+
 # What's new as it opens: its entries, whether anything of the whole list is there, and See every update
 CL_SHORT = """() => { const l = document.querySelector('.cl-list'), seen = (q) => [...document.querySelectorAll(q)].some(x => x.offsetParent);
     return { n: l.querySelectorAll('.cl-entry').length, titles: [...l.querySelectorAll('h3')].map(x => x.firstChild.textContent), dates: [...l.querySelectorAll('.cl-entry time')].map(t => t.dateTime),
@@ -2294,12 +2324,13 @@ def whats_new_with_a_plugin(browser, tmp, env):
         page.wait_for_selector(".cl-sheet .cl-rel", timeout=5000)
         page.wait_for_timeout(500)
         cl = page.evaluate("""() => { const l = document.querySelector('.cl-list'); const items = [...l.children].map(x => x.matches('.cl-rel') ? 'H ' + x.querySelector('h4').textContent : x.querySelector('.cl-src').textContent + ': ' + x.querySelector('h3').firstChild.textContent);
-            return { items, dates: [...l.querySelectorAll('.cl-entry > header time')].map(t => t.dateTime), only: [...document.querySelectorAll('.cl-only button')].map(b => b.textContent + '|' + (b.title ? 'y' : 'n')),
+            const rows = [...l.children].map(x => x.matches('.cl-rel') ? { head: x.querySelector('h4').textContent } : { src: x.querySelector('.cl-src').textContent, version: x.querySelector('.cl-v').textContent, date: x.querySelector('header time').dateTime });
+            return { items, rows, only: [...document.querySelectorAll('.cl-only button')].map(b => b.textContent + '|' + (b.title ? 'y' : 'n')),
                      fresh: [...l.querySelectorAll('.cl-entry')].filter(e => e.querySelector('.cl-new')).map(e => e.querySelector('h3').firstChild.textContent) } }""")
         items = cl["items"]
         check("both lists are one, newest first, each entry labelled with where it comes from",
-              cl["dates"] == sorted(cl["dates"], reverse=True) and "Stand-in: The stand-in says hello" in items and f"Spliced: {ours[0]}" in items
-              and sum(1 for i in items if not i.startswith("H ")) == len(ours) - 1 + 3, str(items[:8]))
+              not (wrong := out_of_order(cl["rows"], "Stand-in", "Spliced")) and "Stand-in: The stand-in says hello" in items and f"Spliced: {ours[0]}" in items
+              and sum(1 for i in items if not i.startswith("H ")) == len(ours) - 1 + 3, f"{wrong} {items[:8]}")
         check("the entry the plug-in leaves out is not there", not any(i.endswith(": A new icon for the Mac app") for i in items), "")
         heads = [i[2:] for i in items if i.startswith("H ")]
         check("each release is a heading, from both lists", "Stand-in 0.2.0" in heads and "Stand-in 0.1.0" in heads and any(re.fullmatch(r"Spliced \d+\.\d+\.\d+", h) for h in heads)

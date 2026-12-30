@@ -201,6 +201,7 @@ def a_film_made_under_another_name(browser, tmp, env):
     port, log = free_port(), open(os.path.join(tmp, "another-name.log"), "w")
     server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env=env, stdout=log, stderr=subprocess.STDOUT)
     app, page = f"http://localhost:{port}/app/", browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
     page.set_default_timeout(15000)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))

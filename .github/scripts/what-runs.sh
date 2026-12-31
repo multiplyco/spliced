@@ -10,12 +10,12 @@
 set -eu
 # The Mac app, and what its check runs
 APP="mac .github/workflows/ci.yml .github/scripts/what-runs.sh scripts/check.sh"
-# What else can act differently on a Mac: what starts the engine in the app, and how files are written there
+# What else can act differently on a Mac: what starts the engine in the app, how files are written there, and the lock Blender is started in
 # (tests/test_ci.py holds this list to what those import)
 MAC="$APP
-  spliced/__init__.py spliced/__main__.py spliced/askperson.py spliced/bounds.py spliced/cli.py spliced/locate.py spliced/paths.py spliced/person.py spliced/plugins.py
+  spliced/__init__.py spliced/__main__.py spliced/askperson.py spliced/blenderlock.py spliced/blender/render.sb spliced/bounds.py spliced/cli.py spliced/locate.py spliced/paths.py spliced/person.py spliced/plugins.py
   spliced/projects.py spliced/readfile.py spliced/starts.py spliced/writefile.py
-  tests/support.py tests/test_askperson.py tests/test_writefile.py tests/test_opening.py tests/test_mac_updates.py tests/test_mac_window.py tests/mac_window.swift"
+  tests/support.py tests/test_askperson.py tests/test_blenderlock.py tests/test_writefile.py tests/test_opening.py tests/test_mac_updates.py tests/test_mac_window.py tests/mac_window.swift"
 
 changed() {   # <since> <path>...
   since="$1"; shift

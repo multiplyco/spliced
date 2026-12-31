@@ -4,9 +4,11 @@
   web     it doesn't reach the web by itself
 
 Both are on for every project until the person turns one off. The choice is kept with their own settings
-(~/.config/spliced/limits.json, or under XDG_CONFIG_HOME), by the project's folder, and nothing in a project counts:
+(~/.config/spliced/limits.json), by the project's folder, and nothing in a project counts:
 a project's files may come from anybody, and an AI writes them. No command and no environment variable turns one off, and no
 request to the app does by itself: Spliced asks the person first, in a window of the system's own (ask, askperson.py).
+Whoever starts a command chooses its environment, so these are kept in the account's own ~/.config/spliced, whatever
+XDG_CONFIG_HOME or HOME say (folder): the person's other settings follow those two (signin.py, projects.py, analytics.py).
 A file that can't be read, a project it doesn't name, another folder where that project was, and a hosted Spliced: the
 limits are on. So they are when the file isn't plainly the person's own: a link on the way to it, another owner, or a
 place inside the project (odd_place).
@@ -16,6 +18,11 @@ Spliced's own sessions (runners.py) have only the fence. A plug-in with sessions
 Standard library only.
 """
 import json, os, stat
+
+try:
+    import pwd
+except ImportError:   # (Windows)
+    pwd = None
 
 import askperson, hosted, paths, readfile, writefile
 
@@ -39,10 +46,23 @@ KEPT = {   # why a limit is still on after the person was asked, or couldn't be
 }
 
 
+def account():
+    """This person's home as the system has it, whatever the environment says. OSError when it has none."""
+    if pwd is None:   # (Windows)
+        return os.path.expanduser("~")
+    try:
+        home = pwd.getpwuid(os.getuid()).pw_dir
+    except KeyError:
+        home = ""
+    if not os.path.isabs(home):
+        raise OSError("this account has no home folder")
+    return home
+
+
 def folder():
-    """Where the person's own settings are. A session inside the fence never writes here (runners.py)."""
-    home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(home, "spliced")
+    """Where the person's choices here are kept, and what askperson.py keeps of its questions. A session inside the fence never
+    writes here (runners.py). OSError when the account has no home."""
+    return os.path.join(account(), ".config", "spliced")
 
 
 def _file():
@@ -202,7 +222,7 @@ def _kept():
     try:
         return root, _read(root)
     except (OSError, ValueError) as e:
-        raise ValueError(f"{_file()} can't be used ({e}), so it was left as it is, and the limits are on. Mend it or move it away, then try again") from None
+        raise ValueError(f"~/.config/spliced/limits.json can't be used ({e}), so it was left as it is, and the limits are on. Mend it or move it away, then try again") from None
 
 
 def shown(root):

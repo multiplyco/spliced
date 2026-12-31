@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import support  # noqa: F401  (Spliced's folder on the path)
-import askperson, hosted
+import askperson, hosted, limits
 
 WORDS = ("Spliced", "Spliced is asking: \"this\"?\n\nå $(id) `id` -e", "Turn the limit off", "Keep the limit")
 DIALOG = "display dialog (item 1 of argv) with title (item 2 of argv) buttons {item 3 of argv, item 4 of argv} default button 2 cancel button 2 with icon caution giving up after ((item 5 of argv) as integer)"
@@ -16,7 +16,7 @@ class Asking(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = tmp.name
-        env = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": os.path.join(self.tmp, "config")})
+        env = mock.patch.object(limits, "account", lambda: self.tmp)
         env.start(), self.addCleanup(env.stop)
 
     def ask(self, sh, rest=0):
@@ -32,7 +32,7 @@ class Asking(unittest.TestCase):
             self.assertEqual(self.ask("exec sleep 20"), "late")
 
     def file(self, name):
-        return os.path.join(self.tmp, "config", "spliced", name)
+        return os.path.join(self.tmp, ".config", "spliced", name)
 
     def test_one_at_a_time_and_a_rest_after_a_no(self):
         up, got = os.path.join(self.tmp, "up"), []
@@ -140,7 +140,7 @@ if len(sys.argv) < 4:
             self.ask(f"env > '{out}'; pwd >> '{out}'; echo no")
         with open(out) as f:
             seen = f.read()
-        self.assertNotRegex(seen, "SPLICED_ANSWER|GTK_MODULES|PYTHONPATH")
+        self.assertNotRegex(seen, "SPLICED_ANSWER|GTK_MODULES|PYTHONPATH=x")   # (support.py names one for every program a test starts)
         self.assertEqual(seen.splitlines()[-1], "/")
 
     def test_on_a_mac(self):

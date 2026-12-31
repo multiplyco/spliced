@@ -23,6 +23,7 @@ takes.json beside it (the sound's takes are under "tracks"), each scene's takes 
 
 Standard library only; ffmpeg and Blender are run as programs.
 """
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -33,6 +34,7 @@ import subprocess
 import sys
 import time
 
+import blenderlock
 import paths
 
 ROOT = paths.ROOT
@@ -810,54 +812,10 @@ def plan(d):
     return out
 
 
-def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=None):
-    """Render one Blender scene into a take's folder (a new one, or the one a stopped render left), watching the folder
-    for progress. Frames already there are kept. Returns the take."""
-    exe = blender()
-    if not exe:
-        raise CutError("this scene is made in Blender, which isn't on this machine: get it from blender.org (or set SPLICED_BLENDER to its program)")
-    src = s["source"]
-    sid = s["id"]
-    blend = _blend(src.get("file"))
-    tdoc = takes_doc(d)
-    entry = tdoc.setdefault("scenes", {}).setdefault(sid, {"takes": []})
-    new_one = take is None
-    if new_one:
-        n = max([t.get("n", 0) for t in entry["takes"]], default=0) + 1
-        take = {"id": f"t{n}", "n": n, "name": ("Test frames" if test else f"Render {n}"), "kind": "frames",
-                "file": rel(os.path.join(d, "takes", sid, f"t{n}")), "fps": float(load(d).get("fps") or 24),
-                "source_hash": hsh, "partial": True, "at": dt.datetime.now().isoformat(timespec="seconds"),
-                "by": {"via": "blender"}, **({"test": True} if test else {})}
-    proxy_path(d, sid, take.get("id"))   # (the clip made of it afterwards: refused before Blender starts, and before anything is written down)
-    folder = _render_folder(d, take.get("file"))
-    try:
-        os.makedirs(folder, exist_ok=True)
-    except (FileExistsError, NotADirectoryError):
-        raise CutError(f"{rel(folder)} is where {sid}'s frames go, and there is a file in the way: move it, or correct the take in {TAKES}")
-    if new_one:
-        entry["takes"].append(take)
-        save_takes(d, tdoc)
-    gone, _ = _clean_tail(folder)
-    if gone:
-        progress(f"{sid}: {len(gone)} frame{'s' if len(gone) > 1 else ''} cut off by the last stop, made again")
-    a, b = (src.get("frames") or [None, None])[:2]
-    # (Blender takes its arguments in order: no script saved in the .blend runs by itself, said before the file is opened)
-    # Its working folder is the .blend's own: a file the .blend names without "//" is looked for from there
-    args = [exe, "-b", "--factory-startup", "--disable-autoexec", blend, "--python-exit-code", "1",
-            "--python", BLENDER_SCRIPT, "--", "--out", folder, "--deps", os.path.join(folder, ".deps.json"), "--tools", paths.TOOLS,
-            "--project", ROOT]
-    if a is not None:
-        args += ["--first", str(a), "--last", str(b)]
-    if test:
-        args += ["--test"]
+def _watch(p, d, folder, sid, slug, take, state, progress):
+    """Follow a render by the frames in its folder until it ends, into the queue's state. How many frames there are to be, or None.
+    Whatever stops the watching ends the render too."""
     total = None
-    started = time.time()
-    progress(f"$ (blender) {sid}: {os.path.basename(blend)}" + (f", frames {a}-{b}" if a is not None else ""))
-    notes = os.path.join(folder, ".deps.json")
-    if (_load(notes, {}) or {}).get("refused"):
-        os.remove(notes)   # (what was said last time: this time it is looked at again)
-    log = paths.adding(os.path.join(folder, ".render.log"))
-    p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(blend))
     first_count = (frames_in(folder) or {}).get("count", 0)
     marks, said = [], False
     while p.poll() is None:
@@ -880,7 +838,66 @@ def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=N
             row.update({"state": "rendering", "take": take["id"], "done": have, "total": total, "spf": spf,
                         "eta": round(spf * max(0, (total or have) - have)) if spf else None})
             _save_state(slug, state)
-    log.close()
+    return total
+
+
+def render_scene(d, slug, s, hsh, take=None, test=False, progress=print, state=None, person=False):
+    """Render one Blender scene into a take's folder (a new one, or the one a stopped render left), watching the folder
+    for progress. Frames already there are kept. Returns the take. `person`: they asked for it themselves (blenderlock.py)."""
+    no, locked = blenderlock.may(person), blenderlock.here()
+    if no:
+        raise CutError(no)
+    exe = None if locked else blender()
+    if not exe and not locked:
+        raise CutError("this scene is made in Blender, which isn't on this machine: get it from blender.org (or set SPLICED_BLENDER to its program)")
+    src = s["source"]
+    sid = s["id"]
+    blend = _blend(src.get("file"))
+    tdoc = takes_doc(d)
+    entry = tdoc.setdefault("scenes", {}).setdefault(sid, {"takes": []})
+    new_one = take is None
+    if new_one:
+        n = max([t.get("n", 0) for t in entry["takes"]], default=0) + 1
+        take = {"id": f"t{n}", "n": n, "name": ("Test frames" if test else f"Render {n}"), "kind": "frames",
+                "file": rel(os.path.join(d, "takes", sid, f"t{n}")), "fps": float(load(d).get("fps") or 24),
+                "source_hash": hsh, "partial": True, "at": dt.datetime.now().isoformat(timespec="seconds"),
+                "by": {"via": "blender"}, **({"test": True} if test else {})}
+    proxy_path(d, sid, take.get("id"))   # (the clip made of it afterwards: refused before Blender starts, and before anything is written down)
+    folder = _render_folder(d, take.get("file"))
+    if locked and not person and not blenderlock._in(os.path.realpath(folder), os.path.realpath(ROOT)):   # (as blenderlock.places has it, before a folder is made there)
+        raise CutError(blenderlock.PLACE)
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except (FileExistsError, NotADirectoryError):
+        raise CutError(f"{rel(folder)} is where {sid}'s frames go, and there is a file in the way: move it, or correct the take in {TAKES}")
+    if new_one:
+        entry["takes"].append(take)
+        save_takes(d, tdoc)
+    gone, _ = _clean_tail(folder)
+    if gone:
+        progress(f"{sid}: {len(gone)} frame{'s' if len(gone) > 1 else ''} cut off by the last stop, made again")
+    a, b = (src.get("frames") or [None, None])[:2]
+    # (Blender takes its arguments in order: no script saved in the .blend runs by itself, said before the file is opened)
+    # Its working folder is the .blend's own: a file the .blend names without "//" is looked for from there
+    args = ["-b", "--factory-startup", "--disable-autoexec", blend, "--python-exit-code", "1",
+            "--python", BLENDER_SCRIPT, "--", "--out", folder, "--deps", os.path.join(folder, ".deps.json"), "--tools", paths.TOOLS,
+            "--project", ROOT, *(["--closed"] if locked else [])]
+    if a is not None:
+        args += ["--first", str(a), "--last", str(b)]
+    if test:
+        args += ["--test"]
+    started = time.time()
+    progress(f"$ (blender) {sid}: {os.path.basename(blend)}" + (f", frames {a}-{b}" if a is not None else ""))
+    notes = os.path.join(folder, ".deps.json")
+    if (_load(notes, {}) or {}).get("refused"):
+        os.remove(notes)   # (what was said last time: this time it is looked at again)
+    with paths.adding(os.path.join(folder, ".render.log")) as log, (paths.room(notes) if locked else contextlib.nullcontext()) as room:
+        try:
+            cmd, env = blenderlock.held(["-noaudio", *args], ROOT, folder, room, person) if locked else ([exe, *args], None)
+        except blenderlock.No as e:
+            raise CutError(str(e))
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL if locked else None, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(blend), env=env)
+        total = _watch(p, d, folder, sid, slug, take, state, progress)
     info = _load(notes, {}) or {}
     refused = " ".join(str(info.get("refused") or "").split())[:600]   # (render.py's sentence: the .blend saves files somewhere else)
     seq = frames_in(folder) or {}
@@ -931,15 +948,18 @@ def keep_awake():
     return False
 
 
-def run_queue(d, slug, only=None, test=False, progress=print):
+def run_queue(d, slug, only=None, test=False, progress=print, person=False):
     """Render, in the cut's order, every Blender scene whose source changed since its take (or only those named),
     each into a take of its own that the scene then plays. An unchanged scene is never rendered again; a stopped one
-    goes on from its last whole frame. With test: the first, middle and last frame of each, to time it.
+    goes on from its last whole frame. `person`: they asked for it themselves. With test: the first, middle and last frame of each, to time it.
     Returns [(scene id, what happened)]."""
     todo = [x for x in plan(d) if not only or x[0]["id"] in only]
     if only and not todo:
         raise CutError(f"no Blender scene called {', '.join(only)} in the cut (a scene renders from Blender once it has "
                        f"a source: {paths.CLI} film cut {slug} <scene> --blend <file.blend> --frames 1-168)")
+    no = blenderlock.may(person) if any(test or what != "unchanged" for _, what, _, _ in todo) else None
+    if no:
+        raise CutError(no)
     lock = _hold_queue(slug)
     keep_awake()
     st = {"state": "running", "started": dt.datetime.now().isoformat(timespec="seconds"), "pid": os.getpid(), "test": test,
@@ -957,7 +977,7 @@ def run_queue(d, slug, only=None, test=False, progress=print):
                 continue
             if what == "resume" and not test:
                 progress(f"{sid}: going on with take {t['id']} from where it stopped")
-            take = render_scene(d, slug, s, hsh, take=t if what == "resume" and not test else None, test=test, progress=progress, state=st)
+            take = render_scene(d, slug, s, hsh, take=t if what == "resume" and not test else None, test=test, progress=progress, state=st, person=person)
             row = st["scenes"][sid]
             row.update({"state": "done", "take": take["id"], "done": take.get("count"), "eta": 0, "spf": take.get("spf")})
             _save_state(slug, st)

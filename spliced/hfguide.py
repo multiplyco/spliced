@@ -354,8 +354,10 @@ BLENDER = """A scene rendered in Blender (Cycles or Eevee), in a film made as a 
 Set up: one .blend per scene, holding its camera, frame range, fps and resolution (the film's). Spliced sets where
 the frames go (a take of their own, numbered PNGs) and keeps the frames already written.
   spliced film cut <film> platform --title Platform --blend assets/platform.blend --frames 1-192
+The switch: on a Mac you may render these only when the person has turned Blender on (Settings, Connected tools). When it is
+off, the render says so: tell them once, don't try another way, and carry on without it. It is theirs to turn on.
 Links: keep every file the .blend uses (textures, caches, motion, volumes) in the project with relative paths (//),
-and never in /tmp. Blender runs with --factory-startup: nothing may depend on an add-on. Spliced lists the files each
+and never in /tmp: on a Mac, Blender can read nothing outside the project, and the render names what it couldn't. Blender runs with --factory-startup: nothing may depend on an add-on. Spliced lists the files each
 render read, so a scene whose .blend and links haven't changed is never rendered again.
 GPU: Spliced picks it for the render's process only (Metal on a Mac, else OptiX, CUDA, HIP or oneAPI). Blender
 started inside an agent's sandbox finds no GPU and crawls; `film render --background` hands the render to the app

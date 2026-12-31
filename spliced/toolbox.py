@@ -113,7 +113,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "starts.py", "runners.py", "limits.py", "connected.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py", "webget.py", "website.py", "reshape.py", "hfshapes.py", "gif.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "starts.py", "runners.py", "limits.py", "connected.py", "blenderlock.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py", "webget.py", "website.py", "reshape.py", "hfshapes.py", "gif.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths, starts
@@ -1089,7 +1089,9 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             if p.get("engine") == "hyperframes":
                 args += ["--quality", "delivery"]
             # (SPLICED_RENDER_HERE: this is the app starting it, so `film render --background` must not hand it back to the app)
-            ok, out = cli(*args, root=ROOT, timeout=60, env={"SPLICED_RENDER_HERE": "1"})
+            # A film made as a cut may have Blender scenes: whose click this is goes along with it (person.passing)
+            with person.passing(slug, p.get("engine") == "cut" and person.clicked(self)) as how:
+                ok, out = cli(*args, root=ROOT, timeout=60, env={"SPLICED_RENDER_HERE": "1", **how["env"]}, pass_fds=how["pass_fds"])
             if not ok:
                 return self._json(409, {"error": out.strip().splitlines()[-1] if out.strip() else "The render couldn't start"})
             return self._json(200, {"job": film.render_progress(slug)})
@@ -1554,12 +1556,12 @@ def pick_folder(what):
     return (path.rstrip("/") or "/") if r.returncode == 0 and path else ""
 
 
-def cli(*args, root=None, timeout=300, env=None):
+def cli(*args, root=None, timeout=300, env=None, pass_fds=()):
     """Run a `spliced` command on a project as its own process, as the Mac app does: (ok, what it printed). env adds to
     the environment it runs in."""
     env = {**{k: v for k, v in os.environ.items() if k not in ("SPLICED_RESTARTED", "SPLICED_PORT", "SPLICED_PARENT_PID", "SPLICED_FOLDER", "SPLICED_PROJECT", "SPLICED_LOCAL_KEY")}, **(env or {})}
     try:
-        r = subprocess.run([sys.executable, paths.tool("cli"), *(["--project", root] if root else []), *args], env=env, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run([sys.executable, paths.tool("cli"), *(["--project", root] if root else []), *args], env=env, capture_output=True, text=True, timeout=timeout, pass_fds=pass_fds)
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
     return r.returncode == 0, (r.stdout + r.stderr).strip()

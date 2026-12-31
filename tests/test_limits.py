@@ -108,12 +108,12 @@ class Limits(unittest.TestCase):
     def setUp(self):
         self.root = support.project(self)
         self.tmp = os.path.dirname(self.root)
-        self.config = os.path.join(self.tmp, "config")
+        self.config = os.path.join(self.tmp, ".config")
         self.store = os.path.join(self.config, "spliced", "limits.json")
 
     def env(self, **kw):
         e = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
-        return {**e, "SPLICED_PROJECT": self.root, "XDG_CONFIG_HOME": self.config, "SPLICED_RUNNER": "claude", **kw}
+        return {**e, "SPLICED_PROJECT": self.root, "XDG_CONFIG_HOME": self.config, "SPLICED_RUNNER": "claude", **support.on_top(self.tmp), **kw}
 
     def py(self, code, **kw):
         r = subprocess.run([sys.executable, "-c", "import sys, json; sys.path.insert(0, sys.argv[1]); import importer, limits, runners\n" + code, support.TOOLS],
@@ -163,7 +163,7 @@ class Limits(unittest.TestCase):
         os.remove(self.root)
         os.rename(moved, self.root)
         self.assertEqual(self.py(self.ALL), "True True True True", "a program reaches the web by itself")
-        self.assertEqual(self.py("print([s.get('included') for s in limits.status()['switches']])", PYTHONPATH=GOOD), "[None, 'Included while your AI may run any program.']")
+        self.assertEqual(self.py("print([s.get('included') for s in limits.status()['switches']])", **support.on_top(self.tmp, GOOD)), "[None, 'Included while your AI may run any program.']")
         self.assertEqual(self.py("try: limits.choose('web', False)\nexcept ValueError as e: print(e)"), "Included while your AI may run any program.")
         self.py("limits.choose('fence', False); limits.choose('web', True); limits.choose('fence', True); limits.choose('fence', False)")
         self.assertEqual(self.py(self.ALL), "False True False False")
@@ -193,14 +193,14 @@ class Limits(unittest.TestCase):
 
     def test_choices_that_arent_plainly_the_persons_own_dont_count(self):
         self.py("limits.choose('fence', True)")
-        folder, inside = os.path.dirname(self.store), os.path.join(self.root, "notes")
+        folder, inside = os.path.dirname(self.store), os.path.join(self.root, "notes", ".config")
         shutil.copytree(self.config, inside)
         refused = "try: limits.choose('fence', True)\nexcept ValueError as e: print(\"can't be used\" in str(e))"
-        self.assertEqual(self.py(self.ALL, XDG_CONFIG_HOME=inside), self.ON, "in the project")
-        self.assertEqual(self.py(refused, XDG_CONFIG_HOME=inside), "True")
+        self.assertEqual(self.py(self.ALL, XDG_CONFIG_HOME=inside, TESTS_ACCOUNT=os.path.dirname(inside)), self.ON, "in the project")
+        self.assertEqual(self.py(refused, XDG_CONFIG_HOME=inside, TESTS_ACCOUNT=os.path.dirname(inside)), "True")
         os.makedirs(os.path.join(self.root, "h"))
         shutil.copytree(self.config, os.path.join(self.root, "h", ".config"))
-        self.assertEqual(self.py(self.ALL, HOME=os.path.join(self.root, "h"), XDG_CONFIG_HOME=""), self.ON, "a home in the project")
+        self.assertEqual(self.py(self.ALL, HOME=os.path.join(self.root, "h"), XDG_CONFIG_HOME="", TESTS_ACCOUNT=os.path.join(self.root, "h")), self.ON, "a home in the project")
         away = os.path.join(self.tmp, "away")
         shutil.copytree(self.config, away)
         for link, to in ((self.store, os.path.join(away, "spliced", "limits.json")), (folder, os.path.join(away, "spliced")), (self.config, away), (self.store, os.path.join(inside, "spliced", "limits.json")), (folder, os.path.join(inside, "spliced")), (self.config, inside)):
@@ -222,6 +222,28 @@ class Limits(unittest.TestCase):
         os.remove(also)
         self.assertEqual(self.py("os = __import__('os'); me = os.getuid(); os.getuid = lambda: me + 1\n" + self.ALL), self.ON, "somebody else's")
         self.assertEqual(self.py(self.ALL), "True True True True", "and as it was, it counts")
+
+    def test_only_the_accounts_own_settings_count(self):
+        """Whichever variable names another place, a choice kept there is none, and the person's own is kept and found in the account's."""
+        self.py("limits.choose('fence', True)")
+        made = self.config   # (a whole settings folder that says yes, wherever the variables point)
+        for n, kw in enumerate(({"XDG_CONFIG_HOME": made}, {"HOME": self.tmp, "XDG_CONFIG_HOME": ""}, {"XDG_CONFIG_HOME": os.path.join(made, "..", ".config")})):
+            with self.subTest(kw=kw):
+                own = {"TESTS_ACCOUNT": os.path.join(self.tmp, f"account{n}"), **kw}
+                self.assertEqual(self.py(self.ALL, **own), self.ON)
+                self.py("limits.choose('fence', True); limits.choose_tool('blender', True)", **own)
+                self.assertEqual(self.py(self.ALL + "; print(limits.tools())", **own), "True True True True\n{'blender'}", "a switch that works")
+                self.assertEqual(os.listdir(os.path.join(own["TESTS_ACCOUNT"], ".config", "spliced")), ["limits.json"])
+                self.py("limits.choose('fence', False)", **own)
+                self.assertEqual(self.py(self.ALL, **own), self.ON)
+        self.assertEqual(self.py(self.ALL), "True True True True", "and the other place was left as it was")
+
+    def test_an_account_with_no_home_has_the_limits_on(self):
+        self.py("limits.choose('fence', True)")
+        none = "import pwd\ndef gone(uid): raise KeyError(uid)\npwd.getpwuid = gone\n"
+        self.assertEqual(self.py(none + self.ALL), self.ON)
+        self.assertIn("no home folder", self.py(none + "try: limits.choose('fence', True)\nexcept ValueError as e: print(e)"))
+        self.assertIn(f"Edit(/{os.path.realpath(self.config)}/spliced/**)", json.loads(self.py(none + "print(json.dumps(runners.kept_out()))")), "and a session still starts")
 
     def test_what_cant_be_read_or_is_hosted_keeps_the_limits_on(self):
         self.py("limits.choose('fence', True)")
@@ -257,6 +279,9 @@ class Limits(unittest.TestCase):
         self.assertEqual(set(json.loads(free[free.index("--settings") + 1])["permissions"]["deny"]) - set(deny), set())
         odd = json.loads(self.py("print(json.dumps(runners.kept_out()))", XDG_CONFIG_HOME="/a [b]*"))
         self.assertIn(r"Edit(//a \[b\]\*/spliced/**)", odd, "a folder's own name is no pattern")
+        own = f"Edit(/{os.path.realpath(self.config)}/spliced/**)"
+        self.assertIn(own, odd, "and the account's own, where the choices are, whatever the environment names")
+        self.assertIn(own, json.loads(self.py("print(json.dumps(runners.kept_out()))", XDG_CONFIG_HOME="", HOME="/elsewhere")))
 
     # ---- what a background session starts with
     def plant(self):
@@ -571,7 +596,7 @@ class Limits(unittest.TestCase):
         self.assertEqual(len(os.listdir(self.shown)), 1, "one that is off already asks nothing")
 
     def test_a_limit_can_be_turned_back_on_when_who_asks_cant_be_told(self):
-        self.serve(support.as_person("toolbox.py"), PATH=blind(self.tmp, "exit 1", ("ps",)), TESTS_NO_PROC="1")
+        self.serve(support.as_person("toolbox.py"), TESTS_PS=blind(self.tmp, "exit 1"), TESTS_NO_PROC="1")
         code, said = self.ask({"switch": "fence", "lifted": True})
         self.assertEqual((code, "couldn't tell" in said["error"], os.path.exists(self.store)), (403, True, False))
         self.assertEqual(self.ask({"switch": "fence", "lifted": False})[0], 200)

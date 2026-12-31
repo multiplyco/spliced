@@ -3,7 +3,7 @@ import http.client, json, os, socket, stat, subprocess, sys, time, unittest
 
 import support
 
-START = "import sys, json; sys.path.insert(0, sys.argv[1]); import connected, limits, sys\nsys.platform = 'darwin'\n"
+START = "import sys, json; sys.path.insert(0, sys.argv[1]); import connected, limits, blenderlock, sys\nsys.platform = 'darwin'\nblenderlock.look = lambda: 'ok'\n"
 ON = "print(connected.on('blender'))"
 TURN = "connected.choose('blender', True)"
 SAID = "try: {}\nexcept ValueError as e: print(e)"
@@ -13,7 +13,7 @@ class Connected(unittest.TestCase):
     def setUp(self):
         self.root = support.project(self)
         self.tmp = os.path.dirname(self.root)
-        self.store = os.path.join(self.tmp, "config", "spliced", "limits.json")
+        self.store = os.path.join(self.tmp, ".config", "spliced", "limits.json")
         self.app = os.path.join(self.tmp, "blender")   # (a stand-in that is there, and says so if anything starts it)
         with open(self.app, "w") as f:
             f.write(f"#!/bin/sh\ntouch '{self.tmp}/started'\n")
@@ -24,7 +24,7 @@ class Connected(unittest.TestCase):
 
     def env(self, **kw):
         e = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
-        return {**e, "SPLICED_PROJECT": self.root, "XDG_CONFIG_HOME": os.path.join(self.tmp, "config"), "SPLICED_BLENDER": self.app, **kw}
+        return {**e, "SPLICED_PROJECT": self.root, "XDG_CONFIG_HOME": os.path.join(self.tmp, ".config"), "SPLICED_BLENDER": self.app, **support.on_top(self.tmp), **kw}
 
     def py(self, code, **kw):
         r = subprocess.run([sys.executable, "-c", START + code, support.TOOLS], env=self.env(**kw), capture_output=True, text=True, cwd=self.root, timeout=60)
@@ -50,8 +50,26 @@ class Connected(unittest.TestCase):
         self.assertEqual(self.py(ON), "True")
         self.py("limits.choose('web', False)")
         self.assertEqual(self.py(ON), "True")
-        self.py("limits.choose('fence', True); connected.choose('blender', False)")
-        self.assertEqual(self.py(ON + "\nprint(limits.lifted('fence'))"), "False\nTrue", "and any program turns on no tool")
+
+    def test_with_any_program_allowed_every_tool_is_and_the_choice_rests(self):
+        row = "print(json.dumps(connected.status()['tools'][0]))"
+        self.py("limits.choose('web', True)")
+        r = json.loads(self.py(row))
+        self.assertEqual((r["on"], "included" in r, self.py(ON)), (False, False, "False"), "the web alone lets no program run")
+        for chosen in (False, True):
+            self.py(f"connected.choose('blender', {chosen})")
+            self.py("limits.choose('fence', True)")
+            r = json.loads(self.py(row))
+            self.assertEqual((r["on"], r["what"], self.py(ON)), (True, r["included"], "True"))
+            self.assertIn("any program", r["included"])
+            for yes in ("True", "False"):
+                self.assertIn("any program", self.py(SAID.format(f"connected.choose('blender', {yes})")))
+            for gone in ("missing", "unsigned"):
+                r = json.loads(self.py(f"blenderlock.look = lambda: '{gone}'\n" + row))
+                self.assertEqual((r["installed"], "included" in r), (False, False), "Get it, as before")
+            self.py("limits.choose('fence', False)")
+            r = json.loads(self.py(row))
+            self.assertEqual((r["on"], "included" in r, self.py(ON)), (chosen, False, str(chosen)), "what they chose is as it was")
 
     def test_nothing_in_the_project_or_the_environment_counts(self):
         p = os.path.join(self.root, "spliced.json")
@@ -90,10 +108,17 @@ class Connected(unittest.TestCase):
             self.assertIn("your own Mac", self.py(code + SAID.format(TURN), **kw))
 
     def test_an_app_that_isnt_here_says_where_to_get_it(self):
-        gone = "import cut; cut.blender = lambda: None\n"
+        gone = "blenderlock.look = lambda: 'missing'\n"
         row = json.loads(self.py(gone + "print(json.dumps(connected.status()['tools'][0]))"))
         self.assertEqual((row["installed"], row["on"], row["get"]), (False, False, "https://www.blender.org/download/"))
         self.assertIn("isn't on this Mac", self.py(gone + SAID.format(TURN)))
+
+    def test_a_copy_its_makers_didnt_sign_has_no_switch(self):
+        other = "blenderlock.look = lambda: 'unsigned'\n"
+        row = json.loads(self.py(other + "print(json.dumps(connected.status()['tools'][0]))"))
+        self.assertEqual((row["installed"], "isn't signed by the Blender Foundation" in row["what"]), (False, True))
+        self.assertIn("isn't signed", self.py(other + SAID.format(TURN)))
+        self.assertEqual(self.py(ON), "False")
 
     def test_its_mark_is_a_file_of_ours(self):
         for t in json.loads(self.py("print(json.dumps(connected.TOOLS))")).values():
@@ -104,7 +129,7 @@ class Connected(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         # (the server as on a Mac, wherever this runs: only what connected.py is told differs)
-        start = "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); import connected; connected.offered = lambda: True; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        start = "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); import connected, blenderlock; connected.offered = lambda: True; blenderlock.look = lambda: 'ok'; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
         person = support.as_person("toolbox.py")
         p = subprocess.Popen([person[0], "-c", start, support.TOOLS, *person[1:], "--port", str(port), "--no-open"], env=self.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(p.wait, 15)

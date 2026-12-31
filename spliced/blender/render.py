@@ -1,7 +1,7 @@
 """Run inside Blender by `spliced film render` for a scene made in Blender (cut.py):
 
   blender -b --factory-startup --disable-autoexec scene.blend --python-exit-code 1 --python render.py -- --out <folder> --deps <json>
-          --tools <Spliced's folder> --project <the project> [--first N --last M] [--test]
+          --tools <Spliced's folder> --project <the project> [--closed] [--first N --last M] [--test]
 
 It picks the GPU for this process only (Metal on a Mac, else OptiX, CUDA, HIP or oneAPI; the person's saved
 preferences are left as they are), writes numbered PNGs into --out, and keeps the frames already there, so a render
@@ -11,6 +11,9 @@ frames there are, the device, and the seconds a frame took. --test renders only 
 Before anything is rendered it looks at where the .blend would save files of its own (`saves`): its File Output nodes, its
 simulation caches and its OSL scripts; and at Freestyle's settings. A node that saves outside --out, a cache outside
 --project, or something this check can't read, and nothing is rendered: --deps gets why, in a sentence, as "refused".
+
+--closed: Blender runs in a lock that keeps it to the project (blenderlock.py). A file the .blend uses and can't be read there would
+be missing from the picture, so it is named the same way instead.
 """
 import sys
 
@@ -282,7 +285,47 @@ def saves():
         return str(unknown(f"this file ({type(e).__name__})"))
 
 
-why = saves()
+def used():
+    """Every file the .blend uses, by the names it has for them."""
+    out = set()
+    try:
+        out.update(p for p in bpy.utils.blend_paths(absolute=True) if p)
+    except Exception:
+        pass
+    for o in sc.objects:
+        for m in o.modifiers:
+            if m.type == "MESH_CACHE" and m.filepath:
+                out.add(bpy.path.abspath(m.filepath))
+    return out
+
+
+def shut(p):
+    """Is this file, folder or numbered set of pictures (<UDIM>) there, and closed to Blender?"""
+    try:
+        if os.path.isdir(p):
+            os.listdir(p)
+        elif "<" in os.path.basename(p):
+            os.listdir(os.path.dirname(p))
+        else:
+            open(p, "rb").close()
+    except PermissionError:
+        return True
+    except (OSError, ValueError):
+        return False
+    return False
+
+
+def missed():
+    """Why a scene that uses files from outside the project isn't rendered, or None."""
+    out = sorted({os.path.normpath(p) for p in used() if shut(p)}) if "--closed" in argv else []
+    if not out:
+        return None
+    n = len(out)
+    return (f"it uses {'a file' if n == 1 else f'{n} files'} Blender can't read here, from outside the project: {', '.join(out[:3])}{f' and {n - 3} more' if n > 3 else ''}. "
+            f"Put {'it' if n == 1 else 'them'} in the project, or pack {'it' if n == 1 else 'them'} into the .blend in Blender (File, External Data, Pack Resources), then render again")
+
+
+why = saves() or missed()
 if why:
     print(f"Spliced: not rendered: {why}", flush=True)
     if DEPS:
@@ -322,16 +365,7 @@ r.use_file_extension = True
 r.use_overwrite = False    # a frame that is there is kept
 r.use_placeholder = False  # and one that isn't finished never looks as if it were
 
-deps = set()
-try:
-    deps.update(p for p in bpy.utils.blend_paths(absolute=True) if p)
-except Exception:
-    pass
-for o in sc.objects:
-    for m in o.modifiers:
-        if m.type == "MESH_CACHE" and m.filepath:
-            deps.add(bpy.path.abspath(m.filepath))
-deps = sorted(os.path.normpath(p) for p in deps if os.path.isfile(p))
+deps = sorted(os.path.normpath(p) for p in used() if os.path.isfile(p))
 total = sc.frame_end - sc.frame_start + 1
 info = {"deps": deps, "total": 3 if TEST else total, "device": device, "frames": [sc.frame_start, sc.frame_end]}
 

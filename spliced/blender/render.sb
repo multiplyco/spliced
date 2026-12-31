@@ -1,0 +1,41 @@
+; What Blender may do while it renders a scene for Spliced (blenderlock.py). The last rule that fits wins.
+; Every path comes in as a parameter (sandbox-exec -D NAME=value); none is ever written into this text.
+(version 1)
+(allow default)
+
+; Reads: nobody's home, no other disk and no temporary folder, but for this project, Blender, Spliced's own files and the room.
+(deny file-read-data file-read-xattr (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/tmp") (subpath "/private/var/folders"))
+(allow file-read-data file-read-xattr (literal "/Users") (subpath (param "PROJECT")))
+; (a disk may take .ENV for .env)
+(deny file-read-data file-read-xattr (regex #"/\.[eE][nN][vV]") (regex #"/\.[gG][iI][tT](/|$)") (regex #"/\.[cC][aA][cC][hH][eE](/|$)"))
+(allow file-read-data file-read-xattr (subpath (param "APP")) (subpath (param "TOOLS")) (subpath (param "TAKE")) (subpath (param "ROOM")) (subpath (param "GPU")))
+
+; Writes: the take's own folder, a new room of Spliced's, and Blender's own cache of compiled graphics code. Nowhere else, and no links.
+(deny file-write*)
+(allow file-write* (subpath (param "TAKE")) (subpath (param "ROOM"))
+  (subpath (string-append (param "GPU") "/com.apple.metal"))
+  (subpath (string-append (param "GPU") "/com.apple.metalfe"))
+  (subpath (string-append (param "GPU") "/com.apple.gpuarchiver")))
+(allow file-write-create (require-all (literal (param "GPU")) (vnode-type DIRECTORY)))
+(allow file-write-data (literal "/dev/null") (literal "/dev/dtracehelper"))
+(deny file-write-create (vnode-type SYMLINK))
+(deny file-link)
+(deny user-preference-write)
+
+; No web, no other program, nothing asked of other apps or done to them.
+(deny network*)
+(deny process-exec*)
+(allow process-exec* (literal (param "BLENDER")))
+(deny appleevent-send)
+(deny lsopen)
+(deny job-creation)
+(deny signal (target others))
+(deny mach-priv-task-port)
+
+; What it may hand on to a service of macOS's that runs outside this lock.
+(deny file-issue-extension)
+(allow file-issue-extension (require-all (extension-class "com.apple.app-sandbox.read") (subpath (param "APP"))))
+(allow file-issue-extension (require-all (extension-class "com.apple.app-sandbox.read" "com.apple.app-sandbox.read-write")
+  (require-any (subpath (param "ROOM"))
+    (subpath (string-append (param "GPU") "/com.apple.metalfe"))
+    (subpath (string-append (param "GPU") "/com.apple.gpuarchiver")))))

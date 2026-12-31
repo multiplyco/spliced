@@ -7,6 +7,7 @@ import support
 from test_making import HELD, HOSTED
 
 STANDIN = os.path.join(support.HERE, "blender_standin", "blender")
+SEAM = os.path.join(support.HERE, "blender_locked")   # (as off a Mac: the stand-in is started, with no lock. test_blenderlock.py has the lock)
 HAS_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
 
@@ -21,7 +22,7 @@ class Cut(unittest.TestCase):
     def setUp(self):
         self.root = support.project(self)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_", "STANDIN_"))}
-        self.env.update(SPLICED_PROJECT=self.root, PYTHONPATH=support.TOOLS, SPLICED_BLENDER=STANDIN, SPLICED_NO_CAFFEINATE="1",
+        self.env.update(SPLICED_PROJECT=self.root, PYTHONPATH=os.pathsep.join((support.TOOLS, SEAM)), SPLICED_BLENDER=STANDIN, SPLICED_NO_CAFFEINATE="1",
                         SPLICED_NO_UPDATE_CHECK="1", STANDIN_SPF="0.01")
         self.d = os.path.join(self.root, "videos", "station")
 
@@ -310,9 +311,9 @@ class Cut(unittest.TestCase):
         os.symlink(away, os.path.join(self.d, "takes", "hall"))
         for held in HELD:
             with self.subTest(held=sorted(held)):
-                r = self.cli("render", "station", "--no-assemble", ok=False, env={"STANDIN_ARGS": args, **env, **held}, timeout=30)
+                r = self.cli("render", "station", "--no-assemble", ok=False, env={"STANDIN_ARGS": args, **env, **held, "PYTHONPATH": os.pathsep.join((held.get("PYTHONPATH", support.TOOLS), SEAM))}, timeout=30)
                 self.assertNotEqual(r.returncode, 0)
-                self.refused(r, "outside the film's folder", args, ran)
+                self.refused(r, "isn't available for this film" if held is HOSTED else "outside the film's folder", args, ran)
                 self.assertEqual(os.listdir(away), [])
         self.cli("render", "station", "--no-assemble", env={"STANDIN_ARGS": args, **env}, timeout=30)
         self.assertEqual(sorted(os.listdir(os.path.join(away, "t1")))[-2:], ["0001.png", "0002.png"], "a person's own link is followed")
@@ -580,7 +581,7 @@ print(json.dumps([held, refused, taken, os.path.exists(lock)]))""")
         # the app's Export runs `film render --background` with SPLICED_RENDER_HERE, so it renders instead of asking the app again
         with open(os.path.join(support.TOOLS, "toolbox.py")) as f:
             src = f.read()
-        self.assertIn('cli(*args, root=ROOT, timeout=60, env={"SPLICED_RENDER_HERE": "1"})', src)
+        self.assertIn('cli(*args, root=ROOT, timeout=60, env={"SPLICED_RENDER_HERE": "1", **how["env"]}, pass_fds=how["pass_fds"])', src)
 
 if __name__ == "__main__":
     unittest.main()

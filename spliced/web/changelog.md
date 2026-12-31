@@ -10,6 +10,7 @@ notice and want to know about. Not a fix, not a detail, not something only for w
 whole list, one click away. An entry that is one of them adds its title at the top.
 
 <!-- highlights
+Your AI asks for Blender with a switch
 Add references from inside a collection
 The Library's bar is on every view
 Add files to Assets without picking a film
@@ -45,11 +46,21 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Your AI asks for Blender with a switch
+2026-12-29
+*On a Mac, your AI renders Blender scenes only when you have turned Blender on, and Blender sees only your project.*
+
+**Settings**, **Connected tools** has a switch for Blender, off until you turn it on, for one project at a time. If your AI rendered Blender scenes before, it stops once and tells you where the switch is. Your own **Export** works without it. If you let your AI run any program in a project, it can use Blender there too, and the row says so.
+
+Blender now runs inside a lock on a Mac, for your renders too: it reads this project and none of your other files, saves in the scene's take, and has no web. A scene that uses a texture or another file from outside the project isn't rendered until the file is in the project or packed into the `.blend`; Spliced names the files. The Blender in your Applications folder has to be the one from blender.org.
+
+These choices, and the limits under AI models, are now always kept in your account's own `~/.config/spliced`. If you set `XDG_CONFIG_HOME`, the rest of your Spliced settings stay there, and you turn off any limit once more in Settings.
+
 ## Connected tools, in Settings
 2026-12-29
 *A page for the apps on your Mac that your AI may use. Blender is the first.*
 
-**Settings**, **Connected tools** has a switch for Blender, off until you turn it on, for one project at a time. The switch isn't in use yet: it keeps your choice, and your AI can render a film's Blender scenes as before, on or off. With Blender not on your Mac, **Get it** opens Blender's own download page.
+**Settings**, **Connected tools** has a switch for Blender, off until you turn it on, for one project at a time. With Blender not on your Mac, **Get it** opens Blender's own download page.
 
 <!-- release 1.21.0 2026-12-31 -->
 

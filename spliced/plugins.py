@@ -108,7 +108,8 @@ is imported when a command, the server or the MCP server needs it, and may defin
       "keys" (a person's own service keys: nothing offers, takes or uses one, and one saved in .env before stays there
       unread; a hosted engine's host still sets its own in the environment) or "prices" (what generated media costs: False and `spliced make` and its MCP tools
       say and record no cost, and the ceiling for one call and for a day no longer stop one. Only for a plug-in whose own
-      service counts and limits use).
+      service counts and limits use), or "blender" (an AI's render of a film's Blender scenes, asked beside the person's switch;
+      the person's own Export never asks).
       False from any plug-in turns it off; with none, or a capability it doesn't know, everything is allowed. Asked
       each time, so an answer may change while Spliced runs. The page reads it from /api/info (SP.allows).
   MAKE_PROVIDERS = [{"id", "kind", "tier", "name", "service", "key", "host", "auth", "model", "licence", "licence_url",
@@ -520,6 +521,7 @@ CAPABILITIES = {   # what allows(capability) is asked about, and how a refusal s
     "keys": "Your own service keys aren't used in this copy of Spliced",
     "delete": "Deleting isn't possible in this copy of Spliced",
     "prices": "What generated media costs isn't said in this copy of Spliced",   # make.py: no estimate, ceiling or day's limit
+    "blender": "Your AI can't render Blender scenes in this copy of Spliced",   # blenderlock.py: an AI's render only, never the person's own
     "folder": "A film's folder can't be opened in this copy of Spliced",      # the page only: its menus and ⌘K
     "finder": "Renders aren't shown in Finder in this copy of Spliced",       # the page only; Export still reveals its file
 }

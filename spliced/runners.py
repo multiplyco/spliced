@@ -18,7 +18,7 @@ So a fenced session starts with nothing of the project's that could widen it: no
 agents or MCP servers (ALONE). An import needs none of them: its prompt names the files to read. What the project's settings keep
 Claude Code from still counts (theirs_kept_out), and what a later session would start with isn't written (next_time).
 """
-import json, os, re, shlex, shutil, sys, unicodedata
+import contextlib, json, os, re, shlex, shutil, sys, unicodedata
 
 import limits, paths, readfile
 
@@ -106,10 +106,14 @@ def _both(folder):
 
 def kept_out():
     """What no session's edit tools write, fenced or not, as Claude Code's deny rules: the person's own Spliced settings, their own
-    Claude Code settings, and the settings the next session here would start with."""
+    Claude Code settings, and the settings the next session here would start with. Their Spliced settings are in two places when
+    XDG_CONFIG_HOME or HOME names another than the account's own, which is where their choices about their AI are (limits.folder)."""
     home = os.path.expanduser("~")
+    ours = [os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config"), "spliced")]
+    with contextlib.suppress(OSError):   # (an account with no home has no choices to keep)
+        ours.append(limits.folder())
     theirs = [os.path.join(home, ".claude")] + ([os.path.join(paths.ROOT, os.environ["CLAUDE_CONFIG_DIR"])] if os.environ.get("CLAUDE_CONFIG_DIR") else [])
-    files, own = [os.path.join(home, ".claude.json")], [limits.folder()]
+    files, own = [os.path.join(home, ".claude.json")], ours
     for d in theirs:
         if os.path.realpath(paths.ROOT).startswith(os.path.join(os.path.realpath(d), "")):   # (a project kept in there is still worked on)
             files += [os.path.join(d, "settings*.json"), os.path.join(d, ".claude.json")]

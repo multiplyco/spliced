@@ -29,6 +29,8 @@ import gzip, json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.r
 
 from playwright.sync_api import sync_playwright
 
+import support  # noqa: F401  (a home and settings of its own, for the app it starts too)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)

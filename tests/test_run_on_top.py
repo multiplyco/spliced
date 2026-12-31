@@ -1,5 +1,5 @@
 """The tests' own guard (run_on_top/sitecustomize.py): what Spliced keeps for whoever runs the tests is closed to them, however it is named."""
-import os, shutil, subprocess, sys, tempfile, unittest
+import os, shlex, shutil, subprocess, sys, tempfile, unittest
 
 import support
 
@@ -15,6 +15,49 @@ try:
 except RuntimeError as e:
     print(e)
 """
+
+
+@unittest.skipUnless(shutil.which("node") and os.name == "posix", "needs node")
+class ByTheLauncher(unittest.TestCase):
+    """bin/spliced.js starts Python clean, so what the tests put on its path isn't loaded: launcher_seam.js puts it in the line itself. The Python
+    here only says whether it did, and runs nothing of Spliced: with the guard gone too, no settings are looked for."""
+    LOOK = "import os, pwd, sys; print(sys.flags.isolated, hasattr(sys, 'tests_account'), pwd.getpwuid(os.getuid()).pw_dir == os.environ['HOME'], flush=True)"
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        python = os.path.join(self.d, "python")
+        with open(python, "w") as f:   # (the launcher's own line, up to where Spliced would begin)
+            f.write(f"""#!/bin/sh
+[ "$#" -gt 3 ] || exec '{sys.executable}' "$@"
+exec '{sys.executable}' "$1" "$2" "${{3%%import runpy, sys*}}{self.LOOK}; import subprocess; subprocess.run([sys.executable, '-c', os.environ['LOOK']])"\n""")
+        os.chmod(python, 0o755)
+        self.env = {"PATH": os.pathsep.join((os.path.dirname(shutil.which("node")), "/usr/bin", "/bin")), "HOME": self.d, "SPLICED_PYTHON": python, "LOOK": self.LOOK}
+
+    def test_however_it_is_started_its_python_and_what_that_starts_know_the_tests_account_only(self):
+        real, node = os.path.join(support.REPO, "bin", "spliced.js"), shutil.which("node")
+        link, copy = os.path.join(self.d, "spliced"), os.path.join(self.d, "bin", "other.js")
+        os.symlink(real, link)
+        os.mkdir(os.path.dirname(copy))
+        shutil.copy(real, copy)
+        shutil.copy(os.path.join(support.REPO, "package.json"), self.d)
+        for how, args, more in (("its path", [node, real, "x"], {}), ("without .js", [node, real[:-3], "x"], {}), ("a shell's line", shlex.join([node, real, "x"]), {"shell": True}),
+                                ("a link", [node, link, "x"], {}), ("the link itself, as npm makes one", [link, "x"], {}), ("a shell's line with the link", "spliced x", {"shell": True}),
+                                ("a copy", [node, copy, "x"], {}), ("options of its own", [node, real, "x"], {"env": {**self.env, "NODE_OPTIONS": "--no-warnings"}})):
+            with self.subTest(how):
+                env = {**self.env, "PATH": self.d + os.pathsep + self.env["PATH"]}
+                r = subprocess.run(args, **{"env": env, **more}, capture_output=True, text=True, timeout=60)
+                self.assertEqual((r.stdout, r.stderr), ("1 True True\n0 True True\n", ""))
+
+    def test_a_node_that_runs_something_else_is_left_alone(self):
+        p = os.path.join(self.d, "own.js")
+        with open(p, "w") as f:
+            f.write("require('node:child_process').spawn('/bin/echo', ['as', 'it', 'was'], { stdio: 'inherit' });\n")
+        for args in ([shutil.which("node"), p], [shutil.which("node"), "-e", "require('./own.js')"]):
+            r = subprocess.run(args, cwd=self.d, env=self.env, capture_output=True, text=True, timeout=60)
+            self.assertEqual((r.stdout, r.stderr), ("as it was\n", ""))
+        r = subprocess.run([shutil.which("node"), "-p", "process.noDeprecation"], env={**self.env, "NODE_OPTIONS": "--no-deprecation"}, capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.stdout, r.stderr), ("true\n", ""), "an option the test gives it is kept")
 
 
 class Closed(unittest.TestCase):

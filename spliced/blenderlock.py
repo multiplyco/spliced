@@ -34,7 +34,7 @@ UNSIGNED = ("the Blender on this Mac isn't signed by the Blender Foundation, or 
             "The one from blender.org works")
 PLACE = "Blender can't be started safely with this folder's name or place, so it wasn't started"
 OLD_MAC = "Spliced can't keep Blender to this project on this version of macOS, so it wasn't started. A newer macOS can"
-NO_LOCK = "Blender can't be started safely from here. Open Spliced, then render again with --background, or press Export"
+NO_LOCK = "Blender can't be started safely from here. Open Spliced, then render again with --background, or press Export. If Spliced is open, this command couldn't reach it: the film_render tool can"
 
 
 class No(Exception):

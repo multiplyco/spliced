@@ -360,8 +360,8 @@ Links: keep every file the .blend uses (textures, caches, motion, volumes) in th
 and never in /tmp: on a Mac, Blender can read nothing outside the project, and the render names what it couldn't. Blender runs with --factory-startup: nothing may depend on an add-on. Spliced lists the files each
 render read, so a scene whose .blend and links haven't changed is never rendered again.
 GPU: Spliced picks it for the render's process only (Metal on a Mac, else OptiX, CUDA, HIP or oneAPI). Blender
-started inside an agent's sandbox finds no GPU and crawls; `film render --background` hands the render to the app
-when it is open, and the log names the device.
+started inside an agent's sandbox finds no GPU and crawls, so while the app is open a render you ask for with
+--background, --test or --beat is handed to it, and the log names the device. --test and --beat wait for it and say how it went.
 Test first, and look: the first, middle and last frame, as a picture, with the seconds a frame takes:
   spliced film render <film> --beat platform --test
   spliced film sheet <film> --beat platform                (test frames until the scene is rendered, and it says so)

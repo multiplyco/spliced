@@ -157,7 +157,7 @@ class Finish(test_look.Standing):
         self.assertFalse(run["cwd"].startswith(self.root), "outside the project")
         self.assertFalse(os.path.exists(run["cwd"]), "and gone afterwards")
         self.assertEqual(run["args"][:-1], ["render", ".", "--quality", "looks", "--no-best-effort", "--refuse-outside-files", "-o"])
-        self.assertEqual((run["node"], run["alone"]), ("", "1"))
+        self.assertEqual((run["node"], run["alone"]), (support.NODES, "1"))
         self.assertEqual(self.text("acme-launch", "index.html"), "<html><head></head><script>mine()</script></html>")
 
     def test_what_a_page_may_load_is_a_setting(self):

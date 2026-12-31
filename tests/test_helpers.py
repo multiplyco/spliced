@@ -1,7 +1,7 @@
 """The programs Spliced starts for a film are the ones it names: HyperFrames through npx (hfcli.py), and Demucs for stems (sound.py)."""
 import base64, hashlib, http.server, io, json, os, shutil, subprocess, sys, tarfile, threading, unittest
 
-from support import TOOLS, project
+from support import NODES, TOOLS, project
 
 import hfcli  # noqa: E402  (support puts the package on the path)
 
@@ -107,7 +107,7 @@ class HyperFrames(Base):
             self.look_alike(d)
         self.python(self.RUN % self.film, cwd=self.film, PATH=self.path, NODE_OPTIONS="--no-deprecation")
         self.assertEqual(self.lines(), [{"who": "registry", "cwd": os.path.realpath(self.film), "args": ["render", "--quality", "high", "-o", "out.mp4"],
-                                         "options": "--no-deprecation"}])
+                                         "options": f"--no-deprecation {NODES}"}])
 
     def test_a_films_npm_settings_are_not_read(self):
         put(os.path.join(self.film, ".npmrc"), "registry=http://127.0.0.1:9/\nfetch-retries=0\n")

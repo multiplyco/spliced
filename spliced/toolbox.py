@@ -1057,6 +1057,18 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                 return self._json(404, {"error": f"no film called {slug}"})
             args = ["film", "render", slug, "--scale", "1", "--note", "Export", "--background"]
             wanted, options, shapes = body.get("resolution"), body.get("options"), body.get("shapes")
+            if p.get("engine") == "cut":   # what `film render` hands over: test frames, some of its scenes, its scenes alone, and what the render is for
+                test, beat, part = body.get("test"), body.get("beat"), body.get("assemble") is False
+                if test not in (None, True, False) or beat is not None and not (isinstance(beat, str) and {x.strip() for x in beat.split(",")} <= {b["id"] for b in p["beats"]}):
+                    return self._json(400, {"error": "test is true or false, and beat the ids of scenes in the film, comma-separated"})
+                if (test or beat or part) and (wanted or options or shapes or body.get("format") or body.get("of")):
+                    return self._json(400, {"error": "test frames and single scenes are rendered as they are: no size, shape or format goes with them"})
+                said = {k: body.get(k) for k in ("note", "fixes", "done") if body.get(k)}
+                if not all(isinstance(v, str) and len(v) <= 4000 and "\0" not in v for v in said.values()):
+                    return self._json(400, {"error": "note, fixes and done are text"})
+                if said or test or beat or part:
+                    args[args.index("--note"):args.index("--background")] = [f"--{k}={v}" for k, v in said.items()]
+                args += [*(["--test"] if test else []), *([f"--beat={beat}"] if beat else []), *(["--no-assemble"] if part else [])]
             if shapes:   # the film in these shapes, one after another; its own alone is the usual render
                 try:
                     if not isinstance(shapes, list) or not all(isinstance(x, str) for x in shapes):

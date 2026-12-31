@@ -232,7 +232,7 @@ class Tools(Base):
 
     def test_offline_without_a_tools_packages_says_what_to_do(self):
         script = os.path.join(TOOLS, "sound.py")
-        r, ran, asked = self.offline("sound", "show", "demo", code=1, says="error: No solution found", UV_OFFLINE="1")
+        r, ran, asked = self.offline("sound", "show", "demo", code=1, says="error: No solution found when resolving dependencies", UV_OFFLINE="1")
         self.assertEqual((r.returncode, r.stdout, ran), (1, "", ["sync"]), "the tool isn't started")
         self.assertEqual(asked[0], ["sync", "--script", script, "--inexact", "--offline", "-q"])
         self.assertRegex(r.stderr, r"^Nothing ran: `.* sound` needs packages this computer doesn't have yet, and they can't be fetched here \(uv is offline\)\.")
@@ -244,8 +244,18 @@ class Tools(Base):
             with self.subTest(more):
                 r, ran, _ = self.offline("sound", "show", "demo", **more)
                 self.assertEqual((r.returncode, ran), (0, want), r.stderr)
-        r, ran, _ = self.offline("sound", "show", "demo", code=2, says="error: unexpected argument '--script' found", UV_OFFLINE="1")
-        self.assertEqual((r.returncode, ran), (0, ["sync", "run"]), "a uv that doesn't know the question runs the tool as before")
+
+    def test_offline_only_missing_packages_are_said_as_that(self):
+        for says in ("error: Failed to fetch: `x`\n  cause: Network connectivity is disabled, but the requested data wasn't found in the cache for: `x`",
+                     "  cause: Because six was not found in the cache and you require six, we can conclude that your requirements are unsatisfiable."):
+            r, ran, _ = self.offline("sound", "show", "demo", code=1, says=says, UV_OFFLINE="1")
+            self.assertEqual((r.returncode, ran), (1, ["sync"]), says)
+            self.assertIn("Nothing ran: ", r.stderr)
+        for says in ("error: No interpreter found for Python ==3.2.* in virtual environments, managed installations, or search path",
+                     "error: Failed to initialize cache", "error: unexpected argument '--script' found"):   # (the last: a uv too old to know the question)
+            r, ran, _ = self.offline("sound", "show", "demo", code=2, says=says, UV_OFFLINE="1")
+            self.assertEqual((r.returncode, ran), (0, ["sync", "run"]), f"uv says it itself: {says}")
+            self.assertNotIn("Nothing ran", r.stderr)
 
     @unittest.skipUnless(UV, "needs uv")
     def test_offline_with_the_real_uv(self):
@@ -265,7 +275,7 @@ class Tools(Base):
                 "'args': sys.argv[1:], 'venv': os.environ.get('VIRTUAL_ENV'), 'back': os.environ.get('SPLICED_STARTED_IN')}) + '\\n')\n", 0o755)
         inside = os.path.join(self.root, "videos")
         os.makedirs(inside, exist_ok=True)
-        e = {k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}
+        e = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "UV_"))}
         path = os.pathsep.join([os.path.join(self.root, "node_modules", ".bin"), os.path.join(self.tmp, "bin"), os.environ["PATH"]])
         r = subprocess.run([sys.executable, os.path.join(TOOLS, "cli.py"), "library", "--index-only"], cwd=inside,
                            env={**e, "HOME": self.home, "PATH": path, "VIRTUAL_ENV": self.venv}, capture_output=True, text=True, timeout=60)

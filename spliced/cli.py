@@ -583,7 +583,7 @@ def _packages_here(name, script, env, project):
         r = subprocess.run(["uv", "sync", "--script", script, "--inexact", "--offline", "-q"], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
     except OSError:
         return   # no uv, or one that won't start: said where the tool is started
-    if r.returncode and "unexpected argument" not in r.stderr:   # (a uv too old to know the question runs the tool as before)
+    if r.returncode and ("found in the cache" in r.stderr or "No solution found" in r.stderr):   # (anything else is uv's to say, as the tool starts)
         cmd = f"{__import__('paths').CLI if project else 'spliced'} {name}"
         sys.exit(f"Nothing ran: `{cmd}` needs packages this computer doesn't have yet, and they can't be fetched here (uv is offline). "
                  "Use Spliced's own tool for this if there is one, or ask the person to run it once in a terminal, with the same Spliced, then try again.")

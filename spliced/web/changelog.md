@@ -45,6 +45,8 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.21.0 2026-12-31 -->
+
 ## On Linux, your own delete is no longer refused now and then
 2026-12-30
 *Spliced sometimes couldn't tell that the click came from your browser, and asked you to try again.*

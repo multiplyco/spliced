@@ -12,7 +12,7 @@ spliced <command> --help                 # each command has its own help
 spliced --version
 ```
 
-Run commands from inside a project, or pass `--project <folder>`.
+Run commands from inside a project, or pass `--project <folder>` before the command's name. Anywhere else, Spliced says so and does nothing.
 
 A [plug-in](plugins.md) you have installed beside Spliced can add commands of its own: `spliced` lists them last, under From plug-ins.
 

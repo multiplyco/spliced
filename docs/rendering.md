@@ -107,6 +107,8 @@ spliced film strip launch hook         # only yours, in motion
 spliced film assets launch             # every still and clip, and where it is used
 ```
 
+`--out <file>` writes the sheet to a file of your choice in the project.
+
 The sheet is how an agent that cannot watch video checks its own work. A scene in motion is 12 to 16 frames in order, each with its time, and a line that says when things move, when they stand still and how much of the scene is still.
 
 ### Each scene is compared with the scene it borrows

@@ -605,6 +605,9 @@ def main():
     named = locate.flag(a)
     if named:
         os.environ["SPLICED_PROJECT"] = named
+    said = locate.misplaced(a[1:])
+    if said:
+        sys.exit(said)
     import plugins
     plugins.prepare()   # what installed plug-ins bring (a folder of their own first on the PATH), for every tool from here
     plugin_commands()   # (so a plug-in command that can't be used is among what is said next)
@@ -653,6 +656,7 @@ def main():
         if name in COMMANDS:   # (a plug-in's own script may not know the way back: it starts where it was asked for)
             env = how["env"]
             os.chdir(how["cwd"])
+    env = {**env, "SPLICED_COMMAND_LINE": "1"}   # (locate.py: --project was read here)
     sys.stdout.flush()
     try:
         os.execvpe(argv[0], argv, env)

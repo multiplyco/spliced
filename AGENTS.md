@@ -91,6 +91,8 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 
 - **Paths come from `paths.py`.** No tool works out a root from its own file. A project-relative path is turned
   into a real one with `paths.resolve` (stays inside the project) or `paths.media` (also: a media file, no dot name).
+  A name a command is given for a folder or file it makes goes through `paths.name_of`, and a file it is asked to write (`--out`)
+  through `paths.out_file`. `--project` is read before the command's name only (`locate.flag`). `tests/test_held.py`.
 - **In the web app**, a file URL is `SP.fileUrl(path)` and a command the person or their AI would type is
   `SP.cmd("film", "status", slug)` (`spliced/web/core.js`). Never build either by hand.
 - **Nothing company-specific in the tool.** A brand, a motion profile, a voice, a default: those are the

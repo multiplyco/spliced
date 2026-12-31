@@ -4486,6 +4486,8 @@ def _wrap(text, width):
 
 
 def cmd_sheet(a):
+    if a.out:
+        a.out = paths.out_file(a.out)
     said = paths.missing("ffmpeg", "Seeing a film's scenes")
     if said:
         sys.exit(said)

@@ -94,10 +94,45 @@ def is_id(v, where):
     (< > " / \\ .. and control characters), nor is an empty one or one over 200 characters. An accented letter
     may be one character or a letter and its accent (a Mac stores either), and both are the same name to a person, so the
     answer is the same for both; the name itself is never changed. `where` names the file in the log, once for each."""
-    if isinstance(v, str) and v.strip(" .") and len(unicodedata.normalize("NFC", v)) <= 200 and not NO_ID.search(unicodedata.normalize("NFD", v)):
+    if _can_name(v):
         return True
     odd(where, f"{str(v)[:60]!r} is no id, so it is left out")
     return False
+
+
+def _can_name(v):
+    return isinstance(v, str) and bool(v.strip(" .")) and len(unicodedata.normalize("NFC", v)) <= 200 and not NO_ID.search(unicodedata.normalize("NFD", v))
+
+
+def name_of(v, what, *folders):
+    """A name a command was given, or read in a film's file, for a folder or file it makes: a name and never a path (is_id), and not
+    one that starts with a dot or a dash. `folders`: where it is put, looked at too where links may not lead out (links_held). Stops
+    with a sentence otherwise, so ask before anything is made or removed."""
+    if not _can_name(v) or v.startswith((".", "-")):
+        sys.exit(f"Spliced: {str(v)[:60]!r} is no name for {what}: a name has no / or \\, no .. in it, and doesn't start with a dot or a dash. Nothing was done.")
+    for f in folders:
+        _held(os.path.join(f, v))
+    return v
+
+
+def out_file(path):
+    """Where a command writes the picture it was asked for (--out): in the project, or it stops with a sentence. The path given back is
+    the one to write to."""
+    p = os.path.abspath(path)
+    if not p.startswith(ROOT + os.sep):
+        p = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))   # (the project named another way: /tmp is /private/tmp on a Mac)
+        if not p.startswith(ROOT + os.sep):
+            sys.exit(f"Spliced: {path} is outside this project. Name a file in it, such as .cache/look.jpg. Nothing was done.")
+    return _held(p)
+
+
+def _held(p):
+    if links_held():
+        try:
+            resolve(p)
+        except ValueError:
+            sys.exit(f"Spliced: {rel(p)} leads outside this project. Nothing was done.")
+    return p
 
 
 def odd(where, what):

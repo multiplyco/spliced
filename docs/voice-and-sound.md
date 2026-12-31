@@ -14,7 +14,7 @@ The script is the storyboard: each beat's spoken line. A line whose script diffe
 ```bash
 spliced voice status launch       # every line: script against recorded, takes, fits its beat?
 spliced voice record launch       # record the changed lines
-spliced voice fit launch          # time the film to the chosen reads
+spliced voice fit launch          # time the film to the chosen reads, with the project's own remotion/scripts/score_sketch.py
 ```
 
 A film needs no voice at all: without one, its words are the ones on screen. When it has one, there are three ways to get the reads, whichever you have.

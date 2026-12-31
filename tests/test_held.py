@@ -206,26 +206,6 @@ class Settings(unittest.TestCase):
     def setUp(self):
         self.root = support.project(self)
 
-    def layout(self, v):
-        with open(os.path.join(self.root, "spliced.json"), "w") as f:
-            json.dump({"format": 1, "name": "Mine", "layout": {"videos": v}}, f)
-        return cli("--project", self.root, "film", "list")
-
-    def test_a_layout_folder_is_in_the_project(self):
-        away = os.path.join(os.path.dirname(self.root), "away")
-        os.makedirs(away)
-        for v in (away, "../away", "films/../../away", "/"):
-            code, out = self.layout(v)
-            self.assertEqual(code, 1, out)
-            self.assertIn(f"keeps this project's videos in {v}, outside the project", out)
-            self.assertNotIn("Traceback", out)
-        for v in ("films", "made/films", os.path.join(self.root, "films"), 7, ""):
-            code, out = self.layout(v)
-            self.assertEqual(code, 0, (v, out))
-        os.symlink(away, os.path.join(self.root, "linked"))
-        self.assertEqual(self.layout("linked")[0], 0, "a link the person put there is followed")
-        self.assertEqual(os.listdir(away), [])
-
     def test_the_file_names_no_other_runner(self):
         ask = "import runners; print(runners.name(), runners.argv('p'))"
         for v in ("codex", "/bin/sh", "claude --x", ["claude"], {"a": 1}):

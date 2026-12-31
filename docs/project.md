@@ -65,7 +65,6 @@ Breakdowns, boards and notes are JSON and Markdown, readable without Spliced.
 | `agent.name` | What the app calls your AI |
 | `app.code` | Where your product's real code is: a folder or a GitHub address, or a list of them |
 | `folders` | The project's folders. `spliced folders add` writes them |
-| `layout` | Other names for the project's own folders, such as `{ "videos": "films" }`: `library`, `reference`, `remotion`, `videos`, `music`, `profiles`. Each has to be in the project. To keep one on another disk, put a link to it in the project instead |
 | `worktree_renders` | Where a render made in a git worktree goes: `main` (the default) or `worktree` |
 | `worktree_profiles` | Where a git worktree keeps profiles: its own `profiles/`, carried by its branch (`worktree`, the default), or the main checkout's (`main`). Either way the app shows every workspace's. See [Profiles](profiles.md#git-worktrees) |
 

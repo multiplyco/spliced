@@ -216,22 +216,6 @@ def _p(*parts):
     return os.path.join(ROOT, *parts)
 
 
-def layout_out(layout):
-    """Why the project isn't worked on when a folder of spliced.json's "layout" is somewhere else, as a sentence, or "". The file may
-    have come with a sync or a checkout, so it only says where in the project a folder is. A link the person put there is another
-    matter (bounds.py)."""
-    for k in LAYOUT if isinstance(layout, dict) else ():
-        v = layout.get(k)
-        if not isinstance(v, str) or not v:
-            continue
-        p = _p(v)
-        there = os.path.realpath(p) if ".." in v.replace("\\", "/").split("/") else os.path.normpath(p)
-        if not any((x + os.sep).startswith(ROOT + os.sep) for x in (there, os.path.realpath(p))):
-            return (f"spliced.json keeps this project's {k} in {v}, outside the project. A folder of \"layout\" has to be in the project, so nothing was "
-                    f"opened and nothing has been changed. Bring that folder into the project, or put a link to it there, and take {k} out of \"layout\", then try again.")
-    return ""
-
-
 # Whose films these are, and the motion profiles a board or film may name. A project adds its own profiles and picks
 # its default in spliced.json ("brand": {"name": ...}, "profiles": {name: one line}, "default_profile"); the four
 # below ship with the film kit (remotion/src/lib/motion/profile.tsx, docs/MOTION-SYSTEMS.md).
@@ -771,10 +755,7 @@ def leading_out():
 
 
 def hold():
-    """Stop when this isn't a project to open here (projects.closed), and hold this process to it when links may not lead out. As Spliced comes, only the folders spliced.json names are looked at."""
-    out = layout_out(CONFIG.get("layout"))
-    if out:
-        sys.exit(f"Spliced: {out}")
+    """Stop when this isn't a project to open here (projects.closed), and hold this process to it when links may not lead out. As Spliced comes, nothing is asked and nothing changes."""
     import plugins
     plugins.loaded()
     if not plugins._READY:

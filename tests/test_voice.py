@@ -164,6 +164,24 @@ class VoiceByAgent(unittest.TestCase):
         self.assertEqual(a["films/demo/audio/vo/demo/demo-1.wav"]["via"], "your AI's acme-voices connector")
         self.assertEqual((a["films/demo/audio/vo/demo/demo-2.wav"]["source"], a["films/demo/audio/vo/demo/demo-2.wav"]["via"]), ("recording", "recorded by a person"))
 
+    def test_fit_without_the_projects_script_changes_nothing(self):
+        code, out = self.cli("file", "demo", "demo", self.read("theirs.wav", ("say", 1.2)), "--plain")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "remotion", "scripts", "score_sketch.py")))
+
+        def held():
+            got = {}
+            for n in os.listdir(self.film):
+                with open(os.path.join(self.film, n), "rb") as f:
+                    got[n] = f.read()
+            return got
+        was = held()
+        code, out = self.cli("fit", "demo")
+        self.assertEqual(code, 1, out)
+        self.assertIn("voice fit needs this project's own remotion/scripts/score_sketch.py", out)
+        self.assertNotIn("Traceback", out)
+        self.assertEqual(held(), was)
+
     def test_a_film_without_voice_lines_says_so(self):
         with open(os.path.join(self.film, "cues.json")) as f:
             cues = json.load(f)

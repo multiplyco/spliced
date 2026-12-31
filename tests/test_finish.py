@@ -54,6 +54,11 @@ class Finish(test_look.Standing):
             self.assertLess(time.monotonic(), end)
             time.sleep(0.05)
 
+    def renderer_began(self):
+        """The stand-in has written its line down: the file is there a moment before what is in it."""
+        p = os.path.join(self.bin, "asked.jsonl")
+        return os.path.exists(p) and os.path.getsize(p) > 0
+
     def renders(self):
         d = self.file("acme-launch", "renders")
         return sorted(os.listdir(d)) if os.path.isdir(d) else []
@@ -115,7 +120,7 @@ class Finish(test_look.Standing):
         self.no(self.ask("finish", {"film": "other", "version": other}), "busy")
         new = self.ask("write", {**call, "edits": [{"op": "retime", "scene": "open", "dur": 4}]})["version"]
         self.no(self.ask("finish", {**call, "version": new}), "busy")
-        self.until(lambda: os.path.exists(os.path.join(self.bin, "asked.jsonl")))
+        self.until(self.renderer_began)
         self.flag("slow", False)
         self.assertEqual(self.finish({"render": first["render"]})["state"], "done")
         self.assertTrue(self.python("import film; print(film.hf_film('acme-launch')['renders'][0]['code_newer'])").stdout.strip().endswith("True"), "a film changed while it rendered is newer than the video")
@@ -379,7 +384,7 @@ film._rendered = rendered""")
         other = self.ask("start", {"title": "Other", "scenes": test_plan.SCENES[:1]})["version"]
         self.flag("slow")
         rid = self.ask("finish", call)["render"]
-        self.until(lambda: os.path.exists(os.path.join(self.bin, "asked.jsonl")))
+        self.until(self.renderer_began)
         first, copy = self.asked()[0]["pid"], self.root + "-copy"
         shutil.copytree(self.root, copy, symlinks=True)
         self.assertTrue(os.path.exists(os.path.join(copy, ".cache", "finishes", rid, "runs.json")))
@@ -397,7 +402,7 @@ film._rendered = rendered""")
         call = self.begun()
         self.flag("slow")
         self.ask("finish", call)
-        self.until(lambda: os.path.exists(os.path.join(self.bin, "asked.jsonl")))
+        self.until(self.renderer_began)
         copy = self.root + "-copy"
         shutil.copytree(self.root, copy, symlinks=True)
         self.root = copy

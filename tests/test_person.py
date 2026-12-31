@@ -134,7 +134,7 @@ class Whose(unittest.TestCase):
             try:
                 with mock.patch.object(person, "open", lambda p, *a, **k: open(at(p), *a, **k), create=True), mock.patch.object(person.os, "listdir", names), \
                         mock.patch.object(person.os, "readlink", link), mock.patch.object(person, "peer", person._proc_peer), \
-                        mock.patch.object(person, "PROC", d), mock.patch.dict(os.environ, {"PATH": ""}):
+                        mock.patch.object(person, "PROC", d), mock.patch.object(person, "PS", ()):
                     return person.whose(self.click)
             finally:
                 os.remove(mine)

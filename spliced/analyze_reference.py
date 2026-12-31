@@ -123,6 +123,7 @@ def audio(video, cuts):
 
 
 def analyze(video, slug, threshold=0.22, min_scene=0.25):
+    paths.name_of(slug, "a film", LIB)
     info = probe(video); dur = info["duration"]
     out = os.path.join(LIB, slug); sh = os.path.join(out, "sheets"); os.makedirs(sh, exist_ok=True)
 
@@ -184,9 +185,10 @@ def analyze(video, slug, threshold=0.22, min_scene=0.25):
 
 
 def strip(video, t0, t1, n, out):
+    to = paths.out_file(out)
     ts = np.linspace(float(t0), float(t1), int(n))
     ims = [label(grab(video, float(t), 480), f"{t:.2f}s") for t in ts]
-    sheet(ims, min(len(ims), 5)).save(paths.check(out), quality=82)
+    sheet(ims, min(len(ims), 5)).save(paths.check(to), quality=82)
     print(out)
 
 

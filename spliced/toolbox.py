@@ -2015,6 +2015,9 @@ def _watch_code():
                         compile(f.read(), p, "exec")
                 except (SyntaxError, ValueError, OSError) as e:
                     errs.append(f"{os.path.relpath(p, ROOT)}: {type(e).__name__}: {e}")
+            out = paths.layout_out(paths._config().get("layout"))   # (the new server wouldn't start)
+            if out:
+                errs.append(out)
             if errs:
                 print("Spliced: the new code has an error, still running the old version:\n  " + "\n  ".join(errs), flush=True)
                 with LOCK:

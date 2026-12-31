@@ -463,7 +463,8 @@ setInterval(tryReload, 2000);
 function codeError(msg) {
   let bar = $("#err-bar");
   if (!msg) { bar?.remove(); return; }
-  if (!bar) { bar = h(`<div class="upd-bar err" id="err-bar"><span class="dot"></span><span>The toolbox's code has an error: still running the old version</span></div>`); document.body.append(bar); }
+  if (!bar) { bar = h(`<div class="upd-bar err" id="err-bar"><span class="dot"></span><span></span></div>`); document.body.append(bar); }
+  bar.lastElementChild.textContent = msg.startsWith("spliced.json") ? "spliced.json's new settings can't be used: still running with the old ones" : "The toolbox's code has an error: still running the old version";
   bar.title = msg;
 }
 /* A list of the person's that can't be read (toolbox.unread): said for as long as it is so, and never saved over. */

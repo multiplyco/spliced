@@ -608,7 +608,7 @@ def profile_prompt(j):
         f"{'Change' if request else 'Draft'} the Spliced profile `{slug}` (\"{p['name']}\"): the look a project's films are made in. " + what + given +
         digested +
         "Read every file it was drafted from when it helps: a PDF or deck page by page (a brand book: its colours with their hex codes, typefaces, logo rules, tone of voice, "
-        f"do's and don'ts); an image by looking at it; a film by looking at its frames (`{cli} analyze strip <file> 0 <seconds> 10 /tmp/frames.jpg`, "
+        f"do's and don'ts); an image by looking at it; a film by looking at its frames (`{cli} analyze strip <file> 0 <seconds> 10 .cache/frames.jpg`, "
         "several stretches for a long one; its pace, how things arrive, how scenes change, how words appear); a website by its `<site>.site.md`, which "
         "Spliced wrote from the site's own CSS and markup (the colours it uses, counted and named, the typefaces it sets and loads, how its UI moves, "
         "its words, its logo and the pictures it brought from the page), then the screenshots, logo and pictures it lists. Trust the .site.md for exact hex "

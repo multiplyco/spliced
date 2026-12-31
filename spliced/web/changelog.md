@@ -45,6 +45,16 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Names, pictures and folders stay inside the project
+2026-12-31
+*What a command makes goes where the project is, and a sentence says so when it can't.*
+
+A film's name given to the sound, voice and analysis commands is held to being a name. A picture you ask for with `spliced film sheet --out` or `spliced analyze strip` is written in the project: name a file such as `.cache/look.jpg`.
+
+`--project <folder>` goes before the command's name, as in `spliced --project ~/films/acme film list`. Anywhere else, Spliced says so and does nothing.
+
+If your `spliced.json` keeps a folder outside the project with `"layout"`, the project no longer opens until you bring the folder in, or put a link to it in the project and take it out of `"layout"`. The message names the folder, and nothing in it is changed.
+
 <!-- release 1.21.0 2026-12-31 -->
 
 ## On Linux, your own delete is no longer refused now and then

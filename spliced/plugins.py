@@ -443,7 +443,7 @@ def default_engine():
 
 
 def links_out():
-    """May a link in a project, or a folder of its layout, lead out of it (bounds.py)? Yes, unless a plug-in says LINKS_OUT = False."""
+    """May a link in a project lead out of it (bounds.py)? Yes, unless a plug-in says LINKS_OUT = False."""
     for name, value in hooks("LINKS_OUT"):
         if value is False:
             return False

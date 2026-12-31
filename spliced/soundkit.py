@@ -135,7 +135,7 @@ def cmd_score(slug):
     film = C["duration"]; n = int(film * SR)
     takes, chosen = [], None
     for T in M["takes"]:
-        tid = T["id"]
+        tid = paths.name_of(T["id"], "a take")
         src = os.path.join(A, "takes", tid + ".mp3")
         if not os.path.exists(src):
             print(f"{tid}: no take file, skipped"); continue
@@ -303,4 +303,6 @@ if __name__ == "__main__":
     cmd, arg = (sys.argv[1:3] + [None, None])[:2]
     if cmd not in ("takes", "score", "sfx", "loudness") or not arg:
         print(__doc__); sys.exit(1)
+    if cmd != "loudness":
+        paths.name_of(arg, "a film", FILMS, paths.PUBLIC_FILMS)
     {"takes": cmd_takes, "score": cmd_score, "sfx": cmd_sfx, "loudness": cmd_loudness}[cmd](arg)

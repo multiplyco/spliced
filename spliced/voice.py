@@ -115,6 +115,7 @@ def lines(slug):
                     "recorded": l.get("text", ""), "direction": l.get("direction")})
     out.sort(key=lambda x: x["at"])
     for x in out:
+        paths.name_of(x["id"], "a voice line")
         x["script"] = (vo.get(x["beat"]) or "").strip() or x["recorded"]
         x["changed"] = norm(x["script"]) != norm(x["recorded"])
     takes = load(tp, {}).get("tracks", {})
@@ -477,7 +478,7 @@ if __name__ == "__main__":
         import apikeys
         sys.exit(__doc__ if apikeys.own() else __doc__.replace(KEY_HELP, "`record --agent` lists the prompts for your AI's voice connector")
                  .replace("# no key needed: the prompts", "# the prompts"))
-    cmd, slug, rest = a[0], a[1], a[2:]
+    cmd, slug, rest = a[0], paths.name_of(a[1], "a film", os.path.join(REM, "src", "films"), paths.PUBLIC_FILMS), a[2:]
     opt = lambda k, d=None: rest[rest.index(k) + 1] if k in rest else d
     VALUED = {"--takes", "--direction", "--text", "--gap", "--note", "--source"}
     ids = [x for i, x in enumerate(rest) if not x.startswith("--") and (i == 0 or rest[i - 1] not in VALUED)]

@@ -72,7 +72,7 @@ class Projects(Case):
             was = held(there)
             return cli(root, *WRITES[place], **extra), held(there) != was
 
-        cases = [(p, how, x) for p in ("library", "profiles") for how in ("link", "layout") for x in ({}, {"STANDIN_LINKS_OUT": "odd"})]
+        cases = [(p, "link", x) for p in ("library", "profiles") for x in ({}, {"STANDIN_LINKS_OUT": "odd"})]   # (a folder of "layout" is in the project, always: test_held.py)
         for _, ((code, out), wrote) in self.together(run, cases):
             self.assertEqual(code, 0, out)
             self.assertNotIn("Traceback", out)

@@ -86,6 +86,26 @@ class Restart(unittest.TestCase):
         with open(os.path.join(self.root, "spliced.json"), "w") as f:
             json.dump(c, f, indent=1)
 
+    def test_settings_the_app_could_not_start_with_leave_it_running(self):
+        p = os.path.join(self.root, "spliced.json")
+        with open(p) as f:
+            was = f.read()
+        with open(p, "w") as f:
+            json.dump({**json.loads(was), "layout": {"videos": "../away"}}, f)
+        for _ in range(150):
+            if "still running the old version" in self.said():
+                break
+            time.sleep(0.1)
+        self.assertIn("keeps this project's videos in ../away", self.said())
+        self.assertEqual((self.proc.poll(), self.get("/api/info")[0]), (None, 200))
+        with open(p, "w") as f:
+            f.write(was)
+        for _ in range(150):
+            if "restarted with new code" in self.said():
+                break
+            time.sleep(0.1)
+        self.assertIn("restarted with new code", self.said(), "put right, it is read again")
+
     def test_a_request_in_hand_is_answered_across_a_restart(self):
         got = {}
 

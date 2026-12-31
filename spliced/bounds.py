@@ -1,4 +1,4 @@
-"""Whether a project may reach outside its own folder: through a link, or a folder of its layout that is somewhere else.
+"""Whether a project may reach outside its own folder: through a link. (A folder of spliced.json's "layout" never may: paths.layout_out.)
 
 It may, as Spliced comes: a person keeps their films on another disk and links the folder in. A plug-in that looks after the projects
 itself says no (LINKS_OUT = False, plugins.links_out). Then this one module holds everything Spliced does in a project to the project:

@@ -75,8 +75,13 @@ def _agent():
 
 def name():
     """The runner in force: the environment, then the project, then none."""
-    n = str(os.environ.get("SPLICED_RUNNER") or _agent().get("runner") or "none").strip().lower()
-    return n if n in RUNNERS else "none"
+    asked = os.environ.get("SPLICED_RUNNER")
+    n = str(asked or _agent().get("runner") or "none").strip().lower()
+    if n not in RUNNERS:
+        if not asked:
+            paths.odd(paths.MARKER, f"\"agent\" names a runner that isn't one of {', '.join(RUNNERS)}, so imports wait for your own AI")
+        return "none"
+    return n
 
 
 def called():

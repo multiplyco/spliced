@@ -218,6 +218,47 @@ class Tools(Base):
                 with open(os.path.join(TOOLS, n), encoding="utf-8") as f:
                     self.assertNotRegex(f.read(), r"""\[["']uv["'], ["']run["']""", n)
 
+    def offline(self, *args, code=0, says="", **extra):
+        """A command with a stand-in for uv that writes down what it is asked and ends the check with `code`, saying `says`."""
+        put(os.path.join(self.tmp, "bin", "uv"), f"#!{sys.executable}\nimport json, os, sys\nopen({self.said!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+            f"if sys.argv[1] == 'sync':\n    sys.stderr.write({says!r})\n    sys.exit({code})\n", 0o755)
+        e = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "UV_"))}
+        r = subprocess.run([sys.executable, os.path.join(TOOLS, "cli.py"), "--project", self.root, *args], capture_output=True, text=True, timeout=60,
+                           env={**e, "HOME": self.home, "PATH": os.path.join(self.tmp, "bin") + os.pathsep + os.environ["PATH"], **extra})
+        asked = self.lines()
+        if os.path.exists(self.said):
+            os.remove(self.said)
+        return r, [x[0] for x in asked], asked
+
+    def test_offline_without_a_tools_packages_says_what_to_do(self):
+        script = os.path.join(TOOLS, "sound.py")
+        r, ran, asked = self.offline("sound", "show", "demo", code=1, says="error: No solution found", UV_OFFLINE="1")
+        self.assertEqual((r.returncode, r.stdout, ran), (1, "", ["sync"]), "the tool isn't started")
+        self.assertEqual(asked[0], ["sync", "--script", script, "--inexact", "--offline", "-q"])
+        self.assertRegex(r.stderr, r"^Nothing ran: `.* sound` needs packages this computer doesn't have yet, and they can't be fetched here \(uv is offline\)\.")
+        self.assertIn("run it once in a terminal, with the same Spliced, then try again.", r.stderr)
+        self.assertNotIn("No solution", r.stderr)
+
+    def test_the_question_is_asked_only_offline(self):
+        for more, want in (({}, ["run"]), ({"UV_OFFLINE": "0"}, ["run"]), ({"UV_OFFLINE": ""}, ["run"]), ({"UV_OFFLINE": "true"}, ["sync", "run"])):
+            with self.subTest(more):
+                r, ran, _ = self.offline("sound", "show", "demo", **more)
+                self.assertEqual((r.returncode, ran), (0, want), r.stderr)
+        r, ran, _ = self.offline("sound", "show", "demo", code=2, says="error: unexpected argument '--script' found", UV_OFFLINE="1")
+        self.assertEqual((r.returncode, ran), (0, ["sync", "run"]), "a uv that doesn't know the question runs the tool as before")
+
+    @unittest.skipUnless(UV, "needs uv")
+    def test_offline_with_the_real_uv(self):
+        """In a cache of its own, with nothing in it: a tool with no packages runs, one with packages says so."""
+        e = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "UV_"))}
+        e.update(UV_CACHE_DIR=os.path.join(self.tmp, "empty"), UV_OFFLINE="1", UV_PYTHON_DOWNLOADS="never")
+        run = lambda *a: subprocess.run([sys.executable, os.path.join(TOOLS, "cli.py"), "--project", self.root, *a], env=e, capture_output=True, text=True, timeout=120)
+        r = run("reference", "status")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = run("sound", "show", "demo")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertTrue(r.stderr.startswith("Nothing ran: "), r.stderr)
+
     def test_a_command_starts_uv_that_way_and_works_where_it_was_asked(self):
         for d in ("bin", os.path.join("project", "node_modules", ".bin")):
             put(os.path.join(self.tmp, d, "uv"), f"#!{sys.executable}\nimport json, os, sys\nopen({self.said!r}, 'a').write(json.dumps({{'who': {d!r}, 'cwd': os.getcwd(), "

@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Connected tools, in Settings
+2026-12-29
+*A page for the apps on your Mac that your AI may use. Blender is the first.*
+
+**Settings**, **Connected tools** has a switch for Blender, off until you turn it on, for one project at a time. The switch isn't in use yet: it keeps your choice, and your AI can render a film's Blender scenes as before, on or off. With Blender not on your Mac, **Get it** opens Blender's own download page.
+
 <!-- release 1.21.0 2026-12-31 -->
 
 ## On Linux, your own delete is no longer refused now and then

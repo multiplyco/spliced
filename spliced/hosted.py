@@ -92,6 +92,7 @@ OFF = {
     "/api/connect": "Chat apps connect to hosted Spliced through the host, not from here",
     "/api/fonts": "This server's fonts aren't yours: Google Fonts and a profile's own fonts still work",
     "/api/limits": "What an AI may do here is set by the host, not from the app",
+    "/api/connected-tools": "The apps on a person's own computer aren't here: Spliced is hosted",
     "/api/link-signin": "A browser's sign-in can't be borrowed here: Spliced is hosted, not on your computer",
 }
 

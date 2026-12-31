@@ -113,7 +113,7 @@ def _mtimes(paths):
 
 # The server's own Python, stamped before it is imported: an edit that lands while the server is (re)starting
 # is then seen as a change by the code watcher, instead of being missed until the next edit.
-PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "starts.py", "runners.py", "limits.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py", "webget.py", "website.py", "reshape.py", "hfshapes.py", "gif.py")]
+PY_FILES = [os.path.join(HERE, f) for f in ("toolbox.py", "toolbox_state.py", "film.py", "preview.py", "importer.py", "stock.py", "uploads.py", "paths.py", "starts.py", "runners.py", "limits.py", "connected.py", "plugins.py", "locate.py", "cli.py", "doctor.py", "folder.py", "kit.py", "apikeys.py", "signin.py", "analytics.py", "remove_reference.py", "build_library.py", "handoff.py", "skillstore.py", "hosted.py", "trash.py", "keep.py", "asks.py", "person.py", "webget.py", "website.py", "reshape.py", "hfshapes.py", "gif.py")]
 PY_AT_START = _mtimes(PY_FILES)
 
 import paths, starts
@@ -123,6 +123,7 @@ import hand
 import importer
 import uploads
 import stock
+import connected
 import limits
 import runners
 import plugins
@@ -451,6 +452,8 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             return self._json(200, signin.status())
         if url.path == "/api/limits":  # what the person's AI is kept from in this project (limits.py)
             return self._json(200, limits.status())
+        if url.path == "/api/connected-tools":  # the apps here the person's AI may use in this project (connected.py)
+            return self._json(200, connected.status())
         if url.path == "/api/analytics":  # whether usage is shared from here (analytics.py): off until the person chooses
             return self._json(200, analytics.status(paths.CONFIG))
         if url.path == "/api/doctor":  # what this machine and project can do now (the Setup view; spliced doctor)
@@ -1207,6 +1210,17 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             elif isinstance(body, dict) and body.get("told") is True:
                 analytics.told()
             return self._json(200, analytics.status(paths.CONFIG))
+        if self.path == "/api/connected-tools":
+            # Settings, Connected tools: {tool: "blender", on: true | false}, for this project, kept with the person's own settings
+            body, whose = body if isinstance(body, dict) else {}, person.whose(self)
+            if whose == "ai" or not whose and body.get("on") is not False:   # (when it can't be told, a tool can still be turned off)
+                return self._json(403, {"error": person.refusal(self, "Which tools an AI may use here is the person's to change, in Settings, Connected tools")})
+            try:
+                with LOCK:
+                    connected.choose(body.get("tool"), body.get("on"))
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            return self._json(200, connected.status())
         if self.path == "/api/limits":
             # Settings, AI models: {switch: "fence" | "web", lifted: true | false}, for this project, kept with the person's own settings
             body, whose = body if isinstance(body, dict) else {}, person.whose(self)

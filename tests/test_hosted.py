@@ -21,6 +21,7 @@ DESKTOP = [("POST", "/api/pick-folder", {"for": "import"}), ("POST", "/api/folde
            ("POST", "/api/projects/new", {"name": "Globex"}), ("POST", "/api/projects/open", {"root": "/"}),
            ("GET", "/api/connect", None), ("POST", "/api/connect", {"agents": True}), ("GET", "/api/fonts", None),
            ("GET", "/api/limits", None), ("POST", "/api/limits", {"switch": "fence", "lifted": True}),
+           ("GET", "/api/connected-tools", None), ("POST", "/api/connected-tools", {"tool": "blender", "on": True}),
            ("GET", "/api/link-signin", None), ("POST", "/api/link-signin", {"browser": "chrome"})]
 
 

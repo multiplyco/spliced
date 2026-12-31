@@ -170,6 +170,9 @@ html body.set-on .main { left: 0; padding: 0; overflow: hidden; transition: none
 .set .set-row:not([hidden]) ~ .set-row { border-top: 1px solid var(--splice-border-subtle); }
 .set .set-row b { font-size: 13.5px; line-height: 1.3; }
 .set .set-row > div:first-child span, .set .set-row .ws-av + div span { margin-top: 1px; font-size: 13px; line-height: 1.45; color: var(--splice-text-tertiary); }
+.set .ct-logo { flex: none; width: 28px; height: 28px; }
+.set .set-row .ct-logo + div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.set .set-row .ct-logo + div span { margin-top: 1px; font-size: 13px; line-height: 1.45; color: var(--splice-text-tertiary); }
 .set .set-card > p { margin: 0; padding: 16px 0; font-size: 13px; }
 .set .seg { flex: none; padding: 2px; background: var(--splice-bg-app); box-shadow: inset 0 0 0 1px var(--splice-border-subtle); }
 .set .seg button { height: 26px; font-size: 12px; }

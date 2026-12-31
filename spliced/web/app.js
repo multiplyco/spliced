@@ -2504,6 +2504,7 @@ function renderSettings() {
       <div class="set-row"><div><b>Use a browser's sign-in</b><span>For links whose video only shows to a signed-in account. Off until you pick a browser, and Off again stops it. Your choice on this machine, for every project</span></div><select class="set-signin" title="Which browser's sign-in Spliced may use for links that need one, or Off" aria-label="Browser sign-in for links" disabled><option value="off">Off</option></select></div>
     </div></section>
     ${ownAi ? aiModelsWithPlugin() : SP.hosted ? "" : `<section data-sec="ai-models" data-icon="shield-check"><h2>AI models</h2><p class="set-lead">What your AI may do when Spliced starts it for you. Spliced asks you, in a window of its own, before it turns a limit off.</p><p class="set-lead set-asked" hidden></p><div class="set-card set-limits"></div></section>`}
+    ${SP.hosted ? "" : `<section data-sec="tools" data-icon="layout-grid"><h2>Connected tools</h2><p class="set-lead">The apps on this Mac your AI may use in this project. Each is off until you turn it on.</p><div class="set-card set-tools"></div></section>`}
     <section data-sec="usage" data-icon="sliders"><h2>Usage analytics</h2><p class="set-lead">What Spliced may tell its makers about how it is used.</p><div class="set-card set-usage"></div></section>
     ${SP.native ? `<section data-sec="mac" data-icon="monitor"><h2>Mac app</h2><p class="set-lead">What belongs to the app itself, not to this workspace.</p><div class="set-card set-mac"></div></section>` : ""}
     <section data-sec="help" data-icon="circle-help"><h2>Help</h2><p class="set-lead">How Spliced works, and which version this is.</p><div class="set-card">
@@ -2529,6 +2530,7 @@ function renderSettings() {
   workspaceSection(page);
   macSection(page);
   window.Trash.render($('.set-main > section[data-sec="trash"]', page));   // (web/trash.js)
+  window.Connected.render($('.set-main > section[data-sec="tools"]', page), () => settingsNav(page));   // (web/connected.js)
   window.Skills?.render($('.set-main > section[data-sec="skills"]', page));   // (web/skills.js: draws its own heading, tabs and cards)
   $('[data-a="welcome"]', page).onclick = () => window.Welcome?.open();
   const upd = $('[data-a="upd"]', page);

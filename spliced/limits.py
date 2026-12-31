@@ -12,7 +12,8 @@ limits are on. So they are when the file isn't plainly the person's own: a link 
 place inside the project (odd_place).
 
 Spliced's own sessions (runners.py) have only the fence. A plug-in with sessions of its own names what it follows
-(LIMITS, plugins.py) and asks lifted(). Standard library only.
+(LIMITS, plugins.py) and asks lifted(). The tools the person turned on for a project are in the same entry (connected.py).
+Standard library only.
 """
 import json, os, stat
 
@@ -145,6 +146,22 @@ def _chose(switch, root=None):
     return _same(root, mine) and mine.get(switch) is True
 
 
+def tools(root=None):
+    """The tools the person turned on for this project (connected.py says what they are). Anything that can't be told is none."""
+    if hosted.on():
+        return set()
+    root = os.path.realpath(root or paths.ROOT)
+    try:
+        return _tools(root, _read(root).get(root))
+    except (OSError, ValueError):
+        return set()
+
+
+def _tools(root, mine):
+    own = mine.get("tools") if _same(root, mine) else None
+    return {k for k, v in own.items() if v is True} if isinstance(own, dict) else set()
+
+
 def asked(root=None):
     """The switches a project's spliced.json asks for and the person hasn't turned on: "agent" "permissions": "bypass" (fence) and
     "network": true (web), which counted before the choice was the person's own. They count for nothing; whoever starts sessions
@@ -174,17 +191,21 @@ def _ready(switch, off):
     """The project and what is kept now, when a choice can be. ValueError in a sentence when it can't."""
     if switch not in SWITCHES or not isinstance(off, bool):
         raise ValueError("switch: fence or web, and lifted: true or false")
-    root = os.path.realpath(paths.ROOT)
-    try:
-        d = _read(root)
-    except (OSError, ValueError) as e:
-        raise ValueError(f"{_file()} can't be used ({e}), so it was left as it is, and the limits are on. Mend it or move it away, then try again") from None
+    root, d = _kept()
     if switch == "web" and lifted("fence", root):
         raise ValueError(INCLUDED)
     return root, d
 
 
-def _shown(root):
+def _kept():
+    root = os.path.realpath(paths.ROOT)
+    try:
+        return root, _read(root)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{_file()} can't be used ({e}), so it was left as it is, and the limits are on. Mend it or move it away, then try again") from None
+
+
+def shown(root):
     home = os.path.realpath(os.path.expanduser("~"))
     return "~" + root[len(home):] if root.startswith(home + os.sep) else root
 
@@ -192,7 +213,7 @@ def _shown(root):
 def question(switch, root):
     """What the window says before a limit is turned off."""
     s = SWITCHES[switch]
-    return (f"Spliced is asking: {s['ask']}\n\nProject folder: {askperson.plain(_shown(root))}\n\n{s['means']}\n\n"
+    return (f"Spliced is asking: {s['ask']}\n\nProject folder: {askperson.plain(shown(root))}\n\n{s['means']}\n\n"
             "Say yes only if you just turned this on in Settings, AI models. You can bring the limit back there any time.")
 
 
@@ -207,9 +228,21 @@ def choose(switch, off):
     """The person's choice for this project: a limit turned off, or on again. Whoever calls this has checked that it is the
     person (person.clicked), and asked them before one is turned off (ask). ValueError in a sentence when it can't be kept."""
     root, d = _ready(switch, off)
-    mine = {k: True for k in SWITCHES if k != switch and _same(root, d.get(root)) and d[root].get(k) is True}
-    if off:
-        mine[switch] = True
+    _write(root, d, {**_switches(root, d), switch: off}, _tools(root, d.get(root)))
+
+
+def choose_tool(tool, yes):
+    """The same for a tool (connected.choose, which has checked its name): one the person turned on for this project, or off again."""
+    root, d = _kept()
+    _write(root, d, _switches(root, d), _tools(root, d.get(root)) - {tool} | ({tool} if yes else set()))
+
+
+def _switches(root, d):
+    return {k: True for k in SWITCHES if _same(root, d.get(root)) and d[root].get(k) is True}
+
+
+def _write(root, d, switches, on):
+    mine = {**{k: True for k, off in switches.items() if off}, **({"tools": {k: True for k in sorted(on)}} if on else {})}
     d = {r: m for r, m in d.items() if r != root and (_same(r, m) or not os.path.isdir(os.path.dirname(r)))}   # a project that is gone is forgotten; one on a disk that isn't here now is kept
     if mine:
         d[root] = {**mine, "folder": _mark(root)}
@@ -226,5 +259,5 @@ def status():
     """What Settings, AI models shows: the switches that count for something here, the folder they are for, and ASKED when the
     project's file asks for one of them."""
     on, root = followed(), os.path.realpath(paths.ROOT)
-    return {"switches": [{"id": k, "lifted": lifted(k), "name": SWITCHES[k]["name"], "what": SWITCHES[k]["what"], **({"included": INCLUDED} if k == "web" and lifted("fence") else {})} for k in on], "folder": _shown(root),
+    return {"switches": [{"id": k, "lifted": lifted(k), "name": SWITCHES[k]["name"], "what": SWITCHES[k]["what"], **({"included": INCLUDED} if k == "web" and lifted("fence") else {})} for k in on], "folder": shown(root),
             "asked": ASKED if set(asked()) & set(on) else ""}

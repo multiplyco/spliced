@@ -30,8 +30,9 @@ The page, in Markdown.
 
 - Link a page by its file: `[Studio](build.md)`, `[the notes](build.md#leave-a-note)`. On GitHub that opens the
   file; on the site, the page.
-- Pictures go in `images/`, linked as `![what it shows](images/build.jpg)`: the app's own screenshots, taken by
-  `uv run scripts/readme_shots.py` on a made-up project or an empty one, never on a real library (a real library's thumbnails are frames of other people's
+- Pictures go in `images/`, linked as `![what it shows](images/build.jpg)`: the app's own screenshots, taken on a
+  demo project of films for made-up brands (kept outside this repository) or on an empty one (the welcome and the glossary,
+  by `uv run scripts/readme_shots.py`), never on a real library (a real library's thumbnails are frames of other people's
   films). A JPEG below 250 KB.
 - `readme/` holds the README's pictures, not the docs'.
 

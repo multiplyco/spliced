@@ -10,7 +10,7 @@ Studio holds your films. Open one to watch it, see it next to what it borrows fr
 
 ## Studio
 
-![Studio: each film as a picture with its length, and a storyboard not built yet](images/studio.jpg)
+![Studio: each film as a picture with its length, in folders](images/studio.jpg)
 
 **Studio**, at the top of the sidebar, shows every film you are making as a picture, newest first, with its length in the corner. Hover a film's picture and it plays a few seconds of three of its beats. Under its name is one line of what is going on in it:
 

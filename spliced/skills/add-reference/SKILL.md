@@ -36,8 +36,10 @@ This downloads into `reference/`, appends `library/references.tsv`, and writes `
 sheets. Already-registered sources are skipped, not duplicated. Run several sources one after another; each
 takes ~15–60s.
 
-If a download fails (private, age-gated or login-only), tell the user and ask before trying browser cookies
-(`yt-dlp --cookies-from-browser chrome`).
+If a download fails, tell the user what the command said. When the site only shows the video to a signed-in
+account, the choice is theirs: they turn on their browser's sign-in themselves, in the app (Settings, Links) or
+with `spliced reference cookies <browser>` in their own terminal (it asks them, and refuses when you run it). Then
+run the same `spliced reference add` again. Or they save the video themselves and you add the file.
 
 ## 2. Dispatch breakdown agents
 

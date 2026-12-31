@@ -380,6 +380,20 @@ class Jobs(unittest.TestCase):
         self.assertIn("uv tool install yt-dlp", j["error"])
         self.assertTrue(j["error"].endswith("then Retry."), j["error"])
 
+    def test_an_imported_link_starts_ytdlp_outside_the_project(self):
+        """The stand-in only writes down where it is and what it was asked, and fails."""
+        log = os.path.join(self.tmp, "ytdlp.log")
+        for name in ("yt-dlp", "ffmpeg", "ffprobe"):
+            with open(os.path.join(self.bin, name), "w") as f:
+                f.write("#!/bin/sh\n" + (f"pwd -P >> '{log}'\necho \"$@\" >> '{log}'\necho 'ERROR: no' >&2\n" if name == "yt-dlp" else "") + "exit 1\n")
+            os.chmod(os.path.join(self.bin, name), 0o755)
+        jid = self.py("j = importer.new_job('https://example.com/film'); importer.work(j); print(j['id'])")
+        self.assertEqual(self.job(jid)["steps"]["download"]["status"], "failed")
+        with open(log) as f:
+            at, asked = f.read().splitlines()
+        self.assertEqual(asked, "-j --no-playlist https://example.com/film")
+        self.assertFalse((at + os.sep).startswith(os.path.realpath(self.root) + os.sep), at)
+
     def test_without_uv_what_was_added_fails_in_one_sentence_and_can_be_retried(self):
         """No uv on the PATH, or only one inside the project, which Spliced doesn't start: nothing is left "Waiting to start"."""
         inside = os.path.join(self.root, "bin")

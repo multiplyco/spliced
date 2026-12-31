@@ -1,7 +1,7 @@
 """How Spliced starts uv, for its tools with packages of their own: uv chooses a Python by the folder it is started in and by the
 environment, so it is started at the top of the disk, with this person's environment and nothing of the project's in it. The tool
 goes back to the folder it was asked in as its first step (locate.py). Standard library only, and needs no project."""
-import os
+import contextlib, os, tempfile
 
 BACK = "SPLICED_STARTED_IN"
 FROM = os.path.abspath(os.sep)
@@ -24,6 +24,23 @@ def clean(env, root):
     out = {k: v for k, v in env.items() if k not in ("VIRTUAL_ENV", BACK) and not (k == "CONDA_PREFIX" and within(v, root))}
     out["PATH"] = programs(out.get("PATH", ""), root)
     return out
+
+
+@contextlib.contextmanager
+def apart(root, env=None):
+    """What subprocess needs to run a program of the person's that reads settings from the folder it is started in (yt-dlp): a new,
+    empty folder outside the project, gone when the block ends, and an environment in which no place it reads settings or add-ons from
+    is in the project. Its own settings, in the person's home, count as they do in a terminal. Give it whole paths only."""
+    out = clean(os.environ if env is None else env, root)
+    if not within(os.path.expanduser("~"), root):   # (as in `programs`: a home in the project is the person's own)
+        for k in ("XDG_CONFIG_HOME", "APPDATA"):
+            if k in out and within(out[k], root):
+                del out[k]
+        if "PYTHONPATH" in out:
+            out["PYTHONPATH"] = os.pathsep.join(p for p in out["PYTHONPATH"].split(os.pathsep) if p and not within(p, root))
+    at = next((d for d in (tempfile.gettempdir(), "/tmp") if not within(d, root)), None)
+    with tempfile.TemporaryDirectory(prefix="spliced-apart-", dir=at) as d:
+        yield {"cwd": d, "env": out}
 
 
 def uv(script, *args, root, at=None, env=None):

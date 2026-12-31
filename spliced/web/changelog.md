@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A film from a link ignores a config file in the folder
+2026-12-31
+*Spliced downloads links with a program called yt-dlp, and a settings file for it in your project's folder no longer counts.*
+
+A link now downloads the same way in every project. If you keep a `yt-dlp.conf` in a project's folder, move what you need from it to yt-dlp's own settings in your home folder.
+
 <!-- release 1.21.0 2026-12-31 -->
 
 ## On Linux, your own delete is no longer refused now and then

@@ -168,7 +168,7 @@ class Look(Standing):
         self.assertEqual(self.look(call)["state"], "done")
         usual = self.asked()[-1]
         self.assertIn("https://fonts.googleapis.com/css2", usual["page"])
-        self.assertEqual((usual["node"], usual["hosts"]), ("", None))
+        self.assertEqual((usual["node"], usual["hosts"]), (support.NODES, None))
         self.assertEqual(usual["alone"], "1", "nothing of HyperFrames goes on running after a look")
         got = self.look(call, SPLICED_PAGE_ADDRESSES="https://cdn.jsdelivr.net/npm/gsap@3.14.2/")
         self.assertEqual(got["problems"][0], {"code": "typeface_not_here", "severity": "warning", "typeface": "Inter"})

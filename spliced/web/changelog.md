@@ -54,7 +54,7 @@ While Spliced is open, the app does the renders of Blender scenes your AI asks f
 with `--test`, `--beat` or `--no-assemble`. The same switch, lock and queue apply. A note your AI writes with a render, and the
 notes that render closes, now come along when the app does it.
 
-The `spliced` command from npm now starts Python clean: Python settings of your own, such as `PYTHONPATH`, and packages in your own site folder (`pip install --user`) stay outside it. If you name a Python with `SPLICED_PYTHON`, it has to be a whole path, outside the folder you run the command in.
+The `spliced` command from npm now starts Python clean: Python settings of your own, such as `PYTHONPATH`, and packages in your own site folder (`pip install --user`) stay outside it. If you name a Python with `SPLICED_PYTHON`, it has to be a whole path, outside the folder you run the command in. A name alone, such as `python3.13`, is passed over.
 
 ## Your AI asks for Blender with a switch
 2026-12-29

@@ -24,6 +24,7 @@ atexit.register(shutil.rmtree, os.environ["HOME"], ignore_errors=True)
 # keep it from the real ones. Here that home is the one above, and the real settings are closed, whatever a test does (run_on_top/).
 os.environ.pop("TESTS_ACCOUNT", None)
 _SEAM = os.path.join(HERE, "run_on_top")
+NODES = f'--require "{os.path.join(HERE, "launcher_seam.js")}"'   # (the npm command starts its Python clean, without that: it is put in there)
 _TOP = runpy.run_path(os.path.join(_SEAM, "sitecustomize.py"))
 _TOP["keep_out"]()
 REAL_HOME = _TOP["home"]()   # (only to say that something isn't there)
@@ -36,26 +37,17 @@ def _with_seam(env):
     home = env.get("HOME") or ""
     env.setdefault("TESTS_ACCOUNT", home if os.path.isabs(home) and os.path.realpath(home) != os.path.realpath(_HOME) else os.environ["HOME"])
     env["PYTHONPATH"] = os.pathsep.join([*(p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p and p != _SEAM), _SEAM])
+    if NODES not in env.get("NODE_OPTIONS", ""):
+        env["NODE_OPTIONS"] = f'{env.get("NODE_OPTIONS", "")} {NODES}'.strip()
     return env
 
 
 _START = subprocess.Popen.__init__
-_LAUNCHER = os.path.join(HERE, "launcher_seam.js")   # (the npm command starts its Python clean, without that: it is put in there)
-
-
-def _launches(args):
-    return not isinstance(args, (str, bytes)) and any(os.path.basename(os.fsdecode(a)) == "spliced.js" for a in args if isinstance(a, (str, bytes, os.PathLike)))
-
 
 def _started(self, args, *more, **kw):
     if len(more) > 9:
         raise TypeError("a test names Popen's env")
-    env = _with_seam(kw.get("env"))
-    if not isinstance(args, (str, bytes, os.PathLike)):
-        args = list(args)
-        if _launches(args):
-            env["NODE_OPTIONS"] = f'{env.get("NODE_OPTIONS", "")} --require "{_LAUNCHER}"'.strip()
-    _START(self, args, *more, **{**kw, "env": env})
+    _START(self, args, *more, **{**kw, "env": _with_seam(kw.get("env"))})
 
 
 subprocess.Popen.__init__ = _started

@@ -9,7 +9,7 @@ Spliced is a tool that works on a project. Keep the two apart in everything you 
 
 | Path | What |
 | --- | --- |
-| `spliced/cli.py` | The `spliced` command: lists and dispatches to the tools; `setup` (everything in one go), `init`, `agents install` |
+| `spliced/cli.py` | The `spliced` command: lists and dispatches to the tools; `setup` (everything in one go), `init`, `agents install`. With uv offline, says what to do when a tool's packages aren't here (`_packages_here`) |
 | `spliced/updates.py` | Whether a newer Spliced is out (`spliced update`, `/api/update`, the doctor's first lines), and how this copy is updated |
 | `spliced/analytics.py`, `web/analytics.js` | Usage analytics: off until the person chooses (the app asks once; Settings; `spliced analytics on`/`off`), names of views and commands only, queued beside the person's settings and sent to PostHog by the running server. A plug-in's `ANALYTICS` words the ask and adds its edition; with `"default": "on"` sharing is on until the person says no, and the app tells them once (`status.tell`) instead of asking. A no already given stays no. Also whether the daily update check may be counted (`count_on`) |
 | `spliced/doctor.py` | What this machine and project can do, and the next step. Also `/api/doctor`, which the app's Setup view (`web/setup.js`) shows |

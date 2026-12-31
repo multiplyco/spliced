@@ -573,6 +573,22 @@ def is_uv_script(path):
         return f.readline().startswith("# /// script")
 
 
+def _packages_here(name, script, env, project):
+    """Stop with a sentence when uv is offline (UV_OFFLINE) and a tool's packages aren't on this computer: uv's own words don't say what
+    to do. `uv sync --script` makes the check `uv run` makes, so an environment that is out of date counts too."""
+    if env.get("UV_OFFLINE", "").strip().lower() not in ("1", "true", "t", "yes", "y", "on"):   # (what uv takes for yes)
+        return
+    import subprocess
+    try:
+        r = subprocess.run(["uv", "sync", "--script", script, "--inexact", "--offline", "-q"], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
+    except OSError:
+        return   # no uv, or one that won't start: said where the tool is started
+    if r.returncode and ("found in the cache" in r.stderr or "No solution found" in r.stderr):   # (anything else is uv's to say, as the tool starts)
+        cmd = f"{__import__('paths').CLI if project else 'spliced'} {name}"
+        sys.exit(f"Nothing ran: `{cmd}` needs packages this computer doesn't have yet, and they can't be fetched here (uv is offline). "
+                 "Use Spliced's own tool for this if there is one, or ask the person to run it once in a terminal, with the same Spliced, then try again.")
+
+
 def _may_open(root, named=None, new=False, mcp=False):
     """Stop here, with the sentence, when a project isn't opened or made there (projects.closed): asked with the folder as it was named.
     `mcp`: an AI app started this, so its tools answer with the sentence."""
@@ -656,6 +672,7 @@ def main():
         if name in COMMANDS:   # (a plug-in's own script may not know the way back: it starts where it was asked for)
             env = how["env"]
             os.chdir(how["cwd"])
+        _packages_here(name, script, env, project)
     env = {**env, "SPLICED_COMMAND_LINE": "1"}   # (locate.py: --project was read here)
     sys.stdout.flush()
     try:

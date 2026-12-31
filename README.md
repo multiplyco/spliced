@@ -52,7 +52,7 @@ project is a folder on your machine.
 <table>
   <tr>
     <td width="50%"><img src="docs/readme/scene.jpg" alt="A scene open beside the Library, with its player, timeline and breakdown"></td>
-    <td width="50%"><img src="docs/readme/search.jpg" alt="Search across scenes, films, storyboards and moves"></td>
+    <td width="50%"><img src="docs/readme/search.jpg" alt="Search: the scenes and the films in Studio that match one word"></td>
   </tr>
   <tr>
     <td><b>A scene, read closely.</b> Play it frame by frame, see where it sits in its film, and read how it moves and how to make it.</td>
@@ -60,7 +60,7 @@ project is a folder on your machine.
   </tr>
   <tr>
     <td width="50%"><img src="docs/readme/new-film.jpg" alt="New film: its scenes laid out on the tracks, each with its words and the scene it borrows"></td>
-    <td width="50%"><img src="docs/readme/build.jpg" alt="Studio: a render of your film beside the scene each beat borrows from"></td>
+    <td width="50%"><img src="docs/readme/build.jpg" alt="Studio: your film beside the scene each beat borrows from"></td>
   </tr>
   <tr>
     <td><b>Lay it out.</b> Start a new film and add its scenes one by one, borrowing from the films you like, or have your AI do it.</td>
@@ -68,7 +68,7 @@ project is a folder on your machine.
   </tr>
 </table>
 
-The pictures are of a made-up film for a made-up company, drawn in code. Nothing in them is anyone's real work.
+The pictures are of made-up films for made-up companies. Nothing in them is anyone's real work.
 
 ## Start
 
@@ -308,8 +308,9 @@ scripts/check.sh                       # both, and that it installs, the way Git
 A package installed beside Spliced can add to it without changing it: commands, routes, files the app loads, tools
 for an agent, and rows in Setup. See [Plug-ins](docs/plugins.md).
 
-The pictures at the top of this file are taken by `uv run scripts/readme_shots.py`, on a project it makes up in a
-temporary folder. Run it again after a change to how the app looks.
+The pictures at the top of this file, and most of the app's in `docs/images/`, are taken on a demo project of films for
+made-up brands, which is kept outside this repository. `uv run scripts/readme_shots.py` takes the two that need no films,
+the welcome and the glossary, on a new, empty project. Run it again after a change to how those look.
 
 ### What GitHub checks, and when
 

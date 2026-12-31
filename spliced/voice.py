@@ -43,7 +43,7 @@ the same prompts to your AI's ElevenLabs connector"""   # (what the help above l
 
 import numpy as np, librosa, soundfile as sf
 
-import paths
+import paths, starts
 
 ROOT = paths.ROOT
 REM = paths.REMOTION; PUB = paths.PUBLIC
@@ -115,6 +115,7 @@ def lines(slug):
                     "recorded": l.get("text", ""), "direction": l.get("direction")})
     out.sort(key=lambda x: x["at"])
     for x in out:
+        paths.name_of(x["id"], "a voice line")
         x["script"] = (vo.get(x["beat"]) or "").strip() or x["recorded"]
         x["changed"] = norm(x["script"]) != norm(x["recorded"])
     takes = load(tp, {}).get("tracks", {})
@@ -410,6 +411,9 @@ def take(slug, line_id, pieces, text, gap=0.42, use=False, note=""):
 def fit(slug):
     """Point every line at its chosen take, retime what the film shows to the reads, rebuild sound.json."""
     d, cp, sp, tp, _ = film_paths(slug)
+    sketch = os.path.join(REM, "scripts", "score_sketch.py")
+    if not os.path.isfile(sketch):   # asked before cues.json is rewritten: its times come from the script
+        sys.exit(f"voice fit needs this project's own {paths.rel(sketch)}, which retimes the film and its sound, and it isn't there. Nothing was changed.")
     c, ls = lines(slug); F = c["film"]; takes = load(tp, {}).get("tracks", {})
     beats = {b.get("storyboard"): b for b in F["beats"]}
     for x in ls:
@@ -425,7 +429,7 @@ def fit(slug):
     br_line = next((x for x in ls if x["id"] == "bridge"), None)
     env = {**os.environ, "FILM": slug}
     if br_line:
-        subprocess.run(["uv", "run", os.path.join(REM, "scripts", "score_sketch.py"), "voice", os.path.join(PUB, br_line["file"])], check=True, env=env)
+        subprocess.run(**starts.theirs(sketch, "voice", os.path.join(PUB, br_line["file"]), root=ROOT, env=env), check=True)
         c = load(cp); F = c["film"]; beats = {b.get("storyboard"): b for b in F["beats"]}
         br = next(b for b in F["beats"] if b.get("kind") == "bridge")
         if br.get("joyWords"):
@@ -454,7 +458,7 @@ def fit(slug):
         b["wordTimes"] = word_times(shown, a, e - a, base)
         if norm(" ".join(shown)) != norm(x["recorded"]): print(f"  note: {x['beat']} shows '{' '.join(shown)}' while the voice says '{x['recorded']}'")
     save(cp, c)
-    subprocess.run(["uv", "run", os.path.join(REM, "scripts", "score_sketch.py"), "sound"], check=True, env=env)
+    subprocess.run(**starts.theirs(sketch, "sound", root=ROOT, env=env), check=True)
     # the script: what's recorded is what's planned
     sb = load(sp)
     for x in ls:
@@ -477,7 +481,7 @@ if __name__ == "__main__":
         import apikeys
         sys.exit(__doc__ if apikeys.own() else __doc__.replace(KEY_HELP, "`record --agent` lists the prompts for your AI's voice connector")
                  .replace("# no key needed: the prompts", "# the prompts"))
-    cmd, slug, rest = a[0], a[1], a[2:]
+    cmd, slug, rest = a[0], paths.name_of(a[1], "a film", os.path.join(REM, "src", "films"), paths.PUBLIC_FILMS), a[2:]
     opt = lambda k, d=None: rest[rest.index(k) + 1] if k in rest else d
     VALUED = {"--takes", "--direction", "--text", "--gap", "--note", "--source"}
     ids = [x for i, x in enumerate(rest) if not x.startswith("--") and (i == 0 or rest[i - 1] not in VALUED)]

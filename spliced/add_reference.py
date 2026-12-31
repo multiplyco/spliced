@@ -30,7 +30,7 @@ cookies:
     again with that browser's sign-in (yt-dlp --cookies-from-browser), read on this machine. See signin.py.
   - No argument: says whether it is on. <browser>: turns it on, asked at your own keyboard. off: turns it off.
 """
-import json, os, re, subprocess, sys, tempfile, unicodedata
+import json, os, re, shutil, subprocess, sys, tempfile, unicodedata
 
 import hosted
 import paths, starts
@@ -111,16 +111,21 @@ FROM_A_LINK = "Adding a film from a link"
 
 def ytdlp(*args):
     """yt-dlp, run. A machine without it (or without the ffmpeg it joins picture and sound with) is told so in one
-    sentence, with the command that gets it here, before anything is asked of the link."""
-    for program in ("yt-dlp", "ffmpeg", "ffprobe"):
-        said = paths.missing(program, FROM_A_LINK)
-        if said:
-            sys.exit(said)
-    try:
-        return subprocess.run(["yt-dlp", *args], capture_output=True, text=True)
-    except OSError as e:   # there, but it won't start (made for another machine, not executable)
-        sys.exit(f"{FROM_A_LINK} needs yt-dlp, and the one on this machine won't start ({e.strerror or e}). "
-                 f"{paths.how_to_get('yt-dlp')}, then Retry.")
+    sentence, with the command that gets it here, before anything is asked of the link. It is started apart from the
+    project (starts.apart), so a settings file for yt-dlp in the project isn't read: the person's own are."""
+    with starts.apart(ROOT) as how:
+        path = how["env"]["PATH"]
+        if paths.TOOL_BIN in os.environ.get("PATH", "").split(os.pathsep):   # (the ffmpeg Spliced links in is in the project's .cache)
+            how["env"]["PATH"] = path + os.pathsep + paths.TOOL_BIN
+        for program, where in (("yt-dlp", path), ("ffmpeg", how["env"]["PATH"]), ("ffprobe", how["env"]["PATH"])):
+            said = paths.missing(program, FROM_A_LINK, path=where)
+            if said:
+                sys.exit(said)
+        try:
+            return subprocess.run([shutil.which("yt-dlp", path=path), *args], capture_output=True, text=True, **how)
+        except OSError as e:   # there, but it won't start (made for another machine, not executable)
+            sys.exit(f"{FROM_A_LINK} needs yt-dlp, and the one on this machine won't start ({e.strerror or e}). "
+                     f"{paths.how_to_get('yt-dlp')}, then Retry.")
 
 
 def download(url):

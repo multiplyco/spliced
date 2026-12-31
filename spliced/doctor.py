@@ -12,9 +12,9 @@ Nothing here is required to browse a library. Each level adds something:
 
 Standard library only: the server imports this to answer /api/doctor.
 """
-import json, os, shutil, subprocess, sys, time
+import contextlib, json, os, shutil, subprocess, sys, time
 
-import bounds, connect, hfcli, limits, npmkit, paths, plugins, projects, runners, skillset, updates
+import bounds, connect, hfcli, limits, npmkit, paths, plugins, projects, runners, skillset, starts, updates
 import kit as film_kit
 
 LEVELS = [("browse", "Browse", "Open the app on what is already in the project"),
@@ -40,7 +40,8 @@ def _version(cmd):
 
 def _ask(cmd):
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+        with starts.apart(paths.ROOT) if cmd[0] == "yt-dlp" else contextlib.nullcontext({}) as how:   # (it reads settings from the folder it starts in)
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=8, **how)
         return (out.stdout or out.stderr).strip().splitlines()[0][:60] if (out.stdout or out.stderr).strip() else ""
     except (OSError, subprocess.SubprocessError, IndexError):
         return ""

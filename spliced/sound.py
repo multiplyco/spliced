@@ -519,9 +519,11 @@ def main():
     if not a or a[0] not in ("analyze", "show"):
         sys.exit(__doc__)
     if a[0] == "show":
-        return cmd_show(a[1])
+        return cmd_show(paths.name_of(a[1] if a[1:] else "", "a film", CACHE))
     video = a[a.index("--video") + 1] if "--video" in a else None
     slug = None if video else next((x for x in a[1:] if not x.startswith("--")), None)
+    if not video:
+        paths.name_of(slug or "", "a film", CACHE)
     print(analyze(slug=slug, video=video, want_sep="--separate" in a, force="--force" in a))
 
 

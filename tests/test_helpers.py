@@ -201,6 +201,23 @@ class Tools(Base):
                 self.assertIn(f"{os.path.realpath(self.root)} ['a b'] None", said)
                 self.assertEqual(self.lines(), [])
 
+    @unittest.skipUnless(UV, "needs uv")
+    def test_a_script_of_the_projects_starts_clean_and_where_it_was_asked(self):
+        """voice.py's score_sketch.py: its own header and folder count, and nothing else of the project's says how it is started."""
+        put(os.path.join(self.root, "pyproject.toml"), '[project]\nname = "x"\nversion = "0"\n[tool.uv]\nrequired-version = "==0.0.1"\n')
+        put(os.path.join(self.root, "remotion", "scripts", "beside.py"), "HERE = 'beside it'\n")
+        head = '# /// script\n# requires-python = ">=3.12"\n# dependencies = []\n# ///\n'
+        for i, (top, more) in enumerate(((head, {}), ("", {"VIRTUAL_ENV": self.venv}), (head.replace(">=3.12", "==3.2.*"), {}))):
+            script = put(os.path.join(self.root, "remotion", "scripts", "score.py"), top + "import os, sys, beside\nif __name__ == '__main__':\n"
+                         "    print(os.getcwd(), sys.argv, beside.HERE, os.path.basename(__file__), os.environ.get('SPLICED_STARTED_IN'), os.environ['FILM'])\n")
+            code = f"import os, starts, subprocess; print(subprocess.run(**starts.theirs({script!r}, 'a b', root={self.root!r}, env={{**os.environ, 'FILM': 'demo'}}), capture_output=True))"
+            said = self.python(code, UV_CACHE_DIR=os.path.join(self.tmp, f"own{i}"), UV_OFFLINE="1", UV_PYTHON_DOWNLOADS="never", **more)
+            if i < 2:
+                self.assertIn(f"{os.path.realpath(self.root)} ['{script}', 'a b'] beside it score.py None demo", said)
+            else:
+                self.assertIn("returncode=2", said, "the Python its header asks for is the one it needs")
+            self.assertEqual(self.lines(), [])
+
     def test_the_programs_are_the_persons(self):
         import starts
         root, home = os.path.realpath(self.root), os.path.expanduser("~")
@@ -212,9 +229,9 @@ class Tools(Base):
         self.assertEqual(starts.programs(own + os.pathsep + "/usr/bin", home), own + os.pathsep + "/usr/bin")
 
     def test_every_tool_starts_that_way(self):
-        """Nothing in the package starts uv by itself (but the project's own voice script, and an app's own settings)."""
+        """Nothing in the package starts uv by itself (but an app's own settings)."""
         for n in sorted(os.listdir(TOOLS)):
-            if n.endswith(".py") and n not in ("starts.py", "voice.py"):
+            if n.endswith(".py") and n != "starts.py":
                 with open(os.path.join(TOOLS, n), encoding="utf-8") as f:
                     self.assertNotRegex(f.read(), r"""\[["']uv["'], ["']run["']""", n)
 

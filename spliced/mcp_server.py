@@ -370,7 +370,8 @@ def folders_tool(a):
 
 def film_sheet(a):
     film = need(a, "film", SLUG)
-    with tempfile.TemporaryDirectory() as d:
+    os.makedirs(paths.CACHE, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="sheet-", dir=paths.CACHE) as d:   # (--out is a file in the project)
         out = os.path.join(d, "sheet.jpg")
         ok, said = run("film", "sheet", film, *(["--beat", str(a["beat"])] if a.get("beat") else []), *([f"--render={a['render']}"] if a.get("render") else []), "--tool", "--out", out, timeout=240)
         pic = image(out) if ok else None

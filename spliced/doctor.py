@@ -131,7 +131,7 @@ def check(fresh=False):
     add("ffmpeg", "collect", "ffmpeg", "ok" if ff else "missing",
         (_version(["ffmpeg", "-version"]).replace(" Copyright", "").split(" the ")[0] if ff else "Not found" + (". A ready-built ffmpeg installs with uv, with no password asked" if paths.get_program("ffmpeg") == paths.STATIC_FFMPEG else "")),
         "Frames, thumbnails and the machine pass (cuts, tempo, palette)", paths.get_program("ffmpeg"))
-    add("yt-dlp", "collect", "yt-dlp", "ok" if shutil.which("yt-dlp") else "missing", _version(["yt-dlp", "--version"]) or "Not found",
+    add("yt-dlp", "collect", "yt-dlp", "ok" if shutil.which("yt-dlp") else "missing", _version(["yt-dlp", "--ignore-config", "--version"]) or "Not found",
         "Adding a film from a link (YouTube, Vimeo, X, LinkedIn)", paths.get_program("yt-dlp"))
 
     # ---- analyse: an agent, and how it reaches Spliced

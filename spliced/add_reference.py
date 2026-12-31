@@ -111,13 +111,14 @@ FROM_A_LINK = "Adding a film from a link"
 
 def ytdlp(*args):
     """yt-dlp, run. A machine without it (or without the ffmpeg it joins picture and sound with) is told so in one
-    sentence, with the command that gets it here, before anything is asked of the link."""
+    sentence, with the command that gets it here, before anything is asked of the link. It reads no settings file of
+    its own (--ignore-config), in the project's folder or anywhere else: what it does is what Spliced asks."""
     for program in ("yt-dlp", "ffmpeg", "ffprobe"):
         said = paths.missing(program, FROM_A_LINK)
         if said:
             sys.exit(said)
     try:
-        return subprocess.run(["yt-dlp", *args], capture_output=True, text=True)
+        return subprocess.run(["yt-dlp", "--ignore-config", *args], capture_output=True, text=True)
     except OSError as e:   # there, but it won't start (made for another machine, not executable)
         sys.exit(f"{FROM_A_LINK} needs yt-dlp, and the one on this machine won't start ({e.strerror or e}). "
                  f"{paths.how_to_get('yt-dlp')}, then Retry.")

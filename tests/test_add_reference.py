@@ -1,7 +1,7 @@
 """Links that can't be downloaded, and links that need a sign-in (spliced/add_reference.py, spliced/signin.py).
 A failure is said in a sentence with what to do instead, never a traceback. A browser's sign-in is off until the
 person turns it on, and even then a link is tried without it first. yt-dlp is a stand-in; no network."""
-import json, os, shutil, subprocess, sys, tempfile, unittest
+import json, os, re, shutil, subprocess, sys, tempfile, unittest
 
 import support
 
@@ -64,6 +64,24 @@ class Links(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
         self.assertIn("yt-dlp said:", r.stderr)
         return r.stderr
+
+    def test_ytdlp_reads_no_settings_file(self):
+        """Every way Spliced starts yt-dlp for a link: the look, the look with a sign-in, the download."""
+        self.turn_on()
+        self.assertEqual(self.add(FAKE_YTDLP_NEEDS_SIGNIN="1").returncode, 0)
+        calls = self.calls()
+        self.assertEqual(["-o" in c for c in calls], [False, False, True])
+        self.assertEqual([c[0] for c in calls], ["--ignore-config"] * 3)
+
+    def test_nothing_else_starts_ytdlp_without_it(self):
+        found = {}
+        for d, _, names in os.walk(support.TOOLS):
+            for n in names:
+                if n.endswith(".py"):
+                    with open(os.path.join(d, n), encoding="utf-8") as f:
+                        for started in re.findall(r"""\[\s*["']yt-dlp["']\s*,\s*([^,\]]+)""", f.read()):
+                            found.setdefault(n, []).append(started.strip("\"' "))
+        self.assertEqual(found, {"add_reference.py": ["--ignore-config"], "doctor.py": ["--ignore-config"]})
 
     def test_a_download_comes_in_as_a_file_of_its_own(self):
         ref, theirs = os.path.join(self.root, "reference"), os.path.join(self.tmp, "theirs")

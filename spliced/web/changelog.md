@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Films from a link ignore yt-dlp's own settings files
+2026-12-31
+*A link is downloaded the way Spliced asks, whatever a settings file for yt-dlp says.*
+
+Spliced downloads films from a link with a program called yt-dlp, which can have settings files of its own. Spliced now has it ignore them all, in your project's folder and in your own settings. If you kept a proxy there, set it for your computer instead, and yt-dlp uses that. Your browser's sign-in, in Settings, Links, works as before.
+
 <!-- release 1.21.0 2026-12-31 -->
 
 ## On Linux, your own delete is no longer refused now and then

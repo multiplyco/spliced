@@ -142,6 +142,14 @@ class Links(unittest.TestCase):
                         self.assertIn("starts.apart(", text, n)
         self.assertEqual(sorted(found), ["add_reference.py", "doctor.py"])
 
+    def test_no_skill_or_guide_teaches_running_it(self):
+        """An AI adds a link with `spliced reference add`, never with yt-dlp itself."""
+        for d, _, names in os.walk(support.TOOLS):
+            for n in names:
+                if n.endswith((".md", ".py")):
+                    with open(os.path.join(d, n), encoding="utf-8") as f:
+                        self.assertNotRegex(f.read(), r"(?m)(`|^\s*|\$ )yt-dlp +(-|https?:|<|\")", n)
+
     def test_a_download_comes_in_as_a_file_of_its_own(self):
         ref, theirs = os.path.join(self.root, "reference"), os.path.join(self.tmp, "theirs")
         os.makedirs(ref, exist_ok=True)

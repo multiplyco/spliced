@@ -39,9 +39,11 @@
 
 <br>
 
-Spliced is a local app, a set of pipelines and a few skills. It does no AI work itself: your agent (Claude Code
-today; others through the same plain commands) reads the films, writes the breakdowns, builds the film and
-answers your notes. Everything stays in a folder on your machine.
+Spliced is a local app, a set of pipelines and a few skills. The reading and the building are your agent's (Claude
+Code today; others through the same plain commands): it reads the films, writes the breakdowns, builds the film and
+answers your notes. Generated voice, music and pictures are optional. They come from a service your project has a
+key for, a voice model on your machine, or your agent's own connectors ([Generated media](docs/make.md)). Your
+project is a folder on your machine.
 
 **Status: pre-release.** It works, it is tested, and it is still being shaped. Expect names to move.
 

@@ -56,18 +56,6 @@ notes that render closes, now come along when the app does it.
 
 The `spliced` command from npm now starts Python clean: Python settings of your own, such as `PYTHONPATH`, and packages in your own site folder (`pip install --user`) stay outside it. If you name a Python with `SPLICED_PYTHON`, it has to be a whole path, outside the folder you run the command in.
 
-## Your AI looks at its Blender test frames
-2026-12-30
-*Before it asks for a long Blender render, your AI sees its test frames as a picture and fixes what is wrong.*
-
-A test renders the first, middle and last frame of a scene. Your AI got only the time they took. Now it gets the frames too, under the scene you want it to borrow from, and Spliced's guide asks it to fix the worst thing it sees and test again. The guide also has a short part on light, materials and what the eye lands on. Your brief and your profile still come first. To see the frames yourself: `spliced film sheet <film> --beat <scene>`.
-
-## A plug-in can say which renders are used again
-2026-12-29
-*A plug-in is asked before a finished render is used for a GIF, a shape or an export, and can have the film rendered instead.*
-
-With Spliced by itself nothing changes. The docs page for plug-ins has the details.
-
 ## Your AI asks for Blender with a switch
 2026-12-29
 *On a Mac, your AI renders Blender scenes only when you have turned Blender on, and Blender sees only your project.*
@@ -83,6 +71,32 @@ These choices, and the limits under AI models, are now always kept in your accou
 *A page for the apps on your Mac that your AI may use. Blender is the first.*
 
 **Settings**, **Connected tools** has a switch for Blender, off until you turn it on, for one project at a time. With Blender not on your Mac, **Get it** opens Blender's own download page.
+
+<!-- release 1.21.0 2026-12-31 -->
+
+## On Linux, your own delete is no longer refused now and then
+2026-12-30
+*Spliced sometimes couldn't tell that the click came from your browser, and asked you to try again.*
+
+It could happen when the browser was busy at that moment, also with other clicks only you may make. Nothing was lost, and a second try worked. Macs weren't touched by it.
+
+## A film's screen stops waiting when your AI is done
+2026-12-30
+*If your AI went on with another film, or stopped with nothing made, the film's screen now says so.*
+
+It used to go on saying **Waiting for your AI to start**, also after a reload. Now, if your AI works on another film instead, a button opens that one. If nothing came, you can ask your AI again or start a new film. A film left half made says that too, instead of a spinner that never ends.
+
+## Your AI looks at its Blender test frames
+2026-12-30
+*Before it asks for a long Blender render, your AI sees its test frames as a picture and fixes what is wrong.*
+
+A test renders the first, middle and last frame of a scene. Your AI got only the time they took. Now it gets the frames too, under the scene you want it to borrow from, and Spliced's guide asks it to fix the worst thing it sees and test again. The guide also has a short part on light, materials and what the eye lands on. Your brief and your profile still come first. To see the frames yourself: `spliced film sheet <film> --beat <scene>`.
+
+## A plug-in can say which renders are used again
+2026-12-29
+*A plug-in is asked before a finished render is used for a GIF, a shape or an export, and can have the film rendered instead.*
+
+With Spliced by itself nothing changes. The docs page for plug-ins has the details.
 
 ## Blender scenes save only in your project
 2026-12-29
@@ -207,7 +221,7 @@ When your AI changed a scene's words at the very moment you were typing over the
 
 Deleting, answering what your AI asked to delete, and changing a film by hand are yours alone. Spliced looks at which program a click comes from to know that. When it couldn't find out, it took the click as yours. Now it changes nothing and tells you. On Linux it has a second way to look, so a computer without the `ps` command works as before. A limit on what your AI may do can still be turned back on.
 
-## A limit you turn back on really stops what ran without it
+## A limit you turn back on stops what ran without it
 2026-12-25
 *An AI session that doesn't end when it is asked to is ended for good a few seconds later.*
 
@@ -352,7 +366,7 @@ portrait films stay as they are.
 2026-12-23
 *A project's `spliced.json` can no longer give your AI more freedom. You can, in Settings, AI models.*
 
-When Spliced starts your AI for you, it keeps it to Spliced's own commands and this project's files. Code in the project can
+When Spliced starts your AI for you, it is limited to Spliced's own commands and this project's files. Code in the project can
 still do more, so open only projects you trust. Letting your AI run any program used to be a line in `spliced.json`. Now it is a
 switch in **Settings**, **AI models**, kept on your computer for each project, and a project's `spliced.json` can't turn it on. If a project had that line, its limits are back until you turn it on.
 

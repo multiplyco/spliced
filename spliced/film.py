@@ -1646,19 +1646,19 @@ def making(slug, p=None):
     scenes}. stage is "waiting" (nothing of it yet), "planning" (a folder or a plan, no scene written), "building"
     (n of m scenes: the one being written), "rendering" (a render is running) or "ready" (there is something to play:
     a render, or a HyperFrames film whose scenes are all written, which plays from its code). scenes lists the plan's
-    scenes as {n, id, title, built}."""
+    scenes as {n, id, title, built}. changed is when its files last did (0 with none)."""
     if not isinstance(slug, str) or not SLUG_RE.match(slug) or ".." in slug:
         raise KeyError(f"{slug!r} is not a film name")
     p = p or production(slug)
     d = os.path.join(ROOT, p["dir"]) if p else next((x for x in (hf_dirs().get(slug), os.path.join(FILMS_DIR, slug), os.path.join(VIDEOS_DIR, slug)) if x and os.path.isdir(x)), None)
     engine = p["engine"] if p else ("remotion" if d and os.path.dirname(d) == os.path.normpath(FILMS_DIR) else "hyperframes" if d else paths.ENGINE)
     out = {"slug": slug, "title": p["title"] if p else slug.replace("-", " ").capitalize(), "engine": engine,
-           "exists": bool(d), "stage": "waiting", "n": 0, "m": 0, "scenes": []}
+           "exists": bool(d), "stage": "waiting", "n": 0, "m": 0, "scenes": [], "changed": 0}
     if p and p["renders"]:
         return {**out, "stage": "ready"}
     if not d:
         return out
-    out["stage"] = "planning"
+    out.update(stage="planning", changed=(p or {}).get("code_t") or newest_code(d) or _mtime(d))
     beats = p["beats"] if p else []
     if engine == "cut":
         scenes = [{"n": b["n"], "id": b["id"], "title": b["title"], "built": not b.get("gap")} for b in beats]
@@ -1990,6 +1990,7 @@ def summaries():
             "pins": len([x for x in p.get("pins", []) if x.get("status") != "done"]),
             "new": new_scenes(p["slug"], p["beats"]), "looked": max((seen_scenes(p["slug"]) or {}).values(), default=None),
             "updated": max([r0["mtime"] if r0 else 0, _mtime(p["storyboard"])]),
+            "changed": max(r0["mtime"] if r0 else 0, p.get("code_t") or 0),   # its code or its newest render, whichever is later
             **({"workspace": p["workspace"]} if p.get("workspace") else {}),
             **({"queue": _queue_brief(p)} if p.get("queue") else {}),
         })

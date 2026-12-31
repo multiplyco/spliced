@@ -43,7 +43,7 @@ the same prompts to your AI's ElevenLabs connector"""   # (what the help above l
 
 import numpy as np, librosa, soundfile as sf
 
-import paths
+import paths, starts
 
 ROOT = paths.ROOT
 REM = paths.REMOTION; PUB = paths.PUBLIC
@@ -426,7 +426,7 @@ def fit(slug):
     br_line = next((x for x in ls if x["id"] == "bridge"), None)
     env = {**os.environ, "FILM": slug}
     if br_line:
-        subprocess.run(["uv", "run", os.path.join(REM, "scripts", "score_sketch.py"), "voice", os.path.join(PUB, br_line["file"])], check=True, env=env)
+        subprocess.run(**starts.theirs(os.path.join(REM, "scripts", "score_sketch.py"), "voice", os.path.join(PUB, br_line["file"]), root=ROOT, env=env), check=True)
         c = load(cp); F = c["film"]; beats = {b.get("storyboard"): b for b in F["beats"]}
         br = next(b for b in F["beats"] if b.get("kind") == "bridge")
         if br.get("joyWords"):
@@ -455,7 +455,7 @@ def fit(slug):
         b["wordTimes"] = word_times(shown, a, e - a, base)
         if norm(" ".join(shown)) != norm(x["recorded"]): print(f"  note: {x['beat']} shows '{' '.join(shown)}' while the voice says '{x['recorded']}'")
     save(cp, c)
-    subprocess.run(["uv", "run", os.path.join(REM, "scripts", "score_sketch.py"), "sound"], check=True, env=env)
+    subprocess.run(**starts.theirs(os.path.join(REM, "scripts", "score_sketch.py"), "sound", root=ROOT, env=env), check=True)
     # the script: what's recorded is what's planned
     sb = load(sp)
     for x in ls:

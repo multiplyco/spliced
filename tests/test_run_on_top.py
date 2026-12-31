@@ -17,6 +17,28 @@ except RuntimeError as e:
 """
 
 
+@unittest.skipUnless(shutil.which("node") and os.name == "posix", "needs node")
+class ByTheLauncher(unittest.TestCase):
+    """bin/spliced.js starts Python clean, so what the tests put on its path isn't loaded: launcher_seam.js puts it in the line itself."""
+    LOOK = ("import subprocess, sys; sys.path.insert(0, sys.argv.pop(1) + '/spliced'); import limits; look = 'import pwd, os, sys; print(hasattr(sys, \\\"tests_account\\\"), pwd.getpwuid(os.getuid()).pw_dir)'; "
+            "print(sys.flags.isolated, hasattr(sys, 'tests_account'), limits.account(), flush=True); subprocess.run([sys.executable, '-c', look])")
+
+    def launch(self, python):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        with open(os.path.join(d, "python"), "w") as f:
+            f.write("#!/bin/sh\n" + python)
+        os.chmod(os.path.join(d, "python"), 0o755)
+        return d, subprocess.run([shutil.which("node"), os.path.join(support.REPO, "bin", "spliced.js"), "x"], env={"PATH": "/usr/bin:/bin", "HOME": d, "SPLICED_PYTHON": os.path.join(d, "python"), "SPLICED_PROJECT": support.project(self)},
+                                 capture_output=True, text=True, timeout=60)
+
+    def test_its_python_and_what_that_starts_know_the_tests_account_only(self):
+        # (the launcher's own line, with a look at the account in place of Spliced)
+        d, r = self.launch(f"""[ "$#" -gt 3 ] || exec '{sys.executable}' "$@"
+exec '{sys.executable}' "$1" "$2" "${{3%%import runpy, sys*}}{self.LOOK}" "$4"\n""")
+        self.assertEqual((r.stdout, r.stderr), (f"1 True {d}\nTrue {d}\n", ""))
+
+
 class Closed(unittest.TestCase):
     def setUp(self):
         self.home = os.path.realpath(tempfile.mkdtemp())

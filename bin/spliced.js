@@ -36,8 +36,8 @@ function which(cmd) {
 // A Python and uv are looked for on the person's own PATH: not in the folder this runs in, nor in what npm put first
 const HERE = real(process.cwd());
 const homely = !process.env.HOME || (real(process.env.HOME) + path.sep).startsWith(HERE.endsWith(path.sep) ? HERE : HERE + path.sep);
-env.PATH = (process.env.PATH || "").split(path.delimiter).filter((d) => path.isAbsolute(d) && !path.normalize(d + path.sep).endsWith(path.join("node_modules", ".bin", path.sep))
-  && (homely || !(real(d) + path.sep).startsWith(HERE + path.sep))).join(path.delimiter);
+const elsewhere = (p) => path.isAbsolute(p) && (homely || !(real(p) + path.sep).startsWith(HERE + path.sep));
+env.PATH = (process.env.PATH || "").split(path.delimiter).filter((d) => elsewhere(d) && !path.normalize(d + path.sep).endsWith(path.join("node_modules", ".bin", path.sep))).join(path.delimiter);
 delete env.VIRTUAL_ENV;
 if (env.npm_config_prefix === path.parse(HERE).root) delete env.npm_config_prefix;   // (connect.py's `npx --prefix /`: said to that npx, not to an npm started later)
 const onPath = (cmd) => !!which(cmd);
@@ -50,7 +50,12 @@ function works(py) {
 // without developer tools that one pops up an installer. Run by the path that was looked at: by name, another could be found
 const APPLE = "/usr/bin/python3";
 const plain = which("python3");
-const pythons = [process.env.SPLICED_PYTHON, "python3.13", "python3.12", "/opt/homebrew/bin/python3", "/usr/local/bin/python3",
+let named = process.env.SPLICED_PYTHON;   // (the one the person names: held to the same, where it is and where it leads)
+if (named && !(elsewhere(path.dirname(named)) && elsewhere(named))) {
+  console.error("SPLICED_PYTHON isn't used: it has to be a whole path to a Python, outside the folder this runs in.");
+  named = null;
+}
+const pythons = [named, "python3.13", "python3.12", "/opt/homebrew/bin/python3", "/usr/local/bin/python3",
   process.platform === "darwin" && plain && [plain, real(plain)].includes(APPLE) ? null : plain].filter(Boolean);
 let cmd = null;
 for (const py of pythons) if ((py.includes("/") ? fs.existsSync(py) : onPath(py)) && works(py)) { cmd = [py, ...START]; break; }

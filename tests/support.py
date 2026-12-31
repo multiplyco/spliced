@@ -40,12 +40,22 @@ def _with_seam(env):
 
 
 _START = subprocess.Popen.__init__
+_LAUNCHER = os.path.join(HERE, "launcher_seam.js")   # (the npm command starts its Python clean, without that: it is put in there)
+
+
+def _launches(args):
+    return not isinstance(args, (str, bytes)) and any(os.path.basename(os.fsdecode(a)) == "spliced.js" for a in args if isinstance(a, (str, bytes, os.PathLike)))
 
 
 def _started(self, args, *more, **kw):
     if len(more) > 9:
         raise TypeError("a test names Popen's env")
-    _START(self, args, *more, **{**kw, "env": _with_seam(kw.get("env"))})
+    env = _with_seam(kw.get("env"))
+    if not isinstance(args, (str, bytes, os.PathLike)):
+        args = list(args)
+        if _launches(args):
+            env["NODE_OPTIONS"] = f'{env.get("NODE_OPTIONS", "")} --require "{_LAUNCHER}"'.strip()
+    _START(self, args, *more, **{**kw, "env": env})
 
 
 subprocess.Popen.__init__ = _started

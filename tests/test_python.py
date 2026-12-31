@@ -21,7 +21,7 @@ def read(*at):
 
 LEAST = re.search(r'^requires-python = ">=(3\.\d+)"$', read("pyproject.toml"), re.M).group(1)
 MINOR = int(LEAST.split(".")[1])
-START = " ".join(["-I", "-c", re.search(r'"-I", "-c", "(import runpy[^"]+)"', read("bin", "spliced.js")).group(1), ROOT])   # how the launcher starts Spliced
+START = " ".join(["-I", "-c", re.search(r'"-c", "(import runpy[^"]+)"', read("bin", "spliced.js")).group(1), ROOT])   # how the launcher starts Spliced
 
 
 class Minimum(unittest.TestCase):
@@ -103,9 +103,11 @@ class Launcher(unittest.TestCase):
     def python(self, name, minor):
         self.put(name, f'if [ "$1" = -I ] && [ "$#" = 3 ]; then shift; fi\nif [ "$1" = -c ]; then exec "{sys.executable}" -c "import sys; sys.version_info = (3, {minor}, 1); exec(sys.argv[1])" "$2"; fi\necho "{name} $*"\n')
 
-    def run_it(self, *args, **env):
-        return subprocess.run([NODE, "--require", os.path.join(self.d, "bare.js"), os.path.join(ROOT, "bin", "spliced.js"), *(args or ("film", "list"))],
-                              env={"PATH": os.path.join(self.d, "bin"), "HOME": self.d, **env}, capture_output=True, text=True, timeout=30)
+    def run_it(self, *args, cwd=None, **env):
+        r = subprocess.run([NODE, "--require", os.path.join(self.d, "bare.js"), os.path.join(ROOT, "bin", "spliced.js"), *(args or ("film", "list"))],
+                           cwd=cwd, env={"PATH": os.path.join(self.d, "bin"), "HOME": self.d, **env}, capture_output=True, text=True, timeout=30)
+        r.stdout = re.sub(r"import runpy, os; os\.environ\['TESTS_ACCOUNT'\].*?(?=import runpy, sys)", "", r.stdout)   # (what the tests put before its line: launcher_seam.js)
+        return r
 
     def test_a_python_that_is_too_old_is_passed_over_for_uv(self):
         for name in ("python3.10", "python3.11", "python3.12", "python3"):
@@ -182,16 +184,40 @@ class Launcher(unittest.TestCase):
         given = {"PYTHONPATH": planted, "PYTHONSTARTUP": os.path.join(planted, "startup.py"), "PYTHONINSPECT": "1", "PYTHONUSERBASE": planted, "PYTHONHOME": planted, "PYTHONPYCACHEPREFIX": planted,
                  "PYTHONWARNINGS": "error", "LD_LIBRARY_PATH": planted, "DYLD_LIBRARY_PATH": planted, "PYTHONUTF8": "1", "SPLICED_NO_UPDATE_CHECK": "1", "SPLICED_PROJECT": support.project(self)}
         real = shlex.join(["exec", sys.executable])
+        work = os.path.join(self.d, "work")   # the folder it is run in, with modules of the names Spliced asks for first
+        shutil.copytree(planted, work)
         first = 'while [ "$1" != -I ]; do shift; done\n'   # (uv's own words)
         for name, text in (("python" + LEAST, ""), ("uv", first)):
             with self.subTest(by=name):
                 self.put(name, text + '/usr/bin/env > "$HOME/env"\n' + real + ' "$@"\n')
-                r = self.run_it("projects", "place", "acme", **given)
+                r = self.run_it("projects", "place", "acme", cwd=work, **given)
                 self.assertEqual((r.returncode, "Traceback" in r.stderr), (0, False), r.stderr[-400:])
                 self.assertIn("Spliced", r.stdout, "Spliced itself ran")
                 self.assertFalse(os.path.exists(said), "nothing that was named ran")
                 self.assertEqual({x.partition("=")[0] for x in read(self.d, "env").splitlines() if x.startswith(("PYTHON", "LD_", "DYLD_"))}, {"PYTHONUTF8", "PYTHONNOUSERSITE"})
                 os.remove(os.path.join(self.d, "bin", name))
+
+    def test_the_python_a_person_names_is_held_to_a_whole_path_elsewhere(self):
+        self.python("python" + LEAST, MINOR)
+        project = os.path.join(self.d, "project")
+        os.makedirs(os.path.join(project, "bin"))
+        for at in ("own", os.path.join("project", "bin")):
+            os.makedirs(os.path.join(self.d, at), exist_ok=True)
+            shutil.copy(os.path.join(self.d, "bin", "python" + LEAST), os.path.join(self.d, at, "named"))
+            with open(os.path.join(self.d, at, "named")) as f:
+                text = f.read()
+            with open(os.path.join(self.d, at, "named"), "w") as f:
+                f.write(text.replace(f'echo "python{LEAST}', 'echo "named'))
+        own, theirs = os.path.join(self.d, "own", "named"), os.path.join(project, "bin", "named")
+        os.symlink(theirs, os.path.join(self.d, "own", "leads-in"))
+        os.symlink(own, os.path.join(project, "bin", "leads-out"))
+        r = self.run_it(cwd=project, SPLICED_PYTHON=own)
+        self.assertEqual((r.stdout, r.stderr), (f"named {START} film list\n", ""))
+        for no in (theirs, "bin/named", "./bin/named", "named", os.path.join("..", "own", "named"), os.path.join(self.d, "own", "leads-in"), os.path.join(project, "bin", "leads-out")):
+            with self.subTest(named=no):
+                r = self.run_it(cwd=project, SPLICED_PYTHON=no)
+                self.assertEqual((r.stdout, r.stderr.count("\n")), (f"python{LEAST} {START} film list\n", 1))
+                self.assertIn("SPLICED_PYTHON isn't used", r.stderr)
 
     def test_with_neither_it_says_what_to_install_in_a_sentence(self):
         self.python("python3.11", MINOR - 1)

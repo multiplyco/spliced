@@ -12,6 +12,9 @@ import json, os, sys
 a = sys.argv[1:]
 with open(os.environ["FAKE_YTDLP_LOG"], "a") as f:
     f.write(json.dumps(a) + "\n")
+if os.environ.get("FAKE_YTDLP_AT"):
+    with open(os.environ["FAKE_YTDLP_AT"], "a") as f:
+        f.write(json.dumps({"at": os.getcwd(), "holds": os.listdir("."), "me": os.path.abspath(__file__), "env": dict(os.environ)}) + "\n")
 ok = os.environ.get("FAKE_YTDLP_OK") or (os.environ.get("FAKE_YTDLP_NEEDS_SIGNIN") and "--cookies-from-browser" in a)
 if not ok:
     sys.stderr.write("WARNING: something unrelated\nERROR: " + os.environ["FAKE_YTDLP_ERROR"] + "\n")
@@ -65,23 +68,79 @@ class Links(unittest.TestCase):
         self.assertIn("yt-dlp said:", r.stderr)
         return r.stderr
 
-    def test_ytdlp_reads_no_settings_file(self):
-        """Every way Spliced starts yt-dlp for a link: the look, the look with a sign-in, the download."""
-        self.turn_on()
-        self.assertEqual(self.add(FAKE_YTDLP_NEEDS_SIGNIN="1").returncode, 0)
-        calls = self.calls()
-        self.assertEqual(["-o" in c for c in calls], [False, False, True])
-        self.assertEqual([c[0] for c in calls], ["--ignore-config"] * 3)
+    def started(self, **env):
+        """How yt-dlp was started, each time, by the folder it was in, what that held and its environment."""
+        at = os.path.join(self.tmp, "at.jsonl")
+        r = self.add(FAKE_YTDLP_AT=at, **env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(at) as f:
+            got = [json.loads(l) for l in f]
+        os.remove(at)
+        return got
 
-    def test_nothing_else_starts_ytdlp_without_it(self):
-        found = {}
+    def test_a_config_file_in_the_project_is_not_read(self):
+        """yt-dlp reads one from the folder it starts in: it starts in an empty one outside the project, each time, gone afterwards."""
+        with open(os.path.join(self.root, "yt-dlp.conf"), "w") as f:
+            f.write("--proxy http://127.0.0.1:1\n")
+        self.turn_on()
+        root = os.path.realpath(self.root)
+        got = self.started(FAKE_YTDLP_NEEDS_SIGNIN="1")
+        self.assertEqual(["-o" in c for c in self.calls()], [False, False, True], "the look, the look with a sign-in, the download")
+        inside = os.path.join(self.root, "tmp")
+        os.makedirs(inside)
+        shutil.rmtree(os.path.join(self.root, "reference"))
+        got += self.started(FAKE_YTDLP_OK="1", TMPDIR=inside)
+        self.assertEqual(len(got), 5)
+        for x in got:
+            self.assertFalse((os.path.realpath(x["at"]) + os.sep).startswith(root + os.sep), x["at"])
+            self.assertEqual(x["holds"], [])
+            self.assertFalse(os.path.exists(x["at"]))
+        for c in self.calls():
+            self.assertNotIn("--ignore-config", c, "the person's own settings count")
+            if "-o" in c:
+                self.assertTrue(os.path.isabs(c[c.index("-o") + 1]))
+
+    def test_no_other_place_it_reads_settings_from_is_in_the_project(self):
+        """The person's own places are handed on as they are; the program itself is never one of the project's."""
+        own = os.path.join(self.tmp, "config")
+        x = self.started(FAKE_YTDLP_OK="1", APPDATA=own, PYTHONPATH=own)[0]["env"]
+        self.assertEqual((x["XDG_CONFIG_HOME"], x["APPDATA"], x["PYTHONPATH"], x["HOME"]), (own, own, own, os.environ["HOME"]))
+        shutil.rmtree(os.path.join(self.root, "reference"))
+        inside, bins = os.path.join(self.root, "config"), os.path.join(self.root, ".cache", "bin")
+        os.makedirs(inside)
+        os.makedirs(bins, exist_ok=True)
+        shutil.copy(os.path.join(self.tmp, "bin", "yt-dlp"), bins)
+        got = self.started(FAKE_YTDLP_OK="1", XDG_CONFIG_HOME=inside, APPDATA=inside, PYTHONPATH=inside + os.pathsep + own,
+                           PATH=bins + os.pathsep + self.env["PATH"])
+        for x in got:
+            self.assertEqual([x["env"].get(k) for k in ("XDG_CONFIG_HOME", "APPDATA", "PYTHONPATH")], [None, None, own])
+            self.assertEqual(x["me"], os.path.join(self.tmp, "bin", "yt-dlp"))
+
+    def test_the_ffmpeg_spliced_links_in_is_still_found(self):
+        """On a machine with no ffmpeg of its own, it is in the project's .cache/bin."""
+        bins = os.path.join(self.root, ".cache", "bin")
+        os.makedirs(bins, exist_ok=True)
+        for n in ("ffmpeg", "ffprobe"):
+            with open(os.path.join(bins, n), "w") as f:
+                f.write("#!/bin/sh\nexit 0\n")
+            os.chmod(os.path.join(bins, n), 0o755)
+        path = self.bare("yt-dlp")
+        os.symlink(shutil.which("cp"), os.path.join(path, "cp"))   # (how a film is copied on a Mac)
+        for x in self.started(FAKE_YTDLP_OK="1", PATH=path):
+            self.assertEqual(shutil.which("ffmpeg", path=x["env"]["PATH"]), os.path.join(bins, "ffmpeg"))
+
+    def test_nothing_else_starts_ytdlp(self):
+        """add_reference.py and the doctor's version check, both apart from the project."""
+        found = []
         for d, _, names in os.walk(support.TOOLS):
             for n in names:
                 if n.endswith(".py"):
                     with open(os.path.join(d, n), encoding="utf-8") as f:
-                        for started in re.findall(r"""\[\s*["']yt-dlp["']\s*,\s*([^,\]]+)""", f.read()):
-                            found.setdefault(n, []).append(started.strip("\"' "))
-        self.assertEqual(found, {"add_reference.py": ["--ignore-config"], "doctor.py": ["--ignore-config"]})
+                        text = f.read()
+                    if re.search(r"""\[\s*(shutil\.which\()?["']yt-dlp["']""", text):
+                        found.append(n)
+                        self.assertIn("starts.apart(", text, n)
+        self.assertEqual(sorted(found), ["add_reference.py", "doctor.py"])
 
     def test_a_download_comes_in_as_a_file_of_its_own(self):
         ref, theirs = os.path.join(self.root, "reference"), os.path.join(self.tmp, "theirs")

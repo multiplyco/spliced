@@ -45,11 +45,11 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
-## Films from a link ignore yt-dlp's own settings files
+## A film from a link ignores a config file in the folder
 2026-12-31
-*A link is downloaded the way Spliced asks, whatever a settings file for yt-dlp says.*
+*Spliced downloads links with a program called yt-dlp, and a settings file for it in your project's folder no longer counts.*
 
-Spliced downloads films from a link with a program called yt-dlp, which can have settings files of its own. Spliced now has it ignore them all, in your project's folder and in your own settings. If you kept a proxy there, set it for your computer instead, and yt-dlp uses that. Your browser's sign-in, in Settings, Links, works as before.
+A link now downloads the same way in every project. If you keep a `yt-dlp.conf` in a project's folder, move what you need from it to yt-dlp's own settings in your home folder.
 
 <!-- release 1.21.0 2026-12-31 -->
 

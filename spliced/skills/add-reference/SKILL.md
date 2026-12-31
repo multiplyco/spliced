@@ -37,7 +37,7 @@ sheets. Already-registered sources are skipped, not duplicated. Run several sour
 takes ~15–60s.
 
 If a download fails (private, age-gated or login-only), tell the user and ask before trying browser cookies
-(`yt-dlp --ignore-config --cookies-from-browser chrome`).
+(`yt-dlp --cookies-from-browser chrome`).
 
 ## 2. Dispatch breakdown agents
 

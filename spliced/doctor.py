@@ -12,9 +12,9 @@ Nothing here is required to browse a library. Each level adds something:
 
 Standard library only: the server imports this to answer /api/doctor.
 """
-import json, os, shutil, subprocess, sys, time
+import contextlib, json, os, shutil, subprocess, sys, time
 
-import bounds, connect, hfcli, limits, npmkit, paths, plugins, projects, runners, skillset, updates
+import bounds, connect, hfcli, limits, npmkit, paths, plugins, projects, runners, skillset, starts, updates
 import kit as film_kit
 
 LEVELS = [("browse", "Browse", "Open the app on what is already in the project"),
@@ -40,7 +40,8 @@ def _version(cmd):
 
 def _ask(cmd):
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+        with starts.apart(paths.ROOT) if cmd[0] == "yt-dlp" else contextlib.nullcontext({}) as how:   # (it reads settings from the folder it starts in)
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=8, **how)
         return (out.stdout or out.stderr).strip().splitlines()[0][:60] if (out.stdout or out.stderr).strip() else ""
     except (OSError, subprocess.SubprocessError, IndexError):
         return ""
@@ -131,7 +132,7 @@ def check(fresh=False):
     add("ffmpeg", "collect", "ffmpeg", "ok" if ff else "missing",
         (_version(["ffmpeg", "-version"]).replace(" Copyright", "").split(" the ")[0] if ff else "Not found" + (". A ready-built ffmpeg installs with uv, with no password asked" if paths.get_program("ffmpeg") == paths.STATIC_FFMPEG else "")),
         "Frames, thumbnails and the machine pass (cuts, tempo, palette)", paths.get_program("ffmpeg"))
-    add("yt-dlp", "collect", "yt-dlp", "ok" if shutil.which("yt-dlp") else "missing", _version(["yt-dlp", "--ignore-config", "--version"]) or "Not found",
+    add("yt-dlp", "collect", "yt-dlp", "ok" if shutil.which("yt-dlp") else "missing", _version(["yt-dlp", "--version"]) or "Not found",
         "Adding a film from a link (YouTube, Vimeo, X, LinkedIn)", paths.get_program("yt-dlp"))
 
     # ---- analyse: an agent, and how it reaches Spliced

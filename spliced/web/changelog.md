@@ -45,6 +45,8 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.21.0 2026-12-31 -->
+
 ## On Linux, your own delete is no longer refused now and then
 2026-12-30
 *Spliced sometimes couldn't tell that the click came from your browser, and asked you to try again.*
@@ -192,7 +194,7 @@ When your AI changed a scene's words at the very moment you were typing over the
 
 Deleting, answering what your AI asked to delete, and changing a film by hand are yours alone. Spliced looks at which program a click comes from to know that. When it couldn't find out, it took the click as yours. Now it changes nothing and tells you. On Linux it has a second way to look, so a computer without the `ps` command works as before. A limit on what your AI may do can still be turned back on.
 
-## A limit you turn back on really stops what ran without it
+## A limit you turn back on stops what ran without it
 2026-12-25
 *An AI session that doesn't end when it is asked to is ended for good a few seconds later.*
 
@@ -337,7 +339,7 @@ portrait films stay as they are.
 2026-12-23
 *A project's `spliced.json` can no longer give your AI more freedom. You can, in Settings, AI models.*
 
-When Spliced starts your AI for you, it keeps it to Spliced's own commands and this project's files. Code in the project can
+When Spliced starts your AI for you, it is limited to Spliced's own commands and this project's files. Code in the project can
 still do more, so open only projects you trust. Letting your AI run any program used to be a line in `spliced.json`. Now it is a
 switch in **Settings**, **AI models**, kept on your computer for each project, and a project's `spliced.json` can't turn it on. If a project had that line, its limits are back until you turn it on.
 

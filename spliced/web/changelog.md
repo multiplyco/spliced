@@ -45,6 +45,8 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.21.1 2026-12-31 -->
+
 ## Names and pictures stay inside the project
 2026-12-31
 *What a command makes goes where the project is, and a sentence says so when it can't.*

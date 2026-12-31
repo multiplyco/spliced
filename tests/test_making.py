@@ -28,6 +28,7 @@ os.makedirs(d); seen.append(film.making("offer"))
 hfkit.write(d, {}, fmt="1280x720"); seen.append(film.making("offer"))
 open(os.path.join(d, "compositions", "open.html"), "a").write("<!-- written -->"); seen.append(film.making("offer"))
 open(os.path.join(d, "STORYBOARD.md"), "a").write("\\n## Frame 2: More (compositions/more.html)\\n- status: todo\\n"); seen.append(film.making("offer"))
+assert seen[0]["changed"] == 0 and all(x["changed"] > 0 for x in seen[1:]), seen
 print(json.dumps([[x["stage"], x["n"], x["m"]] for x in seen]))""")
         self.assertEqual(got, [["waiting", 0, 0], ["planning", 0, 0], ["planning", 0, 1], ["ready", 1, 1], ["building", 2, 2]])
 

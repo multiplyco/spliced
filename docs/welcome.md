@@ -8,7 +8,7 @@ clip: film
 
 Spliced is a local app, a set of pipelines and a few skills. You add films you like, Spliced cuts them into scenes, your AI writes down what happens in each one, and you borrow the scenes you want for a film of your own.
 
-Spliced does no AI work itself. Your own agent reads the films, writes the breakdowns, builds the film and answers your notes. Everything stays in a folder on your machine.
+The reading and the building are your own agent's: it reads the films, writes the breakdowns, builds the film and answers your notes. Generated voice, music and pictures are optional, and come from a service your project has a key for, a voice model on your machine, or your agent's own connectors. See [Generated media](make.md). Your project is a folder on your machine.
 
 > Spliced works and is tested, and it is still being shaped. Expect names to move. These pages describe the tool as it is today.
 

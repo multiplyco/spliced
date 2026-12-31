@@ -77,7 +77,7 @@ It keeps sessions short: each one starts from `spliced film context <slug>`, a b
 
 ## make-film-hf
 
-Makes a film with HyperFrames: a launch film, an explainer, a product video, a social cut. Your AI uses it when your project's films are made with HyperFrames, when you ask for a HyperFrames film or a personalised video, or when a film is in `videos/`.
+Makes a film with HyperFrames: a launch film, an explainer, a product video, a social cut, or one film made many times with variables. Your AI uses it when your project's films are made with HyperFrames, when you ask for a HyperFrames film, or when a film is in `videos/`.
 
 What it covers:
 
@@ -92,7 +92,9 @@ It reads one short section of help at a time (`spliced film guide <topic>`) inst
 
 ## Your own house rules
 
-House rules for your films go in `remotion/docs/HOUSE.md`: brand, type, sound direction, where your product's code is. Your AI reads them before the kit's defaults.
+House rules for your films are kept in a [profile](profiles.md): its palette and typefaces, how it moves and sounds, and the rules learned on earlier films. Your AI reads the profile the film is made in first, and it wins over the kit's defaults. Add a rule yourself on the profile's page, under **Rules learned**, or ask your AI to keep one.
+
+A project from before profiles has its rules in `remotion/docs/HOUSE.md`. `spliced setup` makes them the project's first profile, if it has none yet, and leaves the file where it is. From then on, change them in the profile.
 
 ## Your app's real code
 

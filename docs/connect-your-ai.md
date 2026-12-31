@@ -6,7 +6,7 @@ order: 1
 clip: With Claude
 ---
 
-Spliced does no AI work itself. Your agent reads the films, writes the breakdowns, builds the film and answers your notes. Two commands connect it.
+The reading and the building are your agent's: it reads the films, writes the breakdowns, builds the film and answers your notes. Two commands connect it.
 
 ## An agent that opens the project folder
 

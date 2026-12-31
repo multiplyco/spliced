@@ -1,6 +1,6 @@
 """Who does the reading: the agent that writes a film's breakdown or analyses uploads for an import job.
 
-Spliced does no AI work itself. A job's download and machine pass run here; the part that needs judgement is handed
+A job's download and machine pass run here; the part that needs judgement is handed
 to the person's own agent, in one of these ways (spliced.json "agent": {"runner": ...}, or the SPLICED_RUNNER
 environment variable):
 

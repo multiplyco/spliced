@@ -56,6 +56,13 @@ def kind_of(name):
     return "picture" if n.endswith(PICTURE) else "video" if n.endswith(VIDEO) else None
 
 
+def _holds(path):
+    """kind_of a file that is there. A link counts as one only when what it leads to is that kind of file too, and isn't hidden."""
+    kind = kind_of(path)
+    real = os.path.realpath(path) if kind and os.path.islink(path) else path
+    return kind if kind and kind_of(real) == kind and not os.path.basename(real).startswith(".") else None
+
+
 def resolve(folder):
     """The folder as a real path. Refuses what isn't a folder, and the project's own library (it is already in)."""
     d = os.path.realpath(os.path.expanduser(str(folder or "").strip()))
@@ -74,7 +81,7 @@ def walk(folder):
         dn[:] = sorted(x for x in dn if not x.startswith(".") and x not in SKIP_DIRS and not x.lower().endswith(BUNDLES))
         for f in sorted(fn):
             if not f.startswith("."):
-                yield os.path.join(dp, f), kind_of(f)
+                yield os.path.join(dp, f), _holds(os.path.join(dp, f))
 
 
 def look(folder):

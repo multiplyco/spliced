@@ -97,6 +97,24 @@ class Pictures(unittest.TestCase):
         self.assertEqual(d["second_summary"], "Nothing new to bring in; 3 were already in the library")
         self.assertEqual(sorted(os.listdir(os.path.join(stuff, "posters"))), ["Lime script.png", "dark-stage.png"], "the person's own folder is as it was")
 
+    def test_a_link_is_what_it_leads_to(self):
+        stuff = a_folder(self)
+        away = os.path.dirname(stuff)
+        png(os.path.join(away, "away.png"), (9, 90, 9))
+        png(os.path.join(away, ".away.png"), (90, 9, 9))
+        with open(os.path.join(away, "words.txt"), "w") as f:
+            f.write("words")
+        for name, to in (("good.png", "away.png"), ("words.png", "words.txt"), ("hidden.png", ".away.png"), ("film.mp4", "away.png"), ("gone.png", "nothing.png")):
+            os.symlink(os.path.join(away, to), os.path.join(stuff, name))
+        root, d = run(self, stuff)
+        self.assertEqual((d["look"]["pictures"], d["look"]["videos"]), (5, 0), "three pictures, the link to one, and the one that leads nowhere")
+        self.assertEqual([x["title"] for x in d["added"] if x["title"] in ("Good", "Words", "Hidden", "Film", "Gone")], ["Good"])
+        self.assertEqual([n for n, _ in d["first"]["left"]], ["gone.png"])
+        for dp, _, names in os.walk(os.path.join(root, "library", "uploads")):
+            for n in names:
+                with open(os.path.join(dp, n), "rb") as f:
+                    self.assertNotEqual(f.read(), b"words")
+
     def test_the_command_line_looks_first(self):
         stuff = a_folder(self)
         root = support.project(self)

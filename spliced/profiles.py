@@ -894,6 +894,20 @@ def add_site(slug, url, progress=None):
             "missing": (f"Spliced found no {' and no '.join(missing)} on {label}: drop them on the profile." if missing else "")}
 
 
+def source_file(given):
+    """Where a file given to `profile draft` really is. A person at their own terminal may give any; asked by an AI, it is a file of this
+    project, a link by what it leads to. ValueError in a sentence that says what to do instead."""
+    import person
+    path, root = os.path.realpath(os.path.expanduser(given)), os.path.realpath(paths.ROOT)
+    if person.at_keyboard() or not os.path.exists(path):   # (one that isn't there is said by who opens it)
+        return path
+    inside = path.startswith(root + os.sep)
+    if not inside or re.search(r"/\.(env|git(/|$))", path[len(root):], re.I) or os.path.splitext(path)[1].lower() not in SOURCE_EXT:
+        raise ValueError(f"{os.path.basename(given)} " + ("can't be a profile's source" if inside else "isn't in this project, and your AI can bring in only the project's own files")
+                         + ". Nothing was brought in. Ask the person to put the brand book, logo or picture in the project, or to drop it on Profiles in the app.")
+    return path
+
+
 def add_source(slug, name, data):
     """Keep one file a profile is drafted from in its sources/: a safe name, a kind Spliced knows, never over another."""
     get(slug)
@@ -1395,6 +1409,7 @@ def main():
         elif a.cmd == "save-motion":
             print(f"Saved the motion {save_motion(a.profile, a.name)}: any profile can start from it now")
         elif a.cmd == "draft":
+            files = {fp: source_file(fp) for fp in a.files if not is_site(fp)}   # (all of them, before anything is made)
             if not SLUG.match(a.profile) or not _read(a.profile):
                 a.profile = create(a.profile)["slug"] if not _read(slugify(a.profile)) else slugify(a.profile)
             for fp in a.files:
@@ -1404,7 +1419,7 @@ def main():
                     if r["missing"]:
                         print(f"  {r['missing']}")
                     continue
-                with open(os.path.expanduser(fp), "rb") as f:
+                with open(files[fp], "rb") as f:
                     print(f"  {add_source(a.profile, os.path.basename(fp), f.read())}")
             try:   # digested now, so the agent that drafts it reads digest/README.md instead of the sources
                 digest(a.profile)

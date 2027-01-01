@@ -239,6 +239,13 @@ def rename(old, new):
     print(f"renamed {old} -> {new}" + (f". Update references in: {', '.join(hits)}" if hits else ""))
 
 
+def set_browser(b):
+    try:
+        return signin.set_browser(b)
+    except ValueError as e:   # (the settings are held by something else)
+        sys.exit(f"Spliced: {e}")
+
+
 def cookies(a):
     """spliced reference cookies [<browser>|off]: a person's choice, so turning it on asks at their keyboard."""
     if not a:
@@ -248,7 +255,7 @@ def cookies(a):
               f" ({', '.join(signin.BROWSERS)}), or in the app: Settings, Links.")
         return
     if a[0] == "off":
-        signin.set_browser(None)
+        set_browser(None)
         return print("Off: Spliced won't use a browser's sign-in for links.")
     if a[0].lower() not in signin.BROWSERS:
         sys.exit(f"Spliced: one of {', '.join(signin.BROWSERS)}, or off")
@@ -258,7 +265,7 @@ def cookies(a):
     print(signin.NOTICE + "\n")
     if input(f"Use {signin.BROWSERS[a[0].lower()]}'s sign-in for links that need one? [y/N] ").strip().lower() not in ("y", "yes"):
         return print("Left off.")
-    b = signin.set_browser(a[0])
+    b = set_browser(a[0])
     print(f"On: links that need a sign-in use {signin.name(b)}'s. Turn it off with {paths.CLI} reference cookies off, "
           f"or Off in Settings, Links.")
 

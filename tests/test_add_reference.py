@@ -300,6 +300,17 @@ class Links(unittest.TestCase):
         self.assertIn("Off:", self.run_tool("cookies").stdout)
         self.assertNotEqual(self.run_tool("cookies", "netscape").returncode, 0)
 
+    @unittest.skipIf(os.name == "nt", "no flock there")
+    def test_settings_held_by_something_else_are_said_in_a_sentence(self):
+        import fcntl
+        d = os.path.join(self.env["XDG_CONFIG_HOME"], "spliced")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "settings.json.lock"), "a") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            r = self.run_tool("cookies", "off")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.stderr.strip(), "Spliced: Settings are being changed just now. Try again")
+
     def test_the_choice_is_kept_out_of_the_project(self):
         sys.path.insert(0, support.TOOLS)
         import signin

@@ -32,7 +32,7 @@ own terminal, never an agent.
 
 Standard library only, and no project needed: the command line notes a command before it knows one.
 """
-import json, os, platform, re, sys, time, urllib.request, uuid
+import contextlib, json, os, platform, re, sys, time, urllib.request, uuid
 
 import writefile
 
@@ -40,6 +40,7 @@ KEY = os.environ.get("SPLICED_ANALYTICS_KEY") or "phc_u66YBN6BJunZRKMsdvhyaNGhCm
 HOST = (os.environ.get("SPLICED_ANALYTICS_URL") or "https://eu.i.posthog.com").rstrip("/")   # SPLICED_ANALYTICS_URL: a stand-in, for checks of this code
 QUEUE_MAX = 400          # lines kept while nothing sends them (the app hasn't been opened): the oldest are dropped
 BATCH = 100
+LOCK_WAIT = 5          # seconds a settings write waits for another one before it gives up (the person's own choice goes ahead)
 
 ASK = ("Help make Spliced better by sharing anonymous usage: which views you open, which commands you and your AI run, "
        "and which version of Spliced runs on which system. Never your films, files, boards, words, links or keys, and "
@@ -86,6 +87,54 @@ def _write(d):
         f.write("\n")
 
 
+class Busy(ValueError):
+    """Something else holds the person's settings, and didn't let go."""
+
+
+@contextlib.contextmanager
+def _one_writer():
+    """One change to the person's settings at a time, across threads and processes (several servers and commands share the
+    file). The system lets go of the lock when its holder ends, however it ends. Yields False
+    when a holder is stuck: it was waited for in vain. Where nothing can be locked (a disk with no locks, a file that can't be
+    opened) nobody holds it either, and a write goes ahead."""
+    f, mine = None, True
+    try:
+        import fcntl
+        f = writefile.adding(_file() + ".lock")
+        end = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() > end:
+                    mine = False
+                    break
+                time.sleep(0.02)
+    except (ImportError, OSError):   # (Windows has no fcntl: reading just before writing leaves only an instant there)
+        pass
+    try:
+        yield mine
+    finally:
+        if f:
+            f.close()
+
+
+def _update(change, anyway=False):
+    """Change the person's settings: change(d) is given them as they are now, with the lock held, so what another writer
+    (signin.py too) just saved is kept. Returns them. change returns False when there is nothing to write. With a holder
+    that is stuck nothing is written (Busy), or what this one read could undo a no that came just after. anyway: the
+    choice itself (choose), which always wins."""
+    os.makedirs(_dir(), exist_ok=True)
+    with _one_writer() as mine:
+        if not mine and not anyway:
+            raise Busy("Settings are being changed just now. Try again")
+        d = _read()
+        if change(d) is not False:
+            _write(d)
+        return d
+
+
 def _plugin():
     """What an installed plug-in says ({"notice": str, "properties": {name: value}}), or {} with none."""
     try:
@@ -127,13 +176,12 @@ def first_count():
 
 def counted():
     """This machine has been counted once: from now on it isn't "first". Only that is kept, never an id."""
-    d = _read()
-    if not d.get("counted"):
-        d["counted"] = True
-        try:
-            _write(d)
-        except OSError:
-            pass
+    if _read().get("counted"):
+        return
+    try:
+        _update(lambda d: d.update(counted=True))
+    except (OSError, Busy):   # (the next count says it)
+        pass
 
 
 def status(project_config=None):
@@ -158,38 +206,54 @@ def status(project_config=None):
 def choose(on, everything=False):
     """The person's choice: True shares usage from now on (and lets the daily check be counted again), False stops it
     and forgets this machine's id and queue. everything: also leave this machine out of the count of copies."""
-    d = _read()
-    d["analytics"] = bool(on)
-    if on:
-        d.setdefault("analytics_id", str(uuid.uuid4()))
-        d.pop("count", None)
-    else:
-        d.pop("analytics_id", None)
-        if everything:
-            d["count"] = False
-        for f in (_queue(), _queue() + ".sending"):
-            try:
-                os.remove(f)
-            except OSError:
-                pass
-    _write(d)
+    def change(d):
+        if on and d.get("analytics") is False:
+            _forget()   # what was noted just as they said no
+        d["analytics"] = bool(on)
+        if on:
+            d.setdefault("analytics_id", str(uuid.uuid4()))
+            d.pop("count", None)
+        else:
+            d.pop("analytics_id", None)
+            if everything:
+                d["count"] = False
+    try:
+        _update(change, anyway=True)
+    finally:
+        if not on:
+            _forget()   # after the no is written: a send under way (flush) looks at it before it keeps anything
     return on
+
+
+def _forget():
+    """Drop what is queued, and what was being sent."""
+    for f in (_queue(), _queue() + ".sending"):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
 
 
 def told():
     """The person has seen a plug-in's notice that sharing is on (status()["tell"]): it isn't shown again. Not a
     choice: without that plug-in, sharing is off until they choose."""
-    d = _read()
-    d["analytics_told"] = True
-    _write(d)
+    try:
+        _update(lambda d: d.update(analytics_told=True))
+    except Busy:   # (they are told once more)
+        pass
 
 
 def _id():
-    d = _read()
-    if not d.get("analytics_id"):
+    """This machine's id, made the first time it is needed. "" when none can be: the person has just said no, or the
+    settings are held by something else (flush then sends nothing, and tries again)."""
+    def change(d):
+        if d.get("analytics_id") or d.get("analytics") is False:
+            return False
         d["analytics_id"] = str(uuid.uuid4())
-        _write(d)
-    return d["analytics_id"]
+    try:
+        return _read().get("analytics_id") or _update(change).get("analytics_id") or ""
+    except Busy:
+        return ""
 
 
 def clean(event, props=None):
@@ -235,10 +299,14 @@ def _lines(path):
 
 def flush(common=None, project_config=None, send=None):
     """Send what the queue holds (the server calls this now and then). common: properties added to every event (the
-    version, how Spliced was installed, the engine). Returns how many were sent; what couldn't be is kept for next time."""
+    version, how Spliced was installed, the engine). Returns how many were sent; what couldn't be is kept for next time.
+    The person may say no meanwhile, in the app or a terminal, and yes again: the choice and the id are looked at before
+    each batch and before anything is kept, so what was queued before a no is neither sent nor kept after it."""
     q, sending = _queue(), _queue() + ".sending"
     if not status(project_config)["on"]:
         return 0
+    who = _id()   # before the queue is read: what it holds is this id's
+    still = lambda: status(project_config)["on"] and _read().get("analytics_id") == who
     try:
         if os.path.exists(q) and not os.path.exists(sending):
             os.replace(q, sending)
@@ -252,7 +320,6 @@ def flush(common=None, project_config=None, send=None):
             pass
         return 0
     base = {"$lib": "spliced", "os": platform.system().lower() or "other", **edition(), **(common or {})}
-    who = _id()
     batch = []
     for r in rows:
         try:
@@ -264,17 +331,25 @@ def flush(common=None, project_config=None, send=None):
             batch.append({"event": c[0], "timestamp": e.get("timestamp"), "properties": {**base, **c[1], "distinct_id": who}})
     sent = 0
     for i in range(0, len(batch), BATCH):
+        if not still():
+            return sent
         if not (send or _post)(batch[i:i + BATCH]):
+            if not still():
+                return sent
             # keep what is left for next time, ahead of anything queued since
             left = [json.dumps({"event": b["event"], "properties": {k: v for k, v in b["properties"].items() if k not in base and k != "distinct_id"},
                                 "timestamp": b["timestamp"]}) for b in batch[i:]]
             try:
                 with writefile.writing(sending) as f:
                     f.write("\n".join(left[-QUEUE_MAX:]) + "\n")
+                if not still():   # the no came while this was written
+                    os.remove(sending)
             except OSError:
                 pass
             return sent
         sent += len(batch[i:i + BATCH])
+    if not still():   # the file there now, if any, is a later send's
+        return sent
     try:
         os.remove(sending)
     except OSError:
@@ -297,6 +372,8 @@ def trim():
     """Keep the queue short while nothing sends it."""
     rows = _lines(_queue())
     if len(rows) > QUEUE_MAX:
+        if not status()["on"]:   # turned off meanwhile: the queue was dropped
+            return
         try:
             with writefile.writing(_queue()) as f:
                 f.write("\n".join(rows[-QUEUE_MAX:]) + "\n")

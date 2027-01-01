@@ -47,9 +47,9 @@ Collections: gather scenes into mood boards
 
 ## Spliced is stricter about the files it accepts
 2027-01-02
-*A read for a voice-over has to be a sound file: MP3, WAV, OGG, Opus, FLAC or AIFF.*
+*A read for a voice-over has to be a sound file, and only its sound is kept.*
 
-If you or your AI give `spliced voice file` something else, Spliced says so and files nothing.
+MP3, WAV, M4A, OGG, FLAC and AIFF all work, and so does the sound of a video. If you or your AI give `spliced voice file` something else, or a file over 300 MB or 30 minutes, Spliced says so and files nothing.
 
 ## Turning usage off stops sending at once
 2027-01-01

@@ -350,61 +350,74 @@ def record(slug, ids, n_takes=2, direction=None, dry=False, agent=False, as_json
 
 
 # ---------- file: reads your AI made with its own connector ----------
-SOUNDS = (".mp3", ".wav", ".ogg", ".oga", ".opus", ".flac", ".aif", ".aiff")   # (what librosa reads here: no M4A or AAC)
+SOUNDS = (".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".aif", ".aiff", ".caf", ".mp4", ".m4v", ".mov", ".webm")
+LARGEST, LONGEST = 300_000_000, 30 * 60   # bytes, and seconds: more than any line's read
+READERS = "mp3,wav,w64,aac,ogg,flac,aiff,mov,matroska,caf"   # ffmpeg's, for the kinds above. None of them opens another file
 
 
 def _no_sound(f):
-    sys.exit(f"{os.path.basename(f)} isn't a sound file, so nothing was filed. Give the read itself as a sound file ({', '.join(SOUNDS)}): "
+    sys.exit(f"{os.path.basename(f)} isn't a sound file, so nothing was filed. Give the read itself as a sound file (MP3, WAV, M4A, OGG, FLAC or AIFF): "
              "the one the voice service made, or a recording.")
 
 
-def _is_sound(path):
-    """Is it sound by what it holds: its first bytes say so, and it plays?"""
-    import make
-    with open(path, "rb") as f:
-        head = f.read(16)
-    if make.sniff(head, "voice") not in (".mp3", ".wav", ".ogg") and head[:4] != b"fLaC" and not (head[:4] == b"FORM" and head[8:12] in (b"AIFF", b"AIFC")):
-        return False
+def _too_big(f):
+    sys.exit(f"{os.path.basename(f)} is too big for a line's read, so nothing was filed: under {LARGEST // 1_000_000} MB and {LONGEST // 60} minutes, please.")
+
+
+def _sound_in(f, room, k):
+    """The sound of the file `f`, and nothing else it holds (no tags, no picture), as a new FLAC in `room`. What can't be read as sound ends here."""
+    copy, out = os.path.join(room, f"{k}.given"), os.path.join(room, f"{k}.flac")
+    with open(f, "rb") as a, open(copy, "wb") as b: shutil.copyfileobj(a, b)
     try:
-        return len(librosa.load(path, sr=None, mono=True, duration=2)[0]) > 0
-    except Exception:  # noqa: BLE001  (each reader has its own word for a file it can't play)
-        return False
+        subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "quiet", "-protocol_whitelist", "file", "-format_whitelist", READERS, "-i", copy, "-map", "0:a:0",
+                        "-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", "-t", str(LONGEST + 1),
+                        "-c:a", "flac", "-sample_fmt", "s16", out], check=True, timeout=300)
+        n = sf.info(out).duration
+    except (subprocess.SubprocessError, sf.SoundFileError):
+        n = 0
+    finally:
+        os.remove(copy)
+    if not n: _no_sound(f)
+    if n > LONGEST: _too_big(f)
+    return out
 
 
 def file_reads(slug, line_id, files, direction=None, plain=False, source=None):
     """File reads of one line made elsewhere (your AI's ElevenLabs connector) from the prompt `record --agent` gave:
     the lead-in is cut away (unless plain: the file is the line alone), each is levelled and becomes a take. Every file is looked at
-    before any comes into the project, a link by what it leads to, and what comes in is the copy that was looked at."""
-    c, ls = lines(slug); voice = _voice(c)
+    before anything comes into the project, a link by what it leads to, and only the sound in it comes in."""
+    c, ls = lines(slug); voice = _voice(c); tp = film_paths(slug)[3]
     x = next((l for l in ls if l["id"] == line_id), None) or sys.exit(f"no line {line_id} ({paths.CLI} voice status {slug})")
     i = ls.index(x); prev = ls[i - 1]["script"] if i > 0 else None
     text, lead = prompt_for(x, prev, voice, direction)
     for f in files:
         if not os.path.isfile(f): sys.exit(f"no file {f}. Nothing was filed.")
-        for name in (os.path.basename(f), os.path.basename(os.path.realpath(f))):
-            if name.startswith(".") or not name.lower().endswith(SOUNDS): _no_sound(f)
-    with paths.room(film_paths(slug)[1]) as room:
-        looked = []
-        for k, f in enumerate(files):
-            tmp = os.path.join(room, f"{k}{os.path.splitext(os.path.realpath(f))[1].lower()}")
-            with open(f, "rb") as a, open(tmp, "wb") as b: shutil.copyfileobj(a, b)
-            if not _is_sound(tmp): _no_sound(f)
-            looked.append(tmp)
+        for name in (os.path.basename(f), os.path.basename(os.path.realpath(f))):   # (a download may have no ending at all)
+            if name.startswith(".") or os.path.splitext(name)[1].lower() not in ("", *SOUNDS): _no_sound(f)
+        if os.path.getsize(f) > LARGEST: _too_big(f)
+    no = paths.missing("ffmpeg", "Filing a read")
+    if no: sys.exit(no)
+    with paths.room(tp) as room:
+        sounds = [_sound_in(f, room, k) for k, f in enumerate(files)]
         folder = os.path.join(PUB, "films", slug, "audio", "vo", x["id"]); os.makedirs(folder, exist_ok=True)
         n0 = _next_take(slug, x); new = []
         print(f"{x['id']}: {x['script']}")
-        for k, (f, tmp) in enumerate(zip(files, looked)):
-            raw = os.path.join(folder, f"{x['id']}-{n0 + k}-raw{os.path.splitext(tmp)[1]}")
-            own = os.path.realpath(f) == os.path.realpath(raw)   # (somebody put it there already)
-            if not paths.settle(tmp, raw): sys.exit(f"{os.path.basename(f)} couldn't be brought into the project. It wasn't filed.")
+        for k, (f, sound) in enumerate(zip(files, sounds)):
+            raw, out = (os.path.join(folder, f"{x['id']}-{n0 + k}{end}") for end in ("-raw.flac", ".wav"))
+            theirs = {os.path.realpath(f)} | {p for p in (raw, out) if os.path.lexists(p)}   # (there before this: not this run's to take away)
             src = str(source or voice["provider"]).strip().lower()
             try:
+                if not paths.settle(sound, raw): sys.exit(f"{os.path.basename(f)} couldn't be brought into the project. It wasn't filed.")
                 new.append(_file_read(slug, x, raw, None if plain else lead, n0 + k, {
                     "source": src, "via": "recorded by a person" if src == "recording" else f"your AI's {PROVIDERS.get(src, src)} connector", "model": voice["model_id"],
                     "voice": f"{voice['name']} ({voice['voice_id']})" if voice["voice_id"] else voice["name"], "prompt": x["script"] if plain else text,
                     "note": "voice.py file: " + ("levelled" if plain else "lead-in cut, levelled") + " to %.0f LUFS" % LUFS}))
-            except BaseException:   # (one that can't be used leaves nothing; the person's own file is where it was)
-                if not own and os.path.isfile(raw): os.remove(raw)
+            except BaseException:   # one that can't be used leaves nothing, unless it is a take already; the person's own file is where it was
+                listed = [t.get("file") for t in ((load(tp, {}) or {}).get("tracks", {}).get(x["track"]) or {}).get("takes", [])]
+                if os.path.relpath(out, ROOT) not in listed:
+                    for p in (raw, out):
+                        if p not in theirs and os.path.isfile(p): os.remove(p)
+                    if not os.listdir(folder): os.rmdir(folder)
                 raise
     _choose(slug, x, new)
     print(f"\nWhen every line is in: {paths.CLI} voice fit {slug}")

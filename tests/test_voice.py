@@ -173,7 +173,7 @@ class VoiceByAgent(unittest.TestCase):
         out = os.path.dirname(self.root)
         sound = self.read("read.wav", ("say", 1.2))
         words = os.path.join(self.root, ".env")
-        given = {"words.mp3": b"ACME_WORDS=words\n" * 40, "words.txt": b"words", "headed.wav": b"RIFF\x40\0\0\0WAVEwords and more words", "headed.mp3": b"ID3" + b"words " * 50, "empty.mp3": b"",
+        given = {"words.mp3": b"ACME_WORDS=words\n" * 40, "words.txt": b"words", "words": b"ACME_WORDS=words\n" * 40, "list.mp3": b"#EXTM3U\n#EXTINF:1,\nread.wav\n", "list2.mp3": b"ffconcat version 1.0\nfile read.wav\n", "headed.wav": b"RIFF\x40\0\0\0WAVEwords and more words", "headed.mp3": b"ID3" + b"words " * 50, "empty.mp3": b"",
                  ".hidden.mp3": b"words"}
         for name, data in given.items():
             with open(os.path.join(out, name), "wb") as f:
@@ -183,9 +183,8 @@ class VoiceByAgent(unittest.TestCase):
         shutil.copy(sound, os.path.join(out, ".env.wav"))
         os.symlink(words, os.path.join(out, "link.mp3"))
         os.symlink(os.path.join(out, "words.mp3"), os.path.join(out, "link2.mp3"))
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sound, os.path.join(out, "memo.m4a")], check=True)
         was = self.everything()
-        for name in (words, *(os.path.join(out, n) for n in (*given, "memo.m4a", ".env.wav", "link.mp3", "link2.mp3"))):
+        for name in (words, *(os.path.join(out, n) for n in (*given, ".env.wav", "link.mp3", "link2.mp3"))):
             for files in ((name,), (sound, name))[:2 if name.endswith(("headed.wav", "link.mp3")) else 1]:   # (a good one before it isn't filed either)
                 with self.subTest(os.path.basename(name), files=len(files)):
                     code, said = self.cli("file", "demo", "demo", *files, "--plain")
@@ -195,30 +194,59 @@ class VoiceByAgent(unittest.TestCase):
                     self.assertNotIn("Traceback", said)
                     self.assertEqual(self.everything(), was)
 
-    def test_a_read_with_no_line_after_its_lead_in_leaves_nothing(self):
+    def nothing_left(self, was):
+        self.assertEqual(self.everything(), was)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "remotion", "public", "films", "demo", "audio", "vo", "demo")))
+
+    def test_a_read_that_cannot_be_used_leaves_nothing(self):
         f, was = self.read("short.wav", ("say", 1.2)), self.everything()
         code, said = self.cli("file", "demo", "demo", f)
         self.assertEqual(code, 1, said)
         self.assertIn("couldn't find the line", said)
-        self.assertEqual(self.everything(), was)
+        self.nothing_left(was)
         self.assertTrue(os.path.isfile(f))
+        big = os.path.join(os.path.dirname(f), "big.wav")
+        with open(big, "wb") as b:
+            b.truncate(300_000_001)
+        code, said = self.cli("file", "demo", "demo", big, "--plain")
+        self.assertEqual(code, 1, said)
+        self.assertIn("too big for a line's read, so nothing was filed: under 300 MB and 30 minutes", said)
+        self.nothing_left(was)
+        takes = os.path.join(self.film, "takes.json")   # (it can't be listed: the levelled file is made by then)
+        with open(takes, "w") as t:
+            t.write('{"tracks": {}}')
+        os.chmod(takes, 0o444)
+        was = self.everything()
+        code, said = self.cli("file", "demo", "demo", f, "--plain")
+        self.assertEqual(code, 1, said)
+        self.nothing_left(was)
 
-    def test_sound_files_of_each_kind_and_a_link_to_one_are_filed(self):
+    def test_every_kind_of_sound_is_filed_and_only_the_sound_is_kept(self):
         sound = self.read("read.wav", ("say", 1.2))
+        at = lambda n: os.path.join(os.path.dirname(sound), n)
         made = [sound]
-        for ext in ("mp3", "ogg", "flac", "aiff"):
-            made.append(os.path.join(os.path.dirname(sound), f"read.{ext}"))
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sound, *(["-c:a", "libvorbis"] if ext == "ogg" else []), made[-1]], check=True)
-        os.symlink(sound, os.path.join(os.path.dirname(sound), "link.wav"))
-        made.append(os.path.join(os.path.dirname(sound), "link.wav"))
+        for name, how in (("read.mp3", []), ("memo.m4a", []), ("read.aac", []), ("read.ogg", ["-c:a", "libvorbis"]), ("read.flac", []), ("read.aiff", [])):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sound, "-metadata", "title=ACME_WORDS", *how, at(name)], check=True)
+            made.append(at(name))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1.2", "-i", sound, "-metadata", "title=ACME_WORDS", "-shortest", at("phone.mp4")], check=True)
+        shutil.copy(at("read.mp3"), at("download"))
+        os.symlink(sound, at("link.wav"))
+        made += [at("phone.mp4"), at("download"), at("link.wav")]
         code, said = self.cli("file", "demo", "demo", *made, "--plain")
         self.assertEqual(code, 0, said)
         takes = self.takes()["voice-demo"]["takes"]
         self.assertEqual(len(takes), len(made), said)
-        folder = os.path.join(self.root, os.path.dirname(takes[0]["file"]))
-        raw = sorted(n for n in os.listdir(folder) if "-raw" in n)
-        self.assertEqual([os.path.splitext(n)[1] for n in raw], [".wav", ".mp3", ".ogg", ".flac", ".aiff", ".wav"])
-        self.assertFalse(any(os.path.islink(os.path.join(folder, n)) for n in raw))
+        for t in takes:
+            self.assertAlmostEqual(t["dur"], 1.2, delta=0.25)
+            raw = os.path.join(self.root, t["file"].replace(".wav", "-raw.flac"))
+            self.assertFalse(os.path.islink(raw))
+            with open(raw, "rb") as f:
+                held = f.read()
+            self.assertTrue(held.startswith(b"fLaC"))
+            self.assertNotIn(b"ACME_WORDS", held)
+            kinds = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", raw], capture_output=True, text=True).stdout.split()
+            self.assertEqual(kinds, ["audio"])
+        self.assertTrue(all(os.path.isfile(p) for p in made), "the person's own files are where they were")
 
     def test_fit_without_the_projects_script_changes_nothing(self):
         code, out = self.cli("file", "demo", "demo", self.read("theirs.wav", ("say", 1.2)), "--plain")

@@ -42,7 +42,7 @@ One audio file a line, filed the same way:
 spliced voice file launch <line> <file> --plain --source recording
 ```
 
-A read, your AI's or your own, is a sound file: MP3, WAV, OGG, Opus, FLAC or AIFF. Anything else is refused, and nothing is filed. Save an M4A, such as a phone's voice memo, as one of these first.
+A read, your AI's or your own, is a sound file, such as MP3, WAV, M4A (a phone's voice memo), OGG, FLAC or AIFF, under 300 MB and 30 minutes. From a video file, its sound is taken. Spliced keeps the sound alone, without tags or pictures. Anything else is refused, and nothing is filed.
 
 ## Music and UI sounds
 

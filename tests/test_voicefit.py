@@ -114,16 +114,16 @@ class Fit(unittest.TestCase):
     def test_the_music_leans_back_as_far_as_it_must(self):
         self.read("demo", 1.0)
         level = {}
-        for volume in (1.0, 0.25, 0.004):
+        for volume in (1.0, 0.7, 0.004):
             self.put("sound.json", {"tracks": [self.music(volume)]})
             self.cli("voice", "fit", "demo")
             level[volume] = self.tracks()["music"].get("duck")
         self.assertIsNone(level[0.004], "it is far enough below already")
-        for volume in (1.0, 0.25):
+        for volume in (1.0, 0.7):
             k = level[volume]
             self.assertEqual((k["attack"], k["release"], len(k["phrases"])), (0.2, 0.4, 1))
             self.assertTrue(-14 <= k["db"] < 0 and 1.9 < k["phrases"][0][0] < 2.3 and 2.8 < k["phrases"][0][1] < 3.3, k)
-        self.assertLessEqual(level[1.0]["db"], level[0.25]["db"])
+        self.assertAlmostEqual(level[0.7]["db"] - level[1.0]["db"], 3.1, delta=0.3, msg="music 3 dB quieter is dipped 3 dB less")
         loud = self.music(1.0)
         self.put("sound.json", {"tracks": [{**loud, "gain": 20}]})
         self.cli("voice", "fit", "demo")

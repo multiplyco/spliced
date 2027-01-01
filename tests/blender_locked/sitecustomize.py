@@ -7,6 +7,7 @@ import os, runpy, sys
 if os.environ.get("TESTS_ACCOUNT"):   # (only one sitecustomize is loaded)
     runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "run_on_top", "sitecustomize.py"))
 given = list(getattr(sys, "argv", []))
+# (What is put in place below is blenderlock's own copy of maclock's names: changing maclock.here or maclock.SANDBOX wouldn't reach it.)
 import blenderlock  # noqa: E402  (Spliced's modules take --project out of the arguments, which the stand-in for Blender is to be given)
 if given:
     sys.argv[:] = given

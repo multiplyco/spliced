@@ -105,6 +105,8 @@ mac() {
   python -m unittest discover tests -p test_writefile.py
   step "what the lock Blender is started in lets a program do (Blender itself is never started)"
   python -m unittest discover tests -p test_blenderlock.py -k Places -k Profile
+  step "what the lock a film's sound_events.py is started in lets it do"
+  python -m unittest discover tests -p test_soundevents.py
   step "which folders open as projects, with the Mac app's own code"
   python -m unittest discover tests -p test_opening.py
   step "what Check for Updates says, with the Mac app's own code"

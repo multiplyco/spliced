@@ -137,7 +137,7 @@ class WhatRuns(unittest.TestCase):
     def test_the_list_holds_what_starts_the_engine_and_writes_files(self):
         app, mac = lists()
         self.assertEqual(sorted(p for p in mac if p.startswith("spliced/")),
-                         sorted(["spliced/__init__.py", "spliced/askperson.py", "spliced/blender/render.sb", *(f"spliced/{n}.py" for n in needs("__main__", "cli", "person", "plugins", "writefile", "paths", "projects", "bounds", "blenderlock"))]))
+                         sorted(["spliced/__init__.py", "spliced/askperson.py", "spliced/blender/render.sb", "spliced/soundevents.sb", *(f"spliced/{n}.py" for n in needs("__main__", "cli", "person", "plugins", "writefile", "paths", "projects", "bounds", "blenderlock", "soundevents"))]))
         self.assertIn("mac", app)
         with open(os.path.join(REPO, "scripts", "check.sh"), encoding="utf-8") as f:
             for t in re.findall(r"discover tests -p (\S+)", f.read()):
@@ -259,6 +259,14 @@ class Workflows(unittest.TestCase):
         r = subprocess.run([sys.executable, os.path.join(REPO, "tests", "real_blender.py"), "/no/such/blender"], capture_output=True, text=True, timeout=30,
                            env={k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"})
         self.assertIn("GitHub's Linux machine", r.stderr, "never on a person's own machine")
+
+    def test_an_older_macos_is_only_tried_by_its_label(self):
+        text = workflow("old-mac.yml")
+        self.assertEqual(text[text.index("\non:"):text.index("\nconcurrency:")], "\non:\n  pull_request:\n    types: [labeled]\npermissions:\n  contents: read")
+        self.assertEqual(re.findall(r"(?m)^    if: (.+)$", text), ["github.event.label.name == 'run-old-mac'"] * len(jobs(text)))
+        self.assertNotRegex(re.sub(r"(?m)#.*$", "", text), r"write|github\.token|cache@")
+        with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
+            self.assertIn("`run-old-mac`", f.read())
 
     def test_a_look_up_that_fails_is_seen(self):
         for n in ("nightly.yml", "codeql-swift.yml"):

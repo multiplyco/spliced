@@ -119,7 +119,8 @@ def events(C, E):
 
 `E.file` places one of the film's own sounds as it is (a played note, a sound made for this film) instead of a kit
 hit; with `None` for the beat its time is already film time. Every sound the film has goes through `sound_events.py`,
-so rebuilding the lane never drops a curated one.
+so rebuilding the lane never drops a curated one. On a Mac the script reads this project only, writes nothing in it, and uses
+Python's own modules and the packages Spliced gives it (numpy, scipy, soundfile, librosa).
 
 | Moment on screen | Kind |
 | --- | --- |

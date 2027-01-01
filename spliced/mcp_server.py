@@ -38,7 +38,7 @@ INSTRUCTIONS = (
 
 def run(*args, stdin=None, timeout=180):
     """One Spliced command on this project: (ok, what it printed)."""
-    env = {**os.environ, "SPLICED_PROJECT": paths.ROOT, "SPLICED_BY": BY, **({"SPLICED_FOLDER": HERE_FOLDER} if HERE_FOLDER else {})}
+    env = {**os.environ, "SPLICED_PROJECT": paths.ROOT, "SPLICED_BY": BY, "SPLICED_STARTED_BY": "tool", **({"SPLICED_FOLDER": HERE_FOLDER} if HERE_FOLDER else {})}
     try:
         r = subprocess.run([sys.executable, os.path.join(HERE, "cli.py"), *[str(a) for a in args]], input=stdin, capture_output=True, text=True, timeout=timeout, env=env, cwd=paths.ROOT)
     except subprocess.TimeoutExpired:
@@ -50,7 +50,7 @@ def run(*args, stdin=None, timeout=180):
 def data(tool, a):
     """A `spliced plan` call: its answer is an object, given as data and, for an app that shows only text, as the same JSON. Nothing
     else the command says is passed on."""
-    env = {**os.environ, "SPLICED_PROJECT": paths.ROOT, "SPLICED_BY": BY, **({"SPLICED_FOLDER": HERE_FOLDER} if HERE_FOLDER else {})}
+    env = {**os.environ, "SPLICED_PROJECT": paths.ROOT, "SPLICED_BY": BY, "SPLICED_STARTED_BY": "tool", **({"SPLICED_FOLDER": HERE_FOLDER} if HERE_FOLDER else {})}
     try:
         r = subprocess.run([sys.executable, os.path.join(HERE, "cli.py"), "plan", tool], input=json.dumps(a).encode(), capture_output=True, timeout=180, env=env, cwd=paths.ROOT)
         got = json.loads(r.stdout.decode("utf-8"))

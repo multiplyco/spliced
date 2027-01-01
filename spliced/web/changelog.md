@@ -46,6 +46,14 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A film's sound script runs locked in on a Mac
+2027-01-01
+*The `sound_events.py` of a film now reads your project only, and can't change anything in it by itself.*
+
+`spliced soundkit sfx` asks that script which sound plays when, and Spliced makes the sounds. On a Mac the script now reads this project and nothing else of yours, uses the Python packages Spliced brings and no others, and has no web. If yours reads a file from another folder, put the file in the project. If it needs a package or a file it can't have, Spliced names it; if it stops on anything else, you get the error's own words. Either way nothing is changed.
+
+When the command itself runs inside an AI's own sandbox, the script runs there, with that sandbox's limits, and the command says so.
+
 ## Test frames of a Blender scene go through the app too
 2026-12-30
 *Your AI can try a scene before it renders all of it, also from inside its own sandbox.*

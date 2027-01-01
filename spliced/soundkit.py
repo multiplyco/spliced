@@ -222,6 +222,16 @@ def load_kit(levels=None):
     return kit
 
 
+def made_here(t, fx, same):
+    """Is this track of sound.json one an earlier run made? It is called sfx-<name> and plays fx/<name>.wav, whatever else it says, and it
+    says who made it. One of an older Spliced doesn't: it plays from a whole 0 (a sound of the film's own was written with 0.0, unless its
+    script said 0)."""
+    i, file = t.get("id"), t.get("file")
+    if not (isinstance(i, str) and i.startswith("sfx-") and isinstance(file, str) and same(os.path.join(ROOT, file)) == same(os.path.join(fx, f"{i[4:]}.wav"))):
+        return False
+    return t["made"] == "soundkit" if "made" in t else type(t.get("offset")) is int
+
+
 def cmd_sfx(slug):
     D, A = film_dir(slug), audio_dir(slug)
     C = load_json(os.path.join(D, "cues.json"))
@@ -236,13 +246,17 @@ def cmd_sfx(slug):
         sys.exit("sound_events.py places files that don't exist: " + ", ".join(missing))
     fx, same = os.path.join(A, "fx"), lambda q: os.path.realpath(q).casefold()   # (a disk may take Note.wav for note.wav)
     own = {same(os.path.join(ROOT, f["file"])) for f in files}
-    taken = [str(i) for i, _, _ in events if same(os.path.join(fx, f"{i}.wav")) in own]
+    p = os.path.join(D, "sound.json")
+    S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})
+    was = [t for t in S["tracks"] if made_here(t, fx, same)]
+    made = {same(os.path.join(fx, f"{t['id'][4:]}.wav")) for t in was}
+    taken = [str(i) for i, _, _ in events for q in (os.path.join(fx, f"{i}.wav"),) if same(q) in own or os.path.lexists(q) and same(q) not in made]
     if taken:
-        sys.exit("sound_events.py gives an event the name of one of the film's own sounds in audio/fx, which would be written over: "
+        sys.exit("sound_events.py gives an event the name of a sound in audio/fx that wasn't made here, which would be written over: "
                  + ", ".join(taken) + ". Give the event another name. Nothing was changed.")
     kit = load_kit(levels)
     os.makedirs(fx, exist_ok=True)
-    tracks, count = [], {}
+    tracks, mixed, count = [], [], {}
     for i, name, hs in events:
         t0 = min(x for x, _ in hs)
         f0 = max(0, int(np.floor(t0 * FPS))) / FPS                         # start on a frame, pad to the exact sample
@@ -257,14 +271,13 @@ def cmd_sfx(slug):
         for a, h in parts:
             out[max(0, a): a + len(h)] += h[max(0, -a):]
         path = os.path.join(fx, f"{i}.wav")
-        sf.write(paths.check(path), out.astype(np.float32), SR)
+        mixed.append((paths.check(path), out.astype(np.float32)))   # (checked here too, before anything has changed)
         tracks.append({"id": f"sfx-{i}", "lane": "sfx", "name": name, "file": rel(path), "start": round(f0, 4), "offset": 0, "gain": 1, "made": "soundkit"})
-    p = os.path.join(D, "sound.json")
-    S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})
-    was = [t for t in S["tracks"] if t.get("made") == "soundkit"]
-    S["tracks"] = [t for t in S["tracks"] if t["lane"] != "sfx"] + tracks + files
-    with paths.writing(p, keep=True) as f:
+    S["tracks"] = [t for t in S["tracks"] if t["lane"] != "sfx"] + tracks + [{**f, "made": "film"} for f in files]
+    with paths.writing(p, keep=True) as f:   # before the sounds: a run that is stopped here knows its own files the next time
         json.dump(S, f, indent=2)
+    for path, out in mixed:
+        sf.write(paths.check(path), out, SR)
     # what an earlier run made and the film no longer plays goes; a file nobody here made stays
     plays = own | {same(os.path.join(ROOT, t["file"])) for t in S["tracks"] if t.get("file")}
     for t in was:

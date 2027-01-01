@@ -62,6 +62,53 @@ class Sfx(unittest.TestCase):
             self.assertNotIn("Traceback", out)
             self.assertEqual((self.there(), self.kept(), self.lane()), (["note-B5.wav", "save.wav"], True, ["sfx-save"]))
 
+    def put(self, name, tracks=None):
+        with open(os.path.join(self.fx, name), "wb") as f:
+            f.write(self.note)
+        if tracks is not None:
+            with open(os.path.join(self.film, "sound.json"), "w") as f:
+                json.dump({"tracks": tracks}, f)
+
+    def persons(self, name):
+        with open(os.path.join(self.fx, name), "rb") as f:
+            return f.read() == self.note
+
+    def test_a_file_nobody_here_made_is_never_written_over(self):
+        self.put("save.wav")
+        code, out = self.sfx(SAVE)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Give the event another name. Nothing was changed.", out)
+        self.assertEqual((self.there(), self.persons("save.wav"), os.path.exists(os.path.join(self.film, "sound.json"))), (["note-B5.wav", "save.wav"], True, False))
+
+    def test_the_films_own_sound_with_an_effects_shape_stays_when_it_is_no_longer_placed(self):
+        code, out = self.sfx(f"def events(C, E):\n    E.file('note-B5', 'a note', '{NOTE}', None, 1, gain=1, offset=0)\n")
+        self.assertEqual(code, 0, out)
+        code, out = self.sfx(SAVE)
+        self.assertEqual((code, self.there(), self.kept()), (0, ["note-B5.wav", "save.wav"], True), out)
+        code, out = self.sfx(SAVE.replace("'save'", "'note-B5'"))
+        self.assertEqual((code, self.kept()), (1, True), out)
+
+    def test_an_older_projects_first_run(self):
+        """Its tracks don't say who made them. What was made goes or is made again; what the film plays, or was written as its own, stays."""
+        track = lambda i, **more: {"id": f"sfx-{i}", "lane": "sfx", "name": i, "file": NOTE.replace("note-B5", i), "start": 1.0, "offset": 0, "gain": 1, **more}
+        for name in ("save", "left"):
+            self.put(f"{name}.wav")
+        self.put("bell.wav", [track("save"), track("left"), track("note-B5"), track("bell", offset=0.0, gain=0.3)])
+        code, out = self.sfx(SAVE.replace("'save'", "'bell'"))
+        self.assertEqual((code, self.there(), self.persons("bell.wav")), (1, ["bell.wav", "left.wav", "note-B5.wav", "save.wav"], True), out)
+        code, out = self.sfx(SAVE + f"    E.file('note-B5', 'a note', '{NOTE}', None, 1)\n")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.there(), self.kept(), self.persons("bell.wav"), self.persons("save.wav")), (["bell.wav", "note-B5.wav", "save.wav"], True, True, False))
+
+    def test_a_track_edited_by_hand_gives_no_leave_to_write_over_a_persons_file(self):
+        """It says soundkit made it, and plays something else: neither the file of its name nor the one it plays counts as made here."""
+        self.put("save.wav", [{"id": "sfx-save", "lane": "sfx", "name": "save", "file": NOTE, "start": 1.0, "offset": 0, "gain": 1, "made": "soundkit"}])
+        code, out = self.sfx(SAVE)
+        self.assertEqual((code, self.persons("save.wav"), self.kept()), (1, True, True), out)
+        self.assertIn("Give the event another name. Nothing was changed.", out)
+        code, out = self.sfx(SAVE.replace("'save'", "'other'"))
+        self.assertEqual((code, self.there(), self.persons("save.wav"), self.kept()), (0, ["note-B5.wav", "other.wav", "save.wav"], True, True), out)
+
 
 if __name__ == "__main__":
     unittest.main()

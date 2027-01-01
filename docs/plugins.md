@@ -264,6 +264,7 @@ A plug-in's script reaches the app through a few places it leaves open (`web/cor
 | Call | What it does |
 | --- | --- |
 | `SP.filmTab({...})`, `SP.filmFoldout({...})` | A tab in the film screen's right column (a chat, say), and a foldout on its rail (below) |
+| `SP.filmMarks({...})` | Moments on the film's tracks and spots on its picture (below) |
 | `SP.film` | The film on screen: what it is, where the playhead is, its notes, and a way to move it (below) |
 | `SP.person({name, detail, initials})` | Who is using the app, at the foot of the sidebar, in place of the project's name. `SP.person(null)` puts the project back. The `person.menu` slot adds rows to its menu: `fn()` returns `[{label, icon, run} \| {sep: true}]`. The rows show no hover tip |
 | `SP.slot("build.toolbar", fn)` | `fn({film, notes, notesPrompt})` returns a button for the foot of the film screen's Notes tab, beside **Copy notes prompt**. The `sp:build-notes` event says when the number of open notes changes |
@@ -374,6 +375,7 @@ SP.filmTab({
   actions: (film) => [               // optional: buttons at the right end of the column's header, while this tab is shown
     { icon: "history", label: "Earlier chats", title: "Earlier chats about this film", on: false, run: (button, film) => {} },
   ],
+  when: (film) => film.slug !== "demo",  // optional: false leaves the tab out beside that film
   sketch: true,                      // optional: also on the empty film (New film), where film is {sketch: true, title, board, scenes, …}
 });
 
@@ -388,6 +390,7 @@ SP.filmFoldout({
 Each returns what it registered, or `null` (and a sentence in the console) when the id is taken or isn't allowed.
 
 A tab's `actions` are asked each time the tab is drawn (`SP.film.openTab(id)` draws it again). A button shows its icon, or its label when it has none; `title` is its tooltip and `on: true` draws it pressed. With one tab in the column, its label reads as the column's heading with the buttons across from it, so nothing needs hiding.
+`when(film)` is asked when a film is drawn and when you call `SP.film.tabs()`, and it answers at once. If the answer has to come from your server, return `false`, then call `SP.film.tabs()` once you know: the tab appears, and the tab the person is reading stays as it is. Only `false` leaves the tab out; one that throws is said once in the console, and the tab shows. While it is left out, what it `replaces` is back. New film doesn't ask it: there `sketch` decides.
 The right column can be hidden by the person; `SP.film.openTab(id)` shows it again with that tab.
 `SP.film.notes("waiting")` holds everything left for an AI: notes on the picture, and with a `kind` of `scene`, `words` or `sound` the notes on a scene, words changed here and sound notes. `SP.film.notesPrompt(ids)` and `SP.film.markSent(ids)` take any of them.
 
@@ -403,6 +406,7 @@ The right column can be hidden by the person; `SP.film.openTab(id)` shows it aga
 | `markSent(ids, film)` | Says those notes were handed to an AI (`POST /api/productions/<slug>/pins/sent`). `film` is the slug they belong to; without it, the film on screen when you call. Returns that film's notes, `[]` when there was nothing to mark, or `null` (and a sentence in the console) when nothing was marked: no such film, a note that isn't that film's, an error on the server, or no answer from it |
 | `seek(t)`, `play()`, `pause()` | Move the film |
 | `openTab(id)`, `openFoldout(id)`, `refresh()` | Show a tab or a foldout; read the film again |
+| `tabs()` | Ask each tab's `when` again |
 
 Events on `document`: `sp:film` (the screen opened a film, its `detail` is `current()`; `null` when it closes),
 `sp:film-notes` (`{slug, waiting, open}`, whenever the notes change: a send button shows `waiting`), and
@@ -421,6 +425,41 @@ A note is saved to the film the moment it is made, so any AI working on the film
 A plug-in that sends notes to its own AI calls `notesPrompt(ids)` for the words and `markSent(ids, film)` once they are
 sent. Pass each note's own `film`: the person may have gone to another film or New film while the notes were on their
 way, and ids alone are taken for the film on screen (with none there, nothing is marked). A scene the person locked (`locked`) is theirs, and the prompt says to ask before changing it.
+
+### Marks on a film
+
+`SP.filmMarks` shows moments on the film's tracks and spots on its picture. Call it when the script loads:
+
+```js
+const marks = SP.filmMarks({
+  id: "beats", label: "Beats",       // lower case letters and dashes; the label names the row
+  marks: (film) => [                 // film is SP.film.current()
+    { id: "drop", t: 4.2, text: "1", title: "The drop" },
+    { id: "logo", t: 6, end: 8.5, x: 0.5, y: 0.4, text: "2", title: "The logo", dim: true },
+  ],
+  open: (id) => { /* the person chose that mark */ },
+});
+marks.refresh();                     // ask for the marks again
+marks.show("logo");                  // keep that mark on the picture; marks.show(null) lets it go
+marks.remove();
+```
+
+| A mark's field | What it is |
+| --- | --- |
+| `id` | Its own id among yours, a text or a number. `open` and `show` take it |
+| `t`, `end` | Its moment in seconds; with `end`, a stretch |
+| `x`, `y` | Its spot on the picture, both from 0 to 1. Without them it is on the tracks only |
+| `text` | At most 2 characters, drawn on it. Without any it is a dot |
+| `title` | What it is, for the tooltip and a screen reader |
+| `dim` | `true` draws it fainter |
+
+- `marks(film)` answers at once with a list. It is asked when a film is drawn and on `refresh()`, never while the film plays. If your marks come from your server, return what you have and call `refresh()` when they arrive.
+- Each plug-in's marks get a row of their own under the notes. With no marks in the film there is no row, and nothing else on the screen changes.
+- A spot is on the picture within 0.6 seconds of its moment, during its stretch, and while it is shown with `show`.
+- A click, or Enter or Space on a mark, stops the film, goes to the mark's moment and calls `open(id)`. It never begins a note.
+- `text`, `title` and `label` are shown as text, never as HTML.
+- A mark outside the film, or with a spot outside the picture, is left out. At most 500 are drawn for each `id`.
+- Called again with the same `id`, it takes the earlier one's place. A `marks` that throws is said once in the console and draws nothing. An `id` or a label that can't be used gives `null`, and a sentence in the console.
 
 ### Where the person is
 

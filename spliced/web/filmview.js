@@ -39,6 +39,7 @@ let speed = 1, loop = false, inStep = store.get("cr.fvInStep", true), soundOn = 
 let vol = store.get("cr.fvVol", 1), refVol = store.get("cr.fvRefVol", 0.6), refMuted = store.get("cr.fvRefMuted", true);
 let fold = null;       // the open foldout's id
 let side = null;       // the right column's tab
+let wish = null;       // the one the person picked: it is back when a plug-in's tab that was left out (when) is
 let sideOpen = store.get("cr.fvSide", true);
 let composer = null, pollT = 0, seenRenders = {}, scrubbing = false, tcFrames = store.get("cr.fvFrames", false);
 const LIVE = "@live";
@@ -47,7 +48,7 @@ const canLive = () => !!(P && ((P.engine === "hyperframes" && window.SPLICED?.pr
 const liveRender = () => ({ live: true, file: LIVE, name: isCut() ? "the cut" : "live preview", mtime: Date.now() / 1000, note: "", offset: 0, span: null, beats: null, beat: null });
 const short = (r) => (r ? (r.live ? (isCut() ? "Cut" : "Live") : r.version ? `v${r.version}` : r.name.replace(new RegExp(`^${P.slug}-`), "").replace(/\.(mp4|mov|webm|m4v)$/i, "")) : "");
 const memo = store.get("cr.fvMemo", {});
-const remember = () => { if (!P) return; memo[P.slug] = { render: R?.file, fold, side }; store.set("cr.fvMemo", memo); };
+const remember = () => { if (!P) return; memo[P.slug] = { render: R?.file, fold, side: wish }; store.set("cr.fvMemo", memo); };
 
 /* ---------- the film's time ---------- */
 const win = (b) => (R && R.beats && R.beats[b.id]) || [b.start, b.end];
@@ -233,7 +234,7 @@ Object.assign(SP.film, {
   notes: (which = "open") => (!filmIsUp() ? [] : (which === "waiting" ? waiting() : which === "done" ? pins().filter(isDone) : which === "all" ? [...pins(), ...extras()] : [...openNotes(), ...extras()]).map(noteOut)),
   notesPrompt: up((ids) => notesPrompt(ids), ""), markSent: (ids, film) => markSent(ids, film || undefined),
   seek: up((t) => seekFilm(+t || 0)), play: up(() => vid?.play().catch(() => {})), pause: up(() => vid?.pause()),
-  openTab: up((id) => setSide(id)), openFoldout: up((id) => setFold(id)), refresh: up(() => reload()),
+  openTab: up((id) => setSide(id)), openFoldout: up((id) => setFold(id)), refresh: up(() => reload()), tabs: up(() => tabsAgain()),
 });
 const announce = () => document.dispatchEvent(new CustomEvent("sp:film", { detail: current() }));
 
@@ -281,7 +282,7 @@ async function render(main, slug, rest = []) {
   if (wantBeat) { const i = P.beats.findIndex((b) => b.id === wantBeat); if (i >= 0) sel = i; }
   if (place) sel = Math.max(0, beatAt(place.t));
   fold = rest[0] && FOLDS().some((f) => f.id === rest[0]) ? rest[0] : m.fold || null;
-  side = m.side || null;
+  side = null; wish = m.side || null;
   B = null; paneMode = "ref"; refKey = null; nowIdx = -1;
   // the first time a film is opened here, everything in it counts as seen: "New since you looked" starts from now
   if (!localStorage.getItem(seenKey())) store.set(seenKey(), Object.fromEntries(P.beats.map((b) => [b.id, Date.now() / 1000])));
@@ -326,8 +327,9 @@ function draw(main) {
   main.append(el); shownAs = el;
   $('[data-a="fold-x"]', el).onclick = () => setFold(null);
   mountFilm();
+  askMarks();
   bindRefHover(el);
-  tabsKnown = new Set(SP.filmTabs().map((t) => t.id));
+  tabsKnown = new Set(SP.filmTabs(current()).map((t) => t.id));
   paintRail(); paintTransport(); paintTracks(); paintSide(); setFold(fold, false);
   paintStage(); paintTop();
   stageObs?.disconnect(); stageObs = new ResizeObserver(() => layoutStage()); stageObs.observe($(".fv-stage", el));
@@ -684,6 +686,7 @@ function paceLine() {
 
 /* ---------- tracks: a ruler, the notes, Scenes, Words, Music (read-only) ---------- */
 let SOUND = null;
+let trackRows = "";   // the tracks' own row heights, as last drawn
 /* the sound map (sound.py, /api/sound/<slug>): tempo {bpm, beats, bars}, lanes [{kind: music|voice|sfx, clips, events}], cuts */
 /* the music's grid: the bar and beat nearest a time, and how far off it is  */
 function gridAt(t) {
@@ -712,6 +715,7 @@ function paintTracks() {
   const music = musicLane(), effects = effectsOf(), voice = voiceOf(), keep = $("#fv-trk-sc")?.scrollLeft || 0;
   box.classList.toggle("fx", !!effects.length); box.classList.toggle("vo", !!voice.length);
   const rows = `22px 14px 46px 38px 64px${voice.length ? " 22px" : ""}${effects.length ? " 22px" : ""}`;
+  trackRows = rows;
   box.innerHTML = `<div class="fv-trk-l" style="grid-template-rows:${rows}"><span class="fv-hand">${byHand() ? ["undo", "redo"].map((k) => `<button class="icon-btn ghost sm sq" data-a="${k}" ${P.hand[k] ? "" : "disabled"} title="${esc(P.hand[k] ? `${k === "undo" ? "Undo your change to" : "Redo your change to"} ${P.hand[k]} (${KB.get(k === "undo" ? "fvUndo" : "fvRedo").map(KB.label)[0] || ""})` : `Nothing to ${k}. Words and scene lengths you change by hand can be undone`)}">${icon(k)}</button>`).join("") : ""}</span><span></span><span>${icon("clapperboard")}Scenes</span><span><b class="fv-aa" data-g="Aa" aria-hidden="true"></b>Words</span><span>${icon("audio-lines")}Music</span>${voice.length ? `<span>${icon("volume-2")}Voice</span>` : ""}${effects.length ? `<span>${icon("zap")}Effects</span>` : ""}</div>
     <div class="fv-trk-sc" id="fv-trk-sc" tabindex="0" role="region" aria-label="The film's tracks"><div class="fv-trk" id="fv-trk" style="width:${zoom * 100}%;grid-template-rows:${rows}">
       <div class="fv-ruler" id="fv-ruler" title="Click to go there. Drag across it to leave a note on that stretch. Shift-click copies the exact time"></div>
@@ -731,7 +735,7 @@ function paintTracks() {
   let ticks = "";
   for (let t = 0, n = 0; t <= dur + 1e-6 && n < 4000; t = ++n * minor) { const M = Math.abs(t / step - Math.round(t / step)) < 1e-6; ticks += `<i class="${M ? "M" : ""}" style="left:${(t / dur) * 100}%">${M ? `<span>${lab(t)}</span>` : ""}</i>`; }
   $("#fv-ruler").innerHTML = ticks;
-  paintScenes(); paintWords(); paintMusic(music, effects); paintPinRow();
+  paintScenes(); paintWords(); paintMusic(music, effects); paintPinRow(); paintMarks();
   const trk = $("#fv-trk"), sc = $("#fv-trk-sc");
   // zoom: ⌘-scroll or a pinch on the tracks, around the pointer
   sc.addEventListener("wheel", (e) => {
@@ -982,6 +986,26 @@ function goNote(x) {
   paintSpots(x.t);
 }
 
+/* a plug-in's marks (SP.filmMarks, filmmarks.js): a row each under the notes, and their spots on the picture */
+const askMarks = (one) => window.FilmMarks.ask(current(), D(), one);
+function paintMarks() {
+  const trk = $("#fv-trk"), pins = $("#fv-pinrow"); if (!trk || !pins || !filmIsUp()) return;
+  window.FilmMarks.lanes({ trk, pins, labels: trk.closest(".fv-tracks").querySelector(".fv-trk-l"), under: $(".fv-under"), rows: trackRows, dur: D(), go: goMark });
+  paintMarkSpots();
+}
+function paintMarkSpots(t = filmT()) {
+  const box = $(".fv-film .fv-spots"); if (box) window.FilmMarks.spots(box.parentElement, box, vid && R ? t : null, goMark);
+}
+function goMark(s, m) {
+  const t = Math.min(m.t, Math.max(0, D() - 1 / fps()));   // (not the very end, where the film goes back to its start)
+  if (vid) vid.pause();
+  const i = beatAt(t);
+  if (i >= 0 && i !== sel) select(i, { seek: false });
+  if (vid) seekFilm(t);
+  window.FilmMarks.open(s, m);
+}
+window.FilmMarks.changed = (s, again) => { if (!filmIsUp()) return; if (again) askMarks(s); paintMarks(); };
+
 /* ---------- selecting a scene: the reference follows it ---------- */
 function select(i, { seek = true, play = false } = {}) {
   if (!P || !P.beats[i]) return;
@@ -1030,7 +1054,7 @@ function tick() {
     paintTc(t);
     const ph = $("#fv-ph"); if (ph) ph.style.left = `${(t / D()) * 100}%`;
     if (zoom > 1 && !scrubbing && !vid.paused) { const sc = $("#fv-trk-sc"); if (sc) { const x = (t / D()) * sc.clientWidth * zoom; if (x < sc.scrollLeft + 20 || x > sc.scrollLeft + sc.clientWidth - 40) sc.scrollLeft = Math.max(0, x - sc.clientWidth * 0.2); } }
-    paintSpots(t);
+    paintSpots(t); paintMarkSpots(t);
     stemDrift(t);
   }
   if (paneMode === "before") driveBefore(t); else driveRef(t);
@@ -1321,6 +1345,7 @@ function showHand(np, sceneId, look) {
   if (here && vid && vid.paused) { const settled = here.start + Math.min(1.5, here.dur * 0.6); if (t < settled) seekFilm(settled); }   // (once what it colours is there)
   else if (b && vid && vid.paused) { const settled = b.start + Math.min(1.5, b.dur * 0.6); if (t < settled || t >= b.end) seekFilm(settled); }
   else if (vid && t > P.duration) seekFilm(P.duration - 0.05);
+  askMarks();
   paintTracks(); paintTop(); paintNotes(); keepTyping(); announce();
 }
 /* the Words foldout drawn again, unless something is being typed there: then only what isn't being typed in changes */
@@ -1801,24 +1826,33 @@ function swapBefore() {
 
 /* ---------- the right column: a plug-in's tabs (a chat), Notes, Controls ---------- */
 function TABS() {
-  const plug = SP.filmTabs(), gone = new Set(plug.map((t) => t.replaces).filter(Boolean));
+  const plug = SP.filmTabs(current()), gone = new Set(plug.map((t) => t.replaces).filter(Boolean));
   const own = [{ id: "notes", label: "Notes", title: "The notes on this film that are open, and copying them for your AI" }].filter((t) => !gone.has(t.id));
   return [...plug.filter((t) => t.first), ...own, ...plug.filter((t) => !t.first)];
 }
 let sideStop = null;
-function paintSide() {
-  const tabs = TABS();
-  if (!tabs.some((t) => t.id === side)) side = tabs[0]?.id || "";
+function paintSide({ keep = false } = {}) {
+  const tabs = TABS(), was = side, has = (id) => tabs.some((t) => t.id === id);
+  side = has(wish) ? wish : has(side) ? side : tabs[0]?.id || "";
   const seg = $(".fv-sidetabs"); if (!seg) return;
   seg.innerHTML = tabs.map((t) => `<button role="tab" data-t="${esc(t.id)}" class="${t.id === side ? "on" : ""}" title="${esc(t.title || t.label)}">${esc(t.label)}</button>`).join("");
   seg.querySelectorAll("button").forEach((b) => (b.onclick = () => setSide(b.dataset.t)));
-  paintSideBody();
+  if (!keep || side !== was) paintSideBody();
+}
+/* each tab asked again whether it is beside this film (when): drawn only when one came or went, and the one being read stays as it is */
+function tabsAgain() {
+  const tabs = TABS();
+  if (tabs.map((t) => t.id).join() === [...document.querySelectorAll(".fv-sidetabs button")].map((b) => b.dataset.t).join()) return;
+  const fresh = tabs.find((t) => t.first && t.render && !tabsKnown.has(t.id));
+  for (const t of tabs) tabsKnown.add(t.id);
+  if (fresh && !wish) side = null;   // (the film opens on it, unless the person had picked another)
+  paintSide({ keep: true }); paintTop(); commands();
 }
 function setSide(id) {
   if (id === "controls") { setFold("controls"); return; }   // Controls was a tab here: a plug-in that asks for it gets the foldout
   if (!TABS().some((t) => t.id === id)) return;
   if (!sideOpen) setSideOpen(true);
-  side = id; remember();
+  side = wish = id; remember();
   document.querySelectorAll(".fv-sidetabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === id));
   paintSideBody();
 }
@@ -2537,9 +2571,9 @@ function stop() {
 let tabsKnown = new Set();
 document.addEventListener("sp:film-places", () => {
   if (!filmIsUp()) return;
-  const fresh = SP.filmTabs().find((t) => t.first && !tabsKnown.has(t.id));   // a tab that asked to come first opens as it arrives
-  tabsKnown = new Set(SP.filmTabs().map((t) => t.id));
-  if (fresh) side = fresh.id;
+  const fresh = SP.filmTabs(current()).find((t) => t.first && !tabsKnown.has(t.id));   // a tab that asked to come first opens as it arrives
+  tabsKnown = new Set(SP.filmTabs(current()).map((t) => t.id));
+  if (fresh) side = wish = fresh.id;
   paintRail(); paintSide(); commands();
 });
 

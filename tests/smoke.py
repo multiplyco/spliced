@@ -5995,6 +5995,134 @@ def nothing_private(browser, tmp, env):
 # Every section in the order they run, each with the part it is in. `--part 2` runs only that part's, and GitHub runs every part at
 # once, each on a machine of its own (.github/workflows/nightly.yml). A new section goes on this list, in the part that is quickest;
 # tests/test_ci.py fails on one that isn't here. Every part starts the fixture's server first: some sections count on it.
+MARKS = """() => { window.marked = { list: [], opened: [], asked: 0 };
+  window.marks = SP.filmMarks({ id: 'smoke-marks', label: 'Smoke marks', marks: () => { marked.asked++; if (marked.fail) throw new Error('no'); return marked.list }, open: (id) => marked.opened.push([id, +SP.film.time().toFixed(1)]) }) }"""
+
+
+def film_marks(browser, tmp, env):
+    """Marks a plug-in shows on a film (SP.filmMarks): nothing on the screen changes until there is one, and nothing is left
+    when they go; a row on the tracks, spots on the picture, a click and the keyboard. And a tab beside some films only."""
+    root = os.path.join(tmp, "film-marks")
+    shutil.copytree(os.path.join(HERE, "fixture"), root)
+    port = free_port()
+    log = open(os.path.join(tmp, "film-marks.log"), "w")
+    server = subprocess.Popen([*support.as_person("toolbox.py"), "--port", str(port), "--no-open"], env={**env, "SPLICED_PROJECT": root}, stdout=log, stderr=subprocess.STDOUT)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.add_init_script("try { localStorage.setItem('cr.welcomed', '1'); localStorage.setItem('cr.explainOff', '1') } catch {}")
+    errs, said = [], []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.on("console", lambda m: said.append(m.text) if m.type == "error" else None)
+
+    def still():
+        """The screen once it stands still: what is drawn, and what the page holds."""
+        page.mouse.move(8, 300)
+        last = b""
+        for _ in range(40):
+            now = page.screenshot()
+            if now == last:
+                break
+            last = now
+            page.wait_for_timeout(150)
+        return last, page.evaluate("() => document.querySelector('.fscreen').outerHTML.replaceAll(' style=\"\"', '')")
+    rows = lambda: page.evaluate("() => ['#fv-trk', '.fv-trk-l'].map((s) => document.querySelector(s).style.gridTemplateRows)")
+    spots = lambda: page.evaluate("() => [...document.querySelectorAll('.fv-mkspot')].map((b) => b.dataset.id)")
+    try:
+        for _ in range(900):
+            try:
+                get(f"http://localhost:{port}/api/info"); break
+            except OSError:
+                time.sleep(0.1)
+        page.goto(f"http://localhost:{port}/app/#/studio/demo")
+        page.wait_for_selector('.fv-tr [data-a="play"]:not([disabled])', timeout=30000)
+        page.evaluate("() => SP.film.pause()")
+        before = still()
+        check("with no plug-in's marks the film screen has none of their places", rows() == ["22px 14px 46px 38px 64px"] * 2 and "fv-mk" not in before[1], str(rows()))
+        page.evaluate(MARKS)
+        empty = still()
+        check("and a plug-in with no marks in this film changes nothing, to the pixel", empty == before and page.evaluate("() => marked.asked") == 1)
+
+        page.evaluate("""() => { marked.list = [{ id: 'a', t: 1, x: 0.25, y: 0.5, text: 'AB', title: '<img src=x id=html>' }, { id: 'b', t: 3, end: 4, x: 0.75, y: 0.5, text: '2' }, { id: 'c', t: 5 }, { id: 'late', t: 500 }];
+            SP.film.seek(0); marks.refresh() }""")
+        page.wait_for_selector(".fv-mkrow .fv-mk")
+        row = page.evaluate("""() => { const at = (e) => e.getBoundingClientRect(), r = document.querySelector('.fv-mkrow'), pins = at(document.querySelector('#fv-pinrow')), scenes = at(document.querySelector('.fv-scenes') || document.querySelector('.fv-clip'));
+            const l = document.querySelector('.fv-mk-l'), dur = SP.film.current().duration, trk = at(document.querySelector('#fv-trk')), marks = [...r.children];
+            return { ids: marks.map((b) => b.dataset.id), label: l.textContent, level: Math.abs(at(l).top + at(l).height / 2 - at(r).top - at(r).height / 2) < 4, under: at(r).top >= pins.bottom - 1 && at(r).bottom <= scenes.top + 1,
+              place: Math.abs(at(marks[2]).left + at(marks[2]).width / 2 - trk.left - trk.width * 5 / dur) < 3, stretch: Math.abs(at(marks[1]).width - trk.width / dur) < 3,
+              html: !!document.querySelector('#html'), name: marks[0].getAttribute('aria-label'), fits: at(document.querySelector('.fv-under')).bottom <= innerHeight + 1 } }""")
+        check("marks have a row of their own between the notes and the scenes, each at its moment, with words as words",
+              row["ids"] == ["a", "b", "c"] and row["label"] == "Smoke marks" and row["level"] and row["under"] and row["place"] and row["stretch"] and not row["html"]
+              and row["name"] == "Smoke marks: <img src=x id=html>, at 0:01" and row["fits"] and rows() == ["22px 14px 14px 46px 38px 64px"] * 2, str([row, rows()]))
+
+        # a click while the film plays: it stops there, and the plug-in hears which. No note is begun
+        page.evaluate("() => SP.film.play()")
+        soon(page, "() => SP.film.time() > 0.1")
+        page.click('.fv-mkrow .fv-mk[data-id="b"]')
+        soon(page, "() => marked.opened.length")
+        page.wait_for_timeout(400)   # (it goes no further, and no composer comes)
+        got = page.evaluate("() => [marked.opened.map((o) => o[0]), SP.film.time(), !!document.querySelector('.fv-compose')]")
+        check("a click on a mark stops the film at its moment and opens it, and begins no note", got[0] == ["b"] and abs(got[1] - 3) < 0.1 and not got[2], str(got))
+        here = [spots()]
+        for t in (1.5, 1.8, 3.9, 5):
+            page.evaluate("t => SP.film.seek(t)", t)
+            page.wait_for_timeout(300)
+            here.append(spots())
+        check("a spot is on the picture near its moment and through its stretch, and not otherwise", here == [["b"], ["a"], [], ["b"], []], str(here))
+        page.evaluate("() => marks.show('a')")
+        where = page.evaluate("""() => { const b = document.querySelector('.fv-mkspot').getBoundingClientRect(), f = document.querySelector('.fv-mkspots').getBoundingClientRect();
+            return [(b.left + b.width / 2 - f.left) / f.width, (b.top + b.height / 2 - f.top) / f.height] }""")
+        check("one that is shown stays there, at its place", spots() == ["a"] and abs(where[0] - 0.25) < 0.01 and abs(where[1] - 0.5) < 0.01, str([spots(), where]))
+        page.click(".fv-mkspot")
+        soon(page, "() => marked.opened.length > 1")
+        page.wait_for_timeout(400)
+        got = page.evaluate("() => [marked.opened.map((o) => o[0]), SP.film.time(), !!document.querySelector('.fv-compose')]")
+        check("a click on a spot opens it too, and begins no note on the picture", got[0] == ["b", "a"] and abs(got[1] - 1) < 0.1 and not got[2], str(got))
+        page.evaluate("() => marks.show(null)")
+        page.focus('.fv-mkrow .fv-mk[data-id="c"]')
+        page.keyboard.press("Space")
+        soon(page, "() => marked.opened.length > 2")
+        page.wait_for_timeout(400)
+        got = page.evaluate("() => [marked.opened.map((o) => o[0]), SP.film.time(), document.activeElement.dataset.id]")
+        check("with the keyboard, Space opens the mark it is on and doesn't play the film", got[0] == ["b", "a", "c"] and abs(got[1] - 5) < 0.1 and got[2] == "c", str(got))
+
+        page.evaluate("() => { marked.fail = true; marks.refresh(); marks.refresh() }")
+        told = [s for s in said if "smoke-marks" in s]
+        check("a plug-in whose marks fail is told once, and its row goes", len(told) == 1 and page.locator(".fv-mkrow, .fv-mkspots").count() == 0, str(told))
+        page.evaluate("() => { marked.fail = false; marks.refresh(); document.activeElement?.blur() }")
+        page.wait_for_selector(".fv-mkrow")
+        page.evaluate("() => marks.remove()")
+        page.evaluate("() => { document.querySelector('.fv-clip').click(); SP.film.pause(); SP.film.seek(0) }")
+        page.wait_for_timeout(300)
+        # (the same place again, asked of the screen with and without them: a mark's click chose another scene)
+        gone = still()
+        page.reload()
+        page.wait_for_selector('.fv-tr [data-a="play"]:not([disabled])', timeout=30000)
+        page.evaluate("() => { document.querySelector('.fv-clip').click(); SP.film.pause(); SP.film.seek(0) }")
+        page.wait_for_timeout(300)
+        check("taken away, the film screen is as it was without them", "fv-mk" not in gone[1] and rows() == ["22px 14px 46px 38px 64px"] * 2 and gone[0] == still()[0])
+
+        # a plug-in's tab beside some films only
+        tabs = lambda: page.evaluate("() => [[...document.querySelectorAll('.fv-sidetabs button')].map((b) => b.dataset.t), document.querySelector('.fv-sidetabs .on')?.dataset.t]")
+        page.evaluate("""() => { window.team = false; window.drawn = 0;
+            SP.filmTab({ id: 'smoke-team', label: 'Team', when: (film) => film.slug === 'demo' && team, render: (box) => { drawn++; box.innerHTML = '<textarea id="team-box"></textarea>' } }) }""")
+        seen = [tabs()]
+        page.evaluate("() => { team = true; SP.film.tabs() }"); seen.append(tabs())
+        page.click('.fv-sidetabs [data-t="smoke-team"]'); page.fill("#team-box", "half a thought"); seen.append(tabs())
+        page.evaluate("() => SP.film.tabs()")
+        kept = page.evaluate("() => [document.querySelector('#team-box').value, drawn]")
+        page.evaluate("() => { team = false; SP.film.tabs() }"); seen.append(tabs())
+        page.evaluate("() => { team = true; SP.film.tabs() }"); seen.append(tabs())
+        check("a tab is beside the films it says, comes and goes when asked again, and is back where the person had it",
+              seen == [[["notes"], "notes"], [["notes", "smoke-team"], "notes"], [["notes", "smoke-team"], "smoke-team"], [["notes"], "notes"], [["notes", "smoke-team"], "smoke-team"]], str(seen))
+        check("and asking again leaves what is being written in it alone", kept == ["half a thought", 1], str(kept))
+        check("no errors on the page", not errs, str(errs))
+    except Exception as e:  # noqa: BLE001
+        check("a plug-in's marks on a film", False, str(e)[:400])
+    finally:
+        page.close()
+        server.terminate()
+        log.close()
+
+
 SECTIONS = [
     (the_app, 1),
     (first_run, 2),
@@ -6025,6 +6153,7 @@ SECTIONS = [
     (names_a_person_would_give, 4),
     (plugin_seams, 4),
     (ai_models_with_a_plugin, 4),
+    (film_marks, 4),
     (back_to_app, 4),
     (nothing_private, 1),
 ]

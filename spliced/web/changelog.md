@@ -45,6 +45,14 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A plug-in can mark moments on a film
+2027-01-01
+*Marks on the film's tracks, and spots on its picture, from a plug-in you use.*
+
+A plug-in can now mark moments on a film: a row of its own under your notes, and a spot on the picture where it means
+something there. Click one and the film stops at that moment. A plug-in can also show its tab beside some films and not
+others. With no such plug-in, nothing in Studio changes. How to make one: `docs/plugins.md`, "Marks on a film".
+
 ## Turning usage off stops sending at once
 2027-01-01
 *If Spliced was sending usage at that moment, it used to finish first. Now it stops.*

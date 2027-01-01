@@ -299,13 +299,13 @@ def cmd_sfx(slug):
         for a, h in parts:
             out[max(0, a): a + len(h)] += h[max(0, -a):]
         path = os.path.join(fx, f"{i}.wav")
-        mixed.append((paths.check(path), out.astype(np.float32)))
+        mixed.append((paths.check(path), out.astype(np.float32)))   # (checked here too, before anything has changed)
         tracks.append({"id": f"sfx-{i}", "lane": "sfx", "name": name, "file": rel(path), "start": round(f0, 4), "offset": 0, "gain": 1, "made": "soundkit"})
     S["tracks"] = [t for t in S["tracks"] if t["lane"] != "sfx"] + tracks + [{**f, "made": "film"} for f in E.files]
     with paths.writing(p, keep=True) as f:   # before the sounds: a run that is stopped here knows its own files the next time
         json.dump(S, f, indent=2)
     for path, out in mixed:
-        sf.write(path, out, SR)
+        sf.write(paths.check(path), out, SR)
     # what an earlier run made and the film no longer plays goes; a file nobody here made stays
     plays = own | {same(os.path.join(ROOT, t["file"])) for t in S["tracks"] if t.get("file")}
     for t in was:

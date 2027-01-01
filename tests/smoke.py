@@ -6102,18 +6102,33 @@ def film_marks(browser, tmp, env):
 
         # a plug-in's tab beside some films only
         tabs = lambda: page.evaluate("() => [[...document.querySelectorAll('.fv-sidetabs button')].map((b) => b.dataset.t), document.querySelector('.fv-sidetabs .on')?.dataset.t]")
-        page.evaluate("""() => { window.team = false; window.drawn = 0;
-            SP.filmTab({ id: 'smoke-team', label: 'Team', when: (film) => film.slug === 'demo' && team, render: (box) => { drawn++; box.innerHTML = '<textarea id="team-box"></textarea>' } }) }""")
+        page.evaluate("""() => { window.extra = false; window.drawn = 0;
+            SP.filmTab({ id: 'smoke-extra', label: 'Extra', first: true, when: (film) => film.slug === 'demo' && extra, render: (box) => { drawn++; box.innerHTML = '<textarea id="extra-box"></textarea>' } }) }""")
         seen = [tabs()]
-        page.evaluate("() => { team = true; SP.film.tabs() }"); seen.append(tabs())
-        page.click('.fv-sidetabs [data-t="smoke-team"]'); page.fill("#team-box", "half a thought"); seen.append(tabs())
+        page.evaluate("() => { extra = true; SP.film.tabs() }"); seen.append(tabs())
+        page.click('.fv-sidetabs [data-t="smoke-extra"]'); page.fill("#extra-box", "half a thought"); seen.append(tabs())
         page.evaluate("() => SP.film.tabs()")
-        kept = page.evaluate("() => [document.querySelector('#team-box').value, drawn]")
-        page.evaluate("() => { team = false; SP.film.tabs() }"); seen.append(tabs())
-        page.evaluate("() => { team = true; SP.film.tabs() }"); seen.append(tabs())
-        check("a tab is beside the films it says, comes and goes when asked again, and is back where the person had it",
-              seen == [[["notes"], "notes"], [["notes", "smoke-team"], "notes"], [["notes", "smoke-team"], "smoke-team"], [["notes"], "notes"], [["notes", "smoke-team"], "smoke-team"]], str(seen))
+        kept = page.evaluate("() => [document.querySelector('#extra-box').value, drawn]")
+        page.evaluate("() => { extra = false; SP.film.tabs() }"); seen.append(tabs())
+        page.evaluate("() => { extra = true; SP.film.tabs() }"); seen.append(tabs())
+        page.evaluate("() => { document.querySelector('.fscreen').dataset.before = '1'; SP.film.refresh() }")
+        page.wait_for_function("() => document.querySelector('.fscreen') && !document.querySelector('.fscreen').dataset.before", timeout=8000); seen.append(tabs())
+        check("a tab is beside the films it says, comes and goes when asked again, and never takes over the one being read, also when the film is drawn again",
+              seen == [[["notes"], "notes"], [["smoke-extra", "notes"], "notes"], [["smoke-extra", "notes"], "smoke-extra"], [["notes"], "notes"], [["smoke-extra", "notes"], "notes"], [["smoke-extra", "notes"], "notes"]], str(seen))
         check("and asking again leaves what is being written in it alone", kept == ["half a thought", 1], str(kept))
+        # the tab a film opens on by itself is there again after a reload, with a scene chosen in between (which saves where the person was)
+        def with_tab(route):
+            got = route.fetch()
+            route.fulfill(response=got, body=got.text() + "\nSP.filmTab({ id: 'smoke-first', label: 'First', first: true, render: (box) => { box.innerHTML = '<p id=\"smoke-first\">first</p>' } });")
+        page.route("**/app/filmmarks.js*", with_tab)
+        seen = []
+        for _ in (1, 2):
+            page.reload()
+            page.wait_for_selector("#smoke-first", timeout=30000)
+            seen.append(tabs())
+            page.click(".fv-clip >> nth=1")
+            soon(page, "() => SP.film.scene()?.n === 2")
+        check("the tab a film opened on is the same after a scene is chosen and the page is loaded again", seen == [[["smoke-first", "notes"], "smoke-first"]] * 2, str(seen))
         check("no errors on the page", not errs, str(errs))
     except Exception as e:  # noqa: BLE001
         check("a plug-in's marks on a film", False, str(e)[:400])

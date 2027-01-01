@@ -39,7 +39,7 @@ let speed = 1, loop = false, inStep = store.get("cr.fvInStep", true), soundOn = 
 let vol = store.get("cr.fvVol", 1), refVol = store.get("cr.fvRefVol", 0.6), refMuted = store.get("cr.fvRefMuted", true);
 let fold = null;       // the open foldout's id
 let side = null;       // the right column's tab
-let wish = null;       // the one the person picked: it is back when a plug-in's tab that was left out (when) is
+let wish = null;       // the one the person picked: a film opens on it
 let sideOpen = store.get("cr.fvSide", true);
 let composer = null, pollT = 0, seenRenders = {}, scrubbing = false, tcFrames = store.get("cr.fvFrames", false);
 const LIVE = "@live";
@@ -282,7 +282,8 @@ async function render(main, slug, rest = []) {
   if (wantBeat) { const i = P.beats.findIndex((b) => b.id === wantBeat); if (i >= 0) sel = i; }
   if (place) sel = Math.max(0, beatAt(place.t));
   fold = rest[0] && FOLDS().some((f) => f.id === rest[0]) ? rest[0] : m.fold || null;
-  side = null; wish = m.side || null;
+  if (!place) side = null;   // (drawn again where it was: the tab being read stays)
+  wish = m.side || null;
   B = null; paneMode = "ref"; refKey = null; nowIdx = -1;
   // the first time a film is opened here, everything in it counts as seen: "New since you looked" starts from now
   if (!localStorage.getItem(seenKey())) store.set(seenKey(), Object.fromEntries(P.beats.map((b) => [b.id, Date.now() / 1000])));
@@ -1833,19 +1834,18 @@ function TABS() {
 let sideStop = null;
 function paintSide({ keep = false } = {}) {
   const tabs = TABS(), was = side, has = (id) => tabs.some((t) => t.id === id);
-  side = has(wish) ? wish : has(side) ? side : tabs[0]?.id || "";
+  side = has(side) ? side : has(wish) ? wish : tabs[0]?.id || "";
   const seg = $(".fv-sidetabs"); if (!seg) return;
   seg.innerHTML = tabs.map((t) => `<button role="tab" data-t="${esc(t.id)}" class="${t.id === side ? "on" : ""}" title="${esc(t.title || t.label)}">${esc(t.label)}</button>`).join("");
   seg.querySelectorAll("button").forEach((b) => (b.onclick = () => setSide(b.dataset.t)));
   if (!keep || side !== was) paintSideBody();
 }
-/* each tab asked again whether it is beside this film (when): drawn only when one came or went, and the one being read stays as it is */
+/* each tab asked again whether it is beside this film (when): drawn only when one came or went. One that
+   came never takes the place of the one being read, whatever it asked for */
 function tabsAgain() {
   const tabs = TABS();
   if (tabs.map((t) => t.id).join() === [...document.querySelectorAll(".fv-sidetabs button")].map((b) => b.dataset.t).join()) return;
-  const fresh = tabs.find((t) => t.first && t.render && !tabsKnown.has(t.id));
-  for (const t of tabs) tabsKnown.add(t.id);
-  if (fresh && !wish) side = null;   // (the film opens on it, unless the person had picked another)
+  for (const t of tabs) tabsKnown.add(t.id);   // (so it isn't taken for one that has just arrived later either)
   paintSide({ keep: true }); paintTop(); commands();
 }
 function setSide(id) {

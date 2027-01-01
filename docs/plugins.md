@@ -390,7 +390,7 @@ SP.filmFoldout({
 Each returns what it registered, or `null` (and a sentence in the console) when the id is taken or isn't allowed.
 
 A tab's `actions` are asked each time the tab is drawn (`SP.film.openTab(id)` draws it again). A button shows its icon, or its label when it has none; `title` is its tooltip and `on: true` draws it pressed. With one tab in the column, its label reads as the column's heading with the buttons across from it, so nothing needs hiding.
-`when(film)` is asked when a film is drawn and when you call `SP.film.tabs()`, and it answers at once. If the answer has to come from your server, return `false`, then call `SP.film.tabs()` once you know: the tab appears, and the tab the person is reading stays as it is. Only `false` leaves the tab out; one that throws is said once in the console, and the tab shows. While it is left out, what it `replaces` is back. New film doesn't ask it: there `sketch` decides.
+`when(film)` is asked when a film is drawn and when you call `SP.film.tabs()`, and it answers at once. If the answer has to come from your server, return `false`, then call `SP.film.tabs()` once you know: the tab appears, and the tab the person is reading stays as it is, also when yours is `first`. Only `false` leaves the tab out; one that throws is said once in the console, and the tab shows. While it is left out, what it `replaces` is back. New film doesn't ask it: there `sketch` decides.
 The right column can be hidden by the person; `SP.film.openTab(id)` shows it again with that tab.
 `SP.film.notes("waiting")` holds everything left for an AI: notes on the picture, and with a `kind` of `scene`, `words` or `sound` the notes on a scene, words changed here and sound notes. `SP.film.notesPrompt(ids)` and `SP.film.markSent(ids)` take any of them.
 
@@ -446,7 +446,7 @@ marks.remove();
 
 | A mark's field | What it is |
 | --- | --- |
-| `id` | Its own id among yours, a text or a number. `open` and `show` take it |
+| `id` | Its own id among yours, a text (at most 200 characters) or a number. `open` and `show` take it |
 | `t`, `end` | Its moment in seconds; with `end`, a stretch |
 | `x`, `y` | Its spot on the picture, both from 0 to 1. Without them it is on the tracks only |
 | `text` | At most 2 characters, drawn on it. Without any it is a dot |

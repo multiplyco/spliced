@@ -4,7 +4,7 @@
 
    SP.filmMarks({id, label, marks(film), open(id)}) -> {refresh(), show(id or null), remove()}
      id: lower case letters and dashes; the same id again takes the earlier one's place. label: its row's name.
-     marks(film) -> [{id, t, end, x, y, text, title, dim}], film as SP.film.current() gives it. Asked when a film is drawn
+     marks(film) -> [{id, t, end, x, y, text, title, dim}], id at most 200 characters, film as SP.film.current() gives it. Asked when a film is drawn
      and on refresh(), never on each frame. t and end in seconds; x and y, both from 0 to 1, a spot on the picture;
      text at most 2 characters; title what it is, for the tooltip and a screen reader; dim: true drawn fainter.
      open(id): the person chose that mark. The film has stopped and is at its moment.
@@ -29,7 +29,7 @@ function clean(list, dur) {
     if (out.length >= MAX) break;
     if (!m || typeof m !== "object") continue;
     const { id, t, end, x, y } = m, key = typeof id === "string" || num(id) ? String(id) : "";
-    if (!key || seen.has(key) || !num(t) || t < 0 || t > dur) continue;
+    if (!key || key.length > 200 || seen.has(key) || !num(t) || t < 0 || t > dur) continue;
     if (end != null && !(num(end) && end >= t)) continue;
     const spot = x != null || y != null;
     if (spot && !(part(x) && part(y))) continue;

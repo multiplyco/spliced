@@ -277,7 +277,7 @@ SP.topItems = () => TOP.slice();
      each time the tab is drawn; SP.film.openTab(id) draws it again.
      when(film) -> false leaves the tab out beside that film (anything else shows it). Asked when a film is drawn and on
      SP.film.tabs(), and it answers at once: a plug-in that has to ask its server says false, then calls SP.film.tabs()
-     when it knows. What the tab replaces is back while it is left out. Not asked on the empty film, where sketch decides.
+     when it knows (the tab then appears without opening, also with first). What the tab replaces is back while it is left out. Not asked on the empty film, where sketch decides.
    SP.filmMarks({id, label, marks(film), open(id)}) -> {refresh(), show(id or null), remove()}
      Moments on the film's tracks and spots on its picture: filmmarks.js, which says all of it.
    SP.filmFoldout({id, label, icon, title, render(box, film), stop(), after})

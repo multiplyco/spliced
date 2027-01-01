@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## A film's voice goes into the film by itself
+2027-01-01
+*Once the lines are read, `spliced voice fit` puts them on their beats and leans the music back under them.*
+
+It works in every project that makes its films with Remotion; before, it needed a script of the project's own. The lines come from the storyboard. It says when each one is spoken and which run past their beat, for your AI to act on, and a line you moved yourself stays where you put it.
+
 ## The voice's reads stay when the music is arranged
 2027-01-01
 *`spliced soundkit score` no longer drops them from the film's list of takes.*

@@ -9,8 +9,12 @@ The script is the storyboard: each beat's `vo` (Studio's Words). The film's voic
 was recorded is "changed"; `record` reads only those (or the ids you name), each with the line before it as context:
 Kai reads the previous line first and it is cut away, so the new line keeps the script's tone and pace and never starts
 soft. Every take is levelled to the same loudness, saved under audio/vo/<line>/, and added to takes.json, where
-`spliced film take-use` picks one. `fit` then times the film to the chosen reads: on-screen
-word timings follow the voice, the bridge's moments follow its phrases, and a line that no longer fits its beat is flagged.
+`spliced film take-use` picks one. `fit` then puts the chosen reads in the film: each on its beat in sound.json, the music dipped under
+them, and it says when each line is spoken and which run past their beat. (A project with a remotion/scripts/score_sketch.py of its own is
+timed by that instead: on-screen word timings follow the voice, and the bridge's moments its phrases.)
+
+A film whose cues.json names no lines takes them from the board: one for each beat with a `vo`, spoken from the beat's start. A line with an
+`at` of its own in cues.json keeps it.
 
   spliced voice status <slug>                     # every line: script vs recorded, takes, fits its beat?
   spliced voice record <slug> [line ...] [--takes 2] [--direction "crisp, clear"] [--dry-run]
@@ -20,7 +24,7 @@ word timings follow the voice, the bridge's moments follow its phrases, and a li
   spliced voice file <slug> <line> <audio> [<audio> ...] [--direction ..] [--plain] [--source <service | recording>]
                                                   # reads made that way: lead-in cut away, levelled, filed as takes
                                                   # (--plain: the file is the line alone, no lead-in)
-  spliced voice fit <slug>                        # retime to the chosen takes, rebuild sound.json
+  spliced voice fit <slug>                        # put the chosen takes in the film, and say what each beat needs
   spliced voice take <slug> <line> <file>@<a>-<b> [<file>@<a>-<b> ...] --text ".." [--gap 0.42] [--use] [--note ..]
                                                           # a take from pieces of any recordings (a session read, the
                                                           # connector's files, a re-read of one sentence), joined with
@@ -95,14 +99,69 @@ def speech_spans(path, thresh_db=-34, gap=0.12):
     return [(round(a, 3), round(b, 3)) for a, b in out if b - a > 0.05]
 
 
+SKETCH = os.path.join(REM, "scripts", "score_sketch.py")   # the project's own, and only some have one
+# How far the music steps back under a voice: a starting value, to be judged by ear. It sits UNDER dB below the words while they are spoken,
+# by a dip of DEEPEST dB at most, that comes in over ATTACK and goes over RELEASE seconds. Music that is that far below already isn't dipped.
+UNDER, DEEPEST, ATTACK, RELEASE = 12.0, 14.0, 0.2, 0.4
+
+
 # ---------- the lines ----------
+def window(c, b):
+    """(start, end) of a beat in the film, or None: no time yet, or one only the film's own code can read."""
+    import film
+    try:
+        a, e = film.cue_window(c, b)
+        return float(a), float(e)
+    except (KeyError, TypeError, ValueError, IndexError):
+        return None
+
+
+UNTIMED = []   # the beats with words to say and no time in cues.json, as `lines` last found them
+
+
+def from_board(slug, c, sb):
+    """The film's lines as the board has them: one for each beat with words to say that no line of cues.json has, from the beat's start. Such
+    a line has no `at`, so it follows its beat; one with an `at` is somebody's own and is left as it is."""
+    F = c.get("film") or {}
+    had = F.get("voLines") or []
+    own, ours = [l for l in had if "at" in l], {l.get("beat"): l for l in had if "at" not in l}
+    windows = {b["id"]: window(c, b) for b in sb.get("beats", [])}
+    has = {l.get("beat") or next((k for k, w in windows.items() if w and w[0] - 0.05 <= l["at"] < w[1] - 0.05), None) for l in own}
+    if (F.get("vo") or {}).get("src"):
+        has |= {b.get("storyboard") for b in F.get("beats") or [] if b.get("kind") == "bridge"}
+    ids, new = {l["id"] for l in own}, []
+    UNTIMED.clear()
+    for b in sb.get("beats", []):
+        if not (b.get("vo") or "").strip() or b["id"] in has:
+            continue
+        if not windows[b["id"]]:
+            UNTIMED.append(b["id"]); continue
+        l = ours.get(b["id"]) or {}
+        i = l.get("id") or b["id"]
+        while i in ids: i += "-line"
+        ids.add(i)
+        new.append({**l, "id": i, "beat": b["id"], "src": l.get("src") or f"films/{slug}/audio/vo/{i}/{i}-1.wav", "text": l.get("text", "")})
+    if had or new:
+        c["film"] = {**F, "voLines": own + new}
+
+
+def untimed():
+    return [f"{b}: has words to say and no time in the film. Give it one in cues.json `scenes`" for b in UNTIMED]
+
+
 def lines(slug):
-    """Every voice line: id, track id, beat (storyboard id), at, file, recorded text, script text."""
+    """Every voice line: id, track id, beat (storyboard id), at, file, recorded text, script text, and when its beat ends."""
     _, cp, sp, tp, _ = film_paths(slug)
     c = load(cp, {}) or {}
+    if not os.path.isfile(SKETCH):   # (a project's own script reads lines it has written itself)
+        from_board(slug, c, load(sp, {}) or {})
+        if not (c.get("film") or {}).get("voLines") and not ((c.get("film") or {}).get("vo") or {}).get("src"):
+            sys.exit("\n".join([f"{slug} has no voice lines yet: no beat of its storyboard.json has both words to say (`vo`) and a time "
+                                "(the make-film skill, \"Voice-over is optional\")", *untimed()]))
     if "film" not in c:   # a film whose cues.json has no voice-over section yet (or no cues.json)
-        sys.exit(f"{slug} has no voice lines yet: its cues.json has no \"film\" section with voLines (remotion/docs/SOUND.md)")
+        sys.exit(f"{slug} has no voice lines yet: its cues.json has no \"film\" section with voLines ({paths.rel(SKETCH)} reads them)")
     F = c["film"]; sb = load(sp, {"beats": []}); win = c.get("scenes", {})
+    windows = {b["id"]: window(c, b) or (None, None) for b in sb.get("beats", [])}
     beat_at = lambda t: next((k for k, v in win.items() if isinstance(v, list) and len(v) == 2 and isinstance(v[0], (int, float)) and v[0] - 0.05 <= t < v[1] - 0.05), None)
     vo = {b["id"]: b.get("vo", "") for b in sb.get("beats", [])}
     out = []
@@ -111,11 +170,12 @@ def lines(slug):
         out.append({"id": "bridge", "track": "voice", "beat": br.get("storyboard"), "at": F["vo"]["at"], "file": F["vo"]["src"],
                     "recorded": F["vo"].get("text", br.get("sub", "")), "direction": F["vo"].get("direction")})
     for l in F.get("voLines", []):
-        out.append({"id": l["id"], "track": f"voice-{l['id']}", "beat": l.get("beat") or beat_at(l["at"]), "at": l["at"], "file": l["src"],
+        out.append({"id": l["id"], "track": f"voice-{l['id']}", "beat": l.get("beat") or beat_at(l["at"]), "at": l["at"] if "at" in l else windows[l["beat"]][0], "file": l["src"],
                     "recorded": l.get("text", ""), "direction": l.get("direction")})
     out.sort(key=lambda x: x["at"])
     for x in out:
         paths.name_of(x["id"], "a voice line")
+        x["end"] = windows.get(x["beat"], (None, None))[1]
         x["script"] = (vo.get(x["beat"]) or "").strip() or x["recorded"]
         x["changed"] = norm(x["script"]) != norm(x["recorded"])
     takes = load(tp, {}).get("tracks", {})
@@ -131,19 +191,20 @@ def norm(s):
 # ---------- status ----------
 def status(slug):
     c, ls = lines(slug); F = c["film"]
-    beats = {b.get("storyboard"): b for b in F["beats"]}
+    beats = {b.get("storyboard"): b for b in F.get("beats") or []}
     print(f"# {slug}: {len(ls)} voice lines ({sum(x['changed'] for x in ls)} changed in the script)\n")
     for x in ls:
         f = os.path.join(PUB, x["file"]); n = librosa.get_duration(path=f) if os.path.exists(f) else 0
         sp = speech_spans(f) if n else []
         end = x["at"] + (sp[-1][1] if sp else n)
         b = beats.get(x["beat"]) or {}
-        over = end - (b.get("at", 0) + b.get("dur", 1e9)) if b else 0
+        over = end - (b.get("at", 0) + b.get("dur", 1e9)) if b else end - x["end"] if not beats and x["end"] is not None else 0
         flag = "CHANGED" if x["changed"] else "ok"
         print(f"{x['id']:10} {x['at']:6.2f}s  beat {str(x['beat'])[:28]:28} [{flag}]  takes {len(x['takes'])}{' (chosen ' + x['chosen'] + ')' if x['chosen'] else ''}")
         print(f"           recorded: {x['recorded']}")
         if x["changed"]: print(f"           script:   {x['script']}")
         if over > 0.05: print(f"           ! runs {over:.2f}s past its beat")
+    for u in UNTIMED and untimed(): print(u)
 
 
 # ---------- record ----------
@@ -411,9 +472,8 @@ def take(slug, line_id, pieces, text, gap=0.42, use=False, note=""):
 def fit(slug):
     """Point every line at its chosen take, retime what the film shows to the reads, rebuild sound.json."""
     d, cp, sp, tp, _ = film_paths(slug)
-    sketch = os.path.join(REM, "scripts", "score_sketch.py")
-    if not os.path.isfile(sketch):   # asked before cues.json is rewritten: its times come from the script
-        sys.exit(f"voice fit needs this project's own {paths.rel(sketch)}, which retimes the film and its sound, and it isn't there. Nothing was changed.")
+    if not os.path.isfile(SKETCH):
+        return put_in(slug)
     c, ls = lines(slug); F = c["film"]; takes = load(tp, {}).get("tracks", {})
     beats = {b.get("storyboard"): b for b in F["beats"]}
     for x in ls:
@@ -429,7 +489,7 @@ def fit(slug):
     br_line = next((x for x in ls if x["id"] == "bridge"), None)
     env = {**os.environ, "FILM": slug}
     if br_line:
-        subprocess.run(**starts.theirs(sketch, "voice", os.path.join(PUB, br_line["file"]), root=ROOT, env=env), check=True)
+        subprocess.run(**starts.theirs(SKETCH, "voice", os.path.join(PUB, br_line["file"]), root=ROOT, env=env), check=True)
         c = load(cp); F = c["film"]; beats = {b.get("storyboard"): b for b in F["beats"]}
         br = next(b for b in F["beats"] if b.get("kind") == "bridge")
         if br.get("joyWords"):
@@ -458,7 +518,7 @@ def fit(slug):
         b["wordTimes"] = word_times(shown, a, e - a, base)
         if norm(" ".join(shown)) != norm(x["recorded"]): print(f"  note: {x['beat']} shows '{' '.join(shown)}' while the voice says '{x['recorded']}'")
     save(cp, c)
-    subprocess.run(**starts.theirs(sketch, "sound", root=ROOT, env=env), check=True)
+    subprocess.run(**starts.theirs(SKETCH, "sound", root=ROOT, env=env), check=True)
     # the script: what's recorded is what's planned
     sb = load(sp)
     for x in ls:
@@ -466,6 +526,142 @@ def fit(slug):
             if b["id"] == x["beat"] and not b.get("vo"): b["vo"] = x["recorded"]
     save(sp, sb)
     status(slug)
+
+
+# ---------- fit, in a project with no script of its own ----------
+def _heard(path):
+    """A file's samples, every channel, at SR."""
+    return np.atleast_2d(librosa.load(path, sr=SR, mono=False)[0])
+
+
+def _level(y, gain):
+    return 10 * np.log10(np.mean(y ** 2) + 1e-12) + 20 * np.log10(max(float(gain), 1e-6))
+
+
+def _gain(t):
+    return 1.0 if t.get("gain") is None else t["gain"]
+
+
+def _phrases(t, gap):
+    """When a voice track speaks, in film seconds: what its file says between its offset and its end, joined over pauses shorter than `gap`."""
+    off, start = float(t.get("offset") or 0), float(t.get("start") or 0)
+    end = off + float(t.get("dur") or 1e9)
+    return [(round(max(a, off) - off + start, 2), round(min(b, end) - off + start, 2)) for a, b in speech_spans(os.path.join(ROOT, t["file"]), gap=gap) if b > off and a < end]
+
+
+def _made_dip(k):
+    """Is this dip one `dip` wrote, and as it wrote it? One whose numbers somebody changed is theirs."""
+    return isinstance(k, dict) and k.get("made") == [k.get("db"), k.get("attack"), k.get("release")]
+
+
+def dip(S):
+    """The music in this sound.json leans back under the lines `voice fit` put in: measured, phrase by phrase, and no deeper than it must be.
+    The player has one depth a track, so the phrase that needs most decides it. Somebody's own `duck` is kept."""
+    there = lambda t: t.get("file") and os.path.isfile(os.path.join(ROOT, t["file"]))
+    voices = [t for t in S["tracks"] if t.get("lane") == "voice" and there(t)]
+    if not any(t.get("made") == "voice" for t in voices):
+        return
+    said = []
+    for t in voices:
+        y, at = _heard(os.path.join(ROOT, t["file"])), float(t.get("offset") or 0) - float(t.get("start") or 0)
+        words = _phrases(t, 0.12)
+        for a, b in _phrases(t, ATTACK + RELEASE):   # (pauses too short for the music to come back in are a part of the phrase)
+            part = [y[:, int((p + at) * SR): int((q + at) * SR)] for p, q in words if p >= a - 0.01 and q <= b + 0.01]
+            if sum(x.shape[1] for x in part):
+                said.append((a, b, _level(np.concatenate(part, axis=1), _gain(t))))
+    for m in S["tracks"]:
+        if m.get("lane") != "music" or not there(m) or ("duck" in m and not _made_dip(m["duck"])):
+            continue
+        y, at = _heard(os.path.join(ROOT, m["file"])), float(m.get("offset") or 0) - float(m.get("start") or 0)
+        need = []
+        for a, b, level in said:
+            under = y[:, max(0, int((a + at) * SR)): max(0, int((b + at) * SR))]
+            if under.shape[1]:
+                need.append((_level(under, _gain(m)) - (level - UNDER), a, b))
+        need = [n for n in need if n[0] > 0.1]
+        m.pop("duck", None)
+        if need:
+            db = -round(min(DEEPEST, max(n[0] for n in need)), 1)
+            m["duck"] = {"db": db, "attack": ATTACK, "release": RELEASE, "phrases": [[a, b] for _, a, b in need], "made": [db, ATTACK, RELEASE]}
+
+
+def _plays(d):
+    """Does the film's code play its sound.json?"""
+    code = ""
+    for dp, _, files in os.walk(d):
+        for n in files:
+            if n.endswith((".tsx", ".ts", ".jsx", ".js")):
+                with open(os.path.join(dp, n), encoding="utf-8", errors="replace") as f:
+                    code += f.read() + "\n"
+    return bool(re.search(r"""(?:\bfrom|\brequire\(|\bimport\()\s*['"][^'"]*sound\.json['"]""", code) and re.search(r"<(SoundTracks|Audio|Html5Audio)\b", code))
+
+
+def put_in(slug):
+    """Each line's chosen read on its beat in sound.json, and its words in cues.json. A track whose start isn't the one written here was moved
+    by somebody: it stays where it is. Says when each line is spoken, and what there is left to do."""
+    d, cp, _, _, _ = film_paths(slug)
+    c, ls = lines(slug)
+    path = os.path.join(d, "sound.json")
+    S = load(path) if os.path.exists(path) else {"_note": "The film's mix. Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []}
+    if not isinstance(S, dict) or not isinstance(S.get("tracks"), list):
+        sys.exit(f"{paths.rel(path)} can't be read as a film's sound. Nothing was changed.")
+    had, new, do = {t.get("id"): t for t in S["tracks"]}, {}, untimed()
+    ours = lambda t: t.get("made") == "voice" and t.get("start") == t.get("placed")
+    for x in ls:
+        t = next((t for t in x["takes"] if t["id"] == x["chosen"]), None)
+        file = t["file"] if t else paths.rel(os.path.join(PUB, x["file"]))
+        if not os.path.isfile(os.path.join(ROOT, file)):
+            do.append(f"{x['id']}: has no read yet ({paths.CLI} voice record {slug} {x['id']})"); continue
+        x["text"] = (t.get("text") if t else None) or x["recorded"] or x["script"]
+        old = had.get(x["track"])
+        tr = {**(old or {"id": x["track"], "lane": "voice", "gain": 1}), "name": x["text"]}
+        if tr.get("file") != file:
+            off = float((t or {}).get("offset") or 0)
+            tr.update(file=file, offset=off, dur=round(float((t or {}).get("dur") or librosa.get_duration(path=os.path.join(ROOT, file))) - off, 3))
+            tr.pop("take", None)
+        if not old or ours(old):
+            tr.update(start=round(x["at"], 3), made="voice", placed=round(x["at"], 3))
+        elif abs(float(tr.get("start") or 0) - x["at"]) > 0.001:
+            do.append(f"{x['id']}: starts at {float(tr.get('start') or 0):.2f}s, where somebody put it, and is kept there (its beat would have it at {x['at']:.2f}s)")
+        new[x["track"]] = tr
+    if not new:
+        sys.exit("\n".join([f"{slug}: no line can be put in the film yet. Nothing was changed.", *do]))
+    lined = {x["track"] for x in ls}
+    gone = {i for i, t in had.items() if ours(t) and i not in lined}   # (put in here once, for a line there is no longer)
+    spoken = {i: _phrases(t, 0.3) for i, t in new.items()}
+    for t in S["tracks"]:
+        if t.get("lane") != "voice" or t.get("id") in lined | gone or not t.get("file"):
+            continue
+        f, a = os.path.join(ROOT, t["file"]), float(t.get("start") or 0)
+        b = a + float(t.get("dur") or (librosa.get_duration(path=f) - float(t.get("offset") or 0) if os.path.isfile(f) else 0))
+        hit = [i for i, ph in spoken.items() if ph and ph[0][0] < b and ph[-1][1] > a]
+        if hit:
+            sys.exit(f"The voice track {t.get('id')!r} in {paths.rel(path)} wasn't put there by Spliced, and it would speak at the same time as "
+                     f"{', '.join(i.removeprefix('voice-') for i in hit)}. Take it out, or move it, and run this again. Nothing was changed.")
+    S["tracks"] = [new.pop(t.get("id"), t) for t in S["tracks"] if t.get("id") not in gone]
+    S["tracks"] += new.values()
+    dip(S)
+    for x in ls:
+        if "text" in x:
+            l = c["film"]["vo"] if x["track"] == "voice" else next(l for l in c["film"]["voLines"] if l["id"] == x["id"])
+            l.update(src=os.path.relpath(os.path.join(ROOT, next(t["file"] for t in S["tracks"] if t.get("id") == x["track"])), PUB), text=x["text"])
+    save(path, S); save(cp, c)
+    print("Spoken, in film seconds:")
+    put = [(x, spoken[x["track"]]) for x in ls if spoken.get(x["track"])]
+    for n, (x, ph) in enumerate(put):
+        print(f"  {x['id']}: " + ", ".join(f"{a:.2f} to {b:.2f}" for a, b in ph) + f"  \"{x['text']}\"")
+        if x["end"] is not None and ph[-1][1] - x["end"] > 0.05:
+            do.append(f"{x['id']}: runs {ph[-1][1] - x['end']:.2f}s past its beat, which ends at {x['end']:.2f}s. Make the beat longer")
+        if n + 1 < len(put) and put[n + 1][1][0][0] < ph[-1][1]:
+            do.append(f"{x['id']}: is still speaking when {put[n + 1][0]['id']} begins")
+        if norm(x["text"]) != norm(x["script"]):
+            do.append(f"{x['id']}: the board now says \"{x['script']}\" ({paths.CLI} voice record {slug} {x['id']})")
+    if not _plays(d):
+        do.append(f"The film's code doesn't play its sound yet. In its component, in {paths.rel(d)}:\n"
+                  "    import sound from './sound.json';\n    import {SoundTracks, type Sound} from '../../lib/sound';\n"
+                  "    <SoundTracks sound={sound as unknown as Sound} duration={<the film's length in seconds>} />")
+    if do:
+        print("\nTo do:\n" + "\n".join(f"  {x}" for x in do) + f"\nThen, when a beat or a read has changed: {paths.CLI} voice fit {slug}")
 
 
 def word_times(words, start, dur, base):

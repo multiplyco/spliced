@@ -1,0 +1,31 @@
+; What a film's sound_events.py may do while it says which sounds play when (soundevents.py). The last rule that fits wins.
+; Every path comes in as a parameter (sandbox-exec -D NAME=value); none is ever written into this text.
+(version 1)
+(allow default)
+
+; Reads: nobody's home, no other disk and no temporary folder, but for this project, the Python it runs on with its packages,
+; Spliced's own files and the room.
+(deny file-read-data file-read-xattr (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/tmp") (subpath "/private/var/folders"))
+(allow file-read-data file-read-xattr (literal "/Users") (subpath (param "PROJECT")))
+; (a disk may take .ENV for .env)
+(deny file-read-data file-read-xattr (regex #"/\.[eE][nN][vV]") (regex #"/\.[gG][iI][tT](/|$)") (regex #"/\.[cC][aA][cC][hH][eE](/|$)"))
+(allow file-read-data file-read-xattr (subpath (param "PACKAGES")) (subpath (param "PYTHON")) (subpath (param "TOOLS")) (subpath (param "ROOM")))
+
+; Writes: a new room of Spliced's, gone when it ends. Nowhere else, and no links.
+(deny file-write*)
+(allow file-write* (subpath (param "ROOM")))
+(allow file-write-data (literal "/dev/null") (literal "/dev/dtracehelper"))
+(deny file-write-create (vnode-type SYMLINK))
+(deny file-link)
+(deny user-preference-write)
+
+; No web, no other program, nothing asked of other apps or done to them.
+(deny network*)
+(deny process-exec*)
+(allow process-exec* (literal (param "RUNS")) (literal (param "RUNS_APP")))
+(deny appleevent-send)
+(deny lsopen)
+(deny job-creation)
+(deny signal (target others))
+(deny mach-priv-task-port)
+(deny file-issue-extension)

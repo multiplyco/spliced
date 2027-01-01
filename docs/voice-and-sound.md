@@ -53,6 +53,8 @@ spliced soundkit loudness <file>    # a render's loudness; aim for about -16 LUF
 
 A music take is an audio file from anywhere: `spliced make music` (with an ElevenLabs key, or a music generator your AI is connected to, filed with what made it), a track you have the rights to, or none. See [Generated media](make.md). The UI sounds come with the film kit and need no service. The kit's `docs/SOUND.md` has the whole recipe, and says how each kind of take is filed.
 
+A Remotion film's `sound_events.py` says which UI sound plays when, and `spliced soundkit sfx <film>` makes them. On a Mac the script runs locked in: it can read this project and the packages Spliced gives it, and it can't write files, go online or start other programs. If the lock can't be put on, the command stops, says why, and changes nothing. On Linux, and when Spliced is hosted, the script runs without a lock.
+
 ## A film's sound, taken apart
 
 ```bash

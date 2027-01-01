@@ -22,12 +22,13 @@ Files, per film (remotion/src/films/<slug>/ and remotion/public/films/<slug>/aud
 The shared kit (remotion/public/audio/kit/, kit.json): crisp phone-keyboard keys, a tactile tap, soft pops, crisp ticks,
 thuds, slides, air and a soft pass-by, each kind with its level and brightness. Every film starts from the same sounds.
 """
-import importlib.util, json, os, subprocess, sys, zlib
+import json, os, subprocess, sys, zlib
 
 import numpy as np, librosa, soundfile as sf
 from scipy.signal import butter, sosfilt
 
-import paths
+import paths, soundevents
+from soundevents import Events  # noqa: F401 (asked for by this name too)
 
 ROOT = paths.ROOT
 PUB = paths.PUBLIC
@@ -221,57 +222,28 @@ def load_kit(levels=None):
     return kit
 
 
-class Events:
-    """What a film's sound_events.py gets: `at(beat, s)` turns a beat cue into film time (beat None: `s` is already film
-    time); one/many/typing add kit events; `file` places one of the film's own sounds as it is (a played note, a sound
-    made for this film), so a curated sound survives the lane being rebuilt."""
-    def __init__(self, C):
-        self.C, self.ev, self.files = C, [], []
-
-    def at(self, beat, local):
-        if beat is None:
-            return local
-        sc = self.C["scenes"][beat]
-        return (sc["start"] if isinstance(sc, dict) else sc[0]) + local
-
-    def file(self, i, name, path, beat, local, gain=1.0, offset=0.0):
-        """The film's own sound file (project-relative), untouched, starting at the cue."""
-        self.files.append({"id": f"sfx-{i}", "lane": "sfx", "name": name, "file": path, "start": round(self.at(beat, local), 4),
-                           "offset": offset, "gain": gain})
-
-    def one(self, i, name, kind, beat, local):
-        self.ev.append((i, name, [(self.at(beat, local), kind)]))
-
-    def many(self, i, name, beat, hits):
-        self.ev.append((i, name, [(self.at(beat, l), k) for l, k in hits]))
-
-    def typing(self, i, text, beat, start, cps, every=1):
-        """One key per letter as the scene types it (letter n appears at start + n / cps); `every` thins fast runs."""
-        hs = [(start + n / cps, "space" if ch == " " else "key") for n, ch in enumerate(text) if n % every == 0]
-        self.ev.append((i, f"typing: {text}", [(self.at(beat, l), k) for l, k in hs]))
-
-
 def cmd_sfx(slug):
     D, A = film_dir(slug), audio_dir(slug)
     C = load_json(os.path.join(D, "cues.json"))
-    spec = importlib.util.spec_from_file_location("sound_events", os.path.join(D, "sound_events.py"))
-    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-    E = Events(C)
-    mod.events(C, E)
+    K = load_json(os.path.join(KIT, "kit.json"))
+    try:   # (the script runs in a process of its own, and hands back a list)
+        events, files, levels = soundevents.checked(soundevents.ask(D, C), {*K["kinds"], "space"})
+    except soundevents.No as e:
+        sys.exit(f"{e}.")
     # everything that can stop it is looked at before a file is touched. The film's own sounds may be in fx/ too, beside the ones made here
-    missing = [f["file"] for f in E.files if not os.path.exists(os.path.join(ROOT, f["file"]))]
+    missing = [f["file"] for f in files if not os.path.exists(os.path.join(ROOT, f["file"]))]
     if missing:
         sys.exit("sound_events.py places files that don't exist: " + ", ".join(missing))
     fx, same = os.path.join(A, "fx"), lambda q: os.path.realpath(q).casefold()   # (a disk may take Note.wav for note.wav)
-    own = {same(os.path.join(ROOT, f["file"])) for f in E.files}
-    taken = [str(i) for i, _, _ in E.ev if same(os.path.join(fx, f"{i}.wav")) in own]
+    own = {same(os.path.join(ROOT, f["file"])) for f in files}
+    taken = [str(i) for i, _, _ in events if same(os.path.join(fx, f"{i}.wav")) in own]
     if taken:
         sys.exit("sound_events.py gives an event the name of one of the film's own sounds in audio/fx, which would be written over: "
                  + ", ".join(taken) + ". Give the event another name. Nothing was changed.")
-    kit = load_kit(getattr(mod, "LEVELS", None))
+    kit = load_kit(levels)
     os.makedirs(fx, exist_ok=True)
     tracks, count = [], {}
-    for i, name, hs in E.ev:
+    for i, name, hs in events:
         t0 = min(x for x, _ in hs)
         f0 = max(0, int(np.floor(t0 * FPS))) / FPS                         # start on a frame, pad to the exact sample
         parts = []
@@ -290,7 +262,7 @@ def cmd_sfx(slug):
     p = os.path.join(D, "sound.json")
     S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})
     was = [t for t in S["tracks"] if t.get("made") == "soundkit"]
-    S["tracks"] = [t for t in S["tracks"] if t["lane"] != "sfx"] + tracks + E.files
+    S["tracks"] = [t for t in S["tracks"] if t["lane"] != "sfx"] + tracks + files
     with paths.writing(p, keep=True) as f:
         json.dump(S, f, indent=2)
     # what an earlier run made and the film no longer plays goes; a file nobody here made stays
@@ -300,7 +272,7 @@ def cmd_sfx(slug):
         if os.path.isfile(q) and same(q) == same(os.path.join(ROOT, t["file"])) and same(q) not in plays:
             os.remove(q)
     print(f"{len(tracks)} effect tracks, {sum(count.values())} hits: " + ", ".join(f"{k} {v}" for k, v in sorted(count.items()))
-          + (f"; {len(E.files)} of the film's own sounds" if E.files else ""))
+          + (f"; {len(files)} of the film's own sounds" if files else ""))
 
 
 def cmd_loudness(path):

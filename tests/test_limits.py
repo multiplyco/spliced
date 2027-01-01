@@ -551,7 +551,7 @@ class Limits(unittest.TestCase):
 
     def test_one_question_at_a_time_and_the_app_works_on_meanwhile(self):
         go = os.path.join(self.tmp, "go")
-        self.serve(support.as_person("toolbox.py"), TESTS_DIALOG=self.dialog(f"while [ ! -e '{go}' ]; do sleep 0.05; done; echo yes"))
+        self.serve(support.as_person("toolbox.py"), TESTS_DIALOG=self.dialog(support.waits(f"[ ! -e '{go}' ]", "yes")))
         got, off = [], {"switch": "fence", "lifted": True}
         t = threading.Thread(target=lambda: got.append(self.ask(off)))
         t.start()

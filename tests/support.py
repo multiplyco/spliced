@@ -68,6 +68,12 @@ def project(test):
     return root
 
 
+def waits(test, says):
+    """Shell for a stand-in: wait while `test` holds, then say `says`. A minute at most, then it says nothing: a run of the tests that is
+    stopped half-way leaves nobody to end it, and it would go on for ever."""
+    return f"n=0; while {test}; do n=$((n+1)); [ $n -gt 1200 ] && exit 1; sleep 0.05; done; echo {says}"
+
+
 def as_person(script):
     """How to start one of Spliced's scripts as a person would, whoever runs the tests (asperson.py): the start of a command line."""
     return [sys.executable, os.path.join(HERE, "asperson.py"), str(os.getpid()), os.path.join(TOOLS, script)]
@@ -104,7 +110,8 @@ if sys.argv[1:3] == ["config", "get"]:   # (this person's own registry)
 print("npm " + " ".join(sys.argv[1:2]) + " (stand-in)")
 say = os.environ.get("FAKE_NPM", "")          # fail: the registry is away
 says = os.environ.get("FAKE_NPM_SAYS", "")    # (or a file that says it, which a test can change: "wait" until it says something else)
-while says and os.path.exists(says):
+until = time.time() + 120   # (a run of the tests that was stopped half-way leaves nobody to change it)
+while says and os.path.exists(says) and time.time() < until:
     say = open(says).read().strip()
     if say != "wait":
         break

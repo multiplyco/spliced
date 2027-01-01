@@ -290,7 +290,8 @@ class OneAtATime(Plug):
     """Two processes (the app and an agent's command, say) that keep or put back at the same moment."""
     def both(self, slow, *does):
         """Each code in a process of its own, begun together, with `slow` run in each first: what it slows is slow in these tests only."""
-        wait = "\nopen(f'ready{os.getpid()}', 'w').close()\nwhile len([x for x in os.listdir('.') if x.startswith('ready')]) < 2: time.sleep(0.01)\n"
+        wait = ("\nopen(f'ready{os.getpid()}', 'w').close()\nuntil = time.time() + 20\nwhile len([x for x in os.listdir('.') if x.startswith('ready')]) < 2:\n"
+                "    if time.time() > until: raise SystemExit('the other one never came')\n    time.sleep(0.01)\n")
         two = [subprocess.Popen([sys.executable, "-c", START + "import time\n" + textwrap.dedent(slow) + wait + d + "\nprint(json.dumps(out))"],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=self.root, env=self.env()) for d in does]
         out = []

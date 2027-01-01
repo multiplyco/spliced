@@ -4,7 +4,7 @@ import fcntl, json, os, subprocess, sys, tempfile, threading, time, unittest
 from types import SimpleNamespace
 from unittest import mock
 
-import support  # noqa: F401  (Spliced's folder on the path)
+import support  # (also puts Spliced's folder on the path)
 import askperson, hosted
 
 WORDS = ("Spliced", "Spliced is asking: \"this\"?\n\nå $(id) `id` -e", "Turn the limit off", "Keep the limit")
@@ -36,7 +36,7 @@ class Asking(unittest.TestCase):
 
     def test_one_at_a_time_and_a_rest_after_a_no(self):
         up, got = os.path.join(self.tmp, "up"), []
-        t = threading.Thread(target=lambda: got.append(self.ask(f"touch '{up}'; while [ -e '{up}' ]; do sleep 0.05; done; echo no")))
+        t = threading.Thread(target=lambda: got.append(self.ask(f"touch '{up}'; " + support.waits(f"[ -e '{up}' ]", "no"))))
         t.start()
         for _ in range(500):
             if os.path.exists(up):
@@ -55,7 +55,7 @@ class Asking(unittest.TestCase):
     def test_a_program_that_only_reads_cant_hold_it(self):
         """What a reader can do, it does here: opens the files and the folder, and locks each."""
         up, got = os.path.join(self.tmp, "up"), []
-        t = threading.Thread(target=lambda: got.append(self.ask(f"touch '{up}'; while [ -e '{up}' ]; do sleep 0.05; done; echo yes")))
+        t = threading.Thread(target=lambda: got.append(self.ask(f"touch '{up}'; " + support.waits(f"[ -e '{up}' ]", "yes"))))
         t.start()
         for _ in range(500):
             if os.path.exists(up):

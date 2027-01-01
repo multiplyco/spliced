@@ -260,6 +260,14 @@ class Workflows(unittest.TestCase):
                            env={k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"})
         self.assertIn("GitHub's Linux machine", r.stderr, "never on a person's own machine")
 
+    def test_an_older_macos_is_only_tried_by_its_label(self):
+        text = workflow("old-mac.yml")
+        self.assertEqual(text[text.index("\non:"):text.index("\nconcurrency:")], "\non:\n  pull_request:\n    types: [labeled]\npermissions:\n  contents: read")
+        self.assertEqual(re.findall(r"(?m)^    if: (.+)$", text), ["github.event.label.name == 'run-old-mac'"] * len(jobs(text)))
+        self.assertNotRegex(re.sub(r"(?m)#.*$", "", text), r"write|github\.token|cache@")
+        with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
+            self.assertIn("`run-old-mac`", f.read())
+
     def test_a_look_up_that_fails_is_seen(self):
         for n in ("nightly.yml", "codeql-swift.yml"):
             self.assertNotRegex(re.sub(r"(?m)#.*$", "", workflow(n)), r"export \w+=")

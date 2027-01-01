@@ -1,0 +1,47 @@
+name: older macOS
+# The locks a Mac starts a film's sound_events.py and Blender in (spliced/soundevents.sb, spliced/blender/render.sb), tried on the oldest
+# macOS GitHub still has. Only when somebody puts the label run-old-mac on a pull request (it takes triage rights): nothing else starts
+# it, and no merge waits for it. Blender itself is never started.
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+jobs:
+  locks:
+    name: The locks on ${{ matrix.os }}
+    if: github.event.label.name == 'run-old-mac'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+      - name: What this macOS answers to each lock, on a program that does nothing
+        run: |
+          sw_vers
+          at="$(cd "$(mktemp -d)" && pwd -P)"
+          red=0
+          for lock in spliced/soundevents.sb spliced/blender/render.sb; do
+            set --
+            for p in $(grep -o 'param "[A-Z_]*"' "$lock" | cut -d'"' -f2 | sort -u); do
+              case "$p" in RUNS|RUNS_APP|BLENDER) v=/usr/bin/true ;; *) v="$at/$p"; mkdir -p "$v" ;; esac
+              set -- "$@" -D "$p=$v"
+            done
+            if /usr/bin/sandbox-exec "$@" -f "$lock" /usr/bin/true; then echo "$lock: goes on"; else echo "$lock: ended with $?, and macOS's words are above"; red=1; fi
+          done
+          exit $red
+      - name: The lock of a film's sound_events.py
+        if: ${{ !cancelled() }}
+        run: uv run -q --no-project --python 3.12 python -W error -m unittest discover -v tests -p test_soundevents.py
+      - name: The lock Blender is started in
+        if: ${{ !cancelled() }}
+        run: uv run -q --no-project --python 3.12 python -W error -m unittest discover -v tests -p test_blenderlock.py -k Places -k Profile

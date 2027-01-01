@@ -12,7 +12,7 @@ Links) or `spliced reference cookies <browser>` in their own terminal, never by 
 """
 import json, os
 
-import writefile
+import analytics
 
 # The browsers yt-dlp can read a sign-in from, as it names them, and as a person does.
 BROWSERS = {"chrome": "Chrome", "safari": "Safari", "firefox": "Firefox", "edge": "Edge", "brave": "Brave",
@@ -56,16 +56,13 @@ def set_browser(b):
     b = None if b in (None, "", "off") else str(b).lower()
     if b is not None and b not in BROWSERS:
         raise ValueError(f"unknown browser {b!r}: one of {', '.join(BROWSERS)}, or off")
-    d = _read()
-    if b is None:
-        d.pop("link_signin", None)
-    else:
-        d["link_signin"] = b
-    path = _file()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with writefile.writing(path) as f:
-        json.dump(d, f, indent=2)
-        f.write("\n")
+
+    def change(d):
+        if b is None:
+            d.pop("link_signin", None)
+        else:
+            d["link_signin"] = b
+    analytics._update(change)   # the one way the person's settings are changed: analytics.py keeps its choices in the same file
     return b
 
 

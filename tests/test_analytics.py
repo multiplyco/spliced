@@ -6,6 +6,7 @@ from unittest import mock
 import support
 import analytics
 import plugins
+import signin
 
 
 class Standin(http.server.BaseHTTPRequestHandler):
@@ -215,6 +216,107 @@ class Analytics(unittest.TestCase):
         analytics.choose(True)
         self.assertEqual(analytics.flush() + analytics.flush(), 0)
         self.assertEqual(self.sent(), [])
+
+    def while_locked(self, writer, meanwhile):
+        """Another process holds the settings' lock: `writer` begins, `meanwhile` is saved, and the lock is let go."""
+        import fcntl
+        real, waiting = fcntl.flock, threading.Event()
+
+        def flock(f, how):
+            try:
+                return real(f, how)
+            except BlockingIOError:
+                waiting.set()
+                raise
+        os.makedirs(analytics._dir(), exist_ok=True)
+        with open(analytics._file() + ".lock", "a") as held, mock.patch.object(fcntl, "flock", flock):
+            real(held, fcntl.LOCK_EX)
+            t = threading.Thread(target=writer, daemon=True)
+            t.start()
+            self.assertTrue(waiting.wait(5), "it waits its turn")
+            analytics._write({**analytics._read(), **meanwhile})
+            real(held, fcntl.LOCK_UN)
+            t.join(5)
+        self.assertFalse(t.is_alive())
+        return analytics._read()
+
+    @unittest.skipIf(os.name == "nt", "no flock there")
+    def test_a_no_survives_every_other_writer_of_the_settings(self):
+        for name, writer in (("told", analytics.told), ("counted", analytics.counted), ("the id", analytics._id),
+                             ("a browser", lambda: signin.set_browser("firefox"))):
+            with self.subTest(name):
+                if os.path.exists(analytics._file()):
+                    os.remove(analytics._file())
+                self.assertIs(self.while_locked(writer, {"analytics": False}).get("analytics"), False)
+        self.assertEqual(signin.browser(), "firefox", "and what the other one wrote is there too")
+        d = self.while_locked(lambda: analytics.choose(False), {"analytics_told": True, "link_signin": "safari"})
+        self.assertEqual((d["analytics"], d["analytics_told"], d["link_signin"]), (False, True, "safari"), "nor does a no take anything with it")
+
+    def test_no_id_is_made_after_a_no(self):
+        analytics.choose(False)
+        self.assertEqual(analytics._id(), "")
+        self.assertNotIn("analytics_id", analytics._read())
+
+    def test_a_lock_that_cant_be_had_never_stops_a_write(self):
+        lock = analytics._file() + ".lock"
+        self.assertFalse(os.path.exists(analytics._dir()))
+        analytics.told()   # a folder that isn't there yet is made
+        self.assertTrue(analytics._read()["analytics_told"])
+        self.assertTrue(os.path.exists(lock), "and the first write is locked like any other")
+        # one that ended without letting go
+        r = subprocess.run([sys.executable, "-c", "import fcntl, os, sys; f = open(sys.argv[1], 'a'); fcntl.flock(f, fcntl.LOCK_EX); os._exit(3)", lock],
+                           timeout=30)
+        self.assertEqual(r.returncode, 3)
+        with mock.patch.object(analytics.time, "sleep", side_effect=AssertionError("it waited")):
+            analytics.choose(False)
+        self.assertIs(analytics._read()["analytics"], False)
+        # one that is stuck
+        import fcntl
+        with open(lock, "a") as held, mock.patch.object(analytics, "LOCK_WAIT", 0.1):
+            fcntl.flock(held, fcntl.LOCK_EX)
+            t = threading.Thread(target=analytics.choose, args=(True,), daemon=True)
+            t.start(); t.join(5)
+            self.assertFalse(t.is_alive())
+            self.assertIs(analytics._read()["analytics"], True)
+        # one that can't be opened
+        os.remove(lock); os.mkdir(lock)
+        analytics.choose(False)
+        self.assertIs(analytics._read()["analytics"], False)
+
+    def test_a_home_that_cant_be_written_in(self):
+        self.queued(1)
+        os.chmod(analytics._dir(), 0o500)
+        try:
+            if os.access(analytics._dir(), os.W_OK):
+                self.skipTest("this user may write anywhere")
+            analytics.counted()   # silent, as before
+            self.assertFalse(analytics._read().get("counted"))
+            with self.assertRaises(PermissionError):   # a choice that wasn't saved is never taken for one that was
+                analytics.choose(False)
+            self.assertEqual(analytics.flush(send=lambda batch: True), 0)
+        finally:
+            os.chmod(analytics._dir(), 0o700)
+
+    def test_a_no_that_cant_be_saved_still_drops_the_queue(self):
+        self.queued(1)
+        with mock.patch.object(analytics, "_write", side_effect=OSError("no room")), self.assertRaises(OSError):
+            analytics.choose(False)
+        self.assertEqual(self.left(), [])
+
+    def test_an_off_while_the_queue_is_trimmed_leaves_nothing(self):
+        self.queued(analytics.QUEUE_MAX + 1)
+        analytics.trim()
+        self.assertEqual(len(analytics._lines(analytics._queue())), analytics.QUEUE_MAX)
+        analytics.note("command", {"command": "film"})
+        real = analytics._lines
+
+        def lines(path):
+            rows = real(path)
+            analytics.choose(False)
+            return rows
+        with mock.patch.object(analytics, "_lines", lines):
+            analytics.trim()
+        self.assertEqual(self.left(), [])
 
     def test_every_switch_turns_it_off(self):
         analytics.choose(True)

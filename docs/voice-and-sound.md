@@ -42,6 +42,8 @@ One audio file a line, filed the same way:
 spliced voice file launch <line> <file> --plain --source recording
 ```
 
+A read, your AI's or your own, is a sound file: MP3, WAV, M4A, AAC, OGG, Opus, FLAC or AIFF. Anything else is refused, and nothing is filed.
+
 ## Music and UI sounds
 
 ```bash

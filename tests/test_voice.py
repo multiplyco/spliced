@@ -164,6 +164,61 @@ class VoiceByAgent(unittest.TestCase):
         self.assertEqual(a["films/demo/audio/vo/demo/demo-1.wav"]["via"], "your AI's acme-voices connector")
         self.assertEqual((a["films/demo/audio/vo/demo/demo-2.wav"]["source"], a["films/demo/audio/vo/demo/demo-2.wav"]["via"]), ("recording", "recorded by a person"))
 
+    def everything(self):
+        """Every file of the project with its size and time, but for the caches."""
+        return sorted((os.path.join(d, n), os.stat(os.path.join(d, n)).st_size, os.stat(os.path.join(d, n)).st_mtime_ns)
+                      for d, ds, ns in os.walk(self.root) if ".cache" not in d for n in ns)
+
+    def test_what_is_no_sound_is_refused_and_leaves_nothing(self):
+        out = os.path.dirname(self.root)
+        sound = self.read("read.wav", ("say", 1.2))
+        words = os.path.join(self.root, ".env")
+        given = {"words.mp3": b"ACME_WORDS=words\n" * 40, "words.txt": b"words", "headed.wav": b"RIFF\x40\0\0\0WAVEwords and more words", "headed.mp3": b"ID3" + b"words " * 50, "empty.mp3": b"",
+                 ".hidden.mp3": b"words"}
+        for name, data in given.items():
+            with open(os.path.join(out, name), "wb") as f:
+                f.write(data)
+        with open(words, "wb") as f:
+            f.write(given["words.mp3"])
+        shutil.copy(sound, os.path.join(out, ".env.wav"))
+        os.symlink(words, os.path.join(out, "link.mp3"))
+        os.symlink(os.path.join(out, "words.mp3"), os.path.join(out, "link2.mp3"))
+        was = self.everything()
+        for name in (words, *(os.path.join(out, n) for n in (*given, ".env.wav", "link.mp3", "link2.mp3"))):
+            for files in ((name,), (sound, name))[:2 if name.endswith(("headed.wav", "link.mp3")) else 1]:   # (a good one before it isn't filed either)
+                with self.subTest(os.path.basename(name), files=len(files)):
+                    code, said = self.cli("file", "demo", "demo", *files, "--plain")
+                    self.assertEqual(code, 1, said)
+                    self.assertIn("isn't a sound file, so nothing was filed. Give the read itself as a sound file", said)
+                    self.assertNotIn("ACME_WORDS", said)
+                    self.assertNotIn("Traceback", said)
+                    self.assertEqual(self.everything(), was)
+
+    def test_a_read_with_no_line_after_its_lead_in_leaves_nothing(self):
+        f, was = self.read("short.wav", ("say", 1.2)), self.everything()
+        code, said = self.cli("file", "demo", "demo", f)
+        self.assertEqual(code, 1, said)
+        self.assertIn("couldn't find the line", said)
+        self.assertEqual(self.everything(), was)
+        self.assertTrue(os.path.isfile(f))
+
+    def test_sound_files_of_each_kind_and_a_link_to_one_are_filed(self):
+        sound = self.read("read.wav", ("say", 1.2))
+        made = [sound]
+        for ext in ("mp3", "m4a", "ogg", "flac", "aiff"):
+            made.append(os.path.join(os.path.dirname(sound), f"read.{ext}"))
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sound, *(["-c:a", "libvorbis"] if ext == "ogg" else []), made[-1]], check=True)
+        os.symlink(sound, os.path.join(os.path.dirname(sound), "link.wav"))
+        made.append(os.path.join(os.path.dirname(sound), "link.wav"))
+        code, said = self.cli("file", "demo", "demo", *made, "--plain")
+        self.assertEqual(code, 0, said)
+        takes = self.takes()["voice-demo"]["takes"]
+        self.assertEqual(len(takes), len(made), said)
+        folder = os.path.join(self.root, os.path.dirname(takes[0]["file"]))
+        raw = sorted(n for n in os.listdir(folder) if "-raw" in n)
+        self.assertEqual([os.path.splitext(n)[1] for n in raw], [".wav", ".mp3", ".m4a", ".ogg", ".flac", ".aiff", ".wav"])
+        self.assertFalse(any(os.path.islink(os.path.join(folder, n)) for n in raw))
+
     def test_fit_without_the_projects_script_changes_nothing(self):
         code, out = self.cli("file", "demo", "demo", self.read("theirs.wav", ("say", 1.2)), "--plain")
         self.assertEqual(code, 0, out)

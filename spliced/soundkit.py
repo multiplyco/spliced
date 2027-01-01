@@ -162,9 +162,11 @@ def cmd_score(slug):
         if tid == M["take"]:
             chosen = (rel(path), T["name"])
         print(f"{tid}: first hit {hit:.2f}s, starts at film {start:.2f}s, {how}")
-    with paths.writing(os.path.join(D, "takes.json"), keep=True) as f:
-        json.dump({"_note": "Alternatives for the film's sound tracks, keyed by sound.json track id (`spliced film take-use`). Written by soundkit.py score.",
-                   "tracks": {"music": {"label": "Score", "chosen": M["take"], "takes": takes}}}, f, indent=2)
+    tp = os.path.join(D, "takes.json")
+    doc = load_json(tp) or {"_note": "Alternatives for the film's sound tracks, keyed by sound.json track id (`spliced film take-use`)."}
+    doc["tracks"] = {**doc.get("tracks", {}), "music": {"label": "Score", "chosen": M["take"], "takes": takes}}   # (the voice's reads are in here too)
+    with paths.writing(tp, keep=True) as f:
+        json.dump(doc, f, indent=2, ensure_ascii=False)
     p = os.path.join(D, "sound.json")
     S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})
     S["tracks"] = [{"id": "music", "lane": "music", "name": f"Score: {chosen[1]}, arranged to the picture", "file": chosen[0],

@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## The voice's reads stay when the music is arranged
+2027-01-01
+*`spliced soundkit score` no longer drops them from the film's list of takes.*
+
+It used to write that list with the music alone. The sound files were never touched.
+
 ## Turning usage off stops sending at once
 2027-01-01
 *If Spliced was sending usage at that moment, it used to finish first. Now it stops.*

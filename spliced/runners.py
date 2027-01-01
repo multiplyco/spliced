@@ -60,7 +60,8 @@ def command():
 def environment():
     """What such a session starts with, so that what Spliced's commands print there names the same command."""
     mine = command()
-    return {**os.environ, "SPLICED_VIA": mine} if mine != paths.CLI else dict(os.environ)
+    env = {k: v for k, v in os.environ.items() if k != "SPLICED_STARTED_BY"}   # (what the session runs, it starts itself: maclock.py)
+    return {**env, "SPLICED_VIA": mine} if mine != paths.CLI else env
 
 
 def allowed():

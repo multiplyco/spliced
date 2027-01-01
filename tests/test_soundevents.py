@@ -30,6 +30,7 @@ maclock.here = lambda: bool(lock)
 if home: writefile.rooms = lambda: home
 if lock and lock != "real":
     maclock.SANDBOX, maclock.spelled = os.path.join(lock, "sandbox-exec"), os.path.realpath
+    maclock.inside = lambda: os.path.exists(os.path.join(lock, "nested"))
 try:
     with open(os.path.join(folder, "cues.json")) as f: cues = json.load(f)
     print("ANSWER " + json.dumps(soundevents.checked(soundevents.ask(folder, cues), {'click', 'key', 'space', 'tick', 'pop'})))
@@ -39,8 +40,8 @@ except soundevents.No as e:
 SANDBOX = """#!{python}
 import json, os, sys
 a, at = sys.argv[1:], {at!r}
-if a[-1] == "/usr/bin/true":   # (the lock tried on nothing: nested, none can be put on; old, not this one)
-    sys.exit(1 if os.path.exists(at + "/nested") or os.path.exists(at + "/old") and "-f" in a else 0)
+if a[-1] == "/usr/bin/true":   # (the lock tried on nothing: nested or broken, none can be put on; old, not this one)
+    sys.exit(1 if os.path.exists(at + "/nested") or os.path.exists(at + "/broken") or os.path.exists(at + "/old") and "-f" in a else 0)
 i = a.index("-f")
 with open(at + "/ran.json", "w") as f:
     json.dump({{"params": dict(x.split("=", 1) for x in a[1:i:2]), "profile": a[i + 1], "env": dict(os.environ)}}, f)
@@ -65,12 +66,12 @@ class Asked(unittest.TestCase):
         os.chmod(p, stat.S_IRWXU)
         return self.at
 
-    def ask(self, script, lock=""):
+    def ask(self, script, lock="", before=(), **more):
         if script is not None:
             with open(os.path.join(self.film, "sound_events.py"), "w") as f:
                 f.write(script)
-        env = {**{k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}, "SPLICED_PROJECT": self.root, "ACME_KEY": "words"}
-        r = subprocess.run([sys.executable, "-c", ASKS, support.TOOLS, self.film, lock, os.path.join(self.at, "rooms") if lock else ""],
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}, "SPLICED_PROJECT": self.root, "ACME_KEY": "words", **more}
+        r = subprocess.run([*before, sys.executable, "-c", ASKS, support.TOOLS, self.film, lock, os.path.join(self.at, "rooms") if lock else ""],
                            env=env, cwd=self.root, capture_output=True, text=True, timeout=100)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         last = r.stdout.rstrip().splitlines()[-1]
@@ -147,12 +148,50 @@ def events(C, E):
 
     def test_no_lock_no_run(self):
         lock, ran = self.standin(), os.path.join(self.at, "ran.json")
-        for name, said in (("nested", soundevents.NO_LOCK), ("old", soundevents.OLD_MAC)):
+        for name, said in (("broken", soundevents.NO_LOCK), ("old", soundevents.OLD_MAC)):
             with self.subTest(name):
                 open(os.path.join(self.at, name), "w").close()
                 got, _ = self.ask(DOCUMENTED, lock)
                 os.remove(os.path.join(self.at, name))
                 self.assertEqual((got, os.path.exists(ran)), (said, False))
+
+    def test_in_a_sandbox_already_it_runs_in_place_and_says_so(self):
+        lock = self.standin()
+        open(os.path.join(lock, "nested"), "w").close()
+        got, out = self.ask(DOCUMENTED, lock)
+        self.assertEqual(got, self.ask(DOCUMENTED)[0])
+        self.assertIn(soundevents.IN_PLACE, out)
+        self.assertFalse(os.path.exists(os.path.join(lock, "ran.json")), "no lock was put on")
+        got, out = self.ask("raise ValueError", lock)
+        self.assertNotIn("it can read this project only", got, "never said to be locked in")
+
+    def test_what_a_tool_or_the_app_starts_never_runs_in_place(self):
+        lock = self.standin()
+        for by in ("tool", "app"):
+            with self.subTest(by):
+                self.assertIsInstance(self.ask(DOCUMENTED, lock, SPLICED_STARTED_BY=by)[0], list, "locked in, as ever")
+                open(os.path.join(lock, "nested"), "w").close()
+                got, out = self.ask("print('it ran')", lock, SPLICED_STARTED_BY=by)
+                os.remove(os.path.join(lock, "nested"))
+                self.assertEqual(got, soundevents.FOR_ANOTHER)
+                self.assertNotIn("it ran", out)
+
+    def test_the_tools_and_the_app_say_that_they_started_it(self):
+        r = subprocess.run([sys.executable, "-c", """
+import json, os, subprocess, sys
+sys.path.insert(0, sys.argv.pop())
+import mcp_server, runners, toolbox
+seen, real = [], subprocess.run
+def run(*a, env=None, **k):
+    seen.append(env.get("SPLICED_STARTED_BY"))
+    return subprocess.CompletedProcess(a, 0, "", "")
+subprocess.run = run
+mcp_server.run("soundkit", "sfx", "demo"); toolbox.cli("soundkit", "sfx", "demo")
+os.environ["SPLICED_STARTED_BY"] = "app"
+print(json.dumps([seen, runners.environment().get("SPLICED_STARTED_BY")]))
+""", support.TOOLS], env={**{k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}, "SPLICED_PROJECT": self.root}, cwd=self.root, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout.splitlines()[-1]), [["tool", "app"], None], "a session's own commands are its own")
 
 
 class Answer(unittest.TestCase):
@@ -234,6 +273,19 @@ def events(C, E):
 
     def test_the_documented_script_says_the_same_as_without(self):
         self.assertEqual(self.ask(DOCUMENTED, "real")[0], self.ask(DOCUMENTED)[0])
+
+    def test_inside_another_sandbox_it_has_that_ones_limits(self):
+        """macOS says where a process is; what the caller may not do, the script may not do either."""
+        self.assertFalse(maclock.inside())
+        beside = os.path.join(self.film, "new")
+        rules = f'(version 1)(allow default)(deny file-write* (literal "{beside}"))'
+        got, out = self.ask(self.TRY.format(env=os.path.join(self.root, ".env"), other="/none", port=9), "real", before=(maclock.SANDBOX, "-p", rules), TMPDIR=self.at)
+        self.assertIsInstance(got, list, out)
+        self.assertIn(soundevents.IN_PLACE, out)
+        said = {i: n for i, n, _ in got[0]}
+        self.assertEqual((said["beside"], said["program"]), ("no", "yes"))
+        got, _ = self.ask(DOCUMENTED, "real", before=(maclock.SANDBOX, "-p", rules), SPLICED_STARTED_BY="tool")
+        self.assertEqual(got, soundevents.FOR_ANOTHER)
 
 
 if __name__ == "__main__":

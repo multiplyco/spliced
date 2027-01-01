@@ -1571,7 +1571,7 @@ def pick_folder(what):
 def cli(*args, root=None, timeout=300, env=None, pass_fds=()):
     """Run a `spliced` command on a project as its own process, as the Mac app does: (ok, what it printed). env adds to
     the environment it runs in."""
-    env = {**{k: v for k, v in os.environ.items() if k not in ("SPLICED_RESTARTED", "SPLICED_PORT", "SPLICED_PARENT_PID", "SPLICED_FOLDER", "SPLICED_PROJECT", "SPLICED_LOCAL_KEY")}, **(env or {})}
+    env = {**{k: v for k, v in os.environ.items() if k not in ("SPLICED_RESTARTED", "SPLICED_PORT", "SPLICED_PARENT_PID", "SPLICED_FOLDER", "SPLICED_PROJECT", "SPLICED_LOCAL_KEY")}, "SPLICED_STARTED_BY": "app", **(env or {})}
     try:
         r = subprocess.run([sys.executable, paths.tool("cli"), *(["--project", root] if root else []), *args], env=env, capture_output=True, text=True, timeout=timeout, pass_fds=pass_fds)
     except (OSError, subprocess.SubprocessError) as e:
@@ -2102,6 +2102,7 @@ def serve(a):
     threading.Thread(target=watch_asks, daemon=True).start()
     threading.Thread(target=watch_code, daemon=True).start()
     threading.Thread(target=send_usage, daemon=True).start()
+    os.environ.pop("SPLICED_STARTED_BY", None)   # (it was said of the command that opened the app, not of what starts from here)
     if hosted.on():   # served to a team from elsewhere (hosted.py): no browser is opened here, and requests are signed
         a = a + ["--no-open"]
         LOCAL_KEY[0] = (paths.env("LOCAL_KEY") if restarted else None) or secrets.token_urlsafe(32)

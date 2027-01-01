@@ -1,6 +1,6 @@
 """What every lock Spliced starts a program in on a Mac has in common (blenderlock.py, soundevents.py): macOS's own sandbox, a fixed text
 of rules for each, and every path in it a parameter, never a part of the text. Standard library only."""
-import os, re, subprocess, sys
+import ctypes, os, re, subprocess, sys
 
 SANDBOX, TRUE = "/usr/bin/sandbox-exec", "/usr/bin/true"
 PLAIN = {"PATH": "/usr/bin:/bin", "LC_ALL": "en_US.UTF-8"}
@@ -10,6 +10,20 @@ CLOSED = re.compile(r"/\.(env[^/]*|git|cache)(/|$)", re.I)   # (what a lock neve
 def here():
     """Are there such locks on this computer?"""
     return sys.platform == "darwin"
+
+
+STARTED_BY = "SPLICED_STARTED_BY"   # "tool" or "app": set for a command one of those starts for somebody else (mcp_server.run, toolbox.cli)
+
+
+def inside():
+    """Does macOS itself say that this process is in a sandbox already? No other lock can be put on then. It says that it is, never how
+    tight, so nothing may be promised from it. Anything but a clear yes is a no."""
+    try:
+        asked = ctypes.CDLL("/usr/lib/libSystem.B.dylib").sandbox_check
+        asked.argtypes, asked.restype = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int), ctypes.c_int
+        return asked(os.getpid(), None, 0) == 1
+    except (OSError, AttributeError):
+        return False
 
 
 def spelled(path):

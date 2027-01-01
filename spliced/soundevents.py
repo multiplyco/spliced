@@ -18,6 +18,9 @@ EVENTS, HITS, LONGEST, LATEST = 5000, 200000, 1800, 36000   # events; hits in al
 SOUNDS = (".wav", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".aif", ".aiff")
 
 NO_LOCK = ("sound_events.py can't be started safely from here, so nothing was changed. Run this command in a terminal of your own")
+FOR_ANOTHER = ("sound_events.py isn't started from here, so nothing was changed: this Spliced runs inside a sandbox, where its own lock can't be put on. "
+               "Run the command in a terminal")
+IN_PLACE = "sound_events.py runs inside the sandbox this command was started from, without Spliced's own lock."
 OLD_MAC = "Spliced can't keep sound_events.py to this project on this version of macOS, so it wasn't started and nothing was changed. A newer macOS can"
 PLACE = "sound_events.py can't be started safely with this folder's name or place, so it wasn't started and nothing was changed"
 
@@ -103,7 +106,7 @@ def _locked(room):
     """(what comes before the command, its environment) inside the lock. No, in a sentence, when it can't be put on."""
     import maclock
     where = _places(room)
-    # Tried first on a program that does nothing. A lock can't be put on inside another (an AI's own sandbox, for one): then a plain one fails too
+    # Tried first on a program that does nothing. When a plain lock fails too, it isn't these rules that this macOS can't read
     if not maclock.starts([*maclock.command(maclock.SANDBOX, PROFILE, {**where, "RUNS": maclock.TRUE}), maclock.TRUE]):
         raise No(OLD_MAC if maclock.starts([maclock.SANDBOX, "-p", "(version 1)(allow default)", maclock.TRUE]) else NO_LOCK)
     env = {**maclock.PLAIN, "HOME": "home", "TMPDIR": "tmp", "XDG_CACHE_HOME": "cache", "NUMBA_CACHE_DIR": "numba", "MPLCONFIGDIR": "mpl"}
@@ -127,8 +130,19 @@ def ask(folder, cues):
     script = os.path.join(folder, "sound_events.py")
     if not os.path.isfile(script):
         raise No(f"the film has no sound_events.py, which says which sounds play when ({paths.rel(script)}; the kit's SOUND.md, section 5). Nothing was changed")
-    locked = maclock.here()
-    with (paths.room(os.path.join(folder, "sound.json")) if locked else contextlib.nullcontext()) as room, tempfile.TemporaryFile() as answer:
+    # Already in a sandbox (an AI's own, for one) no other lock can be put on. A command its caller started itself then runs the script where
+    # it is: with the caller's limits, and no more. One that a tool or the app started may have wider limits than who asked, so it doesn't
+    placed = maclock.here() and maclock.inside()
+    if placed and os.environ.get(maclock.STARTED_BY):
+        raise No(FOR_ANOTHER)
+    if placed:
+        print(IN_PLACE)
+    locked = maclock.here() and not placed
+    try:
+        answer = tempfile.TemporaryFile()
+    except OSError:
+        raise No("sound_events.py has nowhere to leave its answer: this command can't write a temporary file. Nothing was changed") from None
+    with answer, (paths.room(os.path.join(folder, "sound.json")) if locked else contextlib.nullcontext()) as room:
         before, env = _locked(room) if locked else ([], None)
         fd = answer.fileno()
         sys.stdout.flush()

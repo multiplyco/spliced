@@ -258,10 +258,18 @@ def cmd_sfx(slug):
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     E = Events(C)
     mod.events(C, E)
+    # everything that can stop it is looked at before a file is touched. The film's own sounds may be in fx/ too, beside the ones made here
+    missing = [f["file"] for f in E.files if not os.path.exists(os.path.join(ROOT, f["file"]))]
+    if missing:
+        sys.exit("sound_events.py places files that don't exist: " + ", ".join(missing))
+    fx, same = os.path.join(A, "fx"), lambda q: os.path.realpath(q).casefold()   # (a disk may take Note.wav for note.wav)
+    own = {same(os.path.join(ROOT, f["file"])) for f in E.files}
+    taken = [str(i) for i, _, _ in E.ev if same(os.path.join(fx, f"{i}.wav")) in own]
+    if taken:
+        sys.exit("sound_events.py gives an event the name of one of the film's own sounds in audio/fx, which would be written over: "
+                 + ", ".join(taken) + ". Give the event another name. Nothing was changed.")
     kit = load_kit(getattr(mod, "LEVELS", None))
-    fx = os.path.join(A, "fx"); os.makedirs(fx, exist_ok=True)
-    for old in os.listdir(fx):
-        os.remove(os.path.join(fx, old))
+    os.makedirs(fx, exist_ok=True)
     tracks, count = [], {}
     for i, name, hs in E.ev:
         t0 = min(x for x, _ in hs)
@@ -278,15 +286,19 @@ def cmd_sfx(slug):
             out[max(0, a): a + len(h)] += h[max(0, -a):]
         path = os.path.join(fx, f"{i}.wav")
         sf.write(paths.check(path), out.astype(np.float32), SR)
-        tracks.append({"id": f"sfx-{i}", "lane": "sfx", "name": name, "file": rel(path), "start": round(f0, 4), "offset": 0, "gain": 1})
+        tracks.append({"id": f"sfx-{i}", "lane": "sfx", "name": name, "file": rel(path), "start": round(f0, 4), "offset": 0, "gain": 1, "made": "soundkit"})
     p = os.path.join(D, "sound.json")
     S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})
-    missing = [f["file"] for f in E.files if not os.path.exists(os.path.join(ROOT, f["file"]))]
-    if missing:
-        sys.exit("sound_events.py places files that don't exist: " + ", ".join(missing))
+    was = [t for t in S["tracks"] if t.get("made") == "soundkit"]
     S["tracks"] = [t for t in S["tracks"] if t["lane"] != "sfx"] + tracks + E.files
     with paths.writing(p, keep=True) as f:
         json.dump(S, f, indent=2)
+    # what an earlier run made and the film no longer plays goes; a file nobody here made stays
+    plays = own | {same(os.path.join(ROOT, t["file"])) for t in S["tracks"] if t.get("file")}
+    for t in was:
+        q = os.path.join(fx, os.path.basename(t.get("file") or ""))
+        if os.path.isfile(q) and same(q) == same(os.path.join(ROOT, t["file"])) and same(q) not in plays:
+            os.remove(q)
     print(f"{len(tracks)} effect tracks, {sum(count.values())} hits: " + ", ".join(f"{k} {v}" for k, v in sorted(count.items()))
           + (f"; {len(E.files)} of the film's own sounds" if E.files else ""))
 

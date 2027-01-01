@@ -131,6 +131,18 @@ def events(C, E):
                 self.assertIn(said, got)
                 self.assertIn("Nothing was changed", got)
 
+    def test_it_names_what_the_script_lacked(self):
+        away = "def events(C, E):\n    raise PermissionError(1, 'Operation not permitted', '/Volumes/Acme/\\nbell.wav')\n"
+        for script, said in (("import acme_sounds", "needs the package acme_sounds"), ("import acme.sounds", "needs the package acme,"), (away, "can't open /Volumes/Acme/ bell.wav. "),
+                             ("def events(C, E):\n    raise ValueError('no such note')\n", "(ValueError: no such note)"), ("raise ValueError('x' * 9000)", "x" * 200)):
+            for lock in (None, self.standin()):
+                with self.subTest(script=script[:60], lock=bool(lock)):
+                    got, _ = self.ask(script, lock) if lock else self.ask(script)
+                    self.assertIn(said, got)
+                    self.assertIn("Nothing was changed", got)
+                    self.assertLess(len(got), 700)
+                    self.assertEqual("On a Mac" in got, bool(lock) and "package" not in got)
+
     def test_what_the_lock_is_given(self):
         self.ask(DOCUMENTED, self.standin())
         with open(os.path.join(self.at, "ran.json")) as f:
@@ -270,6 +282,13 @@ def events(C, E):
         self.assertIsInstance(got, list, out)
         self.assertEqual({i: n for i, n, _ in got[0]}, {"project": "yes", "room": "yes", "env": "no", "other": "no", "beside": "no", "itself": "no", "program": "no", "web": "no", "link": "no"})
         self.assertFalse(os.path.exists(os.path.join(self.film, "new")))
+
+    def test_a_file_outside_the_project_is_named(self):
+        secret = os.path.join(self.at, "secret")
+        with open(secret, "w") as f:
+            f.write("x")
+        got, _ = self.ask(f"def events(C, E):\n    open({secret!r})\n", "real")
+        self.assertIn(f"can't open {secret}. On a Mac it reads this project only", got)
 
     def test_the_documented_script_says_the_same_as_without(self):
         self.assertEqual(self.ask(DOCUMENTED, "real")[0], self.ask(DOCUMENTED)[0])

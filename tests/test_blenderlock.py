@@ -358,7 +358,7 @@ class Places(unittest.TestCase):
     def setUp(self):
         self.d = os.path.realpath(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.d)
-        was = blenderlock.spelled
+        was = blenderlock.spelled   # (its own copy of maclock's: changing maclock.spelled wouldn't reach it)
         blenderlock.spelled = os.path.realpath
         self.addCleanup(setattr, blenderlock, "spelled", was)
 

@@ -19,10 +19,11 @@ SOUNDS = (".wav", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".ai
 
 NO_LOCK = ("sound_events.py can't be started safely from here, so nothing was changed. Run this command in a terminal of your own")
 FOR_ANOTHER = ("sound_events.py isn't started from here, so nothing was changed: this Spliced runs inside a sandbox, where its own lock can't be put on. "
-               "Run the command in a terminal")
+               "Run the command in a terminal of your own")
 IN_PLACE = "sound_events.py runs inside the sandbox this command was started from, without Spliced's own lock."
 OLD_MAC = "Spliced can't keep sound_events.py to this project on this version of macOS, so it wasn't started and nothing was changed. A newer macOS can"
-PLACE = "sound_events.py can't be started safely with this folder's name or place, so it wasn't started and nothing was changed"
+PLACE = ("sound_events.py can't be started safely with the project where it is, or named as it is, so it wasn't started and nothing was changed. "
+         "Move the project to a folder of its own with a plain name, in your home folder or on another disk, and try again")
 
 
 class No(Exception):
@@ -76,12 +77,42 @@ def _inside(script, fd):
     cues = json.load(sys.stdin)
     spec = importlib.util.spec_from_file_location("sound_events", script)
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    E = Events(cues)
-    mod.events(cues, E)
-    levels = getattr(mod, "LEVELS", None) or {}
     with os.fdopen(int(fd), "w", encoding="utf-8") as f:
-        json.dump({"events": [[i, name, list(hits)] for i, name, hits in E.ev], "files": E.files, "levels": dict(levels)}, f, default=_plain)
+        try:
+            spec.loader.exec_module(mod)
+            E = Events(cues)
+            mod.events(cues, E)
+            levels = getattr(mod, "LEVELS", None) or {}
+            f.write(json.dumps({"events": [[i, name, list(hits)] for i, name, hits in E.ev], "files": E.files, "levels": dict(levels)}, default=_plain))
+        except Exception as e:   # (Python's own words follow, on stderr)
+            f.write(json.dumps(_why(e)))
+            raise
+
+
+def _why(e):
+    """What the script lacked, or what it stopped on, for the sentence its caller says."""
+    if isinstance(e, ImportError) and e.name:
+        return {"package": str(e.name)}
+    if isinstance(e, PermissionError) and isinstance(e.filename, (str, bytes)):
+        return {"file": os.fsdecode(e.filename)}
+    return {"error": f"{type(e).__name__}: {e}"[:2000]}
+
+
+def stopped(said, locked):
+    """The sentence for a script that ended before it was done, from what it left behind: words of its own, so only shown."""
+    try:
+        said = json.loads(said)
+        (kind, what), = said.items()
+        what = "".join(c if c.isprintable() else " " for c in what)[:300].strip(" :")
+    except (ValueError, RecursionError, AttributeError, TypeError):
+        kind, what = None, ""
+    if kind == "package" and what:
+        return (f"sound_events.py needs the package {what}, which it can't load here. It can use Python's own modules and the packages Spliced gives it "
+                "(numpy, scipy, soundfile and librosa). Nothing was changed")
+    if kind == "file" and what:
+        return f"sound_events.py can't open {what}. " + ("On a Mac it reads this project only, and writes nothing in it: put what it reads in the project. " if locked else "") + "Nothing was changed"
+    return ("sound_events.py stopped before it was done" + (f" ({what})" if kind == "error" and what else "") + ". What it said is above. Nothing was changed"
+            + (". On a Mac it can read this project only, and has no web and no other program" if locked else ""))
 
 
 # ---------- starting it ----------
@@ -154,10 +185,9 @@ def ask(folder, cues):
             raise No(f"sound_events.py was stopped after {SECONDS} seconds. Nothing was changed") from None
         finally:
             _end(p)
-        if p.returncode:
-            raise No("sound_events.py stopped before it was done (what it said is above). Nothing was changed"
-                     + (". On a Mac it can read this project only, and has no web and no other program" if locked else ""))
         answer.seek(0)
+        if p.returncode:
+            raise No(stopped(answer.read(64 * 1024), locked))
         said = answer.read(LARGEST + 1)
     try:
         if len(said) > LARGEST:

@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Turning usage off stops sending at once
+2027-01-01
+*If Spliced was sending usage at that moment, it used to finish first. Now it stops.*
+
+After you turn usage analytics off, in Settings or with `spliced analytics off`, nothing more is sent, apart from what was already on its way. What was waiting is dropped, and isn't sent if you turn usage on again later.
+
 ## Names and pictures stay inside the project
 2026-12-31
 *What a command makes goes where the project is, and a sentence says so when it can't.*

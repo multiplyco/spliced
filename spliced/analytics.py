@@ -159,6 +159,8 @@ def choose(on, everything=False):
     """The person's choice: True shares usage from now on (and lets the daily check be counted again), False stops it
     and forgets this machine's id and queue. everything: also leave this machine out of the count of copies."""
     d = _read()
+    if on and d.get("analytics") is False:
+        _forget()   # what was noted just as they said no
     d["analytics"] = bool(on)
     if on:
         d.setdefault("analytics_id", str(uuid.uuid4()))
@@ -167,13 +169,19 @@ def choose(on, everything=False):
         d.pop("analytics_id", None)
         if everything:
             d["count"] = False
-        for f in (_queue(), _queue() + ".sending"):
-            try:
-                os.remove(f)
-            except OSError:
-                pass
     _write(d)
+    if not on:
+        _forget()   # after the no is written: a send under way (flush) looks at it before it keeps anything
     return on
+
+
+def _forget():
+    """Drop what is queued, and what was being sent."""
+    for f in (_queue(), _queue() + ".sending"):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
 
 
 def told():
@@ -235,10 +243,14 @@ def _lines(path):
 
 def flush(common=None, project_config=None, send=None):
     """Send what the queue holds (the server calls this now and then). common: properties added to every event (the
-    version, how Spliced was installed, the engine). Returns how many were sent; what couldn't be is kept for next time."""
+    version, how Spliced was installed, the engine). Returns how many were sent; what couldn't be is kept for next time.
+    The person may say no meanwhile, in the app or a terminal, and yes again: the choice and the id are looked at before
+    each batch and before anything is kept, so what was queued before a no is neither sent nor kept after it."""
     q, sending = _queue(), _queue() + ".sending"
     if not status(project_config)["on"]:
         return 0
+    who = _id()   # before the queue is read: what it holds is this id's
+    still = lambda: status(project_config)["on"] and _read().get("analytics_id") == who
     try:
         if os.path.exists(q) and not os.path.exists(sending):
             os.replace(q, sending)
@@ -252,7 +264,6 @@ def flush(common=None, project_config=None, send=None):
             pass
         return 0
     base = {"$lib": "spliced", "os": platform.system().lower() or "other", **edition(), **(common or {})}
-    who = _id()
     batch = []
     for r in rows:
         try:
@@ -264,17 +275,25 @@ def flush(common=None, project_config=None, send=None):
             batch.append({"event": c[0], "timestamp": e.get("timestamp"), "properties": {**base, **c[1], "distinct_id": who}})
     sent = 0
     for i in range(0, len(batch), BATCH):
+        if not still():
+            return sent
         if not (send or _post)(batch[i:i + BATCH]):
+            if not still():
+                return sent
             # keep what is left for next time, ahead of anything queued since
             left = [json.dumps({"event": b["event"], "properties": {k: v for k, v in b["properties"].items() if k not in base and k != "distinct_id"},
                                 "timestamp": b["timestamp"]}) for b in batch[i:]]
             try:
                 with writefile.writing(sending) as f:
                     f.write("\n".join(left[-QUEUE_MAX:]) + "\n")
+                if not still():   # the no came while this was written
+                    os.remove(sending)
             except OSError:
                 pass
             return sent
         sent += len(batch[i:i + BATCH])
+    if not still():   # the file there now, if any, is a later send's
+        return sent
     try:
         os.remove(sending)
     except OSError:

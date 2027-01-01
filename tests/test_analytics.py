@@ -11,9 +11,12 @@ import plugins
 class Standin(http.server.BaseHTTPRequestHandler):
     got = []
     fail = False
+    slow = None   # (begun, go on): two events, for a post that takes its time
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        if Standin.slow:
+            Standin.slow[0].set(); Standin.slow[1].wait(5)
         if Standin.fail:
             self.send_response(503); self.end_headers(); return
         Standin.got.append((self.path, body))
@@ -34,7 +37,7 @@ class Analytics(unittest.TestCase):
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.host = mock.patch.object(analytics, "HOST", f"http://127.0.0.1:{self.srv.server_port}")
         self.host.start()
-        Standin.got, Standin.fail = [], False
+        Standin.got, Standin.fail, Standin.slow = [], False, None
 
     def tearDown(self):
         self.host.stop(); self.env.stop(); self.srv.shutdown()
@@ -82,6 +85,136 @@ class Analytics(unittest.TestCase):
         self.assertEqual(analytics.flush(), 1)
         self.assertEqual(analytics.flush(), 1, "what was queued meanwhile goes next")
         self.assertEqual([e["properties"]["command"] for e in self.sent()], ["board", "film"])
+
+    def queued(self, n=250):
+        """Usage on, with n events waiting: three batches."""
+        analytics.choose(True)
+        for i in range(n):
+            analytics.note("command", {"command": f"old{i}"})
+
+    def left(self):
+        return [f for f in (analytics._queue(), analytics._queue() + ".sending") if os.path.exists(f)]
+
+    def during(self, what, ok=True):
+        """A stand-in for the post: what happens while the first batch is on its way, and whether the post goes through."""
+        batches = []
+
+        def send(batch):
+            batches.append([e["properties"]["command"] for e in batch])
+            if len(batches) == 1:
+                what()
+            return ok
+        return batches, send
+
+    def test_off_while_a_slow_post_is_on_its_way_sends_no_more(self):
+        for fail in (False, True):
+            with self.subTest(the_post_fails=fail):
+                Standin.got, Standin.fail = [], fail
+                self.queued()
+                begun, go = Standin.slow = threading.Event(), threading.Event()
+                t = threading.Thread(target=analytics.flush, daemon=True)
+                t.start()
+                self.assertTrue(begun.wait(5))
+                # as a person does it in a terminal: another process than the one that sends
+                r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "analytics", "off"], capture_output=True,
+                                   text=True, env=dict(os.environ), stdin=subprocess.DEVNULL, timeout=60)
+                go.set(); t.join(20)
+                Standin.slow, Standin.fail = None, False
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertFalse(t.is_alive())
+                self.assertEqual(len(self.sent()), 0 if fail else 100, "only the batch already on its way")
+                self.assertEqual(self.left(), [], "nothing is kept to send later")
+                analytics.choose(True)
+                self.assertEqual(analytics.flush(), 0, "and turned on again, nothing old goes out")
+
+    def test_off_and_on_again_while_sending_carries_nothing_over(self):
+        def off_and_on():
+            analytics.choose(False)
+            analytics.choose(True)
+            analytics.note("command", {"command": "new"})
+        for ok in (True, False):
+            with self.subTest(the_post_goes_through=ok):
+                self.queued()
+                batches, send = self.during(off_and_on, ok)
+                analytics.flush(send=send)
+                self.assertEqual(len(batches), 1, "the rest was queued before the off")
+                Standin.got = []
+                analytics.flush()
+                analytics.flush()
+                self.assertEqual([e["properties"]["command"] for e in self.sent()], ["new"])
+                analytics.choose(False)
+
+    def test_off_and_on_again_as_the_queue_is_read_sends_nothing_old(self):
+        self.queued(3)
+        real = analytics._lines
+
+        def lines(path):
+            rows = real(path)
+            analytics.choose(False)
+            analytics.choose(True)
+            return rows
+        with mock.patch.object(analytics, "_lines", lines):
+            self.assertEqual(analytics.flush(), 0)
+        self.assertEqual(self.sent(), [])
+
+    def test_an_off_as_the_queue_is_written_back_leaves_nothing(self):
+        self.queued()
+        real = analytics.writefile.writing
+
+        def writing(path, *a, **k):
+            if path.endswith(".sending"):
+                analytics.choose(False)
+            return real(path, *a, **k)
+        with mock.patch.object(analytics.writefile, "writing", writing):
+            analytics.flush(send=lambda batch: False)
+        self.assertEqual(self.left(), [])
+
+    def test_a_send_from_before_the_off_leaves_what_a_later_one_holds(self):
+        def off_on_and_another_begins():
+            analytics.choose(False)
+            analytics.choose(True)
+            with open(analytics._queue() + ".sending", "w") as f:
+                f.write(json.dumps({"event": "command", "properties": {"command": "new"}}) + "\n")
+        for ok in (True, False):
+            with self.subTest(the_post_goes_through=ok):
+                Standin.got = []
+                self.queued(3)
+                analytics.flush(send=self.during(off_on_and_another_begins, ok)[1])
+                self.assertEqual(analytics.flush(), 1)
+                self.assertEqual([e["properties"]["command"] for e in self.sent()], ["new"])
+
+    def test_a_no_in_the_settings_is_enough_to_stop(self):
+        self.queued()
+
+        def no():
+            analytics._write({**analytics._read(), "analytics": False})   # the id still there
+        batches, send = self.during(no)
+        self.assertEqual(analytics.flush(send=send), 100)
+        self.assertEqual(len(batches), 1)
+
+    def test_the_no_is_written_before_the_queue_goes(self):
+        self.queued(3)
+        real, on = os.remove, []
+
+        def remove(path, *a, **k):
+            if path.startswith(analytics._queue()):
+                on.append(analytics.status()["on"])
+            return real(path, *a, **k)
+        with mock.patch.object(os, "remove", remove):
+            analytics.choose(False)
+        self.assertEqual(on, [False, False], "a send that looks meanwhile sees the no")
+
+    def test_turning_it_on_starts_with_nothing_queued(self):
+        self.queued(1)
+        with open(analytics._queue()) as f:
+            line = f.read()
+        analytics.choose(False)
+        for f in (analytics._queue(), analytics._queue() + ".sending"):   # an event noted just as the person said no
+            with open(f, "w") as out:
+                out.write(line)
+        analytics.choose(True)
+        self.assertEqual(analytics.flush() + analytics.flush(), 0)
+        self.assertEqual(self.sent(), [])
 
     def test_every_switch_turns_it_off(self):
         analytics.choose(True)

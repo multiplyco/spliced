@@ -350,7 +350,7 @@ def record(slug, ids, n_takes=2, direction=None, dry=False, agent=False, as_json
 
 
 # ---------- file: reads your AI made with its own connector ----------
-SOUNDS = (".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".aif", ".aiff")
+SOUNDS = (".mp3", ".wav", ".ogg", ".oga", ".opus", ".flac", ".aif", ".aiff")   # (what librosa reads here: no M4A or AAC)
 
 
 def _no_sound(f):
@@ -363,7 +363,7 @@ def _is_sound(path):
     import make
     with open(path, "rb") as f:
         head = f.read(16)
-    if make.sniff(head, "voice") not in make.AUDIO and head[:4] != b"fLaC" and not (head[:4] == b"FORM" and head[8:12] in (b"AIFF", b"AIFC")):
+    if make.sniff(head, "voice") not in (".mp3", ".wav", ".ogg") and head[:4] != b"fLaC" and not (head[:4] == b"FORM" and head[8:12] in (b"AIFF", b"AIFC")):
         return False
     try:
         return len(librosa.load(path, sr=None, mono=True, duration=2)[0]) > 0

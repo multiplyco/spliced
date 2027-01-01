@@ -47,7 +47,7 @@ Collections: gather scenes into mood boards
 
 ## Spliced is stricter about the files it accepts
 2027-01-02
-*A read for a voice-over has to be a sound file: MP3, WAV, M4A, AAC, OGG, Opus, FLAC or AIFF.*
+*A read for a voice-over has to be a sound file: MP3, WAV, OGG, Opus, FLAC or AIFF.*
 
 If you or your AI give `spliced voice file` something else, Spliced says so and files nothing.
 

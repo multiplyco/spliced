@@ -183,8 +183,9 @@ class VoiceByAgent(unittest.TestCase):
         shutil.copy(sound, os.path.join(out, ".env.wav"))
         os.symlink(words, os.path.join(out, "link.mp3"))
         os.symlink(os.path.join(out, "words.mp3"), os.path.join(out, "link2.mp3"))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sound, os.path.join(out, "memo.m4a")], check=True)
         was = self.everything()
-        for name in (words, *(os.path.join(out, n) for n in (*given, ".env.wav", "link.mp3", "link2.mp3"))):
+        for name in (words, *(os.path.join(out, n) for n in (*given, "memo.m4a", ".env.wav", "link.mp3", "link2.mp3"))):
             for files in ((name,), (sound, name))[:2 if name.endswith(("headed.wav", "link.mp3")) else 1]:   # (a good one before it isn't filed either)
                 with self.subTest(os.path.basename(name), files=len(files)):
                     code, said = self.cli("file", "demo", "demo", *files, "--plain")
@@ -205,7 +206,7 @@ class VoiceByAgent(unittest.TestCase):
     def test_sound_files_of_each_kind_and_a_link_to_one_are_filed(self):
         sound = self.read("read.wav", ("say", 1.2))
         made = [sound]
-        for ext in ("mp3", "m4a", "ogg", "flac", "aiff"):
+        for ext in ("mp3", "ogg", "flac", "aiff"):
             made.append(os.path.join(os.path.dirname(sound), f"read.{ext}"))
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sound, *(["-c:a", "libvorbis"] if ext == "ogg" else []), made[-1]], check=True)
         os.symlink(sound, os.path.join(os.path.dirname(sound), "link.wav"))
@@ -216,7 +217,7 @@ class VoiceByAgent(unittest.TestCase):
         self.assertEqual(len(takes), len(made), said)
         folder = os.path.join(self.root, os.path.dirname(takes[0]["file"]))
         raw = sorted(n for n in os.listdir(folder) if "-raw" in n)
-        self.assertEqual([os.path.splitext(n)[1] for n in raw], [".wav", ".mp3", ".m4a", ".ogg", ".flac", ".aiff", ".wav"])
+        self.assertEqual([os.path.splitext(n)[1] for n in raw], [".wav", ".mp3", ".ogg", ".flac", ".aiff", ".wav"])
         self.assertFalse(any(os.path.islink(os.path.join(folder, n)) for n in raw))
 
     def test_fit_without_the_projects_script_changes_nothing(self):

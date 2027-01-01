@@ -100,6 +100,15 @@ class Sfx(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual((self.there(), self.kept(), self.persons("bell.wav"), self.persons("save.wav")), (["bell.wav", "note-B5.wav", "save.wav"], True, True, False))
 
+    def test_a_track_edited_by_hand_gives_no_leave_to_write_over_a_persons_file(self):
+        """It says soundkit made it, and plays something else: neither the file of its name nor the one it plays counts as made here."""
+        self.put("save.wav", [{"id": "sfx-save", "lane": "sfx", "name": "save", "file": NOTE, "start": 1.0, "offset": 0, "gain": 1, "made": "soundkit"}])
+        code, out = self.sfx(SAVE)
+        self.assertEqual((code, self.persons("save.wav"), self.kept()), (1, True, True), out)
+        self.assertIn("Give the event another name. Nothing was changed.", out)
+        code, out = self.sfx(SAVE.replace("'save'", "'other'"))
+        self.assertEqual((code, self.there(), self.persons("save.wav"), self.kept()), (0, ["note-B5.wav", "other.wav", "save.wav"], True, True), out)
+
 
 if __name__ == "__main__":
     unittest.main()

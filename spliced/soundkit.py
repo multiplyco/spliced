@@ -252,13 +252,13 @@ class Events:
 
 
 def made_here(t, fx, same):
-    """Is this track of sound.json one an earlier run made? It says so, but for one of an older Spliced: that is an effect called
-    sfx-<name> that plays fx/<name>.wav from a whole 0 (a sound of the film's own was written with 0.0, unless its script said 0)."""
-    if not str(t.get("id")).startswith("sfx-"):
+    """Is this track of sound.json one an earlier run made? It is called sfx-<name> and plays fx/<name>.wav, whatever else it says, and it
+    says who made it. One of an older Spliced doesn't: it plays from a whole 0 (a sound of the film's own was written with 0.0, unless its
+    script said 0)."""
+    i, file = t.get("id"), t.get("file")
+    if not (isinstance(i, str) and i.startswith("sfx-") and isinstance(file, str) and same(os.path.join(ROOT, file)) == same(os.path.join(fx, f"{i[4:]}.wav"))):
         return False
-    if "made" in t:
-        return t["made"] == "soundkit"
-    return type(t.get("offset")) is int and bool(t.get("file")) and same(os.path.join(ROOT, t["file"])) == same(os.path.join(fx, f"{t['id'][4:]}.wav"))
+    return t["made"] == "soundkit" if "made" in t else type(t.get("offset")) is int
 
 
 def cmd_sfx(slug):

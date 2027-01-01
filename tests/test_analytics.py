@@ -1,6 +1,6 @@
 """Usage analytics (spliced/analytics.py): off until the person chooses, only names from the tool leave the machine,
 and every switch that turns it off does. Sent to a stand-in, never to the real service."""
-import http.server, json, os, subprocess, sys, tempfile, threading, unittest
+import contextlib, http.server, json, os, subprocess, sys, tempfile, threading, unittest
 from unittest import mock
 
 import support
@@ -270,18 +270,76 @@ class Analytics(unittest.TestCase):
         with mock.patch.object(analytics.time, "sleep", side_effect=AssertionError("it waited")):
             analytics.choose(False)
         self.assertIs(analytics._read()["analytics"], False)
-        # one that is stuck
-        import fcntl
-        with open(lock, "a") as held, mock.patch.object(analytics, "LOCK_WAIT", 0.1):
-            fcntl.flock(held, fcntl.LOCK_EX)
-            t = threading.Thread(target=analytics.choose, args=(True,), daemon=True)
-            t.start(); t.join(5)
-            self.assertFalse(t.is_alive())
-            self.assertIs(analytics._read()["analytics"], True)
         # one that can't be opened
         os.remove(lock); os.mkdir(lock)
         analytics.choose(False)
         self.assertIs(analytics._read()["analytics"], False)
+
+    def test_a_disk_that_cant_lock_is_written_to_as_ever(self):
+        import fcntl
+        with mock.patch.object(fcntl, "flock", side_effect=OSError("no locks here")):
+            analytics.told(); analytics.counted(); analytics._id(); signin.set_browser("firefox")
+        d = analytics._read()
+        self.assertEqual((d["analytics_told"], d["counted"], bool(d["analytics_id"]), d["link_signin"]), (True, True, True, "firefox"))
+
+    @contextlib.contextmanager
+    def stuck(self):
+        """Something holds the settings' lock and never lets go."""
+        import fcntl
+        os.makedirs(analytics._dir(), exist_ok=True)
+        with open(analytics._file() + ".lock", "a") as held, mock.patch.object(analytics, "LOCK_WAIT", 0.1):
+            fcntl.flock(held, fcntl.LOCK_EX)
+            yield
+
+    @unittest.skipIf(os.name == "nt", "no flock there")
+    def test_with_a_holder_that_is_stuck_only_the_persons_choice_is_written(self):
+        with self.stuck():
+            analytics.told()
+            analytics.counted()
+            self.assertEqual(analytics._id(), "")
+            with self.assertRaisesRegex(ValueError, "^Settings are being changed just now. Try again$"):
+                signin.set_browser("firefox")
+            self.assertEqual(analytics._read(), {})
+            analytics.choose(True)
+            self.assertTrue(analytics.status()["on"])
+            analytics.choose(False)
+            self.assertIs(analytics._read()["analytics"], False)
+        analytics.told(); analytics.counted()
+        self.assertEqual((analytics._read()["analytics_told"], analytics._read()["counted"]), (True, True), "each is written the next time")
+
+    @unittest.skipIf(os.name == "nt", "no flock there")
+    def test_an_off_wins_whoever_else_gave_up_waiting(self):
+        writers = (("told", analytics.told), ("counted", analytics.counted), ("the id", analytics._id),
+                   ("a browser", lambda: signin.set_browser("firefox")))
+        for name, writer, nth in [(*w, n) for w in writers for n in (1, 2)]:
+            with self.subTest(name, just_after_its_read=nth):
+                analytics._write({"analytics": True, **({} if name == "the id" else {"analytics_id": "old"})})
+                real, reads = analytics._read, []
+
+                def read():
+                    d = real()
+                    reads.append(1)
+                    if len(reads) == nth:
+                        with mock.patch.object(analytics, "_read", real):
+                            analytics.choose(False)
+                    return d
+                with self.stuck(), mock.patch.object(analytics, "_read", read), contextlib.suppress(ValueError):
+                    writer()
+                if len(reads) < nth:   # (it gave up before that)
+                    analytics.choose(False)
+                d = analytics._read()
+                self.assertIs(d["analytics"], False)
+                self.assertNotIn("analytics_id", d)
+
+    def test_nothing_is_sent_without_an_id_and_the_queue_waits(self):
+        hook = {"notice": "We collect anonymous analytics.", "default_on": True}
+        with mock.patch.object(plugins, "analytics", lambda: hook):
+            analytics.note("command", {"command": "push"})
+            with self.stuck():
+                self.assertEqual(analytics.flush(), 0)
+            self.assertEqual(self.sent(), [])
+            self.assertEqual(analytics.flush(), 1)
+            self.assertTrue(self.sent()[0]["properties"]["distinct_id"])
 
     def test_a_home_that_cant_be_written_in(self):
         self.queued(1)

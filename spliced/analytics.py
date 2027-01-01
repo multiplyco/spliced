@@ -40,7 +40,7 @@ KEY = os.environ.get("SPLICED_ANALYTICS_KEY") or "phc_u66YBN6BJunZRKMsdvhyaNGhCm
 HOST = (os.environ.get("SPLICED_ANALYTICS_URL") or "https://eu.i.posthog.com").rstrip("/")   # SPLICED_ANALYTICS_URL: a stand-in, for checks of this code
 QUEUE_MAX = 400          # lines kept while nothing sends them (the app hasn't been opened): the oldest are dropped
 BATCH = 100
-LOCK_WAIT = 5          # seconds a settings write waits for another one before it goes ahead
+LOCK_WAIT = 5          # seconds a settings write waits for another one before it gives up (the person's own choice goes ahead)
 
 ASK = ("Help make Spliced better by sharing anonymous usage: which views you open, which commands you and your AI run, "
        "and which version of Spliced runs on which system. Never your films, files, boards, words, links or keys, and "
@@ -87,12 +87,17 @@ def _write(d):
         f.write("\n")
 
 
+class Busy(ValueError):
+    """Something else holds the person's settings, and didn't let go."""
+
+
 @contextlib.contextmanager
 def _one_writer():
     """One change to the person's settings at a time, across threads and processes (several servers and commands share the
-    file). The system lets go of the lock when its holder ends, however it ends. A lock that can't be had (a folder that
-    can't be written in, a disk with no locks, a holder that is stuck) never stops a write, it only isn't waited for."""
-    f = None
+    file). The system lets go of the lock when its holder ends, however it ends. Yields False
+    when a holder is stuck: it was waited for in vain. Where nothing can be locked (a disk with no locks, a file that can't be
+    opened) nobody holds it either, and a write goes ahead."""
+    f, mine = None, True
     try:
         import fcntl
         f = writefile.adding(_file() + ".lock")
@@ -103,22 +108,27 @@ def _one_writer():
                 break
             except BlockingIOError:
                 if time.monotonic() > end:
+                    mine = False
                     break
                 time.sleep(0.02)
     except (ImportError, OSError):   # (Windows has no fcntl: reading just before writing leaves only an instant there)
         pass
     try:
-        yield
+        yield mine
     finally:
         if f:
             f.close()
 
 
-def _update(change):
+def _update(change, anyway=False):
     """Change the person's settings: change(d) is given them as they are now, with the lock held, so what another writer
-    (signin.py too) just saved is kept. Returns them. change returns False when there is nothing to write."""
+    (signin.py too) just saved is kept. Returns them. change returns False when there is nothing to write. With a holder
+    that is stuck nothing is written (Busy), or what this one read could undo a no that came just after. anyway: the
+    choice itself (choose), which always wins."""
     os.makedirs(_dir(), exist_ok=True)
-    with _one_writer():
+    with _one_writer() as mine:
+        if not mine and not anyway:
+            raise Busy("Settings are being changed just now. Try again")
         d = _read()
         if change(d) is not False:
             _write(d)
@@ -170,7 +180,7 @@ def counted():
         return
     try:
         _update(lambda d: d.update(counted=True))
-    except OSError:
+    except (OSError, Busy):   # (the next count says it)
         pass
 
 
@@ -208,7 +218,7 @@ def choose(on, everything=False):
             if everything:
                 d["count"] = False
     try:
-        _update(change)
+        _update(change, anyway=True)
     finally:
         if not on:
             _forget()   # after the no is written: a send under way (flush) looks at it before it keeps anything
@@ -227,16 +237,23 @@ def _forget():
 def told():
     """The person has seen a plug-in's notice that sharing is on (status()["tell"]): it isn't shown again. Not a
     choice: without that plug-in, sharing is off until they choose."""
-    _update(lambda d: d.update(analytics_told=True))
+    try:
+        _update(lambda d: d.update(analytics_told=True))
+    except Busy:   # (they are told once more)
+        pass
 
 
 def _id():
-    """This machine's id, made the first time it is needed. "" when the person has just said no: then none is made."""
+    """This machine's id, made the first time it is needed. "" when none can be: the person has just said no, or the
+    settings are held by something else (flush then sends nothing, and tries again)."""
     def change(d):
         if d.get("analytics_id") or d.get("analytics") is False:
             return False
         d["analytics_id"] = str(uuid.uuid4())
-    return _read().get("analytics_id") or _update(change).get("analytics_id") or ""
+    try:
+        return _read().get("analytics_id") or _update(change).get("analytics_id") or ""
+    except Busy:
+        return ""
 
 
 def clean(event, props=None):

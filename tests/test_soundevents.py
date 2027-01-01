@@ -71,6 +71,7 @@ class Asked(unittest.TestCase):
             with open(os.path.join(self.film, "sound_events.py"), "w") as f:
                 f.write(script)
         env = {**{k: v for k, v in os.environ.items() if not k.startswith("SPLICED_")}, "SPLICED_PROJECT": self.root, "ACME_KEY": "words", **more}
+        env["PYTHONDONTWRITEBYTECODE"] = "1"   # (two scripts of one length, written in the same second, would pass for one another)
         r = subprocess.run([*before, sys.executable, "-c", ASKS, support.TOOLS, self.film, lock, os.path.join(self.at, "rooms") if lock else ""],
                            env=env, cwd=self.root, capture_output=True, text=True, timeout=100)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

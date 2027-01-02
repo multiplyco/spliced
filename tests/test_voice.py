@@ -225,7 +225,8 @@ class VoiceByAgent(unittest.TestCase):
         sound = self.read("read.wav", ("say", 1.2))
         at = lambda n: os.path.join(os.path.dirname(sound), n)
         made = [sound]
-        for name, how in (("read.mp3", []), ("memo.m4a", []), ("read.aac", []), ("read.ogg", ["-ac", "2", "-c:a", "vorbis", "-strict", "-2"]), ("read.flac", []), ("read.aiff", [])):
+        for name, how in (("read.mp3", []), ("memo.m4a", []), ("read.aac", []), ("read.ogg", ["-ac", "2", "-c:a", "vorbis", "-strict", "-2"]), ("read.flac", []), ("read.aiff", []),
+                          ("studio.flac", ["-ar", "384000", "-ac", "8"])):
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sound, "-metadata", "title=ACME_WORDS", *how, at(name)], check=True)
             made.append(at(name))
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1.2", "-i", sound, "-metadata", "title=ACME_WORDS", "-shortest", at("phone.mp4")], check=True)
@@ -244,8 +245,8 @@ class VoiceByAgent(unittest.TestCase):
                 held = f.read()
             self.assertTrue(held.startswith(b"fLaC"))
             self.assertNotIn(b"ACME_WORDS", held)
-            kinds = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", raw], capture_output=True, text=True).stdout.split()
-            self.assertEqual(kinds, ["audio"])
+            kinds = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,sample_rate,channels", "-of", "csv=p=0", raw], capture_output=True, text=True).stdout.split()
+            self.assertEqual(kinds, ["audio,44100,1"], "however fine the recording, and however many channels it has")
         self.assertTrue(all(os.path.isfile(p) for p in made), "the person's own files are where they were")
 
     def test_fit_without_the_projects_script_changes_nothing(self):

@@ -376,7 +376,7 @@ def _sounds_in(files, at):
             try:
                 subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "quiet", "-protocol_whitelist", "file", "-format_whitelist", READERS, "-i", given, "-map", "0:a:0",
                                 "-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", "-t", str(LONGEST + 1),
-                                "-c:a", "flac", "-sample_fmt", "s16", out], check=True, timeout=300)
+                                "-ar", str(SR), "-ac", "1", "-c:a", "flac", "-sample_fmt", "s16", out], check=True, timeout=300)   # (what every step after this reads it as)
                 n = sf.info(out).duration
             except (subprocess.SubprocessError, sf.SoundFileError):
                 n = 0

@@ -275,10 +275,15 @@ SP.topItems = () => TOP.slice();
      buttons at the right end of the column's header while the tab is shown: the icon alone (label says it to a screen
      reader), or the label when there is no icon. title is its tooltip, on: true draws it pressed. They are asked again
      each time the tab is drawn; SP.film.openTab(id) draws it again.
+     when(film) -> false leaves the tab out beside that film (anything else shows it). Asked when a film is drawn and on
+     SP.film.tabs(), and it answers at once: a plug-in that has to ask its server says false, then calls SP.film.tabs()
+     when it knows (the tab then appears without opening, also with first). What the tab replaces is back while it is left out. Not asked on the empty film, where sketch decides.
+   SP.filmMarks({id, label, marks(film), open(id)}) -> {refresh(), show(id or null), remove()}
+     Moments on the film's tracks and spots on its picture: filmmarks.js, which says all of it.
    SP.filmFoldout({id, label, icon, title, render(box, film), stop(), after})
      A foldout on the rail at the left: an icon with a short label, and a panel beside the rail. after: the id of the
      foldout it follows ("words", "assets", "music", "profile", "notes", "versions"); with none, after "profile".
-   Both return the spec, or null with a sentence in the console (an id taken, or not lower case letters and dashes).
+   A tab and a foldout return the spec, or null with a sentence in the console (an id taken, or not lower case letters and dashes).
    SP.film: the film on screen, filled in by the screen (each function is safe to call with no film open):
      current()        {slug, title, engine, dir, profile, motion, duration, fps, render, scenes: [...]} or null.
                       A scene: {n, id, title, start, end, status, locked, building, refs, copy}
@@ -293,6 +298,7 @@ SP.topItems = () => TOP.slice();
      markSent(ids, film)  Promise: the notes are with an AI now (their pins turn hollow); null when nothing was marked (refused, an error, no answer). film: the slug they belong to
                       (each note's own film), for when the person may have left it; without it, the film on screen
      seek(t), play(), pause(), openTab(id), openFoldout(id), refresh()
+     tabs()           asks each tab's when again: one that has come or gone is drawn, and the tab being read stays as it is
    Events on document: "sp:film" (detail: current(), or null when the screen closes), "sp:film-notes" (detail:
    {slug, waiting, open}) when the notes change, "sp:film-scene" (detail: the scene) when the playhead enters another.
    Slots: "film.menu" fn(film) -> [{label, icon, title, run} | {sep: true}], items for the film's ⋯ menu;
@@ -346,7 +352,13 @@ SP.filmFoldout = (spec = {}) => {
   document.dispatchEvent(new CustomEvent("sp:film-places"));
   return f;
 };
-SP.filmTabs = () => FILM_TABS.slice();
+/* the tabs there are; with a film, those that are beside it (when) */
+const WHEN_TOLD = new Set();
+SP.filmTabs = (film) => FILM_TABS.filter((t) => {
+  if (!film || typeof t.when !== "function") return true;
+  try { return t.when(film) !== false; }
+  catch (e) { if (!WHEN_TOLD.has(t.id)) { WHEN_TOLD.add(t.id); console.error(`SP.filmTab: ${t.id}'s when failed, so its tab is shown:`, e); } return true; }
+});
 SP.filmFoldouts = () => FILM_FOLDS.slice();
 /* SP.sketch.save({title, brief}) -> Promise: the empty film's storyboard (a board), saved now if nothing has been put
    in it yet, so a plug-in's AI can write into it with `spliced board add`. Resolves with the board's name once the
@@ -364,7 +376,7 @@ SP.film = {
   statusOf: (slug) => STATUS[slug || ""]?.text || "",
   statusEntry: (slug) => STATUS[slug || ""] || null,   // ({text, at}; null when none was ever set)
   current: () => null, scene: () => null, time: () => 0, stamp: () => "", notes: () => [], notesPrompt: () => "",
-  markSent: async () => [], seek() {}, play() {}, pause() {}, openTab() {}, openFoldout() {}, refresh() {},
+  markSent: async () => [], seek() {}, play() {}, pause() {}, openTab() {}, openFoldout() {}, refresh() {}, tabs() {},
 };
 
 /* ---------- the person at the foot of the sidebar: whose app this is, and a menu (Settings, the theme, the keys,

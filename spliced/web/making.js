@@ -246,7 +246,7 @@ function tracks(info) {
       <div class="sk-lane sk-wordsrow"></div><div class="sk-lane sk-music"></div></div></div>`;
 }
 function side(info) {
-  const tabs = SP.filmTabs();
+  const film = about(info), tabs = SP.filmTabs(film);
   const own = { id: "ai", label: SP.Ai, title: `${SP.Ai} is making this film` };
   const list = [...tabs.filter((t) => t.first), ...(tabs.some((t) => t.replaces === "notes") ? [] : [own]), ...tabs.filter((t) => !t.first)];
   if (!list.some((t) => t.id === sideTab)) sideTab = list[0]?.id;
@@ -255,7 +255,7 @@ function side(info) {
   seg.querySelectorAll("button").forEach((b) => (b.onclick = () => { sideTab = b.dataset.t; side(info); }));
   if (tabStop) { try { tabStop(); } catch (e) { console.error(e); } tabStop = null; }
   const body = document.querySelector(".mk-screen .fv-side-body"); body.innerHTML = "";
-  const t = list.find((x) => x.id === sideTab), film = about(info);
+  const t = list.find((x) => x.id === sideTab);
   SP.filmTabActions(document.querySelector(".mk-screen .fv-side-head"), t, film);
   if (t?.render) { try { t.render(body, film); tabStop = t.stop || null; } catch (e) { console.error(e); body.innerHTML = `<div class="dim">${esc(t.label)} couldn't be shown: ${esc(e.message || e)}</div>`; } return; }
   body.innerHTML = `<p class="mk-aside">${esc(SP.Ai)} is making this film. Notes are left on the picture once there is one.</p>`;

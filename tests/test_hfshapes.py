@@ -208,7 +208,7 @@ class Command(unittest.TestCase):
         there, here = os.path.join(self.out, "elsewhere.png"), os.path.join(self.film, "assets", "shot.png")
         os.makedirs(os.path.dirname(here), exist_ok=True)
         with open(there, "wb") as f:
-            f.write(b"a picture")
+            f.write(b"\x89PNG\r\n\x1a\n a picture")
         os.symlink(there, here)
         for says, extra in ((True, {"STANDIN_LINKS_OUT": "no"}), (False, {})):
             r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "cli.py"), "--project", self.root, "film", "check", "tour", "--shapes"], capture_output=True, text=True,

@@ -142,7 +142,7 @@ class Shapes(unittest.TestCase):
         os.makedirs(shapes)
         out = os.path.join(self.out, "theirs.mp4")
         with open(out, "w") as f:
-            f.write("not the project's")
+            f.write("\0\0\0 ftypisom not the project's")
         os.symlink(out, os.path.join(shapes, "tour-v1-tall.mp4"))
         code, said = self.render("--shape", "tall,square")
         self.assertEqual((code, len(self.asked())), (1, 1), said)
@@ -151,7 +151,7 @@ class Shapes(unittest.TestCase):
         self.assertIn("1 of 2 shapes couldn't be rendered: tall. ", last)
         self.assertIn("leads outside this project", last)
         with open(out) as f:
-            self.assertEqual(f.read(), "not the project's")
+            self.assertEqual(f.read(), "\0\0\0 ftypisom not the project's")
         os.symlink(out, os.path.join(shapes, "tour-v1-portrait.json"))   # what is kept beside a video: known before the render, too
         code, said = self.render("--shape", "portrait")
         self.assertEqual((code, len(self.asked())), (1, 1), said)
@@ -217,7 +217,7 @@ class Shapes(unittest.TestCase):
         for link in (os.path.join(assets, "shot.png"), os.path.join(shared, "shot.png"), os.path.join(self.film, ".hidden")):
             there = os.path.join(self.out, "elsewhere.png")
             with open(there, "wb") as f:
-                f.write(b"a picture")
+                f.write(b"\x89PNG\r\n\x1a\n a picture")
             os.symlink(there, link)
             for args in ((), ("--shape", "square")):
                 code, said = self.render(*args, **hosted)

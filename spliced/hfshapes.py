@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 
+import filmlinks
 import hfcli
 import paths
 import writefile
@@ -51,15 +52,18 @@ def framed(text, old, new):
     return re.sub(r"\{[^{}]*\}", lambda m: pair(m, r"((?<![\w-])width:\s*)%d(px)", r"((?<![\w-])height:\s*)%d(px)"), text)
 
 
-def _bring(src, dst):
+def _bring(src, dst, home):
     """One file of the copy: the same file under another name where the disk allows it (a film's videos are large, and nothing here
     writes to one), else a copy. The pages are written anew."""
     with open(src, "rb"):   # by its own name first: where links may not lead out of a project, this is where one is refused
         pass
+    real = os.path.realpath(src)
+    if not filmlinks.usable(real, home):   # (asked of each file as it is taken: in the copy it is no link any more)
+        raise filmlinks.NotFilm(os.path.basename(src))
     try:
-        os.link(os.path.realpath(src), dst)
+        os.link(real, dst)
     except OSError:
-        shutil.copyfile(src, dst)
+        shutil.copyfile(real, dst)
     return dst
 
 
@@ -73,6 +77,7 @@ def _why(e, film_dir):
 
 def _copy(film_dir, to):
     paths.keep_in(film_dir)
+    filmlinks.look(film_dir)
     home = os.path.realpath(film_dir)
 
     def left(folder, names):
@@ -83,7 +88,7 @@ def _copy(film_dir, to):
             if n.startswith(".") or (n in LEFT and here == home) or round_ or not (os.path.isdir(p) or os.path.isfile(p)):
                 out.append(n)
         return out
-    shutil.copytree(film_dir, to, ignore=left, copy_function=_bring)
+    shutil.copytree(film_dir, to, ignore=left, copy_function=lambda src, dst: _bring(src, dst, home))
 
 
 def measure(film_dir, comps, pages, size, timeout=600, run=subprocess.run, shapes=None, lay=None, keep=None, show=None):

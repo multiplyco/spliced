@@ -194,6 +194,8 @@ spliced film render teaser --background                 # then: spliced film ren
 
 If the film's `film.json` changed since its code was written, Spliced writes the code first. A render is named and versioned like any other (`teaser-v3.mp4`, `teaser-v4-stat.mp4`) and keeps a note of what it covers, so the film lines it up with its scenes and `--fixes` closes the notes it fixes. A batch goes into a folder of its own, `renders/teaser-batch-1/`, one video per row and a `manifest.json` that says which row made which. When a row fails, the videos of the others are kept, and the render ends as failed and names the rows that made none, counted from 0 as the videos are named.
 
+A film's folder may hold links to files and folders you keep somewhere else. They can lead to pictures, video, sound, fonts, 3D models and web pages; a readme or a licence beside them is fine. If a link leads to anything else, `film render` and `film check` name it and start nothing.
+
 ## A film made as a cut
 
 Some films aren't code at all: scenes rendered in Blender, filmed, or generated. A cut is that kind of film. Each scene plays a **take**, a finished clip or a folder of numbered frames (`0001.png`, `0002.png`, ...), from where it starts in the take to where it ends. Every new version of a scene is another take, kept beside the others with what made it: the brief, the model, the tokens. The film plays whichever take you chose.

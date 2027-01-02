@@ -12,6 +12,7 @@ Still: under STILL_SHARE of the picture's pixels change (by more than NOISE) fro
 """
 import math, os, subprocess
 
+import reads
 import writefile
 
 FPS = 12
@@ -52,7 +53,7 @@ def times(start, end, n):
 def _looks(path, start, end, size, pixels):
     """The raw pictures of a stretch of video, FPS a second, `size` large: [bytes]. Raises when ffmpeg can't be run."""
     edge = min(EDGE, (end - start) / 4)
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start + edge:.3f}", "-t", f"{end - start - 2 * edge:.3f}", "-i", path, "-an",
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start + edge:.3f}", "-t", f"{end - start - 2 * edge:.3f}", *reads.only(path, reads.FILM), "-i", path, "-an",
                           "-vf", f"fps={FPS},scale={size[0]}:{size[1]}:flags=area,format={pixels}", "-f", "rawvideo", "-"], capture_output=True, timeout=120).stdout
     n = size[0] * size[1] * (3 if pixels == "rgb24" else 1)
     return [raw[i:i + n] for i in range(0, len(raw) - n + 1, n)]

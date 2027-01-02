@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import paths  # noqa: E402
 import film_plan as plan  # noqa: E402  (what film_start, film_write, film_plan, film_look and film_finish take)
+import reads  # noqa: E402
 import toolbox_state  # noqa: E402  (for the board operations' own description)
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -71,7 +72,7 @@ def text(ok, out):
 def image(path, limit=3_000_000):
     """A picture as MCP content, or None if it isn't there or is too big to send."""
     try:
-        if os.path.getsize(path) > limit:
+        if os.path.getsize(path) > limit or reads.holds(path) != "picture":
             return None
         with open(path, "rb") as f:
             return {"type": "image", "data": base64.b64encode(f.read()).decode(), "mimeType": "image/png" if path.lower().endswith(".png") else "image/jpeg"}

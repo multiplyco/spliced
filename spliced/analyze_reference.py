@@ -23,7 +23,7 @@ import datetime, json, os, re, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-import paths
+import paths, reads
 
 ROOT = paths.ROOT
 LIB = paths.REFS
@@ -31,7 +31,7 @@ LIB = paths.REFS
 
 def probe(video):
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                          "stream=width,height,r_frame_rate:format=duration", "-of", "json", video],
+                          "stream=width,height,r_frame_rate:format=duration", "-of", "json", *reads.only(video, reads.FILM), video],
                          capture_output=True, text=True, check=True).stdout
     j = json.loads(out); s = j["streams"][0]; n, d = s["r_frame_rate"].split("/")
     return {"width": s["width"], "height": s["height"], "fps": round(float(n) / float(d), 3),
@@ -41,7 +41,7 @@ def probe(video):
 def detect_cuts(video, threshold):
     """ffmpeg scene score on a downscaled decode. Catches hard cuts; misses slow morphs/dissolves (by design:
     those are transitions inside a scene and the breakdown describes them)."""
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", video, "-an", "-vf",
+    r = subprocess.run(["ffmpeg", "-hide_banner", *reads.only(video, reads.FILM), "-i", video, "-an", "-vf",
                         f"scale=320:-2,select='gt(scene,{threshold})',showinfo", "-f", "null", "-"],
                        capture_output=True, text=True)
     return [float(m) for m in re.findall(r"pts_time:([0-9.]+)", r.stderr)]
@@ -49,7 +49,7 @@ def detect_cuts(video, threshold):
 
 def gray_frames(video, fps=12, w=160):
     info = probe(video); h = int(round(info["height"] * w / info["width"] / 2) * 2)
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-an", "-vf", f"fps={fps},scale={w}:{h},format=gray",
+    raw = subprocess.run(["ffmpeg", "-v", "error", *reads.only(video, reads.FILM), "-i", video, "-an", "-vf", f"fps={fps},scale={w}:{h},format=gray",
                           "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
     a = np.frombuffer(raw, np.uint8).reshape(-1, h, w).astype(np.float32)
     return a, fps
@@ -63,7 +63,7 @@ def grab(video, t, width=640):
              ["-ss", f"{max(t - 0.1, 0):.3f}", "-i", video],      # a hair earlier
              ["-sseof", "-0.2", "-i", video]]                     # past the end
     for a in tries:
-        r = subprocess.run(["ffmpeg", "-v", "error", *a, *out], capture_output=True)
+        r = subprocess.run(["ffmpeg", "-v", "error", *reads.only(video, reads.FILM), *a, *out], capture_output=True)
         if r.stdout:
             return Image.open(BytesIO(r.stdout)).convert("RGB")
     raise RuntimeError(f"could not grab a frame at {t}s from {video}")
@@ -103,7 +103,7 @@ def audio(video, cuts):
     import librosa, tempfile
     with tempfile.TemporaryDirectory() as td:
         wav = os.path.join(td, "a.wav")
-        r = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vn", "-ac", "1", "-ar", "22050", wav], capture_output=True)
+        r = subprocess.run(["ffmpeg", "-v", "error", *reads.only(video, reads.FILM), "-i", video, "-vn", "-ac", "1", "-ar", "22050", wav], capture_output=True)
         if r.returncode or not os.path.exists(wav):
             return {"silent": True, "note": "no audio stream"}
         y, sr = librosa.load(wav, sr=22050, mono=True)
@@ -200,6 +200,8 @@ if __name__ == "__main__":
         said = paths.missing(program, "Finding a film's shots, tempo and palette")
         if said:
             sys.exit(said)
+    if len(a) > 1 and os.path.isfile(a[1]) and reads.holds(a[1]) != "film":
+        sys.exit(f"{os.path.basename(a[1])} isn't a film Spliced can read. Save it as an MP4 first, or give it another video file.")
     if a[0] == "strip":
         strip(*a[1:6])
     else:

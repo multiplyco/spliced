@@ -30,6 +30,7 @@ import colorsys, datetime as dt, html.parser, http.client, json, math, os, re, s
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosted
 import paths
+import reads
 import svgclean
 import webget
 
@@ -1026,7 +1027,7 @@ def coverage(png, n=6):
     if not shutil.which("ffmpeg"):
         return []
     try:
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-vf", "scale=96:-1:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-protocol_whitelist", "pipe", "-format_whitelist", reads.PICTURE, "-i", "pipe:0", "-vf", "scale=96:-1:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                              input=png, capture_output=True, timeout=30).stdout
     except (OSError, subprocess.SubprocessError):
         return []

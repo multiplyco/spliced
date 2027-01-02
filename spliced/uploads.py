@@ -24,6 +24,7 @@ import datetime as dt, json, os, re, secrets, shutil, subprocess, sys
 
 import paths
 import plugins
+import reads
 import trash
 import webget
 
@@ -98,7 +99,7 @@ def probe(path):
     """Width, height and (for clips and GIFs) duration, with ffprobe; best effort."""
     try:
         out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
-                              "stream=width,height,duration,nb_read_packets,r_frame_rate:format=duration", "-of", "json", path],
+                              "stream=width,height,duration,nb_read_packets,r_frame_rate:format=duration", "-of", "json", *reads.only(path, reads.FILM, reads.PICTURE), path],
                              capture_output=True, text=True, timeout=30).stdout
         j = json.loads(out or "{}")
         st = (j.get("streams") or [{}])[0]
@@ -183,7 +184,10 @@ def add_paths(files, by="person"):
 
 
 def add_path(path, **kw):
+    import person
     path = os.path.expanduser(path)
+    if reads.renamed(path) and not person.at_keyboard():
+        raise ValueError(f"{os.path.basename(path)} is a link to a file of another name and kind, so it wasn't added. Give the file itself, or ask the person to add it")
     return add_bytes(open(path, "rb").read(), os.path.basename(path), **kw)
 
 
@@ -288,7 +292,7 @@ def sheet(it):
             os.makedirs(CACHE, exist_ok=True)
             out = os.path.join(CACHE, f"{it['id']}.png")
             with paths.beside(out, ".png") as tmp:
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-frames:v", "1", tmp], capture_output=True)
+                subprocess.run(["ffmpeg", "-v", "error", "-y", *reads.only(path, reads.FILM, reads.PICTURE), "-i", path, "-frames:v", "1", tmp], capture_output=True)
                 paths.settle(tmp, out)
             return out if os.path.exists(out) else path
         return path
@@ -298,7 +302,7 @@ def sheet(it):
         dur = it.get("duration") or probe(path)[2] or 2
         fps = 6 / max(0.5, dur)
         with paths.beside(out, ".jpg") as tmp:
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", f"fps={fps:.4f},scale=640:-2,tile=3x2:padding=6:color=black",
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *reads.only(path, reads.FILM, reads.PICTURE), "-i", path, "-vf", f"fps={fps:.4f},scale=640:-2,tile=3x2:padding=6:color=black",
                             "-frames:v", "1", "-q:v", "4", tmp], capture_output=True)
             paths.settle(tmp, out)
     return out if os.path.exists(out) else path
@@ -308,7 +312,7 @@ def palette(it, n=6):
     """The dominant colours, as hex: k-means-free, by quantising a small frame (ffmpeg's palettegen)."""
     path = os.path.join(ROOT, it["file"])
     try:
-        out = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-frames:v", "1", "-vf",
+        out = subprocess.run(["ffmpeg", "-v", "error", *reads.only(path, reads.FILM, reads.PICTURE), "-i", path, "-frames:v", "1", "-vf",
                               f"scale=96:-1,palettegen=max_colors={n}:reserve_transparent=0:stats_mode=full", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                              capture_output=True, timeout=30).stdout
         cols = [out[i:i + 3] for i in range(0, len(out) - 2, 3)]
@@ -388,7 +392,10 @@ def main():
         srcs = [x for i, x in enumerate(a[1:], 1) if not x.startswith("--") and not a[i - 1].startswith("--")]
         kw = {"title": opt("--title") or "", "note": opt("--note") or "", "tags": (opt("--tags") or "").split(","), "by": "claude"}
         for s in srcs:
-            it = add_url(s, **kw) if re.match(r"https?://", s) else add_path(s, **kw)
+            try:
+                it = add_url(s, **kw) if re.match(r"https?://", s) else add_path(s, **kw)
+            except (OSError, ValueError) as e:
+                sys.exit(f"not added: {e}")
             print(f"uploads/{it['id']}  {it['file']}")
     elif a[0] == "edit":
         print(update(a[1], {k: opt(f"--{k}") for k in ("title", "note", "tags") if opt(f"--{k}") is not None}))

@@ -71,6 +71,7 @@ import hosted
 import paths
 import plugins
 import profiles
+import reads
 import writefile
 
 ROOT = paths.ROOT
@@ -159,7 +160,7 @@ def library():
 # ---------- renders ----------
 def probe_duration(path):
     try:
-        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", *reads.only(path, reads.FILM, reads.SOUND), path],
                              capture_output=True, text=True, timeout=20).stdout.strip()
         return float(out)
     except Exception:
@@ -2552,7 +2553,7 @@ def frame_jpg(path, t, w=320):
     out = os.path.join(CACHE, key + ".jpg")
     if not os.path.exists(out):
         with paths.beside(out, ".jpg") as tmp:   # its own: the same frame may be asked for several times at once
-            subprocess.run(["ffmpeg", "-v", "error", "-y", *(["-ss", f"{t:.3f}"] if t > 0 else []), "-i", path, "-frames:v", "1",
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *(["-ss", f"{t:.3f}"] if t > 0 else []), *reads.only(path, reads.FILM, reads.PICTURE), "-i", path, "-frames:v", "1",
                             "-vf", f"scale={w}:-2", "-q:v", "4", tmp], capture_output=True, timeout=30)
             if not paths.settle(tmp, out):
                 return None
@@ -3944,7 +3945,7 @@ def export_sizes(p):
 def video_size(path):
     """A video's (width, height), or None when it can't be read."""
     try:
-        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", path],
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", *reads.only(path, reads.FILM), path],
                            capture_output=True, text=True, timeout=30)
         w, h = r.stdout.strip().split(",")[:2]
         return int(w), int(h)

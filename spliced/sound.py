@@ -33,7 +33,7 @@ import numpy as np
 warnings.filterwarnings("ignore")
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
-import paths, starts  # noqa: E402
+import paths, reads, starts  # noqa: E402
 import film  # noqa: E402  (stdlib only at import time)
 
 ROOT = paths.ROOT
@@ -50,7 +50,7 @@ def rel(p):
 # ---------- audio io ----------
 def decode(path, sr=SR):
     """Mono float32 at sr, through ffmpeg (mp3, wav, mp4 all fine). None if the file has no audio."""
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+    r = subprocess.run(["ffmpeg", "-v", "error", *reads.only(path, reads.SOUND, reads.FILM), "-i", path, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
                        capture_output=True)
     if r.returncode or not r.stdout:
         return None
@@ -58,7 +58,7 @@ def decode(path, sr=SR):
 
 
 def has_audio(path):
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", path],
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", *reads.only(path, reads.SOUND, reads.FILM), path],
                        capture_output=True, text=True)
     return bool(r.stdout.strip())
 
@@ -336,7 +336,7 @@ def analyze_mix(path, out, dur, want_sep, notes):
         wav = os.path.join(out, "mix-44k.wav")
         if not os.path.exists(wav):
             with paths.beside(wav, ".wav") as tmp:
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vn", "-ac", "2", "-ar", "44100", tmp], check=True)
+                subprocess.run(["ffmpeg", "-v", "error", "-y", *reads.only(path, reads.SOUND, reads.FILM), "-i", path, "-vn", "-ac", "2", "-ar", "44100", tmp], check=True)
                 paths.settle(tmp, wav)
         try:
             sep = separate(wav, os.path.join(out, "stems"))

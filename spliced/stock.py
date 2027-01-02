@@ -23,6 +23,7 @@ can still carry rights of their own: check before a person or a trademark is the
 import datetime, json, os, re, sys, urllib.parse, urllib.request
 
 import paths
+import reads
 import webget
 
 ROOT = paths.ROOT
@@ -286,13 +287,13 @@ def shrink(path, limit_mb=40):
         return
     import subprocess
     try:  # long clips (a 4-minute NASA feature) get a bitrate cap so the file lands under ~85 MB
-        dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+        dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", *reads.only(path, reads.FILM), path],
                                    capture_output=True, text=True).stdout.strip())
     except ValueError:
         dur = 0
     cap = int(min(12e6, 85e6 * 8 / dur - 200e3)) if dur else int(12e6)
     with paths.beside(path, ".small.mp4") as tmp:
-        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-crf", "21",
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", *reads.only(path, reads.FILM), "-i", path, "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-crf", "21",
                             "-maxrate", str(max(cap, 1_000_000)), "-bufsize", str(2 * max(cap, 1_000_000)),
                             "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmp],
                            capture_output=True, text=True)

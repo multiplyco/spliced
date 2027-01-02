@@ -311,6 +311,8 @@ spliced profile learn acme "never bounce the logo"
 spliced profile default none                     # briefs start in no profile
 ```
 
+Your AI can draft from files that are in the project. For a brand book somewhere else, put it in the project, drop it on **Profiles** in the app, or run `spliced profile draft` yourself in a terminal.
+
 A profile is a folder in the project, `profiles/<name>/`: `profile.json`, its own motion in `motion.json` if it has one, its words in `PROFILE.md`, what it was drafted from in `sources/`, and those sources digested in `digest/`. Commit them like the rest of the project. Your AI reaches the same through the `profile` tool over [MCP](mcp.md).
 
 ## Git worktrees

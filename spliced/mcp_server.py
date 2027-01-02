@@ -735,7 +735,7 @@ TOOLS = [
         "workspace": {"type": "string", "description": "bring: the workspace (git worktree) to bring it from, by name or branch"},
         "replace": {"type": "boolean", "description": "bring: replace this workspace's profile of the same name"},
         "fetch": {"type": "boolean", "description": "digest: also download the image URLs the sources list, once each (goes online)"},
-        "sources": {"type": "array", "items": STR, "description": "draft: files in the project, or websites (acme.com, https://acme.com/about)"},
+        "sources": {"type": "array", "items": STR, "description": "draft: files in the project, or websites (acme.com, https://acme.com/about). For a file from elsewhere, ask the person to put it in the project or drop it on Profiles in the app"},
         "about": {"type": "string"}, "palette": {"type": "string", "description": "set: \"#hex name, #hex name\""},
         "font": {"type": "string", "description": "set: the headline typeface"}, "font_source": {"type": "string", "enum": ["local", "google"]},
         "text_font": {"type": "string", "description": "set: the text typeface"}, "text_font_source": {"type": "string", "enum": ["local", "google"]},

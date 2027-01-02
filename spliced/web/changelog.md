@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Spliced is stricter about where files come from
+2027-01-02
+*When your AI drafts a profile, it uses files that are in the project.*
+
+For a brand book somewhere else, put it in the project or drop it on **Profiles**. You can still give any file yourself, with `spliced profile draft` in a terminal. A folder you add to the Library brings in only what is really in it, and only files that open as a picture or a video.
+
 ## Spliced is stricter about the files it accepts
 2027-01-02
 *A read for a voice-over has to be a sound file, and only its sound is kept.*

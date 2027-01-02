@@ -641,8 +641,10 @@ def dip(S, scored=False):
             over = max(n[0] for n in need) - DEEPEST
             if over > 0.05:
                 lower = max(0.01, int(_gain(m) * 10 ** (-over / 20) * 100) / 100)   # (rounded down, so that it is enough)
-                loud.append(f"{m.get('id')}: still {over:.1f} dB too loud under the words when it is dipped by {DEEPEST:g} dB, the most Spliced dips it. Lower its `gain` in sound.json from {_gain(m):g} to {lower:g}"
-                          + (", and give `music` in cues.json the same `gain`, which the next `soundkit score` uses" if scored and m.get("id") == "music" else ""))
+                fix = "Turn the music down some other way: its `gain` is as low as it goes" if lower >= _gain(m) else (
+                    f"Lower its `gain` in sound.json from {_gain(m):g} to {lower:g}"
+                    + (", and give `music` in cues.json the same `gain`, which the next `soundkit score` uses" if scored and m.get("id") == "music" else ""))
+                loud.append(f"{m.get('id')}: still {over:.1f} dB too loud under the words when it is dipped by {DEEPEST:g} dB, the most Spliced dips it. {fix}")
     return loud
 
 

@@ -136,6 +136,11 @@ class Fit(unittest.TestCase):
         said = re.search(r"`gain` in sound\.json from 20 to ([\d.]+)", out)
         self.put("sound.json", {"tracks": [{**loud, "gain": float(said[1])}]})
         self.assertNotIn("too loud", self.cli("voice", "fit", "demo"), "what it says to do is enough")
+        quiet = {**next(t for t in self.tracks().values() if t["lane"] == "voice"), "gain": 0.001}
+        self.put("sound.json", {"tracks": [{**loud, "gain": 0.01}, quiet]})
+        out = self.cli("voice", "fit", "demo")
+        self.assertIn("Turn the music down some other way: its `gain` is as low as it goes", out)
+        self.assertNotIn("Lower its `gain`", out)
         theirs = {"db": -6, "attack": 1, "release": 1, "phrases": [[0, 1]]}
         self.put("sound.json", {"tracks": [{**loud, "duck": theirs}]})
         self.cli("voice", "fit", "demo")

@@ -201,7 +201,7 @@ if __name__ == "__main__":
         if said:
             sys.exit(said)
     if len(a) > 1 and os.path.isfile(a[1]) and reads.holds(a[1]) != "film":
-        sys.exit(f"{os.path.basename(a[1])} isn't a film Spliced can read. Give it a video file, such as an MP4, MOV or WebM.")
+        sys.exit(f"{os.path.basename(a[1])} isn't a film Spliced can read. Save it as an MP4 first, or give it another video file.")
     if a[0] == "strip":
         strip(*a[1:6])
     else:

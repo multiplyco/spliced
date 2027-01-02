@@ -114,7 +114,7 @@ def worker_pid():
         return None
 
 
-def new_job(src, slug=None, breakdown=True, source=None):
+def new_job(src, slug=None, breakdown=True, source=None, real=None):
     src = src.strip()
     for j in jobs():  # the same link already waiting or running: don't queue it twice
         if j["src"] == src and j["status"] in ("queued", "running", "waiting"):
@@ -124,6 +124,8 @@ def new_job(src, slug=None, breakdown=True, source=None):
          "log": [], "film": None, "title": "", "error": "", "pid": None}
     if source:
         j["from"] = source   # where a file came from, for the library's list of films
+    if real and real != src:
+        j["real"] = real   # (a link the person picked: the file it led to then)
     if not breakdown:
         j["steps"]["breakdown"]["status"] = "skipped"
     save(j)
@@ -160,12 +162,11 @@ def allowed(srcs=(), folder=False):
 
 
 def add(srcs, slug=None, breakdown=True, theirs=False):
-    """Queue links and films. theirs: the person chose them, so a link of theirs in the project is followed here; what an AI asks for is
-    looked at where it is brought in (add_reference.local)."""
+    """Queue links and films. theirs: the person chose them, so a link of theirs in the project that leads out is queued with the
+    file it leads to now. What each holds is looked at where it is brought in, whoever asked (add_reference.local)."""
     allowed([s for s in srcs if s.strip()])
-    if theirs:
-        srcs = [os.path.realpath(s.strip()) if s.strip().startswith(os.path.join(ROOT, "")) and os.path.isfile(s.strip()) else s for s in srcs]
-    out = [new_job(s, slug if len(srcs) == 1 else None, breakdown) for s in srcs if s.strip()]
+    leads = lambda s: os.path.realpath(s) if theirs and s.startswith(os.path.join(ROOT, "")) and os.path.isfile(s) else None
+    out = [new_job(s, slug if len(srcs) == 1 else None, breakdown, real=leads(s.strip())) for s in srcs if s.strip()]
     ensure_worker()
     return [load(j["id"]) or j for j in out]   # (as they are now: with no uv here they have failed already)
 
@@ -773,6 +774,8 @@ def work(j):
             cmd += ["--slug", j["slug"]]
         if j.get("from"):
             cmd += ["--source", j["from"]]
+        if j.get("real"):
+            cmd += ["--real", j["real"]]
         out = run(j, cmd, "download")
         m = re.search(r"registered:\s*([a-z0-9-]+)", out)
         r = row_for(src)

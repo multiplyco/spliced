@@ -61,11 +61,17 @@ class AFilm(Project):
             self.refused(path, "outside this project")
         code, said = self.add(os.path.join(away, "theirs.mp4"), "--slug", "theirs")   # (named where it is)
         self.assertEqual(code, 0, said)
-        # what the person picks in the app is queued by where it really is, as their own click: then it comes in like any other
-        ask = "import json, sys, importer\nimporter.ensure_worker = lambda: None\nprint(json.dumps([importer.add([sys.argv[1]], theirs=t)[0]['src'] for t in (True, False)]))"
+        # what the person picks in the app is queued with where it really is, and written down as they picked it
+        ask = "import json, sys, importer\nimporter.ensure_worker = lambda: None\nout = []\nfor t in (False, True):\n    j = importer.add([sys.argv[1]], theirs=t)[0]\n    out.append(j.get('real'))\n    importer.os.remove(importer.path(j['id']))\nprint(json.dumps(out))"
         code, said = self.run_it("-c", ask, self.at("out.mp4"))
         self.assertEqual(code, 0, said)
-        self.assertEqual(json.loads(said.splitlines()[-1]), [os.path.realpath(os.path.join(away, "theirs.mp4")), self.at("out.mp4")])
+        self.assertEqual(json.loads(said.splitlines()[-1]), [None, os.path.realpath(os.path.join(away, "theirs.mp4"))])
+        code, said = self.add(self.at("out.mp4"), "--slug", "picked", "--real", os.path.realpath(os.path.join(away, "theirs.mp4")))
+        self.assertEqual(code, 0, said)
+        self.assertIn("picked\tout.mp4\t", self.listed())
+        os.remove(self.at("out.mp4"))   # (it leads somewhere else by the time the job runs)
+        self.link("out.mp4", shutil.copyfile(self.film, os.path.join(away, "another.mp4")))
+        self.assertEqual(self.add(self.at("out.mp4"), "--slug", "again", "--real", os.path.join(away, "theirs.mp4"))[0], 1)
 
     def test_a_real_film_comes_in_by_itself_or_by_a_link_in_the_project(self):
         new = shutil.copyfile(self.film, self.at("new.mp4"))   # (one the library hasn't got)
@@ -183,7 +189,8 @@ class Told(Project):
             return reads.holds(self.at("x"))
         for raw, is_ in ((b"\0\0\0 ftypisom", "film"), (b"\0\0\0 ftypavif", "picture"), (b"\x1aE\xdf\xa3", "film"), (b"RIFF\0\0\0\0AVI ", "film"), (b"RIFF\0\0\0\0WAVE", "sound"),
                          (b"RIFF\0\0\0\0WEBP", "picture"), (b"GIF89a", "film"), (b"\xff\xd8\xff\xe0", "picture"), (b"\xff\xfb\x90", "sound"), (b"ID3\4", "sound"), (b"OggS", "sound"),
-                         ((b"G" + b"\0" * 187) * 3, "film"), (b"<?xml version='1.0'?>\n<svg xmlns='x'>", "drawing"), (WORDS.encode(), None), (b"<html>", None), (b"", None)):
+                         ((b"G" + b"\0" * 187) * 3, "film"), ((b"\0" * 4 + b"G" + b"\0" * 187) * 3, "film"), (b"\x1f\x07\0\x3f", "film"), (b"\x0b\x77", "sound"), (b"#!AMR\n", "sound"),
+                         (b".snd", "sound"), (b"wvpk", "sound"), (b"<?xml version='1.0'?>\n<svg xmlns='x'>", "drawing"), (WORDS.encode(), None), (b"<html>", None), (b"", None)):
             self.assertEqual(kind(raw), is_, raw[:20])
         self.assertEqual(reads.holds(self.film), "film")
         self.assertIsNone(reads.holds(self.at("nowhere")))
@@ -220,11 +227,23 @@ class Frames(Project):
         self.assertEqual((code, said.split()), (0, ["yes"] * 3 + ["no"] * 3), said)
 
     def test_every_kind_a_film_comes_in(self):
-        for name, how in (("a.mp4", []), ("a.mov", []), ("a.mkv", []), ("a.avi", []), ("a.ts", []), ("a.mpg", ["-r", "25"]), ("a.gif", ["-pix_fmt", "rgb8"])):
+        for name, how in (("a.mp4", []), ("a.mov", []), ("a.mkv", []), ("a.avi", []), ("a.ts", []), ("a.m2ts", ["-f", "mpegts", "-mpegts_m2ts_mode", "1"]), ("a.mpg", ["-r", "25"]), ("a.gif", ["-pix_fmt", "rgb8"])):
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=12:d=1", *(how or ["-pix_fmt", "yuv420p"]), self.at(name)], check=True)
             self.assertEqual(reads.holds(self.at(name)), "film", name)
             r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width", "-of", "csv=p=0", *reads.only(self.at(name), reads.FILM), self.at(name)], capture_output=True, text=True)
             self.assertIn("160", r.stdout, (name, r.stderr))
+        dv = self.at("a.dv")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=720x576:r=25:d=1", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "1", "-pix_fmt", "yuv420p", "-f", "dv", dv], check=True)
+        self.assertEqual(reads.holds(dv), "film")
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width", "-of", "csv=p=0", *reads.only(dv, reads.FILM), dv], capture_output=True, text=True)
+        self.assertIn("720", r.stdout, r.stderr)
+
+    def test_every_kind_a_sound_comes_in(self):
+        for name in ("a.wav", "a.flac", "a.aiff", "a.ac3", "a.eac3", "a.au", "a.wv", "a.m4a"):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=r=48000:d=1", self.at(name)], check=True)
+            self.assertIn(reads.holds(self.at(name)), ("sound", "film"), name)
+            r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=sample_rate", "-of", "csv=p=0", *reads.only(self.at(name), reads.SOUND), self.at(name)], capture_output=True, text=True)
+            self.assertIn("48000", r.stdout, (name, r.stderr))
 
     @unittest.skipUnless(shutil.which("uv"), "needs uv")
     def test_analyze_reads_a_film_and_nothing_else(self):

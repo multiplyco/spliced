@@ -356,7 +356,7 @@ LARGEST, LONGEST = 300_000_000, 30 * 60   # bytes, and seconds: more than any li
 
 def _no_sound(f):
     sys.exit(f"{os.path.basename(f)} isn't a sound file, so nothing was filed. Give the read itself as a sound file (MP3, WAV, M4A, OGG, FLAC or AIFF): "
-             "the one the voice service made, or a recording.")
+             "the one the voice service made, or a recording, saved as a WAV if it is another kind.")
 
 
 def _too_big(f):

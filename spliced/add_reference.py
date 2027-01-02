@@ -172,22 +172,23 @@ def links_only(srcs):
         sys.exit(f"Spliced: {no[1]['error']}.")
 
 
-def local(src):
+def local(src, real_path=None):
     """A film on this machine, looked at before anything is written down or started, whoever asks and however (a command, the tool, a job
     that waited): it has to hold a film, a link by what it leads to. In the project, a link of the person's own that leads out is theirs to
-    use; an AI is given only what is in there (the folder films are kept in may be a linked one)."""
+    use; an AI is given only what is in there (the folder films are kept in may be a linked one),
+    or is named by where it really is: `real_path`, which a job the person queued in the app carries beside the link they picked."""
     path = os.path.abspath(src)
     if not os.path.exists(path):
         sys.exit(f"no such file: {src}")
     real, within = os.path.realpath(path), lambda p, *tops: any(p.startswith(os.path.join(os.path.realpath(t), "")) for t in tops)
-    if (path.startswith(os.path.join(ROOT, "")) or within(os.path.join(os.path.realpath(os.path.dirname(path)), "x"), ROOT)) and not within(real, ROOT, REF) and not person.at_keyboard():
+    if (path.startswith(os.path.join(ROOT, "")) or within(os.path.join(os.path.realpath(os.path.dirname(path)), "x"), ROOT)) and not within(real, ROOT, REF) and real != real_path and not person.at_keyboard():
         sys.exit(f"{os.path.basename(src)} is a link to something outside this project, so nothing was added. Ask the person to add that film themselves, or to put it in the project.")
     if reads.holds(real) != "film":
-        sys.exit(f"{os.path.basename(src)} isn't a film Spliced can read, so nothing was added. Give it a video file, such as an MP4, MOV or WebM.")
+        sys.exit(f"{os.path.basename(src)} isn't a film Spliced can read, so nothing was added. Save it as an MP4 first, or give it another video file.")
     return path
 
 
-def add(src, slug=None, analyze=True, said_source=None):
+def add(src, slug=None, analyze=True, said_source=None, real_path=None):
     links_only([src])
     if re.match(r"https?://", src.strip()):
         src = src.strip()
@@ -195,7 +196,7 @@ def add(src, slug=None, analyze=True, said_source=None):
         source = meta.get("webpage_url", src).replace("https://", "").replace("www.", "")
         guess = kebab(f"{meta.get('uploader') or ''} {meta.get('title') or ''}")
     else:
-        path = local(src)
+        path = local(src, real_path)
         name = os.path.splitext(os.path.basename(path))[0]
         guess = kebab(re.sub(r"\[[^\]]*\]$", "", name))
         m = re.search(r"\[([^\]]+)\]$", name)  # yt-dlp names files "<title> [<id>]"
@@ -310,9 +311,10 @@ if __name__ == "__main__":
     else:
         slug = a[a.index("--slug") + 1] if "--slug" in a else None
         said = a[a.index("--source") + 1] if "--source" in a else None
-        srcs = [x for i, x in enumerate(a[1:], 1) if not x.startswith("--") and a[i - 1] not in ("--slug", "--source")]
-        if (slug or said) and len(srcs) > 1:
+        real = a[a.index("--real") + 1] if "--real" in a else None   # (from a job: where the link the person picked led)
+        srcs = [x for i, x in enumerate(a[1:], 1) if not x.startswith("--") and a[i - 1] not in ("--slug", "--source", "--real")]
+        if (slug or said or real) and len(srcs) > 1:
             sys.exit("--slug and --source work with one source at a time")
         links_only(srcs)   # (all of them, before the first is brought in)
         for s in srcs:
-            add(s, slug, "--no-analyze" not in a, said)
+            add(s, slug, "--no-analyze" not in a, said, real)

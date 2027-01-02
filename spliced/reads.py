@@ -3,13 +3,14 @@ place that hands them a file says which kinds it is for: `*reads.only(path, ...)
 for who wants to say no before anything is started. Standard library only."""
 import os, re
 
-FILM = "mov,matroska,avi,mpeg,mpegts,flv,asf,ogg,mxf,gif"   # (ffmpeg's names for them. None of these opens another file)
-SOUND = "mp3,wav,w64,aac,ogg,flac,aiff,mov,matroska,caf"
+FILM = "mov,matroska,avi,mpeg,mpegts,flv,asf,ogg,mxf,dv,gif"   # (ffmpeg's names for them. None of these opens another file)
+SOUND = "mp3,wav,w64,aac,ogg,flac,aiff,mov,matroska,caf,ac3,eac3,amr,au,wv"
 PICTURE = "png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe,exr_pipe,svg_pipe,apng"
 
 PICTURES = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"II*\0", b"MM\0*", b"\x76\x2f\x31\x01")
-FILMS = (b"\x1aE\xdf\xa3", b"\x30\x26\xb2\x75", b"\0\0\x01\xba", b"\x06\x0e\x2b\x34", b"FLV\x01", b"GIF87a", b"GIF89a")   # WebM, WMV, MPEG, MXF, Flash, GIF
-SOUNDS = (b"OggS", b"fLaC", b"caff", b"ID3", b"riff")
+FILMS = (b"\x1aE\xdf\xa3", b"\x30\x26\xb2\x75", b"\0\0\x01\xba", b"\x06\x0e\x2b\x34", b"FLV\x01", b"GIF87a", b"GIF89a",
+         b"\x1f\x07\x00\x3f", b"\x1f\x07\x00\xbf")   # WebM, WMV, MPEG, MXF, Flash, GIF, DV
+SOUNDS = (b"OggS", b"fLaC", b"caff", b"ID3", b"riff", b"\x0b\x77", b"\x77\x0b", b"#!AMR", b".snd", b"wvpk")
 
 
 def holds(path):
@@ -28,7 +29,8 @@ def holds(path):
         return "film"
     if head.startswith(FILMS) or head[4:8] in (b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot", b"uuid") or four == b"RIFF" and kind == b"AVI ":
         return "film"
-    if any(len(head) > at + 376 and head[at] == head[at + 188] == head[at + 376] == 0x47 for at in (0, 4)):   # (a stream from a camera)
+    if any(len(head) > at + 2 * step and head[at] == head[at + step] == head[at + 2 * step] == 0x47 for at, step in ((0, 188), (4, 192))):
+        # (a stream: .ts, and a camera's .mts, whose packets have four bytes more in front)
         return "film"
     if head.startswith(SOUNDS) or four in (b"RIFF", b"RF64") and kind == b"WAVE" or four == b"FORM" and kind in (b"AIFF", b"AIFC") \
             or len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0:

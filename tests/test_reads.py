@@ -71,7 +71,9 @@ class AFilm(Project):
         self.assertIn("picked\tout.mp4\t", self.listed())
         os.remove(self.at("out.mp4"))   # (it leads somewhere else by the time the job runs)
         self.link("out.mp4", shutil.copyfile(self.film, os.path.join(away, "another.mp4")))
-        self.assertEqual(self.add(self.at("out.mp4"), "--slug", "again", "--real", os.path.join(away, "theirs.mp4"))[0], 1)
+        code, said = self.add(self.at("out.mp4"), "--slug", "again", "--real", os.path.realpath(os.path.join(away, "theirs.mp4")))
+        self.assertEqual(code, 1, said)
+        self.assertIn("leads somewhere else since you picked it", said)
 
     def test_a_real_film_comes_in_by_itself_or_by_a_link_in_the_project(self):
         new = shutil.copyfile(self.film, self.at("new.mp4"))   # (one the library hasn't got)

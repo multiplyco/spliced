@@ -174,14 +174,18 @@ def links_only(srcs):
 
 def local(src, real_path=None):
     """A film on this machine, looked at before anything is written down or started, whoever asks and however (a command, the tool, a job
-    that waited): it has to hold a film, a link by what it leads to. In the project, a link of the person's own that leads out is theirs to
-    use; an AI is given only what is in there (the folder films are kept in may be a linked one),
-    or is named by where it really is: `real_path`, which a job the person queued in the app carries beside the link they picked."""
+    that waited): it has to hold a film, a link by what it leads to. A film outside the project may be named by its own path, whoever
+    asks. A link in the project that leads out is followed for the person at their own terminal, or when it still leads to `real_path`, which a
+    job queued in the app carries beside the link that was picked. (The folder films are kept in may itself be a linked one.)"""
     path = os.path.abspath(src)
     if not os.path.exists(path):
         sys.exit(f"no such file: {src}")
     real, within = os.path.realpath(path), lambda p, *tops: any(p.startswith(os.path.join(os.path.realpath(t), "")) for t in tops)
+    # real_path is what a job says, not proof of who asked: enough while a film outside may be named directly. If that is ever narrowed, tie it
+    # to the person's click in the same change (person.clicked, kept where only the app writes).
     if (path.startswith(os.path.join(ROOT, "")) or within(os.path.join(os.path.realpath(os.path.dirname(path)), "x"), ROOT)) and not within(real, ROOT, REF) and real != real_path and not person.at_keyboard():
+        if real_path:
+            sys.exit(f"{os.path.basename(src)} is a link that leads somewhere else since you picked it, so nothing was added. Pick the film again.")
         sys.exit(f"{os.path.basename(src)} is a link to something outside this project, so nothing was added. Ask the person to add that film themselves, or to put it in the project.")
     if reads.holds(real) != "film":
         sys.exit(f"{os.path.basename(src)} isn't a film Spliced can read, so nothing was added. Save it as an MP4 first, or give it another video file.")

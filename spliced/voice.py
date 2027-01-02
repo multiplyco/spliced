@@ -36,7 +36,7 @@ itself: `record --agent` lists the lines, your AI (or you) makes one audio file 
 `file <slug> <line> <audio> --plain [--source <where it came from>]` levels it and files it as a take. A film needs no
 voice at all: with no "voice" set, its words are the ones on screen.
 """
-import json, os, re, shutil, subprocess, sys, tempfile
+import contextlib, json, os, re, shutil, subprocess, sys, tempfile
 
 KEY_HELP = """`record` reads through ElevenLabs with ELEVENLABS_API_KEY in the project's .env; without a key, `record --agent` hands
 the same prompts to your AI's ElevenLabs connector"""   # (what the help above leaves out when own keys are off: apikeys.own)
@@ -364,22 +364,27 @@ def _too_big(f):
     sys.exit(f"{os.path.basename(f)} is too big for a line's read, so nothing was filed: under {LARGEST // 1_000_000} MB and {LONGEST // 60} minutes, please.")
 
 
-def _sound_in(f, room, k):
-    """The sound of the file `f`, and nothing else it holds (no tags, no picture), as a new FLAC in `room`. What can't be read as sound ends here."""
-    copy, out = os.path.join(room, f"{k}.given"), os.path.join(room, f"{k}.flac")
-    with open(f, "rb") as a, open(copy, "wb") as b: shutil.copyfileobj(a, b)
-    try:
-        subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "quiet", "-protocol_whitelist", "file", "-format_whitelist", READERS, "-i", copy, "-map", "0:a:0",
-                        "-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", "-t", str(LONGEST + 1),
-                        "-c:a", "flac", "-sample_fmt", "s16", out], check=True, timeout=300)
-        n = sf.info(out).duration
-    except (subprocess.SubprocessError, sf.SoundFileError):
-        n = 0
-    finally:
-        os.remove(copy)
-    if not n: _no_sound(f)
-    if n > LONGEST: _too_big(f)
-    return out
+@contextlib.contextmanager
+def _sounds_in(files, at):
+    """The sound of each of the files, and nothing else they hold (no tags, no picture), as new FLACs in a room of their own, gone when the
+    block ends. `at`: where they are headed. What can't be read as sound ends here, before anything comes into the project."""
+    with paths.room(at) as room:
+        sounds = []
+        for k, f in enumerate(files):
+            given, out = os.path.join(room, f"{k}.given"), os.path.join(room, f"{k}.flac")
+            shutil.copyfile(f, given)
+            try:
+                subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "quiet", "-protocol_whitelist", "file", "-format_whitelist", READERS, "-i", given, "-map", "0:a:0",
+                                "-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", "-t", str(LONGEST + 1),
+                                "-c:a", "flac", "-sample_fmt", "s16", out], check=True, timeout=300)
+                n = sf.info(out).duration
+            except (subprocess.SubprocessError, sf.SoundFileError):
+                n = 0
+            os.remove(given)
+            if not n: _no_sound(f)
+            if n > LONGEST: _too_big(f)
+            sounds.append(out)
+        yield sounds
 
 
 def file_reads(slug, line_id, files, direction=None, plain=False, source=None):
@@ -397,8 +402,7 @@ def file_reads(slug, line_id, files, direction=None, plain=False, source=None):
         if os.path.getsize(f) > LARGEST: _too_big(f)
     no = paths.missing("ffmpeg", "Filing a read")
     if no: sys.exit(no)
-    with paths.room(tp) as room:
-        sounds = [_sound_in(f, room, k) for k, f in enumerate(files)]
+    with _sounds_in(files, tp) as sounds:
         folder = os.path.join(PUB, "films", slug, "audio", "vo", x["id"]); os.makedirs(folder, exist_ok=True)
         n0 = _next_take(slug, x); new = []
         print(f"{x['id']}: {x['script']}")

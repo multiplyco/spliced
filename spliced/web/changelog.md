@@ -49,7 +49,7 @@ Collections: gather scenes into mood boards
 2027-01-02
 *A read for a voice-over has to be a sound file, and only its sound is kept.*
 
-MP3, WAV, M4A, OGG, FLAC and AIFF all work, and so does the sound of a video. If you or your AI give `spliced voice file` something else, or a file over 300 MB or 30 minutes, Spliced says so and files nothing.
+More kinds of recording work too: an M4A, such as a phone's voice memo, an AAC, or the sound of a video, beside MP3, WAV, OGG, FLAC and AIFF. If you or your AI give `spliced voice file` something else, or a file over 300 MB or 30 minutes, Spliced says so and files nothing.
 
 ## Turning usage off stops sending at once
 2027-01-01

@@ -42,6 +42,7 @@ if "--job" in sys.argv:
     for x in uploads.items()[before:]: uploads.remove(x["id"])
     j = importer.add_folder(folder.resolve(stuff), reading=True)
     importer.work(j)
+    out["brought"] = (importer.load(j["id"]) or j).get("brought")
     out["jobs"] = [{k: x.get(k) for k in ("type", "status", "slug", "from", "activity", "breakdown")} | {"src": os.path.basename(x["src"])} for x in importer.jobs()]
     other = os.path.join(os.path.dirname(stuff), "Other refs")                        # another folder, another film of the same name, while the first still waits:
     j2 = importer.add_folder(folder.resolve(other), reading=False); importer.work(j2)   # it must not ask for the name the first one holds
@@ -97,23 +98,35 @@ class Pictures(unittest.TestCase):
         self.assertEqual(d["second_summary"], "Nothing new to bring in; 3 were already in the library")
         self.assertEqual(sorted(os.listdir(os.path.join(stuff, "posters"))), ["Lime script.png", "dark-stage.png"], "the person's own folder is as it was")
 
-    def test_a_link_is_what_it_leads_to(self):
+    def test_what_is_elsewhere_or_is_no_picture_stays_out_also_through_the_queue(self):
         stuff = a_folder(self)
         away = os.path.dirname(stuff)
+        os.mkdir(os.path.join(away, "Other refs"))
         png(os.path.join(away, "away.png"), (9, 90, 9))
-        png(os.path.join(away, ".away.png"), (90, 9, 9))
-        with open(os.path.join(away, "words.txt"), "w") as f:
-            f.write("words")
-        for name, to in (("good.png", "away.png"), ("words.png", "words.txt"), ("hidden.png", ".away.png"), ("film.mp4", "away.png"), ("gone.png", "nothing.png")):
-            os.symlink(os.path.join(away, to), os.path.join(stuff, name))
-        root, d = run(self, stuff)
-        self.assertEqual((d["look"]["pictures"], d["look"]["videos"]), (5, 0), "three pictures, the link to one, and the one that leads nowhere")
-        self.assertEqual([x["title"] for x in d["added"] if x["title"] in ("Good", "Words", "Hidden", "Film", "Gone")], ["Good"])
-        self.assertEqual([n for n, _ in d["first"]["left"]], ["gone.png"])
-        for dp, _, names in os.walk(os.path.join(root, "library", "uploads")):
-            for n in names:
-                with open(os.path.join(dp, n), "rb") as f:
-                    self.assertNotEqual(f.read(), b"words")
+        for at in (os.path.join(away, "words.txt"), os.path.join(stuff, "named.png"), os.path.join(stuff, "named.mp4"), os.path.join(stuff, ".words")):
+            with open(at, "w") as f:
+                f.write("ACME_WORDS=words\n" * 20)
+        with open(os.path.join(stuff, "headed.png"), "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + b"ACME_WORDS" * 20)
+        for name, to in (("holiday.png", "../words.txt"), ("away.png", "../away.png"), ("hidden.png", ".words"), ("inside.png", "posters/dark-stage.png"), ("gone.png", "nothing.png")):
+            os.symlink(to, os.path.join(stuff, name))
+        root, d = run(self, stuff, "--job")
+        said = dict(d["first"]["left"])
+        elsewhere = "a link to something outside this folder, or hidden"
+        self.assertEqual({n: said.get(n) for n in ("holiday.png", "away.png", "hidden.png")}, dict.fromkeys(("holiday.png", "away.png", "hidden.png"), elsewhere))
+        self.assertIn("named.png doesn't hold a picture", said["named.png"])
+        self.assertIn("named.mp4", said)
+        self.assertIn("gone.png", said)
+        if shutil.which("ffprobe"):
+            self.assertIn("can't be opened as a picture", said["headed.png"])
+        self.assertEqual((d["first"]["pictures"], d["first"]["clips"], d["first"]["films"]), (2, 0, []))
+        for top in ("library", "reference"):   # brought in three times by now: twice as the command does, and once by the queue's own worker
+            for dp, _, names in os.walk(os.path.join(root, top)):
+                for n in names:
+                    with open(os.path.join(dp, n), "rb") as f:
+                        self.assertNotIn(b"ACME_WORDS", f.read(), n)
+        if shutil.which("ffprobe"):
+            self.assertIn("a link to something outside this folder", json.dumps(d["brought"]))
 
     def test_the_command_line_looks_first(self):
         stuff = a_folder(self)

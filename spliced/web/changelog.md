@@ -49,7 +49,7 @@ Collections: gather scenes into mood boards
 2027-01-02
 *When your AI drafts a profile, it uses files that are in the project.*
 
-For a brand book somewhere else, put it in the project or drop it on **Profiles**. You can still give any file yourself, with `spliced profile draft` in a terminal. A folder you add to the Library leaves out links that lead to something other than a picture or a video.
+For a brand book somewhere else, put it in the project or drop it on **Profiles**. You can still give any file yourself, with `spliced profile draft` in a terminal. A folder you add to the Library brings in only what is really in it, and only files that open as a picture or a video.
 
 ## Turning usage off stops sending at once
 2027-01-01

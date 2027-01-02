@@ -56,11 +56,13 @@ def kind_of(name):
     return "picture" if n.endswith(PICTURE) else "video" if n.endswith(VIDEO) else None
 
 
-def _holds(path):
-    """kind_of a file that is there. A link counts as one only when what it leads to is that kind of file too, and isn't hidden."""
-    kind = kind_of(path)
-    real = os.path.realpath(path) if kind and os.path.islink(path) else path
-    return kind if kind and kind_of(real) == kind and not os.path.basename(real).startswith(".") else None
+OUTSIDE = "a link to something outside this folder, or hidden"
+
+
+def outside(path, folder):
+    """Is this file, in the folder brought in, really somewhere else, or something hidden? A link is judged by what it leads to."""
+    real, top = os.path.realpath(path), os.path.realpath(folder)
+    return not real.startswith(top + os.sep) or any(x.startswith(".") for x in os.path.relpath(real, top).split(os.sep))
 
 
 def resolve(folder):
@@ -81,7 +83,7 @@ def walk(folder):
         dn[:] = sorted(x for x in dn if not x.startswith(".") and x not in SKIP_DIRS and not x.lower().endswith(BUNDLES))
         for f in sorted(fn):
             if not f.startswith("."):
-                yield os.path.join(dp, f), _holds(os.path.join(dp, f))
+                yield os.path.join(dp, f), kind_of(f)
 
 
 def look(folder):
@@ -89,7 +91,7 @@ def look(folder):
     d = resolve(folder)
     out = {"folder": d, "name": os.path.basename(d) or d, "pictures": 0, "videos": 0, "other": 0, "bytes": 0, "examples": []}
     for p, kind in walk(d):
-        if not kind:
+        if not kind or outside(p, d):
             out["other"] += 1
             continue
         out["pictures" if kind == "picture" else "videos"] += 1
@@ -180,6 +182,9 @@ def bring(folder, clip_under=CLIP_UNDER, say=None, slugs=()):
         relp = os.path.relpath(p, d)
         if i % 10 == 0:
             say(f"Looking at {i + 1} of {len(files)}")
+        if outside(p, d):
+            out["left"].append([relp, OUTSIDE])
+            continue
         try:
             fp = fingerprint(p)
             size = os.path.getsize(p)
@@ -203,6 +208,12 @@ def bring(folder, clip_under=CLIP_UNDER, say=None, slugs=()):
                 os.makedirs(paths.REFERENCE, exist_ok=True)
                 dst = os.path.join(paths.REFERENCE, free_name(paths.REFERENCE, os.path.basename(p)))
                 copy(p, dst)
+                with open(dst, "rb") as f:   # the copy, not the file it was made from: what came in is what is looked at
+                    film = uploads.looks_like(f.read(65536)) == "video"
+                if not film:
+                    os.remove(dst)
+                    out["left"].append([relp, "not a video this machine can read"])
+                    continue
                 out["films"].append({"file": paths.rel(dst), "slug": film_slug(os.path.basename(p), taken), "from": source})
                 continue
         if size > uploads.MAX:

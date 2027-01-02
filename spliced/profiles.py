@@ -900,7 +900,7 @@ def source_file(given):
     import person
     path, root = os.path.realpath(os.path.expanduser(given)), os.path.realpath(paths.ROOT)
     if person.at_keyboard() or not os.path.exists(path):   # (one that isn't there is said by who opens it)
-        return path
+        return path if os.path.exists(path) else os.path.expanduser(given)
     inside = path.startswith(root + os.sep)
     if not inside or re.search(r"/\.(env|git(/|$))", path[len(root):], re.I) or os.path.splitext(path)[1].lower() not in SOURCE_EXT:
         raise ValueError(f"{os.path.basename(given)} " + ("can't be a profile's source" if inside else "isn't in this project, and your AI can bring in only the project's own files")

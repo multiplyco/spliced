@@ -51,6 +51,12 @@ Collections: gather scenes into mood boards
 
 For a brand book somewhere else, put it in the project or drop it on **Profiles**. You can still give any file yourself, with `spliced profile draft` in a terminal. A folder you add to the Library brings in only what is really in it, and only files that open as a picture or a video.
 
+## Spliced is stricter about the files it accepts
+2027-01-02
+*A read for a voice-over has to be a sound file, and only its sound is kept.*
+
+More kinds of recording work too: an M4A, such as a phone's voice memo, an AAC, or the sound of a video, beside MP3, WAV, OGG, FLAC and AIFF. If you or your AI give `spliced voice file` something else, or a file over 300 MB or 30 minutes, Spliced says so and files nothing.
+
 ## Turning usage off stops sending at once
 2027-01-01
 *If Spliced was sending usage at that moment, it used to finish first. Now it stops.*

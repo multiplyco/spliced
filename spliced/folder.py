@@ -23,9 +23,9 @@ the pictures and clips and one per film, waiting for your own AI unless the proj
 The files are copied into the project (library/uploads/ and reference/), so the project stays whole when the
 folder moves or the disk is unplugged. On a Mac, a copy on the same disk takes no extra room until one side changes.
 """
-import hashlib, json, os, re, shutil, subprocess, sys
+import errno, hashlib, json, os, re, shutil, subprocess, sys
 
-import paths, uploads
+import paths, uploads, writefile
 
 PICTURE = uploads.IMAGE + (".gif",)
 VIDEO = uploads.VIDEO
@@ -131,6 +131,23 @@ def copy(src, dst):
     paths.copy(src, dst)
 
 
+def film_in(src, dst):
+    """Copy a film into the project. False when the copy is no video. It is made in a room outside the project and looked at there, so
+    what comes in is what was looked at. On a Mac the copy shares the original's blocks when both are on one disk."""
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with paths.beside(dst, os.path.splitext(dst)[1]) as tmp:
+        if sys.platform != "darwin" or subprocess.run(["cp", "-c", src, tmp], capture_output=True).returncode:
+            try:
+                shutil.copyfile(src, tmp)
+            except OSError as e:
+                if e.errno != errno.ENOSPC:
+                    raise
+                raise writefile.Full(paths.full(os.path.expanduser("~"), least=None)) from e
+        with open(tmp, "rb") as f:
+            film = uploads.looks_like(f.read(65536)) == "video"
+        return film and bool(uploads.probe(tmp)[2]) and paths.settle(tmp, dst)
+
+
 def free_name(folder, name):
     """A file name not taken in the folder: film.mp4, then film-2.mp4."""
     base, ext = os.path.splitext(name)
@@ -209,11 +226,7 @@ def bring(folder, clip_under=CLIP_UNDER, say=None, slugs=()):
             if dur > clip_under or size > uploads.MAX:
                 os.makedirs(paths.REFERENCE, exist_ok=True)
                 dst = os.path.join(paths.REFERENCE, free_name(paths.REFERENCE, os.path.basename(p)))
-                copy(p, dst)
-                with open(dst, "rb") as f:   # the copy, not the file it was made from: what came in is what is looked at
-                    film = uploads.looks_like(f.read(65536)) == "video"
-                if not film:
-                    os.remove(dst)
+                if not film_in(p, dst):
                     out["left"].append([relp, "not a video this machine can read"])
                     continue
                 seen.add(fp)

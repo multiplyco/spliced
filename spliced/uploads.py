@@ -120,7 +120,7 @@ def looks_like(head):
         return "gif"
     if head[4:8] == b"ftyp":
         return "image" if head[8:12] in (b"avif", b"avis", b"mif1", b"msf1") else "video"
-    if head.startswith(b"\x1aE\xdf\xa3") or head[4:8] in (b"moov", b"mdat", b"wide", b"free", b"skip"):   # (WebM, and a QuickTime film of the older kind)
+    if head.startswith(b"\x1aE\xdf\xa3") or head[4:8] in (b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot", b"uuid"):   # (WebM, and a QuickTime film of the older kind)
         return "video"
     text = head.lstrip(b"\xef\xbb\xbf \t\r\n")
     return "image" if text.startswith(b"<") and re.search(rb"<svg[\s>]", text) else None

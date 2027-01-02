@@ -185,6 +185,37 @@ class Videos(unittest.TestCase):
                          "a name a waiting job holds is not given out twice, and its file is not written over")
         self.assertEqual(d["uploads_jobs"], 1, "no reading asked for the second folder: none queued for its picture")
 
+    def test_a_film_is_looked_at_before_its_copy_is_in_the_project(self):
+        """The file changes between the first look at it and the copy: nothing of the other one is ever in the project."""
+        stuff = a_folder(self)
+        os.mkdir(os.path.join(stuff, "films"))
+        film, words = os.path.join(stuff, "films", "Brand film.mp4"), os.path.join(os.path.dirname(stuff), "words.txt")
+        self.video(film, 17)
+        with open(words, "w") as f:
+            f.write("ACME_WORDS=words\n" * 20)
+        root = support.project(self)
+        r = subprocess.run([sys.executable, "-c", """
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import folder, paths, uploads
+film, words = sys.argv[2:]
+there = lambda: sorted(os.listdir(paths.REFERENCE)) if os.path.isdir(paths.REFERENCE) else []
+was, seen, probe, look = there(), [], uploads.probe, uploads.looks_like
+def probed(path):
+    got = probe(path)
+    if path == film:
+        os.remove(film); os.symlink(words, film)
+    return got
+def looked(head):
+    seen.append(there() == was)
+    return look(head)
+uploads.probe, uploads.looks_like = probed, looked
+r = folder.bring(os.path.dirname(film))
+print(json.dumps([r["films"], r["left"], seen, there() == was]))
+""", support.TOOLS, film, words], env={**os.environ, "SPLICED_PROJECT": root}, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [[], [["Brand film.mp4", "not a video this machine can read"]], [True], True])
+
 
 if __name__ == "__main__":
     unittest.main()

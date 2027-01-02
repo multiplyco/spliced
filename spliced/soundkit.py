@@ -27,7 +27,7 @@ import importlib.util, json, os, subprocess, sys, zlib
 import numpy as np, librosa, soundfile as sf
 from scipy.signal import butter, sosfilt
 
-import paths
+import paths, voice
 
 ROOT = paths.ROOT
 PUB = paths.PUBLIC
@@ -162,15 +162,21 @@ def cmd_score(slug):
         if tid == M["take"]:
             chosen = (rel(path), T["name"])
         print(f"{tid}: first hit {hit:.2f}s, starts at film {start:.2f}s, {how}")
-    with paths.writing(os.path.join(D, "takes.json"), keep=True) as f:
-        json.dump({"_note": "Alternatives for the film's sound tracks, keyed by sound.json track id (`spliced film take-use`). Written by soundkit.py score.",
-                   "tracks": {"music": {"label": "Score", "chosen": M["take"], "takes": takes}}}, f, indent=2)
+    tp = os.path.join(D, "takes.json")
+    doc = load_json(tp) or {"_note": "Alternatives for the film's sound tracks, keyed by sound.json track id (`spliced film take-use`)."}
+    doc["tracks"] = {**doc.get("tracks", {}), "music": {"label": "Score", "chosen": M["take"], "takes": takes}}   # (the voice's reads are in here too)
+    with paths.writing(tp, keep=True) as f:
+        json.dump(doc, f, indent=2, ensure_ascii=False)
     p = os.path.join(D, "sound.json")
     S = load_json(p, {"_note": "The film's mix (soundkit.py writes it). Remotion plays it (lib/sound.tsx); sound.py reads it for the film screen.", "tracks": []})
+    duck = next(({"duck": t["duck"]} for t in S["tracks"] if t.get("id") == "music" and "duck" in t), {})
     S["tracks"] = [{"id": "music", "lane": "music", "name": f"Score: {chosen[1]}, arranged to the picture", "file": chosen[0],
-                    "start": 0.0, "offset": 0.0, "dur": film, "gain": M.get("gain", 0.9)}] + [t for t in S["tracks"] if t["lane"] != "music"]
+                    "start": 0.0, "offset": 0.0, "dur": film, "gain": M.get("gain", 0.9), **duck}] + [t for t in S["tracks"] if t["lane"] != "music"]
+    loud = voice.dip(S, True)   # (measured again on this score, under the lines `voice fit` put in)
     with paths.writing(p, keep=True) as f:
         json.dump(S, f, indent=2)
+    if loud:
+        print("\nTo do:\n" + "\n".join(f"  {x}" for x in loud))
 
 
 # ---------------------------------------------------------------- sfx: the shared kit on the film's cues

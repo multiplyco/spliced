@@ -207,7 +207,10 @@ or motion skills of your own, use them for what's inside a panel, with timings a
     `spliced voice file <slug> <line> <file> --plain --source recording`.
   - A single read outside the script (a scratch line, a tag): `spliced make voice "<line>" --film <slug>`.
 
-  Then `spliced voice fit <slug>`. The project's voice is spliced.json `"voice"` (`provider`, `name`, and for
+  Then `spliced voice fit <slug>`: it puts each chosen read on its beat in the film's `sound.json`, dips the music under the words, and
+  says when each line is spoken and what is left for you. That is film work: make a beat long enough for its line, and bring its words
+  on screen as they are said. Run it again when a beat or a read has changed. The film plays it all with
+  `<SoundTracks sound={sound} duration={...} />` (`remotion/src/lib/sound.tsx`). The project's voice is spliced.json `"voice"` (`provider`, `name`, and for
   ElevenLabs `voice_id` and `model_id`).
 
 ## 4b. Sound (once the picture is close to locked)

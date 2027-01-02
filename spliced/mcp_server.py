@@ -770,7 +770,7 @@ TOOLS = [
     ("film_voice", film_voice, "A film's voice-over, read with a voice service you are connected to (ElevenLabs or another). status: every line, script against what was recorded. "
      "lines: the changed lines (or the ones named) with the provider, the exact prompt and the voice to generate each with; read the prompt as written (for ElevenLabs it starts with the "
      "line before as a lead-in, and comes with voice_id and model_id). file: give it the reads you downloaded for one line, with the arguments the line's `then` names; each is levelled "
-     "(the lead-in cut away when there is one) and becomes a take (the crisper plays). fit: once every line is in, time the film to the reads.",
+     "(the lead-in cut away when there is one) and becomes a take (the crisper plays). fit: once every line is in, put the reads in the film's sound; it says when each line is spoken and which run past their beat.",
      S({"film": FILM, "action": {"type": "string", "enum": ["status", "lines", "file", "fit"]},
         "lines": {"type": "array", "items": STR, "description": "lines: only these line ids (default: the ones whose script changed)"},
         "takes": {"type": "integer", "minimum": 1, "maximum": 4, "description": "lines: reads to make of each (default 2)"},

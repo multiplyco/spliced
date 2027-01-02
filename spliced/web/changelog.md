@@ -57,6 +57,18 @@ For a brand book somewhere else, put it in the project or drop it on **Profiles*
 
 More kinds of recording work too: an M4A, such as a phone's voice memo, an AAC, or the sound of a video, beside MP3, WAV, OGG, FLAC and AIFF. If you or your AI give `spliced voice file` something else, or a file over 300 MB or 30 minutes, Spliced says so and files nothing.
 
+## A film's voice goes into the film by itself
+2027-01-01
+*Once the lines are read, `spliced voice fit` puts them on their beats and leans the music back under them.*
+
+It works in every project that makes its films with Remotion; before, it needed a script of the project's own. The lines come from the storyboard. It says when each one is spoken and which run past their beat, for your AI to act on, and a line you moved yourself stays where you put it.
+
+## The voice's reads stay when the music is arranged
+2027-01-01
+*`spliced soundkit score` no longer drops them from the film's list of takes.*
+
+It used to write that list with the music alone. The sound files were never touched.
+
 ## Turning usage off stops sending at once
 2027-01-01
 *If Spliced was sending usage at that moment, it used to finish first. Now it stops.*

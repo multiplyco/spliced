@@ -355,7 +355,15 @@ class Mcp(unittest.TestCase):
     def test_voice_lines_for_the_agent_and_reads_filed_back(self):
         err, text, _ = self.tool("film_voice", film="demo", action="lines")
         self.assertTrue(err)
-        self.assertIn("no voice lines yet", text)
+        self.assertIn("No voice is set", text)
+        p = os.path.join(self.root, "spliced.json")
+        with open(p) as f:
+            cfg = json.load(f)
+        with open(p, "w") as f:
+            json.dump({**cfg, "voice": {"provider": "acme-voices", "name": "Ada"}}, f)
+        err, text, _ = self.tool("film_voice", film="demo", action="lines")
+        self.assertFalse(err, text)
+        self.assertEqual([(l["line"], l["script"]) for l in json.loads(text)["lines"]], [("demo", "Here it is.")], "the board's own, with nothing in cues.json")
 
     # ---- the library's upkeep
     def test_imports_uploads_and_the_build(self):

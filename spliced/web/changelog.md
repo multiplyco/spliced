@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Spliced is stricter about the files it accepts
+2027-01-02
+*A read for a voice-over has to be a sound file, and only its sound is kept.*
+
+More kinds of recording work too: an M4A, such as a phone's voice memo, an AAC, or the sound of a video, beside MP3, WAV, OGG, FLAC and AIFF. If you or your AI give `spliced voice file` something else, or a file over 300 MB or 30 minutes, Spliced says so and files nothing.
+
 ## Turning usage off stops sending at once
 2027-01-01
 *If Spliced was sending usage at that moment, it used to finish first. Now it stops.*

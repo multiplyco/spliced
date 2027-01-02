@@ -946,7 +946,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
             if no:
                 return self._json(*no)
             try:
-                return self._json(200, {"jobs": importer.add(urls, body.get("slug") or None, body.get("breakdown", True) is not False)})
+                return self._json(200, {"jobs": importer.add(urls, body.get("slug") or None, body.get("breakdown", True) is not False, person.clicked(self))})
             except (OSError, ValueError) as e:
                 return self._json(400, {"error": str(e)})
         if urlsplit(self.path).path in ("/api/folder/look", "/api/folder/import"):
@@ -971,7 +971,7 @@ class Handler(handoff.Handler, http.server.SimpleHTTPRequestHandler):   # (hando
                     return self._json(200, {"jobs": [importer.add_uploads_job()]})
                 if j.get("type") == "folder":
                     return self._json(200, {"jobs": [importer.add_folder(j["src"], j.get("clip_under"), j.get("breakdown", True))]})
-                return self._json(200, {"jobs": importer.add([j["src"]], j.get("slug"), j.get("breakdown", True))})
+                return self._json(200, {"jobs": importer.add([j["src"]], j.get("slug"), j.get("breakdown", True), person.clicked(self))})
             except hosted.Off as e:
                 return self._json(403, {"error": str(e), "hosted": True})
             except (KeyError, ValueError) as e:

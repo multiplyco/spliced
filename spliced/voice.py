@@ -43,7 +43,7 @@ the same prompts to your AI's ElevenLabs connector"""   # (what the help above l
 
 import numpy as np, librosa, soundfile as sf
 
-import paths, starts
+import paths, reads, starts
 
 ROOT = paths.ROOT
 REM = paths.REMOTION; PUB = paths.PUBLIC
@@ -352,7 +352,6 @@ def record(slug, ids, n_takes=2, direction=None, dry=False, agent=False, as_json
 # ---------- file: reads your AI made with its own connector ----------
 SOUNDS = (".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".aif", ".aiff", ".caf", ".mp4", ".m4v", ".mov", ".webm")
 LARGEST, LONGEST = 300_000_000, 30 * 60   # bytes, and seconds: more than any line's read
-READERS = "mp3,wav,w64,aac,ogg,flac,aiff,mov,matroska,caf"   # ffmpeg's, for the kinds above. None of them opens another file
 
 
 def _no_sound(f):
@@ -374,7 +373,7 @@ def _sounds_in(files, at):
             given, out = os.path.join(room, f"{k}.given"), os.path.join(room, f"{k}.flac")
             shutil.copyfile(f, given)
             try:
-                subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "quiet", "-protocol_whitelist", "file", "-format_whitelist", READERS, "-i", given, "-map", "0:a:0",
+                subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "quiet", *reads.only(given, reads.SOUND), "-i", given, "-map", "0:a:0",
                                 "-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", "-t", str(LONGEST + 1),
                                 "-ar", str(SR), "-ac", "1", "-c:a", "flac", "-sample_fmt", "s16", out], check=True, timeout=300)   # (what every step after this reads it as)
                 n = sf.info(out).duration
@@ -435,6 +434,7 @@ def take(slug, line_id, pieces, text, gap=0.42, use=False, note=""):
     c, ls = lines(slug); x = next((l for l in ls if l["id"] == line_id), None) or sys.exit(f"no line {line_id}")
     parts = []
     for i, (f, a, b) in enumerate(pieces):
+        if reads.holds(f) not in ("sound", "film"): _no_sound(f)
         y, _ = librosa.load(f, sr=SR, mono=True)
         seg = y[int(max(0, a - 0.04) * SR): int(min(len(y) / SR, b + 0.14) * SR)].copy()
         fi, fo = int(0.012 * SR), int(0.05 * SR); seg[:fi] *= np.linspace(0, 1, fi); seg[-fo:] *= np.linspace(1, 0, fo)

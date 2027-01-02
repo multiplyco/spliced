@@ -13,6 +13,7 @@ except ImportError:   # (a version from before the trash: nothing of it to put b
     trash = None
 path, bads = sys.argv[2], json.loads(sys.argv[3])
 pic = os.path.join(paths.ROOT, "pic.png"); open(pic, "wb").write(bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082"))
+film = os.path.join(paths.ROOT, "pic.mp4"); open(film, "wb").write(b"\\0\\0\\0 ftypisom")
 os.makedirs(paths.UPLOADS, exist_ok=True)
 gone = uploads.remove(uploads.add_path(pic)["id"]).get("trash") if "uploads" in path else None
 took = remove_reference.remove("demo-two").get("trash") if path.endswith(".tsv") else None
@@ -20,7 +21,7 @@ acts = {
     "uploads.json": {"add": lambda: uploads.add_path(pic), "several": lambda: uploads.add_paths([(pic, "")]), "edit": lambda: uploads.update("f1x7u0", {"title": "New"}), "delete": lambda: uploads.remove("f1x7u0"),
                      "restore": lambda: trash.put_right(gone, None, None), "clear": lambda: uploads.clear_analysis("f1x7u0")},
     "spliced.json": {"add": lambda: folders.add("fresh"), "engine": lambda: kit.set_engine("hyperframes"), "motion": lambda: profiles._register("acme", "A")},
-    "references.tsv": {"add": lambda: add_reference.add(pic, "fresh", analyze=False), "rename": lambda: add_reference.rename("demo-one", "demo-uno"),
+    "references.tsv": {"add": lambda: add_reference.add(film, "fresh", analyze=False), "rename": lambda: add_reference.rename("demo-one", "demo-uno"),
                        "remove": lambda: remove_reference.remove("demo-one"), "restore": lambda: trash.put_right(took, None, None)},
     "motions.json": {"save": lambda: profiles.save_motion("acme", "Mine"), "remove": lambda: profiles.remove_motion("kept")}}[os.path.basename(path)]
 if not trash:
@@ -101,7 +102,7 @@ try:
     import trash
 except ImportError:
     trash = None
-pic = os.path.join(paths.ROOT, "pic.mp4"); open(pic, "wb").write(b"x")
+pic = os.path.join(paths.ROOT, "pic.mp4"); open(pic, "wb").write(b"\\0\\0\\0 ftypisom")
 add_reference.add(pic, "fresh", analyze=False)
 took = remove_reference.remove("demo-two").get("trash")
 listed = sorted(remove_reference.films())

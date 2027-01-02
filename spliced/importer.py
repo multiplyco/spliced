@@ -27,7 +27,7 @@ waits for the person's own AI; with `claude` it costs a headless Claude session 
 """
 import calendar, contextlib, datetime as dt, json, os, re, signal, subprocess, sys, threading, time, secrets
 
-import hosted, paths, runners, starts
+import hosted, paths, person, runners, starts
 
 ROOT = paths.ROOT
 JOBS = paths.JOBS
@@ -159,8 +159,12 @@ def allowed(srcs=(), folder=False):
         raise hosted.Off(no[1]["error"])
 
 
-def add(srcs, slug=None, breakdown=True):
+def add(srcs, slug=None, breakdown=True, theirs=False):
+    """Queue links and films. theirs: the person chose them, so a link of theirs in the project is followed here; what an AI asks for is
+    looked at where it is brought in (add_reference.local)."""
     allowed([s for s in srcs if s.strip()])
+    if theirs:
+        srcs = [os.path.realpath(s.strip()) if s.strip().startswith(os.path.join(ROOT, "")) and os.path.isfile(s.strip()) else s for s in srcs]
     out = [new_job(s, slug if len(srcs) == 1 else None, breakdown) for s in srcs if s.strip()]
     ensure_worker()
     return [load(j["id"]) or j for j in out]   # (as they are now: with no uv here they have failed already)
@@ -846,7 +850,7 @@ def main():
         slug = a[a.index("--slug") + 1] if "--slug" in a else None
         srcs = [x for i, x in enumerate(a[1:], 1) if not x.startswith("--") and a[i - 1] != "--slug"]
         try:
-            queued = add(srcs, slug, "--no-breakdown" not in a)
+            queued = add(srcs, slug, "--no-breakdown" not in a, person.at_keyboard())
         except hosted.Off as e:
             sys.exit(str(e))
         for j in queued:

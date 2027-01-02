@@ -35,6 +35,7 @@ import base64, hashlib, io, json, os, re, shutil, subprocess, sys, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 import profiles
+import reads
 import svgclean
 import webget
 
@@ -588,14 +589,14 @@ def video(path, name, out, idx):
     entry = {"source": f"sources/{name}", "kind": "video"}
     if ff and fp:
         try:
-            dur = float(subprocess.run([fp, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+            dur = float(subprocess.run([fp, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", *reads.only(path, reads.FILM), path],
                                        capture_output=True, text=True, timeout=60).stdout.strip() or 0)
             stem = _safe(os.path.splitext(name)[0])
             dst = os.path.join(out, "sheets", f"{stem}.jpg")
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             if dur > 0:
                 with paths.beside(dst, ".jpg") as tmp:
-                    subprocess.run([ff, "-v", "error", "-y", "-i", path, "-vf", f"fps={12 / dur:.5f},scale=320:-2,tile=4x3", "-frames:v", "1", "-q:v", "6", tmp],
+                    subprocess.run([ff, "-v", "error", "-y", *reads.only(path, reads.FILM), "-i", path, "-vf", f"fps={12 / dur:.5f},scale=320:-2,tile=4x3", "-frames:v", "1", "-q:v", "6", tmp],
                                    capture_output=True, timeout=300)
                     paths.settle(tmp, dst)
             if os.path.isfile(dst):

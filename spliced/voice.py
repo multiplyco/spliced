@@ -146,7 +146,7 @@ def from_board(slug, c, sb):
 
 
 def untimed():
-    return [f"{b}: has words to say and no time in the film. Give it one in cues.json `scenes`" for b in UNTIMED]
+    return [f"{b}: has words to say and no time in the film. Give it one in cues.json `scenes`, in seconds: \"{b}\": [start, end]" for b in UNTIMED]
 
 
 def lines(slug):
@@ -608,14 +608,15 @@ def _made_dip(k):
     return isinstance(k, dict) and k.get("made") == [k.get("db"), k.get("attack"), k.get("release")]
 
 
-def dip(S):
+def dip(S, scored=False):
     """The music in this sound.json leans back under the lines `voice fit` put in: measured, phrase by phrase, and no deeper than it must be.
-    The player has one depth a track, so the phrase that needs most decides it. Somebody's own `duck` is kept."""
+    The player has one depth a track, so the phrase that needs most decides it. Somebody's own `duck` is kept. Returns what is left to do:
+    music so loud that the deepest dip isn't enough. `scored`: its gain is in cues.json too, where `soundkit score` takes it from."""
     there = lambda t: t.get("file") and os.path.isfile(os.path.join(ROOT, t["file"]))
     voices = [t for t in S["tracks"] if t.get("lane") == "voice" and there(t)]
     if not any(t.get("made") == "voice" for t in voices):
-        return
-    said = []
+        return []
+    said, do = [], []
     for t in voices:
         y, at = _heard(os.path.join(ROOT, t["file"])), float(t.get("offset") or 0) - float(t.get("start") or 0)
         words = _phrases(t, 0.12)
@@ -637,6 +638,12 @@ def dip(S):
         if need:
             db = -round(min(DEEPEST, max(n[0] for n in need)), 1)
             m["duck"] = {"db": db, "attack": ATTACK, "release": RELEASE, "phrases": [[a, b] for _, a, b in need], "made": [db, ATTACK, RELEASE]}
+            over = max(n[0] for n in need) - DEEPEST
+            if over > 0.05:
+                lower = max(0.01, int(_gain(m) * 10 ** (-over / 20) * 100) / 100)   # (rounded down, so that it is enough)
+                do.append(f"{m.get('id')}: still {over:.1f} dB too loud under the words when it is dipped by {DEEPEST:g} dB, the most Spliced dips it. Lower its `gain` in sound.json from {_gain(m):g} to {lower:g}"
+                          + (", and give `music` in cues.json the same `gain`, which the next `soundkit score` uses" if scored and m.get("id") == "music" else ""))
+    return do
 
 
 def _plays(d):
@@ -666,9 +673,10 @@ def put_in(slug):
         file = t["file"] if t else paths.rel(os.path.join(PUB, x["file"]))
         if not os.path.isfile(os.path.join(ROOT, file)):
             do.append(f"{x['id']}: has no read yet ({paths.CLI} voice record {slug} {x['id']})"); continue
-        x["text"] = (t.get("text") if t else None) or x["recorded"] or x["script"]
+        x["read"], x["text"] = file, (t.get("text") if t else None) or x["recorded"] or x["script"]
         old = had.get(x["track"])
         tr = {**(old or {"id": x["track"], "lane": "voice", "gain": 1}), "name": x["text"]}
+        if old and old.get("name") not in (None, "", x["recorded"]): tr["name"] = old["name"]   # (not the words it was given here: somebody's own)
         if tr.get("file") != file:
             off = float((t or {}).get("offset") or 0)
             tr.update(file=file, offset=off, dur=round(float((t or {}).get("dur") or librosa.get_duration(path=os.path.join(ROOT, file))) - off, 3))
@@ -694,18 +702,20 @@ def put_in(slug):
                      f"{', '.join(i.removeprefix('voice-') for i in hit)}. Take it out, or move it, and run this again. Nothing was changed.")
     S["tracks"] = [new.pop(t.get("id"), t) for t in S["tracks"] if t.get("id") not in gone]
     S["tracks"] += new.values()
-    dip(S)
+    loud = dip(S, bool(c.get("music")))
     for x in ls:
         if "text" in x:
             l = c["film"]["vo"] if x["track"] == "voice" else next(l for l in c["film"]["voLines"] if l["id"] == x["id"])
             l.update(src=os.path.relpath(os.path.join(ROOT, next(t["file"] for t in S["tracks"] if t.get("id") == x["track"])), PUB), text=x["text"])
     save(path, S); save(cp, c)
+    do += [f"{x['id']}: no speech found in its read ({x['read']})" for x in ls if x["track"] in spoken and not spoken[x["track"]]] + loud
     print("Spoken, in film seconds:")
     put = [(x, spoken[x["track"]]) for x in ls if spoken.get(x["track"])]
     for n, (x, ph) in enumerate(put):
         print(f"  {x['id']}: " + ", ".join(f"{a:.2f} to {b:.2f}" for a, b in ph) + f"  \"{x['text']}\"")
         if x["end"] is not None and ph[-1][1] - x["end"] > 0.05:
-            do.append(f"{x['id']}: runs {ph[-1][1] - x['end']:.2f}s past its beat, which ends at {x['end']:.2f}s. Make the beat longer")
+            do.append(f"{x['id']}: runs {ph[-1][1] - x['end']:.2f}s past its beat, which ends at {x['end']:.2f}s. Make the beat longer: "
+                      "its end in cues.json `scenes`, the beats after it, and any time the film's code has of its own")
         if n + 1 < len(put) and put[n + 1][1][0][0] < ph[-1][1]:
             do.append(f"{x['id']}: is still speaking when {put[n + 1][0]['id']} begins")
         if norm(x["text"]) != norm(x["script"]):

@@ -17,7 +17,7 @@ spliced voice record launch       # record the changed lines
 spliced voice fit launch          # put the chosen reads in the film
 ```
 
-`voice fit` puts each read at the start of its beat, leans the music back under the words, and says when each line is spoken, which ones run past their beat, and what else is left to do. Run it again when a beat or a read has changed. A line you moved yourself in the film's `sound.json` stays where you put it. A project with its own `remotion/scripts/score_sketch.py` is timed by that script instead.
+`voice fit` puts each read at the start of its beat, leans the music back under the words, and says when each line is spoken, which ones run past their beat, and what else is left to do, such as music that is still too loud under the words. Run it again when a beat or a read has changed. A line you moved yourself in the film's `sound.json` stays where you put it. A project with its own `remotion/scripts/score_sketch.py` is timed by that script instead.
 
 A film needs no voice at all: without one, its words are the ones on screen. When it has one, there are three ways to get the reads, whichever you have.
 

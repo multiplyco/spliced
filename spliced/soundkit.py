@@ -172,9 +172,11 @@ def cmd_score(slug):
     duck = next(({"duck": t["duck"]} for t in S["tracks"] if t.get("id") == "music" and "duck" in t), {})
     S["tracks"] = [{"id": "music", "lane": "music", "name": f"Score: {chosen[1]}, arranged to the picture", "file": chosen[0],
                     "start": 0.0, "offset": 0.0, "dur": film, "gain": M.get("gain", 0.9), **duck}] + [t for t in S["tracks"] if t["lane"] != "music"]
-    voice.dip(S)   # (measured again on this score, under the lines `voice fit` put in)
+    loud = voice.dip(S, True)   # (measured again on this score, under the lines `voice fit` put in)
     with paths.writing(p, keep=True) as f:
         json.dump(S, f, indent=2)
+    if loud:
+        print("\nTo do:\n" + "\n".join(f"  {x}" for x in loud))
 
 
 # ---------------------------------------------------------------- sfx: the shared kit on the film's cues

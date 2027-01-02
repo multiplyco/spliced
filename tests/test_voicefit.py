@@ -1,6 +1,6 @@
 """`spliced voice fit` in a project with no script of its own: the chosen reads on their beats in sound.json, the music dipped under them, what
 somebody moved or made left alone, and only what is left to do said."""
-import json, os, shutil, subprocess, sys, unittest
+import json, os, re, shutil, subprocess, sys, unittest
 
 import support
 
@@ -72,7 +72,7 @@ class Fit(unittest.TestCase):
         self.assertEqual([(l["id"], l["src"], l["text"], "at" in l) for l in self.get("cues.json")["film"]["voLines"]],
                          [("hook", "films/demo/audio/vo/hook/hook-1.wav", "Look at this.", False), ("demo", "films/demo/audio/vo/demo/demo-1.wav", "Here it is.", False)])
         self.assertRegex(out, r"hook: 0\.\d\d to 1\.\d\d")
-        self.assertRegex(out, r"demo: runs 0\.[5-7]\ds past its beat, which ends at 4\.00s")
+        self.assertRegex(out, r"demo: runs 0\.[5-7]\ds past its beat, which ends at 4\.00s\. Make the beat longer: its end in cues\.json `scenes`")
         self.assertNotIn("hook: runs", out)
         self.assertNotIn("SoundTracks", out, "nothing about what is fine")
         self.assertIn("past its beat", self.cli("voice", "status", "demo"))
@@ -88,6 +88,8 @@ class Fit(unittest.TestCase):
         self.cli("voice", "fit", "demo")
         S = self.get("sound.json")
         t = {x["id"]: x for x in S["tracks"]}
+        self.assertEqual(t["voice-hook"]["name"], "Look at this.")
+        t["voice-hook"]["name"] = "The hook"
         t["voice-demo"]["start"], t["music"]["duck"]["db"] = 2.7, -3
         self.put("sound.json", S)
         self.put("cues.json", {**self.get("cues.json"), "scenes": {"hook": [0.5, 2], "demo": [2.2, 4], "end-card": [4, 6]}})
@@ -96,6 +98,7 @@ class Fit(unittest.TestCase):
         self.assertEqual((now["voice-hook"]["start"], now["voice-demo"]["start"], now["music"]["duck"]), (0.5, 2.7, t["music"]["duck"]))
         self.assertIn("demo: starts at 2.70s, where somebody put it, and is kept there", out)
         self.assertNotIn("hook: starts", out)
+        self.assertEqual((now["voice-hook"]["name"], now["voice-demo"]["name"]), ("The hook", "Here it is."))
 
     def test_a_voice_somebody_made_is_left_alone(self):
         self.read("demo", 1.0)
@@ -126,8 +129,13 @@ class Fit(unittest.TestCase):
         self.assertAlmostEqual(level[0.7]["db"] - level[1.0]["db"], 3.1, delta=0.3, msg="music 3 dB quieter is dipped 3 dB less")
         loud = self.music(1.0)
         self.put("sound.json", {"tracks": [{**loud, "gain": 20}]})
-        self.cli("voice", "fit", "demo")
+        out = self.cli("voice", "fit", "demo")
         self.assertEqual(self.tracks()["music"]["duck"]["db"], -14)
+        self.assertIn("dB too loud under the words when it is dipped by 14 dB", out)
+        self.assertNotIn("cues.json", out, "this music isn't a score of Spliced's")
+        said = re.search(r"`gain` in sound\.json from 20 to ([\d.]+)", out)
+        self.put("sound.json", {"tracks": [{**loud, "gain": float(said[1])}]})
+        self.assertNotIn("too loud", self.cli("voice", "fit", "demo"), "what it says to do is enough")
         theirs = {"db": -6, "attack": 1, "release": 1, "phrases": [[0, 1]]}
         self.put("sound.json", {"tracks": [{**loud, "duck": theirs}]})
         self.cli("voice", "fit", "demo")
@@ -147,7 +155,14 @@ class Fit(unittest.TestCase):
         out = self.cli("voice", "fit", "demo")
         self.assertIn("import sound from './sound.json';", out)
         self.assertIn("<SoundTracks sound=", out)
-        self.assertIn("hook: has words to say and no time in the film", out)
+        self.assertIn('hook: has words to say and no time in the film. Give it one in cues.json `scenes`, in seconds: "hook": [start, end]', out)
+
+    def test_a_read_with_no_speech_in_it_is_said(self):
+        self.read("hook", 1.0), self.read("demo", 1.0)
+        self.tone(os.path.join(self.audio, "vo", "demo", "demo-1.wav"), (1, False))
+        out = self.cli("voice", "fit", "demo")
+        self.assertIn("demo: no speech found in its read (remotion/public/films/demo/audio/vo/demo/demo-1.wav)", out)
+        self.assertNotIn("hook: no speech", out)
 
     def test_a_score_keeps_the_voices_reads_and_the_music_under_them(self):
         self.read("demo", 1.0)
@@ -157,7 +172,9 @@ class Fit(unittest.TestCase):
         wav = self.tone(os.path.join(self.audio, "a.wav"), (0.3, False), (7, True))
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", wav, os.path.join(self.audio, "takes", "a.mp3")], check=True)
         self.put("cues.json", {**self.get("cues.json"), "music": {"takes": [{"id": "a", "name": "A"}], "take": "a", "anchor": 0.2, "fade": 0.5, "rms": -14}})
-        self.cli("soundkit", "score", "demo")
+        out = self.cli("soundkit", "score", "demo")
+        self.assertRegex(out, r"music: still \d\.\d dB too loud")
+        self.assertIn("and give `music` in cues.json the same `gain`", out)
         takes = self.get("takes.json")["tracks"]
         self.assertEqual((takes["voice-demo"], takes["music"]["chosen"]), (reads, "a"))
         t = self.tracks()

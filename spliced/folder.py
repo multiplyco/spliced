@@ -176,6 +176,7 @@ def bring(folder, clip_under=CLIP_UNDER, say=None, slugs=()):
         for it in made:
             out["clips" if it["kind"] == "video" else "pictures"] += 1
         out["left"] += [[os.path.relpath(p, d), why] for p, why in left]
+        seen.difference_update({p: held for p, _, held in batch}[p] for p, _ in left)   # what stayed out isn't in the library
         batch.clear()
 
     for i, (p, kind) in enumerate(files):
@@ -191,10 +192,11 @@ def bring(folder, clip_under=CLIP_UNDER, say=None, slugs=()):
         except OSError as e:
             out["left"].append([relp, f"could not be read ({e.strerror or e})"])
             continue
-        if fp in seen:
+        if any(fp == held for _, _, held in batch):   # the same as one that waits: whether that one comes in is settled first
+            flush()
+        if fp in seen:   # (the same picture twice in the folder comes in once)
             out["already"] += 1
             continue
-        seen.add(fp)   # the same picture twice in the folder comes in once
         source = f"folder: {name}/{relp}"
         if kind == "video":
             if not can_probe:
@@ -214,12 +216,14 @@ def bring(folder, clip_under=CLIP_UNDER, say=None, slugs=()):
                     os.remove(dst)
                     out["left"].append([relp, "not a video this machine can read"])
                     continue
+                seen.add(fp)
                 out["films"].append({"file": paths.rel(dst), "slug": film_slug(os.path.basename(p), taken), "from": source})
                 continue
         if size > uploads.MAX:
             out["left"].append([relp, f"{size / 1e6:.0f} MB is too big for an uploaded picture (under 95 MB)"])
             continue
-        batch.append((p, source, kind))
+        seen.add(fp)
+        batch.append((p, source, fp))
         if len(batch) >= 20:
             flush()
     flush()

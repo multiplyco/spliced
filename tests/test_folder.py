@@ -103,7 +103,7 @@ class Pictures(unittest.TestCase):
         away = os.path.dirname(stuff)
         os.mkdir(os.path.join(away, "Other refs"))
         png(os.path.join(away, "away.png"), (9, 90, 9))
-        for at in (os.path.join(away, "words.txt"), os.path.join(stuff, "named.png"), os.path.join(stuff, "named.mp4"), os.path.join(stuff, ".words")):
+        for at in (os.path.join(away, "words.txt"), os.path.join(stuff, "named.png"), os.path.join(stuff, "named.mp4"), os.path.join(stuff, "named too.png"), os.path.join(stuff, ".words")):
             with open(at, "w") as f:
                 f.write("ACME_WORDS=words\n" * 20)
         with open(os.path.join(stuff, "headed.png"), "wb") as f:
@@ -114,7 +114,8 @@ class Pictures(unittest.TestCase):
         said = dict(d["first"]["left"])
         elsewhere = "a link to something outside this folder, or hidden"
         self.assertEqual({n: said.get(n) for n in ("holiday.png", "away.png", "hidden.png")}, dict.fromkeys(("holiday.png", "away.png", "hidden.png"), elsewhere))
-        self.assertIn("named.png doesn't hold a picture", said["named.png"])
+        for n in ("named.png", "named too.png"):   # (the same words three times: each is said, none is counted as in the library already)
+            self.assertIn(f"{n} doesn't hold a picture", said[n])
         self.assertIn("named.mp4", said)
         self.assertIn("gone.png", said)
         if shutil.which("ffprobe"):

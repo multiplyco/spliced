@@ -34,6 +34,7 @@ import sys
 import time
 
 import paths
+import reads
 
 ROOT = paths.ROOT
 CUT = "cut.json"
@@ -231,7 +232,7 @@ def ffprobe(path):
         return {}
     try:
         r = subprocess.run([exe, "-v", "error", "-select_streams", "v:0", "-show_entries",
-                            "stream=width,height,r_frame_rate:format=duration", "-of", "json", path],
+                            "stream=width,height,r_frame_rate:format=duration", "-of", "json", *reads.only(path, reads.FILM), path],
                            capture_output=True, text=True, timeout=30)
         j = json.loads(r.stdout or "{}")
     except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -664,7 +665,7 @@ def assemble(d, out_path, progress=print):
             args += ["-framerate", f"{tf:g}", "-start_number", str(k0), "-i", os.path.join(path, seq["pattern"])]
             trim = f"trim=end_frame={k1 - k0 + 1},"
         else:
-            args += ["-ss", f"{s['in']:.3f}", "-t", f"{s['out'] - s['in']:.3f}", "-i", path]
+            args += ["-ss", f"{s['in']:.3f}", "-t", f"{s['out'] - s['in']:.3f}", *reads.only(path, reads.FILM), "-i", path]
             trim = ""
         chains.append(f"[{n}:v]{trim}setpts=PTS-STARTPTS,scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
                       f"crop={W}:{H},setsar=1,fps={fps:g},format=yuv420p[v{n}]")

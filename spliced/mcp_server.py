@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import paths  # noqa: E402
 import film_plan as plan  # noqa: E402  (what film_start, film_write, film_plan, film_look and film_finish take)
+import reads  # noqa: E402
 import toolbox_state  # noqa: E402  (for the board operations' own description)
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -71,7 +72,7 @@ def text(ok, out):
 def image(path, limit=3_000_000):
     """A picture as MCP content, or None if it isn't there or is too big to send."""
     try:
-        if os.path.getsize(path) > limit:
+        if os.path.getsize(path) > limit or reads.holds(path) != "picture":
             return None
         with open(path, "rb") as f:
             return {"type": "image", "data": base64.b64encode(f.read()).decode(), "mimeType": "image/png" if path.lower().endswith(".png") else "image/jpeg"}
@@ -735,7 +736,7 @@ TOOLS = [
         "workspace": {"type": "string", "description": "bring: the workspace (git worktree) to bring it from, by name or branch"},
         "replace": {"type": "boolean", "description": "bring: replace this workspace's profile of the same name"},
         "fetch": {"type": "boolean", "description": "digest: also download the image URLs the sources list, once each (goes online)"},
-        "sources": {"type": "array", "items": STR, "description": "draft: files in the project, or websites (acme.com, https://acme.com/about)"},
+        "sources": {"type": "array", "items": STR, "description": "draft: files in the project, or websites (acme.com, https://acme.com/about). For a file from elsewhere, ask the person to put it in the project or drop it on Profiles in the app"},
         "about": {"type": "string"}, "palette": {"type": "string", "description": "set: \"#hex name, #hex name\""},
         "font": {"type": "string", "description": "set: the headline typeface"}, "font_source": {"type": "string", "enum": ["local", "google"]},
         "text_font": {"type": "string", "description": "set: the text typeface"}, "text_font_source": {"type": "string", "enum": ["local", "google"]},
@@ -776,7 +777,7 @@ TOOLS = [
         "takes": {"type": "integer", "minimum": 1, "maximum": 4, "description": "lines: reads to make of each (default 2)"},
         "direction": {"type": "string", "description": "lines and file: a delivery direction, the same for both, e.g. \"crisp, clear\""},
         "line": {"type": "string", "description": "file: the line's id"},
-        "files": {"type": "array", "items": STR, "description": "file: the downloaded reads, absolute paths"},
+        "files": {"type": "array", "items": STR, "description": "file: the downloaded reads, absolute paths. Sound files only (mp3, wav, m4a, ogg, flac, aiff)"},
         "plain": {"type": "boolean", "description": "file: the reads are the line alone, with no lead-in to cut"},
         "source": {"type": "string", "description": "file: where the reads came from when it isn't the project's voice provider: a service's name, or \"recording\""}}, ["film"])),
     ("make_list", make_list, "What each kind of generated media can be made with here, in the order they are tried (a service Spliced calls, your own connector, "

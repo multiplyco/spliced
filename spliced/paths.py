@@ -682,6 +682,8 @@ def media(relpath, hidden_ok=((".cache", "sound"),), here=True):
     m = main_checkout() if home else None
     inside, main = os.path.realpath(ROOT) + os.sep, (os.path.realpath(m) + os.sep) if m else None
     # (resolve holds it inside already: said again where it is used, one root at a time)
+    if os.path.basename(p).startswith("."):   # (a link is judged by what it reaches too)
+        return None
     if p.startswith(inside) or (main and p.startswith(main)):
         return p if os.path.isfile(p) or (not here and not os.path.isdir(p)) else None
     return None

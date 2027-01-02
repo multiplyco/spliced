@@ -27,7 +27,7 @@ import importlib.util, json, os, subprocess, sys, zlib
 import numpy as np, librosa, soundfile as sf
 from scipy.signal import butter, sosfilt
 
-import paths
+import paths, reads
 
 ROOT = paths.ROOT
 PUB = paths.PUBLIC
@@ -53,7 +53,7 @@ def separate(src, out):
     wav = os.path.join(out, "_44k.wav")
     if not all(os.path.exists(os.path.join(out, s + ".wav")) for s in ("drums", "bass", "other", "vocals")):
         with paths.beside(wav, ".wav") as tmp:
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-ar", "44100", "-ac", "2", tmp], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *reads.only(src, reads.SOUND, reads.FILM), "-i", src, "-ar", "44100", "-ac", "2", tmp], check=True)
             paths.settle(tmp, wav)
         sound.separate(wav, out)
         os.remove(wav)
@@ -292,7 +292,7 @@ def cmd_sfx(slug):
 
 
 def cmd_loudness(path):
-    r = subprocess.run(["ffmpeg", "-nostats", "-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True)
+    r = subprocess.run(["ffmpeg", "-nostats", *reads.only(path, reads.SOUND, reads.FILM), "-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True)
     summary = r.stderr[r.stderr.rfind("Summary"):]
     for line in summary.splitlines():
         if line.strip().startswith(("I:", "Peak:")):

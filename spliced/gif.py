@@ -14,6 +14,7 @@ import bounds
 import hosted
 import paths
 import plugins
+import reads
 import writefile
 
 SIDES = (360, 480, 720)
@@ -125,8 +126,8 @@ def make(p, video, shape, wanted, version, made_at):
     with paths.room(out) as new:
         palette, made = os.path.join(new, "palette.png"), os.path.join(new, os.path.basename(out))
         try:   # the two passes: the palette, then the GIF
-            whole = (not subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", video, "-vf", f"{look},palettegen=stats_mode=diff", "-frames:v", "1", "-update", "1", palette], timeout=longest).returncode
-                     and not subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", video, "-i", palette, "-lavfi", f"{look}[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle",
+            whole = (not subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *reads.only(video, reads.FILM), "-i", video, "-vf", f"{look},palettegen=stats_mode=diff", "-frames:v", "1", "-update", "1", palette], timeout=longest).returncode
+                     and not subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *reads.only(video, reads.FILM), "-i", video, "-i", palette, "-lavfi", f"{look}[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle",
                                              "-loop", "0", "-fs", str(most or 2 ** 62), made], timeout=longest).returncode)
         except subprocess.TimeoutExpired:
             raise SystemExit("the GIF took too long to make: pick a smaller size, or MP4") from None
@@ -188,10 +189,10 @@ def _try(path):
     import film
     size = film.video_size(path)
     try:
-        long = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], capture_output=True, text=True, timeout=30).stdout)
+        long = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", *reads.only(path, reads.FILM), path], capture_output=True, text=True, timeout=30).stdout)
         n = 6 if long > 8 else 0
         s = sizes(*size)[0]
-        take = [x for i in range(n) for x in ("-ss", f"{(i + 0.5) * long / n - 0.5:.3f}", "-t", "1", "-i", path)] or ["-i", path]
+        take = [x for i in range(n) for x in ("-ss", f"{(i + 0.5) * long / n - 0.5:.3f}", "-t", "1", *reads.only(path, reads.FILM), "-i", path)] or [*reads.only(path, reads.FILM), "-i", path]
         look = _colours(FPS, s["width"], s["height"])
         join = "".join(f"[{i}:v]{look},setpts=PTS-STARTPTS[v{i}];" for i in range(n)) + "".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}[v]" if n else f"[0:v]{look}[v]"
         with tempfile.TemporaryDirectory() as d:

@@ -34,6 +34,7 @@ sys.path.insert(0, HERE)
 import apikeys  # noqa: E402
 import paths  # noqa: E402
 import plugins  # noqa: E402
+import reads  # noqa: E402
 
 AUDIO = (".mp3", ".wav", ".m4a", ".aac", ".ogg")
 KINDS = {   # kind: what a person calls it, the folder under made/, the files it may be
@@ -902,6 +903,9 @@ def bring(kind, req, path):
     src = os.path.abspath(os.path.expanduser(str(path)))
     if not os.path.isfile(src):
         raise MakeError(f"There is no file at {path}")
+    import person
+    if reads.renamed(src) and not person.at_keyboard():
+        raise MakeError(f"{os.path.basename(src)} is a link to a file of another name and kind. Nothing was filed. Give the file itself, or ask the person to")
     if os.path.getsize(src) > MAX_BYTES:
         raise MakeError(f"{os.path.basename(src)} is {os.path.getsize(src) / 1e6:.0f} MB; a file here is under {MAX_BYTES // 1_000_000} MB")
     ext_hint = os.path.splitext(src)[1].lower()

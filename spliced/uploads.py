@@ -24,6 +24,7 @@ import datetime as dt, json, os, re, secrets, shutil, subprocess, sys
 
 import paths
 import plugins
+import reads
 import trash
 import webget
 
@@ -98,7 +99,7 @@ def probe(path):
     """Width, height and (for clips and GIFs) duration, with ffprobe; best effort."""
     try:
         out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
-                              "stream=width,height,duration,nb_read_packets,r_frame_rate:format=duration", "-of", "json", path],
+                              "stream=width,height,duration,nb_read_packets,r_frame_rate:format=duration", "-of", "json", *reads.only(path, reads.FILM, reads.PICTURE), path],
                              capture_output=True, text=True, timeout=30).stdout
         j = json.loads(out or "{}")
         st = (j.get("streams") or [{}])[0]
@@ -112,6 +113,20 @@ def slug(s, n=32):
     return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:n].strip("-")
 
 
+def looks_like(head):
+    """What a file's first bytes say it is: "image", "gif", "video", or None. An SVG is text that begins as one."""
+    if head.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")) or head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if head[4:8] == b"ftyp":
+        return "image" if head[8:12] in (b"avif", b"avis", b"mif1", b"msf1") else "video"
+    if head.startswith(b"\x1aE\xdf\xa3") or head[4:8] in (b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot", b"uuid"):   # (WebM, and a QuickTime film of the older kind)
+        return "video"
+    text = head.lstrip(b"\xef\xbb\xbf \t\r\n")
+    return "image" if text.startswith(b"<") and re.search(rb"<svg[\s>]", text) else None
+
+
 def _store(data, filename, title="", note="", tags=None, source="", by="person"):
     """Write an upload's file and return its entry, not yet in the index."""
     load()   # (refused before its file is written)
@@ -120,15 +135,24 @@ def _store(data, filename, title="", note="", tags=None, source="", by="person")
         raise ValueError("upload an image (png, jpg, webp, avif, svg), a GIF or a clip (mp4, mov, webm)")
     if len(data) > MAX:
         raise ValueError(f"{len(data) / 1e6:.0f} MB is too big for the repo (under 95 MB, please)")
+    it_is = looks_like(data[:65536])
+    if it_is != kind and {it_is, kind} != {"image", "gif"}:   # (a moving picture under a still one's name, and the other way round, is a picture all the same)
+        raise ValueError(f"{os.path.basename(filename)} doesn't hold {'a clip' if kind == 'video' else 'a picture'}")
     os.makedirs(DIR, exist_ok=True)
     uid = secrets.token_hex(3)
     base = os.path.splitext(os.path.basename(filename))[0]
     ext = os.path.splitext(filename)[1].lower().replace(".jpeg", ".jpg")
     fname = f"{slug(base) or kind}-{uid}{ext}"
     path = paths.inside(DIR, fname)
-    with paths.writing(path, "wb") as f:
-        f.write(data)
-    w, h, dur = probe(path) if kind != "image" or ext != ".svg" else (None, None, None)
+    still = ext in (".svg", ".avif")   # (ffmpeg reads no SVG, and not every one of them an AVIF)
+    with paths.beside(path, ext) as tmp:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        w, h, dur = probe(tmp) if ext != ".svg" else (None, None, None)
+        if not w and not still and shutil.which("ffprobe"):
+            raise ValueError(f"{os.path.basename(filename)} can't be opened as {'a clip' if kind == 'video' else 'a picture'}")
+        if not paths.settle(tmp, path):
+            raise ValueError(f"{os.path.basename(filename)} couldn't be brought into the project")
     it = {"id": uid, "file": os.path.relpath(path, ROOT), "kind": kind, "title": title.strip() or re.sub(r"[-_]+", " ", base).strip().capitalize(),
           "note": note.strip(), "tags": [t.strip() for t in (tags or []) if t.strip()], "source": source, "width": w, "height": h,
           "duration": dur if kind != "image" else None, "added": dt.datetime.now().isoformat(timespec="seconds"), "by": by}
@@ -160,7 +184,10 @@ def add_paths(files, by="person"):
 
 
 def add_path(path, **kw):
+    import person
     path = os.path.expanduser(path)
+    if reads.renamed(path) and not person.at_keyboard():
+        raise ValueError(f"{os.path.basename(path)} is a link to a file of another name and kind, so it wasn't added. Give the file itself, or ask the person to add it")
     return add_bytes(open(path, "rb").read(), os.path.basename(path), **kw)
 
 
@@ -265,7 +292,7 @@ def sheet(it):
             os.makedirs(CACHE, exist_ok=True)
             out = os.path.join(CACHE, f"{it['id']}.png")
             with paths.beside(out, ".png") as tmp:
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-frames:v", "1", tmp], capture_output=True)
+                subprocess.run(["ffmpeg", "-v", "error", "-y", *reads.only(path, reads.FILM, reads.PICTURE), "-i", path, "-frames:v", "1", tmp], capture_output=True)
                 paths.settle(tmp, out)
             return out if os.path.exists(out) else path
         return path
@@ -275,7 +302,7 @@ def sheet(it):
         dur = it.get("duration") or probe(path)[2] or 2
         fps = 6 / max(0.5, dur)
         with paths.beside(out, ".jpg") as tmp:
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", f"fps={fps:.4f},scale=640:-2,tile=3x2:padding=6:color=black",
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *reads.only(path, reads.FILM, reads.PICTURE), "-i", path, "-vf", f"fps={fps:.4f},scale=640:-2,tile=3x2:padding=6:color=black",
                             "-frames:v", "1", "-q:v", "4", tmp], capture_output=True)
             paths.settle(tmp, out)
     return out if os.path.exists(out) else path
@@ -285,7 +312,7 @@ def palette(it, n=6):
     """The dominant colours, as hex: k-means-free, by quantising a small frame (ffmpeg's palettegen)."""
     path = os.path.join(ROOT, it["file"])
     try:
-        out = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-frames:v", "1", "-vf",
+        out = subprocess.run(["ffmpeg", "-v", "error", *reads.only(path, reads.FILM, reads.PICTURE), "-i", path, "-frames:v", "1", "-vf",
                               f"scale=96:-1,palettegen=max_colors={n}:reserve_transparent=0:stats_mode=full", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                              capture_output=True, timeout=30).stdout
         cols = [out[i:i + 3] for i in range(0, len(out) - 2, 3)]
@@ -365,7 +392,10 @@ def main():
         srcs = [x for i, x in enumerate(a[1:], 1) if not x.startswith("--") and not a[i - 1].startswith("--")]
         kw = {"title": opt("--title") or "", "note": opt("--note") or "", "tags": (opt("--tags") or "").split(","), "by": "claude"}
         for s in srcs:
-            it = add_url(s, **kw) if re.match(r"https?://", s) else add_path(s, **kw)
+            try:
+                it = add_url(s, **kw) if re.match(r"https?://", s) else add_path(s, **kw)
+            except (OSError, ValueError) as e:
+                sys.exit(f"not added: {e}")
             print(f"uploads/{it['id']}  {it['file']}")
     elif a[0] == "edit":
         print(update(a[1], {k: opt(f"--{k}") for k in ("title", "note", "tags") if opt(f"--{k}") is not None}))

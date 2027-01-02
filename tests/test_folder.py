@@ -42,6 +42,7 @@ if "--job" in sys.argv:
     for x in uploads.items()[before:]: uploads.remove(x["id"])
     j = importer.add_folder(folder.resolve(stuff), reading=True)
     importer.work(j)
+    out["brought"] = (importer.load(j["id"]) or j).get("brought")
     out["jobs"] = [{k: x.get(k) for k in ("type", "status", "slug", "from", "activity", "breakdown")} | {"src": os.path.basename(x["src"])} for x in importer.jobs()]
     other = os.path.join(os.path.dirname(stuff), "Other refs")                        # another folder, another film of the same name, while the first still waits:
     j2 = importer.add_folder(folder.resolve(other), reading=False); importer.work(j2)   # it must not ask for the name the first one holds
@@ -96,6 +97,37 @@ class Pictures(unittest.TestCase):
         self.assertEqual((second["pictures"], second["already"], d["count"]), (0, 3, 2), "running it again brings in nothing")
         self.assertEqual(d["second_summary"], "Nothing new to bring in; 3 were already in the library")
         self.assertEqual(sorted(os.listdir(os.path.join(stuff, "posters"))), ["Lime script.png", "dark-stage.png"], "the person's own folder is as it was")
+
+    def test_what_is_elsewhere_or_is_no_picture_stays_out_also_through_the_queue(self):
+        stuff = a_folder(self)
+        away = os.path.dirname(stuff)
+        os.mkdir(os.path.join(away, "Other refs"))
+        png(os.path.join(away, "away.png"), (9, 90, 9))
+        for at in (os.path.join(away, "words.txt"), os.path.join(stuff, "named.png"), os.path.join(stuff, "named.mp4"), os.path.join(stuff, "named too.png"), os.path.join(stuff, ".words")):
+            with open(at, "w") as f:
+                f.write("ACME_WORDS=words\n" * 20)
+        with open(os.path.join(stuff, "headed.png"), "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + b"ACME_WORDS" * 20)
+        for name, to in (("holiday.png", "../words.txt"), ("away.png", "../away.png"), ("hidden.png", ".words"), ("inside.png", "posters/dark-stage.png"), ("gone.png", "nothing.png")):
+            os.symlink(to, os.path.join(stuff, name))
+        root, d = run(self, stuff, "--job")
+        said = dict(d["first"]["left"])
+        elsewhere = "a link to something outside this folder, or hidden"
+        self.assertEqual({n: said.get(n) for n in ("holiday.png", "away.png", "hidden.png")}, dict.fromkeys(("holiday.png", "away.png", "hidden.png"), elsewhere))
+        for n in ("named.png", "named too.png"):   # (the same words three times: each is said, none is counted as in the library already)
+            self.assertIn(f"{n} doesn't hold a picture", said[n])
+        self.assertIn("named.mp4", said)
+        self.assertIn("gone.png", said)
+        if shutil.which("ffprobe"):
+            self.assertIn("can't be opened as a picture", said["headed.png"])
+        self.assertEqual((d["first"]["pictures"], d["first"]["clips"], d["first"]["films"]), (2, 0, []))
+        for top in ("library", "reference"):   # brought in three times by now: twice as the command does, and once by the queue's own worker
+            for dp, _, names in os.walk(os.path.join(root, top)):
+                for n in names:
+                    with open(os.path.join(dp, n), "rb") as f:
+                        self.assertNotIn(b"ACME_WORDS", f.read(), n)
+        if shutil.which("ffprobe"):
+            self.assertIn("a link to something outside this folder", json.dumps(d["brought"]))
 
     def test_the_command_line_looks_first(self):
         stuff = a_folder(self)
@@ -152,6 +184,37 @@ class Videos(unittest.TestCase):
         self.assertEqual(sorted(d["again"]), [["brand-film", "Brand film [x1].mp4", True], ["brand-film-2", "Brand film [x1]-2.mp4", False]],
                          "a name a waiting job holds is not given out twice, and its file is not written over")
         self.assertEqual(d["uploads_jobs"], 1, "no reading asked for the second folder: none queued for its picture")
+
+    def test_a_film_is_looked_at_before_its_copy_is_in_the_project(self):
+        """The file changes between the first look at it and the copy: nothing of the other one is ever in the project."""
+        stuff = a_folder(self)
+        os.mkdir(os.path.join(stuff, "films"))
+        film, words = os.path.join(stuff, "films", "Brand film.mp4"), os.path.join(os.path.dirname(stuff), "words.txt")
+        self.video(film, 17)
+        with open(words, "w") as f:
+            f.write("ACME_WORDS=words\n" * 20)
+        root = support.project(self)
+        r = subprocess.run([sys.executable, "-c", """
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import folder, paths, uploads
+film, words = sys.argv[2:]
+there = lambda: sorted(os.listdir(paths.REFERENCE)) if os.path.isdir(paths.REFERENCE) else []
+was, seen, probe, look = there(), [], uploads.probe, uploads.looks_like
+def probed(path):
+    got = probe(path)
+    if path == film:
+        os.remove(film); os.symlink(words, film)
+    return got
+def looked(head):
+    seen.append(there() == was)
+    return look(head)
+uploads.probe, uploads.looks_like = probed, looked
+r = folder.bring(os.path.dirname(film))
+print(json.dumps([r["films"], r["left"], seen, there() == was]))
+""", support.TOOLS, film, words], env={**os.environ, "SPLICED_PROJECT": root}, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [[], [["Brand film.mp4", "not a video this machine can read"]], [True], True])
 
 
 if __name__ == "__main__":

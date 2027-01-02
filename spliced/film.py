@@ -3672,6 +3672,7 @@ def cmd_edit(a):
 
 
 def cmd_check(a):
+    import filmlinks
     import hfcli
     if _hf_known(a.slug) and os.path.isfile(os.path.join(hf_dir(a.slug), "cut.json")):
         return cut_check(a)
@@ -3683,6 +3684,7 @@ def cmd_check(a):
     for line in hand.overwritten(d) if not os.path.isfile(os.path.join(d, "film.json")) else []:
         print(line)
     paths.keep_in(d)
+    filmlinks.look(d)
     try:
         r = subprocess.run(hfcli.argv("check", "--json", at=d), cwd=hfcli.start(d), capture_output=True, text=True, env=hfcli.env(), timeout=a.timeout)
     except subprocess.TimeoutExpired:
@@ -4235,8 +4237,10 @@ def hf_render_dirs(d):
 
 def hf_run(d, args, to):
     """`hyperframes <args> -o <to>` in a film's folder. Whether it went through."""
+    import filmlinks
     import hfcli
     paths.keep_in(d)
+    filmlinks.look(d)
     cmd = hfcli.argv(*args, "-o", to, at=d)
     print("$ hyperframes " + " ".join(cmd[-len(args) - 2:]), flush=True)
     r = subprocess.run(cmd, cwd=hfcli.start(d), env=hfcli.env())

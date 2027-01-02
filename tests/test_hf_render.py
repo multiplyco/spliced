@@ -81,7 +81,8 @@ class HyperFramesRender(unittest.TestCase):
         renders, theirs = os.path.join(self.film, "renders"), os.path.join(os.path.dirname(self.root), "theirs")
         os.makedirs(renders, exist_ok=True)
         os.symlink(theirs, os.path.join(renders, "teaser-v1-stat.mp4"))
-        os.symlink(os.path.dirname(theirs), os.path.join(renders, "teaser-batch-1"))
+        os.makedirs(theirs + "-too")
+        os.symlink(theirs + "-too", os.path.join(renders, "teaser-batch-1"))
         r = self.cli("film", "render", "teaser", "--beat", "stat")
         self.assertFalse(os.path.exists(theirs))
         self.assertNotEqual(r.returncode, 0)
@@ -93,7 +94,7 @@ class HyperFramesRender(unittest.TestCase):
         r = self.cli("film", "render", "teaser", "--batch", rows)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(sorted(os.listdir(os.path.join(renders, "teaser-batch-2"))), ["0.mp4", "manifest.json"])
-        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(theirs), "0.mp4")))
+        self.assertEqual(os.listdir(theirs + "-too"), [])
 
     def test_a_beat_renders_as_a_window_with_a_sidecar_build_reads(self):
         r = self.cli("film", "render", "teaser", "--beat", "stat", "--pad", "0", "--note", "the count")

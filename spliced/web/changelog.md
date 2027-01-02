@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Spliced is stricter about what a film links to
+2027-01-02
+*A link in a HyperFrames film can lead to what a film is made of, and to nothing else.*
+
+Pictures, video, sound, fonts, 3D models and web pages you keep somewhere else and link into a film work as before. If a link leads to another kind of file, a render or a check names it and doesn't start: put a file of the right kind in its place, or take the link out.
+
 ## Spliced is stricter about where files come from
 2027-01-02
 *When your AI drafts a profile, it uses files that are in the project.*

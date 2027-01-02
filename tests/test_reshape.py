@@ -217,7 +217,7 @@ class Shapes(unittest.TestCase):
         for link in (os.path.join(assets, "shot.png"), os.path.join(shared, "shot.png"), os.path.join(self.film, ".hidden")):
             there = os.path.join(self.out, "elsewhere.png")
             with open(there, "wb") as f:
-                f.write(b"a picture")
+                f.write(b"\x89PNG\r\n\x1a\n a picture")
             os.symlink(there, link)
             for args in ((), ("--shape", "square")):
                 code, said = self.render(*args, **hosted)

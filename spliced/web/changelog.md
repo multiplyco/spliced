@@ -45,6 +45,8 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+<!-- release 1.21.1 2027-01-02 -->
+
 ## Spliced is stricter about where files come from
 2027-01-02
 *When your AI drafts a profile, it uses files that are in the project.*

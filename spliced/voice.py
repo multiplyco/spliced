@@ -616,7 +616,7 @@ def dip(S, scored=False):
     voices = [t for t in S["tracks"] if t.get("lane") == "voice" and there(t)]
     if not any(t.get("made") == "voice" for t in voices):
         return []
-    said, do = [], []
+    said, loud = [], []
     for t in voices:
         y, at = _heard(os.path.join(ROOT, t["file"])), float(t.get("offset") or 0) - float(t.get("start") or 0)
         words = _phrases(t, 0.12)
@@ -641,9 +641,9 @@ def dip(S, scored=False):
             over = max(n[0] for n in need) - DEEPEST
             if over > 0.05:
                 lower = max(0.01, int(_gain(m) * 10 ** (-over / 20) * 100) / 100)   # (rounded down, so that it is enough)
-                do.append(f"{m.get('id')}: still {over:.1f} dB too loud under the words when it is dipped by {DEEPEST:g} dB, the most Spliced dips it. Lower its `gain` in sound.json from {_gain(m):g} to {lower:g}"
+                loud.append(f"{m.get('id')}: still {over:.1f} dB too loud under the words when it is dipped by {DEEPEST:g} dB, the most Spliced dips it. Lower its `gain` in sound.json from {_gain(m):g} to {lower:g}"
                           + (", and give `music` in cues.json the same `gain`, which the next `soundkit score` uses" if scored and m.get("id") == "music" else ""))
-    return do
+    return loud
 
 
 def _plays(d):

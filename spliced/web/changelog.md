@@ -45,6 +45,12 @@ Workspaces, in Settings
 Collections: gather scenes into mood boards
 -->
 
+## Your film's own sounds stay when its effects are made again
+2027-01-02
+*`spliced soundkit sfx` leaves the sounds you put in the film's `audio/fx` folder alone.*
+
+It used to empty that folder first. Now it only takes away what it made itself, and when one of those sounds is missing it stops before it changes anything.
+
 ## A plug-in can mark moments on a film
 2027-01-02
 *Marks on the film's tracks, and spots on its picture, from a plug-in you use.*

@@ -225,7 +225,7 @@ class VoiceByAgent(unittest.TestCase):
         sound = self.read("read.wav", ("say", 1.2))
         at = lambda n: os.path.join(os.path.dirname(sound), n)
         made = [sound]
-        for name, how in (("read.mp3", []), ("memo.m4a", []), ("read.aac", []), ("read.ogg", ["-c:a", "libvorbis"]), ("read.flac", []), ("read.aiff", [])):
+        for name, how in (("read.mp3", []), ("memo.m4a", []), ("read.aac", []), ("read.ogg", ["-ac", "2", "-c:a", "vorbis", "-strict", "-2"]), ("read.flac", []), ("read.aiff", [])):
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sound, "-metadata", "title=ACME_WORDS", *how, at(name)], check=True)
             made.append(at(name))
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1.2", "-i", sound, "-metadata", "title=ACME_WORDS", "-shortest", at("phone.mp4")], check=True)

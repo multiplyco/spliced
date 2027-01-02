@@ -112,6 +112,20 @@ def slug(s, n=32):
     return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:n].strip("-")
 
 
+def looks_like(head):
+    """What a file's first bytes say it is: "image", "gif", "video", or None. An SVG is text that begins as one."""
+    if head.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")) or head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if head[4:8] == b"ftyp":
+        return "image" if head[8:12] in (b"avif", b"avis", b"mif1", b"msf1") else "video"
+    if head.startswith(b"\x1aE\xdf\xa3") or head[4:8] in (b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot", b"uuid"):   # (WebM, and a QuickTime film of the older kind)
+        return "video"
+    text = head.lstrip(b"\xef\xbb\xbf \t\r\n")
+    return "image" if text.startswith(b"<") and re.search(rb"<svg[\s>]", text) else None
+
+
 def _store(data, filename, title="", note="", tags=None, source="", by="person"):
     """Write an upload's file and return its entry, not yet in the index."""
     load()   # (refused before its file is written)
@@ -120,15 +134,24 @@ def _store(data, filename, title="", note="", tags=None, source="", by="person")
         raise ValueError("upload an image (png, jpg, webp, avif, svg), a GIF or a clip (mp4, mov, webm)")
     if len(data) > MAX:
         raise ValueError(f"{len(data) / 1e6:.0f} MB is too big for the repo (under 95 MB, please)")
+    it_is = looks_like(data[:65536])
+    if it_is != kind and {it_is, kind} != {"image", "gif"}:   # (a moving picture under a still one's name, and the other way round, is a picture all the same)
+        raise ValueError(f"{os.path.basename(filename)} doesn't hold {'a clip' if kind == 'video' else 'a picture'}")
     os.makedirs(DIR, exist_ok=True)
     uid = secrets.token_hex(3)
     base = os.path.splitext(os.path.basename(filename))[0]
     ext = os.path.splitext(filename)[1].lower().replace(".jpeg", ".jpg")
     fname = f"{slug(base) or kind}-{uid}{ext}"
     path = paths.inside(DIR, fname)
-    with paths.writing(path, "wb") as f:
-        f.write(data)
-    w, h, dur = probe(path) if kind != "image" or ext != ".svg" else (None, None, None)
+    still = ext in (".svg", ".avif")   # (ffmpeg reads no SVG, and not every one of them an AVIF)
+    with paths.beside(path, ext) as tmp:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        w, h, dur = probe(tmp) if ext != ".svg" else (None, None, None)
+        if not w and not still and shutil.which("ffprobe"):
+            raise ValueError(f"{os.path.basename(filename)} can't be opened as {'a clip' if kind == 'video' else 'a picture'}")
+        if not paths.settle(tmp, path):
+            raise ValueError(f"{os.path.basename(filename)} couldn't be brought into the project")
     it = {"id": uid, "file": os.path.relpath(path, ROOT), "kind": kind, "title": title.strip() or re.sub(r"[-_]+", " ", base).strip().capitalize(),
           "note": note.strip(), "tags": [t.strip() for t in (tags or []) if t.strip()], "source": source, "width": w, "height": h,
           "duration": dur if kind != "image" else None, "added": dt.datetime.now().isoformat(timespec="seconds"), "by": by}

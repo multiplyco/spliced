@@ -147,10 +147,10 @@ class Profiles(unittest.TestCase):
         self.assertNotEqual(self.cli("profile", "save-motion", "calm", "soft")[0], 0, "a saved motion can't take a kit motion's name")
 
     def test_a_profile_is_drafted_from_what_is_dropped_on_it(self):
-        brief = os.path.join(os.path.dirname(self.root), "brand book.txt")
+        brief = os.path.join(self.root, "brand book.txt")
         with open(brief, "w") as f:
             f.write("Colours: #0B1B3F midnight. Never stretch the logo.\n")
-        bad = os.path.join(os.path.dirname(self.root), "tool.sh")
+        bad = os.path.join(self.root, "tool.sh")
         open(bad, "w").close()
         self.assertNotEqual(self.cli("profile", "draft", "Globex", bad)[0], 0, "only files Spliced can read")
         code, out = self.cli("profile", "draft", "Globex", brief)
@@ -166,6 +166,30 @@ class Profiles(unittest.TestCase):
         code, out = self.cli("imports", "done", jid)
         self.assertEqual(code, 0, out)
         self.assertIn("What it was drafted from", self.cli("profile", "show", "globex")[1])
+
+    def test_an_ai_drafts_from_the_projects_own_files(self):
+        """A command with nobody at the keyboard is an AI's. A link is what it leads to, and nothing is made when one file is refused."""
+        away = os.path.join(os.path.dirname(self.root), "brief.txt")
+        good, hidden = os.path.join(self.root, "brief.txt"), os.path.join(self.root, ".env")
+        for p in (away, good, hidden):
+            with open(p, "w") as f:
+                f.write("ACME_WORDS\n")
+        os.symlink(away, os.path.join(self.root, "out.txt"))
+        os.symlink(hidden, os.path.join(self.root, "settings.txt"))
+        os.symlink(good, os.path.join(self.root, "same.txt"))
+        for bad in (away, os.path.join(self.root, "out.txt"), os.path.join(self.root, "settings.txt"), os.path.join(self.root, "..", "brief.txt")):
+            with self.subTest(os.path.relpath(bad, self.root)):
+                code, out = self.cli("profile", "draft", "Globex", good, bad)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("Nothing was brought in. Ask the person to put", out)
+                self.assertNotIn("Traceback", out)
+                self.assertFalse(os.path.exists(os.path.join(self.root, "profiles", "globex")))
+        code, out = self.cli("profile", "draft", "Globex", good, os.path.join(self.root, "same.txt"))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sorted(n for n in os.listdir(os.path.join(self.root, "profiles", "globex", "sources")) if n.endswith(".txt")), ["brief.txt", "same.txt"])
+        r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import person, profiles; person.at_keyboard = lambda: True; print(profiles.source_file(sys.argv[2]))",
+                            support.TOOLS, away], env={**os.environ, "SPLICED_PROJECT": self.root}, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.stdout.strip(), os.path.realpath(away), "a person's own command takes any file: " + r.stderr)
 
     def test_typefaces_say_where_they_come_from(self):
         self.cli("profile", "new", "Calm")

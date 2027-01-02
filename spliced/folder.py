@@ -23,9 +23,9 @@ the pictures and clips and one per film, waiting for your own AI unless the proj
 The files are copied into the project (library/uploads/ and reference/), so the project stays whole when the
 folder moves or the disk is unplugged. On a Mac, a copy on the same disk takes no extra room until one side changes.
 """
-import hashlib, json, os, re, shutil, subprocess, sys
+import errno, hashlib, json, os, re, shutil, subprocess, sys
 
-import paths, uploads
+import paths, uploads, writefile
 
 PICTURE = uploads.IMAGE + (".gif",)
 VIDEO = uploads.VIDEO
@@ -56,6 +56,15 @@ def kind_of(name):
     return "picture" if n.endswith(PICTURE) else "video" if n.endswith(VIDEO) else None
 
 
+OUTSIDE = "a link to something outside this folder, or hidden"
+
+
+def outside(path, folder):
+    """Is this file, in the folder brought in, really somewhere else, or something hidden? A link is judged by what it leads to."""
+    real, top = os.path.realpath(path), os.path.realpath(folder)
+    return not real.startswith(top + os.sep) or any(x.startswith(".") for x in os.path.relpath(real, top).split(os.sep))
+
+
 def resolve(folder):
     """The folder as a real path. Refuses what isn't a folder, and the project's own library (it is already in)."""
     d = os.path.realpath(os.path.expanduser(str(folder or "").strip()))
@@ -82,7 +91,7 @@ def look(folder):
     d = resolve(folder)
     out = {"folder": d, "name": os.path.basename(d) or d, "pictures": 0, "videos": 0, "other": 0, "bytes": 0, "examples": []}
     for p, kind in walk(d):
-        if not kind:
+        if not kind or outside(p, d):
             out["other"] += 1
             continue
         out["pictures" if kind == "picture" else "videos"] += 1
@@ -120,6 +129,23 @@ def copy(src, dst):
         if sys.platform == "darwin" and subprocess.run(["cp", "-c", src, tmp], capture_output=True).returncode == 0:
             return os.replace(tmp, dst)
     paths.copy(src, dst)
+
+
+def film_in(src, dst):
+    """Copy a film into the project. False when the copy is no video. It is made in a room outside the project and looked at there, so
+    what comes in is what was looked at. On a Mac the copy shares the original's blocks when both are on one disk."""
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with paths.beside(dst, os.path.splitext(dst)[1]) as tmp:
+        if sys.platform != "darwin" or subprocess.run(["cp", "-c", src, tmp], capture_output=True).returncode:
+            try:
+                shutil.copyfile(src, tmp)
+            except OSError as e:
+                if e.errno != errno.ENOSPC:
+                    raise
+                raise writefile.Full(paths.full(os.path.expanduser("~"), least=None)) from e
+        with open(tmp, "rb") as f:
+            film = uploads.looks_like(f.read(65536)) == "video"
+        return film and bool(uploads.probe(tmp)[2]) and paths.settle(tmp, dst)
 
 
 def free_name(folder, name):
@@ -167,22 +193,27 @@ def bring(folder, clip_under=CLIP_UNDER, say=None, slugs=()):
         for it in made:
             out["clips" if it["kind"] == "video" else "pictures"] += 1
         out["left"] += [[os.path.relpath(p, d), why] for p, why in left]
+        seen.difference_update({p: held for p, _, held in batch}[p] for p, _ in left)   # what stayed out isn't in the library
         batch.clear()
 
     for i, (p, kind) in enumerate(files):
         relp = os.path.relpath(p, d)
         if i % 10 == 0:
             say(f"Looking at {i + 1} of {len(files)}")
+        if outside(p, d):
+            out["left"].append([relp, OUTSIDE])
+            continue
         try:
             fp = fingerprint(p)
             size = os.path.getsize(p)
         except OSError as e:
             out["left"].append([relp, f"could not be read ({e.strerror or e})"])
             continue
-        if fp in seen:
+        if any(fp == held for _, _, held in batch):   # the same as one that waits: whether that one comes in is settled first
+            flush()
+        if fp in seen:   # (the same picture twice in the folder comes in once)
             out["already"] += 1
             continue
-        seen.add(fp)   # the same picture twice in the folder comes in once
         source = f"folder: {name}/{relp}"
         if kind == "video":
             if not can_probe:
@@ -195,13 +226,17 @@ def bring(folder, clip_under=CLIP_UNDER, say=None, slugs=()):
             if dur > clip_under or size > uploads.MAX:
                 os.makedirs(paths.REFERENCE, exist_ok=True)
                 dst = os.path.join(paths.REFERENCE, free_name(paths.REFERENCE, os.path.basename(p)))
-                copy(p, dst)
+                if not film_in(p, dst):
+                    out["left"].append([relp, "not a video this machine can read"])
+                    continue
+                seen.add(fp)
                 out["films"].append({"file": paths.rel(dst), "slug": film_slug(os.path.basename(p), taken), "from": source})
                 continue
         if size > uploads.MAX:
             out["left"].append([relp, f"{size / 1e6:.0f} MB is too big for an uploaded picture (under 95 MB)"])
             continue
-        batch.append((p, source, kind))
+        seen.add(fp)
+        batch.append((p, source, fp))
         if len(batch) >= 20:
             flush()
     flush()

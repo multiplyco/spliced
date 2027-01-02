@@ -46,10 +46,32 @@ Collections: gather scenes into mood boards
 -->
 
 ## Your film's own sounds stay when its effects are made again
-2027-01-01
+2027-01-02
 *`spliced soundkit sfx` leaves the sounds you put in the film's `audio/fx` folder alone.*
 
 It used to empty that folder first. Now it only takes away what it made itself, and when one of those sounds is missing it stops before it changes anything.
+
+## A plug-in can mark moments on a film
+2027-01-02
+*Marks on the film's tracks, and spots on its picture, from a plug-in you use.*
+
+A plug-in can now mark moments on a film: a row of its own under your notes, and a spot on the picture where it means
+something there. Click one and the film stops at that moment. A plug-in can also show its tab beside some films and not
+others. With no such plug-in, nothing in Studio changes. How to make one: `docs/plugins.md`, "Marks on a film".
+
+<!-- release 1.21.1 2027-01-02 -->
+
+## Spliced is stricter about where files come from
+2027-01-02
+*When your AI drafts a profile, it uses files that are in the project.*
+
+For a brand book somewhere else, put it in the project or drop it on **Profiles**. You can still give any file yourself, with `spliced profile draft` in a terminal. A folder you add to the Library brings in only what is really in it, and only files that open as a picture or a video.
+
+## Spliced is stricter about the files it accepts
+2027-01-02
+*A read for a voice-over has to be a sound file, and only its sound is kept.*
+
+More kinds of recording work too: an M4A, such as a phone's voice memo, an AAC, or the sound of a video, beside MP3, WAV, OGG, FLAC and AIFF. If you or your AI give `spliced voice file` something else, or a file over 300 MB or 30 minutes, Spliced says so and files nothing. A reference film you add from your computer has to be a video file too.
 
 ## Turning usage off stops sending at once
 2027-01-01

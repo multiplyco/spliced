@@ -271,7 +271,7 @@ class Signed(Hosted):
         """spliced reference add, which each import runs. Hosted, one thing that isn't a link refuses the lot, before any of it is brought in."""
         film, link = os.path.join(os.path.dirname(self.root), "one.mp4"), "http://127.0.0.1:9/film"
         with open(film, "wb") as f:
-            f.write(b"not a real film")
+            f.write(b"\0\0\0 ftypisom not a real film")
         def add(on, *srcs):
             env = {k: v for k, v in os.environ.items() if not k.startswith(("SPLICED_", "CUTTING_ROOM_"))}
             r = subprocess.run([sys.executable, os.path.join(support.TOOLS, "add_reference.py"), "add", *srcs, "--no-analyze"], capture_output=True, text=True,

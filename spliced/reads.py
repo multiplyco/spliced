@@ -1,7 +1,7 @@
 """What ffmpeg and ffprobe may read. Each is a whole set of readers, and picks one by a file's name as well as by what it holds, so every
 place that hands them a file says which kinds it is for: `*reads.only(path, ...)`, before the file. `holds` tells a file by its first bytes,
 for who wants to say no before anything is started. Standard library only."""
-import re
+import os, re
 
 FILM = "mov,matroska,avi,mpeg,mpegts,flv,asf,ogg,mxf,gif"   # (ffmpeg's names for them. None of these opens another file)
 SOUND = "mp3,wav,w64,aac,ogg,flac,aiff,mov,matroska,caf"
@@ -35,6 +35,14 @@ def holds(path):
         return "sound"
     text = head.lstrip(b"\xef\xbb\xbf \t\r\n")
     return "drawing" if text.startswith(b"<") and re.search(rb"<svg[\s>]", text) else None
+
+
+def renamed(path):
+    """Is this a link to a file that is hidden, or of another kind by its own name? What an AI brings in goes by the file's real name."""
+    def end(name):
+        return os.path.splitext(name)[1].lower().replace(".jpeg", ".jpg")
+    was, is_ = os.path.basename(os.path.abspath(path)), os.path.basename(os.path.realpath(path))
+    return is_ != was and (is_.startswith(".") or end(is_) != end(was))
 
 
 def only(path, *kinds):

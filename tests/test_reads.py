@@ -68,7 +68,8 @@ class AFilm(Project):
         self.assertEqual(json.loads(said.splitlines()[-1]), [os.path.realpath(os.path.join(away, "theirs.mp4")), self.at("out.mp4")])
 
     def test_a_real_film_comes_in_by_itself_or_by_a_link_in_the_project(self):
-        for name, path in (("itself", self.film), ("linked", self.link("linked.mp4", self.film))):
+        new = shutil.copyfile(self.film, self.at("new.mp4"))   # (one the library hasn't got)
+        for name, path in (("itself", new), ("linked", self.link("linked.mp4", new))):
             code, said = self.add(path, "--slug", name)
             self.assertEqual(code, 0, said)
             self.assertIn(f"{name}\t", self.listed())
@@ -91,6 +92,87 @@ class AFilm(Project):
         self.assertEqual(status, "failed", error)
         self.assertIn("isn't a film", error)
         self.assertNotIn("fresh\t", self.listed())
+
+
+class Brought(Project):
+    """A file copied into the library or a film under a new name: by what it holds, and a link by the file's own name too."""
+    ENDS = ("png", "jpg", "jpeg", "webp", "avif", "gif", "svg", "mp4", "mov", "webm", "m4v")
+
+    def uploads(self):
+        return sorted(os.listdir(self.at("library", "uploads")))
+
+    def test_an_upload_holds_what_its_name_says(self):
+        was = self.uploads()
+        ask = """import json, sys, uploads
+out = []
+for end in sys.argv[2:]:
+    try:
+        uploads.add_bytes(open(sys.argv[1], "rb").read(), "look." + end); out.append("added")
+    except ValueError as e:
+        out.append("doesn't hold" in str(e))
+print(json.dumps(out))"""
+        code, said = self.run_it("-c", ask, self.at(".env"), *self.ENDS)
+        self.assertEqual((code, json.loads(said.splitlines()[-1])), (0, [True] * len(self.ENDS)), said)
+        self.assertEqual(self.uploads(), was)
+
+    def test_the_command_refuses_a_link_to_a_hidden_file(self):
+        was = self.uploads()
+        for end in self.ENDS:
+            r = subprocess.run([sys.executable, CLI, "uploads", "add", self.link("look." + end, self.at(".env"))], capture_output=True, text=True, timeout=60, env=self.env, cwd=self.root, stdin=subprocess.DEVNULL)
+            self.assertNotEqual(r.returncode, 0, end)
+            self.assertNotIn("made-up-words", r.stdout + r.stderr)
+        self.assertEqual(self.uploads(), was)
+
+    def test_a_link_goes_by_the_file_s_own_name(self):
+        with open(self.at("page.html"), "w") as f:
+            f.write("<html><svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'></svg></html>")
+        self.link("look.svg", self.at("page.html"))
+        self.link("same.svg", shutil.copyfile(self.at("page.html"), self.at("drawing.svg")))
+        ask = """import json, sys, person, uploads
+out = []
+for who in (False, True):
+    person.at_keyboard = lambda: who
+    for name in sys.argv[1:]:
+        try:
+            uploads.add_path(name); out.append("added")
+        except ValueError as e:
+            out.append("link to a file of another name" in str(e))
+print(json.dumps(out))"""
+        code, said = self.run_it("-c", ask, self.at("look.svg"), self.at("same.svg"))
+        self.assertEqual((code, json.loads(said.splitlines()[-1])), (0, [True, "added", "added", "added"]), said)
+
+    def test_a_folder_and_a_job_leave_it_out(self):
+        was = self.uploads()
+        stuff = self.at("stuff")
+        os.makedirs(stuff)
+        for end in self.ENDS:
+            self.link(os.path.join("stuff", "look." + end), self.at(".env"))
+            shutil.copyfile(self.at(".env"), os.path.join(stuff, "plain." + end))   # (by what it holds, with no link)
+        ask = """import json, sys, folder, importer
+importer.ensure_worker = lambda: None
+first = folder.bring(sys.argv[1])
+j = importer.add_folder(folder.resolve(sys.argv[1]), reading=False)
+importer.work(j)
+print(json.dumps([first, (importer.load(j["id"]) or j).get("brought")]))"""
+        code, said = self.run_it("-c", ask, stuff)
+        self.assertEqual(code, 0, said)
+        for got in json.loads(said.splitlines()[-1]):
+            self.assertEqual((got["pictures"], got["clips"], got["films"], len(got["left"])), (0, 0, [], 2 * len(self.ENDS)), got)
+        self.assertEqual(self.uploads(), was)
+
+    def test_a_film_s_file_too(self):
+        with open(self.at("notes.json"), "w") as f:
+            json.dump({"asset": {"version": "2.0"}}, f)
+        ask = """import json, sys, make
+out = []
+for kind, path in zip(sys.argv[1::2], sys.argv[2::2]):
+    try:
+        make.bring(kind, {"film": ""}, path); out.append("filed")
+    except make.MakeError as e:
+        out.append("Nothing was filed" in str(e))
+print(json.dumps(out))"""
+        code, said = self.run_it("-c", ask, "image", self.link("look.png", self.at(".env")), "3d", self.link("look.gltf", self.at("notes.json")))
+        self.assertEqual((code, json.loads(said.splitlines()[-1])), (0, [True, True]), said)
 
 
 class Told(Project):

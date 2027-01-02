@@ -184,7 +184,10 @@ def add_paths(files, by="person"):
 
 
 def add_path(path, **kw):
+    import person
     path = os.path.expanduser(path)
+    if reads.renamed(path) and not person.at_keyboard():
+        raise ValueError(f"{os.path.basename(path)} is a link to a file of another name and kind, so it wasn't added. Give the file itself, or ask the person to add it")
     return add_bytes(open(path, "rb").read(), os.path.basename(path), **kw)
 
 
@@ -389,7 +392,10 @@ def main():
         srcs = [x for i, x in enumerate(a[1:], 1) if not x.startswith("--") and not a[i - 1].startswith("--")]
         kw = {"title": opt("--title") or "", "note": opt("--note") or "", "tags": (opt("--tags") or "").split(","), "by": "claude"}
         for s in srcs:
-            it = add_url(s, **kw) if re.match(r"https?://", s) else add_path(s, **kw)
+            try:
+                it = add_url(s, **kw) if re.match(r"https?://", s) else add_path(s, **kw)
+            except (OSError, ValueError) as e:
+                sys.exit(f"not added: {e}")
             print(f"uploads/{it['id']}  {it['file']}")
     elif a[0] == "edit":
         print(update(a[1], {k: opt(f"--{k}") for k in ("title", "note", "tags") if opt(f"--{k}") is not None}))
